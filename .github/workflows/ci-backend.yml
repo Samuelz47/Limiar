@@ -31,3 +31,29 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit $status
+      - name: Simulador bot-vs-bot (04 B3.4, M1-T12)
+        run: |
+          set -euo pipefail
+          mkdir -p sim
+          # 10.000 mãos × 5 seeds: 0 violações, chips.delta = 0, < 60 s cada.
+          for seed in 1 2 3 4 5; do
+            dotnet run --project tests/Limiar.Simulator -c Release --no-build -- \
+              --hands 10000 --seed "$seed" --tables 8 --players 4-6 --tier rookie \
+              --churn 0.02 --afk-rate 0.01 --max-duration-ms 60000 --out "sim/sim-report-$seed.json"
+          done
+          # Reprodutível: mesma seed → mesmo relatório byte a byte.
+          dotnet run --project tests/Limiar.Simulator -c Release --no-build -- \
+            --hands 10000 --seed 1 --tables 8 --players 4-6 --tier rookie \
+            --churn 0.02 --afk-rate 0.01 --out sim/sim-report-1-again.json
+          cmp sim/sim-report-1.json sim/sim-report-1-again.json
+          # Mínimo por PR: 1.000 mãos com seed aleatória registrada no log.
+          dotnet run --project tests/Limiar.Simulator -c Release --no-build -- \
+            --hands 1000 --seed random --out sim/sim-report-random.json
+      - name: Publicar relatórios do simulador
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-reports
+          path: |
+            backend/sim/*.json
+          if-no-files-found: ignore

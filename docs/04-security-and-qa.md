@@ -207,8 +207,11 @@ dotnet run --project backend/tests/Limiar.Simulator -- \
 - `--afk-rate`: probabilidade de um "jogador" simulado não agir (testa timeouts e remoção AFK).
 - Fichas de buy-in e recompra saem de um `VirtualHouse` contábil.
 - Reprodutível: mesma `--seed` → mesmo `sim-report.json` byte a byte.
+- `--seed random` sorteia a seed no CSPRNG e a imprime no log (mínimo por PR, B3.4). `--max-duration-ms N` faz o próprio simulador falhar se passar de N ms de parede. Saída: 0 ok, 1 violação/`delta ≠ 0`/tempo, 2 erro de uso.
+- Fluxos de aleatoriedade separados por mesa (motor e simulador) derivados da seed; as mesas jogam uma mão por vez em rodízio. Bots decidem com `BotSeed.Compute(handId, seat, turnId)`.
 
 ### B3.2 Invariantes verificadas após **cada** evento de domínio
+Na prática, depois de cada comando aplicado à mesa: o estado resultante é conferido inteiro, e cada evento do lote que carrega potes, pagamentos ou stacks (`BettingRoundEnded`, `PotsAwarded`, `BetPlaced`, `PlayerRemoved`…) é conferido um a um (D-017). Exceção lançada pelo motor também é violação (`ENGINE`).
 
 | ID | Invariante |
 |---|---|
@@ -223,14 +226,15 @@ dotnet run --project backend/tests/Limiar.Simulator -- \
 | INV-09 | `L ∈ [5,12]` e cada jogador tem 3 cartas iniciais e exatamente 1 revelada após `ChoosingReveal` |
 | INV-10 | Toda ação do bot é legal (0 `BOT_FALLBACK`) |
 | INV-11 | Toda mão termina (no máximo 6 × 35 turnos de compra + rodadas de aposta finitas) |
-| INV-12 | Projeções: para cada evento e cada assento, `PROJ-01/02` aplicadas sobre o JSON gerado |
+| INV-12 | Projeções: para cada evento e cada assento, `PROJ-01/02` aplicadas sobre o JSON gerado (depende do `Projector` do servidor: entra em M2-T10) |
 
 Violação → o simulador para, grava `failure-<seed>-<handNumber>.json` (estado completo + log de eventos) e sai com código 1.
 
 ### B3.3 Relatório (`sim-report.json`)
 ```json
 {
-  "seed": 42, "hands": 10000, "durationMs": 21430, "violations": 0, "botFallbacks": 0,
+  "seed": 42, "hands": 10000, "violations": 0, "botFallbacks": 0,
+  "config": { "tier": "rookie", "ante": 10, "tables": 8, "players": "4-6", "churn": 0.02, "afkRate": 0.01 },
   "chips": { "totalBuyIns": 4120000, "totalCashOuts": 3987000, "onTables": 133000, "delta": 0 },
   "byProfile": {
     "conservative": { "handsPlayed": 16120, "winRate": 0.18, "netPerHandInAntes": -0.41, "foldRate": 0.52, "hitRate": 0.31, "bustAtShowdown": 0.09 },
@@ -239,10 +243,15 @@ Violação → o simulador para, grava `failure-<seed>-<handNumber>.json` (estad
   },
   "hand": { "showdownRate": 0.71, "forfeitRate": 0.29, "avgPotInAntes": 14.8, "sidePotRate": 0.06,
             "allBustedRate": 0.03, "deckExhaustedRate": 0.004, "avgTurnsPerHand": 17.2 },
-  "limits": { "5": 0.124, "6": 0.126, "7": 0.125, "8": 0.125, "9": 0.124, "10": 0.126, "11": 0.125, "12": 0.125 }
+  "limits": { "5": 0.124, "6": 0.126, "7": 0.125, "8": 0.125, "9": 0.124, "10": 0.126, "11": 0.125, "12": 0.125 },
+  "activity": { "botCommands": 167735, "seated": 3125, "rebuys": 3139, "leaves": 287, "forfeitsMidHand": 123,
+                "afkTimeouts": 1732, "afkRemovals": 20, "brokeRemovals": 2780 }
 }
 ```
 (Valores ilustrativos de formato; não são metas.)
+- O tempo de parede (`durationMs`) **não** entra no relatório: sai no log do console. Assim a mesma seed gera o mesmo arquivo byte a byte (D-017).
+- Definições: `handsPlayed` = participações em mãos; `winRate` = mãos em que recebeu parte de algum pote; `netPerHandInAntes` = Σ (stack final + cash-out no meio da mão − stack inicial) / ante / `handsPlayed`; `foldRate` = participações terminadas em fold (inclui sair/AFK); `hitRate` = Puxar / (Puxar + Parar); `bustAtShowdown` = estourados / mãos no showdown; `chips.totalBuyIns` inclui recompras; `delta = totalBuyIns − totalCashOuts − onTables`.
+- Falha grava `failure-<seed>-<mão global>.json` na pasta do `--out` (ou `--failure-dir`): violações, comando, `TableState` antes/depois, comandos e eventos da mão (incluindo os de entrada/saída antes do `StartHand`), perfis e a linha de comando de reprodução.
 
 ### B3.4 Critérios de aceite
 
@@ -277,3 +286,4 @@ Violação → o simulador para, grava `failure-<seed>-<handNumber>.json` (estad
 | Data | ID | Resumo | Autor |
 |---|---|---|---|
 | 2026-12-03 | D-000 | Versão inicial | Security & Anti-Cheat, QA & Simulador |
+| 2026-12-04 | D-017 | B3: invariantes conferidas por comando + por evento de pote/stack; `durationMs` sai do relatório (reprodutibilidade byte a byte); `config` e `activity` no relatório; definições das métricas; INV-12 adiada para M2-T10 (M1-T12) | QA & Simulador |
