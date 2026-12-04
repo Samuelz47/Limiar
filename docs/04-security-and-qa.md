@@ -34,12 +34,12 @@ Regras do hub:
 | Informação | Dono | Outros na mesa | Momento |
 |---|---|---|---|
 | Valor das 3 cartas iniciais | ✅ desde a distribuição | ❌ | — |
-| Carta escolhida para revelar | ✅ | ✅ só após `CardsRevealed` (simultâneo) | Fim da janela de escolha |
-| Qual slot foi escolhido | ✅ | ❌ (é irrelevante e não é enviado) | — |
+| Carta escolhida para revelar | ✅ | ✅ só após `CardsRevealed` (simultâneo). Vale também para quem saiu durante a janela: a carta dele é revelada com as outras (INV-09) | Fim da janela de escolha |
+| Qual slot foi escolhido | ✅ | ❌ (é irrelevante e não é enviado, nem no showdown: as cartas alheias vão na ordem fechadas → revelada → compradas, sem `slot`) | — |
 | Já escolheu? | ✅ | ✅ (`PlayerReady`, sem a carta) | Durante a janela |
 | Cartas compradas (hit) | ✅ | ✅ | Na hora |
 | 2 cartas fechadas | ✅ | ✅ só no `ShowdownRevealed`, e só de quem chegou ao showdown | Showdown |
-| Cartas de quem desistiu | ✅ | ❌ **nunca** | — |
+| Cartas fechadas de quem desistiu | ✅ | ❌ **nunca** | — |
 | Cartas do vencedor por W.O. | ✅ | ❌ **nunca** | — |
 | `total`, `busted`, `rank` | ❌ (o cliente do dono pode somar as próprias para exibir) | ❌ | Só no showdown |
 | `legal` (ações permitidas) | ✅ quando é o turno | ❌ (`null`) | — |
@@ -87,6 +87,7 @@ static CardDtoBase ProjectCard(Card card, CardState st, int ownerSeat, int? reci
 - Produção: `CryptoRandomSource` sobre `RandomNumberGenerator.GetInt32`. Fisher-Yates com rejeição implícita (sem viés de módulo).
 - O baralho é gerado e embaralhado **por mão**, dentro do `TableActor`, e nunca é serializado para fora do processo, exceto em `hand_history` **após** o fim da mão.
 - `SeededRandomSource` (xoshiro256**) só existe nos assemblies de teste e simulador. Teste de arquitetura: `Limiar.Server` não referencia `SeededRandomSource`.
+- Semente dos bots (`01` §9.1): `handId`, `seat` e `turnId` são públicos, então a semente é `HMAC-SHA256(segredo, handId ‖ seat ‖ turnId)` com segredo do servidor de ≥ 32 bytes, lido da configuração, nunca logado e nunca enviado ao cliente. Sem o segredo, um cliente que conheça o gerador prevê o ruído e os blefes do bot e deduz a força da mão dele. O servidor recusa subir sem o segredo fora de `Development`.
 
 ## A4. Autenticação e sessão
 - Guest-first: `POST /api/auth/guest` cria `users` + `auth_identities(provider='guest')` + carteira com bônus de cadastro (se o `device_hash` for inédito).
@@ -211,7 +212,7 @@ dotnet run --project backend/tests/Limiar.Simulator -- \
 - Fluxos de aleatoriedade separados por mesa (motor e simulador) derivados da seed; as mesas jogam uma mão por vez em rodízio. Bots decidem com `BotSeed.Compute(handId, seat, turnId)`.
 
 ### B3.2 Invariantes verificadas após **cada** evento de domínio
-Na prática, depois de cada comando aplicado à mesa: o estado resultante é conferido inteiro, e cada evento do lote que carrega potes, pagamentos ou stacks (`BettingRoundEnded`, `PotsAwarded`, `BetPlaced`, `PlayerRemoved`…) é conferido um a um (D-017). Exceção lançada pelo motor também é violação (`ENGINE`).
+Na prática, depois de cada comando aplicado à mesa: o estado resultante é conferido inteiro, e cada evento do lote que carrega potes, pagamentos ou stacks (`BettingRoundEnded`, `PotsAwarded`, `BetPlaced`, `PlayerRemoved`…) é conferido um a um (D-018). Exceção lançada pelo motor também é violação (`ENGINE`).
 
 | ID | Invariante |
 |---|---|
@@ -249,7 +250,7 @@ Violação → o simulador para, grava `failure-<seed>-<handNumber>.json` (estad
 }
 ```
 (Valores ilustrativos de formato; não são metas.)
-- O tempo de parede (`durationMs`) **não** entra no relatório: sai no log do console. Assim a mesma seed gera o mesmo arquivo byte a byte (D-017).
+- O tempo de parede (`durationMs`) **não** entra no relatório: sai no log do console. Assim a mesma seed gera o mesmo arquivo byte a byte (D-018).
 - Definições: `handsPlayed` = participações em mãos; `winRate` = mãos em que recebeu parte de algum pote; `netPerHandInAntes` = Σ (stack final + cash-out no meio da mão − stack inicial) / ante / `handsPlayed`; `foldRate` = participações terminadas em fold (inclui sair/AFK); `hitRate` = Puxar / (Puxar + Parar); `bustAtShowdown` = estourados / mãos no showdown; `chips.totalBuyIns` inclui recompras; `delta = totalBuyIns − totalCashOuts − onTables`.
 - Falha grava `failure-<seed>-<mão global>.json` na pasta do `--out` (ou `--failure-dir`): violações, comando, `TableState` antes/depois, comandos e eventos da mão (incluindo os de entrada/saída antes do `StartHand`), perfis e a linha de comando de reprodução.
 
@@ -286,4 +287,5 @@ Violação → o simulador para, grava `failure-<seed>-<handNumber>.json` (estad
 | Data | ID | Resumo | Autor |
 |---|---|---|---|
 | 2026-12-03 | D-000 | Versão inicial | Security & Anti-Cheat, QA & Simulador |
-| 2026-12-04 | D-017 | B3: invariantes conferidas por comando + por evento de pote/stack; `durationMs` sai do relatório (reprodutibilidade byte a byte); `config` e `activity` no relatório; definições das métricas; INV-12 adiada para M2-T10 (M1-T12) | QA & Simulador |
+| 2026-12-04 | D-017 | Revisão do engine (M1-T15): A2.1 esclarece carta revelada de quem saiu na janela, slot oculto também no showdown e "cartas fechadas" de quem desistiu; A3 exige semente de bot com HMAC e segredo do servidor | Security & Anti-Cheat |
+| 2026-12-04 | D-018 | B3: invariantes conferidas por comando + por evento de pote/stack; `durationMs` sai do relatório (reprodutibilidade byte a byte); `config` e `activity` no relatório; definições das métricas; INV-12 adiada para M2-T10 (M1-T12) | QA & Simulador |

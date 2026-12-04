@@ -12,7 +12,7 @@ namespace Limiar.Simulator;
 /// <summary>
 /// <c>sim-report.json</c> (04 B3.3). Escrito à mão com <see cref="Utf8JsonWriter"/>: ordem de campos fixa,
 /// números arredondados e sem relógio real, para que a mesma seed dê o mesmo arquivo byte a byte (o tempo de
-/// parede sai no log, não no relatório: D-017).
+/// parede sai no log, não no relatório: D-018).
 /// </summary>
 public static class Report
 {

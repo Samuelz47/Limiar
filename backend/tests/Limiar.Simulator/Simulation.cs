@@ -40,6 +40,7 @@ public sealed class Simulation
     private readonly SimOptions _options;
     private readonly BotPolicy _policy;
     private readonly ProfileWeights _weights;
+    private readonly byte[] _botSecret;
     private readonly Stats _stats = new();
     private long _globalHand;
     private long _playerCounter;
@@ -49,6 +50,10 @@ public sealed class Simulation
         _options = options;
         _policy = new BotPolicy(parameters);
         _weights = options.Profiles ?? parameters.ProfileWeights;
+        // 04 A3 (D-017): semente do bot = HMAC com segredo de ≥ 32 bytes. No simulador o "segredo" é derivado da
+        // seed para manter a reprodutibilidade; não é segredo de produção.
+        _botSecret = System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes($"limiar-simulator:{options.Seed}"));
     }
 
     /// <summary>Soma das casas de todas as mesas (cada mesa tem a sua: o INV-02 é por mesa).</summary>
@@ -283,7 +288,7 @@ public sealed class Simulation
                 SeatViewProjector.Project(hand, seat),
                 BettingRules.Legal(hand, seat),
                 profile,
-                new SeededRandomSource(BotSeed.Compute(hand.HandId, seat, hand.TurnId)));
+                new SeededRandomSource(BotSeed.Compute(hand.HandId, seat, hand.TurnId, _sim._botSecret)));
 
             var decision = _sim._policy.Decide(ctx);
             if (decision is null)
