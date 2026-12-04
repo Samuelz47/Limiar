@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bots.schema.json",
+  "title": "Limiar bots.json (docs/01 §9)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "profileWeights", "thinkTimeMs", "noiseEpsilon", "strength", "reveal", "draw", "betting"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "source": { "type": "string" },
+    "version": { "const": 1 },
+    "profileWeights": {
+      "type": "object", "additionalProperties": false,
+      "required": ["conservative", "aggressive", "bluffer"],
+      "properties": {
+        "conservative": { "$ref": "#/$defs/prob" },
+        "aggressive": { "$ref": "#/$defs/prob" },
+        "bluffer": { "$ref": "#/$defs/prob" }
+      }
+    },
+    "thinkTimeMs": {
+      "type": "object", "additionalProperties": false, "required": ["min", "max"],
+      "properties": { "min": { "type": "integer", "minimum": 0 }, "max": { "type": "integer", "minimum": 0 } }
+    },
+    "noiseEpsilon": { "$ref": "#/$defs/prob" },
+    "strength": {
+      "type": "object", "additionalProperties": false, "required": ["weightTotalRatio", "weightBeat"],
+      "properties": { "weightTotalRatio": { "$ref": "#/$defs/prob" }, "weightBeat": { "$ref": "#/$defs/prob" } }
+    },
+    "reveal": {
+      "type": "object", "additionalProperties": false, "required": ["conservative", "aggressive", "bluffer"],
+      "properties": {
+        "conservative": { "type": "object", "additionalProperties": false, "required": ["rule"], "properties": { "rule": { "const": "median" } } },
+        "aggressive": { "type": "object", "additionalProperties": false, "required": ["rule"], "properties": { "rule": { "const": "highest" } } },
+        "bluffer": {
+          "type": "object", "additionalProperties": false, "required": ["rule", "hideThreshold", "invertChance"],
+          "properties": { "rule": { "const": "bluffer" }, "hideThreshold": { "$ref": "#/$defs/prob" }, "invertChance": { "$ref": "#/$defs/prob" } }
+        }
+      }
+    },
+    "draw": {
+      "type": "object", "additionalProperties": false,
+      "required": ["conservative", "aggressive", "bluffer", "overLimitHit"],
+      "properties": {
+        "conservative": { "$ref": "#/$defs/drawProfile" },
+        "aggressive": { "$ref": "#/$defs/drawProfile" },
+        "bluffer": { "$ref": "#/$defs/drawProfile" },
+        "overLimitHit": {
+          "type": "object", "additionalProperties": false, "required": ["maxOver", "minPNeg"],
+          "properties": { "maxOver": { "type": "integer", "minimum": 0 }, "minPNeg": { "$ref": "#/$defs/prob" } }
+        }
+      }
+    },
+    "betting": {
+      "type": "object", "additionalProperties": false,
+      "required": ["conservative", "aggressive", "bluffer", "allInStackCommitFraction"],
+      "properties": {
+        "conservative": { "$ref": "#/$defs/bettingProfile" },
+        "aggressive": { "$ref": "#/$defs/bettingProfile" },
+        "bluffer": { "$ref": "#/$defs/bettingProfile" },
+        "allInStackCommitFraction": { "$ref": "#/$defs/prob" }
+      }
+    }
+  },
+  "$defs": {
+    "prob": { "type": "number", "minimum": 0, "maximum": 1 },
+    "drawProfile": {
+      "type": "object", "additionalProperties": false, "required": ["bustThreshold", "estBonus"],
+      "properties": { "bustThreshold": { "$ref": "#/$defs/prob" }, "estBonus": { "type": "number", "minimum": 0, "maximum": 1 } }
+    },
+    "betTier": {
+      "type": "object", "additionalProperties": false, "required": ["minH", "potFraction"],
+      "properties": { "minH": { "$ref": "#/$defs/prob" }, "potFraction": { "type": "number", "exclusiveMinimum": 0 } }
+    },
+    "bettingProfile": {
+      "type": "object", "additionalProperties": false,
+      "required": ["bet", "raise", "callMargin", "allInMinH"],
+      "properties": {
+        "bet": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/betTier" } },
+        "bluffBet": {
+          "type": "object", "additionalProperties": false, "required": ["maxH", "chance", "potFraction"],
+          "properties": { "maxH": { "$ref": "#/$defs/prob" }, "chance": { "$ref": "#/$defs/prob" }, "potFraction": { "type": "number", "exclusiveMinimum": 0 } }
+        },
+        "raise": {
+          "type": "object", "additionalProperties": false, "required": ["minH", "multiplier"],
+          "properties": { "minH": { "$ref": "#/$defs/prob" }, "multiplier": { "type": "number", "exclusiveMinimum": 1 } }
+        },
+        "bluffRaise": {
+          "type": "object", "additionalProperties": false, "required": ["maxH", "chance", "maxActiveOpponents", "multiplier"],
+          "properties": {
+            "maxH": { "$ref": "#/$defs/prob" }, "chance": { "$ref": "#/$defs/prob" },
+            "maxActiveOpponents": { "type": "integer", "minimum": 1 }, "multiplier": { "type": "number", "exclusiveMinimum": 1 }
+          }
+        },
+        "callMargin": { "type": "number", "minimum": -1, "maximum": 1 },
+        "allInMinH": { "$ref": "#/$defs/prob" }
+      }
+    }
+  }
+}
