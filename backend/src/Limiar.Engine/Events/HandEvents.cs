@@ -43,3 +43,9 @@ public sealed record CardsRevealed(ImmutableArray<Reveal> Reveals) : DomainEvent
 /// <c>afkStrikes + 1</c>; o contador atravessa mãos e não é estado da mão.
 /// </summary>
 public sealed record AutoActionTaken(int Seat, string Reason) : DomainEvent;
+
+/// <summary>
+/// O assento saiu da mão por <c>Forfeit</c> (01 §8, D-008). <c>FoldedNow</c> = ainda não tinha desistido
+/// (este comando deu o fold). <c>StackRemoved</c> é o stack que saiu da mão para o cash-out. Público.
+/// </summary>
+public sealed record PlayerForfeited(int Seat, bool FoldedNow, long StackRemoved) : DomainEvent;

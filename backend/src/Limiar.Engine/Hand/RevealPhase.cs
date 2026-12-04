@@ -24,10 +24,24 @@ internal static class RevealPhase
             events.Add(new PlayerReady(cmd.Seat)); // só na 1ª escolha; trocar não gera evento público
         var next = state with { Players = state.Players.SetItem(cmd.Seat, player with { ChosenSlot = cmd.Slot }) };
 
-        if (next.Players.Values.All(p => p.ChosenSlot is not null))
+        if (AllLiveChose(next))
             next = Close(next, events, ctx); // todos escolheram: o RNG não é consumido
         return EngineResult.Success(next, events.ToImmutable());
     }
+
+    /// <summary>
+    /// Depois de um <see cref="Forfeit"/> na janela: W.O. se sobrou 1 (sem revelar nada), ou fecha a
+    /// janela se todos os que seguem na mão já escolheram.
+    /// </summary>
+    internal static HandState AfterForfeit(HandState state, EngineContext ctx, ImmutableArray<DomainEvent>.Builder events)
+    {
+        if (ForfeitAction.LiveCount(state) == 1)
+            return ForfeitAction.WalkOver(state);
+        return AllLiveChose(state) ? Close(state, events, ctx) : state;
+    }
+
+    private static bool AllLiveChose(HandState state) =>
+        state.Players.Values.All(p => p.Folded || p.ChosenSlot is not null);
 
     public static EngineResult Timeout(HandState state, TurnTimeout cmd, EngineContext ctx)
     {
@@ -52,7 +66,8 @@ internal static class RevealPhase
             var slot = p.ChosenSlot ?? ctx.Rng.NextInt(HandRules.InitialCards);
             players = players.SetItem(seat, p with { ChosenSlot = slot, RevealedSlot = slot, RevealAuto = auto });
             reveals.Add(new Reveal(seat, slot, p.Initial[slot], auto));
-            if (auto) autos.Add(seat);
+            // Quem saiu da mão (Forfeit) também mostra 1 carta (INV-09), mas não leva strike: já foi removido.
+            if (auto && !p.Folded) autos.Add(seat);
         }
 
         events.Add(new CardsRevealed(reveals.ToImmutable()));

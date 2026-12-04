@@ -14,6 +14,14 @@ public sealed record ChooseReveal(int Seat, int Slot) : EngineCommand;
 /// </summary>
 public sealed record TurnTimeout(long TurnId) : EngineCommand;
 
+/// <summary>
+/// O jogador sai da mão por decisão da mesa (sair durante a mão ou remoção AFK; 01 §7, §8, D-008):
+/// fold imediato se ainda não desistiu, fora da vez e mesmo com Check disponível, e o stack restante
+/// sai da mesa (cash-out). As fichas já colocadas ficam no pote. Só a mesa emite este comando; nunca
+/// vem de um cliente. Aceito em <c>ChoosingReveal</c>, <c>Betting</c> e <c>HitOrStay</c>.
+/// </summary>
+public sealed record Forfeit(int Seat) : EngineCommand;
+
 /// <summary>Assento participante e o stack dele no início da mão (stack &gt; 0).</summary>
 public readonly record struct SeatStack(int Seat, long Stack);
 

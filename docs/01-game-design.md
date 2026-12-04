@@ -264,6 +264,8 @@ function Distribute(pots, ranking):
 
 Invariante: `Σ pots.amount == Σ handContrib` e `Σ pagamentos == Σ pots.amount`.
 
+**Quem sai da mão fora da vez** (sair durante a mão ou remoção AFK, §7–§8, D-016): dá fold mesmo com Check disponível e as fichas já colocadas ficam no pote como dinheiro morto. A aposta dele nunca volta como "não paga". Se ele era o maior contribuinte, `BuildPots` inclui também o nível da maior contribuição não desistente; o que passar desse nível entra no último pote (ramo `eligible is empty`). Na janela de escolha, ele ainda mostra 1 carta (escolhida ou aleatória, sem strike). Se a ação automática que deu o 2º strike encerrou a mão, a mão é liquidada antes e o cash-out leva o stack final.
+
 ### Exemplo 1 — 4 jogadores, dois all-ins (teste POT-01)
 Ante 10, `L = 10`. Stacks iniciais: A 60, B 160, C 400, D 400. Contribuições finais na mão: A 60 (all-in), B 160 (all-in), C 260, D 260.
 
@@ -323,3 +325,4 @@ Apostas 2: C aposta 300. D (stack 120) dá all-in de 120. Todos os outros desist
 |---|---|---|---|
 | 2026-12-03 | D-000..D-010 | Versão inicial | Game Designer |
 | 2026-12-03 | D-004 (rev.) | Todos estourados: maior soma vence (antes: menor excesso). Exemplo 2 e RANK-03 atualizados | PO / Game Designer |
+| 2026-12-04 | D-016 | §10: saída fora da vez (sair/AFK) = fold com dinheiro morto; nível da maior contribuição viva no `BuildPots`; ordem liquidação → remoção (M1-T8). Aguarda aprovação do GD | Backend & Engine Dev |

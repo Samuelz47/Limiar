@@ -108,6 +108,7 @@ public static class HandEngine
             (HandPhase.Betting, TurnTimeout t) => BettingRound.Timeout(state, t, ctx),
             (HandPhase.HitOrStay, HitOrStay h) => HitOrStayPhase.Decide(state, h, ctx),
             (HandPhase.HitOrStay, TurnTimeout t) => HitOrStayPhase.Timeout(state, t, ctx),
+            (HandPhase.ChoosingReveal or HandPhase.Betting or HandPhase.HitOrStay, Forfeit f) => ForfeitAction.Apply(state, f, ctx),
             // Timeout fora de uma janela/turno ativo é sempre obsoleto (AFK-05): descartado.
             (_, TurnTimeout) => EngineResult.Fail(state, EngineError.StaleTurn),
             _ => EngineResult.Fail(state, EngineError.WrongPhase),

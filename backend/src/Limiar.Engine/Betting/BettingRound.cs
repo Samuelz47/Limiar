@@ -68,6 +68,22 @@ internal static class BettingRound
         return Act(state, seat, action, added: 0, auto: true, ctx);
     }
 
+    /// <summary>
+    /// Depois de um <see cref="Forfeit"/> na rodada: com 1 não desistente fecha a rodada (W.O.); se era a
+    /// vez de quem saiu, passa ao próximo ou fecha a rodada; senão o turno atual continua.
+    /// </summary>
+    public static HandState AfterForfeit(
+        HandState state, int seat, EngineContext ctx, ImmutableArray<DomainEvent>.Builder events)
+    {
+        if (LiveCount(state) == 1)
+            return Close(state, events, ctx, skipped: false);
+        if (seat != state.ToActSeat)
+            return state;
+        return NextToAct(state, seat) is { } toAct
+            ? StartTurn(state, toAct, ctx, events)
+            : Close(state, events, ctx, skipped: false);
+    }
+
     /// <summary>Valida a intenção contra <see cref="LegalActions"/> e calcula as fichas que saem do stack.</summary>
     private static EngineError? Validate(HandState state, PlaceBet cmd, LegalActions legal, out long added)
     {
@@ -193,7 +209,8 @@ internal static class BettingRound
         var returned = ImmutableArray<SeatAmount>.Empty;
         var uncalled = UncalledBet.Compute(
             state.PlayersInOrder.Select(p => new SeatAmount(p.Seat, p.RoundContrib)).ToList());
-        if (uncalled is { } u)
+        // Aposta de quem saiu da mão (Forfeit) nunca volta: as fichas ficam no pote (D-008).
+        if (uncalled is { } u && !players[u.Seat].Folded)
         {
             var top = players[u.Seat];
             players = players.SetItem(u.Seat, top with
