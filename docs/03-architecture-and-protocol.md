@@ -121,7 +121,10 @@ public sealed record PlayerHand(
 
 // Engine: HandEngine.Start(HandSetup, EngineContext) executa Dealing inteiro (antes → limite → cartas)
 // e abre ChoosingReveal; HandEngine.Apply(HandState, EngineCommand, EngineContext) → EngineResult.
-// EngineContext = (IRandomSource, IDeckProvider); o relógio entra como dado (HandSetup.NowMs).
+// EngineContext = (IRandomSource, IDeckProvider, long NowMs); o relógio entra como dado: HandSetup.NowMs
+// em Start e EngineContext.NowMs em Apply. Todo prazo de turno aberto por um comando é NowMs + 10.000.
+// HitOrStay: comando HitOrStay(Seat, TurnId, Hit|Stay); um TurnStarted por turno (1 assento por vez),
+// próximo = primeiro elegível (não desistiu, não parou) depois de quem agiu, em ordem circular.
 
 public readonly record struct Card(sbyte Value); // −1..7. Sem id: cartas iguais são indistinguíveis.
 ```
@@ -598,3 +601,4 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 |---|---|---|---|
 | 2026-12-03 | D-000 | Versão inicial (protocolVersion 1) | Backend & Engine Dev |
 | 2026-12-04 | M1-T3 | §2.3: `HandState`/`PlayerHand` alinhados ao engine (stack, ordem de ação, escolha pendente; `Start`/`Apply` com `EngineContext`) | Backend & Engine Dev |
+| 2026-12-04 | M1-T5 | §2.3: relógio de `Apply` via `EngineContext.NowMs`; fase `HitOrStay` turno a turno (comando `HitOrStay`, eventos `TurnStarted`/`PlayerHit`/`PlayerStayed`/`HitPhaseEnded`) | Backend & Engine Dev |

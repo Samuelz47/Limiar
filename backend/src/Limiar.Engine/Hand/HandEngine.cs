@@ -103,6 +103,8 @@ public static class HandEngine
         {
             (HandPhase.ChoosingReveal, ChooseReveal c) => RevealPhase.Choose(state, c),
             (HandPhase.ChoosingReveal, TurnTimeout t) => RevealPhase.Timeout(state, t, ctx.Rng),
+            (HandPhase.HitOrStay, HitOrStay h) => HitOrStayPhase.Decide(state, h, ctx),
+            (HandPhase.HitOrStay, TurnTimeout t) => HitOrStayPhase.Timeout(state, t, ctx),
             // Timeout fora de uma janela/turno ativo é sempre obsoleto (AFK-05): descartado.
             (_, TurnTimeout) => EngineResult.Fail(state, EngineError.StaleTurn),
             _ => EngineResult.Fail(state, EngineError.WrongPhase),
