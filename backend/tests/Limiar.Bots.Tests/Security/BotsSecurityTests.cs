@@ -1,5 +1,4 @@
-using System.Reflection.Metadata;
-using System.Reflection.PortableExecutable;
+using Limiar.Engine.Testing;
 
 namespace Limiar.Bots.Tests.Security;
 
@@ -30,29 +29,8 @@ public class BotsSecurityTests
     [Fact]
     public void Bots_never_touch_ambient_randomness_or_time()
     {
-        using var stream = File.OpenRead(typeof(BotPolicy).Assembly.Location);
-        using var pe = new PEReader(stream);
-        var md = pe.GetMetadataReader();
-
-        string Name(TypeReferenceHandle h)
-        {
-            var t = md.GetTypeReference(h);
-            var ns = md.GetString(t.Namespace);
-            var name = md.GetString(t.Name);
-            if (t.ResolutionScope.Kind == HandleKind.TypeReference)
-                return $"{Name((TypeReferenceHandle)t.ResolutionScope)}+{name}";
-            return ns.Length == 0 ? name : $"{ns}.{name}";
-        }
-
-        var refs = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var h in md.TypeReferences)
-            refs.Add(Name(h));
-        foreach (var h in md.MemberReferences)
-        {
-            var m = md.GetMemberReference(h);
-            if (m.Parent.Kind == HandleKind.TypeReference)
-                refs.Add($"{Name((TypeReferenceHandle)m.Parent)}::{md.GetString(m.Name)}");
-        }
+        // Sem o código injetado pela cobertura: com --collect o coverlet reescreve a DLL (ver MetadataScanner).
+        var refs = MetadataScanner.References(typeof(BotPolicy).Assembly);
 
         // Controle positivo: a varredura enxerga a semente com chave.
         Assert.Contains("System.Security.Cryptography.HMACSHA256::HashData", refs);
