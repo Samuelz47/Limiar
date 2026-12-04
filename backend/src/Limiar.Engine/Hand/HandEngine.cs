@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Limiar.Engine.Betting;
 using Limiar.Engine.Cards;
 using Limiar.Engine.Events;
 using Limiar.Engine.Rng;
@@ -103,6 +104,8 @@ public static class HandEngine
         {
             (HandPhase.ChoosingReveal, ChooseReveal c) => RevealPhase.Choose(state, c),
             (HandPhase.ChoosingReveal, TurnTimeout t) => RevealPhase.Timeout(state, t, ctx.Rng),
+            (HandPhase.Betting, PlaceBet b) => BettingRound.Place(state, b),
+            (HandPhase.Betting, TurnTimeout t) => BettingRound.Timeout(state, t),
             // Timeout fora de uma janela/turno ativo é sempre obsoleto (AFK-05): descartado.
             (_, TurnTimeout) => EngineResult.Fail(state, EngineError.StaleTurn),
             _ => EngineResult.Fail(state, EngineError.WrongPhase),

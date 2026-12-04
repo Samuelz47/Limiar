@@ -112,7 +112,10 @@ public sealed record HandState(
     ImmutableArray<Card> Deck /* restante, [0] = topo */, ImmutableArray<int> ActionOrder,
     ImmutableDictionary<int, PlayerHand> Players, HandPhase Phase, int? BettingRound,
     int? ToActSeat, long TurnId, long TurnDeadlineMs);
-    // + BettingState (M1-T4) e Pots (M1-T6)
+    // + init: BettingState? Betting (só em Betting) e ImmutableArray<Pot> Pots (último BuildPots)
+
+public sealed record BettingState(long CurrentBet, long MinRaiseIncrement /* começa no ante */,
+    ImmutableSortedSet<int> Acted /* agiram desde o último aumento completo */);
 
 public sealed record PlayerHand(
     int Seat, long Stack, ImmutableArray<Card> Initial /* 3 */, int? ChosenSlot /* pendente */,
@@ -121,7 +124,9 @@ public sealed record PlayerHand(
 
 // Engine: HandEngine.Start(HandSetup, EngineContext) executa Dealing inteiro (antes → limite → cartas)
 // e abre ChoosingReveal; HandEngine.Apply(HandState, EngineCommand, EngineContext) → EngineResult.
-// EngineContext = (IRandomSource, IDeckProvider); o relógio entra como dado (HandSetup.NowMs).
+// EngineContext = (IRandomSource, IDeckProvider); o relógio entra como dado (HandSetup.NowMs e
+// EngineCommand.NowMs, carimbado pelo TableActor). Comandos de aposta: PlaceBet(seat, turnId, action, amount?);
+// legalidade em BettingRules.Legal(state, seat) → LegalActions (= objeto Legal de §3.5).
 
 public readonly record struct Card(sbyte Value); // −1..7. Sem id: cartas iguais são indistinguíveis.
 ```
@@ -598,3 +603,4 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 |---|---|---|---|
 | 2026-12-03 | D-000 | Versão inicial (protocolVersion 1) | Backend & Engine Dev |
 | 2026-12-04 | M1-T3 | §2.3: `HandState`/`PlayerHand` alinhados ao engine (stack, ordem de ação, escolha pendente; `Start`/`Apply` com `EngineContext`) | Backend & Engine Dev |
+| 2026-12-04 | M1-T4 | §2.3: `BettingState`, `Pots`, `EngineCommand.NowMs` e `PlaceBet` no engine (sem mudança no contrato SignalR) | Backend & Engine Dev |

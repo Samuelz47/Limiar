@@ -3,7 +3,14 @@ using System.Collections.Immutable;
 namespace Limiar.Engine.Hand;
 
 /// <summary>Comando aplicado a uma mão em andamento por <see cref="HandEngine.Apply"/>.</summary>
-public abstract record EngineCommand;
+public abstract record EngineCommand
+{
+    /// <summary>
+    /// Relógio do servidor (epoch ms UTC) no instante em que a mesa processa o comando. É dado, não
+    /// leitura de relógio (regra de ouro 2 e 4): base do <c>deadline</c> do próximo turno que o comando abrir.
+    /// </summary>
+    public long NowMs { get; init; }
+}
 
 /// <summary>Intenção do jogador: escolher a carta a mostrar (01 §5.1). Pode ser trocada até a janela fechar.</summary>
 public sealed record ChooseReveal(int Seat, int Slot) : EngineCommand;

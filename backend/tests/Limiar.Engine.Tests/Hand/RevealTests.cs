@@ -29,7 +29,7 @@ public class RevealTests
         }
 
         r = r.Then(new ChooseReveal(3, slots[3]), ctx).Ok();
-        Assert.Equal([typeof(PlayerReady), typeof(CardsRevealed)], r.Events.Select(e => e.GetType()));
+        Assert.Equal([typeof(PlayerReady), typeof(CardsRevealed), typeof(TurnStarted)], r.Events.Select(e => e.GetType()));
 
         var reveals = r.Single<CardsRevealed>().Reveals;
         Assert.Equal(new[] { 0, 1, 2, 3 }, reveals.Select(x => x.Seat));
