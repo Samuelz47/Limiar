@@ -1,10 +1,9 @@
 using System.Reflection;
-using System.Reflection.Metadata;
-using System.Reflection.PortableExecutable;
 using Limiar.Engine.Cards;
 using Limiar.Engine.Events;
 using Limiar.Engine.Rng;
 using Limiar.Engine.Table;
+using Limiar.Engine.Testing;
 
 namespace Limiar.Engine.Tests.Security;
 
@@ -122,32 +121,7 @@ public class EngineSecurityTests
         }
     }
 
-    /// <summary>Tipos e membros externos referenciados pelo IL do assembly (<c>Tipo</c> e <c>Tipo::Membro</c>).</summary>
-    internal static HashSet<string> MetadataReferences(Assembly assembly)
-    {
-        using var stream = File.OpenRead(assembly.Location);
-        using var pe = new PEReader(stream);
-        var md = pe.GetMetadataReader();
-
-        string Name(TypeReferenceHandle h)
-        {
-            var t = md.GetTypeReference(h);
-            var ns = md.GetString(t.Namespace);
-            var name = md.GetString(t.Name);
-            if (t.ResolutionScope.Kind == HandleKind.TypeReference)
-                return $"{Name((TypeReferenceHandle)t.ResolutionScope)}+{name}";
-            return ns.Length == 0 ? name : $"{ns}.{name}";
-        }
-
-        var refs = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var h in md.TypeReferences)
-            refs.Add(Name(h));
-        foreach (var h in md.MemberReferences)
-        {
-            var m = md.GetMemberReference(h);
-            if (m.Parent.Kind == HandleKind.TypeReference)
-                refs.Add($"{Name((TypeReferenceHandle)m.Parent)}::{md.GetString(m.Name)}");
-        }
-        return refs;
-    }
+    /// <summary>Tipos e membros externos referenciados pelo IL do assembly (<c>Tipo</c> e <c>Tipo::Membro</c>),
+    /// sem o código injetado pela cobertura (ver <see cref="MetadataScanner"/>).</summary>
+    internal static HashSet<string> MetadataReferences(Assembly assembly) => MetadataScanner.References(assembly);
 }

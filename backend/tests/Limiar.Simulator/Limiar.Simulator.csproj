@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>true</TieredPGO>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Os bots jogam com os parâmetros reais do Game Designer (04 B3.1), não com uma cópia. -->
+    <None Include="..\..\src\Limiar.Server\config\bots.json" Link="config\bots.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Limiar.Engine\Limiar.Engine.csproj" />
+    <ProjectReference Include="..\..\src\Limiar.Bots\Limiar.Bots.csproj" />
+    <ProjectReference Include="..\Limiar.Engine.Testing\Limiar.Engine.Testing.csproj" />
+  </ItemGroup>
+
+</Project>

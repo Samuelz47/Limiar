@@ -9,3 +9,4 @@ TestResults/
 sim-report.json
 failure-*.json
 coverage/
+sim/
