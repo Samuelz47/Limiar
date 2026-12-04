@@ -2,9 +2,9 @@ name: ci-backend
 on:
   push:
     branches: [main]
-    paths: ["backend/**", ".github/workflows/ci-backend.yml"]
+    paths: ["backend/**", "tools/check_coverage.py", ".github/workflows/ci-backend.yml"]
   pull_request:
-    paths: ["backend/**", ".github/workflows/ci-backend.yml"]
+    paths: ["backend/**", "tools/check_coverage.py", ".github/workflows/ci-backend.yml"]
 jobs:
   build-test:
     runs-on: ubuntu-latest
@@ -18,4 +18,16 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet restore
       - run: dotnet build --no-restore -c Release
-      - run: dotnet test --no-build -c Release --logger "trx" --collect:"XPlat Code Coverage"
+      - run: dotnet test --no-build -c Release --logger "trx" --collect:"XPlat Code Coverage" --results-directory ./coverage
+      - name: Gate de cobertura (docs/06 Gate M1)
+        run: |
+          set -o pipefail
+          status=0
+          python3 ../tools/check_coverage.py ./coverage | tee coverage-gate.txt || status=$?
+          {
+            echo "### Gate de cobertura do Limiar.Engine"
+            echo '```'
+            cat coverage-gate.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
