@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
+using Limiar.Engine.Betting;
 using Limiar.Engine.Events;
-using Limiar.Engine.Rng;
 
 namespace Limiar.Engine.Hand;
 
@@ -12,7 +12,7 @@ internal static class RevealPhase
 {
     public const string AutoReason = "revealTimeout";
 
-    public static EngineResult Choose(HandState state, ChooseReveal cmd)
+    public static EngineResult Choose(HandState state, ChooseReveal cmd, EngineContext ctx)
     {
         if (!state.Players.TryGetValue(cmd.Seat, out var player))
             return EngineResult.Fail(state, EngineError.NotInHand);
@@ -25,21 +25,21 @@ internal static class RevealPhase
         var next = state with { Players = state.Players.SetItem(cmd.Seat, player with { ChosenSlot = cmd.Slot }) };
 
         if (next.Players.Values.All(p => p.ChosenSlot is not null))
-            next = Close(next, events, rng: null);
+            next = Close(next, events, ctx); // todos escolheram: o RNG não é consumido
         return EngineResult.Success(next, events.ToImmutable());
     }
 
-    public static EngineResult Timeout(HandState state, TurnTimeout cmd, IRandomSource rng)
+    public static EngineResult Timeout(HandState state, TurnTimeout cmd, EngineContext ctx)
     {
         if (cmd.TurnId != state.TurnId)
             return EngineResult.Fail(state, EngineError.StaleTurn);
         var events = ImmutableArray.CreateBuilder<DomainEvent>();
-        var next = Close(state, events, rng);
+        var next = Close(state, events, ctx);
         return EngineResult.Success(next, events.ToImmutable());
     }
 
-    /// <summary>Revela todas as escolhas juntas, na ordem de ação, e passa para Apostas 1.</summary>
-    private static HandState Close(HandState state, ImmutableArray<DomainEvent>.Builder events, IRandomSource? rng)
+    /// <summary>Revela todas as escolhas juntas, na ordem de ação, e abre Apostas 1 (ou a pula, 01 §5).</summary>
+    private static HandState Close(HandState state, ImmutableArray<DomainEvent>.Builder events, EngineContext ctx)
     {
         var players = state.Players;
         var reveals = ImmutableArray.CreateBuilder<Reveal>(state.ActionOrder.Length);
@@ -49,7 +49,7 @@ internal static class RevealPhase
             var p = players[seat];
             var auto = p.ChosenSlot is null;
             // Ordem de consumo do RNG: ordem de ação (determinística).
-            var slot = p.ChosenSlot ?? rng!.NextInt(HandRules.InitialCards);
+            var slot = p.ChosenSlot ?? ctx.Rng.NextInt(HandRules.InitialCards);
             players = players.SetItem(seat, p with { ChosenSlot = slot, RevealedSlot = slot, RevealAuto = auto });
             reveals.Add(new Reveal(seat, slot, p.Initial[slot], auto));
             if (auto) autos.Add(seat);
@@ -59,13 +59,6 @@ internal static class RevealPhase
         foreach (var seat in autos)
             events.Add(new AutoActionTaken(seat, AutoReason));
 
-        return state with
-        {
-            Players = players,
-            Phase = HandPhase.Betting,
-            BettingRound = 1,
-            ToActSeat = null,
-            TurnDeadlineMs = 0,
-        };
+        return BettingRound.Begin(state with { Players = players }, round: 1, ctx, events);
     }
 }

@@ -30,7 +30,7 @@ public class HitOrStayTests
         r.Then(new HitOrStay(seat ?? r.State.ToActSeat!.Value, r.State.TurnId, d), ctx);
 
     private static int[] TurnSeats(IEnumerable<EngineResult> steps) =>
-        steps.SelectMany(s => s.Events.OfType<TurnStarted>()).Select(t => t.Seat).ToArray();
+        steps.SelectMany(s => s.Events.OfType<TurnStarted>()).Where(t => t.Phase == HandPhase.HitOrStay).Select(t => t.Seat).ToArray();
 
     private static HandState Fold(HandState s, int seat) =>
         s with { Players = s.Players.SetItem(seat, s.Players[seat] with { Folded = true }) };
@@ -189,12 +189,12 @@ public class HitOrStayTests
         r = Act(r, ctx, HitDecision.Hit).Ok();
 
         Assert.Equal(
-            [typeof(PlayerHit), typeof(HitPhaseEnded)], r.Events.Select(e => e.GetType()));
+            [typeof(PlayerHit), typeof(HitPhaseEnded), typeof(TurnStarted)], r.Events.Select(e => e.GetType()));
         Assert.Equal(HitPhaseEndReason.DeckEmpty, r.Single<HitPhaseEnded>().Reason);
         Assert.Empty(r.State.Deck);
         Assert.Equal(HandPhase.Betting, r.State.Phase);
         Assert.Equal(2, r.State.BettingRound);
-        Assert.Null(r.State.ToActSeat);
+        Assert.Equal(0, r.State.ToActSeat); // Apostas 2 abre no primeiro a agir (M1-T4)
         Assert.All(r.State.Players.Values, p => Assert.True(p.Stayed));
         Assert.Empty(r.State.Players[2].Hits);
         Assert.Empty(r.State.Players[3].Hits);
@@ -206,7 +206,7 @@ public class HitOrStayTests
     {
         var (r, _) = Reach(deck: Sequential(12));
 
-        Assert.Equal([typeof(HitPhaseEnded)], r.Events.Select(e => e.GetType()));
+        Assert.Equal([typeof(HitPhaseEnded), typeof(TurnStarted)], r.Events.Select(e => e.GetType()));
         Assert.Equal(HitPhaseEndReason.DeckEmpty, r.Single<HitPhaseEnded>().Reason);
         Assert.Equal(HandPhase.Betting, r.State.Phase);
         Assert.Equal(2, r.State.BettingRound);
@@ -222,8 +222,9 @@ public class HitOrStayTests
         Assert.Equal(HitPhaseEndReason.AllStayed, r.Single<HitPhaseEnded>().Reason);
         Assert.Equal(HandPhase.Betting, r.State.Phase);
         Assert.Equal(2, r.State.BettingRound);
-        Assert.Null(r.State.ToActSeat);
-        Assert.Equal(0L, r.State.TurnDeadlineMs);
+        Assert.Equal(new TurnStarted(r.State.TurnId, 0, HandPhase.Betting, 2, Later + 10_000), r.Single<TurnStarted>());
+        Assert.Equal(0, r.State.ToActSeat);
+        Assert.Equal(Later + 10_000, r.State.TurnDeadlineMs);
     }
 
     [Fact]
@@ -275,7 +276,7 @@ public class HitOrStayTests
         for (var i = 0; i < 3; i++) r = Act(r, ctx, HitDecision.Stay).Ok();
         r = r.Then(new TurnTimeout(r.State.TurnId), ctx).Ok();
 
-        Assert.Equal([typeof(PlayerStayed), typeof(AutoActionTaken), typeof(HitPhaseEnded)], r.Events.Select(e => e.GetType()));
+        Assert.Equal([typeof(PlayerStayed), typeof(AutoActionTaken), typeof(HitPhaseEnded), typeof(TurnStarted)], r.Events.Select(e => e.GetType()));
         Assert.Equal(2, r.State.BettingRound);
     }
 

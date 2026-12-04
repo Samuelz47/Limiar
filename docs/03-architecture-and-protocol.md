@@ -112,7 +112,10 @@ public sealed record HandState(
     ImmutableArray<Card> Deck /* restante, [0] = topo */, ImmutableArray<int> ActionOrder,
     ImmutableDictionary<int, PlayerHand> Players, HandPhase Phase, int? BettingRound,
     int? ToActSeat, long TurnId, long TurnDeadlineMs);
-    // + BettingState (M1-T4) e Pots (M1-T6)
+    // + init: BettingState? Betting (só em Betting) e ImmutableArray<Pot> Pots (último BuildPots)
+
+public sealed record BettingState(long CurrentBet, long MinRaiseIncrement /* começa no ante */,
+    ImmutableSortedSet<int> Acted /* agiram desde o último aumento completo */);
 
 public sealed record PlayerHand(
     int Seat, long Stack, ImmutableArray<Card> Initial /* 3 */, int? ChosenSlot /* pendente */,
@@ -125,6 +128,9 @@ public sealed record PlayerHand(
 // em Start e EngineContext.NowMs em Apply. Todo prazo de turno aberto por um comando é NowMs + 10.000.
 // HitOrStay: comando HitOrStay(Seat, TurnId, Hit|Stay); um TurnStarted por turno (1 assento por vez),
 // próximo = primeiro elegível (não desistiu, não parou) depois de quem agiu, em ordem circular.
+// Betting: comando PlaceBet(Seat, TurnId, action, amount?) (amount = total na rodada, só em bet/raise);
+// legalidade em BettingRules.Legal(state, seat) → LegalActions (= objeto Legal de §3.5, montado pela projeção).
+// Fim de Betting(1) → HitOrStayPhase.Begin; fim das compras → BettingRound.Begin(2); W.O. → Payout.
 
 public readonly record struct Card(sbyte Value); // −1..7. Sem id: cartas iguais são indistinguíveis.
 ```
@@ -602,3 +608,4 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 | 2026-12-03 | D-000 | Versão inicial (protocolVersion 1) | Backend & Engine Dev |
 | 2026-12-04 | M1-T3 | §2.3: `HandState`/`PlayerHand` alinhados ao engine (stack, ordem de ação, escolha pendente; `Start`/`Apply` com `EngineContext`) | Backend & Engine Dev |
 | 2026-12-04 | M1-T5 | §2.3: relógio de `Apply` via `EngineContext.NowMs`; fase `HitOrStay` turno a turno (comando `HitOrStay`, eventos `TurnStarted`/`PlayerHit`/`PlayerStayed`/`HitPhaseEnded`) | Backend & Engine Dev |
+| 2026-12-04 | M1-T4 | §2.3: `BettingState`, `Pots`, `PlaceBet`/`BettingRules.Legal` e encadeamento Betting(1) → HitOrStay → Betting(2) (sem mudança no contrato SignalR) | Backend & Engine Dev |

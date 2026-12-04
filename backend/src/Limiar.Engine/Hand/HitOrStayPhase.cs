@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Limiar.Engine.Betting;
 using Limiar.Engine.Events;
 
 namespace Limiar.Engine.Hand;
@@ -8,7 +9,7 @@ namespace Limiar.Engine.Hand;
 /// parou e não desistiu escolhe <c>Hit</c> ou <c>Stay</c>. All-in participa; estourado também. A
 /// vez é sempre de um assento por vez (<see cref="HandState.ToActSeat"/>), então a "volta" não
 /// precisa de contador: o próximo elegível depois de quem agiu, em ordem circular, é o da vez.
-/// Termina quando todos pararam ou o baralho acabou; vai para <c>Betting(2)</c>.
+/// Termina quando todos pararam ou o baralho acabou; abre <c>Betting(2)</c> via <see cref="BettingRound.Begin"/>.
 /// </summary>
 public static class HitOrStayPhase
 {
@@ -95,7 +96,7 @@ public static class HitOrStayPhase
         HandState state, int afterIndex, EngineContext ctx, ImmutableArray<DomainEvent>.Builder events)
     {
         if (state.Deck.IsEmpty)
-            return End(state, HitPhaseEndReason.DeckEmpty, events);
+            return End(state, HitPhaseEndReason.DeckEmpty, ctx, events);
 
         var n = state.ActionOrder.Length;
         for (var step = 1; step <= n; step++)
@@ -110,10 +111,11 @@ public static class HitOrStayPhase
             return state with { ToActSeat = seat, TurnId = turnId, TurnDeadlineMs = deadline };
         }
 
-        return End(state, HitPhaseEndReason.AllStayed, events);
+        return End(state, HitPhaseEndReason.AllStayed, ctx, events);
     }
 
-    private static HandState End(HandState state, HitPhaseEndReason reason, ImmutableArray<DomainEvent>.Builder events)
+    private static HandState End(
+        HandState state, HitPhaseEndReason reason, EngineContext ctx, ImmutableArray<DomainEvent>.Builder events)
     {
         var players = state.Players;
         // Baralho vazio: quem não parou é tratado como Stay (01 §5.5).
@@ -121,13 +123,7 @@ public static class HitOrStayPhase
             players = players.SetItem(p.Seat, p with { Stayed = true });
 
         events.Add(new HitPhaseEnded(reason));
-        return state with
-        {
-            Players = players,
-            Phase = HandPhase.Betting,
-            BettingRound = 2,
-            ToActSeat = null,
-            TurnDeadlineMs = 0,
-        };
+        // Apostas 2 (M1-T4): abre o 1º turno ou pula a rodada (≤ 1 jogador com fichas → Showdown).
+        return BettingRound.Begin(state with { Players = players }, round: 2, ctx, events);
     }
 }

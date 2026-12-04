@@ -9,6 +9,7 @@ public enum EngineError
     InvalidSlot,
     NotYourTurn,
     IllegalAction,
+    InvalidAmount,
 }
 
 public static class EngineErrorCodes
@@ -21,6 +22,7 @@ public static class EngineErrorCodes
         EngineError.InvalidSlot => "ILLEGAL_ACTION",
         EngineError.NotYourTurn => "NOT_YOUR_TURN",
         EngineError.IllegalAction => "ILLEGAL_ACTION",
+        EngineError.InvalidAmount => "INVALID_AMOUNT",
         _ => throw new ArgumentOutOfRangeException(nameof(error), error, null),
     };
 }

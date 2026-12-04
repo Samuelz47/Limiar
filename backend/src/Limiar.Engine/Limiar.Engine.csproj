@@ -3,4 +3,9 @@
   <PropertyGroup>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- Testes abrem a rodada 2 direto (a fase de compras que a chama é M1-T5). -->
+    <InternalsVisibleTo Include="Limiar.Engine.Tests" />
+  </ItemGroup>
+
 </Project>

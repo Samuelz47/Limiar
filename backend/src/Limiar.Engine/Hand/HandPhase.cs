@@ -7,7 +7,7 @@ namespace Limiar.Engine.Hand;
 public enum HandPhase
 {
     ChoosingReveal,
-    /// <summary>Rodada de apostas; o número da rodada está em <see cref="HandState.BettingRound"/>. Implementada em M1-T4.</summary>
+    /// <summary>Rodada de apostas; o número da rodada está em <see cref="HandState.BettingRound"/>. Pode ser pulada (01 §5).</summary>
     Betting,
     HitOrStay,
     Showdown,
