@@ -1,0 +1,367 @@
+# 05 — UI/UX e Estilo Visual
+
+> Dono: **Mobile & Game Feel Dev**. Mudanças de paleta ou tipografia precisam de aprovação do Orquestrador. Implementação: `mobile/lib/app/theme/`, `mobile/lib/features/table/`, `mobile/shaders/`, `mobile/assets/`.
+>
+> Este documento **não** muda regra de jogo. Tudo o que a UI mostra vem do servidor (`03`), exceto a soma das **próprias** cartas, que o cliente pode somar só para exibir (`04` A2.1).
+
+---
+
+## 1. Direção de arte
+
+**Conceito: "Mesa à meia-luz".** Pixel art nítida, neo-retrô arcade, sobre um feltro grafite-esmeralda quase preto. Dourado fosco marca o que é valioso (pote, limite, vitória). Carmesim é reservado para perigo (estouro, timer acabando, all-in). A sensação é de jogo de cartas tátil e sério, sem neon de cassino, sem caça-níquel, sem dourado brilhante.
+
+| Pilar | Faz | Não faz |
+|---|---|---|
+| Nitidez | Pixels inteiros, contorno de 1 px de arte, sem anti-aliasing em sprite | Sprites borrados, escala fracionária em repouso |
+| Sobriedade | Paleta escura e fechada (§2.1), brilho só em eventos | Arco-íris, gradientes saturados, luzes piscando sem evento |
+| Tato | Cartas com peso: mola, inclinação, idle sutil | Animações lineares e "flutuantes" sem física |
+| Legibilidade | Números grandes, contraste AA, nunca só cor como informação | Texto pixelado abaixo de 12 dp |
+
+### 1.1 Referência de game feel e limites de originalidade
+A referência de **sensação** é um roguelike de cartas pixelado do mercado (Balatro): cartas vivas, mola, tilt, pop numérico. A referência vale **só para física e ritmo**. É proibido reproduzir:
+- O fundo psicodélico em espiral saturada, a camada de efeito CRT e a paleta vermelho/azul dele.
+- Fontes, layout de HUD (painel lateral), molduras de carta, ícones, curingas ou qualquer asset.
+- Qualquer texto, nome ou símbolo de terceiros (`AGENTS.md`, regra 12).
+
+O que nos diferencia: fundo de **ondas de feltro com dither ordenado** em tons escuros, cartas **só numéricas** (−1 a 7) com retícula de pips própria, borda de mesa em feltro e a paleta grafite/esmeralda/dourado fosco.
+
+---
+
+## 2. Design system (tokens)
+
+Arquivo: `mobile/lib/app/theme/tokens.dart` (gerado à mão a partir desta tabela; a tabela é a fonte).
+
+### 2.1 Cores
+
+| Token | HEX | Uso |
+|---|---|---|
+| `abyss` | `#0A0F0E` | Fundo mais profundo, letterbox, vinheta |
+| `felt900` | `#0E1B17` | Fundo base do shader (tom 1) |
+| `felt800` | `#132822` | Shader (tom 2), painéis |
+| `felt700` | `#1A3A30` | Shader (tom 3), superfície da mesa |
+| `felt500` | `#2C5E4C` | Realces do feltro, bordas internas |
+| `graphite800` | `#1B2023` | Barra de ações, sheets |
+| `graphite600` | `#2A3135` | Botão secundário, slots vazios |
+| `graphite400` | `#4B565B` | Divisores, ícones inativos |
+| `ink900` | `#08090A` | Contorno de sprites (1 px de arte), sombras |
+| `paper100` | `#EDE6D3` | Face da carta |
+| `paper300` | `#C9C0A8` | Sombra interna da carta, texto sobre carmesim |
+| `cardInk` | `#1C1B19` | Numerais e pips da carta |
+| `text100` | `#ECE6D6` | Texto primário |
+| `text300` | `#A8A190` | Texto secundário |
+| `text500` | `#5F5A4E` | Desabilitado |
+| `gold300` | `#E3C47E` | Brilho do dourado, flash do pop |
+| `gold500` | `#C69C45` | **Destaque principal**: pote, limite, botão primário |
+| `gold700` | `#87672A` | Sombra do dourado, borda do botão primário |
+| `amber500` | `#DE8A2F` | Aviso: timer ≤ 5 s, aposta a pagar |
+| `crimson300` | `#D64657` | Texto de perigo sobre fundo escuro |
+| `crimson500` | `#B01F2E` | Estouro, all-in, timer ≤ 3 s |
+| `crimson800` | `#560E17` | Flash de vinheta de estouro |
+| `jade400` | `#47A98C` | Carta −1, "salvo!", confirmação |
+| `jade700` | `#1F5C4B` | Fundo de toast positivo |
+
+Regras:
+- Texto primário sobre `felt900`/`graphite800`: contraste ≥ 7:1. `gold500` sobre `graphite800`: ≥ 4,5:1 (validar no M3-T2).
+- **Nunca só cor**: estouro = carmesim **e** ícone ⚠ **e** texto "ESTOUROU". −1 = jade **e** sinal "−" no numeral.
+- Paleta-mestre de sprites: os 24 tokens acima + até 8 cores extras de rampa (documentadas em `mobile/assets/palette.gpl`). Total ≤ 32 cores.
+
+### 2.2 Temas de mesa (cosméticos `table_theme` de `02` §4)
+Um tema troca **só** as cores (uniforms do shader + tint da borda). Não há sprite extra por tema.
+
+| SKU | `uColorDeep` | `uColorMid` | `uColorHi` | Tint da borda |
+|---|---|---|---|---|
+| `theme_graphite` (padrão) | `#0E1B17` | `#132822` | `#1A3A30` | `#2C5E4C` |
+| `theme_night_neon` | `#0D0E1C` | `#15183A` | `#1F2550` | `#3D4A9E` |
+| `theme_copper` | `#141110` | `#241B16` | `#3A2A1F` | `#9A5B34` |
+| `theme_aurora` | `#0B1618` | `#10292C` | `#1D3D3F` | `#5E4A8C` |
+
+### 2.3 Tipografia
+Fontes empacotadas em `mobile/assets/fonts/` (licença SIL OFL 1.1). **Não** usar download em runtime (`google_fonts`): offline e privacidade.
+
+| Estilo | Fonte | Tamanho (dp) | Peso | Uso |
+|---|---|---|---|---|
+| `display` | Pixelify Sans | 40 | 700 | Título de resultado ("VOCÊ VENCEU") |
+| `title` | Pixelify Sans | 28 | 600 | Títulos de tela, nome da sala |
+| `body` | Pixelify Sans | 16 | 400 | Texto corrido, nomes de jogador |
+| `caption` | Pixelify Sans | 12 | 400 | Rótulos secundários (mínimo absoluto) |
+| `button` | Silkscreen | 16 | 700 | Botões (CAIXA ALTA) |
+| `buttonLg` | Silkscreen | 24 | 700 | PUXAR / PARAR |
+| `label` | Silkscreen | 12 | 400 | Chips de status ("ALL-IN", "PAROU") |
+
+**Números do jogo** (limite, pote, stacks, valores de carta, timer) **não** usam fonte: usam `PixelDigits`, um `CustomPainter` com glifos bitmap próprios de 5×7 px de arte (`0–9`, `−`, `+`, `k`, `M`). Motivos: largura fixa (o count-up não "pula"), nitidez em escala inteira e identidade própria.
+
+| Uso de `PixelDigits` | Escala (px de arte por pixel do glifo) |
+|---|---|
+| Numeral central da carta do jogador | 3 |
+| Limite no centro da mesa | 4 |
+| Pote | 3 |
+| Stack do oponente, timer | 2 |
+| Canto da carta, cartas mini | 1 |
+
+Formatação: até 9.999 o número é exibido inteiro; de 10.000 a 999.999 usa `12,5k`; daí em diante, `1,2M`. Separador decimal: vírgula (pt-BR).
+
+### 2.4 Grade de pixel e renderização pixel-perfect
+
+- **Pixel de arte (`ap`)**: unidade de layout de todo sprite e elemento pixelado.
+- `artScale` (pixels físicos por `ap`) = `clamp(floor(larguraFísica / 180), 3, 8)`. Em 1080 px de largura → 6 (tela com 180 ap de largura).
+- 1 `ap` em dp = `artScale / devicePixelRatio`. Fica centralizado em `PixelGrid.of(context)`.
+- Sprites: `Image(filterQuality: FilterQuality.none, isAntiAlias: false)`, tamanho = `spriteSize × artScale / dpr`. Só **escala inteira** de `artScale`.
+- **Em repouso**, posições de sprites e painéis pixelados são arredondadas para múltiplos de 1 `ap` (`PixelSnap`). **Em movimento** (mola, tilt, voo de ficha) a posição é livre e o snap volta quando a animação acaba.
+- `CustomPainter` pixelado desenha só retângulos alinhados ao grid (`canvas.drawRect` com coordenadas inteiras em `ap`), com `Paint()..isAntiAlias = false`.
+- Espaçamento: múltiplos de 2 `ap` (`s1 = 2ap`, `s2 = 4ap`, `s3 = 6ap`, `s4 = 8ap`, `s6 = 12ap`).
+- Alvos de toque: ≥ 48 dp, mesmo que o desenho seja menor (área de toque invisível).
+- Impeller ligado (padrão). `RepaintBoundary` em cada assento, em cada carta e no fundo.
+
+---
+
+## 3. Pipeline de assets (zero 3D)
+
+### 3.1 O que é código Flutter puro
+
+| Elemento | Implementação |
+|---|---|
+| Face das cartas (−1 a 7) | `CardFacePainter`: moldura de 28×40 ap (mini: 14×20 ap), fundo `paper100`, sombra `paper300`, numeral central com `PixelDigits` em escala 3, numerais de canto em escala 1, **retícula de pips** (losangos de 3×3 ap em grade fixa por valor; −1 = 1 losango vazado em `jade400`) |
+| Numerais (todos) | `PixelDigits` (§2.3) |
+| Botões, painéis, sheets, toasts | `PixelPanel`: 9-slice desenhado em código (borda de 1 ap `ink900`, chanfro de 1 ap claro em cima e à esquerda, escuro embaixo e à direita) |
+| HUD: placa do limite, pote, badges, chips de status | `PixelPanel` + `PixelDigits` + Pixelify/Silkscreen |
+| Anel do timer | `TimerRingPainter`: 24 segmentos discretos em volta do avatar (apagam 1 a 1) |
+| Slider de aposta | `PixelSlider`: trilho de 2 ap, thumb de 8×8 ap, marcas em ½ pote / pote |
+| Moldura do avatar e indicador de vez | `PixelPanel` com borda `gold500` piscando em degrau (2 estados, 500 ms) |
+| Pilha do baralho | Pilha de 3 a 5 versos (sprite) deslocados 1 ap, quantidade por `deckCount` |
+| Partículas | Sistema simples em `CustomPainter` (posição/velocidade/vida), desenhando sprites de partícula |
+
+### 3.2 Fragment shader (GLSL)
+
+Só **1 shader** no MVP: `mobile/shaders/felt_waves.frag` (declarado em `pubspec.yaml > flutter > shaders`), carregado com `FragmentProgram.fromAsset`. Ele desenha o fundo inteiro da mesa e do lobby.
+
+| Uniform | Tipo | Valor |
+|---|---|---|
+| `uSize` | vec2 | Tamanho em px físicos |
+| `uTime` | float | Segundos (congelado se "Reduzir movimento") |
+| `uPixel` | float | `artScale` (o shader pixeliza na mesma grade dos sprites) |
+| `uColorDeep`, `uColorMid`, `uColorHi` | vec3 | Cores do tema (§2.2) |
+| `uIntensity` | float | 0,0–1,0 (padrão 0,35; lobby 0,25) |
+| `uVignette` | float | Força da vinheta (padrão 0,55) |
+| `uPulse` | float | 0–1, anima flash de evento (estouro → carmesim, vitória → dourado) |
+| `uPulseColor` | vec3 | `crimson800` ou `gold700` |
+
+Algoritmo (esboço; o código final pertence ao M3-T9):
+
+```glsl
+#include <flutter/runtime_effect.glsl>
+uniform vec2 uSize; uniform float uTime, uPixel, uIntensity, uVignette, uPulse;
+uniform vec3 uColorDeep, uColorMid, uColorHi, uPulseColor;
+out vec4 fragColor;
+
+// Dither ordenado 4x4 sem arrays (o GLSL do Flutter não aceita array constante)
+float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
+float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }   // 0..1
+
+void main() {
+  vec2 cell = floor(FlutterFragCoord().xy / uPixel);          // grade de pixel de arte
+  vec2 uv = (cell * uPixel - 0.5 * uSize) / uSize.y;
+  float t = uTime * 0.06;                                      // muito lento
+  float r = length(uv);
+  float a = atan(uv.y, uv.x) + 0.35 * sin(r * 2.2 - t);        // torção leve (não espiral psicodélica)
+  float w = sin(r * 7.0 - t * 2.0 + sin(a * 2.0 + t) * 0.8)
+          + 0.5 * sin(uv.x * 5.0 + t * 1.3);
+  w = 0.5 + 0.5 * (w / 1.5) * uIntensity;                      // 0..1 com amplitude contida
+  float q = floor(w * 3.0 + bayer4(cell));                    // 3 tons + dither
+  vec3 col = q < 1.0 ? uColorDeep : (q < 2.0 ? uColorMid : uColorHi);
+  float vig = smoothstep(0.35, 1.05, r) * uVignette;
+  col = mix(col, vec3(0.039, 0.059, 0.055), vig);              // abyss
+  col = mix(col, uPulseColor, uPulse * (0.4 + 0.6 * vig));    // flash puxado para as bordas
+  fragColor = vec4(col, 1.0);
+}
+```
+
+Regras do shader:
+- Custo-alvo ≤ 3 ms de GPU por frame no aparelho de referência (§7).
+- Para (sem `uTime` avançando) com o app em background, com "Reduzir movimento" ligado e em telas sem animação (Loja).
+- **Fallback**: se o tempo médio de raster for > 12 ms em 120 frames, `uTime` congela e o shader só redesenha em `uPulse`. Se `FragmentProgram` falhar ao carregar, usa um `Container` com `felt900` + `RadialGradient` de vinheta.
+
+### 3.3 Sprites pixel art 2D (lista mínima do MVP)
+
+Ferramenta: Aseprite ou LibreSprite. Fontes `.aseprite` em `art/` (fora do bundle). Export: PNG-32, só 1×, sem anti-aliasing, paleta §2.1, contorno de 1 ap `ink900`, luz vinda do topo-esquerda. Caminho: `mobile/assets/sprites/<categoria>/<nome>.png`.
+
+| Categoria | Arquivos | Tamanho (ap) | Qtde |
+|---|---|---|---|
+| Versos de carta (`card_back`, `02` §4) | `backs/<sku>.png` + `backs/<sku>_mini.png` para os 6 SKUs | 28×40 e 14×20 | 12 |
+| Fichas | `chips/chip_<cor>_top.png` e `chips/chip_<cor>_side.png` para 4 cores (`graphite`, `jade`, `crimson`, `gold`) | 12×12 e 12×3 | 8 |
+| Avatares (`avatar`, `02` §4) | `avatars/<sku>.png` para os 8 SKUs | 32×32 | 8 |
+| Ícones UI | `icons/<nome>.png`: `coin`, `deck`, `limit`, `timer`, `hit`, `stay`, `fold`, `check`, `allin`, `reveal`, `shop`, `gift`, `video`, `settings`, `sound_on`, `sound_off`, `back`, `close`, `lock`, `crown`, `warning`, `wifi_off` | 16×16 | 22 |
+| Borda da mesa | `table/felt_border_9slice.png` (escala de cinza, tingida pelo tema) | 24×24 | 1 |
+| Partículas | `fx/spark.png`, `fx/glint.png`, `fx/dust.png` | 5×5, 3×3, 2×2 | 3 |
+| Marca | `brand/wordmark_limiar.png`, `brand/app_icon_32.png` (ampliado ×32 para os ícones da loja) | 96×24, 32×32 | 2 |
+| **Total** | | | **56** |
+
+Validação automática (`tools/check_sprites.py`, task M3-T13): toda cor ∈ `palette.gpl`, dimensões iguais às da tabela, sem pixels semitransparentes (alpha ∈ {0, 255}), nome igual a um SKU do catálogo de `02`.
+
+Orçamento: soma dos PNGs < 600 KB; memória decodificada < 8 MB.
+
+---
+
+## 4. Wireframe da mesa (retrato, uma mão)
+
+Referência: 360×780 dp (180×390 ap com `artScale/dpr = 2`). Percentuais da altura útil (descontada a safe area).
+
+```
+┌──────────────────────────────────────────┐
+│ [←]  INICIANTE · ANTE 10        [⚙] [🔇] │  6%  Barra superior
+├──────────────────────────────────────────┤
+│        ┌────┐     ┌────┐     ┌────┐      │
+│        │ O2 │     │ O3 │     │ O4 │      │      Arco de oponentes: até 5
+│        └────┘     └────┘     └────┘      │      (3 no topo, 2 nas laterais)
+│        ▯▯▣ 540   ▯▯▣▣ 90    ▯▯▣ 1,2k     │ 28%  avatar 32 ap + anel do timer
+│ ┌────┐                            ┌────┐ │      ▯ fechada  ▣ aberta (mini)
+│ │ O1 │                            │ O5 │ │
+│ └────┘                            └────┘ │
+│ ▯▯▣ 300                         ▯▯▣ 80   │
+├──────────────────────────────────────────┤
+│ [baralho 14]    ╔═══════════╗            │
+│                 ║  LIMITE   ║            │ 18%  Placa do limite (dourado),
+│                 ║     9     ║            │      pote(s), baralho, banner de fase
+│                 ╚═══════════╝            │
+│       POTE 250  ·  PARALELO 120          │
+├──────────────────────────────────────────┤
+│  ┌───┐ ┌───┐ ┌───┐ ┌───┐                 │
+│  │ 2 │ │ 5 │ │ 1 │ │ 1 │   SOMA 9 / 9    │ 22%  Suas cartas (28×40 ap, leque)
+│  │   │ │ ★ │ │   │ │ + │                 │      ★ = revelada, + = comprada
+│  └───┘ └───┘ └───┘ └───┘   STACK 380     │      soma local só para exibir
+├──────────────────────────────────────────┤
+│  ◔ 7s  SUA VEZ                           │
+│ ┌──────────────────┐ ┌──────────────────┐│ 26%  ZONA DO POLEGAR
+│ │      PUXAR       │ │      PARAR       ││      barra de ações contextual
+│ └──────────────────┘ └──────────────────┘│
+└──────────────────────────────────────────┘
+```
+
+Posições dos oponentes por tamanho de mesa (o jogador local fica sempre embaixo; os assentos giram para manter a ordem horária):
+
+| Jogadores | Posições (sentido horário a partir do jogador local) |
+|---|---|
+| 4 | O1 lateral esquerda, O3 topo centro, O5 lateral direita |
+| 5 | O1 lateral esquerda, O2 topo esquerda, O4 topo direita, O5 lateral direita |
+| 6 | O1, O2, O3, O4, O5 (todas) |
+
+### 4.1 Barra de ações por fase (35% inferiores da tela, polegar)
+
+| Fase | Conteúdo |
+|---|---|
+| Esperando (não é sua vez) | Texto "VEZ DE {nome}" + anel do timer do jogador da vez. Sem botões |
+| `ChoosingReveal` | "TOQUE NA CARTA QUE VAI MOSTRAR". A carta tocada sobe (seleção). Botão primário `MOSTRAR` (dourado), habilitado após a seleção. Dá para trocar até o fim do tempo |
+| `Betting`, `toCall == 0` | `PASSAR` (secundário) · `APOSTAR ▲` (primário). Sem `DESISTIR` (D-006) |
+| `Betting`, `toCall > 0` | `DESISTIR` (secundário, carmesim no texto) · `PAGAR {x}` (secundário) · `AUMENTAR ▲` (primário) |
+| Sheet de aposta (sobe acima da barra) | Valor em `PixelDigits` escala 3 · `PixelSlider` de `minBet/minRaiseTo` até `allInAmount` · atalhos `½ POTE`, `POTE`, `ALL-IN` · `CONFIRMAR`. Arrastar para baixo fecha |
+| `HitOrStay` | `PUXAR` e `PARAR` grandes, 50/50, `buttonLg` |
+| Fim da mão | Resultado no centro. A barra mostra `SAIR DA MESA` (secundário) até a próxima mão |
+| `RebuyOffer` | Sheet: slider de recompra (`min`–`max`), `RECOMPRAR` / `SAIR` |
+
+- Os botões habilitados vêm **só** do objeto `legal` do servidor. Sem `legal` → nada habilitado.
+- O toque envia o comando e deixa o botão em estado "enviando" (pressionado, sem spinner) até o ack. Com erro, volta e mostra um toast curto.
+
+### 4.2 Outras telas (layout resumido)
+
+| Tela | Estrutura (topo → polegar) |
+|---|---|
+| Lobby | Saldo (`PixelDigits`) + botão Recompensas · 3 cartões de sala (ante, buy-in, online) · seletor de buy-in · `JOGAR` (primário, na zona do polegar) |
+| Recompensas | Calendário de 7 dias da sequência · `RESGATAR` · 3 slots de vídeo (`ASSISTIR +300`) · contagem regressiva até `nextResetUtc` |
+| Loja | Abas Mesa / Verso / Avatar · grade 2 colunas com prévia viva (carta com idle) · preço · `COMPRAR` / `EQUIPAR` |
+| Perfil | Avatar, nome gerado, itens equipados, aviso "conta convidada: vincular em breve" |
+
+---
+
+## 5. Game feel e movimento
+
+Física: `SpringSimulation` + `AnimationController.animateWith` (sem pacote extra). Um único `Ticker` por mesa (`TableAnimator`) movimenta idle e partículas.
+
+### 5.1 Cartas
+
+| Efeito | Especificação |
+|---|---|
+| **Idle** | Translação Y = `sin(2π·t/P + φ) × 1 ap`, rotação = `sin(2π·t/(P·1,3) + φ) × 1,0°`. `P` ∈ [2,4 s; 3,2 s] e `φ` sorteados por carta (seed = índice). Só nas suas cartas e na placa do limite |
+| **Distribuir / comprar** | Voa do baralho até o slot: mola `mass 1, stiffness 260, damping 22` na posição; rotação inicial −12° → 0° com a mesma mola; intervalo de 70 ms entre cartas |
+| **Virar** | `scaleX` 1 → 0 (90 ms, easeIn), troca verso/face, 0 → 1 (90 ms, easeOut) + overshoot de mola leve (`stiffness 600, damping 20`) |
+| **Selecionar** (escolha da revelada) | Sobe −6 ap, escala 1,06, mola `stiffness 520, damping 26`; as outras cartas escurecem para 70% |
+| **Tilt pseudo-3D** (tocar/arrastar) | `Matrix4.identity()..setEntry(3, 2, 0.0015)..rotateX(-dy·θ)..rotateY(dx·θ)`, com `dx, dy` ∈ [−1, 1] (posição do dedo em relação ao centro da carta) e `θ` máx. 14°. Uma faixa de brilho de 1 ap (`paper100` → branco 30%) desliza na direção oposta. Ao soltar: volta com mola `stiffness 300, damping 16` (1 balanço visível) |
+| **Desistir** | As cartas deslizam 12 ap para baixo, inclinam 8° e somem (220 ms, easeIn). As cartas do oponente viram mini fechadas acinzentadas |
+| **Revelação simultânea** | Todas as reveladas viram juntas, 40 ms de diferença em ordem horária (só cosmético; o evento é único) |
+| **Showdown** | As fechadas viram em sequência por assento (120 ms). A melhor mão sobe 4 ap com borda `gold500` |
+
+### 5.2 Números, fichas e tela
+
+| Efeito | Especificação |
+|---|---|
+| **Pop numérico** (pote, stack, saldo) | Count-up de 450 ms, `easeOutCubic`, em `PixelDigits`; escala 1 → 1,18 → 1 com mola `stiffness 700, damping 18`; flash `gold300` de 120 ms nos dígitos |
+| **Fichas voando** | Aposta: de 1 a 6 sprites de ficha do assento ao pote em arco (Bézier quadrática, 300 ms, intervalo de 40 ms). Prêmio: pote → vencedor, mesmo movimento, e pop no stack |
+| **Sorteio do limite** | Por 600 ms, a placa cicla números 5–12 (puramente cosmético) e para no valor do evento `LimitRolled`. A animação **só começa depois** do evento chegar |
+| **Screen shake: all-in próprio ou alheio** | 200 ms, amplitude de 3 ap com decaimento exponencial, direção aleatória a 30 Hz, deslocamento arredondado para ap inteiro. All-in alheio: 120 ms, 2 ap |
+| **Screen shake: estouro** (sua soma local > L) | 280 ms, 4 ap + `uPulse` carmesim 0 → 0,6 → 0 (350 ms) |
+| **Salvo pelo −1** | Carta −1 com contorno `jade400` pulsando 2× + toast "SALVO!" |
+| **Vitória** | 12 partículas `spark` saindo do pote, `uPulse` dourado 0,35, pop do stack |
+| **Timer** | Anel de 24 segmentos. ≤ 5 s → `amber500`; ≤ 3 s → `crimson500` e pulso de escala 1,08 por segundo |
+
+### 5.3 Fila de animação × estado do servidor
+- Os eventos atualizam o **estado** na hora (`TableStore`). As animações rodam numa fila (`AnimationQueue`) por cima.
+- Se a fila acumular > 1,5 s de atraso, ela faz **fast-forward**: termina tudo instantaneamente e renderiza o snapshot atual.
+- A barra de ações e o timer usam sempre o estado atual (nunca esperam animação): o jogador não perde tempo de turno por causa de animação.
+- `Resync`/`TableSnapshot` limpa a fila e renderiza sem animar.
+
+### 5.4 Haptics (`HapticFeedback`)
+
+| Momento | Chamada |
+|---|---|
+| Selecionar carta, passo do slider (a cada 10% do range), toque em botão | `selectionClick()` |
+| Receber carta, ficha batendo | `lightImpact()` |
+| Começo do **seu** turno; cada segundo ≤ 3 s no seu turno | `mediumImpact()` |
+| All-in (seu), vitória | `heavyImpact()` |
+| Seu estouro | `heavyImpact()` + `heavyImpact()` com 90 ms de intervalo |
+
+### 5.5 Acessibilidade de movimento
+- O ajuste "Reduzir movimento" (padrão = `MediaQuery.disableAnimations`) desliga idle, shake, tilt e `uTime`. Molas viram transições de 150 ms.
+- Ajuste "Vibração" (padrão ligado) desliga todos os haptics.
+- Escala de texto limitada a 1,0–1,3 (`TextScaler.clamp`). O layout é testado nos dois extremos (MOB-03).
+
+---
+
+## 6. Efeitos sonoros (SFX) do MVP
+
+Formato: OGG Vorbis, mono, 44,1 kHz, pico −1 dBFS, normalizado por volume percebido. Cada arquivo < 40 KB, total < 600 KB. Criados de forma original (síntese em geradores tipo sfxr/ChipTone + foley gravado). Licença e origem de cada um em `mobile/assets/LICENSES.md`. Reprodução com `audioplayers` (`AudioPool` para os sons repetitivos). Sem música no MVP.
+
+| ID | Arquivo | Gatilho | Caráter | Variação |
+|---|---|---|---|---|
+| `sfx_shuffle` | `shuffle.ogg` | `HandStarted` | Riffle curto de papel, 600 ms | — |
+| `sfx_deal` | `deal.ogg` | Cada carta distribuída/comprada | "Fsst" de carta deslizando | Pitch 0,95–1,05 |
+| `sfx_flip` | `flip.ogg` | Virar carta | Estalo seco de papel | **Pitch 0,90–1,12 aleatório** |
+| `sfx_chip` | `chip.ogg` | Ficha batendo (aposta) | Clique de cerâmica | Pitch 0,95–1,08; até 3 sobrepostos |
+| `sfx_chips_collect` | `chips_collect.ogg` | Potes formados, prêmio | Cascata de fichas, 500 ms | — |
+| `sfx_check` | `check.ogg` | Passar | 2 toques na mesa | — |
+| `sfx_fold` | `fold.ogg` | Desistir | Varrida de cartas | — |
+| `sfx_allin` | `allin.ogg` | All-in | Baque grave + fichas | — |
+| `sfx_turn` | `turn.ogg` | Início do seu turno | Ping curto de 2 notas | — |
+| `sfx_tick` | `tick.ogg` | 3, 2, 1 s do **seu** turno | Tique de relógio retrô | Pitch sobe a cada segundo (1,0 → 1,12 → 1,25) |
+| `sfx_win` | `win.ogg` | Você vence um pote | Arpejo chiptune de 900 ms | — |
+| `sfx_bust` | `bust.ogg` | Seu estouro | Zumbido grave descendente, 400 ms | — |
+| `sfx_save` | `save.ogg` | −1 salva você do estouro | Sino suave ascendente | — |
+| `sfx_ui` | `ui_click.ogg` | Botões de UI fora da mesa | Clique de 30 ms | — |
+| `sfx_purchase` | `purchase.ogg` | Compra na loja / recompensa | Moeda + brilho | — |
+
+Ajustes: "Som" liga/desliga tudo (ícone na barra superior). Por padrão respeita o modo silencioso do iOS (`AVAudioSession` ambient).
+
+---
+
+## 7. Orçamento de desempenho
+
+| Item | Alvo |
+|---|---|
+| Aparelho de referência | Android intermediário de 2022 com 4 GB de RAM; iPhone 11 |
+| FPS na mesa com 6 jogadores e animação ativa | 60 (p95 do frame ≤ 16 ms em profile mode) |
+| Shader | ≤ 3 ms de GPU por frame |
+| Sprites decodificados | < 8 MB |
+| Assets do app (sprites + fontes + SFX) | < 2 MB |
+| Rebuild por evento | Só os widgets do assento ou da área afetada (seletores Riverpod por assento) |
+
+## Changelog
+| Data | ID | Resumo | Autor |
+|---|---|---|---|
+| 2026-12-03 | D-012 | Versão inicial: paleta Dark High-Stakes, pixel grid, 1 shader, 56 sprites, 15 SFX | Mobile & Game Feel Dev |

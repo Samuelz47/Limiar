@@ -1,0 +1,325 @@
+# 01 — Game Design (regras da mão e bots)
+
+> Dono: **Game Designer & Economista**. Implementação: `Limiar.Engine` e `Limiar.Bots`. Todo exemplo numérico deste documento é um teste obrigatório (IDs em `04`).
+>
+> Base: regra de referência pública de um jogo de cartas de apostas (35 cartas, limite sorteado de 5 a 12, 3 cartas com 1 revelada, 2 rodadas de aposta), adaptada para cash game com side pots (ver §10, desvios). Nenhum texto do produto cita a origem da regra.
+
+---
+
+## 1. Visão geral
+
+Cada **mão** é uma disputa independente. Um **limite** (5 a 12) é sorteado. Cada jogador recebe 3 cartas e escolhe 1 para mostrar. Há uma rodada de apostas. Depois, em turnos, cada um decide **Puxar** (hit: compra 1 carta aberta) ou **Parar** (stay). Há uma segunda rodada de apostas e, por fim, o showdown. Vence quem tiver a **maior soma sem passar do limite**. Se todos os jogadores em disputa estourarem, vence a **maior soma** entre eles.
+
+Glossário:
+
+| Termo | Definição |
+|---|---|
+| `L` | Limite da mão (inteiro 5..12) |
+| `T` | Total do jogador = soma de todas as suas cartas (iniciais + compradas) |
+| Válida | `T ≤ L` |
+| Estourada | `T > L` (não elimina da mão: ainda pode puxar e ser salvo por −1) |
+| Ante | Aposta obrigatória fixa por sala, paga por todos no início da mão (dinheiro morto, não conta como aposta da rodada) |
+| Botão | Assento do "dealer" da mão; gira no sentido horário |
+| Primeiro a agir | Primeiro assento ocupado e ativo no sentido horário após o botão |
+
+---
+
+## 2. Baralho
+
+35 cartas, reembaralhadas (Fisher-Yates com CSPRNG) no início de **toda** mão.
+
+| Valor | −1 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | **Total** |
+|---|---|---|---|---|---|---|---|---|---|
+| Cópias | 7 | 7 | 6 | 5 | 4 | 3 | 2 | 1 | **35** |
+| Soma | −7 | 7 | 12 | 15 | 16 | 15 | 12 | 7 | **77** |
+
+- Média por carta: 77 / 35 = **2,2**. Média de 3 cartas: 6,6.
+- Não há naipes. Cartas com o mesmo valor são indistinguíveis para as regras.
+- Com 6 jogadores, 18 cartas são distribuídas e sobram 17 para compras. Se o baralho acabar, a fase de compras termina (§5.5).
+
+## 3. Sorteio do limite
+
+- `L = 5 + RandomInt(0..7)`, distribuição uniforme (12,5% para cada valor de 5 a 12), via `IRandomSource`.
+- É sorteado **depois** do ante e **antes** da distribuição, e revelado a todos imediatamente (evento `LimitRolled`).
+
+---
+
+## 4. Assentos, botão e ordem
+
+- A mesa tem 6 assentos (0..5), numerados no sentido horário.
+- Mínimo para iniciar uma mão: **4 jogadores** (humanos + bots) com stack > 0. Máximo: 6.
+- O botão avança no sentido horário para o próximo assento ocupado a cada mão. Na primeira mão da mesa, o assento do botão é sorteado.
+- **Ordem de ação** (vale para distribuição, Apostas 1, Compras, Apostas 2 e ficha ímpar): começa pelo primeiro a agir e segue no sentido horário.
+- Quem entra com a mão em andamento só joga a partir da próxima mão.
+
+---
+
+## 5. Fluxo exato de uma mão
+
+```
+1. Ante          → todos pagam o ante (ou all-in com o que tiverem, se stack < ante)
+2. Limite        → sorteia L e revela
+3. Distribuição  → 3 cartas fechadas para cada jogador, 1 por vez em ordem, 3 voltas
+4. Escolha       → cada jogador escolhe 1 das suas 3 cartas para mostrar (simultâneo, 10 s)
+5. Revelação     → todas as cartas escolhidas são reveladas AO MESMO TEMPO
+6. Apostas 1     → rodada de apostas a partir do primeiro a agir
+7. Compras       → voltas de Puxar/Parar até todos pararem ou o baralho acabar
+8. Apostas 2     → rodada de apostas a partir do primeiro a agir
+9. Showdown      → cartas fechadas dos não desistentes são reveladas; ranking
+10. Pagamento    → potes (principal + paralelos) distribuídos
+```
+
+Atalhos:
+- Se, a qualquer momento, sobrar **1 jogador não desistente**, a mão termina e ele leva todos os potes **sem mostrar cartas** (pula direto para o Pagamento).
+- Uma rodada de apostas é **pulada** se, no início dela, houver ≤ 1 jogador não desistente com fichas para apostar (os demais estão all-in).
+
+### 5.1 Escolha da carta revelada
+- O jogador envia `ChooseReveal { slot: 0|1|2 }`. Pode mudar a escolha até o fim da janela.
+- A janela fecha quando **todos** escolherem ou após 10 s. Quem não escolheu tem uma carta escolhida **aleatoriamente** pelo servidor, e isso conta como estouro de tempo (§7).
+- A revelação é simultânea: ninguém vê a escolha alheia antes de fechar a janela.
+
+### 5.2 Rodadas de aposta (no-limit, com all-in)
+
+Estado da rodada: `currentBet` (maior aposta da rodada, começa em 0, o ante não conta), `minRaiseIncrement`, `roundContrib[p]`.
+
+| Ação | Disponível quando | Efeito |
+|---|---|---|
+| `Check` | `toCall == 0` | Passa a vez |
+| `Bet(x)` | `currentBet == 0` | `ante ≤ x ≤ stack`. `currentBet = x`, `minRaiseIncrement = x` |
+| `Call` | `toCall > 0` | Paga `min(toCall, stack)`. Se `stack ≤ toCall`, vira all-in |
+| `Raise(to)` | `currentBet > 0` e o jogador ainda pode aumentar | `to ≥ currentBet + minRaiseIncrement` e `to − roundContrib ≤ stack`. `minRaiseIncrement = to − currentBet` |
+| `AllIn` | Sempre que tiver stack > 0 | Coloca todo o stack. Conta como Bet/Raise se superar `currentBet` |
+| `Fold` | `toCall > 0` | Desiste da mão; as fichas já colocadas ficam no pote |
+
+- `toCall = currentBet − roundContrib[p]`.
+- **Fold não é permitido quando Check é possível** (D-006).
+- **All-in incompleto**: se um all-in aumenta `currentBet` em menos que `minRaiseIncrement`, a ação **não reabre** a rodada para quem já agiu. Essas pessoas só podem `Call` ou `Fold`, e `minRaiseIncrement` não muda.
+- A rodada termina quando todo jogador não desistente e não all-in já agiu desde o último aumento completo e tem `roundContrib == currentBet`.
+- **Aposta não paga** (uncalled): no fim da rodada, se o maior contribuinte colocou mais do que o segundo maior, a diferença volta ao stack dele antes de formar os potes.
+- Valores são inteiros (fichas). Não há frações.
+
+### 5.3 Compras (Puxar/Parar)
+- Participam todos os jogadores não desistentes, **inclusive all-in** (as cartas ainda decidem o pote).
+- Em cada volta, na ordem de ação, cada participante que ainda não parou escolhe:
+  - `Hit`: recebe 1 carta do topo, **aberta para todos**. Pode continuar nas voltas seguintes.
+  - `Stay`: fica travado. Não compra mais nesta mão.
+- Estourar **não** encerra as compras do jogador: ele pode continuar puxando na esperança de um −1.
+- O jogador com `T == L` pode puxar (é permitido, mesmo sendo raro fazer sentido).
+- A fase termina quando todos pararam ou o baralho acabou.
+
+### 5.4 Showdown
+- Revela as 2 cartas fechadas de todos os não desistentes, ao mesmo tempo.
+- Status de estouro e totais **nunca** são enviados antes do showdown (dependem de cartas ocultas).
+
+### 5.5 Baralho vazio
+- Se o baralho acabar durante as compras, a fase termina imediatamente e quem não parou é tratado como `Stay`.
+
+---
+
+## 6. Ranking e empates
+
+Função de ordenação (menor chave = melhor):
+
+```
+key(p) = ( T ≤ L ? 0 : 1,          // válidas antes de estouradas
+           −T,                     // dentro do grupo (válidas ou estouradas): maior T
+           −cardCount(p) )         // mais cartas vence
+```
+
+| Ordem | Critério |
+|---|---|
+| 1 | Mão válida vence mão estourada |
+| 2 | Entre válidas: maior `T` |
+| 3 | Entre estouradas (só importa quando todos os elegíveis estouraram): maior `T` (D-004) |
+| 4 | Mesmo `T`: mais cartas (iniciais + compradas) vence |
+| 5 | Empate total: divide o pote em partes iguais |
+
+- **Ficha ímpar**: o resto da divisão inteira vai, 1 ficha por vez, para os vencedores empatados na ordem de ação (o primeiro após o botão recebe primeiro).
+- O ranking é aplicado **por pote**, considerando só os elegíveis daquele pote.
+
+---
+
+## 7. Timer e AFK
+
+| Situação | Ação automática no fim dos 10 s |
+|---|---|
+| Escolha de carta para revelar | Carta aleatória |
+| Apostas com `toCall == 0` | `Check` |
+| Apostas com `toCall > 0` | `Fold` |
+| Compras | `Stay` |
+
+- Cada ação automática incrementa `afkStrikes` do jogador. Qualquer ação voluntária zera o contador. O contador **atravessa mãos**.
+- `afkStrikes == 2` → o servidor aplica a ação automática, depois **remove o jogador da mesa**: se ainda estiver na mão, ele dá fold (fichas já colocadas ficam no pote), o stack restante volta para a carteira e a conexão recebe `PlayerRemoved { reason: "afk" }` (D-008).
+- Minimizar o app **não** dá fold: o assento continua, o timer corre normalmente e, ao voltar, o cliente recebe um snapshot.
+- Bots nunca estouram o tempo (atraso de 2 a 4 s, ver §9).
+
+## 8. Sair, entrar e recompra (cash game)
+
+| Evento | Regra |
+|---|---|
+| Entrar | Buy-in entre o mínimo e o máximo da sala (`02`). Joga a partir da próxima mão |
+| Sair entre mãos | Stack volta para a carteira na hora |
+| Sair durante a mão | Fold imediato se ainda não desistiu. O stack restante volta para a carteira. O assento fica livre ao fim da mão |
+| Stack 0 ao fim da mão | Fica "sentado fora" e recebe `RebuyOffer` (10 s). Sem recompra → removido da mesa |
+| Recompra/top-up | Só entre mãos. Stack final ≤ buy-in máximo da sala |
+
+---
+
+## 9. Bots
+
+### 9.1 Arquitetura
+- Uma única função **stateless**: `BotPolicy.Decide(BotContext ctx) → PlayerIntent`.
+- `BotContext` = a **mesma projeção filtrada** que um humano naquele assento recebe + `profile` + `IRandomSource` semeado com `hash(handId, seat, turnId)` (reprodutível).
+- O `TableActor` agenda a intenção com atraso uniforme de **2.000 a 4.000 ms** e a envia pela mesma validação dos humanos.
+- Perfil sorteado ao criar o bot: Conservador 40%, Agressivo 30%, Blefador 30% (configurável em `bots.json`).
+- Ruído `ε = 5%`: com essa probabilidade, troca a decisão pela ação **adjacente** (Fold↔Call, Call↔raise mínimo, Hit↔Stay). Nunca faz all-in aleatório.
+
+### 9.2 Variáveis que o bot calcula (só com informação visível)
+
+| Variável | Definição |
+|---|---|
+| `T` | Total das próprias cartas (o bot conhece as 3 dele) |
+| `U` | Multiconjunto não visto = baralho completo − próprias cartas − todas as cartas abertas dos outros |
+| `meanU` | `ΣU / |U|` |
+| `P_bust` | Se `T ≤ L`: `|{c ∈ U : T + c > L}| / |U|` |
+| `P_neg` | `|{c ∈ U : c = −1}| / |U|` |
+| `Est_i` | Estimativa do oponente i = soma das cartas abertas dele + (nº de cartas fechadas dele × `meanU`) |
+| `Beat_i` | 1 se `Est_i > L`; senão 1 se `T > Est_i`; 0,5 se `T == round(Est_i)`; senão 0 |
+| `H` (força) | Se `T > L`: 0. Senão `0,4 × clamp(T/L, 0, 1) + 0,6 × média(Beat_i)` sobre os oponentes não desistentes |
+| `PO` (pot odds) | `toCall / (pote_total + toCall)` |
+| `pote_total` | Soma dos potes + apostas da rodada em curso |
+
+### 9.3 Tabela de decisão
+
+**Escolha de carta para revelar**
+
+| Perfil | Regra |
+|---|---|
+| Conservador | Mostra a carta mediana |
+| Agressivo | Mostra a maior carta (pressão) |
+| Blefador | Se `H ≥ 0,60`, mostra a menor (esconde força). Senão, mostra a maior (finge força). Inverte com 20% de chance |
+
+**Compras (Puxar/Parar)**
+
+| Condição | Conservador | Agressivo | Blefador |
+|---|---|---|---|
+| `T == L` | Stay | Stay | Stay |
+| `T ≤ L` e `P_bust ≤ limiar` → Hit | limiar 0,20 | limiar 0,40 | limiar 0,30 |
+| `T ≤ L` e algum `Est_i` válido > `T` | limiar +0,00 | limiar +0,10 | limiar +0,05 |
+| `T > L`, `T − L ≤ 2` e `P_neg ≥ 0,15` | Hit | Hit | Hit |
+| `T > L` (outros casos) | Stay | Stay | Stay |
+
+**Apostas** (vale para Apostas 1 e 2; `H` é recalculado)
+
+| Situação | Conservador | Agressivo | Blefador |
+|---|---|---|---|
+| `toCall == 0` | Bet ½ pote se `H ≥ 0,70`; senão Check | Bet ¾ pote se `H ≥ 0,50`; Bet 1 pote se `H ≥ 0,75`; senão Check | Bet ¾ pote se `H ≥ 0,60`; se `H < 0,35`, blefa Bet ¾ pote com 35% de chance; senão Check |
+| `toCall > 0`: aumentar | Raise para 2,5 × `currentBet` se `H ≥ 0,85` | Raise para 3 × `currentBet` se `H ≥ 0,70` | Raise para 3 × se `H ≥ 0,80`; blefa raise com 15% de chance se `H < 0,35` e ≤ 2 oponentes ativos |
+| `toCall > 0`: pagar | Call se `H ≥ PO + 0,15` | Call se `H ≥ PO − 0,05` | Call se `H ≥ PO + 0,05` |
+| `toCall > 0`: senão | Fold | Fold | Fold |
+| All-in | Se `H ≥ 0,95` | Se `H ≥ 0,85` | Se `H ≥ 0,90` |
+
+Regras de arredondamento e segurança:
+- O valor de Bet/Raise é arredondado para múltiplo do ante e limitado a `[mínimo legal, stack]`.
+- Se o Bet/Raise comprometer > 50% do stack restante, vira `AllIn`.
+- Se a ação calculada for ilegal (cenário de borda), o bot usa a ação de timeout (§7). Isso é logado como `BOT_FALLBACK` e é bug a investigar.
+
+### 9.4 Exemplo de cálculo do bot (teste BOT-01)
+`L = 9`. Cartas do bot: 3, 4, 1 → `T = 8`. Cartas abertas dos 3 oponentes: 7, 5, 2 (2 fechadas cada).
+- `U` = baralho − {3,4,1,7,5,2} → contagens: −1×7, 1×6, 2×5, 3×4, 4×3, 5×2, 6×2, 7×0 → `|U| = 29`, `ΣU = 77 − 22 = 55`, `meanU ≈ 1,897`.
+- `P_bust` = cartas com `c > 1` = 5+4+3+2+2 = 16 → 16/29 ≈ **0,552** → todos os perfis dão **Stay**.
+- `Est` = 7+3,79 = 10,79 (>L → Beat 1); 5+3,79 = 8,79 (T=8 < 8,79 e round=9 ≠ 8 → Beat 0); 2+3,79 = 5,79 (Beat 1). Média = 0,667.
+- `H = 0,4 × 8/9 + 0,6 × 0,667 = 0,356 + 0,400 =` **0,756**.
+- Com `toCall == 0`: Conservador **Bet ½ pote** (0,756 ≥ 0,70); Agressivo **Bet 1 pote** (≥ 0,75); Blefador **Bet ¾ pote** (≥ 0,60).
+
+---
+
+## 10. Algoritmo de potes (principal + paralelos)
+
+Executado ao fim de cada rodada de apostas (para exibição) e no Pagamento (definitivo), sobre `handContrib[p]` = total colocado pelo jogador na mão (ante + apostas), **depois** de devolver apostas não pagas.
+
+```text
+function BuildPots(players):
+    allInLevels = distinct(handContrib[p] for p in players if p.isAllIn and not p.folded)
+    maxLevel    = max(handContrib[p] for p in players)
+    levels      = sortAsc(allInLevels ∪ {maxLevel})
+    pots = []; prev = 0
+    for level in levels:
+        amount   = Σ_p ( min(handContrib[p], level) − min(handContrib[p], prev) )
+        eligible = { p : not p.folded and handContrib[p] ≥ level }
+        if amount > 0:
+            if eligible is empty: pots.last.amount += amount   // defensivo; não deve ocorrer (assert)
+            else: pots.add(Pot(amount, eligible))
+        prev = level
+    merge pots consecutivos com o mesmo conjunto 'eligible'
+    return pots          // pots[0] = pote principal
+
+function Distribute(pots, ranking):
+    for pot in pots:
+        best    = melhores de 'ranking' restritos a pot.eligible (empates incluídos)
+        share   = pot.amount / |best|   (divisão inteira)
+        rest    = pot.amount mod |best|
+        cada vencedor recebe share; os 'rest' primeiros em ordem de ação recebem +1
+```
+
+Invariante: `Σ pots.amount == Σ handContrib` e `Σ pagamentos == Σ pots.amount`.
+
+### Exemplo 1 — 4 jogadores, dois all-ins (teste POT-01)
+Ante 10, `L = 10`. Stacks iniciais: A 60, B 160, C 400, D 400. Contribuições finais na mão: A 60 (all-in), B 160 (all-in), C 260, D 260.
+
+| Pote | Nível | Cálculo | Valor | Elegíveis |
+|---|---|---|---|---|
+| Principal | 60 | 60 × 4 | 240 | A, B, C, D |
+| Paralelo 1 | 160 | (160−60) × 3 | 300 | B, C, D |
+| Paralelo 2 | 260 | (260−160) × 2 | 200 | C, D |
+| **Total** | | | **740** = 60+160+260+260 ✓ | |
+
+Showdown: A = 10 (válida), B = 9, C = 12 (estourou +2), D = 7. Ranking: A > B > D > C.
+- Principal 240 → **A**. Paralelo 1 (300) → **B**. Paralelo 2 (200) → **D** (válida vence estourada).
+- Stacks finais: A 240, B 300, C 140, D 340 → soma 1.020 = soma inicial 60+160+400+400 ✓.
+
+### Exemplo 2 — 5 jogadores, desistente, empate com ficha ímpar e todos estourados num pote (teste POT-02)
+Ante 5, `L = 8`. Assentos: A=0, B=1, C=2, D=3, E=4. Botão = E, então o primeiro a agir é A.
+Contribuições: A 45 (all-in), B 120 (all-in), C 200, D 200, E 25 (fold nas Apostas 1).
+
+| Pote | Nível | Cálculo | Valor | Elegíveis |
+|---|---|---|---|---|
+| Principal | 45 | 45+45+45+45+25 | 205 | A, B, C, D |
+| Paralelo 1 | 120 | 75 × 3 | 225 | B, C, D |
+| Paralelo 2 | 200 | 80 × 2 | 160 | C, D |
+| **Total** | | | **590** ✓ | |
+
+Showdown: A = 8 com 4 cartas, B = 8 com 4 cartas, C = 10 (estourou), D = 9 (estourou). Ranking: A = B > C > D.
+- Principal 205 → A e B empatam: 102 cada, sobra 1. A ficha ímpar vai para A (primeiro na ordem de ação) → **A 103, B 102**.
+- Paralelo 1 (225) → **B** (única válida entre B, C, D).
+- Paralelo 2 (160) → C e D estouraram; vence a maior soma (10 > 9) → **C 160**.
+- Pagamentos: A 103 + B 327 + C 160 = 590 ✓. D e E não recebem nada.
+
+### Exemplo 3 — Aposta não paga (teste POT-03)
+Apostas 2: C aposta 300. D (stack 120) dá all-in de 120. Todos os outros desistem. A aposta não paga de C é 300 − 120 = **180**, que volta ao stack de C antes do `BuildPots`. O paralelo final entre C e D fica com 120 de cada.
+
+### Exemplo 4 — Salvo pelo −1 (teste RANK-01)
+`L = 6`. Jogador X: 3, 2, 2 → `T = 7` (estourado). Puxa −1 → `T = 6`, **válido com 4 cartas**. Jogador Y: 4, 1, 1 e para → `T = 6` com 3 cartas. X vence pelo desempate de quantidade de cartas.
+
+---
+
+## 11. Desvios da regra de referência (decisões)
+
+| ID | Referência | Decisão v1.0 | Motivo |
+|---|---|---|---|
+| D-001 | 5 jogadores, 30 fichas, eliminação | Cash game 4–6, entra e sai | Formato mobile |
+| D-002 | Ninguém aposta mais que o menor stack | No-limit com all-in e side pots | Requisito do produto |
+| D-003 | Ante crescente com o número de rodadas | Ante fixo por sala | Cash game não tem progressão |
+| D-004 | Fontes divergem quando todos estouram | Todos estourados: maior soma vence; empate → mais cartas; empate total → divide (decisão do PO, 2026-12-03) | Regra confirmada pelo PO |
+| D-005 | Timers de 10 s/30 s | 10 s para tudo; escolha de carta no timeout = aleatória | Requisito do produto |
+| D-006 | — | Fold proibido quando Check é possível | Evita erro de toque |
+| D-007 | Raise mínimo de +1 ficha | Bet mínima = 1 ante; raise mínimo = último incremento (≥ ante) | Padrão no-limit; evita mini-raises infinitos |
+| D-008 | — | Remoção por AFK = fold | Simplicidade e justiça com quem está na mão |
+| D-009 | 2ª rodada começa no primeiro jogador | Mantido | Fidelidade à referência |
+| D-010 | Vencedor por W.O. não mostra cartas | Mantido | Fidelidade à referência |
+
+## Changelog
+| Data | ID | Resumo | Autor |
+|---|---|---|---|
+| 2026-12-03 | D-000..D-010 | Versão inicial | Game Designer |
+| 2026-12-03 | D-004 (rev.) | Todos estourados: maior soma vence (antes: menor excesso). Exemplo 2 e RANK-03 atualizados | PO / Game Designer |

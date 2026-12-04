@@ -1,0 +1,10 @@
+bin/
+obj/
+*.trx
+TestResults/
+.vs/
+.idea/
+.DS_Store
+.claude/settings.local.json
+sim-report.json
+failure-*.json

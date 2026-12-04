@@ -1,0 +1,279 @@
+# 04 — Segurança, Anti-Cheat e QA
+
+> Donos: **Security & Anti-Cheat** (Parte A) e **QA & Simulador** (Parte B). Qualquer PR em `Projections/`, `Contracts/`, `Hubs/`, `Api/Ads`, `Api/Rewards`, `Persistence/Ledger*` exige aprovação do Security.
+
+---
+
+# Parte A — Segurança
+
+## A1. Regras server-authoritative
+
+| Dado / decisão | Quem calcula | O que o cliente envia |
+|---|---|---|
+| Embaralhamento, limite, distribuição | Servidor (CSPRNG) | Nada |
+| Qual carta é revelada | Servidor valida `slot ∈ {0,1,2}` do próprio jogador | `ChooseReveal{slot}` |
+| Ações legais, valores mínimo e máximo | Servidor (`LegalActions`) | `PlaceBet{action, amount}` |
+| Valor de call / all-in | Servidor | Nada (`amount` omitido) |
+| Compra de carta | Servidor (topo do baralho) | `HitOrStay{decision}` |
+| Totais, estouro, ranking, potes, pagamentos | Servidor | Nada |
+| Timer, timeout, strikes AFK | Servidor | Nada (o cliente só exibe o `deadline`) |
+| Saldo, recompensas, compra na loja | Servidor + banco | Intenção + `idempotencyKey` |
+| Data do "dia" de recompensas | Banco (UTC) | Nada |
+
+Regras do hub:
+1. A identidade é **sempre** o `userId` do claim `sub` do JWT (`Context.UserIdentifier`). `ConnectionId` é só endereço de entrega, nunca identidade.
+2. O `tableId` do comando precisa ser a mesa onde o `userId` está sentado. Senão: `NOT_SEATED`, logado como suspeito.
+3. `handId` e `turnId` precisam ser os atuais. Senão: `STALE_TURN`, sem efeito.
+4. Todo valor numérico é `long` e é validado contra `LegalActions`. Comandos com campos extras ou tipos errados são rejeitados (`JsonSerializerOptions.UnmappedMemberHandling = Disallow`).
+5. Nenhum comando aceita `seat`, `value`, `total`, `winner` ou `stack` vindos do cliente.
+
+## A2. Filtro de visibilidade por destinatário
+
+### A2.1 Matriz de visibilidade
+
+| Informação | Dono | Outros na mesa | Momento |
+|---|---|---|---|
+| Valor das 3 cartas iniciais | ✅ desde a distribuição | ❌ | — |
+| Carta escolhida para revelar | ✅ | ✅ só após `CardsRevealed` (simultâneo) | Fim da janela de escolha |
+| Qual slot foi escolhido | ✅ | ❌ (é irrelevante e não é enviado) | — |
+| Já escolheu? | ✅ | ✅ (`PlayerReady`, sem a carta) | Durante a janela |
+| Cartas compradas (hit) | ✅ | ✅ | Na hora |
+| 2 cartas fechadas | ✅ | ✅ só no `ShowdownRevealed`, e só de quem chegou ao showdown | Showdown |
+| Cartas de quem desistiu | ✅ | ❌ **nunca** | — |
+| Cartas do vencedor por W.O. | ✅ | ❌ **nunca** | — |
+| `total`, `busted`, `rank` | ❌ (o cliente do dono pode somar as próprias para exibir) | ❌ | Só no showdown |
+| `legal` (ações permitidas) | ✅ quando é o turno | ❌ (`null`) | — |
+| Ordem do baralho / próxima carta | ❌ | ❌ | **Nunca** |
+| `deckCount` | ✅ | ✅ | Público |
+| Perfil de bot / "é bot" | ❌ | ❌ | **Nunca** sai do servidor |
+
+### A2.2 Implementação obrigatória
+
+1. **Tipos distintos**: `PublicCardDto { bool FaceUp; int? Value; string? Origin }` é criado **só** por fábrica que recebe uma carta já aberta. Para carta fechada alheia existe `HiddenCardDto { bool FaceUp = false }`, um tipo **sem** campo `Value`. `OwnCardDto` existe só em `Limiar.Contracts.Private`.
+2. **Projector puro**: `Project(TableState state, DomainEvent evt, int? recipientSeat) → EventEnvelope`. É a única porta de saída para o hub. O hub não serializa `TableState` nem `DomainEvent` diretamente.
+3. **Teste de arquitetura** (NetArchTest): `Limiar.Server.Hubs` não pode referenciar `Limiar.Engine.Hand` nem `Limiar.Engine.Cards`. `Limiar.Contracts.Public` não pode referenciar `Limiar.Contracts.Private`.
+4. **Envio**:
+   - Evento sem dado privado → projetado 1 vez com `recipientSeat = null` → `Clients.Group(tableId)`.
+   - Evento com dado privado (`CardsDealt`, `TurnStarted`, `TableSnapshot`, `CardsRevealed`) → projetado **por assento** → `Clients.Client(connectionIdDoAssento)`.
+   - A decisão é estática por tipo de evento (tabela `EventRouting`), coberta por teste.
+5. **Registro de conexões**: `ConnectionRegistry: userId → connectionId` (última conexão vence). Na reconexão, a nova conexão só recebe projeções do próprio assento. A conexão antiga é removida antes do `TableSnapshot`.
+
+```csharp
+// Esboço do Projector para cartas (regra única e central)
+static CardDtoBase ProjectCard(Card card, CardState st, int ownerSeat, int? recipientSeat, TablePhase phase)
+{
+    if (st.FaceUp)                                   // revelada ou comprada
+        return PublicCardDto.Open(card.Value, st.Origin);
+    if (recipientSeat == ownerSeat)                  // carta fechada do próprio destinatário
+        return OwnCardDto.Closed(card.Value, st.Slot);
+    return HiddenCardDto.Instance;                   // carta fechada alheia: sem valor, sem slot, sem id
+}
+```
+
+### A2.3 Canais laterais (side channels) proibidos
+
+| Risco | Mitigação |
+|---|---|
+| `busted`/`total` enviados antes do showdown revelam as fechadas | Só existem no payload `ShowdownRevealed` |
+| `legal` mudando conforme cartas ocultas | `LegalActions` depende só de stacks e apostas (teste PROJ-05) |
+| Ids de carta derivados da posição no baralho | Cartas não têm id. No dono, o slot é 0..2 local |
+| Ordem de chegada da revelação | `CardsRevealed` é um único evento com todas as escolhas |
+| Tempo de decisão dos bots revela a força da mão | Atraso uniforme de 2–4 s, independente da decisão |
+| Mensagens de erro detalhadas (`"carta 5 inválida"`) | Erros têm só `code` e texto genérico |
+| Logs com cartas | Cartas só em `hand_history.summary` (banco). Logs de app em nível ≥ Info nunca contêm valores de carta fechada |
+| `hand_history` exposto | Sem endpoint público na v1.0 |
+
+## A3. RNG e embaralhamento
+- Produção: `CryptoRandomSource` sobre `RandomNumberGenerator.GetInt32`. Fisher-Yates com rejeição implícita (sem viés de módulo).
+- O baralho é gerado e embaralhado **por mão**, dentro do `TableActor`, e nunca é serializado para fora do processo, exceto em `hand_history` **após** o fim da mão.
+- `SeededRandomSource` (xoshiro256**) só existe nos assemblies de teste e simulador. Teste de arquitetura: `Limiar.Server` não referencia `SeededRandomSource`.
+
+## A4. Autenticação e sessão
+- Guest-first: `POST /api/auth/guest` cria `users` + `auth_identities(provider='guest')` + carteira com bônus de cadastro (se o `device_hash` for inédito).
+- JWT de 15 min; refresh de 180 dias, rotativo, guardado com hash. Reuso de refresh revogado → revoga **todos** os tokens do usuário (detecção de roubo).
+- Account Linking (futuro): adiciona linha em `auth_identities` para o **mesmo** `user_id`. Fichas e cosméticos ficam no `user_id`, então não há migração de dados.
+- Rate limit REST (ASP.NET `RateLimiter`): auth 10/min/IP; rewards e shop 30/min/usuário; SSV sem limite, mas com verificação de assinatura antes de qualquer acesso ao banco.
+
+## A5. Anti-colusão e anti-farming (jobs a cada 1 h sobre `hand_history`)
+
+| Sinal | Regra de flag (`security_flags`) |
+|---|---|
+| Chip dumping | Par (A,B) em que A deu fold para aposta de B ≥ 5 vezes em 24 h com `H_estimado(A) ≥ 0,8` no showdown hipotético |
+| Soft play | Par (A,B) que divide mesa ≥ 20 mãos/24 h e nunca aumentou um contra o outro |
+| Multi-conta | > 3 contas com mesmo `device_hash` ou mesmo IP /24 recebendo bônus de cadastro em 7 dias |
+| SSV inválido | Toda assinatura inválida ou nonce desconhecido |
+| AFK farming de pote | Usuário com > 30% de mãos terminadas por remoção AFK em 7 dias |
+
+Na v1.0, flags **não** aplicam ban automático: geram fila de revisão manual.
+
+## A6. Checklist de release (Security aprova)
+- [ ] PROJ-01..PROJ-06 verdes no CI.
+- [ ] Teste de arquitetura (tipos públicos/privados, RNG seeded fora do servidor) verde.
+- [ ] Captura de frames de WebSocket de uma mão completa revisada manualmente (1 por fase).
+- [ ] `CHECK (balance >= 0)` e todos os UNIQUE de `02` §7 presentes na migração.
+- [ ] Verificação SSV testada com assinatura válida, inválida, replay e nonce expirado.
+- [ ] Logs de produção amostrados: nenhuma carta fechada, nenhum token.
+- [ ] TLS somente; WebSocket sem fallback para long polling (`HttpTransportType.WebSockets`).
+- [ ] Endpoint `/admin/*` acessível só pela rede interna do Docker.
+
+---
+
+# Parte B — QA
+
+## B1. Testes unitários do motor (`Limiar.Engine.Tests`)
+
+Framework: xUnit + FluentAssertions + FsCheck. Todo teste usa `SeededRandomSource` ou baralho "armado" (`RiggedDeckProvider(params sbyte[])`), ambos no projeto `Limiar.Engine.Testing`. Cobertura mínima: 90% no engine, 100% em `Betting/`, `Pots/` e `Showdown/`.
+
+| ID | Área | Cenário | Resultado esperado |
+|---|---|---|---|
+| DECK-01 | Baralho | Composição | 35 cartas, contagens de `01` §2, soma 77 |
+| DECK-02 | Baralho | Uniformidade do shuffle (1e6 embaralhamentos, seed fixa) | Qui-quadrado posição×valor com p > 0,01 |
+| LIM-01 | Limite | 80.000 sorteios | Cada valor de 5..12 com 12,5% ± 0,5% |
+| DEAL-01 | Distribuição | 6 jogadores | 3 cartas cada, ordem a partir do primeiro a agir, `deckCount` = 17 |
+| REV-01 | Revelação | Todos escolhem antes do deadline | `CardsRevealed` imediato com todas as escolhas |
+| REV-02 | Revelação | 1 jogador não escolhe | Slot aleatório (seed), +1 strike |
+| REV-03 | Revelação | Jogador troca a escolha 2× | Vale a última |
+| BET-01 | Apostas | Ante dinheiro morto | `currentBet` = 0 no início da rodada 1 |
+| BET-02 | Apostas | Fold com check disponível | `ILLEGAL_ACTION` |
+| BET-03 | Apostas | Bet abaixo do ante | `INVALID_AMOUNT` |
+| BET-04 | Apostas | Raise mínimo após bet de 30 | `minRaiseTo` = 60 |
+| BET-05 | Apostas | All-in incompleto (raise < incremento) | Não reabre para quem já agiu |
+| BET-06 | Apostas | All-in completo | Reabre a ação |
+| BET-07 | Apostas | Todos all-in no ante | Rodadas 1 e 2 puladas, compras acontecem |
+| BET-08 | Apostas | Sobra 1 não desistente na rodada 1 | Payout por W.O., sem compras, sem showdown |
+| BET-09 | Apostas | Aposta não paga (POT-03) | 180 devolvidos antes do `BuildPots` |
+| BET-10 | Apostas | Stack < ante | All-in no ante, elegível só ao pote principal |
+| HIT-01 | Compras | Ordem das voltas | Primeiro a agir → sentido horário, pulando quem parou ou desistiu |
+| HIT-02 | Compras | Jogador all-in | Participa das compras |
+| HIT-03 | Compras | Estourado pode puxar | Aceito; −1 o salva (RANK-01) |
+| HIT-04 | Compras | Stay trava | Hit posterior → `ILLEGAL_ACTION` |
+| HIT-05 | Compras | Baralho acaba no meio da volta | Fase termina e quem não parou vira Stay |
+| RANK-01 | Ranking | Exemplo 4 de `01` | X vence por quantidade de cartas |
+| RANK-02 | Ranking | Válida 3 × estourada +1 | Válida vence |
+| RANK-03 | Ranking | `L = 8`, todos estouram com 10 e 9 | 10 vence (maior soma). Com 10 × 10, vence quem tem mais cartas; mesmas cartas → divide |
+| RANK-04 | Ranking | Total e cartas iguais | Divide |
+| RANK-05 | Ranking | Total negativo (−1, −1, 1 = −1) | Válida; perde para qualquer válida maior |
+| POT-01 | Potes | Exemplo 1 de `01` §10 | Potes 240/300/200; pagamentos A 240, B 300, D 200 |
+| POT-02 | Potes | Exemplo 2 de `01` §10 | Potes 205/225/160; A 103, B 327, C 160 |
+| POT-03 | Potes | Exemplo 3 de `01` §10 | Devolução de 180 |
+| POT-04 | Potes | Ficha ímpar com 3 empatados, pote 100 | 34/33/33 na ordem de ação |
+| POT-05 | Potes | Níveis de all-in iguais | Potes consecutivos com os mesmos elegíveis são mesclados |
+| POT-06 | Potes | Propriedade (FsCheck): contribuições aleatórias | `Σ pots == Σ contrib` e `Σ pagamentos == Σ pots` |
+| AFK-01 | Timer | Timeout com `toCall = 0` | Check + strike |
+| AFK-02 | Timer | Timeout com `toCall > 0` | Fold + strike |
+| AFK-03 | Timer | 2 timeouts seguidos (atravessando mãos) | Remoção, fold, cash-out do stack |
+| AFK-04 | Timer | Timeout → ação voluntária → timeout | Strikes = 1 (zerou no meio) |
+| AFK-05 | Timer | `TurnTimeout` com `turnId` antigo | Ignorado |
+| CASH-01 | Mesa | Sair no meio da mão | Fold, cash-out, assento livre no cleanup |
+| CASH-02 | Mesa | Recompra acima do máximo | `INVALID_AMOUNT` |
+| CASH-03 | Mesa | Entrar no meio da mão | Status `waiting` até a próxima mão |
+| CASH-04 | Mesa | Stack 0 sem recompra em 10 s | Removido (`broke`) |
+| BOT-01 | Bots | Exemplo de `01` §9.4 | `P_bust` = 16/29, `H` ≈ 0,756, decisões por perfil |
+| BOT-02 | Bots | Mesma entrada + mesma seed | Mesma decisão (stateless/determinístico) |
+| BOT-03 | Bots | 100.000 contextos aleatórios | 0 ações ilegais (0 `BOT_FALLBACK`) |
+| BOT-04 | Bots | Bot recebe só a `SeatView` | Compila sem acesso a `HandState` (teste de arquitetura) |
+
+## B2. Testes de servidor (`Limiar.Server.Tests`)
+
+| ID | Cenário | Esperado |
+|---|---|---|
+| PROJ-01 | Mão completa com 6 clientes SignalR reais (in-memory `WebApplicationFactory`); captura todos os frames de cada cliente | Para todo frame do cliente S, todo objeto carta de assento ≠ S com `faceUp:false` **não tem** `value` nem `slot` |
+| PROJ-02 | Mesmo cenário; frames de S antes do `ShowdownRevealed` | Nenhuma ocorrência das chaves `total`, `busted`, `rank` |
+| PROJ-03 | Mão terminada por W.O. | Nenhum frame contém valor de carta fechada do vencedor ou dos desistentes |
+| PROJ-04 | Fold antes do showdown | `ShowdownRevealed` não inclui o desistente |
+| PROJ-05 | Duas mãos idênticas em stacks/apostas, mas cartas diferentes | `legal` idêntico byte a byte |
+| PROJ-06 | Reconexão no meio da mão (nova conexão) | `TableSnapshot` correto; a conexão antiga não recebe mais nada |
+| HUB-01 | Comando com `tableId` de outra mesa | `NOT_SEATED` + log de segurança |
+| HUB-02 | Mesmo `commandId` 2× | Mesmo ack, efeito aplicado 1 vez |
+| HUB-03 | 50 comandos em 1 s | `RATE_LIMITED`; desconexão no 3º excesso |
+| HUB-04 | Gap de `stateVersion` | O cliente de teste chama `Resync` e converge |
+| LED-01 | 2 compras simultâneas com saldo para 1 | 1 sucesso, 1 `402`; saldo ≥ 0 |
+| LED-02 | Callback SSV repetido 5× | 1 crédito |
+| LED-03 | 4º anúncio no dia | Recusado pelo UNIQUE |
+| LED-04 | Login diário às 23:59:59Z e às 00:00:01Z | 2 resgates válidos (dias diferentes), streak +1 |
+| LED-05 | Crash simulado com mesas ativas | No boot, todo escrow volta à carteira; `Σ carteiras + house` = valor antes da 1ª mão anulada |
+
+## B3. Simulador bot-vs-bot (`Limiar.Simulator`)
+
+### B3.1 Execução
+```
+dotnet run --project backend/tests/Limiar.Simulator -- \
+  --hands 10000 --seed 42 --tables 8 --players 4-6 --tier rookie \
+  --profiles conservative:0.4,aggressive:0.3,bluffer:0.3 \
+  --churn 0.02 --afk-rate 0.01 --out sim-report.json
+```
+- Roda o **mesmo** `HandEngine` + `BotPolicy` da produção, sem rede, sem delays (tempo virtual).
+- `--churn`: probabilidade por mão de um assento sair e outro entrar (testa entrada e saída).
+- `--afk-rate`: probabilidade de um "jogador" simulado não agir (testa timeouts e remoção AFK).
+- Fichas de buy-in e recompra saem de um `VirtualHouse` contábil.
+- Reprodutível: mesma `--seed` → mesmo `sim-report.json` byte a byte.
+
+### B3.2 Invariantes verificadas após **cada** evento de domínio
+
+| ID | Invariante |
+|---|---|
+| INV-01 | **Conservação na mão**: `Σ stack_p + Σ handContrib_p == Σ stackInicioDaMão_p` |
+| INV-02 | **Conservação global**: `Σ stacks em mesa + Σ potes abertos + Σ cash-outs == Σ buy-ins + Σ recompras` |
+| INV-03 | `Σ pots.amount == Σ handContrib` (após `BuildPots`) e `Σ pagamentos == Σ pots.amount` |
+| INV-04 | Nenhum stack, contribuição ou pote negativo |
+| INV-05 | Cartas: `deckCount + Σ cartas em mãos == 35` e o multiconjunto total é igual à composição de `01` §2 |
+| INV-06 | Todo pote tem ≥ 1 elegível; todo elegível é não desistente com `handContrib ≥ nível` |
+| INV-07 | Ao fim da rodada de apostas: todo não desistente e não all-in tem `roundContrib == currentBet` |
+| INV-08 | No máximo 1 `ToActSeat`; o jogador da vez não está folded, stayed (nas compras) nem all-in (nas apostas) |
+| INV-09 | `L ∈ [5,12]` e cada jogador tem 3 cartas iniciais e exatamente 1 revelada após `ChoosingReveal` |
+| INV-10 | Toda ação do bot é legal (0 `BOT_FALLBACK`) |
+| INV-11 | Toda mão termina (no máximo 6 × 35 turnos de compra + rodadas de aposta finitas) |
+| INV-12 | Projeções: para cada evento e cada assento, `PROJ-01/02` aplicadas sobre o JSON gerado |
+
+Violação → o simulador para, grava `failure-<seed>-<handNumber>.json` (estado completo + log de eventos) e sai com código 1.
+
+### B3.3 Relatório (`sim-report.json`)
+```json
+{
+  "seed": 42, "hands": 10000, "durationMs": 21430, "violations": 0, "botFallbacks": 0,
+  "chips": { "totalBuyIns": 4120000, "totalCashOuts": 3987000, "onTables": 133000, "delta": 0 },
+  "byProfile": {
+    "conservative": { "handsPlayed": 16120, "winRate": 0.18, "netPerHandInAntes": -0.41, "foldRate": 0.52, "hitRate": 0.31, "bustAtShowdown": 0.09 },
+    "aggressive":   { "handsPlayed": 12090, "winRate": 0.22, "netPerHandInAntes":  0.37, "foldRate": 0.28, "hitRate": 0.49, "bustAtShowdown": 0.21 },
+    "bluffer":      { "handsPlayed": 12110, "winRate": 0.20, "netPerHandInAntes":  0.12, "foldRate": 0.35, "hitRate": 0.40, "bustAtShowdown": 0.15 }
+  },
+  "hand": { "showdownRate": 0.71, "forfeitRate": 0.29, "avgPotInAntes": 14.8, "sidePotRate": 0.06,
+            "allBustedRate": 0.03, "deckExhaustedRate": 0.004, "avgTurnsPerHand": 17.2 },
+  "limits": { "5": 0.124, "6": 0.126, "7": 0.125, "8": 0.125, "9": 0.124, "10": 0.126, "11": 0.125, "12": 0.125 }
+}
+```
+(Valores ilustrativos de formato; não são metas.)
+
+### B3.4 Critérios de aceite
+
+| Critério | Limite |
+|---|---|
+| `violations` | 0 em 10.000 mãos × 5 seeds (CI noturno: 1.000.000 de mãos) |
+| `chips.delta` | 0 exatamente |
+| `botFallbacks` | 0 |
+| Tempo no CI | 10.000 mãos < 60 s |
+| Nenhum perfil dominante | `|netPerHandInAntes|` ≤ 1,5 para todos os perfis (ajuste em `bots.json` pelo Game Designer) |
+| Mínimo obrigatório por PR em `Engine/`, `Bots/` ou `Pots/` | 1.000 mãos com seed aleatória registrada no log |
+
+## B4. Carga e resiliência
+- Ferramenta: `Limiar.LoadTest` (console .NET com N clientes SignalR que jogam com `BotPolicy`).
+- Cenário: container `api` limitado a 900 MB, 1.000 conexões, 250 mesas, 30 min.
+- Aceite: p95 comando→evento < 150 ms, RSS < 800 MB estável (sem crescimento > 5% nos últimos 15 min), 0 erros 5xx, INV-02 verificada via banco no fim.
+- Caos: `docker kill api` no meio da carga → no boot, LED-05 verde.
+
+## B5. Mobile (`mobile/test`)
+
+| ID | Tipo | Cenário |
+|---|---|---|
+| MOB-01 | Unit | `HubClient` aplica `v == last+1`, ignora `v ≤ last`, chama `Resync` em gap |
+| MOB-02 | Unit | `ServerClock`: mediana de 5 amostras; o timer usa `deadline − serverNow` |
+| MOB-03 | Widget/golden | Mesa com 4, 5 e 6 jogadores em 360×640 e 430×932; botões na zona do polegar |
+| MOB-04 | Integração (servidor fake) | App em background 8 s durante o turno → volta → snapshot → timer correto |
+| MOB-05 | Integração | Sem rede por 20 s → reconecta → snapshot; sem ações duplicadas (mesmo `commandId`) |
+| MOB-06 | Integração | Rewarded: `onUserEarnedReward` não muda o saldo local; só o `GET /rewards/status` muda |
+| MOB-07 | Estático | Nenhum código em `lib/` calcula total de mão alheia, vencedor ou pote (revisão + lint de imports: `features/table` não importa nada com nome `rank`, `pot`, `evaluator`) |
+
+## Changelog
+| Data | ID | Resumo | Autor |
+|---|---|---|---|
+| 2026-12-03 | D-000 | Versão inicial | Security & Anti-Cheat, QA & Simulador |

@@ -1,0 +1,593 @@
+# 03 — Arquitetura e Protocolo
+
+> Dono: **Backend & Engine Dev**. Revisão obrigatória do **Security** para §3 (contrato) e §5 (persistência de fichas). `protocolVersion` atual: **1**.
+
+---
+
+## 1. Visão de arquitetura
+
+```
+┌──────────── Flutter (retrato) ───────────┐
+│ UI ◄── Store (cache de snapshot) ◄── HubClient (SignalR/WebSocket, JSON)
+│              │                      ApiClient (HTTPS/REST)
+└──────────────┼─────────────────────────────┘
+               │ wss://api.<dominio>/hubs/table?access_token=…&pv=1
+               ▼
+┌──────────────────────── 1 VPS (Docker) ─────────────────────────┐
+│ Caddy (TLS) ──► Limiar.Server (ASP.NET Core, .NET 10 LTS)       │
+│                  ├─ TableHub (SignalR)  ── só traduz comando ↔ mensagem
+│                  ├─ Matchmaker (actor único)                    │
+│                  ├─ TableActor × N (1 por mesa, Channel<T>, single-thread)
+│                  │     └─ Limiar.Engine (C# puro) + Limiar.Bots │
+│                  ├─ Projector (filtro de visibilidade por assento)│
+│                  ├─ PersistenceWorker (fila → PostgreSQL)        │
+│                  └─ REST: Auth, Wallet, Rewards, Ads SSV, Shop    │
+│                PostgreSQL 16                                     │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+Princípios:
+- **Server-authoritative**: o estado da mesa existe só na memória do `TableActor`. O cliente mantém apenas um cache do último snapshot.
+- **Single-thread por mesa**: cada `TableActor` consome uma `Channel<TableMessage>` com um único leitor. Não há locks no estado da mesa.
+- **Motor puro**: `HandEngine.Apply(HandState, EngineCommand) → (HandState, IReadOnlyList<DomainEvent>)`. Sem I/O, sem relógio, sem RNG global. Timeout é um comando (`TurnTimeout(turnId)`).
+- **Instância única**: sem backplane do SignalR e sem Redis na v1.0.
+
+---
+
+## 2. Máquina de estados da mesa
+
+### 2.1 Diagrama
+
+```
+                  ┌────────────────────────────────────────────────────────────┐
+                  │                                                            │
+                  ▼                                                            │
+        ┌───────────────────┐  ≥4 prontos (humanos+bots)                       │
+ ──────►│ WaitingForPlayers │─────────────────────────────┐                    │
+        └───────────────────┘  (após 10 s sem humanos     │                    │
+                  ▲             suficientes: Matchmaker   ▼                    │
+                  │             completa com bots)  ┌──────────────┐           │
+                  │                                  │   Dealing    │           │
+                  │                                  │ PostingAntes │           │
+                  │                                  │ RollingLimit │           │
+                  │                                  │ DealingCards │           │
+                  │                                  │ChoosingReveal│ (10 s)    │
+                  │                                  └──────┬───────┘           │
+                  │                                         ▼                   │
+                  │      só 1 restante            ┌──────────────────┐          │
+                  │   ┌───────────────────────────│   Betting (r=1)  │          │
+                  │   │                           └────────┬─────────┘          │
+                  │   │                     apostas iguais ▼ (ou rodada pulada) │
+                  │   │                           ┌──────────────────┐          │
+                  │   │                           │    HitOrStay     │          │
+                  │   │                           └────────┬─────────┘          │
+                  │   │           todos Stay ou baralho vazio ▼                 │
+                  │   │      só 1 restante        ┌──────────────────┐          │
+                  │   ├───────────────────────────│   Betting (r=2)  │          │
+                  │   │                           └────────┬─────────┘          │
+                  │   │                                    ▼                    │
+                  │   │                           ┌──────────────────┐          │
+                  │   │                           │     Showdown     │ (3 s)    │
+                  │   │                           └────────┬─────────┘          │
+                  │   ▼                                    ▼                    │
+                  │  ┌─────────────────────────────────────────────┐            │
+                  └──│ Payout (2 s) → HandCleanup                   │────────────┘
+       <4 prontos    └─────────────────────────────────────────────┘  ≥4 prontos
+                                                                        → Dealing
+```
+
+### 2.2 Tabela de transições
+
+| De | Evento/guarda | Para | Ações |
+|---|---|---|---|
+| `WaitingForPlayers` | `readySeats ≥ 4` | `Dealing` | Gera `handId`, avança o botão |
+| `WaitingForPlayers` | 10 s desde o 1º humano sentado e `readySeats < 4` | `WaitingForPlayers` | Matchmaker adiciona bots até 4 |
+| `WaitingForPlayers` | 0 humanos sentados | (mesa destruída) | Bots devolvem stack à `house` |
+| `Dealing.PostingAntes` | automático | `RollingLimit` | Debita antes; all-in se stack < ante |
+| `Dealing.RollingLimit` | automático | `DealingCards` | `L = 5 + rng(0..7)` |
+| `Dealing.DealingCards` | automático | `ChoosingReveal` | 3 cartas por jogador, na ordem de ação |
+| `Dealing.ChoosingReveal` | todos escolheram **ou** deadline | `Betting(1)` | Revela todas as escolhas juntas; aleatória para quem não escolheu (+1 strike) |
+| `Betting(r)` | `toAct == null` (rodada fechada) | `HitOrStay` (r=1) / `Showdown` (r=2) | Devolve aposta não paga, `BuildPots` |
+| `Betting(r)` | não desistentes == 1 | `Payout` | Vitória por W.O. (sem mostrar cartas) |
+| `Betting(r)` | ≤1 jogador com fichas para agir no início | próximo estado | Rodada pulada |
+| `Betting(r)` | `TurnTimeout(turnId)` | `Betting(r)` | Check ou Fold automático, +1 strike |
+| `HitOrStay` | todos parados **ou** baralho vazio | `Betting(2)` | — |
+| `HitOrStay` | `TurnTimeout(turnId)` | `HitOrStay` | Stay automático, +1 strike |
+| `Showdown` | automático (3 s de animação) | `Payout` | Ranking (`01` §6) |
+| `Payout` | automático (2 s) | `HandCleanup` | `Distribute`, persiste stacks e histórico |
+| `HandCleanup` | — | `Dealing` ou `WaitingForPlayers` | Remove quem saiu/AFK, oferece recompra a quem zerou, troca bot por humano da fila, preenche com bots |
+
+Timeout de turno: **10.000 ms**. O `TableActor` agenda `TurnTimeout(turnId)`. Se o turno já mudou, o timeout é descartado (comparação por `turnId`).
+
+### 2.3 Estado em memória (resumo)
+
+```csharp
+public sealed record TableState(
+    string TableId, RoomTier Tier, long Ante, long StateVersion,
+    TablePhase Phase, DealingStep? Step, int ButtonSeat,
+    SeatState?[] Seats /* 6 */, HandState? Hand);
+
+public sealed record HandState(
+    Guid HandId, long HandNumber, int Limit, ImmutableArray<Card> Deck /* restante */,
+    ImmutableDictionary<int, PlayerHand> Players, BettingState? Betting,
+    int? ToActSeat, long TurnId, long TurnDeadlineMs, ImmutableArray<Pot> Pots);
+
+public sealed record PlayerHand(
+    int Seat, ImmutableArray<Card> Initial /* 3 */, int? RevealedSlot,
+    ImmutableArray<Card> Hits, bool Folded, bool Stayed, bool AllIn,
+    long HandContrib, long RoundContrib);
+
+public readonly record struct Card(sbyte Value); // −1..7. Sem id: cartas iguais são indistinguíveis.
+```
+
+---
+
+## 3. Contrato SignalR
+
+### 3.1 Conexão
+- Endpoint: `wss://<host>/hubs/table?access_token=<JWT>&pv=1`.
+- Formato: JSON (`System.Text.Json`, camelCase). Inteiros de fichas cabem em `int64`. Nenhum valor de ficha usa ponto flutuante.
+- `pv < minProtocolVersion` → a conexão é aceita, recebe `Event{type:"ClientOutdated"}` e é fechada.
+- Nova conexão do mesmo `userId` substitui a anterior (a antiga recebe `SessionReplaced` e é fechada).
+- `OnConnectedAsync`: se o usuário está sentado, o servidor envia `TableSnapshot` automaticamente (reconexão transparente).
+- Keep-alive do SignalR: `KeepAliveInterval = 10s`, `ClientTimeoutInterval = 30s`. No Flutter, reconexão automática com backoff de `[0, 1, 2, 5, 10]` s e depois a cada 10 s.
+
+### 3.2 Envelope dos eventos (Servidor → Cliente)
+Todos os eventos chegam no **único** método de cliente `Event`:
+
+```json
+{
+  "type": "TurnStarted",
+  "tableId": "tbl_8f3k2q",
+  "handId": "6b1d9a0e-5c8e-4b8e-9d0f-1a2b3c4d5e6f",
+  "stateVersion": 1842,
+  "serverTime": 1796320800123,
+  "payload": { }
+}
+```
+
+- `stateVersion` aumenta 1 por evento de domínio da mesa. **Todo** destinatário recebe todos os versions (eventos com dado privado são projetados por destinatário). Regra do cliente: `v == last+1` → aplica; `v ≤ last` → ignora; `v > last+1` → chama `Resync`.
+- `serverTime` e todo `deadline` estão em epoch ms UTC. O cliente calcula `offset = serverTime − localNow` (mediana das últimas 5 amostras).
+
+### 3.3 Comandos (Cliente → Servidor)
+Métodos do hub, chamados com `InvokeAsync`. Todos devolvem `CommandAck`. `commandId` (UUID v4) é idempotente por 60 s: repetir devolve o mesmo ack.
+
+```json
+// CommandAck
+{ "ok": true,  "commandId": "e1c…", "stateVersion": 1843 }
+{ "ok": false, "commandId": "e1c…", "error": { "code": "STALE_TURN", "message": "Turno encerrado." } }
+```
+
+| Método | Payload | Quando é válido |
+|---|---|---|
+| `JoinMatchmaking` | `{ "commandId", "tier": "rookie", "buyIn": 600 }` | Não sentado, saldo ≥ exigido, `min ≤ buyIn ≤ max` |
+| `CancelMatchmaking` | `{ "commandId" }` | Na fila |
+| `LeaveTable` | `{ "commandId", "tableId" }` | Sentado |
+| `ChooseReveal` | `{ "commandId", "tableId", "handId", "slot": 2 }` | `Dealing.ChoosingReveal`, `slot ∈ {0,1,2}` |
+| `PlaceBet` | `{ "commandId", "tableId", "handId", "turnId": 57, "action": "raise", "amount": 120 }` | `Betting`, é o turno do jogador |
+| `HitOrStay` | `{ "commandId", "tableId", "handId", "turnId": 63, "decision": "hit" }` | `HitOrStay`, é o turno do jogador |
+| `Rebuy` | `{ "commandId", "tableId", "amount": 400 }` | Entre mãos, stack + amount ≤ máx. da sala |
+| `Resync` | `{ "tableId" }` | Sempre. Ack com `payload` = `TableSnapshot` |
+| `SyncClock` | `{ "clientTime": 1796320800000 }` | Sempre. Ack `{ "serverTime": … }` |
+
+`PlaceBet.action` ∈ `check | call | bet | raise | allIn | fold`. `amount`:
+- `bet` / `raise`: valor **total** da aposta do jogador na rodada ("aumentar para").
+- `check` / `call` / `allIn` / `fold`: omitido. O servidor calcula.
+
+Rate limit: 10 comandos/s por conexão (excesso → `RATE_LIMITED`; 3 excessos em 60 s → conexão fechada).
+
+### 3.4 Códigos de erro
+
+| Código | Significado |
+|---|---|
+| `NOT_SEATED` / `ALREADY_SEATED` | Estado de assento incompatível |
+| `INSUFFICIENT_BALANCE` | Saldo da carteira menor que o buy-in ou a recompra |
+| `INVALID_BUYIN` | Fora de `[min,max]` da sala |
+| `WRONG_PHASE` | Comando não aceito na fase atual |
+| `NOT_YOUR_TURN` / `STALE_TURN` | Não é seu turno / `turnId` diferente do atual |
+| `ILLEGAL_ACTION` | Ação fora de `legal` (ex.: fold com check possível) |
+| `INVALID_AMOUNT` | Valor abaixo do mínimo, acima do stack ou não inteiro |
+| `RATE_LIMITED` | Excesso de comandos |
+| `CLIENT_OUTDATED` | `pv` abaixo do mínimo |
+| `SERVER_DRAINING` | Deploy em andamento; não aceita novos assentos |
+
+### 3.5 Objetos comuns
+
+```json
+// Card — 3 formas possíveis, conforme o destinatário
+{ "faceUp": false }                                       // carta fechada de outro jogador (SEM value)
+{ "faceUp": false, "value": 4, "slot": 1 }                // carta fechada SUA (só no seu payload)
+{ "faceUp": true,  "value": 3, "origin": "reveal" }       // aberta: origin = reveal | hit | showdown
+
+// Seat
+{
+  "seat": 2, "playerId": "p_Q7x1", "displayName": "Corvo_221", "avatarSku": "avatar_owl",
+  "cardBackSku": "back_waves", "stack": 540, "status": "active",
+  "roundContrib": 20, "handContrib": 30, "afkStrikes": 0, "isYou": false,
+  "cards": [ { "faceUp": false }, { "faceUp": false }, { "faceUp": true, "value": 5, "origin": "reveal" } ]
+}
+// status ∈ empty | waiting | active | folded | stayed | allIn | sittingOut
+// playerId é um id público opaco por mesa (≠ userId). Bots e humanos têm o mesmo formato.
+
+// Pot
+{ "index": 0, "amount": 205, "eligibleSeats": [0, 1, 2, 3] }
+
+// Legal (só no payload do jogador da vez; os outros recebem "legal": null)
+{ "canCheck": true, "callAmount": 0, "canFold": false,
+  "minBet": 10, "minRaiseTo": null, "maxRaiseTo": 540, "allInAmount": 540 }
+```
+
+### 3.6 Eventos (Servidor → Cliente)
+
+| `type` | Destinatário | Payload |
+|---|---|---|
+| `TableSnapshot` | Individual | Estado completo projetado (abaixo) |
+| `SeatChanged` | Mesa | `{ "seat": {Seat} }` |
+| `HandStarted` | Mesa | `{ "handNumber": 418, "buttonSeat": 4, "firstToActSeat": 0, "ante": 10, "participants": [0,1,2,3,4], "deckCount": 35 }` |
+| `AntesPosted` | Mesa | `{ "posted": [{ "seat": 0, "amount": 10, "allIn": false }], "pots": [{Pot}] }` |
+| `LimitRolled` | Mesa | `{ "limit": 9 }` |
+| `CardsDealt` | Individual | Seu: `{ "yourCards": [{Card},{Card},{Card}], "deckCount": 20 }`. Dos outros: `{ "yourCards": null, "deckCount": 20 }` |
+| `RevealPhaseStarted` | Mesa | `{ "deadline": 1796320810123 }` |
+| `PlayerReady` | Mesa | `{ "seat": 3 }` (já escolheu; **não** diz qual carta) |
+| `CardsRevealed` | Mesa | `{ "reveals": [{ "seat": 0, "value": 5, "auto": false }] }` + o seu inclui `"slot"` |
+| `TurnStarted` | Individual* | `{ "turnId": 57, "seat": 2, "phase": "Betting", "bettingRound": 1, "deadline": 1796320820123, "legal": {Legal} \| null }` |
+| `BetPlaced` | Mesa | `{ "seat": 2, "action": "raise", "chipsAdded": 110, "roundContrib": 120, "stack": 420, "currentBet": 120, "potTotal": 250, "auto": false }` |
+| `BettingRoundEnded` | Mesa | `{ "round": 1, "uncalledReturned": [{ "seat": 2, "amount": 60 }], "pots": [{Pot}] }` |
+| `PlayerHit` | Mesa | `{ "seat": 1, "card": { "faceUp": true, "value": -1, "origin": "hit" }, "cardCount": 4, "deckCount": 14 }` |
+| `PlayerStayed` | Mesa | `{ "seat": 1, "auto": false }` |
+| `HitPhaseEnded` | Mesa | `{ "reason": "allStayed" }` ou `"deckEmpty"` |
+| `ShowdownRevealed` | Mesa | Abaixo |
+| `PotsAwarded` | Mesa | Abaixo |
+| `HandEnded` | Mesa | `{ "nextHandAt": 1796320861000 }` |
+| `AfkStrike` | Mesa | `{ "seat": 3, "strikes": 1 }` |
+| `PlayerRemoved` | Mesa + individual | `{ "seat": 3, "reason": "afk" }` (`afk \| left \| broke \| sessionReplaced`) |
+| `RebuyOffer` | Individual | `{ "deadline": 1796320871000, "min": 200, "max": 1000, "walletBalance": 3150 }` |
+| `ServerNotice` | Todos | `{ "code": "DRAINING", "message": "Atualização em 5 min." }` |
+
+\* `TurnStarted` vai para a mesa toda; só o jogador da vez recebe `legal` preenchido.
+
+**TableSnapshot** (exemplo para o jogador no assento 0, fase de compras):
+
+```json
+{
+  "type": "TableSnapshot", "tableId": "tbl_8f3k2q", "handId": "6b1d9a0e-…", "stateVersion": 1842,
+  "serverTime": 1796320800123,
+  "payload": {
+    "protocolVersion": 1, "tier": "rookie", "ante": 10, "phase": "HitOrStay", "step": null,
+    "buttonSeat": 4, "handNumber": 418, "limit": 9, "deckCount": 14,
+    "yourSeat": 0,
+    "seats": [
+      { "seat": 0, "playerId": "p_A1", "displayName": "Você", "avatarSku": "avatar_fox", "cardBackSku": "back_plain",
+        "stack": 380, "status": "active", "roundContrib": 0, "handContrib": 120, "afkStrikes": 0, "isYou": true,
+        "cards": [ { "faceUp": false, "value": 2, "slot": 0 }, { "faceUp": true, "value": 5, "origin": "reveal", "slot": 1 },
+                   { "faceUp": false, "value": 1, "slot": 2 } ] },
+      { "seat": 1, "playerId": "p_Q7", "displayName": "Corvo_221", "avatarSku": "avatar_owl", "cardBackSku": "back_waves",
+        "stack": 0, "status": "allIn", "roundContrib": 0, "handContrib": 120, "afkStrikes": 0, "isYou": false,
+        "cards": [ { "faceUp": false }, { "faceUp": false }, { "faceUp": true, "value": 3, "origin": "reveal" },
+                   { "faceUp": true, "value": -1, "origin": "hit" } ] },
+      { "seat": 2, "status": "empty" },
+      { "seat": 3, "playerId": "p_Z9", "displayName": "Lince", "avatarSku": "avatar_wolf", "cardBackSku": "back_plain",
+        "stack": 610, "status": "folded", "roundContrib": 0, "handContrib": 10, "afkStrikes": 1, "isYou": false,
+        "cards": [ { "faceUp": false }, { "faceUp": false }, { "faceUp": true, "value": 6, "origin": "reveal" } ] }
+    ],
+    "pots": [ { "index": 0, "amount": 250, "eligibleSeats": [0, 1] } ],
+    "turn": { "turnId": 63, "seat": 0, "phase": "HitOrStay", "bettingRound": null, "deadline": 1796320807000,
+              "legal": { "canHit": true, "canStay": true } },
+    "currentBet": 0
+  }
+}
+```
+
+**ShowdownRevealed**:
+```json
+{ "limit": 9, "hands": [
+  { "seat": 0, "cards": [ {"faceUp":true,"value":2,"origin":"showdown"}, {"faceUp":true,"value":5,"origin":"reveal"},
+                          {"faceUp":true,"value":1,"origin":"showdown"}, {"faceUp":true,"value":1,"origin":"hit"} ],
+    "total": 9, "busted": false, "cardCount": 4, "rank": 1 },
+  { "seat": 1, "cards": [ {"faceUp":true,"value":4,"origin":"showdown"}, {"faceUp":true,"value":3,"origin":"showdown"},
+                          {"faceUp":true,"value":3,"origin":"reveal"}, {"faceUp":true,"value":-1,"origin":"hit"} ],
+    "total": 9, "busted": false, "cardCount": 4, "rank": 1 } ] }
+```
+
+**PotsAwarded**:
+```json
+{ "byForfeit": false,
+  "pots": [ { "index": 0, "amount": 250, "eligibleSeats": [0,1],
+              "winners": [ { "seat": 0, "amount": 125 }, { "seat": 1, "amount": 125 } ] } ],
+  "stacks": [ { "seat": 0, "stack": 505 }, { "seat": 1, "stack": 125 } ] }
+```
+Com `byForfeit: true`, nenhuma carta fechada é revelada e não há `ShowdownRevealed`.
+
+### 3.7 REST (HTTPS, JWT Bearer exceto onde indicado)
+
+| Método | Rota | Corpo → Resposta |
+|---|---|---|
+| POST | `/api/auth/guest` (anônimo) | `{ "deviceId": "…", "platform": "android", "appVersion": "1.0.0" }` → `{ "userId", "accessToken", "accessExpiresAt", "refreshToken" }` |
+| POST | `/api/auth/refresh` (anônimo) | `{ "refreshToken" }` → mesmos campos (rotação: o token antigo é revogado) |
+| POST | `/api/auth/link/{google\|apple}` | **Reservado**: `501` na v1.0 |
+| GET | `/api/me` | `{ "userId", "displayName", "equipped": {…}, "seatedTableId": null }` |
+| GET | `/api/wallet` | `{ "balance": 3150, "inPlay": 600 }` |
+| GET | `/api/rooms` | `[{ "tier": "rookie", "ante": 10, "minBuyIn": 200, "maxBuyIn": 1000, "playersOnline": 37 }]` |
+| GET | `/api/rewards/status` | `{ "dailyLogin": { "claimedToday": false, "streakDay": 3, "nextAmount": 300 }, "ads": { "usedToday": 1, "max": 3, "amount": 300, "nextAvailableAt": 1796320830000 }, "nextResetUtc": "2026-12-04T00:00:00Z", "balance": 3150 }` |
+| POST | `/api/rewards/daily-login/claim` | → `{ "amount": 300, "streakDay": 3, "balance": 3450 }` ou `409 ALREADY_CLAIMED` |
+| POST | `/api/ads/session` | → `{ "nonce": "n_9fK…", "slot": 2, "expiresAt": … }` ou `409 SEATED` / `409 DAILY_LIMIT` / `429 COOLDOWN` |
+| GET | `/api/ads/admob/ssv` (anônimo, chamado pelo Google) | Query do AdMob → `200` (sempre 200 após verificar a assinatura, para o Google não repetir; recusas são logadas) |
+| GET | `/api/shop/catalog` | `[{ "sku", "type", "name", "rarity", "price", "owned": true }]` |
+| POST | `/api/shop/purchase` | `{ "sku": "back_waves", "idempotencyKey": "uuid" }` → `{ "balance": 650 }` / `409 ALREADY_OWNED` / `402 INSUFFICIENT_BALANCE` |
+| POST | `/api/cosmetics/equip` | `{ "type": "card_back", "sku": "back_waves" }` → `204` / `403 NOT_OWNED` |
+
+Tokens: access JWT (HS256 ou ES256), 15 min. Refresh opaco de 256 bits, guardado como hash SHA-256, 180 dias, rotativo. No app, o refresh fica em `flutter_secure_storage` (Keychain/Keystore).
+
+---
+
+## 4. Matchmaking
+
+```
+JoinMatchmaking(tier, buyIn):
+  1. Valida saldo e buy-in.
+  2. Procura mesa do tier com assento livre, ordenando por (nº de humanos desc, nº de assentos livres asc),
+     excluindo mesas com outro jogador de mesmo device_hash ou mesmo IP /24.
+     Não achou → cria a mesa (WaitingForPlayers).
+  3. Reserva o assento em memória (o Matchmaker é actor único, sem corrida) e executa UMA transação:
+     debita a carteira (table_buyin) + INSERT table_escrow(table_id, seat, stack=buyIn).
+     Sucesso → senta (status=waiting). Falha → libera a reserva e devolve o erro.
+  4. Mesa em WaitingForPlayers com < 4 prontos 10 s após o 1º humano → adiciona bots até 4.
+  5. Mesa cheia (6) com bot e humano na fila do tier → o bot sai no próximo HandCleanup e o humano entra.
+  6. Bots só entram enquanto a mesa tiver < 4 jogadores: nunca ocupam a 5ª nem a 6ª vaga (reservadas a humanos).
+```
+
+---
+
+## 5. PostgreSQL
+
+```sql
+CREATE TYPE ledger_reason AS ENUM (
+  'signup_grant','daily_login','ad_reward','table_buyin','table_cashout',
+  'shop_purchase','crash_refund','admin_adjust');
+CREATE TYPE reward_kind   AS ENUM ('login','ad');
+CREATE TYPE cosmetic_type AS ENUM ('table_theme','card_back','avatar');
+CREATE TYPE room_tier     AS ENUM ('rookie','mid','high');
+
+CREATE TABLE users (
+  id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  display_name     varchar(20) NOT NULL,            -- gerado: Adjetivo_Animal_123
+  device_hash      bytea NOT NULL,                  -- SHA-256(deviceId || pepper)
+  status           varchar(12) NOT NULL DEFAULT 'active',  -- active | banned
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  last_seen_at     timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX ix_users_device ON users(device_hash);
+
+CREATE TABLE auth_identities (               -- preparado para Account Linking
+  id               bigserial PRIMARY KEY,
+  user_id          uuid NOT NULL REFERENCES users(id),
+  provider         varchar(10) NOT NULL,          -- guest | google | apple
+  provider_subject varchar(255) NOT NULL,         -- guest: = users.id
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (provider, provider_subject)
+);
+
+CREATE TABLE refresh_tokens (
+  id          bigserial PRIMARY KEY,
+  user_id     uuid NOT NULL REFERENCES users(id),
+  token_hash  bytea NOT NULL UNIQUE,
+  expires_at  timestamptz NOT NULL,
+  revoked_at  timestamptz
+);
+
+CREATE TABLE wallets (
+  user_id     uuid PRIMARY KEY REFERENCES users(id),
+  balance     bigint NOT NULL CHECK (balance >= 0),
+  updated_at  timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE chip_ledger (                   -- append-only; nunca UPDATE/DELETE
+  id               bigserial PRIMARY KEY,
+  user_id          uuid NOT NULL REFERENCES users(id),
+  delta            bigint NOT NULL CHECK (delta <> 0),
+  balance_after    bigint NOT NULL CHECK (balance_after >= 0),
+  reason           ledger_reason NOT NULL,
+  ref_id           varchar(64),                   -- tableId, sku, transaction_id…
+  idempotency_key  varchar(100) NOT NULL UNIQUE,
+  created_at       timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX ix_ledger_user_time ON chip_ledger(user_id, created_at DESC);
+
+CREATE TABLE house_accounts (                -- banca dos bots, pode ser negativa
+  tier     room_tier PRIMARY KEY,
+  balance  bigint NOT NULL DEFAULT 0
+);
+
+CREATE TABLE table_escrow (                  -- fichas em mesa; base da recuperação após crash
+  table_id     varchar(16) NOT NULL,
+  seat         smallint NOT NULL CHECK (seat BETWEEN 0 AND 5),
+  owner_type   varchar(4) NOT NULL,             -- user | bot
+  user_id      uuid REFERENCES users(id),
+  tier         room_tier NOT NULL,
+  stack        bigint NOT NULL CHECK (stack >= 0),
+  hand_number  bigint NOT NULL DEFAULT 0,       -- última mão persistida (só aplica se maior)
+  updated_at   timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (table_id, seat),
+  CHECK ((owner_type = 'user') = (user_id IS NOT NULL))
+);
+CREATE UNIQUE INDEX ux_escrow_user ON table_escrow(user_id) WHERE user_id IS NOT NULL; -- 1 assento por usuário
+
+CREATE TABLE cosmetics (
+  id         smallserial PRIMARY KEY,
+  sku        varchar(40) NOT NULL UNIQUE,
+  type       cosmetic_type NOT NULL,
+  name       varchar(40) NOT NULL,
+  rarity     varchar(10) NOT NULL,
+  price      bigint NOT NULL CHECK (price >= 0),
+  active     boolean NOT NULL DEFAULT true
+);
+
+CREATE TABLE user_cosmetics (
+  user_id      uuid NOT NULL REFERENCES users(id),
+  cosmetic_id  smallint NOT NULL REFERENCES cosmetics(id),
+  acquired_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, cosmetic_id)
+);
+
+CREATE TABLE user_equipped (
+  user_id         uuid PRIMARY KEY REFERENCES users(id),
+  table_theme_id  smallint NOT NULL REFERENCES cosmetics(id),
+  card_back_id    smallint NOT NULL REFERENCES cosmetics(id),
+  avatar_id       smallint NOT NULL REFERENCES cosmetics(id)
+);
+
+CREATE TABLE daily_rewards_log (
+  id                 bigserial PRIMARY KEY,
+  user_id            uuid NOT NULL REFERENCES users(id),
+  reward_date        date NOT NULL,               -- (now() AT TIME ZONE 'UTC')::date
+  kind               reward_kind NOT NULL,
+  slot               smallint NOT NULL CHECK (slot BETWEEN 1 AND 3),  -- login: sempre 1
+  amount             bigint NOT NULL,
+  streak_day         smallint,                    -- só para login (1..7)
+  ad_transaction_id  varchar(128) UNIQUE,         -- só para ad
+  created_at         timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (user_id, reward_date, kind, slot),
+  CHECK (kind = 'ad' OR slot = 1)
+);
+
+CREATE TABLE ad_sessions (
+  nonce       varchar(32) PRIMARY KEY,
+  user_id     uuid NOT NULL REFERENCES users(id),
+  slot        smallint NOT NULL,
+  expires_at  timestamptz NOT NULL,
+  used_at     timestamptz
+);
+
+CREATE TABLE hand_history (                  -- auditoria e disputas; retenção de 30 dias
+  hand_id      uuid PRIMARY KEY,
+  table_id     varchar(16) NOT NULL,
+  tier         room_tier NOT NULL,
+  hand_number  bigint NOT NULL,
+  limit_value  smallint NOT NULL,
+  started_at   timestamptz NOT NULL,
+  ended_at     timestamptz NOT NULL,
+  summary      jsonb NOT NULL                   -- assentos, cartas, ações, potes, pagamentos (só servidor)
+);
+CREATE INDEX ix_hand_history_time ON hand_history(ended_at);
+
+CREATE TABLE security_flags (
+  id          bigserial PRIMARY KEY,
+  user_id     uuid REFERENCES users(id),
+  kind        varchar(40) NOT NULL,            -- chip_dump_suspect, ssv_invalid, guest_farm…
+  details     jsonb NOT NULL,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+```
+
+**Regras de persistência das fichas:**
+1. Buy-in (assento já reservado em memória): na mesma transação, `UPDATE wallets … WHERE balance ≥ $x` + `INSERT chip_ledger(table_buyin)` + `INSERT table_escrow`.
+2. Payout: o actor publica `HandPersisted { tableId, handNumber, stacks[] , history }` no `PersistenceWorker` (fila limitada a 1.000 itens). Uma transação: `UPDATE table_escrow SET stack, hand_number WHERE hand_number < $n` + `INSERT hand_history` + `UPDATE house_accounts` (diferença dos bots).
+3. Cash-out: `DELETE table_escrow` + crédito na carteira + `INSERT chip_ledger(table_cashout, idempotency_key = 'cashout:{tableId}:{seat}:{handNumber}')`.
+4. **Crash recovery** (no boot): todo `table_escrow` restante → cash-out com `reason = crash_refund` no `stack` persistido (a mão em andamento é anulada, porque o escrow reflete o fim da última mão persistida). O escrow de bots volta para `house_accounts`.
+
+---
+
+## 6. Estrutura do monorepo
+
+```
+/
+├── AGENTS.md
+├── docs/
+│   ├── 01-game-design.md
+│   ├── 02-economy-and-ads.md
+│   ├── 03-architecture-and-protocol.md
+│   ├── 04-security-and-qa.md
+│   ├── 05-ui-ux-and-visual-style.md
+│   ├── 06-backlog-and-milestones.md
+│   ├── qa/                              # playtests, relatórios de carga, SQL de economia
+│   └── release/                         # busca de marca, Termos/FAQ
+├── backend/
+│   ├── Limiar.sln
+│   ├── Directory.Build.props            # net10.0, Nullable, TreatWarningsAsErrors
+│   ├── src/
+│   │   ├── Limiar.Engine/               # C# puro. ZERO PackageReference.
+│   │   │   ├── Cards/                   # Card, DeckFactory (composição de 01 §2), IDeckProvider, ShuffledDeckProvider
+│   │   │   ├── Rng/                     # IRandomSource, CryptoRandomSource
+│   │   │   ├── Table/                   # TableEngine puro: assentos, botão, strikes AFK, entrada/saída, recompra, cleanup
+│   │   │   ├── Hand/                    # HandState, HandEngine.Apply, EngineCommand, fases
+│   │   │   ├── Betting/                 # BettingRound, LegalActions, validação no-limit
+│   │   │   ├── Pots/                    # PotBuilder (BuildPots), PotDistributor (Distribute)
+│   │   │   ├── Showdown/                # HandRanker (key de 01 §6)
+│   │   │   ├── Projection/              # SeatView (visão filtrada pura, usada por bots e pelo Projector)
+│   │   │   └── Events/                  # DomainEvent records
+│   │   ├── Limiar.Bots/                 # BotPolicy.Decide, perfis; depende só do Engine
+│   │   ├── Limiar.Contracts/            # DTOs públicos + schemas/*.json gerados
+│   │   │   ├── Public/                  # PublicCardDto (sem Value), SeatDto, PotDto…
+│   │   │   └── Private/                 # OwnCardDto, LegalDto
+│   │   ├── Limiar.Persistence/          # EF Core + Npgsql, migrações, LedgerService
+│   │   └── Limiar.Server/               # ASP.NET Core
+│   │       ├── Hubs/TableHub.cs
+│   │       ├── Tables/                  # TableActor, TableRegistry, TurnScheduler
+│   │       ├── Matchmaking/
+│   │       ├── Wallet/                  # IWalletService/IEscrowStore: InMemory* (M2) → Pg* (M4)
+│   │       ├── Ads/  Security/Jobs/  Persistence/   # SsvVerifier, jobs anti-colusão, PersistenceWorker
+│   │       ├── Projections/             # Projector (DomainEvent → DTO por destinatário)
+│   │       ├── Api/                     # Auth, Wallet, Rewards, Ads (SSV), Shop
+│   │       └── config/                  # economy.json, bots.json
+│   ├── tests/
+│   │   ├── Limiar.Engine.Testing/       # SeededRandomSource (xoshiro256**), RiggedDeckProvider, builders. Só testes/simulador
+│   │   ├── Limiar.Engine.Tests/         # xUnit + FsCheck
+│   │   ├── Limiar.Bots.Tests/
+│   │   ├── Limiar.Server.Tests/         # vazamento de projeção, hub com clientes reais em memória
+│   │   ├── Limiar.Persistence.Tests/    # Testcontainers PostgreSQL
+│   │   ├── Limiar.Simulator/            # console: bot-vs-bot, invariantes, sim-report.json
+│   │   ├── Limiar.HeadlessClient/       # cliente SignalR que joga com BotPolicy (testes e carga)
+│   │   ├── Limiar.LoadTest/             # 1.000 conexões (04 B4)
+│   │   └── fixtures/frames/             # .jsonl de frames por assento (consumidos pelo mobile)
+│   └── Dockerfile
+├── mobile/
+│   ├── pubspec.yaml                     # signalr_netcore, riverpod, go_router, google_mobile_ads,
+│   │                                    # flutter_secure_storage, freezed/json_serializable
+│   ├── lib/
+│   │   ├── main.dart
+│   │   ├── app/                         # router, l10n, theme/ (tokens de 05 §2)
+│   │   ├── core/
+│   │   │   ├── net/hub_client.dart      # conexão, reconexão, envelope, Resync por gap de versão
+│   │   │   ├── net/api_client.dart
+│   │   │   ├── auth/                    # guest-first, refresh, secure storage
+│   │   │   ├── time/server_clock.dart   # offset por mediana
+│   │   │   ├── pixel/                   # PixelGrid, PixelSnap, PixelPanel, PixelDigits (05 §2)
+│   │   │   ├── audio/sfx_service.dart
+│   │   │   ├── lifecycle/               # background/foreground, banner de reconexão
+│   │   │   └── ads/rewarded_service.dart
+│   │   ├── contracts/                   # DTOs Dart gerados dos JSON Schemas
+│   │   └── features/
+│   │       ├── lobby/  table/  shop/  rewards/  profile/
+│   │       └── table/                   # state/, layout/, widgets/, fx/, background/
+│   ├── shaders/felt_waves.frag          # único shader do MVP (05 §3.2)
+│   ├── assets/                          # fonts/, sprites/{backs,chips,avatars,icons,table,fx,brand}/, sfx/, palette.gpl, LICENSES.md
+│   └── test/
+├── art/                                 # fontes .aseprite (não vão para o bundle)
+├── tools/                               # gen_contracts.sh, check_sprites.py
+├── infra/
+│   ├── docker-compose.yml               # caddy, api, postgres
+│   ├── Caddyfile
+│   └── backup/pg_dump.sh                # diário, cópia fora da VPS
+└── .github/workflows/                   # ci-backend.yml (testes + simulador), ci-mobile.yml
+```
+
+---
+
+## 7. Deploy e capacidade (VPS de 2 GB)
+
+| Container | Limite de memória | Notas |
+|---|---|---|
+| `api` | 900 MB | `DOTNET_GCHeapHardLimit=0x30000000` (768 MB), `DOTNET_gcServer=0`, `DOTNET_GCConserveMemory=5` |
+| `postgres` | 512 MB | `shared_buffers=128MB`, `work_mem=4MB`, `max_connections=30` |
+| `caddy` | 64 MB | TLS automático, proxy de WebSocket |
+
+Na VPS de 1 GB: `api` 600 MB (heap 450 MB), `postgres` 300 MB (`shared_buffers=64MB`).
+
+Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, conexão SignalR ≈ 40 KB. Meta da v1.0: **1.000 conexões simultâneas / 250 mesas** na VPS de 2 GB, com p95 de latência comando→evento < 150 ms.
+
+**Deploy sem perder fichas**: `POST /admin/drain` (só da rede local) → `ServerNotice DRAINING`, recusa novos assentos e encerra as mesas no próximo `HandCleanup` (cash-out de todos). Quando não houver mais mesas, ou após 5 min, o container é trocado. O que restar é tratado pelo crash recovery.
+
+## Changelog
+| Data | ID | Resumo | Autor |
+|---|---|---|---|
+| 2026-12-03 | D-000 | Versão inicial (protocolVersion 1) | Backend & Engine Dev |
