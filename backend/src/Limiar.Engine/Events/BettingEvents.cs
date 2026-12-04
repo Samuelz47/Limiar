@@ -1,16 +1,8 @@
 using System.Collections.Immutable;
 using Limiar.Engine.Betting;
-using Limiar.Engine.Hand;
 using Limiar.Engine.Pots;
 
 namespace Limiar.Engine.Events;
-
-/// <summary>
-/// Início de um turno (03 §3.6 <c>TurnStarted</c>). Vai para a mesa toda; <c>Legal</c> só é entregue ao
-/// jogador da vez (os demais recebem <c>null</c>). <c>Legal</c> depende só de fichas, nunca de cartas.
-/// </summary>
-public sealed record TurnStarted(
-    long TurnId, int Seat, HandPhase Phase, int? BettingRound, long DeadlineMs, LegalActions? Legal) : DomainEvent;
 
 /// <summary>
 /// Ação de aposta aplicada (03 §3.6 <c>BetPlaced</c>). Público. <c>PotTotal</c> = Σ <c>handContrib</c>

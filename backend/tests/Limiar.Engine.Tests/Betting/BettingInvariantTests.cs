@@ -20,7 +20,7 @@ public class BettingInvariantTests
     private static (string Log, HandPhase End) Play(ulong seed)
     {
         var script = new SeededRandomSource(seed ^ 0x5EED_BE75UL);
-        var ctx = EngineContext.Create(new SeededRandomSource(seed));
+        var ctx = EngineContext.Create(new SeededRandomSource(seed), Now);
 
         var count = 4 + script.NextInt(3);
         var seats = Enumerable.Range(0, 6).OrderBy(_ => script.NextInt(1000)).Take(count).Order().ToArray();
@@ -30,7 +30,7 @@ public class BettingInvariantTests
         var total = setup.Participants.Sum(p => p.Stack);
 
         var r = HandEngine.Start(setup, ctx).Ok();
-        r = HandEngine.Apply(r.State, new TurnTimeout(r.State.TurnId) { NowMs = Now }, ctx).Ok();
+        r = HandEngine.Apply(r.State, new TurnTimeout(r.State.TurnId), ctx).Ok();
         var log = new List<string> { Dump(r) };
 
         var steps = 0;
@@ -39,7 +39,8 @@ public class BettingInvariantTests
             Check(r, total);
             if (r.State.Phase == HandPhase.HitOrStay)
             {
-                r = Round2(r.State);
+                var decision = script.NextInt(3) == 0 ? HitDecision.Hit : HitDecision.Stay;
+                r = HandEngine.Apply(r.State, new HitOrStay(r.State.ToActSeat!.Value, r.State.TurnId, decision), ctx).Ok();
                 log.Add(Dump(r));
                 continue;
             }
@@ -73,7 +74,7 @@ public class BettingInvariantTests
         var legal = BettingRules.Legal(s, seat)!;
         var turnId = rng.NextInt(20) == 0 ? s.TurnId - 1 : s.TurnId;
         if (rng.NextInt(15) == 0)
-            return new TurnTimeout(turnId) { NowMs = T };
+            return new TurnTimeout(turnId);
         if (rng.NextInt(20) == 0)
             seat = s.ActionOrder[rng.NextInt(s.ActionOrder.Length)];
 
@@ -88,7 +89,7 @@ public class BettingInvariantTests
         };
         if (action is not (BetAction.Bet or BetAction.Raise) && rng.NextInt(5) != 0)
             amount = null;
-        return new PlaceBet(seat, turnId, action, amount) { NowMs = T };
+        return new PlaceBet(seat, turnId, action, amount);
     }
 
     private static void Check(EngineResult r, long total)
@@ -109,7 +110,8 @@ public class BettingInvariantTests
             Assert.False(p.AllIn);
             var legal = BettingRules.Legal(s, p.Seat)!;
             Assert.NotEqual(legal.CanCheck, legal.CanFold); // D-006
-            Assert.Equal(legal, r.Events.OfType<TurnStarted>().Last().Legal);
+            Assert.Equal(new TurnStarted(s.TurnId, p.Seat, HandPhase.Betting, s.BettingRound, s.TurnDeadlineMs),
+                r.Events.OfType<TurnStarted>().Last());
         }
 
         foreach (var ended in r.Events.OfType<BettingRoundEnded>())

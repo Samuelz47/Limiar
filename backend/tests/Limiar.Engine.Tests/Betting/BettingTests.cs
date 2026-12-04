@@ -36,9 +36,9 @@ public class BettingTests
 
         var turn = r.Single<TurnStarted>();
         Assert.Equal(0, r.State.ToActSeat);
-        Assert.Equal(new TurnStarted(r.State.TurnId, 0, HandPhase.Betting, 1, Now + 1_000 + 10_000,
-            new LegalActions(CanCheck: true, CallAmount: 0, CanFold: false, MinBet: 10, MinRaiseTo: null,
-                MaxRaiseTo: 990, AllInAmount: 990)), turn);
+        Assert.Equal(new TurnStarted(r.State.TurnId, 0, HandPhase.Betting, 1, Now + 1_000 + 10_000), turn);
+        Assert.Equal(new LegalActions(CanCheck: true, CallAmount: 0, CanFold: false, MinBet: 10, MinRaiseTo: null,
+            MaxRaiseTo: 990, AllInAmount: 990), r.Legal());
         Assert.Equal(2, r.State.TurnId); // janela de revelação = 1
         Assert.Equal(turn.DeadlineMs, r.State.TurnDeadlineMs);
     }
@@ -89,8 +89,8 @@ public class BettingTests
     {
         var r = Round1(10, 1000, 1000, 1000, 1000).Act(BetAction.Bet, 30).Ok();
 
-        var legal = r.Single<TurnStarted>().Legal!;
-        Assert.Equal(1, r.State.ToActSeat);
+        var legal = r.Legal();
+        Assert.Equal(new TurnStarted(r.State.TurnId, 1, HandPhase.Betting, 1, T + 10_000), r.Single<TurnStarted>());
         Assert.Equal(new LegalActions(CanCheck: false, CallAmount: 30, CanFold: true, MinBet: null, MinRaiseTo: 60,
             MaxRaiseTo: 990, AllInAmount: 990), legal);
 
@@ -189,25 +189,27 @@ public class BettingTests
     {
         var r = Round1(10, 10, 5, 10, 8);
 
-        Assert.Empty(r.Events.OfType<TurnStarted>());
+        Assert.DoesNotContain(r.Events.OfType<TurnStarted>(), t => t.Phase == HandPhase.Betting);
         var ended = r.Single<BettingRoundEnded>();
         Assert.Equal(1, ended.Round);
         Assert.True(ended.Skipped);
         Assert.Empty(ended.UncalledReturned);
         Assert.Equal<Pot>([new Pot(20, [0, 1, 2, 3]), new Pot(9, [0, 2, 3]), new Pot(4, [0, 2])], ended.Pots);
         Assert.Equal(HandPhase.HitOrStay, r.State.Phase); // compras acontecem
-        Assert.Null(r.State.ToActSeat);
+        Assert.Equal(new TurnStarted(r.State.TurnId, 0, HandPhase.HitOrStay, null, Now + 1_000 + 10_000),
+            r.Events.OfType<TurnStarted>().Single()); // all-in participa das compras
         Assert.Null(r.State.Betting);
         Assert.Null(r.State.BettingRound);
         Assert.Equal<Pot>(ended.Pots, r.State.Pots);
 
-        var r2 = Round2(r.State);
+        var r2 = Round2(r);
         var ended2 = r2.Single<BettingRoundEnded>();
         Assert.Equal(2, ended2.Round);
         Assert.True(ended2.Skipped);
         Assert.Empty(ended2.UncalledReturned);
         Assert.Empty(r2.Events.OfType<TurnStarted>());
         Assert.Equal(HandPhase.Showdown, r2.State.Phase);
+        Assert.Equal(typeof(HitPhaseEnded), r2.Events[^2].GetType());
         Assert.Equal<Pot>(r.State.Pots, r2.State.Pots);
     }
 
@@ -258,7 +260,7 @@ public class BettingTests
                 .SetItem(2, r.State.Players[2] with { Folded = true })
                 .SetItem(3, r.State.Players[3] with { Folded = true }),
         };
-        var r2 = Round2(afterHits);
+        var r2 = BeginRound2(afterHits);
         Assert.Equal(HandPhase.Payout, r2.State.Phase);
         Assert.Equal<Pot>([new Pot(40, [0])], r2.State.Pots);
     }
@@ -274,8 +276,9 @@ public class BettingTests
         {
             r = r.Act(BetAction.Check).Ok().Act(BetAction.Check).Ok().Act(BetAction.Check).Ok().Act(BetAction.Check).Ok();
             Assert.Equal(HandPhase.HitOrStay, r.State.Phase);
-            r = Round2(r.State);
+            r = Round2(r);
             Assert.Equal(2, r.Single<TurnStarted>().BettingRound);
+            Assert.Equal(2, r.State.BettingRound);
         }
 
         r = r.Act(BetAction.Check).Ok()      // A
@@ -317,7 +320,7 @@ public class BettingTests
         Assert.Equal(HandPhase.HitOrStay, r.State.Phase);
 
         // Na rodada 2 só A tem fichas: rodada pulada.
-        var r2 = Round2(r.State);
+        var r2 = Round2(r);
         Assert.True(r2.Single<BettingRoundEnded>().Skipped);
         Assert.Equal(HandPhase.Showdown, r2.State.Phase);
     }
@@ -416,7 +419,7 @@ public class BettingTests
     public void Timeout_with_nothing_to_call_checks_and_counts_a_strike()
     {
         var r = Round1(10, 1000, 1000, 1000, 1000);
-        var t = HandEngine.Apply(r.State, new TurnTimeout(r.State.TurnId) { NowMs = T }, Ctx()).Ok();
+        var t = HandEngine.Apply(r.State, new TurnTimeout(r.State.TurnId), Ctx()).Ok();
 
         Assert.Equal([typeof(BetPlaced), typeof(AutoActionTaken), typeof(TurnStarted)], t.Events.Select(e => e.GetType()));
         Assert.Equal(new BetPlaced(0, BetAction.Check, 0, 0, 990, 0, 40, true), t.Single<BetPlaced>());
@@ -430,7 +433,7 @@ public class BettingTests
     public void Timeout_facing_a_bet_folds_and_counts_a_strike()
     {
         var r = Round1(10, 1000, 1000, 1000, 1000).Act(BetAction.Bet, 20).Ok();
-        var t = HandEngine.Apply(r.State, new TurnTimeout(r.State.TurnId) { NowMs = T }, Ctx()).Ok();
+        var t = HandEngine.Apply(r.State, new TurnTimeout(r.State.TurnId), Ctx()).Ok();
 
         Assert.Equal(new BetPlaced(1, BetAction.Fold, 0, 0, 990, 20, 60, true), t.Single<BetPlaced>());
         Assert.Equal(new AutoActionTaken(1, "betTimeout"), t.Single<AutoActionTaken>());
@@ -454,7 +457,7 @@ public class BettingTests
         var ctx = Ctx();
         var r = HandEngine.Start(Setup(2, 10, (0, 1000), (1, 1000), (3, 1000), (4, 60)), ctx).Ok();
         foreach (var seat in r.State.ActionOrder)
-            r = r.Then(new ChooseReveal(seat, 0) { NowMs = Now }, ctx).Ok();
+            r = r.Then(new ChooseReveal(seat, 0), ctx).Ok();
         Assert.Equal(3, r.State.ToActSeat);
 
         r = r.Act(BetAction.Check).Ok()     // 3

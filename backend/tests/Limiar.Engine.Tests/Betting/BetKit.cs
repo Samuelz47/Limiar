@@ -11,7 +11,7 @@ internal static class BetKit
     /// <summary>Relógio do servidor usado nos comandos de aposta.</summary>
     public const long T = Now + 3_000;
 
-    public static EngineContext Ctx() => Rigged(1, Sequential());
+    public static EngineContext Ctx() => Rigged(1, Sequential()) with { NowMs = T };
 
     /// <summary>
     /// Mão com os assentos 0..n-1 (botão 5 → ordem 0,1,2,…), stacks dados <b>antes</b> do ante,
@@ -19,16 +19,16 @@ internal static class BetKit
     /// </summary>
     public static EngineResult Round1(long ante, params long[] stacks)
     {
-        var ctx = Ctx();
+        var ctx = Rigged(1, Sequential()) with { NowMs = Now + 1_000 };
         var r = HandEngine.Start(Setup(5, ante, stacks.Select((s, i) => (i, s)).ToArray()), ctx).Ok();
         foreach (var seat in r.State.ActionOrder)
-            r = r.Then(new ChooseReveal(seat, 0) { NowMs = Now + 1_000 }, ctx).Ok();
+            r = r.Then(new ChooseReveal(seat, 0), ctx).Ok();
         return r;
     }
 
     /// <summary>Comando do jogador da vez, com o <c>turnId</c> atual.</summary>
     public static PlaceBet Cmd(HandState s, BetAction action, long? amount = null) =>
-        new(s.ToActSeat!.Value, s.TurnId, action, amount) { NowMs = T };
+        new(s.ToActSeat!.Value, s.TurnId, action, amount);
 
     public static EngineResult Act(this EngineResult r, BetAction action, long? amount = null) =>
         HandEngine.Apply(r.State, Cmd(r.State, action, amount), Ctx());
@@ -47,12 +47,20 @@ internal static class BetKit
         return r;
     }
 
-    /// <summary>Abre a rodada 2 a partir do fim das compras (a fase de compras é M1-T5).</summary>
-    public static EngineResult Round2(HandState afterHits)
+    /// <summary>Todos param nas compras (M1-T5); devolve o resultado do último Stay, que abre (ou pula) Apostas 2.</summary>
+    public static EngineResult Round2(EngineResult r)
     {
-        Assert.Equal(HandPhase.HitOrStay, afterHits.Phase);
+        Assert.Equal(HandPhase.HitOrStay, r.State.Phase);
+        while (r.State.Phase == HandPhase.HitOrStay)
+            r = HandEngine.Apply(r.State, new HitOrStay(r.State.ToActSeat!.Value, r.State.TurnId, HitDecision.Stay), Ctx()).Ok();
+        return r;
+    }
+
+    /// <summary>Abre Apostas 2 direto sobre um estado montado à mão (casos que o fluxo normal não alcança).</summary>
+    public static EngineResult BeginRound2(HandState state)
+    {
         var events = ImmutableArray.CreateBuilder<DomainEvent>();
-        var s = BettingRound.Begin(afterHits, 2, T, events);
+        var s = BettingRound.Begin(state, 2, Ctx(), events);
         return new EngineResult(s, events.ToImmutable(), null);
     }
 
