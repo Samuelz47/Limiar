@@ -16,6 +16,8 @@ internal static class RevealPhase
     {
         if (!state.Players.TryGetValue(cmd.Seat, out var player))
             return EngineResult.Fail(state, EngineError.NotInHand);
+        if (player.Folded)
+            return EngineResult.Fail(state, EngineError.IllegalAction); // SEC-M1-05
         if (cmd.Slot is < 0 or >= HandRules.InitialCards)
             return EngineResult.Fail(state, EngineError.InvalidSlot);
 

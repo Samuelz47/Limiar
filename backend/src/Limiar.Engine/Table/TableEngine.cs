@@ -158,6 +158,9 @@ public static class TableEngine
             return TableResult.Fail(state, TableError.WrongPhase);
         if (cmd.Command is Forfeit)
             return TableResult.Fail(state, TableError.Hand, EngineError.IllegalAction);
+        // SEC-M1-05: intenção de quem já saiu da mesa (Leaving) ou não está sentado é recusada aqui.
+        if (VoluntarySeat(cmd.Command) is { } actor && Seated(state, actor) is null)
+            return TableResult.Fail(state, TableError.NotSeated);
 
         var r = HandEngine.Apply(state.Hand!, cmd.Command, ctx);
         if (!r.Ok)

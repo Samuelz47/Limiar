@@ -121,4 +121,4 @@ Qualquer evento novo com carta, slot, total, estouro, rank ou marca de bot quebr
 - [ ] M2-T3: SEC-M1-01 (segredo obrigatório na semente dos bots; gerador de produção definido).
 - [ ] M2-T4: SEC-M1-02 (sem `isBot` no contrato) e SEC-M1-03 (showdown sem slot, na ordem da `SeatView`).
 - [ ] M2-T4/T5: SEC-M1-06 (política de log) e SEC-M1-07 (`playerId` opaco).
-- [ ] `fix/` antes do M2-T5: SEC-M1-05.
+- [x] `fix/` antes do M2-T5: SEC-M1-05 (corrigido; testes em `LeavingIntentTests`).
