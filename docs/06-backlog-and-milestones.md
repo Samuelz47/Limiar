@@ -11,7 +11,8 @@
 2. A coluna "Depende de" lista dependências **dentro** do milestone. Toda task depende implicitamente do gate anterior.
 3. "Arquivos" indica a área de escrita da task. Duas tasks paralelas nunca escrevem nos mesmos arquivos.
 4. Uma task que exige mudança de spec para antes e segue o fluxo de `AGENTS.md` §6.
-5. Ao fechar qualquer task, o Orquestrador publica o Relatório de Fechamento (`AGENTS.md` §7.4) com até 3 tasks paralelas e o modelo do Orquestrador para o lote.
+5. Toda task começa numa branch criada a partir da `main` e termina num PR para o PO aprovar (`AGENTS.md` §8). Uma dependência só conta como fechada depois do merge.
+6. Ao fechar qualquer task, o Orquestrador publica o Relatório de Fechamento (`AGENTS.md` §7.4) com até 3 tasks paralelas e o modelo do Orquestrador para o lote.
 
 ```
 M1 Motor puro ──gate──► M2 Servidor tempo-real ──gate──► M3 App Flutter ──gate──► M4 Persistência, contas, economia, release
