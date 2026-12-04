@@ -26,7 +26,8 @@
 | Item | Definição |
 |---|---|
 | Missão | Quebrar o roadmap em tarefas, distribuir aos agentes, resolver conflitos entre specs e garantir que nada saia do escopo da v1.0. |
-| Obrigação ao fim de cada task | Emitir o **Relatório de Fechamento** (§7.4): até 3 tasks paralelas, o modelo e o effort de cada uma, e o modelo recomendado para orquestrar o próximo lote. |
+| Obrigação ao começar cada task | Atualizar a `main` e criar a branch da task (§8). Nunca trabalhar direto na `main`. |
+| Obrigação ao fim de cada task | Abrir o PR para aprovação do PO (§8) e emitir o **Relatório de Fechamento** (§7.4): até 3 tasks paralelas, o modelo e o effort de cada uma, e o modelo recomendado para orquestrar o próximo lote. |
 | É dono de | `AGENTS.md`, roadmap (seção 5), registro de decisões `D-xxx` em cada doc. |
 | Entradas | Pedidos do Product Owner (humano), relatórios dos demais agentes. |
 | Saídas | Tarefas com critério de aceite que cita a seção do doc, decisões registradas, release notes. |
@@ -227,12 +228,13 @@ Seleção do lote paralelo:
 2. **Exclusão por conflito**: duas tasks com sobreposição na coluna "Arquivos" não entram no mesmo lote.
 3. **Prioridade**: (a) a que destrava mais tasks seguintes (caminho crítico); (b) revisões do Security pendentes; (c) a mais barata.
 4. **No máximo 3.** Menos é permitido e obrigatório quando não há 3 candidatas sem conflito. O relatório diz o motivo.
-5. Cada task paralela roda na própria sessão e no próprio worktree/branch `mX-tY-<slug>`.
+5. Cada task paralela roda na própria sessão, no próprio worktree e na própria branch criada a partir da `main` atualizada (§8).
 
 Formato (copiar exatamente):
 
 ```markdown
 ## ✅ Concluída: <ID> — <título>
+- PR: <link do PR> (aguardando aprovação do PO)
 - DoD: <testes/IDs verdes, links de evidência>
 - Modelo usado: <modelo · effort> (escalonou? <não | sim: de X para Y, motivo>)
 
@@ -266,9 +268,66 @@ Fica para o próximo lote: M1-T10 (GD, Sonnet 5.5 · medium), pois não está no
 - Toda task registra no relatório o modelo, o effort e se houve escalonamento.
 - Ao fim de cada milestone, o Orquestrador revisa a tabela §7.3: tipos de task que **nunca** escalonaram podem descer um nível (de effort ou de modelo); tipos que escalonaram em > 30% dos casos sobem.
 
+## 8. Fluxo Git (obrigatório em toda task)
+
+Repositório: `https://github.com/Samuelz47/Limiar` · branch protegida: `main`.
+
+### 8.1 Começo da task
+```bash
+git checkout main
+git pull --ff-only origin main
+git checkout -b <branch>
+```
+
+| Tipo de trabalho | Nome da branch | Exemplo |
+|---|---|---|
+| Task do backlog | `mX-tY-<slug>` | `m1-t2-cartas-baralho-rng` |
+| Mudança só de spec/docs | `docs/<slug>` | `docs/regra-todos-estourados` |
+| Ajuste de infra, CI ou processo | `chore/<slug>` | `chore/fluxo-git-branch-pr` |
+| Correção de bug fora de task | `fix/<slug>` | `fix/pote-ficha-impar` |
+
+- **Sempre** a partir da `main` atualizada. Nunca a partir da branch de outra task em aberto. Se a task depende de um PR ainda não aprovado, ela fica em "Bloqueadas" no relatório.
+- Tasks paralelas usam worktrees separados (`git worktree add ../limiar-<branch> -b <branch> origin/main`).
+- **Nunca** commitar nem fazer push direto na `main`.
+
+### 8.2 Durante a task
+- Commits pequenos, mensagem `<ID>: <o que mudou>` (ex.: `M1-T2: DeckFactory com composição de 01 §2`).
+- Antes do PR: `dotnet build -c Release` e `dotnet test -c Release` (backend) e/ou `flutter analyze` e `flutter test` (mobile) verdes localmente.
+
+### 8.3 Fim da task
+```bash
+git push -u origin <branch>
+gh pr create --base main --head <branch> --title "<ID>: <título da task>" --body-file <corpo>
+```
+
+Corpo do PR (obrigatório):
+```markdown
+## <ID> — <título>
+**Task:** linha do `docs/06` · **Agente:** <agente> · **Modelo:** <modelo · effort>
+
+### O que mudou
+- …
+
+### DoD
+- [x] <critério 1 / ID de teste> — evidência
+- [x] CI verde
+
+### Specs alteradas
+- <nenhuma | arquivo + linha do changelog>
+
+### Fora do escopo / pendências
+- …
+```
+
+- O Orquestrador **não faz merge**: só o PO aprova e faz o merge.
+- Revisões obrigatórias (Security, `04`) são pedidas no PR.
+- Ajuste pedido no PR → novos commits na **mesma** branch.
+- O link do PR vai no Relatório de Fechamento (§7.4). A task só conta como "fechada" para destravar dependências **depois do merge**.
+
 ## Changelog
 | Data | ID | Resumo | Autor |
 |---|---|---|---|
 | 2026-12-03 | D-000 | Criação das specs v1.0 | Orquestrador |
 | 2026-12-03 | D-011 | Docs `05` e `06` adicionados; roadmap reorganizado em M1–M4; codinome "Limiar" aprovado pelo PO (busca de marca continua pendente) | Orquestrador |
 | 2026-12-03 | D-014 | §7: protocolo do Orquestrador (lote paralelo ≤ 3, modelo por task, Fable proibido) | Orquestrador |
+| 2026-12-03 | D-015 | §8: toda task começa numa branch a partir da `main` e termina num PR para o PO aprovar | Orquestrador |
