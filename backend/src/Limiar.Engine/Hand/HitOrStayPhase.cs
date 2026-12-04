@@ -60,6 +60,18 @@ public static class HitOrStayPhase
         return Stay(state, state.Players[seat], auto: true, ctx);
     }
 
+    /// <summary>
+    /// Depois de um <see cref="Forfeit"/> nas compras: W.O. se sobrou 1; se era a vez de quem saiu, passa
+    /// ao próximo elegível (ou encerra a fase); senão o turno atual continua.
+    /// </summary>
+    internal static HandState AfterForfeit(
+        HandState state, int seat, EngineContext ctx, ImmutableArray<DomainEvent>.Builder events)
+    {
+        if (ForfeitAction.LiveCount(state) == 1)
+            return ForfeitAction.WalkOver(state);
+        return seat == state.ToActSeat ? Advance(state, state.ActionOrder.IndexOf(seat), ctx, events) : state;
+    }
+
     private static EngineResult Hit(HandState state, PlayerHand player, EngineContext ctx)
     {
         var card = state.Deck[0];

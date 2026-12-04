@@ -21,17 +21,18 @@ public static class PotBuilder
             return ImmutableArray<Pot>.Empty;
 
         var maxLevel = contributors.Max(p => p.HandContrib);
-        var levels = contributors
-            .Where(p => p.AllIn && !p.Folded)
-            .Select(p => p.HandContrib)
-            .Append(maxLevel)
-            .Distinct()
-            .Order()
-            .ToList();
+        var live = contributors.Where(p => !p.Folded).ToList();
+        var levels = live.Where(p => p.AllIn).Select(p => p.HandContrib).Append(maxLevel);
+        // Nível da maior contribuição não desistente: no jogo normal é igual a maxLevel. Só difere quando
+        // quem mais colocou saiu da mão fora da vez (Forfeit, D-016); o que ele pôs acima desse nível é
+        // dinheiro morto e entra no último pote (ramo "sem elegíveis" abaixo, 01 §10).
+        if (live.Count > 0)
+            levels = levels.Append(live.Max(p => p.HandContrib));
+        var sortedLevels = levels.Distinct().Order().ToList();
 
         var pots = new List<Pot>();
         long prev = 0;
-        foreach (var level in levels)
+        foreach (var level in sortedLevels)
         {
             long amount = 0;
             foreach (var p in contributors)
@@ -47,7 +48,8 @@ public static class PotBuilder
             {
                 if (eligible.IsEmpty)
                 {
-                    // Defensivo (01 §10): não deve ocorrer depois da devolução da aposta não paga.
+                    // 01 §10: só ocorre com dinheiro morto de quem saiu da mão (Forfeit); sem pote anterior,
+                    // todos desistiram.
                     if (pots.Count == 0)
                         throw new InvalidOperationException("Há fichas na mão e nenhum jogador elegível.");
                     pots[^1] = pots[^1] with { Amount = pots[^1].Amount + amount };
