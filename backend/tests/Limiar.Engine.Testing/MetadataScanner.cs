@@ -27,8 +27,9 @@ public static class MetadataScanner
     /// <summary>
     /// <c>Tipo</c> para toda referência a tipo externo e <c>Tipo::Membro</c> para todo membro externo
     /// usado no IL de métodos que não são de instrumentação de cobertura.
+    /// Com <paramref name="namespacePrefix"/>, só o IL dos tipos desse namespace (e dos aninhados neles) entra.
     /// </summary>
-    public static HashSet<string> References(Assembly assembly)
+    public static HashSet<string> References(Assembly assembly, string? namespacePrefix = null)
     {
         ArgumentNullException.ThrowIfNull(assembly);
         using var stream = File.OpenRead(assembly.Location);
@@ -46,8 +47,9 @@ public static class MetadataScanner
         }
 
         var refs = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var h in md.TypeReferences)
-            refs.Add(Name(h));
+        if (namespacePrefix is null)
+            foreach (var h in md.TypeReferences)
+                refs.Add(Name(h));
 
         void AddMember(MemberReferenceHandle h)
         {
@@ -60,6 +62,8 @@ public static class MetadataScanner
         {
             var type = md.GetTypeDefinition(typeHandle);
             if (IsInstrumentation(md, type))
+                continue;
+            if (namespacePrefix is not null && !InNamespace(md, type, namespacePrefix))
                 continue;
             foreach (var methodHandle in type.GetMethods())
             {
@@ -79,12 +83,23 @@ public static class MetadataScanner
                             if (spec.Method.Kind == HandleKind.MemberReference)
                                 AddMember((MemberReferenceHandle)spec.Method);
                             break;
+                        case HandleKind.TypeReference when namespacePrefix is not null:
+                            refs.Add(Name((TypeReferenceHandle)handle));
+                            break;
                     }
                 }
             }
         }
 
         return refs;
+    }
+
+    private static bool InNamespace(MetadataReader md, TypeDefinition type, string prefix)
+    {
+        while (type.GetDeclaringType() is { IsNil: false } declaring)
+            type = md.GetTypeDefinition(declaring);
+        var ns = md.GetString(type.Namespace);
+        return ns == prefix || ns.StartsWith(prefix + ".", StringComparison.Ordinal);
     }
 
     private static bool IsInstrumentation(MetadataReader md, TypeDefinition type)

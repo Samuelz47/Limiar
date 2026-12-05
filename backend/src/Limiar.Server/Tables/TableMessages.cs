@@ -1,0 +1,29 @@
+using Limiar.Bots;
+using Limiar.Engine.Table;
+
+namespace Limiar.Server.Tables;
+
+/// <summary>
+/// Mensagem da fila de um <see cref="TableActor"/> (03 §1: <c>Channel&lt;TableMessage&gt;</c> com um único
+/// leitor). Comandos externos e disparos de timer viram mensagens e são processados um por vez.
+/// </summary>
+internal abstract record TableMessage;
+
+/// <summary>Comando vindo de fora da mesa (hub, matchmaker). <c>Profile</c> só para bot sentando.</summary>
+internal sealed record CommandMessage(
+    TableCommand Command, BotProfile? Profile, TaskCompletionSource<TableResult> Reply) : TableMessage;
+
+/// <summary>O prazo do turno <c>TurnId</c> venceu (agendado por <see cref="TurnScheduler"/>).</summary>
+internal sealed record TurnTimeoutDue(long TurnId, long DueAtMs) : TableMessage;
+
+/// <summary>Hora de o bot do assento agir no turno <c>TurnId</c> (atraso de 2–4 s, 01 §9.1).</summary>
+internal sealed record BotActDue(int Seat, long TurnId, long DueAtMs) : TableMessage;
+
+/// <summary>Fim das animações de Showdown/Payout da mão <c>HandNumber</c> (03 §2.2): hora do cleanup.</summary>
+internal sealed record HandCleanupDue(long HandNumber, long DueAtMs) : TableMessage;
+
+/// <summary>Fim da janela de recompra do assento (01 §8, CASH-04).</summary>
+internal sealed record RebuyTimeoutDue(int Seat, long DueAtMs) : TableMessage;
+
+/// <summary>Executa uma leitura na thread da mesa (snapshot consistente com a sequência de eventos).</summary>
+internal sealed record InvokeMessage(Action<TableActorState> Action) : TableMessage;
