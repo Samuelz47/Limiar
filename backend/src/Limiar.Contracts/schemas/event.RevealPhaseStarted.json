@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "event.RevealPhaseStarted",
+  "type": "object",
+  "properties": {
+    "deadline": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "deadline"
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "envelope.EventEnvelope",
+  "type": "object",
+  "properties": {
+    "type": {
+      "type": "string"
+    },
+    "tableId": {
+      "type": "string"
+    },
+    "handId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "stateVersion": {
+      "type": "integer"
+    },
+    "serverTime": {
+      "type": "integer"
+    },
+    "payload": true
+  },
+  "required": [
+    "type",
+    "tableId",
+    "handId",
+    "stateVersion",
+    "serverTime",
+    "payload"
+  ]
+}

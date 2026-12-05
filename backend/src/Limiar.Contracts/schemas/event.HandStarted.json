@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "event.HandStarted",
+  "type": "object",
+  "properties": {
+    "handNumber": {
+      "type": "integer"
+    },
+    "buttonSeat": {
+      "type": "integer"
+    },
+    "firstToActSeat": {
+      "type": "integer"
+    },
+    "ante": {
+      "type": "integer"
+    },
+    "participants": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      }
+    },
+    "deckCount": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "handNumber",
+    "buttonSeat",
+    "firstToActSeat",
+    "ante",
+    "participants",
+    "deckCount"
+  ]
+}

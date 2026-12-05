@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "event.BettingRoundEnded",
+  "type": "object",
+  "properties": {
+    "round": {
+      "type": "integer"
+    },
+    "uncalledReturned": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "seat": {
+            "type": "integer"
+          },
+          "amount": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seat",
+          "amount"
+        ]
+      }
+    },
+    "pots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer"
+          },
+          "amount": {
+            "type": "integer"
+          },
+          "eligibleSeats": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "index",
+          "amount",
+          "eligibleSeats"
+        ]
+      }
+    }
+  },
+  "required": [
+    "round",
+    "uncalledReturned",
+    "pots"
+  ]
+}

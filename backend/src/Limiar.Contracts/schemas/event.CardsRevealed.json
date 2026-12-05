@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "event.CardsRevealed",
+  "type": "object",
+  "properties": {
+    "reveals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "seat": {
+            "type": "integer"
+          },
+          "value": {
+            "type": "integer"
+          },
+          "auto": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "seat",
+          "value",
+          "auto"
+        ]
+      }
+    }
+  },
+  "required": [
+    "reveals"
+  ]
+}

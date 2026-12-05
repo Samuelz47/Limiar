@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "common.Legal.hitOrStay",
+  "type": "object",
+  "properties": {
+    "canHit": {
+      "type": "boolean"
+    },
+    "canStay": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "canHit",
+    "canStay"
+  ]
+}

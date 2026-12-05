@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "event.SeatChanged",
+  "type": "object",
+  "properties": {
+    "seat": {
+      "type": "object",
+      "properties": {
+        "seat": {
+          "type": "integer"
+        },
+        "status": {
+          "enum": [
+            "empty",
+            "waiting",
+            "active",
+            "folded",
+            "stayed",
+            "allIn",
+            "sittingOut"
+          ]
+        },
+        "playerId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "displayName": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "avatarSku": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "cardBackSku": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "stack": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "default": null
+        },
+        "roundContrib": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "default": null
+        },
+        "handContrib": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "default": null
+        },
+        "afkStrikes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "default": null
+        },
+        "isYou": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "cards": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "seat",
+        "status"
+      ]
+    }
+  },
+  "required": [
+    "seat"
+  ]
+}

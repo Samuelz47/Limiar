@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "event.CardsDealt.private",
+  "type": "object",
+  "properties": {
+    "yourCards": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer"
+          },
+          "slot": {
+            "type": "integer"
+          },
+          "origin": {
+            "enum": [
+              "reveal",
+              "hit",
+              "showdown",
+              null
+            ]
+          },
+          "faceUp": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "value",
+          "slot"
+        ]
+      }
+    },
+    "deckCount": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "yourCards",
+    "deckCount"
+  ]
+}

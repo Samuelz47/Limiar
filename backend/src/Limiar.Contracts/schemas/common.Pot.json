@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "common.Pot",
+  "type": "object",
+  "properties": {
+    "index": {
+      "type": "integer"
+    },
+    "amount": {
+      "type": "integer"
+    },
+    "eligibleSeats": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      }
+    }
+  },
+  "required": [
+    "index",
+    "amount",
+    "eligibleSeats"
+  ]
+}

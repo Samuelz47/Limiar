@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "event.LimitRolled",
+  "type": "object",
+  "properties": {
+    "limit": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "limit"
+  ]
+}

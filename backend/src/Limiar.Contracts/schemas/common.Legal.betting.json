@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "common.Legal.betting",
+  "type": "object",
+  "properties": {
+    "canCheck": {
+      "type": "boolean"
+    },
+    "callAmount": {
+      "type": "integer"
+    },
+    "canFold": {
+      "type": "boolean"
+    },
+    "minBet": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "minRaiseTo": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "maxRaiseTo": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "allInAmount": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "canCheck",
+    "callAmount",
+    "canFold",
+    "minBet",
+    "minRaiseTo",
+    "maxRaiseTo",
+    "allInAmount"
+  ]
+}

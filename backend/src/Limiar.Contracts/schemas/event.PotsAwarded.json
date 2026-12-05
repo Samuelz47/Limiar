@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "event.PotsAwarded",
+  "type": "object",
+  "properties": {
+    "byForfeit": {
+      "type": "boolean"
+    },
+    "pots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer"
+          },
+          "amount": {
+            "type": "integer"
+          },
+          "eligibleSeats": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "winners": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "seat": {
+                  "type": "integer"
+                },
+                "amount": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "seat",
+                "amount"
+              ]
+            }
+          }
+        },
+        "required": [
+          "index",
+          "amount",
+          "eligibleSeats",
+          "winners"
+        ]
+      }
+    },
+    "stacks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "seat": {
+            "type": "integer"
+          },
+          "stack": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seat",
+          "stack"
+        ]
+      }
+    }
+  },
+  "required": [
+    "byForfeit",
+    "pots",
+    "stacks"
+  ]
+}

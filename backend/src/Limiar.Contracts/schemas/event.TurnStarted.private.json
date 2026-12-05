@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "event.TurnStarted.private",
+  "type": "object",
+  "properties": {
+    "turnId": {
+      "type": "integer"
+    },
+    "seat": {
+      "type": "integer"
+    },
+    "phase": {
+      "type": "string"
+    },
+    "bettingRound": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "deadline": {
+      "type": "integer"
+    },
+    "legal": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "canCheck": {
+              "type": "boolean"
+            },
+            "callAmount": {
+              "type": "integer"
+            },
+            "canFold": {
+              "type": "boolean"
+            },
+            "minBet": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "minRaiseTo": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "maxRaiseTo": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "allInAmount": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "canCheck",
+            "callAmount",
+            "canFold",
+            "minBet",
+            "minRaiseTo",
+            "maxRaiseTo",
+            "allInAmount"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "canHit": {
+              "type": "boolean"
+            },
+            "canStay": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "canHit",
+            "canStay"
+          ]
+        }
+      ]
+    }
+  },
+  "required": [
+    "turnId",
+    "seat",
+    "phase",
+    "bettingRound",
+    "deadline",
+    "legal"
+  ]
+}

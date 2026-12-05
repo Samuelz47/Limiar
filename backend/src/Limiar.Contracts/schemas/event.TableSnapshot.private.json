@@ -1,0 +1,286 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "event.TableSnapshot.private",
+  "type": "object",
+  "properties": {
+    "protocolVersion": {
+      "type": "integer"
+    },
+    "tier": {
+      "type": "string"
+    },
+    "ante": {
+      "type": "integer"
+    },
+    "phase": {
+      "type": "string"
+    },
+    "step": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "buttonSeat": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "handNumber": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "limit": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "deckCount": {
+      "type": "integer"
+    },
+    "yourSeat": {
+      "type": "integer"
+    },
+    "seats": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "seat": {
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "empty",
+              "waiting",
+              "active",
+              "folded",
+              "stayed",
+              "allIn",
+              "sittingOut"
+            ]
+          },
+          "playerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "avatarSku": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "cardBackSku": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "stack": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "default": null
+          },
+          "roundContrib": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "default": null
+          },
+          "handContrib": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "default": null
+          },
+          "afkStrikes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "default": null
+          },
+          "isYou": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "default": null
+          },
+          "cards": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "seat",
+          "status"
+        ]
+      }
+    },
+    "pots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer"
+          },
+          "amount": {
+            "type": "integer"
+          },
+          "eligibleSeats": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "index",
+          "amount",
+          "eligibleSeats"
+        ]
+      }
+    },
+    "turn": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "turnId": {
+          "type": "integer"
+        },
+        "seat": {
+          "type": "integer"
+        },
+        "phase": {
+          "type": "string"
+        },
+        "bettingRound": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "deadline": {
+          "type": "integer"
+        },
+        "legal": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "canCheck": {
+                  "type": "boolean"
+                },
+                "callAmount": {
+                  "type": "integer"
+                },
+                "canFold": {
+                  "type": "boolean"
+                },
+                "minBet": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "minRaiseTo": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "maxRaiseTo": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "allInAmount": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "canCheck",
+                "callAmount",
+                "canFold",
+                "minBet",
+                "minRaiseTo",
+                "maxRaiseTo",
+                "allInAmount"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "canHit": {
+                  "type": "boolean"
+                },
+                "canStay": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "canHit",
+                "canStay"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "turnId",
+        "seat",
+        "phase",
+        "bettingRound",
+        "deadline",
+        "legal"
+      ]
+    },
+    "currentBet": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "protocolVersion",
+    "tier",
+    "ante",
+    "phase",
+    "step",
+    "buttonSeat",
+    "handNumber",
+    "limit",
+    "deckCount",
+    "yourSeat",
+    "seats",
+    "pots",
+    "turn",
+    "currentBet"
+  ]
+}

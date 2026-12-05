@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "event.PlayerHit",
+  "type": "object",
+  "properties": {
+    "seat": {
+      "type": "integer"
+    },
+    "card": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "integer"
+        },
+        "origin": {
+          "enum": [
+            "reveal",
+            "hit",
+            "showdown"
+          ]
+        },
+        "faceUp": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "value",
+        "origin"
+      ]
+    },
+    "cardCount": {
+      "type": "integer"
+    },
+    "deckCount": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "seat",
+    "card",
+    "cardCount",
+    "deckCount"
+  ]
+}
