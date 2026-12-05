@@ -1,0 +1,245 @@
+using System.Globalization;
+using Limiar.Contracts;
+using Limiar.Contracts.Commands;
+using Limiar.Contracts.Private;
+using Limiar.Contracts.Public;
+using Limiar.Engine.Table;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.Options;
+using ContractBetAction = Limiar.Contracts.BetAction;
+using ContractHitDecision = Limiar.Contracts.HitDecision;
+using EngineBetAction = Limiar.Engine.Betting.BetAction;
+using EngineChooseReveal = Limiar.Engine.Hand.ChooseReveal;
+using EngineHitDecision = Limiar.Engine.Hand.HitDecision;
+using EngineHitOrStay = Limiar.Engine.Hand.HitOrStay;
+using EnginePlaceBet = Limiar.Engine.Betting.PlaceBet;
+using EngineLeaveTable = Limiar.Engine.Table.LeaveTable;
+using EngineRebuy = Limiar.Engine.Table.Rebuy;
+
+namespace Limiar.Server.Hubs;
+
+/// <summary>
+/// Hub SignalR da mesa (03 §3). Só traduz mensagem ↔ comando (AGENTS.md regra 1): identidade vem do JWT, assento
+/// vem do <see cref="ITableGateway"/>, e toda decisão de jogo é da mesa. Cada comando passa, nesta ordem, por:
+/// <list type="number">
+/// <item>validação estrita do JSON (no protocolo, <see cref="HubJson.Options"/>: campo extra, tipo errado ou campo
+/// obrigatório ausente → erro de invocação, sem ack e sem tocar a mesa);</item>
+/// <item><c>pv</c> da conexão (<c>CLIENT_OUTDATED</c>) e rate limit por conexão (<c>RATE_LIMITED</c>; o 3º excesso
+/// em 60 s fecha a conexão);</item>
+/// <item>idempotência por <c>(userId, commandId)</c> por 60 s (<see cref="CommandIdempotencyCache"/>);</item>
+/// <item><c>tableId</c> = mesa onde o usuário está sentado, senão <c>NOT_SEATED</c> + log de segurança (04 A1);</item>
+/// <item>envio ao gateway e conversão do resultado em <see cref="CommandAck"/>.</item>
+/// </list>
+/// O envio de eventos (<c>Event</c>), grupos, <c>SessionReplaced</c> e snapshot automático são da M2-T6.
+/// </summary>
+[Authorize]
+public sealed class TableHub(
+    ITableGateway gateway,
+    CommandIdempotencyCache idempotency,
+    TimeProvider time,
+    IOptions<LimiarHubOptions> options,
+    ILogger<TableHub> logger) : Hub
+{
+    /// <summary>Rota do hub (03 §3.1).</summary>
+    public const string Path = "/hubs/table";
+
+    /// <summary>Único método de cliente (03 §3.2).</summary>
+    public const string ClientEventMethod = "Event";
+
+    /// <summary>Query string da versão do protocolo (03 §3.1).</summary>
+    public const string ProtocolVersionQuery = "pv";
+
+    private const string RateLimiterItem = "limiar.rateLimiter";
+    private const string OutdatedItem = "limiar.outdated";
+
+    private readonly LimiarHubOptions _options = options.Value;
+
+    public override async Task OnConnectedAsync()
+    {
+        Context.Items[RateLimiterItem] = new ConnectionRateLimiter(time, _options);
+
+        var pv = ReadProtocolVersion();
+        if (pv < _options.MinProtocolVersion)
+        {
+            // 03 §3.1: aceita, avisa e fecha.
+            Context.Items[OutdatedItem] = true;
+            HubLog.ClientOutdated(logger, UserId, pv, _options.MinProtocolVersion);
+            var envelope = new EventEnvelope<ClientOutdatedPayload>(
+                EventTypes.ClientOutdated, "", null, 0, NowMs, new ClientOutdatedPayload());
+            await Clients.Caller.SendAsync(ClientEventMethod, envelope, Context.ConnectionAborted);
+            Context.Abort();
+            return;
+        }
+
+        await base.OnConnectedAsync();
+    }
+
+    // ---- Matchmaking ----
+
+    public Task<CommandAck> JoinMatchmaking(JoinMatchmakingCommand command) =>
+        RunIdempotent(nameof(JoinMatchmaking), command?.CommandId, () =>
+        {
+            RequireText(nameof(JoinMatchmaking), command!.Tier, "tier");
+            return ToAckAsync(command.CommandId,
+                gateway.JoinMatchmakingAsync(Player(), command.Tier, command.BuyIn, CancellationToken.None));
+        });
+
+    public Task<CommandAck> CancelMatchmaking(CancelMatchmakingCommand command) =>
+        RunIdempotent(nameof(CancelMatchmaking), command?.CommandId, () =>
+            ToAckAsync(command!.CommandId, gateway.CancelMatchmakingAsync(Player(), CancellationToken.None)));
+
+    // ---- Mesa ----
+
+    public Task<CommandAck> LeaveTable(LeaveTableCommand command) =>
+        RunSeated(nameof(LeaveTable), command?.CommandId, command?.TableId, null,
+            seat => new EngineLeaveTable(seat.Seat));
+
+    public Task<CommandAck> Rebuy(RebuyCommand command) =>
+        RunSeated(nameof(Rebuy), command?.CommandId, command?.TableId, null,
+            seat => new EngineRebuy(seat.Seat, command!.Amount));
+
+    public Task<CommandAck> ChooseReveal(ChooseRevealCommand command) =>
+        RunSeated(nameof(ChooseReveal), command?.CommandId, command?.TableId, command?.HandId,
+            seat => new PlayHand(new EngineChooseReveal(seat.Seat, command!.Slot)));
+
+    public Task<CommandAck> PlaceBet(PlaceBetCommand command) =>
+        RunSeated(nameof(PlaceBet), command?.CommandId, command?.TableId, command?.HandId,
+            seat => new PlayHand(new EnginePlaceBet(seat.Seat, command!.TurnId, Map(command.Action), command.Amount)));
+
+    public Task<CommandAck> HitOrStay(HitOrStayCommand command) =>
+        RunSeated(nameof(HitOrStay), command?.CommandId, command?.TableId, command?.HandId,
+            seat => new PlayHand(new EngineHitOrStay(seat.Seat, command!.TurnId, Map(command.Decision))));
+
+    // ---- Sempre válidos (sem commandId: não são idempotentes, não mudam estado) ----
+
+    public async Task<CommandAck<EventEnvelope<TableSnapshotPayload>>> Resync(ResyncCommand command)
+    {
+        if (command is null) throw Invalid(nameof(Resync), "payload ausente");
+        if (Guard() is { } code) return HubAcks.Fail<EventEnvelope<TableSnapshotPayload>>(Guid.Empty, code);
+
+        var seat = await FindSeatOrLogAsync(nameof(Resync), command.TableId);
+        var snapshot = seat is null ? null : await gateway.GetSnapshotAsync(seat, Context.ConnectionAborted);
+        return snapshot is null
+            ? HubAcks.Fail<EventEnvelope<TableSnapshotPayload>>(Guid.Empty, ErrorCodes.NotSeated)
+            : new CommandAck<EventEnvelope<TableSnapshotPayload>>(true, Guid.Empty, snapshot, snapshot.StateVersion);
+    }
+
+    public CommandAck<SyncClockResult> SyncClock(SyncClockCommand command)
+    {
+        if (command is null) throw Invalid(nameof(SyncClock), "payload ausente");
+        if (Guard() is { } code) return HubAcks.Fail<SyncClockResult>(Guid.Empty, code);
+        return new CommandAck<SyncClockResult>(true, Guid.Empty, new SyncClockResult(NowMs));
+    }
+
+    // ---- Pipeline ----
+
+    private Task<CommandAck> RunSeated(
+        string method, Guid? commandId, string? tableId, Guid? handId, Func<SeatLocation, TableCommand> build) =>
+        RunIdempotent(method, commandId, async () =>
+        {
+            RequireText(method, tableId, "tableId");
+            var seat = await FindSeatOrLogAsync(method, tableId!);
+            if (seat is null) return HubAcks.Fail(commandId!.Value, ErrorCodes.NotSeated);
+            return await ToAckAsync(commandId!.Value,
+                gateway.SubmitAsync(seat, build(seat), handId, CancellationToken.None));
+        });
+
+    private Task<CommandAck> RunIdempotent(string method, Guid? commandId, Func<Task<CommandAck>> execute)
+    {
+        if (commandId is not { } id || id == Guid.Empty) throw Invalid(method, "commandId ausente ou vazio");
+        if (Guard() is { } code) return Task.FromResult(HubAcks.Fail(id, code)); // não entra no cache: repetir depois vale
+        return idempotency.GetOrExecuteAsync(UserId, id, execute);
+    }
+
+    /// <summary><c>CLIENT_OUTDATED</c> / <c>RATE_LIMITED</c> (fechando a conexão no excesso final), ou <c>null</c>.</summary>
+    private string? Guard()
+    {
+        if (Context.Items.ContainsKey(OutdatedItem)) return ErrorCodes.ClientOutdated;
+        var limiter = (ConnectionRateLimiter)Context.Items[RateLimiterItem]!;
+        switch (limiter.TryAcquire())
+        {
+            case RateLimitDecision.Allowed:
+                return null;
+            case RateLimitDecision.Disconnect:
+                HubLog.RateLimitDisconnect(logger, UserId, Context.ConnectionId);
+                Context.Abort();
+                return ErrorCodes.RateLimited;
+            default:
+                return ErrorCodes.RateLimited;
+        }
+    }
+
+    /// <summary>Assento do usuário se for na mesa pedida; senão <c>null</c> + log de segurança (04 A1, regra 2).</summary>
+    private async Task<SeatLocation?> FindSeatOrLogAsync(string method, string tableId)
+    {
+        var seat = await gateway.FindSeatAsync(UserId, Context.ConnectionAborted);
+        if (seat is not null && string.Equals(seat.TableId, tableId, StringComparison.Ordinal)) return seat;
+        HubLog.TableMismatch(logger, method, UserId, tableId, seat?.TableId);
+        return null;
+    }
+
+    private async Task<CommandAck> ToAckAsync(Guid commandId, Task<GatewayResult> pending)
+    {
+        var result = await pending;
+        if (result.Ok) return HubAcks.Ok(commandId, result.StateVersion);
+        var code = result.ErrorCode!;
+        if (!HubAcks.IsKnown(code))
+        {
+            HubLog.UnknownErrorCode(logger, code);
+            code = ErrorCodes.WrongPhase;
+        }
+        return HubAcks.Fail(commandId, code);
+    }
+
+    private PlayerContext Player()
+    {
+        var user = Context.User;
+        return new PlayerContext(
+            UserId,
+            user?.FindFirst(HubClaims.DisplayName)?.Value,
+            user?.FindFirst(HubClaims.DeviceHash)?.Value,
+            Context.GetHttpContext()?.Connection.RemoteIpAddress?.ToString());
+    }
+
+    /// <summary>Identidade: só o claim <c>sub</c> do JWT (04 A1, regra 1). Nunca o payload nem o ConnectionId.</summary>
+    private string UserId =>
+        Context.UserIdentifier is { Length: > 0 } id ? id : throw new HubException("Não autenticado.");
+
+    private long NowMs => time.GetUtcNow().ToUnixTimeMilliseconds();
+
+    private int ReadProtocolVersion()
+    {
+        var raw = Context.GetHttpContext()?.Request.Query[ProtocolVersionQuery].ToString();
+        return int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var pv) ? pv : 0;
+    }
+
+    private void RequireText(string method, string? value, string field)
+    {
+        if (string.IsNullOrWhiteSpace(value)) throw Invalid(method, $"{field} vazio");
+    }
+
+    private HubException Invalid(string method, string reason)
+    {
+        HubLog.InvalidCommand(logger, method, Context.UserIdentifier ?? "?", reason);
+        return new HubException("Comando inválido.");
+    }
+
+    private static EngineBetAction Map(ContractBetAction action) => action switch
+    {
+        ContractBetAction.Check => EngineBetAction.Check,
+        ContractBetAction.Call => EngineBetAction.Call,
+        ContractBetAction.Bet => EngineBetAction.Bet,
+        ContractBetAction.Raise => EngineBetAction.Raise,
+        ContractBetAction.AllIn => EngineBetAction.AllIn,
+        ContractBetAction.Fold => EngineBetAction.Fold,
+        _ => throw new HubException("Comando inválido."),
+    };
+
+    private static EngineHitDecision Map(ContractHitDecision decision) => decision switch
+    {
+        ContractHitDecision.Hit => EngineHitDecision.Hit,
+        ContractHitDecision.Stay => EngineHitDecision.Stay,
+        _ => throw new HubException("Comando inválido."),
+    };
+}
