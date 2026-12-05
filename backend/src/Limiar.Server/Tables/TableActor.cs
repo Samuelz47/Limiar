@@ -36,6 +36,9 @@ public sealed class TableActor : IAsyncDisposable
     private readonly Dictionary<int, (long TurnId, IDisposable Timer)> _botTimers = [];
     private readonly Dictionary<int, (long DeadlineMs, IDisposable Timer)> _rebuyTimers = [];
     private (long HandNumber, IDisposable Timer)? _cleanupTimer;
+    private readonly List<BotSwapMessage> _pendingSwaps = [];
+    private (long HoldId, IDisposable Timer)? _startHold; // início automático segurado por troca bot → humano
+    private long _holdSequence;
     private TableActorState _current; // escrito só pelo leitor; lido de fora por Volatile.Read (snapshot imutável)
     private int _disposed;
 
@@ -92,6 +95,30 @@ public sealed class TableActor : IAsyncDisposable
         Enqueue(new SitDown(seat, playerId, buyIn, IsBot: true), profile);
 
     /// <summary>
+    /// Quanto tempo, no máximo, a mesa segura o início da próxima mão depois de tirar um bot para um humano
+    /// da fila entrar (03 §4 passo 5). Se o Matchmaker não chamar <see cref="ResumeStart"/> antes, a mesa segue.
+    /// </summary>
+    public const long BotSwapHoldMs = 3_000;
+
+    /// <summary>
+    /// Troca bot → humano (03 §2.2 <c>HandCleanup</c>, §4 passo 5). No próximo <c>HandCleanup</c> (ou já, se a
+    /// mesa está em <c>WaitingForPlayers</c>) o bot do assento sai (<see cref="LeaveTable"/>: cash-out para a
+    /// <c>house</c> pelos eventos) e o início automático da próxima mão fica segurado até
+    /// <see cref="ResumeStart"/> ou <see cref="BotSwapHoldMs"/>, para o humano sentar antes das cartas.
+    /// Devolve <c>true</c> se o bot saiu (assento livre, início segurado) e <c>false</c> se não havia bot ali.
+    /// </summary>
+    public Task<bool> ReleaseBotAtCleanupAsync(int seat)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(seat);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(seat, HandRules.SeatCount);
+        var reply = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        return _inbox.Writer.TryWrite(new BotSwapMessage(seat, reply)) ? reply.Task : Task.FromException<bool>(Closed());
+    }
+
+    /// <summary>Libera o início automático segurado por <see cref="ReleaseBotAtCleanupAsync"/> (idempotente).</summary>
+    public void ResumeStart() => Post(new ResumeStartMessage(0));
+
+    /// <summary>
     /// Lê o estado na thread da mesa, depois de tudo o que já está na fila: o resultado é consistente com a
     /// sequência de <see cref="TableUpdate"/> publicada até ali (base do snapshot de reconexão).
     /// </summary>
@@ -118,6 +145,9 @@ public sealed class TableActor : IAsyncDisposable
         CancelBotTimers();
         foreach (var seat in _rebuyTimers.Keys.ToList()) CancelRebuy(seat);
         CancelCleanup();
+        CancelHold();
+        foreach (var swap in _pendingSwaps) swap.Reply.TrySetResult(false);
+        _pendingSwaps.Clear();
     }
 
     /// <summary>Posta uma mensagem interna (callbacks de timer, testes). Ignorada se a mesa já fechou.</summary>
@@ -170,6 +200,12 @@ public sealed class TableActor : IAsyncDisposable
                 break;
             case RebuyTimeoutDue r:
                 OnRebuyTimeout(r);
+                break;
+            case BotSwapMessage s:
+                OnBotSwap(s);
+                break;
+            case ResumeStartMessage r:
+                OnResumeStart(r);
                 break;
             case InvokeMessage i:
                 i.Action(_current);
@@ -251,7 +287,67 @@ public sealed class TableActor : IAsyncDisposable
         var state = _current.State;
         if (state.Phase != TablePhase.HandComplete || state.HandNumber != due.HandNumber)
             return;
-        Apply(new HandCleanup(), At(due.DueAtMs));
+        if (_pendingSwaps.Count == 0)
+        {
+            Apply(new HandCleanup(), At(due.DueAtMs));
+            return;
+        }
+
+        // Troca bot → humano: segura o início antes do cleanup, senão a próxima mão começaria nele mesmo.
+        var now = At(due.DueAtMs);
+        Hold(now);
+        Apply(new HandCleanup(), now);
+        var swaps = _pendingSwaps.ToList();
+        _pendingSwaps.Clear();
+        RunSwaps(swaps, now);
+    }
+
+    private void OnBotSwap(BotSwapMessage swap)
+    {
+        if (_current.State.Phase != TablePhase.WaitingForPlayers)
+        {
+            _pendingSwaps.Add(swap); // espera o próximo HandCleanup
+            return;
+        }
+        var now = _services.Clock.NowMs;
+        Hold(now);
+        RunSwaps([swap], now);
+    }
+
+    private void RunSwaps(List<BotSwapMessage> swaps, long nowMs)
+    {
+        var any = false;
+        foreach (var swap in swaps)
+        {
+            var removed = _current.State.Seats[swap.Seat] is { IsBot: true, Status: not SeatStatus.Leaving }
+                && Apply(new LeaveTable(swap.Seat), nowMs).Ok;
+            any |= removed;
+            swap.Reply.TrySetResult(removed);
+        }
+        if (!any)
+            OnResumeStart(new ResumeStartMessage(0));
+    }
+
+    private void Hold(long nowMs)
+    {
+        CancelHold();
+        var id = ++_holdSequence;
+        _startHold = (id, _services.Clock.Schedule(nowMs + BotSwapHoldMs, () => Post(new ResumeStartMessage(id))));
+    }
+
+    private void CancelHold()
+    {
+        _startHold?.Timer.Dispose();
+        _startHold = null;
+    }
+
+    private void OnResumeStart(ResumeStartMessage resume)
+    {
+        if (_startHold is not { } hold || (resume.HoldId != 0 && resume.HoldId != hold.HoldId))
+            return;
+        CancelHold();
+        if (_current.State.CanStartHand)
+            Apply(new StartHand(_services.NewHandId()), _services.Clock.NowMs);
     }
 
     private void OnRebuyTimeout(RebuyTimeoutDue due)
@@ -286,7 +382,7 @@ public sealed class TableActor : IAsyncDisposable
             Publish(new TableUpdate(TableId, firstVersion, nowMs, result.State, result.Events));
 
         React(result.State, result.Events, nowMs);
-        if (_current.State.CanStartHand)
+        if (_startHold is null && _current.State.CanStartHand)
             Apply(new StartHand(_services.NewHandId()), nowMs); // 03 §2.2: ≥ 4 prontos → Dealing
         return result;
     }

@@ -1,0 +1,88 @@
+using Limiar.Engine.Table;
+using Limiar.Server.Tables;
+
+namespace Limiar.Server.Matchmaking;
+
+/// <summary>
+/// Quem pede para jogar (mesmos campos do <c>PlayerContext</c> da porta <c>ITableGateway</c> do hub, M2-T5).
+/// <c>DeviceHash</c> = <c>users.device_hash</c> (03 §5) e <c>RemoteIp</c> = IP remoto da conexão: usados só para
+/// não sentar contas do mesmo aparelho/rede juntas (03 §4 passo 2). Nunca saem do servidor.
+/// </summary>
+public sealed record MatchmakingPlayer(string UserId, string DisplayName, string? DeviceHash, string? RemoteIp);
+
+/// <summary><c>JoinMatchmaking</c> (03 §3.3). <c>IdempotencyKey</c>: o <c>commandId</c>, se houver (entra na chave do buy-in).</summary>
+public sealed record JoinRequest(MatchmakingPlayer Player, string Tier, long BuyIn, string? IdempotencyKey = null);
+
+public enum JoinStatus
+{
+    /// <summary>Sentado agora (buy-in feito). O assento está em <see cref="JoinResult.Seat"/>.</summary>
+    Seated,
+
+    /// <summary>
+    /// Na fila do tier esperando um bot sair no próximo <c>HandCleanup</c> (03 §4 passo 5). O resultado chega
+    /// depois por <see cref="IMatchmakingListener"/> (<c>OnSeated</c> ou <c>OnQueueFailed</c>).
+    /// </summary>
+    Queued,
+
+    Rejected,
+}
+
+/// <summary>
+/// Resposta de <see cref="Matchmaker.JoinAsync"/>. <c>ErrorCode</c> vem de <c>Limiar.Contracts.ErrorCodes</c>;
+/// <c>StateVersion</c> é a versão da mesa logo depois de sentar (para o <c>CommandAck</c>, 03 §3.3).
+/// </summary>
+public sealed record JoinResult(JoinStatus Status, SeatAssignment? Seat, string? ErrorCode, long? StateVersion = null)
+{
+    public bool Ok => Status != JoinStatus.Rejected;
+
+    public static JoinResult Seated(SeatAssignment seat, long stateVersion) => new(JoinStatus.Seated, seat, null, stateVersion);
+    public static JoinResult Queued() => new(JoinStatus.Queued, null, null);
+    public static JoinResult Rejected(string code) => new(JoinStatus.Rejected, null, code);
+}
+
+/// <summary>
+/// Resposta de <c>CancelAsync</c>, <c>LeaveAsync</c> e <c>RebuyAsync</c> (mesmos dados do <c>GatewayResult</c> do hub:
+/// <c>ErrorCode</c> nulo = ok; <c>StateVersion</c> da mesa depois do comando, quando houve mesa).
+/// </summary>
+public sealed record MatchmakingResult(string? ErrorCode, long? StateVersion = null)
+{
+    public bool Ok => ErrorCode is null;
+
+    public static MatchmakingResult Success(long? stateVersion = null) => new(null, stateVersion);
+    public static MatchmakingResult Fail(string code) => new(code);
+}
+
+/// <summary>
+/// Notificações do Matchmaker para a camada de conexão (M2-T6: grupos SignalR, <c>TableSnapshot</c>). Chamadas
+/// na thread do Matchmaker: a implementação não pode bloquear nem lançar.
+/// </summary>
+public interface IMatchmakingListener
+{
+    /// <summary>O usuário sentou (direto no <c>JoinAsync</c> ou ao sair da fila).</summary>
+    void OnSeated(SeatAssignment seat);
+
+    /// <summary>O usuário saiu da mesa (cash-out feito para a carteira).</summary>
+    void OnUnseated(SeatAssignment seat, RemovalReason reason, long cashOut);
+
+    /// <summary>Saiu da fila sem sentar (ex.: saldo acabou antes da vaga abrir).</summary>
+    void OnQueueFailed(string userId, string errorCode);
+}
+
+/// <summary>Não notifica ninguém.</summary>
+public sealed class NullMatchmakingListener : IMatchmakingListener
+{
+    public static readonly NullMatchmakingListener Instance = new();
+    public void OnSeated(SeatAssignment seat) { }
+    public void OnUnseated(SeatAssignment seat, RemovalReason reason, long cashOut) { }
+    public void OnQueueFailed(string userId, string errorCode) { }
+}
+
+/// <summary>Opções do Matchmaker.</summary>
+public sealed class MatchmakingOptions
+{
+    /// <summary>
+    /// Exclusão por rede (mesmo IPv4 /24 ou IPv6 /64, 03 §4 passo 2). Ligada em produção; em dev local todos os
+    /// clientes vêm do mesmo IP, então o ambiente de dev pode desligar. A exclusão por <c>device_hash</c> vale sempre.
+    /// </summary>
+    public bool ExcludeSameNetwork { get; set; } = true;
+}

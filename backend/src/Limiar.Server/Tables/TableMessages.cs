@@ -25,5 +25,14 @@ internal sealed record HandCleanupDue(long HandNumber, long DueAtMs) : TableMess
 /// <summary>Fim da janela de recompra do assento (01 §8, CASH-04).</summary>
 internal sealed record RebuyTimeoutDue(int Seat, long DueAtMs) : TableMessage;
 
+/// <summary>
+/// Pedido do Matchmaker (03 §4 passo 5): tirar o bot do assento no próximo <c>HandCleanup</c> (ou já, se a
+/// mesa está em <c>WaitingForPlayers</c>) e segurar o início da próxima mão até <see cref="ResumeStartMessage"/>.
+/// </summary>
+internal sealed record BotSwapMessage(int Seat, TaskCompletionSource<bool> Reply) : TableMessage;
+
+/// <summary>Libera o início automático da mão segurado por uma troca bot → humano.</summary>
+internal sealed record ResumeStartMessage(long HoldId) : TableMessage;
+
 /// <summary>Executa uma leitura na thread da mesa (snapshot consistente com a sequência de eventos).</summary>
 internal sealed record InvokeMessage(Action<TableActorState> Action) : TableMessage;

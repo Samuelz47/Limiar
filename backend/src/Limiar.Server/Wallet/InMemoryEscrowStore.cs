@@ -1,0 +1,69 @@
+namespace Limiar.Server.Wallet;
+
+/// <summary>
+/// <see cref="IEscrowStore"/> em memória (M2). Thread-safe: tudo passa por <see cref="Gate"/>, que é o mesmo
+/// lock usado por <see cref="InMemoryWalletService"/>, então carteira + escrow mudam juntos (a "transação"
+/// de 03 §5 regra 1). Não sobrevive a reinício: o crash recovery real é do M4 (PostgreSQL).
+/// </summary>
+public sealed class InMemoryEscrowStore : IEscrowStore
+{
+    private readonly Dictionary<(string TableId, int Seat), EscrowEntry> _entries = [];
+
+    /// <summary>Lock compartilhado com a carteira em memória.</summary>
+    internal Lock Gate { get; } = new();
+
+    public ValueTask<EscrowEntry?> GetAsync(string tableId, int seat, CancellationToken ct = default)
+    {
+        lock (Gate) return ValueTask.FromResult(Find(tableId, seat));
+    }
+
+    public ValueTask<EscrowEntry?> FindByUserAsync(string userId, CancellationToken ct = default)
+    {
+        lock (Gate) return ValueTask.FromResult(FindUser(userId));
+    }
+
+    public ValueTask<IReadOnlyList<EscrowEntry>> ListAsync(CancellationToken ct = default)
+    {
+        lock (Gate) return ValueTask.FromResult<IReadOnlyList<EscrowEntry>>([.. _entries.Values]);
+    }
+
+    public ValueTask<int> PersistHandAsync(
+        string tableId, long handNumber, IReadOnlyList<EscrowStack> stacks, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(stacks);
+        var changed = 0;
+        lock (Gate)
+        {
+            foreach (var s in stacks)
+            {
+                ArgumentOutOfRangeException.ThrowIfNegative(s.Stack);
+                if (Find(tableId, s.Seat) is { } e && e.HandNumber < handNumber)
+                {
+                    _entries[(tableId, s.Seat)] = e with { Stack = s.Stack, HandNumber = handNumber };
+                    changed++;
+                }
+            }
+        }
+        return ValueTask.FromResult(changed);
+    }
+
+    /// <summary>Σ stacks em escrow (conservação, regra de ouro 6). Para testes e métricas.</summary>
+    public long TotalStack
+    {
+        get { lock (Gate) return _entries.Values.Sum(e => e.Stack); }
+    }
+
+    // ------------------------------------------------ usados pela carteira, sempre com Gate tomado
+
+    internal EscrowEntry? Find(string tableId, int seat) =>
+        _entries.TryGetValue((tableId, seat), out var e) ? e : null;
+
+    internal EscrowEntry? FindUser(string userId) =>
+        _entries.Values.FirstOrDefault(e => e.Owner.Type == EscrowOwnerType.User && e.Owner.UserId == userId);
+
+    internal void Insert(EscrowEntry entry) => _entries.Add((entry.TableId, entry.Seat), entry);
+
+    internal void Replace(EscrowEntry entry) => _entries[(entry.TableId, entry.Seat)] = entry;
+
+    internal void Remove(string tableId, int seat) => _entries.Remove((tableId, seat));
+}
