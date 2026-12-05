@@ -102,14 +102,19 @@ public sealed class TableActorBotTests
         Assert.Equal(buyIns - cashOuts, t.State.ChipsOnTable);
     }
 
-    [Fact]
-    public async Task Broke_bot_is_removed_when_the_rebuy_window_closes()
+    [Theory]
+    [InlineData(11UL)]
+    [InlineData(12UL)]
+    [InlineData(13UL)]
+    public async Task Broke_bot_is_removed_when_the_rebuy_window_closes(ulong seed)
     {
         // Stacks no mínimo: em 30 min alguém zera, fica sentado fora e sai 10 s depois (CASH-04).
-        await using var t = TableHarness.Create(seed: 11);
+        await using var t = TableHarness.Create(seed: seed);
         await t.RunWithRefillAsync(30 * 60_000, buyIn: 200);
 
-        var offers = t.Updates.SelectMany(u => u.Events.OfType<RebuyOffered>().Select(o => (u.ServerTimeMs, o))).ToList();
+        // Ofertas cujo prazo cai depois do fim da simulação ainda estão abertas.
+        var offers = t.Updates.SelectMany(u => u.Events.OfType<RebuyOffered>().Select(o => (u.ServerTimeMs, o)))
+            .Where(x => x.o.DeadlineMs <= t.Clock.NowMs).ToList();
         Assert.NotEmpty(offers);
         foreach (var (at, offer) in offers)
         {

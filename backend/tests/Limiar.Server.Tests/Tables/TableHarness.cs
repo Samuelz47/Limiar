@@ -39,7 +39,19 @@ internal sealed class TableHarness : IAsyncDisposable
             delayRng ?? new SeededRandomSource(seed ^ 0x5EED),
             Policy.Value,
             [.. Enumerable.Range(0, 32).Select(i => (byte)i)],
-            Sink));
+            Sink,
+            HandIdFactory: () => HandId(seed, ++_hands)));
+    }
+
+    private long _hands;
+
+    /// <summary>Id de mão determinístico: com a mesma seed, os bots tomam as mesmas decisões.</summary>
+    private static Guid HandId(ulong seed, long hand)
+    {
+        Span<byte> bytes = stackalloc byte[16];
+        BitConverter.TryWriteBytes(bytes[..8], seed);
+        BitConverter.TryWriteBytes(bytes[8..], hand);
+        return new Guid(bytes);
     }
 
     public FakeClock Clock { get; }

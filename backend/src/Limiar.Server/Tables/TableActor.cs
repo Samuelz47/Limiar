@@ -287,7 +287,7 @@ public sealed class TableActor : IAsyncDisposable
 
         React(result.State, result.Events, nowMs);
         if (_current.State.CanStartHand)
-            Apply(new StartHand(Guid.NewGuid()), nowMs); // 03 §2.2: ≥ 4 prontos → Dealing
+            Apply(new StartHand(_services.NewHandId()), nowMs); // 03 §2.2: ≥ 4 prontos → Dealing
         return result;
     }
 

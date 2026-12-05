@@ -14,6 +14,8 @@ namespace Limiar.Server.Tables;
 /// <param name="BotPolicy">Política stateless dos bots (01 §9), com os parâmetros de <c>bots.json</c>.</param>
 /// <param name="BotSecret">Chave do servidor em <c>BotSeed.Compute</c>: sem ela, quem vê o <c>handId</c> preveria os blefes.</param>
 /// <param name="Sink">Destino dos eventos de domínio.</param>
+/// <param name="Logger">Log da mesa (opcional).</param>
+/// <param name="HandIdFactory">Gera o <c>handId</c> de cada mão; padrão <see cref="Guid.NewGuid"/>. Testes injetam ids fixos para reproduzir as decisões dos bots.</param>
 public sealed record TableActorServices(
     IClock Clock,
     IRandomSource GameRng,
@@ -21,7 +23,8 @@ public sealed record TableActorServices(
     BotPolicy BotPolicy,
     byte[] BotSecret,
     ITableEventSink Sink,
-    ILogger? Logger = null)
+    ILogger? Logger = null,
+    Func<Guid>? HandIdFactory = null)
 {
     /// <summary>Atraso mínimo de decisão do bot (01 §9.1).</summary>
     public const long BotMinDelayMs = 2_000;
@@ -30,6 +33,8 @@ public sealed record TableActorServices(
     public const long BotMaxDelayMs = 4_000;
 
     internal ILogger Log => Logger ?? NullLogger.Instance;
+
+    internal Guid NewHandId() => HandIdFactory?.Invoke() ?? Guid.NewGuid();
 
     internal void Validate()
     {
