@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "envelope.CommandAck",
+  "type": "object",
+  "properties": {
+    "ok": {
+      "type": "boolean"
+    },
+    "commandId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "stateVersion": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "default": null
+    },
+    "error": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "ok",
+    "commandId"
+  ]
+}

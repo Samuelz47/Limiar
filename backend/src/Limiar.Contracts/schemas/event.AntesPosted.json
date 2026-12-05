@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "event.AntesPosted",
+  "type": "object",
+  "properties": {
+    "posted": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "seat": {
+            "type": "integer"
+          },
+          "amount": {
+            "type": "integer"
+          },
+          "allIn": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "seat",
+          "amount",
+          "allIn"
+        ]
+      }
+    },
+    "pots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer"
+          },
+          "amount": {
+            "type": "integer"
+          },
+          "eligibleSeats": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "index",
+          "amount",
+          "eligibleSeats"
+        ]
+      }
+    }
+  },
+  "required": [
+    "posted",
+    "pots"
+  ]
+}

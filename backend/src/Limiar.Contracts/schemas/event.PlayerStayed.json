@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "event.PlayerStayed",
+  "type": "object",
+  "properties": {
+    "seat": {
+      "type": "integer"
+    },
+    "auto": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "seat",
+    "auto"
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "command.ChooseReveal",
+  "type": "object",
+  "properties": {
+    "commandId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "tableId": {
+      "type": "string"
+    },
+    "handId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "slot": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "commandId",
+    "tableId",
+    "handId",
+    "slot"
+  ]
+}

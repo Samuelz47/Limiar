@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "event.TurnStarted",
+  "type": "object",
+  "properties": {
+    "turnId": {
+      "type": "integer"
+    },
+    "seat": {
+      "type": "integer"
+    },
+    "phase": {
+      "type": "string"
+    },
+    "bettingRound": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "deadline": {
+      "type": "integer"
+    },
+    "legal": {
+      "type": "null"
+    }
+  },
+  "required": [
+    "turnId",
+    "seat",
+    "phase",
+    "bettingRound",
+    "deadline"
+  ]
+}

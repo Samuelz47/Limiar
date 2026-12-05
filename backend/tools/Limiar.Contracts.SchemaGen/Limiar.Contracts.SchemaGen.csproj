@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Limiar.Contracts\Limiar.Contracts.csproj" />
+  </ItemGroup>
+
+  <!-- Gera Contracts/schemas/*.json a cada build (M2-T2). No CI, git diff com exit-code detecta schema desatualizado. -->
+  <Target Name="GenerateContractSchemas" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec Command="dotnet &quot;$(TargetPath)&quot; &quot;$(MSBuildThisFileDirectory)..\..\src\Limiar.Contracts\schemas&quot;" />
+  </Target>
+
+</Project>

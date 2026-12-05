@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "common.Card.public",
+  "type": "object",
+  "properties": {
+    "value": {
+      "type": "integer"
+    },
+    "origin": {
+      "enum": [
+        "reveal",
+        "hit",
+        "showdown"
+      ]
+    },
+    "faceUp": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "value",
+    "origin"
+  ]
+}

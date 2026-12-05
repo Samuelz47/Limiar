@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "command.JoinMatchmaking",
+  "type": "object",
+  "properties": {
+    "commandId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "tier": {
+      "type": "string"
+    },
+    "buyIn": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "commandId",
+    "tier",
+    "buyIn"
+  ]
+}

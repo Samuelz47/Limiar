@@ -18,6 +18,8 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet restore
       - run: dotnet build --no-restore -c Release
+      - name: Schemas do contrato em dia (M2-T2)
+        run: git diff --exit-code -- src/Limiar.Contracts/schemas
       - run: dotnet test --no-build -c Release --logger "trx" --collect:"XPlat Code Coverage" --results-directory ./coverage
       - name: Gate de cobertura (docs/06 Gate M1)
         run: |

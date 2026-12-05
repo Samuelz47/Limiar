@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "event.PlayerRemoved",
+  "type": "object",
+  "properties": {
+    "seat": {
+      "type": "integer"
+    },
+    "reason": {
+      "enum": [
+        "afk",
+        "left",
+        "broke",
+        "sessionReplaced"
+      ]
+    }
+  },
+  "required": [
+    "seat",
+    "reason"
+  ]
+}

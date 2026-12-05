@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "event.RebuyOffer.private",
+  "type": "object",
+  "properties": {
+    "deadline": {
+      "type": "integer"
+    },
+    "min": {
+      "type": "integer"
+    },
+    "max": {
+      "type": "integer"
+    },
+    "walletBalance": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "deadline",
+    "min",
+    "max",
+    "walletBalance"
+  ]
+}

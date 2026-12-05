@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "command.PlaceBet",
+  "type": "object",
+  "properties": {
+    "commandId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "tableId": {
+      "type": "string"
+    },
+    "handId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "turnId": {
+      "type": "integer"
+    },
+    "action": {
+      "enum": [
+        "check",
+        "call",
+        "bet",
+        "raise",
+        "allIn",
+        "fold"
+      ]
+    },
+    "amount": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "commandId",
+    "tableId",
+    "handId",
+    "turnId",
+    "action"
+  ]
+}

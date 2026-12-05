@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "event.AfkStrike",
+  "type": "object",
+  "properties": {
+    "seat": {
+      "type": "integer"
+    },
+    "strikes": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "seat",
+    "strikes"
+  ]
+}

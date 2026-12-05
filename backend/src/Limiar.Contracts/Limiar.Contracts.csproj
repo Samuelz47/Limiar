@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Contrato SignalR (docs/03 §3). Só formas de dados: sem lógica de jogo, sem dependências. -->
+  <PropertyGroup>
+    <RootNamespace>Limiar.Contracts</RootNamespace>
+  </PropertyGroup>
+
+</Project>

@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "event.BetPlaced",
+  "type": "object",
+  "properties": {
+    "seat": {
+      "type": "integer"
+    },
+    "action": {
+      "enum": [
+        "check",
+        "call",
+        "bet",
+        "raise",
+        "allIn",
+        "fold"
+      ]
+    },
+    "chipsAdded": {
+      "type": "integer"
+    },
+    "roundContrib": {
+      "type": "integer"
+    },
+    "stack": {
+      "type": "integer"
+    },
+    "currentBet": {
+      "type": "integer"
+    },
+    "potTotal": {
+      "type": "integer"
+    },
+    "auto": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "seat",
+    "action",
+    "chipsAdded",
+    "roundContrib",
+    "stack",
+    "currentBet",
+    "potTotal",
+    "auto"
+  ]
+}
