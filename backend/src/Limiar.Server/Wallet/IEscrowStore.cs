@@ -1,0 +1,52 @@
+namespace Limiar.Server.Wallet;
+
+/// <summary>Dono das fichas de um assento (03 §5 <c>table_escrow.owner_type</c>).</summary>
+public enum EscrowOwnerType
+{
+    User,
+    Bot,
+}
+
+/// <summary>Dono de um escrow: um usuário (carteira) ou um bot (banca <c>house</c> do tier, 02 §6).</summary>
+public readonly record struct EscrowOwner(EscrowOwnerType Type, string? UserId)
+{
+    public static EscrowOwner User(string userId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+        return new EscrowOwner(EscrowOwnerType.User, userId);
+    }
+
+    public static EscrowOwner Bot { get; } = new(EscrowOwnerType.Bot, null);
+}
+
+/// <summary>
+/// Fichas de um assento em mesa (03 §5 <c>table_escrow</c>): base da recuperação após crash. <c>Stack</c> é o
+/// stack no fim da última mão persistida (<c>HandNumber</c>), ou o buy-in (+ recompras) se ainda não houve mão.
+/// </summary>
+public sealed record EscrowEntry(
+    string TableId, int Seat, string Tier, EscrowOwner Owner, long Stack, long HandNumber);
+
+/// <summary>Stack de um assento no fim de uma mão (para <see cref="IEscrowStore.PersistHandAsync"/>).</summary>
+public readonly record struct EscrowStack(int Seat, long Stack);
+
+/// <summary>
+/// Escrow das fichas em mesa (03 §5). Criação e remoção acontecem só junto com a carteira, numa operação
+/// atômica de <see cref="IWalletService"/> (buy-in, recompra, cash-out); aqui ficam a consulta e a
+/// persistência dos stacks a cada mão. M2: <see cref="InMemoryEscrowStore"/>; M4: PostgreSQL, sem mudar quem usa.
+/// </summary>
+public interface IEscrowStore
+{
+    ValueTask<EscrowEntry?> GetAsync(string tableId, int seat, CancellationToken ct = default);
+
+    /// <summary>O escrow do usuário (no máximo um: 1 assento por usuário, <c>ux_escrow_user</c>).</summary>
+    ValueTask<EscrowEntry?> FindByUserAsync(string userId, CancellationToken ct = default);
+
+    /// <summary>Todos os escrows (crash recovery, auditoria).</summary>
+    ValueTask<IReadOnlyList<EscrowEntry>> ListAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Fim de mão (03 §5 regra 2): grava o stack de cada assento que tem escrow, só onde
+    /// <c>hand_number &lt; handNumber</c> (reaplicar a mesma mão não muda nada). Devolve quantos mudaram.
+    /// </summary>
+    ValueTask<int> PersistHandAsync(string tableId, long handNumber, IReadOnlyList<EscrowStack> stacks, CancellationToken ct = default);
+}

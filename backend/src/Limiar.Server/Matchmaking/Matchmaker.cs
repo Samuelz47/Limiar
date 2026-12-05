@@ -1,0 +1,738 @@
+using System.Security.Cryptography;
+using System.Threading.Channels;
+using Limiar.Bots;
+using Limiar.Contracts;
+using Limiar.Engine.Events;
+using Limiar.Engine.Hand;
+using Limiar.Engine.Rng;
+using Limiar.Engine.Table;
+using Limiar.Server.Config;
+using Limiar.Server.Tables;
+using Limiar.Server.Wallet;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Limiar.Server.Matchmaking;
+
+/// <summary>Dependências do <see cref="Matchmaker"/>.</summary>
+/// <param name="Economy">Salas (tier, ante, buy-in, saldo mínimo) e fração de recompra dos bots (02 §2, §6).</param>
+/// <param name="BotProfileWeights">Pesos do sorteio de perfil dos bots (01 §9.1, <c>bots.json</c>).</param>
+/// <param name="Wallet">Carteira + banca (buy-in, recompra, cash-out com idempotency key).</param>
+/// <param name="Escrow">Escrow por assento; recebe os stacks de cada mão (03 §5 regra 2).</param>
+/// <param name="Registry">Índice público das mesas (lido pelo hub).</param>
+/// <param name="TableServices">Modelo das dependências de cada <see cref="TableActor"/>. O <c>Sink</c> dele é o destino
+/// externo dos eventos (Projector); o Matchmaker se pendura depois dele para cuidar de cash-out e assentos.</param>
+/// <param name="Rng">Sorteio de perfil e buy-in dos bots (CSPRNG em produção; semeado em testes).</param>
+/// <param name="Listener">Notificações para a camada de conexão (M2-T6).</param>
+/// <param name="Options">Opções (exclusão por rede).</param>
+/// <param name="TableIdFactory">Gera o id da mesa (≤ 16 caracteres, 03 §5); padrão aleatório.</param>
+public sealed record MatchmakerServices(
+    EconomyConfig Economy,
+    ProfileWeights BotProfileWeights,
+    IWalletService Wallet,
+    IEscrowStore Escrow,
+    TableRegistry Registry,
+    TableActorServices TableServices,
+    IRandomSource Rng,
+    IMatchmakingListener? Listener = null,
+    MatchmakingOptions? Options = null,
+    Func<string>? TableIdFactory = null);
+
+/// <summary>
+/// Matchmaking (03 §4), actor único: uma <see cref="Channel{T}"/> com um leitor, então reservar assento,
+/// debitar e sentar não têm corrida e o estado abaixo não tem locks (mesmo padrão do <see cref="TableActor"/>).
+/// <list type="number">
+/// <item>Valida buy-in e saldo; escolhe a mesa do tier por (humanos desc, assentos livres asc), sem outro jogador
+/// do mesmo <c>device_hash</c> ou da mesma rede (<see cref="NetworkPrefix"/>); cria a mesa se não achar.</item>
+/// <item>Reserva o assento, faz o buy-in (carteira → escrow, atômico) e senta; falha libera a reserva.</item>
+/// <item>10 s depois do 1º humano, mesa em <c>WaitingForPlayers</c> com menos de 4 recebe bots até 4 (nunca a 5ª/6ª vaga).</item>
+/// <item>Mesa cheia com bot e sem vaga para o humano do tier: o humano entra na fila e o bot sai no próximo
+/// <c>HandCleanup</c> (<see cref="TableActor.ReleaseBotAtCleanupAsync"/>).</item>
+/// <item>Observa os eventos das mesas: <c>PlayerRemoved</c> → cash-out para carteira/banca; <c>PotsAwarded</c> →
+/// stacks no escrow e recompra dos bots (02 §6); mesa sem humanos em <c>WaitingForPlayers</c> → bots devolvem o
+/// stack à banca e a mesa é destruída (03 §2.2).</item>
+/// </list>
+/// </summary>
+public sealed class Matchmaker : IAsyncDisposable
+{
+    /// <summary>Espera, desde o 1º humano sentado, antes de completar a mesa com bots (03 §2.2, §4 passo 4).</summary>
+    public const long BotFillDelayMs = 10_000;
+
+    private readonly MatchmakerServices _s;
+    private readonly ILogger _log;
+    private readonly IMatchmakingListener _listener;
+    private readonly bool _excludeNetwork;
+    private readonly Dictionary<string, RoomConfig> _rooms;
+    private readonly Channel<Message> _inbox;
+    private readonly Task _loop;
+
+    // Estado abaixo: só a thread do leitor da fila toca (sem locks).
+    private readonly Dictionary<string, Slot> _tables = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Queued> _queue = new(StringComparer.Ordinal);
+    private long _tableSequence;
+    private int _disposed;
+
+    public Matchmaker(MatchmakerServices services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(services.Economy);
+        ArgumentNullException.ThrowIfNull(services.BotProfileWeights);
+        ArgumentNullException.ThrowIfNull(services.Wallet);
+        ArgumentNullException.ThrowIfNull(services.Escrow);
+        ArgumentNullException.ThrowIfNull(services.Registry);
+        ArgumentNullException.ThrowIfNull(services.TableServices);
+        ArgumentNullException.ThrowIfNull(services.Rng);
+
+        _s = services;
+        _log = services.TableServices.Logger ?? NullLogger.Instance;
+        _listener = services.Listener ?? NullMatchmakingListener.Instance;
+        _excludeNetwork = (services.Options ?? new MatchmakingOptions()).ExcludeSameNetwork;
+        _rooms = services.Economy.Rooms.ToDictionary(r => r.Tier, StringComparer.Ordinal);
+        _inbox = Channel.CreateUnbounded<Message>(new UnboundedChannelOptions
+        {
+            SingleReader = true,
+            SingleWriter = false,
+            AllowSynchronousContinuations = false,
+        });
+        _loop = Task.Run(RunAsync);
+    }
+
+    public TableRegistry Registry => _s.Registry;
+
+    /// <summary>Termina quando a fila é fechada por <see cref="DisposeAsync"/> e esvaziada.</summary>
+    public Task Completion => _loop;
+
+    /// <summary>
+    /// <c>JoinMatchmaking</c> (03 §3.3, §4). Erros: <c>INVALID_BUYIN</c> (tier desconhecido ou fora de
+    /// <c>[min,max]</c>), <c>INSUFFICIENT_BALANCE</c>, <c>ALREADY_SEATED</c> (sentado ou na fila).
+    /// </summary>
+    public Task<JoinResult> JoinAsync(JoinRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(request.Player);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.Player.UserId);
+        ArgumentNullException.ThrowIfNull(request.Tier);
+        return Ask<JoinResult>(reply => new JoinMessage(request, reply));
+    }
+
+    /// <summary><c>CancelMatchmaking</c>: sai da fila. Não está na fila → <c>ALREADY_SEATED</c> se sentado, senão <c>NOT_SEATED</c>.</summary>
+    public Task<MatchmakingResult> CancelAsync(string userId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+        return Ask<MatchmakingResult>(reply => new CancelMessage(userId, reply));
+    }
+
+    /// <summary><c>LeaveTable</c> pelo usuário. O cash-out para a carteira acontece ao processar o <c>PlayerRemoved</c>.</summary>
+    public Task<MatchmakingResult> LeaveAsync(string userId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+        return Ask<MatchmakingResult>(reply => new LeaveMessage(userId, reply));
+    }
+
+    /// <summary>
+    /// <c>Rebuy</c> (03 §3.3, 01 §8): debita a carteira para o escrow e só então manda a recompra à mesa;
+    /// recusa da mesa desfaz o débito. Recompra precisa passar por aqui (nunca direto no <see cref="TableActor"/>),
+    /// senão a mesa criaria fichas sem débito.
+    /// </summary>
+    public Task<MatchmakingResult> RebuyAsync(string userId, long amount, string? idempotencyKey = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+        return Ask<MatchmakingResult>(reply => new RebuyMessage(userId, amount, idempotencyKey, reply));
+    }
+
+    /// <summary>Espera o Matchmaker processar tudo o que já está na fila (testes, drenagem).</summary>
+    public Task SyncAsync() => Ask<bool>(reply => new SyncMessage(reply));
+
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) == 0)
+            _inbox.Writer.TryComplete();
+        await _loop.ConfigureAwait(false);
+
+        foreach (var slot in _tables.Values.ToList())
+        {
+            slot.FillTimer?.Dispose();
+            await slot.Actor.DisposeAsync().ConfigureAwait(false);
+        }
+        _tables.Clear();
+    }
+
+    private Task<T> Ask<T>(Func<TaskCompletionSource<T>, Message> create)
+    {
+        var reply = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        return _inbox.Writer.TryWrite(create(reply))
+            ? reply.Task
+            : Task.FromException<T>(new ObjectDisposedException(nameof(Matchmaker)));
+    }
+
+    private void Post(Message message) => _inbox.Writer.TryWrite(message);
+
+    // ---------------------------------------------------------------- leitor único
+
+    private async Task RunAsync()
+    {
+        await foreach (var message in _inbox.Reader.ReadAllAsync().ConfigureAwait(false))
+        {
+            try
+            {
+                await HandleAsync(message).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _log.LogError(ex, "Matchmaker: falha ao processar {Message}", message.GetType().Name);
+                message.Fail(ex);
+            }
+        }
+    }
+
+    private async Task HandleAsync(Message message)
+    {
+        switch (message)
+        {
+            case JoinMessage m:
+                m.Reply.TrySetResult(await JoinCoreAsync(m.Request).ConfigureAwait(false));
+                break;
+            case CancelMessage m:
+                m.Reply.TrySetResult(Cancel(m.UserId));
+                break;
+            case LeaveMessage m:
+                m.Reply.TrySetResult(await LeaveCoreAsync(m.UserId).ConfigureAwait(false));
+                break;
+            case RebuyMessage m:
+                m.Reply.TrySetResult(await RebuyCoreAsync(m.UserId, m.Amount, m.Key).ConfigureAwait(false));
+                break;
+            case UpdateMessage m:
+                await OnTableUpdateAsync(m.Update).ConfigureAwait(false);
+                break;
+            case FillDueMessage m:
+                if (_tables.TryGetValue(m.TableId, out var slot))
+                {
+                    slot.FillTimer = null;
+                    await ReviewAsync(slot).ConfigureAwait(false);
+                }
+                break;
+            case SwapDoneMessage m:
+                await OnSwapDoneAsync(m).ConfigureAwait(false);
+                break;
+            case SyncMessage m:
+                m.Reply.TrySetResult(true);
+                break;
+        }
+    }
+
+    // ---------------------------------------------------------------- entrada (03 §4 passos 1–3)
+
+    private async Task<JoinResult> JoinCoreAsync(JoinRequest r)
+    {
+        if (!_rooms.TryGetValue(r.Tier, out var room) || r.BuyIn < room.MinBuyIn || r.BuyIn > room.MaxBuyIn)
+            return JoinResult.Rejected(ErrorCodes.InvalidBuyIn);
+
+        var user = r.Player.UserId;
+        if (_s.Registry.TryGetSeat(user, out _) || _queue.ContainsKey(user) || IsAtAnyTable(user))
+            return JoinResult.Rejected(ErrorCodes.AlreadySeated);
+
+        var balance = await _s.Wallet.GetBalanceAsync(user).ConfigureAwait(false);
+        if (balance < Math.Max(r.BuyIn, room.MinBalance))
+            return JoinResult.Rejected(ErrorCodes.InsufficientBalance);
+
+        return await PlaceAsync(r, room).ConfigureAwait(false);
+    }
+
+    private bool IsAtAnyTable(string userId) =>
+        _tables.Values.Any(t => t.Seats.Any(o => o is Human { Left: false } h && h.Player.UserId == userId
+                                              || o is Reserved res && res.Player.UserId == userId));
+
+    private async Task<JoinResult> PlaceAsync(JoinRequest r, RoomConfig room)
+    {
+        var network = Network(r.Player);
+        var eligible = _tables.Values
+            .Where(t => t.Room.Tier == room.Tier && !t.Closing && !Conflicts(t, r.Player, network))
+            .ToList();
+
+        var withSeat = eligible.Where(t => t.FreeSeats > 0)
+            .OrderByDescending(t => t.Humans).ThenBy(t => t.FreeSeats).ThenBy(t => t.Sequence)
+            .FirstOrDefault();
+        if (withSeat is not null)
+            return await SeatHumanAsync(withSeat, withSeat.FirstFreeSeat, r).ConfigureAwait(false);
+
+        // 03 §4 passo 5: mesa cheia com bot → fila; o bot sai no próximo HandCleanup.
+        var swap = eligible.Where(t => t.Swap is null && t.Seats.Any(o => o is Bot { Left: false }))
+            .OrderByDescending(t => t.Humans).ThenBy(t => t.Sequence)
+            .FirstOrDefault();
+        if (swap is not null)
+        {
+            RequestSwap(swap, r, network);
+            return JoinResult.Queued();
+        }
+
+        var created = CreateTable(room);
+        var result = await SeatHumanAsync(created, created.FirstFreeSeat, r).ConfigureAwait(false);
+        if (!result.Ok)
+            await ReviewAsync(created).ConfigureAwait(false); // ninguém sentou: a mesa é destruída
+        return result;
+    }
+
+    /// <summary>Outro jogador (sentado, reservado ou na fila da mesa) do mesmo aparelho ou da mesma rede.</summary>
+    private bool Conflicts(Slot table, MatchmakingPlayer player, string? network)
+    {
+        foreach (var o in table.Seats)
+        {
+            if (o is Human { Left: false } h && SameOrigin(h.Player, h.Network, player, network)) return true;
+            if (o is Reserved r && SameOrigin(r.Player, r.Network, player, network)) return true;
+        }
+        return table.Swap?.User is { } q && SameOrigin(q.Request.Player, q.Network, player, network);
+    }
+
+    private bool SameOrigin(MatchmakingPlayer a, string? networkA, MatchmakingPlayer b, string? networkB) =>
+        (a.DeviceHash is not null && b.DeviceHash is not null && string.Equals(a.DeviceHash, b.DeviceHash, StringComparison.Ordinal))
+        || (_excludeNetwork && networkA is not null && networkA == networkB);
+
+    private static string? Network(MatchmakingPlayer player) => NetworkPrefix.Of(player.RemoteIp);
+
+    private Slot CreateTable(RoomConfig room)
+    {
+        string id;
+        do id = _s.TableIdFactory?.Invoke() ?? "t" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6));
+        while (_tables.ContainsKey(id));
+
+        var sink = new MatchmakerSink(this, _s.TableServices.Sink, _log);
+        var actor = new TableActor(id, new TableConfig(room.Ante, room.MinBuyIn, room.MaxBuyIn), _s.TableServices with { Sink = sink });
+        var slot = new Slot(id, room, actor, ++_tableSequence);
+        _tables.Add(id, slot);
+        _s.Registry.AddTable(id, room.Tier, actor);
+        _log.LogInformation("Matchmaker: mesa {TableId} criada ({Tier})", id, room.Tier);
+        return slot;
+    }
+
+    /// <summary>03 §4 passo 3: reserva, buy-in atômico (carteira → escrow), senta; falha libera a reserva.</summary>
+    private async Task<JoinResult> SeatHumanAsync(Slot slot, int seat, JoinRequest r)
+    {
+        var player = r.Player;
+        var network = Network(player);
+        var playerId = NewPlayerId(slot);
+        slot.Seats[seat] = new Reserved(player, network);
+
+        var key = $"buyin:{slot.Id}:{seat}:{r.IdempotencyKey ?? Guid.NewGuid().ToString("N")}";
+        var buyIn = await _s.Wallet.BuyInAsync(
+            new BuyInRequest(slot.Id, seat, slot.Room.Tier, EscrowOwner.User(player.UserId), r.BuyIn, key)).ConfigureAwait(false);
+        if (!buyIn.Ok)
+        {
+            slot.Seats[seat] = null;
+            return JoinResult.Rejected(buyIn.Code ?? ErrorCodes.InsufficientBalance);
+        }
+
+        var sit = await SubmitAsync(slot, new SitDown(seat, playerId, r.BuyIn)).ConfigureAwait(false);
+        if (sit is not { Ok: true })
+        {
+            // A mesa recusou (não deveria: o Matchmaker é quem reserva). Devolve o buy-in.
+            var refund = await _s.Wallet.CashOutAsync(new CashOutRequest(slot.Id, seat, r.BuyIn, "revert:" + key)).ConfigureAwait(false);
+            if (!refund.Ok)
+                _log.LogCritical("Matchmaker: estorno do buy-in {Key} falhou ({Code})", key, refund.Code);
+            slot.Seats[seat] = null;
+            return JoinResult.Rejected(sit?.Code ?? ErrorCodes.ServerDraining);
+        }
+
+        slot.Seats[seat] = new Human(playerId, player, network, Left: false);
+        _s.Registry.SetSeat(slot.Id, new RegisteredSeat(seat, playerId, IsBot: false, player.UserId, player.DisplayName));
+        if (slot.FirstHumanAtMs is null)
+        {
+            var now = _s.TableServices.Clock.NowMs;
+            slot.FirstHumanAtMs = now;
+            var id = slot.Id;
+            slot.FillTimer = _s.TableServices.Clock.Schedule(now + BotFillDelayMs, () => Post(new FillDueMessage(id)));
+        }
+
+        var assignment = new SeatAssignment(player.UserId, player.DisplayName, slot.Id, slot.Room.Tier, seat, playerId);
+        _listener.OnSeated(assignment);
+        return JoinResult.Seated(assignment, slot.Actor.Current.StateVersion);
+    }
+
+    // ---------------------------------------------------------------- fila e troca bot → humano (passo 5)
+
+    private void RequestSwap(Slot slot, JoinRequest r, string? network)
+    {
+        var botSeat = Array.FindIndex(slot.Seats, o => o is Bot { Left: false });
+        var queued = new Queued(r, slot.Id, network);
+        _queue[r.Player.UserId] = queued;
+        slot.Swap = new PendingSwap(botSeat) { User = queued };
+
+        var id = slot.Id;
+        slot.Actor.ReleaseBotAtCleanupAsync(botSeat).ContinueWith(
+            t => Post(new SwapDoneMessage(id, botSeat, t.IsCompletedSuccessfully && t.Result)),
+            CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        _log.LogInformation("Matchmaker: humano na fila da mesa {TableId}; bot do assento {Seat} sai no cleanup", id, botSeat);
+    }
+
+    private MatchmakingResult Cancel(string userId)
+    {
+        if (_queue.Remove(userId, out var q))
+        {
+            if (_tables.TryGetValue(q.TableId, out var slot) && slot.Swap is { } swap && swap.User == q)
+                swap.User = null; // o bot sai mesmo assim; a vaga fica livre
+            return MatchmakingResult.Success();
+        }
+        return MatchmakingResult.Fail(_s.Registry.TryGetSeat(userId, out _) ? ErrorCodes.AlreadySeated : ErrorCodes.NotSeated);
+    }
+
+    private async Task OnSwapDoneAsync(SwapDoneMessage m)
+    {
+        if (!_tables.TryGetValue(m.TableId, out var slot) || slot.Swap is not { } swap || swap.Seat != m.Seat)
+            return;
+        slot.Swap = null;
+        var queued = swap.User;
+        if (queued is not null)
+            _queue.Remove(queued.Request.Player.UserId);
+
+        if (m.Removed)
+        {
+            if (slot.Seats[m.Seat] is Reserved) slot.Seats[m.Seat] = null; // SeatFreed já chegou (ordem da fila)
+            if (queued is not null)
+            {
+                var result = slot.Seats[m.Seat] is null && !slot.Closing
+                    ? await SeatHumanAsync(slot, m.Seat, queued.Request).ConfigureAwait(false)
+                    : await RetryPlaceAsync(queued).ConfigureAwait(false);
+                if (!result.Ok) _listener.OnQueueFailed(queued.Request.Player.UserId, result.ErrorCode!);
+            }
+            slot.Actor.ResumeStart();
+            await ReviewAsync(slot).ConfigureAwait(false);
+        }
+        else if (queued is not null)
+        {
+            var result = await RetryPlaceAsync(queued).ConfigureAwait(false);
+            if (!result.Ok) _listener.OnQueueFailed(queued.Request.Player.UserId, result.ErrorCode!);
+        }
+    }
+
+    private Task<JoinResult> RetryPlaceAsync(Queued queued) =>
+        _rooms.TryGetValue(queued.Request.Tier, out var room)
+            ? PlaceAsync(queued.Request, room)
+            : Task.FromResult(JoinResult.Rejected(ErrorCodes.InvalidBuyIn));
+
+    // ---------------------------------------------------------------- saída e recompra
+
+    private async Task<MatchmakingResult> LeaveCoreAsync(string userId)
+    {
+        if (!_s.Registry.TryGetSeat(userId, out var a) || !_tables.TryGetValue(a.TableId, out var slot))
+            return MatchmakingResult.Fail(ErrorCodes.NotSeated);
+        var r = await SubmitAsync(slot, new LeaveTable(a.Seat)).ConfigureAwait(false);
+        return r is { Ok: true } ? MatchmakingResult.Success(slot.Actor.Current.StateVersion) : MatchmakingResult.Fail(r?.Code ?? ErrorCodes.NotSeated);
+    }
+
+    private async Task<MatchmakingResult> RebuyCoreAsync(string userId, long amount, string? key)
+    {
+        if (!_s.Registry.TryGetSeat(userId, out var a) || !_tables.TryGetValue(a.TableId, out var slot))
+            return MatchmakingResult.Fail(ErrorCodes.NotSeated);
+        if (amount <= 0)
+            return MatchmakingResult.Fail(ErrorCodes.InvalidAmount);
+
+        var request = new TopUpRequest(a.TableId, a.Seat, amount, $"rebuy:{a.TableId}:{a.Seat}:{key ?? Guid.NewGuid().ToString("N")}");
+        var r = await TopUpAndSubmitAsync(slot, request).ConfigureAwait(false);
+        return r.Ok ? MatchmakingResult.Success(slot.Actor.Current.StateVersion) : MatchmakingResult.Fail(r.Code!);
+    }
+
+    /// <summary>
+    /// Recompra: débito (carteira/banca → escrow) antes de a mesa aceitar; recusa desfaz. Até o
+    /// <c>PlayerRebought</c> chegar pela fila, o valor fica em <c>PendingTopUps</c>: um <c>PotsAwarded</c> que chegue
+    /// antes dele não inclui a recompra e a soma ao gravar o escrow.
+    /// </summary>
+    private async Task<(bool Ok, string? Code)> TopUpAndSubmitAsync(Slot slot, TopUpRequest request)
+    {
+        var debit = await _s.Wallet.TopUpAsync(request).ConfigureAwait(false);
+        if (!debit.Ok)
+            return (false, debit.Code);
+
+        var r = await SubmitAsync(slot, new Rebuy(request.Seat, request.Amount)).ConfigureAwait(false);
+        if (r is { Ok: true })
+        {
+            slot.PendingTopUps[request.Seat] = slot.PendingTopUps.GetValueOrDefault(request.Seat) + request.Amount;
+            return (true, null);
+        }
+
+        var revert = await _s.Wallet.RevertTopUpAsync(request).ConfigureAwait(false);
+        if (!revert.Ok)
+            _log.LogCritical("Matchmaker: estorno da recompra {Key} falhou ({Code})", request.IdempotencyKey, revert.Code);
+        return (false, r?.Code ?? ErrorCodes.WrongPhase);
+    }
+
+    // ---------------------------------------------------------------- eventos das mesas
+
+    private async Task OnTableUpdateAsync(TableUpdate update)
+    {
+        if (!_tables.TryGetValue(update.TableId, out var slot))
+            return;
+
+        for (var i = 0; i < update.Events.Length; i++)
+        {
+            var version = update.FirstVersion + i;
+            switch (update.Events[i])
+            {
+                case PlayerRemoved p:
+                    await OnPlayerRemovedAsync(slot, p, version).ConfigureAwait(false);
+                    break;
+                case SeatFreed f:
+                    OnSeatFreed(slot, f.Seat);
+                    break;
+                case PlayerRebought p:
+                    var pending = slot.PendingTopUps.GetValueOrDefault(p.Seat) - p.Amount;
+                    if (pending > 0) slot.PendingTopUps[p.Seat] = pending;
+                    else slot.PendingTopUps.Remove(p.Seat);
+                    break;
+                case PotsAwarded a:
+                    await OnHandSettledAsync(slot, a, update.State.HandNumber).ConfigureAwait(false);
+                    break;
+            }
+        }
+
+        if (update.State.Phase == TablePhase.WaitingForPlayers)
+            await ReviewAsync(slot).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Cash-out (03 §5 regra 3) do valor decidido pela mesa. Chave: <c>cashout:{tableId}:{seat}:{stateVersion}</c>
+    /// (o <c>stateVersion</c> do evento é único na mesa; o <c>handNumber</c> sozinho repetiria para duas pessoas
+    /// que sentam e saem do mesmo assento antes da mão seguinte).
+    /// </summary>
+    private async Task OnPlayerRemovedAsync(Slot slot, PlayerRemoved p, long version)
+    {
+        var occupant = slot.Seats[p.Seat];
+        if (occupant is null || occupant.PlayerId != p.PlayerId)
+        {
+            _log.LogError("Matchmaker: PlayerRemoved de {PlayerId} no assento {Seat} da mesa {TableId} sem ocupante conhecido",
+                p.PlayerId, p.Seat, slot.Id);
+            return;
+        }
+
+        var key = $"cashout:{slot.Id}:{p.Seat}:{version}";
+        var result = await _s.Wallet.CashOutAsync(new CashOutRequest(slot.Id, p.Seat, p.CashOut, key)).ConfigureAwait(false);
+        if (!result.Ok)
+            _log.LogCritical("Matchmaker: cash-out {Key} de {CashOut} falhou ({Code})", key, p.CashOut, result.Code);
+        slot.PendingTopUps.Remove(p.Seat);
+
+        switch (occupant)
+        {
+            case Human h:
+                slot.Seats[p.Seat] = h with { Left = true };
+                var user = h.Player.UserId;
+                var assignment = _s.Registry.TryGetSeat(user, out var a) && a.TableId == slot.Id
+                    ? a
+                    : new SeatAssignment(user, h.Player.DisplayName, slot.Id, slot.Room.Tier, p.Seat, p.PlayerId);
+                _s.Registry.Unassign(user, slot.Id);
+                _listener.OnUnseated(assignment, p.Reason, p.CashOut);
+                break;
+            case Bot b:
+                slot.Seats[p.Seat] = b with { Left = true };
+                break;
+        }
+    }
+
+    private void OnSeatFreed(Slot slot, int seat)
+    {
+        // A vaga do bot que saiu para o humano da fila continua reservada para ele.
+        slot.Seats[seat] = slot.Swap is { Seat: var s, User: { } q } && s == seat ? new Reserved(q.Request.Player, q.Network) : null;
+        _s.Registry.ClearSeat(slot.Id, seat);
+    }
+
+    /// <summary>Fim de mão: stacks no escrow (03 §5 regra 2) e recompra dos bots abaixo de 30% (02 §6).</summary>
+    private async Task OnHandSettledAsync(Slot slot, PotsAwarded awarded, long handNumber)
+    {
+        var stacks = awarded.Stacks
+            .Select(s => new EscrowStack(s.Seat, s.Amount + slot.PendingTopUps.GetValueOrDefault(s.Seat)))
+            .ToList();
+        await _s.Escrow.PersistHandAsync(slot.Id, handNumber, stacks).ConfigureAwait(false);
+
+        var fraction = _s.Economy.House.BotRebuyBelowFraction;
+        foreach (var s in awarded.Stacks)
+        {
+            if (slot.Seats[s.Seat] is not Bot { Left: false } bot || slot.Swap?.Seat == s.Seat)
+                continue;
+            if (s.Amount >= fraction * bot.InitialBuyIn || bot.InitialBuyIn - s.Amount <= 0)
+                continue;
+            var request = new TopUpRequest(slot.Id, s.Seat, bot.InitialBuyIn - s.Amount, $"botrebuy:{slot.Id}:{s.Seat}:{handNumber}");
+            var r = await TopUpAndSubmitAsync(slot, request).ConfigureAwait(false);
+            if (!r.Ok)
+                _log.LogDebug("Matchmaker: recompra do bot {Seat} na mesa {TableId} recusada ({Code})", s.Seat, slot.Id, r.Code);
+        }
+    }
+
+    // ---------------------------------------------------------------- bots e ciclo de vida da mesa
+
+    /// <summary>
+    /// Mesa em <c>WaitingForPlayers</c>: sem humanos → bots saem (stack volta à banca) e a mesa é destruída;
+    /// com humanos e 10 s passados desde o 1º → bots até 4 ocupados (03 §4 passos 4 e 6).
+    /// </summary>
+    private async Task ReviewAsync(Slot slot)
+    {
+        if (slot.Closing)
+        {
+            if (slot.Seats.All(o => o is null))
+                await DestroyAsync(slot).ConfigureAwait(false);
+            return;
+        }
+        if (slot.Actor.Current.State.Phase != TablePhase.WaitingForPlayers)
+            return;
+
+        if (slot.Humans == 0 && slot.Swap is null)
+        {
+            await CloseAsync(slot).ConfigureAwait(false);
+            return;
+        }
+
+        if (slot.FirstHumanAtMs is not { } first || _s.TableServices.Clock.NowMs < first + BotFillDelayMs)
+            return;
+        while (slot.Occupied < HandRules.MinPlayers)
+        {
+            if (!await SeatBotAsync(slot, slot.FirstFreeSeat).ConfigureAwait(false))
+                break;
+        }
+    }
+
+    private async Task<bool> SeatBotAsync(Slot slot, int seat)
+    {
+        var room = slot.Room;
+        var buyIn = BotBuyIn(room);
+        var profile = BotProfilePicker.Pick(_s.Rng, _s.BotProfileWeights);
+        var playerId = NewPlayerId(slot);
+        slot.Seats[seat] = new Bot(playerId, buyIn, Left: false);
+
+        var key = $"botbuyin:{slot.Id}:{seat}:{playerId}";
+        var debit = await _s.Wallet.BuyInAsync(new BuyInRequest(slot.Id, seat, room.Tier, EscrowOwner.Bot, buyIn, key)).ConfigureAwait(false);
+        if (!debit.Ok)
+        {
+            slot.Seats[seat] = null;
+            _log.LogError("Matchmaker: buy-in do bot na mesa {TableId} falhou ({Code})", slot.Id, debit.Code);
+            return false;
+        }
+
+        TableResult? sit;
+        try { sit = await slot.Actor.SeatBotAsync(seat, playerId, buyIn, profile).ConfigureAwait(false); }
+        catch (ObjectDisposedException) { sit = null; }
+        if (sit is not { Ok: true })
+        {
+            await _s.Wallet.CashOutAsync(new CashOutRequest(slot.Id, seat, buyIn, "revert:" + key)).ConfigureAwait(false);
+            slot.Seats[seat] = null;
+            _log.LogError("Matchmaker: mesa {TableId} recusou bot no assento {Seat} ({Code})", slot.Id, seat, sit?.Code);
+            return false;
+        }
+
+        _s.Registry.SetSeat(slot.Id, new RegisteredSeat(seat, playerId, IsBot: true, UserId: null, DisplayName: null));
+        return true;
+    }
+
+    /// <summary>02 §6: uniforme entre o mínimo e o máximo da sala, em múltiplos do ante.</summary>
+    private long BotBuyIn(RoomConfig room)
+    {
+        var low = (room.MinBuyIn + room.Ante - 1) / room.Ante;
+        var high = room.MaxBuyIn / room.Ante;
+        return high < low ? room.MinBuyIn : (low + _s.Rng.NextInt(high - low + 1)) * (long)room.Ante;
+    }
+
+    private async Task CloseAsync(Slot slot)
+    {
+        slot.Closing = true;
+        slot.FillTimer?.Dispose();
+        slot.FillTimer = null;
+        for (var seat = 0; seat < slot.Seats.Length; seat++)
+            if (slot.Seats[seat] is Bot { Left: false })
+                await SubmitAsync(slot, new LeaveTable(seat)).ConfigureAwait(false); // cash-out vem pelo PlayerRemoved
+        if (slot.Seats.All(o => o is null))
+            await DestroyAsync(slot).ConfigureAwait(false);
+    }
+
+    private async Task DestroyAsync(Slot slot)
+    {
+        if (!_tables.Remove(slot.Id))
+            return;
+        slot.FillTimer?.Dispose();
+        _s.Registry.RemoveTable(slot.Id);
+        await slot.Actor.DisposeAsync().ConfigureAwait(false);
+        _log.LogInformation("Matchmaker: mesa {TableId} encerrada", slot.Id);
+    }
+
+    private static async Task<TableResult?> SubmitAsync(Slot slot, TableCommand command)
+    {
+        try { return await slot.Actor.SubmitAsync(command).ConfigureAwait(false); }
+        catch (ObjectDisposedException) { return null; }
+    }
+
+    /// <summary>Id público e opaco do assento (não deriva do userId; único na mesa).</summary>
+    private static string NewPlayerId(Slot slot)
+    {
+        string id;
+        do id = "p" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
+        while (slot.Seats.Any(o => o is not null && o.PlayerId == id));
+        return id;
+    }
+
+    internal void OnPublished(TableUpdate update) => Post(new UpdateMessage(update));
+
+    // ---------------------------------------------------------------- tipos internos
+
+    private abstract record Occupant(string PlayerId);
+
+    private sealed record Human(string PlayerId, MatchmakingPlayer Player, string? Network, bool Left) : Occupant(PlayerId);
+
+    private sealed record Bot(string PlayerId, long InitialBuyIn, bool Left) : Occupant(PlayerId);
+
+    /// <summary>Assento separado para um humano (buy-in em curso ou vaga do bot que sai para a fila).</summary>
+    private sealed record Reserved(MatchmakingPlayer Player, string? Network) : Occupant("");
+
+    private sealed record Queued(JoinRequest Request, string TableId, string? Network);
+
+    private sealed class PendingSwap(int seat)
+    {
+        public int Seat { get; } = seat;
+        public Queued? User { get; set; }
+    }
+
+    private sealed class Slot(string id, RoomConfig room, TableActor actor, long sequence)
+    {
+        public string Id { get; } = id;
+        public RoomConfig Room { get; } = room;
+        public TableActor Actor { get; } = actor;
+        public long Sequence { get; } = sequence;
+        public Occupant?[] Seats { get; } = new Occupant?[HandRules.SeatCount];
+        public Dictionary<int, long> PendingTopUps { get; } = [];
+        public long? FirstHumanAtMs { get; set; }
+        public IDisposable? FillTimer { get; set; }
+        public PendingSwap? Swap { get; set; }
+        public bool Closing { get; set; }
+
+        public int FreeSeats => Seats.Count(o => o is null);
+        public int Occupied => Seats.Length - FreeSeats;
+        public int FirstFreeSeat => Array.IndexOf(Seats, null);
+        public int Humans => Seats.Count(o => o is Human { Left: false } or Reserved) + (Swap?.User is null ? 0 : 1);
+    }
+
+    private abstract record Message
+    {
+        public virtual void Fail(Exception ex) { }
+    }
+
+    private abstract record AskMessage<T>(TaskCompletionSource<T> Reply) : Message
+    {
+        public override void Fail(Exception ex) => Reply.TrySetException(ex);
+    }
+
+    private sealed record JoinMessage(JoinRequest Request, TaskCompletionSource<JoinResult> Reply) : AskMessage<JoinResult>(Reply);
+    private sealed record CancelMessage(string UserId, TaskCompletionSource<MatchmakingResult> Reply) : AskMessage<MatchmakingResult>(Reply);
+    private sealed record LeaveMessage(string UserId, TaskCompletionSource<MatchmakingResult> Reply) : AskMessage<MatchmakingResult>(Reply);
+    private sealed record RebuyMessage(string UserId, long Amount, string? Key, TaskCompletionSource<MatchmakingResult> Reply) : AskMessage<MatchmakingResult>(Reply);
+    private sealed record SyncMessage(TaskCompletionSource<bool> Reply) : AskMessage<bool>(Reply);
+    private sealed record UpdateMessage(TableUpdate Update) : Message;
+    private sealed record FillDueMessage(string TableId) : Message;
+    private sealed record SwapDoneMessage(string TableId, int Seat, bool Removed) : Message;
+
+    /// <summary>
+    /// Sink de cada mesa: entrega primeiro ao destino externo (Projector) e depois enfileira para o Matchmaker.
+    /// Falha do externo não pode impedir o cash-out.
+    /// </summary>
+    private sealed class MatchmakerSink(Matchmaker owner, ITableEventSink downstream, ILogger log) : ITableEventSink
+    {
+        public void Publish(TableUpdate update)
+        {
+            try { downstream.Publish(update); }
+            catch (Exception ex) { log.LogError(ex, "Sink externo lançou na mesa {TableId}", update.TableId); }
+            owner.OnPublished(update);
+        }
+    }
+}
