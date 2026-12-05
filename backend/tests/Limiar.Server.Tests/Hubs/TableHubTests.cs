@@ -137,26 +137,32 @@ public sealed class TableHubTests
         Assert.Equal(1, host.Gateway.EffectCalls);
     }
 
+    /// <summary>
+    /// Reconexão com comando em voo (M2-T6: a 2ª conexão do mesmo usuário substitui a 1ª, 03 §3.1): o app repete o
+    /// mesmo <c>commandId</c> pela conexão nova e o efeito acontece uma vez só, com o ack do original.
+    /// </summary>
     [Fact]
-    public async Task HUB02_concurrent_duplicates_from_two_connections_apply_once()
+    public async Task HUB02_duplicate_resent_after_reconnect_applies_once()
     {
         await using var host = await HubTestHost.StartAsync();
         host.Gateway.Seat("u1");
         host.Gateway.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var a = await host.ConnectAsync("u1");
-        var b = await host.ConnectAsync("u1");
         var cmd = Bet();
 
         var ta = a.InvokeAsync<CommandAck>("PlaceBet", cmd);
-        var tb = b.InvokeAsync<CommandAck>("PlaceBet", cmd);
         await WaitUntil(() => host.Gateway.EffectCalls >= 1);
+        var b = await host.ConnectAsync("u1"); // substitui a (SessionReplaced + fechamento)
+        var tb = b.InvokeAsync<CommandAck>("PlaceBet", cmd);
         await Task.Delay(100); // dá tempo de a segunda chegar ao hub
         host.Gateway.Gate.SetResult();
-        var acks = await Task.WhenAll(ta, tb).WaitAsync(Wait);
+        var ack = await tb.WaitAsync(Wait);
 
-        Assert.Equal(acks[0], acks[1]);
+        Assert.True(ack.Ok);
+        Assert.Equal(cmd.CommandId, ack.CommandId);
         Assert.Equal(1, host.Gateway.EffectCalls);
         Assert.Single(host.Gateway.Submitted);
+        await Assert.ThrowsAnyAsync<Exception>(() => ta.WaitAsync(Wait)); // a conexão antiga foi fechada
     }
 
     [Fact]
