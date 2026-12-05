@@ -1,0 +1,92 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using Limiar.Contracts;
+using Limiar.Contracts.Public;
+using Microsoft.AspNetCore.SignalR;
+
+namespace Limiar.Server.Hubs;
+
+/// <summary>
+/// <c>userId → conexão atual</c> (03 §3.1; instância única, sem backplane, 03 §1). Uma conexão nova do mesmo usuário
+/// substitui a anterior: a antiga recebe <c>SessionReplaced</c> como último envelope e é fechada, e a partir da troca
+/// não aceita mais nenhum frame (PROJ-06). A entrada no grupo da mesa e o <c>TableSnapshot</c> ficam com
+/// <see cref="ITableSubscriptions"/>; o envio, com a <see cref="ClientConnection"/>.
+/// </summary>
+public sealed class ConnectionRegistry
+{
+    private readonly ConcurrentDictionary<string, ClientConnection> _byUser = new(StringComparer.Ordinal);
+    private readonly IHubContext<TableHub> _hub;
+    private readonly TimeProvider _time;
+    private readonly ILogger _log;
+    private readonly int _capacity;
+
+    public ConnectionRegistry(IHubContext<TableHub> hub, TimeProvider time, ILogger<ConnectionRegistry> log)
+        : this(hub, time, log, ClientConnection.DefaultCapacity)
+    {
+    }
+
+    internal ConnectionRegistry(IHubContext<TableHub> hub, TimeProvider time, ILogger<ConnectionRegistry> log, int capacity)
+    {
+        _hub = hub ?? throw new ArgumentNullException(nameof(hub));
+        _time = time ?? throw new ArgumentNullException(nameof(time));
+        _log = log ?? throw new ArgumentNullException(nameof(log));
+        _capacity = capacity;
+    }
+
+    /// <summary>Conexões registradas (uma por usuário).</summary>
+    public int Count => _byUser.Count;
+
+    /// <summary>Conexão atual do usuário, se houver e estiver aberta.</summary>
+    public bool TryGet(string userId, out ClientConnection connection)
+    {
+        if (_byUser.TryGetValue(userId, out connection!) && connection.IsOpen) return true;
+        connection = null!;
+        return false;
+    }
+
+    /// <summary>
+    /// Registra a conexão do hub como a atual do usuário. A anterior (se houver) recebe <c>SessionReplaced</c> e é
+    /// fechada. Chamar no <c>OnConnectedAsync</c>, antes de inscrever a conexão na mesa.
+    /// </summary>
+    public ClientConnection Register(HubCallerContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return Register(ClientConnection.ForHub(context, _hub, _log, _capacity));
+    }
+
+    internal ClientConnection Register(ClientConnection connection)
+    {
+        ClientConnection? previous = null;
+        _byUser.AddOrUpdate(connection.UserId, connection, (_, old) =>
+        {
+            previous = old;
+            return connection;
+        });
+        if (previous is not null && !ReferenceEquals(previous, connection))
+        {
+            _log.LogInformation("Sessão de {UserId} substituída: conexão {Old} → {New}", connection.UserId, previous.ConnectionId, connection.ConnectionId);
+            previous.Replace(SessionReplacedEnvelope());
+        }
+        return connection;
+    }
+
+    /// <summary>A conexão caiu (<c>OnDisconnectedAsync</c>): sai do registro se ainda for a atual e descarta o pendente.</summary>
+    public void Unregister(string userId, string connectionId)
+    {
+        if (_byUser.TryGetValue(userId, out var current) && current.ConnectionId == connectionId)
+        {
+            _byUser.TryRemove(new KeyValuePair<string, ClientConnection>(userId, current));
+            current.Close();
+        }
+    }
+
+    /// <summary>
+    /// <c>SessionReplaced</c> (03 §3.1): evento de conexão, como o <c>ClientOutdated</c> — sem mesa, <c>stateVersion</c> 0
+    /// (fora da sequência da mesa) e payload vazio.
+    /// </summary>
+    private JsonElement SessionReplacedEnvelope() =>
+        JsonSerializer.SerializeToElement(
+            new EventEnvelope<SessionReplacedPayload>(
+                EventTypes.SessionReplaced, "", null, 0, _time.GetUtcNow().ToUnixTimeMilliseconds(), new SessionReplacedPayload()),
+            ContractJson.Options);
+}
