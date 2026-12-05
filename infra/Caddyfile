@@ -1,0 +1,56 @@
+# Borda TLS do Limiar (docs/03 §1). Domínio e e-mail ACME vêm do .env (docker-compose.yml).
+{
+	email {$ACME_EMAIL}
+	admin off
+	# WebSocket do hub em HTTP/1.1 (Upgrade). Sem HTTP/3: o hub não usa QUIC.
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$LIMIAR_DOMAIN} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+
+	# Sem access log: a URL do WebSocket leva o JWT em ?access_token= (03 §3.1) e iria para o disco.
+
+	# Hub SignalR (03 §3.1): só WebSocket. Passam o negotiate e o Upgrade para WebSocket. Long polling
+	# (GET/POST /hubs/table?id=…) e Server-Sent Events são recusados aqui na borda; a api também restringe
+	# o transporte ao mapear o hub (M2-T5).
+	# `route` mantém a ordem escrita (o Caddy ordenaria respond antes de reverse_proxy).
+	handle /hubs/* {
+		route {
+			@negotiate {
+				method POST
+				path /hubs/*/negotiate
+			}
+			reverse_proxy @negotiate api:8080
+
+			@websocket {
+				path /hubs/*
+				header_regexp Connection (?i)\bupgrade\b
+				header_regexp Upgrade (?i)^websocket$
+			}
+			reverse_proxy @websocket api:8080 {
+				# Num reload do Caddy, as conexões abertas continuam por até 5 min (a mão não cai junto).
+				stream_close_delay 5m
+			}
+
+			header X-Limiar-Edge transport-blocked
+			respond "Somente WebSocket." 403
+		}
+	}
+
+	# Drain e rotas administrativas só da rede interna (03 §7, M2-T9): nunca pela borda.
+	handle /admin/* {
+		header X-Limiar-Edge admin-blocked
+		respond 404
+	}
+
+	handle {
+		reverse_proxy api:8080
+	}
+}
