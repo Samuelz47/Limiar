@@ -204,8 +204,8 @@ key(p) = ( T ≤ L ? 0 : 1,          // válidas antes de estouradas
 | Condição | Conservador | Agressivo | Blefador |
 |---|---|---|---|
 | `T == L` | Stay | Stay | Stay |
-| `T ≤ L` e `P_bust ≤ limiar` → Hit | limiar 0,20 | limiar 0,40 | limiar 0,30 |
-| `T ≤ L` e algum `Est_i` válido > `T` | limiar +0,00 | limiar +0,10 | limiar +0,05 |
+| `T ≤ L` e `P_bust ≤ limiar` → Hit | limiar 0,28 | limiar 0,27 | limiar 0,30 |
+| `T ≤ L` e algum `Est_i` válido > `T` | limiar +0,05 | limiar +0,05 | limiar +0,05 |
 | `T > L`, `T − L ≤ 2` e `P_neg ≥ 0,15` | Hit | Hit | Hit |
 | `T > L` (outros casos) | Stay | Stay | Stay |
 
@@ -213,11 +213,11 @@ key(p) = ( T ≤ L ? 0 : 1,          // válidas antes de estouradas
 
 | Situação | Conservador | Agressivo | Blefador |
 |---|---|---|---|
-| `toCall == 0` | Bet ½ pote se `H ≥ 0,70`; senão Check | Bet ¾ pote se `H ≥ 0,50`; Bet 1 pote se `H ≥ 0,75`; senão Check | Bet ¾ pote se `H ≥ 0,60`; se `H < 0,35`, blefa Bet ¾ pote com 35% de chance; senão Check |
-| `toCall > 0`: aumentar | Raise para 2,5 × `currentBet` se `H ≥ 0,85` | Raise para 3 × `currentBet` se `H ≥ 0,70` | Raise para 3 × se `H ≥ 0,80`; blefa raise com 15% de chance se `H < 0,35` e ≤ 2 oponentes ativos |
-| `toCall > 0`: pagar | Call se `H ≥ PO + 0,15` | Call se `H ≥ PO − 0,05` | Call se `H ≥ PO + 0,05` |
+| `toCall == 0` | Bet ½ pote se `H ≥ 0,55`; senão Check | Bet ¾ pote se `H ≥ 0,68`; Bet 1 pote se `H ≥ 0,88`; senão Check | Bet ¾ pote se `H ≥ 0,55`; se `H < 0,35`, blefa Bet ¾ pote com 25% de chance; senão Check |
+| `toCall > 0`: aumentar | Raise para 2,5 × `currentBet` se `H ≥ 0,75` | Raise para 3 × `currentBet` se `H ≥ 0,88` | Raise para 3 × se `H ≥ 0,75`; blefa raise com 15% de chance se `H < 0,35` e ≤ 2 oponentes ativos |
+| `toCall > 0`: pagar | Call se `H ≥ PO` | Call se `H ≥ PO + 0,12` | Call se `H ≥ PO − 0,02` |
 | `toCall > 0`: senão | Fold | Fold | Fold |
-| All-in | Se `H ≥ 0,95` | Se `H ≥ 0,85` | Se `H ≥ 0,90` |
+| All-in | Se `H ≥ 0,90` | Se `H ≥ 0,94` | Se `H ≥ 0,88` |
 
 Regras de arredondamento e segurança:
 - O valor de Bet/Raise é arredondado para múltiplo do ante e limitado a `[mínimo legal, stack]`.
@@ -230,7 +230,7 @@ Regras de arredondamento e segurança:
 - `P_bust` = cartas com `c > 1` = 5+4+3+2+2 = 16 → 16/29 ≈ **0,552** → todos os perfis dão **Stay**.
 - `Est` = 7+3,79 = 10,79 (>L → Beat 1); 5+3,79 = 8,79 (T=8 < 8,79 e round=9 ≠ 8 → Beat 0); 2+3,79 = 5,79 (Beat 1). Média = 0,667.
 - `H = 0,4 × 8/9 + 0,6 × 0,667 = 0,356 + 0,400 =` **0,756**.
-- Com `toCall == 0`: Conservador **Bet ½ pote** (0,756 ≥ 0,70); Agressivo **Bet 1 pote** (≥ 0,75); Blefador **Bet ¾ pote** (≥ 0,60).
+- Com `toCall == 0`: Conservador **Bet ½ pote** (0,756 ≥ 0,55); Agressivo **Bet ¾ pote** (0,68 ≤ 0,756 < 0,88); Blefador **Bet ¾ pote** (≥ 0,55).
 
 ---
 
@@ -326,3 +326,4 @@ Apostas 2: C aposta 300. D (stack 120) dá all-in de 120. Todos os outros desist
 | 2026-12-03 | D-000..D-010 | Versão inicial | Game Designer |
 | 2026-12-03 | D-004 (rev.) | Todos estourados: maior soma vence (antes: menor excesso). Exemplo 2 e RANK-03 atualizados | PO / Game Designer |
 | 2026-12-04 | D-016 | §10: saída fora da vez (sair/AFK) = fold com dinheiro morto; nível da maior contribuição viva no `BuildPots`; ordem liquidação → remoção (M1-T8). Aguarda aprovação do GD | Backend & Engine Dev |
+| 2026-12-05 | D-020 | §9.3: limiares dos 3 perfis recalibrados pelo simulador (M1-T14); média de `netPerHandInAntes` em 13 seeds × 10.000 mãos: −0,01 / +0,08 / −0,23 (antes: −7 / +9 / −3). Exemplo §9.4: Agressivo passa a apostar ¾ pote. `bots.json` e BOT-01 alinhados | Game Designer |

@@ -26,7 +26,7 @@
 | Item | Definição |
 |---|---|
 | Missão | Quebrar o roadmap em tarefas, distribuir aos agentes, resolver conflitos entre specs e garantir que nada saia do escopo da v1.0. |
-| Obrigação ao começar cada task | Atualizar a `main` e criar a branch da task (§8). Nunca trabalhar direto na `main`. |
+| Obrigação ao começar cada task | Atualizar a `main` e criar a branch da task (§8). Nunca trabalhar direto na `main`. Se a task exigir **imagem ou asset binário** (§4, regra 13), avisar o PO **antes de iniciar** e esperar a decisão de quem produz. |
 | Obrigação ao fim de cada task | Abrir o PR para aprovação do PO (§8) e emitir o **Relatório de Fechamento** (§7.4): até 3 tasks paralelas, o modelo e o effort de cada uma, e o modelo recomendado para orquestrar o próximo lote. |
 | É dono de | `AGENTS.md`, roadmap (seção 5), registro de decisões `D-xxx` em cada doc. |
 | Entradas | Pedidos do Product Owner (humano), relatórios dos demais agentes. |
@@ -148,6 +148,7 @@ Conflitos: o Orquestrador decide e registra `D-xxx`. O Game Designer tem a palav
 10. **Escopo v1.0 fechado**: sem chat, amigos, mesas privadas, torneios, IAP, banners ou intersticiais. Pedido fora de escopo vai para `docs/backlog.md` (criar quando necessário).
 11. **Orçamento de infra**: 1 VPS de 1–2 GB de RAM. Nenhuma dependência nova (Redis, broker, etc.) sem decisão `D-xxx` do Orquestrador.
 12. **Originalidade**: nomes, textos, arte, áudio e ícones são 100% originais.
+13. **Assets são decisão do PO, antes da task.** Se uma task precisar gerar ou alterar imagem, sprite, ícone, shader de arte, áudio/SFX, fonte ou outro asset binário, o agente **para e avisa o PO antes de começar**, listando: quais arquivos, formato/dimensões, quantidade e o que dá para fazer sem eles (placeholders, validador, código). O PO escolhe: (a) gera na própria GPU e entrega os arquivos, (b) pede para a IA gerar, ou (c) segue com placeholders. Nenhum agente gera asset por conta própria. A mesma pergunta vale quando o asset surge no meio da task.
 
 ---
 
@@ -245,6 +246,9 @@ Formato (copiar exatamente):
 
 Motivo de ter menos de 3: <se aplicável>
 
+## 🎨 Assets a decidir com o PO antes de iniciar
+- <ID>: <arquivos/formato/quantidade; opções: GPU do PO · IA · placeholders> — ou `nenhum`
+
 ## 🎛️ Orquestrador recomendado para este lote: <Opus 5.5 · medium | Opus 5.5 · high | Sonnet 5.5 · medium>
 Motivo: <1 linha, conforme §7.2>
 
@@ -278,6 +282,8 @@ git checkout main
 git pull --ff-only origin main
 git checkout -b <branch>
 ```
+
+Antes de codar: se a task exige imagem/asset (§4, regra 13), pare e pergunte ao PO como produzi-lo.
 
 | Tipo de trabalho | Nome da branch | Exemplo |
 |---|---|---|
@@ -331,3 +337,4 @@ Corpo do PR (obrigatório):
 | 2026-12-03 | D-011 | Docs `05` e `06` adicionados; roadmap reorganizado em M1–M4; codinome "Limiar" aprovado pelo PO (busca de marca continua pendente) | Orquestrador |
 | 2026-12-03 | D-014 | §7: protocolo do Orquestrador (lote paralelo ≤ 3, modelo por task, Fable proibido) | Orquestrador |
 | 2026-12-03 | D-015 | §8: toda task começa numa branch a partir da `main` e termina num PR para o PO aprovar | Orquestrador |
+| 2026-12-05 | D-021 | Regra de ouro 13: task que precisa de imagem/asset avisa o PO antes de iniciar (GPU do PO, IA ou placeholders); campo "Assets" no Relatório de Fechamento | Orquestrador |

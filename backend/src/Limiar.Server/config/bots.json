@@ -12,31 +12,31 @@
     "bluffer": { "rule": "bluffer", "hideThreshold": 0.60, "invertChance": 0.20 }
   },
   "draw": {
-    "conservative": { "bustThreshold": 0.20, "estBonus": 0.00 },
-    "aggressive": { "bustThreshold": 0.40, "estBonus": 0.10 },
+    "conservative": { "bustThreshold": 0.28, "estBonus": 0.05 },
+    "aggressive": { "bustThreshold": 0.27, "estBonus": 0.05 },
     "bluffer": { "bustThreshold": 0.30, "estBonus": 0.05 },
     "overLimitHit": { "maxOver": 2, "minPNeg": 0.15 }
   },
   "betting": {
     "conservative": {
-      "bet": [ { "minH": 0.70, "potFraction": 0.5 } ],
-      "raise": { "minH": 0.85, "multiplier": 2.5 },
-      "callMargin": 0.15,
-      "allInMinH": 0.95
+      "bet": [ { "minH": 0.55, "potFraction": 0.5 } ],
+      "raise": { "minH": 0.75, "multiplier": 2.5 },
+      "callMargin": 0.00,
+      "allInMinH": 0.90
     },
     "aggressive": {
-      "bet": [ { "minH": 0.75, "potFraction": 1.0 }, { "minH": 0.50, "potFraction": 0.75 } ],
-      "raise": { "minH": 0.70, "multiplier": 3.0 },
-      "callMargin": -0.05,
-      "allInMinH": 0.85
+      "bet": [ { "minH": 0.88, "potFraction": 1.0 }, { "minH": 0.68, "potFraction": 0.75 } ],
+      "raise": { "minH": 0.88, "multiplier": 3.0 },
+      "callMargin": 0.12,
+      "allInMinH": 0.94
     },
     "bluffer": {
-      "bet": [ { "minH": 0.60, "potFraction": 0.75 } ],
-      "bluffBet": { "maxH": 0.35, "chance": 0.35, "potFraction": 0.75 },
-      "raise": { "minH": 0.80, "multiplier": 3.0 },
+      "bet": [ { "minH": 0.55, "potFraction": 0.75 } ],
+      "bluffBet": { "maxH": 0.35, "chance": 0.25, "potFraction": 0.75 },
+      "raise": { "minH": 0.75, "multiplier": 3.0 },
       "bluffRaise": { "maxH": 0.35, "chance": 0.15, "maxActiveOpponents": 2, "multiplier": 3.0 },
-      "callMargin": 0.05,
-      "allInMinH": 0.90
+      "callMargin": -0.02,
+      "allInMinH": 0.88
     },
     "allInStackCommitFraction": 0.50
   }
