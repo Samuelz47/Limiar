@@ -8,7 +8,8 @@ namespace Limiar.Server.Tables;
 /// <summary>
 /// <c>TableSnapshot</c> de um assento (03 §3.6), num caminho só para os dois usos: snapshot automático ao conectar/
 /// sentar (<c>OnConnectedAsync</c>, 03 §3.1) e ack do <c>Resync</c> (03 §3.3). A projeção é do
-/// <see cref="Projector.ProjectSnapshot"/>; aqui ficam a leitura na thread da mesa (consistência com o stream de
+/// <see cref="Projector.ProjectSnapshot"/> (inclusive <c>reveal</c> em
+/// <c>Dealing.ChoosingReveal</c>, D-024); aqui ficam a leitura na thread da mesa (consistência com o stream de
 /// eventos) e a checagem de que o assento ainda é de quem pediu.
 /// </summary>
 public sealed class SnapshotBuilder(Projector projector, IClock clock)
@@ -31,8 +32,7 @@ public sealed class SnapshotBuilder(Projector projector, IClock clock)
             || occupant.Status == Engine.Table.SeatStatus.Leaving)
             return null;
 
-        var frame = _projector.ProjectSnapshot(table, tier, seat, _clock.NowMs);
-        return WithRevealPhase(table, seat, frame);
+        return _projector.ProjectSnapshot(table, tier, seat, _clock.NowMs);
     }
 
     /// <summary>Lê o snapshot pela fila da mesa (ack do <c>Resync</c>). <c>null</c> se o assento não é mais dele ou a mesa fechou.</summary>
@@ -61,20 +61,5 @@ public sealed class SnapshotBuilder(Projector projector, IClock clock)
             throw new ArgumentException($"Frame {frame.Type} não é um TableSnapshot.", nameof(frame));
         return frame.Envelope.Deserialize<EventEnvelope<TableSnapshotPayload>>(ContractJson.Options)
             ?? throw new InvalidOperationException("Snapshot vazio.");
-    }
-
-    /// <summary>
-    /// Ponto da M2-T14 (D-024, PROJ-07): em <c>Dealing.ChoosingReveal</c> o snapshot ganha
-    /// <c>reveal { deadline, readySeats, yourChoice }</c> (03 §3.6). O dado vem do estado da mão
-    /// (<c>RevealPhaseStarted.DeadlineMs</c>/<c>HandState.TurnDeadlineMs</c>, <c>PlayerHand.ChosenSlot</c>; o
-    /// <c>yourChoice</c> só do próprio <paramref name="seat"/>) e deve ser montado pelo <see cref="Projector"/> no
-    /// <c>TableSnapshotPayload</c> (Contracts); quando o T14 fizer isso, este método deixa de ser identidade ou some.
-    /// Até lá o snapshot em <c>ChoosingReveal</c> sai com <c>turn: null</c> (comportamento da M2-T4).
-    /// </summary>
-    private static OutboundFrame WithRevealPhase(TableActorState table, int seat, OutboundFrame frame)
-    {
-        _ = table;
-        _ = seat;
-        return frame;
     }
 }
