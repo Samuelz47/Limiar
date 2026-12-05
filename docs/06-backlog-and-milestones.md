@@ -63,12 +63,13 @@ M1 Motor puro ──gate──► M2 Servidor tempo-real ──gate──► M3 
 | M2-T7 | BE | Opus · medium | `Matchmaker` (salas, preenchimento com bots após 10 s até 4, nunca 5ª/6ª vaga, troca bot → humano no cleanup, exclusão por `device_hash`/IP) com `InMemoryWalletService` e `InMemoryEscrowStore` | `Server/Matchmaking/*`, `Server/Wallet/InMemory*.cs` | T3 | Testes de integração: 1 humano → +3 bots em 10 s ± 100 ms; mesa com 4 humanos não recebe bot; 2 contas com mesmo `device_hash` não sentam juntas |
 | M2-T8 | BE | Opus · high | Fluxos de sair, recompra, remoção AFK com cash-out para a carteira em memória | `Server/Tables/TableActor.Cash.cs` | T6, T7 | AFK-03 e CASH-01..04 verdes via hub; INV-02 válida com a carteira em memória |
 | M2-T9 | BE | Sonnet · low | Modo drain (`POST /admin/drain`, só na rede interna) | `Server/Api/AdminEndpoints.cs` | T7 | Teste: após o drain, nenhum novo assento; mesas fecham no próximo cleanup; todos recebem `ServerNotice DRAINING` |
-| M2-T10 | QA | Sonnet · medium | Cliente headless (`Limiar.HeadlessClient`, joga com `BotPolicy` via SignalR) + INV-12 no simulador | `backend/tests/Limiar.HeadlessClient/*`, `Simulator/ProjectionChecks.cs` | T6 | 50 clientes headless jogam 500 mãos em staging local sem erro; INV-12 verde em 10.000 mãos |
+| M2-T10 | QA | Sonnet · medium | Cliente headless (`Limiar.HeadlessClient`, joga com `BotPolicy` via SignalR) + INV-12 no simulador | `backend/tests/Limiar.HeadlessClient/*`, `Simulator/ProjectionChecks.cs` | T6, T14 | 50 clientes headless jogam 500 mãos em staging local sem erro; INV-12 verde em 10.000 mãos |
 | M2-T11 | QA | Sonnet · low | Gravação de fixtures de frames (`.jsonl` por assento) de 20 mãos variadas para o Mobile | `backend/tests/fixtures/frames/*.jsonl` | T10 | Cobre W.O., side pot, estouro, todos estourados, baralho vazio, AFK, reconexão; documentado em `fixtures/README.md` |
 | M2-T12 | SEC | Opus · high | Revisão de Projections, Hub e rate limit + captura manual de frames por fase | — (review) | T4, T5, T6 | Findings Crítico/Alto = 0; os 4 primeiros itens do checklist `04` A6 marcados |
 | M2-T13 | BE | Sonnet · medium | `infra/docker-compose.yml` (api + caddy), deploy em staging na VPS | `infra/docker-compose.yml`, `infra/Caddyfile` | T1 | `wss://staging.<dominio>/hubs/table` acessível com TLS; só WebSocket (sem long polling) |
+| M2-T14 | BE | Opus · high | Código da D-024: `AllInAmount` `long?`, `TableSnapshot.reveal` (`RevealWindowDto`/`RevealChoiceDto`), schemas regenerados, `Projector` sem `?? 0` e montando `reveal` | `backend/src/Limiar.Contracts/**`, `Server/Projections/*`, `Server/Tables/SnapshotBuilder.cs` | T6, D-024 | PROJ-07 verde; caso BET-05 projeta `allInAmount: null`; `SchemaTests`/`RoundTripTests` verdes; PROJ-01..06 continuam verdes |
 
-**Gate M2:** T1–T13 fechadas; PROJ-01..06 e HUB-01..04 verdes; staging no ar com clientes headless jogando 1 h sem erro.
+**Gate M2:** T1–T14 fechadas; PROJ-01..07 e HUB-01..04 verdes; staging no ar com clientes headless jogando 1 h sem erro.
 
 ---
 
@@ -140,3 +141,4 @@ M1 Motor puro ──gate──► M2 Servidor tempo-real ──gate──► M3 
 | 2026-12-05 | D-019 | M3-T7: face em sprite + goldens de escala; M3-T13: 72 sprites, 30 já entregues | PO + Claude |
 | 2026-12-05 | D-021 | Regra 7: tasks com asset exigem decisão do PO antes de iniciar | Orquestrador |
 | 2026-12-05 | D-023 | M2-T4/T5/T7 em paralelo: costura por interfaces (`IFrameDispatcher` dono T4, `ITableGateway` dono T5, `TableRegistry` dono T7); T6 passa a depender de T7 e faz a integração + PROJ-01/02 ponta a ponta com SignalR | Orquestrador |
+| 2026-12-05 | D-025 | M2-T14 (código da D-024, depois da T6); T10 passa a depender da T14; gate M2 com PROJ-01..07 | Orquestrador |
