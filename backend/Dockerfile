@@ -4,6 +4,7 @@ WORKDIR /src
 COPY Directory.Build.props ./
 COPY src/Limiar.Engine/Limiar.Engine.csproj src/Limiar.Engine/
 COPY src/Limiar.Bots/Limiar.Bots.csproj src/Limiar.Bots/
+COPY src/Limiar.Contracts/Limiar.Contracts.csproj src/Limiar.Contracts/
 COPY src/Limiar.Server/Limiar.Server.csproj src/Limiar.Server/
 RUN dotnet restore src/Limiar.Server/Limiar.Server.csproj
 COPY src/ src/
