@@ -41,7 +41,7 @@ M1 Motor puro ──gate──► M2 Servidor tempo-real ──gate──► M3 
 | M1-T11 | BE | Opus · medium | `BotPolicy.Decide` stateless (3 perfis, `P_bust`, `H`, ε) | `Limiar.Bots/*` | T9, T10 | BOT-01..BOT-04 verdes; política lê os parâmetros de `bots.json` |
 | M1-T12 | QA | Opus · medium | Simulador bot-vs-bot com invariantes INV-01..INV-11 e `sim-report.json` | `backend/tests/Limiar.Simulator/*` | T6, T7, T8, T11 | 10.000 mãos × 5 seeds com 0 violações e `chips.delta = 0` em < 60 s no CI; mesma seed → relatório idêntico byte a byte; falha grava `failure-<seed>-<hand>.json` |
 | M1-T13 | QA | Sonnet · high | Testes de propriedade (FsCheck): sequências aleatórias de ações legais e ilegais | `backend/tests/Limiar.Engine.Tests/Properties/*` | T4, T5, T6 | 10.000 casos por propriedade; ação ilegal nunca altera o estado; INV-01/03/04 sempre válidas |
-| M1-T14 | GD | Sonnet · medium | Balanceamento dos perfis pelo simulador | `config/bots.json`, `docs/01-game-design.md` (se mudar threshold) | T12 | `|netPerHandInAntes|` ≤ 1,5 para os 3 perfis em 5 seeds; mudanças registradas no changelog de `01` |
+| M1-T14 | GD | Sonnet · medium | Balanceamento dos perfis pelo simulador | `config/bots.json`, `docs/01-game-design.md` (se mudar threshold) | T12 | `|netPerHandInAntes|` ≤ 1,5 para os 3 perfis na média de 5 seeds (D-022); mudanças registradas no changelog de `01` |
 | M1-T15 | SEC | Opus · high | Revisão do engine (RNG, `SeatView`, ausência de dados ocultos em eventos públicos) | — (review) | T2, T9 | Findings Crítico/Alto = 0; aprovação registrada no PR |
 
 **Gate M1:** T1–T15 fechadas; CI do backend verde; cobertura do engine ≥ 90% (100% em `Betting/`, `Pots/`, `Showdown/`).

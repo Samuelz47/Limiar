@@ -262,7 +262,7 @@ Violação → o simulador para, grava `failure-<seed>-<handNumber>.json` (estad
 | `chips.delta` | 0 exatamente |
 | `botFallbacks` | 0 |
 | Tempo no CI | 10.000 mãos < 60 s |
-| Nenhum perfil dominante | `|netPerHandInAntes|` ≤ 1,5 para todos os perfis (ajuste em `bots.json` pelo Game Designer) |
+| Nenhum perfil dominante | `|netPerHandInAntes|` ≤ 1,5 para todos os perfis, medido na **média das 5 seeds** (o resultado de uma seed isolada tem desvio-padrão de ~1–2 só por sorte; ajuste em `bots.json` pelo Game Designer) |
 | Mínimo obrigatório por PR em `Engine/`, `Bots/` ou `Pots/` | 1.000 mãos com seed aleatória registrada no log |
 
 ## B4. Carga e resiliência
@@ -289,3 +289,4 @@ Violação → o simulador para, grava `failure-<seed>-<handNumber>.json` (estad
 | 2026-12-03 | D-000 | Versão inicial | Security & Anti-Cheat, QA & Simulador |
 | 2026-12-04 | D-017 | Revisão do engine (M1-T15): A2.1 esclarece carta revelada de quem saiu na janela, slot oculto também no showdown e "cartas fechadas" de quem desistiu; A3 exige semente de bot com HMAC e segredo do servidor | Security & Anti-Cheat |
 | 2026-12-04 | D-018 | B3: invariantes conferidas por comando + por evento de pote/stack; `durationMs` sai do relatório (reprodutibilidade byte a byte); `config` e `activity` no relatório; definições das métricas; INV-12 adiada para M2-T10 (M1-T12) | QA & Simulador |
+| 2026-12-05 | D-022 | B3: critério "nenhum perfil dominante" passa a ser a média das 5 seeds, não cada seed (ruído por seed ~1–2; aprovado pelo PO) | QA & Simulador |
