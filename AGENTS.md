@@ -160,7 +160,7 @@ O plano detalhado, com tasks atômicas, fica em `docs/06-backlog-and-milestones.
 |---|---|---|---|
 | M0 | Specs `01`–`06` | Orquestrador (todos revisam) | Specs aprovadas pelo PO |
 | M1 | Motor C# puro + side pots + bots + testes + simulador | Backend, QA, Game Designer | 10.000 mãos × 5 seeds sem violar invariante |
-| M2 | SignalR + gerenciador de mesas + timer/AFK (carteira e auth em memória/dev) | Backend, Security, QA | PROJ-01..06 e HUB-01..04 verdes; staging no ar |
+| M2 | SignalR + gerenciador de mesas + timer/AFK (carteira e auth em memória/dev) | Backend, Security, QA | PROJ-01..07 e HUB-01..04 verdes; staging no ar |
 | M3 | App Flutter conectado + design system + shaders + animações | Mobile, QA | 50 mãos em staging sem dessincronizar; MOB-01..05 e 07 |
 | M4 | PostgreSQL + auth guest + login diário + cosméticos + AdMob + hardening | Backend, Mobile, Game Designer, Security, QA | Checklist de release (`04` A6) 100% → release fechado |
 
@@ -338,3 +338,4 @@ Corpo do PR (obrigatório):
 | 2026-12-03 | D-014 | §7: protocolo do Orquestrador (lote paralelo ≤ 3, modelo por task, Fable proibido) | Orquestrador |
 | 2026-12-03 | D-015 | §8: toda task começa numa branch a partir da `main` e termina num PR para o PO aprovar | Orquestrador |
 | 2026-12-05 | D-021 | Regra de ouro 13: task que precisa de imagem/asset avisa o PO antes de iniciar (GPU do PO, IA ou placeholders); campo "Assets" no Relatório de Fechamento | Orquestrador |
+| 2026-12-05 | D-025 | §5: gate M2 passa a exigir PROJ-01..07 (PROJ-07 criado na D-024) | Orquestrador |
