@@ -35,8 +35,8 @@ Regras do hub:
 |---|---|---|---|
 | Valor das 3 cartas iniciais | ✅ desde a distribuição | ❌ | — |
 | Carta escolhida para revelar | ✅ | ✅ só após `CardsRevealed` (simultâneo). Vale também para quem saiu durante a janela: a carta dele é revelada com as outras (INV-09) | Fim da janela de escolha |
-| Qual slot foi escolhido | ✅ | ❌ (é irrelevante e não é enviado, nem no showdown: as cartas alheias vão na ordem fechadas → revelada → compradas, sem `slot`) | — |
-| Já escolheu? | ✅ | ✅ (`PlayerReady`, sem a carta) | Durante a janela |
+| Qual slot foi escolhido | ✅ (durante a janela, também em `TableSnapshot.reveal.yourChoice`, que só vai no snapshot do dono) | ❌ (é irrelevante e não é enviado, nem no showdown: as cartas alheias vão na ordem fechadas → revelada → compradas, sem `slot`) | — |
+| Já escolheu? | ✅ | ✅ (`PlayerReady` e `TableSnapshot.reveal.readySeats`, sem a carta; PROJ-07) | Durante a janela |
 | Cartas compradas (hit) | ✅ | ✅ | Na hora |
 | 2 cartas fechadas | ✅ | ✅ só no `ShowdownRevealed`, e só de quem chegou ao showdown | Showdown |
 | Cartas fechadas de quem desistiu | ✅ | ❌ **nunca** | — |
@@ -108,7 +108,7 @@ static CardDtoBase ProjectCard(Card card, CardState st, int ownerSeat, int? reci
 Na v1.0, flags **não** aplicam ban automático: geram fila de revisão manual.
 
 ## A6. Checklist de release (Security aprova)
-- [ ] PROJ-01..PROJ-06 verdes no CI.
+- [ ] PROJ-01..PROJ-07 verdes no CI.
 - [ ] Teste de arquitetura (tipos públicos/privados, RNG seeded fora do servidor) verde.
 - [ ] Captura de frames de WebSocket de uma mão completa revisada manualmente (1 por fase).
 - [ ] `CHECK (balance >= 0)` e todos os UNIQUE de `02` §7 presentes na migração.
@@ -184,6 +184,7 @@ Framework: xUnit + FluentAssertions + FsCheck. Todo teste usa `SeededRandomSourc
 | PROJ-04 | Fold antes do showdown | `ShowdownRevealed` não inclui o desistente |
 | PROJ-05 | Duas mãos idênticas em stacks/apostas, mas cartas diferentes | `legal` idêntico byte a byte |
 | PROJ-06 | Reconexão no meio da mão (nova conexão) | `TableSnapshot` correto; a conexão antiga não recebe mais nada |
+| PROJ-07 | `TableSnapshot` de S em `Dealing.ChoosingReveal` (`03` §3.6 `reveal`), com o mesmo estado público (mesmo `stateVersion` e `serverTime`) e escolhas diferentes dos outros assentos: (a) outro assento escolheu slot 0 × slot 2; (b) outro assento escolheu e trocou × só escolheu; (c) S ainda não escolheu × S escolheu | (a) e (b): snapshot de S idêntico byte a byte. `reveal.readySeats` = assentos com `PlayerReady` nesta mão; `reveal.deadline` = `RevealPhaseStarted.deadline`; `reveal.yourChoice` = `{slot:null}` → `{slot:n}` só para S; em qualquer outra fase `reveal: null` |
 | HUB-01 | Comando com `tableId` de outra mesa | `NOT_SEATED` + log de segurança |
 | HUB-02 | Mesmo `commandId` 2× | Mesmo ack, efeito aplicado 1 vez |
 | HUB-03 | 50 comandos em 1 s | `RATE_LIMITED`; desconexão no 3º excesso |
@@ -290,3 +291,4 @@ Violação → o simulador para, grava `failure-<seed>-<handNumber>.json` (estad
 | 2026-12-04 | D-017 | Revisão do engine (M1-T15): A2.1 esclarece carta revelada de quem saiu na janela, slot oculto também no showdown e "cartas fechadas" de quem desistiu; A3 exige semente de bot com HMAC e segredo do servidor | Security & Anti-Cheat |
 | 2026-12-04 | D-018 | B3: invariantes conferidas por comando + por evento de pote/stack; `durationMs` sai do relatório (reprodutibilidade byte a byte); `config` e `activity` no relatório; definições das métricas; INV-12 adiada para M2-T10 (M1-T12) | QA & Simulador |
 | 2026-12-05 | D-022 | B3: critério "nenhum perfil dominante" passa a ser a média das 5 seeds, não cada seed (ruído por seed ~1–2; aprovado pelo PO) | QA & Simulador |
+| 2026-12-05 | D-024 | B2: PROJ-07 (snapshot em `ChoosingReveal` não revela a escolha de outro assento; `reveal` de `03` §3.6); A2.1 cita `reveal.readySeats`/`yourChoice`; A6 passa a PROJ-01..07 | Backend & Engine Dev |

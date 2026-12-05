@@ -223,21 +223,41 @@ Rate limit: 10 comandos/s por conexão (excesso → `RATE_LIMITED`; 3 excessos e
 }
 // status ∈ empty | waiting | active | folded | stayed | allIn | sittingOut
 // playerId é um id público opaco por mesa (≠ userId). Bots e humanos têm o mesmo formato.
+// Assento vazio traz só "seat" e "status". "isYou" e "cards" só existem no TableSnapshot (ver §3.6, SeatChanged).
 
 // Pot
 { "index": 0, "amount": 205, "eligibleSeats": [0, 1, 2, 3] }
 
-// Legal (só no payload do jogador da vez; os outros recebem "legal": null)
+// Legal de Betting (só no payload do jogador da vez; os outros recebem "legal": null)
 { "canCheck": true, "callAmount": 0, "canFold": false,
   "minBet": 10, "minRaiseTo": null, "maxRaiseTo": 540, "allInAmount": 540 }
+
+// Legal de HitOrStay
+{ "canHit": true, "canStay": true }
 ```
+
+**`playerId`** (D-024): string opaca. O cliente não interpreta o conteúdo, só compara igualdade. É estável enquanto o jogador fica na mesma mesa, muda de uma mesa para outra e não permite chegar ao `userId` nem saber se o assento é bot (`04` A2.1). Implementação atual: `"p_"` + 12 hex de `HMAC-SHA256(segredo do servidor, tableId ‖ id interno do assento)`. No M2, `displayName`/`avatarSku`/`cardBackSku` são placeholders derivados do mesmo HMAC (`Jogador_NNN`), iguais para bots e humanos. O perfil real entra no M4.
+
+**`Legal` de Betting** (D-024). Todos os campos estão sempre presentes. `null` quer dizer "essa ação não está disponível agora", e nunca é trocado por `0`. Valores com sufixo `To` e `minBet` são o **total** da aposta do jogador na rodada (como `PlaceBet.amount`). `callAmount` e `allInAmount` são fichas que saem do stack. Os valores dependem só de stacks e apostas, nunca de cartas (PROJ-05). Fonte: `BettingRules.Legal` → `LegalActions` (`01` §5.2).
+
+| Campo | Tipo | Valor | Quando é `null` / significado do zero |
+|---|---|---|---|
+| `canCheck` | bool | `toCall == 0` | — |
+| `callAmount` | int64 | `min(toCall, stack)` | Nunca `null`. `0` = nada a pagar (então `canCheck: true`) |
+| `canFold` | bool | `toCall > 0` (D-006) | — |
+| `minBet` | int64 \| null | `ante` | `null` se já há aposta na rodada (`currentBet > 0`) ou se `stack < ante` (só resta `allIn`). `bet` só é aceito com `minBet ≠ null` |
+| `minRaiseTo` | int64 \| null | `currentBet + minRaiseIncrement` | `null` se ninguém apostou (use `minBet`), se a ação foi fechada por all-in incompleto para quem já agiu (`01` §5.2, BET-05) ou se o stack não cobre o aumento mínimo (só resta `allIn`). `raise` só é aceito com `minRaiseTo ≠ null` |
+| `maxRaiseTo` | int64 \| null | `roundContrib + stack` | `null` exatamente quando `minBet` e `minRaiseTo` são ambos `null` (não há `bet`/`raise` com valor). `bet`/`raise` exigem `amount ∈ [minBet ou minRaiseTo, maxRaiseTo]` |
+| `allInAmount` | int64 \| null | `stack` | `null` se a ação foi fechada por all-in incompleto (BET-05) **e** `stack > callAmount`: o jogador só pode `call` ou `fold`, e `PlaceBet{action:"allIn"}` → `ILLEGAL_ACTION`. Se `stack ≤ toCall`, vem preenchido (o all-in é um call por menos). O jogador da vez sempre tem `stack > 0`, então o valor nunca é `0` |
+
+**`Legal` de HitOrStay**: `canHit = deckCount > 0`; `canStay` é sempre `true`.
 
 ### 3.6 Eventos (Servidor → Cliente)
 
 | `type` | Destinatário | Payload |
 |---|---|---|
 | `TableSnapshot` | Individual | Estado completo projetado (abaixo) |
-| `SeatChanged` | Mesa | `{ "seat": {Seat} }` |
+| `SeatChanged` | Mesa | `{ "seat": {Seat} }` sem `isYou` e sem `cards` (regra de entrega 1) |
 | `HandStarted` | Mesa | `{ "handNumber": 418, "buttonSeat": 4, "firstToActSeat": 0, "ante": 10, "participants": [0,1,2,3,4], "deckCount": 35 }` |
 | `AntesPosted` | Mesa | `{ "posted": [{ "seat": 0, "amount": 10, "allIn": false }], "pots": [{Pot}] }` |
 | `LimitRolled` | Mesa | `{ "limit": 9 }` |
@@ -255,11 +275,19 @@ Rate limit: 10 comandos/s por conexão (excesso → `RATE_LIMITED`; 3 excessos e
 | `PotsAwarded` | Mesa | Abaixo |
 | `HandEnded` | Mesa | `{ "nextHandAt": 1796320861000 }` |
 | `AfkStrike` | Mesa | `{ "seat": 3, "strikes": 1 }` |
-| `PlayerRemoved` | Mesa + individual | `{ "seat": 3, "reason": "afk" }` (`afk \| left \| broke \| sessionReplaced`) |
-| `RebuyOffer` | Individual | `{ "deadline": 1796320871000, "min": 200, "max": 1000, "walletBalance": 3150 }` |
+| `PlayerRemoved` | Mesa + individual | `{ "seat": 3, "reason": "afk" }` (`afk \| left \| broke \| sessionReplaced`). Entrega: regra 3 |
+| `RebuyOffer` | Individual (só o dono) | `{ "deadline": 1796320871000, "min": 200, "max": 1000, "walletBalance": 3150 }`. Os demais recebem `SeatChanged` na mesma versão (regra 2) |
 | `ServerNotice` | Todos | `{ "code": "DRAINING", "message": "Atualização em 5 min." }` |
 
-\* `TurnStarted` vai para a mesa toda; só o jogador da vez recebe `legal` preenchido.
+\* `TurnStarted` vai para a mesa toda; só o jogador da vez recebe `legal` preenchido, e só se o turno ainda está aberto (regra 4).
+
+**Regras de entrega** (D-024; descrevem o que o `Projector`/`EventRouting` da M2-T4 já fazem). Todas existem para cumprir §3.2: cada evento de domínio gera exatamente um `stateVersion`, e toda conexão do grupo da mesa recebe exatamente um frame de cada versão. Nenhum evento de domínio é omitido.
+
+1. **Eventos internos viram `SeatChanged`.** Eventos do motor sem forma própria neste contrato (`AutoActionTaken`, `PlayerForfeited`, `PlayerSeated`, `SeatStatusChanged`, `SeatFreed`, `PlayerRebought`) saem como `SeatChanged` com o estado **público** do assento afetado no fim do lote. Se fossem omitidos, abririam um buraco de versão e forçariam `Resync`. O `Seat` de um `SeatChanged` não tem `isYou` nem `cards`, porque o mesmo frame vai para todos, inclusive o dono. O cliente atualiza o resto do assento e **mantém as cartas que já conhece** (as cartas só chegam por `CardsDealt`, `CardsRevealed`, `PlayerHit`, `ShowdownRevealed` e `TableSnapshot`). Pode haver `SeatChanged` repetido ou sem mudança visível: aplicar é idempotente.
+2. **`RebuyOffer` só para o dono.** Na versão da oferta, o dono recebe `RebuyOffer` (com o próprio `walletBalance`) e todos os demais, sentados ou não, recebem `SeatChanged` do assento dele.
+3. **`PlayerRemoved` vai ao grupo e ao removido.** O mesmo payload e o mesmo `stateVersion` vão para o grupo da mesa (menos o removido) e, por endereço individual, para o removido. Assim ele recebe exatamente uma cópia, mesmo que já tenha saído do grupo.
+4. **`TurnStarted` superado no mesmo lote sai com `legal: null`.** O `legal` é calculado sobre o estado do fim do lote do `TableActor`. Se outro evento do mesmo lote já encerrou aquele turno (`turnId`/assento diferentes do turno atual), o `TurnStarted` sai com `legal: null` também para o jogador da vez. O cliente não trata isso como erro e espera o próximo evento. Se ainda houver turno aberto, ele chega num `TurnStarted` posterior com `legal` preenchido.
+5. **`playerId` opaco.** Ver §3.5: id por mesa, sem relação com `userId` e sem distinguir bot de humano.
 
 **TableSnapshot** (exemplo para o jogador no assento 0, fase de compras):
 
@@ -288,10 +316,26 @@ Rate limit: 10 comandos/s por conexão (excesso → `RATE_LIMITED`; 3 excessos e
     "pots": [ { "index": 0, "amount": 250, "eligibleSeats": [0, 1] } ],
     "turn": { "turnId": 63, "seat": 0, "phase": "HitOrStay", "bettingRound": null, "deadline": 1796320807000,
               "legal": { "canHit": true, "canStay": true } },
+    "reveal": null,
     "currentBet": 0
   }
 }
 ```
+
+- `turn`: turno aberto em `Betting` ou `HitOrStay` (mesma forma do payload de `TurnStarted`; `legal` só se `turn.seat == yourSeat`). `null` nas outras fases, inclusive em `Dealing.ChoosingReveal`, que não tem turno por assento.
+- `reveal` (D-024): janela de escolha da carta revelada. Preenchido **só** com `phase: "Dealing"` e `step: "ChoosingReveal"`; `null` em qualquer outra fase. Serve para quem reconecta (ou chama `Resync`) durante a janela saber o prazo e se ainda precisa escolher:
+
+```json
+"reveal": { "deadline": 1796320810123, "readySeats": [0, 3], "yourChoice": { "slot": 1 } }
+```
+
+| Campo | Significado | Visibilidade |
+|---|---|---|
+| `deadline` | Fim da janela, em epoch ms UTC. É o mesmo valor do `RevealPhaseStarted.deadline` (`HandState.TurnDeadlineMs` na fase). O anel usa `deadline − serverNow` | Público |
+| `readySeats` | Assentos da mão que já escolheram, em ordem crescente. É o mesmo conjunto dos `PlayerReady` emitidos nesta mão: inclui quem escolheu e depois saiu da mão (o `status` dele mostra `folded`). Trocar de escolha não muda nada aqui | Público (só o fato de ter escolhido, como `PlayerReady`) |
+| `yourChoice` | `null`: `yourSeat` não participa da mão ou já saiu dela, então não há o que escolher (`ChooseReveal` → `NOT_SEATED` / `ILLEGAL_ACTION`). `{ "slot": null }`: participa e ainda não escolheu; se não mandar `ChooseReveal` até o `deadline`, recebe escolha aleatória + 1 strike (`01` §5.1). `{ "slot": n }`, `n ∈ {0,1,2}`: escolha atual de `yourSeat`, que ainda pode ser trocada até o `deadline` | Só do próprio destinatário |
+
+Regra de ouro 3 / `04` A2.1: o snapshot de um assento nunca contém o slot nem a carta escolhida por **outro** assento. Para um destinatário fixo, o snapshot é idêntico byte a byte qualquer que seja a escolha (ou troca de escolha) dos outros assentos (PROJ-07). Os `cards` continuam como em §3.5: a escolha pendente não aparece neles. O dono vê as 3 cartas fechadas com `slot`, e a escolha dele está só em `reveal.yourChoice`.
 
 **ShowdownRevealed**:
 ```json
@@ -614,3 +658,4 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 | 2026-12-05 | M2-T5 | `Server/Hubs/`: `TableHub` (`[Authorize]`, identidade = claim `sub`), porta `ITableGateway` (fake nos testes; real na M2-T6), `CommandIdempotencyCache` (`userId`+`commandId`, 60 s), `ConnectionRateLimiter` (10/s deslizante; cada comando recusado = 1 excesso; 3º em 60 s → `Abort`), JSON estrito (`HubJson`: `UnmappedMemberHandling.Disallow`, enum só por nome), `AddLimiarHub()`/`MapLimiarHub()` (JWT por `?access_token=`, keep-alive 10/30 s, mensagem ≤ 4 KB). `Resync`/`SyncClock` sem `commandId` respondem com `commandId` vazio (`00000000-…`). Sem mudança no contrato SignalR | Backend & Engine Dev |
 | 2026-12-05 | M2-T4 | `Server/Projections/`: `Projector` (`TableUpdate` → `OutboundFrame` já serializado com `ContractJson`, destinatário `Group`/`Player`/`GroupExcept`), `EventRouting` (todo `DomainEvent` mapeado; nenhum é omitido: eventos internos e de assento saem como `SeatChanged` sem `cards`/`isYou`, `RebuyOffered` vira `SeatChanged` para os outros), `IFrameDispatcher`, `ProjectingEventSink`; `playerId` público opaco por mesa (`IPlayerDirectory`). Sem mudança no contrato SignalR | Backend & Engine Dev |
 | 2026-12-05 | M2-T7 | `Server/Matchmaking/`: `Matchmaker` actor único (§4 passos 1–6; exclusão por `device_hash` e rede IPv4 /24 ou IPv6 /64; bots até 4 após 10 s; fila do tier com troca bot → humano no `HandCleanup` via `TableActor.ReleaseBotAtCleanupAsync`/`ResumeStart`, início segurado ≤ 3 s), `Server/Tables/TableRegistry.cs`, `Server/Wallet/` (`IWalletService`/`IEscrowStore` + `InMemory*`). Chave de cash-out em memória: `cashout:{tableId}:{seat}:{stateVersion}` (a de §5 regra 3 repete se dois jogadores entram e saem do mesmo assento sem mão entre eles; revisar no M4). Sem mudança no contrato SignalR | Backend & Engine Dev |
+| 2026-12-05 | D-024 | §3.5: `Legal.allInAmount` passa a `int64 \| null` (null = all-in indisponível por BET-05; nunca `0`) e tabela com o significado de `null` em `minBet`/`minRaiseTo`/`maxRaiseTo`/`allInAmount`; `playerId` opaco (HMAC por mesa). §3.6: `TableSnapshot.reveal { deadline, readySeats, yourChoice }` em `Dealing.ChoosingReveal` (PROJ-07); regras de entrega já implementadas na M2-T4 (internos → `SeatChanged`, `RebuyOffer` só ao dono, `PlayerRemoved` grupo + removido, `TurnStarted` superado com `legal: null`). `protocolVersion` continua **1**: ainda não existe cliente do protocolo (app no M3, headless na M2-T10), então nenhuma versão distribuída quebra. Código (`Contracts`, schemas, `Projector`) em task posterior | Backend & Engine Dev |
