@@ -223,7 +223,10 @@
                   ]
                 },
                 "allInAmount": {
-                  "type": "integer"
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
                 }
               },
               "required": [
@@ -263,6 +266,45 @@
         "legal"
       ]
     },
+    "reveal": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "deadline": {
+          "type": "integer"
+        },
+        "readySeats": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "yourChoice": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "slot": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "slot"
+          ]
+        }
+      },
+      "required": [
+        "deadline",
+        "readySeats",
+        "yourChoice"
+      ]
+    },
     "currentBet": {
       "type": "integer"
     }
@@ -281,6 +323,7 @@
     "seats",
     "pots",
     "turn",
+    "reveal",
     "currentBet"
   ]
 }
