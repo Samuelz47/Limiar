@@ -30,9 +30,9 @@ public class Bot01ExampleTests
         Assert.Equal(0.756, Math.Round(r.Strength, 3));
     }
 
-    [Theory] // BOT-01: toCall == 0 → Conservador ½ pote, Agressivo 1 pote, Blefador ¾ pote (pote = 4 antes de 10)
+    [Theory] // BOT-01: toCall == 0 → Conservador ½ pote, Agressivo ¾ pote, Blefador ¾ pote (pote = 4 antes de 10)
     [InlineData(BotProfile.Conservative, 20)]
-    [InlineData(BotProfile.Aggressive, 40)]
+    [InlineData(BotProfile.Aggressive, 30)]
     [InlineData(BotProfile.Bluffer, 30)]
     public void BOT_01_betting_with_nothing_to_call(BotProfile profile, long bet)
     {
@@ -160,20 +160,22 @@ public class DrawRuleTests
         Assert.Equal(HitDecision.Hit, Draw(state, profile));
     }
 
-    [Theory] // P_bust = 14/29 ≈ 0,483: só o Agressivo puxa, e só com o bônus de "oponente válido acima de T" (0,40 + 0,10)
+    [Theory] // P_bust = 9/29 ≈ 0,310: acima do limiar base de todos (0,28 / 0,27 / 0,30), mas abaixo do limiar + bônus (0,33 / 0,32 / 0,35)
     [InlineData(true, BotProfile.Aggressive, HitDecision.Hit)]
     [InlineData(false, BotProfile.Aggressive, HitDecision.Stay)]
-    [InlineData(true, BotProfile.Conservative, HitDecision.Stay)]
-    [InlineData(true, BotProfile.Bluffer, HitDecision.Stay)]
+    [InlineData(true, BotProfile.Conservative, HitDecision.Hit)]
+    [InlineData(false, BotProfile.Conservative, HitDecision.Stay)]
+    [InlineData(true, BotProfile.Bluffer, HitDecision.Hit)]
+    [InlineData(false, BotProfile.Bluffer, HitDecision.Stay)]
     public void Estimate_bonus_raises_the_bust_threshold(bool opponentsLookValid, BotProfile profile, HitDecision expected)
     {
         sbyte[][] hands = opponentsLookValid
-            ? [[-1, -1, 5], [-1, 1, 1], [-1, 2, 2], [-1, 3, 3]]  // mostram −1: Est ≈ 4,3 ∈ (T, L]
-            : [[-1, -1, 5], [1, 2, 2], [1, 2, 2], [1, 3, 3]];   // mostram 1: Est ≈ 5,9 > L
+            ? [[4, -1, -1], [-1, 1, 1], [-1, 2, 2], [-1, 3, 3]]  // mostram −1: Est ≈ 4,4 ∈ (T, L]
+            : [[4, -1, -1], [1, 2, 2], [1, 2, 2], [1, 3, 3]];   // mostram 1: Est ≈ 6,0 > L
         var state = HitPhase(5, hands);
         var r = HandReading.Read(SeatViewProjector.Project(state, 0), Params.Strength);
-        Assert.Equal(3, r.Total);
-        Assert.Equal(14.0 / 29, r.PBust, 12);
+        Assert.Equal(2, r.Total);
+        Assert.Equal(9.0 / 29, r.PBust, 12);
         Assert.Equal(opponentsLookValid, r.AnyValidEstimateAbove);
 
         Assert.Equal(expected, Draw(state, profile));
@@ -223,9 +225,9 @@ public class BettingRuleTests
     }
 
     [Theory] // toCall = 20, pote = 60 → PO = 20/80 = 0,25
-    [InlineData(BotProfile.Conservative, BetAction.Call, null)] // 0,756 ≥ 0,25 + 0,15
-    [InlineData(BotProfile.Aggressive, BetAction.Raise, 60L)]  // 0,756 ≥ 0,70 → 3 × 20
-    [InlineData(BotProfile.Bluffer, BetAction.Call, null)]     // < 0,80; 0,756 ≥ 0,25 + 0,05
+    [InlineData(BotProfile.Conservative, BetAction.Raise, 50L)] // 0,756 ≥ 0,75 → 2,5 × 20
+    [InlineData(BotProfile.Aggressive, BetAction.Call, null)]  // < 0,88; 0,756 ≥ 0,25 + 0,12
+    [InlineData(BotProfile.Bluffer, BetAction.Raise, 60L)]     // 0,756 ≥ 0,75 → 3 × 20
     public void Facing_a_bet_raise_or_call_by_profile(BotProfile profile, BetAction action, long? amount)
     {
         var state = AfterOpeningBet(FacingBet);
@@ -339,7 +341,7 @@ public class BettingRuleTests
     {
         var state = AfterOpeningBet(FacingBet);
 
-        var d = Decide(Params, state, 1, BotProfile.Conservative, new ScriptedRandomSource(0, neighbour));
+        var d = Decide(Params, state, 1, BotProfile.Aggressive, new ScriptedRandomSource(0, neighbour));
 
         Assert.Equal(new PlaceBet(1, state.TurnId, action, amount), d.Command);
     }
@@ -349,7 +351,7 @@ public class BettingRuleTests
     {
         var state = AfterOpeningBet(FacingBet);
 
-        var d = Decide(Params, state, 1, BotProfile.Aggressive, new ScriptedRandomSource(0));
+        var d = Decide(Params, state, 1, BotProfile.Conservative, new ScriptedRandomSource(0));
 
         Assert.Equal(new PlaceBet(1, state.TurnId, BetAction.Call), d.Command);
     }

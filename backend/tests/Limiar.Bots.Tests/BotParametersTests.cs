@@ -18,19 +18,19 @@ public class BotParametersTests
         Assert.Equal(0.05, p.NoiseEpsilon);
         Assert.Equal(new StrengthWeights(0.4, 0.6), p.Strength);
         Assert.Equal(new BlufferRevealRule("bluffer", 0.60, 0.20), p.Reveal.Bluffer);
-        Assert.Equal(new DrawProfile(0.40, 0.10), p.DrawFor(BotProfile.Aggressive));
+        Assert.Equal(new DrawProfile(0.27, 0.05), p.DrawFor(BotProfile.Aggressive));
         Assert.Equal(new OverLimitHit(2, 0.15), p.Draw.OverLimitHit);
 
         var aggressive = p.BettingFor(BotProfile.Aggressive);
-        Assert.Equal([new BetTier(0.75, 1.0), new BetTier(0.50, 0.75)], aggressive.Bet.ToArray());
-        Assert.Equal(new RaiseRule(0.70, 3.0), aggressive.Raise);
-        Assert.Equal(-0.05, aggressive.CallMargin);
+        Assert.Equal([new BetTier(0.88, 1.0), new BetTier(0.68, 0.75)], aggressive.Bet.ToArray());
+        Assert.Equal(new RaiseRule(0.88, 3.0), aggressive.Raise);
+        Assert.Equal(0.12, aggressive.CallMargin);
         Assert.Null(aggressive.BluffBet);
 
         var bluffer = p.BettingFor(BotProfile.Bluffer);
-        Assert.Equal(new BluffBet(0.35, 0.35, 0.75), bluffer.BluffBet);
+        Assert.Equal(new BluffBet(0.35, 0.25, 0.75), bluffer.BluffBet);
         Assert.Equal(new BluffRaise(0.35, 0.15, 2, 3.0), bluffer.BluffRaise);
-        Assert.Equal(0.95, p.BettingFor(BotProfile.Conservative).AllInMinH);
+        Assert.Equal(0.90, p.BettingFor(BotProfile.Conservative).AllInMinH);
         Assert.Equal(0.50, p.Betting.AllInStackCommitFraction);
     }
 

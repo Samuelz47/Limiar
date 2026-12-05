@@ -13,6 +13,7 @@
 4. Uma task que exige mudança de spec para antes e segue o fluxo de `AGENTS.md` §6.
 5. Toda task começa numa branch criada a partir da `main` e termina num PR para o PO aprovar (`AGENTS.md` §8). Uma dependência só conta como fechada depois do merge.
 6. Ao fechar qualquer task, o Orquestrador publica o Relatório de Fechamento (`AGENTS.md` §7.4) com até 3 tasks paralelas e o modelo do Orquestrador para o lote.
+7. **Assets (`AGENTS.md` §4, regra 13):** task que gere ou altere imagem, sprite, ícone, áudio/SFX, fonte ou outro asset binário (hoje: M3-T2 fontes, M3-T13, M3-T14 e qualquer task com arte nova) só inicia depois de o PO decidir como produzi-lo: GPU dele, IA ou placeholders. O agente pergunta antes de começar.
 
 ```
 M1 Motor puro ──gate──► M2 Servidor tempo-real ──gate──► M3 App Flutter ──gate──► M4 Persistência, contas, economia, release
@@ -137,3 +138,4 @@ M1 Motor puro ──gate──► M2 Servidor tempo-real ──gate──► M3 
 | 2026-12-03 | D-013 | Backlog inicial M1–M4 (60 tasks) | Orquestrador |
 | 2026-12-03 | D-014 | Coluna Modelo · effort em todas as tasks; regra do Relatório de Fechamento | Orquestrador |
 | 2026-12-05 | D-019 | M3-T7: face em sprite + goldens de escala; M3-T13: 72 sprites, 30 já entregues | PO + Claude |
+| 2026-12-05 | D-021 | Regra 7: tasks com asset exigem decisão do PO antes de iniciar | Orquestrador |
