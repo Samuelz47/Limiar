@@ -1,0 +1,39 @@
+{
+  "$schema": "./economy.schema.json",
+  "version": 1,
+  "source": "docs/02-economy-and-ads.md",
+  "rakePercent": 0,
+  "rooms": [
+    { "tier": "rookie", "ante": 10, "minBuyIn": 200, "maxBuyIn": 1000, "minBalance": 200, "minSeats": 4, "maxSeats": 6 },
+    { "tier": "mid", "ante": 50, "minBuyIn": 1000, "maxBuyIn": 5000, "minBalance": 1000, "minSeats": 4, "maxSeats": 6 },
+    { "tier": "high", "ante": 250, "minBuyIn": 5000, "maxBuyIn": 25000, "minBalance": 5000, "minSeats": 4, "maxSeats": 6 }
+  ],
+  "lobbySuggestionBalanceMultiple": 5,
+  "signupBonus": 2000,
+  "dailyLogin": { "amounts": [200, 250, 300, 400, 500, 650, 1000] },
+  "ads": { "maxPerDay": 3, "rewardAmount": 300, "minIntervalSeconds": 30 },
+  "house": { "botRebuyBelowFraction": 0.30 },
+  "shop": {
+    "rarityBasePrices": { "free": 0, "common": 2500, "rare": 6000, "epic": 15000, "legendary": 35000 },
+    "items": [
+      { "sku": "theme_graphite", "type": "table_theme", "rarity": "free", "price": 0 },
+      { "sku": "theme_night_neon", "type": "table_theme", "rarity": "rare", "price": 6000 },
+      { "sku": "theme_copper", "type": "table_theme", "rarity": "epic", "price": 15000 },
+      { "sku": "theme_aurora", "type": "table_theme", "rarity": "legendary", "price": 35000 },
+      { "sku": "back_plain", "type": "card_back", "rarity": "free", "price": 0 },
+      { "sku": "back_diamonds", "type": "card_back", "rarity": "common", "price": 2500 },
+      { "sku": "back_waves", "type": "card_back", "rarity": "common", "price": 2500 },
+      { "sku": "back_constellation", "type": "card_back", "rarity": "rare", "price": 6000 },
+      { "sku": "back_stained_glass", "type": "card_back", "rarity": "epic", "price": 15000 },
+      { "sku": "back_matte_gold", "type": "card_back", "rarity": "legendary", "price": 35000 },
+      { "sku": "avatar_fox", "type": "avatar", "rarity": "free", "price": 0 },
+      { "sku": "avatar_owl", "type": "avatar", "rarity": "free", "price": 0 },
+      { "sku": "avatar_cat", "type": "avatar", "rarity": "common", "price": 2500 },
+      { "sku": "avatar_robot", "type": "avatar", "rarity": "common", "price": 2500 },
+      { "sku": "avatar_wolf", "type": "avatar", "rarity": "rare", "price": 6000 },
+      { "sku": "avatar_dragon", "type": "avatar", "rarity": "epic", "price": 15000 },
+      { "sku": "avatar_astronaut", "type": "avatar", "rarity": "epic", "price": 15000 },
+      { "sku": "avatar_phoenix", "type": "avatar", "rarity": "legendary", "price": 35000 }
+    ]
+  }
+}
