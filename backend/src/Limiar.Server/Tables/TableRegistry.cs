@@ -78,16 +78,17 @@ public sealed class TableRegistry
     }
 
     /// <summary>O usuário saiu (cash-out feito): deixa de contar como sentado, mesmo antes de o assento ficar livre.</summary>
-    internal void Unassign(string userId, string tableId)
+    /// <remarks>Compara mesa e assento: quem saiu e voltou à mesma mesa noutro assento (o antigo ainda <c>Leaving</c>) continua sentado.</remarks>
+    internal void Unassign(string userId, string tableId, int seat)
     {
-        if (_byUser.TryGetValue(userId, out var a) && a.TableId == tableId)
-            _byUser.TryRemove(userId, out _);
+        if (_byUser.TryGetValue(userId, out var a) && a.TableId == tableId && a.Seat == seat)
+            _byUser.TryRemove(a.UserId, out _);
     }
 
     internal void ClearSeat(string tableId, int seat)
     {
         if (!_tables.TryGetValue(tableId, out var t) || t.Seats[seat] is not { } s) return;
         _tables[tableId] = t with { Seats = t.Seats.SetItem(seat, null) };
-        if (s.UserId is { } user) Unassign(user, tableId);
+        if (s.UserId is { } user) Unassign(user, tableId, seat);
     }
 }

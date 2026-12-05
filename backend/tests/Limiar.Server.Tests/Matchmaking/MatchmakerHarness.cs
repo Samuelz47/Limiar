@@ -1,0 +1,234 @@
+using System.Collections.Concurrent;
+using Limiar.Bots;
+using Limiar.Engine.Betting;
+using Limiar.Engine.Hand;
+using Limiar.Engine.Table;
+using Limiar.Engine.Testing;
+using Limiar.Server.Config;
+using Limiar.Server.Matchmaking;
+using Limiar.Server.Tables;
+using Limiar.Server.Tests.Tables;
+using Limiar.Server.Wallet;
+
+namespace Limiar.Server.Tests.Matchmaking;
+
+internal sealed class RecordingListener : IMatchmakingListener
+{
+    public ConcurrentQueue<SeatAssignment> Seated { get; } = new();
+    public ConcurrentQueue<(SeatAssignment Seat, RemovalReason Reason, long CashOut)> Unseated { get; } = new();
+    public ConcurrentQueue<(string UserId, string Code)> QueueFailed { get; } = new();
+
+    public void OnSeated(SeatAssignment seat) => Seated.Enqueue(seat);
+    public void OnUnseated(SeatAssignment seat, RemovalReason reason, long cashOut) => Unseated.Enqueue((seat, reason, cashOut));
+    public void OnQueueFailed(string userId, string errorCode) => QueueFailed.Enqueue((userId, errorCode));
+}
+
+/// <summary>
+/// Matchmaker com relógio virtual, RNG semeado, carteira/escrow em memória e todos os eventos das mesas gravados.
+/// Humanos "jogam" na hora (escolhem a carta 0, check ou fold, param: só perdem antes) para não tomar strike AFK, a menos que
+/// <see cref="HumansPlay"/> seja falso.
+/// </summary>
+internal sealed class MatchmakerHarness : IAsyncDisposable
+{
+    public const long StartMs = TableHarness.StartMs;
+    public const long Balance = 100_000;
+
+    private static readonly Lazy<LimiarConfig> Config = new(() =>
+        LimiarConfig.Load(Path.Combine(AppContext.BaseDirectory, "config")));
+
+    private readonly ConcurrentDictionary<string, long> _granted = new();
+    private long _tables;
+    private long _hands;
+
+    public MatchmakerHarness(ulong seed = 1, MatchmakingOptions? options = null)
+    {
+        Clock = new FakeClock(StartMs);
+        Wallet = new InMemoryWalletService(Escrow, new InMemoryWalletOptions { InitialBalance = 0 });
+        var tableServices = new TableActorServices(
+            Clock,
+            new SeededRandomSource(seed),
+            new SeededRandomSource(seed ^ 0x5EED),
+            new BotPolicy(Config.Value.Bots),
+            [.. Enumerable.Range(0, 32).Select(i => (byte)i)],
+            Sink,
+            HandIdFactory: () => new Guid((int)seed, 0, 0, BitConverter.GetBytes(Interlocked.Increment(ref _hands))));
+        Matchmaker = new Matchmaker(new MatchmakerServices(
+            Config.Value.Economy,
+            Config.Value.Bots.ProfileWeights,
+            Wallet,
+            Escrow,
+            Registry,
+            tableServices,
+            new SeededRandomSource(seed * 31 + 7),
+            Listener,
+            options,
+            () => $"t{Interlocked.Increment(ref _tables)}"));
+    }
+
+    public static EconomyConfig Economy => Config.Value.Economy;
+    public static RoomConfig Rookie => Economy.Rooms.Single(r => r.Tier == "rookie");
+
+    public FakeClock Clock { get; }
+    public RecordingSink Sink { get; } = new();
+    public RecordingListener Listener { get; } = new();
+    public InMemoryEscrowStore Escrow { get; } = new();
+    public InMemoryWalletService Wallet { get; }
+    public TableRegistry Registry { get; } = new();
+    public Matchmaker Matchmaker { get; }
+    public bool HumansPlay { get; set; } = true;
+
+    /// <summary>Σ dos saldos dados aos usuários (a banca começa em 0).</summary>
+    public long Granted => _granted.Values.Sum();
+
+    /// <summary>Σ carteiras + Σ escrow + Σ bancas: tem de ser igual a <see cref="Granted"/> entre mãos (regra de ouro 6).</summary>
+    public long ChipsInSystem => Wallet.TotalUserBalance + Escrow.TotalStack + Wallet.TotalHouseBalance;
+
+    public MatchmakingPlayer User(string id, string? device = null, string? ip = null, long balance = Balance)
+    {
+        Wallet.SetBalance(id, balance);
+        _granted[id] = balance;
+        return new MatchmakingPlayer(id, "Nome_" + id, device ?? "dev-" + id, ip ?? IpFor(id));
+    }
+
+    private readonly ConcurrentDictionary<string, string> _ips = new();
+    private int _nextNet;
+
+    /// <summary>IP fixo por usuário, cada um numa rede /24 diferente.</summary>
+    private string IpFor(string id) => _ips.GetOrAdd(id, _ =>
+    {
+        var n = Interlocked.Increment(ref _nextNet);
+        return $"10.{n / 250}.{n % 250}.1";
+    });
+
+    public async Task<JoinResult> JoinAsync(MatchmakingPlayer player, long buyIn = 1000, string tier = "rookie")
+    {
+        var r = await Matchmaker.JoinAsync(new JoinRequest(player, tier, buyIn));
+        await SettleAsync();
+        return r;
+    }
+
+    public async Task<SeatAssignment> SeatAsync(string id, long buyIn = 1000, string? device = null, string? ip = null)
+    {
+        var r = await JoinAsync(User(id, device, ip), buyIn);
+        Assert.Equal(JoinStatus.Seated, r.Status);
+        return r.Seat!;
+    }
+
+    public RegisteredTable Table(string tableId)
+    {
+        Assert.True(Registry.TryGetTable(tableId, out var t), $"mesa {tableId} não existe");
+        return t;
+    }
+
+    public TableState StateOf(string tableId) => Table(tableId).Actor.Current.State;
+
+    /// <summary>Espera o Matchmaker e as mesas ficarem parados (inclui continuações em thread pool).</summary>
+    public async Task SettleAsync()
+    {
+        var last = "";
+        var stable = 0;
+        for (var i = 0; i < 500 && stable < 2; i++)
+        {
+            await Matchmaker.SyncAsync();
+            foreach (var t in Registry.Tables)
+            {
+                try { await t.Actor.InvokeAsync(_ => 0); }
+                catch (ObjectDisposedException) { }
+            }
+            await Matchmaker.SyncAsync();
+            await Task.Delay(1);
+            var now = Fingerprint();
+            stable = now == last ? stable + 1 : 0;
+            last = now;
+            if (stable == 0 && HumansPlay && await PlayHumansAsync())
+                last = "";
+        }
+    }
+
+    private string Fingerprint() =>
+        string.Join(",", Registry.Tables.OrderBy(t => t.TableId).Select(t => $"{t.TableId}:{t.Actor.Current.StateVersion}"))
+        + $"|{Wallet.Ledger.Count}|{Listener.Seated.Count}|{Listener.QueueFailed.Count}|{Sink.Updates.Count}";
+
+    /// <summary>Cada humano com decisão pendente age na hora. Devolve se alguém agiu.</summary>
+    private async Task<bool> PlayHumansAsync()
+    {
+        var acted = false;
+        foreach (var t in Registry.Tables)
+        {
+            var state = t.Actor.Current.State;
+            if (state.Phase != TablePhase.InHand || state.Hand is not { } hand) continue;
+            foreach (var seat in t.Seats)
+            {
+                if (seat is not { IsBot: false } || !hand.Players.TryGetValue(seat.Seat, out var p) || p.Folded) continue;
+                EngineCommand? cmd = hand.Phase switch
+                {
+                    HandPhase.ChoosingReveal when p.ChosenSlot is null => new ChooseReveal(seat.Seat, 0),
+                    HandPhase.Betting when hand.ToActSeat == seat.Seat =>
+                        new PlaceBet(seat.Seat, hand.TurnId, BettingRules.Legal(hand, seat.Seat)?.CanCheck == true ? BetAction.Check : BetAction.Fold),
+                    HandPhase.HitOrStay when hand.ToActSeat == seat.Seat => new HitOrStay(seat.Seat, hand.TurnId, HitDecision.Stay),
+                    _ => null,
+                };
+                if (cmd is null) continue;
+                try { acted |= (await t.Actor.SubmitAsync(new PlayHand(cmd))).Ok; }
+                catch (ObjectDisposedException) { }
+            }
+        }
+        return acted;
+    }
+
+    public Task AdvanceAsync(long ms) => AdvanceToAsync(Clock.NowMs + ms);
+
+    /// <summary>Avança o relógio prazo a prazo, deixando tudo assentar entre os disparos.</summary>
+    public async Task AdvanceToAsync(long targetMs)
+    {
+        await SettleAsync();
+        while (Clock.NextDueMs is { } due && due <= targetMs)
+        {
+            Clock.AdvanceTo(due);
+            await SettleAsync();
+        }
+        Clock.AdvanceTo(targetMs);
+        await SettleAsync();
+    }
+
+    /// <summary>Avança até a condição valer (ou falha depois de <paramref name="maxMs"/>).</summary>
+    public async Task AdvanceUntilAsync(Func<bool> condition, long maxMs = 600_000)
+    {
+        var end = Clock.NowMs + maxMs;
+        await SettleAsync();
+        while (!condition())
+        {
+            Assert.True(Clock.NextDueMs is { } due && due <= end, "condição não aconteceu a tempo");
+            Clock.AdvanceTo(Clock.NextDueMs!.Value);
+            await SettleAsync();
+        }
+    }
+
+    /// <summary>
+    /// Invariantes sobre todos os eventos gravados: bot só senta com &lt; 4 ocupados (nunca 5ª/6ª vaga,
+    /// 03 §4 passo 6) e nenhuma mesa passa de 6.
+    /// </summary>
+    public void AssertSeatInvariants()
+    {
+        foreach (var table in Sink.Updates.GroupBy(u => u.TableId))
+        {
+            var occupied = new HashSet<int>();
+            foreach (var e in table.SelectMany(u => u.Events))
+            {
+                switch (e)
+                {
+                    case PlayerSeated s:
+                        if (s.IsBot) Assert.True(occupied.Count < HandRules.MinPlayers, $"{table.Key}: bot sentou com {occupied.Count} ocupados");
+                        Assert.True(occupied.Add(s.Seat));
+                        break;
+                    case SeatFreed f:
+                        Assert.True(occupied.Remove(f.Seat));
+                        break;
+                }
+                Assert.True(occupied.Count <= HandRules.SeatCount);
+            }
+        }
+    }
+
+    public async ValueTask DisposeAsync() => await Matchmaker.DisposeAsync();
+}

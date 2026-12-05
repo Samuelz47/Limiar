@@ -513,10 +513,10 @@ public sealed class Matchmaker : IAsyncDisposable
             case Human h:
                 slot.Seats[p.Seat] = h with { Left = true };
                 var user = h.Player.UserId;
-                var assignment = _s.Registry.TryGetSeat(user, out var a) && a.TableId == slot.Id
+                var assignment = _s.Registry.TryGetSeat(user, out var a) && a.TableId == slot.Id && a.Seat == p.Seat
                     ? a
                     : new SeatAssignment(user, h.Player.DisplayName, slot.Id, slot.Room.Tier, p.Seat, p.PlayerId);
-                _s.Registry.Unassign(user, slot.Id);
+                _s.Registry.Unassign(user, slot.Id, p.Seat);
                 _listener.OnUnseated(assignment, p.Reason, p.CashOut);
                 break;
             case Bot b:
