@@ -70,4 +70,30 @@ public sealed class EndpointTests
         using var f = new ServerFactory("Production", jwtKey: "curta");
         Assert.ThrowsAny<Exception>(() => f.CreateClient());
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("curto-demais")]
+    public void Startup_fails_without_a_long_player_directory_secret_outside_Development(string? secret)
+    {
+        using var f = new ServerFactory("Production", playerDirectorySecret: secret);
+        var ex = Assert.ThrowsAny<Exception>(() => f.CreateClient());
+        Assert.Contains("PlayerDirectory:Secret", ex.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Development_reads_the_player_directory_secret_from_its_own_appsettings()
+    {
+        await using var f = new ServerFactory("Development", jwtKey: null, playerDirectorySecret: null);
+        var res = await f.CreateClient().GetAsync("/health");
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Hub_is_mapped_and_requires_auth()
+    {
+        await using var f = new ServerFactory("Production");
+        var res = await f.CreateClient().PostAsync("/hubs/table/negotiate?negotiateVersion=1&pv=1", null);
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
 }
