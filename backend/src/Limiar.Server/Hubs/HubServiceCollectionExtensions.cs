@@ -42,6 +42,8 @@ public static class HubServiceCollectionExtensions
     /// ≤ 4 KB, sem erros detalhados), <see cref="LimiarHubOptions"/> (seção <c>Hub</c>), o cache de idempotência,
     /// <c>Context.UserIdentifier</c> = claim <c>sub</c> e a leitura do JWT de <c>?access_token=</c> na rota do hub.
     /// <b>Não</b> registra <see cref="ITableGateway"/>: quem integra (M2-T6) registra a implementação real.
+    /// Registra (com <c>TryAdd</c>) o <see cref="ConnectionRegistry"/> e um <see cref="ITableSubscriptions"/> vazio;
+    /// o <c>Program</c> registra antes o <see cref="TableSubscriptions"/> real.
     /// Requer <c>AddAuthentication().AddJwtBearer()</c> (já no <c>Program</c>).
     /// </summary>
     public static IServiceCollection AddLimiarHub(this IServiceCollection services, IConfiguration? configuration = null)
@@ -53,6 +55,8 @@ public static class HubServiceCollectionExtensions
 
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<CommandIdempotencyCache>();
+        services.TryAddSingleton<ConnectionRegistry>();
+        services.TryAddSingleton<ITableSubscriptions>(NoTableSubscriptions.Instance);
         services.AddSingleton<IUserIdProvider, SubClaimUserIdProvider>();
 
         services.AddSignalR(o =>

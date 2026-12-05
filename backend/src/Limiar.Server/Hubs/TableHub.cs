@@ -31,12 +31,17 @@ namespace Limiar.Server.Hubs;
 /// <item><c>tableId</c> = mesa onde o usuário está sentado, senão <c>NOT_SEATED</c> + log de segurança (04 A1);</item>
 /// <item>envio ao gateway e conversão do resultado em <see cref="CommandAck"/>.</item>
 /// </list>
-/// O envio de eventos (<c>Event</c>), grupos, <c>SessionReplaced</c> e snapshot automático são da M2-T6.
+/// Conexão (M2-T6): ao conectar, a conexão vira a atual do usuário no <see cref="ConnectionRegistry"/> (a anterior
+/// recebe <c>SessionReplaced</c> e é fechada) e, se ele está sentado, entra no grupo da mesa com
+/// <c>TableSnapshot</c> automático (<see cref="ITableSubscriptions"/>). Os eventos saem pela
+/// <see cref="SignalRFrameDispatcher"/>, nunca direto do hub.
 /// </summary>
 [Authorize]
 public sealed class TableHub(
     ITableGateway gateway,
     CommandIdempotencyCache idempotency,
+    ConnectionRegistry connections,
+    ITableSubscriptions subscriptions,
     TimeProvider time,
     IOptions<LimiarHubOptions> options,
     ILogger<TableHub> logger) : Hub
@@ -72,7 +77,17 @@ public sealed class TableHub(
             return;
         }
 
+        // 03 §3.1: a conexão nova substitui a anterior e, se sentado, recebe o TableSnapshot (reconexão transparente).
+        var connection = connections.Register(Context);
+        await subscriptions.SubscribeAsync(connection);
         await base.OnConnectedAsync();
+    }
+
+    public override async Task OnDisconnectedAsync(Exception? exception)
+    {
+        if (Context.UserIdentifier is { Length: > 0 } userId)
+            connections.Unregister(userId, Context.ConnectionId);
+        await base.OnDisconnectedAsync(exception);
     }
 
     // ---- Matchmaking ----

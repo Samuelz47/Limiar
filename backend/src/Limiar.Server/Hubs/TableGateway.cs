@@ -1,0 +1,136 @@
+using Limiar.Contracts;
+using Limiar.Contracts.Private;
+using Limiar.Engine.Table;
+using Limiar.Server.Matchmaking;
+using Limiar.Server.Tables;
+
+namespace Limiar.Server.Hubs;
+
+/// <summary>
+/// <see cref="ITableGateway"/> real (D-023) sobre <see cref="Matchmaker"/>, <see cref="TableRegistry"/> e
+/// <see cref="TableActor"/>:
+/// <list type="bullet">
+/// <item><c>JoinMatchmaking</c>/<c>CancelMatchmaking</c> → Matchmaker (saldo, buy-in, <c>ALREADY_SEATED</c> e fila são
+/// dele). <c>Queued</c> é sucesso sem <c>stateVersion</c>: o snapshot chega quando o Matchmaker sentar (listener).</item>
+/// <item><c>LeaveTable</c> e <c>Rebuy</c> → Matchmaker (cash-out e débito na carteira pelo ledger; recompra direta no
+/// actor criaria fichas sem débito).</item>
+/// <item><c>ChooseReveal</c>/<c>PlaceBet</c>/<c>HitOrStay</c> → actor da mesa, depois de conferir que o <c>handId</c> é
+/// o da mão atual (<c>STALE_TURN</c> sem efeito, 04 A1 regra 3) e que o assento ainda é do mesmo ocupante.</item>
+/// </list>
+/// <para>
+/// <c>SeatLocation.PlayerId</c> aqui é o id <b>interno</b> do assento (<c>SeatState.PlayerId</c>, o mesmo do
+/// <see cref="TableRegistry"/>): só circula no servidor; o <c>playerId</c> do fio é o opaco do <c>IPlayerDirectory</c>.
+/// </para>
+/// <para>
+/// Limite conhecido: as checagens de <c>handId</c> e ocupante leem o último estado publicado (<c>TableActor.Current</c>)
+/// e o comando é aplicado logo depois pela fila da mesa; entre as duas coisas a mesa pode mudar de mão. Para
+/// <c>PlaceBet</c>/<c>HitOrStay</c> o <c>turnId</c> (monótono por mesa) fecha a janela no engine; para
+/// <c>ChooseReveal</c> o efeito possível é escolher a própria carta da mão nova (intenção do próprio dono, sem ganho).
+/// Fechar de vez exige um "submit condicional" no <c>TableActor</c> (registrado no relatório da M2-T6).
+/// </para>
+/// </summary>
+public sealed class TableGateway(Matchmaker matchmaker, TableRegistry tables, SnapshotBuilder snapshots, ILogger<TableGateway> log)
+    : ITableGateway
+{
+    public const string FallbackDisplayName = "Jogador";
+
+    public ValueTask<SeatLocation?> FindSeatAsync(string userId, CancellationToken cancellationToken) =>
+        ValueTask.FromResult(tables.TryGetSeat(userId, out var a) ? new SeatLocation(a.TableId, a.Seat, a.PlayerId) : null);
+
+    public async Task<GatewayResult> SubmitAsync(SeatLocation seat, TableCommand command, Guid? handId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(seat);
+        ArgumentNullException.ThrowIfNull(command);
+        try
+        {
+            switch (command)
+            {
+                case LeaveTable:
+                    return UserOf(seat) is { } leaving
+                        ? From(await matchmaker.LeaveAsync(leaving).ConfigureAwait(false))
+                        : GatewayResult.Fail(ErrorCodes.NotSeated);
+
+                case Rebuy rebuy:
+                    return UserOf(seat) is { } buyer
+                        ? From(await matchmaker.RebuyAsync(buyer, rebuy.Amount).ConfigureAwait(false))
+                        : GatewayResult.Fail(ErrorCodes.NotSeated);
+
+                case PlayHand:
+                    return await PlayAsync(seat, command, handId).ConfigureAwait(false);
+
+                default:
+                    log.LogError("Gateway: comando {Command} não vem do hub", command.GetType().Name);
+                    return GatewayResult.Fail(ErrorCodes.WrongPhase);
+            }
+        }
+        catch (ObjectDisposedException)
+        {
+            return GatewayResult.Fail(ErrorCodes.NotSeated); // mesa encerrada no meio do caminho
+        }
+    }
+
+    public async Task<GatewayResult> JoinMatchmakingAsync(PlayerContext player, string tier, long buyIn, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        var request = new JoinRequest(
+            new MatchmakingPlayer(player.UserId, string.IsNullOrWhiteSpace(player.DisplayName) ? FallbackDisplayName : player.DisplayName,
+                player.DeviceHash, player.RemoteIp),
+            tier, buyIn);
+        try
+        {
+            var result = await matchmaker.JoinAsync(request).ConfigureAwait(false);
+            return result.Status switch
+            {
+                JoinStatus.Seated => GatewayResult.Success(result.StateVersion),
+                JoinStatus.Queued => GatewayResult.Success(),
+                _ => GatewayResult.Fail(result.ErrorCode ?? ErrorCodes.WrongPhase),
+            };
+        }
+        catch (ObjectDisposedException)
+        {
+            return GatewayResult.Fail(ErrorCodes.ServerDraining); // servidor desligando
+        }
+    }
+
+    public async Task<GatewayResult> CancelMatchmakingAsync(PlayerContext player, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        try
+        {
+            return From(await matchmaker.CancelAsync(player.UserId).ConfigureAwait(false));
+        }
+        catch (ObjectDisposedException)
+        {
+            return GatewayResult.Fail(ErrorCodes.ServerDraining);
+        }
+    }
+
+    public async Task<EventEnvelope<TableSnapshotPayload>?> GetSnapshotAsync(SeatLocation seat, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(seat);
+        if (!tables.TryGetTable(seat.TableId, out var table)) return null;
+        var frame = await snapshots.ReadAsync(table.Actor, table.Tier, seat.Seat, seat.PlayerId).ConfigureAwait(false);
+        return frame is null ? null : SnapshotBuilder.ToEnvelope(frame);
+    }
+
+    private async Task<GatewayResult> PlayAsync(SeatLocation seat, TableCommand command, Guid? handId)
+    {
+        if (tables.GetActor(seat.TableId) is not { } actor)
+            return GatewayResult.Fail(ErrorCodes.NotSeated);
+
+        var state = actor.Current.State;
+        if (state.Seats[seat.Seat] is not { } occupant || occupant.PlayerId != seat.PlayerId)
+            return GatewayResult.Fail(ErrorCodes.NotSeated);
+        if (handId is null || state.Phase != TablePhase.InHand || state.Hand?.HandId != handId)
+            return GatewayResult.Fail(ErrorCodes.StaleTurn);
+
+        var result = await actor.SubmitAsync(command).ConfigureAwait(false);
+        return GatewayResult.FromTable(result, actor.Current.StateVersion);
+    }
+
+    /// <summary>Dono humano do assento (o <c>LeaveTable</c>/<c>Rebuy</c> do Matchmaker é por usuário).</summary>
+    private string? UserOf(SeatLocation seat) => tables.FindUserId(seat.TableId, seat.PlayerId);
+
+    private static GatewayResult From(MatchmakingResult r) =>
+        r.Ok ? GatewayResult.Success(r.StateVersion) : GatewayResult.Fail(r.ErrorCode!);
+}

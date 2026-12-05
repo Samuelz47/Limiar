@@ -1,6 +1,13 @@
+using System.Net;
+using System.Text;
 using Limiar.Server.Auth;
 using Limiar.Server.Config;
+using Limiar.Server.Hubs;
+using Limiar.Server.Matchmaking;
+using Limiar.Server.Projections;
+using Limiar.Server.Tables;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
@@ -33,10 +40,39 @@ builder.Services
     });
 builder.Services.AddAuthorization();
 
+// IP remoto atrás do Caddy (exclusão por rede do matchmaking, 03 §4): só o proxy configurado é confiável.
+builder.Services.Configure<ForwardedHeadersOptions>(o => ProxyTrust.Configure(o, builder.Configuration));
+
+// ---- Mesas, projeção e conexões (D-023, M2-T6) ----
+// Segredo do playerId público opaco (HMAC por mesa, 03 §3.5): falha rápida se ausente/curto, como o JWT.
+var playerIdSecret = PlayerDirectorySecret.Read(builder.Configuration);
+builder.Services.AddSingleton<IPlayerDirectory>(new OpaquePlayerDirectory(playerIdSecret));
+builder.Services.AddSingleton<IWalletBalanceReader, RegistryWalletBalanceReader>();
+builder.Services.AddSingleton<Projector>();
+builder.Services.AddSingleton<SignalRFrameDispatcher>();
+builder.Services.AddSingleton<IFrameDispatcher>(sp => sp.GetRequiredService<SignalRFrameDispatcher>());
+builder.Services.AddSingleton<ITableEventSink>(sp => new ProjectingEventSink(
+    sp.GetRequiredService<Projector>(), sp.GetRequiredService<IFrameDispatcher>(), sp.GetRequiredService<ILogger<ProjectingEventSink>>()));
+builder.Services.AddSingleton<IClock>(sp => new SystemClock(sp.GetRequiredService<TimeProvider>()));
+builder.Services.AddSingleton<SnapshotBuilder>();
+builder.Services.AddSingleton<TableSubscriptions>();
+builder.Services.AddSingleton<ITableSubscriptions>(sp => sp.GetRequiredService<TableSubscriptions>());
+builder.Services.AddSingleton<IMatchmakingListener>(sp => sp.GetRequiredService<TableSubscriptions>());
+// Depois do sink e do listener: o AddLimiarMatchmaking usa TryAdd.
+var excludeSameNetwork = builder.Configuration.GetValue("Matchmaking:ExcludeSameNetwork", true);
+builder.Services.AddLimiarMatchmaking(o => o.ExcludeSameNetwork = excludeSameNetwork);
+builder.Services.AddSingleton<ITableGateway, TableGateway>();
+builder.Services.AddLimiarHub(builder.Configuration);
+
 var app = builder.Build();
 
+// Sem proxy configurado o middleware NÃO entra: com KnownProxies e KnownNetworks vazios ele confiaria em qualquer um.
+if (ProxyTrust.HasTrustedProxies(app.Services.GetRequiredService<IOptions<ForwardedHeadersOptions>>().Value))
+    app.UseForwardedHeaders();
 app.UseAuthentication();
 app.UseAuthorization();
+
+app.MapLimiarHub();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
@@ -54,5 +90,55 @@ if (app.Environment.IsDevelopment())
 app.Run();
 
 internal sealed record DevTokenRequest(string? UserId, string? DisplayName);
+
+/// <summary>Segredo do <see cref="OpaquePlayerDirectory"/> (<c>PlayerDirectory:Secret</c>). Nunca no código nem em <c>appsettings.json</c>.</summary>
+internal static class PlayerDirectorySecret
+{
+    public const string Key = "PlayerDirectory:Secret";
+    public const int MinBytes = 32;
+
+    public static byte[] Read(IConfiguration configuration)
+    {
+        var bytes = Encoding.UTF8.GetBytes(configuration[Key] ?? "");
+        if (bytes.Length < MinBytes)
+            throw new InvalidOperationException($"{Key} ausente ou menor que {MinBytes} bytes. Defina PlayerDirectory__Secret no ambiente.");
+        return bytes;
+    }
+}
+
+/// <summary>
+/// <c>X-Forwarded-For</c>/<c>X-Forwarded-Proto</c> só do proxy conhecido (Caddy, 03 §1). Os padrões do ASP.NET
+/// (loopback) são apagados: sem <c>ForwardedHeaders:KnownProxies</c> (IPs) nem <c>ForwardedHeaders:KnownNetworks</c>
+/// (CIDR), nenhum cabeçalho é aceito e o IP remoto é o da conexão TCP. Aceitar qualquer <c>X-Forwarded-For</c>
+/// deixaria o cliente escolher o próprio IP e furar a exclusão por rede do matchmaking.
+/// <para>
+/// Atenção: o <c>ForwardedHeadersMiddleware</c> com as duas listas vazias confia em <b>qualquer</b> remetente; por isso
+/// o <c>Program</c> só o registra quando <see cref="HasTrustedProxies"/>.
+/// </para>
+/// </summary>
+internal static class ProxyTrust
+{
+    public static void Configure(ForwardedHeadersOptions options, IConfiguration configuration)
+    {
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        options.ForwardLimit = 1; // só o salto do Caddy
+        options.KnownProxies.Clear();
+        options.KnownIPNetworks.Clear();
+#pragma warning disable ASPDEPR005 // lista antiga (obsoleta), ainda lida pelo middleware: tem 127.0.0.0/8 por padrão
+        options.KnownNetworks.Clear();
+#pragma warning restore ASPDEPR005
+        foreach (var proxy in configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? [])
+            options.KnownProxies.Add(IPAddress.Parse(proxy));
+        foreach (var network in configuration.GetSection("ForwardedHeaders:KnownNetworks").Get<string[]>() ?? [])
+            options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
+    }
+
+    public static bool HasTrustedProxies(ForwardedHeadersOptions options)
+    {
+#pragma warning disable ASPDEPR005 // lista antiga (obsoleta), ainda lida pelo middleware
+        return options.KnownProxies.Count > 0 || options.KnownIPNetworks.Count > 0 || options.KnownNetworks.Count > 0;
+#pragma warning restore ASPDEPR005
+    }
+}
 
 public partial class Program;
