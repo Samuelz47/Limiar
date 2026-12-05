@@ -23,7 +23,7 @@ A referência de **sensação** é um roguelike de cartas pixelado do mercado (B
 - Fontes, layout de HUD (painel lateral), molduras de carta, ícones, curingas ou qualquer asset.
 - Qualquer texto, nome ou símbolo de terceiros (`AGENTS.md`, regra 12).
 
-O que nos diferencia: fundo de **ondas de feltro com dither ordenado** em tons escuros, cartas **só numéricas** (−1 a 7) com retícula de pips própria, borda de mesa em feltro e a paleta grafite/esmeralda/dourado fosco.
+O que nos diferencia: fundo de **ondas de feltro com dither ordenado** em tons escuros, cartas **só numéricas** (−1 a 7) com **faces lunares** (a fase da lua cresce com o valor; −1 = eclipse com anel `jade400`, 7 = lua cheia com halo dourado), borda de mesa em feltro e a paleta grafite/esmeralda/dourado fosco.
 
 ---
 
@@ -46,7 +46,7 @@ Arquivo: `mobile/lib/app/theme/tokens.dart` (gerado à mão a partir desta tabel
 | `ink900` | `#08090A` | Contorno de sprites (1 px de arte), sombras |
 | `paper100` | `#EDE6D3` | Face da carta |
 | `paper300` | `#C9C0A8` | Sombra interna da carta, texto sobre carmesim |
-| `cardInk` | `#1C1B19` | Numerais e pips da carta |
+| `cardInk` | `#1C1B19` | Numerais em `PixelDigits` sobre papel |
 | `text100` | `#ECE6D6` | Texto primário |
 | `text300` | `#A8A190` | Texto secundário |
 | `text500` | `#5F5A4E` | Desabilitado |
@@ -92,11 +92,12 @@ Fontes empacotadas em `mobile/assets/fonts/` (licença SIL OFL 1.1). **Não** us
 
 | Uso de `PixelDigits` | Escala (px de arte por pixel do glifo) |
 |---|---|
-| Numeral central da carta do jogador | 3 |
 | Limite no centro da mesa | 4 |
 | Pote | 3 |
 | Stack do oponente, timer | 2 |
-| Canto da carta, cartas mini | 1 |
+| Canto das cartas mini | 1 |
+
+Exceção (D-019): o valor das faces em tamanho normal vem **desenhado no sprite** (`faces/face_<v>.png`, §3.3), com glifo próprio de 7×11 px de sprite ampliado por Scale2x, cor dourada (ou `jade400` no −1) sobre canto escurecido com dither. Não passa por `PixelDigits`.
 
 Formatação: até 9.999 o número é exibido inteiro; de 10.000 a 999.999 usa `12,5k`; daí em diante, `1,2M`. Separador decimal: vírgula (pt-BR).
 
@@ -106,6 +107,7 @@ Formatação: até 9.999 o número é exibido inteiro; de 10.000 a 999.999 usa `
 - `artScale` (pixels físicos por `ap`) = `clamp(floor(larguraFísica / 180), 3, 8)`. Em 1080 px de largura → 6 (tela com 180 ap de largura).
 - 1 `ap` em dp = `artScale / devicePixelRatio`. Fica centralizado em `PixelGrid.of(context)`.
 - Sprites: `Image(filterQuality: FilterQuality.none, isAntiAlias: false)`, tamanho = `spriteSize × artScale / dpr`. Só **escala inteira** de `artScale`.
+- **Sprites HD** (D-019): faces e versos de carta têm **4 px de sprite por `ap`** (112×160 px ocupam 28×40 ap; mini 56×80 px ocupam 14×20 ap) e avatares têm **2 px por `ap`** (64×64 px ocupam 32×32 ap). O layout continua em `ap`; o tamanho desenhado é o do layout, sempre com `FilterQuality.none`. A escala física por px de sprite é `artScale / 4` (cartas) e `artScale / 2` (avatares): inteira em `artScale` 4 e 8 (cartas) e em 4, 6 e 8 (avatares). Nos demais casos o vizinho-mais-próximo repete linhas de forma irregular; o golden de M3-T7 decide se isso é aceitável ou se a carta passa a usar `floor` da escala.
 - **Em repouso**, posições de sprites e painéis pixelados são arredondadas para múltiplos de 1 `ap` (`PixelSnap`). **Em movimento** (mola, tilt, voo de ficha) a posição é livre e o snap volta quando a animação acaba.
 - `CustomPainter` pixelado desenha só retângulos alinhados ao grid (`canvas.drawRect` com coordenadas inteiras em `ap`), com `Paint()..isAntiAlias = false`.
 - Espaçamento: múltiplos de 2 `ap` (`s1 = 2ap`, `s2 = 4ap`, `s3 = 6ap`, `s4 = 8ap`, `s6 = 12ap`).
@@ -120,8 +122,8 @@ Formatação: até 9.999 o número é exibido inteiro; de 10.000 a 999.999 usa `
 
 | Elemento | Implementação |
 |---|---|
-| Face das cartas (−1 a 7) | `CardFacePainter`: moldura de 28×40 ap (mini: 14×20 ap), fundo `paper100`, sombra `paper300`, numeral central com `PixelDigits` em escala 3, numerais de canto em escala 1, **retícula de pips** (losangos de 3×3 ap em grade fixa por valor; −1 = 1 losango vazado em `jade400`) |
-| Numerais (todos) | `PixelDigits` (§2.3) |
+| Face das cartas (−1 a 7) | **Sprite** (D-019, antes `CardFacePainter`): `faces/face_<v>.png` em 28×40 ap com o valor já desenhado nos cantos; mini `faces/face_<v>_mini.png` em 14×20 ap, sem valor no sprite, com `PixelDigits` escala 1 no canto por cima |
+| Numerais (exceto o valor das faces em tamanho normal) | `PixelDigits` (§2.3) |
 | Botões, painéis, sheets, toasts | `PixelPanel`: 9-slice desenhado em código (borda de 1 ap `ink900`, chanfro de 1 ap claro em cima e à esquerda, escuro embaixo e à direita) |
 | HUD: placa do limite, pote, badges, chips de status | `PixelPanel` + `PixelDigits` + Pixelify/Silkscreen |
 | Anel do timer | `TimerRingPainter`: 24 segmentos discretos em volta do avatar (apagam 1 a 1) |
@@ -182,20 +184,21 @@ Regras do shader:
 
 ### 3.3 Sprites pixel art 2D (lista mínima do MVP)
 
-Ferramenta: Aseprite ou LibreSprite. Fontes `.aseprite` em `art/` (fora do bundle). Export: PNG-32, só 1×, sem anti-aliasing, paleta §2.1, contorno de 1 ap `ink900`, luz vinda do topo-esquerda. Caminho: `mobile/assets/sprites/<categoria>/<nome>.png`.
+Ferramenta: Aseprite ou LibreSprite. Fontes `.aseprite` em `art/` (fora do bundle). Faces, versos ilustrados e avatares (D-019) vêm de um pipeline de IA (SDXL 1.0 + LoRA pixel art, renderizado fora do app) com pós-processamento em código: recorte, redução, quantização para a paleta §2.1, alpha binário e contorno; as faces são montadas a partir de **uma** moldura e **uma** lua, com a fase de cada valor feita em código. Modelos e licenças em `mobile/assets/LICENSES.md`. Export: PNG-32, só 1×, sem anti-aliasing, paleta §2.1, contorno de 1 ap `ink900`, luz vinda do topo-esquerda. Caminho: `mobile/assets/sprites/<categoria>/<nome>.png`.
 
 | Categoria | Arquivos | Tamanho (ap) | Qtde |
 |---|---|---|---|
-| Versos de carta (`card_back`, `02` §4) | `backs/<sku>.png` + `backs/<sku>_mini.png` para os 6 SKUs | 28×40 e 14×20 | 12 |
+| Faces de carta (D-019) | `faces/face_<v>.png` + `faces/face_<v>_mini.png`, `v` ∈ `m1`, `1`…`7` (`m1` = −1) | 112×160 e 56×80 px (28×40 e 14×20 ap) | 16 |
+| Versos de carta (`card_back`, `02` §4) | `backs/<sku>.png` + `backs/<sku>_mini.png` para os 6 SKUs | 112×160 e 56×80 px (28×40 e 14×20 ap) | 12 |
 | Fichas | `chips/chip_<cor>_top.png` e `chips/chip_<cor>_side.png` para 4 cores (`graphite`, `jade`, `crimson`, `gold`) | 12×12 e 12×3 | 8 |
-| Avatares (`avatar`, `02` §4) | `avatars/<sku>.png` para os 8 SKUs | 32×32 | 8 |
+| Avatares (`avatar`, `02` §4) | `avatars/<sku>.png` para os 8 SKUs | 64×64 px (32×32 ap) | 8 |
 | Ícones UI | `icons/<nome>.png`: `coin`, `deck`, `limit`, `timer`, `hit`, `stay`, `fold`, `check`, `allin`, `reveal`, `shop`, `gift`, `video`, `settings`, `sound_on`, `sound_off`, `back`, `close`, `lock`, `crown`, `warning`, `wifi_off` | 16×16 | 22 |
 | Borda da mesa | `table/felt_border_9slice.png` (escala de cinza, tingida pelo tema) | 24×24 | 1 |
 | Partículas | `fx/spark.png`, `fx/glint.png`, `fx/dust.png` | 5×5, 3×3, 2×2 | 3 |
 | Marca | `brand/wordmark_limiar.png`, `brand/app_icon_32.png` (ampliado ×32 para os ícones da loja) | 96×24, 32×32 | 2 |
-| **Total** | | | **56** |
+| **Total** | | | **72** |
 
-Validação automática (`tools/check_sprites.py`, task M3-T13): toda cor ∈ `palette.gpl`, dimensões iguais às da tabela, sem pixels semitransparentes (alpha ∈ {0, 255}), nome igual a um SKU do catálogo de `02`.
+Validação automática (`tools/check_sprites.py`, task M3-T13): toda cor ∈ `palette.gpl`, dimensões iguais às da tabela, sem pixels semitransparentes (alpha ∈ {0, 255}), nome igual a um SKU do catálogo de `02` (faces: `face_<v>`).
 
 Orçamento: soma dos PNGs < 600 KB; memória decodificada < 8 MB.
 
@@ -365,3 +368,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior). Por padrão respeit
 | Data | ID | Resumo | Autor |
 |---|---|---|---|
 | 2026-12-03 | D-012 | Versão inicial: paleta Dark High-Stakes, pixel grid, 1 shader, 56 sprites, 15 SFX | Mobile & Game Feel Dev |
+| 2026-12-05 | D-019 | Faces das cartas viram sprite (fases da lua, valor desenhado no canto); sprites HD: cartas/versos 112×160 (mini 56×80), avatares 64×64, mesmo layout em `ap`; pipeline de IA; 72 sprites | PO + Claude |
