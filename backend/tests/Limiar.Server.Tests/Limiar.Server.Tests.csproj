@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Limiar.Server\Limiar.Server.csproj" />
+    <ProjectReference Include="..\Limiar.Engine.Testing\Limiar.Engine.Testing.csproj" />
   </ItemGroup>
 
 </Project>
