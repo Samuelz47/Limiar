@@ -45,6 +45,8 @@ internal sealed class HubTestHost : IAsyncDisposable
         builder.WebHost.UseTestServer();
         var logs = new CapturingLoggerProvider();
         builder.Logging.ClearProviders().AddProvider(logs).SetMinimumLevel(LogLevel.Debug);
+        // O appsettings do servidor filtra em Information; a captura vê tudo (inclusive os Debug do hub).
+        builder.Logging.AddFilter<CapturingLoggerProvider>(null, LogLevel.Debug);
 
         var time = new ManualTimeProvider(DateTimeOffset.FromUnixTimeMilliseconds(1_796_320_800_000));
         var gateway = new FakeTableGateway();
