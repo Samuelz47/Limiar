@@ -14,6 +14,7 @@
 5. Toda task começa numa branch criada a partir da `main` e termina num PR para o PO aprovar (`AGENTS.md` §8). Uma dependência só conta como fechada depois do merge.
 6. Ao fechar qualquer task, o Orquestrador publica o Relatório de Fechamento (`AGENTS.md` §7.4) com até 3 tasks paralelas e o modelo do Orquestrador para o lote.
 7. **Assets (`AGENTS.md` §4, regra 13):** task que gere ou altere imagem, sprite, ícone, áudio/SFX, fonte ou outro asset binário (hoje: M3-T2 fontes, M3-T13, M3-T14 e qualquer task com arte nova) só inicia depois de o PO decidir como produzi-lo: GPU dele, IA ou placeholders. O agente pergunta antes de começar.
+8. **Plano × estado:** este arquivo é o **plano** e não registra o que já foi feito. O estado (task `fechada`/`em PR`/`a iniciar`, gates e pendências abertas) vive em `docs/STATUS.md`, atualizado em todo PR de task (`AGENTS.md` §8). Uma pendência de `STATUS.md` que bloqueia uma task tira a task do próximo lote.
 
 ```
 M1 Motor puro ──gate──► M2 Servidor tempo-real ──gate──► M3 App Flutter ──gate──► M4 Persistência, contas, economia, release
@@ -148,3 +149,4 @@ M1 Motor puro ──gate──► M2 Servidor tempo-real ──gate──► M3 
 | 2026-12-05 | D-026 | M2-T12: DoD cobre os 3 primeiros itens de `04` A6 (o item da migração PostgreSQL fica na M4-T16) e passa a depender da T14 (PROJ-07, D-025). A T12 pode começar em paralelo com a T14 (Hub, rate limit, conexões), mas só fecha depois do merge da T14 | Orquestrador |
 | 2026-12-06 | D-028 | Pendências da M2-T8 aprovadas pelo PO: M4-T18 (recompra idempotente até o ledger), M4-T19 (fechar `SubmitAsync(Rebuy)` sem débito) e M4-T20 (reação à violação da INV-02), as três entram nas dependências da M4-T16; linha da M2-T8 no changelog de `03` | Orquestrador |
 | 2026-12-06 | D-030 | `fix/recompra-replay-sem-debito` (SEC-T8-01/02, revisão M2-T8): DoD da M4-T18 ganha "mesma chave depois de recusa+estorno" e "mesma chave com outro `amount`" (item 5 da correção); M4-T20 cobre também a `INV-02-LEDGER` do Matchmaker e o SEC-T8-03 | Orquestrador |
+| 2026-12-06 | D-031 | Regra 8: o estado das tasks e as pendências ficam em `docs/STATUS.md`, não aqui | Orquestrador |

@@ -16,7 +16,8 @@
 | `docs/03-architecture-and-protocol.md` | FSM, contrato SignalR, REST, PostgreSQL, estrutura do monorepo | Backend & Engine Dev |
 | `docs/04-security-and-qa.md` | Autoridade do servidor, filtro de visibilidade, testes, simulador | Security & Anti-Cheat + QA & Simulador |
 | `docs/05-ui-ux-and-visual-style.md` | Direção de arte, design tokens, pipeline de assets, wireframe, game feel, SFX | Mobile & Game Feel Dev |
-| `docs/06-backlog-and-milestones.md` | Milestones M1–M4, tasks atômicas com dono, arquivos e DoD | Orquestrador |
+| `docs/06-backlog-and-milestones.md` | Milestones M1–M4, tasks atômicas com dono, arquivos e DoD (o **plano**) | Orquestrador |
+| `docs/STATUS.md` | **Estado vivo**: etapa atual, gate, status de cada task, pendências abertas e próximo lote | Orquestrador |
 
 ---
 
@@ -26,8 +27,9 @@
 | Item | Definição |
 |---|---|
 | Missão | Quebrar o roadmap em tarefas, distribuir aos agentes, resolver conflitos entre specs e garantir que nada saia do escopo da v1.0. |
+| Obrigação ao começar cada lote | **Ler `docs/STATUS.md`** (etapa, pendências, próximo lote) e **reconciliar com o GitHub**: PR mergeado → `fechada`; pendência resolvida sai da tabela (§7.4, passo 0). Sem ler o `STATUS.md`, o Orquestrador não monta o lote. |
 | Obrigação ao começar cada task | Atualizar a `main` e criar a branch da task (§8). Nunca trabalhar direto na `main`. Se a task exigir **imagem ou asset binário** (§4, regra 13), avisar o PO **antes de iniciar** e esperar a decisão de quem produz. |
-| Obrigação ao fim de cada task | Abrir o PR para aprovação do PO (§8) e emitir o **Relatório de Fechamento** (§7.4): até 3 tasks paralelas, o modelo e o effort de cada uma, e o modelo recomendado para orquestrar o próximo lote. |
+| Obrigação ao fim de cada task | Abrir o PR para aprovação do PO (§8), **atualizar a linha da task em `docs/STATUS.md` no mesmo PR** e emitir o **Relatório de Fechamento** (§7.4): até 3 tasks paralelas, o modelo e o effort de cada uma, e o modelo recomendado para orquestrar o próximo lote. |
 | É dono de | `AGENTS.md`, roadmap (seção 5), registro de decisões `D-xxx` em cada doc. |
 | Entradas | Pedidos do Product Owner (humano), relatórios dos demais agentes. |
 | Saídas | Tarefas com critério de aceite que cita a seção do doc, decisões registradas, release notes. |
@@ -225,6 +227,7 @@ Regras complementares:
 ### 7.4 Relatório de Fechamento (obrigatório ao fim de toda task)
 
 Seleção do lote paralelo:
+0. **Ler `docs/STATUS.md` e reconciliar** (PR mergeado → `fechada`; pendência resolvida sai de §3). Pendência da tabela que **bloqueia** uma task tira a task das candidatas e entra em "Bloqueadas" no relatório. Pendência `sem task` não pode ficar assim: o Orquestrador propõe ao PO uma task no `06` ou um prazo.
 1. **Candidatas** = tasks do milestone atual que ainda não começaram e cujas dependências ("Depende de") estão fechadas. Tasks do próximo milestone só entram depois do gate.
 2. **Exclusão por conflito**: duas tasks com sobreposição na coluna "Arquivos" não entram no mesmo lote.
 3. **Prioridade**: (a) a que destrava mais tasks seguintes (caminho crítico); (b) revisões do Security pendentes; (c) a mais barata.
@@ -253,8 +256,13 @@ Motivo de ter menos de 3: <se aplicável>
 Motivo: <1 linha, conforme §7.2>
 
 ## ⏳ Bloqueadas
-- <ID>: aguarda <ID(s)>
+- <ID>: aguarda <ID(s)> — ou `pendência P-xx`
+
+## 📌 Pendências abertas (de `docs/STATUS.md` §3)
+- <P-xx>: <o quê, dono, o que bloqueia> — ou `nenhuma`
 ```
+
+O relatório é a versão de conversa do `docs/STATUS.md`: o conteúdo é o mesmo, e o arquivo é o que fica no repositório.
 
 ### 7.5 Exemplo real (após fechar M1-T1)
 
@@ -283,6 +291,8 @@ git pull --ff-only origin main
 git checkout -b <branch>
 ```
 
+Depois do `pull`, abrir `docs/STATUS.md`: confirmar que a task está `a iniciar` e que nenhuma pendência de §3 a bloqueia. Se bloqueia, parar e avisar o Orquestrador.
+
 Antes de codar: se a task exige imagem/asset (§4, regra 13), pare e pergunte ao PO como produzi-lo.
 
 | Tipo de trabalho | Nome da branch | Exemplo |
@@ -298,6 +308,7 @@ Antes de codar: se a task exige imagem/asset (§4, regra 13), pare e pergunte ao
 
 ### 8.2 Durante a task
 - Commits pequenos, mensagem `<ID>: <o que mudou>` (ex.: `M1-T2: DeckFactory com composição de 01 §2`).
+- Achou uma pendência (finding, bug, decisão que depende do PO, dívida técnica)? Acrescente a linha em `docs/STATUS.md` §3 no mesmo PR, com dono e o que ela bloqueia.
 - Antes do PR: `dotnet build -c Release` e `dotnet test -c Release` (backend) e/ou `flutter analyze` e `flutter test` (mobile) verdes localmente.
 
 ### 8.3 Fim da task
@@ -321,6 +332,9 @@ Corpo do PR (obrigatório):
 ### Specs alteradas
 - <nenhuma | arquivo + linha do changelog>
 
+### STATUS
+- <linha da task em `docs/STATUS.md` → `em PR #N` | pendências novas: P-xx | nenhuma>
+
 ### Fora do escopo / pendências
 - …
 ```
@@ -339,3 +353,4 @@ Corpo do PR (obrigatório):
 | 2026-12-03 | D-015 | §8: toda task começa numa branch a partir da `main` e termina num PR para o PO aprovar | Orquestrador |
 | 2026-12-05 | D-021 | Regra de ouro 13: task que precisa de imagem/asset avisa o PO antes de iniciar (GPU do PO, IA ou placeholders); campo "Assets" no Relatório de Fechamento | Orquestrador |
 | 2026-12-05 | D-025 | §5: gate M2 passa a exigir PROJ-01..07 (PROJ-07 criado na D-024) | Orquestrador |
+| 2026-12-06 | D-031 | `docs/STATUS.md` (estado vivo: etapa, gate, status das tasks, pendências, próximo lote); §2.1, §7.4 (passo 0 e campo de pendências no relatório) e §8 (ler no começo, atualizar a própria linha e registrar pendências no PR) | Orquestrador |
