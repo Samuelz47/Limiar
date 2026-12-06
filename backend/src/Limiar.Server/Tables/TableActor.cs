@@ -22,9 +22,10 @@ namespace Limiar.Server.Tables;
 /// <item><c>HandCleanup</c> em <c>NextHandAtMs</c>, <c>RebuyTimeout</c> no fim da janela de recompra e início
 /// automático da mão com ≥ 4 prontos.</item>
 /// </list>
-/// Os eventos de cada comando aplicado saem, na ordem, por <see cref="ITableEventSink"/>.
+/// Os eventos de cada comando aplicado saem, na ordem, por <see cref="ITableEventSink"/>. Fluxos de dinheiro
+/// (sair, recompra, livro de fichas) ficam em <c>TableActor.Cash.cs</c>.
 /// </summary>
-public sealed class TableActor : IAsyncDisposable
+public sealed partial class TableActor : IAsyncDisposable
 {
     private readonly TableActorServices _services;
     private readonly Channel<TableMessage> _inbox;
@@ -378,6 +379,7 @@ public sealed class TableActor : IAsyncDisposable
             State = result.State,
             StateVersion = _current.StateVersion + result.Events.Length,
         });
+        Account(result.State, result.Events, firstVersion); // INV-02 da mesa (TableActor.Cash.cs)
         if (!result.Events.IsEmpty)
             Publish(new TableUpdate(TableId, firstVersion, nowMs, result.State, result.Events));
 
