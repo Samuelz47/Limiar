@@ -81,6 +81,22 @@ public sealed class ConnectionRegistry
     }
 
     /// <summary>
+    /// <c>ServerNotice</c> (03 §3.2) para todas as conexões abertas: evento de conexão, sem mesa e com
+    /// <c>stateVersion</c> 0, como o <c>SessionReplaced</c>. Devolve quantas conexões aceitaram o envelope.
+    /// </summary>
+    public int BroadcastNotice(string code, string message)
+    {
+        var envelope = JsonSerializer.SerializeToElement(
+            new EventEnvelope<ServerNoticePayload>(
+                EventTypes.ServerNotice, "", null, 0, _time.GetUtcNow().ToUnixTimeMilliseconds(), new ServerNoticePayload(code, message)),
+            ContractJson.Options);
+        var sent = 0;
+        foreach (var connection in _byUser.Values)
+            if (connection.IsOpen && connection.TryEnqueue(envelope)) sent++;
+        return sent;
+    }
+
+    /// <summary>
     /// <c>SessionReplaced</c> (03 §3.1): evento de conexão, como o <c>ClientOutdated</c> — sem mesa, <c>stateVersion</c> 0
     /// (fora da sequência da mesa) e payload vazio.
     /// </summary>
