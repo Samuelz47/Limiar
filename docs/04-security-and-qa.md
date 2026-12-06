@@ -108,9 +108,9 @@ static CardDtoBase ProjectCard(Card card, CardState st, int ownerSeat, int? reci
 Na v1.0, flags **não** aplicam ban automático: geram fila de revisão manual.
 
 ## A6. Checklist de release (Security aprova)
-- [ ] PROJ-01..PROJ-07 verdes no CI.
-- [ ] Teste de arquitetura (tipos públicos/privados, RNG seeded fora do servidor) verde.
-- [ ] Captura de frames de WebSocket de uma mão completa revisada manualmente (1 por fase).
+- [x] PROJ-01..PROJ-07 verdes no CI. (M2-T12, `main` em `469a759`; ver `docs/reviews/m2-t12-security-review.md` §7)
+- [x] Teste de arquitetura (tipos públicos/privados, RNG seeded fora do servidor) verde. (M2-T12: `Limiar.Contracts.Tests/ArchitectureTests` + `Limiar.Server.Tests/Security/ArchitectureSecurityTests`; exceção Hubs→`Engine.Hand` travada como SEC-T12-01)
+- [x] Captura de frames de WebSocket de uma mão completa revisada manualmente (1 por fase). (M2-T12: `docs/reviews/m2-t12/frames/`, revisão em `docs/reviews/m2-t12-security-review.md` §5)
 - [ ] `CHECK (balance >= 0)` e todos os UNIQUE de `02` §7 presentes na migração.
 - [ ] Verificação SSV testada com assinatura válida, inválida, replay e nonce expirado.
 - [ ] Logs de produção amostrados: nenhuma carta fechada, nenhum token.
@@ -292,3 +292,4 @@ Violação → o simulador para, grava `failure-<seed>-<handNumber>.json` (estad
 | 2026-12-04 | D-018 | B3: invariantes conferidas por comando + por evento de pote/stack; `durationMs` sai do relatório (reprodutibilidade byte a byte); `config` e `activity` no relatório; definições das métricas; INV-12 adiada para M2-T10 (M1-T12) | QA & Simulador |
 | 2026-12-05 | D-022 | B3: critério "nenhum perfil dominante" passa a ser a média das 5 seeds, não cada seed (ruído por seed ~1–2; aprovado pelo PO) | QA & Simulador |
 | 2026-12-05 | D-024 | B2: PROJ-07 (snapshot em `ChoosingReveal` não revela a escolha de outro assento; `reveal` de `03` §3.6); A2.1 cita `reveal.readySeats`/`yourChoice`; A6 passa a PROJ-01..07 | Backend & Engine Dev |
+| 2026-12-06 | D-027 | A6: itens 1–3 marcados pela revisão M2-T12 (PROJ-01..07 e testes de arquitetura verdes na `main` `469a759`; captura de frames por fase revisada em `docs/reviews/m2-t12-security-review.md`). Findings: 0 Crítico/Alto, 5 Médio, 3 Baixo, 4 Info | Security & Anti-Cheat |
