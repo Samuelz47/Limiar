@@ -38,6 +38,7 @@ internal sealed class HubTestHost : IAsyncDisposable
     public ManualTimeProvider Time { get; }
     public CapturingLoggerProvider Logs { get; }
     public TestServer Server => _app.GetTestServer();
+    public IServiceProvider Services => _app.Services;
 
     public static async Task<HubTestHost> StartAsync(Action<LimiarHubOptions>? configure = null)
     {

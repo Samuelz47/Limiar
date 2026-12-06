@@ -8,7 +8,9 @@ using Limiar.Server.Tests.Hubs;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http.Connections;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.AspNetCore.TestHost;
@@ -92,39 +94,100 @@ public sealed class HubHardeningVerificationTests
         // Categoria do hub: 4105 só em Debug; em Information+ só o único 4102 (parte do SEC-T12-04 fechada).
         var hubLoud = logs.Where(e => e.Category == typeof(TableHub).FullName && e.Level >= LogLevel.Information).ToList();
         Assert.Equal(HubLog.RateLimitDisconnectId.Id, Assert.Single(hubLoud).EventId.Id);
-        // SEC-H40-01 (aberto): o SignalR grava 1 Error por HubException lançada pelo método. Agora é limitado pelo
-        // Guard (= número de inválidos que passaram, ≤ 10/s por conexão), mas continua 1 linha por comando inválido.
+        // SEC-H40-01: o SignalR continua emitindo 1 Error por HubException na própria categoria (limitado pelo Guard,
+        // ≤ 10/s por conexão). Este host captura tudo em Debug; em produção o appsettings põe a categoria em Critical
+        // (SEC_H40_01_invalid_command_writes_no_line_at_Warning_or_above, com a config real).
         var dispatcherErrors = logs.Where(e => e.Category == DispatcherCategory && e.Level == LogLevel.Error).ToList();
         Assert.Equal(invalid.Count, dispatcherErrors.Count);
         Assert.All(dispatcherErrors, e => Assert.Equal("FailedInvokingHubMethod", e.EventId.Name));
     }
 
     /// <summary>
-    /// SEC-H40-01 (aberto, P-14): comando inválido não deveria gerar linha em Warning+ em <b>nenhuma</b> categoria.
-    /// Hoje o <c>DefaultHubDispatcher</c> grava <c>FailedInvokingHubMethod</c> em Error com a pilha da exceção, e o
-    /// filtro de produção (<c>Microsoft.AspNetCore: Warning</c>) deixa passar. Tirar o <c>Skip</c> junto com a correção.
+    /// SEC-H40-01 (P-14): comando inválido não gera linha em Warning+ em <b>nenhuma</b> categoria, com a configuração
+    /// de log de produção. Usa o <c>Program</c> e o <c>appsettings.json</c> reais (ambiente Production) e um provedor
+    /// de captura <b>sem</b> regra própria, então ele recebe só o que os filtros de produção deixam passar. O
+    /// <c>HubTestHost</c> não serve aqui: ele força Debug para o provedor de captura e ignora a configuração.
+    /// Cobre <c>commandId</c> vazio, payload nulo, <c>tableId</c> vazio e os dois métodos sem <c>commandId</c>.
     /// </summary>
-    [Fact(Skip = "SEC-H40-01 aberto (P-14): DefaultHubDispatcher grava Error por HubException do hub")]
+    [Fact]
     public async Task SEC_H40_01_invalid_command_writes_no_line_at_Warning_or_above()
     {
-        await using var host = await HubTestHost.StartAsync();
-        host.Gateway.Seat("u1");
-        var c = await host.ConnectAsync("u1");
-        var logsBefore = host.Logs.Entries.Count;
+        await using var app = ProductionLoggingApp.Create();
+        var c = await app.ConnectAsync("u1");
+        var logsBefore = app.Logs.Entries.Count;
 
         await Assert.ThrowsAsync<HubException>(() => c.InvokeAsync<CommandAck>("LeaveTable", new LeaveTableCommand(Guid.Empty, "tbl_A")));
         await Assert.ThrowsAsync<HubException>(() => c.InvokeAsync<CommandAck>("PlaceBet", (object?)null));
+        await Assert.ThrowsAsync<HubException>(() => c.InvokeAsync<CommandAck>("LeaveTable", new LeaveTableCommand(Guid.NewGuid(), " ")));
+        await Assert.ThrowsAsync<HubException>(() => c.InvokeAsync<CommandAck<JsonElement?>>("Resync", (object?)null));
+        await Assert.ThrowsAsync<HubException>(() => c.InvokeAsync<CommandAck<JsonElement?>>("SyncClock", (object?)null));
 
-        Assert.DoesNotContain(host.Logs.Entries.Skip(logsBefore), e => e.Level >= LogLevel.Warning);
+        Assert.Equal(HubConnectionState.Connected, c.State);
+        Assert.DoesNotContain(app.Logs.Entries.Skip(logsBefore), e => e.Level >= LogLevel.Warning);
+        // SEC-H40-04: o mesmo filtro de produção segura o "Request starting …?access_token=" do Hosting em Warning.
+        Assert.DoesNotContain(app.Logs.Entries, e => e.Message.Contains("access_token", StringComparison.Ordinal));
     }
 
     /// <summary>
-    /// SEC-H40-02 (aberto, P-14; pré-existente desde a M2-T5): o limite de 4 KB por mensagem (<c>LimiarHubOptions</c>,
-    /// 03 changelog M2-T5) vai para <c>HubOptions&lt;TableHub&gt;</c> sem <c>UserHasSetValues</c>, então o
-    /// <c>HubConnectionHandler</c> usa o global (32 KB). Uma mensagem de 8 KB é aceita e processada. Tirar o
-    /// <c>Skip</c> junto com a correção.
+    /// SEC-H40-01, o outro lado: silenciar a categoria do dispatcher não pode esconder erro <b>real</b>. Uma exceção
+    /// que não é <see cref="HubException"/> (aqui, o gateway quebrado) sai 1 vez em Error (4107) na categoria do
+    /// <see cref="HubExceptionLogFilter"/>, com a exceção, sem o payload do cliente; o cliente recebe o erro
+    /// genérico do SignalR. Uma <see cref="HubException"/> (comando inválido) não passa pelo 4107.
     /// </summary>
-    [Fact(Skip = "SEC-H40-02 aberto (P-14): HubOptions<TableHub> é ignorado; o limite efetivo é 32 KB")]
+    [Fact]
+    public async Task SEC_H40_01_unexpected_hub_error_is_logged_once_in_the_Limiar_category()
+    {
+        await using var host = await HubTestHost.StartAsync();
+        host.Gateway.Seat("u1");
+        host.Gateway.NextResult = () => throw new InvalidOperationException("gateway quebrado");
+        var c = await host.ConnectAsync("u1");
+        const string marker = "marcador-do-cliente";
+
+        var ex = await Assert.ThrowsAsync<HubException>(() =>
+            c.InvokeAsync<CommandAck>("JoinMatchmaking", new JoinMatchmakingCommand(Guid.NewGuid(), marker, 200)));
+        Assert.DoesNotContain("gateway quebrado", ex.Message); // 04 A2.3: erro genérico
+        await Assert.ThrowsAsync<HubException>(() => c.InvokeAsync<CommandAck>("PlaceBet", (object?)null));
+
+        var unexpected = Assert.Single(host.Logs.Entries, e => e.EventId.Id == 4107);
+        Assert.Equal(typeof(HubExceptionLogFilter).FullName, unexpected.Category);
+        Assert.Equal(LogLevel.Error, unexpected.Level);
+        Assert.Contains("JoinMatchmaking", unexpected.Message);
+        Assert.Contains(nameof(InvalidOperationException), unexpected.Message);
+        Assert.DoesNotContain(marker, unexpected.Message);
+        Assert.DoesNotContain(host.Logs.Entries, e => e.EventId.Id == 4108);
+    }
+
+    /// <summary>
+    /// SEC-H40-01, ganchos de ciclo de vida: o dispatcher grava exceção de <c>OnConnectedAsync</c>/<c>OnDisconnectedAsync</c>
+    /// na categoria silenciada, então o filtro grava 1 Error (4108) e deixa a exceção seguir. <see cref="HubException"/>
+    /// no <c>OnConnectedAsync</c> é recusa esperada: sem log.
+    /// </summary>
+    [Fact]
+    public async Task SEC_H40_01_lifetime_hook_errors_are_logged_once_and_rethrown()
+    {
+        var logs = new CapturingLoggerProvider();
+        using var factory = LoggerFactory.Create(b => b.AddProvider(logs).SetMinimumLevel(LogLevel.Debug));
+        var filter = new HubExceptionLogFilter(factory.CreateLogger<HubExceptionLogFilter>());
+        var context = new HubLifetimeContext(new FakeCallerContext("c1", "u1"), new ServiceCollection().BuildServiceProvider(), null!);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            filter.OnConnectedAsync(context, _ => throw new InvalidOperationException("x")));
+        await Assert.ThrowsAsync<TimeoutException>(() =>
+            filter.OnDisconnectedAsync(context, null, (_, _) => throw new TimeoutException("y")));
+        await Assert.ThrowsAsync<HubException>(() =>
+            filter.OnConnectedAsync(context, _ => throw new HubException("Não autenticado.")));
+
+        Assert.Collection(logs.Entries,
+            e => Assert.Equal((4108, LogLevel.Error, true), (e.EventId.Id, e.Level, e.Message.Contains("OnConnectedAsync"))),
+            e => Assert.Equal((4108, LogLevel.Error, true), (e.EventId.Id, e.Level, e.Message.Contains("OnDisconnectedAsync"))));
+    }
+
+    /// <summary>
+    /// SEC-H40-02 (P-14; pré-existente desde a M2-T5): o limite de 4 KB por mensagem (<c>LimiarHubOptions</c>, 03
+    /// changelog M2-T5) ia para <c>HubOptions&lt;TableHub&gt;</c> sem <c>UserHasSetValues</c>, e o
+    /// <c>HubConnectionHandler</c> usava o global (32 KB). Agora vai no global: 8 KB fecham a conexão sem chegar ao hub.
+    /// </summary>
+    [Fact]
     public async Task SEC_H40_02_message_above_4_KB_closes_the_connection()
     {
         await using var host = await HubTestHost.StartAsync();
@@ -138,6 +201,36 @@ public sealed class HubHardeningVerificationTests
 
         await closed.Task.WaitAsync(Wait);
         Assert.DoesNotContain(host.Logs.Entries, e => e.EventId.Id == HubLog.TableMismatchId.Id); // não chegou ao hub
+    }
+
+    /// <summary>SEC-H40-02, a borda: uma mensagem pouco abaixo de 4 KB ainda é aceita e chega ao hub.</summary>
+    [Fact]
+    public async Task SEC_H40_02_message_just_below_4_KB_is_accepted()
+    {
+        await using var host = await HubTestHost.StartAsync();
+        host.Gateway.Seat("u1");
+        var c = await host.ConnectAsync("u1");
+
+        var ack = await c.InvokeAsync<CommandAck>("LeaveTable", new LeaveTableCommand(Guid.NewGuid(), new string('x', 3500)));
+
+        Assert.Equal(ErrorCodes.NotSeated, ack.Error?.Code); // chegou ao hub: mesa errada
+        Assert.Equal(HubConnectionState.Connected, c.State);
+        Assert.Single(host.Logs.Entries, e => e.EventId.Id == HubLog.TableMismatchId.Id);
+    }
+
+    /// <summary>
+    /// A opção que o SignalR usa: o <see cref="HubOptions"/> global com 4096 e o <see cref="HubExceptionLogFilter"/>,
+    /// e nada configurado no <c>HubOptions&lt;TableHub&gt;</c> (que, sem <c>UserHasSetValues</c>, é ignorado).
+    /// </summary>
+    [Fact]
+    public async Task SEC_H40_02_limit_and_filter_live_in_the_global_hub_options()
+    {
+        await using var host = await HubTestHost.StartAsync(o => o.MaximumReceiveMessageSize = 2048);
+        var global = host.Services.GetRequiredService<IOptions<HubOptions>>().Value;
+        var hub = host.Services.GetRequiredService<IOptions<HubOptions<TableHub>>>().Value;
+        Assert.Equal(2048, global.MaximumReceiveMessageSize); // vem do LimiarHubOptions (seção Hub)
+        Assert.Null(hub.MaximumReceiveMessageSize);
+        Assert.Equal(4096, new LimiarHubOptions().MaximumReceiveMessageSize); // o padrão de 03 (changelog M2-T5)
     }
 
     private const string DispatcherCategory = "Microsoft.AspNetCore.SignalR.Internal.DefaultHubDispatcher";
@@ -350,7 +443,7 @@ public sealed class HubHardeningVerificationTests
                 });
             builder.Services.AddAuthorization();
             builder.Services.AddLimiarHub(builder.Configuration);
-            // Filtro global: o HubOptions<TableHub> do AddLimiarHub é ignorado hoje (SEC-H40-02); o global vale nos dois casos.
+            // Filtro global, como o HubExceptionLogFilter do AddLimiarHub (o HubOptions<TableHub> sem UserHasSetValues é ignorado).
             builder.Services.Configure<HubOptions>(o => o.AddFilter(filter));
 
             var app = builder.Build();
@@ -386,6 +479,64 @@ public sealed class HubHardeningVerificationTests
             foreach (var c in _connections) await c.DisposeAsync();
             await _app.StopAsync();
             await _app.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// O <c>Program</c> real em Production, com o <c>appsettings.json</c> do servidor e um provedor de captura sujeito
+    /// às regras de log dele (sem regra própria). Conexão por WebSocket com <c>?access_token=…&amp;pv=1</c>.
+    /// </summary>
+    private sealed class ProductionLoggingApp : IAsyncDisposable
+    {
+        private const string JwtKey = "prod-log-test-key-prod-log-test-key-0001";
+        private readonly WebApplicationFactory<Program> _factory;
+        private readonly List<HubConnection> _connections = [];
+
+        private ProductionLoggingApp(WebApplicationFactory<Program> factory, CapturingLoggerProvider logs)
+        {
+            _factory = factory;
+            Logs = logs;
+        }
+
+        public CapturingLoggerProvider Logs { get; }
+
+        public static ProductionLoggingApp Create()
+        {
+            var logs = new CapturingLoggerProvider();
+            var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+            {
+                b.UseEnvironment("Production");
+                b.UseSetting("Jwt:Key", JwtKey);
+                b.UseSetting("PlayerDirectory:Secret", "prod-log-test-player-directory-secret-0001");
+                b.ConfigureLogging(l => l.AddProvider(logs));
+            });
+            return new ProductionLoggingApp(factory, logs);
+        }
+
+        public async Task<HubConnection> ConnectAsync(string userId)
+        {
+            var server = _factory.Server;
+            var token = new DevTokenIssuer(Options.Create(new JwtOptions { Key = JwtKey }), TimeProvider.System)
+                .Issue(userId, $"dev-{userId}").AccessToken;
+            var url = new Uri(server.BaseAddress, $"{TableHub.Path}?access_token={token}&pv=1");
+            var connection = new HubConnectionBuilder()
+                .WithUrl(url, o =>
+                {
+                    o.Transports = HttpTransportType.WebSockets;
+                    o.SkipNegotiation = true;
+                    o.WebSocketFactory = async (ctx, ct) => await server.CreateWebSocketClient().ConnectAsync(ctx.Uri, ct);
+                })
+                .AddJsonProtocol(o => o.PayloadSerializerOptions = ContractJson.Options)
+                .Build();
+            _connections.Add(connection);
+            await connection.StartAsync();
+            return connection;
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            foreach (var c in _connections) await c.DisposeAsync();
+            await _factory.DisposeAsync();
         }
     }
 

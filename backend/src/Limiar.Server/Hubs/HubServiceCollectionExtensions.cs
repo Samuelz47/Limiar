@@ -40,7 +40,7 @@ public static class HubServiceCollectionExtensions
 {
     /// <summary>
     /// Registra SignalR (JSON estrito de <see cref="HubJson"/>, keep-alive 10 s / timeout 30 s de 03 §3.1, mensagem
-    /// ≤ 4 KB, sem erros detalhados), <see cref="LimiarHubOptions"/> (seção <c>Hub</c>), o cache de idempotência,
+    /// ≤ 4 KB no <see cref="HubOptions"/> global, sem erros detalhados, <see cref="HubExceptionLogFilter"/>), <see cref="LimiarHubOptions"/> (seção <c>Hub</c>), o cache de idempotência,
     /// <c>Context.UserIdentifier</c> = claim <c>sub</c> e a leitura do JWT de <c>?access_token=</c> na rota do hub.
     /// <b>Não</b> registra <see cref="ITableGateway"/>: quem integra (M2-T6) registra a implementação real.
     /// Registra (com <c>TryAdd</c>) o <see cref="ConnectionRegistry"/> e um <see cref="ITableSubscriptions"/> vazio;
@@ -68,8 +68,13 @@ public static class HubServiceCollectionExtensions
                 o.MaximumParallelInvocationsPerClient = 1;
             })
             .AddJsonProtocol(o => o.PayloadSerializerOptions = HubJson.Options);
-        services.AddOptions<HubOptions<TableHub>>()
+        // SEC-H40-02: no HubOptions GLOBAL. Um Configure em HubOptions<TableHub> não marca UserHasSetValues, e aí o
+        // SignalR ignora o HubOptions<TableHub> inteiro (limite efetivo era o padrão de 32 KB). Só há um hub.
+        services.AddOptions<HubOptions>()
             .Configure<IOptions<LimiarHubOptions>>((hub, limiar) => hub.MaximumReceiveMessageSize = limiar.Value.MaximumReceiveMessageSize);
+        // SEC-H40-01: erro inesperado do hub vai para Limiar.Server.Hubs (o dispatcher do SignalR fica em Critical no appsettings).
+        services.TryAddSingleton<HubExceptionLogFilter>();
+        services.Configure<HubOptions>(o => o.AddFilter<HubExceptionLogFilter>());
 
         // 03 §3.1: o app conecta com ?access_token=<JWT> (WebSocket não manda header no browser/Flutter web).
         services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, o =>
