@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Cliente headless (M2-T10): joga pelo SignalR real (03 §3) usando só a projeção que recebe e a BotPolicy da
+    produção. Vive em tests/ porque usa SeededRandomSource (Engine.Testing); não é código de produção.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Os bots jogam com os parâmetros reais do Game Designer, não com uma cópia. -->
+    <None Include="..\..\src\Limiar.Server\config\bots.json" Link="config\bots.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Limiar.Engine\Limiar.Engine.csproj" />
+    <ProjectReference Include="..\..\src\Limiar.Bots\Limiar.Bots.csproj" />
+    <ProjectReference Include="..\..\src\Limiar.Contracts\Limiar.Contracts.csproj" />
+    <ProjectReference Include="..\Limiar.Engine.Testing\Limiar.Engine.Testing.csproj" />
+  </ItemGroup>
+
+</Project>

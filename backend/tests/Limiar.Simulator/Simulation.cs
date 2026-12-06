@@ -50,6 +50,7 @@ public sealed class Simulation
         _options = options;
         _policy = new BotPolicy(parameters);
         _weights = options.Profiles ?? parameters.ProfileWeights;
+        Projection = options.ProjectionChecks ? new ProjectionChecks() : null;
         // 04 A3 (D-017): semente do bot = HMAC com segredo de ≥ 32 bytes. No simulador o "segredo" é derivado da
         // seed para manter a reprodutibilidade; não é segredo de produção.
         _botSecret = System.Security.Cryptography.SHA256.HashData(
@@ -65,6 +66,9 @@ public sealed class Simulation
         return total;
     }
     public Stats Stats => _stats;
+
+    /// <summary>INV-12 (04 B3.2): projeções do servidor conferidas a cada lote de eventos; <c>null</c> se desligado.</summary>
+    public ProjectionChecks? Projection { get; }
 
     /// <summary>Joga <see cref="SimOptions.Hands"/> mãos. Lança <see cref="ViolationException"/> na 1ª violação.</summary>
     public IReadOnlyList<TableRunner> Run()
@@ -98,6 +102,7 @@ public sealed class Simulation
         private readonly List<DomainEvent> _handEvents = [];
         private HandLedger? _ledger;
         private long _now = Epoch;
+        private long _nextVersion = 1; // stateVersion do próximo evento desta mesa (03 §3.2)
 
         public TableState State { get; private set; }
 
@@ -347,6 +352,11 @@ public sealed class Simulation
 
             var ledger = State.Phase == TablePhase.WaitingForPlayers ? null : _ledger;
             var violations = Invariants.Check(before, State, r.Events, House, ledger);
+            if (_sim.Projection is { } projection && !r.Events.IsDefaultOrEmpty)
+            {
+                violations.AddRange(projection.Check($"sim{_index}", _nextVersion, _now, before, State, r.Events));
+                _nextVersion += r.Events.Length;
+            }
             if (violations.Count > 0)
                 throw new ViolationException(violations, Context(globalHand, command, before, State));
         }

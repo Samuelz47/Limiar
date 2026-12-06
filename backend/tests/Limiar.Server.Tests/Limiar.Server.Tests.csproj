@@ -20,6 +20,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Limiar.Server\Limiar.Server.csproj" />
     <ProjectReference Include="..\Limiar.Engine.Testing\Limiar.Engine.Testing.csproj" />
+    <!-- M2-T10: cliente headless (modelo por eventos, jogador SignalR). -->
+    <ProjectReference Include="..\Limiar.HeadlessClient\Limiar.HeadlessClient.csproj" />
   </ItemGroup>
 
 </Project>

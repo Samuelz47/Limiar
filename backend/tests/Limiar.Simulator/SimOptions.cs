@@ -32,6 +32,8 @@ public sealed record SimOptions
     public string? BotsPath { get; init; }
     /// <summary>Falha (código 1) se o tempo de parede passar disso (04 B3.4: &lt; 60 s no CI).</summary>
     public long? MaxDurationMs { get; init; }
+    /// <summary>INV-12: confere PROJ-01/02 sobre o JSON do <c>Projector</c> do servidor (padrão ligado).</summary>
+    public bool ProjectionChecks { get; init; } = true;
     /// <summary>Gancho de teste do próprio simulador: força uma violação na mão global N (prova o dump de falha).</summary>
     public int? InjectViolationAtHand { get; init; }
 
@@ -45,7 +47,7 @@ public sealed record SimOptions
     };
 
     public const string Usage = """
-        Limiar.Simulator — bot-vs-bot com invariantes INV-01..INV-11 (docs/04 B3)
+        Limiar.Simulator — bot-vs-bot com invariantes INV-01..INV-12 (docs/04 B3)
 
           --hands N             mãos no total, somando as mesas (padrão 10000)
           --seed S|random       seed (ulong) ou 'random' (CSPRNG, registrada no log) (padrão 42)
@@ -58,6 +60,7 @@ public sealed record SimOptions
           --out arquivo         relatório (padrão sim-report.json)
           --failure-dir pasta   onde gravar failure-<seed>-<hand>.json (padrão: pasta do --out)
           --bots arquivo        bots.json (padrão: config/bots.json ao lado do executável)
+          --no-projection-checks  desliga a INV-12 (projeções do servidor; padrão ligada)
           --max-duration-ms N   falha se o tempo de parede passar de N ms
         """;
 
@@ -85,6 +88,7 @@ public sealed record SimOptions
                 "--failure-dir" => o with { FailureDir = Value() },
                 "--bots" => o with { BotsPath = Value() },
                 "--max-duration-ms" => o with { MaxDurationMs = PositiveInt(Value(), key) },
+                "--no-projection-checks" => o with { ProjectionChecks = false },
                 "--inject-violation-at-hand" => o with { InjectViolationAtHand = PositiveInt(Value(), key) },
                 _ => throw new ArgumentException($"Opção desconhecida: {key}"),
             };

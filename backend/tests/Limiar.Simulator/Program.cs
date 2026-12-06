@@ -2,7 +2,7 @@ using System.Diagnostics;
 using Limiar.Bots;
 using Limiar.Simulator;
 
-// Limiar.Simulator (04 B3, M1-T12): bot-vs-bot sobre o mesmo motor da produção, invariantes INV-01..INV-11
+// Limiar.Simulator (04 B3, M1-T12): bot-vs-bot sobre o mesmo motor da produção, invariantes INV-01..INV-12
 // após cada comando, sim-report.json reprodutível. Códigos de saída: 0 ok, 1 violação/tempo, 2 uso.
 
 SimOptions options;

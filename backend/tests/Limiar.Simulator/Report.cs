@@ -49,6 +49,17 @@ public static class Report
             w.WriteNumber("delta", totalBuyIns - house.CashOuts - onTables);
             w.WriteEndObject();
 
+            if (sim.Projection is { } proj)
+            {
+                // INV-12: contagens determinísticas (dependem só da seed), então não quebram o byte a byte.
+                w.WriteStartObject("projections");
+                w.WriteBoolean("checked", true);
+                w.WriteNumber("events", proj.Events);
+                w.WriteNumber("frames", proj.Frames);
+                w.WriteNumber("frameChecks", proj.FrameChecks);
+                w.WriteEndObject();
+            }
+
             w.WriteStartObject("byProfile");
             foreach (var (profile, p) in st.ByProfile)
             {
