@@ -7,6 +7,7 @@ using Limiar.Engine.Testing;
 using Limiar.Server.Config;
 using Limiar.Server.Matchmaking;
 using Limiar.Server.Tables;
+using Limiar.Server.Tests.Projections;
 using Limiar.Server.Tests.Tables;
 using Limiar.Server.Wallet;
 
@@ -40,7 +41,8 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
     private long _tables;
     private long _hands;
 
-    public MatchmakerHarness(ulong seed = 1, MatchmakingOptions? options = null)
+    /// <param name="wrapWallet">Troca a carteira que o Matchmaker vê (ex.: para mexer na mesa no meio de uma recompra).</param>
+    public MatchmakerHarness(ulong seed = 1, MatchmakingOptions? options = null, Func<IWalletService, IWalletService>? wrapWallet = null)
     {
         Clock = new FakeClock(StartMs);
         Wallet = new InMemoryWalletService(Escrow, new InMemoryWalletOptions { InitialBalance = 0 });
@@ -51,11 +53,12 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
             new BotPolicy(Config.Value.Bots),
             [.. Enumerable.Range(0, 32).Select(i => (byte)i)],
             Sink,
+            Log,
             HandIdFactory: () => new Guid((int)seed, 0, 0, BitConverter.GetBytes(Interlocked.Increment(ref _hands))));
         Matchmaker = new Matchmaker(new MatchmakerServices(
             Config.Value.Economy,
             Config.Value.Bots.ProfileWeights,
-            Wallet,
+            wrapWallet?.Invoke(Wallet) ?? Wallet,
             Escrow,
             Registry,
             tableServices,
@@ -76,6 +79,16 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
     public TableRegistry Registry { get; } = new();
     public Matchmaker Matchmaker { get; }
     public bool HumansPlay { get; set; } = true;
+
+    /// <summary>Log das mesas e do Matchmaker (os críticos aparecem na falha do <see cref="DisposeAsync"/>).</summary>
+    public ListLogger<Matchmaker> Log { get; } = new();
+
+    /// <summary>
+    /// O teste provoca de propósito uma divergência mesa × ledger. Sem isso, <see cref="DisposeAsync"/> falha se o
+    /// Matchmaker registrou alguma violação da <c>INV-02-LEDGER</c> (SEC-T8-02): todo teste do Matchmaker vira também
+    /// teste de falso positivo do detector.
+    /// </summary>
+    public bool ExpectLedgerViolations { get; set; }
 
     /// <summary>Σ dos saldos dados aos usuários (a banca começa em 0).</summary>
     public long Granted => _granted.Values.Sum();
@@ -230,5 +243,11 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
         }
     }
 
-    public async ValueTask DisposeAsync() => await Matchmaker.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        await Matchmaker.DisposeAsync();
+        if (!ExpectLedgerViolations)
+            Assert.True(Matchmaker.LedgerViolations == 0, string.Join("\n", Log.Entries
+                .Where(e => e.Level == Microsoft.Extensions.Logging.LogLevel.Critical).Select(e => e.Message)));
+    }
 }

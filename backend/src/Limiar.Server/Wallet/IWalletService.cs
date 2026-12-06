@@ -17,8 +17,13 @@ public sealed record TopUpRequest(string TableId, int Seat, long Amount, string 
 /// </summary>
 public sealed record CashOutRequest(string TableId, int Seat, long Amount, string IdempotencyKey);
 
-/// <summary>Resultado de uma operação de carteira. <c>Balance</c>: saldo do dono depois (bot: banca do tier).</summary>
-public sealed record WalletResult(bool Ok, string? Code, long Balance)
+/// <summary>
+/// Resultado de uma operação de carteira. <c>Balance</c>: saldo do dono depois (bot: banca do tier).
+/// <c>Replayed</c>: a <c>IdempotencyKey</c> já tinha sido usada e nada mudou agora; o resultado é o desfecho gravado
+/// da 1ª vez (ou <c>INVALID_AMOUNT</c>, se a mesma chave veio com outro conteúdo). Quem chama <b>nunca</b> repete o
+/// efeito fora da carteira num replay (ex.: mandar a recompra à mesa de novo criaria fichas sem débito, SEC-T8-01).
+/// </summary>
+public sealed record WalletResult(bool Ok, string? Code, long Balance, bool Replayed = false)
 {
     public static WalletResult Success(long balance) => new(true, null, balance);
     public static WalletResult Fail(string code, long balance) => new(false, code, balance);
@@ -26,7 +31,9 @@ public sealed record WalletResult(bool Ok, string? Code, long Balance)
 
 /// <summary>
 /// Carteira e banca (regra de ouro 5, 03 §5). Toda operação tem <c>IdempotencyKey</c>: repetir uma operação
-/// que deu certo devolve o mesmo resultado sem mexer em nada (<c>chip_ledger.idempotency_key UNIQUE</c>).
+/// que deu certo devolve o mesmo resultado, marcado <see cref="WalletResult.Replayed"/>, sem mexer em nada
+/// (<c>chip_ledger.idempotency_key UNIQUE</c>). A chave fica presa ao conteúdo da 1ª operação (mesa, assento,
+/// valor; buy-in: também dono e tier): a mesma chave com outro conteúdo dá <c>INVALID_AMOUNT</c> sem efeito.
 /// O saldo de usuário nunca fica negativo (<c>CHECK balance ≥ 0</c>); a banca dos bots pode (02 §6).
 /// Cada operação que mexe em carteira e escrow é uma transação só: ou as duas mudam, ou nenhuma.
 /// M2: <see cref="InMemoryWalletService"/>; M4: PostgreSQL com a mesma interface (hub e Matchmaker não mudam).
@@ -44,8 +51,26 @@ public interface IWalletService
 
     ValueTask<WalletResult> TopUpAsync(TopUpRequest request, CancellationToken ct = default);
 
-    /// <summary>Desfaz um <see cref="TopUpAsync"/> que a mesa recusou: tira do escrow e devolve ao dono.</summary>
-    ValueTask<WalletResult> RevertTopUpAsync(TopUpRequest original, CancellationToken ct = default);
+    /// <summary>
+    /// Desfecho gravado da recompra com esta chave, sem efeito: <c>null</c> se a chave nunca foi usada; senão o
+    /// resultado marcado <see cref="WalletResult.Replayed"/> (<c>Ok</c> = débito feito e não estornado; recusa = o
+    /// código gravado por <see cref="RevertTopUpAsync"/>; <c>INVALID_AMOUNT</c> = chave com outro conteúdo).
+    /// M4: <c>SELECT</c> no <c>chip_ledger</c> pela <c>idempotency_key</c>.
+    /// </summary>
+    ValueTask<WalletResult?> FindTopUpAsync(TopUpRequest request, CancellationToken ct = default);
+
+    /// <summary>
+    /// Desfaz um <see cref="TopUpAsync"/> que a mesa recusou: tira do escrow e devolve ao dono. A chave original passa
+    /// a guardar a recusa (<paramref name="refusalCode"/>): repetir a recompra com ela devolve essa recusa, sem débito.
+    /// </summary>
+    ValueTask<WalletResult> RevertTopUpAsync(TopUpRequest original, string refusalCode, CancellationToken ct = default);
 
     ValueTask<WalletResult> CashOutAsync(CashOutRequest request, CancellationToken ct = default);
+
+    /// <summary>
+    /// Fichas que entraram na mesa pelo ledger (<c>refId = tableId</c>): débitos de buy-in e recompra − estornos −
+    /// cash-outs, de carteiras e bancas. Base do <c>INV-02-LEDGER</c> (SEC-T8-02): com a mesa parada, é igual ao livro
+    /// de fichas dela (<c>TableCashBook.Expected</c>) mais o que foi debitado e a mesa ainda não publicou.
+    /// </summary>
+    ValueTask<long> GetTableNetAsync(string tableId, CancellationToken ct = default);
 }
