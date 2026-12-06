@@ -58,4 +58,13 @@ internal static partial class HubLog
     [LoggerMessage(EventId = 4106, EventName = "ReplacedConnectionCommand", Level = LogLevel.Debug,
         Message = "Comando {Method} de {UserId} na conexão substituída {ConnectionId}; recusado e conexão fechada")]
     public static partial void ReplacedConnectionCommand(ILogger logger, string method, string userId, string connectionId);
+
+    // SEC-H40-01: erro real do hub (não HubException), numa categoria Limiar.* — a do SignalR fica em Critical.
+    [LoggerMessage(EventId = 4107, EventName = "UnexpectedHubMethodError", Level = LogLevel.Error,
+        Message = "Erro inesperado no método {Method} do hub: {ExceptionType}")]
+    public static partial void UnexpectedHubMethodError(ILogger logger, string method, string exceptionType, Exception exception);
+
+    [LoggerMessage(EventId = 4108, EventName = "UnexpectedHubLifetimeError", Level = LogLevel.Error,
+        Message = "Erro inesperado em {Hook} do hub: {ExceptionType}")]
+    public static partial void UnexpectedHubLifetimeError(ILogger logger, string hook, string exceptionType, Exception exception);
 }
