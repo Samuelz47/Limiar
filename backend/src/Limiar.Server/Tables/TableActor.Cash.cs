@@ -17,6 +17,11 @@ namespace Limiar.Server.Tables;
 /// <c>BuyIns + Rebuys</c> é igual aos débitos do ledger da mesa menos os estornos e <c>CashOuts</c> é igual aos
 /// créditos de cash-out do ledger (cada <see cref="PlayerRemoved"/> vira exatamente um cash-out).
 /// </para>
+/// <para>
+/// Esta conferência é <b>autorreferente</b> (SEC-T8-02): pega bug do engine que mexa em stack sem evento, mas não pega
+/// divergência entre a mesa e o dinheiro de fora (recompra aplicada sem débito, cash-out que falhou). Essa é a
+/// <c>INV-02-LEDGER</c>, feita pelo Matchmaker a cada fim de mão com este mesmo livro contra o ledger e o escrow.
+/// </para>
 /// </summary>
 public sealed record TableCashBook(long BuyIns, long Rebuys, long CashOuts)
 {
@@ -30,17 +35,18 @@ public sealed record TableCashBook(long BuyIns, long Rebuys, long CashOuts)
     {
         var book = this;
         foreach (var e in events)
-        {
-            book = e switch
-            {
-                PlayerSeated s => book with { BuyIns = book.BuyIns + s.Stack },
-                PlayerRebought r => book with { Rebuys = book.Rebuys + r.Amount },
-                PlayerRemoved r => book with { CashOuts = book.CashOuts + r.CashOut },
-                _ => book,
-            };
-        }
+            book = book.With(e);
         return book;
     }
+
+    /// <summary>Soma ao livro o efeito de fichas de um evento (o Matchmaker refaz o livro evento a evento, INV-02-LEDGER).</summary>
+    public TableCashBook With(DomainEvent e) => e switch
+    {
+        PlayerSeated s => this with { BuyIns = BuyIns + s.Stack },
+        PlayerRebought r => this with { Rebuys = Rebuys + r.Amount },
+        PlayerRemoved r => this with { CashOuts = CashOuts + r.CashOut },
+        _ => this,
+    };
 }
 
 /// <summary>
@@ -64,7 +70,8 @@ public sealed record TableCashView(long StateVersion, TableCashBook Book, long C
 /// débito continua acontecendo antes do <see cref="RebuyAsync"/> e a recusa dele continua estornando: a pré-checagem
 /// não substitui o estorno, porque a mesa pode mudar entre as duas mensagens.</item>
 /// <item><b>Livro de fichas</b> (<see cref="TableCashBook"/>): conferido a cada lote aplicado; divergência é bug crítico
-/// (regra de ouro 6) e vai para o log como <c>INV-02</c>.</item>
+/// (regra de ouro 6) e vai para o log como <c>INV-02</c>. A conferência contra ledger e escrow (<c>INV-02-LEDGER</c>) é do
+/// Matchmaker.</item>
 /// </list>
 /// Fold de quem sai no meio da mão, dinheiro morto, assento livre só no cleanup, oferta de recompra de 10 s e remoção
 /// por AFK/<c>broke</c> são do engine (<see cref="TableEngine"/>); o cash-out de cada <see cref="PlayerRemoved"/> é

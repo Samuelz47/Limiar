@@ -30,7 +30,8 @@ public sealed class InMemoryWalletTests
         var r2 = await _wallet.BuyInAsync(BuyIn("a", 2, 600, "k1"));
 
         Assert.True(r1.Ok);
-        Assert.Equal(r1, r2);
+        Assert.False(r1.Replayed);
+        Assert.Equal(r1 with { Replayed = true }, r2);
         Assert.Equal(400, await _wallet.GetBalanceAsync("a"));
         Assert.Equal(600, (await _escrow.GetAsync("t1", 2))!.Stack);
         var entry = Assert.Single(_wallet.Ledger);
@@ -90,11 +91,98 @@ public sealed class InMemoryWalletTests
         Assert.True((await _wallet.TopUpAsync(topUp)).Ok);
         Assert.Equal((500L, 500L), ((await _escrow.GetAsync("t1", 0))!.Stack, await _wallet.GetBalanceAsync("a")));
 
-        Assert.True((await _wallet.RevertTopUpAsync(topUp)).Ok);
-        Assert.True((await _wallet.RevertTopUpAsync(topUp)).Ok); // idempotente
+        Assert.True((await _wallet.RevertTopUpAsync(topUp, ErrorCodes.WrongPhase)).Ok);
+        Assert.True((await _wallet.RevertTopUpAsync(topUp, ErrorCodes.WrongPhase)).Ok); // idempotente
         Assert.Equal((300L, 700L), ((await _escrow.GetAsync("t1", 0))!.Stack, await _wallet.GetBalanceAsync("a")));
         Assert.Equal(ErrorCodes.InsufficientBalance, (await _wallet.TopUpAsync(new TopUpRequest("t1", 0, 701, "r2"))).Code);
-        Assert.False((await _wallet.RevertTopUpAsync(new TopUpRequest("t1", 0, 50, "nunca"))).Ok);
+        Assert.False((await _wallet.RevertTopUpAsync(new TopUpRequest("t1", 0, 50, "nunca"), ErrorCodes.WrongPhase)).Ok);
+    }
+
+    // ------------------------------------------------ SEC-T8-01: idempotência da recompra (LED-01)
+
+    [Fact]
+    public async Task Repeated_top_up_key_is_a_marked_replay_without_a_second_debit()
+    {
+        await _wallet.BuyInAsync(BuyIn("a", 0, 300, "k1"));
+        var topUp = new TopUpRequest("t1", 0, 200, "r1");
+        Assert.Null(await _wallet.FindTopUpAsync(topUp));
+
+        var first = await _wallet.TopUpAsync(topUp);
+        var again = await _wallet.TopUpAsync(topUp);
+
+        Assert.Equal((true, false), (first.Ok, first.Replayed));
+        Assert.Equal(first with { Replayed = true }, again);
+        Assert.Equal(first with { Replayed = true }, await _wallet.FindTopUpAsync(topUp));
+        Assert.Equal((500L, 500L), ((await _escrow.GetAsync("t1", 0))!.Stack, await _wallet.GetBalanceAsync("a")));
+        Assert.Equal(2, _wallet.Ledger.Count);
+    }
+
+    [Fact]
+    public async Task Top_up_key_is_bound_to_its_content()
+    {
+        await _wallet.BuyInAsync(BuyIn("a", 0, 300, "k1"));
+        await _wallet.BuyInAsync(BuyIn("b", 1, 300, "k2"));
+        Assert.True((await _wallet.TopUpAsync(new TopUpRequest("t1", 0, 200, "r1"))).Ok);
+        var before = (_wallet.Ledger.Count, Total, await _wallet.GetBalanceAsync("a"), await _wallet.GetBalanceAsync("b"));
+
+        foreach (var other in new[] { new TopUpRequest("t1", 0, 100, "r1"), new TopUpRequest("t1", 1, 200, "r1"), new TopUpRequest("t2", 0, 200, "r1") })
+        {
+            var r = await _wallet.TopUpAsync(other);
+            Assert.Equal((false, ErrorCodes.InvalidAmount, true), (r.Ok, r.Code, r.Replayed));
+            Assert.Equal(ErrorCodes.InvalidAmount, (await _wallet.FindTopUpAsync(other))!.Code);
+            Assert.False((await _wallet.RevertTopUpAsync(other, ErrorCodes.WrongPhase)).Ok); // não desfaz o débito de outro conteúdo
+        }
+
+        Assert.Equal(before, (_wallet.Ledger.Count, Total, await _wallet.GetBalanceAsync("a"), await _wallet.GetBalanceAsync("b")));
+        Assert.Equal(500, (await _escrow.GetAsync("t1", 0))!.Stack);
+    }
+
+    [Fact]
+    public async Task Revert_turns_the_original_key_into_the_table_refusal()
+    {
+        await _wallet.BuyInAsync(BuyIn("a", 0, 300, "k1"));
+        var topUp = new TopUpRequest("t1", 0, 200, "r1");
+        await _wallet.TopUpAsync(topUp);
+        Assert.True((await _wallet.RevertTopUpAsync(topUp, ErrorCodes.WrongPhase)).Ok);
+        var before = (_wallet.Ledger.Count, Total, await _wallet.GetBalanceAsync("a"));
+
+        // Antes: a chave continuava "Ok" e a repetição era tratada como débito feito (crédito sem débito na mesa).
+        var again = await _wallet.TopUpAsync(topUp);
+        Assert.Equal((false, ErrorCodes.WrongPhase, true), (again.Ok, again.Code, again.Replayed));
+        Assert.Equal(ErrorCodes.WrongPhase, (await _wallet.FindTopUpAsync(topUp))!.Code);
+        Assert.Equal(before, (_wallet.Ledger.Count, Total, await _wallet.GetBalanceAsync("a")));
+        Assert.Equal(300, (await _escrow.GetAsync("t1", 0))!.Stack);
+    }
+
+    [Fact]
+    public async Task Failed_operations_record_nothing_so_the_key_can_be_retried()
+    {
+        await _wallet.BuyInAsync(BuyIn("a", 0, 300, "k1"));
+        var topUp = new TopUpRequest("t1", 0, 800, "r1");
+        Assert.Equal(ErrorCodes.InsufficientBalance, (await _wallet.TopUpAsync(topUp)).Code);
+        Assert.Null(await _wallet.FindTopUpAsync(topUp));
+
+        _wallet.SetBalance("a", 800);
+        Assert.True((await _wallet.TopUpAsync(topUp)).Ok);
+        Assert.True((await _wallet.FindTopUpAsync(topUp))!.Ok);
+        Assert.Equal(0, await _wallet.GetBalanceAsync("a"));
+    }
+
+    [Fact]
+    public async Task Table_net_follows_the_ledger_entries_of_the_table()
+    {
+        await _wallet.BuyInAsync(BuyIn("a", 0, 300, "k1"));
+        await _wallet.BuyInAsync(new BuyInRequest("t1", 1, "rookie", EscrowOwner.Bot, 400, "b1"));
+        await _wallet.BuyInAsync(BuyIn("b", 0, 500, "k2", "t2"));
+        var topUp = new TopUpRequest("t1", 0, 200, "r1");
+        await _wallet.TopUpAsync(topUp);
+        Assert.Equal(900, await _wallet.GetTableNetAsync("t1"));
+
+        await _wallet.RevertTopUpAsync(topUp, ErrorCodes.WrongPhase);
+        await _wallet.CashOutAsync(new CashOutRequest("t1", 1, 250, "c1"));
+        Assert.Equal(300 + 400 - 250, await _wallet.GetTableNetAsync("t1"));
+        Assert.Equal(500, await _wallet.GetTableNetAsync("t2"));
+        Assert.Equal(0, await _wallet.GetTableNetAsync("t3"));
     }
 
     [Fact]

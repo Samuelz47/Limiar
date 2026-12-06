@@ -134,6 +134,11 @@ public sealed class Matchmaker : IAsyncDisposable
     /// <c>Rebuy</c> (03 §3.3, 01 §8): debita a carteira para o escrow e só então manda a recompra à mesa;
     /// recusa da mesa desfaz o débito. Recompra precisa passar por aqui (nunca direto no <see cref="TableActor"/>),
     /// senão a mesa criaria fichas sem débito.
+    /// <para>
+    /// <paramref name="idempotencyKey"/> (o <c>commandId</c> do cliente na M4-T18) vale para a operação inteira, presa a
+    /// <c>(userId, mesa, assento, valor)</c>: repetir a chave devolve o desfecho gravado (aplicada ou a recusa da mesa)
+    /// sem débito novo e sem mandar nada à mesa; a mesma chave com outro conteúdo dá <c>INVALID_AMOUNT</c> (SEC-T8-01).
+    /// </para>
     /// </summary>
     public Task<MatchmakingResult> RebuyAsync(string userId, long amount, string? idempotencyKey = null)
     {
@@ -143,6 +148,14 @@ public sealed class Matchmaker : IAsyncDisposable
 
     /// <summary>Servidor em drain (03 §9): sem novos assentos.</summary>
     public bool IsDraining => Volatile.Read(ref _drainingFlag);
+
+    private long _ledgerViolations;
+
+    /// <summary>
+    /// Fins de mão em que a conferência mesa × ledger × escrow (<c>INV-02-LEDGER</c>, SEC-T8-02) falhou desde a
+    /// criação. Sempre 0; diferente disso é bug crítico (regra de ouro 6). A reação (além do log) é da M4-T20.
+    /// </summary>
+    public long LedgerViolations => Volatile.Read(ref _ledgerViolations);
 
     private bool _drainingFlag;
 
@@ -357,10 +370,12 @@ public sealed class Matchmaker : IAsyncDisposable
         var key = $"buyin:{slot.Id}:{seat}:{r.IdempotencyKey ?? Guid.NewGuid().ToString("N")}";
         var buyIn = await _s.Wallet.BuyInAsync(
             new BuyInRequest(slot.Id, seat, slot.Room.Tier, EscrowOwner.User(player.UserId), r.BuyIn, key)).ConfigureAwait(false);
-        if (!buyIn.Ok)
+        if (!buyIn.Ok || buyIn.Replayed)
         {
+            // Replay (chave de buy-in já usada): o débito daquela vez já foi para um escrow (e talvez já voltou num
+            // cash-out). Sentar de novo criaria fichas sem débito, como na recompra (SEC-T8-01).
             slot.Seats[seat] = null;
-            return JoinResult.Rejected(buyIn.Code ?? ErrorCodes.InsufficientBalance);
+            return JoinResult.Rejected(buyIn.Ok ? ErrorCodes.AlreadySeated : buyIn.Code ?? ErrorCodes.InsufficientBalance);
         }
 
         var sit = await SubmitAsync(slot, new SitDown(seat, playerId, r.BuyIn)).ConfigureAwait(false);
@@ -375,6 +390,7 @@ public sealed class Matchmaker : IAsyncDisposable
         }
 
         slot.Seats[seat] = new Human(playerId, player, network, Left: false);
+        slot.PendingBuyIns[seat] = r.BuyIn;
         _s.Registry.SetSeat(slot.Id, new RegisteredSeat(seat, playerId, IsBot: false, player.UserId, player.DisplayName));
         if (slot.FirstHumanAtMs is null)
         {
@@ -465,8 +481,14 @@ public sealed class Matchmaker : IAsyncDisposable
     }
 
     /// <summary>
-    /// <c>Rebuy</c> (M2-T8): a mesa confere antes (sem efeito) e só então a carteira é debitada; assim a recusa comum
-    /// (<c>INVALID_AMOUNT</c>, <c>WRONG_PHASE</c>, CASH-02) não gera lançamento nem estorno no ledger.
+    /// <c>Rebuy</c> (M2-T8): a mesa confere antes (sem efeito) e só então a carteira é debitada; assim a recompra comum
+    /// recusada (<c>INVALID_AMOUNT</c>, <c>WRONG_PHASE</c>, CASH-02) não gera lançamento nem estorno no ledger.
+    /// <para>
+    /// Com chave (SEC-T8-01): o desfecho gravado é consultado antes da pré-checagem, para a repetição devolver o
+    /// mesmo desfecho mesmo que a mesa já esteja noutra fase. A chave da carteira é <c>rebuy:{userId}:{key}</c> e o
+    /// conteúdo (mesa, assento, valor) fica gravado com ela. Recusa na pré-checagem não grava nada: a mesma chave pode
+    /// ser tentada de novo (débito único, porque nada foi debitado da 1ª vez).
+    /// </para>
     /// </summary>
     private async Task<MatchmakingResult> RebuyCoreAsync(string userId, long amount, string? key)
     {
@@ -474,13 +496,30 @@ public sealed class Matchmaker : IAsyncDisposable
             return MatchmakingResult.Fail(ErrorCodes.NotSeated);
         if (amount <= 0)
             return MatchmakingResult.Fail(ErrorCodes.InvalidAmount);
+
+        var request = new TopUpRequest(a.TableId, a.Seat, amount, $"rebuy:{userId}:{key ?? Guid.NewGuid().ToString("N")}");
+        if (key is not null && await _s.Wallet.FindTopUpAsync(request).ConfigureAwait(false) is { } recorded)
+            return Replayed(slot, request, recorded);
+
         var check = await CheckRebuyAsync(slot, a, amount).ConfigureAwait(false);
         if (check is not null)
             return MatchmakingResult.Fail(check);
 
-        var request = new TopUpRequest(a.TableId, a.Seat, amount, $"rebuy:{a.TableId}:{a.Seat}:{key ?? Guid.NewGuid().ToString("N")}");
         var r = await TopUpAndSubmitAsync(slot, a.PlayerId, request).ConfigureAwait(false);
         return r.Ok ? MatchmakingResult.Success(slot.Actor.Current.StateVersion) : MatchmakingResult.Fail(r.Code!);
+    }
+
+    /// <summary>
+    /// Repetição de uma recompra já processada: devolve o desfecho gravado e não manda nada à mesa. Aplicada → versão
+    /// atual da mesa (o estado em qualquer versão a partir da que aplicou já inclui a recompra).
+    /// </summary>
+    private MatchmakingResult Replayed(Slot slot, TopUpRequest request, WalletResult recorded)
+    {
+        _log.LogInformation("Matchmaker: recompra {Key} repetida na mesa {TableId}: desfecho gravado ({Outcome})",
+            request.IdempotencyKey, slot.Id, recorded.Ok ? "aplicada" : recorded.Code);
+        return recorded.Ok
+            ? MatchmakingResult.Success(slot.Actor.Current.StateVersion)
+            : MatchmakingResult.Fail(recorded.Code ?? ErrorCodes.InvalidAmount);
     }
 
     /// <summary>
@@ -491,6 +530,13 @@ public sealed class Matchmaker : IAsyncDisposable
     private async Task<(bool Ok, string? Code)> TopUpAndSubmitAsync(Slot slot, string playerId, TopUpRequest request)
     {
         var debit = await _s.Wallet.TopUpAsync(request).ConfigureAwait(false);
+        if (debit.Replayed)
+        {
+            // A chave já foi usada: nada foi debitado agora, então a mesa não pode aplicar nada (SEC-T8-01).
+            _log.LogWarning("Matchmaker: recompra {Key} já processada; desfecho gravado devolvido sem ir à mesa {TableId}",
+                request.IdempotencyKey, slot.Id);
+            return (debit.Ok, debit.Code);
+        }
         if (!debit.Ok)
             return (false, debit.Code);
 
@@ -501,10 +547,11 @@ public sealed class Matchmaker : IAsyncDisposable
             return (true, null);
         }
 
-        var revert = await _s.Wallet.RevertTopUpAsync(request).ConfigureAwait(false);
+        var refusal = r?.Code ?? ErrorCodes.WrongPhase;
+        var revert = await _s.Wallet.RevertTopUpAsync(request, refusal).ConfigureAwait(false);
         if (!revert.Ok)
             _log.LogCritical("Matchmaker: estorno da recompra {Key} falhou ({Code})", request.IdempotencyKey, revert.Code);
-        return (false, r?.Code ?? ErrorCodes.WrongPhase);
+        return (false, refusal);
     }
 
     // ---------------------------------------------------------------- eventos das mesas
@@ -517,8 +564,12 @@ public sealed class Matchmaker : IAsyncDisposable
         for (var i = 0; i < update.Events.Length; i++)
         {
             var version = update.FirstVersion + i;
+            slot.Book = slot.Book.With(update.Events[i]);
             switch (update.Events[i])
             {
+                case PlayerSeated s:
+                    slot.PendingBuyIns.Remove(s.Seat);
+                    break;
                 case PlayerRemoved p:
                     await OnPlayerRemovedAsync(slot, p, version).ConfigureAwait(false);
                     break;
@@ -531,7 +582,7 @@ public sealed class Matchmaker : IAsyncDisposable
                     else slot.PendingTopUps.Remove(p.Seat);
                     break;
                 case PotsAwarded a:
-                    await OnHandSettledAsync(slot, a, update.State.HandNumber).ConfigureAwait(false);
+                    await OnHandSettledAsync(slot, a, update.State.HandNumber, version).ConfigureAwait(false);
                     break;
             }
         }
@@ -560,6 +611,7 @@ public sealed class Matchmaker : IAsyncDisposable
         if (!result.Ok)
             _log.LogCritical("Matchmaker: cash-out {Key} de {CashOut} falhou ({Code})", key, p.CashOut, result.Code);
         slot.PendingTopUps.Remove(p.Seat);
+        slot.PendingBuyIns.Remove(p.Seat);
 
         switch (occupant)
         {
@@ -585,13 +637,17 @@ public sealed class Matchmaker : IAsyncDisposable
         _s.Registry.ClearSeat(slot.Id, seat);
     }
 
-    /// <summary>Fim de mão: stacks no escrow (03 §5 regra 2) e recompra dos bots abaixo de 30% (02 §6).</summary>
-    private async Task OnHandSettledAsync(Slot slot, PotsAwarded awarded, long handNumber)
+    /// <summary>
+    /// Fim de mão: stacks no escrow (03 §5 regra 2), conferência mesa × ledger × escrow (<c>INV-02-LEDGER</c>) e
+    /// recompra dos bots abaixo de 30% (02 §6).
+    /// </summary>
+    private async Task OnHandSettledAsync(Slot slot, PotsAwarded awarded, long handNumber, long version)
     {
         var stacks = awarded.Stacks
             .Select(s => new EscrowStack(s.Seat, s.Amount + slot.PendingTopUps.GetValueOrDefault(s.Seat)))
             .ToList();
         await _s.Escrow.PersistHandAsync(slot.Id, handNumber, stacks).ConfigureAwait(false);
+        await AuditLedgerAsync(slot, handNumber, version).ConfigureAwait(false);
 
         var fraction = _s.Economy.House.BotRebuyBelowFraction;
         foreach (var s in awarded.Stacks)
@@ -605,6 +661,36 @@ public sealed class Matchmaker : IAsyncDisposable
             if (!r.Ok)
                 _log.LogDebug("Matchmaker: recompra do bot {Seat} na mesa {TableId} recusada ({Code})", s.Seat, slot.Id, r.Code);
         }
+    }
+
+    /// <summary>
+    /// <c>INV-02-LEDGER</c> (SEC-T8-02, regra de ouro 6): a INV-02 da própria mesa (<see cref="TableCashBook"/>) só
+    /// confere a mesa contra os eventos dela; aqui ela é conferida contra o dinheiro de fora. O Matchmaker refaz o livro
+    /// da mesa com os eventos na ordem em que os processa, então na versão do <c>PotsAwarded</c> vale:
+    /// <code>
+    /// ledger (débitos − estornos − cash-outs, refId = mesa) == livro.Expected + recompras e buy-ins pendentes
+    /// Σ escrow da mesa                                     == livro.Expected + recompras e buy-ins pendentes
+    /// </code>
+    /// "Pendente" = debitado e aceito pela mesa, mas com o <c>PlayerRebought</c>/<c>PlayerSeated</c> ainda na fila do
+    /// Matchmaker. Divergência = fichas criadas ou perdidas entre mesa e carteira (ex.: recompra aplicada sem débito,
+    /// cash-out que falhou): log crítico <c>INV-02-LEDGER</c> e <see cref="LedgerViolations"/>.
+    /// </summary>
+    private async Task AuditLedgerAsync(Slot slot, long handNumber, long version)
+    {
+        var pending = slot.PendingTopUps.Values.Sum() + slot.PendingBuyIns.Values.Sum();
+        var expected = slot.Book.Expected + pending;
+        var ledger = await _s.Wallet.GetTableNetAsync(slot.Id).ConfigureAwait(false);
+        long escrow = 0;
+        for (var seat = 0; seat < HandRules.SeatCount; seat++)
+            escrow += (await _s.Escrow.GetAsync(slot.Id, seat).ConfigureAwait(false))?.Stack ?? 0;
+        if (ledger == expected && escrow == expected)
+            return;
+
+        Interlocked.Increment(ref _ledgerViolations);
+        _log.LogCritical(
+            "Mesa {TableId}: INV-02-LEDGER violada na mão {Hand} (versão {Version}): ledger {Ledger} / escrow {Escrow} ≠ " +
+            "buy-ins {BuyIns} + recompras {Rebuys} − cash-outs {CashOuts} + pendentes {Pending}",
+            slot.Id, handNumber, version, ledger, escrow, slot.Book.BuyIns, slot.Book.Rebuys, slot.Book.CashOuts, pending);
     }
 
     // ---------------------------------------------------------------- bots e ciclo de vida da mesa
@@ -649,7 +735,7 @@ public sealed class Matchmaker : IAsyncDisposable
 
         var key = $"botbuyin:{slot.Id}:{seat}:{playerId}";
         var debit = await _s.Wallet.BuyInAsync(new BuyInRequest(slot.Id, seat, room.Tier, EscrowOwner.Bot, buyIn, key)).ConfigureAwait(false);
-        if (!debit.Ok)
+        if (!debit.Ok || debit.Replayed) // a chave tem um playerId novo: replay aqui seria bug, e sentar criaria fichas
         {
             slot.Seats[seat] = null;
             _log.LogError("Matchmaker: buy-in do bot na mesa {TableId} falhou ({Code})", slot.Id, debit.Code);
@@ -667,6 +753,7 @@ public sealed class Matchmaker : IAsyncDisposable
             return false;
         }
 
+        slot.PendingBuyIns[seat] = buyIn;
         _s.Registry.SetSeat(slot.Id, new RegisteredSeat(seat, playerId, IsBot: true, UserId: null, DisplayName: null));
         return true;
     }
@@ -759,6 +846,12 @@ public sealed class Matchmaker : IAsyncDisposable
         public long Sequence { get; } = sequence;
         public Occupant?[] Seats { get; } = new Occupant?[HandRules.SeatCount];
         public Dictionary<int, long> PendingTopUps { get; } = [];
+
+        /// <summary>Buy-ins debitados e aceitos pela mesa cujo <c>PlayerSeated</c> o Matchmaker ainda não processou.</summary>
+        public Dictionary<int, long> PendingBuyIns { get; } = [];
+
+        /// <summary>Livro de fichas da mesa refeito com os eventos na ordem em que o Matchmaker os processa (INV-02-LEDGER).</summary>
+        public TableCashBook Book { get; set; } = TableCashBook.Empty;
         public long? FirstHumanAtMs { get; set; }
         public IDisposable? FillTimer { get; set; }
         public PendingSwap? Swap { get; set; }

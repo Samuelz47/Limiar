@@ -685,6 +685,7 @@ internal static class CashChecks
     /// <item>cada mesa: livro = ledger da mesa (débitos − estornos = buy-ins + recompras; créditos sem estorno = cash-outs);</item>
     /// <item>sistema: <c>Σ mesas + Σ cash-outs == Σ buy-ins + Σ recompras</c> pelo ledger (INV-02 literal) e
     /// <c>Σ carteiras + Σ bancas + Σ mesas == concedido</c>; nenhuma carteira negativa.</item>
+    /// <item>o Matchmaker não registrou violação da <c>INV-02-LEDGER</c> em nenhum fim de mão.</item>
     /// </list>
     /// </summary>
     public static async Task AssertConservedAsync(AppHost host, IReadOnlyCollection<string> users)
@@ -709,7 +710,9 @@ internal static class CashChecks
             var credited = mine.Where(l => Credits.Contains(l.Reason) && !IsRevert(l)).Sum(l => l.Delta);
             Assert.Equal(cash.Book.BuyIns + cash.Book.Rebuys, debited - reverted);
             Assert.Equal(cash.Book.CashOuts, credited);
+            Assert.Equal(cash.Book.Expected, await wallet.GetTableNetAsync(table.TableId));
         }
+        Assert.Equal(0, host.Matchmaker.LedgerViolations); // INV-02-LEDGER a cada fim de mão (SEC-T8-02), sem falso positivo
 
         var buyIns = -ledger.Where(l => Debits.Contains(l.Reason)).Sum(l => l.Delta);
         var cashOuts = ledger.Where(l => Credits.Contains(l.Reason)).Sum(l => l.Delta);

@@ -28,8 +28,11 @@ public sealed record LedgerEntry(
 
 /// <summary>
 /// <see cref="IWalletService"/> em memória (M2), thread-safe. Carteira, banca, ledger e escrow mudam sob o
-/// mesmo lock (<see cref="InMemoryEscrowStore.Gate"/>): cada operação é atômica, o saldo de usuário nunca
-/// fica negativo e uma <c>IdempotencyKey</c> já aplicada devolve o resultado gravado sem efeito.
+/// mesmo lock (<see cref="InMemoryEscrowStore.Gate"/>): cada operação é atômica e o saldo de usuário nunca
+/// fica negativo. Cada <c>IdempotencyKey</c> aplicada fica gravada com o conteúdo da operação e o desfecho dela:
+/// repetir devolve o desfecho marcado <see cref="WalletResult.Replayed"/>, sem efeito; outro conteúdo com a mesma
+/// chave dá <c>INVALID_AMOUNT</c> (o <c>UNIQUE</c> do <c>chip_ledger</c> no M4). O estorno de uma recompra troca o
+/// desfecho da chave original pela recusa da mesa (SEC-T8-01).
 /// </summary>
 public sealed class InMemoryWalletService(InMemoryEscrowStore escrow, InMemoryWalletOptions? options = null) : IWalletService
 {
@@ -37,8 +40,12 @@ public sealed class InMemoryWalletService(InMemoryEscrowStore escrow, InMemoryWa
     private readonly long _initialBalance = Math.Max(0, (options ?? new()).InitialBalance);
     private readonly Dictionary<string, long> _balances = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long> _house = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, WalletResult> _applied = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Applied> _applied = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _tableNet = new(StringComparer.Ordinal);
     private readonly List<LedgerEntry> _ledger = [];
+
+    /// <summary>Operação já aplicada: o conteúdo a que a chave ficou presa e o desfecho gravado.</summary>
+    private sealed record Applied(string Content, WalletResult Result);
 
     private Lock Gate => _escrow.Gate;
 
@@ -58,9 +65,10 @@ public sealed class InMemoryWalletService(InMemoryEscrowStore escrow, InMemoryWa
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.IdempotencyKey);
+        var content = Content(request);
         lock (Gate)
         {
-            if (_applied.TryGetValue(request.IdempotencyKey, out var done)) return Done(done);
+            if (Replay(request.IdempotencyKey, content) is { } done) return Done(done);
             if (request.Amount <= 0) return Fail(ErrorCodes.InvalidAmount, request.Owner, request.Tier);
             if (_escrow.Find(request.TableId, request.Seat) is not null
                 || (request.Owner.Type == EscrowOwnerType.User && _escrow.FindUser(request.Owner.UserId!) is not null))
@@ -80,7 +88,7 @@ public sealed class InMemoryWalletService(InMemoryEscrowStore escrow, InMemoryWa
                 after = MoveHouse(request.Tier, -request.Amount, LedgerReasons.BotBuyIn, refId, key);
             }
             _escrow.Insert(new EscrowEntry(request.TableId, request.Seat, request.Tier, request.Owner, request.Amount, 0));
-            return Commit(key, after);
+            return Commit(key, content, after);
         }
     }
 
@@ -88,9 +96,10 @@ public sealed class InMemoryWalletService(InMemoryEscrowStore escrow, InMemoryWa
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.IdempotencyKey);
+        var content = Content(request);
         lock (Gate)
         {
-            if (_applied.TryGetValue(request.IdempotencyKey, out var done)) return Done(done);
+            if (Replay(request.IdempotencyKey, content) is { } done) return Done(done);
             if (_escrow.Find(request.TableId, request.Seat) is not { } e) return ValueTask.FromResult(WalletResult.Fail(ErrorCodes.NotSeated, 0));
             if (request.Amount <= 0) return Fail(ErrorCodes.InvalidAmount, e.Owner, e.Tier);
 
@@ -105,19 +114,30 @@ public sealed class InMemoryWalletService(InMemoryEscrowStore escrow, InMemoryWa
                 after = MoveHouse(e.Tier, -request.Amount, LedgerReasons.BotRebuy, e.TableId, request.IdempotencyKey);
             }
             _escrow.Replace(e with { Stack = e.Stack + request.Amount });
-            return Commit(request.IdempotencyKey, after);
+            return Commit(request.IdempotencyKey, content, after);
         }
     }
 
-    public ValueTask<WalletResult> RevertTopUpAsync(TopUpRequest original, CancellationToken ct = default)
+    public ValueTask<WalletResult?> FindTopUpAsync(TopUpRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.IdempotencyKey);
+        lock (Gate) return ValueTask.FromResult(Replay(request.IdempotencyKey, Content(request)));
+    }
+
+    public ValueTask<WalletResult> RevertTopUpAsync(TopUpRequest original, string refusalCode, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(original);
+        ArgumentException.ThrowIfNullOrWhiteSpace(original.IdempotencyKey);
+        ArgumentException.ThrowIfNullOrWhiteSpace(refusalCode);
         var key = "revert:" + original.IdempotencyKey;
+        var content = Content(original);
         lock (Gate)
         {
-            if (_applied.TryGetValue(key, out var done)) return Done(done);
-            if (_applied.GetValueOrDefault(original.IdempotencyKey) is not { Ok: true })
-                return ValueTask.FromResult(WalletResult.Fail(ErrorCodes.InvalidAmount, 0)); // nada a desfazer
+            if (Replay(key, content) is { } done) return Done(done);
+            // Só se desfaz um débito feito com este mesmo conteúdo e ainda não estornado.
+            if (!_applied.TryGetValue(original.IdempotencyKey, out var debit) || debit.Content != content || !debit.Result.Ok)
+                return ValueTask.FromResult(WalletResult.Fail(ErrorCodes.InvalidAmount, 0));
             if (_escrow.Find(original.TableId, original.Seat) is not { } e) return ValueTask.FromResult(WalletResult.Fail(ErrorCodes.NotSeated, 0));
             if (e.Stack < original.Amount) return Fail(ErrorCodes.InvalidAmount, e.Owner, e.Tier);
 
@@ -125,7 +145,9 @@ public sealed class InMemoryWalletService(InMemoryEscrowStore escrow, InMemoryWa
                 ? MoveUser(e.Owner.UserId!, original.Amount, LedgerReasons.TableCashOut, e.TableId, key)
                 : MoveHouse(e.Tier, original.Amount, LedgerReasons.BotCashOut, e.TableId, key);
             _escrow.Replace(e with { Stack = e.Stack - original.Amount });
-            return Commit(key, after);
+            // A chave original deixa de ser "débito feito": repetir a recompra com ela devolve a recusa da mesa.
+            _applied[original.IdempotencyKey] = debit with { Result = WalletResult.Fail(refusalCode, after) };
+            return Commit(key, content, after);
         }
     }
 
@@ -133,9 +155,10 @@ public sealed class InMemoryWalletService(InMemoryEscrowStore escrow, InMemoryWa
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.IdempotencyKey);
+        var content = Content(request);
         lock (Gate)
         {
-            if (_applied.TryGetValue(request.IdempotencyKey, out var done)) return Done(done);
+            if (Replay(request.IdempotencyKey, content) is { } done) return Done(done);
             if (_escrow.Find(request.TableId, request.Seat) is not { } e) return ValueTask.FromResult(WalletResult.Fail(ErrorCodes.NotSeated, 0));
             // A mesa só tira fichas do stack (fold/forfeit): cash-out acima do escrow criaria fichas (regra de ouro 6).
             if (request.Amount < 0 || request.Amount > e.Stack) return Fail(ErrorCodes.InvalidAmount, e.Owner, e.Tier);
@@ -144,8 +167,14 @@ public sealed class InMemoryWalletService(InMemoryEscrowStore escrow, InMemoryWa
                 ? MoveUser(e.Owner.UserId!, request.Amount, LedgerReasons.TableCashOut, e.TableId, request.IdempotencyKey)
                 : MoveHouse(e.Tier, request.Amount, LedgerReasons.BotCashOut, e.TableId, request.IdempotencyKey);
             _escrow.Remove(e.TableId, e.Seat);
-            return Commit(request.IdempotencyKey, after);
+            return Commit(request.IdempotencyKey, content, after);
         }
+    }
+
+    public ValueTask<long> GetTableNetAsync(string tableId, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tableId);
+        lock (Gate) return ValueTask.FromResult(_tableNet.GetValueOrDefault(tableId));
     }
 
     // ------------------------------------------------ só em memória (dev e testes)
@@ -189,7 +218,7 @@ public sealed class InMemoryWalletService(InMemoryEscrowStore escrow, InMemoryWa
         var after = Balance(userId) + delta;
         if (after < 0) throw new InvalidOperationException("Saldo negativo (CHECK balance ≥ 0).");
         _balances[userId] = after;
-        if (delta != 0) _ledger.Add(new LedgerEntry("user:" + userId, delta, after, reason, refId, key));
+        Record(new LedgerEntry("user:" + userId, delta, after, reason, refId, key));
         return after;
     }
 
@@ -197,16 +226,40 @@ public sealed class InMemoryWalletService(InMemoryEscrowStore escrow, InMemoryWa
     {
         var after = _house.GetValueOrDefault(tier) + delta;
         _house[tier] = after;
-        if (delta != 0) _ledger.Add(new LedgerEntry("house:" + tier, delta, after, reason, refId, key));
+        Record(new LedgerEntry("house:" + tier, delta, after, reason, refId, key));
         return after;
     }
 
-    private ValueTask<WalletResult> Commit(string key, long balance)
+    /// <summary>Lança no ledger (delta 0 não lança) e soma no saldo de fichas da mesa (<c>refId</c>).</summary>
+    private void Record(LedgerEntry entry)
+    {
+        if (entry.Delta == 0) return;
+        _ledger.Add(entry);
+        _tableNet[entry.RefId] = _tableNet.GetValueOrDefault(entry.RefId) - entry.Delta;
+    }
+
+    private ValueTask<WalletResult> Commit(string key, string content, long balance)
     {
         var result = WalletResult.Success(balance);
-        _applied[key] = result;
+        _applied[key] = new Applied(content, result);
         return ValueTask.FromResult(result);
     }
+
+    /// <summary>
+    /// Chave já usada: o desfecho gravado (mesmo conteúdo) ou <c>INVALID_AMOUNT</c> (outro conteúdo), marcado como
+    /// replay. Chave nova: <c>null</c>.
+    /// </summary>
+    private WalletResult? Replay(string key, string content) =>
+        _applied.TryGetValue(key, out var done)
+            ? (done.Content == content ? done.Result : WalletResult.Fail(ErrorCodes.InvalidAmount, done.Result.Balance)) with { Replayed = true }
+            : null;
+
+    private static string Content(BuyInRequest r) =>
+        $"buyin|{r.TableId}|{r.Seat}|{r.Tier}|{r.Owner.Type}:{r.Owner.UserId}|{r.Amount}";
+
+    private static string Content(TopUpRequest r) => $"topup|{r.TableId}|{r.Seat}|{r.Amount}";
+
+    private static string Content(CashOutRequest r) => $"cashout|{r.TableId}|{r.Seat}|{r.Amount}";
 
     private static ValueTask<WalletResult> Done(WalletResult result) => ValueTask.FromResult(result);
 
