@@ -1,0 +1,144 @@
+[
+  {
+    "label": "m\u00E3o 1 (showdown)",
+    "handId": "00000029-0007-0007-0100-000000000000",
+    "handNumber": 1,
+    "limit": 5,
+    "buttonSeat": 2,
+    "actionOrder": [
+      3,
+      0,
+      1,
+      2
+    ],
+    "players": [
+      {
+        "seat": 3,
+        "user": "u3",
+        "initial": [
+          3,
+          2,
+          1
+        ],
+        "revealedSlot": 0,
+        "revealAuto": true,
+        "hits": [
+          -1
+        ],
+        "folded": false
+      },
+      {
+        "seat": 0,
+        "user": "u0",
+        "initial": [
+          3,
+          4,
+          5
+        ],
+        "revealedSlot": 2,
+        "revealAuto": false,
+        "hits": [
+          4
+        ],
+        "folded": true
+      },
+      {
+        "seat": 1,
+        "user": "u1",
+        "initial": [
+          4,
+          -1,
+          2
+        ],
+        "revealedSlot": 1,
+        "revealAuto": false,
+        "hits": [
+          4
+        ],
+        "folded": false
+      },
+      {
+        "seat": 2,
+        "user": "u2",
+        "initial": [
+          1,
+          -1,
+          1
+        ],
+        "revealedSlot": 1,
+        "revealAuto": false,
+        "hits": [
+          5
+        ],
+        "folded": false
+      }
+    ]
+  },
+  {
+    "label": "m\u00E3o 2 (W.O.)",
+    "handId": "00000029-0007-0007-0200-000000000000",
+    "handNumber": 2,
+    "limit": 8,
+    "buttonSeat": 3,
+    "actionOrder": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "players": [
+      {
+        "seat": 0,
+        "user": "u0",
+        "initial": [
+          3,
+          4,
+          7
+        ],
+        "revealedSlot": 0,
+        "revealAuto": false,
+        "hits": [],
+        "folded": false
+      },
+      {
+        "seat": 1,
+        "user": "u1",
+        "initial": [
+          2,
+          5,
+          2
+        ],
+        "revealedSlot": 1,
+        "revealAuto": false,
+        "hits": [],
+        "folded": true
+      },
+      {
+        "seat": 2,
+        "user": "u2",
+        "initial": [
+          -1,
+          4,
+          4
+        ],
+        "revealedSlot": 2,
+        "revealAuto": false,
+        "hits": [],
+        "folded": true
+      },
+      {
+        "seat": 3,
+        "user": "u3",
+        "initial": [
+          5,
+          2,
+          3
+        ],
+        "revealedSlot": 0,
+        "revealAuto": false,
+        "hits": [],
+        "folded": true
+      }
+    ]
+  }
+]
