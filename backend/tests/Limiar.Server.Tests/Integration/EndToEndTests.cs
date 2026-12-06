@@ -160,6 +160,9 @@ public sealed class EndToEndTests
     {
         await using var host = new AppHost();
         var first = await host.ConnectAsync("u1");
+        // O StartAsync do cliente termina no handshake, antes do OnConnectedAsync: espera a 1ª entrar no registro,
+        // senão a 2ª pode se registrar antes e ser a substituída.
+        await WaitUntil(() => host.Connections.Count == 1);
         var second = await host.ConnectAsync("u1");
 
         await first.Closed.WaitAsync(Wait);
