@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Limiar.Contracts;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -94,7 +95,8 @@ public static class HubServiceCollectionExtensions
     public static HubEndpointConventionBuilder MapLimiarHub(this IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
-        return endpoints.MapHub<TableHub>(TableHub.Path);
+        // 04 A6 item 7: só WebSocket também na API (não depende do Caddy). Sem LongPolling/SSE (token na query em vários requests).
+        return endpoints.MapHub<TableHub>(TableHub.Path, o => o.Transports = HttpTransportType.WebSockets);
     }
 
     private sealed class SubClaimUserIdProvider : IUserIdProvider
