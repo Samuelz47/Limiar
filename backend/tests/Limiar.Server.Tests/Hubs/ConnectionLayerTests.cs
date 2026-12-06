@@ -197,6 +197,63 @@ public sealed class ConnectionLayerTests
         dispatcher.Dispatch("t", [.. Enumerable.Range(1, 5).Select(v => new OutboundFrame(FrameRecipient.Group.Instance, "X", v, Envelope(v)))]);
     }
 
+    // ---- SEC-T12-07 ----
+
+    [Fact]
+    public async Task SEC_T12_07_replaced_connection_is_aborted_by_the_hard_timeout_even_if_send_hangs()
+    {
+        var time = new TimerTimeProvider(DateTimeOffset.FromUnixTimeMilliseconds(1_796_320_800_000));
+        var sink = new Sink { Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
+        var c = sink.Connection("u1", time: time, replacedAbortTimeout: TimeSpan.FromSeconds(5));
+        Assert.True(c.TryEnqueue(Envelope(1))); // envio travado (TCP sem ACK)
+
+        c.Replace(Envelope(0, EventTypes.SessionReplaced));
+        Assert.True(c.IsReplaced);
+        Assert.False(c.IsOpen);
+
+        time.Advance(TimeSpan.FromMilliseconds(4999));
+        Assert.Equal(0, sink.Aborts);
+        time.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.Equal(1, sink.Aborts);
+
+        sink.Gate.SetResult(); // o envio destrava depois: não aborta de novo nem manda o SessionReplaced pendente
+        await c.Completion.WaitAsync(Wait);
+        Assert.Equal(1, sink.Aborts);
+        Assert.DoesNotContain(EventTypes.SessionReplaced, sink.Types);
+    }
+
+    [Fact]
+    public async Task SEC_T12_07_normal_replace_aborts_once_and_cancels_the_timer()
+    {
+        var time = new TimerTimeProvider(DateTimeOffset.FromUnixTimeMilliseconds(1_796_320_800_000));
+        var sink = new Sink();
+        var c = sink.Connection("u1", time: time);
+
+        c.Replace(Envelope(0, EventTypes.SessionReplaced));
+        await c.Completion.WaitAsync(Wait);
+        Assert.Equal(1, sink.Aborts);
+        Assert.Equal(0, time.ActiveTimers);
+        time.Advance(ClientConnection.DefaultReplacedAbortTimeout);
+        Assert.Equal(1, sink.Aborts);
+    }
+
+    [Fact]
+    public void SEC_T12_07_registry_does_not_treat_the_replaced_connection_as_current()
+    {
+        var registry = new ConnectionRegistry(new NullHubContext(), TimeProvider.System, NullLogger<ConnectionRegistry>.Instance);
+        var sink = new Sink { Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
+        var old = registry.Register(sink.Connection("u1", "c1"));
+        Assert.True(registry.IsCurrent("u1", "c1"));
+
+        registry.Register(sink.Connection("u1", "c2"));
+
+        Assert.True(old.IsReplaced);
+        Assert.False(registry.IsCurrent("u1", "c1"));
+        Assert.True(registry.IsCurrent("u1", "c2"));
+        Assert.False(registry.IsCurrent("u2", "c2"));
+        sink.Gate.SetResult();
+    }
+
     // ------------------------------------------------------------ apoio
 
     private static JsonElement Envelope(long version, string type = EventTypes.BetPlaced) =>
@@ -223,7 +280,9 @@ public sealed class ConnectionLayerTests
         public int MaxConcurrent => Volatile.Read(ref _maxConcurrent);
         public int Aborts => Volatile.Read(ref _aborts);
 
-        public ClientConnection Connection(string userId, string? id = null, int capacity = ClientConnection.DefaultCapacity)
+        public ClientConnection Connection(
+            string userId, string? id = null, int capacity = ClientConnection.DefaultCapacity,
+            TimeProvider? time = null, TimeSpan? replacedAbortTimeout = null)
         {
             var connectionId = id ?? Guid.NewGuid().ToString("N");
             return new ClientConnection(connectionId, userId, async e =>
@@ -234,7 +293,7 @@ public sealed class ConnectionLayerTests
                 if (DelayMs > 0) await Task.Delay(DelayMs);
                 _sent.Enqueue(new SentFrame(connectionId, e.GetProperty("type").GetString()!, e.GetProperty("stateVersion").GetInt64(), e.GetRawText()));
                 Interlocked.Decrement(ref _inFlight);
-            }, () => Interlocked.Increment(ref _aborts), NullLogger.Instance, capacity);
+            }, () => Interlocked.Increment(ref _aborts), NullLogger.Instance, capacity, time, replacedAbortTimeout);
         }
 
         public async Task WaitForAsync(int count)
