@@ -1,6 +1,6 @@
 # Limiar — staging/produção numa VPS (docs/03 §1 e §7). M2: api + caddy. O postgres entra no M4.
 #
-#   cp .env.example .env    # preencher LIMIAR_DOMAIN, ACME_EMAIL e JWT_KEY
+#   cp .env.example .env    # preencher LIMIAR_DOMAIN, ACME_EMAIL, JWT_KEY e PLAYER_DIRECTORY_SECRET
 #   docker compose up -d --build
 #   ./smoke.sh              # TLS, roteamento do hub e bloqueio de long polling
 #
@@ -18,6 +18,8 @@ services:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Staging}
       # Segredo obrigatório (>= 32 bytes), só pelo .env, nunca na imagem nem no git.
       Jwt__Key: "${JWT_KEY:?defina JWT_KEY no .env, com 32 bytes ou mais}"
+      # Segredo do playerId opaco (>= 32 bytes; base64 de 32 bytes serve). Sem ele a api não sobe (fail-fast).
+      PlayerDirectory__Secret: "${PLAYER_DIRECTORY_SECRET:?defina PLAYER_DIRECTORY_SECRET no .env (openssl rand -base64 32)}"
       # 03 §7: heap de 768 MB na VPS de 2 GB. Na de 1 GB: API_HEAP_LIMIT=0x1C200000 (450 MB) e API_MEM_LIMIT=600m.
       DOTNET_GCHeapHardLimit: ${API_HEAP_LIMIT:-0x30000000}
       # O IP real do cliente chega por X-Forwarded-For do Caddy (rate limit, exclusão por IP). Seguro porque
