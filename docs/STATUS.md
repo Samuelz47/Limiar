@@ -60,7 +60,7 @@
 | M2-T8 | Sair, recompra, AFK e cash-out | BE | fechada | #35 · correções: #34, #36, #41 |
 | M2-T9 | Modo drain | BE | fechada | #38 |
 | M2-T10 | Cliente headless + INV-12 | QA | fechada | #37 |
-| **M2-T11** | **Fixtures de frames (`.jsonl`, 20 mãos)** | QA | **a iniciar** | Sonnet 5.5 · low. Última task do gate M2 |
+| **M2-T11** | **Fixtures de frames (`.jsonl`, 20 mãos)** | QA | **em PR** | Sonnet 5.5 · low. Última task do gate M2 |
 | M2-T12 | Revisão de segurança (Projections, Hub, rate limit) | SEC | fechada | #33 · correções: #34, #40 · revisão pós-merge da T8: #39 |
 | M2-T13 | `docker-compose` + staging | BE | fechada | #23 · **deploy na VPS: não confirmado (P-10)** |
 | M2-T14 | Código da D-024 (`allInAmount`, `TableSnapshot.reveal`) | BE | fechada | #32 |
