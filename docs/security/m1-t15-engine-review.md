@@ -118,7 +118,66 @@ Verificação dinâmica (teste novo): em 3.000 mãos completas pela `TableEngine
 Qualquer evento novo com carta, slot, total, estouro, rank ou marca de bot quebra a varredura e volta para revisão do Security.
 
 ## Condições para o M2 (o Security bloqueia o merge sem elas)
-- [ ] M2-T3: SEC-M1-01 (segredo obrigatório na semente dos bots; gerador de produção definido).
-- [ ] M2-T4: SEC-M1-02 (sem `isBot` no contrato) e SEC-M1-03 (showdown sem slot, na ordem da `SeatView`).
-- [ ] M2-T4/T5: SEC-M1-06 (política de log) e SEC-M1-07 (`playerId` opaco).
+- [x] M2-T3: SEC-M1-01 (segredo obrigatório na semente dos bots; gerador de produção definido). **Fechado** (confirmação P-09, abaixo), com resíduos Info SEC-P09-01/02.
+- [x] M2-T4: SEC-M1-02 (sem `isBot` no contrato) e SEC-M1-03 (showdown sem slot, na ordem da `SeatView`). **Fechados** (confirmação P-09).
+- [x] M2-T4/T5: SEC-M1-06 (política de log) e SEC-M1-07 (`playerId` opaco). **Fechados** (confirmação P-09), com resíduo Info SEC-P09-03.
 - [x] `fix/` antes do M2-T5: SEC-M1-05 (corrigido; testes em `LeavingIntentTests`).
+
+## Confirmação do fechamento (P-09)
+
+> **Agente:** Security & Anti-Cheat · **Modelo:** Opus 5.5 · high · **Data:** 2026-12-06
+> **Base:** `main` em `e37f959` (último merge: #45). Pendência de origem: **P-09** (`docs/STATUS.md`). As condições acima eram de aceite das tasks do M2, que já foram mergeadas; o fechamento não tinha sido registrado. A M2-T12 (#33) já tinha conferido o `BotSecret` (SEC-T12-10) e os bots indistinguíveis no fio (frames do cenário B), mas sem dizer "fechado" para os achados do M1.
+
+### Veredito
+
+| Achado | Veredito | Resíduo |
+|---|---|---|
+| **SEC-M1-01** (semente dos bots) | **Fechado** | SEC-P09-01, SEC-P09-02 (Info) |
+| **SEC-M1-02** (`PlayerSeated.IsBot`) | **Fechado** | — |
+| SEC-M1-03 (slot no showdown) | **Fechado** | — |
+| SEC-M1-06 (política de log) | **Fechado** | SEC-P09-03 (Info) |
+| SEC-M1-07 (`playerId` opaco) | **Fechado** | — |
+
+Sem veto. Nenhum resíduo dá informação oculta ou fichas a um cliente.
+
+### SEC-M1-01 → fechado
+
+| Item da correção | Situação | Evidência |
+|---|---|---|
+| Semente com HMAC e segredo do servidor de ≥ 32 bytes (`04` A3, D-017) | Feito no caminho de produção. O `TableActor` sempre chama `BotSeed.Compute(handId, seat, turnId, _services.BotSecret)`. O `TableActorServices` recusa segredo nulo ou com menos de 32 bytes | `Tables/TableActor.cs:275`; `Tables/TableActorServices.cs:46-47` |
+| Segredo da produção | `RandomNumberGenerator.GetBytes(32)` novo a cada processo. É **mais forte** que "lido da configuração", porque ninguém conhece o segredo (SEC-T12-10, aceito). O efeito colateral também é o do SEC-T12-10: mão de bot não é reproduzível depois de um restart | `Matchmaking/MatchmakingServiceCollectionExtensions.cs:51`; `ArchitectureSecurityTests.Production_wiring_uses_the_crypto_rng_and_a_32_byte_bot_secret` (≥ 32 bytes, não nulo, diferente entre dois processos) |
+| Gerador dos bots em produção definido | `BotRandomSource`: fluxo SHA-256 em modo contador sobre a semente HMAC, com rejeição para não ter viés de módulo. O baralho, o limite e o botão continuam no CSPRNG. `SeededRandomSource` fora do servidor | `Tables/BotRandomSource.cs`; `ArchitectureSecurityTests.Server_never_references_the_seeded_rng_or_the_testing_assembly` |
+| `secret` obrigatório em `BotSeed.Compute` | **Não feito**: o parâmetro continua opcional (`= default`). Só testes de `Limiar.Bots.Tests` chamam sem segredo, e o servidor, o simulador e o cliente headless passam o segredo. Vira **SEC-P09-01** (Info) | `Limiar.Bots/BotSeed.cs:13`; `grep BotSeed.Compute` |
+| Texto de `01` §9.1 alinhado ao D-017 (GD) | **Não feito**: ainda diz `hash(handId, seat, turnId)`. Vira **SEC-P09-02** (Info, doc) | `docs/01-game-design.md` §9.1 |
+
+### SEC-M1-02 → fechado
+
+Foi escolhida a 2ª opção da correção: o campo continua no evento do engine, para uso interno, e o `Projector` não o mapeia.
+
+| Item | Situação | Evidência |
+|---|---|---|
+| O contrato não tem onde carregar "é bot" | Feito. O `SeatDto` não tem o campo, e nenhum tipo, membro, parâmetro ou constante de `Limiar.Contracts` fala em bot | **Teste novo** `Limiar.Contracts.Tests/Security/BotFlagContractTests.No_contract_member_can_carry_a_bot_flag` (o teste de reflexão pedido). **Validado por mutação**: com `bool? IsBot` no `SeatDto`, o teste falha com `SeatDto.IsBot`, o campo de apoio e o parâmetro do construtor |
+| `PlayerSeated` → `SeatChanged` sem a marca | O `Projector` monta o assento por `SeatProjection.Public`, que lê o estado e não o evento | `Projections/Projector.cs:213`, `:221-222` |
+| `playerId` de bot no mesmo formato do de humano | Feito. Os dois saem do mesmo `NewPlayerId` (`p` + 16 hex do CSPRNG), e o id do fio é o opaco da mesa | `Matchmaking/Matchmaker.cs:367`, `:733`, `:812-816` |
+| No fio | Os frames do cenário B mostram as mesmas chaves de assento para bot e humano, o mesmo formato de nome e nenhum `bot`/`isBot` no JSON | `Security/FrameCaptureTests.Captura_B_mao_com_bots_indistinguiveis`; `docs/reviews/m2-t12-security-review.md` §3 (cenário B) |
+| Trava no engine | `EngineSecurityTests.Bot_flag_appears_only_in_PlayerSeated` continua valendo. O campo é interno, e o teste novo trava o outro lado | — |
+
+O bot ainda pode ser inferido pelo comportamento (atraso de 2–4 s, sem AFK, entra 10 s depois). Isso é o SEC-T12-09 (P-06), fora do escopo do SEC-M1-02, que trata do dado no fio.
+
+### SEC-M1-03, -06 e -07 → fechados (pela evidência da M2-T12)
+
+- **SEC-M1-03**: o `ShowdownRevealed` no fio traz as cartas na ordem fechadas → revelada → puxadas, sem `slot` (`docs/reviews/m2-t12-security-review.md` §3, linha "Showdown"; `FrameCaptureTests.Captura_A_…`).
+- **SEC-M1-07**: o `playerId` no fio é opaco (`p_<12 hex>`), diferente do `userId` (mesma revisão, linha "Entrada"; `03` §3.5).
+- **SEC-M1-06**: os logs de `Tables/` e `Projections/` em Warning+ gravam só a mesa, o assento, o `turnId`, o tipo da mensagem, o código de erro e as somas de fichas. Nenhum grava `DomainEvent`, carta ou payload. No hub, o `HubLog` não grava payload (SEC-T12-04). O único resíduo é o SEC-P09-03.
+
+### Findings da confirmação
+
+| ID | Sev. | Local | Achado | Cenário | Correção sugerida | Bloqueia? |
+|---|---|---|---|---|---|---|
+| SEC-P09-01 | Info | `Limiar.Bots/BotSeed.cs:13` | `secret` continua opcional em `BotSeed.Compute`. A proteção do servidor está no `TableActorServices` (≥ 32 bytes), não na função | Um chamador novo no servidor que esqueça o segredo semeia bots com HMAC de chave vazia, e quem conhece o gerador prevê os blefes (o SEC-M1-01 original). Hoje não há esse chamador | Tornar `secret` obrigatório e recusar menos de 32 bytes na própria `BotSeed.Compute`. Os testes de `Limiar.Bots.Tests` passam um segredo fixo de teste. Barato, BE · Sonnet · low, junto de qualquer `fix/` que toque `Limiar.Bots` | não |
+| SEC-P09-02 | Info (doc) | `docs/01-game-design.md` §9.1; `docs/04-security-and-qa.md` A3 | `01` §9.1 ainda diz `hash(handId, seat, turnId)`. O `04` A3 diz "segredo lido da configuração" e "recusa subir sem o segredo fora de `Development`", mas o código gera um segredo aleatório por processo (SEC-T12-10). As duas specs divergem do código e entre si | Quem implementar a partir de `01` (outro cliente, reescrita) volta ao SEC-M1-01 | GD: `01` §9.1 passa a dizer "HMAC-SHA256 com segredo do servidor (`04` A3)". SEC: `04` A3 registra o segredo aleatório por processo como o padrão aceito (SEC-T12-10). Um PR `docs/` com `D-xxx` | não |
+| SEC-P09-03 | Info | `Tables/TableActor.cs:280` + `Limiar.Bots/BotPolicy.cs:134` | O `BOT_FALLBACK` grava em Warning a razão do fallback, que leva a ação e o valor que o bot **pretendia** (`"betting: Raise 120 ilegal (…)"`). Essa intenção nunca vira pública e deriva das cartas fechadas do bot. É um "comando" em log ≥ Info, o que o SEC-M1-06 pedia para evitar | Só quem lê os logs do servidor vê, e só quando a política do bot gera ação ilegal (bug). Nenhum cliente recebe | Gravar em Warning só o código (`betting`/`reveal`/`hit`) e deixar o detalhe em Debug | não |
+
+### Execução dos testes
+
+Na branch `docs/confirmacao-security-p09` (= `main` `e37f959` + este documento + `BotFlagContractTests.cs`), em `backend/`: `dotnet test tests/Limiar.Contracts.Tests -c Release`: **69 verdes** (68 + 1 novo). Nenhum código de produção foi alterado.
