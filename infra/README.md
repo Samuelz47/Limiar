@@ -7,7 +7,7 @@ Só o Caddy publica portas (80/443). A api fica na rede interna do compose.
 |---|---|
 | `docker-compose.yml` | Serviços, limites de memória (03 §7), healthcheck, rotação de logs |
 | `Caddyfile` | TLS (Let's Encrypt), hub **só WebSocket**, `/admin/*` fechado na borda |
-| `.env.example` | Variáveis obrigatórias (`LIMIAR_DOMAIN`, `ACME_EMAIL`, `JWT_KEY`). O `.env` nunca vai para o git |
+| `.env.example` | Variáveis obrigatórias (`LIMIAR_DOMAIN`, `ACME_EMAIL`, `JWT_KEY`, `PLAYER_DIRECTORY_SECRET`). O `.env` nunca vai para o git |
 | `smoke.sh` | Verifica TLS, redirecionamento, bloqueio de long polling/SSE, negotiate e Upgrade WebSocket |
 
 ## Primeiro deploy (VPS Ubuntu/Debian, 1–2 GB)
@@ -19,7 +19,8 @@ Só o Caddy publica portas (80/443). A api fica na rede interna do compose.
    ```bash
    git clone https://github.com/Samuelz47/Limiar.git && cd Limiar/infra
    cp .env.example .env
-   sed -i "s|^JWT_KEY=.*|JWT_KEY=$(openssl rand -base64 48)|" .env   # depois edite LIMIAR_DOMAIN e ACME_EMAIL
+   sed -i "s|^JWT_KEY=.*|JWT_KEY=$(openssl rand -base64 48)|" .env
+   sed -i "s|^PLAYER_DIRECTORY_SECRET=.*|PLAYER_DIRECTORY_SECRET=$(openssl rand -base64 32)|" .env   # depois edite LIMIAR_DOMAIN e ACME_EMAIL
    chmod 600 .env
    ```
 5. **Subir:** `docker compose up -d --build`. O Caddy emite o certificado no primeiro acesso, o que leva alguns segundos.
