@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Extensions.Logging;
 
 namespace Limiar.Server.Hubs;
@@ -13,7 +15,28 @@ internal static partial class HubLog
 
     [LoggerMessage(EventId = 4101, EventName = "SecurityTableMismatch", Level = LogLevel.Warning,
         Message = "Segurança: comando {Method} de {UserId} para a mesa {RequestedTableId}, mas o assento atual é {SeatedTableId}")]
-    public static partial void TableMismatch(ILogger logger, string method, string userId, string requestedTableId, string? seatedTableId);
+    private static partial void TableMismatchCore(ILogger logger, string method, string userId, string requestedTableId, string? seatedTableId);
+
+    /// <summary>4101 com o <c>tableId</c> do cliente saneado (<see cref="ClientValue"/>, SEC-T12-04).</summary>
+    public static void TableMismatch(ILogger logger, string method, string userId, string requestedTableId, string? seatedTableId) =>
+        TableMismatchCore(logger, method, userId, ClientValue(requestedTableId), seatedTableId);
+
+    /// <summary>Tamanho máximo de um valor vindo do cliente gravado literalmente no log.</summary>
+    public const int MaxClientValueLength = 64;
+
+    /// <summary>
+    /// Valor vindo do cliente pronto para log (SEC-T12-04): curto (≤ <see cref="MaxClientValueLength"/>) e só com
+    /// <c>[A-Za-z0-9_-]</c> sai como está; senão vira <c>sha256:&lt;16 hex&gt;(len=N)</c> — tamanho fixo, sem quebra
+    /// de linha nem caractere de controle, e ainda correlacionável entre linhas.
+    /// </summary>
+    public static string ClientValue(string? value)
+    {
+        if (value is null) return "(null)";
+        if (value.Length <= MaxClientValueLength && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-'))
+            return value;
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(value));
+        return $"sha256:{Convert.ToHexStringLower(hash.AsSpan(0, 8))}(len={value.Length})";
+    }
 
     [LoggerMessage(EventId = 4102, EventName = "SecurityRateLimitDisconnect", Level = LogLevel.Warning,
         Message = "Segurança: {UserId} excedeu o rate limit repetidamente; conexão {ConnectionId} fechada")]
@@ -27,7 +50,12 @@ internal static partial class HubLog
         Message = "Gateway devolveu código de erro fora de 03 §3.4: {Code}; enviado como WRONG_PHASE")]
     public static partial void UnknownErrorCode(ILogger logger, string code);
 
-    [LoggerMessage(EventId = 4105, EventName = "InvalidCommand", Level = LogLevel.Information,
+    // SEC-T12-04: Debug (não Information) — o volume é do cliente; o abuso aparece no 4102 via rate limit.
+    [LoggerMessage(EventId = 4105, EventName = "InvalidCommand", Level = LogLevel.Debug,
         Message = "Comando {Method} de {UserId} recusado na validação: {Reason}")]
     public static partial void InvalidCommand(ILogger logger, string method, string userId, string reason);
+
+    [LoggerMessage(EventId = 4106, EventName = "ReplacedConnectionCommand", Level = LogLevel.Debug,
+        Message = "Comando {Method} de {UserId} na conexão substituída {ConnectionId}; recusado e conexão fechada")]
+    public static partial void ReplacedConnectionCommand(ILogger logger, string method, string userId, string connectionId);
 }

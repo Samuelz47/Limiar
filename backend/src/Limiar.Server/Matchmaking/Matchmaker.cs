@@ -70,6 +70,7 @@ public sealed class Matchmaker : IAsyncDisposable
     private readonly Dictionary<string, Slot> _tables = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Queued> _queue = new(StringComparer.Ordinal);
     private long _tableSequence;
+    private bool _draining;
     private int _disposed;
 
     public Matchmaker(MatchmakerServices services)
@@ -139,6 +140,17 @@ public sealed class Matchmaker : IAsyncDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
         return Ask<MatchmakingResult>(reply => new RebuyMessage(userId, amount, idempotencyKey, reply));
     }
+
+    /// <summary>Servidor em drain (03 §9): sem novos assentos.</summary>
+    public bool IsDraining => Volatile.Read(ref _drainingFlag);
+
+    private bool _drainingFlag;
+
+    /// <summary>
+    /// Modo drain (03 §9): recusa novos assentos (<c>SERVER_DRAINING</c>), solta a fila e manda cada mesa encerrar no
+    /// próximo <c>HandCleanup</c> (cash-out de todos pelos eventos). Idempotente. Devolve quantas mesas estavam ativas.
+    /// </summary>
+    public Task<int> DrainAsync() => Ask<int>(reply => new DrainMessage(reply));
 
     /// <summary>Espera o Matchmaker processar tudo o que já está na fila (testes, drenagem).</summary>
     public Task SyncAsync() => Ask<bool>(reply => new SyncMessage(reply));
@@ -214,16 +226,44 @@ public sealed class Matchmaker : IAsyncDisposable
             case SwapDoneMessage m:
                 await OnSwapDoneAsync(m).ConfigureAwait(false);
                 break;
+            case DrainMessage m:
+                m.Reply.TrySetResult(await DrainCoreAsync().ConfigureAwait(false));
+                break;
             case SyncMessage m:
                 m.Reply.TrySetResult(true);
                 break;
         }
     }
 
+    private async Task<int> DrainCoreAsync()
+    {
+        _draining = true;
+        Volatile.Write(ref _drainingFlag, true);
+        foreach (var (user, _) in _queue.ToList())
+        {
+            _queue.Remove(user);
+            _listener.OnQueueFailed(user, ErrorCodes.ServerDraining);
+        }
+        foreach (var slot in _tables.Values.ToList())
+        {
+            slot.FillTimer?.Dispose();
+            slot.FillTimer = null;
+            slot.Swap = null;
+            slot.Closing = true; // sem bots novos; a mesa é destruída quando o último assento esvaziar
+            try { await slot.Actor.DrainAsync().ConfigureAwait(false); }
+            catch (ObjectDisposedException) { }
+            if (slot.Seats.All(o => o is null)) await DestroyAsync(slot).ConfigureAwait(false);
+        }
+        _log.LogWarning("Matchmaker: modo drain ligado ({Tables} mesas)", _tables.Count);
+        return _tables.Count;
+    }
+
     // ---------------------------------------------------------------- entrada (03 §4 passos 1–3)
 
     private async Task<JoinResult> JoinCoreAsync(JoinRequest r)
     {
+        if (_draining)
+            return JoinResult.Rejected(ErrorCodes.ServerDraining);
         if (!_rooms.TryGetValue(r.Tier, out var room) || r.BuyIn < room.MinBuyIn || r.BuyIn > room.MaxBuyIn)
             return JoinResult.Rejected(ErrorCodes.InvalidBuyIn);
 
@@ -244,6 +284,8 @@ public sealed class Matchmaker : IAsyncDisposable
 
     private async Task<JoinResult> PlaceAsync(JoinRequest r, RoomConfig room)
     {
+        if (_draining)
+            return JoinResult.Rejected(ErrorCodes.ServerDraining);
         var network = Network(r.Player);
         var eligible = _tables.Values
             .Where(t => t.Room.Tier == room.Tier && !t.Closing && !Conflicts(t, r.Player, network))
@@ -742,6 +784,7 @@ public sealed class Matchmaker : IAsyncDisposable
     private sealed record CancelMessage(string UserId, TaskCompletionSource<MatchmakingResult> Reply) : AskMessage<MatchmakingResult>(Reply);
     private sealed record LeaveMessage(string UserId, TaskCompletionSource<MatchmakingResult> Reply) : AskMessage<MatchmakingResult>(Reply);
     private sealed record RebuyMessage(string UserId, long Amount, string? Key, TaskCompletionSource<MatchmakingResult> Reply) : AskMessage<MatchmakingResult>(Reply);
+    private sealed record DrainMessage(TaskCompletionSource<int> Reply) : AskMessage<int>(Reply);
     private sealed record SyncMessage(TaskCompletionSource<bool> Reply) : AskMessage<bool>(Reply);
     private sealed record UpdateMessage(TableUpdate Update) : Message;
     private sealed record FillDueMessage(string TableId) : Message;

@@ -68,8 +68,19 @@ internal sealed class FakeTableGateway : ITableGateway
         return Task.FromResult(NextResult?.Invoke() ?? GatewayResult.Success());
     }
 
-    public Task<EventEnvelope<TableSnapshotPayload>?> GetSnapshotAsync(SeatLocation seat, CancellationToken cancellationToken) =>
-        Task.FromResult<EventEnvelope<TableSnapshotPayload>?>(Snapshot with { TableId = seat.TableId });
+    /// <summary>Se definido, <see cref="GetSnapshotAsync"/> espera este gate (Resync em andamento).</summary>
+    public TaskCompletionSource? SnapshotGate { get; set; }
+
+    /// <summary>Quantas leituras de snapshot começaram (antes do gate).</summary>
+    public int SnapshotCalls => _snapshotCalls;
+    private int _snapshotCalls;
+
+    public async Task<EventEnvelope<TableSnapshotPayload>?> GetSnapshotAsync(SeatLocation seat, CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref _snapshotCalls);
+        if (SnapshotGate is { } gate) await gate.Task;
+        return Snapshot with { TableId = seat.TableId };
+    }
 
     private GatewayResult Respond() => NextResult?.Invoke() ?? GatewayResult.Success(Interlocked.Increment(ref _version));
 }

@@ -41,6 +41,7 @@ public sealed partial class TableActor : IAsyncDisposable
     private (long HoldId, IDisposable Timer)? _startHold; // início automático segurado por troca bot → humano
     private long _holdSequence;
     private TableActorState _current; // escrito só pelo leitor; lido de fora por Volatile.Read (snapshot imutável)
+    private bool _draining; // deploy em curso (03 §9): sem nova mão; encerra no próximo HandCleanup
     private int _disposed;
 
     public TableActor(string tableId, TableConfig config, TableActorServices services)
@@ -211,6 +212,9 @@ public sealed partial class TableActor : IAsyncDisposable
             case InvokeMessage i:
                 i.Action(_current);
                 break;
+            case DrainMessage d:
+                OnDrain(d);
+                break;
         }
     }
 
@@ -288,6 +292,12 @@ public sealed partial class TableActor : IAsyncDisposable
         var state = _current.State;
         if (state.Phase != TablePhase.HandComplete || state.HandNumber != due.HandNumber)
             return;
+        if (_draining)
+        {
+            Apply(new HandCleanup(), At(due.DueAtMs));
+            LeaveAll(At(due.DueAtMs));
+            return;
+        }
         if (_pendingSwaps.Count == 0)
         {
             Apply(new HandCleanup(), At(due.DueAtMs));
@@ -347,7 +357,7 @@ public sealed partial class TableActor : IAsyncDisposable
         if (_startHold is not { } hold || (resume.HoldId != 0 && resume.HoldId != hold.HoldId))
             return;
         CancelHold();
-        if (_current.State.CanStartHand)
+        if (!_draining && _current.State.CanStartHand)
             Apply(new StartHand(_services.NewHandId()), _services.Clock.NowMs);
     }
 
@@ -384,7 +394,7 @@ public sealed partial class TableActor : IAsyncDisposable
             Publish(new TableUpdate(TableId, firstVersion, nowMs, result.State, result.Events));
 
         React(result.State, result.Events, nowMs);
-        if (_startHold is null && _current.State.CanStartHand)
+        if (_startHold is null && !_draining && _current.State.CanStartHand)
             Apply(new StartHand(_services.NewHandId()), nowMs); // 03 §2.2: ≥ 4 prontos → Dealing
         return result;
     }

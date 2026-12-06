@@ -515,6 +515,99 @@ public sealed class TableHubTests
         Assert.Equal(1_796_320_800_123, ack.Payload!.ServerTime);
     }
 
+    // ---- Hardening do hub (revisão M2-T12) ----
+
+    [Fact]
+    public async Task SEC_T12_04_malformed_commands_count_in_the_rate_limit_and_are_not_logged_per_call()
+    {
+        await using var host = await HubTestHost.StartAsync();
+        host.Gateway.Seat("u1");
+        var closed = new TaskCompletionSource<Exception?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var c = host.Build("u1", handlers: h => h.Closed += ex => { closed.TrySetResult(ex); return Task.CompletedTask; });
+        await c.StartAsync();
+
+        // Relógio parado: tudo no mesmo segundo. Alterna commandId vazio e payload nulo.
+        var invalid = 0;
+        var acks = new List<CommandAck>();
+        var dropped = 0;
+        for (var i = 0; i < 200; i++)
+        {
+            try
+            {
+                acks.Add(i % 2 == 0
+                    ? await c.InvokeAsync<CommandAck>("LeaveTable", new LeaveTableCommand(Guid.Empty, "tbl_A"))
+                    : await c.InvokeAsync<CommandAck>("LeaveTable", (object?)null));
+            }
+            catch (HubException) { invalid++; }
+            catch (Exception) { dropped++; } // conexão já fechada pelo rate limit
+        }
+
+        Assert.Equal(10, invalid); // só os 10 tokens do segundo chegam à validação
+        Assert.InRange(acks.Count, 2, 3); // 3º excesso fecha a conexão (o ack dele pode não chegar)
+        Assert.All(acks, a => Assert.Equal(ErrorCodes.RateLimited, a.Error?.Code));
+        await closed.Task.WaitAsync(Wait);
+        Assert.Equal(HubConnectionState.Disconnected, c.State);
+        Assert.Equal(200 - invalid - acks.Count, dropped);
+        Assert.Equal(0, host.Gateway.EffectCalls);
+
+        var hubLogs = host.Logs.Entries.Where(e => e.Category == typeof(TableHub).FullName).ToList();
+        Assert.All(hubLogs.Where(e => e.EventId.Id == 4105), e => Assert.Equal(LogLevel.Debug, e.Level));
+        // Information/Warning: só o fechamento por rate limit, não uma linha por comando.
+        var loud = Assert.Single(hubLogs, e => e.Level >= LogLevel.Information);
+        Assert.Equal(HubLog.RateLimitDisconnectId.Id, loud.EventId.Id);
+    }
+
+    [Fact]
+    public async Task SEC_T12_04_huge_client_tableId_is_hashed_in_the_security_log()
+    {
+        await using var host = await HubTestHost.StartAsync();
+        host.Gateway.Seat("u1", "tbl_A");
+        var c = await host.ConnectAsync("u1");
+        var huge = new string('x', 3000) + "\nSegurança: forjado";
+
+        var ack = await c.InvokeAsync<CommandAck>("LeaveTable", new LeaveTableCommand(Guid.NewGuid(), huge));
+        Assert.Equal(ErrorCodes.NotSeated, ack.Error!.Code);
+
+        var log = Assert.Single(host.Logs.Entries, e => e.EventId.Id == HubLog.TableMismatchId.Id);
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.DoesNotContain("xxxxxxxx", log.Message);
+        Assert.DoesNotContain("\n", log.Message);
+        Assert.Contains($"sha256:", log.Message);
+        Assert.Contains($"(len={huge.Length})", log.Message);
+        Assert.True(log.Message.Length < 300, log.Message);
+        Assert.Equal(HubLog.ClientValue(huge), HubLog.ClientValue(huge)); // determinístico: correlaciona linhas
+        Assert.Equal("tbl_B-1", HubLog.ClientValue("tbl_B-1")); // id normal sai como está
+    }
+
+    [Fact]
+    public async Task SEC_T12_07_Resync_in_flight_on_a_replaced_connection_is_refused()
+    {
+        await using var host = await HubTestHost.StartAsync();
+        host.Gateway.Seat("u1");
+        var replaced = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var old = host.Build("u1", handlers: h => h.On<JsonElement>(TableHub.ClientEventMethod, e =>
+        {
+            if (e.GetProperty("type").GetString() == EventTypes.SessionReplaced) replaced.TrySetResult();
+        }));
+        await old.StartAsync();
+        host.Gateway.SnapshotGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var pending = old.InvokeAsync<CommandAck<EventEnvelope<TableSnapshotPayload>>>("Resync", new ResyncCommand("tbl_A"));
+        await WaitUntil(() => host.Gateway.SnapshotCalls == 1);
+        await host.ConnectAsync("u1"); // substitui a conexão antiga
+        await replaced.Task.WaitAsync(Wait); // o OnConnectedAsync da nova já rodou
+        host.Gateway.SnapshotGate.SetResult();
+
+        try
+        {
+            var ack = await pending.WaitAsync(Wait);
+            Assert.Fail($"Resync da conexão substituída respondeu: ok={ack.Ok}");
+        }
+        catch (Exception ex) when (ex is not Xunit.Sdk.FailException) { } // recusado ou conexão já fechada
+        await WaitUntil(() => host.Logs.Entries.Any(e => e.EventId.Id == 4106));
+        await WaitUntil(() => old.State == HubConnectionState.Disconnected);
+    }
+
     private static async Task WaitUntil(Func<bool> condition)
     {
         var until = DateTime.UtcNow + Wait;

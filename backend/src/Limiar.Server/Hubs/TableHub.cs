@@ -130,11 +130,14 @@ public sealed class TableHub(
 
     public async Task<CommandAck<EventEnvelope<TableSnapshotPayload>>> Resync(ResyncCommand command)
     {
-        if (command is null) throw Invalid(nameof(Resync), "payload ausente");
+        // SEC-T12-04: o rate limit vem antes da validação (comando malformado também consome e conta excesso).
         if (Guard() is { } code) return HubAcks.Fail<EventEnvelope<TableSnapshotPayload>>(Guid.Empty, code);
+        if (command is null) throw Invalid(nameof(Resync), "payload ausente");
+        RefuseIfReplaced(nameof(Resync));
 
         var seat = await FindSeatOrLogAsync(nameof(Resync), command.TableId);
         var snapshot = seat is null ? null : await gateway.GetSnapshotAsync(seat, Context.ConnectionAborted);
+        RefuseIfReplaced(nameof(Resync)); // substituída enquanto lia o snapshot: o ack não sai por esta conexão
         return snapshot is null
             ? HubAcks.Fail<EventEnvelope<TableSnapshotPayload>>(Guid.Empty, ErrorCodes.NotSeated)
             : new CommandAck<EventEnvelope<TableSnapshotPayload>>(true, Guid.Empty, snapshot, snapshot.StateVersion);
@@ -142,8 +145,8 @@ public sealed class TableHub(
 
     public CommandAck<SyncClockResult> SyncClock(SyncClockCommand command)
     {
-        if (command is null) throw Invalid(nameof(SyncClock), "payload ausente");
         if (Guard() is { } code) return HubAcks.Fail<SyncClockResult>(Guid.Empty, code);
+        if (command is null) throw Invalid(nameof(SyncClock), "payload ausente");
         return new CommandAck<SyncClockResult>(true, Guid.Empty, new SyncClockResult(NowMs));
     }
 
@@ -162,8 +165,10 @@ public sealed class TableHub(
 
     private Task<CommandAck> RunIdempotent(string method, Guid? commandId, Func<Task<CommandAck>> execute)
     {
+        // SEC-T12-04: Guard antes da validação — comando malformado também consome token e conta excesso (inclusive o
+        // que fecha a conexão). Recusa por limite não entra no cache: repetir depois vale.
+        if (Guard() is { } code) return Task.FromResult(HubAcks.Fail(commandId ?? Guid.Empty, code));
         if (commandId is not { } id || id == Guid.Empty) throw Invalid(method, "commandId ausente ou vazio");
-        if (Guard() is { } code) return Task.FromResult(HubAcks.Fail(id, code)); // não entra no cache: repetir depois vale
         return idempotency.GetOrExecuteAsync(UserId, id, execute);
     }
 
@@ -183,6 +188,18 @@ public sealed class TableHub(
             default:
                 return ErrorCodes.RateLimited;
         }
+    }
+
+    /// <summary>
+    /// Conexão substituída por outra do mesmo usuário (SEC-T12-07): já recebeu <c>SessionReplaced</c> e está sendo
+    /// fechada; não devolve estado. Erro de invocação (como comando inválido), sem código novo no contrato.
+    /// </summary>
+    private void RefuseIfReplaced(string method)
+    {
+        if (connections.IsCurrent(UserId, Context.ConnectionId)) return;
+        HubLog.ReplacedConnectionCommand(logger, method, UserId, Context.ConnectionId);
+        Context.Abort();
+        throw new HubException("Sessão substituída.");
     }
 
     /// <summary>Assento do usuário se for na mesa pedida; senão <c>null</c> + log de segurança (04 A1, regra 2).</summary>
