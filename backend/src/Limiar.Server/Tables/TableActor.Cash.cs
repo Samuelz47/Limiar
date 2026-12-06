@@ -1,0 +1,153 @@
+using System.Collections.Immutable;
+using Limiar.Engine.Events;
+using Limiar.Engine.Hand;
+using Limiar.Engine.Rng;
+using Limiar.Engine.Table;
+
+namespace Limiar.Server.Tables;
+
+/// <summary>
+/// Livro de fichas de uma mesa (INV-02 no nível da mesa, regra de ouro 6), montado só a partir dos eventos que a
+/// própria mesa aplicou: <see cref="PlayerSeated"/> (buy-in), <see cref="PlayerRebought"/> (recompra/top-up) e
+/// <see cref="PlayerRemoved"/> (cash-out). Em todo lote aplicado vale
+/// <c>Σ stacks + Σ potes (TableState.ChipsOnTable) == BuyIns + Rebuys − CashOuts</c>.
+/// <para>
+/// A carteira (ledger) é movida pelo Matchmaker a partir dos mesmos eventos: buy-in e recompra antes de a mesa
+/// aceitar (estorno na recusa), cash-out ao processar o <see cref="PlayerRemoved"/>. Por isso, com o sistema parado,
+/// <c>BuyIns + Rebuys</c> é igual aos débitos do ledger da mesa menos os estornos e <c>CashOuts</c> é igual aos
+/// créditos de cash-out do ledger (cada <see cref="PlayerRemoved"/> vira exatamente um cash-out).
+/// </para>
+/// </summary>
+public sealed record TableCashBook(long BuyIns, long Rebuys, long CashOuts)
+{
+    public static readonly TableCashBook Empty = new(0, 0, 0);
+
+    /// <summary>Fichas que devem estar na mesa (stacks + potes) segundo o livro.</summary>
+    public long Expected => BuyIns + Rebuys - CashOuts;
+
+    /// <summary>Soma ao livro o efeito de fichas de um lote de eventos (os demais eventos só mudam fichas de lugar).</summary>
+    public TableCashBook With(ImmutableArray<DomainEvent> events)
+    {
+        var book = this;
+        foreach (var e in events)
+        {
+            book = e switch
+            {
+                PlayerSeated s => book with { BuyIns = book.BuyIns + s.Stack },
+                PlayerRebought r => book with { Rebuys = book.Rebuys + r.Amount },
+                PlayerRemoved r => book with { CashOuts = book.CashOuts + r.CashOut },
+                _ => book,
+            };
+        }
+        return book;
+    }
+}
+
+/// <summary>
+/// Leitura consistente (na thread da mesa) do livro de fichas junto com o estado publicado até <c>StateVersion</c>.
+/// </summary>
+public sealed record TableCashView(long StateVersion, TableCashBook Book, long ChipsOnTable, long Violations)
+{
+    /// <summary>INV-02 da mesa: as fichas na mesa batem com buy-ins + recompras − cash-outs.</summary>
+    public bool Conserved => ChipsOnTable == Book.Expected;
+}
+
+/// <summary>
+/// Fluxos de dinheiro da mesa (M2-T8; 01 §7–§8, 03 §5): sair, recompra e remoção (AFK, <c>broke</c>).
+/// <list type="bullet">
+/// <item><b>Comandos condicionais</b> (<see cref="LeaveAsync"/>, <see cref="RebuyAsync"/>, <see cref="CheckRebuyAsync"/>):
+/// o assento só é tocado se ainda é do mesmo ocupante (<c>playerId</c> interno) e ele não está saindo. O Matchmaker
+/// resolve o assento pelo <see cref="TableRegistry"/>, que anda atrás da mesa; sem a condição, um comando atrasado
+/// poderia atingir o ocupante seguinte do mesmo assento.</item>
+/// <item><b>Pré-checagem da recompra</b> (<see cref="CheckRebuyAsync"/>): roda o engine sobre o estado atual sem gravar
+/// nada, para recusar <c>INVALID_AMOUNT</c>/<c>WRONG_PHASE</c>/<c>NOT_SEATED</c> sem mexer na carteira (CASH-02). O
+/// débito continua acontecendo antes do <see cref="RebuyAsync"/> e a recusa dele continua estornando: a pré-checagem
+/// não substitui o estorno, porque a mesa pode mudar entre as duas mensagens.</item>
+/// <item><b>Livro de fichas</b> (<see cref="TableCashBook"/>): conferido a cada lote aplicado; divergência é bug crítico
+/// (regra de ouro 6) e vai para o log como <c>INV-02</c>.</item>
+/// </list>
+/// Fold de quem sai no meio da mão, dinheiro morto, assento livre só no cleanup, oferta de recompra de 10 s e remoção
+/// por AFK/<c>broke</c> são do engine (<see cref="TableEngine"/>); o cash-out de cada <see cref="PlayerRemoved"/> é
+/// lançado pelo Matchmaker com chave idempotente.
+/// </summary>
+public sealed partial class TableActor
+{
+    // Só a thread do leitor da fila escreve; leitura de fora por ReadCashAsync (na fila) ou Volatile.
+    private TableCashBook _cash = TableCashBook.Empty;
+    private long _cashViolations;
+
+    /// <summary>Lotes em que a INV-02 da mesa falhou desde a criação (0 sempre; diferente disso é bug crítico).</summary>
+    public long ConservationViolations => Volatile.Read(ref _cashViolations);
+
+    /// <summary>Livro de fichas e fichas na mesa, lidos juntos na thread da mesa (depois de tudo o que já está na fila).</summary>
+    public Task<TableCashView> ReadCashAsync() =>
+        InvokeAsync(s => new TableCashView(s.StateVersion, _cash, s.State.ChipsOnTable, _cashViolations));
+
+    /// <summary>
+    /// <c>LeaveTable</c> condicional (01 §8, CASH-01): aplica <see cref="LeaveTable"/> só se o assento ainda é de
+    /// <paramref name="playerId"/> e ele não está saindo; senão <c>NOT_SEATED</c> sem efeito. Sair duas vezes, ou sair
+    /// na mesma hora em que o 2º timeout o remove (AFK-03), dá um único <see cref="PlayerRemoved"/>: a fila da mesa
+    /// serializa os dois e o segundo encontra o assento <see cref="SeatStatus.Leaving"/> ou vazio.
+    /// </summary>
+    internal Task<TableResult> LeaveAsync(int seat, string playerId) =>
+        OnTable(() => Owned(seat, playerId) ?? Apply(new LeaveTable(seat), _services.Clock.NowMs));
+
+    /// <summary>
+    /// <c>Rebuy</c> condicional (01 §8). Quem chama já debitou <paramref name="amount"/> da carteira para o escrow e
+    /// estorna se o resultado for recusa: a mesa nunca cria fichas sem débito.
+    /// </summary>
+    internal Task<TableResult> RebuyAsync(int seat, string playerId, long amount) =>
+        OnTable(() => Owned(seat, playerId) ?? Apply(new Rebuy(seat, amount), _services.Clock.NowMs));
+
+    /// <summary>
+    /// Código de erro que a recompra teria agora (03 §3.4), ou <c>null</c> se ela seria aceita. Não muda nada: o
+    /// engine é puro e o resultado é descartado.
+    /// </summary>
+    internal Task<string?> CheckRebuyAsync(int seat, string playerId, long amount) =>
+        OnTable(() =>
+        {
+            if (Owned(seat, playerId) is { } refused) return refused.Code;
+            var dryRun = TableEngine.Apply(_current.State, new Rebuy(seat, amount),
+                EngineContext.Create(NoRandomness.Instance, _services.Clock.NowMs));
+            return dryRun.Code;
+        });
+
+    /// <summary>
+    /// RNG da simulação de recompra: a recompra não sorteia nada, e a simulação não pode consumir o RNG do jogo
+    /// (mudaria o baralho das próximas mãos).
+    /// </summary>
+    private sealed class NoRandomness : IRandomSource
+    {
+        public static readonly NoRandomness Instance = new();
+        public int NextInt(int maxExclusive) => throw new InvalidOperationException("A recompra não sorteia nada.");
+    }
+
+    /// <summary>Recusa (<c>NOT_SEATED</c>) se o assento não é mais de <paramref name="playerId"/> ou ele já está saindo.</summary>
+    private TableResult? Owned(int seat, string playerId)
+    {
+        var state = _current.State;
+        return seat is >= 0 and < HandRules.SeatCount
+               && state.Seats[seat] is { Status: not SeatStatus.Leaving } occupant
+               && string.Equals(occupant.PlayerId, playerId, StringComparison.Ordinal)
+            ? null
+            : new TableResult(state, [], TableError.NotSeated);
+    }
+
+    /// <summary>Executa <paramref name="action"/> na thread da mesa, na ordem da fila (mesmo caminho de <see cref="InvokeAsync{T}"/>).</summary>
+    private Task<T> OnTable<T>(Func<T> action) => InvokeAsync(_ => action());
+
+    /// <summary>
+    /// Atualiza o livro com o lote recém-aplicado e confere a INV-02 da mesa. Chamado por <c>Apply</c> logo depois de
+    /// gravar o estado, na thread da mesa.
+    /// </summary>
+    private void Account(TableState state, ImmutableArray<DomainEvent> events, long firstVersion)
+    {
+        _cash = _cash.With(events);
+        if (state.ChipsOnTable == _cash.Expected)
+            return;
+        Volatile.Write(ref _cashViolations, _cashViolations + 1);
+        _services.Log.LogCritical(
+            "Mesa {TableId}: INV-02 violada na versão {Version}: fichas na mesa {Chips} ≠ buy-ins {BuyIns} + recompras {Rebuys} − cash-outs {CashOuts}",
+            TableId, firstVersion, state.ChipsOnTable, _cash.BuyIns, _cash.Rebuys, _cash.CashOuts);
+    }
+}
