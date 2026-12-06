@@ -17,6 +17,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Limiar.Engine\Limiar.Engine.csproj" />
     <ProjectReference Include="..\..\src\Limiar.Bots\Limiar.Bots.csproj" />
+    <!-- INV-12 (04 B3.2): o Projector do servidor gera o JSON que as checagens de PROJ-01/02 leem. -->
+    <ProjectReference Include="..\..\src\Limiar.Server\Limiar.Server.csproj" />
     <ProjectReference Include="..\Limiar.Engine.Testing\Limiar.Engine.Testing.csproj" />
   </ItemGroup>
 
