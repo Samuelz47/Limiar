@@ -1,7 +1,7 @@
 # M2-T8 — Revisão de segurança pós-merge: sair, recompra, AFK e cash-out (#35) + transporte e segredo do staging (#34)
 
 **Agente:** Security & Anti-Cheat · **Modelo:** Opus 5.5 · high · **Data:** 2026-12-06
-**Base revisada:** `main` em `950c2d8`.
+**Base revisada:** `main` em `950c2d8`. Os números de linha deste documento se referem a esse commit. O PR #40, mergeado depois, desloca linhas de `Matchmaker.cs`, `TableActor.cs` e `TableHub.cs`, mas não muda nenhum dos trechos citados nos findings.
 - PR #35 (M2-T8), revisão pós-merge: `git diff ab2b1f7..3d21359 -- backend/` (commits `e940de8`, `d9bd7c6`, `df79732`, `e5f32ab`; 5 arquivos, +1047/−10).
 - PR #36 (D-028): lido para não duplicar o que já virou M4-T18..T20.
 - PR #34: `git diff ab2b1f7^1 ab2b1f7` (5 arquivos, +47/−4).
@@ -33,7 +33,7 @@ Sobre o PR #34:
 | Mesa | `Tables/TableActor.Cash.cs` (novo), `Tables/TableActor.cs` (`partial`, chamada a `Account`) | Comandos condicionais ao ocupante, pré-checagem da recompra, livro de fichas (INV-02 da mesa) |
 | Matchmaker | `Matchmaking/Matchmaker.cs` (`LeaveCoreAsync`, `RebuyCoreAsync`, `TopUpAndSubmitAsync`, `OnPlayerRemovedAsync`, `OnHandSettledAsync`) | Ordem débito → mesa → estorno; cash-out por `PlayerRemoved` |
 | Carteira (leitura) | `Wallet/InMemoryWalletService.cs`, `Wallet/InMemoryEscrowStore.cs`, `Wallet/IWalletService.cs` | Não mudaram no #35, mas são o ledger que o #35 movimenta |
-| Hub (leitura) | `Hubs/TableGateway.cs:48-56`, `Hubs/TableHub.cs:109-115, 163-167`, `Hubs/CommandIdempotencyCache.cs` | Caminho de `LeaveTable`/`Rebuy` até o Matchmaker; **não reavaliados** SEC-T12-04/07 (em correção em `fix/hub-hardening`) |
+| Hub (leitura) | `Hubs/TableGateway.cs:48-56`, `Hubs/TableHub.cs:109-115, 163-167`, `Hubs/CommandIdempotencyCache.cs` | Caminho de `LeaveTable`/`Rebuy` até o Matchmaker; SEC-T12-04/07 **não reavaliados aqui**: foram corrigidos pelo PR #40 (`fix/hub-hardening`, mergeado na `main` em `5a11bc6`, depois desta base) e aguardam a verificação do Security |
 | Motor (leitura) | `Limiar.Engine/Table/TableEngine.cs:56-91` (saída e `DoRebuy`) | Validação de valor e fase |
 | Testes | `Tables/CashFlowHubTests.cs`, `Tables/TableActorCashTests.cs` | AFK-03, CASH-01..04, INV-02 |
 | Infra (#34) | `Hubs/HubServiceCollectionExtensions.cs:98-99`, `Security/WebSocketOnlyTransportTests.cs`, `infra/docker-compose.yml`, `infra/.env.example`, `infra/README.md` | |
