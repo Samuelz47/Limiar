@@ -33,7 +33,7 @@ internal sealed class FakeTableGateway : ITableGateway
     public EventEnvelope<TableSnapshotPayload> Snapshot { get; set; } = new(
         EventTypes.TableSnapshot, "tbl_A", Guid.Parse("6b1d9a0e-5c8e-4b8e-9d0f-1a2b3c4d5e6f"), 1842, 1_796_320_800_123,
         new TableSnapshotPayload(ProtocolInfo.ProtocolVersion, "rookie", 10, "WaitingForPlayers", null, null, null, null,
-            35, 0, [], [], null, 0));
+            35, 0, [], [], null, null, 0));
 
     public SeatLocation Seat(string userId, string tableId = "tbl_A", int seat = 0)
     {

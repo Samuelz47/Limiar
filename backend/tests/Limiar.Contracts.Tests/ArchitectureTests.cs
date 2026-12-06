@@ -111,4 +111,14 @@ public class ArchitectureTests
         Assert.DoesNotContain(Asm.GetTypes().Where(t => t.Namespace == PublicNs), t => typeof(LegalDtoBase).IsAssignableFrom(t));
         Assert.DoesNotContain(Asm.GetTypes().Where(t => t.Namespace == PublicNs), t => t == typeof(OwnCardDto));
     }
+
+    [Fact]
+    public void Reveal_choice_of_the_snapshot_lives_in_Private()
+    {
+        // D-024: "qual slot foi escolhido" é só do dono (04 A2.1) → RevealChoiceDto e o RevealWindowDto que o carrega.
+        Assert.Equal(PrivateNs, typeof(RevealChoiceDto).Namespace);
+        Assert.Equal(PrivateNs, typeof(RevealWindowDto).Namespace);
+        Assert.Contains(Referenced(typeof(RevealWindowDto)), t => t == typeof(RevealChoiceDto));
+        Assert.Contains(Referenced(typeof(TableSnapshotPayload)), t => t == typeof(RevealWindowDto));
+    }
 }

@@ -159,11 +159,16 @@ internal sealed class ProjectionTable : IAsyncDisposable
     public async Task SeatHumansAsync(int count, long buyIn = 1000)
     {
         for (var seat = 0; seat < count; seat++)
-        {
-            var id = $"human-{seat}";
-            await JoinAsync(id, seat);
-            Assert.True((await Actor.SubmitAsync(new SitDown(seat, id, buyIn))).Ok);
-        }
+            await SeatHumanAsync(seat, buyIn);
+    }
+
+    /// <summary>Senta um humano (<c>human-{seat}</c>) com o buy-in dado; a conexão entra no grupo antes.</summary>
+    public async Task<TestConnection> SeatHumanAsync(int seat, long buyIn)
+    {
+        var id = $"human-{seat}";
+        var c = await JoinAsync(id, seat);
+        Assert.True((await Actor.SubmitAsync(new SitDown(seat, id, buyIn))).Ok);
+        return c;
     }
 
     /// <summary>Roda tempo virtual em blocos de 30 s, sentando bots nos assentos vazios (papel do Matchmaker).</summary>

@@ -39,6 +39,8 @@ public class RoundTripTests
         { "Seat vazio", typeof(SeatDto), """{"seat":2,"status":"empty"}""" },
         { "Pot", typeof(PotDto), """{"index":0,"amount":205,"eligibleSeats":[0,1,2,3]}""" },
         { "Legal apostas", typeof(BettingLegalDto), """{"canCheck":true,"callAmount":0,"canFold":false,"minBet":10,"minRaiseTo":null,"maxRaiseTo":540,"allInAmount":540}""" },
+        // D-024: BET-05 (ação fechada por all-in incompleto) → só call/fold; allInAmount null, nunca 0.
+        { "Legal apostas BET-05", typeof(BettingLegalDto), """{"canCheck":false,"callAmount":50,"canFold":true,"minBet":null,"minRaiseTo":null,"maxRaiseTo":null,"allInAmount":null}""" },
         // Eventos (§3.6)
         { "SeatChanged", typeof(SeatChangedPayload), """{"seat":{"seat":2,"status":"empty"}}""" },
         { "HandStarted", typeof(HandStartedPayload), """{"handNumber":418,"buttonSeat":4,"firstToActSeat":0,"ante":10,"participants":[0,1,2,3,4],"deckCount":35}""" },
@@ -79,8 +81,19 @@ public class RoundTripTests
             {"seat":2,"status":"empty"}],
            "pots":[{"index":0,"amount":250,"eligibleSeats":[0,1]}],
            "turn":{"turnId":63,"seat":0,"phase":"HitOrStay","bettingRound":null,"deadline":1796320807000,"legal":{"canHit":true,"canStay":true}},
+           "reveal":null,
            "currentBet":0}
           """ },
+        // D-024 (§3.6 reveal): os três estados de yourChoice.
+        { "TableSnapshot ChoosingReveal", typeof(TableSnapshotPayload),
+          """
+          {"protocolVersion":1,"tier":"rookie","ante":10,"phase":"Dealing","step":"ChoosingReveal","buttonSeat":4,"handNumber":418,"limit":9,"deckCount":20,"yourSeat":0,
+           "seats":[{"seat":2,"status":"empty"}],"pots":[{"index":0,"amount":40,"eligibleSeats":[0,1,3,4]}],"turn":null,
+           "reveal":{"deadline":1796320810123,"readySeats":[0,3],"yourChoice":{"slot":1}},
+           "currentBet":0}
+          """ },
+        { "reveal sem escolha ainda", typeof(RevealWindowDto), """{"deadline":1796320810123,"readySeats":[3],"yourChoice":{"slot":null}}""" },
+        { "reveal fora da mão", typeof(RevealWindowDto), """{"deadline":1796320810123,"readySeats":[],"yourChoice":null}""" },
     };
 
     [Theory]
@@ -92,6 +105,27 @@ public class RoundTripTests
         var back = JsonSerializer.Serialize(obj, type, ContractJson.Options);
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(json), JsonNode.Parse(back)), $"{name}\n esperado: {json}\n obtido:   {back}");
     }
+
+    /// <summary>D-024: campos que podem ser <c>null</c> saem sempre no fio (nunca omitidos, nunca <c>0</c>).</summary>
+    [Fact]
+    public void Nullable_fields_of_D024_are_written_as_explicit_null()
+    {
+        Assert.Equal(
+            """{"canCheck":false,"callAmount":50,"canFold":true,"minBet":null,"minRaiseTo":null,"maxRaiseTo":null,"allInAmount":null}""",
+            JsonSerializer.Serialize<LegalDtoBase>(new BettingLegalDto(false, 50, true, null, null, null, null), ContractJson.Options));
+        Assert.Equal("""{"slot":null}""", JsonSerializer.Serialize(new RevealChoiceDto(null), ContractJson.Options));
+        Assert.Equal("""{"deadline":5,"readySeats":[],"yourChoice":null}""",
+            JsonSerializer.Serialize(new RevealWindowDto(5, [], null), ContractJson.Options));
+    }
+
+    /// <summary>D-024: <c>reveal</c>, <c>allInAmount</c> e <c>slot</c> são obrigatórios (podem ser <c>null</c>, não ausentes).</summary>
+    [Theory]
+    [InlineData(typeof(BettingLegalDto), """{"canCheck":false,"callAmount":50,"canFold":true,"minBet":null,"minRaiseTo":null,"maxRaiseTo":null}""")]
+    [InlineData(typeof(RevealChoiceDto), """{}""")]
+    [InlineData(typeof(RevealWindowDto), """{"deadline":1,"readySeats":[]}""")]
+    [InlineData(typeof(TableSnapshotPayload), """{"protocolVersion":1,"tier":"rookie","ante":10,"phase":"WaitingForPlayers","step":null,"buttonSeat":null,"handNumber":null,"limit":null,"deckCount":0,"yourSeat":0,"seats":[],"pots":[],"turn":null,"currentBet":0}""")]
+    public void Missing_required_D024_field_is_rejected(Type type, string json) =>
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(json, type, ContractJson.Options));
 
     [Fact]
     public void Card_union_resolves_to_the_three_forms()

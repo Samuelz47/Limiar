@@ -320,9 +320,10 @@ internal sealed class GameClient
         }
         else
         {
+            // allInAmount null = all-in fechado por BET-05 (03 §3.5): só call/fold.
             var call = legal.GetProperty("callAmount").GetInt64();
-            var allIn = legal.GetProperty("allInAmount").GetInt64();
-            action = allIn > 0 && call >= allIn ? BetAction.AllIn : BetAction.Call;
+            var allIn = legal.GetProperty("allInAmount") is { ValueKind: JsonValueKind.Number } a ? a.GetInt64() : (long?)null;
+            action = allIn is { } stack && call >= stack ? BetAction.AllIn : BetAction.Call;
         }
         Send("PlaceBet", new PlaceBetCommand(Guid.NewGuid(), TableId!, handId, turnId, action, amount));
     }

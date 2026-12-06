@@ -28,8 +28,13 @@ public sealed record OwnCardDto : CardDtoBase
 /// <summary>Ações legais (só para o jogador da vez em apostas). Depende só de stacks e apostas (04 A2.3).</summary>
 public abstract record LegalDtoBase;
 
+/// <summary>
+/// <c>Legal</c> de Betting (03 §3.5, D-024). Todos os campos estão sempre presentes no fio; <c>null</c> = "essa ação
+/// não está disponível agora" e nunca é trocado por <c>0</c>. <paramref name="AllInAmount"/> é <c>null</c> quando a
+/// ação foi fechada por all-in incompleto (BET-05) e o stack passa do valor a pagar.
+/// </summary>
 public sealed record BettingLegalDto(
-    bool CanCheck, long CallAmount, bool CanFold, long? MinBet, long? MinRaiseTo, long? MaxRaiseTo, long AllInAmount)
+    bool CanCheck, long CallAmount, bool CanFold, long? MinBet, long? MinRaiseTo, long? MaxRaiseTo, long? AllInAmount)
     : LegalDtoBase;
 
 public sealed record HitOrStayLegalDto(bool CanHit, bool CanStay) : LegalDtoBase;
@@ -54,8 +59,26 @@ public sealed record OwnCardsRevealedPayload(IReadOnlyList<OwnRevealDto> Reveals
 
 public sealed record RebuyOfferPayload(long Deadline, long Min, long Max, long WalletBalance);
 
-/// <summary>Estado completo projetado para um assento (docs/03 §3.6). Fora de uma mão, os campos de mão são nulos.</summary>
+/// <summary>
+/// Escolha da carta a revelar do <b>próprio destinatário</b> (03 §3.6 <c>reveal.yourChoice</c>, D-024).
+/// <c>{ "slot": null }</c> = participa e ainda não escolheu; <c>{ "slot": n }</c> = escolha atual (pode trocar até o
+/// prazo). Fica em <c>Private</c> porque "qual slot foi escolhido" só é visível ao dono (04 A2.1).
+/// </summary>
+public sealed record RevealChoiceDto(int? Slot);
+
+/// <summary>
+/// Janela de escolha da carta revelada no snapshot (03 §3.6 <c>reveal</c>, D-024, PROJ-07). Só existe com
+/// <c>phase: "Dealing"</c> + <c>step: "ChoosingReveal"</c>. <c>Deadline</c> e <c>ReadySeats</c> são públicos (o mesmo
+/// que <c>RevealPhaseStarted</c>/<c>PlayerReady</c>); <c>YourChoice</c> é só do destinatário (<c>null</c> se ele não
+/// participa da mão ou já saiu dela). Por carregar <see cref="RevealChoiceDto"/>, o tipo inteiro é privado.
+/// </summary>
+public sealed record RevealWindowDto(long Deadline, IReadOnlyList<int> ReadySeats, RevealChoiceDto? YourChoice);
+
+/// <summary>
+/// Estado completo projetado para um assento (docs/03 §3.6). Fora de uma mão, os campos de mão são nulos.
+/// <c>Reveal</c> só é preenchido em <c>Dealing.ChoosingReveal</c>; nas outras fases sai como <c>null</c>.
+/// </summary>
 public sealed record TableSnapshotPayload(
     int ProtocolVersion, string Tier, long Ante, string Phase, string? Step, int? ButtonSeat,
     int? HandNumber, int? Limit, int DeckCount, int YourSeat,
-    IReadOnlyList<SeatDto> Seats, IReadOnlyList<PotDto> Pots, TurnDto? Turn, long CurrentBet);
+    IReadOnlyList<SeatDto> Seats, IReadOnlyList<PotDto> Pots, TurnDto? Turn, RevealWindowDto? Reveal, long CurrentBet);

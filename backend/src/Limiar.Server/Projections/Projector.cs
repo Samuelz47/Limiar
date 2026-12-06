@@ -122,6 +122,7 @@ public sealed class Projector
             Seats: [.. Enumerable.Range(0, HandRules.SeatCount).Select(s => SeatProjection.Personal(table.TableId, state, s, seat, _players))],
             Pots: hand is null ? [] : Pots(CurrentPots(hand)),
             Turn: turn,
+            Reveal: inHand && hand!.Phase == HandPhase.ChoosingReveal ? RevealWindow(hand, seat) : null,
             CurrentBet: inHand ? hand!.Betting?.CurrentBet ?? 0 : 0);
 
         var ctx = new Ctx(table.TableId, state, table.StateVersion, serverTimeMs, hand?.HandId);
@@ -278,15 +279,26 @@ public sealed class Projector
     /// </summary>
     private static LegalDtoBase? LegalFor(HandState hand, int seat) => hand.Phase switch
     {
+        // null do engine passa como null (03 §3.5, D-024): allInAmount null = all-in fechado por BET-05, nunca 0.
         HandPhase.Betting => BettingRules.Legal(hand, seat) is { } l
-            // allInAmount do contrato é inteiro obrigatório; o engine devolve null quando all-in não é permitido
-            // (ação fechada por all-in incompleto, BET-05). Até o contrato aceitar null, 0 = "all-in indisponível"
-            // (quem tem a vez sempre tem stack > 0). Pendência registrada no PR da M2-T4.
-            ? new BettingLegalDto(l.CanCheck, l.CallAmount, l.CanFold, l.MinBet, l.MinRaiseTo, l.MaxRaiseTo, l.AllInAmount ?? 0)
+            ? new BettingLegalDto(l.CanCheck, l.CallAmount, l.CanFold, l.MinBet, l.MinRaiseTo, l.MaxRaiseTo, l.AllInAmount)
             : null,
         HandPhase.HitOrStay when hand.ToActSeat == seat => new HitOrStayLegalDto(CanHit: !hand.Deck.IsEmpty, CanStay: true),
         _ => null,
     };
+
+    /// <summary>
+    /// <c>reveal</c> do snapshot em <c>Dealing.ChoosingReveal</c> (03 §3.6, D-024, PROJ-07). Para um destinatário fixo,
+    /// nada aqui depende do slot escolhido por <b>outro</b> assento (04 A2.1): <c>deadline</c> é o da janela
+    /// (<c>RevealPhaseStarted.DeadlineMs</c> = <c>TurnDeadlineMs</c>, que não muda durante a janela);
+    /// <c>readySeats</c> só usa o fato de ter escolhido — o mesmo conjunto dos <c>PlayerReady</c> da mão, porque
+    /// <c>ChosenSlot</c> só sai de <c>null</c> na 1ª escolha (que emite o <c>PlayerReady</c>), nunca volta a <c>null</c>
+    /// na janela e é mantido por quem sai da mão (<c>Forfeit</c>); <c>yourChoice</c> lê só o <paramref name="seat"/>.
+    /// </summary>
+    private static RevealWindowDto RevealWindow(HandState hand, int seat) => new(
+        Deadline: hand.TurnDeadlineMs,
+        ReadySeats: [.. hand.Players.Values.Where(p => p.ChosenSlot is not null).Select(p => p.Seat).Order()],
+        YourChoice: hand.Players.TryGetValue(seat, out var you) && !you.Folded ? new RevealChoiceDto(you.ChosenSlot) : null);
 
     /// <summary>
     /// Potes atuais para o snapshot: os do último <c>BuildPots</c>; antes do 1º fim de rodada, os do ante (o que cada
