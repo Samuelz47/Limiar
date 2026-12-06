@@ -11,7 +11,7 @@
 | **Milestone atual** | **M2** — SignalR + gerenciador de mesas + timer/AFK |
 | **Gate M2** | **Quase.** Falta a **M2-T11** e a confirmação do staging (ver §2). M1 passou; M3 e M4 aguardam |
 | **Em andamento** | nada |
-| **Veto do Security ativo** | merge da **M4-T18** (e de qualquer PR que passe chave de recompra não nula) até o Security verificar o #41 (P-01) |
+| **Veto do Security ativo** | nenhum. O veto à **M4-T18** foi **retirado com condições** (C1–C4, `docs/reviews/m2-t8-security-review.md` §7.4), que precisam entrar no DoD dela antes do merge (P-15) |
 
 ### Gate M2 (`06`)
 
@@ -110,7 +110,7 @@ Todas `aguarda gate M3`, **exceto o que está anotado**. As três últimas viera
 | M4-T15 | Infra de produção (PostgreSQL, backup) | BE | aguarda gate | |
 | M4-T16 | Checklist de release `04` A6 | SEC | aguarda gate | A6: **3 de 8 itens marcados** |
 | M4-T17 | Busca de marca, originalidade, Termos/FAQ | ORQ | aguarda gate | **busca de marca é obrigatória antes de publicar** (P-11) |
-| M4-T18 | Recompra idempotente até o ledger | BE | aguarda gate | 🚫 **veto do Security** até verificar o #41 (P-01) |
+| M4-T18 | Recompra idempotente até o ledger | BE | aguarda gate | veto do Security **retirado com condições** C1–C4 (P-01 verificada); as condições entram no DoD antes do merge (P-15) |
 | M4-T19 | Fechar `SubmitAsync(Rebuy)` sem débito | BE | aguarda gate | |
 | M4-T20 | Reação à violação da INV-02 / `INV-02-LEDGER` | SEC | aguarda gate | spec em `04` primeiro. Absorve SEC-T8-03 (P-07) |
 
@@ -122,7 +122,7 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 
 | # | O quê | Origem | Sev. | Dono | Bloqueia | Situação |
 |---|---|---|---|---|---|---|
-| P-01 | **SEC-T8-01** (repetir a chave de recompra criava fichas) e **SEC-T8-02** (INV-02 da mesa autorreferente → `INV-02-LEDGER`) | `docs/reviews/m2-t8-security-review.md` | Médio (T8-01 viraria Crítico com a M4-T18) | SEC verifica | **M4-T18** (veto) | corrigida no #41 (D-030), **aguarda verificação**. A reação ao detector é da M4-T20 |
+| P-01 | **SEC-T8-01** (repetir a chave de recompra criava fichas) e **SEC-T8-02** (INV-02 da mesa autorreferente → `INV-02-LEDGER`) | `docs/reviews/m2-t8-security-review.md` | Médio (T8-01 viraria Crítico com a M4-T18) | SEC | — | corrigida no #41 (D-030) e **verificada pelo Security** (PR #43, revisão §7). Veto da M4-T18 retirado com condições (P-15). A reação ao detector é da M4-T20. Sai da tabela no merge da verificação |
 | P-02 | **SEC-T12-04** (comando inválido sem rate limit, log com `tableId` do cliente) e **SEC-T12-07** (conexão substituída sem prazo duro) | `docs/reviews/m2-t12-security-review.md` | Médio / Baixo | SEC verifica | — | corrigidas no #40, **aguardam verificação**. A revisão decide também se o erro de binding do JSON precisa de `IHubFilter` (resultado em `docs/reviews/fix-hub-hardening-security-review.md`, ainda não escrito) |
 | P-03 | **SEC-T12-03**: limite de taxa por `userId`/IP, teto da inbox da mesa e do `CommandIdempotencyCache` | idem | Médio | BE | — | **sem task** no `06`. A revisão sugere resolver junto com o SEC-T8-04 (timeout do Matchmaker na mesa, limite por usuário no `Rebuy`) |
 | P-04 | **SEC-T12-01**: Hub referencia `Engine.Hand` (traduz Contrato → Engine) | idem | Médio | BE | — | **sem task.** Travado por `ArchitectureSecurityTests` (tipo novo quebra o teste). Mover a tradução para `Tables/` ou registrar `D-xxx` mudando o A2.2 item 3 |
@@ -135,6 +135,7 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | P-11 | **Busca de marca** "Limiar" (INPI, USPTO, lojas) antes de publicar | `AGENTS.md` (nome) | PO | ORQ (M4-T17) | publicação | aberta |
 | P-12 | **Assets:** M3-T2 (fontes), M3-T13 (42 sprites), M3-T14 (15 SFX): GPU do PO, IA ou placeholders | `AGENTS.md` §4 regra 13 | PO | **PO** | M3-T2, T13, T14 | aberta, só vale quando o M3 abrir |
 | P-13 | **A6:** 5 itens abertos (`CHECK`/UNIQUE na migração, SSV, logs de produção, TLS-only no staging, `/admin/*` só na rede interna) | `docs/04-security-and-qa.md` | — | SEC (M4-T16) | release | aberta, por natureza só fecha no M4 |
+| P-15 | **SEC-T8-07** (estorno de recompra que falha deixa a chave "aplicada" e as fichas debitadas somem no cash-out; não cria fichas, a `INV-02-LEDGER` acusa) e **SEC-T8-08** (defesa em profundidade da chave/`INV-02-LEDGER` no Pg). Condições **C1–C4** do Security para o DoD da M4-T18 (chave do `Guid` tipado; testes de carteira também contra o `PgWalletService`; replay depois de estorno que falhou não responde "aplicada"; revisão do Security) | `docs/reviews/m2-t8-security-review.md` §7.4–7.5 | Baixo / Info | ORQ (spec change no `06`: DoD da M4-T18 e, se quiser, M4-T2/M4-T20) | merge da **M4-T18** | aberta |
 
 ## 4. Próximo lote
 
