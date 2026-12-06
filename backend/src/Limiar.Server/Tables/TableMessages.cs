@@ -36,3 +36,6 @@ internal sealed record ResumeStartMessage(long HoldId) : TableMessage;
 
 /// <summary>Executa uma leitura na thread da mesa (snapshot consistente com a sequência de eventos).</summary>
 internal sealed record InvokeMessage(Action<TableActorState> Action) : TableMessage;
+
+/// <summary>Modo drain (03 §9): a mesa não começa mais mão e tira todos no próximo <c>HandCleanup</c>.</summary>
+internal sealed record DrainMessage(TaskCompletionSource<bool> Reply) : TableMessage;

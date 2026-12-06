@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using Limiar.Server.Api;
 using Limiar.Server.Auth;
 using Limiar.Server.Config;
 using Limiar.Server.Hubs;
@@ -73,6 +74,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapLimiarHub();
+app.MapAdminEndpoints();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
