@@ -45,13 +45,21 @@ public sealed class ConnectionRegistry
     }
 
     /// <summary>
+    /// <c>true</c> se <paramref name="connectionId"/> é a conexão atual e aberta do usuário. Uma conexão substituída
+    /// (ou já desregistrada) não responde mais comandos que devolvem estado, como o <c>Resync</c> (SEC-T12-07).
+    /// </summary>
+    public bool IsCurrent(string userId, string connectionId) =>
+        TryGet(userId, out var current) && !current.IsReplaced
+        && string.Equals(current.ConnectionId, connectionId, StringComparison.Ordinal);
+
+    /// <summary>
     /// Registra a conexão do hub como a atual do usuário. A anterior (se houver) recebe <c>SessionReplaced</c> e é
     /// fechada. Chamar no <c>OnConnectedAsync</c>, antes de inscrever a conexão na mesa.
     /// </summary>
     public ClientConnection Register(HubCallerContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return Register(ClientConnection.ForHub(context, _hub, _log, _capacity));
+        return Register(ClientConnection.ForHub(context, _hub, _log, _capacity, _time));
     }
 
     internal ClientConnection Register(ClientConnection connection)
