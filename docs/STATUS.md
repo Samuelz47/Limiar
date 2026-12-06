@@ -110,7 +110,7 @@ Todas `aguarda gate M3`, **exceto o que está anotado**. As três últimas viera
 | M4-T15 | Infra de produção (PostgreSQL, backup) | BE | aguarda gate | |
 | M4-T16 | Checklist de release `04` A6 | SEC | aguarda gate | A6: **3 de 8 itens marcados** |
 | M4-T17 | Busca de marca, originalidade, Termos/FAQ | ORQ | aguarda gate | **busca de marca é obrigatória antes de publicar** (P-11) |
-| M4-T18 | Recompra idempotente até o ledger | BE | aguarda gate | veto do Security **retirado com condições** C1–C4 (P-01 verificada); as condições entram no DoD antes do merge (P-15) |
+| M4-T18 | Recompra idempotente até o ledger | BE | aguarda gate | veto do Security **retirado com condições** C1–C4 (P-01 verificada); as condições entram no DoD pela D-032 (P-15 **em PR #47**, aguarda aprovação do Security; a P-15 sai da tabela no merge) |
 | M4-T19 | Fechar `SubmitAsync(Rebuy)` sem débito | BE | aguarda gate | |
 | M4-T20 | Reação à violação da INV-02 / `INV-02-LEDGER` | SEC | aguarda gate | spec em `04` primeiro. Absorve SEC-T8-03 (P-07) |
 
