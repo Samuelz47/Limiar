@@ -410,38 +410,49 @@ public sealed class Matchmaker : IAsyncDisposable
 
     // ---------------------------------------------------------------- saída e recompra
 
+    /// <summary>
+    /// <c>LeaveTable</c> condicional (M2-T8): só sai se o assento ainda é do <c>playerId</c> que o registro conhece. O
+    /// cash-out vem depois, uma vez só, pelo <c>PlayerRemoved</c> (<see cref="OnPlayerRemovedAsync"/>).
+    /// </summary>
     private async Task<MatchmakingResult> LeaveCoreAsync(string userId)
     {
         if (!_s.Registry.TryGetSeat(userId, out var a) || !_tables.TryGetValue(a.TableId, out var slot))
             return MatchmakingResult.Fail(ErrorCodes.NotSeated);
-        var r = await SubmitAsync(slot, new LeaveTable(a.Seat)).ConfigureAwait(false);
+        var r = await OnActorAsync(() => slot.Actor.LeaveAsync(a.Seat, a.PlayerId)).ConfigureAwait(false);
         return r is { Ok: true } ? MatchmakingResult.Success(slot.Actor.Current.StateVersion) : MatchmakingResult.Fail(r?.Code ?? ErrorCodes.NotSeated);
     }
 
+    /// <summary>
+    /// <c>Rebuy</c> (M2-T8): a mesa confere antes (sem efeito) e só então a carteira é debitada; assim a recusa comum
+    /// (<c>INVALID_AMOUNT</c>, <c>WRONG_PHASE</c>, CASH-02) não gera lançamento nem estorno no ledger.
+    /// </summary>
     private async Task<MatchmakingResult> RebuyCoreAsync(string userId, long amount, string? key)
     {
         if (!_s.Registry.TryGetSeat(userId, out var a) || !_tables.TryGetValue(a.TableId, out var slot))
             return MatchmakingResult.Fail(ErrorCodes.NotSeated);
         if (amount <= 0)
             return MatchmakingResult.Fail(ErrorCodes.InvalidAmount);
+        var check = await CheckRebuyAsync(slot, a, amount).ConfigureAwait(false);
+        if (check is not null)
+            return MatchmakingResult.Fail(check);
 
         var request = new TopUpRequest(a.TableId, a.Seat, amount, $"rebuy:{a.TableId}:{a.Seat}:{key ?? Guid.NewGuid().ToString("N")}");
-        var r = await TopUpAndSubmitAsync(slot, request).ConfigureAwait(false);
+        var r = await TopUpAndSubmitAsync(slot, a.PlayerId, request).ConfigureAwait(false);
         return r.Ok ? MatchmakingResult.Success(slot.Actor.Current.StateVersion) : MatchmakingResult.Fail(r.Code!);
     }
 
     /// <summary>
-    /// Recompra: débito (carteira/banca → escrow) antes de a mesa aceitar; recusa desfaz. Até o
-    /// <c>PlayerRebought</c> chegar pela fila, o valor fica em <c>PendingTopUps</c>: um <c>PotsAwarded</c> que chegue
-    /// antes dele não inclui a recompra e a soma ao gravar o escrow.
+    /// Recompra: débito (carteira/banca → escrow) antes de a mesa aceitar; recusa desfaz. A mesa só aplica se o assento
+    /// ainda é de <paramref name="playerId"/>. Até o <c>PlayerRebought</c> chegar pela fila, o valor fica em
+    /// <c>PendingTopUps</c>: um <c>PotsAwarded</c> que chegue antes dele não inclui a recompra e a soma ao gravar o escrow.
     /// </summary>
-    private async Task<(bool Ok, string? Code)> TopUpAndSubmitAsync(Slot slot, TopUpRequest request)
+    private async Task<(bool Ok, string? Code)> TopUpAndSubmitAsync(Slot slot, string playerId, TopUpRequest request)
     {
         var debit = await _s.Wallet.TopUpAsync(request).ConfigureAwait(false);
         if (!debit.Ok)
             return (false, debit.Code);
 
-        var r = await SubmitAsync(slot, new Rebuy(request.Seat, request.Amount)).ConfigureAwait(false);
+        var r = await OnActorAsync(() => slot.Actor.RebuyAsync(request.Seat, playerId, request.Amount)).ConfigureAwait(false);
         if (r is { Ok: true })
         {
             slot.PendingTopUps[request.Seat] = slot.PendingTopUps.GetValueOrDefault(request.Seat) + request.Amount;
@@ -548,7 +559,7 @@ public sealed class Matchmaker : IAsyncDisposable
             if (s.Amount >= fraction * bot.InitialBuyIn || bot.InitialBuyIn - s.Amount <= 0)
                 continue;
             var request = new TopUpRequest(slot.Id, s.Seat, bot.InitialBuyIn - s.Amount, $"botrebuy:{slot.Id}:{s.Seat}:{handNumber}");
-            var r = await TopUpAndSubmitAsync(slot, request).ConfigureAwait(false);
+            var r = await TopUpAndSubmitAsync(slot, bot.PlayerId, request).ConfigureAwait(false);
             if (!r.Ok)
                 _log.LogDebug("Matchmaker: recompra do bot {Seat} na mesa {TableId} recusada ({Code})", s.Seat, slot.Id, r.Code);
         }
@@ -652,6 +663,20 @@ public sealed class Matchmaker : IAsyncDisposable
     {
         try { return await slot.Actor.SubmitAsync(command).ConfigureAwait(false); }
         catch (ObjectDisposedException) { return null; }
+    }
+
+    /// <summary>Comando condicional à mesa (<c>TableActor.Cash.cs</c>); <c>null</c> se ela já foi encerrada.</summary>
+    private static async Task<TableResult?> OnActorAsync(Func<Task<TableResult>> call)
+    {
+        try { return await call().ConfigureAwait(false); }
+        catch (ObjectDisposedException) { return null; }
+    }
+
+    /// <summary>Pré-checagem da recompra; mesa encerrada = <c>NOT_SEATED</c>.</summary>
+    private static async Task<string?> CheckRebuyAsync(Slot slot, SeatAssignment a, long amount)
+    {
+        try { return await slot.Actor.CheckRebuyAsync(a.Seat, a.PlayerId, amount).ConfigureAwait(false); }
+        catch (ObjectDisposedException) { return ErrorCodes.NotSeated; }
     }
 
     /// <summary>Id público e opaco do assento (não deriva do userId; único na mesa).</summary>
