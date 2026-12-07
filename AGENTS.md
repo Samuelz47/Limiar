@@ -148,7 +148,7 @@ Conflitos: o Orquestrador decide e registra `D-xxx`. O Game Designer tem a palav
 8. **Bots jogam pelas mesmas regras**: recebem a mesma projeção filtrada que um humano no assento deles e enviam comandos pela mesma validação.
 9. **Spec antes de código**: mudar regra = PR no `docs/` aprovado pelo dono, depois o código.
 10. **Escopo v1.0 fechado**: sem chat, amigos, mesas privadas, torneios, IAP, banners ou intersticiais. Pedido fora de escopo vai para `docs/backlog.md` (criar quando necessário).
-11. **Orçamento de infra**: 1 VPS de 1–2 GB de RAM. Nenhuma dependência nova (Redis, broker, etc.) sem decisão `D-xxx` do Orquestrador.
+11. **Orçamento de infra**: o Limiar cabe no perfil de 1 VPS de 1–2 GB de RAM (limites de memória do compose, `03` §7), mesmo rodando numa VPS maior compartilhada com outros projetos atrás do proxy de `infra/proxy` (D-033). Nenhuma dependência nova (Redis, broker, etc.) sem decisão `D-xxx` do Orquestrador.
 12. **Originalidade**: nomes, textos, arte, áudio e ícones são 100% originais.
 13. **Assets são decisão do PO, antes da task.** Se uma task precisar gerar ou alterar imagem, sprite, ícone, shader de arte, áudio/SFX, fonte ou outro asset binário, o agente **para e avisa o PO antes de começar**, listando: quais arquivos, formato/dimensões, quantidade e o que dá para fazer sem eles (placeholders, validador, código). O PO escolhe: (a) gera na própria GPU e entrega os arquivos, (b) pede para a IA gerar, ou (c) segue com placeholders. Nenhum agente gera asset por conta própria. A mesma pergunta vale quando o asset surge no meio da task.
 
@@ -354,3 +354,4 @@ Corpo do PR (obrigatório):
 | 2026-12-05 | D-021 | Regra de ouro 13: task que precisa de imagem/asset avisa o PO antes de iniciar (GPU do PO, IA ou placeholders); campo "Assets" no Relatório de Fechamento | Orquestrador |
 | 2026-12-05 | D-025 | §5: gate M2 passa a exigir PROJ-01..07 (PROJ-07 criado na D-024) | Orquestrador |
 | 2026-12-06 | D-031 | `docs/STATUS.md` (estado vivo: etapa, gate, status das tasks, pendências, próximo lote); §2.1, §7.4 (passo 0 e campo de pendências no relatório) e §8 (ler no começo, atualizar a própria linha e registrar pendências no PR) | Orquestrador |
+| 2026-12-07 | D-033 | Regra de ouro 11: o orçamento é o perfil de 1–2 GB do Limiar (limites do compose), mesmo numa VPS maior compartilhada (o PO contratou uma VPS de 8 GB para vários projetos); borda num proxy compartilhado (`infra/proxy`) | Orquestrador |

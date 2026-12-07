@@ -1,0 +1,18 @@
+# Proxy compartilhado da VPS (D-033). Opções globais valem para TODOS os sites; cada projeto entra por um
+# arquivo em sites/ (montado em /etc/caddy/sites), instalado pelo script do projeto (Limiar: infra/install-site.sh).
+{
+	email {$ACME_EMAIL}
+	# API de admin só no localhost DO CONTAINER (não é publicada nem alcançável pelas redes edge-*): é o que
+	# permite `caddy reload` trocar um site sem derrubar as conexões abertas dos outros.
+	admin localhost:2019
+	# Sem HTTP/3 para ninguém: o hub do Limiar usa WebSocket sobre HTTP/1.1 (Upgrade). Se outro projeto quiser
+	# HTTP/3, isso vira decisão da VPS inteira.
+	servers {
+		protocols h1 h2
+	}
+}
+
+# Sem access log global: a URL do WebSocket do Limiar leva o JWT em ?access_token=. Log de acesso, se algum
+# projeto quiser, vai no bloco do site dele.
+
+import /etc/caddy/sites/*.caddy

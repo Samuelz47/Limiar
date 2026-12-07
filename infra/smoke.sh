@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Smoke do staging (M2-T13): TLS válido na borda e hub só por WebSocket (03 §3.1).
+# Smoke do staging (M2-T13): TLS válido na borda (proxy compartilhado, D-033) e hub só por WebSocket (03 §3.1).
 #
 #   ./smoke.sh                       # usa LIMIAR_DOMAIN do .env
 #   ./smoke.sh staging.seudominio.com
