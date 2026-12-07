@@ -34,6 +34,24 @@ public sealed class EndpointTests
     }
 
     [Fact]
+    public async Task DevToken_is_404_in_Development_with_flag_off()
+    {
+        await using var f = new ServerFactory("Development", devAuth: false);
+        var res = await f.CreateClient().PostAsJsonAsync("/dev/token", new { userId = "u1" });
+        Assert.Equal(HttpStatusCode.NotFound, res.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Staging")]
+    public void Startup_fails_when_DevAuth_is_on_outside_Development(string env)
+    {
+        using var f = new ServerFactory(env, devAuth: true);
+        var ex = Assert.ThrowsAny<Exception>(() => f.CreateClient());
+        Assert.Contains("DevAuth:Enabled", ex.ToString());
+    }
+
+    [Fact]
     public async Task DevToken_works_in_Development_and_carries_claims()
     {
         await using var f = new ServerFactory("Development", jwtKey: null); // chave vem de appsettings.Development.json

@@ -14,6 +14,12 @@ using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// /dev/token personifica qualquer usuário: exige a flag explícita E Development (SEC-T12-08). A flag fora de Development derruba a partida.
+var devAuthEnabled = builder.Configuration.GetValue("DevAuth:Enabled", false);
+if (devAuthEnabled && !builder.Environment.IsDevelopment())
+    throw new InvalidOperationException(
+        $"DevAuth:Enabled=true só é permitido em Development (ambiente atual: {builder.Environment.EnvironmentName}). Desligue a flag: /dev/token personifica qualquer usuário.");
+
 // Config de jogo: falha rápida no startup se ausente/inválida.
 var configDir = builder.Configuration["Limiar:ConfigDir"] ?? Path.Combine(AppContext.BaseDirectory, "config");
 builder.Services.AddSingleton(LimiarConfig.Load(configDir));
@@ -78,8 +84,8 @@ app.MapAdminEndpoints();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
-// Token de dev: só existe em Development (fora dele a rota não é mapeada -> 404).
-if (app.Environment.IsDevelopment())
+// Token de dev: só existe em Development COM DevAuth:Enabled (fora disso a rota não é mapeada -> 404).
+if (app.Environment.IsDevelopment() && devAuthEnabled)
 {
     app.MapPost("/dev/token", (DevTokenRequest? req, ITokenIssuer issuer) =>
     {

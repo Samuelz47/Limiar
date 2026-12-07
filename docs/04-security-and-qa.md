@@ -116,6 +116,7 @@ Na v1.0, flags **não** aplicam ban automático: geram fila de revisão manual.
 - [ ] Logs de produção amostrados: nenhuma carta fechada, nenhum token.
 - [ ] TLS somente; WebSocket sem fallback para long polling (`HttpTransportType.WebSockets`). (Parcial, D-029: a parte "WebSocket sem fallback" está comprovada na API (PR #34: `negotiate` só oferece `WebSockets`; GET de long polling e SSE dão `404`; o upgrade dá `101`) e na borda (`Caddyfile`). A parte "TLS somente" está configurada (a api só usa `expose` na rede interna; o Caddy faz HTTPS automático, redireciona 80 → 443 e manda HSTS), mas falta comprovar: o item só é marcado com a saída do `infra/smoke.sh` verde contra o staging. Ver `docs/reviews/m2-t8-security-review.md` §4)
 - [ ] Endpoint `/admin/*` acessível só pela rede interna do Docker.
+- [ ] `DevAuth:Enabled` desligado e `ASPNETCORE_ENVIRONMENT` ≠ `Development` em produção/staging; `POST /dev/token` responde `404` (a api também recusa subir com a flag ligada fora de Development). (SEC-T12-08)
 
 ---
 
@@ -294,3 +295,4 @@ Violação → o simulador para, grava `failure-<seed>-<handNumber>.json` (estad
 | 2026-12-05 | D-024 | B2: PROJ-07 (snapshot em `ChoosingReveal` não revela a escolha de outro assento; `reveal` de `03` §3.6); A2.1 cita `reveal.readySeats`/`yourChoice`; A6 passa a PROJ-01..07 | Backend & Engine Dev |
 | 2026-12-06 | D-027 | A6: itens 1–3 marcados pela revisão M2-T12 (PROJ-01..07 e testes de arquitetura verdes na `main` `469a759`; captura de frames por fase revisada em `docs/reviews/m2-t12-security-review.md`). Findings: 0 Crítico/Alto, 5 Médio, 3 Baixo, 4 Info | Security & Anti-Cheat |
 | 2026-12-06 | D-029 | Revisão pós-merge da M2-T8 (#35): 0 Crítico/Alto, 2 Médio, 2 Baixo, 2 Info, sem veto ao gate M2. O SEC-T8-01 (repetir a chave de recompra cria fichas sem débito; latente, sem caminho pelo fio) veta a M4-T18 sem `fix/recompra-replay-sem-debito`. #34 fecha SEC-T12-02/05. A6 item 7 segue desmarcado: o WebSocket-only está comprovado; o TLS-only depende do `smoke.sh` no staging. Ver `docs/reviews/m2-t8-security-review.md` | Security & Anti-Cheat |
+| 2026-12-07 | SEC-T12-08 | A6: novo item de checklist (`DevAuth:Enabled` desligado e ambiente ≠ Development em staging/produção; `/dev/token` = 404). `/dev/token` passa a exigir `Development` + `DevAuth:Enabled`; a flag fora de Development falha a partida | Backend & Engine Dev |
