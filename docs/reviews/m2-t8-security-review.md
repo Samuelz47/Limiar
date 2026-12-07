@@ -302,3 +302,4 @@ public sealed class ZzSecT8ReproTests(ITestOutputHelper output)
 |---|---|---|---|
 | 2026-12-06 | M2-T8 | Revisão pós-merge do #35 e do #34 (SEC-T8-01..06) | Security |
 | 2026-12-06 | D-030 | verificação do #41: SEC-T8-01/02 corrigidos e verificados (§7); veto da M4-T18 retirado com condições C1–C4 (§7.4); SEC-T8-07 (Baixo) e SEC-T8-08 (Info) | Security |
+| 2026-12-07 | P-01 | SEC-T8-01/02 verificados (#43) após a correção do #41; P-01 sai do `docs/STATUS.md` | Orquestrador |
