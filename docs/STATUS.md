@@ -2,22 +2,22 @@
 
 > **Dono:** Orquestrador. Este arquivo responde "em que etapa estamos?" sem ninguém precisar ler código. O **plano** (tasks, dependências, DoD) continua em `docs/06-backlog-and-milestones.md`; aqui fica só o **estado**. Em caso de dúvida entre os dois sobre o que está fechado, vale o GitHub: PR mergeado na `main` = task fechada (`AGENTS.md` §8.3).
 >
-> **Atualizado em:** 2026-12-06 · **Base:** `main` em `10cdadc` (último merge: #41)
+> **Atualizado em:** 2026-12-07 · **Base:** `main` em `52fed84` (último merge: #49)
 
 ## 1. Onde estamos
 
 | | |
 |---|---|
 | **Milestone atual** | **M2** — SignalR + gerenciador de mesas + timer/AFK |
-| **Gate M2** | **Quase.** Falta a **M2-T11** e a confirmação do staging (ver §2). M1 passou; M3 e M4 aguardam |
-| **Em andamento** | nada |
+| **Gate M2** | **Quase.** As 14 tasks estão fechadas; falta só a confirmação do staging (P-10, ação do PO). M1 passou; M3 e M4 aguardam |
+| **Em andamento** | revisão pós-merge do Security do #46/#47/#49 (`docs/revisao-security-46-47`) e SEC-T12-08 (`fix/proxy-e-dev-token`) |
 | **Veto do Security ativo** | nenhum. O veto à **M4-T18** foi **retirado com condições** (C1–C4, `docs/reviews/m2-t8-security-review.md` §7.4), que precisam entrar no DoD dela antes do merge (P-15) |
 
 ### Gate M2 (`06`)
 
 | Critério | Situação |
 |---|---|
-| T1–T14 fechadas | **13 de 14.** Falta a M2-T11 |
+| T1–T14 fechadas | ✅ **14 de 14** (M2-T11 no #45) |
 | PROJ-01..07 verdes | ✅ suíte do Server verde na `main` (287 testes na rodada do #41) |
 | HUB-01..04 verdes | ✅ idem |
 | Staging no ar, clientes headless jogando 1 h sem erro | ❓ **não confirmado.** O PR da M2-T13 (compose + Caddy) está mergeado, mas ninguém registrou o deploy na VPS nem a rodada de 1 h. **Ação do PO** (P-10) |
@@ -60,7 +60,7 @@
 | M2-T8 | Sair, recompra, AFK e cash-out | BE | fechada | #35 · correções: #34, #36, #41 |
 | M2-T9 | Modo drain | BE | fechada | #38 |
 | M2-T10 | Cliente headless + INV-12 | QA | fechada | #37 |
-| **M2-T11** | **Fixtures de frames (`.jsonl`, 20 mãos)** | QA | **em PR #45** | Sonnet 5.5 · low. Última task do gate M2 |
+| M2-T11 | Fixtures de frames (`.jsonl`, 20 mãos) | QA | fechada | #45 |
 | M2-T12 | Revisão de segurança (Projections, Hub, rate limit) | SEC | fechada | #33 · correções: #34, #40 · revisão pós-merge da T8: #39 |
 | M2-T13 | `docker-compose` + staging | BE | fechada | #23 · **deploy na VPS: não confirmado (P-10)** |
 | M2-T14 | Código da D-024 (`allInAmount`, `TableSnapshot.reveal`) | BE | fechada | #32 |
@@ -122,16 +122,14 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 
 | # | O quê | Origem | Sev. | Dono | Bloqueia | Situação |
 |---|---|---|---|---|---|---|
-| P-01 | **SEC-T8-01** (repetir a chave de recompra criava fichas) e **SEC-T8-02** (INV-02 da mesa autorreferente → `INV-02-LEDGER`) | `docs/reviews/m2-t8-security-review.md` | Médio (T8-01 viraria Crítico com a M4-T18) | SEC | — | corrigida no #41 (D-030) e **verificada pelo Security** (PR #43, revisão §7). Veto da M4-T18 retirado com condições (P-15). A reação ao detector é da M4-T20. Sai da tabela no merge da verificação |
-| P-02 | **SEC-T12-04** (comando inválido sem rate limit, log com `tableId` do cliente) e **SEC-T12-07** (conexão substituída sem prazo duro) | `docs/reviews/m2-t12-security-review.md` | Médio / Baixo | SEC verifica | — | **verificada no PR #44** (`docs/reviews/fix-hub-hardening-security-review.md`): SEC-T12-07 **fechado**; SEC-T12-04 **parcialmente** (as 3 correções pedidas estão feitas, mas o resíduo de log do SignalR virou SEC-H40-01, em P-14); `IHubFilter` para erro de binding **desnecessário** (não intercepta o caso; SEC-H40-03). Sem veto. **Sai na próxima reconciliação**; o resto segue em P-14 |
 | P-03 | **SEC-T12-03**: limite de taxa por `userId`/IP, teto da inbox da mesa e do `CommandIdempotencyCache` | idem | Médio | BE | — | **sem task** no `06`. A revisão sugere resolver junto com o SEC-T8-04 (timeout do Matchmaker na mesa, limite por usuário no `Rebuy`) |
 | P-04 | **SEC-T12-01**: Hub referencia `Engine.Hand` (traduz Contrato → Engine) | idem | Médio | BE | — | **sem task.** Travado por `ArchitectureSecurityTests` (tipo novo quebra o teste). Mover a tradução para `Tables/` ou registrar `D-xxx` mudando o A2.2 item 3 |
 | P-05 | **SEC-T12-06** (`FORWARDEDHEADERS` no compose), **SEC-T12-08** (`/dev/token` sem flag explícita; entra no A6) | idem | Baixo | BE / SEC | — | **SEC-T12-06 no PR #49** ( sai o `ASPNETCORE_FORWARDEDHEADERS_ENABLED`, a api confia só no IP fixo do proxy; aguarda o Security). SEC-T12-08 segue **sem task** (deve entrar no checklist A6) |
 | P-06 | **SEC-T12-09**: atraso dos bots 2–4 s e preenchimento a 10 s distinguem bot de humano por tempo | idem | Baixo/Info | GD avalia | — | aberta, não bloqueia |
 | P-07 | **SEC-T8-03** (cash-out que falha deixa escrow órfão) | `docs/reviews/m2-t8-security-review.md` | Baixo | SEC | — | vai para a **M4-T20** |
 | P-08 | **SEC-T8-04** (Matchmaker espera a fila da mesa dentro do próprio loop) e **SEC-T8-05** (casos extras em `WebSocketOnlyTransportTests`) | idem | Baixo / Info | BE / QA | — | **sem task** (T8-04 junto com P-03; T8-05 baixa prioridade) |
-| P-09 | **SEC-M1-01** (semente dos bots) e **SEC-M1-02** (`PlayerSeated.IsBot`): "condição de aceite das tasks do M2" | `docs/security/m1-t15-engine-review.md` | Médio (latentes) | SEC confirma | — | **confirmado no PR #48** (`docs/confirmacao-security-p09`): SEC-M1-01 e SEC-M1-02 **fechados** (e SEC-M1-03/06/07), com teste de reflexão novo no contrato. Resíduos Info: SEC-P09-01 (`secret` opcional em `BotSeed.Compute`), SEC-P09-02 (`01` §9.1 e `04` A3 divergem do código), SEC-P09-03 (`BOT_FALLBACK` grava a intenção do bot em Warning), sem bloqueio e **sem task** (proposta no PR). No merge, a linha passa a ser só dos resíduos |
-| P-10 | Confirmar **deploy do staging na VPS**, rodar `smoke.sh` e a rodada de 1 h com clientes headless | gate M2 | PO | **PO** | **gate M2** | aberta. **VPS contratada** (Hostinger, 8 GB, compartilhada com outros projetos do PO). A `infra/` passou para proxy compartilhado (D-033, PR #49); o deploy segue o `infra/README.md` depois do merge |
+| P-09 | Resíduos Info da confirmação do Security (PR #48; SEC-M1-01/02/03/06/07 **fechados**): SEC-P09-01 (`secret` opcional em `BotSeed.Compute`), SEC-P09-02 (`01` §9.1 e `04` A3 divergem do código), SEC-P09-03 (`BOT_FALLBACK` grava a intenção do bot em Warning) | `docs/security/m1-t15-engine-review.md` | Info | BE / GD (texto do `01`) | — | **sem task**: o Orquestrador propõe ao PO uma task de limpeza no M4 (junto com a P-04) |
+| P-10 | Confirmar **deploy do staging na VPS**, rodar `smoke.sh` e a rodada de 1 h com clientes headless | gate M2 | PO | **PO** | **gate M2** | aberta. **VPS contratada** (Hostinger, 8 GB, compartilhada com outros projetos do PO). A `infra/` passou para proxy compartilhado (D-033, **#49 mergeado**): o deploy já pode seguir o `infra/README.md`. É o **único item** que falta no gate M2 |
 | P-11 | **Busca de marca** "Limiar" (INPI, USPTO, lojas) antes de publicar | `AGENTS.md` (nome) | PO | ORQ (M4-T17) | publicação | aberta |
 | P-12 | **Assets:** M3-T2 (fontes), M3-T13 (42 sprites), M3-T14 (15 SFX): GPU do PO, IA ou placeholders | `AGENTS.md` §4 regra 13 | PO | **PO** | M3-T2, T13, T14 | aberta, só vale quando o M3 abrir |
 | P-13 | **A6:** 5 itens abertos (`CHECK`/UNIQUE na migração, SSV, logs de produção, TLS-only no staging, `/admin/*` só na rede interna) | `docs/04-security-and-qa.md` | — | SEC (M4-T16) | release | aberta, por natureza só fecha no M4 |
@@ -144,12 +142,12 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 
 | # | Task | Agente | Modelo · effort | Por que pode rodar junto |
 |---|---|---|---|---|
-| 1 | M2-T11 — Fixtures de frames | QA | Sonnet 5.5 · low | Depende só da T10 (fechada); última task do gate M2. Escreve em `backend/tests/fixtures/frames/*` |
-| 2 | Revisão do Security do #40 (P-02) | SEC | Opus 5.5 · high | Revisão obrigatória (toca o Hub). Escreve só em arquivo novo em `docs/reviews/` |
-| 3 | Verificação do Security do #41 (P-01) | SEC | Opus 5.5 · high | Revisão obrigatória (ledger/carteira); tira o veto da M4-T18. Só atualiza status em `docs/reviews/m2-t8-security-review.md` |
+| 1 | Revisão pós-merge do Security do #46 (P-14) e do #49 (SEC-T12-06) + aprovação do #47 (P-15) | SEC | Opus 5.5 · high | Revisão obrigatória (Hub e ledger), mergeados sem ela. Escreve em arquivo novo em `docs/reviews/` e só nas linhas P-14/P-15 e na nota da M4-T18 |
+| 2 | `fix/proxy-e-dev-token` — P-05: SEC-T12-08 (`/dev/token` só com `DevAuth:Enabled` e só em Development). O SEC-T12-06 já saiu no #49 | BE | Sonnet 5.5 · low | Sem dependências; escreve em `Program.cs`, appsettings, testes do Server, `04` A6 e só na linha P-05 |
 
-**Orquestrador recomendado para este lote:** Opus 5.5 · high (fecha gate de milestone e tem duas revisões de segurança, §7.2).
-**Assets a decidir:** nenhum. **Bloqueadas:** M3 inteiro (gate M2), M4-T18 (veto, P-01).
+**Motivo de ter menos de 3:** o M2 não tem mais tasks; o M3 e as tasks do M4 aguardam o gate M2 (P-10). As pendências sem task (P-03, P-04, P-08, P-09) só entram depois que o PO aprovar uma task no `06`.
+**Orquestrador recomendado para este lote:** Opus 5.5 · high (tem revisão do Security, §7.2).
+**Assets a decidir:** nenhum. **Bloqueadas:** M3 inteiro (gate M2, P-10); M4-T18 (merge depende de C1–C4, P-15).
 
 ## 5. Como manter (resumo; a regra completa está em `AGENTS.md` §7.4 e §8)
 
@@ -166,3 +164,4 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | Data | ID | Resumo | Autor |
 |---|---|---|---|
 | 2026-12-06 | D-031 | Criação do `STATUS.md`, com o estado reconstruído a partir dos PRs #1–#41 e dos documentos de revisão | Orquestrador |
+| 2026-12-07 | D-031 | Reconciliação: M2-T11 fechada (#45); P-01 sai (#43), P-02 sai (#44, resto em P-14), P-09 fica só com os resíduos (#48); P-10 destravada pelo #49; próximo lote | Orquestrador |
