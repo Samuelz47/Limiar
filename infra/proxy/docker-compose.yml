@@ -1,0 +1,52 @@
+# Proxy de borda COMPARTILHADO da VPS (D-033): um Caddy só, na frente de todos os projetos. Só ele publica 80/443.
+# Não roda de dentro do checkout do Limiar: copie esta pasta para /srv/proxy (infra/README.md, "Primeiro deploy").
+#
+#   cp .env.example .env      # ACME_EMAIL
+#   docker compose up -d
+#
+# Cada projeto tem a PRÓPRIA rede com o proxy (edge-<projeto>): o app enxerga o proxy e nunca o app vizinho.
+# O IP do proxy em cada rede é fixo, para o projeto confiar no X-Forwarded-For só dele (SEC-T12-06).
+# Novo projeto: acrescente a rede dele aqui (serviço e lista de redes), `docker compose up -d` (recria o Caddy:
+# as conexões WebSocket abertas caem por alguns segundos; faça fora do horário de jogo) e instale o site dele.
+name: proxy
+
+services:
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    environment:
+      ACME_EMAIL: "${ACME_EMAIL:?defina ACME_EMAIL no .env do proxy}"
+    ports:
+      - "80:80"   # desafio ACME HTTP-01 e redirecionamento para HTTPS
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./sites:/etc/caddy/sites:ro   # um arquivo .caddy por projeto, instalado pelo script de cada um
+      - caddy_data:/data              # certificados e chaves ACME de todos os domínios: não apagar
+      - caddy_config:/config
+    networks:
+      edge-limiar:
+        ipv4_address: 10.89.10.2      # = ForwardedHeaders__KnownProxies__0 do infra/docker-compose.yml do Limiar
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  edge-limiar:
+    name: edge-limiar
+    ipam:
+      config:
+        - subnet: 10.89.10.0/24
+
+volumes:
+  caddy_data: {}
+  caddy_config: {}

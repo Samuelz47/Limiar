@@ -14,7 +14,8 @@
                │ wss://api.<dominio>/hubs/table?access_token=…&pv=1
                ▼
 ┌──────────────────────── 1 VPS (Docker) ─────────────────────────┐
-│ Caddy (TLS) ──► Limiar.Server (ASP.NET Core, .NET 10 LTS)       │
+│ Caddy (TLS, proxy compartilhado da VPS, D-033)                   │
+│   └─ rede edge-limiar ──► Limiar.Server (ASP.NET Core, .NET 10)  │
 │                  ├─ TableHub (SignalR)  ── só traduz comando ↔ mensagem
 │                  ├─ Matchmaker (actor único)                    │
 │                  ├─ TableActor × N (1 por mesa, Channel<T>, single-thread)
@@ -626,21 +627,27 @@ CREATE TABLE security_flags (
 ├── art/                                 # fontes .aseprite (não vão para o bundle)
 ├── tools/                               # gen_contracts.sh, check_sprites.py
 ├── infra/
-│   ├── docker-compose.yml               # caddy, api, postgres
-│   ├── Caddyfile
+│   ├── docker-compose.yml               # api, postgres (sem porta publicada; redes internal e edge-limiar)
+│   ├── limiar.caddy                     # site do Limiar no proxy (modelo; install-site.sh instala e recarrega)
+│   ├── install-site.sh
+│   ├── proxy/                           # proxy compartilhado da VPS (D-033): Caddy, 80/443, redes edge-<projeto>
+│   │   ├── docker-compose.yml
+│   │   └── Caddyfile
 │   └── backup/pg_dump.sh                # diário, cópia fora da VPS
 └── .github/workflows/                   # ci-backend.yml (testes + simulador), ci-mobile.yml
 ```
 
 ---
 
-## 7. Deploy e capacidade (VPS de 2 GB)
+## 7. Deploy e capacidade (perfil de 2 GB)
+
+O Limiar cabe no perfil de uma VPS de 2 GB, definido pelos limites de memória do compose. A VPS real pode ser maior e compartilhada com outros projetos (D-033). Nesse caso os limites continuam os da tabela, e a borda é o **proxy compartilhado** (`infra/proxy`). Cada projeto fica numa rede própria com o proxy (`edge-<projeto>`), e o proxy tem IP fixo em cada uma. A api aceita `X-Forwarded-For` só desse IP (`ForwardedHeaders:KnownProxies`).
 
 | Container | Limite de memória | Notas |
 |---|---|---|
 | `api` | 900 MB | `DOTNET_GCHeapHardLimit=0x30000000` (768 MB), `DOTNET_gcServer=0`, `DOTNET_GCConserveMemory=5` |
 | `postgres` | 512 MB | `shared_buffers=128MB`, `work_mem=4MB`, `max_connections=30` |
-| `caddy` | 64 MB | TLS automático, proxy de WebSocket |
+| `caddy` | 128 MB | Proxy compartilhado da VPS (`infra/proxy`): TLS automático e proxy de WebSocket para todos os projetos. Numa VPS só do Limiar, entra nos 2 GB |
 
 Na VPS de 1 GB: `api` 600 MB (heap 450 MB), `postgres` 300 MB (`shared_buffers=64MB`).
 
@@ -664,3 +671,4 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 | 2026-12-05 | M2-T6 | Integração (D-023): `SignalRFrameDispatcher` (grupo da mesa = membros em memória `playerId` interno → conexão, não grupo do SignalR; fila limitada por conexão, 512 frames, com leitor único que envia em ordem; fila cheia fecha a conexão e ela volta com snapshot), `ConnectionRegistry` (§3.1: conexão nova substitui a antiga, que recebe `SessionReplaced` com `tableId: ""`, `stateVersion: 0`, `payload: {}` como último envelope e é fechada), `TableSubscriptions` (entrada no grupo + `TableSnapshot` lidos juntos na thread da mesa: sem buraco nem duplicata de versão; ao conectar e ao sentar, inclusive saindo da fila; sai do grupo ao receber o próprio `PlayerRemoved`), `SnapshotBuilder` (mesmo caminho do snapshot automático e do ack do `Resync`; os eventos > V podem chegar antes do ack do `Resync`: o cliente os guarda e descarta os ≤ V), `TableGateway` (`handId` ≠ mão atual → `STALE_TURN`; `LeaveTable`/`Rebuy` pelo Matchmaker), DI no `Program` (`PlayerDirectory:Secret` ≥ 32 bytes obrigatório; `ForwardedHeaders` só com `ForwardedHeaders:KnownProxies`/`KnownNetworks` configurados, senão o middleware nem entra; `Matchmaking:ExcludeSameNetwork`). Sem mudança no contrato SignalR | Backend & Engine Dev |
 | 2026-12-06 | M2-T8 | `Server/Tables/TableActor.Cash.cs`: livro de fichas por mesa (INV-02 conferida a cada lote), `LeaveTable`/`Rebuy` condicionais ao ocupante e pré-checagem da recompra antes do débito. Sem mudança no contrato SignalR | Backend & Engine Dev |
 | 2026-12-06 | D-030 | §5 regras 5 e 6 (`fix/recompra-replay-sem-debito`, SEC-T8-01/02): `IWalletService` com replay marcado (`WalletResult.Replayed`), chave presa ao conteúdo, `FindTopUpAsync`, estorno grava a recusa na chave e `GetTableNetAsync`; Matchmaker com `INV-02-LEDGER` a cada fim de mão. Sem mudança no contrato SignalR | Backend & Engine Dev |
+| 2026-12-07 | D-033 | §1, §6 e §7: borda num proxy Caddy compartilhado da VPS (`infra/proxy`), com rede própria por projeto (`edge-limiar`) e IP fixo do proxy; o compose do Limiar só sobe a api (sem porta publicada) e o site vai em `infra/limiar.caddy` (`install-site.sh`). A api confia no `X-Forwarded-For` só do IP do proxy (SEC-T12-06; sai o `ASPNETCORE_FORWARDEDHEADERS_ENABLED`). Os limites de memória continuam os do perfil de 2 GB mesmo numa VPS maior. Sem mudança no contrato | Backend & Engine Dev |

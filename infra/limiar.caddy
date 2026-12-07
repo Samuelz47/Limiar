@@ -1,14 +1,8 @@
-# Borda TLS do Limiar (docs/03 §1). Domínio e e-mail ACME vêm do .env (docker-compose.yml).
-{
-	email {$ACME_EMAIL}
-	admin off
-	# WebSocket do hub em HTTP/1.1 (Upgrade). Sem HTTP/3: o hub não usa QUIC.
-	servers {
-		protocols h1 h2
-	}
-}
+# Site do Limiar no proxy compartilhado da VPS (D-033, infra/proxy). Modelo: o infra/install-site.sh troca
+# __LIMIAR_DOMAIN__ pelo LIMIAR_DOMAIN do .env, grava em /srv/proxy/sites/limiar.caddy e recarrega o Caddy.
+# O upstream é o alias da api na rede edge-limiar (só o proxy e a api do Limiar estão nela).
 
-{$LIMIAR_DOMAIN} {
+__LIMIAR_DOMAIN__ {
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
@@ -27,14 +21,14 @@
 				method POST
 				path /hubs/*/negotiate
 			}
-			reverse_proxy @negotiate api:8080
+			reverse_proxy @negotiate limiar-api:8080
 
 			@websocket {
 				path /hubs/*
 				header_regexp Connection (?i)\bupgrade\b
 				header_regexp Upgrade (?i)^websocket$
 			}
-			reverse_proxy @websocket api:8080 {
+			reverse_proxy @websocket limiar-api:8080 {
 				# Num reload do Caddy, as conexões abertas continuam por até 5 min (a mão não cai junto).
 				stream_close_delay 5m
 			}
@@ -51,6 +45,6 @@
 	}
 
 	handle {
-		reverse_proxy api:8080
+		reverse_proxy limiar-api:8080
 	}
 }

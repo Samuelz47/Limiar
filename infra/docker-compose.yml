@@ -1,10 +1,12 @@
-# Limiar — staging/produção numa VPS (docs/03 §1 e §7). M2: api + caddy. O postgres entra no M4.
+# Limiar — staging/produção numa VPS (docs/03 §1 e §7). M2: só a api. O postgres entra no M4.
 #
-#   cp .env.example .env    # preencher LIMIAR_DOMAIN, ACME_EMAIL, JWT_KEY e PLAYER_DIRECTORY_SECRET
+#   cp .env.example .env    # preencher LIMIAR_DOMAIN, JWT_KEY e PLAYER_DIRECTORY_SECRET
 #   docker compose up -d --build
+#   ./install-site.sh       # instala o site no proxy compartilhado (infra/proxy) e recarrega o Caddy
 #   ./smoke.sh              # TLS, roteamento do hub e bloqueio de long polling
 #
-# Só o Caddy publica portas. A api fica na rede interna e não é alcançável de fora.
+# A borda (TLS, 80/443) é o proxy COMPARTILHADO da VPS (D-033), que sobe antes e cria a rede edge-limiar.
+# Nenhum container daqui publica porta. A api fica na edge-limiar (só ela e o proxy) e na internal (o postgres, no M4).
 name: limiar
 
 services:
@@ -22,12 +24,16 @@ services:
       PlayerDirectory__Secret: "${PLAYER_DIRECTORY_SECRET:?defina PLAYER_DIRECTORY_SECRET no .env (openssl rand -base64 32)}"
       # 03 §7: heap de 768 MB na VPS de 2 GB. Na de 1 GB: API_HEAP_LIMIT=0x1C200000 (450 MB) e API_MEM_LIMIT=600m.
       DOTNET_GCHeapHardLimit: ${API_HEAP_LIMIT:-0x30000000}
-      # O IP real do cliente chega por X-Forwarded-For do Caddy (rate limit, exclusão por IP). Seguro porque
-      # a api só é alcançável pela rede interna, ou seja, só pelo Caddy.
-      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      # O IP real do cliente chega no X-Forwarded-For do proxy (rate limit, exclusão por rede). A api só aceita o
+      # cabeçalho vindo do IP fixo do proxy na edge-limiar (ProxyTrust do Program; SEC-T12-06). O
+      # ASPNETCORE_FORWARDEDHEADERS_ENABLED, que confia em qualquer remetente, não é usado.
+      ForwardedHeaders__KnownProxies__0: ${PROXY_IP:-10.89.10.2}
     expose:
       - "8080"
-    networks: [internal]
+    networks:
+      internal: {}
+      edge:
+        aliases: [limiar-api]   # upstream do infra/limiar.caddy; nome único entre os projetos da VPS
     read_only: true
     tmpfs:
       - /tmp
@@ -45,41 +51,14 @@ services:
       start_period: 15s
     # Deploy sem perder fichas (03 §7): o drain encerra as mesas antes da troca; 30 s para o SIGTERM.
     stop_grace_period: 30s
-    logging: &logging
+    logging:
       driver: json-file
       options:
         max-size: "10m"
         max-file: "3"
 
-  caddy:
-    image: caddy:2.10-alpine
-    restart: unless-stopped
-    depends_on:
-      api:
-        condition: service_healthy
-    environment:
-      LIMIAR_DOMAIN: "${LIMIAR_DOMAIN:?defina LIMIAR_DOMAIN no .env, por exemplo staging.seudominio.com}"
-      ACME_EMAIL: "${ACME_EMAIL:?defina ACME_EMAIL no .env}"
-    ports:
-      - "80:80"   # desafio ACME HTTP-01 e redirecionamento para HTTPS
-      - "443:443"
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data     # certificados e chaves ACME: não apagar
-      - caddy_config:/config
-    networks: [internal]
-    cap_drop: [ALL]
-    cap_add: [NET_BIND_SERVICE]
-    security_opt: ["no-new-privileges:true"]
-    deploy:
-      resources:
-        limits:
-          memory: 64m
-    logging: *logging
-
 networks:
   internal: {}
-
-volumes:
-  caddy_data: {}
-  caddy_config: {}
+  edge:
+    name: edge-limiar
+    external: true   # criada pelo proxy (infra/proxy/docker-compose.yml), com a sub-rede 10.89.10.0/24
