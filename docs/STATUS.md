@@ -71,7 +71,7 @@ Todas `aguarda gate M2`. Dentro do milestone, a ordem segue a coluna "Depende de
 
 | ID | Task | Ag. | Status | Nota |
 |---|---|---|---|---|
-| M3-T1 | Scaffold Flutter | MOB | aguarda gate | |
+| M3-T1 | Scaffold Flutter | MOB | em PR | flavors por `--dart-define` (nativos pendentes), sem rodar Flutter local |
 | M3-T2 | Design tokens, `PixelGrid`, fontes | MOB | aguarda gate | 🎨 **fontes: decisão do PO antes de iniciar** (P-12) |
 | M3-T3 | DTOs Dart dos schemas | MOB | aguarda gate | precisa das fixtures da M2-T11 |
 | M3-T4 | `HubClient` + `ServerClock` | MOB | aguarda gate | |

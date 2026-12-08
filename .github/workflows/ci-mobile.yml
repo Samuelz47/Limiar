@@ -1,0 +1,23 @@
+name: ci-mobile
+on:
+  push:
+    branches: [main]
+    paths: ["mobile/**", ".github/workflows/ci-mobile.yml"]
+  pull_request:
+    paths: ["mobile/**", ".github/workflows/ci-mobile.yml"]
+jobs:
+  analyze-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter --version
+      - run: flutter pub get
+      - run: flutter analyze --fatal-infos --fatal-warnings
+      - run: flutter test
