@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 import 'flavor.dart';
 
@@ -15,14 +15,24 @@ class LimiarApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return WidgetsApp(
       title: 'Limiar',
+      color: const Color(0xFF000000),
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(useMaterial3: true, brightness: Brightness.dark),
-      home: Scaffold(
-        body: Center(
+      pageRouteBuilder: <T>(RouteSettings settings, WidgetBuilder builder) {
+        return PageRouteBuilder<T>(
+          settings: settings,
+          pageBuilder: (context, animation, secondaryAnimation) =>
+              builder(context),
+        );
+      },
+      home: ColoredBox(
+        color: const Color(0xFF000000),
+        child: Center(
           child: Text(
             flavor == Flavor.prod ? 'Limiar' : 'Limiar (${flavor.name})',
+            textDirection: TextDirection.ltr,
+            style: const TextStyle(color: Color(0xFFFFFFFF), fontSize: 20),
           ),
         ),
       ),
