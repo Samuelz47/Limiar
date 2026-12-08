@@ -1,0 +1,90 @@
+23:52:32
+limiar-api-1 cpu=1.26% mem=53.87MiB / 900MiB
+proxy-caddy-1 cpu=0.42% mem=16.65MiB / 128MiB
+Mem: 635/7940
+Swap: 0/2047
+23:57:35
+limiar-api-1 cpu=1.64% mem=58MiB / 900MiB
+proxy-caddy-1 cpu=0.18% mem=20.34MiB / 128MiB
+Mem: 636/7940
+Swap: 0/2047
+00:02:38
+limiar-api-1 cpu=1.50% mem=58.16MiB / 900MiB
+proxy-caddy-1 cpu=0.15% mem=20.05MiB / 128MiB
+Mem: 645/7940
+Swap: 0/2047
+00:07:41
+limiar-api-1 cpu=1.09% mem=58.43MiB / 900MiB
+proxy-caddy-1 cpu=0.17% mem=20.3MiB / 128MiB
+Mem: 643/7940
+Swap: 0/2047
+00:12:43
+limiar-api-1 cpu=1.03% mem=58.66MiB / 900MiB
+proxy-caddy-1 cpu=0.22% mem=20.25MiB / 128MiB
+Mem: 638/7940
+Swap: 0/2047
+00:17:46
+limiar-api-1 cpu=1.58% mem=58.83MiB / 900MiB
+proxy-caddy-1 cpu=0.20% mem=20.29MiB / 128MiB
+Mem: 635/7940
+Swap: 0/2047
+00:22:49
+limiar-api-1 cpu=0.69% mem=59MiB / 900MiB
+proxy-caddy-1 cpu=0.13% mem=20.38MiB / 128MiB
+Mem: 639/7940
+Swap: 0/2047
+00:27:52
+limiar-api-1 cpu=1.25% mem=59.23MiB / 900MiB
+proxy-caddy-1 cpu=0.12% mem=20.62MiB / 128MiB
+Mem: 635/7940
+Swap: 0/2047
+00:32:55
+limiar-api-1 cpu=0.51% mem=59.43MiB / 900MiB
+proxy-caddy-1 cpu=0.12% mem=20.41MiB / 128MiB
+Mem: 642/7940
+Swap: 0/2047
+00:37:58
+limiar-api-1 cpu=2.95% mem=59.68MiB / 900MiB
+proxy-caddy-1 cpu=0.13% mem=20.4MiB / 128MiB
+Mem: 644/7940
+Swap: 0/2047
+00:43:01
+limiar-api-1 cpu=0.41% mem=59.8MiB / 900MiB
+proxy-caddy-1 cpu=0.19% mem=20.45MiB / 128MiB
+Mem: 639/7940
+Swap: 0/2047
+00:48:04
+limiar-api-1 cpu=0.22% mem=59.68MiB / 900MiB
+proxy-caddy-1 cpu=0.14% mem=20.28MiB / 128MiB
+Mem: 641/7940
+Swap: 0/2047
+00:53:07
+limiar-api-1 cpu=0.22% mem=59.68MiB / 900MiB
+proxy-caddy-1 cpu=0.12% mem=20.49MiB / 128MiB
+Mem: 636/7940
+Swap: 0/2047
+00:58:10
+limiar-api-1 cpu=0.18% mem=59.69MiB / 900MiB
+proxy-caddy-1 cpu=0.08% mem=20.38MiB / 128MiB
+Mem: 652/7940
+Swap: 0/2047
+01:03:13
+limiar-api-1 cpu=0.20% mem=59.68MiB / 900MiB
+proxy-caddy-1 cpu=0.17% mem=20.24MiB / 128MiB
+Mem: 635/7940
+Swap: 0/2047
+01:08:16
+limiar-api-1 cpu=2.55% mem=59.7MiB / 900MiB
+proxy-caddy-1 cpu=0.09% mem=20.61MiB / 128MiB
+Mem: 637/7940
+Swap: 0/2047
+01:13:18
+limiar-api-1 cpu=0.22% mem=59.74MiB / 900MiB
+proxy-caddy-1 cpu=0.06% mem=20.21MiB / 128MiB
+Mem: 639/7940
+Swap: 0/2047
+01:18:21
+limiar-api-1 cpu=0.37% mem=59.71MiB / 900MiB
+proxy-caddy-1 cpu=0.02% mem=20.22MiB / 128MiB
+Mem: 644/7940
+Swap: 0/2047

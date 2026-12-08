@@ -1,0 +1,88 @@
+{
+  "ok": false,
+  "url": "https://staging.limiar.mastsoft.tech/",
+  "clients": 50,
+  "targetHands": 100000,
+  "handsCompleted": 166,
+  "tables": 37,
+  "durationSeconds": 180,
+  "seed": 42,
+  "verifyEvery": 20,
+  "chaosDrops": 2,
+  "totals": {
+    "decisions": 637,
+    "eventsReceived": 6864,
+    "resyncs": 0,
+    "reconnects": 2,
+    "unexpectedDisconnects": 0,
+    "rebuys": 25,
+    "rejoins": 0,
+    "lateSkips": 0,
+    "botFallbacks": 0,
+    "snapshotChecks": 1,
+    "snapshotChecksSkipped": 0,
+    "desyncs": 0,
+    "errors": 0
+  },
+  "rejectedByCode": {},
+  "handsByTable": {
+    "t0e711446bfd5": 6,
+    "t0f5ca4c727c2": 5,
+    "t127376bdc649": 4,
+    "t1bfcafc92d13": 5,
+    "t2903218675ea": 3,
+    "t2dccfca5293e": 5,
+    "t36678d919650": 3,
+    "t3be3a1ebb0ab": 3,
+    "t3e8f8255f866": 5,
+    "t568b2598b05e": 5,
+    "t59966f8fa82b": 5,
+    "t5f1d5d235a78": 4,
+    "t6748df6c928e": 6,
+    "t6d8f8f25b7bb": 5,
+    "t70bb2916f1e1": 4,
+    "t7181d89c0f25": 5,
+    "t78112b430784": 5,
+    "t7866daf5c926": 3,
+    "t7943f51076f0": 5,
+    "t803a6ee5c35f": 6,
+    "t809df1ffeed2": 3,
+    "t8cedf479bf4d": 4,
+    "t92bbc7a7db43": 5,
+    "t94e3a1cde764": 4,
+    "t9c712738edce": 4,
+    "tae116d54826e": 5,
+    "tb49cf1d9ece0": 3,
+    "tc3afebc48826": 4,
+    "tc4f0e81c738a": 7,
+    "tcc3f0ac43e6a": 4,
+    "td212e95f4817": 4,
+    "td651be34084d": 4,
+    "tde3a56ea2e8d": 5,
+    "te29751f1d12d": 5,
+    "te5d69f8ac2ed": 4,
+    "tec25d456991a": 4,
+    "tf7698ab2f2d9": 5
+  },
+  "byProfile": {
+    "Conservative": {
+      "clients": 23,
+      "decisions": 251,
+      "handsSeen": 69
+    },
+    "Aggressive": {
+      "clients": 16,
+      "decisions": 221,
+      "handsSeen": 56
+    },
+    "Bluffer": {
+      "clients": 11,
+      "decisions": 165,
+      "handsSeen": 41
+    }
+  },
+  "problems": [
+    "meta não atingida: 166/100000 mãos em 180s"
+  ],
+  "problemCount": 1
+}
