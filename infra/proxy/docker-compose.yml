@@ -46,6 +46,9 @@ networks:
     ipam:
       config:
         - subnet: 10.89.10.0/24
+          # IPs fixos (gateway .1, Caddy .2) ficam abaixo do .128; a alocação dinâmica (api etc.) usa só .128-.255.
+          # Sem isto a api poderia ganhar o .2 e o Caddy não subiria (P-16 / SEC-I49-01).
+          ip_range: 10.89.10.128/25
 
 volumes:
   caddy_data: {}

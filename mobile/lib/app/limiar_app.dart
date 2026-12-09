@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../core/lifecycle/lifecycle_host.dart';
 import '../core/net/hub_client.dart';
 import '../features/lobby/lobby_flow.dart';
 import 'flavor.dart';
@@ -33,7 +34,7 @@ class LimiarApp extends StatelessWidget {
         );
       },
       home: hub != null
-          ? LobbyFlow(hub: hub!)
+          ? LifecycleHost(hub: hub!, child: LobbyFlow(hub: hub!))
           : ColoredBox(
               color: const Color(0xFF000000),
               child: Center(
