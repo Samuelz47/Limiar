@@ -84,7 +84,7 @@ Todas `aguarda gate M2`. Dentro do milestone, a ordem segue a coluna "Depende de
 | M3-T11 | Lobby | MOB | aguarda gate | |
 | M3-T12 | Ciclo de vida e reconexão | MOB | aguarda gate | |
 | M3-T13 | Sprites pixel art (42 faltantes) | MOB | aguarda gate | 🎨 **decisão do PO antes de iniciar** (P-12) |
-| M3-T14 | SFX (15 arquivos) | MOB | em PR | GPU do PO (P-12): Stable Audio 3 Small-SFX + `tools/sfx-pipeline/`; 15 `.ogg` (104 KB) escolhidos pelo PO, origem em `mobile/assets/sfx/sources.json`. Registrar no `pubspec.yaml` fica com a M3-T10 |
+| M3-T14 | SFX (15 arquivos) | MOB | em PR | #55 · GPU do PO (P-12): Stable Audio 3 Small-SFX + `tools/sfx-pipeline/`; 15 `.ogg` (104 KB) escolhidos pelo PO, origem em `mobile/assets/sfx/sources.json`. Registrar no `pubspec.yaml` fica com a M3-T10 |
 | M3-T15 | Playtest guiado em staging | QA | aguarda gate | |
 
 ### M4 — Persistência, contas, economia, release · 🔒 aguarda gate M3
