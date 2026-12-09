@@ -130,8 +130,8 @@ void main() {
       });
     }
 
-    // Usos do doc que NÃO chegam a AA para texto normal (P-19 em docs/STATUS.md): valem só como
-    // texto grande (≥ 24 dp, ou ≥ 18,66 dp em negrito: 3:1) e sempre com ícone/texto junto.
+    // Usos do doc que NÃO chegam a AA para texto normal e foram aprovados pelo PO (D-037, docs/05
+    // §2.1). O piso é 3:1 e vale "nunca só cor" (ícone e texto junto).
     final largeTextOnly = <(String, Color, Color)>[
       (
         'crimson300 / felt900 ("texto de perigo")',
@@ -156,7 +156,7 @@ void main() {
         expect(
           r,
           lessThan(4.5),
-          reason: 'se passou de 4,5, tire o par desta lista',
+          reason: 'se passou de 4,5, tire o par da exceção D-037',
         );
       });
     }
