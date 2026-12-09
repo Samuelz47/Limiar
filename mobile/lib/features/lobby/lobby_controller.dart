@@ -1,0 +1,201 @@
+/// Estado do fluxo Lobby → fila → mesa → sair (M3-T11).
+///
+/// Só envia intenções (`JoinMatchmaking`, `CancelMatchmaking`, `LeaveTable`) e reage ao que o
+/// servidor diz: ack com erro vira mensagem; `TableSnapshot` significa "sentado". Nada de saldo ou
+/// regra aqui (`AGENTS.md` §4, regra 1). A mesa de verdade é a M3-T6.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../../contracts/contracts.dart';
+import '../../core/net/hub_client.dart';
+
+enum LobbyPhase {
+  /// No lobby, nada em andamento.
+  idle,
+
+  /// `JoinMatchmaking` enviado, ack pendente.
+  joining,
+
+  /// Ack ok, esperando o assento (o `TableSnapshot` chega ao sentar).
+  queued,
+
+  /// Cancelamento enviado, ack pendente.
+  cancelling,
+
+  /// Sentado numa mesa.
+  seated,
+
+  /// `LeaveTable` enviado, ack pendente.
+  leaving,
+}
+
+/// Texto PT-BR de um código de erro do contrato (`docs/03` §3.4). Texto próprio do app: a
+/// mensagem do servidor não vai direto para a tela.
+String lobbyErrorText(String code) => switch (code) {
+  ErrorCodes.insufficientBalance => 'Fichas insuficientes para esse buy-in. Escolha um valor menor ou outra sala.',
+  ErrorCodes.invalidBuyIn =>
+    'Buy-in fora dos limites da sala. Ajuste o valor e tente de novo.',
+  ErrorCodes.alreadySeated => 'Você já está em uma mesa.',
+  ErrorCodes.notSeated => 'Você não está mais nessa mesa.',
+  ErrorCodes.rateLimited => 'Calma! Muitos toques seguidos. Tente de novo.',
+  ErrorCodes.serverDraining =>
+    'O servidor está em manutenção. Tente de novo em instantes.',
+  ErrorCodes.clientOutdated => 'Atualize o app para continuar jogando.',
+  _ => 'Não foi possível concluir. Tente de novo.',
+};
+
+const String kLobbyConnectionError =
+    'Sem conexão com o servidor. Tente de novo.';
+
+class LobbyController extends ChangeNotifier {
+  LobbyController({required HubClient hub, String Function()? newId})
+    : _hub = hub,
+      _newId = newId ?? newCommandId {
+    _sub = hub.events.listen(_onEvent);
+  }
+
+  final HubClient _hub;
+  final String Function() _newId;
+  late final StreamSubscription<EventEnvelope> _sub;
+
+  LobbyPhase _phase = LobbyPhase.idle;
+  String? _error;
+  String? _tableId;
+  int? _yourSeat;
+  bool _disposed = false;
+
+  LobbyPhase get phase => _phase;
+
+  /// Última mensagem de erro (PT-BR), ou `null`.
+  String? get error => _error;
+
+  /// Mesa em que o jogador está sentado (válida em [LobbyPhase.seated] e [LobbyPhase.leaving]).
+  String? get tableId => _tableId;
+
+  bool get inLobby =>
+      _phase == LobbyPhase.idle ||
+      _phase == LobbyPhase.joining ||
+      _phase == LobbyPhase.queued ||
+      _phase == LobbyPhase.cancelling;
+
+  void clearError() {
+    if (_error == null) return;
+    _error = null;
+    _notify();
+  }
+
+  /// Entra na fila da sala [tier] com [buyIn]. O servidor valida saldo e limites.
+  Future<void> join(String tier, int buyIn) async {
+    if (_phase != LobbyPhase.idle) return;
+    _error = null;
+    _phase = LobbyPhase.joining;
+    _notify();
+    final ack = await _send(
+      () => _hub.joinMatchmaking(
+        JoinMatchmakingCommand(commandId: _newId(), tier: tier, buyIn: buyIn),
+      ),
+    );
+    if (_phase != LobbyPhase.joining) return; // o snapshot já nos sentou
+    if (ack != null && ack.ok) {
+      _phase = LobbyPhase.queued;
+    } else {
+      _phase = LobbyPhase.idle;
+      _error = _errorFrom(ack);
+    }
+    _notify();
+  }
+
+  /// Sai da fila.
+  Future<void> cancel() async {
+    if (_phase != LobbyPhase.queued) return;
+    _phase = LobbyPhase.cancelling;
+    _notify();
+    final ack = await _send(
+      () =>
+          _hub.cancelMatchmaking(CancelMatchmakingCommand(commandId: _newId())),
+    );
+    if (_phase != LobbyPhase.cancelling) return;
+    _phase = LobbyPhase.idle;
+    if (ack == null || !ack.ok) _error = _errorFrom(ack);
+    _notify();
+  }
+
+  /// Levanta da mesa e volta ao lobby.
+  Future<void> leave() async {
+    final table = _tableId;
+    if (_phase != LobbyPhase.seated || table == null) return;
+    _phase = LobbyPhase.leaving;
+    _notify();
+    final ack = await _send(
+      () => _hub.leaveTable(
+        LeaveTableCommand(commandId: _newId(), tableId: table),
+      ),
+    );
+    if (_phase != LobbyPhase.leaving) return;
+    if (ack != null && ack.ok) {
+      _backToLobby();
+    } else if (ack?.error?.code == ErrorCodes.notSeated) {
+      _backToLobby(); // já não estava na mesa: o lobby é o lugar certo
+    } else {
+      _phase = LobbyPhase.seated;
+      _error = _errorFrom(ack);
+    }
+    _notify();
+  }
+
+  void _backToLobby() {
+    _phase = LobbyPhase.idle;
+    _tableId = null;
+    _yourSeat = null;
+  }
+
+  void _onEvent(EventEnvelope e) {
+    final p = e.payload;
+    if (p is TableSnapshotPayload) {
+      _tableId = e.tableId;
+      _yourSeat = p.yourSeat;
+      if (_phase != LobbyPhase.leaving) {
+        _phase = LobbyPhase.seated;
+        _error = null;
+      }
+      _notify();
+    } else if (p is PlayerRemovedPayload &&
+        e.tableId == _tableId &&
+        p.seat == _yourSeat) {
+      _backToLobby(); // saiu (ou foi removido): volta ao lobby
+      _error = switch (p.reason) {
+        RemovalReason.afk => 'Você foi removido da mesa por inatividade.',
+        RemovalReason.broke => 'Você ficou sem fichas e saiu da mesa.',
+        _ => null,
+      };
+      _notify();
+    }
+  }
+
+  Future<CommandAck?> _send(Future<CommandAck> Function() call) async {
+    try {
+      return await call();
+    } catch (_) {
+      return null; // timeout, hub desconectado ou chamada inválida
+    }
+  }
+
+  String _errorFrom(CommandAck? ack) {
+    final code = ack?.error?.code;
+    return code == null ? kLobbyConnectionError : lobbyErrorText(code);
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    unawaited(_sub.cancel());
+    super.dispose();
+  }
+}
