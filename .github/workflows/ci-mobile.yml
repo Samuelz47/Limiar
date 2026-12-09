@@ -8,6 +8,7 @@ on:
       - "tools/gen_contracts.*"
       - "backend/src/Limiar.Contracts/schemas/**"
       - "backend/tests/fixtures/frames/**"
+      - "docs/05-ui-ux-and-visual-style.md"
   pull_request:
     paths:
       - "mobile/**"
@@ -15,6 +16,7 @@ on:
       - "tools/gen_contracts.*"
       - "backend/src/Limiar.Contracts/schemas/**"
       - "backend/tests/fixtures/frames/**"
+      - "docs/05-ui-ux-and-visual-style.md"
 jobs:
   analyze-test:
     runs-on: ubuntu-latest

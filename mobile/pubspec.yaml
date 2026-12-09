@@ -15,3 +15,16 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
+
+flutter:
+  # Fontes empacotadas (SIL OFL 1.1, textos em assets/fonts/OFL-*.txt). Nunca baixar em runtime.
+  # Pixelify Sans é variável (eixo wght 400-700): o peso sai de `fontVariations` (ver typography.dart).
+  fonts:
+    - family: PixelifySans
+      fonts:
+        - asset: assets/fonts/PixelifySans-Variable.ttf
+    - family: Silkscreen
+      fonts:
+        - asset: assets/fonts/Silkscreen-Regular.ttf
+        - asset: assets/fonts/Silkscreen-Bold.ttf
+          weight: 700
