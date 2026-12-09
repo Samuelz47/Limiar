@@ -23,3 +23,14 @@
 - Prompts originais (`tools/sfx-pipeline/sfx_manifest.json`), sem marca, jogo ou programa existente.
 - Origem por arquivo (seed, prompt, take, commit): `sfx/sources.json`, gravado por `process.py --install`.
 - Pós-processamento: ffmpeg (mono, 44,1 kHz, corte de silêncio, volume percebido BS.1770, pico −1 dBFS, OGG Vorbis).
+
+## Fontes (M3-T2)
+
+| Arquivos | Origem |
+|---|---|
+| `fonts/PixelifySans-Variable.ttf` | Pixelify Sans (The Pixelify Sans Project Authors, https://github.com/eifetx/Pixelify-Sans) |
+| `fonts/Silkscreen-Regular.ttf`, `fonts/Silkscreen-Bold.ttf` | Silkscreen (The Silkscreen Project Authors, https://github.com/googlefonts/silkscreen) |
+
+- Licença: SIL Open Font License 1.1 (textos em `fonts/OFL-PixelifySans.txt` e `fonts/OFL-Silkscreen.txt`). Uso comercial e redistribuição no app permitidos; não vender a fonte isolada.
+- Baixadas do repositório `google/fonts` (pastas `ofl/pixelifysans` e `ofl/silkscreen`) em 2026-12-09. Nada gerado por IA.
+

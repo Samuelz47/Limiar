@@ -2,15 +2,15 @@
 
 > **Dono:** Orquestrador. Este arquivo responde "em que etapa estamos?" sem ninguém precisar ler código. O **plano** (tasks, dependências, DoD) continua em `docs/06-backlog-and-milestones.md`; aqui fica só o **estado**. Em caso de dúvida entre os dois sobre o que está fechado, vale o GitHub: PR mergeado na `main` = task fechada (`AGENTS.md` §8.3).
 >
-> **Atualizado em:** 2026-12-07 · **Base:** `main` em `a628506` (último merge: #52)
+> **Atualizado em:** 2026-12-09 · **Base:** `main` em `9e83be3` (último merge: #56)
 
 ## 1. Onde estamos
 
 | | |
 |---|---|
-| **Milestone atual** | **M2** — SignalR + gerenciador de mesas + timer/AFK |
-| **Gate M2** | **Todos os critérios verdes** (P-10 fechada neste PR: staging no ar, `smoke.sh` ok, 90 min de headless sem erro). Passa com o merge; aí o M3 e o M4 abrem |
-| **Em andamento** | revisão pós-merge do Security do #46/#47/#49 (`docs/revisao-security-46-47`) e SEC-T12-08 (`fix/proxy-e-dev-token`) |
+| **Milestone atual** | **M3** — App Flutter conectado + design system + shaders + animações (gate M2 passou com o merge do #53) |
+| **Gate M2** | ✅ **Passado** (#53: staging no ar, `smoke.sh` 8/8, 90 min de headless sem erro) |
+| **Em andamento** | nada aberto. Feitas no M3: T1 (#54) e T14 (#55). Próxima: M3-T3 (§4) |
 | **Veto do Security ativo** | nenhum. O veto à **M4-T18** foi **retirado com condições** (C1–C4, `docs/reviews/m2-t8-security-review.md` §7.4), que precisam entrar no DoD dela antes do merge (P-15) |
 
 ### Gate M2 (`06`)
@@ -46,7 +46,7 @@
 | M1-T14 | Balanceamento dos perfis | GD | fechada | #18 |
 | M1-T15 | Revisão do engine | SEC | fechada | #14 |
 
-### M2 — Servidor tempo-real · ⏳ em curso
+### M2 — Servidor tempo-real · ✅ gate passado
 
 | ID | Task | Ag. | Status | PR / nota |
 |---|---|---|---|---|
@@ -65,29 +65,29 @@
 | M2-T13 | `docker-compose` + staging | BE | fechada | #23 · deploy na VPS confirmado (P-10, `docs/reports/p10-staging/`) |
 | M2-T14 | Código da D-024 (`allInAmount`, `TableSnapshot.reveal`) | BE | fechada | #32 |
 
-### M3 — App Flutter · 🔒 aguarda gate M2
+### M3 — App Flutter · ⏳ em curso
 
-Todas `aguarda gate M2`. Dentro do milestone, a ordem segue a coluna "Depende de" do `06`.
+Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` = dependência ainda não fechada.
 
 | ID | Task | Ag. | Status | Nota |
 |---|---|---|---|---|
-| M3-T1 | Scaffold Flutter | MOB | em PR | flavors por `--dart-define` (nativos pendentes), sem rodar Flutter local |
-| M3-T2 | Design tokens, `PixelGrid`, fontes | MOB | aguarda gate | 🎨 **fontes: decisão do PO antes de iniciar** (P-12) |
-| M3-T3 | DTOs Dart dos schemas | MOB | aguarda gate | precisa das fixtures da M2-T11 |
-| M3-T4 | `HubClient` + `ServerClock` | MOB | aguarda gate | |
-| M3-T5 | `TableStore` | MOB | aguarda gate | |
-| M3-T6 | Layout da mesa | MOB | aguarda gate | |
-| M3-T7 | `CardWidget` | MOB | aguarda gate | |
-| M3-T8 | Barra de ações, sheet de aposta | MOB | aguarda gate | |
-| M3-T9 | Shader `felt_waves` | MOB | aguarda gate | |
-| M3-T10 | Juice (animações, haptics, SFX) | MOB | aguarda gate | |
-| M3-T11 | Lobby | MOB | aguarda gate | |
-| M3-T12 | Ciclo de vida e reconexão | MOB | aguarda gate | |
-| M3-T13 | Sprites pixel art (42 faltantes) | MOB | aguarda gate | 🎨 **decisão do PO antes de iniciar** (P-12) |
-| M3-T14 | SFX (15 arquivos) | MOB | em PR | #55 · GPU do PO (P-12): Stable Audio 3 Small-SFX + `tools/sfx-pipeline/`; 15 `.ogg` (104 KB) escolhidos pelo PO, origem em `mobile/assets/sfx/sources.json`. Registrar no `pubspec.yaml` fica com a M3-T10 |
-| M3-T15 | Playtest guiado em staging | QA | aguarda gate | |
+| M3-T1 | Scaffold Flutter | MOB | fechada | #54 · flavors por `--dart-define` (nativos pendentes) |
+| M3-T2 | Design tokens, `PixelGrid`, fontes | MOB | a iniciar | fontes já em `mobile/assets/fonts/` (Pixelify Sans + Silkscreen, OFL 1.1, baixadas do repositório `google/fonts`); falta registrar no `pubspec.yaml` (é da T2) |
+| M3-T3 | DTOs Dart dos schemas | MOB | a iniciar | fixtures da M2-T11 já na `main` (#45) |
+| M3-T4 | `HubClient` + `ServerClock` | MOB | bloqueada | aguarda M3-T3. |
+| M3-T5 | `TableStore` | MOB | bloqueada | aguarda M3-T3, T4. |
+| M3-T6 | Layout da mesa | MOB | bloqueada | aguarda M3-T2, T5. |
+| M3-T7 | `CardWidget` | MOB | bloqueada | aguarda M3-T2. |
+| M3-T8 | Barra de ações, sheet de aposta | MOB | bloqueada | aguarda M3-T5, T6. |
+| M3-T9 | Shader `felt_waves` | MOB | bloqueada | aguarda M3-T2. |
+| M3-T10 | Juice (animações, haptics, SFX) | MOB | bloqueada | aguarda M3-T7, T8. |
+| M3-T11 | Lobby | MOB | bloqueada | aguarda M3-T4. |
+| M3-T12 | Ciclo de vida e reconexão | MOB | bloqueada | aguarda M3-T4, T5. |
+| M3-T13 | Sprites pixel art (42 faltantes) | MOB | bloqueada | aguarda M3-T2. 🎨 **decisão do PO antes de iniciar** (P-12) |
+| M3-T14 | SFX (15 arquivos) | MOB | fechada | #55 · GPU do PO (P-12): Stable Audio 3 Small-SFX + `tools/sfx-pipeline/`; 15 `.ogg` (104 KB) escolhidos pelo PO, origem em `mobile/assets/sfx/sources.json`. Registrar no `pubspec.yaml` fica com a M3-T10 |
+| M3-T15 | Playtest guiado em staging | QA | bloqueada | aguarda M3-T6..T12 |
 
-### M4 — Persistência, contas, economia, release · 🔒 aguarda gate M3
+### M4 — Persistência, contas, economia, release · 🔒 aguarda gate M3 (M3-T1 e T14 fechadas; o gate exige as demais)
 
 Todas `aguarda gate M3`, **exceto o que está anotado**. As três últimas vieram da D-028 (pendências da M2-T8).
 
@@ -124,33 +124,32 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 |---|---|---|---|---|---|---|
 | P-03 | **SEC-T12-03**: limite de taxa por `userId`/IP, teto da inbox da mesa e do `CommandIdempotencyCache` | idem | Médio | BE | — | **sem task** no `06`. A revisão sugere resolver junto com o SEC-T8-04 (timeout do Matchmaker na mesa, limite por usuário no `Rebuy`) |
 | P-04 | **SEC-T12-01**: Hub referencia `Engine.Hand` (traduz Contrato → Engine) | idem | Médio | BE | — | **sem task.** Travado por `ArchitectureSecurityTests` (tipo novo quebra o teste). Mover a tradução para `Tables/` ou registrar `D-xxx` mudando o A2.2 item 3 |
-| P-05 | **SEC-T12-06** (`FORWARDEDHEADERS` no compose), **SEC-T12-08** (`/dev/token` sem flag explícita; entra no A6) | idem | Baixo | BE / SEC | — | **SEC-T12-06 fechado no #49** (sai o `ASPNETCORE_FORWARDEDHEADERS_ENABLED`, a api confia só no IP fixo do proxy; verificação do Security em PR paralelo). **SEC-T12-08 no PR #51**: `/dev/token` exige `Development` + `DevAuth:Enabled`, a flag fora de Development falha a partida e o A6 ganhou item; aguarda o Security |
+| P-05 | **SEC-T12-06** (`FORWARDEDHEADERS` no compose), **SEC-T12-08** (`/dev/token` sem flag explícita; entra no A6) | idem | Baixo | BE / SEC | — | **SEC-T12-06 fechado no #49** (sai o `ASPNETCORE_FORWARDEDHEADERS_ENABLED`, a api confia só no IP fixo do proxy; verificação do Security em PR paralelo). **SEC-T12-08 mergeado no #51**: `/dev/token` exige `Development` + `DevAuth:Enabled`, a flag fora de Development falha a partida e o A6 ganhou item; **falta a verificação do Security** (não foi coberta pelo #52) |
 | P-06 | **SEC-T12-09**: atraso dos bots 2–4 s e preenchimento a 10 s distinguem bot de humano por tempo | idem | Baixo/Info | GD avalia | — | aberta, não bloqueia |
 | P-07 | **SEC-T8-03** (cash-out que falha deixa escrow órfão) | `docs/reviews/m2-t8-security-review.md` | Baixo | SEC | — | vai para a **M4-T20** |
 | P-08 | **SEC-T8-04** (Matchmaker espera a fila da mesa dentro do próprio loop) e **SEC-T8-05** (casos extras em `WebSocketOnlyTransportTests`) | idem | Baixo / Info | BE / QA | — | **sem task** (T8-04 junto com P-03; T8-05 baixa prioridade) |
 | P-09 | Resíduos Info da confirmação do Security (PR #48; SEC-M1-01/02/03/06/07 **fechados**): SEC-P09-01 (`secret` opcional em `BotSeed.Compute`), SEC-P09-02 (`01` §9.1 e `04` A3 divergem do código), SEC-P09-03 (`BOT_FALLBACK` grava a intenção do bot em Warning) | `docs/security/m1-t15-engine-review.md` | Info | BE / GD (texto do `01`) | — | **sem task**: o Orquestrador propõe ao PO uma task de limpeza no M4 (junto com a P-04) |
-| P-10 | Confirmar **deploy do staging na VPS**, rodar `smoke.sh` e a rodada de 1 h com clientes headless | gate M2 | PO | **PO** | **gate M2** | **resolvida neste PR** (`docs/reports/p10-staging/README.md`): deploy de `a628506` em `staging.limiar.mastsoft.tech` (proxy compartilhado, D-033), `smoke.sh` 8/8, 90 min de headless sem erro. **Sai da tabela na próxima reconciliação** |
 | P-11 | **Busca de marca** "Limiar" (INPI, USPTO, lojas) antes de publicar | `AGENTS.md` (nome) | PO | ORQ (M4-T17) | publicação | aberta |
-| P-12 | **Assets:** M3-T2 (fontes), M3-T13 (42 sprites): GPU do PO, IA ou placeholders. **M3-T14 decidida: GPU do PO** (Stable Audio 3, `tools/sfx-pipeline/`) | `AGENTS.md` §4 regra 13 | PO | **PO** | M3-T2, T13 | aberta para T2 e T13 |
+| P-12 | **Assets:** M3-T13 (42 sprites): GPU do PO, IA ou placeholders. **M3-T14 decidida: GPU do PO** (Stable Audio 3, `tools/sfx-pipeline/`). **M3-T2 (fontes) decidida: o agente baixa** Pixelify Sans e Silkscreen (OFL, arquivos prontos, nada gerado) | `AGENTS.md` §4 regra 13 | PO | **PO** | M3-T13 | aberta só para a T13 |
 | P-13 | **A6:** 5 itens abertos (`CHECK`/UNIQUE na migração, SSV, logs de produção, TLS-only no staging, `/admin/*` só na rede interna) | `docs/04-security-and-qa.md` | — | SEC (M4-T16) | release | aberta, por natureza só fecha no M4 |
 | P-14 | **SEC-H40-03** (mensagem que falha no binding não conta no rate limit) e resíduos Info do #46: **SEC-H46-01** (o 4108 duplica o `ErrorDispatchingHubEvent` do SignalR; comentários do filtro e do teste errados), **SEC-H46-02** (4107/4108 gravam a exceção inteira: exceção que sobe do hub não pode montar mensagem com valor do cliente; conferir na amostragem do A6) e **SEC-H46-03** (teste `…_limit_and_filter_live_in_the_global_hub_options` não confere o filtro) | `docs/reviews/fix-hub-hardening-security-review.md`, `docs/reviews/pos-merge-46-47-49-security-review.md` | Info | BE | — | **SEC-H40-01 e SEC-H40-02 fechados**: #46 revisado pós-merge pelo Security (PR #52, §3). O H40-03 vai com a P-03; H46-01/03 entram no mesmo PR que mexer no hub; H46-02 fica na M4-T16 (A6) |
-| P-15 | **SEC-T8-07** e **SEC-T8-08**: condições **C1–C4** do Security no DoD da M4-T18 (D-032, #47) | `docs/reviews/m2-t8-security-review.md` §7.4–7.5 | Baixo / Info | ORQ | — | **aprovada pelo Security** (PR #52, `docs/reviews/pos-merge-46-47-49-security-review.md` §4): C1–C4 estão no DoD da M4-T18, a reação ao SEC-T8-07 está na M4-T20 e o SEC-T8-08 (a, d) está na M4-T2. O SEC-T8-08 (b) fica para a revisão C4 (SEC-D47-01, sem pendência). **Sai da tabela na próxima reconciliação** |
 | P-16 | **SEC-I49-01**: a `edge-limiar` (`infra/proxy/docker-compose.yml`) não tem `ip_range`, então o IP fixo do Caddy (`.2`) fica no intervalo dinâmico. Se a api ganhar o `.2` (Caddy recriado enquanto ela reinicia, ou ordem de subida no reboot), o Caddy não sobe e a borda de **todos** os projetos da VPS cai. Sem efeito na confiança do `X-Forwarded-For`: o SEC-T12-06 está **fechado** | `docs/reviews/pos-merge-46-47-49-security-review.md` §5 (PR #52) | Info (disponibilidade) | BE | — | **sem task**. **O staging subiu sem o `ip_range`** (P-10): hoje o Caddy tem o `.2` e a api outro IP, mas o risco vale a partir do primeiro reboot ou recriação do Caddy. Proposta: `chore/proxy-ip-range` (`ip_range: 10.89.10.128/25`, 1 linha) e reaplicar na VPS (recria o Caddy: fora do horário de jogo), antes de pôr outro projeto na VPS |
 | P-17 | `infra/smoke.sh`: os checks "negotiate chega na api" e "Upgrade WebSocket chega na api" só conferem `$e == -` (sem cabeçalho da borda), então passam com status `000` (borda inalcançável). Visto na 1ª execução do P-10, antes do certificado sair | `docs/reports/p10-staging/README.md` §2 | Baixo (QA) | BE / QA | — | **sem task**. Correção de 1 linha por check: exigir também `$s != 000` (`fix/smoke-status-000`) |
 | P-18 | **Registro comercial na Stability AI** (https://stability.ai/community-license), exigido pela §3 da Stability AI Community License para uso comercial do Stable Audio 3 nos SFX. Licença lida: as saídas são do usuário e não são "Derivative Work" (§4.c.iii, §5), então o app não precisa de NOTICE nem de "Powered by Stability AI"; vale enquanto a receita anual for < US$ 1 milhão | M3-T14 (#55) | PO | **PO** | publicação (não o merge) | aberta: termos aceitos no Hugging Face como uso comercial; falta o registro no site da Stability |
 
 ## 4. Próximo lote
 
-*Regerado pelo Orquestrador na reconciliação (§5). Segue `AGENTS.md` §7.4.*
+*Regerado pelo Orquestrador em 2026-12-09, depois da decisão das fontes (P-12). Segue `AGENTS.md` §7.4.*
 
 | # | Task | Agente | Modelo · effort | Por que pode rodar junto |
 |---|---|---|---|---|
-| 1 | Revisão pós-merge do Security do #46 (P-14) e do #49 (SEC-T12-06) + aprovação do #47 (P-15) | SEC | Opus 5.5 · high | Revisão obrigatória (Hub e ledger), mergeados sem ela. Escreve em arquivo novo em `docs/reviews/` e só nas linhas P-14/P-15 e na nota da M4-T18 |
-| 2 | `fix/proxy-e-dev-token` — P-05: SEC-T12-08 (`/dev/token` só com `DevAuth:Enabled` e só em Development). O SEC-T12-06 já saiu no #49 | BE | Sonnet 5.5 · low | Sem dependências; escreve em `Program.cs`, appsettings, testes do Server, `04` A6 e só na linha P-05 |
+| 1 | M3-T2 — Design tokens, `PixelGrid`/`PixelPanel`/`PixelDigits`, fontes | MOB | Sonnet 5.5 · high | Destrava T6, T7, T9 e T13. Fontes já no repo; lógica densa (goldens, contraste, largura fixa). Escreve em `mobile/lib/app/theme/*`, `mobile/lib/core/pixel/*` e `pubspec.yaml` (bloco `fonts`) |
+| 2 | M3-T3 — DTOs Dart dos schemas | MOB | Sonnet 5.5 · low | Destrava T4 → T5 (caminho crítico). Escreve em `mobile/lib/contracts/*` e `tools/gen_contracts.sh`: sem sobreposição com a T2. Se as duas mexerem no `pubspec.yaml`, o conflito é de linhas diferentes (a T2 em `fonts`, a T3 em `dependencies`) |
 
-**Motivo de ter menos de 3:** o M2 não tem mais tasks; o M3 e as tasks do M4 aguardam o gate M2 (P-10). As pendências sem task (P-03, P-04, P-08, P-09) só entram depois que o PO aprovar uma task no `06`.
-**Orquestrador recomendado para este lote:** Opus 5.5 · high (tem revisão do Security, §7.2).
-**Assets a decidir:** nenhum. **Bloqueadas:** M3 inteiro até o merge deste PR (gate M2, P-10); M4-T18 (merge depende de C1–C4, P-15).
+**Motivo de ter menos de 3:** as demais tasks do M3 dependem da T2 (T6, T7, T9, T13), da T3 (T4) ou de ambas. Só a T2 e a T3 têm dependências fechadas.
+**Orquestrador recomendado para este lote:** Sonnet 5.5 · medium (só tasks mecânicas, sem gate, segurança nem mudança de spec, §7.2).
+**Assets a decidir:** M3-T13 (42 sprites), P-12. Só importa quando a T2 fechar.
+**Bloqueadas:** T4 (T3); T5 (T3, T4); T6 (T2, T5); T7 e T9 (T2); T8 (T5, T6); T10 (T7, T8); T11 (T4); T12 (T4, T5); T13 (T2 e decisão do PO); T15; M4 inteiro.
 
 ## 5. Como manter (resumo; a regra completa está em `AGENTS.md` §7.4 e §8)
 
@@ -169,3 +168,5 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | 2026-12-06 | D-031 | Criação do `STATUS.md`, com o estado reconstruído a partir dos PRs #1–#41 e dos documentos de revisão | Orquestrador |
 | 2026-12-07 | D-031 | Reconciliação: M2-T11 fechada (#45); P-01 sai (#43), P-02 sai (#44, resto em P-14), P-09 fica só com os resíduos (#48); P-10 destravada pelo #49; próximo lote | Orquestrador |
 | 2026-12-07 | D-034 | P-10 resolvida: staging no ar (`a628506`), `smoke.sh` 8/8, headless 90 min sem erro (`docs/reports/p10-staging/`); gate M2 verde (passa com o merge); P-16 anotada (deploy sem `ip_range`); P-17 nova (`smoke.sh` aceita `000`) | Orquestrador |
+| 2026-12-09 | D-031 | Reconciliação: gate M2 passado (#53); M3-T1 (#54) e M3-T14 (#55) fechadas; P-10 e P-15 saem; P-05 só aguarda verificação do Security; P-18 reduzida (#56); status das tasks M3 refeito; próximo lote | Orquestrador |
+| 2026-12-09 | D-035 | P-12 para M3-T2: PO manda o agente baixar as fontes (Pixelify Sans, Silkscreen; OFL 1.1) para `mobile/assets/fonts/`; T2 passa a `a iniciar`; lote T2 + T3 | Orquestrador |
