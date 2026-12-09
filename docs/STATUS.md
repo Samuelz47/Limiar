@@ -2,7 +2,7 @@
 
 > **Dono:** Orquestrador. Este arquivo responde "em que etapa estamos?" sem ninguém precisar ler código. O **plano** (tasks, dependências, DoD) continua em `docs/06-backlog-and-milestones.md`; aqui fica só o **estado**. Em caso de dúvida entre os dois sobre o que está fechado, vale o GitHub: PR mergeado na `main` = task fechada (`AGENTS.md` §8.3).
 >
-> **Atualizado em:** 2026-12-09 · **Base:** `main` em `602dcdc` (último merge: #61)
+> **Atualizado em:** 2026-12-09 · **Base:** `main` em `833ea7a` (último merge: #62)
 
 ## 1. Onde estamos
 
@@ -10,7 +10,7 @@
 |---|---|
 | **Milestone atual** | **M3** — App Flutter conectado + design system + shaders + animações (gate M2 passou com o merge do #53) |
 | **Gate M2** | ✅ **Passado** (#53: staging no ar, `smoke.sh` 8/8, 90 min de headless sem erro) |
-| **Em andamento** | lote **T6 + T12 + `chore/proxy-ip-range`** (P-16) **em PR** (um PR só, branch `claude/sleepy-pasteur-rygttm`). Feitas no M3: T1 (#54), T14 (#55), T2 e T3 (#58), T4, T7 e T16 (#60), T5 e T11 (#61). Depois do merge: T8 (§4) |
+| **Em andamento** | **M3-T6 em PR** (branch `claude/sleepy-pasteur-rygttm`); o PO mergeou a T12 e a `chore/proxy-ip-range` (P-16) antes, no #62. Feitas no M3: T1 (#54), T14 (#55), T2 e T3 (#58), T4, T7 e T16 (#60), T5 e T11 (#61), T12 (#62). Depois do merge da T6: T8 (§4) |
 | **Veto do Security ativo** | nenhum. O veto à **M4-T18** foi **retirado com condições** (C1–C4, `docs/reviews/m2-t8-security-review.md` §7.4), que precisam entrar no DoD dela antes do merge (P-15) |
 
 ### Gate M2 (`06`)
@@ -82,7 +82,7 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 | M3-T9 | Shader `felt_waves` | MOB | a iniciar | 🎨 **decisão do PO antes de iniciar** (P-12): shader de arte entra na regra 13. DoD de ≤ 3 ms de GPU pede aparelho de referência |
 | M3-T10 | Juice (animações, haptics, SFX) | MOB | bloqueada | aguarda M3-T7, T8. Inclui os botões de som e ajustes da barra superior da mesa (o `TableTopBar` da T6 tem o parâmetro `trailing` reservado; ficaram de fora para não nascerem mortos) |
 | M3-T11 | Lobby | MOB | fechada | #61 · 3 salas (constante espelhando o `economy.json`, teste de paridade), buy-in MÍN/MEIO/MÁX, JOGAR/CANCELAR/SAIR pelo `HubClient`, erros do ack em PT-BR (`INSUFFICIENT_BALANCE`, `INVALID_BUYIN` e outros), mesa provisória até a T6; `main.dart` só cria o hub em `dev`/`staging` com token. 9 testes novos. **Falta o fluxo no staging pelo PO** (P-24, roteiro no PR). Sonnet 5.5 · medium |
-| M3-T12 | Ciclo de vida e reconexão | MOB | em PR | `core/lifecycle/`: `LifecycleController` (volta de `paused`/`hidden`: `Resync` da mesa como sonda com prazo de 4 s, sem resposta → `reconnectNow`; relógio renovado com `refreshClock`), banner "Reconectando…" desenhado em código (até o snapshot; volta saudável não pisca; sem ícone, o `wifi_off` é asset), `CommandOutbox` (reenvia o **mesmo `commandId`** dentro dos 60 s), `LifecycleHost` ligado em `limiar_app.dart`. `HubClient` ganhou `reconnectNow()` e `refreshClock()` (aditivos). **MOB-04 e MOB-05 verdes** (servidor falso, tempo falso) + 27 testes novos. **Falta testar em aparelho** (minimizar 8 s no turno, modo avião 20 s). Sonnet 5.5 · high |
+| M3-T12 | Ciclo de vida e reconexão | MOB | fechada | #62 · `core/lifecycle/`: `LifecycleController` (volta de `paused`/`hidden`: `Resync` da mesa como sonda com prazo de 4 s, sem resposta → `reconnectNow`; relógio renovado com `refreshClock`), banner "Reconectando…" desenhado em código (até o snapshot; volta saudável não pisca; sem ícone, o `wifi_off` é asset), `CommandOutbox` (reenvia o **mesmo `commandId`** dentro dos 60 s), `LifecycleHost` ligado em `limiar_app.dart`. `HubClient` ganhou `reconnectNow()` e `refreshClock()` (aditivos). **MOB-04 e MOB-05 verdes** (servidor falso, tempo falso) + 27 testes novos. **Falta testar em aparelho pelo PO** (P-35). Sonnet 5.5 · high |
 | M3-T13 | Sprites pixel art (42 faltantes) | MOB | a iniciar | 🎨 **decisão do PO antes de iniciar** (P-12): GPU do PO, IA ou placeholders |
 | M3-T14 | SFX (15 arquivos) | MOB | fechada | #55 · GPU do PO (P-12): Stable Audio 3 Small-SFX + `tools/sfx-pipeline/`; 15 `.ogg` (104 KB) escolhidos pelo PO, origem em `mobile/assets/sfx/sources.json`. Registrar no `pubspec.yaml` fica com a M3-T10 |
 | M3-T15 | Playtest guiado em staging | QA | bloqueada | aguarda M3-T6..T12 (a T16 fechou no #60) e o fluxo no staging da T11 (P-24) |
@@ -134,7 +134,7 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | P-12 | **Assets:** **M3-T13** (42 sprites) e **M3-T9** (shader `felt_waves`, "shader de arte" na regra 13): GPU do PO, IA ou placeholders (T13); o PO decide como o shader é produzido (T9). **M3-T14 decidida: GPU do PO.** **M3-T2 (fontes) decidida e fechada (#58)** | `AGENTS.md` §4 regra 13 | PO | **PO** | M3-T13, M3-T9 | aberta para a T13 e a T9 |
 | P-13 | **A6:** 7 itens abertos (`CHECK`/UNIQUE na migração, SSV, logs de produção, TLS-only no staging, `/admin/*` só na rede interna, `DevAuth` desligado fora de Development, tokens de tester da M3-T16) | `docs/04-security-and-qa.md` | — | SEC (M4-T16) | release | aberta, por natureza só fecha no M4 |
 | P-14 | **SEC-H40-03** (mensagem que falha no binding não conta no rate limit) e resíduos Info do #46: **SEC-H46-01** (o 4108 duplica o `ErrorDispatchingHubEvent` do SignalR; comentários do filtro e do teste errados), **SEC-H46-02** (4107/4108 gravam a exceção inteira: exceção que sobe do hub não pode montar mensagem com valor do cliente; conferir na amostragem do A6) e **SEC-H46-03** (teste `…_limit_and_filter_live_in_the_global_hub_options` não confere o filtro) | `docs/reviews/fix-hub-hardening-security-review.md`, `docs/reviews/pos-merge-46-47-49-security-review.md` | Info | BE | — | **SEC-H40-01 e SEC-H40-02 fechados**: #46 revisado pós-merge pelo Security (PR #52, §3). O H40-03 vai com a P-03; H46-01/03 entram no mesmo PR que mexer no hub; H46-02 fica na M4-T16 (A6) |
-| P-16 | **SEC-I49-01**: a `edge-limiar` (`infra/proxy/docker-compose.yml`) não tem `ip_range`, então o IP fixo do Caddy (`.2`) fica no intervalo dinâmico. Se a api ganhar o `.2` (Caddy recriado enquanto ela reinicia, ou ordem de subida no reboot), o Caddy não sobe e a borda de **todos** os projetos da VPS cai. Sem efeito na confiança do `X-Forwarded-For`: o SEC-T12-06 está **fechado** | `docs/reviews/pos-merge-46-47-49-security-review.md` §5 (PR #52) | Info (disponibilidade) | BE | — | **corrigida no PR do lote** (`chore/proxy-ip-range`, `ip_range: 10.89.10.128/25`); **falta o PO reaplicar na VPS fora do horário de jogo** (roteiro em `infra/README.md`, "Reaplicar o `ip_range`"). **O staging subiu sem o `ip_range`** (P-10): hoje o Caddy tem o `.2` e a api outro IP, mas o risco vale a partir do primeiro reboot ou recriação do Caddy. Proposta: `chore/proxy-ip-range` (`ip_range: 10.89.10.128/25`, 1 linha) e reaplicar na VPS (recria o Caddy: fora do horário de jogo), antes de pôr outro projeto na VPS |
+| P-16 | **SEC-I49-01**: a `edge-limiar` (`infra/proxy/docker-compose.yml`) não tem `ip_range`, então o IP fixo do Caddy (`.2`) fica no intervalo dinâmico. Se a api ganhar o `.2` (Caddy recriado enquanto ela reinicia, ou ordem de subida no reboot), o Caddy não sobe e a borda de **todos** os projetos da VPS cai. Sem efeito na confiança do `X-Forwarded-For`: o SEC-T12-06 está **fechado** | `docs/reviews/pos-merge-46-47-49-security-review.md` §5 (PR #52) | Info (disponibilidade) | BE | — | **corrigida (#62)** (`chore/proxy-ip-range`, `ip_range: 10.89.10.128/25`); **falta o PO reaplicar na VPS fora do horário de jogo** (roteiro em `infra/README.md`, "Reaplicar o `ip_range`"). **O staging subiu sem o `ip_range`** (P-10): hoje o Caddy tem o `.2` e a api outro IP, mas o risco vale a partir do primeiro reboot ou recriação do Caddy. Proposta: `chore/proxy-ip-range` (`ip_range: 10.89.10.128/25`, 1 linha) e reaplicar na VPS (recria o Caddy: fora do horário de jogo), antes de pôr outro projeto na VPS |
 | P-18 | **Registro comercial na Stability AI** (https://stability.ai/community-license), exigido pela §3 da Stability AI Community License para uso comercial do Stable Audio 3 nos SFX. Licença lida: as saídas são do usuário e não são "Derivative Work" (§4.c.iii, §5), então o app não precisa de NOTICE nem de "Powered by Stability AI"; vale enquanto a receita anual for < US$ 1 milhão | M3-T14 (#55) | PO | **PO** | publicação (não o merge) | aberta: termos aceitos no Hugging Face como uso comercial; falta o registro no site da Stability |
 | P-21 | M3-T7: medir os **60 fps** (p95 de build e raster ≤ 16 ms em profile mode) com 6 jogadores × 5 cartas no aparelho de referência (`05` §7). Cenário e roteiro: `flutter run --profile -t lib/features/table/widgets/card_benchmark.dart` (roteiro no topo do arquivo) | DoD da M3-T7 | PO | **PO** | fechar o DoD da M3-T7 | aberta. A M3-T6 não trouxe cenário próprio de benchmark: a **mesa cheia** (6 jogadores) em profile mode fica para a M3-T15 (`05` §7) |
 | P-22 | M3-T7: os versos `back_plain` (padrão das fixtures), `back_diamonds` e `back_waves` não têm sprite e caem no `CardBackFallback` (desenhado em código, placeholder). Quando a M3-T13 entregar os sprites, acrescentar os SKUs em `CardSprites.shippedBacks` e regerar os goldens da carta | `05` §3.3 | Baixo | MOB (com a M3-T13) | — | aberta, vai com a M3-T13 |
@@ -156,7 +156,7 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 
 ## 4. Próximo lote
 
-*Regerado pelo Orquestrador em 2026-12-09, ao juntar o lote T6 + T12 + `chore/proxy-ip-range`. Vale **depois do merge** desse PR (`em PR` não destrava dependência). Segue `AGENTS.md` §7.4.*
+*Regerado pelo Orquestrador em 2026-12-09, ao fechar o lote T6 + T12 + `chore/proxy-ip-range` (T12 e a chore já estão na `main` pelo #62; a T6 vai no PR que fecha o lote). Vale **depois do merge** do PR da T6 (`em PR` não destrava dependência). Segue `AGENTS.md` §7.4.*
 
 | # | Task | Agente | Modelo · effort | Por que pode rodar junto |
 |---|---|---|---|---|
@@ -168,7 +168,7 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 
 **Orquestrador recomendado para este lote:** Opus 5.5 · medium (sem gate, sem task de segurança, §7.2).
 **Assets a decidir:** M3-T13 (42 sprites, o PO gera) e M3-T9 (shader), P-12.
-**Bloqueadas:** T10 (T8); T15 (T8..T12, P-24, P-32 e P-33); T9 e T13 (decisão e entrega do PO); M4 inteiro.
+**Bloqueadas:** T10 (T8); T15 (T6, T8..T10, P-24, P-32 e P-33); T9 e T13 (decisão e entrega do PO); M4 inteiro.
 
 ## 5. Como manter (resumo; a regra completa está em `AGENTS.md` §7.4 e §8)
 
@@ -194,4 +194,4 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | 2026-12-09 | D-038 | P-20 vira a M3-T16 (token de tester, revisão do Security) e entra no gate M3; próximo lote T4 + T7 + T16, com a T13 aguardando os sprites do PO | Orquestrador |
 | 2026-12-09 | D-031 | Lote T4 + T7 + T16 junto num PR; P-21..P-23 (T7) e P-24 (T16, renumerada de P-21 na junção); contagem do A6 corrigida (3 de 10); próximo lote T5 + T11 + `fix/smoke-status-000` | Orquestrador |
 | 2026-12-09 | D-031 | Reconciliação: M3-T4, T7 e T16 fechadas (#60); P-20 sai; lote T5 + T11 + `fix/smoke-status-000` num PR (P-17 e SEC-T16-03 corrigidas); P-28..P-31 novas; próximo lote T6 + T12 + `chore/proxy-ip-range` | Orquestrador |
-| 2026-12-09 | D-031 | Reconciliação do #61 (T5 e T11 fechadas, P-17 sai); lote T6 + T12 + `chore/proxy-ip-range` num PR (P-16 corrigida, falta o PO reaplicar na VPS; P-23 e P-31 reduzidas); P-32..P-37 novas; próximo lote T8, com a M3-T17 proposta ao PO | Orquestrador |
+| 2026-12-09 | D-031 | Reconciliação do #61 e do #62 (T5, T11 e T12 fechadas, P-17 sai, P-16 corrigida: falta o PO reaplicar na VPS); T6 em PR; P-23 e P-31 reduzidas; P-32..P-37 novas; próximo lote T8, com a M3-T17 proposta ao PO | Orquestrador |
