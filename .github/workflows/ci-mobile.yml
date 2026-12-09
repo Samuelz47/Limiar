@@ -2,9 +2,19 @@ name: ci-mobile
 on:
   push:
     branches: [main]
-    paths: ["mobile/**", ".github/workflows/ci-mobile.yml"]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/ci-mobile.yml"
+      - "tools/gen_contracts.*"
+      - "backend/src/Limiar.Contracts/schemas/**"
+      - "backend/tests/fixtures/frames/**"
   pull_request:
-    paths: ["mobile/**", ".github/workflows/ci-mobile.yml"]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/ci-mobile.yml"
+      - "tools/gen_contracts.*"
+      - "backend/src/Limiar.Contracts/schemas/**"
+      - "backend/tests/fixtures/frames/**"
 jobs:
   analyze-test:
     runs-on: ubuntu-latest
@@ -19,5 +29,8 @@ jobs:
           cache: true
       - run: flutter --version
       - run: flutter pub get
+      - name: DTOs gerados em dia com os JSON Schemas
+        working-directory: .
+        run: tools/gen_contracts.sh --check
       - run: flutter analyze --fatal-infos --fatal-warnings
       - run: flutter test
