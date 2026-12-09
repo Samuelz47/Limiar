@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Token de tester para o staging (M3-T16, P-20, D-038). Emite o JWT com o DevTokenIssuer do próprio servidor
+    (mesmos iss/aud/claims e o mesmo mínimo de chave do JwtOptions). Roda na máquina de quem testa: não entra na
+    imagem Docker (o Dockerfile publica só o Limiar.Server) e o servidor não ganha endpoint de emissão.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Limiar.Server\Limiar.Server.csproj" />
+  </ItemGroup>
+
+</Project>
