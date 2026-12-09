@@ -1,0 +1,167 @@
+{
+  "$comment": "SFX do Limiar (docs/05 §6, M3-T14). Prompts originais, sem marca, jogo ou programa existente. generate.py lê 'model', 'steps', 'takes', 'prompt', 'gen_seconds'; process.py lê 'max_ms', 'fade_out_ms', 'loudness_offset_db'. Seed de cada take = seed_base + crc32(id) % 100000 + índice da take.",
+  "defaults": {
+    "model": "small-sfx",
+    "steps": 8,
+    "takes": 10,
+    "seed_base": 1000,
+    "prompt_prefix": "TrackType: SFX, ",
+    "prompt_suffix": " Clean, dry, close-miked recording, no music, no voice.",
+    "sample_rate": 44100,
+    "peak_dbfs": -1.0,
+    "target_loudness_db": -14.0,
+    "onset_threshold_db": -30.0,
+    "silence_threshold_db": -50.0,
+    "max_attack_ms": 12,
+    "fade_out_ms": 15,
+    "max_kb": 40,
+    "total_max_kb": 600,
+    "limiter_max_db": 6.0
+  },
+  "install_dir": "../../mobile/assets/sfx",
+  "sfx": [
+    {
+      "id": "shuffle",
+      "file": "shuffle.ogg",
+      "trigger": "HandStarted",
+      "prompt": "A short riffle shuffle of a deck of paper playing cards, crisp fluttering paper, quick bridge at the end, casino table.",
+      "gen_seconds": 1.5,
+      "max_ms": 600,
+      "fade_out_ms": 40
+    },
+    {
+      "id": "deal",
+      "file": "deal.ogg",
+      "trigger": "carta distribuída/comprada",
+      "prompt": "A single playing card sliding fast across a felt table, a short soft swish, one-shot with very fast decay.",
+      "gen_seconds": 1.0,
+      "max_ms": 150,
+      "onset_threshold_db": -20.0
+    },
+    {
+      "id": "flip",
+      "file": "flip.ogg",
+      "trigger": "virar carta",
+      "prompt": "A single playing card flipped over onto a table, a dry sharp paper snap, one-shot, zero reverb, very fast decay.",
+      "gen_seconds": 1.0,
+      "max_ms": 100,
+      "onset_threshold_db": -20.0
+    },
+    {
+      "id": "chip",
+      "file": "chip.ogg",
+      "trigger": "ficha batendo (aposta)",
+      "prompt": "One heavy ceramic poker chip dropped onto a hard table, a single dry high click, one-shot, very fast decay.",
+      "gen_seconds": 1.0,
+      "max_ms": 100,
+      "onset_threshold_db": -20.0
+    },
+    {
+      "id": "chips_collect",
+      "file": "chips_collect.ogg",
+      "trigger": "potes formados, prêmio",
+      "prompt": "A stack of ceramic poker chips being swept together and collected, a quick cascade of clicking chips that settles.",
+      "gen_seconds": 1.5,
+      "max_ms": 500,
+      "fade_out_ms": 40
+    },
+    {
+      "id": "check",
+      "file": "check.ogg",
+      "trigger": "passar",
+      "prompt": "Two quick knuckle knocks on a solid wooden table, dry room, short and clean.",
+      "gen_seconds": 1.0,
+      "max_ms": 250,
+      "fade_out_ms": 25,
+      "onset_threshold_db": -20.0
+    },
+    {
+      "id": "fold",
+      "file": "fold.ogg",
+      "trigger": "desistir",
+      "prompt": "A hand sweeping a few playing cards across a felt table, a soft short brushing swoosh.",
+      "gen_seconds": 1.0,
+      "max_ms": 300,
+      "fade_out_ms": 30,
+      "onset_threshold_db": -20.0
+    },
+    {
+      "id": "allin",
+      "file": "allin.ogg",
+      "trigger": "all-in",
+      "prompt": "A deep heavy thud on a wooden table immediately followed by a pile of ceramic poker chips tumbling and scattering.",
+      "gen_seconds": 2.0,
+      "max_ms": 700,
+      "fade_out_ms": 60,
+      "loudness_offset_db": 1.0,
+      "onset_threshold_db": -20.0
+    },
+    {
+      "id": "turn",
+      "file": "turn.ogg",
+      "trigger": "início do seu turno",
+      "prompt": "A short retro 8-bit chiptune notification ping, two ascending square wave notes, clean and bright.",
+      "gen_seconds": 1.0,
+      "max_ms": 300,
+      "fade_out_ms": 30
+    },
+    {
+      "id": "tick",
+      "file": "tick.ogg",
+      "trigger": "3, 2, 1 s do seu turno",
+      "prompt": "A single retro clock tick, a tiny dry mechanical click with a faint 8-bit blip, one-shot.",
+      "gen_seconds": 1.0,
+      "max_ms": 80,
+      "fade_out_ms": 10,
+      "loudness_offset_db": -3.0,
+      "onset_threshold_db": -20.0
+    },
+    {
+      "id": "win",
+      "file": "win.ogg",
+      "trigger": "você vence um pote",
+      "prompt": "A short triumphant retro 8-bit chiptune victory arpeggio, rising square wave notes ending on a bright major chord.",
+      "gen_seconds": 2.0,
+      "max_ms": 900,
+      "fade_out_ms": 80
+    },
+    {
+      "id": "bust",
+      "file": "bust.ogg",
+      "trigger": "seu estouro",
+      "prompt": "A low retro 8-bit buzzer that drops in pitch, a descending square wave failure tone, short.",
+      "gen_seconds": 1.0,
+      "max_ms": 400,
+      "fade_out_ms": 50
+    },
+    {
+      "id": "save",
+      "file": "save.ogg",
+      "trigger": "-1 salva você do estouro",
+      "prompt": "A soft gentle bell chime rising in pitch, a calm relieved sparkle, short and warm.",
+      "gen_seconds": 1.5,
+      "max_ms": 500,
+      "fade_out_ms": 60
+    },
+    {
+      "id": "ui_click",
+      "file": "ui_click.ogg",
+      "trigger": "botões de UI fora da mesa",
+      "prompt": "A tiny crisp user interface button click, very short dry tick, one-shot.",
+      "gen_seconds": 1.0,
+      "max_ms": 30,
+      "fade_out_ms": 5,
+      "loudness_offset_db": -6.0,
+      "onset_threshold_db": -20.0
+    },
+    {
+      "id": "purchase",
+      "file": "purchase.ogg",
+      "trigger": "compra na loja / recompensa",
+      "prompt": "A single metal coin clink followed by a bright shimmering sparkle, short and pleasant.",
+      "gen_seconds": 1.5,
+      "max_ms": 500,
+      "fade_out_ms": 60
+    }
+  ]
+}

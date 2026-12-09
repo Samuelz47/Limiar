@@ -1,0 +1,7 @@
+.env
+.venv/
+__pycache__/
+output/raw/
+output/processed/
+output/index.html
+output/report.json
