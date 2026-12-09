@@ -160,6 +160,38 @@ class HubClient {
     await _connect();
   }
 
+  /// Reconecta já, sem esperar o backoff (M3-T12: volta do background, conexão suspeita).
+  ///
+  /// - `reconnecting`: cancela a espera e tenta agora (zera o backoff).
+  /// - `connected`: derruba a conexão atual (que pode estar morta sem o aparelho saber) e abre outra;
+  ///   o servidor manda o `TableSnapshot` ao conectar (docs/03 §3.1).
+  /// - `connecting`, `idle`, `closed`: não faz nada (nada a acelerar, não foi iniciado ou o servidor
+  ///   mandou parar de vez).
+  Future<void> reconnectNow() async {
+    _checkAlive();
+    switch (_current) {
+      case HubStatus.idle:
+      case HubStatus.closed:
+      case HubStatus.connecting:
+        return;
+      case HubStatus.reconnecting:
+        _retry?.cancel();
+        _retry = null;
+      case HubStatus.connected:
+        _setStatus(HubStatus.reconnecting);
+    }
+    _attempt = 0;
+    // Sem esperar o `disconnect`: uma conexão morta pode demorar a fechar, e abrir a nova não
+    // depende disso (o `_connect` abaixo já invalida os callbacks da antiga com `_generation++`).
+    unawaited(_transport.disconnect().catchError((Object _) {}));
+    await _connect();
+  }
+
+  /// Renova o relógio com uma rajada de `SyncClock` (a mesma de ao conectar). Depois de um tempo
+  /// em background o relógio monotônico do aparelho pode ter parado (docs/03 §3.2): as amostras
+  /// novas empurram as velhas para fora da mediana. Erros de rede são engolidos.
+  Future<void> refreshClock() => _syncClockBurst(_generation);
+
   /// Desconecta e não tenta de novo.
   Future<void> stop() async {
     _generation++;
