@@ -1,13 +1,21 @@
 /// Raiz do fluxo Lobby ↔ mesa: mostra o lobby ou a mesa conforme o [LobbyController].
+///
+/// Cria o `TableStore` (Riverpod) já ligado a `HubClient.events` e ao `HubClient.clock`, para o
+/// store ouvir o `TableSnapshot` do assento antes de a mesa aparecer; ao voltar ao lobby, o store
+/// esquece a mesa.
 library;
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/net/hub_client.dart';
 import '../../core/pixel/pixel.dart';
+import '../table/layout/table_clock.dart';
+import '../table/layout/table_screen.dart';
+import '../table/state/table_state.dart';
+import '../table/state/table_store.dart';
 import 'lobby_controller.dart';
 import 'lobby_screen.dart';
-import 'table_placeholder.dart';
 
 class LobbyFlow extends StatefulWidget {
   const LobbyFlow({super.key, required this.hub});
@@ -19,22 +27,60 @@ class LobbyFlow extends StatefulWidget {
 }
 
 class _LobbyFlowState extends State<LobbyFlow> {
-  late final LobbyController _controller = LobbyController(hub: widget.hub);
+  late final LobbyController _controller;
+  late final ProviderContainer _container;
+  late final ProviderSubscription<TableState?> _store;
+
+  @override
+  void initState() {
+    super.initState();
+    _container = ProviderContainer(
+      overrides: [
+        tableEventsProvider.overrideWithValue(widget.hub.events),
+        serverClockProvider.overrideWithValue(widget.hub.clock),
+      ],
+    );
+    // `listen` mantém o store vivo e inscrito nos eventos mesmo antes da mesa ser mostrada.
+    _store = _container.listen(tableStoreProvider, (previous, next) {});
+    _controller = LobbyController(hub: widget.hub)..addListener(_forgetTable);
+  }
+
+  /// De volta ao lobby (saiu ou foi removido): descarta o cache da mesa.
+  void _forgetTable() {
+    if (_controller.inLobby && _store.read() != null) {
+      _container.read(tableStoreProvider.notifier).clear();
+    }
+  }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _controller
+      ..removeListener(_forgetTable)
+      ..dispose();
+    _store.close();
+    _container.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return PixelGrid(
-      child: ListenableBuilder(
-        listenable: _controller,
-        builder: (context, _) => _controller.inLobby
-            ? LobbyScreen(controller: _controller)
-            : TablePlaceholder(controller: _controller),
+    return UncontrolledProviderScope(
+      container: _container,
+      child: PixelGrid(
+        child: ListenableBuilder(
+          listenable: _controller,
+          builder: (context, _) {
+            if (_controller.inLobby) {
+              return LobbyScreen(controller: _controller);
+            }
+            return TableScreen(
+              error: _controller.error,
+              onLeave: _controller.phase == LobbyPhase.leaving
+                  ? null
+                  : _controller.leave,
+            );
+          },
+        ),
       ),
     );
   }

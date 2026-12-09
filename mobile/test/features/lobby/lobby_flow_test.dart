@@ -5,6 +5,7 @@ import 'package:limiar/core/net/hub_client.dart';
 import 'package:limiar/core/time/server_clock.dart';
 import 'package:limiar/features/lobby/lobby_controller.dart';
 import 'package:limiar/features/lobby/lobby_flow.dart';
+import 'package:limiar/features/table/layout/table_top_bar.dart';
 
 import '../../support/hub_fakes.dart';
 
@@ -60,6 +61,12 @@ void main() {
     await tester.pump();
   }
 
+  /// Botão voltar da barra superior da mesa (sai da mesa: `LeaveTable`).
+  Future<void> tapBack(WidgetTester tester) async {
+    await tester.tap(find.byKey(kTableBackKey));
+    await tester.pump();
+  }
+
   /// Entrega ao app o `TableSnapshot` real da fixture (jogador no assento 0).
   Future<void> seat(WidgetTester tester) async {
     transport.push(snapshotFrame(1));
@@ -94,7 +101,7 @@ void main() {
     expect(find.text('Procurando mesa...'), findsNothing);
   });
 
-  testWidgets('sentar mostra a mesa; SAIR envia LeaveTable e volta ao lobby', (
+  testWidgets('sentar mostra a mesa; voltar envia LeaveTable e volta ao lobby', (
     tester,
   ) async {
     transport.autoReply['JoinMatchmaking'] = (_) => ok();
@@ -103,8 +110,8 @@ void main() {
     await tapText(tester, 'JOGAR');
     await tester.pump();
     await seat(tester);
-    expect(find.text('Você está sentado'), findsOneWidget);
-    await tapText(tester, 'SAIR');
+    expect(find.byKey(const Key('table-screen')), findsOneWidget);
+    await tapBack(tester);
     await tester.pump();
     final leave = transport.calls('LeaveTable').single.argument;
     expect(leave['tableId'], 'tbl_a');
@@ -145,9 +152,9 @@ void main() {
     await tapText(tester, 'JOGAR');
     await tester.pump();
     await seat(tester);
-    await tapText(tester, 'SAIR');
+    await tapBack(tester);
     await tester.pump();
-    expect(find.text('Você está sentado'), findsOneWidget);
+    expect(find.byKey(const Key('table-screen')), findsOneWidget);
     expect(find.byKey(const Key('lobby-error')), findsOneWidget);
   });
 
