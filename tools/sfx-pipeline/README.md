@@ -72,4 +72,4 @@ Quando o pico manda (som muito transiente), a take fica abaixo do alvo de volume
 
 ## Licença do modelo
 
-Saída do Stable Audio 3 sob a **Stability AI Community License**: uso comercial livre para quem fatura menos de US$ 1 milhão/ano, com as condições do `LICENSE.md` do modelo no Hugging Face. Conferir os termos antes de publicar é a pendência P-18 (`docs/STATUS.md`), junto com a M4-T17.
+**Stability AI Community License.** As saídas (os `.ogg`) são nossas e não são "Derivative Work", então o app não precisa de atribuição. O uso comercial é gratuito abaixo de US$ 1 milhão/ano de receita, mas exige registro em <https://stability.ai/community-license> (P-18 em `docs/STATUS.md`).
