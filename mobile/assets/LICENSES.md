@@ -12,3 +12,14 @@
 - LoRA: `nerijs/pixel-art-xl` (Hugging Face; licença no card do modelo).
 - Prompts originais, sem nome de artista, marca ou personagem existente.
 - Pós-processamento (recorte, realce, redução, quantização para a paleta de `docs/05` §2.1, alpha 0/255, contorno `ink900`) feito pelo pipeline externo `cardgame_assets_pipeline` (`scripts/limiar_sprites.py`, `scripts/compose_faces.py`, `scripts/card_numerals.py`).
+
+## SFX gerados por IA (M3-T14)
+
+| Arquivos | Origem |
+|---|---|
+| `sfx/*.ogg` (15) | Gerados na GPU do PO com o pipeline `tools/sfx-pipeline/` e escolhidos por curadoria humana |
+
+- Modelo: Stable Audio 3 Small-SFX (`stabilityai/stable-audio-3-small-sfx`, Stability AI, **Stability AI Community License**; termos a conferir na P-18). Código de inferência: `Stability-AI/stable-audio-3`, commit fixado no `tools/sfx-pipeline/pyproject.toml`.
+- Prompts originais (`tools/sfx-pipeline/sfx_manifest.json`), sem marca, jogo ou programa existente.
+- Origem por arquivo (seed, prompt, take, commit): `sfx/sources.json`, gravado por `process.py --install`.
+- Pós-processamento: ffmpeg (mono, 44,1 kHz, corte de silêncio, volume percebido BS.1770, pico −1 dBFS, OGG Vorbis).

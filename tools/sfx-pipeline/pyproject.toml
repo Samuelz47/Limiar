@@ -1,0 +1,26 @@
+[project]
+name = "limiar-sfx-pipeline"
+version = "0.1.0"
+description = "Gera (Stable Audio 3 Small-SFX, GPU local) e pós-processa (ffmpeg) os SFX do Limiar (docs/05 §6, M3-T14)"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    # Repositório oficial, fixado num commit para a geração ser reproduzível (seed + commit + modelo).
+    "stable-audio-3 @ git+https://github.com/Stability-AI/stable-audio-3@4007b6f2987bcb760626c2b4ae3e3541753984e9",
+    # Mesmas versões que o stable-audio-3 fixa; aqui vêm do índice CUDA 12.6 (o PyPI só tem CPU no Windows).
+    "torch==2.7.1",
+    "torchaudio==2.7.1",
+    "numpy>=2.2",
+    "soundfile>=0.13.1",
+]
+
+[tool.uv]
+package = false
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu126", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
+torchaudio = [{ index = "pytorch-cu126", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]

@@ -10,3 +10,4 @@ sim-report.json
 failure-*.json
 coverage/
 sim/
+tools/sfx-pipeline/.env

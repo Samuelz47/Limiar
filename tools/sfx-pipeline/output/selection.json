@@ -1,0 +1,17 @@
+{
+  "shuffle": "take_00",
+  "deal": "take_00",
+  "flip": "take_00",
+  "chip": "take_01",
+  "chips_collect": "take_01",
+  "check": "take_01",
+  "fold": "take_01",
+  "allin": "take_00",
+  "turn": "take_00",
+  "tick": "take_04",
+  "win": "take_00",
+  "bust": "take_05",
+  "save": "take_01",
+  "ui_click": "take_01",
+  "purchase": "take_02"
+}
