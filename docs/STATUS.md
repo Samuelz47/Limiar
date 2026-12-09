@@ -72,7 +72,7 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 | ID | Task | Ag. | Status | Nota |
 |---|---|---|---|---|
 | M3-T1 | Scaffold Flutter | MOB | fechada | #54 · flavors por `--dart-define` (nativos pendentes) |
-| M3-T2 | Design tokens, `PixelGrid`, fontes | MOB | bloqueada (P-12) | 🎨 **fontes: decisão do PO antes de iniciar** (P-12) |
+| M3-T2 | Design tokens, `PixelGrid`, fontes | MOB | a iniciar | fontes já em `mobile/assets/fonts/` (Pixelify Sans + Silkscreen, OFL 1.1, baixadas do repositório `google/fonts`); falta registrar no `pubspec.yaml` (é da T2) |
 | M3-T3 | DTOs Dart dos schemas | MOB | a iniciar | fixtures da M2-T11 já na `main` (#45) |
 | M3-T4 | `HubClient` + `ServerClock` | MOB | bloqueada | aguarda M3-T3. |
 | M3-T5 | `TableStore` | MOB | bloqueada | aguarda M3-T3, T4. |
@@ -130,7 +130,7 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | P-08 | **SEC-T8-04** (Matchmaker espera a fila da mesa dentro do próprio loop) e **SEC-T8-05** (casos extras em `WebSocketOnlyTransportTests`) | idem | Baixo / Info | BE / QA | — | **sem task** (T8-04 junto com P-03; T8-05 baixa prioridade) |
 | P-09 | Resíduos Info da confirmação do Security (PR #48; SEC-M1-01/02/03/06/07 **fechados**): SEC-P09-01 (`secret` opcional em `BotSeed.Compute`), SEC-P09-02 (`01` §9.1 e `04` A3 divergem do código), SEC-P09-03 (`BOT_FALLBACK` grava a intenção do bot em Warning) | `docs/security/m1-t15-engine-review.md` | Info | BE / GD (texto do `01`) | — | **sem task**: o Orquestrador propõe ao PO uma task de limpeza no M4 (junto com a P-04) |
 | P-11 | **Busca de marca** "Limiar" (INPI, USPTO, lojas) antes de publicar | `AGENTS.md` (nome) | PO | ORQ (M4-T17) | publicação | aberta |
-| P-12 | **Assets:** M3-T2 (fontes), M3-T13 (42 sprites): GPU do PO, IA ou placeholders. **M3-T14 decidida: GPU do PO** (Stable Audio 3, `tools/sfx-pipeline/`) | `AGENTS.md` §4 regra 13 | PO | **PO** | M3-T2, T13 | aberta para T2 e T13. **M3-T14 fechada (#55)** |
+| P-12 | **Assets:** M3-T13 (42 sprites): GPU do PO, IA ou placeholders. **M3-T14 decidida: GPU do PO** (Stable Audio 3, `tools/sfx-pipeline/`). **M3-T2 (fontes) decidida: o agente baixa** Pixelify Sans e Silkscreen (OFL, arquivos prontos, nada gerado) | `AGENTS.md` §4 regra 13 | PO | **PO** | M3-T13 | aberta só para a T13 |
 | P-13 | **A6:** 5 itens abertos (`CHECK`/UNIQUE na migração, SSV, logs de produção, TLS-only no staging, `/admin/*` só na rede interna) | `docs/04-security-and-qa.md` | — | SEC (M4-T16) | release | aberta, por natureza só fecha no M4 |
 | P-14 | **SEC-H40-03** (mensagem que falha no binding não conta no rate limit) e resíduos Info do #46: **SEC-H46-01** (o 4108 duplica o `ErrorDispatchingHubEvent` do SignalR; comentários do filtro e do teste errados), **SEC-H46-02** (4107/4108 gravam a exceção inteira: exceção que sobe do hub não pode montar mensagem com valor do cliente; conferir na amostragem do A6) e **SEC-H46-03** (teste `…_limit_and_filter_live_in_the_global_hub_options` não confere o filtro) | `docs/reviews/fix-hub-hardening-security-review.md`, `docs/reviews/pos-merge-46-47-49-security-review.md` | Info | BE | — | **SEC-H40-01 e SEC-H40-02 fechados**: #46 revisado pós-merge pelo Security (PR #52, §3). O H40-03 vai com a P-03; H46-01/03 entram no mesmo PR que mexer no hub; H46-02 fica na M4-T16 (A6) |
 | P-16 | **SEC-I49-01**: a `edge-limiar` (`infra/proxy/docker-compose.yml`) não tem `ip_range`, então o IP fixo do Caddy (`.2`) fica no intervalo dinâmico. Se a api ganhar o `.2` (Caddy recriado enquanto ela reinicia, ou ordem de subida no reboot), o Caddy não sobe e a borda de **todos** os projetos da VPS cai. Sem efeito na confiança do `X-Forwarded-For`: o SEC-T12-06 está **fechado** | `docs/reviews/pos-merge-46-47-49-security-review.md` §5 (PR #52) | Info (disponibilidade) | BE | — | **sem task**. **O staging subiu sem o `ip_range`** (P-10): hoje o Caddy tem o `.2` e a api outro IP, mas o risco vale a partir do primeiro reboot ou recriação do Caddy. Proposta: `chore/proxy-ip-range` (`ip_range: 10.89.10.128/25`, 1 linha) e reaplicar na VPS (recria o Caddy: fora do horário de jogo), antes de pôr outro projeto na VPS |
@@ -139,16 +139,17 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 
 ## 4. Próximo lote
 
-*Regerado pelo Orquestrador na reconciliação de 2026-12-09 (§5). Segue `AGENTS.md` §7.4.*
+*Regerado pelo Orquestrador em 2026-12-09, depois da decisão das fontes (P-12). Segue `AGENTS.md` §7.4.*
 
 | # | Task | Agente | Modelo · effort | Por que pode rodar junto |
 |---|---|---|---|---|
-| 1 | M3-T3 — DTOs Dart dos schemas | MOB | Sonnet 5.5 · low | T1 fechada (#54); fixtures da M2-T11 na `main`. Destrava T4 → T5 (caminho crítico do app). DoD automático (fixtures desserializam), então roda em `low`. Escreve só em `mobile/lib/contracts/*` e `tools/gen_contracts.sh` |
+| 1 | M3-T2 — Design tokens, `PixelGrid`/`PixelPanel`/`PixelDigits`, fontes | MOB | Sonnet 5.5 · high | Destrava T6, T7, T9 e T13. Fontes já no repo; lógica densa (goldens, contraste, largura fixa). Escreve em `mobile/lib/app/theme/*`, `mobile/lib/core/pixel/*` e `pubspec.yaml` (bloco `fonts`) |
+| 2 | M3-T3 — DTOs Dart dos schemas | MOB | Sonnet 5.5 · low | Destrava T4 → T5 (caminho crítico). Escreve em `mobile/lib/contracts/*` e `tools/gen_contracts.sh`: sem sobreposição com a T2. Se as duas mexerem no `pubspec.yaml`, o conflito é de linhas diferentes (a T2 em `fonts`, a T3 em `dependencies`) |
 
-**Motivo de ter menos de 3:** das tasks do M3 só a T3 tem dependências fechadas. T2 (fontes) espera a decisão do PO (P-12); T4 e T5 esperam a T3; T6–T13 esperam T2/T5. A P-05 (verificação do Security do #51) não é task do lote.
-**Orquestrador recomendado para este lote:** Sonnet 5.5 · medium (lote só com task mecânica de baixo risco, §7.2).
-**Assets a decidir:** M3-T2 (fontes) e M3-T13 (42 sprites), P-12: GPU do PO, IA ou placeholders. Decidir a T2 destrava T6, T7, T9 e T13.
-**Bloqueadas:** M3-T2 (P-12); T4, T5, T6–T13 e T15 pelas dependências acima; M4 inteiro até o gate M3; M4-T18 (merge depende de C1–C4 no DoD, já presentes pela D-032).
+**Motivo de ter menos de 3:** as demais tasks do M3 dependem da T2 (T6, T7, T9, T13), da T3 (T4) ou de ambas. Só a T2 e a T3 têm dependências fechadas.
+**Orquestrador recomendado para este lote:** Sonnet 5.5 · medium (só tasks mecânicas, sem gate, segurança nem mudança de spec, §7.2).
+**Assets a decidir:** M3-T13 (42 sprites), P-12. Só importa quando a T2 fechar.
+**Bloqueadas:** T4 (T3); T5 (T3, T4); T6 (T2, T5); T7 e T9 (T2); T8 (T5, T6); T10 (T7, T8); T11 (T4); T12 (T4, T5); T13 (T2 e decisão do PO); T15; M4 inteiro.
 
 ## 5. Como manter (resumo; a regra completa está em `AGENTS.md` §7.4 e §8)
 
@@ -168,3 +169,4 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | 2026-12-07 | D-031 | Reconciliação: M2-T11 fechada (#45); P-01 sai (#43), P-02 sai (#44, resto em P-14), P-09 fica só com os resíduos (#48); P-10 destravada pelo #49; próximo lote | Orquestrador |
 | 2026-12-07 | D-034 | P-10 resolvida: staging no ar (`a628506`), `smoke.sh` 8/8, headless 90 min sem erro (`docs/reports/p10-staging/`); gate M2 verde (passa com o merge); P-16 anotada (deploy sem `ip_range`); P-17 nova (`smoke.sh` aceita `000`) | Orquestrador |
 | 2026-12-09 | D-031 | Reconciliação: gate M2 passado (#53); M3-T1 (#54) e M3-T14 (#55) fechadas; P-10 e P-15 saem; P-05 só aguarda verificação do Security; P-18 reduzida (#56); status das tasks M3 refeito; próximo lote | Orquestrador |
+| 2026-12-09 | D-035 | P-12 para M3-T2: PO manda o agente baixar as fontes (Pixelify Sans, Silkscreen; OFL 1.1) para `mobile/assets/fonts/`; T2 passa a `a iniciar`; lote T2 + T3 | Orquestrador |
