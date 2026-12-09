@@ -10,7 +10,7 @@
 |---|---|
 | **Milestone atual** | **M3** — App Flutter conectado + design system + shaders + animações (gate M2 passou com o merge do #53) |
 | **Gate M2** | ✅ **Passado** (#53: staging no ar, `smoke.sh` 8/8, 90 min de headless sem erro) |
-| **Em andamento** | lote T4 + T7 + T16 **em PR** (um PR só, branch `claude/great-sagan-6x5kxp`), com a revisão do Security da T16. Feitas no M3: T1 (#54), T14 (#55), T2 e T3 (#58). Próximo lote, depois do merge: T5 e T11 (§4) |
+| **Em andamento** | lote T4 + T7 + T16 **em PR #60** (um PR só, branch `claude/great-sagan-6x5kxp`), com a revisão do Security da T16. Feitas no M3: T1 (#54), T14 (#55), T2 e T3 (#58). Próximo lote, depois do merge: T5 e T11 (§4) |
 | **Veto do Security ativo** | nenhum. O veto à **M4-T18** foi **retirado com condições** (C1–C4, `docs/reviews/m2-t8-security-review.md` §7.4), que precisam entrar no DoD dela antes do merge (P-15) |
 
 ### Gate M2 (`06`)
@@ -74,10 +74,10 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 | M3-T1 | Scaffold Flutter | MOB | fechada | #54 · flavors por `--dart-define` (nativos pendentes) |
 | M3-T2 | Design tokens, `PixelGrid`, fontes | MOB | fechada | #58 (junto com a T3) · tokens, `PixelGrid`/`PixelSnap`/`PixelPanel`/`PixelDigits`, fontes no `pubspec.yaml`, goldens em `artScale` 3/4/6. Achou o P-19 (contraste, aprovado pelo PO na D-037); `05` §2.3 mudou (D-036) |
 | M3-T3 | DTOs Dart dos schemas | MOB | fechada | #58 · `tools/gen_contracts.sh` + `contracts.g.dart`; as 20 fixtures leem e reserializam iguais; `--check` no CI |
-| M3-T4 | `HubClient` + `ServerClock` | MOB | em PR | `signalr_netcore` (WebSocket, sem negociação), backoff `[0,1,2,5,10]` s → 10 s, `EventSequencer` (gap → `Resync`, buffer), `ServerClock` (mediana de 5, `deadline − serverNow`); MOB-01 (inclui replay das 20 fixtures) e MOB-02 verdes; `ACCESS_TOKEN` só em `dev`/`staging`, o `prod` o zera em tempo de compilação (teste) |
+| M3-T4 | `HubClient` + `ServerClock` | MOB | em PR #60 | `signalr_netcore` (WebSocket, sem negociação), backoff `[0,1,2,5,10]` s → 10 s, `EventSequencer` (gap → `Resync`, buffer), `ServerClock` (mediana de 5, `deadline − serverNow`); MOB-01 (inclui replay das 20 fixtures) e MOB-02 verdes; `ACCESS_TOKEN` só em `dev`/`staging`, o `prod` o zera em tempo de compilação (teste) |
 | M3-T5 | `TableStore` | MOB | bloqueada | aguarda M3-T3, T4. |
 | M3-T6 | Layout da mesa | MOB | bloqueada | aguarda M3-T5 |
-| M3-T7 | `CardWidget` | MOB | em PR | `CardWidget` (face/verso em sprite HD, mini com `PixelDigits` no canto, idle, voo com mola, flip, seleção/escurecer, tilt `Matrix4` com brilho, "Reduzir movimento") e `CardMotion` em `app/theme/motion.dart`, testado contra `05` §5.1; goldens em `artScale` 4/6/8 decidem a escala não inteira (D-039: mantém o tamanho do layout, sem `floor`). `back_plain`/`diamonds`/`waves` caem num verso desenhado em código até a T13 (P-22). **60 fps aguardam a medição do PO** no aparelho de referência (P-21; cenário `card_benchmark.dart`) |
+| M3-T7 | `CardWidget` | MOB | em PR #60 | `CardWidget` (face/verso em sprite HD, mini com `PixelDigits` no canto, idle, voo com mola, flip, seleção/escurecer, tilt `Matrix4` com brilho, "Reduzir movimento") e `CardMotion` em `app/theme/motion.dart`, testado contra `05` §5.1; goldens em `artScale` 4/6/8 decidem a escala não inteira (D-039: mantém o tamanho do layout, sem `floor`). `back_plain`/`diamonds`/`waves` caem num verso desenhado em código até a T13 (P-22). **60 fps aguardam a medição do PO** no aparelho de referência (P-21; cenário `card_benchmark.dart`) |
 | M3-T8 | Barra de ações, sheet de aposta | MOB | bloqueada | aguarda M3-T5, T6. |
 | M3-T9 | Shader `felt_waves` | MOB | a iniciar | 🎨 **decisão do PO antes de iniciar** (P-12): shader de arte entra na regra 13. DoD de ≤ 3 ms de GPU pede aparelho de referência |
 | M3-T10 | Juice (animações, haptics, SFX) | MOB | bloqueada | aguarda M3-T7, T8. |
@@ -86,7 +86,7 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 | M3-T13 | Sprites pixel art (42 faltantes) | MOB | a iniciar | 🎨 **decisão do PO antes de iniciar** (P-12): GPU do PO, IA ou placeholders |
 | M3-T14 | SFX (15 arquivos) | MOB | fechada | #55 · GPU do PO (P-12): Stable Audio 3 Small-SFX + `tools/sfx-pipeline/`; 15 `.ogg` (104 KB) escolhidos pelo PO, origem em `mobile/assets/sfx/sources.json`. Registrar no `pubspec.yaml` fica com a M3-T10 |
 | M3-T15 | Playtest guiado em staging | QA | bloqueada | aguarda M3-T6..T12 e a M3-T16 |
-| M3-T16 | Token de tester para o staging (`Limiar.MintToken`) | BE | em PR | P-20, D-038. **Revisão do Security: aprovada, sem veto** (`docs/reviews/m3-t16-security-review.md`; 3 Baixo, 5 Info → P-25..P-27), item do `04` A6 aprovado (D-040, SEC-T16-05). Falta o smoke com token no staging pelo PO (P-24). Opus 5.5 · high |
+| M3-T16 | Token de tester para o staging (`Limiar.MintToken`) | BE | em PR #60 | P-20, D-038. **Revisão do Security: aprovada, sem veto** (`docs/reviews/m3-t16-security-review.md`; 3 Baixo, 5 Info → P-25..P-27), item do `04` A6 aprovado (D-040, SEC-T16-05). Falta o smoke com token no staging pelo PO (P-24). Opus 5.5 · high |
 
 ### M4 — Persistência, contas, economia, release · 🔒 aguarda gate M3 (M3-T1 e T14 fechadas; o gate exige as demais)
 
