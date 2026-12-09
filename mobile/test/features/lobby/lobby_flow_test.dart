@@ -1,0 +1,164 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:limiar/contracts/contracts.dart';
+import 'package:limiar/core/net/hub_client.dart';
+import 'package:limiar/core/time/server_clock.dart';
+import 'package:limiar/features/lobby/lobby_controller.dart';
+import 'package:limiar/features/lobby/lobby_flow.dart';
+
+import '../../support/hub_fakes.dart';
+
+Map<String, dynamic> ok() => <String, dynamic>{
+  'ok': true,
+  'commandId': 'c',
+  'stateVersion': 1,
+  'error': null,
+};
+
+Map<String, dynamic> fail(String code) => <String, dynamic>{
+  'ok': false,
+  'commandId': 'c',
+  'error': <String, dynamic>{'code': code, 'message': 'x'},
+};
+
+void main() {
+  late FakeTransport transport;
+  late HubClient hub;
+
+  setUp(() async {
+    transport = FakeTransport();
+    hub = HubClient(
+      transport: transport,
+      clock: ServerClock(),
+      clockSamplesOnConnect: 0,
+    );
+    await hub.start();
+  });
+
+  tearDown(() => hub.dispose());
+
+  Future<void> open(WidgetTester tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(540, 1000);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Builder(
+          builder: (context) => MediaQuery.fromView(
+            view: View.of(context),
+            child: LobbyFlow(hub: hub),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> tapText(WidgetTester tester, String text) async {
+    await tester.tap(find.text(text));
+    await tester.pump();
+  }
+
+  /// Entrega ao app o `TableSnapshot` real da fixture (jogador no assento 0).
+  Future<void> seat(WidgetTester tester) async {
+    transport.push(snapshotFrame(1));
+    await tester.pump();
+  }
+
+  testWidgets('entrar: JOGAR envia tier e buy-in; ack ok mostra a fila', (
+    tester,
+  ) async {
+    transport.autoReply['JoinMatchmaking'] = (_) => ok();
+    await open(tester);
+    await tapText(tester, 'MEIO');
+    await tapText(tester, 'JOGAR');
+    await tester.pump();
+    final call = transport.calls('JoinMatchmaking').single.argument;
+    expect(call['tier'], 'rookie');
+    expect(call['buyIn'], 600);
+    expect(find.text('Procurando mesa...'), findsOneWidget);
+    expect(find.text('CANCELAR'), findsOneWidget);
+  });
+
+  testWidgets('cancelar volta ao lobby', (tester) async {
+    transport.autoReply['JoinMatchmaking'] = (_) => ok();
+    transport.autoReply['CancelMatchmaking'] = (_) => ok();
+    await open(tester);
+    await tapText(tester, 'JOGAR');
+    await tester.pump();
+    await tapText(tester, 'CANCELAR');
+    await tester.pump();
+    expect(transport.calls('CancelMatchmaking'), hasLength(1));
+    expect(find.text('JOGAR'), findsOneWidget);
+    expect(find.text('Procurando mesa...'), findsNothing);
+  });
+
+  testWidgets('sentar mostra a mesa; SAIR envia LeaveTable e volta ao lobby', (
+    tester,
+  ) async {
+    transport.autoReply['JoinMatchmaking'] = (_) => ok();
+    transport.autoReply['LeaveTable'] = (_) => ok();
+    await open(tester);
+    await tapText(tester, 'JOGAR');
+    await tester.pump();
+    await seat(tester);
+    expect(find.text('Você está sentado'), findsOneWidget);
+    await tapText(tester, 'SAIR');
+    await tester.pump();
+    final leave = transport.calls('LeaveTable').single.argument;
+    expect(leave['tableId'], 'tbl_a');
+    expect(find.text('JOGAR'), findsOneWidget);
+  });
+
+  testWidgets('INSUFFICIENT_BALANCE aparece em PT-BR e libera o botão', (
+    tester,
+  ) async {
+    transport.autoReply['JoinMatchmaking'] = (_) =>
+        fail(ErrorCodes.insufficientBalance);
+    await open(tester);
+    await tapText(tester, 'JOGAR');
+    await tester.pump();
+    expect(
+      find.text(lobbyErrorText(ErrorCodes.insufficientBalance)),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Fichas insuficientes'), findsOneWidget);
+    expect(find.text('JOGAR'), findsOneWidget);
+  });
+
+  testWidgets('INVALID_BUYIN aparece em PT-BR', (tester) async {
+    transport.autoReply['JoinMatchmaking'] = (_) =>
+        fail(ErrorCodes.invalidBuyIn);
+    await open(tester);
+    await tapText(tester, 'JOGAR');
+    await tester.pump();
+    expect(find.textContaining('Buy-in fora dos limites'), findsOneWidget);
+  });
+
+  testWidgets('erro de LeaveTable fica na mesa e mostra a mensagem', (
+    tester,
+  ) async {
+    transport.autoReply['JoinMatchmaking'] = (_) => ok();
+    transport.autoReply['LeaveTable'] = (_) => fail(ErrorCodes.rateLimited);
+    await open(tester);
+    await tapText(tester, 'JOGAR');
+    await tester.pump();
+    await seat(tester);
+    await tapText(tester, 'SAIR');
+    await tester.pump();
+    expect(find.text('Você está sentado'), findsOneWidget);
+    expect(find.byKey(const Key('lobby-error')), findsOneWidget);
+  });
+
+  testWidgets('trocar de sala reinicia o buy-in no mínimo', (tester) async {
+    transport.autoReply['JoinMatchmaking'] = (_) => ok();
+    await open(tester);
+    await tapText(tester, 'Intermediária');
+    await tapText(tester, 'JOGAR');
+    await tester.pump();
+    final call = transport.calls('JoinMatchmaking').single.argument;
+    expect(call['tier'], 'mid');
+    expect(call['buyIn'], 1000);
+  });
+}
