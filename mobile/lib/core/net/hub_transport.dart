@@ -26,8 +26,9 @@ abstract interface class HubTransport {
 
 /// [HubTransport] sobre `signalr_netcore` (WebSocket, protocolo JSON, sem negociação).
 ///
-/// O JWT vai pelo `accessTokenFactory`, que o SignalR põe em `?access_token=` no WebSocket
-/// (docs/03 §3.1). O log do pacote fica desligado (nenhum logger): nem token nem carta vão para log.
+/// O JWT vai pelo `accessTokenFactory`. No Android/iOS o `signalr_netcore` o manda em
+/// `Authorization: Bearer` (o servidor aceita esse header e também `?access_token=`; docs/03 §3.1).
+/// O log do pacote fica desligado (nenhum logger): nem token nem carta vão para log.
 /// A reconexão automática do pacote fica desligada: o `HubClient` cuida do backoff.
 class SignalRTransport implements HubTransport {
   SignalRTransport({required this.hubUri, required this.accessToken});

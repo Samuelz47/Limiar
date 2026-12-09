@@ -165,6 +165,7 @@ public sealed class MintTokenTests
     [InlineData("1.5h")]
     [InlineData("")]
     [InlineData(" 24h")]
+    [InlineData("24h\n")]
     public void DoD3_lifetime_above_30_days_or_not_positive_is_refused(string ttl)
     {
         var key = RandomKey();
@@ -182,6 +183,7 @@ public sealed class MintTokenTests
     [InlineData("-ana")]
     [InlineData("ana_b")]
     [InlineData("ana b")]
+    [InlineData("ana\n")]
     [InlineData("ana/../x")]
     [InlineData("tester_ana")]
     [InlineData("anaçé")]

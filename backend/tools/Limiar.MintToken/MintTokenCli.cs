@@ -42,9 +42,9 @@ public static class MintTokenCli
     public static readonly TimeSpan MaxLifetime = TimeSpan.FromDays(30);
 
     /// <summary>2 a 24 caracteres <c>[a-z0-9-]</c>, começando por letra. Nunca cabe uma chave válida (≥ 32 bytes).</summary>
-    private static readonly Regex TesterName = new("^[a-z][a-z0-9-]{1,23}$", RegexOptions.CultureInvariant);
+    private static readonly Regex TesterName = new("^[a-z][a-z0-9-]{1,23}\\z", RegexOptions.CultureInvariant);
 
-    private static readonly Regex Lifetime = new("^([0-9]{1,6})([mhd])$", RegexOptions.CultureInvariant);
+    private static readonly Regex Lifetime = new("^([0-9]{1,6})([mhd])\\z", RegexOptions.CultureInvariant);
 
     private const string KeyInArgumentMessage =
         "a chave nunca entra por argumento (fica no histórico do shell e na lista de processos). "
