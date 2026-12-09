@@ -10,7 +10,7 @@
 |---|---|
 | **Milestone atual** | **M3** — App Flutter conectado + design system + shaders + animações (gate M2 passou com o merge do #53) |
 | **Gate M2** | ✅ **Passado** (#53: staging no ar, `smoke.sh` 8/8, 90 min de headless sem erro) |
-| **Em andamento** | nada aberto. Feitas no M3: T1 (#54), T14 (#55), T2 e T3 (#58). Próximo lote: T4, T7 e T13 (§4) |
+| **Em andamento** | nada aberto. Feitas no M3: T1 (#54), T14 (#55), T2 e T3 (#58). Próximo lote: T4, T7 e T16 (§4) |
 | **Veto do Security ativo** | nenhum. O veto à **M4-T18** foi **retirado com condições** (C1–C4, `docs/reviews/m2-t8-security-review.md` §7.4), que precisam entrar no DoD dela antes do merge (P-15) |
 
 ### Gate M2 (`06`)
@@ -72,20 +72,21 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 | ID | Task | Ag. | Status | Nota |
 |---|---|---|---|---|
 | M3-T1 | Scaffold Flutter | MOB | fechada | #54 · flavors por `--dart-define` (nativos pendentes) |
-| M3-T2 | Design tokens, `PixelGrid`, fontes | MOB | fechada | #58 (junto com a T3) · tokens, `PixelGrid`/`PixelSnap`/`PixelPanel`/`PixelDigits`, fontes no `pubspec.yaml`, goldens em `artScale` 3/4/6. Achou o P-19 (contraste); `05` §2.3 mudou (D-036) |
+| M3-T2 | Design tokens, `PixelGrid`, fontes | MOB | fechada | #58 (junto com a T3) · tokens, `PixelGrid`/`PixelSnap`/`PixelPanel`/`PixelDigits`, fontes no `pubspec.yaml`, goldens em `artScale` 3/4/6. Achou o P-19 (contraste, aprovado pelo PO na D-037); `05` §2.3 mudou (D-036) |
 | M3-T3 | DTOs Dart dos schemas | MOB | fechada | #58 · `tools/gen_contracts.sh` + `contracts.g.dart`; as 20 fixtures leem e reserializam iguais; `--check` no CI |
-| M3-T4 | `HubClient` + `ServerClock` | MOB | a iniciar | no staging o app **não tem como obter JWT** (P-20); o DoD (MOB-01/02, fake hub) não depende disso |
+| M3-T4 | `HubClient` + `ServerClock` | MOB | a iniciar | lê o JWT de `--dart-define=ACCESS_TOKEN` só em `dev`/`staging` (D-038); o token de tester vem da M3-T16 |
 | M3-T5 | `TableStore` | MOB | bloqueada | aguarda M3-T3, T4. |
-| M3-T6 | Layout da mesa | MOB | bloqueada | aguarda M3-T5. O `crimson300` em texto pequeno depende do P-19 |
+| M3-T6 | Layout da mesa | MOB | bloqueada | aguarda M3-T5 |
 | M3-T7 | `CardWidget` | MOB | a iniciar | usa os 3 versos e as 16 faces que já existem; os versos `plain`/`diamonds`/`waves` (o `back_plain` é o padrão das fixtures) chegam com a T13. O DoD de 60 fps pede aparelho de referência (PO mede) |
 | M3-T8 | Barra de ações, sheet de aposta | MOB | bloqueada | aguarda M3-T5, T6. |
 | M3-T9 | Shader `felt_waves` | MOB | a iniciar | 🎨 **decisão do PO antes de iniciar** (P-12): shader de arte entra na regra 13. DoD de ≤ 3 ms de GPU pede aparelho de referência |
 | M3-T10 | Juice (animações, haptics, SFX) | MOB | bloqueada | aguarda M3-T7, T8. |
-| M3-T11 | Lobby | MOB | bloqueada | aguarda M3-T4. O DoD "no staging" depende do P-20 |
+| M3-T11 | Lobby | MOB | bloqueada | aguarda M3-T4. O DoD "no staging" também pede a M3-T16 |
 | M3-T12 | Ciclo de vida e reconexão | MOB | bloqueada | aguarda M3-T4, T5. |
 | M3-T13 | Sprites pixel art (42 faltantes) | MOB | a iniciar | 🎨 **decisão do PO antes de iniciar** (P-12): GPU do PO, IA ou placeholders |
 | M3-T14 | SFX (15 arquivos) | MOB | fechada | #55 · GPU do PO (P-12): Stable Audio 3 Small-SFX + `tools/sfx-pipeline/`; 15 `.ogg` (104 KB) escolhidos pelo PO, origem em `mobile/assets/sfx/sources.json`. Registrar no `pubspec.yaml` fica com a M3-T10 |
-| M3-T15 | Playtest guiado em staging | QA | bloqueada | aguarda M3-T6..T12 e o P-20 |
+| M3-T15 | Playtest guiado em staging | QA | bloqueada | aguarda M3-T6..T12 e a M3-T16 |
+| M3-T16 | Token de tester para o staging (`Limiar.MintToken`) | BE | a iniciar | P-20, D-038. **Revisão obrigatória do Security** (auth). Opus 5.5 · high |
 
 ### M4 — Persistência, contas, economia, release · 🔒 aguarda gate M3 (M3-T1 e T14 fechadas; o gate exige as demais)
 
@@ -136,24 +137,22 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | P-16 | **SEC-I49-01**: a `edge-limiar` (`infra/proxy/docker-compose.yml`) não tem `ip_range`, então o IP fixo do Caddy (`.2`) fica no intervalo dinâmico. Se a api ganhar o `.2` (Caddy recriado enquanto ela reinicia, ou ordem de subida no reboot), o Caddy não sobe e a borda de **todos** os projetos da VPS cai. Sem efeito na confiança do `X-Forwarded-For`: o SEC-T12-06 está **fechado** | `docs/reviews/pos-merge-46-47-49-security-review.md` §5 (PR #52) | Info (disponibilidade) | BE | — | **sem task**. **O staging subiu sem o `ip_range`** (P-10): hoje o Caddy tem o `.2` e a api outro IP, mas o risco vale a partir do primeiro reboot ou recriação do Caddy. Proposta: `chore/proxy-ip-range` (`ip_range: 10.89.10.128/25`, 1 linha) e reaplicar na VPS (recria o Caddy: fora do horário de jogo), antes de pôr outro projeto na VPS |
 | P-17 | `infra/smoke.sh`: os checks "negotiate chega na api" e "Upgrade WebSocket chega na api" só conferem `$e == -` (sem cabeçalho da borda), então passam com status `000` (borda inalcançável). Visto na 1ª execução do P-10, antes do certificado sair | `docs/reports/p10-staging/README.md` §2 | Baixo (QA) | BE / QA | — | **sem task**. Correção de 1 linha por check: exigir também `$s != 000` (`fix/smoke-status-000`) |
 | P-18 | **Registro comercial na Stability AI** (https://stability.ai/community-license), exigido pela §3 da Stability AI Community License para uso comercial do Stable Audio 3 nos SFX. Licença lida: as saídas são do usuário e não são "Derivative Work" (§4.c.iii, §5), então o app não precisa de NOTICE nem de "Powered by Stability AI"; vale enquanto a receita anual for < US$ 1 milhão | M3-T14 (#55) | PO | **PO** | publicação (não o merge) | aberta: termos aceitos no Hugging Face como uso comercial; falta o registro no site da Stability |
-| P-19 | **Contraste abaixo de AA em 3 usos da paleta** (`docs/05` §2.1): `crimson300` ("texto de perigo") sobre `felt900`/`graphite800` dá 4,10:1/3,81:1 e `paper300` ("texto sobre carmesim") sobre `crimson500` dá 3,76:1. Passam só como texto grande (≥ 24 dp, ou ≥ 18,66 dp em negrito: 3:1). O `tokens_test.dart` exige só 3:1 para esses 3 pares e 7:1/4,5:1 para o resto. Nos chips e botões de perigo a UI usa `text100` sobre `crimson500` (5,47:1, `PixelPanelStyle.danger.onFill`) | M3-T2 | Baixo (a11y) | ORQ (aprova mudança de paleta) / MOB | uso do `crimson300` em texto pequeno nas M3-T6/T8 | aberta. Opções: clarear o `crimson300` (ex.: `#E4606F` dá 5,22:1/4,85:1) e trocar o `paper300` do carmesim por `text100`, ou manter a paleta e limitar esses usos a texto grande + ícone |
-| P-20 | **O app não tem como obter um JWT no staging.** `/dev/token` só existe em Development (SEC-T12-08, e a api nem sobe com a flag fora dele) e o auth guest é a M4-T3. O M2 usou tokens assinados à mão com o `Jwt__Key` (`docs/reports/p10-staging/`). A M3-T4 usa o dev token localmente e testa com hub falso, mas os DoDs "no staging" da M3-T11 e da M3-T15 (Android + iOS) precisam de uma fonte de token | M3-T4 (reconciliação) | Médio | **PO** decide; BE/ORQ | M3-T11 (DoD no staging), M3-T15 | **sem task**. Proposta, sem tocar no servidor: `tools/mint-token.sh` (BE, assina um JWT de vida longa com o `Jwt__Key` do staging, sem commitar chave) e o app lê `--dart-define=ACCESS_TOKEN=…` nos flavors `dev`/`staging`. Fica fora do app de produção. Precisa de aprovação do Security (token de vida longa) e de uma task no `06` |
+| P-20 | **O app não tem como obter um JWT no staging.** `/dev/token` só existe em Development (SEC-T12-08) e o auth guest é a M4-T3. O M2 usou tokens assinados à mão com o `Jwt__Key` (`docs/reports/p10-staging/`) | M3-T4 (reconciliação) | Médio | BE (M3-T16) + SEC | M3-T11 (DoD no staging), M3-T15 | **virou a M3-T16** (D-038): `Limiar.MintToken`, vida ≤ 30 dias, revisão do Security, `ACCESS_TOKEN` só em `dev`/`staging`. Sai da tabela quando a T16 for mergeada |
 
 ## 4. Próximo lote
 
-*Regerado pelo Orquestrador em 2026-12-09, depois do merge do #58 (M3-T2 + M3-T3). Segue `AGENTS.md` §7.4.*
+*Regerado pelo Orquestrador em 2026-12-09, depois do merge do #58 e das decisões do PO sobre o P-19 (aprovado, D-037) e o P-20 (virou a M3-T16, D-038). Segue `AGENTS.md` §7.4.*
 
 | # | Task | Agente | Modelo · effort | Por que pode rodar junto |
 |---|---|---|---|---|
-| 1 | M3-T4: `HubClient` + `ServerClock` | MOB | Opus 5.5 · medium | Caminho crítico: destrava T5, T11 e T12 (e por elas T6, T8, T10, T15). Escreve em `mobile/lib/core/net/*` e `mobile/lib/core/time/*`; no `pubspec.yaml`, só em `dependencies` (cliente SignalR) |
+| 1 | M3-T4: `HubClient` + `ServerClock` | MOB | Opus 5.5 · medium | Caminho crítico: destrava T5, T11 e T12 (e por elas T6, T8, T10, T15). Escreve em `mobile/lib/core/net/*`, `mobile/lib/core/time/*` e `mobile/lib/app/flavor.dart`; no `pubspec.yaml`, só em `dependencies` |
 | 2 | M3-T7: `CardWidget` | MOB | Opus 5.5 · medium | Destrava T10. Escreve em `mobile/lib/features/table/widgets/card_*.dart` e no `motion.dart`; registra no `pubspec.yaml` só `assets/sprites/faces/`, `backs/` e `avatars/` |
-| 3 | M3-T13: sprites pixel art (42) | MOB | Sonnet 5.5 · medium | **Só inicia depois da decisão do PO (P-12).** Escreve em `art/*`, `mobile/assets/sprites/**` (pastas novas e os versos que faltam), `palette.gpl`, `tools/check_sprites.py` e `LICENSES.md`; no `pubspec.yaml`, só as pastas novas. Sem sobreposição de arquivos com T4 e T7 |
+| 3 | M3-T16: token de tester para o staging | BE | Opus 5.5 · high | Revisão do Security pendente (auth, prioridade b); destrava o DoD "no staging" da T11 e a T15. Escreve em `backend/tools/Limiar.MintToken/*`, nos testes do Server, em `infra/README.md` e em `docs/04` A6: sem sobreposição com T4 e T7 |
 
-**Motivo da T9 ficar de fora:** o limite é 3 e a T9 não destrava nenhuma task do M3 (só o gate). Ela também precisa de decisão de asset. Se o PO decidir o shader e não os sprites, a T9 (Opus 5.5 · medium, `mobile/shaders/*`, `features/table/background/*`) entra no lugar da T13.
-**Se o PO ainda não decidiu os assets**, o lote roda com 2/3 (T4 e T7).
-**Orquestrador recomendado para este lote:** Opus 5.5 · medium (lote padrão: sem gate, sem task de segurança e sem mudança de spec; as tasks T4 e T7 não são mecânicas, §7.2).
-**Assets a decidir:** M3-T13 (42 sprites) e M3-T9 (shader), P-12.
-**Bloqueadas:** T5 (T4); T6 (T5); T8 (T5, T6); T10 (T7, T8); T11 (T4; DoD no staging também pede o P-20); T12 (T4, T5); T15; M4 inteiro.
+**M3-T13 (sprites) fica fora deste lote:** o PO gera os 42 sprites no próprio fluxo (pacote de prompts em `art/PROMPTS-M3-T13.md`) e a T13 entra quando ele trouxer os arquivos. **M3-T9 (shader):** continua esperando a decisão do PO sobre como ele é produzido (P-12).
+**Orquestrador recomendado para este lote:** Opus 5.5 · high (inclui a M3-T16, task de segurança, §7.2).
+**Assets a decidir:** M3-T13 (42 sprites, o PO gera) e M3-T9 (shader), P-12.
+**Bloqueadas:** T5 (T4); T6 (T5); T8 (T5, T6); T10 (T7, T8); T11 (T4 e, no staging, T16); T12 (T4, T5); T15 (T6..T12 e T16); T9 e T13 (decisão e entrega do PO); M4 inteiro.
 
 ## 5. Como manter (resumo; a regra completa está em `AGENTS.md` §7.4 e §8)
 
@@ -175,3 +174,5 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | 2026-12-09 | D-031 | Reconciliação: gate M2 passado (#53); M3-T1 (#54) e M3-T14 (#55) fechadas; P-10 e P-15 saem; P-05 só aguarda verificação do Security; P-18 reduzida (#56); status das tasks M3 refeito; próximo lote | Orquestrador |
 | 2026-12-09 | D-035 | P-12 para M3-T2: PO manda o agente baixar as fontes (Pixelify Sans, Silkscreen; OFL 1.1) para `mobile/assets/fonts/`; T2 passa a `a iniciar`; lote T2 + T3 | Orquestrador |
 | 2026-12-09 | D-031 | Reconciliação: M3-T2 e M3-T3 fechadas (#58, as duas num PR só); T4, T7, T9 e T13 passam a `a iniciar`; P-12 inclui o shader da T9; P-20 nova (app sem JWT no staging); próximo lote T4 + T7 + T13 | Orquestrador |
+| 2026-12-09 | D-037 | P-19 fechada: o PO aprova manter `crimson300`/`paper300` nos usos da tabela mesmo abaixo de AA (piso 3:1; `docs/05` §2.1) | Orquestrador (decisão do PO) |
+| 2026-12-09 | D-038 | P-20 vira a M3-T16 (token de tester, revisão do Security) e entra no gate M3; próximo lote T4 + T7 + T16, com a T13 aguardando os sprites do PO | Orquestrador |

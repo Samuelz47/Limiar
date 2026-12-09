@@ -61,7 +61,8 @@ Arquivo: `mobile/lib/app/theme/tokens.dart` (gerado à mão a partir desta tabel
 | `jade700` | `#1F5C4B` | Fundo de toast positivo |
 
 Regras:
-- Texto primário sobre `felt900`/`graphite800`: contraste ≥ 7:1. `gold500` sobre `graphite800`: ≥ 4,5:1 (validar no M3-T2).
+- Texto primário sobre `felt900`/`graphite800`: contraste ≥ 7:1. `gold500` sobre `graphite800`: ≥ 4,5:1 (validado no M3-T2: 6,45:1).
+- **Exceção aprovada pelo PO (D-037):** os usos da tabela que ficam abaixo de AA para texto normal permanecem como estão: `crimson300` sobre `felt900` (4,10:1) e `graphite800` (3,81:1), e `paper300` sobre `crimson500` (3,76:1). O piso é 3:1 (`test/theme/tokens_test.dart`) e vale a regra de baixo, "nunca só cor". Onde a tela permitir, `text100` sobre `crimson500` (5,47:1) é melhor.
 - **Nunca só cor**: estouro = carmesim **e** ícone ⚠ **e** texto "ESTOUROU". −1 = jade **e** sinal "−" no numeral.
 - Paleta-mestre de sprites: os 24 tokens acima + até 8 cores extras de rampa (documentadas em `mobile/assets/palette.gpl`). Total ≤ 32 cores.
 
@@ -370,3 +371,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior). Por padrão respeit
 | 2026-12-03 | D-012 | Versão inicial: paleta Dark High-Stakes, pixel grid, 1 shader, 56 sprites, 15 SFX | Mobile & Game Feel Dev |
 | 2026-12-05 | D-019 | Faces das cartas viram sprite (fases da lua, valor desenhado no canto); sprites HD: cartas/versos 112×160 (mini 56×80), avatares 64×64, mesmo layout em `ap`; pipeline de IA; 72 sprites | PO + Claude |
 | 2026-12-09 | D-036 | §2.3: `PixelDigits` ganha a vírgula decimal (glifo de 2 px) e a regra de truncar na formatação (M3-T2); sem mudança de paleta ou de tipografia | Mobile & Game Feel Dev |
+| 2026-12-09 | D-037 | §2.1: o PO aprova manter `crimson300` e `paper300` nos usos da tabela mesmo abaixo de AA (piso 3:1, testado); fecha a P-19 | PO + Mobile & Game Feel Dev |
