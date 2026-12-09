@@ -88,7 +88,7 @@ Fontes empacotadas em `mobile/assets/fonts/` (licença SIL OFL 1.1). **Não** us
 | `buttonLg` | Silkscreen | 24 | 700 | PUXAR / PARAR |
 | `label` | Silkscreen | 12 | 400 | Chips de status ("ALL-IN", "PAROU") |
 
-**Números do jogo** (limite, pote, stacks, valores de carta, timer) **não** usam fonte: usam `PixelDigits`, um `CustomPainter` com glifos bitmap próprios de 5×7 px de arte (`0–9`, `−`, `+`, `k`, `M`). Motivos: largura fixa (o count-up não "pula"), nitidez em escala inteira e identidade própria.
+**Números do jogo** (limite, pote, stacks, valores de carta, timer) **não** usam fonte: usam `PixelDigits`, um `CustomPainter` com glifos bitmap próprios de 5×7 px de arte (`0–9`, `−`, `+`, `k`, `M` e a vírgula decimal `,` de 2×7 px, que o formato `12,5k` abaixo exige). Motivos: largura fixa (o count-up não "pula"), nitidez em escala inteira e identidade própria.
 
 | Uso de `PixelDigits` | Escala (px de arte por pixel do glifo) |
 |---|---|
@@ -99,7 +99,7 @@ Fontes empacotadas em `mobile/assets/fonts/` (licença SIL OFL 1.1). **Não** us
 
 Exceção (D-019): o valor das faces em tamanho normal vem **desenhado no sprite** (`faces/face_<v>.png`, §3.3), com glifo próprio de 7×11 px de sprite ampliado por Scale2x, cor dourada (ou `jade400` no −1) sobre canto escurecido com dither. Não passa por `PixelDigits`.
 
-Formatação: até 9.999 o número é exibido inteiro; de 10.000 a 999.999 usa `12,5k`; daí em diante, `1,2M`. Separador decimal: vírgula (pt-BR).
+Formatação: até 9.999 o número é exibido inteiro; de 10.000 a 999.999 usa `12,5k`; daí em diante, `1,2M`. Separador decimal: vírgula (pt-BR). O valor **trunca** (nunca arredonda para cima, para não mostrar mais fichas do que o jogador tem): `12.599` → `12,5k`, `999.999` → `999,9k`; sem casa decimal quando ela é zero (`12k`, `1M`). Implementação: `formatChips` em `mobile/lib/core/pixel/`.
 
 ### 2.4 Grade de pixel e renderização pixel-perfect
 
@@ -369,3 +369,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior). Por padrão respeit
 |---|---|---|---|
 | 2026-12-03 | D-012 | Versão inicial: paleta Dark High-Stakes, pixel grid, 1 shader, 56 sprites, 15 SFX | Mobile & Game Feel Dev |
 | 2026-12-05 | D-019 | Faces das cartas viram sprite (fases da lua, valor desenhado no canto); sprites HD: cartas/versos 112×160 (mini 56×80), avatares 64×64, mesmo layout em `ap`; pipeline de IA; 72 sprites | PO + Claude |
+| 2026-12-09 | D-036 | §2.3: `PixelDigits` ganha a vírgula decimal (glifo de 2 px) e a regra de truncar na formatação (M3-T2); sem mudança de paleta ou de tipografia | Mobile & Game Feel Dev |
