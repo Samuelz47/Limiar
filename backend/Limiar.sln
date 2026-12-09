@@ -35,6 +35,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Limiar.HeadlessClient", "te
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Limiar.Simulator.Tests", "tests\Limiar.Simulator.Tests\Limiar.Simulator.Tests.csproj", "{FA76330A-FCD3-4A03-8EA5-3BD5AA18482E}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Limiar.MintToken", "tools\Limiar.MintToken\Limiar.MintToken.csproj", "{6839EB4C-DF5F-4424-A860-BF1B2C56C47D}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -201,6 +203,18 @@ Global
 		{FA76330A-FCD3-4A03-8EA5-3BD5AA18482E}.Release|x64.Build.0 = Release|Any CPU
 		{FA76330A-FCD3-4A03-8EA5-3BD5AA18482E}.Release|x86.ActiveCfg = Release|Any CPU
 		{FA76330A-FCD3-4A03-8EA5-3BD5AA18482E}.Release|x86.Build.0 = Release|Any CPU
+		{6839EB4C-DF5F-4424-A860-BF1B2C56C47D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6839EB4C-DF5F-4424-A860-BF1B2C56C47D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6839EB4C-DF5F-4424-A860-BF1B2C56C47D}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{6839EB4C-DF5F-4424-A860-BF1B2C56C47D}.Debug|x64.Build.0 = Debug|Any CPU
+		{6839EB4C-DF5F-4424-A860-BF1B2C56C47D}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{6839EB4C-DF5F-4424-A860-BF1B2C56C47D}.Debug|x86.Build.0 = Debug|Any CPU
+		{6839EB4C-DF5F-4424-A860-BF1B2C56C47D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6839EB4C-DF5F-4424-A860-BF1B2C56C47D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6839EB4C-DF5F-4424-A860-BF1B2C56C47D}.Release|x64.ActiveCfg = Release|Any CPU
+		{6839EB4C-DF5F-4424-A860-BF1B2C56C47D}.Release|x64.Build.0 = Release|Any CPU
+		{6839EB4C-DF5F-4424-A860-BF1B2C56C47D}.Release|x86.ActiveCfg = Release|Any CPU
+		{6839EB4C-DF5F-4424-A860-BF1B2C56C47D}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -219,5 +233,6 @@ Global
 		{C1C3DA76-220D-4CE5-8628-C5407C918EE3} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{9D0ADE5F-F34B-4442-9544-2F414C3CC58A} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{FA76330A-FCD3-4A03-8EA5-3BD5AA18482E} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{6839EB4C-DF5F-4424-A860-BF1B2C56C47D} = {07C2787E-EAC7-C090-1BA3-A61EC2A24D84}
 	EndGlobalSection
 EndGlobal

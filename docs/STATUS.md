@@ -86,7 +86,7 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 | M3-T13 | Sprites pixel art (42 faltantes) | MOB | a iniciar | 🎨 **decisão do PO antes de iniciar** (P-12): GPU do PO, IA ou placeholders |
 | M3-T14 | SFX (15 arquivos) | MOB | fechada | #55 · GPU do PO (P-12): Stable Audio 3 Small-SFX + `tools/sfx-pipeline/`; 15 `.ogg` (104 KB) escolhidos pelo PO, origem em `mobile/assets/sfx/sources.json`. Registrar no `pubspec.yaml` fica com a M3-T10 |
 | M3-T15 | Playtest guiado em staging | QA | bloqueada | aguarda M3-T6..T12 e a M3-T16 |
-| M3-T16 | Token de tester para o staging (`Limiar.MintToken`) | BE | a iniciar | P-20, D-038. **Revisão obrigatória do Security** (auth). Opus 5.5 · high |
+| M3-T16 | Token de tester para o staging (`Limiar.MintToken`) | BE | em PR | P-20, D-038. Aguarda a **revisão obrigatória do Security** (auth; inclui aprovar o item novo do `04` A6, D-040) e o smoke com token no staging pelo PO (P-24). Opus 5.5 · high |
 
 ### M4 — Persistência, contas, economia, release · 🔒 aguarda gate M3 (M3-T1 e T14 fechadas; o gate exige as demais)
 
@@ -141,6 +141,7 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | P-21 | M3-T7: medir os **60 fps** (p95 de build e raster ≤ 16 ms em profile mode) com 6 jogadores × 5 cartas no aparelho de referência (`05` §7). Cenário e roteiro: `flutter run --profile -t lib/features/table/widgets/card_benchmark.dart` (roteiro no topo do arquivo) | DoD da M3-T7 | PO | **PO** | fechar o DoD da M3-T7 | aberta |
 | P-22 | M3-T7: os versos `back_plain` (padrão das fixtures), `back_diamonds` e `back_waves` não têm sprite e caem no `CardBackFallback` (desenhado em código, placeholder). Quando a M3-T13 entregar os sprites, acrescentar os SKUs em `CardSprites.shippedBacks` e regerar os goldens da carta | `05` §3.3 | Baixo | MOB (com a M3-T13) | — | aberta, vai com a M3-T13 |
 | P-23 | M3-T7: a carta normal (28 ap) só tem ≥ 48 dp de largura com 1 ap ≥ 1,72 dp; em telas estreitas (ex.: 640 px físicos com dpr 2 → 1 ap = 1,5 dp) o alvo de toque fica abaixo de 48 dp (`05` §2.4). O layout da mesa (M3-T6) e a escolha da revelada (M3-T8) precisam garantir a área de toque invisível | `05` §2.4 | Baixo | MOB | — | aberta, vai com a M3-T6 e a M3-T8 |
+| P-24 | M3-T16: o item (7) do DoD (`ACCESS_TOKEN=<jwt> infra/smoke.sh` devolve `101` no staging) só roda contra a VPS. Roteiro em `infra/README.md`, "Token de tester": emitir com `--key-stdin` (chave lida da VPS por `ssh`), rodar o `smoke.sh` com o token e conferir `ok    wss /hubs/table com token: 101` + `Tudo ok.` | M3-T16 | PO | **PO** | fechamento da M3-T16 (DoD 7); M3-T11 (DoD no staging) e M3-T15 | aberta |
 
 ## 4. Próximo lote
 

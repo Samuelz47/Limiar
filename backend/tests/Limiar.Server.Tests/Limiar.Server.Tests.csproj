@@ -22,6 +22,8 @@
     <ProjectReference Include="..\Limiar.Engine.Testing\Limiar.Engine.Testing.csproj" />
     <!-- M2-T10: cliente headless (modelo por eventos, jogador SignalR). -->
     <ProjectReference Include="..\Limiar.HeadlessClient\Limiar.HeadlessClient.csproj" />
+    <!-- M3-T16: token de tester (MintTokenTests). -->
+    <ProjectReference Include="..\..\tools\Limiar.MintToken\Limiar.MintToken.csproj" />
   </ItemGroup>
 
 </Project>
