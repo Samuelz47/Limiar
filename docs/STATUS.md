@@ -2,7 +2,7 @@
 
 > **Dono:** Orquestrador. Este arquivo responde "em que etapa estamos?" sem ninguém precisar ler código. O **plano** (tasks, dependências, DoD) continua em `docs/06-backlog-and-milestones.md`; aqui fica só o **estado**. Em caso de dúvida entre os dois sobre o que está fechado, vale o GitHub: PR mergeado na `main` = task fechada (`AGENTS.md` §8.3).
 >
-> **Atualizado em:** 2026-12-09 · **Base:** `main` em `73228d7` (último merge: #58)
+> **Atualizado em:** 2026-12-09 · **Base:** `main` em `124660e` (último merge: #59)
 
 ## 1. Onde estamos
 
@@ -10,7 +10,7 @@
 |---|---|
 | **Milestone atual** | **M3** — App Flutter conectado + design system + shaders + animações (gate M2 passou com o merge do #53) |
 | **Gate M2** | ✅ **Passado** (#53: staging no ar, `smoke.sh` 8/8, 90 min de headless sem erro) |
-| **Em andamento** | nada aberto. Feitas no M3: T1 (#54), T14 (#55), T2 e T3 (#58). Próximo lote: T4, T7 e T16 (§4) |
+| **Em andamento** | lote T4 + T7 + T16 **em PR** (um PR só, branch `claude/great-sagan-6x5kxp`), com a revisão do Security da T16. Feitas no M3: T1 (#54), T14 (#55), T2 e T3 (#58). Próximo lote, depois do merge: T5 e T11 (§4) |
 | **Veto do Security ativo** | nenhum. O veto à **M4-T18** foi **retirado com condições** (C1–C4, `docs/reviews/m2-t8-security-review.md` §7.4), que precisam entrar no DoD dela antes do merge (P-15) |
 
 ### Gate M2 (`06`)
@@ -109,7 +109,7 @@ Todas `aguarda gate M3`, **exceto o que está anotado**. As três últimas viera
 | M4-T13 | Jobs anti-colusão/anti-farming | SEC | aguarda gate | |
 | M4-T14 | Teste de carga e caos | QA | aguarda gate | |
 | M4-T15 | Infra de produção (PostgreSQL, backup) | BE | aguarda gate | |
-| M4-T16 | Checklist de release `04` A6 | SEC | aguarda gate | A6: **3 de 8 itens marcados** |
+| M4-T16 | Checklist de release `04` A6 | SEC | aguarda gate | A6: **3 de 10 itens marcados** (o 9º veio do SEC-T12-08, #51; o 10º da M3-T16, D-040) |
 | M4-T17 | Busca de marca, originalidade, Termos/FAQ | ORQ | aguarda gate | **busca de marca é obrigatória antes de publicar** (P-11) |
 | M4-T18 | Recompra idempotente até o ledger | BE | aguarda gate | veto do Security **retirado com condições** C1–C4 (P-01 verificada); as condições estão no DoD pela D-032 (#47), **aprovada pelo Security** no PR #52 (P-15). A C4 é a revisão do Security no PR desta task |
 | M4-T19 | Fechar `SubmitAsync(Rebuy)` sem débito | BE | aguarda gate | |
@@ -132,7 +132,7 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | P-09 | Resíduos Info da confirmação do Security (PR #48; SEC-M1-01/02/03/06/07 **fechados**): SEC-P09-01 (`secret` opcional em `BotSeed.Compute`), SEC-P09-02 (`01` §9.1 e `04` A3 divergem do código), SEC-P09-03 (`BOT_FALLBACK` grava a intenção do bot em Warning) | `docs/security/m1-t15-engine-review.md` | Info | BE / GD (texto do `01`) | — | **sem task**: o Orquestrador propõe ao PO uma task de limpeza no M4 (junto com a P-04) |
 | P-11 | **Busca de marca** "Limiar" (INPI, USPTO, lojas) antes de publicar | `AGENTS.md` (nome) | PO | ORQ (M4-T17) | publicação | aberta |
 | P-12 | **Assets:** **M3-T13** (42 sprites) e **M3-T9** (shader `felt_waves`, "shader de arte" na regra 13): GPU do PO, IA ou placeholders (T13); o PO decide como o shader é produzido (T9). **M3-T14 decidida: GPU do PO.** **M3-T2 (fontes) decidida e fechada (#58)** | `AGENTS.md` §4 regra 13 | PO | **PO** | M3-T13, M3-T9 | aberta para a T13 e a T9 |
-| P-13 | **A6:** 5 itens abertos (`CHECK`/UNIQUE na migração, SSV, logs de produção, TLS-only no staging, `/admin/*` só na rede interna) | `docs/04-security-and-qa.md` | — | SEC (M4-T16) | release | aberta, por natureza só fecha no M4 |
+| P-13 | **A6:** 7 itens abertos (`CHECK`/UNIQUE na migração, SSV, logs de produção, TLS-only no staging, `/admin/*` só na rede interna, `DevAuth` desligado fora de Development, tokens de tester da M3-T16) | `docs/04-security-and-qa.md` | — | SEC (M4-T16) | release | aberta, por natureza só fecha no M4 |
 | P-14 | **SEC-H40-03** (mensagem que falha no binding não conta no rate limit) e resíduos Info do #46: **SEC-H46-01** (o 4108 duplica o `ErrorDispatchingHubEvent` do SignalR; comentários do filtro e do teste errados), **SEC-H46-02** (4107/4108 gravam a exceção inteira: exceção que sobe do hub não pode montar mensagem com valor do cliente; conferir na amostragem do A6) e **SEC-H46-03** (teste `…_limit_and_filter_live_in_the_global_hub_options` não confere o filtro) | `docs/reviews/fix-hub-hardening-security-review.md`, `docs/reviews/pos-merge-46-47-49-security-review.md` | Info | BE | — | **SEC-H40-01 e SEC-H40-02 fechados**: #46 revisado pós-merge pelo Security (PR #52, §3). O H40-03 vai com a P-03; H46-01/03 entram no mesmo PR que mexer no hub; H46-02 fica na M4-T16 (A6) |
 | P-16 | **SEC-I49-01**: a `edge-limiar` (`infra/proxy/docker-compose.yml`) não tem `ip_range`, então o IP fixo do Caddy (`.2`) fica no intervalo dinâmico. Se a api ganhar o `.2` (Caddy recriado enquanto ela reinicia, ou ordem de subida no reboot), o Caddy não sobe e a borda de **todos** os projetos da VPS cai. Sem efeito na confiança do `X-Forwarded-For`: o SEC-T12-06 está **fechado** | `docs/reviews/pos-merge-46-47-49-security-review.md` §5 (PR #52) | Info (disponibilidade) | BE | — | **sem task**. **O staging subiu sem o `ip_range`** (P-10): hoje o Caddy tem o `.2` e a api outro IP, mas o risco vale a partir do primeiro reboot ou recriação do Caddy. Proposta: `chore/proxy-ip-range` (`ip_range: 10.89.10.128/25`, 1 linha) e reaplicar na VPS (recria o Caddy: fora do horário de jogo), antes de pôr outro projeto na VPS |
 | P-17 | `infra/smoke.sh`: os checks "negotiate chega na api" e "Upgrade WebSocket chega na api" só conferem `$e == -` (sem cabeçalho da borda), então passam com status `000` (borda inalcançável). Visto na 1ª execução do P-10, antes do certificado sair | `docs/reports/p10-staging/README.md` §2 | Baixo (QA) | BE / QA | — | **sem task**. Correção de 1 linha por check: exigir também `$s != 000` (`fix/smoke-status-000`) |
@@ -145,18 +145,18 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 
 ## 4. Próximo lote
 
-*Regerado pelo Orquestrador em 2026-12-09, depois do merge do #58 e das decisões do PO sobre o P-19 (aprovado, D-037) e o P-20 (virou a M3-T16, D-038). Segue `AGENTS.md` §7.4.*
+*Regerado pelo Orquestrador em 2026-12-09, ao juntar o lote T4 + T7 + T16. Vale **depois do merge** desse PR (`em PR` não destrava dependência). Segue `AGENTS.md` §7.4.*
 
 | # | Task | Agente | Modelo · effort | Por que pode rodar junto |
 |---|---|---|---|---|
-| 1 | M3-T4: `HubClient` + `ServerClock` | MOB | Opus 5.5 · medium | Caminho crítico: destrava T5, T11 e T12 (e por elas T6, T8, T10, T15). Escreve em `mobile/lib/core/net/*`, `mobile/lib/core/time/*` e `mobile/lib/app/flavor.dart`; no `pubspec.yaml`, só em `dependencies` |
-| 2 | M3-T7: `CardWidget` | MOB | Opus 5.5 · medium | Destrava T10. Escreve em `mobile/lib/features/table/widgets/card_*.dart` e no `motion.dart`; registra no `pubspec.yaml` só `assets/sprites/faces/`, `backs/` e `avatars/` |
-| 3 | M3-T16: token de tester para o staging | BE | Opus 5.5 · high | Revisão do Security pendente (auth, prioridade b); destrava o DoD "no staging" da T11 e a T15. Escreve em `backend/tools/Limiar.MintToken/*`, nos testes do Server, em `infra/README.md` e em `docs/04` A6: sem sobreposição com T4 e T7 |
+| 1 | M3-T5: `TableStore` | MOB | Opus 5.5 · medium | Caminho crítico: destrava T6, T8, T12 (e por elas T10, T15). Escreve em `mobile/lib/features/table/state/*`; é a única do lote que acrescenta o Riverpod em `dependencies` do `pubspec.yaml` |
+| 2 | M3-T11: Lobby | MOB | Sonnet 5.5 · medium | Depende só da T4; o DoD "no staging" usa o token da T16. Escreve em `mobile/lib/features/lobby/*`; não mexe no `pubspec.yaml` (se precisar do Riverpod, espera o merge da T5 ou usa só o `HubClient`) |
+| 3 | `fix/smoke-status-000` (P-17) | BE | Sonnet 5.5 · low | Fora do backlog, 1 linha por check em `infra/smoke.sh`; vale fazer antes de o PO rodar o smoke com token (P-24). Sem sobreposição com T5 e T11 |
 
-**M3-T13 (sprites) fica fora deste lote:** o PO gera os 42 sprites no próprio fluxo (pacote de prompts em `art/PROMPTS-M3-T13.md`) e a T13 entra quando ele trouxer os arquivos. **M3-T9 (shader):** continua esperando a decisão do PO sobre como ele é produzido (P-12).
-**Orquestrador recomendado para este lote:** Opus 5.5 · high (inclui a M3-T16, task de segurança, §7.2).
+**M3-T13 (sprites):** entra quando o PO trouxer os 42 arquivos (`art/PROMPTS-M3-T13.md`); fecha também a P-22. **M3-T9 (shader):** espera a decisão do PO (P-12).
+**Orquestrador recomendado para este lote:** Opus 5.5 · medium (sem gate, sem task de segurança, §7.2).
 **Assets a decidir:** M3-T13 (42 sprites, o PO gera) e M3-T9 (shader), P-12.
-**Bloqueadas:** T5 (T4); T6 (T5); T8 (T5, T6); T10 (T7, T8); T11 (T4 e, no staging, T16); T12 (T4, T5); T15 (T6..T12 e T16); T9 e T13 (decisão e entrega do PO); M4 inteiro.
+**Bloqueadas:** T6 (T5); T8 (T5, T6); T10 (T8); T12 (T5); T15 (T6..T12); T9 e T13 (decisão e entrega do PO); M4 inteiro.
 
 ## 5. Como manter (resumo; a regra completa está em `AGENTS.md` §7.4 e §8)
 
@@ -180,3 +180,4 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | 2026-12-09 | D-031 | Reconciliação: M3-T2 e M3-T3 fechadas (#58, as duas num PR só); T4, T7, T9 e T13 passam a `a iniciar`; P-12 inclui o shader da T9; P-20 nova (app sem JWT no staging); próximo lote T4 + T7 + T13 | Orquestrador |
 | 2026-12-09 | D-037 | P-19 fechada: o PO aprova manter `crimson300`/`paper300` nos usos da tabela mesmo abaixo de AA (piso 3:1; `docs/05` §2.1) | Orquestrador (decisão do PO) |
 | 2026-12-09 | D-038 | P-20 vira a M3-T16 (token de tester, revisão do Security) e entra no gate M3; próximo lote T4 + T7 + T16, com a T13 aguardando os sprites do PO | Orquestrador |
+| 2026-12-09 | D-031 | Lote T4 + T7 + T16 junto num PR; P-21..P-23 (T7) e P-24 (T16, renumerada de P-21 na junção); contagem do A6 corrigida (3 de 10); próximo lote T5 + T11 + `fix/smoke-status-000` | Orquestrador |
