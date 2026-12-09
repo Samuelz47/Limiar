@@ -74,7 +74,7 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 | M3-T1 | Scaffold Flutter | MOB | fechada | #54 · flavors por `--dart-define` (nativos pendentes) |
 | M3-T2 | Design tokens, `PixelGrid`, fontes | MOB | fechada | #58 (junto com a T3) · tokens, `PixelGrid`/`PixelSnap`/`PixelPanel`/`PixelDigits`, fontes no `pubspec.yaml`, goldens em `artScale` 3/4/6. Achou o P-19 (contraste, aprovado pelo PO na D-037); `05` §2.3 mudou (D-036) |
 | M3-T3 | DTOs Dart dos schemas | MOB | fechada | #58 · `tools/gen_contracts.sh` + `contracts.g.dart`; as 20 fixtures leem e reserializam iguais; `--check` no CI |
-| M3-T4 | `HubClient` + `ServerClock` | MOB | a iniciar | lê o JWT de `--dart-define=ACCESS_TOKEN` só em `dev`/`staging` (D-038); o token de tester vem da M3-T16 |
+| M3-T4 | `HubClient` + `ServerClock` | MOB | em PR | `signalr_netcore` (WebSocket, sem negociação), backoff `[0,1,2,5,10]` s → 10 s, `EventSequencer` (gap → `Resync`, buffer), `ServerClock` (mediana de 5, `deadline − serverNow`); MOB-01 (inclui replay das 20 fixtures) e MOB-02 verdes; `ACCESS_TOKEN` só em `dev`/`staging`, o `prod` o zera em tempo de compilação (teste) |
 | M3-T5 | `TableStore` | MOB | bloqueada | aguarda M3-T3, T4. |
 | M3-T6 | Layout da mesa | MOB | bloqueada | aguarda M3-T5 |
 | M3-T7 | `CardWidget` | MOB | a iniciar | usa os 3 versos e as 16 faces que já existem; os versos `plain`/`diamonds`/`waves` (o `back_plain` é o padrão das fixtures) chegam com a T13. O DoD de 60 fps pede aparelho de referência (PO mede) |
