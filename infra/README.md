@@ -55,6 +55,31 @@ do IP fixo do proxy na `edge-limiar` (`10.89.10.2`, SEC-T12-06).
 8. **Verificar:** `./smoke.sh`. Com um token válido, `ACCESS_TOKEN=<jwt> ./smoke.sh` exige `101 Switching Protocols`
    em `wss://staging.<dominio>/hubs/table` (o token vem do `Limiar.MintToken`, seção seguinte).
 
+## Reaplicar o `ip_range` da `edge-limiar` (P-16, uma vez; só o PO, na VPS)
+
+O `proxy/docker-compose.yml` agora fixa `ip_range: 10.89.10.128/25` na `edge-limiar`: IPs dinâmicos só de `.128` a `.255`,
+então a api nunca ganha o `.2` do Caddy. VPS que já subiu sem isso precisa reaplicar. Mudar o `ipam` de uma rede
+**existente** faz o Compose recriar a rede, e o Docker não remove rede com container conectado: por isso a sequência
+abaixo derruba api e Caddy antes. **Fora do horário de jogo**: as mesas em curso e os WebSockets caem por alguns minutos.
+
+```bash
+cd /srv/limiar && git pull --ff-only
+cp infra/proxy/docker-compose.yml /srv/proxy/docker-compose.yml     # só este arquivo; .env e sites/ são da VPS
+cd /srv/limiar/infra && docker compose stop api                     # solta a api da edge-limiar
+cd /srv/proxy && docker compose down                                # remove o Caddy e a rede (volumes ficam)
+docker compose up -d                                                # recria a rede com o ip_range e o Caddy em .2
+cd /srv/limiar/infra && docker compose up -d api                    # a api volta com IP dinâmico (>= .128)
+```
+
+Conferir:
+```bash
+docker network inspect edge-limiar --format '{{json .IPAM.Config}}'   # Subnet 10.89.10.0/24 e IPRange 10.89.10.128/25
+docker network inspect edge-limiar --format '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}'
+# Caddy em 10.89.10.2/24; a api em 10.89.10.128 ou acima
+./smoke.sh                                                            # em /srv/limiar/infra; tudo ok
+```
+`docker compose down` no proxy **não** apaga o volume `caddy_data` (sem `-v`): os certificados ficam. Não use `-v`.
+
 ## Token de tester (M3-T16)
 
 O staging não tem `/dev/token` (só existe em Development com `DevAuth:Enabled`, SEC-T12-08) e o auth guest é da M4-T3.
