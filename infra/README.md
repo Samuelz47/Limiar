@@ -53,7 +53,51 @@ do IP fixo do proxy na `edge-limiar` (`10.89.10.2`, SEC-T12-06).
    ./install-site.sh      # o Caddy emite o certificado no primeiro acesso, o que leva alguns segundos
    ```
 8. **Verificar:** `./smoke.sh`. Com um token válido, `ACCESS_TOKEN=<jwt> ./smoke.sh` exige `101 Switching Protocols`
-   em `wss://staging.<dominio>/hubs/table`.
+   em `wss://staging.<dominio>/hubs/table` (o token vem do `Limiar.MintToken`, seção seguinte).
+
+## Token de tester (M3-T16)
+
+O staging não tem `/dev/token` (só existe em Development com `DevAuth:Enabled`, SEC-T12-08) e o auth guest é da M4-T3.
+Para o app e o `smoke.sh` entrarem no hub, o `Limiar.MintToken` (`backend/tools/`) emite um JWT HS256 de tester
+assinado com o `JWT_KEY` do staging, pelo mesmo emissor do servidor (`DevTokenIssuer`: mesmos `iss`, `aud` e claims).
+Ele roda **na sua máquina** (SDK .NET 10), não na VPS: o servidor não ganha rota de emissão nenhuma.
+
+| Regra | |
+|---|---|
+| Identidade | `sub` = `tester_<nome>` e `name` = `<nome>`. `--name`: 2 a 24 caracteres `[a-z0-9-]`, começando por letra |
+| Vida | `--ttl <n>m\|<n>h\|<n>d`: padrão `24h`, **máximo `30d`** (acima disso, ou zero, a ferramenta recusa). O `exp` vai sempre no token |
+| Chave | Só pela variável `Jwt__Key` ou por `--key-stdin` (pipe). Opção com cara de chave na linha de comando é recusada. A chave não aparece na saída nem em mensagem de erro |
+| Saída | stdout recebe **só o JWT** (para `$(...)`); `sub`, `exp`, `iss` e `aud` vão para stderr |
+
+```bash
+# Na raiz do repositório, na sua máquina:
+dotnet build -c Release backend/tools/Limiar.MintToken
+mint=backend/tools/Limiar.MintToken/bin/Release/net10.0/Limiar.MintToken.dll
+
+# A chave sai da VPS direto para o stdin da ferramenta (como no P-10): não passa por arquivo, variável do shell
+# nem histórico. Ajuste a vida ao playtest: quanto menor, melhor.
+TOKEN=$(ssh <usuario>@<vps> "grep -E '^JWT_KEY=' /srv/limiar/infra/.env | cut -d= -f2-" \
+  | dotnet "$mint" --key-stdin --name ana --ttl 7d)
+
+# Alternativa pela variável de ambiente (vale só para este comando):
+TOKEN=$(Jwt__Key="$(ssh <usuario>@<vps> "grep -E '^JWT_KEY=' /srv/limiar/infra/.env | cut -d= -f2-")" dotnet "$mint" --name ana)
+```
+
+Usos:
+- **Smoke com token** (DoD 7 da M3-T16): da sua máquina, `ACCESS_TOKEN="$TOKEN" infra/smoke.sh staging.<dominio>`.
+  A última linha passa a ser `ok    wss /hubs/table com token: 101` e o script termina com `Tudo ok.`
+  Com um token de outra chave ou vencido, o mesmo check dá `FALHA` com `401`.
+- **App** (a leitura é da M3-T4; o flavor `prod` ignora o token):
+  `flutter run --dart-define=FLAVOR=staging --dart-define=ACCESS_TOKEN="$TOKEN"`.
+
+Cuidados:
+- O `--dart-define` embute o token no build: um APK de staging com token é dos testers e não se publica. Um token
+  por tester, com a menor vida que servir.
+- Não há revogação individual. **Rotacionar o `JWT_KEY` revoga todos** os tokens de tester (e os do headless): gere
+  outro no `.env` (como no passo 7) e rode `docker compose up -d api` (derruba as mesas em curso: faça fora do horário
+  de jogo). Faça isso quando um token vazar e ao fim de cada rodada de playtest; os testers pedem um token novo.
+- Nunca commite token nem chave, nem em `docs/reports/` (use `<jwt>`). O `MintTokenTests` varre o repositório atrás de JWT.
+- Só com a chave do **staging**. A produção não tem token de tester: o acesso lá é o auth guest (M4-T3).
 
 Memória: o padrão do `.env` é o perfil de 2 GB do `03` §7 (api com 900 MB, heap de 768 MB), **mesmo numa VPS
 maior**. Não aumente: a meta de capacidade e o teste de carga (M4-T14) medem esse teto, e ele protege os outros
