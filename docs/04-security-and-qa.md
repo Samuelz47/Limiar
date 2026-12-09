@@ -117,6 +117,7 @@ Na v1.0, flags **não** aplicam ban automático: geram fila de revisão manual.
 - [ ] TLS somente; WebSocket sem fallback para long polling (`HttpTransportType.WebSockets`). (Parcial, D-029: a parte "WebSocket sem fallback" está comprovada na API (PR #34: `negotiate` só oferece `WebSockets`; GET de long polling e SSE dão `404`; o upgrade dá `101`) e na borda (`Caddyfile`). A parte "TLS somente" está configurada (a api só usa `expose` na rede interna; o Caddy faz HTTPS automático, redireciona 80 → 443 e manda HSTS), mas falta comprovar: o item só é marcado com a saída do `infra/smoke.sh` verde contra o staging. Ver `docs/reviews/m2-t8-security-review.md` §4)
 - [ ] Endpoint `/admin/*` acessível só pela rede interna do Docker.
 - [ ] `DevAuth:Enabled` desligado e `ASPNETCORE_ENVIRONMENT` ≠ `Development` em produção/staging; `POST /dev/token` responde `404` (a api também recusa subir com a flag ligada fora de Development). (SEC-T12-08)
+- [ ] Tokens de tester (`Limiar.MintToken`, M3-T16): vida ≤ 30 dias (a ferramenta recusa acima disso), rotacionar o `Jwt__Key` revoga todos, nenhum no repositório (nem token nem chave; `MintTokenTests` varre o repositório atrás de JWT). Só com o `Jwt__Key` do staging: a produção não tem token de tester, o acesso é o auth guest (A4, M4-T3).
 
 ---
 
@@ -296,3 +297,4 @@ Violação → o simulador para, grava `failure-<seed>-<handNumber>.json` (estad
 | 2026-12-06 | D-027 | A6: itens 1–3 marcados pela revisão M2-T12 (PROJ-01..07 e testes de arquitetura verdes na `main` `469a759`; captura de frames por fase revisada em `docs/reviews/m2-t12-security-review.md`). Findings: 0 Crítico/Alto, 5 Médio, 3 Baixo, 4 Info | Security & Anti-Cheat |
 | 2026-12-06 | D-029 | Revisão pós-merge da M2-T8 (#35): 0 Crítico/Alto, 2 Médio, 2 Baixo, 2 Info, sem veto ao gate M2. O SEC-T8-01 (repetir a chave de recompra cria fichas sem débito; latente, sem caminho pelo fio) veta a M4-T18 sem `fix/recompra-replay-sem-debito`. #34 fecha SEC-T12-02/05. A6 item 7 segue desmarcado: o WebSocket-only está comprovado; o TLS-only depende do `smoke.sh` no staging. Ver `docs/reviews/m2-t8-security-review.md` | Security & Anti-Cheat |
 | 2026-12-07 | SEC-T12-08 | A6: novo item de checklist (`DevAuth:Enabled` desligado e ambiente ≠ Development em staging/produção; `/dev/token` = 404). `/dev/token` passa a exigir `Development` + `DevAuth:Enabled`; a flag fora de Development falha a partida | Backend & Engine Dev |
+| 2026-12-09 | D-040 | A6: item de tokens de tester (M3-T16) | Backend |

@@ -86,7 +86,7 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 | M3-T13 | Sprites pixel art (42 faltantes) | MOB | a iniciar | 🎨 **decisão do PO antes de iniciar** (P-12): GPU do PO, IA ou placeholders |
 | M3-T14 | SFX (15 arquivos) | MOB | fechada | #55 · GPU do PO (P-12): Stable Audio 3 Small-SFX + `tools/sfx-pipeline/`; 15 `.ogg` (104 KB) escolhidos pelo PO, origem em `mobile/assets/sfx/sources.json`. Registrar no `pubspec.yaml` fica com a M3-T10 |
 | M3-T15 | Playtest guiado em staging | QA | bloqueada | aguarda M3-T6..T12 e a M3-T16 |
-| M3-T16 | Token de tester para o staging (`Limiar.MintToken`) | BE | a iniciar | P-20, D-038. **Revisão obrigatória do Security** (auth). Opus 5.5 · high |
+| M3-T16 | Token de tester para o staging (`Limiar.MintToken`) | BE | em PR | P-20, D-038. Aguarda a **revisão obrigatória do Security** (auth; inclui aprovar o item novo do `04` A6, D-040) e o smoke com token no staging pelo PO (P-21). Opus 5.5 · high |
 
 ### M4 — Persistência, contas, economia, release · 🔒 aguarda gate M3 (M3-T1 e T14 fechadas; o gate exige as demais)
 
@@ -138,6 +138,7 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | P-17 | `infra/smoke.sh`: os checks "negotiate chega na api" e "Upgrade WebSocket chega na api" só conferem `$e == -` (sem cabeçalho da borda), então passam com status `000` (borda inalcançável). Visto na 1ª execução do P-10, antes do certificado sair | `docs/reports/p10-staging/README.md` §2 | Baixo (QA) | BE / QA | — | **sem task**. Correção de 1 linha por check: exigir também `$s != 000` (`fix/smoke-status-000`) |
 | P-18 | **Registro comercial na Stability AI** (https://stability.ai/community-license), exigido pela §3 da Stability AI Community License para uso comercial do Stable Audio 3 nos SFX. Licença lida: as saídas são do usuário e não são "Derivative Work" (§4.c.iii, §5), então o app não precisa de NOTICE nem de "Powered by Stability AI"; vale enquanto a receita anual for < US$ 1 milhão | M3-T14 (#55) | PO | **PO** | publicação (não o merge) | aberta: termos aceitos no Hugging Face como uso comercial; falta o registro no site da Stability |
 | P-20 | **O app não tem como obter um JWT no staging.** `/dev/token` só existe em Development (SEC-T12-08) e o auth guest é a M4-T3. O M2 usou tokens assinados à mão com o `Jwt__Key` (`docs/reports/p10-staging/`) | M3-T4 (reconciliação) | Médio | BE (M3-T16) + SEC | M3-T11 (DoD no staging), M3-T15 | **virou a M3-T16** (D-038): `Limiar.MintToken`, vida ≤ 30 dias, revisão do Security, `ACCESS_TOKEN` só em `dev`/`staging`. Sai da tabela quando a T16 for mergeada |
+| P-21 | M3-T16: o item (7) do DoD (`ACCESS_TOKEN=<jwt> infra/smoke.sh` devolve `101` no staging) só roda contra a VPS. Roteiro em `infra/README.md`, "Token de tester": emitir com `--key-stdin` (chave lida da VPS por `ssh`), rodar o `smoke.sh` com o token e conferir `ok    wss /hubs/table com token: 101` + `Tudo ok.` | M3-T16 | PO | **PO** | fechamento da M3-T16 (DoD 7); M3-T11 (DoD no staging) e M3-T15 | aberta |
 
 ## 4. Próximo lote
 
