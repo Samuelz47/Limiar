@@ -7,6 +7,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -17,6 +18,7 @@ import '../table/layout/table_clock.dart';
 import '../table/layout/table_screen.dart';
 import '../table/state/table_commands.dart';
 import '../table/state/table_state.dart';
+import '../table/state/sync_probe.dart';
 import '../table/state/table_store.dart';
 import 'lobby_controller.dart';
 import 'lobby_screen.dart';
@@ -37,6 +39,10 @@ class _LobbyFlowState extends State<LobbyFlow> {
   StreamSubscription<HubStatus>? _statusSub;
   bool _syncing = false;
 
+  /// Sonda de sincronia do playtest (M3-T15): só com `--dart-define=SYNC_PROBE=true`, nunca em `prod`.
+  SyncProbe? _probe;
+  ProviderSubscription<TableState?>? _probeSub;
+
   @override
   void initState() {
     super.initState();
@@ -55,6 +61,10 @@ class _LobbyFlowState extends State<LobbyFlow> {
     );
     // `listen` mantém o store vivo e inscrito nos eventos mesmo antes da mesa ser mostrada.
     _store = _container.listen(tableStoreProvider, (previous, next) {});
+    if (kSyncProbeEnabled) {
+      final probe = _probe = SyncProbe(fetch: widget.hub.peekSnapshot);
+      _probeSub = _container.listen(tableStoreProvider, probe.onState);
+    }
     _controller = LobbyController(hub: widget.hub)
       ..addListener(_forgetTable)
       ..addListener(_ensureTable);
@@ -100,6 +110,8 @@ class _LobbyFlowState extends State<LobbyFlow> {
       ..removeListener(_forgetTable)
       ..removeListener(_ensureTable)
       ..dispose();
+    _probeSub?.close();
+    _probe?.dispose();
     _store.close();
     _container.dispose();
     super.dispose();
@@ -116,13 +128,58 @@ class _LobbyFlowState extends State<LobbyFlow> {
             if (_controller.inLobby) {
               return LobbyScreen(controller: _controller);
             }
-            return TableScreen(
+            final table = TableScreen(
               error: _controller.error,
               onLeave: _controller.phase == LobbyPhase.leaving
                   ? null
                   : _controller.leave,
             );
+            final probe = _probe;
+            if (probe == null) return table;
+            return Stack(
+              fit: StackFit.expand,
+              children: [table, SyncProbeBadge(probe: probe)],
+            );
           },
+        ),
+      ),
+    );
+  }
+}
+
+/// Selo da sonda de sincronia (só em build de playtest): `SYNC ✓n ✗n ~n` no canto esquerdo, abaixo
+/// da barra do topo. Tocar copia o relatório (`SyncProbe.report`) para colar no
+/// `docs/qa/m3-playtest.md`. Não é UI do produto: nunca aparece sem `SYNC_PROBE=true`.
+class SyncProbeBadge extends StatelessWidget {
+  const SyncProbeBadge({super.key, required this.probe});
+
+  final SyncProbe probe;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: const Alignment(-1, -0.78),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => Clipboard.setData(ClipboardData(text: probe.report())),
+        child: ListenableBuilder(
+          listenable: probe,
+          builder: (context, _) => ColoredBox(
+            color: probe.desync > 0
+                ? const Color(0xCCB0182B)
+                : const Color(0x99000000),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: Text(
+                'SYNC ✓${probe.ok} ✗${probe.desync} ~${probe.skipped}',
+                style: const TextStyle(
+                  fontSize: 10,
+                  color: Color(0xFFFFFFFF),
+                  decoration: TextDecoration.none,
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

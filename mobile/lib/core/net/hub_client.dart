@@ -246,6 +246,13 @@ class HubClient {
     return ack;
   }
 
+  /// Pede o snapshot da mesa **sem aplicar** (sonda de sincronia do playtest, `SyncProbe`).
+  /// `null` se o servidor não mandou snapshot (ex.: `NOT_SEATED`). Conta no rate limit (`03` §3.3).
+  Future<EventEnvelope?> peekSnapshot(String tableId) async {
+    final ack = await _fetchResync(tableId);
+    return ack.ok ? ack.payload : null;
+  }
+
   Future<ResyncAck> _fetchResync(String tableId) async {
     final raw =
         await _invoke('Resync', ResyncCommand(tableId: tableId).toJson());

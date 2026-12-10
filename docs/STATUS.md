@@ -2,7 +2,7 @@
 
 > **Dono:** Orquestrador. Este arquivo responde "em que etapa estamos?" sem ninguém precisar ler código. O **plano** (tasks, dependências, DoD) continua em `docs/06-backlog-and-milestones.md`; aqui fica só o **estado**. Em caso de dúvida entre os dois sobre o que está fechado, vale o GitHub: PR mergeado na `main` = task fechada (`AGENTS.md` §8.3).
 >
-> **Atualizado em:** 2026-12-10 · **Base:** `main` em `9dac77f` (último merge: #75)
+> **Atualizado em:** 2026-12-10 · **Base:** `main` em `63e08b5` (último merge: #76)
 
 ## 1. Onde estamos
 
@@ -10,7 +10,7 @@
 |---|---|
 | **Milestone atual** | **M3** — App Flutter conectado + design system + shaders + animações (gate M2 passou com o merge do #53) |
 | **Gate M2** | ✅ **Passado** (#53: staging no ar, `smoke.sh` 8/8, 90 min de headless sem erro) |
-| **Em andamento** | **M3-T18 pronta na branch** (sem PR; aprovada pelo PO). Feitas no M3: T1 (#54), T14 (#55), T2 e T3 (#58), T4, T7 e T16 (#60), T5 e T11 (#61), T12 (#62), T6 (#63), T8 (#68), T9 (#69), T13 (#70), T17 (#72), T10 (#74). Resta a T15 (playtest) |
+| **Em andamento** | **M3-T15 em PR, aguarda o PO no aparelho** (roteiro em `docs/qa/m3-playtest.md`). Feitas no M3: T1 (#54), T14 (#55), T2 e T3 (#58), T4, T7 e T16 (#60), T5 e T11 (#61), T12 (#62), T6 (#63), T8 (#68), T9 (#69), T13 (#70), T17 (#72), T10 (#74), T18 (#76). Resta a T15 (playtest) |
 | **Veto do Security ativo** | nenhum. O veto à **M4-T18** foi **retirado com condições** (C1–C4, `docs/reviews/m2-t8-security-review.md` §7.4), que precisam entrar no DoD dela antes do merge (P-15) |
 
 ### Gate M2 (`06`)
@@ -85,10 +85,10 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 | M3-T12 | Ciclo de vida e reconexão | MOB | fechada | #62 · `core/lifecycle/`: `LifecycleController` (volta de `paused`/`hidden`: `Resync` da mesa como sonda com prazo de 4 s, sem resposta → `reconnectNow`; relógio renovado com `refreshClock`), banner "Reconectando…" desenhado em código (até o snapshot; volta saudável não pisca; sem ícone, o `wifi_off` é asset), `CommandOutbox` (reenvia o **mesmo `commandId`** dentro dos 60 s), `LifecycleHost` ligado em `limiar_app.dart`. `HubClient` ganhou `reconnectNow()` e `refreshClock()` (aditivos). **MOB-04 e MOB-05 verdes** (servidor falso, tempo falso) + 27 testes novos. **Falta testar em aparelho pelo PO** (P-35). Sonnet 5.5 · high |
 | M3-T13 | Sprites pixel art (72) + validador | MOB | fechada | 42 sprites entregues pelo PO (#67). Fechamento no #70: `tools/check_sprites.py` (stdlib, 72 PNGs, 311 KB, 0 erro; `--self-test`; exceções aprovadas no 27cd6ef: ícones 64×64 e `app_icon_32`) no CI, `palette.gpl` (30 cores), `LICENSES.md`, diretórios no `pubspec.yaml`, P-22 (versos `plain`/`diamonds`/`waves` em `shippedBacks`; goldens da carta e os 12 MOB-03 regenerados). Sonnet 5.5 · low |
 | M3-T14 | SFX (15 arquivos) | MOB | fechada | #55 · GPU do PO (P-12): Stable Audio 3 Small-SFX + `tools/sfx-pipeline/`; 15 `.ogg` (104 KB) escolhidos pelo PO, origem em `mobile/assets/sfx/sources.json`. Registrar no `pubspec.yaml` fica com a M3-T10 |
-| M3-T15 | Playtest guiado em staging | QA | bloqueada | aguarda o merge da M3-T18 (P-48; a T10, #74, já está na `main`) (T6–T9, T11, T12, T16 e T17 fechadas; a P-24 fechou em 2026-12-10) |
+| M3-T15 | Playtest guiado em staging | QA | em PR #77 (aguarda o PO no aparelho) | roteiro e registro em `docs/qa/m3-playtest.md`; sonda de sincronia (`SYNC_PROBE=true`, nunca em `prod`) compara o cache com o `Resync` a cada `HandEnded` e mostra `SYNC ✓ ✗ ~` na mesa (`sync_probe.dart`, `HubClient.peekSnapshot`, selo no `lobby_flow.dart`). Fecha quando o PO preencher a §5 e o QA o veredito da §6. Rodada 1 só iOS (P-53) |
 | M3-T16 | Token de tester para o staging (`Limiar.MintToken`) | BE | fechada | #60 · P-20, D-038. **Revisão do Security: aprovada, sem veto** (`docs/reviews/m3-t16-security-review.md`; 3 Baixo, 5 Info → P-25..P-27), item do `04` A6 aprovado (D-040, SEC-T16-05). Smoke com token no staging **8/8** em 2026-12-10 (`wss /hubs/table com token: 101`, `Tudo ok.`; P-24 fechada). Opus 5.5 · high |
 | M3-T17 | Estados terminais e dessincronia | MOB | fechada | #72 · `05` §4.3 (D-043): `SessionReplaced` e `ClientOutdated` em tela cheia (`TerminalScreen`, só código), `JOGAR AQUI` só por toque (nunca reconecta sozinho), `ClientOutdated` sem botão até haver loja (P-44); `HubClient.notSeated` + `LobbyController` voltam ao lobby com "Você não está mais nessa mesa." (P-33); `LobbyFlow` pede `Resync` quando a mesa não tem snapshot (P-34); `connectionEpoch` no `CommandOutbox` reenvia em vez de relançar quando a conexão foi trocada (P-43). Revisão do Orquestrador pós-merge: regra 1 ok, arquivos dentro do combinado. CI da `main` verde depois do #73. Sonnet 5.5 · high, sem escalonar |
-| M3-T18 | Coreografia das cartas | MOB | pronta, branch `claude/charming-dijkstra-hyr1rt` (sem PR) | P-48, D-044. `CardWidget` ganha `folded`, `flipDelay`, `bestHand` e `CardOutlinePainter`; `fx/card_choreography.dart` (ordem do flip e melhor mão, puros); `fx/saved_glow.dart` (+ `SavedGlowCue`); `ringPulseScale` no `TimerRing`; minis do oponente passam a `CardWidget`. Goldens 430×932 regerados (só a borda dos minis). Aguarda aparelho (P-51) |
+| M3-T18 | Coreografia das cartas | MOB | fechada (#76) | P-48, D-044. `CardWidget` ganha `folded`, `flipDelay`, `bestHand` e `CardOutlinePainter`; `fx/card_choreography.dart`; `fx/saved_glow.dart`; `ringPulseScale` no `TimerRing`; minis do oponente passam a `CardWidget`. Aguarda aparelho (P-51) |
 
 ### M4 — Persistência, contas, economia, release · 🔒 aguarda gate M3 (M3-T1 e T14 fechadas; o gate exige as demais)
 
@@ -156,27 +156,26 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | P-45 | M3-T10: os ajustes **Som / Vibração / Reduzir movimento não persistem** entre aberturas do app (ficam em memória; nenhum pacote de persistência entrou sem decisão). Opções: `shared_preferences` no app ou o perfil do servidor (M4) | #74 | Baixo | ORQ decide, MOB liga | — (decidir antes da M4) | aberta, sem task |
 | P-46 | M3-T10: `sfx_ui` só toca nos botões de som e ajustes da mesa; falta ligar nos botões do lobby (`features/lobby/*` era da T17 no lote). O `SfxService` já está pronto para isso | #74 | Info | MOB | — | aberta, sem task (cabe em qualquer task do lobby) |
 | P-47 | M3-T10: `sfx_purchase` registrado e testado, mas o gatilho (loja e recompensas) só nasce na M4 | #74 | Info | MOB | — | aberta, entra na task da loja/recompensas da M4 |
-| P-48 | M3-T10: **coreografia das cartas de `05` §5.1 não feita** (fora do DoD da T10): suas cartas deslizam e somem ao desistir, flip escalonado de 40 ms na revelação e de 120 ms no showdown (hoje só os sons são escalonados; as cartas viram juntas), melhor mão sobe 4 ap com borda `gold500`, contorno `jade400` pulsando 2× no "SALVO!", pulso de 1,08/s do timer ≤ 3 s | #74 | Médio (sensação de jogo do gate M3) | MOB | M3-T15 (playtest julga a sensação) | **corrigida na M3-T18, aguarda o merge** (PO aprovou a task em 2026-12-10, D-044) |
 | P-49 | M3-T10: **validar no aparelho** (junto com a rodada 2 da P-35/P-41): SFX no Android e no iOS (modo silencioso respeitado, música de outro app não pausa), pitch por `setPlaybackRate` natural nos dois, latência do `lowLatency`, intensidade dos haptics, legibilidade dos ícones de 64 px reduzidos a 12/16 ap | #74 | PO | **PO** | gate M3 | aberta |
 | P-50 | M3-T10: o shake e o som de estouro e o "SALVO!" disparam pela **soma local da própria mão** contra `L` (`05` §5.2 manda assim: "sua soma local > L"), não por um campo do servidor. É só cosmético (o resultado do estouro continua vindo do servidor no showdown), mas a regra de ouro 1 lista "estouro" entre o que o cliente não calcula. O Security deve dizer se aceita ou se o servidor manda um sinal explícito (junto com a P-28) | #74, `05` §5.2 | Info | SEC + BE (`03`) | — | aberta, sem task |
 | P-51 | M3-T18: **validar a coreografia no aparelho** (junto da rodada 2 da P-35/P-41/P-49): desistir (deslize + apagar), flip escalonado na revelação e no showdown, borda dourada e subida da melhor mão, contorno do "SALVO!" e pulso do anel nos 3 s finais; 60 fps com 6 jogadores × 5 cartas agora que os minis são `CardWidget` (5 controllers por carta; mede junto da P-21); o `Transform.scale` do anel com `FilterQuality.none` mantém o pixel nítido? | #T18 | PO | **PO** | gate M3 | aberta |
 | P-52 | M3-T18: o **anel do timer não segue `05` §5.2** em dois pontos (fora do escopo da T18, só o pulso entrou): as cores saem por fração do turno (`gold300` → `amber500` em ≤ 3 s → `crimson300` em ≤ 1,5 s de uma janela de 10 s) e não por segundos (≤ 5 s `amber500`; ≤ 3 s `crimson500`), e o anel é o perímetro em pixels, não "24 segmentos". Decidir: corrigir o código ou emendar `05` §5.2 (D-xxx) | M3-T18 | Baixo | MOB + PO | — | aberta, **sem task** (cabe na T15 se o playtest incomodar) |
+| P-53 | M3-T15: o `06` pede o playtest em **Android + iOS**, mas `mobile/android` não existe (P-38d). Criar o runner (`flutter create --platforms=android`) gera ícone e tela de abertura padrão do Flutter, que são asset (regra de ouro 13). **PO decide:** (a) placeholder padrão, como no iOS (P-38a); (b) arte própria (GPU do PO ou IA); depois o MOB cria o runner e a rodada 2 do `docs/qa/m3-playtest.md` roda no Android | `06` M3-T15, P-38d | Médio (gate M3) | **PO** decide, MOB cria | parte Android da M3-T15 (gate M3) | aberta, **sem task** (cabe num `chore/android-runner`) |
 
 ## 4. Próximo lote
 
-*Regerado pelo Orquestrador em 2026-12-10, com a T17 fechada (#72) e a T10 em PR (#74, CI verde). Vale depois do merge da T10. Segue `AGENTS.md` §7.4.*
+*Regerado em 2026-12-10, com a T18 fechada (#76) e a T15 em PR. Segue `AGENTS.md` §7.4.*
 
-| # | Task | Agente | Modelo · effort | Arquivos | Por que pode rodar junto |
+Nenhuma task de código candidata: a T15 (última do M3) espera o **PO no aparelho** (`docs/qa/m3-playtest.md`) e o M4 inteiro espera o gate M3.
+
+| # | Item | Quem | Modelo · effort | Arquivos | Nota |
 |---|---|---|---|---|---|
-| 1 | M3-T15 — Playtest guiado em staging | QA | Opus 5.5 · medium | `docs/qa/m3-playtest.md` | Depois do merge da M3-T18 (aprovada pelo PO, pronta na branch). Precisa do PO com os aparelhos |
+| 1 | Playtest rodada 1 (iOS): blocos A–G do `docs/qa/m3-playtest.md` | **PO** (+ ORQ e GD no bloco G) | — | `docs/qa/m3-playtest.md` §5 | Fecha P-21, P-35, P-41, P-49 e P-51 junto |
+| 2 | `chore/android-runner` (P-53) | MOB | Sonnet 5.5 · low | `mobile/android/**` | Só depois da decisão de asset do PO (regra 13) |
 
-**Menos de 3:** só a T15 é candidata (o M4 aguarda o gate M3) e ela precisa do PO com os aparelhos e da T18 mergeada.
-
-**Orquestrador recomendado:** Opus 5.5 · medium (sem gate, sem task de segurança, §7.2). O lote seguinte (T15) leva ao gate M3: Opus 5.5 · high.
-**Assets a decidir:** nenhum (a coreografia usa só sprites e tokens já no repo).
-**Medição do PO:** ≤ 3 ms de GPU do shader (T9); 60 fps da carta (P-21); rodada 2 da P-35 com a P-41 e a P-49.
-**Bloqueadas:** T15 (merge da T18); M4 inteiro (gate M3).
-**Incidente:** a `main` ficou com o `ci-mobile` vermelho do #70 ao #73 (22 goldens da barra da T8 não regenerados depois do verso novo da T13); corrigido no #73.
+**Orquestrador recomendado para o próximo lote:** Opus 5.5 · high (fechamento da T15 = gate M3, §7.2).
+**Assets a decidir:** P-53 (ícone e tela de abertura do Android: placeholder padrão do Flutter, GPU do PO ou IA).
+**Bloqueadas:** M4 inteiro (gate M3).
 
 ## 5. Como manter (resumo; a regra completa está em `AGENTS.md` §7.4 e §8)
 
@@ -210,3 +209,4 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | 2026-12-10 | D-031 | Reconciliação: #73 (goldens da barra depois do #70) e M3-T17 (#72) fechadas; P-32, P-33, P-34 e P-43 saem; P-44 nova (`ClientOutdated` sem botão até haver loja); P-35 passo 5 atualizado; a T15 só aguarda a T10 | Orquestrador |
 | 2026-12-10 | D-031 | M3-T10 em PR (#74, CI verde); P-41 reduzida; P-45..P-50 novas (ajustes sem persistência, `sfx_ui` no lobby, `sfx_purchase` na M4, coreografia das cartas, validação no aparelho, estouro cosmético pela soma local); próximo lote: M3-T18 proposta ao PO, depois a T15 | Orquestrador |
 | 2026-12-10 | D-031 | M3-T18 aprovada pelo PO e pronta na branch (D-044, P-48 corrigida); P-51 (validar no aparelho) e P-52 (cores do anel × `05` §5.2) novas; a T15 passa a depender da T18 | Orquestrador |
+| 2026-12-10 | D-031 | M3-T18 fechada (#76, P-48 sai); M3-T15 em PR (roteiro + sonda de sincronia), aguarda o PO no aparelho; P-53 nova (runner Android = decisão de asset); próximo lote | QA & Simulador |
