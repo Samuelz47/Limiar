@@ -1,0 +1,336 @@
+{
+  "backs/back_diamonds.png": {
+    "trilha": "A",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 2665664455,
+    "variacao": "r1 v1",
+    "prompt": "pixel art, game asset, flat shading, limited palette, dark graphite and deep emerald green with matte gold accents, clean 1px dark outline, light from top-left, crisp pixels, no anti-aliasing, no gradients, centered, plain flat background, playing card back, full vertical card, repeating diamond lattice pattern, thin matte gold lines on dark graphite, small diamond studs at intersections, symmetrical, rounded rectangle card shape, narrow gold border",
+    "negativo": "photo, realistic, 3d render, blurry, smooth gradient, anti-aliasing, glow, neon, rainbow, text, letters, watermark, signature, logo, frame border, brand, character, face, hands, busy background, noise, jpeg artifacts",
+    "render": "896x1280",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+  },
+  "backs/back_diamonds_mini.png": {
+    "trilha": "A",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 2665664455,
+    "variacao": "r1 v1",
+    "prompt": "pixel art, game asset, flat shading, limited palette, dark graphite and deep emerald green with matte gold accents, clean 1px dark outline, light from top-left, crisp pixels, no anti-aliasing, no gradients, centered, plain flat background, playing card back, full vertical card, repeating diamond lattice pattern, thin matte gold lines on dark graphite, small diamond studs at intersections, symmetrical, rounded rectangle card shape, narrow gold border",
+    "negativo": "photo, realistic, 3d render, blurry, smooth gradient, anti-aliasing, glow, neon, rainbow, text, letters, watermark, signature, logo, frame border, brand, character, face, hands, busy background, noise, jpeg artifacts",
+    "render": "896x1280",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900; mini = mesma arte reduzida para 56x80"
+  },
+  "backs/back_plain.png": {
+    "trilha": "B",
+    "metodo": "script Pillow (scripts/make_trackB.py do pipeline de assets)"
+  },
+  "backs/back_plain_mini.png": {
+    "trilha": "B",
+    "metodo": "script Pillow (scripts/make_trackB.py do pipeline de assets)"
+  },
+  "backs/back_waves.png": {
+    "trilha": "A",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 505398833,
+    "variacao": "r1 v6",
+    "prompt": "pixel art, game asset, flat shading, limited palette, dark graphite and deep emerald green with matte gold accents, clean 1px dark outline, light from top-left, crisp pixels, no anti-aliasing, no gradients, centered, plain flat background, playing card back, full vertical card, rolling wave lines pattern, ordered dither shading, dark emerald felt tones, soft stepped waves, symmetrical, rounded rectangle card shape, narrow border",
+    "negativo": "photo, realistic, 3d render, blurry, smooth gradient, anti-aliasing, glow, neon, rainbow, text, letters, watermark, signature, logo, frame border, brand, character, face, hands, busy background, noise, jpeg artifacts",
+    "render": "896x1280",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+  },
+  "backs/back_waves_mini.png": {
+    "trilha": "A",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 505398833,
+    "variacao": "r1 v6",
+    "prompt": "pixel art, game asset, flat shading, limited palette, dark graphite and deep emerald green with matte gold accents, clean 1px dark outline, light from top-left, crisp pixels, no anti-aliasing, no gradients, centered, plain flat background, playing card back, full vertical card, rolling wave lines pattern, ordered dither shading, dark emerald felt tones, soft stepped waves, symmetrical, rounded rectangle card shape, narrow border",
+    "negativo": "photo, realistic, 3d render, blurry, smooth gradient, anti-aliasing, glow, neon, rainbow, text, letters, watermark, signature, logo, frame border, brand, character, face, hands, busy background, noise, jpeg artifacts",
+    "render": "896x1280",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900; mini = mesma arte reduzida para 56x80"
+  },
+  "brand/app_icon_32.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 2878181327,
+    "variacao": "r3 v1",
+    "prompt": "pixel art mobile app icon, square tile filling the whole image, dark graphite and deep emerald background, a large matte gold crescent moon floating above a thin glowing gold horizontal threshold line, a few tiny gold stars, symmetrical, centered, minimal, detailed, sharp pixels, light from top left",
+    "negativo": "person, character, figure, people, hood, face, body, creature, animal, robot, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background, white background, cream background, paper",
+    "render": "1024x1024",
+    "pos": "EXCEÇÃO aprovada: imagem comum, sem pixelar nem quantizar; 64x64 por redução Lanczos. Original 1024x1024 em art/app_icon_1024.png (ícone do launcher)"
+  },
+  "brand/wordmark_limiar.png": {
+    "trilha": "B",
+    "metodo": "script Pillow (scripts/make_trackB.py do pipeline de assets); fonte Silkscreen Bold (OFL) sem anti-aliasing"
+  },
+  "chips/chip_crimson_side.png": {
+    "trilha": "B",
+    "metodo": "script Pillow (scripts/make_trackB.py do pipeline de assets)"
+  },
+  "chips/chip_crimson_top.png": {
+    "trilha": "B",
+    "metodo": "script Pillow (scripts/make_trackB.py do pipeline de assets)"
+  },
+  "chips/chip_gold_side.png": {
+    "trilha": "B",
+    "metodo": "script Pillow (scripts/make_trackB.py do pipeline de assets)"
+  },
+  "chips/chip_gold_top.png": {
+    "trilha": "B",
+    "metodo": "script Pillow (scripts/make_trackB.py do pipeline de assets)"
+  },
+  "chips/chip_graphite_side.png": {
+    "trilha": "B",
+    "metodo": "script Pillow (scripts/make_trackB.py do pipeline de assets)"
+  },
+  "chips/chip_graphite_top.png": {
+    "trilha": "B",
+    "metodo": "script Pillow (scripts/make_trackB.py do pipeline de assets)"
+  },
+  "chips/chip_jade_side.png": {
+    "trilha": "B",
+    "metodo": "script Pillow (scripts/make_trackB.py do pipeline de assets)"
+  },
+  "chips/chip_jade_top.png": {
+    "trilha": "B",
+    "metodo": "script Pillow (scripts/make_trackB.py do pipeline de assets)"
+  },
+  "fx/dust.png": {
+    "trilha": "B",
+    "metodo": "script Pillow (scripts/make_trackB.py do pipeline de assets)"
+  },
+  "fx/glint.png": {
+    "trilha": "B",
+    "metodo": "script Pillow (scripts/make_trackB.py do pipeline de assets)"
+  },
+  "fx/spark.png": {
+    "trilha": "B",
+    "metodo": "script Pillow (scripts/make_trackB.py do pipeline de assets)"
+  },
+  "icons/allin.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 2863877524,
+    "variacao": "r2 v3",
+    "prompt": "pixel art game item icon of a tall tower of gold poker chips with an arrow pointing up, single isolated object, front view, detailed, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels",
+    "negativo": "person, character, figure, people, hood, face, body, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+  },
+  "icons/back.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 3830743215,
+    "variacao": "r3 v3",
+    "prompt": "pixel art game item icon of a bold thick X cross mark symbol, engraved matte gold X on a small dark graphite round button, single isolated object, front view, detailed, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels",
+    "negativo": "person, character, figure, people, hood, face, body, creature, animal, robot, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900",
+    "retoque": "botão da close v3 com o X trocado por seta p/ esquerda desenhada por código (t13_back_arrow.py)"
+  },
+  "icons/check.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 1186525776,
+    "variacao": "r2 v4",
+    "prompt": "pixel art game item icon of a closed fist knocking on a wooden table top, two small impact marks, single isolated object, front view, detailed, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels",
+    "negativo": "person, character, figure, people, hood, face, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+  },
+  "icons/close.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 3830743215,
+    "variacao": "r3 v3",
+    "prompt": "pixel art game item icon of a bold thick X cross mark symbol, engraved matte gold X on a small dark graphite round button, single isolated object, front view, detailed, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels",
+    "negativo": "person, character, figure, people, hood, face, body, creature, animal, robot, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+  },
+  "icons/coin.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 3385050740,
+    "variacao": "r1 v1",
+    "prompt": "pixel art, game asset, flat shading, limited palette, dark graphite and deep emerald green with matte gold accents, clean 1px dark outline, light from top-left, crisp pixels, no anti-aliasing, no gradients, centered, plain flat background, tiny UI icon, round gold coin seen from the front with a notch rim, single object, bold simple silhouette, readable at 16x16, isolated on solid flat medium gray background",
+    "negativo": "photo, realistic, 3d render, blurry, smooth gradient, anti-aliasing, glow, neon, rainbow, text, letters, watermark, signature, logo, frame border, brand, character, face, hands, busy background, noise, jpeg artifacts",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+  },
+  "icons/crown.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 307767940,
+    "variacao": "r1 v6",
+    "prompt": "pixel art, game asset, flat shading, limited palette, dark graphite and deep emerald green with matte gold accents, clean 1px dark outline, light from top-left, crisp pixels, no anti-aliasing, no gradients, centered, plain flat background, tiny UI icon, three-point crown, single object, bold simple silhouette, readable at 16x16, isolated on solid flat medium gray background",
+    "negativo": "photo, realistic, 3d render, blurry, smooth gradient, anti-aliasing, glow, neon, rainbow, text, letters, watermark, signature, logo, frame border, brand, character, face, hands, busy background, noise, jpeg artifacts",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+  },
+  "icons/deck.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 2551744868,
+    "variacao": "r2 v4",
+    "prompt": "pixel art game item icon of a neat stack of three playing cards seen from the back, slightly fanned, single isolated object, front view, detailed, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels",
+    "negativo": "person, character, figure, people, hood, face, body, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+  },
+  "icons/fold.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 1949284430,
+    "variacao": "r2 v2",
+    "prompt": "pixel art game item icon of a single playing card bent in half, face down, single isolated object, front view, detailed, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels",
+    "negativo": "person, character, figure, people, hood, face, body, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+  },
+  "icons/gift.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 953600036,
+    "variacao": "r1 v1",
+    "prompt": "pixel art, game asset, flat shading, limited palette, dark graphite and deep emerald green with matte gold accents, clean 1px dark outline, light from top-left, crisp pixels, no anti-aliasing, no gradients, centered, plain flat background, tiny UI icon, wrapped gift box with ribbon, single object, bold simple silhouette, readable at 16x16, isolated on solid flat medium gray background",
+    "negativo": "photo, realistic, 3d render, blurry, smooth gradient, anti-aliasing, glow, neon, rainbow, text, letters, watermark, signature, logo, frame border, brand, character, face, hands, busy background, noise, jpeg artifacts",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+  },
+  "icons/hit.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 3473845254,
+    "variacao": "r2 v4",
+    "prompt": "pixel art game item icon of a playing card being pulled out of a deck with a small arrow pointing up, single isolated object, front view, detailed, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels",
+    "negativo": "person, character, figure, people, hood, face, body, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+  },
+  "icons/limit.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 2541137515,
+    "variacao": "r2 v4",
+    "prompt": "pixel art game item icon of a vertical gauge meter with a bright gold horizontal limit line near the top, single isolated object, front view, detailed, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels",
+    "negativo": "person, character, figure, people, hood, face, body, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+  },
+  "icons/lock.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 174874757,
+    "variacao": "r2 v2",
+    "prompt": "pixel art game item icon of a closed padlock with a keyhole, single isolated object, front view, detailed, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels",
+    "negativo": "person, character, figure, people, hood, face, body, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+  },
+  "icons/reveal.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 2788247270,
+    "variacao": "r2 v2",
+    "prompt": "pixel art game item icon of a playing card flipping over, half face up and half face down, single isolated object, front view, detailed, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels",
+    "negativo": "person, character, figure, people, hood, face, body, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+  },
+  "icons/settings.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 576510437,
+    "variacao": "r2 v1",
+    "prompt": "pixel art game item icon of a single metal gear cog with eight teeth, single isolated object, front view, detailed, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels",
+    "negativo": "person, character, figure, people, hood, face, body, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+  },
+  "icons/shop.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 3289890693,
+    "variacao": "r2 v2",
+    "prompt": "pixel art game item icon of a small market stall with a striped awning and a price tag, single isolated object, front view, detailed, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels",
+    "negativo": "person, character, figure, people, hood, face, body, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+  },
+  "icons/sound_off.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 1654210849,
+    "variacao": "r2 v3",
+    "prompt": "pixel art game item icon of a loudspeaker crossed out by a thick red diagonal slash, single isolated object, front view, detailed, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels",
+    "negativo": "person, character, figure, people, hood, face, body, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900",
+    "retoque": "barra diagonal crimson500 desenhada por código (t13_marks.py)"
+  },
+  "icons/sound_on.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 4086038983,
+    "variacao": "r2 v1",
+    "prompt": "pixel art game item icon of a loudspeaker emitting two curved sound waves to the right, single isolated object, front view, detailed, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels",
+    "negativo": "person, character, figure, people, hood, face, body, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+  },
+  "icons/stay.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 3265516213,
+    "variacao": "r1 v1",
+    "prompt": "pixel art, game asset, flat shading, limited palette, dark graphite and deep emerald green with matte gold accents, clean 1px dark outline, light from top-left, crisp pixels, no anti-aliasing, no gradients, centered, plain flat background, tiny UI icon, open hand palm facing forward, flat, stop gesture, single object, bold simple silhouette, readable at 16x16, isolated on solid flat medium gray background",
+    "negativo": "photo, realistic, 3d render, blurry, smooth gradient, anti-aliasing, glow, neon, rainbow, text, letters, watermark, signature, logo, frame border, brand, character, face, busy background, noise, jpeg artifacts",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+  },
+  "icons/timer.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 687811077,
+    "variacao": "r1 v3",
+    "prompt": "pixel art, game asset, flat shading, limited palette, dark graphite and deep emerald green with matte gold accents, clean 1px dark outline, light from top-left, crisp pixels, no anti-aliasing, no gradients, centered, plain flat background, tiny UI icon, round clock face with a single hand, single object, bold simple silhouette, readable at 16x16, isolated on solid flat medium gray background",
+    "negativo": "photo, realistic, 3d render, blurry, smooth gradient, anti-aliasing, glow, neon, rainbow, text, letters, watermark, signature, logo, frame border, brand, character, face, hands, busy background, noise, jpeg artifacts",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+  },
+  "icons/video.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 535441177,
+    "variacao": "r2 v2",
+    "prompt": "pixel art game item icon of a small retro screen with a big rounded play triangle button in the middle, single isolated object, front view, detailed, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels",
+    "negativo": "person, character, figure, people, hood, face, body, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+  },
+  "icons/warning.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 1740813096,
+    "variacao": "r2 v1",
+    "prompt": "pixel art game item icon of a crimson red warning triangle sign with a big cream exclamation mark, single isolated object, front view, detailed, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels",
+    "negativo": "person, character, figure, people, hood, face, body, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900",
+    "retoque": "'T' da IA trocado por '!' crimson500 desenhado por código (t13_marks.py)"
+  },
+  "icons/wifi_off.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 3078211892,
+    "variacao": "r2 v1",
+    "prompt": "pixel art game item icon of a wifi signal symbol of curved arcs crossed out by a thick red diagonal slash, single isolated object, front view, detailed, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels",
+    "negativo": "person, character, figure, people, hood, face, body, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900",
+    "retoque": "barra diagonal crimson500 desenhada por código (t13_marks.py)"
+  },
+  "table/felt_border_9slice.png": {
+    "trilha": "B",
+    "metodo": "script Pillow (scripts/make_trackB.py do pipeline de assets)"
+  }
+}
