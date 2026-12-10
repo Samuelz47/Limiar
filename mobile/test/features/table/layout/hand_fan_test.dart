@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:limiar/contracts/contracts.dart';
 import 'package:limiar/core/pixel/pixel.dart';
 import 'package:limiar/features/table/layout/hand_fan.dart';
+import 'package:limiar/features/table/widgets/card_widget.dart';
 
 import '../../../support/pixel_harness.dart';
 
@@ -13,7 +14,13 @@ const _cards = <HandCard>[
   HandCard(value: 2, origin: CardOrigin.hit, faceUp: true),
 ];
 
-Widget _fan({ValueChanged<int>? onTap, int? selected, bool choosing = false}) =>
+Widget _fan({
+  ValueChanged<int>? onTap,
+  int? selected,
+  bool choosing = false,
+  bool folded = false,
+  bool bestHand = false,
+}) =>
     pixelHarness(
       Builder(
         builder: (context) => SizedBox(
@@ -22,6 +29,8 @@ Widget _fan({ValueChanged<int>? onTap, int? selected, bool choosing = false}) =>
             cards: _cards,
             selectedSlot: selected,
             choosing: choosing,
+            folded: folded,
+            bestHand: bestHand,
             onCardTap: onTap,
           ),
         ),
@@ -92,5 +101,42 @@ void main() {
     expect(HandFan.stepAp(4, 116), 29);
     expect(HandFan.stepAp(9, 116), 11);
     expect(HandFan.stepAp(12, 116), 8);
+  });
+
+  testWidgets('desistir: as 4 cartas somem; já desistida ao montar não anima', (
+    tester,
+  ) async {
+    useArtScale(tester, 4, heightAp: 140);
+    await tester.pumpWidget(_fan());
+    double opacity(int i) => tester
+        .widget<Opacity>(
+          find.descendant(
+            of: find.byKey(cardTouchKey(i)),
+            matching: find.byType(Opacity),
+          ),
+        )
+        .opacity;
+    expect([for (var i = 0; i < 4; i++) opacity(i)], everyElement(1));
+
+    await tester.pumpWidget(_fan(folded: true));
+    await tester.pumpAndSettle();
+    expect([for (var i = 0; i < 4; i++) opacity(i)], everyElement(0));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(_fan(folded: true));
+    expect([for (var i = 0; i < 4; i++) opacity(i)], everyElement(0));
+    expect(tester.hasRunningAnimations, isFalse);
+  });
+
+  testWidgets('melhor mão: as 4 cartas sobem com a borda dourada', (
+    tester,
+  ) async {
+    useArtScale(tester, 4, heightAp: 140);
+    await tester.pumpWidget(_fan(bestHand: true));
+    await tester.pumpAndSettle();
+    final outlines = tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .where((c) => c.painter is CardOutlinePainter);
+    expect(outlines, hasLength(4));
   });
 }

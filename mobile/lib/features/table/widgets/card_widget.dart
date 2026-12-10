@@ -23,6 +23,10 @@ export 'card_sprite.dart' show CardSize, CardSprites;
 /// Em repouso o desenho fica em múltiplos de 1 ap (`PixelSnap`); em movimento a posição é livre.
 /// "Reduzir movimento" (`docs/05` §5.5; padrão = `MediaQuery.disableAnimations`) desliga idle e
 /// tilt e troca as molas por transições de 150 ms.
+///
+/// Coreografia do fim da mão (`docs/05` §5.1, M3-T18): [folded] desliza a carta 12 ap para baixo,
+/// inclina 8° e a apaga (220 ms); [flipDelay] escalona o flip entre as cartas; [bestHand] sobe 4 ap
+/// e acende a borda `gold500` (a melhor mão do showdown, escolhida pelo servidor).
 class CardWidget extends StatefulWidget {
   const CardWidget({
     super.key,
@@ -31,12 +35,16 @@ class CardWidget extends StatefulWidget {
     this.size = CardSize.normal,
     this.selected = false,
     this.dimmed = false,
+    this.dimmedBrightness = CardMotion.dimmedBrightness,
     this.idle = false,
     this.idleSeed = 0,
     this.idleClock,
     this.tilt = false,
     this.dealFrom,
     this.dealDelay = Duration.zero,
+    this.folded = false,
+    this.flipDelay = Duration.zero,
+    this.bestHand = false,
     this.onTap,
     this.semanticsLabel,
     this.reduceMotion,
@@ -58,6 +66,9 @@ class CardWidget extends StatefulWidget {
   /// As outras cartas durante a seleção: brilho 70%.
   final bool dimmed;
 
+  /// Brilho de [dimmed] (70% na escolha da revelada; o oponente que desistiu usa 55%).
+  final double dimmedBrightness;
+
   /// Idle sutil (`docs/05` §5.1: só nas suas cartas e na placa do limite).
   final bool idle;
 
@@ -76,6 +87,17 @@ class CardWidget extends StatefulWidget {
 
   /// Atraso do voo (`índice × CardMotion.dealStagger`).
   final Duration dealDelay;
+
+  /// O jogador desistiu: a carta desliza 12 ap para baixo, inclina 8° e some (220 ms, easeIn).
+  /// Nascer já `true` (snapshot, reconexão) a deixa apagada, sem animar.
+  final bool folded;
+
+  /// Atraso do **próximo** flip (verso ↔ face), para escalonar as cartas: 40 ms na revelação
+  /// simultânea, 120 ms por assento no showdown. Só cosmético; ignorado em "Reduzir movimento".
+  final Duration flipDelay;
+
+  /// A melhor mão do showdown (quem o servidor premiou): sobe 4 ap e ganha borda `gold500`.
+  final bool bestHand;
 
   final VoidCallback? onTap;
 
@@ -113,6 +135,14 @@ class CardWidgetState extends State<CardWidget> with TickerProviderStateMixin {
     vsync: this,
     value: 0,
   );
+  late final AnimationController _fold = AnimationController.unbounded(
+    vsync: this,
+    value: widget.folded ? 1 : 0,
+  );
+  late final AnimationController _win = AnimationController.unbounded(
+    vsync: this,
+    value: widget.bestHand ? 1 : 0,
+  );
 
   /// Posição do dedo normalizada em [−1, 1] (enquanto pressionado).
   final ValueNotifier<Offset> _pointer = ValueNotifier<Offset>(Offset.zero);
@@ -134,6 +164,7 @@ class CardWidgetState extends State<CardWidget> with TickerProviderStateMixin {
   int? _shownValue;
   int _flipGeneration = 0;
   Timer? _dealTimer;
+  Timer? _flipTimer;
 
   @override
   void initState() {
@@ -167,7 +198,7 @@ class CardWidgetState extends State<CardWidget> with TickerProviderStateMixin {
     if (old.idleClock != widget.idleClock) _rebuildListenable();
     if (old.value != widget.value) {
       if ((old.value == null) != (widget.value == null)) {
-        unawaited(_runFlip());
+        _scheduleFlip();
       } else {
         _shownValue = widget.value;
       }
@@ -178,6 +209,10 @@ class CardWidgetState extends State<CardWidget> with TickerProviderStateMixin {
     if (old.dimmed != widget.dimmed) {
       _springTo(_dim, widget.dimmed ? 1 : 0, CardMotion.selectSpring);
     }
+    if (old.folded != widget.folded) _foldTo(widget.folded);
+    if (old.bestHand != widget.bestHand) {
+      _springTo(_win, widget.bestHand ? 1 : 0, CardMotion.selectSpring);
+    }
     if (old.tilt && !widget.tilt) _endTilt();
     _syncIdleTicker();
   }
@@ -185,12 +220,15 @@ class CardWidgetState extends State<CardWidget> with TickerProviderStateMixin {
   @override
   void dispose() {
     _dealTimer?.cancel();
+    _flipTimer?.cancel();
     _idleTicker?.dispose();
     _deal.dispose();
     _flip.dispose();
     _select.dispose();
     _dim.dispose();
     _tiltRelease.dispose();
+    _fold.dispose();
+    _win.dispose();
     _pointer.dispose();
     _ownClock.dispose();
     super.dispose();
@@ -222,6 +260,8 @@ class CardWidgetState extends State<CardWidget> with TickerProviderStateMixin {
       _select,
       _dim,
       _tiltRelease,
+      _fold,
+      _win,
       _pointer,
       _clock,
     ]);
@@ -276,8 +316,39 @@ class CardWidgetState extends State<CardWidget> with TickerProviderStateMixin {
     _springTo(_deal, 0, CardMotion.dealSpring);
   }
 
-  Future<void> _runFlip() async {
+  /// Desistir: desliza, inclina e apaga em 220 ms (easeIn). Voltar a `false` (mão nova) some com
+  /// o efeito na hora. Com "Reduzir movimento" só apaga, em 150 ms.
+  void _foldTo(bool folded) {
+    if (!folded) {
+      _fold.value = 0;
+      return;
+    }
+    final reduce = _reduceMotion;
+    unawaited(
+      _fold.animateTo(
+        1,
+        duration:
+            reduce ? CardMotion.reducedTransition : CardMotion.foldDuration,
+        curve: reduce ? Curves.easeInOut : CardMotion.foldCurve,
+      ),
+    );
+  }
+
+  /// Começa o flip agora ou depois de [CardWidget.flipDelay] (o escalonamento da revelação e do
+  /// showdown). Um flip novo cancela o que ainda espera.
+  void _scheduleFlip() {
     final generation = ++_flipGeneration;
+    _flipTimer?.cancel();
+    final delay = widget.flipDelay;
+    if (delay > Duration.zero && !_reduceMotion) {
+      _flipTimer = Timer(delay, () => unawaited(_runFlip(generation)));
+    } else {
+      unawaited(_runFlip(generation));
+    }
+  }
+
+  Future<void> _runFlip(int generation) async {
+    if (!mounted || generation != _flipGeneration) return;
     final reduce = _reduceMotion;
     final half =
         reduce ? CardMotion.reducedTransition ~/ 2 : CardMotion.flipHalf;
@@ -348,6 +419,8 @@ class CardWidgetState extends State<CardWidget> with TickerProviderStateMixin {
       _select.isAnimating ||
       _dim.isAnimating ||
       _tiltRelease.isAnimating ||
+      _fold.isAnimating ||
+      _win.isAnimating ||
       _deal.value != 0;
 
   /// Transformação desenhada agora (em volta do centro da carta).
@@ -357,7 +430,7 @@ class CardWidgetState extends State<CardWidget> with TickerProviderStateMixin {
   /// Brilho atual (1 = normal; 0,7 = escurecida). A mola pode passar do alvo: limita a [0, 1].
   @visibleForTesting
   double get debugBrightness =>
-      (1 - (1 - CardMotion.dimmedBrightness) * _dim.value).clamp(0.0, 1.0);
+      (1 - (1 - widget.dimmedBrightness) * _dim.value).clamp(0.0, 1.0);
 
   /// Lado desenhado agora (muda no meio do flip).
   @visibleForTesting
@@ -393,6 +466,13 @@ class CardWidgetState extends State<CardWidget> with TickerProviderStateMixin {
           CardMotion.idleRotationDeg *
           _deg;
     }
+
+    final fold = _fold.value;
+    if (fold != 0 && !_reduceMotion) {
+      ty += CardMotion.foldSlideAp * ap * fold;
+      rz += CardMotion.foldRotationDeg * _deg * fold;
+    }
+    ty -= CardMotion.showdownLiftAp * ap * _win.value;
 
     final sel = _select.value;
     ty += CardMotion.selectLiftAp * ap * sel;
@@ -441,21 +521,38 @@ class CardWidgetState extends State<CardWidget> with TickerProviderStateMixin {
       child: sprite,
       builder: (context, sprite) {
         final tilt = _tilt;
-        return PixelSnap(
-          snapped: !_moving,
-          child: Transform(
-            alignment: Alignment.center,
-            transform: _transform(grid),
-            child: Stack(
-              children: [
-                sprite!,
-                if (tilt != Offset.zero)
-                  Positioned.fill(
-                    child: CustomPaint(
-                      painter: CardGlarePainter(tilt: tilt, apDp: grid.ap),
+        return Opacity(
+          opacity: (1 - _fold.value).clamp(0.0, 1.0),
+          child: PixelSnap(
+            snapped: !_moving,
+            child: Transform(
+              alignment: Alignment.center,
+              transform: _transform(grid),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  sprite!,
+                  if (_win.value > 0.01)
+                    Positioned(
+                      left: -grid.ap,
+                      top: -grid.ap,
+                      right: -grid.ap,
+                      bottom: -grid.ap,
+                      child: CustomPaint(
+                        painter: CardOutlinePainter(
+                          color: LimiarColors.gold500,
+                          apDp: grid.ap,
+                        ),
+                      ),
                     ),
-                  ),
-              ],
+                  if (tilt != Offset.zero)
+                    Positioned.fill(
+                      child: CustomPaint(
+                        painter: CardGlarePainter(tilt: tilt, apDp: grid.ap),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         );
@@ -541,4 +638,37 @@ class CardGlarePainter extends CustomPainter {
   @override
   bool shouldRepaint(CardGlarePainter old) =>
       old.tilt != tilt || old.apDp != apDp;
+}
+
+/// Contorno de pixel de 1 ap (`docs/05` §5.1): a borda `gold500` da melhor mão e o brilho `jade400`
+/// do "SALVO!". Desenhado **por fora** da carta (quem o usa o posiciona 1 ap além de cada lado);
+/// [opacity] deixa o brilho pulsar.
+class CardOutlinePainter extends CustomPainter {
+  const CardOutlinePainter({
+    required this.color,
+    required this.apDp,
+    this.opacity = 1,
+  });
+
+  final Color color;
+  final double apDp;
+  final double opacity;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (opacity <= 0) return;
+    final paint = Paint()
+      ..color = color.withValues(alpha: color.a * opacity.clamp(0.0, 1.0))
+      ..isAntiAlias = false;
+    final w = size.width, h = size.height, t = apDp;
+    canvas
+      ..drawRect(Rect.fromLTWH(0, 0, w, t), paint)
+      ..drawRect(Rect.fromLTWH(0, h - t, w, t), paint)
+      ..drawRect(Rect.fromLTWH(0, t, t, h - 2 * t), paint)
+      ..drawRect(Rect.fromLTWH(w - t, t, t, h - 2 * t), paint);
+  }
+
+  @override
+  bool shouldRepaint(CardOutlinePainter old) =>
+      old.color != color || old.apDp != apDp || old.opacity != opacity;
 }

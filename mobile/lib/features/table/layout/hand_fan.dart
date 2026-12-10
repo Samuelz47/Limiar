@@ -12,7 +12,9 @@ import '../../../app/theme/tokens.dart';
 import '../../../app/theme/typography.dart';
 import '../../../contracts/contracts.dart';
 import '../../../core/pixel/pixel.dart';
+import '../fx/card_choreography.dart';
 import '../fx/pop_digits.dart';
+import '../fx/saved_glow.dart';
 import '../state/table_store.dart';
 import '../widgets/card_widget.dart';
 
@@ -81,6 +83,8 @@ class HandZone extends ConsumerWidget {
     final seat = you == null ? null : ref.watch(seatProvider(you));
     final reveal = ref.watch(revealProvider);
     final limit = ref.watch(limitProvider);
+    final folded = seat?.status == SeatStatus.folded;
+    final best = you != null && ref.watch(isBestHandProvider(you));
     final cards = <HandCard>[
       for (final c in seat?.cards ?? const <CardDto>[])
         if (HandCard.from(c) case final card?) card,
@@ -101,6 +105,8 @@ class HandZone extends ConsumerWidget {
                 // a janela de revelação aberta: as outras escurecem depois da escolha
                 selectedSlot: pendingSlot ?? reveal?.yourChoice?.slot,
                 choosing: reveal != null,
+                folded: folded,
+                bestHand: best,
                 onCardTap: onCardTap,
               ),
             ),
@@ -130,6 +136,8 @@ class HandFan extends StatelessWidget {
     this.backSku = CardSprites.defaultBack,
     this.selectedSlot,
     this.choosing = false,
+    this.folded = false,
+    this.bestHand = false,
     this.onCardTap,
   });
 
@@ -141,6 +149,12 @@ class HandFan extends StatelessWidget {
 
   /// Janela de escolha aberta: depois da escolha, as outras escurecem.
   final bool choosing;
+
+  /// Você desistiu: as cartas deslizam, inclinam e somem (`docs/05` §5.1).
+  final bool folded;
+
+  /// Sua mão é a melhor do showdown (o servidor premiou): as cartas sobem 4 ap com borda dourada.
+  final bool bestHand;
   final ValueChanged<int>? onCardTap;
 
   /// Passo entre cartas em ap: 30 (com respiro) até caber em [availableAp].
@@ -196,6 +210,10 @@ class HandFan extends StatelessWidget {
                       dimmed: choosing &&
                           selectedSlot != null &&
                           selectedSlot != cards[i].slot,
+                      folded: folded,
+                      bestHand: bestHand,
+                      // a carta que acabou de entrar é a que pode ter salvado: pisca o "SALVO!"
+                      glows: i == cards.length - 1,
                       markerTop: pad + cardH + markerGap,
                       // só as 3 cartas iniciais (com slot) podem ser escolhidas para mostrar
                       onTap: onCardTap == null || cards[i].slot == null
@@ -219,6 +237,9 @@ class _CardSlot extends StatelessWidget {
     required this.backSku,
     required this.selected,
     required this.dimmed,
+    required this.folded,
+    required this.bestHand,
+    required this.glows,
     required this.markerTop,
     required this.onTap,
   });
@@ -227,6 +248,11 @@ class _CardSlot extends StatelessWidget {
   final String backSku;
   final bool selected;
   final bool dimmed;
+  final bool folded;
+  final bool bestHand;
+
+  /// Esta carta pode receber o brilho do "SALVO!" (a última da mão).
+  final bool glows;
 
   /// Distância do topo do alvo de toque até o marcador (logo abaixo da carta).
   final double markerTop;
@@ -239,6 +265,15 @@ class _CardSlot extends StatelessWidget {
       CardOrigin.hit => _Marker.plus,
       _ => null,
     };
+    final face = CardWidget(
+      value: card.value,
+      backSku: backSku,
+      selected: selected,
+      dimmed: dimmed,
+      folded: folded,
+      bestHand: bestHand,
+      tilt: onTap != null,
+    );
     final label = StringBuffer('carta ${card.value}');
     if (marker == _Marker.star) label.write(', revelada');
     if (marker == _Marker.plus) label.write(', comprada');
@@ -254,13 +289,7 @@ class _CardSlot extends StatelessWidget {
           clipBehavior: Clip.none,
           alignment: Alignment.center,
           children: <Widget>[
-            CardWidget(
-              value: card.value,
-              backSku: backSku,
-              selected: selected,
-              dimmed: dimmed,
-              tilt: onTap != null,
-            ),
+            SavedGlow(enabled: glows, child: face),
             if (marker != null)
               Positioned(
                 top: markerTop,

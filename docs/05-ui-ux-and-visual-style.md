@@ -305,9 +305,9 @@ Física: `SpringSimulation` + `AnimationController.animateWith` (sem pacote extr
 | **Virar** | `scaleX` 1 → 0 (90 ms, easeIn), troca verso/face, 0 → 1 (90 ms, easeOut) + overshoot de mola leve (`stiffness 600, damping 20`, partindo de 1,0 com velocidade 4/s: ≈ 10% de overshoot; D-039) |
 | **Selecionar** (escolha da revelada) | Sobe −6 ap, escala 1,06, mola `stiffness 520, damping 26`; as outras cartas escurecem para 70% |
 | **Tilt pseudo-3D** (tocar/arrastar) | `Matrix4.identity()..setEntry(3, 2, 0.0015)..rotateX(-dy·θ)..rotateY(dx·θ)`, com `dx, dy` ∈ [−1, 1] (posição do dedo em relação ao centro da carta) e `θ` máx. 14°. Uma faixa de brilho de 1 ap (`paper100` → branco 30%) desliza na direção oposta. Ao soltar: volta com mola `stiffness 300, damping 16` (1 balanço visível) |
-| **Desistir** | As cartas deslizam 12 ap para baixo, inclinam 8° e somem (220 ms, easeIn). As cartas do oponente viram mini fechadas acinzentadas |
-| **Revelação simultânea** | Todas as reveladas viram juntas, 40 ms de diferença em ordem horária (só cosmético; o evento é único) |
-| **Showdown** | As fechadas viram em sequência por assento (120 ms). A melhor mão sobe 4 ap com borda `gold500` |
+| **Desistir** | As cartas deslizam 12 ap para baixo, inclinam 8° e somem (220 ms, easeIn). As cartas do oponente viram mini fechadas acinzentadas. Quem entra na mesa já desistido (snapshot, reconexão) vê as cartas apagadas, sem animar |
+| **Revelação simultânea** | Todas as reveladas viram juntas, 40 ms de diferença em ordem horária a partir do jogador local, que não entra na conta (só cosmético; o evento é único) |
+| **Showdown** | As fechadas viram em sequência por assento (120 ms), na mesma ordem horária. A melhor mão sobe 4 ap com borda `gold500` (1 ap, por fora da carta). **"Melhor mão" é decisão do servidor** (`AGENTS.md` §4, regra 1): os vencedores do pote principal (`PotsAwarded.pots[0].winners`) que chegaram ao showdown; empate acende todos; vitória por W.O. (`byForfeit`) não acende ninguém. O cliente nunca compara mãos |
 
 ### 5.2 Números, fichas e tela
 
@@ -391,3 +391,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior). Por padrão respeit
 | 2026-12-09 | D-037 | §2.1: o PO aprova manter `crimson300` e `paper300` nos usos da tabela mesmo abaixo de AA (piso 3:1, testado); fecha a P-19 | PO + Mobile & Game Feel Dev |
 | 2026-12-09 | D-039 | §2.4: a carta mantém o tamanho do layout com `FilterQuality.none` nas escalas não inteiras (sem `floor`), decidido pelos goldens da M3-T7 em `artScale` 4, 6 e 8; §5.1: a mola do overshoot do flip parte com velocidade 4/s (≈ 10%) | Mobile |
 | 2026-12-10 | D-043 | §4.3: estados terminais `SessionReplaced` (tela cheia, `JOGAR AQUI`) e `ClientOutdated` (tela cheia, sem botão), aviso "você não está mais na mesa" (`Resync` → `NOT_SEATED`) e regra da mesa sem snapshot (`Resync`); sem asset novo (M3-T17; P-32, P-33, P-34) | Mobile |
+| 2026-12-10 | D-044 | §5.1: M3-T18. A "melhor mão" do showdown é a dos vencedores do pote principal no `PotsAwarded` (nada de ranking no cliente), a ordem do flip é horária a partir do jogador local (que não conta), e quem chega já desistido vê as cartas apagadas; o pulso do anel nos 3 s finais (§5.2) sai do relógio do servidor (`deadline − serverNow`) | Mobile & Game Feel Dev |

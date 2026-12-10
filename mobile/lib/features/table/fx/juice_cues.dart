@@ -128,6 +128,15 @@ final class ToastCue extends JuiceCue {
   final String text;
 }
 
+/// O contorno `jade400` da carta −1 que salvou você, pulsando 2× (`docs/05` §5.2, "Salvo pelo −1").
+/// Vem junto do [ToastCue] "SALVO!"; o leque da mão desenha.
+final class SavedGlowCue extends JuiceCue {
+  const SavedGlowCue({super.delay});
+
+  /// Duração dos 2 pulsos.
+  static const Duration duration = Duration(milliseconds: 900);
+}
+
 /// Tudo o que um evento dispara. [occupancy] é quanto a fila espera antes da próxima batida;
 /// [immediate] fura a fila (início do seu turno: o jogador nunca perde tempo por animação).
 @immutable
@@ -335,6 +344,7 @@ JuiceBeat _hit(
         cues.addAll(const <JuiceCue>[
           SfxCue(Sfx.save, delay: at),
           ToastCue('SALVO!', delay: at),
+          SavedGlowCue(delay: at),
         ]);
       }
     }

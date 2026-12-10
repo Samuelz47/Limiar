@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:limiar/app/theme/motion.dart';
+import 'package:limiar/app/theme/tokens.dart';
 import 'package:limiar/core/pixel/pixel.dart';
 import 'package:limiar/features/table/widgets/card_sprite.dart';
 import 'package:limiar/features/table/widgets/card_widget.dart';
@@ -29,6 +30,10 @@ CardWidgetState _state(WidgetTester tester) =>
 Widget _card(CardWidget card) => pixelHarness(
       Padding(padding: const EdgeInsets.all(40), child: card),
     );
+
+bool _isOutline(Element e) =>
+    e.widget is CustomPaint &&
+    (e.widget as CustomPaint).painter is CardOutlinePainter;
 
 void main() {
   group('sprites', () {
@@ -238,6 +243,121 @@ void main() {
       expect(maxSx, lessThan(1.15)); // leve (≈ 10%)
       await tester.pumpAndSettle();
       expect(_decompose(_state(tester).debugTransform).sx, closeTo(1, 1e-3));
+    });
+
+    testWidgets('flip escalonado: espera flipDelay e só então vira',
+        (tester) async {
+      useArtScale(tester, 4);
+      await tester.pumpWidget(_card(const CardWidget()));
+      await tester.pumpWidget(
+        _card(
+          const CardWidget(
+            value: 6,
+            flipDelay: Duration(milliseconds: 120),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(_decompose(_state(tester).debugTransform).sx, 1, reason: 'espera');
+      expect(_state(tester).debugShownValue, isNull);
+
+      await tester
+          .pump(const Duration(milliseconds: 20)); // o timer dispara (120 ms)
+      await tester.pump(const Duration(milliseconds: 1)); // 1º frame do flip
+      await tester.pump(const Duration(milliseconds: 45)); // metade do flip
+      expect(
+        _decompose(_state(tester).debugTransform).sx,
+        inExclusiveRange(0, 1),
+      );
+      await tester.pumpAndSettle();
+      expect(_state(tester).debugShownValue, 6);
+    });
+
+    testWidgets('flip escalonado: um flip novo cancela o que esperava',
+        (tester) async {
+      useArtScale(tester, 4);
+      await tester.pumpWidget(_card(const CardWidget()));
+      await tester.pumpWidget(
+        _card(
+          const CardWidget(value: 6, flipDelay: Duration(milliseconds: 120)),
+        ),
+      );
+      await tester.pumpWidget(_card(const CardWidget())); // voltou ao verso
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(_state(tester).debugShownValue, isNull);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('desistir: desliza 12 ap, inclina 8° e some em 220 ms',
+        (tester) async {
+      useArtScale(tester, 4);
+      await tester.pumpWidget(_card(const CardWidget(value: 3)));
+      await tester.pumpWidget(_card(const CardWidget(value: 3, folded: true)));
+      await tester.pump(const Duration(milliseconds: 110));
+      final mid = _state(tester).debugTransform;
+      expect(mid.getTranslation().y, inExclusiveRange(0, 12 * 4));
+      expect(find.byType(Opacity), findsOneWidget);
+      expect(
+        tester.widget<Opacity>(find.byType(Opacity)).opacity,
+        inExclusiveRange(0, 1),
+      );
+
+      await tester.pump(const Duration(milliseconds: 120));
+      final end = _state(tester).debugTransform;
+      expect(end.getTranslation().y, closeTo(12 * 4, 1e-6));
+      expect(math.asin(end.entry(1, 0)), closeTo(8 * math.pi / 180, 1e-9));
+      expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 0);
+    });
+
+    testWidgets('desistir: já desistida ao nascer não anima (snapshot)',
+        (tester) async {
+      useArtScale(tester, 4);
+      await tester.pumpWidget(_card(const CardWidget(value: 3, folded: true)));
+      expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 0);
+      expect(tester.hasRunningAnimations, isFalse);
+    });
+
+    testWidgets('desistir com "Reduzir movimento": só apaga, em 150 ms',
+        (tester) async {
+      useArtScale(tester, 4);
+      await tester.pumpWidget(
+        _card(const CardWidget(value: 3, reduceMotion: true)),
+      );
+      await tester.pumpWidget(
+        _card(const CardWidget(value: 3, folded: true, reduceMotion: true)),
+      );
+      await tester.pump(const Duration(milliseconds: 160));
+      expect(_state(tester).debugTransform.getTranslation().y, 0);
+      expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 0);
+    });
+
+    testWidgets('melhor mão: sobe 4 ap e acende a borda gold500',
+        (tester) async {
+      useArtScale(tester, 4);
+      await tester.pumpWidget(_card(const CardWidget(value: 5)));
+      expect(find.byType(CustomPaint).evaluate().where(_isOutline), isEmpty);
+
+      await tester
+          .pumpWidget(_card(const CardWidget(value: 5, bestHand: true)));
+      await tester.pumpAndSettle();
+      expect(
+        _state(tester).debugTransform.getTranslation().y,
+        closeTo(-16, 1e-3),
+      );
+      final outline = tester
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((c) => c.painter)
+          .whereType<CardOutlinePainter>()
+          .single;
+      expect(outline.color, LimiarColors.gold500);
+      expect(outline.apDp, 4);
+
+      await tester.pumpWidget(_card(const CardWidget(value: 5)));
+      await tester.pumpAndSettle();
+      expect(
+        _state(tester).debugTransform.getTranslation().y,
+        closeTo(0, 1e-3),
+      );
     });
 
     testWidgets('distribuir: nasce no baralho girada −12° e voa até o slot',

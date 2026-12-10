@@ -18,6 +18,22 @@ import '../../../core/time/server_clock.dart';
 /// o fim do turno é o servidor; este valor não vira timeout.
 const Duration kTurnWindow = Duration(seconds: 10);
 
+/// Pulso do anel nos 3 s finais (`docs/05` §5.2): a escala sobe a [kRingPulseScale] no tique de
+/// cada segundo e volta a 1,0 até o próximo.
+const double kRingPulseScale = 1.08;
+const Duration kRingPulseWindow = Duration(seconds: 3);
+
+/// Escala do anel com [remaining] de turno: 1,0 fora dos 3 s finais; dentro deles, 1,08 no tique
+/// (3 s, 2 s, 1 s) e `easeOut` de volta a 1,0 até o tique seguinte. Pura: o relógio é do servidor
+/// (`deadline − serverNow`), o pulso nunca começa "ao receber o evento".
+double ringPulseScale(Duration remaining) {
+  final ms = remaining.inMilliseconds;
+  if (ms <= 0 || ms > kRingPulseWindow.inMilliseconds) return 1;
+  // 0 no tique, aproximando-se de 1 até o tique seguinte
+  final phase = ((1000 - ms % 1000) % 1000) / 1000;
+  return 1 + (kRingPulseScale - 1) * (1 - Curves.easeOut.transform(phase));
+}
+
 /// Passo de reconsulta do relógio.
 const Duration kCountdownStep = Duration(milliseconds: 50);
 
@@ -145,12 +161,23 @@ class TimerRing extends StatelessWidget {
         );
     final d = deadline;
     if (d == null) return RepaintBoundary(child: ring(1));
+    // "Reduzir movimento" desliga o pulso (`docs/05` §5.5)
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return RepaintBoundary(
       child: Countdown(
         clock: clock,
         deadline: d,
         window: window,
-        builder: (context, fraction, seconds) => ring(fraction),
+        builder: (context, fraction, seconds) {
+          final scale = reduce ? 1.0 : ringPulseScale(clock.remaining(d));
+          // sempre o mesmo widget (só a escala muda): o avatar não é recriado a cada tique;
+          // vizinho mais próximo para o pixel continuar nítido ao crescer
+          return Transform.scale(
+            scale: scale,
+            filterQuality: scale == 1 ? null : FilterQuality.none,
+            child: ring(fraction),
+          );
+        },
       ),
     );
   }
