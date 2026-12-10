@@ -34,8 +34,12 @@ abstract final class CardSprites {
   /// Valores que têm face (`docs/01` §2): −1 e 1…7.
   static const List<int> values = <int>[-1, 1, 2, 3, 4, 5, 6, 7];
 
-  /// Versos que já têm sprite no repositório (D-019). Os outros caem no [CardBackFallback].
+  /// Versos com sprite no repositório (D-019, M3-T13: os 6 SKUs de `02` §4). SKU desconhecido
+  /// cai no [CardBackFallback].
   static const Set<String> shippedBacks = <String>{
+    'back_plain',
+    'back_diamonds',
+    'back_waves',
     'back_constellation',
     'back_stained_glass',
     'back_matte_gold',
