@@ -83,7 +83,8 @@ void main() {
           await expectLater(
             find.byKey(const Key('table-screen')),
             matchesGoldenFile(
-                'goldens/barra_${caseName}_${name}_texto$scaleName.png'),
+              'goldens/barra_${caseName}_${name}_texto$scaleName.png',
+            ),
           );
         });
       }
