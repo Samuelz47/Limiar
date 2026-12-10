@@ -1,5 +1,5 @@
 /// Barra superior (`docs/05` §4): voltar, sala e ante. Os botões de som e ajustes ficam no
-/// [trailing] (chegam com o áudio, M3-T10).
+/// [trailing] (M3-T10: `TableTopBarActions`).
 library;
 
 import 'dart:math' as math;
@@ -19,7 +19,8 @@ class TableTopBar extends StatelessWidget {
     required this.title,
     this.onBack,
     this.trailing,
-  });
+    this.trailingSlots = 1,
+  }) : assert(trailingSlots >= 1);
 
   /// "NOVATO · ANTE 10".
   final String title;
@@ -30,34 +31,45 @@ class TableTopBar extends StatelessWidget {
   /// Botões à direita (som, ajustes).
   final Widget? trailing;
 
+  /// Quantos alvos de toque de 48 dp o [trailing] ocupa. A esquerda reserva a mesma largura para
+  /// o título continuar centrado.
+  final int trailingSlots;
+
   @override
   Widget build(BuildContext context) {
     final grid = PixelGrid.of(context);
     final side = math.max(kMinTouchTargetDp, grid.toDp(16));
+    final sideBox = side * trailingSlots;
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: grid.toDp(Spacing.s1)),
       child: Row(
         children: <Widget>[
-          Semantics(
-            button: true,
-            enabled: onBack != null,
-            label: 'Sair da mesa',
-            excludeSemantics: true,
-            child: GestureDetector(
-              key: kTableBackKey,
-              behavior: HitTestBehavior.opaque,
-              onTap: onBack,
-              child: SizedBox(
-                width: side,
-                height: side,
-                child: Center(
-                  child: CustomPaint(
-                    size: Size.square(grid.toDp(14)),
-                    painter: _ArrowPainter(
-                      apDp: grid.ap,
-                      color: onBack == null
-                          ? LimiarColors.text500
-                          : LimiarColors.text100,
+          SizedBox(
+            width: sideBox,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Semantics(
+                button: true,
+                enabled: onBack != null,
+                label: 'Sair da mesa',
+                excludeSemantics: true,
+                child: GestureDetector(
+                  key: kTableBackKey,
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onBack,
+                  child: SizedBox(
+                    width: side,
+                    height: side,
+                    child: Center(
+                      child: CustomPaint(
+                        size: Size.square(grid.toDp(14)),
+                        painter: _ArrowPainter(
+                          apDp: grid.ap,
+                          color: onBack == null
+                              ? LimiarColors.text500
+                              : LimiarColors.text100,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -78,7 +90,7 @@ class TableTopBar extends StatelessWidget {
             ),
           ),
           SizedBox(
-            width: side,
+            width: sideBox,
             height: side,
             child: trailing,
           ),

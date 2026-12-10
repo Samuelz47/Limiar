@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../core/pixel/pixel.dart';
 import '../background/felt_background.dart';
+import '../fx/table_fx.dart';
 import 'table_geometry.dart';
 
 /// Chaves das regiões, para os testes localizarem as caixas.
@@ -87,24 +88,34 @@ class TableLayout extends StatelessWidget {
           r.actions.right - grid.toDp(Spacing.s2),
           r.actions.bottom - grid.toDp(Spacing.s2),
         );
-        return FeltBackground(
-          child: Stack(
-            clipBehavior: Clip.hardEdge,
-            children: <Widget>[
-              _fill(TableKeys.topBar, r.topBar, topBar),
-              _fill(
-                TableKeys.opponents,
-                r.opponents,
-                const SizedBox.expand(),
-              ),
-              for (final o in opponents) _seat(o, r.opponents, grid),
-              _fill(TableKeys.center, r.center, center),
-              _fill(TableKeys.hand, r.hand, hand),
-              _fill(TableKeys.actions, r.actions, const SizedBox.expand()),
-              _fill(TableKeys.turnStrip, stripRect, turnStrip),
-              _fill(TableKeys.actionSlot, slotRect, actionBar),
-            ],
+        final stack = Stack(
+          clipBehavior: Clip.hardEdge,
+          children: <Widget>[
+            _fill(TableKeys.topBar, r.topBar, topBar),
+            _fill(
+              TableKeys.opponents,
+              r.opponents,
+              const SizedBox.expand(),
+            ),
+            for (final o in opponents) _seat(o, r.opponents, grid),
+            _fill(TableKeys.center, r.center, center),
+            _fill(TableKeys.hand, r.hand, hand),
+            _fill(TableKeys.actions, r.actions, const SizedBox.expand()),
+            _fill(TableKeys.turnStrip, stripRect, turnStrip),
+            _fill(TableKeys.actionSlot, slotRect, actionBar),
+          ],
+        );
+        // `uPulse` do juice (estouro, vitória), quando a mesa tem `TableFx` acima.
+        final pulse = FxScope.maybeOf(context)?.pulse;
+        if (pulse == null) return FeltBackground(child: stack);
+        return ValueListenableBuilder<FeltPulse>(
+          valueListenable: pulse,
+          builder: (context, p, child) => FeltBackground(
+            pulse: p.value.clamp(0.0, 1.0),
+            pulseColor: p.color,
+            child: child!,
           ),
+          child: stack,
         );
       },
     );

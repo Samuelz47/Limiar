@@ -15,7 +15,9 @@ import '../../../contracts/contracts.dart';
 import '../../../core/pixel/pixel.dart';
 import '../state/table_reducer.dart' show TablePhases;
 import '../state/table_store.dart';
+import '../fx/table_fx.dart';
 import 'action_bar_controller.dart';
+import 'settings_sheet.dart' show IconSprite;
 
 /// Chaves dos botões, para os testes.
 abstract final class ActionKeysUi {
@@ -57,6 +59,7 @@ class ActionButton extends StatefulWidget {
     this.large = false,
     this.pressed = false,
     this.chevron = false,
+    this.icon,
   });
 
   final String label;
@@ -71,6 +74,9 @@ class ActionButton extends StatefulWidget {
 
   /// Seta para cima: o botão abre o sheet de aposta.
   final bool chevron;
+
+  /// Ícone da M3-T13 à esquerda do texto (`fold`, `check`, `hit`, `stay`, `reveal`, `allin`).
+  final String? icon;
 
   @override
   State<ActionButton> createState() => _ActionButtonState();
@@ -91,6 +97,8 @@ class _ActionButtonState extends State<ActionButton> {
     final color = panel.onFill;
     final base = widget.large ? LimiarText.buttonLg : LimiarText.button;
     final grid = PixelGrid.of(context);
+    final onTap = widget.onTap;
+    final icon = widget.icon;
     return Semantics(
       button: true,
       enabled: enabled,
@@ -98,7 +106,13 @@ class _ActionButtonState extends State<ActionButton> {
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
+        onTap: onTap == null
+            ? null
+            : () {
+                // `docs/05` §5.4: toque em botão
+                FxScope.maybeOf(context)?.selection();
+                onTap();
+              },
         onTapDown: enabled ? (_) => _setDown(true) : null,
         onTapUp: (_) => _setDown(false),
         onTapCancel: () => _setDown(false),
@@ -114,6 +128,17 @@ class _ActionButtonState extends State<ActionButton> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
+                    if (icon != null) ...<Widget>[
+                      IconSprite(
+                        icon,
+                        // sprites de 64 px (P-41): 16 ap no botão grande, 12 ap no comum
+                        sizeAp: widget.large ? 16 : 12,
+                        color: enabled || widget.pressed
+                            ? null
+                            : LimiarColors.text500,
+                      ),
+                      SizedBox(width: grid.toDp(Spacing.s1)),
+                    ],
                     Text(
                       widget.label,
                       maxLines: 1,
@@ -279,6 +304,7 @@ class ActionBar extends ConsumerWidget {
         child: ActionButton(
           key: ActionKeysUi.reveal,
           label: 'MOSTRAR',
+          icon: 'reveal',
           style: PixelPanelStyle.primary,
           large: true,
           pressed: ui.sending == ActionKeys.reveal,
@@ -299,7 +325,7 @@ class ActionBar extends ConsumerWidget {
       // turno sem `legal` (superado no lote): layout neutro, tudo desabilitado
       return <Widget>[
         const Expanded(
-          child: ActionButton(label: 'PASSAR', onTap: null),
+          child: ActionButton(label: 'PASSAR', icon: 'check', onTap: null),
         ),
         const Expanded(
           child: ActionButton(
@@ -327,6 +353,7 @@ class ActionBar extends ConsumerWidget {
           child: ActionButton(
             key: ActionKeysUi.check,
             label: 'PASSAR',
+            icon: 'check',
             pressed: ui.sending == ActionKeys.check,
             onTap: !busy
                 ? () => ctl.placeBet(ActionKeys.check, BetAction.check)
@@ -341,6 +368,7 @@ class ActionBar extends ConsumerWidget {
         child: ActionButton(
           key: ActionKeysUi.fold,
           label: 'DESISTIR',
+          icon: 'fold',
           style: kFoldStyle,
           pressed: ui.sending == ActionKeys.fold,
           onTap: !busy && legal.canFold
@@ -374,6 +402,7 @@ class ActionBar extends ConsumerWidget {
         child: ActionButton(
           key: ActionKeysUi.hit,
           label: 'PUXAR',
+          icon: 'hit',
           large: true,
           style: PixelPanelStyle.primary,
           pressed: ui.sending == ActionKeys.hit,
@@ -386,6 +415,7 @@ class ActionBar extends ConsumerWidget {
         child: ActionButton(
           key: ActionKeysUi.stay,
           label: 'PARAR',
+          icon: 'stay',
           large: true,
           pressed: ui.sending == ActionKeys.stay,
           onTap: !busy && legal != null && legal.canStay

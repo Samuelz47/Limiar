@@ -11,10 +11,13 @@ import '../../../app/theme/typography.dart';
 import '../../../contracts/contracts.dart';
 import '../../../core/pixel/pixel.dart';
 import '../../lobby/rooms.dart';
+import '../fx/fx_overlay.dart';
+import '../fx/table_fx.dart';
 import '../state/table_store.dart';
 import '../widgets/action_bar.dart';
 import '../widgets/action_bar_controller.dart';
 import '../widgets/bet_sheet.dart';
+import '../widgets/settings_sheet.dart';
 import 'hand_fan.dart';
 import 'opponent_seat.dart';
 import 'table_center.dart';
@@ -82,10 +85,76 @@ class TableScreen extends ConsumerWidget {
         error ?? ref.watch(actionControllerProvider.select((u) => u.toast));
     final grid = PixelGrid.of(context);
 
-    final topBar = TableTopBar(title: title ?? '', onBack: onLeave);
+    final topBar = TableTopBar(
+      title: title ?? '',
+      onBack: onLeave,
+      trailing: const TableTopBarActions(),
+      trailingSlots: 2,
+    );
     if (seating == null) {
       // Ainda sem snapshot: o servidor manda um ao sentar; o `Resync` cobre o resto.
-      return ColoredBox(
+      return TableFx(
+        child: Stack(
+          children: <Widget>[
+            Positioned.fill(child: _loading(topBar)),
+            const Positioned.fill(child: SettingsSheetHost()),
+          ],
+        ),
+      );
+    }
+
+    final placements = TableGeometry.placements(
+      yourSeat: seating.you,
+      occupied: <bool>[
+        for (var i = 0; i < 6; i++) (seating.occupied >> i) & 1 == 1,
+      ],
+    );
+    final seatHeight = OpponentSeat.heightDp(context);
+
+    // Pontos de partida/chegada das fichas: o centro do assento no arco, a coluna do stack na
+    // sua mão e o pote no centro. Mesma geometria do `TableLayout` (mesmo tamanho de tela).
+    Offset? anchorFor(int? seat, Size size) {
+      final r = TableGeometry.regions(
+        size: size,
+        padding: MediaQuery.paddingOf(context),
+        grid: grid,
+      );
+      if (seat == null) {
+        return Offset(r.center.center.dx, r.center.bottom - grid.toDp(8));
+      }
+      if (seat == seating.you) {
+        return Offset(
+          r.hand.right - grid.toDp(HandInfo.widthAp ~/ 2 + Spacing.s2),
+          r.hand.center.dy,
+        );
+      }
+      for (final p in placements) {
+        if (p.seat == seat) {
+          return TableGeometry.slotRect(
+            slot: p.slot,
+            opponents: r.opponents,
+            grid: grid,
+            seatHeight: seatHeight,
+          ).center;
+        }
+      }
+      return null;
+    }
+
+    return TableFx(
+      overlay: FxOverlay(anchorFor: anchorFor),
+      child: _table(
+        context,
+        topBar: topBar,
+        placements: placements,
+        seatHeight: seatHeight,
+        message: message,
+        grid: grid,
+      ),
+    );
+  }
+
+  Widget _loading(Widget topBar) => ColoredBox(
         key: const Key('table-loading'),
         color: LimiarColors.felt900,
         child: SafeArea(
@@ -104,22 +173,22 @@ class TableScreen extends ConsumerWidget {
           ),
         ),
       );
-    }
 
-    final placements = TableGeometry.placements(
-      yourSeat: seating.you,
-      occupied: <bool>[
-        for (var i = 0; i < 6; i++) (seating.occupied >> i) & 1 == 1,
-      ],
-    );
-
+  Widget _table(
+    BuildContext context, {
+    required Widget topBar,
+    required List<OpponentPlacement> placements,
+    required double seatHeight,
+    required String? message,
+    required PixelGridData grid,
+  }) {
     return Stack(
       key: const Key('table-screen'),
       children: <Widget>[
         Positioned.fill(
           child: TableLayout(
             topBar: topBar,
-            seatHeight: OpponentSeat.heightDp(context),
+            seatHeight: seatHeight,
             opponents: <OpponentSlotChild>[
               for (final p in placements)
                 OpponentSlotChild(
@@ -135,6 +204,7 @@ class TableScreen extends ConsumerWidget {
           ),
         ),
         Positioned.fill(child: TableSheets(onLeave: onLeave)),
+        const Positioned.fill(child: SettingsSheetHost()),
         if (message != null)
           Positioned(
             left: grid.toDp(Spacing.s2),
@@ -176,10 +246,15 @@ class _Hand extends ConsumerWidget {
     final slot = choosing && pending != null && pending.handId == handId
         ? pending.slot
         : null;
+    final tap =
+        onCardTap ?? ref.read(actionControllerProvider.notifier).selectSlot;
+    final fx = FxScope.maybeOf(context);
     return HandZone(
       onCardTap: choosing
-          ? (onCardTap ??
-              ref.read(actionControllerProvider.notifier).selectSlot)
+          ? (slot) {
+              fx?.selection(); // `docs/05` §5.4: selecionar carta
+              tap(slot);
+            }
           : null,
       pendingSlot: slot,
     );

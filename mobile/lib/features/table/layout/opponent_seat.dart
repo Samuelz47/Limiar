@@ -10,6 +10,7 @@ import '../../../app/theme/typography.dart';
 import '../../../contracts/contracts.dart';
 import '../../../core/pixel/pixel.dart';
 import '../../../core/time/server_clock.dart';
+import '../fx/pop_digits.dart';
 import '../state/table_store.dart';
 import '../widgets/card_sprite.dart';
 import 'avatar_sprite.dart';
@@ -224,7 +225,7 @@ class _StackDigits extends StatelessWidget {
       height: PixelGrid.of(context).toDp(SeatMetrics.stackHeightAp),
       child: Align(
         alignment: Alignment.topCenter,
-        child: PixelDigits.chips(
+        child: PopDigits(
           stack,
           scale: SeatMetrics.stackScale,
           color: LimiarColors.gold300,

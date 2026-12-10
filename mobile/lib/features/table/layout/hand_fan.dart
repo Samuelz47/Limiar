@@ -12,6 +12,7 @@ import '../../../app/theme/tokens.dart';
 import '../../../app/theme/typography.dart';
 import '../../../contracts/contracts.dart';
 import '../../../core/pixel/pixel.dart';
+import '../fx/pop_digits.dart';
 import '../state/table_store.dart';
 import '../widgets/card_widget.dart';
 
@@ -398,7 +399,7 @@ class HandInfo extends StatelessWidget {
             ],
             if (stack != null) ...<Widget>[
               Text('STACK', style: label),
-              PixelDigits.chips(
+              PopDigits(
                 stack,
                 key: const Key('hand-stack'),
                 scale: 2,
