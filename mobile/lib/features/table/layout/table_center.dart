@@ -9,6 +9,8 @@ import '../../../app/theme/tokens.dart';
 import '../../../app/theme/typography.dart';
 import '../../../contracts/contracts.dart';
 import '../../../core/pixel/pixel.dart';
+import '../fx/limit_roll.dart';
+import '../fx/pop_digits.dart';
 import '../state/table_store.dart';
 import '../widgets/card_sprite.dart';
 
@@ -34,7 +36,10 @@ class TableCenter extends ConsumerWidget {
               child: Stack(
                 alignment: Alignment.center,
                 children: <Widget>[
-                  LimitPlate(limit: limit),
+                  LimitRoll(
+                    limit: limit,
+                    builder: (context, shown) => LimitPlate(limit: shown),
+                  ),
                   Positioned(
                     left: grid.toDp(Spacing.s2),
                     top: 0,
@@ -154,7 +159,7 @@ class PotsRow extends StatelessWidget {
             if (i > 0) Text('  ·  ', style: label),
             Text(items[i].$1, style: label),
             SizedBox(width: grid.toDp(Spacing.s1)),
-            PixelDigits.chips(
+            PopDigits(
               items[i].$2,
               scale: 2,
               color: LimiarColors.gold300,

@@ -5,7 +5,7 @@
 /// Todo número vem do servidor: o intervalo do slider é `minBet`/`minRaiseTo` até `maxRaiseTo`
 /// do `legal`; o all-in, `allInAmount`. O cliente não calcula pote nem valor de atalho: `½ POTE`
 /// e `POTE` só ligam se quem monta o sheet receber o valor pronto (hoje o contrato não o traz;
-/// ver [BetSheet.halfPotTo]). Haptics e SFX são da M3-T10.
+/// ver [BetSheet.halfPotTo]). O slider dá `selectionClick` a cada 10% do range (M3-T10).
 library;
 
 import 'package:flutter/widgets.dart';
@@ -16,6 +16,7 @@ import '../../../app/theme/typography.dart';
 import '../../../contracts/contracts.dart';
 import '../../../core/pixel/pixel.dart';
 import '../../../core/pixel/pixel_slider.dart';
+import '../fx/table_fx.dart';
 import '../layout/table_clock.dart';
 import '../layout/timer_ring.dart';
 import '../layout/turn_strip.dart';
@@ -94,6 +95,21 @@ class TableSheets extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// `selectionClick` a cada 10% do range do slider (`docs/05` §5.4): dispara quando o valor
+/// cruza uma fronteira de décimo.
+void sliderStepHaptic(
+  BuildContext context,
+  int from,
+  int to,
+  int min,
+  int max,
+) {
+  final span = max - min;
+  if (span <= 0) return;
+  int tenth(int v) => ((v - min).clamp(0, span) * 10) ~/ span;
+  if (tenth(from) != tenth(to)) FxScope.maybeOf(context)?.selection();
 }
 
 /// Cabeçalho do sheet de recompra: segundos até o prazo (relógio do servidor) e o título.
@@ -330,7 +346,12 @@ class _BetSheetState extends State<BetSheet> {
           max: _hasRange ? _max! : 0,
           value: _value,
           semanticLabel: 'Valor da aposta',
-          onChanged: _sliderOn ? _pick : null,
+          onChanged: _sliderOn
+              ? (v) {
+                  sliderStepHaptic(context, _value, v, _min!, _max!);
+                  _pick(v);
+                }
+              : null,
         ),
         shortcuts: Row(
           children: <Widget>[
@@ -354,6 +375,7 @@ class _BetSheetState extends State<BetSheet> {
               child: ActionButton(
                 key: SheetKeys.allIn,
                 label: 'ALL-IN',
+                icon: 'allin',
                 style: _allIn ? PixelPanelStyle.danger : PixelPanelStyle.button,
                 onTap: _legal.allInAmount != null ? _pickAllIn : null,
               ),
@@ -414,7 +436,10 @@ class _RebuySheetState extends State<RebuySheet> {
         value: _value,
         semanticLabel: 'Valor da recompra',
         onChanged: ok && offer.max > offer.min
-            ? (v) => setState(() => _value = v)
+            ? (v) {
+                sliderStepHaptic(context, _value, v, offer.min, offer.max);
+                setState(() => _value = v);
+              }
             : null,
       ),
       shortcuts: null,

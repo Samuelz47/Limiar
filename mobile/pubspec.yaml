@@ -12,6 +12,8 @@ dependencies:
     sdk: flutter
   flutter_riverpod: ^3.5.0
   signalr_netcore: ^1.4.4
+  # SFX (docs/05 §6): player por voz em lowLatency; contexto ambient no iOS.
+  audioplayers: ^6.8.1
 
 dev_dependencies:
   flutter_test:
@@ -44,3 +46,20 @@ flutter:
     - assets/sprites/fx/
     - assets/sprites/table/
     - assets/sprites/brand/
+    # Os 15 SFX do MVP (docs/05 §6, M3-T14), tocados pelo SfxService (M3-T10). Um por arquivo para
+    # `sources.json` (origem de cada take) ficar fora do bundle.
+    - assets/sfx/shuffle.ogg
+    - assets/sfx/deal.ogg
+    - assets/sfx/flip.ogg
+    - assets/sfx/chip.ogg
+    - assets/sfx/chips_collect.ogg
+    - assets/sfx/check.ogg
+    - assets/sfx/fold.ogg
+    - assets/sfx/allin.ogg
+    - assets/sfx/turn.ogg
+    - assets/sfx/tick.ogg
+    - assets/sfx/win.ogg
+    - assets/sfx/bust.ogg
+    - assets/sfx/save.ogg
+    - assets/sfx/ui_click.ogg
+    - assets/sfx/purchase.ogg
