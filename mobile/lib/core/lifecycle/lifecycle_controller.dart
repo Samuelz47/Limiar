@@ -12,6 +12,10 @@
 ///     (ou um `SyncClock`, no lobby) como sonda, com prazo curto ([probeTimeout]). Sem resposta,
 ///     reconecta já; o servidor manda o `TableSnapshot` ao conectar. Respondendo, renova o relógio
 ///     ([HubClient.refreshClock]): o relógio monotônico do aparelho pode ter parado em background.
+/// - Parada de vez por ordem do servidor (`SessionReplaced`, `ClientOutdated`; M3-T17, docs/05 §4.3):
+///   [terminal] diz qual, o app mostra a tela cheia e **nada reconecta sozinho**. Só
+///   [resumeSession] (toque em `JOGAR AQUI`, só para `SessionReplaced`) volta a conectar; ao
+///   conectar, se havia mesa, pede o estado de novo (o jogador pode ter saído dela nesse meio-tempo).
 /// - Banner: visível enquanto o hub está `reconnecting` e, se havia mesa, até chegar o snapshot
 ///   dela. Uma volta do background com a conexão saudável é silenciosa (sem piscar).
 library;
@@ -35,6 +39,10 @@ class LifecycleController extends ChangeNotifier {
     _statusSub = hub.statusChanges.listen(_onStatus);
     _eventsSub = hub.events.listen(_onEvent);
     _visible = _computeVisible();
+    if (hub.status == HubStatus.closed) {
+      _terminal = _shownTerminal = hub.closeReason;
+      _catchUpAfterClose = true;
+    }
   }
 
   final HubClient _hub;
@@ -43,6 +51,8 @@ class LifecycleController extends ChangeNotifier {
   late final StreamSubscription<EventEnvelope> _eventsSub;
 
   bool _awaitingSnapshot = false;
+  bool _catchUpAfterClose = false;
+  HubCloseReason? _terminal;
   bool _wentToBackground = false;
   bool _visible = false;
   bool _disposed = false;
@@ -50,6 +60,20 @@ class LifecycleController extends ChangeNotifier {
 
   /// O banner "reconectando" deve aparecer.
   bool get showReconnecting => _visible;
+
+  /// O servidor mandou o app parar de vez (tela cheia, docs/05 §4.3), ou `null`.
+  HubCloseReason? get terminal => _terminal;
+
+  /// `JOGAR AQUI` (docs/05 §4.3): o jogador escolheu assumir a sessão neste aparelho. Só vale para
+  /// `SessionReplaced`; com `ClientOutdated` reconectar seria recusado de novo.
+  Future<void> resumeSession() async {
+    if (_disposed || _terminal != HubCloseReason.sessionReplaced) return;
+    try {
+      await _hub.start();
+    } catch (_) {
+      // `start` não lança com o hub vivo; descartado: nada a fazer.
+    }
+  }
 
   /// Reconectou e a mesa ainda não voltou ao estado do servidor.
   @visibleForTesting
@@ -116,6 +140,12 @@ class LifecycleController extends ChangeNotifier {
         // Caiu com uma mesa aberta: o estado dela só volta com o snapshot do servidor.
         if (_hub.tableId != null) _awaitingSnapshot = true;
       case HubStatus.connected:
+        if (_catchUpAfterClose) {
+          _catchUpAfterClose = false;
+          // Voltou depois de uma parada de vez: se havia mesa, o estado dela só vale com o
+          // snapshot (o servidor manda ao conectar se ainda está sentado; senão `NOT_SEATED`).
+          if (_hub.tableId != null) _awaitingSnapshot = true;
+        }
         if (_awaitingSnapshot) {
           final table = _hub.tableId;
           if (table == null) {
@@ -126,11 +156,15 @@ class LifecycleController extends ChangeNotifier {
             unawaited(_catchUp(table));
           }
         }
-      case HubStatus.idle:
       case HubStatus.closed:
         _awaitingSnapshot = false;
+        _terminal = _hub.closeReason;
+        _catchUpAfterClose = true;
+      case HubStatus.idle:
+        _awaitingSnapshot = false;
+        _terminal = null;
       case HubStatus.connecting:
-        break;
+        _terminal = null;
     }
     _refresh();
   }
@@ -158,10 +192,13 @@ class LifecycleController extends ChangeNotifier {
   bool _computeVisible() =>
       _hub.status == HubStatus.reconnecting || _awaitingSnapshot;
 
+  HubCloseReason? _shownTerminal;
+
   void _refresh() {
     final next = _computeVisible();
-    if (next == _visible || _disposed) return;
+    if (_disposed || (next == _visible && _terminal == _shownTerminal)) return;
     _visible = next;
+    _shownTerminal = _terminal;
     notifyListeners();
   }
 

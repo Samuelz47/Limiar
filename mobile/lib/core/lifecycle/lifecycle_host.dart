@@ -1,5 +1,5 @@
 /// Liga o [LifecycleController] ao app: observa o ciclo de vida e põe o banner "reconectando"
-/// por cima do conteúdo (M3-T12).
+/// por cima do conteúdo (M3-T12) e a tela cheia dos estados terminais (M3-T17).
 library;
 
 import 'dart:async';
@@ -10,6 +10,7 @@ import '../../app/theme/typography.dart';
 import '../net/hub_client.dart';
 import '../pixel/pixel.dart';
 import 'lifecycle_controller.dart';
+import 'terminal_screen.dart';
 
 /// Texto do banner (PT-BR original, docs/05 §1).
 const String kReconnectingText = 'Reconectando…';
@@ -64,6 +65,22 @@ class _LifecycleHostState extends State<LifecycleHost>
             builder: (context, _) => _controller.showReconnecting
                 ? const ReconnectBanner()
                 : const SizedBox.shrink(),
+          ),
+        ),
+        // Parada de vez por ordem do servidor: tela cheia por cima de tudo (docs/05 §4.3).
+        Positioned.fill(
+          child: ListenableBuilder(
+            listenable: _controller,
+            builder: (context, _) {
+              final reason = _controller.terminal;
+              if (reason == null) return const SizedBox.shrink();
+              return TerminalScreen(
+                reason: reason,
+                onResume: reason == HubCloseReason.sessionReplaced
+                    ? () => unawaited(_controller.resumeSession())
+                    : null,
+              );
+            },
           ),
         ),
       ],

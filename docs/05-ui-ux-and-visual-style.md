@@ -273,6 +273,23 @@ Posições dos oponentes por tamanho de mesa (o jogador local fica sempre embaix
 | Loja | Abas Mesa / Verso / Avatar · grade 2 colunas com prévia viva (carta com idle) · preço · `COMPRAR` / `EQUIPAR` |
 | Perfil | Avatar, nome gerado, itens equipados, aviso "conta convidada: vincular em breve" |
 
+### 4.3 Conexão encerrada pelo servidor e dessincronia (D-043)
+
+O cliente não decide nada disso (`AGENTS.md` §4, regra 1): ele só reage ao que o servidor mandou (`03` §3.1, §3.3). Tudo é desenhado em código, com `PixelPanel` e os tokens de `§2`, sem asset novo.
+
+**Estados terminais** (o hub para de vez, `HubStatus.closed`): **tela cheia**, não toast. O app não consegue jogar nesse estado, então um aviso que some deixaria o jogador tocando em botões que não fazem nada. A tela cobre o lobby e a mesa, é opaca (fundo `felt900`), engole todo toque e é uma região "viva" para leitor de tela (lê título e texto ao aparecer). Painel centrado, título em `LimiarText.title`, texto em `LimiarText.body`, botão (quando há) com alvo ≥ 48 dp. Não há timer nem haptic.
+
+| Estado | Gatilho (`03`) | Título | Texto | Ação |
+|---|---|---|---|---|
+| Sessão em outro aparelho | `SessionReplaced` | `Sessão em outro aparelho` | `Sua conta foi aberta em outro aparelho. Só um aparelho joga por vez.` | Botão `JOGAR AQUI`: reconecta e assume a sessão (a outra é que cai). Nunca reconecta sozinho: brigar pela sessão derrubaria o outro aparelho em loop |
+| App desatualizado | `ClientOutdated` (`pv` abaixo do mínimo) | `Atualização necessária` | `Esta versão do Limiar é antiga demais para jogar. Atualize o app na loja e abra de novo.` | **Sem botão** na v1.0: reconectar não adianta (o servidor recusaria de novo) e o app ainda não tem link de loja nem como abri-lo. Quando houver listagem nas lojas, ganha `ATUALIZAR` (abre a loja) |
+
+Depois do `JOGAR AQUI`, o cliente pede o estado de novo (o servidor manda o `TableSnapshot` ao conectar se o jogador ainda está sentado; senão vale o aviso abaixo).
+
+**Aviso "você não está mais na mesa"** (P-33): se o `Resync` volta `NOT_SEATED` enquanto o cliente achava que o jogador estava sentado (saiu por AFK ou falta de fichas enquanto estava offline, e o `PlayerRemoved` se perdeu), o app **descarta a mesa e volta ao lobby**, e mostra no lobby o painel de aviso (o mesmo painel `danger` das mensagens de erro do lobby, região viva para leitor de tela) com o texto `Você não está mais nessa mesa.` O aviso fica até o jogador tocar em `JOGAR` (some ao iniciar a ação). Se o jogador mesmo pediu para sair (`LeaveTable` em andamento), volta ao lobby sem aviso.
+
+**Mesa sem snapshot** (P-34): "Sincronizando a mesa..." é só um estado de passagem. Se a mesa deve aparecer e o cliente não tem snapshot (ele chegou antes de a tela existir), o cliente pede `Resync`; se a chamada falhar, pede de novo quando a conexão voltar. A resposta é um snapshot (a mesa aparece) ou `NOT_SEATED` (aviso acima).
+
 ---
 
 ## 5. Game feel e movimento
@@ -373,3 +390,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior). Por padrão respeit
 | 2026-12-09 | D-036 | §2.3: `PixelDigits` ganha a vírgula decimal (glifo de 2 px) e a regra de truncar na formatação (M3-T2); sem mudança de paleta ou de tipografia | Mobile & Game Feel Dev |
 | 2026-12-09 | D-037 | §2.1: o PO aprova manter `crimson300` e `paper300` nos usos da tabela mesmo abaixo de AA (piso 3:1, testado); fecha a P-19 | PO + Mobile & Game Feel Dev |
 | 2026-12-09 | D-039 | §2.4: a carta mantém o tamanho do layout com `FilterQuality.none` nas escalas não inteiras (sem `floor`), decidido pelos goldens da M3-T7 em `artScale` 4, 6 e 8; §5.1: a mola do overshoot do flip parte com velocidade 4/s (≈ 10%) | Mobile |
+| 2026-12-10 | D-043 | §4.3: estados terminais `SessionReplaced` (tela cheia, `JOGAR AQUI`) e `ClientOutdated` (tela cheia, sem botão), aviso "você não está mais na mesa" (`Resync` → `NOT_SEATED`) e regra da mesa sem snapshot (`Resync`); sem asset novo (M3-T17; P-32, P-33, P-34) | Mobile |
