@@ -203,6 +203,9 @@ void main() {
       expect(beat.sounds, contains(Sfx.save));
       expect(beat.sounds, isNot(contains(Sfx.bust)));
       expect(beat.cues.whereType<ToastCue>().single.text, 'SALVO!');
+      // o contorno jade400 da carta −1 acompanha o toast, no mesmo instante
+      final toast = beat.cues.whereType<ToastCue>().single;
+      expect(beat.cues.whereType<SavedGlowCue>().single.delay, toast.delay);
     });
 
     test('−1 que não muda o estouro: nada de sino', () {

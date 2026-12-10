@@ -234,7 +234,11 @@ class TableFxState extends ConsumerState<TableFx>
         if (!controller.reduceMotion) _startShake(cue);
       case PulseCue():
         _startPulse(cue);
-      case ChipFlightCue() || SparksCue() || LimitRollCue() || ToastCue():
+      case ChipFlightCue() ||
+            SparksCue() ||
+            LimitRollCue() ||
+            ToastCue() ||
+            SavedGlowCue():
         controller.emit(cue);
     }
   }

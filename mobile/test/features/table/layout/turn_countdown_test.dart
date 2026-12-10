@@ -83,6 +83,99 @@ void main() {
     });
   });
 
+  group('pulso do anel nos 3 s finais (docs/05 §5.2)', () {
+    test('1,0 fora dos 3 s finais e no prazo vencido', () {
+      expect(ringPulseScale(const Duration(seconds: 10)), 1);
+      expect(ringPulseScale(const Duration(milliseconds: 3001)), 1);
+      expect(ringPulseScale(Duration.zero), 1);
+      expect(ringPulseScale(const Duration(milliseconds: -50)), 1);
+    });
+
+    test('1,08 no tique de cada segundo, voltando a 1,0 até o próximo', () {
+      for (final tick in <int>[3000, 2000, 1000]) {
+        expect(
+          ringPulseScale(Duration(milliseconds: tick)),
+          closeTo(1.08, 1e-9),
+        );
+        expect(
+          ringPulseScale(Duration(milliseconds: tick - 1)),
+          closeTo(1.08, 1e-3),
+          reason: 'logo depois do tique',
+        );
+        expect(
+          ringPulseScale(Duration(milliseconds: tick - 999)),
+          closeTo(1, 1e-3),
+          reason: 'logo antes do próximo',
+        );
+        final mid = ringPulseScale(Duration(milliseconds: tick - 300));
+        expect(mid, inExclusiveRange(1, 1.08));
+      }
+    });
+
+    testWidgets(
+        'o anel cresce pelo relógio do servidor, nunca por contador local',
+        (tester) async {
+      useArtScale(tester, 4);
+      var now = 0;
+      final clock = ServerClock(localNow: () => now);
+      await tester.pumpWidget(
+        pixelHarness(
+          TimerRing(
+            clock: clock,
+            deadline: 10000,
+            child: const SizedBox(width: 40, height: 40),
+          ),
+        ),
+      );
+      double scale() => tester
+          .widget<Transform>(
+            find.descendant(
+              of: find.byType(TimerRing),
+              matching: find.byType(Transform),
+            ),
+          )
+          .transform
+          .storage[0];
+      expect(scale(), 1);
+
+      now = 7000; // 3 s restantes (o tique)
+      await tester.pump(kCountdownStep);
+      expect(scale(), closeTo(1.08, 1e-6));
+      now = 7500;
+      await tester.pump(kCountdownStep);
+      expect(scale(), inExclusiveRange(1, 1.08));
+      now = 9999; // 1 ms restante: o último pulso já voltou a 1,0
+      await tester.pump(kCountdownStep);
+      expect(scale(), closeTo(1, 1e-2));
+      now = 20000;
+      await tester.pump(kCountdownStep);
+    });
+
+    testWidgets('"Reduzir movimento" desliga o pulso', (tester) async {
+      useArtScale(tester, 4);
+      final clock = ServerClock(localNow: () => 7000);
+      await tester.pumpWidget(
+        pixelHarness(
+          MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: TimerRing(
+              clock: clock,
+              deadline: 10000,
+              child: const SizedBox(width: 40, height: 40),
+            ),
+          ),
+        ),
+      );
+      final t = tester.widget<Transform>(
+        find.descendant(
+          of: find.byType(TimerRing),
+          matching: find.byType(Transform),
+        ),
+      );
+      expect(t.transform.storage[0], 1);
+    });
+  });
+
   group('describeTurn: só repassa o que o servidor mandou', () {
     const turn = TurnDto(
       turnId: 1,

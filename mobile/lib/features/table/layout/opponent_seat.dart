@@ -10,9 +10,10 @@ import '../../../app/theme/typography.dart';
 import '../../../contracts/contracts.dart';
 import '../../../core/pixel/pixel.dart';
 import '../../../core/time/server_clock.dart';
+import '../fx/card_choreography.dart';
 import '../fx/pop_digits.dart';
 import '../state/table_store.dart';
-import '../widgets/card_sprite.dart';
+import '../widgets/card_widget.dart';
 import 'avatar_sprite.dart';
 import 'table_clock.dart';
 import 'table_geometry.dart';
@@ -65,6 +66,8 @@ class OpponentSeat extends ConsumerWidget {
       dto: dto,
       deadline: turn?.deadline,
       clock: clock,
+      flipDelay: ref.watch(flipDelayProvider(seat)),
+      bestHand: ref.watch(isBestHandProvider(seat)),
     );
   }
 }
@@ -75,11 +78,19 @@ class _SeatView extends StatelessWidget {
     required this.dto,
     required this.deadline,
     required this.clock,
+    required this.flipDelay,
+    required this.bestHand,
   });
 
   final SeatDto dto;
   final int? deadline;
   final ServerClock clock;
+
+  /// Escalonamento do flip da revelação e do showdown (`docs/05` §5.1).
+  final Duration flipDelay;
+
+  /// Melhor mão do showdown: as cartas sobem 4 ap com borda `gold500`.
+  final bool bestHand;
 
   bool get _out =>
       dto.status == SeatStatus.folded ||
@@ -125,6 +136,8 @@ class _SeatView extends StatelessWidget {
                 cards: dto.cards ?? const <CardDto>[],
                 backSku: dto.cardBackSku ?? CardSprites.defaultBack,
                 dimmed: _out,
+                flipDelay: flipDelay,
+                bestHand: bestHand,
               ),
             ),
             Positioned(
@@ -281,11 +294,15 @@ class _MiniHand extends StatelessWidget {
     required this.cards,
     required this.backSku,
     required this.dimmed,
+    required this.flipDelay,
+    required this.bestHand,
   });
 
   final List<CardDto> cards;
   final String backSku;
   final bool dimmed;
+  final Duration flipDelay;
+  final bool bestHand;
 
   @override
   Widget build(BuildContext context) {
@@ -306,11 +323,14 @@ class _MiniHand extends StatelessWidget {
               Positioned(
                 left: grid.toDp(plan.lefts[i]),
                 top: 0,
-                child: CardSprite(
+                child: CardWidget(
                   size: CardSize.mini,
                   value: _faceValue(cards[i]),
                   backSku: backSku,
-                  brightness: dimmed ? 0.55 : 1,
+                  dimmed: dimmed,
+                  dimmedBrightness: 0.55,
+                  flipDelay: flipDelay,
+                  bestHand: bestHand,
                 ),
               ),
           ],
