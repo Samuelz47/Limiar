@@ -70,6 +70,7 @@ class CommandOutbox {
     final timer = Timer(window, expired.complete);
     try {
       while (true) {
+        final epoch = hub.connectionEpoch;
         try {
           return await invoke();
         } on TimeoutException {
@@ -78,8 +79,14 @@ class CommandOutbox {
         } on HubInvokeException {
           // O erro de uma chamada pendente pode chegar um instante antes do aviso de queda.
           await Future<void>.delayed(Duration.zero);
-          // Conexão de pé: o hub recusou a chamada, repetir não muda nada.
-          if (hub.status == HubStatus.connected) rethrow;
+          // Conexão de pé **e a mesma** de quando a chamada saiu: o hub recusou a chamada,
+          // repetir não muda nada. Se a conexão foi trocada no meio (caiu e a reconexão já
+          // terminou antes deste ponto), o erro foi da queda: reenvia com o mesmo `commandId`
+          // (idempotente por 60 s) em vez de relançar (M3-T17, P-43).
+          if (hub.status == HubStatus.connected &&
+              hub.connectionEpoch == epoch) {
+            rethrow;
+          }
         }
         if (!await _waitConnected(expired.future)) {
           throw CommandNotConfirmedException(commandId);
