@@ -65,10 +65,14 @@ final class HandCard {
 
 /// Faixa da mão: leque à esquerda, soma e stack à direita.
 class HandZone extends ConsumerWidget {
-  const HandZone({super.key, this.onCardTap});
+  const HandZone({super.key, this.onCardTap, this.pendingSlot});
 
   /// Toque numa carta (escolha da revelada: M3-T8). `null` desliga o toque.
   final ValueChanged<int>? onCardTap;
+
+  /// Carta tocada e ainda não enviada (`MOSTRAR`): sobe como selecionada. Sem ela, vale a
+  /// escolha que o servidor já registrou (`reveal.yourChoice`).
+  final int? pendingSlot;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -94,7 +98,7 @@ class HandZone extends ConsumerWidget {
                 cards: cards,
                 backSku: seat?.cardBackSku ?? CardSprites.defaultBack,
                 // a janela de revelação aberta: as outras escurecem depois da escolha
-                selectedSlot: reveal?.yourChoice?.slot,
+                selectedSlot: pendingSlot ?? reveal?.yourChoice?.slot,
                 choosing: reveal != null,
                 onCardTap: onCardTap,
               ),
