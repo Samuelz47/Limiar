@@ -1,5 +1,6 @@
-/// Mesa (`docs/05` §4): liga o [TableLayout] ao `TableStore`. Só lê e exibe; os comandos
-/// (`PlaceBet`, `HitOrStay`, `ChooseReveal`) são da barra de ações (M3-T8).
+/// Mesa (`docs/05` §4): liga o [TableLayout] ao `TableStore`. Lê e exibe; os comandos
+/// (`PlaceBet`, `HitOrStay`, `ChooseReveal`, `Rebuy`) saem da barra de ações e dos sheets (M3-T8),
+/// que só enviam intenções.
 library;
 
 import 'package:flutter/widgets.dart';
@@ -11,6 +12,9 @@ import '../../../contracts/contracts.dart';
 import '../../../core/pixel/pixel.dart';
 import '../../lobby/rooms.dart';
 import '../state/table_store.dart';
+import '../widgets/action_bar.dart';
+import '../widgets/action_bar_controller.dart';
+import '../widgets/bet_sheet.dart';
 import 'hand_fan.dart';
 import 'opponent_seat.dart';
 import 'table_center.dart';
@@ -63,16 +67,19 @@ class TableScreen extends ConsumerWidget {
   /// Mensagem de erro (PT-BR) do último comando, num painel sobre a mesa.
   final String? error;
 
-  /// Barra de ações (M3-T8). Sem ela, a zona do polegar mostra só um painel vazio.
+  /// Troca a [ActionBar] padrão (testes de layout). Sem ela, a zona do polegar usa a barra real.
   final Widget? actionBar;
 
-  /// Toque numa carta sua (escolha da revelada, M3-T8).
+  /// Troca o toque padrão numa carta sua (que seleciona a carta a mostrar, M3-T8).
   final ValueChanged<int>? onCardTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final seating = ref.watch(tableSeatingProvider);
     final title = ref.watch(_tableTitleProvider);
+    // o erro do lobby (sair da mesa) tem prioridade sobre o toast do último comando
+    final message =
+        error ?? ref.watch(actionControllerProvider.select((u) => u.toast));
     final grid = PixelGrid.of(context);
 
     final topBar = TableTopBar(title: title ?? '', onBack: onLeave);
@@ -121,13 +128,14 @@ class TableScreen extends ConsumerWidget {
                 ),
             ],
             center: const TableCenter(),
-            hand: HandZone(onCardTap: onCardTap),
+            hand: _Hand(onCardTap: onCardTap),
             turnStrip: const TurnStrip(),
             turnStripHeight: turnStripHeightDp(context),
-            actionBar: actionBar ?? const _ActionBarPlaceholder(),
+            actionBar: actionBar ?? ActionBar(onLeave: onLeave),
           ),
         ),
-        if (error != null)
+        Positioned.fill(child: TableSheets(onLeave: onLeave)),
+        if (message != null)
           Positioned(
             left: grid.toDp(Spacing.s2),
             right: grid.toDp(Spacing.s2),
@@ -136,7 +144,7 @@ class TableScreen extends ConsumerWidget {
               style: PixelPanelStyle.danger,
               paddingAp: Spacing.s2,
               child: Text(
-                error!,
+                message,
                 key: const Key('lobby-error'),
                 style: LimiarText.body.copyWith(
                   color: PixelPanelStyle.danger.onFill,
@@ -149,13 +157,31 @@ class TableScreen extends ConsumerWidget {
   }
 }
 
-/// Reserva da barra de ações até a M3-T8: um painel vazio do tamanho do slot.
-class _ActionBarPlaceholder extends StatelessWidget {
-  const _ActionBarPlaceholder();
+/// Mão com a escolha da revelada ligada: durante a janela de revelação (e só se você está na
+/// mão), tocar numa carta inicial a seleciona; o envio é do `MOSTRAR`.
+class _Hand extends ConsumerWidget {
+  const _Hand({this.onCardTap});
+
+  final ValueChanged<int>? onCardTap;
 
   @override
-  Widget build(BuildContext context) => const PixelPanel(
-        style: PixelPanelStyle.sheet,
-        child: SizedBox.expand(),
-      );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final choosing = ref.watch(
+      revealProvider.select((r) => r != null && r.yourChoice != null),
+    );
+    final handId = ref.watch(tableStoreProvider.select((s) => s?.handId));
+    final pending = ref.watch(
+      actionControllerProvider.select((u) => u.pendingReveal),
+    );
+    final slot = choosing && pending != null && pending.handId == handId
+        ? pending.slot
+        : null;
+    return HandZone(
+      onCardTap: choosing
+          ? (onCardTap ??
+              ref.read(actionControllerProvider.notifier).selectSlot)
+          : null,
+      pendingSlot: slot,
+    );
+  }
 }

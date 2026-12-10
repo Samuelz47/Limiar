@@ -8,10 +8,12 @@ library;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/lifecycle/command_outbox.dart';
 import '../../core/net/hub_client.dart';
 import '../../core/pixel/pixel.dart';
 import '../table/layout/table_clock.dart';
 import '../table/layout/table_screen.dart';
+import '../table/state/table_commands.dart';
 import '../table/state/table_state.dart';
 import '../table/state/table_store.dart';
 import 'lobby_controller.dart';
@@ -38,6 +40,13 @@ class _LobbyFlowState extends State<LobbyFlow> {
       overrides: [
         tableEventsProvider.overrideWithValue(widget.hub.events),
         serverClockProvider.overrideWithValue(widget.hub.clock),
+        // comandos de mesa por `CommandOutbox`: o reenvio repete o mesmo `commandId` (M3-T12)
+        tableCommandsProvider.overrideWithValue(
+          HubTableCommands(
+            hub: widget.hub,
+            outbox: CommandOutbox(hub: widget.hub),
+          ),
+        ),
       ],
     );
     // `listen` mantém o store vivo e inscrito nos eventos mesmo antes da mesa ser mostrada.
