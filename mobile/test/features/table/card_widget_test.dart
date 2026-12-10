@@ -82,10 +82,19 @@ void main() {
       expect(CardSprites.valueText(5), '5');
     });
 
-    testWidgets('verso sem sprite (back_plain) cai no fallback em código',
+    testWidgets('verso back_plain (padrão) usa o sprite, sem fallback',
         (tester) async {
       useArtScale(tester, 4);
       await tester.pumpWidget(_card(const CardWidget()));
+      expect(find.byType(CardBackFallback), findsNothing);
+      expect(find.byType(Image), findsOneWidget);
+    });
+
+    testWidgets('SKU de verso desconhecido cai no fallback em código',
+        (tester) async {
+      useArtScale(tester, 4);
+      await tester
+          .pumpWidget(_card(const CardWidget(backSku: 'back_inexistente')));
       expect(find.byType(CardBackFallback), findsOneWidget);
       expect(find.byType(Image), findsNothing);
     });

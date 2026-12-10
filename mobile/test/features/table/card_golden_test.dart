@@ -35,7 +35,7 @@ void main() {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // faces e versos normais (28×40 ap); back_plain = fallback em código
+                // faces e versos normais (28×40 ap); back_plain = sprite (M3-T13)
                 row(const [
                   CardWidget(value: -1),
                   CardWidget(value: 7),

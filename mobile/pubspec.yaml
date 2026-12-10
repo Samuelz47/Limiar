@@ -31,8 +31,13 @@ flutter:
         - asset: assets/fonts/Silkscreen-Regular.ttf
         - asset: assets/fonts/Silkscreen-Bold.ttf
           weight: 700
-  # Sprites de carta e avatar (docs/05 §3.3, D-019). Versos que faltam caem no fallback em código.
+  # Sprites de carta e avatar (docs/05 §3.3, D-019). Fichas, ícones, fx, borda e marca entram na M3-T13; `sources.json` fica fora do bundle.
   assets:
     - assets/sprites/faces/
     - assets/sprites/backs/
     - assets/sprites/avatars/
+    - assets/sprites/chips/
+    - assets/sprites/icons/
+    - assets/sprites/fx/
+    - assets/sprites/table/
+    - assets/sprites/brand/

@@ -13,6 +13,18 @@
 - Prompts originais, sem nome de artista, marca ou personagem existente.
 - Pós-processamento (recorte, realce, redução, quantização para a paleta de `docs/05` §2.1, alpha 0/255, contorno `ink900`) feito pelo pipeline externo `cardgame_assets_pipeline` (`scripts/limiar_sprites.py`, `scripts/compose_faces.py`, `scripts/card_numerals.py`).
 
+## Sprites entregues pelo PO (M3-T13, PR #67)
+
+| Arquivos | Origem |
+|---|---|
+| `sprites/backs/back_diamonds*`, `back_waves*` | Trilha A: gerados por IA (mesmo modelo, LoRA e pós-processamento acima) |
+| `sprites/backs/back_plain*`, `chips/*`, `table/felt_border_9slice.png`, `fx/*`, `brand/wordmark_limiar.png` | Trilha B: desenhados por código (script Pillow do pipeline externo de assets) |
+| `sprites/icons/*` (22) | Trilha C: gerados por IA em 1024 px, reduzidos e retocados; 64×64 px ("padrão D", 2× o `docs/05`) |
+| `sprites/brand/app_icon_32.png`, `art/app_icon_1024.png` | Trilha C, **exceção aprovada pelo PO**: imagem comum, sem pixelar nem quantizar (64×64 por Lanczos); fora das checagens de paleta/alpha |
+
+- Seed, prompt e pós-processamento por arquivo: `sprites/sources.json` (fora do bundle do app). Validação: `tools/check_sprites.py` (CI).
+- Paleta: `palette.gpl` (24 tokens de `docs/05` §2.1 + 6 cinzas de rampa para a borda da mesa e `fx/`).
+
 ## SFX gerados por IA (M3-T14)
 
 | Arquivos | Origem |

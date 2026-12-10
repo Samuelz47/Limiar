@@ -1,0 +1,35 @@
+GIMP Palette
+Name: Limiar
+Columns: 6
+# docs/05 §2.1: 24 tokens + rampa extra (<= 8; so table/felt_border_9slice e fx/). Total <= 32.
+# Formato: R G B <tab> nome
+ 10  15  14	abyss
+ 14  27  23	felt900
+ 19  40  34	felt800
+ 26  58  48	felt700
+ 44  94  76	felt500
+ 27  32  35	graphite800
+ 42  49  53	graphite600
+ 75  86  91	graphite400
+  8   9  10	ink900
+237 230 211	paper100
+201 192 168	paper300
+ 28  27  25	cardInk
+236 230 214	text100
+168 161 144	text300
+ 95  90  78	text500
+227 196 126	gold300
+198 156  69	gold500
+135 103  42	gold700
+222 138  47	amber500
+214  70  87	crimson300
+176  31  46	crimson500
+ 86  14  23	crimson800
+ 71 169 140	jade400
+ 31  92  75	jade700
+ 30  30  30	ramp1
+ 72  72  72	ramp2
+114 114 114	ramp3
+160 160 160	ramp4
+210 210 210	ramp5
+244 244 244	ramp6
