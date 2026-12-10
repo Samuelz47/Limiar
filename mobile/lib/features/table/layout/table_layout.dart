@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../../app/theme/tokens.dart';
 import '../../../core/pixel/pixel.dart';
+import '../background/felt_background.dart';
 import 'table_geometry.dart';
 
 /// Chaves das regiões, para os testes localizarem as caixas.
@@ -86,8 +87,7 @@ class TableLayout extends StatelessWidget {
           r.actions.right - grid.toDp(Spacing.s2),
           r.actions.bottom - grid.toDp(Spacing.s2),
         );
-        return ColoredBox(
-          color: LimiarColors.felt900,
+        return FeltBackground(
           child: Stack(
             clipBehavior: Clip.hardEdge,
             children: <Widget>[

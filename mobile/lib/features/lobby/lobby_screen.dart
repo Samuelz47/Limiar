@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../app/theme/theme.dart';
 import '../../core/pixel/pixel.dart';
+import '../table/background/felt_background.dart';
 import 'lobby_controller.dart';
 import 'rooms.dart';
 
@@ -83,8 +84,9 @@ class _LobbyScreenState extends State<LobbyScreen> {
       builder: (context, _) {
         final c = widget.controller;
         final busy = c.phase != LobbyPhase.idle;
-        return ColoredBox(
-          color: LimiarColors.abyss,
+        return FeltBackground(
+          intensity: FeltBackground.lobbyIntensity,
+          fallbackColor: LimiarColors.abyss,
           child: SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(16),
