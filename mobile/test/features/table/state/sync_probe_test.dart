@@ -135,10 +135,12 @@ void main() {
   });
 
   testWidgets('selo mostra a contagem e fica vermelho no desync', (t) async {
-    final probe = await replay(
-      fixtureLines(sample),
-      tamper: (s) => s!.copyWith(handId: 'outra'),
-    );
+    final probe = (await t.runAsync(
+      () => replay(
+        fixtureLines(sample),
+        tamper: (s) => s!.copyWith(handId: 'outra'),
+      ),
+    ))!;
     await t.pumpWidget(
       Directionality(
         textDirection: TextDirection.ltr,
