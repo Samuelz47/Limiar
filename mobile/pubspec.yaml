@@ -20,6 +20,9 @@ dev_dependencies:
   fake_async: ^1.3.3
 
 flutter:
+  # Único fragment shader do MVP (docs/05 §3.2): fundo da mesa e do lobby. Ver features/table/background/.
+  shaders:
+    - shaders/felt_waves.frag
   # Fontes empacotadas (SIL OFL 1.1, textos em assets/fonts/OFL-*.txt). Nunca baixar em runtime.
   # Pixelify Sans é variável (eixo wght 400-700): o peso sai de `fontVariations` (ver typography.dart).
   fonts:
