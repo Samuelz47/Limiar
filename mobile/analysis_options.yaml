@@ -10,6 +10,7 @@ analyzer:
     missing_return: error
   exclude:
     - build/**
+    - ios/**
 
 linter:
   rules:
