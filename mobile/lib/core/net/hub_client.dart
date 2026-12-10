@@ -118,6 +118,8 @@ class HubClient {
       StreamController<EventEnvelope>.broadcast(sync: true);
   final StreamController<HubStatus> _status =
       StreamController<HubStatus>.broadcast(sync: true);
+  final StreamController<String> _notSeated =
+      StreamController<String>.broadcast(sync: true);
 
   HubStatus _current = HubStatus.idle;
   HubCloseReason? _closeReason;
@@ -138,9 +140,18 @@ class HubClient {
   /// Mudanças de [status].
   Stream<HubStatus> get statusChanges => _status.stream;
 
+  /// `Resync` respondeu `NOT_SEATED`: o jogador já não está na mesa (o id vem no evento). O
+  /// `PlayerRemoved` dele se perdeu enquanto estava offline; a UI descarta a mesa (M3-T17, P-33).
+  Stream<String> get notSeated => _notSeated.stream;
+
   HubStatus get status => _current;
 
   HubCloseReason? get closeReason => _closeReason;
+
+  /// Muda a cada conexão aberta, perdida ou encerrada. Quem enviou uma chamada com um valor e vê
+  /// outro depois sabe que a conexão usada foi trocada, mesmo que já esteja `connected` de novo
+  /// (o `CommandOutbox` usa para reenviar em vez de relançar o erro; M3-T17, P-43).
+  int get connectionEpoch => _generation;
 
   /// Mesa atual e última versão aplicada (diagnóstico; a verdade é do servidor).
   String? get tableId => _sequencer.tableId;
@@ -209,6 +220,7 @@ class HubClient {
     await _events.close();
     await _notices.close();
     await _status.close();
+    await _notSeated.close();
   }
 
   // ---- Comandos (docs/03 §3.3). Só intenções; o servidor valida tudo. ----
@@ -230,7 +242,7 @@ class HubClient {
   /// Pede o snapshot da mesa e o aplica pela mesma regra de ordem. Devolve o ack.
   Future<ResyncAck> resync(String tableId) async {
     final ack = await _fetchResync(tableId);
-    _applyResync(ack);
+    _applyResync(tableId, ack);
     return ack;
   }
 
@@ -240,12 +252,13 @@ class HubClient {
     return ResyncAck.fromJson(asMap(raw));
   }
 
-  void _applyResync(ResyncAck ack) {
+  void _applyResync(String tableId, ResyncAck ack) {
     final snapshot = ack.payload;
     if (ack.ok && snapshot != null) {
       _deliver(_sequencer.offer(snapshot));
     } else if (ack.error?.code == ErrorCodes.notSeated) {
       _sequencer.reset(); // não está mais nessa mesa: nada a esperar dela
+      if (!_notSeated.isClosed) _notSeated.add(tableId);
     }
   }
 
@@ -385,7 +398,7 @@ class HubClient {
       if (gen != _generation) return; // resposta de uma conexão que já caiu
       _resyncInFlight =
           false; // antes de aplicar: se ainda houver buraco, pode pedir outro
-      _applyResync(ack);
+      _applyResync(tableId, ack);
     }());
   }
 

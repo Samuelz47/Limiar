@@ -39,13 +39,16 @@ String lobbyErrorText(String code) => switch (code) {
   ErrorCodes.invalidBuyIn =>
     'Buy-in fora dos limites da sala. Ajuste o valor e tente de novo.',
   ErrorCodes.alreadySeated => 'Você já está em uma mesa.',
-  ErrorCodes.notSeated => 'Você não está mais nessa mesa.',
+  ErrorCodes.notSeated => kNotSeatedNotice,
   ErrorCodes.rateLimited => 'Calma! Muitos toques seguidos. Tente de novo.',
   ErrorCodes.serverDraining =>
     'O servidor está em manutenção. Tente de novo em instantes.',
   ErrorCodes.clientOutdated => 'Atualize o app para continuar jogando.',
   _ => 'Não foi possível concluir. Tente de novo.',
 };
+
+/// Aviso de volta ao lobby quando o servidor diz que o jogador não está mais na mesa (docs/05 §4.3).
+const String kNotSeatedNotice = 'Você não está mais nessa mesa.';
 
 const String kLobbyConnectionError =
     'Sem conexão com o servidor. Tente de novo.';
@@ -55,11 +58,13 @@ class LobbyController extends ChangeNotifier {
     : _hub = hub,
       _newId = newId ?? newCommandId {
     _sub = hub.events.listen(_onEvent);
+    _notSeatedSub = hub.notSeated.listen(_onNotSeated);
   }
 
   final HubClient _hub;
   final String Function() _newId;
   late final StreamSubscription<EventEnvelope> _sub;
+  late final StreamSubscription<String> _notSeatedSub;
 
   LobbyPhase _phase = LobbyPhase.idle;
   String? _error;
@@ -175,6 +180,21 @@ class LobbyController extends ChangeNotifier {
     }
   }
 
+  /// `Resync` respondeu `NOT_SEATED` para a mesa em que achávamos estar (o `PlayerRemoved` se
+  /// perdeu offline, P-33): quem manda é o servidor, então descarta a mesa e volta ao lobby com o
+  /// aviso (docs/05 §4.3). Se o próprio jogador estava saindo, volta sem aviso.
+  void _onNotSeated(String tableId) {
+    if (tableId != _tableId) return;
+    if (_phase == LobbyPhase.seated) {
+      _backToLobby();
+      _error = kNotSeatedNotice;
+      _notify();
+    } else if (_phase == LobbyPhase.leaving) {
+      _backToLobby();
+      _notify();
+    }
+  }
+
   Future<CommandAck?> _send(Future<CommandAck> Function() call) async {
     try {
       return await call();
@@ -196,6 +216,7 @@ class LobbyController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     unawaited(_sub.cancel());
+    unawaited(_notSeatedSub.cancel());
     super.dispose();
   }
 }

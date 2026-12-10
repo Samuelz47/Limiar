@@ -5,6 +5,8 @@
 /// esquece a mesa.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -32,6 +34,8 @@ class _LobbyFlowState extends State<LobbyFlow> {
   late final LobbyController _controller;
   late final ProviderContainer _container;
   late final ProviderSubscription<TableState?> _store;
+  StreamSubscription<HubStatus>? _statusSub;
+  bool _syncing = false;
 
   @override
   void initState() {
@@ -51,7 +55,35 @@ class _LobbyFlowState extends State<LobbyFlow> {
     );
     // `listen` mantém o store vivo e inscrito nos eventos mesmo antes da mesa ser mostrada.
     _store = _container.listen(tableStoreProvider, (previous, next) {});
-    _controller = LobbyController(hub: widget.hub)..addListener(_forgetTable);
+    _controller = LobbyController(hub: widget.hub)
+      ..addListener(_forgetTable)
+      ..addListener(_ensureTable);
+    _statusSub = widget.hub.statusChanges.listen((s) {
+      if (s == HubStatus.connected) _ensureTable();
+    });
+    // Snapshot que chegou antes de este fluxo existir (o hub sobe antes do app): o stream não
+    // repete, mas o hub lembra a mesa. Pede o estado de novo (P-34).
+    _ensureTable(widget.hub.tableId);
+  }
+
+  /// A mesa deve aparecer e o store não tem snapshot (chegou antes de o store existir, ou se
+  /// perdeu): pede `Resync` em vez de ficar em "Sincronizando a mesa..." (docs/05 §4.3, P-34).
+  /// A resposta é o snapshot (entra pelo `events`, como qualquer outro) ou `NOT_SEATED` (o
+  /// `LobbyController` volta ao lobby com o aviso). Se a chamada falhar, o próximo `connected`
+  /// tenta de novo; a reconexão também traz o snapshot sozinha. [initialTable] só vale na montagem.
+  void _ensureTable([String? initialTable]) {
+    if (_syncing || _store.read() != null) return;
+    final table = _controller.inLobby ? initialTable : _controller.tableId;
+    if (table == null || widget.hub.status != HubStatus.connected) return;
+    _syncing = true;
+    unawaited(
+      widget.hub
+          .resync(table)
+          .then<void>((_) {}, onError: (Object _) {})
+          .whenComplete(() {
+        _syncing = false;
+      }),
+    );
   }
 
   /// De volta ao lobby (saiu ou foi removido): descarta o cache da mesa.
@@ -63,8 +95,10 @@ class _LobbyFlowState extends State<LobbyFlow> {
 
   @override
   void dispose() {
+    unawaited(_statusSub?.cancel());
     _controller
       ..removeListener(_forgetTable)
+      ..removeListener(_ensureTable)
       ..dispose();
     _store.close();
     _container.dispose();

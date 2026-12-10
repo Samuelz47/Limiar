@@ -168,4 +168,103 @@ void main() {
     expect(call['tier'], 'mid');
     expect(call['buyIn'], 1000);
   });
+
+  group('M3-T17: dessincronia', () {
+    testWidgets(
+      'P-33: Resync → NOT_SEATED descarta a mesa e volta ao lobby com o aviso',
+      (tester) async {
+        transport.autoReply['JoinMatchmaking'] = (_) => ok();
+        await open(tester);
+        await tapText(tester, 'JOGAR');
+        await tester.pump();
+        await seat(tester);
+        expect(find.byKey(const Key('table-screen')), findsOneWidget);
+
+        // O jogador saiu por AFK offline; o `PlayerRemoved` se perdeu.
+        transport.autoReply['Resync'] = (_) => fail(ErrorCodes.notSeated);
+        final ack = await tester.runAsync(() => hub.resync('tbl_a'));
+        expect(ack!.ok, isFalse);
+        await tester.pump();
+
+        expect(find.byKey(const Key('table-screen')), findsNothing);
+        expect(find.text('JOGAR'), findsOneWidget);
+        expect(find.byKey(const Key('lobby-error')), findsOneWidget);
+        expect(find.text(kNotSeatedNotice), findsOneWidget);
+      },
+    );
+
+    testWidgets('NOT_SEATED de uma mesa que não é a atual não mexe na tela', (
+      tester,
+    ) async {
+      transport.autoReply['JoinMatchmaking'] = (_) => ok();
+      await open(tester);
+      await tapText(tester, 'JOGAR');
+      await tester.pump();
+      await seat(tester);
+
+      transport.autoReply['Resync'] = (_) => fail(ErrorCodes.notSeated);
+      await tester.runAsync(() => hub.resync('tbl_velha'));
+      await tester.pump();
+      expect(find.byKey(const Key('table-screen')), findsOneWidget);
+      expect(find.byKey(const Key('lobby-error')), findsNothing);
+    });
+
+    testWidgets('P-33: NOT_SEATED com LeaveTable em andamento volta sem aviso', (
+      tester,
+    ) async {
+      transport.autoReply['JoinMatchmaking'] = (_) => ok();
+      await open(tester);
+      await tapText(tester, 'JOGAR');
+      await tester.pump();
+      await seat(tester);
+
+      // `LeaveTable` fica sem resposta; enquanto isso o `Resync` diz que já saiu.
+      await tapBack(tester);
+      transport.autoReply['Resync'] = (_) => fail(ErrorCodes.notSeated);
+      await tester.runAsync(() => hub.resync('tbl_a'));
+      await tester.pump();
+      expect(find.text('JOGAR'), findsOneWidget);
+      expect(find.byKey(const Key('lobby-error')), findsNothing);
+      await tester.pump(kInvokeTimeout); // o `LeaveTable` sem resposta expira
+    });
+
+    testWidgets(
+      'P-34: snapshot que chegou antes de o fluxo montar → pede Resync e a mesa aparece',
+      (tester) async {
+        transport.push(snapshotFrame(1)); // ninguém ouvia ainda
+        transport.autoReply['Resync'] = (_) => resyncAckFrame(snapshotFrame(2));
+        await open(tester);
+        await tester.pump();
+        await tester.pump();
+
+        expect(transport.calls('Resync'), hasLength(1));
+        expect(transport.calls('Resync').single.argument['tableId'], 'tbl_a');
+        expect(find.byKey(const Key('table-screen')), findsOneWidget);
+        expect(find.text('Sincronizando a mesa...'), findsNothing);
+      },
+    );
+
+    testWidgets('P-34: o mesmo, mas o servidor diz NOT_SEATED → fica no lobby', (
+      tester,
+    ) async {
+      transport.push(snapshotFrame(1));
+      transport.autoReply['Resync'] = (_) => fail(ErrorCodes.notSeated);
+      await open(tester);
+      await tester.pump();
+      await tester.pump();
+
+      expect(transport.calls('Resync'), hasLength(1));
+      expect(find.byKey(const Key('table-loading')), findsNothing);
+      expect(find.text('JOGAR'), findsOneWidget);
+    });
+
+    testWidgets('sem snapshot antes, a montagem não pede Resync à toa', (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.pump();
+      expect(transport.calls('Resync'), isEmpty);
+      expect(find.text('JOGAR'), findsOneWidget);
+    });
+  });
 }
