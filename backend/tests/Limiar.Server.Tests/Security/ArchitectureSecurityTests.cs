@@ -154,7 +154,8 @@ public sealed class ArchitectureSecurityTests
         return result;
     }
 
-    private static IEnumerable<MemberInfo> Operands(MethodBase method, byte[] il)
+    /// <summary>Membros (tipos, campos, métodos) que o IL de <paramref name="method"/> referencia, na ordem. Também usado por <c>RebuyOnlyThroughMatchmakerTests</c>.</summary>
+    internal static IEnumerable<MemberInfo> Operands(MethodBase method, byte[] il)
     {
         var typeArgs = method.DeclaringType is { IsGenericType: true } dt ? dt.GetGenericArguments() : null;
         var methodArgs = method.IsGenericMethod ? method.GetGenericArguments() : null;
