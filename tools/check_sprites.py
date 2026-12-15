@@ -23,7 +23,9 @@ BACKS = ["back_plain", "back_diamonds", "back_waves", "back_constellation",
 AVATARS = ["astronaut", "cat", "dragon", "fox", "owl", "phoenix", "robot", "wolf"]
 ICONS = ["coin", "deck", "limit", "timer", "hit", "stay", "fold", "check", "allin", "reveal",
          "shop", "gift", "video", "settings", "sound_on", "sound_off", "back", "close", "lock",
-         "crown", "warning", "wifi_off"]
+         "crown", "warning", "wifi_off",
+         # P-57 (D-045): ícones dos botões de aposta e da mesa
+         "bet", "call", "leave", "confirm", "rebuy", "half_pot", "pot"]
 CHIPS = ["graphite", "jade", "crimson", "gold"]
 
 
