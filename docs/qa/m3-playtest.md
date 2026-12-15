@@ -163,8 +163,8 @@ SYNC ok=19 desync=0 skipped=0 (mãos sondadas: 19)
 
 | Bloco | Itens | Resultado (`ok` / `falha` / `n/a`) | Notas |
 |---|---|---|---|
-| A — 50 mãos | A1–A5 | **ok** | 53 `✓`, `✗0`, `~0`. A4 visto na sessão 1: showdown com 4 jogadores e 2 potes paralelos, estouro do jogador local, all-in com side pot (várias vezes), recompra (200 e 1000 pelo slider). **W.O. (todos desistem) não foi observado pelo agente**; o PO não registrou. Duas remoções por AFK (`01` §7) na sessão 1, causadas pela latência do Espelhamento do iPhone, não pelo app: o servidor agiu conforme a regra e a sonda não pulou nenhuma mão |
-| B — reconexão (P-35) | B1–B6 | | |
+| A — 50 mãos | A1–A5 | **ok** | 53 `✓`, `✗0`, `~0`. A4 visto na sessão 1: showdown com 4 jogadores e 2 potes paralelos, estouro do jogador local, all-in com side pot (várias vezes), recompra (200 e 1000 pelo slider). **W.O. (todos desistem) não apareceu nas 53 mãos** (confirmado pelo PO). Duas remoções por AFK (`01` §7) na sessão 1, causadas pela latência do Espelhamento do iPhone, não pelo app: o servidor agiu conforme a regra e a sonda não pulou nenhuma mão |
+| B — reconexão (P-35) | B1–B6 | n/a | **O PO decidiu não testar** (2026-12-15, D-045). Cobertura que fica: MOB-04 e MOB-05 automáticos e a rodada 1 da P-35 (passo 1 ok) |
 | C — barra e aposta (P-41) | C1–C5 | ok (parcial) | C1 ok: barra muda por fase (MOSTRAR, PASSAR/APOSTAR, DESISTIR/PAGAR/AUMENTAR, PUXAR/PARAR). C2 ok: o sheet sobe sobre o véu, CONFIRMAR envia, ½ POTE/POTE desabilitados (P-40, esperado). C3 ok: carta da revelada acertada na 1ª tentativa. C4 não conferido valor a valor. C5 ok: oferta de recompra aparece, slider até o máximo funciona. Ver bugs 1 e 2 |
 | D — som e haptics (P-49) | D1–D7 | | |
 | E — coreografia (P-51, P-52) | E1–E8 | n/a (parcial) | E1 visto (cartas somem ao desistir). O resto (tempos de 40/120 ms, pulso, borda dourada) não dá para julgar pelo espelhamento: fica com o PO |
@@ -177,6 +177,7 @@ SYNC ok=19 desync=0 skipped=0 (mãos sondadas: 19)
 |---|---|---|---|---|---|---|
 | 1 | — (visual) | 2026-12-14 22:16 | C1 | Esperado: sair da mesa exige uma intenção clara. Visto: fora da mão (depois de desistir, no fim da mão, esperando jogadores) **SAIR DA MESA ocupa a barra de ações inteira**, no mesmo lugar de DESISTIR/PAGAR, sem confirmação. Um toque atrasado ou repetido tirou o jogador da mesa | Médio | P-54 |
 | 2 | — (visual) | 2026-12-14 22:14 | C3 | Esperado: a tira de status diz que é a vez do jogador escolher a carta. Visto: "AGUARDANDO OS OUTROS JOGADORES" durante a escolha da própria revelada, com MOSTRAR apagado e sem dica de tocar numa carta | Baixo | P-55 |
+| 4 | — (anotações do PO) | 2026-12-15 | C1, E4 | Ícone em todos os botões de ação; trocar os ícones de ajustes, desistir, mostrar e passar; separar as cartas à mostra das cartas na mão; mostrar quanto cada um apostou na rodada; destaque visual do vencedor além das moedas | Baixo/Médio (UX) | P-57..P-61 |
 | 3 | — (G5) | 2026-12-14 | G5 | Esperado: bots que variam. Visto: na sala Novato os bots vão all-in em quase toda mão (pote de 1000–5000 com ante 10) | Médio (balanceamento) | P-56 |
 
 ## 6. Veredito (QA preenche depois da rodada)
