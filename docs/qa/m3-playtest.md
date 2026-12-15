@@ -142,23 +142,32 @@ O QA transforma cada bug em pendência no `docs/STATUS.md` §3 (dono e o que blo
 
 | Rodada | Data | Aparelho / SO | Build (commit) | Mãos sondadas | Duração |
 |---|---|---|---|---|---|
-| 1 | | iPhone 17 / iOS 27 | | | |
+| 1 (sessão 1) | 2026-12-14 | iPhone 17 / iOS 27.0.1 | `5b30ea5` (release `staging`, `SYNC_PROBE=true`) | 34 | ~40 min. As 14 primeiras mãos foram jogadas pelo agente via Espelhamento do iPhone; as outras 20, pelo PO no aparelho |
+| 1 (sessão 2) | 2026-12-15 | iPhone 17 / iOS 27.0.1 | `5b30ea5` (mesma instalação) | 19 | jogada pelo PO; o contador da sonda recomeçou do zero porque o app foi reaberto |
 
 ### 5.2 Relatório da sonda (colar o texto copiado do selo)
 
 ```
-(colar aqui)
+# sessão 1 (2026-12-14)
+SYNC ok=34 desync=0 skipped=0 (mãos sondadas: 34)
+última mão: 5dfdb5d9-632c-48cf-91e9-5f564240ec95
+
+# sessão 2 (2026-12-15)
+SYNC ok=19 desync=0 skipped=0 (mãos sondadas: 19)
+última mão: b202e162-1efa-4c25-9895-4823144ca3cb
 ```
+
+**Total: 53 mãos sondadas, 53 `✓`, 0 `✗`, 0 `~`.** O contador da sonda fica só na memória do app (zera quando o app é fechado), por isso a rodada tem dois relatórios.
 
 ### 5.3 Resultado por bloco
 
 | Bloco | Itens | Resultado (`ok` / `falha` / `n/a`) | Notas |
 |---|---|---|---|
-| A — 50 mãos | A1–A5 | | |
+| A — 50 mãos | A1–A5 | **ok** | 53 `✓`, `✗0`, `~0`. A4 visto na sessão 1: showdown com 4 jogadores e 2 potes paralelos, estouro do jogador local, all-in com side pot (várias vezes), recompra (200 e 1000 pelo slider). **W.O. (todos desistem) não foi observado pelo agente**; o PO não registrou. Duas remoções por AFK (`01` §7) na sessão 1, causadas pela latência do Espelhamento do iPhone, não pelo app: o servidor agiu conforme a regra e a sonda não pulou nenhuma mão |
 | B — reconexão (P-35) | B1–B6 | | |
-| C — barra e aposta (P-41) | C1–C5 | | |
+| C — barra e aposta (P-41) | C1–C5 | ok (parcial) | C1 ok: barra muda por fase (MOSTRAR, PASSAR/APOSTAR, DESISTIR/PAGAR/AUMENTAR, PUXAR/PARAR). C2 ok: o sheet sobe sobre o véu, CONFIRMAR envia, ½ POTE/POTE desabilitados (P-40, esperado). C3 ok: carta da revelada acertada na 1ª tentativa. C4 não conferido valor a valor. C5 ok: oferta de recompra aparece, slider até o máximo funciona. Ver bugs 1 e 2 |
 | D — som e haptics (P-49) | D1–D7 | | |
-| E — coreografia (P-51, P-52) | E1–E8 | | |
+| E — coreografia (P-51, P-52) | E1–E8 | n/a (parcial) | E1 visto (cartas somem ao desistir). O resto (tempos de 40/120 ms, pulso, borda dourada) não dá para julgar pelo espelhamento: fica com o PO |
 | F — desempenho (P-21) | F1–F4 | | p95 build: · p95 raster: · GPU shader: |
 | G — sensação de jogo | G1–G7 | notas: | |
 
@@ -166,14 +175,16 @@ O QA transforma cada bug em pendência no `docs/STATUS.md` §3 (dono e o que blo
 
 | # | `handId` | Hora | Bloco/passo | Esperado × visto | Severidade | Pendência |
 |---|---|---|---|---|---|---|
-| | | | | | | |
+| 1 | — (visual) | 2026-12-14 22:16 | C1 | Esperado: sair da mesa exige uma intenção clara. Visto: fora da mão (depois de desistir, no fim da mão, esperando jogadores) **SAIR DA MESA ocupa a barra de ações inteira**, no mesmo lugar de DESISTIR/PAGAR, sem confirmação. Um toque atrasado ou repetido tirou o jogador da mesa | Médio | P-54 |
+| 2 | — (visual) | 2026-12-14 22:14 | C3 | Esperado: a tira de status diz que é a vez do jogador escolher a carta. Visto: "AGUARDANDO OS OUTROS JOGADORES" durante a escolha da própria revelada, com MOSTRAR apagado e sem dica de tocar numa carta | Baixo | P-55 |
+| 3 | — (G5) | 2026-12-14 | G5 | Esperado: bots que variam. Visto: na sala Novato os bots vão all-in em quase toda mão (pote de 1000–5000 com ante 10) | Médio (balanceamento) | P-56 |
 
 ## 6. Veredito (QA preenche depois da rodada)
 
 | Critério | Situação |
 |---|---|
-| ≥ 50 mãos com `✓` e `✗0` (DoD da T15) | |
-| Bugs com `handId` registrados e virados pendência | |
+| ≥ 50 mãos com `✓` e `✗0` (DoD da T15) | ✅ 53 `✓`, 0 `✗`, 0 `~` (duas sessões, §5.2) |
+| Bugs com `handId` registrados e virados pendência | ✅ 3 bugs (visuais/balanceamento, sem `handId` de dessincronia) → P-54, P-55, P-56 |
 | P-35 rodada 2 / P-41 / P-49 / P-51 / P-21 | |
 | Sensação de jogo aprovada (ORQ + GD) | |
 | **T15 aprovada para o gate M3?** | |
@@ -189,3 +200,4 @@ O QA transforma cada bug em pendência no `docs/STATUS.md` §3 (dono e o que blo
 | Data | ID | Resumo | Autor |
 |---|---|---|---|
 | 2026-12-10 | M3-T15 | Roteiro do playtest guiado e sonda de sincronia (`SYNC_PROBE`) para medir o DoD no aparelho | QA & Simulador |
+| 2026-12-15 | M3-T15 | Rodada 1 (iOS): 53 mãos sem dessincronia; blocos A, C e E (parcial) registrados; bugs → P-54..P-56 | QA & Simulador |
