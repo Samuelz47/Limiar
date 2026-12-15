@@ -97,7 +97,7 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 
 | ID | Task | Ag. | Status | Nota |
 |---|---|---|---|---|
-| M4-T1 | `Limiar.Persistence` (EF Core + Npgsql) | BE | a iniciar |  |
+| M4-T1 | `Limiar.Persistence` (EF Core + Npgsql) | BE | em PR #84 | migração `InitialCreate` + 36 testes Testcontainers |
 | M4-T2 | Ledger, `PgWalletService`, `PgEscrowStore`, crash recovery | BE | bloqueada | aguarda T1 |
 | M4-T3 | Auth guest | BE | bloqueada | aguarda T1 |
 | M4-T4 | Fluxo guest-first no app | MOB | bloqueada | aguarda T3 |
