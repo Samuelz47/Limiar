@@ -210,6 +210,11 @@ internal sealed class ProjectionTable : IAsyncDisposable
     /// Mesa com 6 humanos de stacks iguais numa mão de 6 participantes. A mesa começa a mão assim que há 4 prontos
     /// (03 §2.2), então os 2 últimos esperam: a 1ª mão acaba por W.O., todos completam o stack até o do vencedor
     /// (recompra entre mãos) e o cleanup abre a 2ª mão, com os 6. <see cref="MarkFrame"/> aponta para ela.
+    /// <para>
+    /// A recompra vai por <see cref="TableActor.RebuyAsync"/>, o mesmo método que o Matchmaker chama depois do débito
+    /// (M4-T19: <c>SubmitAsync</c> recusa <c>Rebuy</c>). Aqui não há carteira: o débito é coberto pelos testes do
+    /// Matchmaker; este harness só confere a projeção dos eventos da mesa.
+    /// </para>
     /// </summary>
     public async Task StartSixHandedAsync(long buyIn = 600)
     {
@@ -217,8 +222,8 @@ internal sealed class ProjectionTable : IAsyncDisposable
         await PlayHandAsync(HandScript.WalkOver());
         var top = State.Seats.Max(s => s!.Stack);
         for (var seat = 0; seat < 6; seat++)
-            if (State.Seats[seat]!.Stack < top)
-                Assert.True((await Actor.SubmitAsync(new Rebuy(seat, top - State.Seats[seat]!.Stack))).Ok);
+            if (State.Seats[seat] is { } s && s.Stack < top)
+                Assert.True((await Actor.RebuyAsync(seat, s.PlayerId, top - s.Stack)).Ok);
 
         await SyncAsync();
         MarkFrame = Dispatcher.Count;
