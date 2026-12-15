@@ -120,6 +120,7 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 | M4-T21 | Ajustes de mesa do playtest (P-52, P-54, P-55, P-59, P-60, P-61) | MOB | a iniciar | `05` primeiro, depois o código |
 | M4-T22 | Bots menos agressivos na Novato (P-56) | GD | a iniciar | só `bots.json` + simulador |
 | M4-T23 | Assets do playtest e runner Android (P-57, P-58) | MOB | bloqueada | aguarda T21 e os PNGs do PO (prompts em `docs/assets/prompts-icones-p57-p58.md`) |
+| M4-T24 | SFX sem som no iPhone fora do espelhamento (P-62) | MOB | a iniciar | sem conflito com a T21 nem com a T23 (só `core/audio`, `assets/sfx`, `pubspec.yaml`) |
 
 ## 3. Pendências abertas
 
@@ -167,6 +168,7 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | P-59 | Playtest: **separar as cartas à mostra das cartas na mão** do jogador local (hoje a revelada só ganha um ponto embaixo). Emendar `05` §4 antes do código | anotações do PO | Médio | MOB + ORQ (`05`) | — | aberta → **M4-T21** |
 | P-60 | Playtest: **mostrar quanto cada um apostou na rodada** junto do assento. Sem mudança de contrato: o `Seat` já traz `roundContrib` (o cliente só exibe, não calcula). Emendar `05` §4 | anotações do PO | Médio | MOB + ORQ (`05`) | — | aberta → **M4-T21** |
 | P-61 | Playtest: **destaque visual do vencedor da mão além das moedas** (hoje: melhor mão sobe 4 ap com borda dourada, E4). Ex.: brilho/coroa (`icons/crown`) no avatar e o valor ganho em destaque. Emendar `05` §5 | anotações do PO | Baixo | MOB + ORQ (`05`) | — | aberta → **M4-T21** |
+| P-62 | Playtest (D1): **os SFX não tocam no iPhone** quando o app roda sem o Espelhamento do iPhone (com o espelhamento, o som saiu no Mac). Primeira suspeita: chave de silencioso ligada (contexto `ambient`, `05` §6); depois `.ogg` no iOS | relato do PO, 2026-12-15 | Médio | MOB | — (não bloqueia o gate M3, D-047) | aberta → **M4-T24** |
 
 ## 4. Próximo lote
 
@@ -221,3 +223,4 @@ Candidatas (dependências fechadas): M4-T1, T17, T19, T21 e T22. Sem conflito de
 | 2026-12-15 | D-031 | M3-T15 rodada 1 (iOS): DoD das 50 mãos verde (53 `✓`, 0 `✗`); P-54..P-56 novas; faltam os blocos B, D, F e G do PO | Orquestrador |
 | 2026-12-15 | D-045 | Decisões do PO depois do playtest: bloco B (reconexão em aparelho, P-35) dispensado do gate M3, fica a cobertura do MOB-04/05; ícones dos botões e ícone/tela de abertura do app (iOS e Android) produzidos pelo PO (P-57, P-58; P-38a e P-53 passam a eles); anotações do playtest viram P-59..P-61; task proposta M3-T19 | Orquestrador (decisão do PO) |
 | 2026-12-15 | D-046 | Gate M3 aprovado pelo PO (T15 no iOS: 53 mãos `✓`, sensação 4/5; Android na M4-T23); M4 em curso; nascem M4-T21..T23; P-21, P-35, P-41, P-49, P-51 e P-53 saem; próximo lote M4-T1 + T21 + T19 | Orquestrador (decisão do PO) |
+| 2026-12-15 | D-047 | P-62 (SFX mudos no iPhone fora do espelhamento) e M4-T24; não bloqueia o gate M3 | Orquestrador (decisão do PO) |

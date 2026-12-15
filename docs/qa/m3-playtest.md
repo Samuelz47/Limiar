@@ -166,7 +166,7 @@ SYNC ok=19 desync=0 skipped=0 (mãos sondadas: 19)
 | A — 50 mãos | A1–A5 | **ok** | 53 `✓`, `✗0`, `~0`. A4 visto na sessão 1: showdown com 4 jogadores e 2 potes paralelos, estouro do jogador local, all-in com side pot (várias vezes), recompra (200 e 1000 pelo slider). **W.O. (todos desistem) não apareceu nas 53 mãos** (confirmado pelo PO). Duas remoções por AFK (`01` §7) na sessão 1, causadas pela latência do Espelhamento do iPhone, não pelo app: o servidor agiu conforme a regra e a sonda não pulou nenhuma mão |
 | B — reconexão (P-35) | B1–B6 | n/a | **O PO decidiu não testar** (2026-12-15, D-045). Cobertura que fica: MOB-04 e MOB-05 automáticos e a rodada 1 da P-35 (passo 1 ok) |
 | C — barra e aposta (P-41) | C1–C5 | ok (parcial) | C1 ok: barra muda por fase (MOSTRAR, PASSAR/APOSTAR, DESISTIR/PAGAR/AUMENTAR, PUXAR/PARAR). C2 ok: o sheet sobe sobre o véu, CONFIRMAR envia, ½ POTE/POTE desabilitados (P-40, esperado). C3 ok: carta da revelada acertada na 1ª tentativa. C4 não conferido valor a valor. C5 ok: oferta de recompra aparece, slider até o máximo funciona. Ver bugs 1 e 2 |
-| D — som e haptics (P-49) | D1–D7 | ok | Aprovado pelo PO no aparelho (2026-12-15) |
+| D — som e haptics (P-49) | D1–D7 | falha (D1) | Haptics ok. **SFX não tocaram no iPhone sem o espelhamento** (com o espelhamento o som saiu no Mac): P-62 → M4-T24, que não bloqueia o gate (D-047) |
 | E — coreografia (P-51, P-52) | E1–E8 | ok | E1 visto pelo agente; o resto aprovado pelo PO no aparelho. E7 (cores do anel por fração, P-52): não incomodou o bastante para bloquear, vai na M4-T21. Destaque do vencedor pedido além do E4 (P-61) |
 | F — desempenho (P-21) | F1–F4 | ok (sem números) | Aprovado pelo PO no iPhone 17: jogo fluido. **Os p95 de build/raster e o tempo de GPU do shader não foram medidos no DevTools**; o iPhone 17 é mais forte que o de referência (iPhone 11), então vale como teto, não como prova do alvo de `05` §7 |
 | G — sensação de jogo | G1–G7 | notas: **4/5** (nota geral do PO) | Nenhum item ≤ 2. Ajustes pedidos viraram P-54, P-55, P-59, P-60, P-61 (M4-T21) e P-56 (bots, M4-T22) |
@@ -203,3 +203,4 @@ SYNC ok=19 desync=0 skipped=0 (mãos sondadas: 19)
 | 2026-12-10 | M3-T15 | Roteiro do playtest guiado e sonda de sincronia (`SYNC_PROBE`) para medir o DoD no aparelho | QA & Simulador |
 | 2026-12-15 | M3-T15 | Rodada 1 (iOS): 53 mãos sem dessincronia; blocos A, C e E (parcial) registrados; bugs → P-54..P-56 | QA & Simulador |
 | 2026-12-15 | D-046 | Veredito: blocos D, E, F e G aprovados pelo PO (sensação de jogo 4/5; F sem números do DevTools); T15 aprovada no iOS | QA & Simulador |
+| 2026-12-15 | D-047 | Bloco D corrigido: D1 falhou no aparelho (SFX mudos fora do espelhamento) → P-62 / M4-T24 | QA & Simulador |
