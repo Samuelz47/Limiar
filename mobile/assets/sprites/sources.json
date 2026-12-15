@@ -126,15 +126,38 @@
     "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900",
     "retoque": "botão da close v3 com o X trocado por seta p/ esquerda desenhada por código (t13_back_arrow.py)"
   },
+  "icons/bet.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 2852270152,
+    "variacao": "p57 v2",
+    "prompt": "pixel art game item icon of a short stack of gold poker chips with a bold plus sign above it, single isolated object, front view, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels, readable at small size",
+    "negativo": "person, character, figure, people, hood, face, body, creature, animal, robot, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900",
+    "retoque": "'+' esmeralda no lugar da espada desenhado por código (scripts/p57_symbols.py do pipeline de assets)"
+  },
+  "icons/call.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 4118115358,
+    "variacao": "p57 v2",
+    "prompt": "pixel art game item icon of two equal stacks of gold poker chips side by side with a small equals sign between them, single isolated object, front view, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels, readable at small size",
+    "negativo": "person, character, figure, people, hood, face, body, creature, animal, robot, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900",
+    "retoque": "'=' dourado no centro da ficha desenhado por código (scripts/p57_symbols.py do pipeline de assets)"
+  },
   "icons/check.png": {
     "trilha": "C",
     "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
-    "seed": 1186525776,
-    "variacao": "r2 v4",
-    "prompt": "pixel art game item icon of a closed fist knocking on a wooden table top, two small impact marks, single isolated object, front view, detailed, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels",
-    "negativo": "person, character, figure, people, hood, face, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
+    "seed": 1385013250,
+    "variacao": "p57 v3",
+    "prompt": "pixel art game item icon of a bold double chevron arrow pointing right, matte gold on a small dark graphite round button, single isolated object, front view, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels, readable at small size",
+    "negativo": "person, character, figure, people, hood, face, body, creature, animal, robot, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
     "render": "1024x1024",
-    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900",
+    "retoque": "'>>' dourado no lugar do 'Y' desenhado por código (scripts/p57_symbols.py do pipeline de assets)"
   },
   "icons/close.png": {
     "trilha": "C",
@@ -155,6 +178,17 @@
     "negativo": "photo, realistic, 3d render, blurry, smooth gradient, anti-aliasing, glow, neon, rainbow, text, letters, watermark, signature, logo, frame border, brand, character, face, hands, busy background, noise, jpeg artifacts",
     "render": "1024x1024",
     "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+  },
+  "icons/confirm.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 3036386569,
+    "variacao": "p57 v1",
+    "prompt": "pixel art game item icon of a bold thick check mark symbol, engraved matte gold check mark on a small dark graphite round button, single isolated object, front view, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels, readable at small size",
+    "negativo": "person, character, figure, people, hood, face, body, creature, animal, robot, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900",
+    "retoque": "✓ dourado no lugar do 'V' desenhado por código (scripts/p57_symbols.py do pipeline de assets)"
   },
   "icons/crown.png": {
     "trilha": "C",
@@ -179,10 +213,10 @@
   "icons/fold.png": {
     "trilha": "C",
     "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
-    "seed": 1949284430,
-    "variacao": "r2 v2",
-    "prompt": "pixel art game item icon of a single playing card bent in half, face down, single isolated object, front view, detailed, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels",
-    "negativo": "person, character, figure, people, hood, face, body, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
+    "seed": 3722095029,
+    "variacao": "p57 v3",
+    "prompt": "pixel art game item icon of two playing cards face down being tossed away, tilted and sliding to the left, with two short motion lines, single isolated object, front view, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels, readable at small size",
+    "negativo": "person, character, figure, people, hood, face, body, creature, animal, robot, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
     "render": "1024x1024",
     "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
   },
@@ -196,6 +230,16 @@
     "render": "1024x1024",
     "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
   },
+  "icons/half_pot.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 2803118218,
+    "variacao": "p57 v1",
+    "prompt": "pixel art game item icon of a round gold pot of coins cut exactly in half, only the left half visible, flat side clean and straight, single isolated object, front view, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels, readable at small size",
+    "negativo": "person, character, figure, people, hood, face, body, creature, animal, robot, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+  },
   "icons/hit.png": {
     "trilha": "C",
     "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
@@ -205,6 +249,17 @@
     "negativo": "person, character, figure, people, hood, face, body, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
     "render": "1024x1024",
     "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+  },
+  "icons/leave.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 240497022,
+    "variacao": "p57 v1",
+    "prompt": "pixel art game item icon of an open doorway with a bold arrow pointing out to the right, single isolated object, front view, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels, readable at small size",
+    "negativo": "person, character, figure, people, hood, face, body, creature, animal, robot, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900",
+    "retoque": "seta para a direita saindo da porta desenhado por código (scripts/p57_symbols.py do pipeline de assets)"
   },
   "icons/limit.png": {
     "trilha": "C",
@@ -226,25 +281,47 @@
     "render": "1024x1024",
     "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
   },
+  "icons/pot.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 4225286104,
+    "variacao": "p57 v1",
+    "prompt": "pixel art game item icon of a round gold pot overflowing with coins, single isolated object, front view, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels, readable at small size",
+    "negativo": "person, character, figure, people, hood, face, body, creature, animal, robot, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+  },
+  "icons/rebuy.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 2017155356,
+    "variacao": "p57 v2",
+    "prompt": "pixel art game item icon of a small pile of gold coins with a bold circular arrow wrapping around it, single isolated object, front view, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels, readable at small size",
+    "negativo": "person, character, figure, people, hood, face, body, creature, animal, robot, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
+    "render": "1024x1024",
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900",
+    "retoque": "selo com seta circular desenhado por código (scripts/p57_symbols.py do pipeline de assets)"
+  },
   "icons/reveal.png": {
     "trilha": "C",
     "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
-    "seed": 2788247270,
-    "variacao": "r2 v2",
-    "prompt": "pixel art game item icon of a playing card flipping over, half face up and half face down, single isolated object, front view, detailed, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels",
-    "negativo": "person, character, figure, people, hood, face, body, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
+    "seed": 84253841,
+    "variacao": "p57 v3",
+    "prompt": "pixel art game item icon of a single playing card face up with a bold open eye symbol above it, single isolated object, front view, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels, readable at small size",
+    "negativo": "person, character, figure, people, hood, face, body, creature, animal, robot, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
     "render": "1024x1024",
     "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
   },
   "icons/settings.png": {
     "trilha": "C",
     "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
-    "seed": 576510437,
-    "variacao": "r2 v1",
-    "prompt": "pixel art game item icon of a single metal gear cog with eight teeth, single isolated object, front view, detailed, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels",
-    "negativo": "person, character, figure, people, hood, face, body, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
+    "seed": 4130897891,
+    "variacao": "p57 v3",
+    "prompt": "pixel art game item icon of three horizontal slider bars with round gold knobs at different positions, single isolated object, front view, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels, readable at small size",
+    "negativo": "person, character, figure, people, hood, face, body, creature, animal, robot, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
     "render": "1024x1024",
-    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900",
+    "retoque": "botões redondos dourados nos trilhos desenhado por código (scripts/p57_symbols.py do pipeline de assets)"
   },
   "icons/shop.png": {
     "trilha": "C",
