@@ -7,6 +7,7 @@ on:
       - ".github/workflows/ci-mobile.yml"
       - "tools/gen_contracts.*"
       - "tools/check_sprites.py"
+      - "tools/check_release_defines.sh"
       - "backend/src/Limiar.Contracts/schemas/**"
       - "backend/tests/fixtures/frames/**"
       - "docs/05-ui-ux-and-visual-style.md"
@@ -16,6 +17,7 @@ on:
       - ".github/workflows/ci-mobile.yml"
       - "tools/gen_contracts.*"
       - "tools/check_sprites.py"
+      - "tools/check_release_defines.sh"
       - "backend/src/Limiar.Contracts/schemas/**"
       - "backend/tests/fixtures/frames/**"
       - "docs/05-ui-ux-and-visual-style.md"
@@ -36,6 +38,9 @@ jobs:
         run: |
           python3 tools/check_sprites.py --self-test
           python3 tools/check_sprites.py
+      - name: Guard de release (FLAVOR=prod, sem ACCESS_TOKEN; P-27)
+        working-directory: .
+        run: tools/check_release_defines.sh --self-test
       - run: flutter --version
       - run: flutter pub get
       - name: DTOs gerados em dia com os JSON Schemas
