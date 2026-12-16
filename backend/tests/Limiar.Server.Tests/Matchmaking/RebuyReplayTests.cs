@@ -221,8 +221,13 @@ public sealed class RebuyReplayTests
     }
 
     /// <summary>
-    /// SEC-T8-02: recompra aplicada na mesa sem passar pela carteira (o caminho da M4-T19). A INV-02 da mesa não vê nada
-    /// (é autorreferente); a <c>INV-02-LEDGER</c> do Matchmaker acusa no fim da mão.
+    /// SEC-T8-02: recompra aplicada na mesa sem passar pela carteira. A INV-02 da mesa não vê nada (é autorreferente); a
+    /// <c>INV-02-LEDGER</c> do Matchmaker acusa no fim da mão.
+    /// <para>
+    /// Desde a M4-T19 não há caminho de produção para isso (<c>SubmitAsync</c> recusa <c>Rebuy</c> e só o Matchmaker
+    /// chama <c>RebuyAsync</c>, depois do débito; ver <c>RebuyOnlyThroughMatchmakerTests</c>). O teste injeta o bug
+    /// chamando <c>RebuyAsync</c> direto, sem débito, para manter o detector coberto.
+    /// </para>
     /// </summary>
     [Fact]
     public async Task INV_02_ledger_flags_chips_the_table_has_but_the_ledger_never_debited()
@@ -231,7 +236,7 @@ public sealed class RebuyReplayTests
         h.HumansPlay = false;
         var seat = await h.SeatAsync("a", buyIn: 400);
         var actor = h.Table(seat.TableId).Actor;
-        Assert.True((await actor.SubmitAsync(new Rebuy(seat.Seat, 100))).Ok);
+        Assert.True((await actor.RebuyAsync(seat.Seat, seat.PlayerId, 100)).Ok); // bug injetado: sem débito
         await h.SettleAsync();
 
         h.HumansPlay = true;

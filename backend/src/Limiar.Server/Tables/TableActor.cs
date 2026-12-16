@@ -71,10 +71,16 @@ public sealed partial class TableActor : IAsyncDisposable
     public Task Completion => _loop;
 
     /// <summary>
-    /// Envia um comando de jogador: <see cref="SitDown"/> (humano), <see cref="LeaveTable"/>, <see cref="Rebuy"/>
-    /// ou <see cref="PlayHand"/> com <see cref="ChooseReveal"/>, <see cref="PlaceBet"/> ou <see cref="HitOrStay"/>.
+    /// Envia um comando de jogador: <see cref="SitDown"/> (humano), <see cref="LeaveTable"/> ou <see cref="PlayHand"/>
+    /// com <see cref="ChooseReveal"/>, <see cref="PlaceBet"/> ou <see cref="HitOrStay"/>.
     /// Timeouts, cleanup e início de mão são decididos só pela mesa (regra de ouro 4) e são recusados aqui.
+    /// <para>
+    /// <see cref="Rebuy"/> também é recusado (M4-T19): a recompra põe fichas na mesa e só pode entrar depois do débito na
+    /// carteira, pelo <see cref="RebuyAsync"/> que o Matchmaker chama (regras de ouro 5 e 6, INV-02). Por aqui ela
+    /// criaria fichas sem lançamento no ledger.
+    /// </para>
     /// </summary>
+    /// <exception cref="ArgumentException">Comando agendado pela mesa, bot sem perfil ou <see cref="Rebuy"/>.</exception>
     public Task<TableResult> SubmitAsync(TableCommand command)
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -82,7 +88,9 @@ public sealed partial class TableActor : IAsyncDisposable
         {
             case SitDown { IsBot: true }:
                 throw new ArgumentException("Bot senta por SeatBotAsync (a mesa precisa do perfil).", nameof(command));
-            case SitDown or LeaveTable or Rebuy:
+            case Rebuy:
+                throw new ArgumentException(RebuyOnlyAfterDebit, nameof(command));
+            case SitDown or LeaveTable:
             case PlayHand { Command: ChooseReveal or PlaceBet or HitOrStay }:
                 return Enqueue(command, null);
             default:
@@ -220,6 +228,13 @@ public sealed partial class TableActor : IAsyncDisposable
 
     private TableResult OnCommand(CommandMessage c)
     {
+        if (c.Command is Rebuy)
+        {
+            // Defesa em profundidade (M4-T19): SubmitAsync já recusa, mas um CommandMessage montado à mão e postado
+            // (Post é internal) não pode aplicar recompra sem débito. A recompra só entra por RebuyAsync.
+            _services.Log.LogCritical("Mesa {TableId}: Rebuy fora do RebuyAsync recusado (sem débito na carteira)", TableId);
+            return new TableResult(_current.State, [], TableError.WrongPhase);
+        }
         if (c.Command is not SitDown { IsBot: true } sit)
             return Apply(c.Command, _services.Clock.NowMs);
 

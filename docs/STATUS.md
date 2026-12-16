@@ -115,7 +115,7 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 | M4-T16 | Checklist de release `04` A6 | SEC | bloqueada | aguarda T7, T13–T15, T18–T20. A6: **3 de 10 itens marcados** (o 9º veio do SEC-T12-08, #51; o 10º da M3-T16, D-040) |
 | M4-T17 | Busca de marca, originalidade, Termos/FAQ | ORQ | em PR #82 | `docs/release/*`; busca feita: **conflito a tratar** (INPI cl. 9 e 28; P-11 segue aberta); Termos/FAQ em rascunho, publicação e revisão jurídica com o PO |
 | M4-T18 | Recompra idempotente até o ledger | BE | bloqueada | aguarda T2. veto do Security **retirado com condições** C1–C4 (P-01 verificada); as condições estão no DoD pela D-032 (#47), **aprovada pelo Security** no PR #52 (P-15). A C4 é a revisão do Security no PR desta task |
-| M4-T19 | Fechar `SubmitAsync(Rebuy)` sem débito | BE | a iniciar |  |
+| M4-T19 | Fechar `SubmitAsync(Rebuy)` sem débito | BE | em PR #83 | aguarda revisão do Security |
 | M4-T20 | Reação à violação da INV-02 / `INV-02-LEDGER` | SEC | bloqueada | aguarda T2. spec em `04` primeiro. Absorve SEC-T8-03 (P-07) |
 | M4-T21 | Ajustes de mesa do playtest (P-52, P-54, P-55, P-59, P-60, P-61) | MOB | a iniciar | `05` primeiro, depois o código |
 | M4-T22 | Bots menos agressivos na Novato (P-56) | GD | a iniciar | só `bots.json` + simulador |
