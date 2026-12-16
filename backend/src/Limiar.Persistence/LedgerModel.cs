@@ -46,6 +46,8 @@ internal static class LedgerModel
             e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
             e.Property(x => x.UpdatedAt).HasDefaultValueSql("now()");
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.NoAction);
+            // SEC-M4L-02: o Matchmaker confere se um id de mesa novo já existe no banco (cash-out de 0 só deixa rastro aqui).
+            e.HasIndex(x => x.TableId).HasDatabaseName("ix_wallet_operations_table");
         });
     }
 

@@ -43,6 +43,13 @@ public sealed class RefreshToken
     public byte[] TokenHash { get; set; } = [];
     public DateTimeOffset ExpiresAt { get; set; }
     public DateTimeOffset? RevokedAt { get; set; }
+    /// <summary>Id do refresh emitido na rotação que revogou este (D-053, janela de tolerância do reuso).</summary>
+    public long? ReplacedBy { get; set; }
+    /// <summary>
+    /// Por que foi revogado (D-053): <c>rotated</c> (apresentado e trocado), <c>replaced</c> (sucessor nunca usado, trocado
+    /// pela repetição da rotação do predecessor), <c>reuse</c> (família derrubada por reuso) ou <c>banned</c>.
+    /// </summary>
+    public string? RevokedReason { get; set; }
 }
 
 public sealed class Wallet

@@ -54,8 +54,8 @@ public sealed class LedgerSchemaTests(PostgresFixture pg) : IClassFixture<Postgr
         await using var db = pg.NewContext();
         var migrator = db.GetInfrastructure().GetRequiredService<IMigrator>();
         var last = db.Database.GetMigrations().Last();
-        Assert.EndsWith("_LedgerOperations", last);
-        var previous = db.Database.GetMigrations().Reverse().Skip(1).First();
+        var ledger = db.Database.GetMigrations().Single(m => m.EndsWith("_LedgerOperations", StringComparison.Ordinal));
+        var previous = db.Database.GetMigrations().TakeWhile(m => m != ledger).Last();
         try
         {
             await migrator.MigrateAsync(previous);

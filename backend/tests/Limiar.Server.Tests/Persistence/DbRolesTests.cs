@@ -186,7 +186,7 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
     {
         ["users"] = ("SELECT,INSERT", ["last_seen_at"]),
         ["auth_identities"] = ("SELECT,INSERT", []),
-        ["refresh_tokens"] = ("SELECT,INSERT", ["revoked_at"]),
+        ["refresh_tokens"] = ("SELECT,INSERT", ["replaced_by", "revoked_at", "revoked_reason"]), // M4-T25 (D-053/D-057)
         ["wallets"] = ("SELECT,INSERT", ["balance", "updated_at"]),
         ["chip_ledger"] = ("SELECT,INSERT", []),
         ["house_ledger"] = ("SELECT,INSERT", []),
@@ -251,7 +251,22 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
             Hash(), Hash(), Hash(), "Veloz_Lobo_123", 2000, 3, TimeSpan.FromHours(24), first, TimeSpan.FromDays(180)));
         Assert.Equal(GuestSignupStatus.Created, signup.Status);
         var user = signup.UserId;
-        Assert.Equal(RefreshStatus.Rotated, (await auth.RotateRefreshAsync(first, Hash(), TimeSpan.FromDays(180))).Status);
+        var second = Hash();
+        Assert.Equal(RefreshStatus.Rotated, (await auth.RotateRefreshAsync(first, second, TimeSpan.FromDays(180))).Status);
+        // M4-T25: repetição na janela de 60 s (revoga o sucessor e aponta o novo) e reuso (revoga todos com motivo).
+        var third = Hash();
+        Assert.True((await auth.RotateRefreshAsync(first, third, TimeSpan.FromDays(180))).InReuseWindow);
+        Assert.Equal(RefreshStatus.ReuseDetected, (await auth.RotateRefreshAsync(second, Hash(), TimeSpan.FromDays(180))).Status);
+        var refreshed = Hash();
+        await using (var conn = await ds.OpenConnectionAsync())
+        await using (var cmd = new NpgsqlCommand(
+            "INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '1 day')", conn))
+        {
+            cmd.Parameters.Add(new NpgsqlParameter<Guid> { TypedValue = signup.UserId });
+            cmd.Parameters.Add(new NpgsqlParameter<byte[]> { TypedValue = refreshed });
+            await cmd.ExecuteNonQueryAsync();
+        }
+        Assert.Equal(RefreshStatus.Rotated, (await auth.RotateRefreshAsync(refreshed, Hash(), TimeSpan.FromDays(180))).Status);
 
         // Login diário: daily_rewards_log + wallets(balance, updated_at) + chip_ledger(daily_login).
         var claim = await rewards.ClaimAsync(user, new DateOnly(2026, 12, 16), [200, 250, 300, 400, 500, 650, 1000]);
@@ -270,6 +285,14 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
         Assert.Equal(LedgerStatus.Ok, (await ledger.CashOutAsync("T1", 1, 450, "botcashout:t1:1:1")).Status);
         Assert.Equal(LedgerStatus.Ok, (await ledger.BuyInAsync("T2", 3, RoomTier.Mid, LedgerOwner.User(user), 200, "buyin:t2:3")).Status);
         Assert.Equal(1, (await ledger.RecoverEscrowAsync()).Refunded);
+
+        // M4-T25: conferência do id de mesa no banco (SEC-M4L-02) e trava de instância única (SEC-M4L-03).
+        Assert.True(await ledger.IsTableIdUsedAsync("T1"));
+        Assert.False(await ledger.IsTableIdUsedAsync("T9"));
+        var instanceLock = new InstanceLock(ds, new InstanceLockOptions { WaitSeconds = 0 }, NullLogger<InstanceLock>.Instance);
+        await instanceLock.StartingAsync(CancellationToken.None);
+        Assert.True(instanceLock.Held);
+        await instanceLock.DisposeAsync();
 
         // hand_history: INSERT … ON CONFLICT (hand_id) DO NOTHING, pelo worker real.
         var worker = new PersistenceWorker(ds, NullLogger<PersistenceWorker>.Instance);

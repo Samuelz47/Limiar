@@ -33,6 +33,9 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "wallet_operations", "wallet_operations_seat_check", "seat BETWEEN 0 AND 5" },
         { "wallet_operations", "wallet_operations_amount_check", "amount >= 0" },
         { "wallet_operations", "wallet_operations_owner_check", "(owner_type = 'user') = (user_id IS NOT NULL)" },
+        // M4-T25 (D-053, D-057): motivo da revogação do refresh, presente se e só se revogado
+        { "refresh_tokens", "refresh_tokens_revoked_reason_check", "revoked_reason IS NULL OR revoked_reason = ANY (ARRAY['rotated','replaced','reuse','banned'])" },
+        { "refresh_tokens", "refresh_tokens_revoked_check", "(revoked_reason IS NULL) = (revoked_at IS NULL)" },
     };
 
     [Theory]
@@ -173,6 +176,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "user_equipped", "avatar_id", "cosmetics" }, { "daily_rewards_log", "user_id", "users" },
         { "ad_sessions", "user_id", "users" }, { "security_flags", "user_id", "users" },
         { "wallet_operations", "user_id", "users" }, // M4-T2 (D-051)
+        { "refresh_tokens", "replaced_by", "refresh_tokens" }, // M4-T25 (D-053, D-057): sucessor da rotação
     };
 
     [Fact]

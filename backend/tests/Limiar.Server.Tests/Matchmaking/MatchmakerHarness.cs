@@ -46,12 +46,14 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
     /// <param name="pg">M4-T2: carteira, escrow e ledger no PostgreSQL (usuários com id uuid, criados por <see cref="User"/>).
     /// Sem ele, tudo em memória (<see cref="Wallet"/>, <see cref="Escrow"/>).</param>
     /// <param name="historySink">Decora o sink das mesas (ex.: <c>HandHistorySink</c> do <c>hand_history</c>).</param>
+    /// <param name="tableIds">Troca o gerador de id de mesa (SEC-M4L-02: ids que o banco já conhece).</param>
     public MatchmakerHarness(
         ulong seed = 1,
         MatchmakingOptions? options = null,
         Func<IWalletService, IWalletService>? wrapWallet = null,
         PgDatabase? pg = null,
-        Func<ITableEventSink, TableRegistry, ITableEventSink>? historySink = null)
+        Func<ITableEventSink, TableRegistry, ITableEventSink>? historySink = null,
+        Func<string>? tableIds = null)
     {
         Clock = new FakeClock(StartMs);
         Pg = pg;
@@ -79,7 +81,7 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
             new SeededRandomSource(seed * 31 + 7),
             Listener,
             options,
-            () => $"{tablePrefix}{Interlocked.Increment(ref _tables)}"));
+            tableIds ?? (() => $"{tablePrefix}{Interlocked.Increment(ref _tables)}")));
     }
 
     private readonly CountingWallet _wallet;

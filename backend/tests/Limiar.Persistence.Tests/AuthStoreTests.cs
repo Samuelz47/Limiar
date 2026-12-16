@@ -4,8 +4,8 @@ namespace Limiar.Persistence.Tests;
 
 /// <summary>
 /// M4-T3 (DoD do 06) no PostgreSQL real: bônus de cadastro 1× por <c>device_hash</c>, no máximo 3 guests por IP em
-/// 24 h e reuso de refresh revogado → todos os refresh do usuário revogados (03 §3.7, 04 A4, 02 §7). Inclui os
-/// casos simultâneos, que só as travas da transação seguram.
+/// 24 h e reuso de refresh revogado → todos os refresh do usuário revogados (03 §3.7, 04 A4, 02 §7), com a janela de
+/// tolerância de 60 s da D-053 (M4-T25). Inclui os casos simultâneos, que só as travas da transação seguram.
 /// </summary>
 public sealed class AuthStoreTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
 {
@@ -155,16 +155,147 @@ public sealed class AuthStoreTests(PostgresFixture pg) : IClassFixture<PostgresF
         Assert.Equal(0, await Long($"SELECT count(*) FROM refresh_tokens WHERE user_id = '{u}' AND revoked_at IS NULL"));
     }
 
+    // ------------------------------------------------------------ janela de tolerância do reuso (D-053, 04 A4; M4-T25)
+
+    private static string Hex(byte[] h) => $"'\\x{Convert.ToHexStringLower(h)}'";
+
+    private Task<long> Valid(Guid u) => Long($"SELECT count(*) FROM refresh_tokens WHERE user_id = '{u}' AND revoked_at IS NULL");
+
+    private Task<long> IsValid(byte[] h) => Long($"SELECT count(*) FROM refresh_tokens WHERE token_hash = {Hex(h)} AND revoked_at IS NULL");
+
+    private async Task<string> ReasonOf(byte[] h) =>
+        (await pg.QueryAsync($"SELECT revoked_reason FROM refresh_tokens WHERE token_hash = {Hex(h)}", r => r.GetString(0))).Single();
+
+    /// <summary>
+    /// Dois refresh simultâneos com o mesmo token (retomada do app + reconexão do hub): o 2º é a repetição da mesma rotação,
+    /// dentro da janela e com o sucessor intocado, então também recebe um par novo, e a família termina com um só refresh
+    /// válido (o do 2º). Antes da D-053, o 2º derrubava a família.
+    /// </summary>
     [Fact]
-    public async Task Simultaneous_refresh_with_the_same_token_ends_with_the_family_revoked()
+    public async Task Simultaneous_refresh_with_the_same_token_ends_with_a_single_valid_refresh()
     {
         var t0 = Hash();
         var u = (await Store.CreateGuestAsync(Signup(refresh: t0))).UserId;
+        var a = Hash();
+        var b = Hash();
 
-        var results = await Task.WhenAll(Store.RotateRefreshAsync(t0, Hash(), RefreshLife), Store.RotateRefreshAsync(t0, Hash(), RefreshLife));
-        Assert.Single(results, r => r.Status == RefreshStatus.Rotated);
-        Assert.Single(results, r => r.Status == RefreshStatus.ReuseDetected);
-        Assert.Equal(0, await Long($"SELECT count(*) FROM refresh_tokens WHERE user_id = '{u}' AND revoked_at IS NULL"));
+        var results = await Task.WhenAll(Store.RotateRefreshAsync(t0, a, RefreshLife), Store.RotateRefreshAsync(t0, b, RefreshLife));
+        Assert.All(results, r => Assert.Equal(RefreshStatus.Rotated, r.Status));
+        var second = Assert.Single(results, r => r.InReuseWindow);
+        Assert.Equal(1, await Valid(u));
+        var winner = second == results[0] ? a : b;
+        var loser = winner == a ? b : a;
+        Assert.Equal(1, await IsValid(winner));
+        Assert.Equal("replaced", await ReasonOf(loser));
+        Assert.Equal("rotated", await ReasonOf(t0));
+    }
+
+    [Fact]
+    public async Task Repeated_rotation_within_60_s_with_an_untouched_successor_returns_a_new_pair()
+    {
+        var t0 = Hash();
+        var u = (await Store.CreateGuestAsync(Signup(refresh: t0))).UserId;
+        var t1 = Hash();
+        Assert.False((await Store.RotateRefreshAsync(t0, t1, RefreshLife)).InReuseWindow);
+
+        // A resposta com o t1 se perdeu; o app repete com o t0.
+        var t2 = Hash();
+        var again = await Store.RotateRefreshAsync(t0, t2, RefreshLife);
+        Assert.Equal(RefreshStatus.Rotated, again.Status);
+        Assert.True(again.InReuseWindow);
+        Assert.Equal(u, again.UserId);
+        Assert.Equal("Veloz_Lobo_123", again.DisplayName);
+        Assert.Equal(1, await Valid(u));
+        Assert.Equal(1, await IsValid(t2));
+        Assert.Equal("replaced", await ReasonOf(t1));
+        Assert.Equal(await Long($"SELECT id FROM refresh_tokens WHERE token_hash = {Hex(t2)}"),
+            await Long($"SELECT replaced_by FROM refresh_tokens WHERE token_hash = {Hex(t0)}"));
+
+        // Perdeu de novo: o sucessor agora é o t2, ainda intocado, e a janela segue contada da rotação original.
+        var t3 = Hash();
+        Assert.True((await Store.RotateRefreshAsync(t0, t3, RefreshLife)).InReuseWindow);
+        Assert.Equal(1, await Valid(u));
+        Assert.Equal(1, await IsValid(t3));
+
+        // O par novo funciona como qualquer outro.
+        var t4 = Hash();
+        var next = await Store.RotateRefreshAsync(t3, t4, RefreshLife);
+        Assert.Equal(RefreshStatus.Rotated, next.Status);
+        Assert.False(next.InReuseWindow);
+        Assert.Equal(1, await IsValid(t4));
+    }
+
+    /// <summary>O sucessor que a repetição trocou nunca chegou ao dono legítimo: aparecer com ele é reuso (revoga todos).</summary>
+    [Fact]
+    public async Task Successor_replaced_by_the_repetition_is_reuse_when_presented()
+    {
+        var t0 = Hash();
+        var u = (await Store.CreateGuestAsync(Signup(refresh: t0))).UserId;
+        var t1 = Hash();
+        await Store.RotateRefreshAsync(t0, t1, RefreshLife);
+        Assert.True((await Store.RotateRefreshAsync(t0, Hash(), RefreshLife)).InReuseWindow);
+
+        var r = await Store.RotateRefreshAsync(t1, Hash(), RefreshLife);
+        Assert.Equal(RefreshStatus.ReuseDetected, r.Status);
+        Assert.Equal(0, await Valid(u));
+    }
+
+    [Fact]
+    public async Task Repetition_after_60_s_revokes_every_token()
+    {
+        var t0 = Hash();
+        var u = (await Store.CreateGuestAsync(Signup(refresh: t0))).UserId;
+        await Store.RotateRefreshAsync(t0, Hash(), RefreshLife);
+        await pg.ExecAsync($"UPDATE refresh_tokens SET revoked_at = now() - interval '61 seconds' WHERE token_hash = {Hex(t0)}");
+
+        var r = await Store.RotateRefreshAsync(t0, Hash(), RefreshLife);
+        Assert.Equal(RefreshStatus.ReuseDetected, r.Status);
+        Assert.False(r.InReuseWindow);
+        Assert.Equal(1, r.RevokedCount);
+        Assert.Equal(0, await Valid(u));
+    }
+
+    [Fact]
+    public async Task Repetition_after_the_successor_was_used_revokes_every_token()
+    {
+        var t0 = Hash();
+        var u = (await Store.CreateGuestAsync(Signup(refresh: t0))).UserId;
+        var t1 = Hash();
+        await Store.RotateRefreshAsync(t0, t1, RefreshLife);
+        await Store.RotateRefreshAsync(t1, Hash(), RefreshLife); // o dono usou o sucessor
+
+        var r = await Store.RotateRefreshAsync(t0, Hash(), RefreshLife); // alguém volta com o t0 dentro dos 60 s
+        Assert.Equal(RefreshStatus.ReuseDetected, r.Status);
+        Assert.Equal(0, await Valid(u));
+    }
+
+    [Fact]
+    public async Task Token_revoked_by_reuse_or_ban_never_enters_the_window()
+    {
+        var t0 = Hash();
+        var u = (await Store.CreateGuestAsync(Signup(refresh: t0))).UserId;
+        var t1 = Hash();
+        await Store.RotateRefreshAsync(t0, t1, RefreshLife);
+        await pg.ExecAsync($"UPDATE refresh_tokens SET revoked_at = now() - interval '61 seconds' WHERE token_hash = {Hex(t0)}");
+        Assert.Equal(RefreshStatus.ReuseDetected, (await Store.RotateRefreshAsync(t0, Hash(), RefreshLife)).Status);
+        Assert.Equal("reuse", await ReasonOf(t1));
+
+        // O t1 caiu por reuso há instantes: repetir com ele não é rotação, é reuso de novo.
+        Assert.Equal(RefreshStatus.ReuseDetected, (await Store.RotateRefreshAsync(t1, Hash(), RefreshLife)).Status);
+        Assert.Equal(0, await Valid(u));
+    }
+
+    [Fact]
+    public async Task Banned_account_inside_the_window_loses_every_token()
+    {
+        var t0 = Hash();
+        var u = (await Store.CreateGuestAsync(Signup(refresh: t0))).UserId;
+        await Store.RotateRefreshAsync(t0, Hash(), RefreshLife);
+        await pg.ExecAsync($"UPDATE users SET status = 'banned' WHERE id = '{u}'");
+
+        Assert.Equal(RefreshStatus.Banned, (await Store.RotateRefreshAsync(t0, Hash(), RefreshLife)).Status);
+        Assert.Equal(0, await Valid(u));
+        Assert.Equal(2, await Long($"SELECT count(*) FROM refresh_tokens WHERE user_id = '{u}'")); // nenhum novo
     }
 
     [Fact]

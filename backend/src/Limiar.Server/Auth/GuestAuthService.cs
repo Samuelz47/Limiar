@@ -61,6 +61,9 @@ public sealed class GuestAuthService(
         if (r.Status is RefreshStatus.ReuseDetected or RefreshStatus.Banned)
             // Sinal de segurança (roubo de refresh ou conta banida). Só o userId: token nunca vai para o log (04 A6).
             logger.LogWarning("auth: refresh {Status} para {UserId}; {Revoked} refresh revogados", r.Status, r.UserId, r.RevokedCount);
+        else if (r.InReuseWindow)
+            // D-053: repetição da rotação dentro de 60 s (resposta perdida ou pedido duplo). O sucessor intocado foi trocado.
+            logger.LogInformation("auth: refresh repetido na janela de tolerância para {UserId}; sucessor trocado", r.UserId);
         return r.Status switch
         {
             RefreshStatus.Rotated => new AuthResult(AuthOutcome.Ok, Tokens(r.UserId, r.DisplayName!, r.DeviceHash!, next)),

@@ -82,12 +82,21 @@ public sealed class LimiarDbContext(DbContextOptions<LimiarDbContext> options) :
 
         mb.Entity<RefreshToken>(e =>
         {
-            e.ToTable("refresh_tokens");
+            e.ToTable("refresh_tokens", t =>
+            {
+                t.HasCheckConstraint("refresh_tokens_revoked_reason_check",
+                    "revoked_reason IS NULL OR revoked_reason IN ('rotated','replaced','reuse','banned')");
+                t.HasCheckConstraint("refresh_tokens_revoked_check", "(revoked_reason IS NULL) = (revoked_at IS NULL)");
+            });
             e.HasKey(x => x.Id);
             e.Property(x => x.Id).UseSerialColumn();
             e.Property(x => x.TokenHash).HasColumnType("bytea");
+            e.Property(x => x.RevokedReason).HasMaxLength(8);
             e.HasAlternateKey(x => x.TokenHash).HasName("refresh_tokens_token_hash_key");
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.NoAction);
+            e.HasOne<RefreshToken>().WithMany().HasForeignKey(x => x.ReplacedBy).OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("refresh_tokens_replaced_by_fkey");
+            e.HasIndex(x => x.ReplacedBy).HasDatabaseName("ix_refresh_tokens_replaced_by");
         });
 
         mb.Entity<Wallet>(e =>

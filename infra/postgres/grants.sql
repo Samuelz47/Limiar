@@ -15,7 +15,8 @@ GRANT SELECT, INSERT ON users TO limiar_app;
 GRANT UPDATE (last_seen_at) ON users TO limiar_app;
 GRANT SELECT, INSERT ON auth_identities TO limiar_app;
 GRANT SELECT, INSERT ON refresh_tokens TO limiar_app;
-GRANT UPDATE (revoked_at) ON refresh_tokens TO limiar_app;
+-- Rotação com motivo e sucessor (janela de tolerância do reuso, D-053/D-057, M4-T25).
+GRANT UPDATE (revoked_at, revoked_reason, replaced_by) ON refresh_tokens TO limiar_app;
 
 -- Carteira, escrow, banca e ledger (LedgerService, M4-T2; RewardsStore, M4-T5)
 GRANT SELECT, INSERT ON wallets TO limiar_app;
@@ -35,6 +36,9 @@ GRANT SELECT, INSERT ON hand_history TO limiar_app;
 
 -- Sem acesso da api por enquanto (nenhum código as usa): cosmetics, user_cosmetics, user_equipped (M4-T6), ad_sessions
 -- (M4-T7), security_flags (M4-T13) e __EFMigrationsHistory (a api não migra). Quem criar o código concede aqui.
+
+-- Trava de instância única (InstanceLock, SEC-M4L-03, M4-T25): pg_try_advisory_lock de sessão, sem privilégio de tabela.
+-- Conferência do id de mesa (SEC-M4L-02): só SELECT em table_escrow, wallet_operations, chip_ledger e house_ledger (acima).
 
 -- Colunas serial (chip_ledger.id, house_ledger.id, …): o INSERT usa nextval da sequência.
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO limiar_app;

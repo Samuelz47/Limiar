@@ -52,11 +52,34 @@ public sealed record MatchmakerServices(
 /// stacks no escrow e recompra dos bots (02 §6); mesa sem humanos em <c>WaitingForPlayers</c> → bots devolvem o
 /// stack à banca e a mesa é destruída (03 §2.2).</item>
 /// </list>
+/// <para>
+/// <b>Falha da carteira no laço (SEC-M4L-01, M4-T25).</b> No PostgreSQL, toda chamada de carteira/escrow pode lançar
+/// (timeout, conexão caída, pool esgotado). O laço é global, então: (1) cada chamada tem poucas tentativas curtas
+/// (<see cref="WalletAttempts"/>), com o timeout curto do ledger; (2) cada evento de um <c>TableUpdate</c> é tratado à
+/// parte, e um que falha não derruba os seguintes; (3) um cash-out (ou o estorno de um buy-in incerto) que esgota as
+/// tentativas põe o assento em <b>quarentena</b>: o jogador sai do registro e recebe <c>OnUnseated</c> na hora, o
+/// assento fica bloqueado (o escrow ainda existe) e o cash-out é repetido <b>fora do laço</b>, com a mesma chave, até
+/// dar certo (<see cref="QuarantineBackoffMs"/>). Enquanto a mesa tem assento em quarentena, a <c>INV-02-LEDGER</c> dela
+/// fica adiada (o escrow e o ledger ainda não refletem o cash-out). Uma repetição que volta como replay depois de uma
+/// tentativa que lançou é o efeito da própria tentativa (commit com a resposta perdida), não um replay de outra operação.
+/// </para>
 /// </summary>
 public sealed class Matchmaker : IAsyncDisposable
 {
     /// <summary>Espera, desde o 1º humano sentado, antes de completar a mesa com bots (03 §2.2, §4 passo 4).</summary>
     public const long BotFillDelayMs = 10_000;
+
+    /// <summary>Tentativas de uma chamada de carteira/escrow dentro do laço (SEC-M4L-01).</summary>
+    public const int WalletAttempts = 3;
+
+    /// <summary>Espera entre as tentativas dentro do laço (curta: o laço é global).</summary>
+    private static readonly int[] InLoopRetryDelaysMs = [50, 200];
+
+    /// <summary>Espera entre as repetições de um cash-out em quarentena, fora do laço (a última se repete).</summary>
+    public static readonly long[] QuarantineBackoffMs = [1_000, 2_000, 5_000, 10_000, 30_000];
+
+    /// <summary>Tentativas de sortear um id de mesa que o banco ainda não conhece (SEC-M4L-02).</summary>
+    private const int TableIdAttempts = 8;
 
     private readonly MatchmakerServices _s;
     private readonly ILogger _log;
@@ -157,6 +180,19 @@ public sealed class Matchmaker : IAsyncDisposable
     /// </summary>
     public long LedgerViolations => Volatile.Read(ref _ledgerViolations);
 
+    private long _cashOutReplays;
+
+    /// <summary>
+    /// Cash-outs que voltaram como replay já na 1ª tentativa (SEC-M4L-02): a chave já existia no banco, de outra operação.
+    /// Sempre 0; diferente disso é bug crítico (log <c>Critical</c>). O assento é liberado por um cash-out com chave nova.
+    /// </summary>
+    public long CashOutReplays => Volatile.Read(ref _cashOutReplays);
+
+    private int _quarantined;
+
+    /// <summary>Assentos em quarentena agora (cash-out ou estorno esperando a carteira voltar, SEC-M4L-01).</summary>
+    public int QuarantinedSeats => Volatile.Read(ref _quarantined);
+
     private bool _drainingFlag;
 
     /// <summary>
@@ -239,6 +275,9 @@ public sealed class Matchmaker : IAsyncDisposable
             case SwapDoneMessage m:
                 await OnSwapDoneAsync(m).ConfigureAwait(false);
                 break;
+            case QuarantineDoneMessage m:
+                await OnQuarantineDoneAsync(m).ConfigureAwait(false);
+                break;
             case DrainMessage m:
                 m.Reply.TrySetResult(await DrainCoreAsync().ConfigureAwait(false));
                 break;
@@ -320,7 +359,7 @@ public sealed class Matchmaker : IAsyncDisposable
             return JoinResult.Queued();
         }
 
-        var created = CreateTable(room);
+        var created = await CreateTableAsync(room).ConfigureAwait(false);
         var result = await SeatHumanAsync(created, created.FirstFreeSeat, r).ConfigureAwait(false);
         if (!result.Ok)
             await ReviewAsync(created).ConfigureAwait(false); // ninguém sentou: a mesa é destruída
@@ -344,11 +383,24 @@ public sealed class Matchmaker : IAsyncDisposable
 
     private static string? Network(MatchmakingPlayer player) => NetworkPrefix.Of(player.RemoteIp);
 
-    private Slot CreateTable(RoomConfig room)
+    /// <summary>
+    /// Cria a mesa com um id novo também para o banco (SEC-M4L-02): o id vai nas chaves de cash-out e de bot, e um id de
+    /// outro boot repetiria chaves já gravadas. Nada foi reservado ainda, então uma falha da carteira aqui só recusa o pedido.
+    /// </summary>
+    private async Task<Slot> CreateTableAsync(RoomConfig room)
     {
         string id;
-        do id = _s.TableIdFactory?.Invoke() ?? "t" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6));
-        while (_tables.ContainsKey(id));
+        for (var attempt = 1; ; attempt++)
+        {
+            id = _s.TableIdFactory?.Invoke() ?? "t" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6));
+            if (_tables.ContainsKey(id)) continue;
+            var candidate = id;
+            var used = await AttemptAsync("conferência do id de mesa", id, () => _s.Escrow.IsTableIdUsedAsync(candidate)).ConfigureAwait(false);
+            if (!used.Value) break;
+            _log.LogWarning("Matchmaker: id de mesa {TableId} já existe no banco (outro boot); sorteando outro", id);
+            if (attempt >= TableIdAttempts)
+                throw new InvalidOperationException($"Matchmaker: {TableIdAttempts} ids de mesa seguidos já existiam no banco.");
+        }
 
         var sink = new MatchmakerSink(this, _s.TableServices.Sink, _log);
         var actor = new TableActor(id, new TableConfig(room.Ante, room.MinBuyIn, room.MaxBuyIn), _s.TableServices with { Sink = sink });
@@ -368,8 +420,20 @@ public sealed class Matchmaker : IAsyncDisposable
         slot.Seats[seat] = new Reserved(player, network);
 
         var key = $"buyin:{slot.Id}:{seat}:{r.IdempotencyKey ?? Guid.NewGuid().ToString("N")}";
-        var buyIn = await _s.Wallet.BuyInAsync(
-            new BuyInRequest(slot.Id, seat, slot.Room.Tier, EscrowOwner.User(player.UserId), r.BuyIn, key)).ConfigureAwait(false);
+        var revert = new CashOutRequest(slot.Id, seat, r.BuyIn, "revert:" + key);
+        WalletResult buyIn;
+        try
+        {
+            buyIn = await WalletAsync("buy-in", key, () => _s.Wallet.BuyInAsync(
+                new BuyInRequest(slot.Id, seat, slot.Room.Tier, EscrowOwner.User(player.UserId), r.BuyIn, key))).ConfigureAwait(false);
+        }
+        catch (WalletUnavailableException)
+        {
+            // Incerto: o débito pode ter sido gravado (commit sem resposta). O estorno vai para fora do laço; sem escrow,
+            // ele volta NOT_SEATED e o assento é liberado. O pedido falha como antes (erro genérico do hub).
+            Quarantine(slot, seat, revert, "estorno do buy-in incerto");
+            throw;
+        }
         if (!buyIn.Ok || buyIn.Replayed)
         {
             // Replay (chave de buy-in já usada): o débito daquela vez já foi para um escrow (e talvez já voltou num
@@ -382,10 +446,7 @@ public sealed class Matchmaker : IAsyncDisposable
         if (sit is not { Ok: true })
         {
             // A mesa recusou (não deveria: o Matchmaker é quem reserva). Devolve o buy-in.
-            var refund = await _s.Wallet.CashOutAsync(new CashOutRequest(slot.Id, seat, r.BuyIn, "revert:" + key)).ConfigureAwait(false);
-            if (!refund.Ok)
-                _log.LogCritical("Matchmaker: estorno do buy-in {Key} falhou ({Code})", key, refund.Code);
-            slot.Seats[seat] = null;
+            await RefundAsync(slot, seat, revert, "estorno do buy-in").ConfigureAwait(false);
             return JoinResult.Rejected(sit?.Code ?? ErrorCodes.ServerDraining);
         }
 
@@ -446,19 +507,31 @@ public sealed class Matchmaker : IAsyncDisposable
             if (slot.Seats[m.Seat] is Reserved) slot.Seats[m.Seat] = null; // SeatFreed já chegou (ordem da fila)
             if (queued is not null)
             {
-                var result = slot.Seats[m.Seat] is null && !slot.Closing
-                    ? await SeatHumanAsync(slot, m.Seat, queued.Request).ConfigureAwait(false)
-                    : await RetryPlaceAsync(queued).ConfigureAwait(false);
-                if (!result.Ok) _listener.OnQueueFailed(queued.Request.Player.UserId, result.ErrorCode!);
+                var seatHere = slot.Seats[m.Seat] is null && !slot.Closing;
+                await PlaceQueuedAsync(queued, () => seatHere
+                    ? SeatHumanAsync(slot, m.Seat, queued.Request)
+                    : RetryPlaceAsync(queued)).ConfigureAwait(false);
             }
             slot.Actor.ResumeStart();
             await ReviewAsync(slot).ConfigureAwait(false);
         }
         else if (queued is not null)
         {
-            var result = await RetryPlaceAsync(queued).ConfigureAwait(false);
-            if (!result.Ok) _listener.OnQueueFailed(queued.Request.Player.UserId, result.ErrorCode!);
+            await PlaceQueuedAsync(queued, () => RetryPlaceAsync(queued)).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>Senta quem estava na fila; falha (inclusive da carteira) avisa o usuário e não derruba a troca.</summary>
+    private async Task PlaceQueuedAsync(Queued queued, Func<Task<JoinResult>> place)
+    {
+        JoinResult result;
+        try { result = await place().ConfigureAwait(false); }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Matchmaker: falha ao sentar {UserId} vindo da fila", queued.Request.Player.UserId);
+            result = JoinResult.Rejected(ErrorCodes.ServerDraining);
+        }
+        if (!result.Ok) _listener.OnQueueFailed(queued.Request.Player.UserId, result.ErrorCode!);
     }
 
     private Task<JoinResult> RetryPlaceAsync(Queued queued) =>
@@ -529,7 +602,7 @@ public sealed class Matchmaker : IAsyncDisposable
     /// </summary>
     private async Task<(bool Ok, string? Code)> TopUpAndSubmitAsync(Slot slot, string playerId, TopUpRequest request)
     {
-        var debit = await _s.Wallet.TopUpAsync(request).ConfigureAwait(false);
+        var debit = await WalletAsync("recompra", request.IdempotencyKey, () => _s.Wallet.TopUpAsync(request)).ConfigureAwait(false);
         if (debit.Replayed)
         {
             // A chave já foi usada: nada foi debitado agora, então a mesa não pode aplicar nada (SEC-T8-01).
@@ -548,9 +621,19 @@ public sealed class Matchmaker : IAsyncDisposable
         }
 
         var refusal = r?.Code ?? ErrorCodes.WrongPhase;
-        var revert = await _s.Wallet.RevertTopUpAsync(request, refusal).ConfigureAwait(false);
-        if (!revert.Ok)
-            _log.LogCritical("Matchmaker: estorno da recompra {Key} falhou ({Code})", request.IdempotencyKey, revert.Code);
+        try
+        {
+            var revert = await WalletAsync("estorno da recompra", request.IdempotencyKey,
+                () => _s.Wallet.RevertTopUpAsync(request, refusal)).ConfigureAwait(false);
+            if (!revert.Ok)
+                _log.LogCritical("Matchmaker: estorno da recompra {Key} falhou ({Code})", request.IdempotencyKey, revert.Code);
+        }
+        catch (WalletUnavailableException ex)
+        {
+            // O débito fica no escrow (as fichas não somem: o cash-out apaga o escrow e o crash recovery devolve o stack
+            // persistido). O caso da recompra é da M4-T18 (C3); aqui só não pode derrubar o laço.
+            _log.LogCritical(ex.InnerException, "Matchmaker: estorno da recompra {Key} sem resposta da carteira", request.IdempotencyKey);
+        }
         return (false, refusal);
     }
 
@@ -565,25 +648,34 @@ public sealed class Matchmaker : IAsyncDisposable
         {
             var version = update.FirstVersion + i;
             slot.Book = slot.Book.With(update.Events[i]);
-            switch (update.Events[i])
+            // SEC-M4L-01: um evento que falha (carteira fora do ar) não pode descartar os seguintes do mesmo update.
+            try
             {
-                case PlayerSeated s:
-                    slot.PendingBuyIns.Remove(s.Seat);
-                    break;
-                case PlayerRemoved p:
-                    await OnPlayerRemovedAsync(slot, p, version).ConfigureAwait(false);
-                    break;
-                case SeatFreed f:
-                    OnSeatFreed(slot, f.Seat);
-                    break;
-                case PlayerRebought p:
-                    var pending = slot.PendingTopUps.GetValueOrDefault(p.Seat) - p.Amount;
-                    if (pending > 0) slot.PendingTopUps[p.Seat] = pending;
-                    else slot.PendingTopUps.Remove(p.Seat);
-                    break;
-                case PotsAwarded a:
-                    await OnHandSettledAsync(slot, a, update.State.HandNumber, version).ConfigureAwait(false);
-                    break;
+                switch (update.Events[i])
+                {
+                    case PlayerSeated s:
+                        slot.PendingBuyIns.Remove(s.Seat);
+                        break;
+                    case PlayerRemoved p:
+                        await OnPlayerRemovedAsync(slot, p, version).ConfigureAwait(false);
+                        break;
+                    case SeatFreed f:
+                        OnSeatFreed(slot, f.Seat);
+                        break;
+                    case PlayerRebought p:
+                        var pending = slot.PendingTopUps.GetValueOrDefault(p.Seat) - p.Amount;
+                        if (pending > 0) slot.PendingTopUps[p.Seat] = pending;
+                        else slot.PendingTopUps.Remove(p.Seat);
+                        break;
+                    case PotsAwarded a:
+                        await OnHandSettledAsync(slot, a, update.State.HandNumber, version).ConfigureAwait(false);
+                        break;
+                }
+            }
+            catch (Exception ex)
+            {
+                _log.LogCritical(ex, "Matchmaker: {Event} (versão {Version}) da mesa {TableId} falhou; seguindo com os próximos eventos",
+                    update.Events[i].GetType().Name, version, slot.Id);
             }
         }
 
@@ -607,9 +699,7 @@ public sealed class Matchmaker : IAsyncDisposable
         }
 
         var key = $"cashout:{slot.Id}:{p.Seat}:{version}";
-        var result = await _s.Wallet.CashOutAsync(new CashOutRequest(slot.Id, p.Seat, p.CashOut, key)).ConfigureAwait(false);
-        if (!result.Ok)
-            _log.LogCritical("Matchmaker: cash-out {Key} de {CashOut} falhou ({Code})", key, p.CashOut, result.Code);
+        await CashOutAsync(slot, p.Seat, new CashOutRequest(slot.Id, p.Seat, p.CashOut, key)).ConfigureAwait(false);
         slot.PendingTopUps.Remove(p.Seat);
         slot.PendingBuyIns.Remove(p.Seat);
 
@@ -632,9 +722,171 @@ public sealed class Matchmaker : IAsyncDisposable
 
     private void OnSeatFreed(Slot slot, int seat)
     {
+        _s.Registry.ClearSeat(slot.Id, seat);
+        // Cash-out em quarentena: o escrow ainda existe, então o assento só é liberado quando ele der certo (SEC-M4L-01).
+        if (slot.Quarantine.TryGetValue(seat, out var key))
+        {
+            slot.Seats[seat] = new Quarantined(key);
+            return;
+        }
         // A vaga do bot que saiu para o humano da fila continua reservada para ele.
         slot.Seats[seat] = slot.Swap is { Seat: var s, User: { } q } && s == seat ? new Reserved(q.Request.Player, q.Network) : null;
-        _s.Registry.ClearSeat(slot.Id, seat);
+    }
+
+    /// <summary>
+    /// Cash-out de quem saiu (03 §5 regra 3), com as tentativas do laço; esgotadas, o assento vai para a quarentena.
+    /// Replay já na 1ª tentativa (SEC-M4L-02): a chave existia de outra operação e o escrow deste jogador ficou. É crítico
+    /// (nunca deveria acontecer com o id de mesa conferido no banco); o assento é liberado por um cash-out com chave nova,
+    /// que não credita duas vezes: o cash-out só credita apagando o escrow (sem escrow, volta <c>NOT_SEATED</c>).
+    /// </summary>
+    private async Task CashOutAsync(Slot slot, int seat, CashOutRequest request)
+    {
+        WalletResult result;
+        try
+        {
+            result = await WalletAsync("cash-out", request.IdempotencyKey, () => _s.Wallet.CashOutAsync(request)).ConfigureAwait(false);
+        }
+        catch (WalletUnavailableException)
+        {
+            Quarantine(slot, seat, request, "cash-out", removal: true);
+            return;
+        }
+
+        if (result.Replayed)
+        {
+            Interlocked.Increment(ref _cashOutReplays);
+            _log.LogCritical(
+                "Matchmaker: cash-out {Key} de {Amount} voltou como replay (SEC-M4L-02: chave já usada por outra operação); " +
+                "o escrow do assento {Seat} da mesa {TableId} é devolvido com uma chave nova",
+                request.IdempotencyKey, request.Amount, seat, slot.Id);
+            await RefundAsync(slot, seat, request with { IdempotencyKey = request.IdempotencyKey + ":r" }, "cash-out depois do replay",
+                removal: true).ConfigureAwait(false);
+            return;
+        }
+        if (!result.Ok)
+            _log.LogCritical("Matchmaker: cash-out {Key} de {CashOut} falhou ({Code})", request.IdempotencyKey, request.Amount, result.Code);
+    }
+
+    /// <summary>
+    /// Devolve um escrow (estorno de buy-in, ou cash-out com chave nova) dentro do laço; sem resposta da carteira, vai para
+    /// a quarentena. <paramref name="removal"/>: o assento é de quem a mesa acabou de tirar (o <c>SeatFreed</c> libera);
+    /// senão o assento ainda é só do Matchmaker (a mesa não sentou ninguém) e é liberado aqui.
+    /// </summary>
+    private async Task RefundAsync(Slot slot, int seat, CashOutRequest request, string what, bool removal = false)
+    {
+        try
+        {
+            var r = await WalletAsync(what, request.IdempotencyKey, () => _s.Wallet.CashOutAsync(request)).ConfigureAwait(false);
+            if (!r.Ok && r.Code != ErrorCodes.NotSeated)
+                _log.LogCritical("Matchmaker: {What} {Key} falhou ({Code})", what, request.IdempotencyKey, r.Code);
+            if (!removal) slot.Seats[seat] = null;
+        }
+        catch (WalletUnavailableException)
+        {
+            Quarantine(slot, seat, request, what, removal);
+        }
+    }
+
+    // ---------------------------------------------------------------- falha da carteira (SEC-M4L-01)
+
+    /// <summary>
+    /// Chamada de carteira com <see cref="WalletAttempts"/> tentativas curtas. Esgotadas: <see cref="WalletUnavailableException"/>.
+    /// Um replay <c>Ok</c> depois de uma tentativa que lançou é o efeito dessa tentativa (commit cuja resposta se perdeu):
+    /// volta sem a marca de replay, para quem chama seguir como se a 1ª tivesse respondido.
+    /// </summary>
+    private async Task<WalletResult> WalletAsync(string what, string key, Func<ValueTask<WalletResult>> op)
+    {
+        var (result, threw) = await AttemptAsync(what, key, op).ConfigureAwait(false);
+        return threw && result is { Ok: true, Replayed: true } ? result with { Replayed = false } : result;
+    }
+
+    /// <summary>Até <see cref="WalletAttempts"/> tentativas; devolve o valor e se alguma tentativa anterior lançou.</summary>
+    private async Task<(T Value, bool Threw)> AttemptAsync<T>(string what, string key, Func<ValueTask<T>> op)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return (await op().ConfigureAwait(false), attempt > 1);
+            }
+            catch (Exception ex) when (ex is not ObjectDisposedException)
+            {
+                if (attempt >= WalletAttempts)
+                {
+                    _log.LogError(ex, "Matchmaker: {What} {Key} falhou {Attempts} vezes", what, key, attempt);
+                    throw new WalletUnavailableException(what, key, ex);
+                }
+                _log.LogWarning(ex, "Matchmaker: {What} {Key} falhou (tentativa {Attempt}/{Max}); repetindo", what, key, attempt, WalletAttempts);
+                await Task.Delay(InLoopRetryDelaysMs[Math.Min(attempt - 1, InLoopRetryDelaysMs.Length - 1)]).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Quarentena do assento (SEC-M4L-01): o escrow fica e o assento fica bloqueado (o <c>table_escrow</c> é por assento)
+    /// até o cash-out <paramref name="request"/> dar certo, repetido fora do laço com a mesma chave. <paramref name="removal"/>:
+    /// a mesa já tirou o ocupante e o <c>SeatFreed</c> põe o bloqueio (<see cref="OnSeatFreed"/>); senão o bloqueio é já.
+    /// </summary>
+    private void Quarantine(Slot slot, int seat, CashOutRequest request, string what, bool removal = false)
+    {
+        slot.Quarantine[seat] = request.IdempotencyKey;
+        if (!removal) slot.Seats[seat] = new Quarantined(request.IdempotencyKey);
+        Interlocked.Increment(ref _quarantined);
+        _log.LogCritical(
+            "Matchmaker: {What} {Key} de {Amount} sem resposta da carteira; assento {Seat} da mesa {TableId} em quarentena, " +
+            "repetição fora do laço (SEC-M4L-01)", what, request.IdempotencyKey, request.Amount, seat, slot.Id);
+        ScheduleQuarantine(new QuarantineJob(slot.Id, seat, request, what, 1));
+    }
+
+    private void ScheduleQuarantine(QuarantineJob job)
+    {
+        if (Volatile.Read(ref _disposed) != 0) return;
+        var delay = QuarantineBackoffMs[Math.Min(job.Attempt - 1, QuarantineBackoffMs.Length - 1)];
+        _s.TableServices.Clock.Schedule(_s.TableServices.Clock.NowMs + delay, () => _ = RunQuarantineAsync(job));
+    }
+
+    /// <summary>Fora do laço (thread pool): repete o cash-out e devolve o desfecho ao laço.</summary>
+    private async Task RunQuarantineAsync(QuarantineJob job)
+    {
+        if (Volatile.Read(ref _disposed) != 0) return; // o crash recovery do próximo boot devolve o escrow
+        WalletResult? result = null;
+        try
+        {
+            result = await _s.Wallet.CashOutAsync(job.Request).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Matchmaker: quarentena {Key}, repetição {Attempt} sem resposta da carteira", job.Request.IdempotencyKey, job.Attempt);
+        }
+        Post(new QuarantineDoneMessage(job, result));
+    }
+
+    private async Task OnQuarantineDoneAsync(QuarantineDoneMessage m)
+    {
+        var job = m.Job;
+        if (m.Result is not { } r)
+        {
+            ScheduleQuarantine(job with { Attempt = job.Attempt + 1 });
+            return;
+        }
+        // NOT_SEATED: não há escrow (o buy-in incerto não foi gravado, ou uma tentativa anterior já pagou). Ok: pago agora
+        // (um replay aqui é o efeito de uma tentativa anterior, que lançou). Outro código: o escrow fica para o crash
+        // recovery e o assento continua bloqueado (o table_escrow ainda ocupa o assento).
+        if (!r.Ok && r.Code != ErrorCodes.NotSeated)
+        {
+            _log.LogCritical("Matchmaker: quarentena {Key} terminou com {Code}; o escrow fica para o crash recovery",
+                job.Request.IdempotencyKey, r.Code);
+            return;
+        }
+        _log.LogWarning("Matchmaker: quarentena {Key} resolvida na repetição {Attempt} ({Outcome})",
+            job.Request.IdempotencyKey, job.Attempt, r.Ok ? "pago" : "sem escrow");
+        Interlocked.Decrement(ref _quarantined);
+        if (!_tables.TryGetValue(job.TableId, out var slot)) return;
+        if (slot.Quarantine.TryGetValue(job.Seat, out var key) && key == job.Request.IdempotencyKey)
+            slot.Quarantine.Remove(job.Seat);
+        if (slot.Seats[job.Seat] is Quarantined q && q.Key == job.Request.IdempotencyKey)
+            slot.Seats[job.Seat] = null;
+        await ReviewAsync(slot).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -646,8 +898,19 @@ public sealed class Matchmaker : IAsyncDisposable
         var stacks = awarded.Stacks
             .Select(s => new EscrowStack(s.Seat, s.Amount + slot.PendingTopUps.GetValueOrDefault(s.Seat)))
             .ToList();
-        await _s.Escrow.PersistHandAsync(slot.Id, handNumber, stacks).ConfigureAwait(false);
-        await AuditLedgerAsync(slot, handNumber, version).ConfigureAwait(false);
+        try
+        {
+            await AttemptAsync("escrow do fim de mão", $"{slot.Id}:{handNumber}",
+                () => _s.Escrow.PersistHandAsync(slot.Id, handNumber, stacks)).ConfigureAwait(false);
+            await AuditLedgerAsync(slot, handNumber, version).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            // O escrow fica com os stacks da última mão gravada; a próxima mão grava por cima (hand_number maior). Se o
+            // servidor cair antes, o crash recovery devolve esse stack (03 §5 regra 4). A auditoria desta mão não roda.
+            _log.LogCritical(ex, "Matchmaker: stacks da mão {Hand} da mesa {TableId} não gravados no escrow; INV-02-LEDGER não conferida",
+                handNumber, slot.Id);
+        }
 
         var fraction = _s.Economy.House.BotRebuyBelowFraction;
         foreach (var s in awarded.Stacks)
@@ -657,9 +920,17 @@ public sealed class Matchmaker : IAsyncDisposable
             if (s.Amount >= fraction * bot.InitialBuyIn || bot.InitialBuyIn - s.Amount <= 0)
                 continue;
             var request = new TopUpRequest(slot.Id, s.Seat, bot.InitialBuyIn - s.Amount, $"botrebuy:{slot.Id}:{s.Seat}:{handNumber}");
-            var r = await TopUpAndSubmitAsync(slot, bot.PlayerId, request).ConfigureAwait(false);
-            if (!r.Ok)
-                _log.LogDebug("Matchmaker: recompra do bot {Seat} na mesa {TableId} recusada ({Code})", s.Seat, slot.Id, r.Code);
+            try
+            {
+                var r = await TopUpAndSubmitAsync(slot, bot.PlayerId, request).ConfigureAwait(false);
+                if (!r.Ok)
+                    _log.LogDebug("Matchmaker: recompra do bot {Seat} na mesa {TableId} recusada ({Code})", s.Seat, slot.Id, r.Code);
+            }
+            catch (WalletUnavailableException ex)
+            {
+                // Sem débito confirmado, a mesa não recebe nada; o bot segue com o stack que tem (02 §6 tenta na próxima mão).
+                _log.LogError(ex.InnerException, "Matchmaker: recompra do bot {Seat} na mesa {TableId} sem resposta da carteira", s.Seat, slot.Id);
+            }
         }
     }
 
@@ -677,6 +948,14 @@ public sealed class Matchmaker : IAsyncDisposable
     /// </summary>
     private async Task AuditLedgerAsync(Slot slot, long handNumber, long version)
     {
+        if (slot.Quarantine.Count > 0)
+        {
+            // O cash-out (ou estorno) do assento em quarentena ainda não chegou ao ledger nem apagou o escrow: a conferência
+            // daria falso positivo. Volta a valer no 1º fim de mão depois da quarentena (SEC-M4L-01).
+            _log.LogWarning("Mesa {TableId}: INV-02-LEDGER adiada na mão {Hand} ({Count} assento(s) em quarentena)",
+                slot.Id, handNumber, slot.Quarantine.Count);
+            return;
+        }
         var pending = slot.PendingTopUps.Values.Sum() + slot.PendingBuyIns.Values.Sum();
         var expected = slot.Book.Expected + pending;
         // Uma leitura só por fim de mão (no PostgreSQL, uma consulta com ix_ledger_ref; SEC-T8-08 d).
@@ -716,7 +995,7 @@ public sealed class Matchmaker : IAsyncDisposable
 
         if (slot.FirstHumanAtMs is not { } first || _s.TableServices.Clock.NowMs < first + BotFillDelayMs)
             return;
-        while (slot.Occupied < HandRules.MinPlayers)
+        while (slot.Occupied < HandRules.MinPlayers && slot.FirstFreeSeat >= 0)
         {
             if (!await SeatBotAsync(slot, slot.FirstFreeSeat).ConfigureAwait(false))
                 break;
@@ -732,7 +1011,18 @@ public sealed class Matchmaker : IAsyncDisposable
         slot.Seats[seat] = new Bot(playerId, buyIn, Left: false);
 
         var key = $"botbuyin:{slot.Id}:{seat}:{playerId}";
-        var debit = await _s.Wallet.BuyInAsync(new BuyInRequest(slot.Id, seat, room.Tier, EscrowOwner.Bot, buyIn, key)).ConfigureAwait(false);
+        var revert = new CashOutRequest(slot.Id, seat, buyIn, "revert:" + key);
+        WalletResult debit;
+        try
+        {
+            debit = await WalletAsync("buy-in do bot", key,
+                () => _s.Wallet.BuyInAsync(new BuyInRequest(slot.Id, seat, room.Tier, EscrowOwner.Bot, buyIn, key))).ConfigureAwait(false);
+        }
+        catch (WalletUnavailableException)
+        {
+            Quarantine(slot, seat, revert, "estorno do buy-in incerto do bot");
+            return false;
+        }
         if (!debit.Ok || debit.Replayed) // a chave tem um playerId novo: replay aqui seria bug, e sentar criaria fichas
         {
             slot.Seats[seat] = null;
@@ -745,9 +1035,8 @@ public sealed class Matchmaker : IAsyncDisposable
         catch (ObjectDisposedException) { sit = null; }
         if (sit is not { Ok: true })
         {
-            await _s.Wallet.CashOutAsync(new CashOutRequest(slot.Id, seat, buyIn, "revert:" + key)).ConfigureAwait(false);
-            slot.Seats[seat] = null;
             _log.LogError("Matchmaker: mesa {TableId} recusou bot no assento {Seat} ({Code})", slot.Id, seat, sit?.Code);
+            await RefundAsync(slot, seat, revert, "estorno do buy-in do bot").ConfigureAwait(false);
             return false;
         }
 
@@ -828,6 +1117,11 @@ public sealed class Matchmaker : IAsyncDisposable
     /// <summary>Assento separado para um humano (buy-in em curso ou vaga do bot que sai para a fila).</summary>
     private sealed record Reserved(MatchmakingPlayer Player, string? Network) : Occupant("");
 
+    /// <summary>Assento bloqueado até o cash-out <paramref name="Key"/> (em quarentena) dar certo (SEC-M4L-01).</summary>
+    private sealed record Quarantined(string Key) : Occupant("");
+
+    private sealed record QuarantineJob(string TableId, int Seat, CashOutRequest Request, string What, int Attempt);
+
     private sealed record Queued(JoinRequest Request, string TableId, string? Network);
 
     private sealed class PendingSwap(int seat)
@@ -855,8 +1149,11 @@ public sealed class Matchmaker : IAsyncDisposable
         public PendingSwap? Swap { get; set; }
         public bool Closing { get; set; }
 
+        /// <summary>Assento → chave do cash-out em quarentena (SEC-M4L-01).</summary>
+        public Dictionary<int, string> Quarantine { get; } = [];
+
         public int FreeSeats => Seats.Count(o => o is null);
-        public int Occupied => Seats.Length - FreeSeats;
+        public int Occupied => Seats.Count(o => o is not null and not Quarantined);
         public int FirstFreeSeat => Array.IndexOf(Seats, null);
         public int Humans => Seats.Count(o => o is Human { Left: false } or Reserved) + (Swap?.User is null ? 0 : 1);
     }
@@ -880,6 +1177,11 @@ public sealed class Matchmaker : IAsyncDisposable
     private sealed record UpdateMessage(TableUpdate Update) : Message;
     private sealed record FillDueMessage(string TableId) : Message;
     private sealed record SwapDoneMessage(string TableId, int Seat, bool Removed) : Message;
+    private sealed record QuarantineDoneMessage(QuarantineJob Job, WalletResult? Result) : Message;
+
+    /// <summary>A carteira não respondeu depois de <see cref="WalletAttempts"/> tentativas (SEC-M4L-01).</summary>
+    private sealed class WalletUnavailableException(string what, string key, Exception inner)
+        : Exception($"Carteira sem resposta: {what} {key}", inner);
 
     /// <summary>
     /// Sink de cada mesa: entrega primeiro ao destino externo (Projector) e depois enfileira para o Matchmaker.
