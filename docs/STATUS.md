@@ -111,16 +111,17 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 | M4-T12 | Valores finais de `economy.json` | GD | bloqueada | aguarda T5, T9 |
 | M4-T13 | Jobs anti-colusão/anti-farming | SEC | a iniciar | T2 e T3 fechadas |
 | M4-T14 | Teste de carga e caos | QA | bloqueada | aguarda T11 |
-| M4-T15 | Infra de produção (PostgreSQL, backup) | BE | a iniciar | T1 fechada (#84) |
-| M4-T16 | Checklist de release `04` A6 | SEC | bloqueada | aguarda T7, T13–T15, T18–T20. A6: **3 de 10 itens marcados** (o 9º veio do SEC-T12-08, #51; o 10º da M3-T16, D-040) |
+| M4-T15 | Infra de produção e staging com PostgreSQL, papéis do banco (P-76, P-86, P-88) | BE | em andamento | escopo ampliado na D-056; o staging da VPS só liga o PostgreSQL depois da T25 (condição da D-052) |
+| M4-T16 | Checklist de release `04` A6 | SEC | bloqueada | aguarda T7, T13–T15, T18, T20, T25. A6: **3 de 10 itens marcados** (o 9º veio do SEC-T12-08, #51; o 10º da M3-T16, D-040) |
 | M4-T17 | Busca de marca, originalidade, Termos/FAQ | ORQ | fechada (#82) | `docs/release/*`; busca feita: **conflito a tratar** (INPI cl. 9 e 28; P-11 segue aberta); Termos/FAQ em rascunho, publicação e revisão jurídica com o PO |
 | M4-T18 | Recompra idempotente até o ledger | BE | a iniciar | T2 fechada (#89). veto do Security **retirado com condições** C1–C4 (P-01 verificada); as condições estão no DoD pela D-032 (#47), **aprovada pelo Security** no PR #52 (P-15). A C4 é a revisão do Security no PR desta task |
 | M4-T19 | Fechar `SubmitAsync(Rebuy)` sem débito | BE | fechada (#83) | mergeada **sem a revisão do Security** (P-72) |
 | M4-T20 | Reação à violação da INV-02 / `INV-02-LEDGER` | SEC | a iniciar | T2 fechada (#89). Spec em `04` primeiro. Absorve SEC-T8-03 (P-07). Divide o `Matchmaker.cs` com a T18 |
 | M4-T21 | Ajustes de mesa do playtest (P-52, P-54, P-55, P-59, P-60, P-61) | MOB | fechada (#87) | `05` D-049 + código + 15 goldens; sem asset novo; P-73 nova |
 | M4-T22 | Bots menos agressivos na Novato (P-56) | GD | a iniciar | só `bots.json` + simulador |
-| M4-T23 | Assets do playtest e runner Android (P-57, P-58) | MOB | a iniciar | T21 fechada (#87); PNGs na `main` (#80). nenhuma task aberta divide `action_bar.dart`/`bet_sheet.dart` com ela |
+| M4-T23 | Assets do playtest e runner Android (P-57, P-58) | MOB | em andamento | T21 fechada (#87); PNGs na `main` (#80); faz merge da `main` depois do #93 (`pubspec.yaml`) |
 | M4-T24 | SFX sem som no iPhone fora do espelhamento (P-62) | MOB | a iniciar | T21 fechada; só `core/audio`, `assets/sfx`, `pubspec.yaml` e `05` §6 |
+| M4-T25 | Correções do Security do lote T2/T3/T19 (P-83, P-84, P-85, janela da D-053) | BE | em andamento | nasceu na D-056 |
 
 ## 3. Pendências abertas
 
@@ -183,33 +184,32 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | P-80 | `hand_history` sem a retenção de 30 dias de `03` §5: o `PersistenceWorker` (M4-T2) grava, mas nenhum job apaga o que passa de 30 dias | M4-T2 | Info | BE | — | aberta, sem task (cabe na M4-T15 ou na M4-T13) |
 | P-81 | A carteira PostgreSQL só conhece contas `users.id` (uuid). Os tokens de dev e de tester (`sub` que não é uuid, M3-T16) ficam sem carteira (saldo 0, buy-in recusado). Ligar o Pg no staging (`ConnectionStrings:Limiar`) espera a M4-T3 (contas guest) ou contas de tester criadas no banco | M4-T2 | Médio | ORQ + BE | deploy do Pg no staging | aberta (resolve com a M4-T3/M4-T15) |
 | P-82 | Teste instável na `main`: `ProjectingEventSinkTests.Table_keeps_playing_when_the_dispatcher_throws` falhou no `ci-backend` do merge do #84 (`26aaa41`, esperado 19 eventos, veio 20) e passa ao rodar de novo; sem relação com a M4-T1/T2 (projeção, nenhum arquivo de carteira). Provável corrida de tempo no teste. O mesmo vale para `EndToEndTests.PROJ_01_02_six_signalr_clients_play_to_showdown_without_leaks(seed: 29)`: falhou uma vez na suíte inteira local (M4-T2, depois do merge da M4-T3) e passa isolado | CI da `main`, 2026-12-16 (visto na M4-T2) | Baixo | QA + BE | — | aberta, sem task |
-| P-83 | **SEC-M4L-01**: com o PostgreSQL, uma exceção da carteira/escrow (timeout, conexão caída, pool esgotado) no laço do Matchmaker descarta o resto do `TableUpdate`. No cash-out: o jogador fica registrado sem `OnUnseated`, o escrow fica e o `ux_escrow_user` barra o buy-in em qualquer mesa até o boot; no fim de mão: stacks não gravados, auditoria e recompra dos bots puladas. Não cria fichas. Correção: repetição limitada + quarentena do assento fora do laço; um evento que falha não derruba os seguintes; timeout curto de comando | `docs/reviews/m4-lote-t2-t3-t19-security-review.md` §9 | Médio | BE | release (M4-T16) | aberta, sem task (cabe na **M4-T20**, junto do SEC-T8-03, ou na M4-T18, que trata a C3 do mesmo tipo). Prova: `LedgerPgSecurityVerificationTests.SEC_M4L_01_…` |
-| P-84 | **SEC-M4L-02** (Baixo): as chaves de cash-out e de bot levam o id da mesa, que só é único dentro do processo; depois de um reboot, uma mesa com o mesmo id transforma o cash-out num replay `Ok` sem efeito (escrow preso, usuário em `ALREADY_SEATED`), e o Matchmaker não olha `Replayed` no cash-out. **SEC-M4L-03** (Baixo): o crash recovery supõe uma instância só e nada impõe; uma 2ª instância com a 1ª viva **cria fichas**. Correção: trava de instância (`pg_advisory_lock` de sessão no boot), id de mesa conferido no banco, `Replayed` no cash-out = crítico | `docs/reviews/m4-lote-t2-t3-t19-security-review.md` §9 | Baixo | BE | **ligar o PostgreSQL no staging/produção (M4-T15)**: condição da D-052 | aberta, sem task (ticket `fix/pg-instancia-unica-e-id-de-mesa` proposto, ou dentro da M4-T15). Prova: `SEC_M4L_02_…`, `SEC_M4L_03_…` |
-| P-85 | **SEC-M4L-04**: o hub não fecha a conexão quando o JWT vence (`MapHub` sem `CloseOnAuthenticationExpiration`): conta banida ou com refresh revogado continua jogando pelo WebSocket aberto. Veio da P-75 | `docs/reviews/m4-lote-t2-t3-t19-security-review.md` §9 | Baixo | BE (+ MOB confere a reconexão) | release (M4-T16) | aberta, sem task (ticket `fix/hub-fecha-no-exp` proposto) |
-| P-86 | **SEC-M4L-05**: o append-only é por trigger e a api conecta com o dono das tabelas, que pode desligá-lo (provado em `D_051_…`). Correção: papel `limiar_owner` só para migrações, `limiar_app` sem ser dono (sem `ALTER`/`TRUNCATE`, `UPDATE` só nas colunas usadas), `MigrateOnStartup` desligado em produção; item no A6 | `docs/reviews/m4-lote-t2-t3-t19-security-review.md` §6, §9 | Baixo | BE | **ligar o PostgreSQL no staging/produção (M4-T15)**: condição da D-052 | aberta → **M4-T15** |
+| P-83 | **SEC-M4L-01**: com o PostgreSQL, uma exceção da carteira/escrow (timeout, conexão caída, pool esgotado) no laço do Matchmaker descarta o resto do `TableUpdate`. No cash-out: o jogador fica registrado sem `OnUnseated`, o escrow fica e o `ux_escrow_user` barra o buy-in em qualquer mesa até o boot; no fim de mão: stacks não gravados, auditoria e recompra dos bots puladas. Não cria fichas. Correção: repetição limitada + quarentena do assento fora do laço; um evento que falha não derruba os seguintes; timeout curto de comando | `docs/reviews/m4-lote-t2-t3-t19-security-review.md` §9 | Médio | BE | release (M4-T16) | aberta → **M4-T25** (D-056). Prova: `LedgerPgSecurityVerificationTests.SEC_M4L_01_…` |
+| P-84 | **SEC-M4L-02** (Baixo): as chaves de cash-out e de bot levam o id da mesa, que só é único dentro do processo; depois de um reboot, uma mesa com o mesmo id transforma o cash-out num replay `Ok` sem efeito (escrow preso, usuário em `ALREADY_SEATED`), e o Matchmaker não olha `Replayed` no cash-out. **SEC-M4L-03** (Baixo): o crash recovery supõe uma instância só e nada impõe; uma 2ª instância com a 1ª viva **cria fichas**. Correção: trava de instância (`pg_advisory_lock` de sessão no boot), id de mesa conferido no banco, `Replayed` no cash-out = crítico | `docs/reviews/m4-lote-t2-t3-t19-security-review.md` §9 | Baixo | BE | **ligar o PostgreSQL no staging/produção (M4-T15)**: condição da D-052 | aberta → **M4-T25** (D-056); condição da D-052 para ligar o PostgreSQL no staging. Prova: `SEC_M4L_02_…`, `SEC_M4L_03_…` |
+| P-85 | **SEC-M4L-04**: o hub não fecha a conexão quando o JWT vence (`MapHub` sem `CloseOnAuthenticationExpiration`): conta banida ou com refresh revogado continua jogando pelo WebSocket aberto. Veio da P-75 | `docs/reviews/m4-lote-t2-t3-t19-security-review.md` §9 | Baixo | BE (+ MOB confere a reconexão) | release (M4-T16) | aberta → **M4-T25** (D-056) |
+| P-86 | **SEC-M4L-05**: o append-only é por trigger e a api conecta com o dono das tabelas, que pode desligá-lo (provado em `D_051_…`). Correção: papel `limiar_owner` só para migrações, `limiar_app` sem ser dono (sem `ALTER`/`TRUNCATE`, `UPDATE` só nas colunas usadas), `MigrateOnStartup` desligado em produção; item no A6 | `docs/reviews/m4-lote-t2-t3-t19-security-review.md` §6, §9 | Baixo | BE | **ligar o PostgreSQL no staging/produção (M4-T15)**: condição da D-052 | aberta → **M4-T15** (D-056) |
 | P-87 | Info da revisão do lote: **SEC-M4L-06** (a carteira Pg aceita qualquer formato de `Guid`, o resto do servidor chaveia pela string do `sub`), **SEC-M4L-07** (`RecoverEscrowOnStartup`/`MigrateOnStartup` por config → item no A6; `reason` interpolado no SQL do `MoveAsync`), **SEC-M4L-08** (**afeta a M4-T5**: crédito fora da mesa em transação própria, chave `daily:{userId}:{reward_date}`, sem `wallet_operations`, só `FOR UPDATE` em `wallets`, cache de saldo) | `docs/reviews/m4-lote-t2-t3-t19-security-review.md` §9 | Info | BE | — | aberta; o SEC-M4L-08 entra no desenho da **M4-T5**; o resto sem task |
 
 ## 4. Próximo lote
 
-*Regerado em 2026-12-16, depois do merge de #87, #88 e #89. Segue `AGENTS.md` §7.4.*
+*Regerado em 2026-12-16 com o PO (D-056). Segue `AGENTS.md` §7.4.*
 
-Candidatas (dependências fechadas): T4, T5, T7, T9, T11, T13, T15, T18, T20, T22, T23, T24, mais a **revisão pós-merge do Security** (P-72), que tem prioridade (b) do §7.4.
+**Em PR:** M4-T4 (#93, resolvendo o conflito do `STATUS.md` com #91/#92). Fechadas neste lote: revisão do Security (#92), M4-T5 (#91).
+
+**Lote em andamento** (uma sessão por task):
 
 | # | Task | Agente | Modelo · effort | Arquivos | Por que pode rodar junto |
 |---|---|---|---|---|---|
-| 1 | Revisão pós-merge do Security: #83 (T19), #88 (T3) e #89 (T2, aprova ou não a D-051) | SEC | Opus 5.5 · high | `docs/reviews/m4-lote-t2-t3-t19-security-review.md` (só leitura do código) | Prioridade (b); T5, T7, T9 e T18 constroem sobre o ledger e a auth ainda não revisados. Não escreve código |
-| 2 | M4-T4 — Fluxo guest-first no app | MOB | Sonnet 5.5 · high | `mobile/lib/core/auth/*` | Destrava T6, T8 e T10 (caminho crítico do app); só o app. Leva a P-27 |
-| 3 | M4-T5 — Login diário | BE | Sonnet 5.5 · medium | `Server/Api/RewardsEndpoints.cs` | Destrava T6 e T12; a mais barata entre T5/T7/T9 (empate em destravar 2). Não divide arquivos com a revisão nem com a T4 |
+| 1 | M4-T25 — Correções do Security (P-83, P-84, P-85, janela da D-053, SEC-M4L-07) | BE | Opus 5.5 · high | `Matchmaker.cs`, `Persistence/Ledger*.cs`, `Server/Persistence/InstanceLock.cs`, `GuestAuthService.cs`, `AuthStore.cs`, `Program.cs` | Findings do Security têm prioridade (b); condição da D-052 para o PostgreSQL no staging |
+| 2 | M4-T15 — Infra de produção e staging com PostgreSQL, papéis do banco | BE | Sonnet 5.5 · high | `infra/**`, `PersistenceServiceCollectionExtensions.cs` | Destrava o playtest com conta guest (P-88); P-86 e P-76; sem arquivo em comum com a T25 |
+| 3 | M4-T23 — Assets do playtest e runner Android | MOB | Sonnet 5.5 · low | `mobile/android/**`, `ios/Runner/Assets.xcassets/**`, `action_bar.dart`, `bet_sheet.dart` | Só o app; o `pubspec.yaml` pode encostar no #93 (merge da `main` antes do PR) |
 
-**Por que não T7, T9, T11, T18 e T20 junto da T5:** T5, T7 e T9 tendem a mexer em `Program.cs`, nas migrações (`*ModelSnapshot.cs`) e no `PgWalletService`, como aconteceu com T2 e T3. Uma task de BE no ledger por lote até a revisão do Security sair. T18 e T20 dividem `Matchmaker.cs`.
+**Números reservados:** T25 → P-94..P-96 e D-057; T15 → P-97..P-99 e D-058; T23 → P-100..P-102 e D-059. (P-91..P-93 ficaram sem uso pela T5.)
 
-**Na fila, sem conflito, quando houver vaga:** T23 (MOB, Sonnet 5.5 · low), T22 (GD, Sonnet 5.5 · medium), T24 (MOB, Sonnet 5.5 · medium), T15 (BE, Sonnet 5.5 · medium). T23 e T24 terminam com teste em aparelho do PO.
-
-**Números reservados para este lote** (evita a colisão do lote anterior): revisão → P-83..P-87 e D-052..D-053; T4 → P-88..P-90 e D-054; T5 → P-91..P-93 e D-055.
-
-**Assets a decidir:** nenhum (a T4 não pede tela nova com arte; se pedir, o agente para e pergunta).
-**Orquestrador recomendado:** Opus 5.5 · high (revisão do Security no lote, §7.2).
-**Bloqueadas:** T6 (T4, T5); T8 (T4, T7); T10 (T4, T9); T12 (T5, T9); T14 (T11); T16 (T7, T13–T15, T18, T20 e P-72).
+**Fora do lote:** T7 e T9 esperam a T25 (uma task de BE no ledger por vez); T18 e T20 dividem `Matchmaker.cs` com a T25; T6 espera o merge do #93; T11, T13, T22 e T24 na fila.
+**Assets a decidir:** nenhum (a T23 usa os PNGs do #80).
+**Orquestrador recomendado:** Opus 5.5 · high (correções do Security em ledger e auth, §7.2).
+**Bloqueadas:** T6 (#93); T8 (#93, T7); T10 (#93, T9); T12 (T9); T14 (T11); T16 (T7, T13–T15, T18, T20, T25).
 
 ## 5. Como manter (resumo; a regra completa está em `AGENTS.md` §7.4 e §8)
 
@@ -253,3 +253,4 @@ Candidatas (dependências fechadas): T4, T5, T7, T9, T11, T13, T15, T18, T20, T2
 | 2026-12-16 | D-031 | Reconciliação: T1 (#84), T17 (#82) e T19 (#83) fechadas; T15 a iniciar; PNGs da P-57/P-58 na `main` (#80); P-72 (T19 sem revisão do Security); lote T2 + T3 + T21 em andamento | Orquestrador |
 | 2026-12-16 | D-031 | Lote M4-T2 (#89) + T3 (#88) + T21 (#87) fechado; P-52/54/55/59/60/61 saem (resolvidas no #87); P-70, P-71 e P-77 atualizadas; P-72 passa a cobrir #83, #88 e #89 (sem revisão do Security); T4, T5, T7, T9, T11, T13, T18, T20, T23 e T24 a iniciar; próximo lote: revisão do Security + T4 + T5 | Orquestrador |
 | 2026-12-16 | D-052 | Revisão pós-merge do Security de #83, #88 e #89 (P-72): sem veto; D-051 aprovada com condições (P-84 e P-86 antes de ligar o Pg fora dos testes); P-05, P-25, P-69, P-70, P-71, P-72 e P-75 fechadas/decididas; P-26 só com os Info; P-74 decidida (D-053), falta implementar; voto do Security na P-79; P-13 com 6 itens abertos (A6 4/10); P-83..P-87 novas | Security & Anti-Cheat |
+| 2026-12-16 | D-056 | Revisão do Security (#92) e M4-T5 (#91) mergeadas; M4-T25 criada; M4-T15 ampliada (P-76, P-86, P-88); lote T25 + T15 + T23 em andamento; P-83..P-86 com dono | Orquestrador (decisão do PO) |
