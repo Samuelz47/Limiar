@@ -14,6 +14,7 @@ dependencies:
   signalr_netcore: ^1.4.4
   # SFX (docs/05 §6): player por voz em lowLatency; contexto ambient no iOS.
   audioplayers: ^6.8.1
+  flutter_secure_storage: ^11.2.0
 
 dev_dependencies:
   flutter_test:
