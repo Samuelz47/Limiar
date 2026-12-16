@@ -36,8 +36,9 @@ abstract final class TableMinimums {
   /// Placa do limite (48 ap) mais a linha de potes (14 ap).
   static const double centerAp = 62;
 
-  /// Cartas (40 ap) + elevação da selecionada (6 ap) + marcador (8 ap).
-  static const double handAp = 58;
+  /// Cartas (40 ap) + elevação da selecionada (6 ap) + marcador (8 ap) + legenda dos grupos
+  /// (`docs/05` §4.4: `NA MÃO` / `À MOSTRA`, 8 ap).
+  static const double handAp = 66;
 
   /// Tira do turno + barra de ações (M3-T8).
   static const double actionsAp = 60;

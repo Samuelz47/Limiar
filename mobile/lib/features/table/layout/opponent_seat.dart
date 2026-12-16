@@ -12,9 +12,12 @@ import '../../../core/pixel/pixel.dart';
 import '../../../core/time/server_clock.dart';
 import '../fx/card_choreography.dart';
 import '../fx/pop_digits.dart';
+import '../fx/seat_prizes.dart';
 import '../state/table_store.dart';
 import '../widgets/card_widget.dart';
+import '../widgets/settings_sheet.dart' show IconSprite;
 import 'avatar_sprite.dart';
+import 'seat_tags.dart';
 import 'table_clock.dart';
 import 'table_geometry.dart';
 import 'timer_ring.dart';
@@ -34,6 +37,13 @@ abstract final class SeatMetrics {
   /// coluna e um stack de 3 dígitos em escala 2 já ocupa 34 ap (os vizinhos encostam): escala 1.
   static const int stackScale = 1;
   static const int stackHeightAp = 7 * stackScale;
+
+  /// Linha da aposta da rodada ou do prêmio, abaixo do stack (`docs/05` §4.4).
+  static const int tagGapAp = 1;
+  static const int tagHeightAp = kSeatTagHeightAp;
+
+  /// Coroa do premiado, no canto superior direito do avatar.
+  static const int crownAp = 16;
 }
 
 class OpponentSeat extends ConsumerWidget {
@@ -45,7 +55,13 @@ class OpponentSeat extends ConsumerWidget {
   /// Altura natural do assento em dp com a escala de texto atual.
   static double heightDp(BuildContext context) {
     final grid = PixelGrid.of(context);
-    return grid.toDp(SeatMetrics.nameTopAp + 1 + SeatMetrics.stackHeightAp) +
+    return grid.toDp(
+          SeatMetrics.nameTopAp +
+              1 +
+              SeatMetrics.stackHeightAp +
+              SeatMetrics.tagGapAp +
+              SeatMetrics.tagHeightAp,
+        ) +
         _nameHeightDp(context);
   }
 
@@ -68,6 +84,7 @@ class OpponentSeat extends ConsumerWidget {
       clock: clock,
       flipDelay: ref.watch(flipDelayProvider(seat)),
       bestHand: ref.watch(isBestHandProvider(seat)),
+      prizes: ref.watch(seatPrizesProvider(seat)),
     );
   }
 }
@@ -80,6 +97,7 @@ class _SeatView extends StatelessWidget {
     required this.clock,
     required this.flipDelay,
     required this.bestHand,
+    required this.prizes,
   });
 
   final SeatDto dto;
@@ -91,6 +109,9 @@ class _SeatView extends StatelessWidget {
 
   /// Melhor mão do showdown: as cartas sobem 4 ap com borda `gold500`.
   final bool bestHand;
+
+  /// Prêmios do assento no `PotsAwarded` (vazio = não ganhou): moldura, coroa e `+valor`.
+  final SeatPrizes prizes;
 
   bool get _out =>
       dto.status == SeatStatus.folded ||
@@ -120,6 +141,7 @@ class _SeatView extends StatelessWidget {
               child: TimerRing(
                 clock: clock,
                 deadline: deadline,
+                prize: prizes.isNotEmpty,
                 child: AvatarSprite(
                   sku: dto.avatarSku,
                   name: name,
@@ -161,6 +183,30 @@ class _SeatView extends StatelessWidget {
               top: grid.toDp(SeatMetrics.nameTopAp + 1) + nameH,
               child: Center(child: _StackDigits(stack: stack)),
             ),
+            Positioned(
+              left: 0,
+              right: 0,
+              top: grid.toDp(
+                    SeatMetrics.nameTopAp +
+                        1 +
+                        SeatMetrics.stackHeightAp +
+                        SeatMetrics.tagGapAp,
+                  ) +
+                  nameH,
+              height: grid.toDp(SeatMetrics.tagHeightAp),
+              child: _tag(),
+            ),
+            if (prizes.isNotEmpty)
+              Positioned(
+                left: grid
+                    .toDp(TableGeometry.seatWidthAp - SeatMetrics.crownAp + 2),
+                top: -grid.toDp(2),
+                child: IconSprite(
+                  'crown',
+                  key: Key('prize-crown-${dto.seat}'),
+                  sizeAp: SeatMetrics.crownAp,
+                ),
+              ),
             if (chip != null)
               Positioned(
                 left: 0,
@@ -175,9 +221,28 @@ class _SeatView extends StatelessWidget {
 
     return Semantics(
       container: true,
-      label: '$name, $stack fichas${chip == null ? '' : ', ${chip.text}'}',
+      label: '$name, $stack fichas${chip == null ? '' : ', ${chip.text}'}'
+          '${prizes.isEmpty ? '' : ', ganhou ${prizes.amounts.join(' e ')}'}',
       excludeSemantics: true,
       child: seatBody,
+    );
+  }
+
+  /// Prêmio da mão (se ganhou) ou aposta da rodada (se `roundContrib > 0`), como o servidor
+  /// mandou. Zero ou ausente = nada na linha.
+  Widget _tag() {
+    if (prizes.isNotEmpty) {
+      return Center(
+        child: PrizeTag(key: prizeTagKey(dto.seat), prizes: prizes),
+      );
+    }
+    final bet = dto.roundContrib ?? 0;
+    if (bet <= 0) return const SizedBox.shrink();
+    return Center(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: BetTag(key: betTagKey(dto.seat), amount: bet),
+      ),
     );
   }
 

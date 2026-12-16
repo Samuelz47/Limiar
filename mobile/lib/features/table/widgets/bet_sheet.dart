@@ -130,8 +130,7 @@ class _OfferHeader extends ConsumerWidget {
             seconds,
             key: const Key('rebuy-seconds'),
             scale: 2,
-            color:
-                fraction <= 0.3 ? LimiarColors.amber500 : LimiarColors.text100,
+            color: ringDigitsColorForSeconds(seconds),
           ),
         ),
         SizedBox(width: PixelGrid.of(context).toDp(Spacing.s2)),

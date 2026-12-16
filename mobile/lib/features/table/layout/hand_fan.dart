@@ -15,8 +15,11 @@ import '../../../core/pixel/pixel.dart';
 import '../fx/card_choreography.dart';
 import '../fx/pop_digits.dart';
 import '../fx/saved_glow.dart';
+import '../fx/seat_prizes.dart';
 import '../state/table_store.dart';
 import '../widgets/card_widget.dart';
+import '../widgets/settings_sheet.dart' show IconSprite;
+import 'seat_tags.dart';
 
 /// Elevação da carta selecionada (`docs/05` §5.1: sobe 6 ap), reservada acima do leque.
 const int kLiftAp = 6;
@@ -60,6 +63,11 @@ final class HandCard {
 
   final int value;
 
+  /// A mesa inteira vê esta carta: a revelada (já aberta) e as compradas (`docs/05` §4.4). As
+  /// outras só você vê ("na mão"). Vem só do `origin` e do `faceUp` que o servidor mandou.
+  bool get onDisplay =>
+      origin == CardOrigin.hit || (origin == CardOrigin.reveal && faceUp);
+
   /// Slot da carta inicial (0..2), usado no `ChooseReveal`; `null` nas compradas.
   final int? slot;
   final CardOrigin? origin;
@@ -85,6 +93,8 @@ class HandZone extends ConsumerWidget {
     final limit = ref.watch(limitProvider);
     final folded = seat?.status == SeatStatus.folded;
     final best = you != null && ref.watch(isBestHandProvider(you));
+    final prizes =
+        you == null ? SeatPrizes.none : ref.watch(seatPrizesProvider(you));
     final cards = <HandCard>[
       for (final c in seat?.cards ?? const <CardDto>[])
         if (HandCard.from(c) case final card?) card,
@@ -108,6 +118,9 @@ class HandZone extends ConsumerWidget {
                 folded: folded,
                 bestHand: best,
                 onCardTap: onCardTap,
+                // escolha aberta e sem carta tocada: a legenda vira a dica (P-55)
+                pickHint: reveal?.yourChoice != null &&
+                    (pendingSlot ?? reveal?.yourChoice?.slot) == null,
               ),
             ),
             SizedBox(width: grid.toDp(Spacing.s2)),
@@ -115,6 +128,10 @@ class HandZone extends ConsumerWidget {
               sum: cards.isEmpty ? null : _sum(cards),
               limit: limit,
               stack: seat?.stack,
+              // a aposta da rodada como o servidor mandou: o cliente não soma nada (P-60)
+              bet: seat?.roundContrib,
+              prizes: prizes,
+              youSeat: you,
             ),
           ],
         ),
@@ -139,10 +156,14 @@ class HandFan extends StatelessWidget {
     this.folded = false,
     this.bestHand = false,
     this.onCardTap,
+    this.pickHint = false,
   });
 
   final List<HandCard> cards;
   final String backSku;
+
+  /// Troca a legenda `NA MÃO` pela dica `TOQUE NUMA CARTA` (`docs/05` §4.4, P-55).
+  final bool pickHint;
 
   /// Slot da carta escolhida para mostrar (vem do servidor: `reveal.yourChoice`).
   final int? selectedSlot;
@@ -169,35 +190,83 @@ class HandFan extends StatelessWidget {
   Widget build(BuildContext context) {
     if (cards.isEmpty) return const SizedBox.shrink();
     final grid = PixelGrid.of(context);
+    final captionStyle =
+        LimiarText.label.copyWith(color: LimiarColors.text300);
+    final scaler = MediaQuery.textScalerOf(context);
+    double captionDp(String text) {
+      final tp = TextPainter(
+        text: TextSpan(text: text, style: captionStyle),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      return tp.width;
+    }
+
+    final captionH = scaler.scale(LimiarText.label.fontSize!) *
+        (LimiarText.label.height ?? 1.2);
     return LayoutBuilder(
       builder: (context, box) {
         final availableAp = grid.toAp(box.maxWidth);
-        final step = stepAp(cards.length, availableAp);
+        final plan = HandFanPlan.of(
+          <bool>[for (final c in cards) c.onDisplay],
+          availableAp: availableAp.floor(),
+          // com a janela de escolha aberta, a legenda reserva o espaço da dica (o leque não pula
+          // quando a carta é tocada)
+          captionHandAp: (math.max(
+                    captionDp(kHandCaption),
+                    choosing ? captionDp(kPickHint) : 0,
+                  ) /
+                  grid.ap)
+              .ceil(),
+          captionDisplayAp: (captionDp(kDisplayCaption) / grid.ap).ceil(),
+        );
         final cardW = grid.toDp(CardSize.normal.widthAp);
         final cardH = grid.toDp(CardSize.normal.heightAp);
         final touchW = math.max(cardW, kCardTouchDp);
         final touchH = math.max(cardH, kCardTouchDp);
         final extra = (touchW - cardW) / 2;
-        final fanW = grid.toDp(
-          CardSize.normal.widthAp + step * (cards.length - 1),
-        );
         final pad = (touchH - cardH) / 2;
         final lift = grid.toDp(kLiftAp);
         final markerGap = grid.toDp(1);
         final markerH = grid.toDp(kMarkerAp);
+        final captionGap = grid.toDp(1);
         final top = math.max(0.0, lift - pad);
-        final bottom = math.max(0.0, markerGap + markerH - pad);
+        final bottom = math.max(
+          0.0,
+          markerGap + markerH + captionGap + captionH - pad,
+        );
+        final captionTop = top + pad + cardH + markerGap + markerH + captionGap;
+        Widget caption(Key key, String text, PlanGroup g, {Color? color}) =>
+            Positioned(
+              left: grid.toDp(g.left),
+              width: grid.toDp(g.width) + 2 * extra,
+              top: captionTop,
+              child: ExcludeSemantics(
+                child: Text(
+                  text,
+                  key: key,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.visible,
+                  textAlign: TextAlign.center,
+                  style: color == null
+                      ? captionStyle
+                      : captionStyle.copyWith(color: color),
+                ),
+              ),
+            );
         return Align(
           alignment: Alignment.bottomCenter,
           child: SizedBox(
-            width: fanW + 2 * extra,
+            width: grid.toDp(plan.width) + 2 * extra,
             height: top + touchH + bottom,
             child: Stack(
               clipBehavior: Clip.none,
               children: <Widget>[
                 for (var i = 0; i < cards.length; i++)
                   Positioned(
-                    left: grid.toDp(step * i),
+                    left: grid.toDp(plan.lefts[i]),
                     top: top,
                     width: touchW,
                     height: touchH,
@@ -221,6 +290,24 @@ class HandFan extends StatelessWidget {
                           : () => onCardTap!(cards[i].slot!),
                     ),
                   ),
+                if (plan.inHand case final g?)
+                  caption(
+                    kHandCaptionKey,
+                    pickHint ? kPickHint : kHandCaption,
+                    g,
+                    color: pickHint ? LimiarColors.gold300 : null,
+                  ),
+                if (plan.onDisplay case final g?)
+                  caption(kDisplayCaptionKey, kDisplayCaption, g),
+                if (plan.separatorLeft case final x?)
+                  Positioned(
+                    key: kHandSeparatorKey,
+                    left: grid.toDp(x) + extra,
+                    top: top + pad,
+                    width: grid.toDp(1),
+                    height: cardH,
+                    child: CustomPaint(painter: _DashPainter(apDp: grid.ap)),
+                  ),
               ],
             ),
           ),
@@ -228,6 +315,146 @@ class HandFan extends StatelessWidget {
       },
     );
   }
+}
+
+/// Legendas dos dois grupos do leque (`docs/05` §4.4).
+const String kHandCaption = 'NA MÃO';
+
+/// No lugar de `NA MÃO`, enquanto você ainda não tocou numa carta na escolha da revelada (P-55).
+const String kPickHint = 'TOQUE NUMA CARTA';
+const String kDisplayCaption = 'À MOSTRA';
+const Key kHandCaptionKey = Key('hand-caption-in-hand');
+const Key kDisplayCaptionKey = Key('hand-caption-on-display');
+const Key kHandSeparatorKey = Key('hand-separator');
+
+/// Vão entre os grupos (o separador pontilhado fica no meio dele), em ap.
+const int kGroupGapAp = 5;
+
+/// Um grupo do leque: posição e largura em ap (a largura já cobre a legenda).
+@immutable
+final class PlanGroup {
+  const PlanGroup(this.left, this.width);
+
+  final int left;
+  final int width;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlanGroup && other.left == left && other.width == width;
+
+  @override
+  int get hashCode => Object.hash(left, width);
+
+  @override
+  String toString() => 'PlanGroup($left, $width)';
+}
+
+/// Onde cada carta cai no leque de dois grupos (`docs/05` §4.4). Pura: o teste confere sem montar
+/// widget. As cartas "na mão" ficam à esquerda e as "à mostra" à direita, **cada grupo na ordem
+/// do snapshot**; `lefts[i]` é a posição da carta `i` do snapshot (a chave do alvo de toque segue
+/// o índice do snapshot, não a posição na tela).
+@immutable
+final class HandFanPlan {
+  const HandFanPlan({
+    required this.lefts,
+    required this.step,
+    required this.width,
+    required this.inHand,
+    required this.onDisplay,
+    required this.separatorLeft,
+  });
+
+  /// [onDisplay] diz, para cada carta do snapshot, se ela está à mostra. [availableAp] é a largura
+  /// da faixa; as legendas medem [captionHandAp] e [captionDisplayAp] e nunca saem do grupo.
+  factory HandFanPlan.of(
+    List<bool> onDisplay, {
+    required int availableAp,
+    int captionHandAp = 0,
+    int captionDisplayAp = 0,
+  }) {
+    final cardW = CardSize.normal.widthAp;
+    final nHand = onDisplay.where((d) => !d).length;
+    final nShown = onDisplay.length - nHand;
+    final groups = (nHand > 0 ? 1 : 0) + (nShown > 0 ? 1 : 0);
+    final gap = groups == 2 ? kGroupGapAp : 0;
+
+    int groupWidth(int n, int step, int caption) =>
+        n == 0 ? 0 : math.max(cardW + step * (n - 1), caption);
+    int total(int step) =>
+        groupWidth(nHand, step, captionHandAp) +
+        groupWidth(nShown, step, captionDisplayAp) +
+        gap;
+
+    // maior passo (30 → 8 ap) em que os dois grupos cabem na faixa
+    var step = 8;
+    for (var s = cardW + Spacing.s1; s >= 8; s--) {
+      if (total(s) <= availableAp) {
+        step = s;
+        break;
+      }
+    }
+
+    final handW = groupWidth(nHand, step, captionHandAp);
+    final shownW = groupWidth(nShown, step, captionDisplayAp);
+    const handLeft = 0;
+    final shownLeft = handW + gap;
+    // cartas centradas dentro do grupo quando a legenda é mais larga que elas
+    int cardsLeft(int groupLeft, int groupW, int n) =>
+        groupLeft + (groupW - (cardW + step * (n - 1))) ~/ 2;
+    final lefts = <int>[];
+    var h = 0;
+    var d = 0;
+    for (final shown in onDisplay) {
+      if (shown) {
+        lefts.add(cardsLeft(shownLeft, shownW, nShown) + step * d++);
+      } else {
+        lefts.add(cardsLeft(handLeft, handW, nHand) + step * h++);
+      }
+    }
+    return HandFanPlan(
+      lefts: lefts,
+      step: step,
+      width: handW + shownW + gap,
+      inHand: nHand == 0 ? null : PlanGroup(handLeft, handW),
+      onDisplay: nShown == 0 ? null : PlanGroup(shownLeft, shownW),
+      separatorLeft: groups == 2 ? handW + gap ~/ 2 : null,
+    );
+  }
+
+  final List<int> lefts;
+  final int step;
+
+  /// Largura total do leque em ap.
+  final int width;
+  final PlanGroup? inHand;
+  final PlanGroup? onDisplay;
+
+  /// Posição (ap) do separador pontilhado; `null` com um grupo só.
+  final int? separatorLeft;
+}
+
+/// Linha vertical pontilhada de 1 ap entre os grupos: 2 ap cheios, 2 ap vazios.
+class _DashPainter extends CustomPainter {
+  const _DashPainter({required this.apDp});
+
+  final double apDp;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = LimiarColors.graphite400
+      ..isAntiAlias = false;
+    final dash = 2 * apDp;
+    for (var y = 0.0; y < size.height; y += 2 * dash) {
+      canvas.drawRect(
+        Rect.fromLTWH(0, y, apDp, math.min(dash, size.height - y)),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashPainter old) => old.apDp != apDp;
 }
 
 class _CardSlot extends StatelessWidget {
@@ -376,11 +603,28 @@ class _BitmapPainter extends CustomPainter {
 
 /// Soma e stack, à direita do leque. [sum] e [stack] já vêm prontos (`null` = não mostra).
 class HandInfo extends StatelessWidget {
-  const HandInfo({super.key, this.sum, this.limit, this.stack});
+  const HandInfo({
+    super.key,
+    this.sum,
+    this.limit,
+    this.stack,
+    this.bet,
+    this.prizes = SeatPrizes.none,
+    this.youSeat,
+  });
 
   final int? sum;
   final int? limit;
   final int? stack;
+
+  /// `Seat.roundContrib` do seu assento, como o servidor mandou (só exibe; `null`/0 = nada).
+  final int? bet;
+
+  /// Seu prêmio da mão (`PotsAwarded`), um por pote; no lugar da aposta (`docs/05` §4.4).
+  final SeatPrizes prizes;
+
+  /// Seu assento, só para as chaves de teste das etiquetas.
+  final int? youSeat;
 
   /// Largura da coluna em ap.
   static const int widthAp = 52;
@@ -435,6 +679,28 @@ class HandInfo extends StatelessWidget {
                 color: LimiarColors.gold300,
                 shadowColor: LimiarColors.ink900,
               ),
+            ],
+            if (prizes.isNotEmpty) ...<Widget>[
+              SizedBox(height: grid.toDp(Spacing.s1)),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  const IconSprite(
+                    'crown',
+                    key: Key('prize-crown-you'),
+                    sizeAp: 14,
+                  ),
+                  SizedBox(width: grid.toDp(1)),
+                  PrizeTag(
+                    key: prizeTagKey(youSeat ?? -1),
+                    prizes: prizes,
+                  ),
+                ],
+              ),
+            ] else if ((bet ?? 0) > 0) ...<Widget>[
+              SizedBox(height: grid.toDp(Spacing.s1)),
+              Text('APOSTA', style: label),
+              BetTag(key: betTagKey(youSeat ?? -1), amount: bet!, scale: 2),
             ],
           ],
         ),

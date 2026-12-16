@@ -34,6 +34,26 @@ double ringPulseScale(Duration remaining) {
   return 1 + (kRingPulseScale - 1) * (1 - Curves.easeOut.transform(phase));
 }
 
+/// Cor do anel pelos **segundos restantes** (`docs/05` §5.2, D-049), nunca pela fração do turno:
+/// acima de [kRingAmberSeconds] `gold300`; até lá `amber500`; até [kRingCrimsonSeconds]
+/// `crimson500`. [seconds] é `⌈(deadline − serverNow) / 1000⌉`, o mesmo número que o anel mostra.
+const int kRingAmberSeconds = 5;
+const int kRingCrimsonSeconds = 3;
+
+Color ringColorForSeconds(int seconds) {
+  if (seconds <= kRingCrimsonSeconds) return LimiarColors.crimson500;
+  if (seconds <= kRingAmberSeconds) return LimiarColors.amber500;
+  return LimiarColors.gold300;
+}
+
+/// Cor dos dígitos de segundos dentro do anel: a mesma regra, com `crimson300` no lugar de
+/// `crimson500` porque é texto (`docs/05` §2.1, D-037).
+Color ringDigitsColorForSeconds(int seconds) {
+  if (seconds <= kRingCrimsonSeconds) return LimiarColors.crimson300;
+  if (seconds <= kRingAmberSeconds) return LimiarColors.amber500;
+  return LimiarColors.text100;
+}
+
 /// Passo de reconsulta do relógio.
 const Duration kCountdownStep = Duration(milliseconds: 50);
 
@@ -128,8 +148,8 @@ class _CountdownState extends State<Countdown> {
 /// Anel quadrado de pixel art de 1 ap em volta de [child] (o avatar), que se esvazia no sentido
 /// horário a partir do meio do lado de cima. Sem [deadline], só desenha a moldura apagada.
 ///
-/// A cor muda (dourado → âmbar → carmesim) com o tempo, **e** o anel encolhe: nunca só cor
-/// (`docs/05` §2.1).
+/// A cor muda (dourado → âmbar → carmesim) pelos segundos restantes ([ringColorForSeconds]), **e**
+/// o anel encolhe: nunca só cor (`docs/05` §2.1).
 class TimerRing extends StatelessWidget {
   const TimerRing({
     super.key,
@@ -138,6 +158,7 @@ class TimerRing extends StatelessWidget {
     required this.child,
     this.window = kTurnWindow,
     this.thicknessAp = 1,
+    this.prize = false,
   });
 
   final ServerClock clock;
@@ -146,21 +167,28 @@ class TimerRing extends StatelessWidget {
   final int thicknessAp;
   final Widget child;
 
+  /// Assento premiado na mão (`docs/05` §4.4): o anel vira uma moldura sólida `gold500`, sem timer.
+  final bool prize;
+
   @override
   Widget build(BuildContext context) {
     final grid = PixelGrid.of(context);
     final pad = grid.toDp(thicknessAp);
-    Widget ring(double fraction) => CustomPaint(
+    Widget ring(double fraction, Color color) => CustomPaint(
           foregroundPainter: _RingPainter(
             apDp: grid.ap,
             thicknessAp: thicknessAp,
             fraction: fraction,
-            active: deadline != null,
+            active: deadline != null || prize,
+            color: color,
           ),
           child: Padding(padding: EdgeInsets.all(pad), child: child),
         );
     final d = deadline;
-    if (d == null) return RepaintBoundary(child: ring(1));
+    if (prize) {
+      return RepaintBoundary(child: ring(1, LimiarColors.gold500));
+    }
+    if (d == null) return RepaintBoundary(child: ring(1, LimiarColors.gold300));
     // "Reduzir movimento" desliga o pulso (`docs/05` §5.5)
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return RepaintBoundary(
@@ -175,7 +203,7 @@ class TimerRing extends StatelessWidget {
           return Transform.scale(
             scale: scale,
             filterQuality: scale == 1 ? null : FilterQuality.none,
-            child: ring(fraction),
+            child: ring(fraction, ringColorForSeconds(seconds)),
           );
         },
       ),
@@ -189,12 +217,14 @@ class _RingPainter extends CustomPainter {
     required this.thicknessAp,
     required this.fraction,
     required this.active,
+    required this.color,
   });
 
   final double apDp;
   final int thicknessAp;
   final double fraction;
   final bool active;
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -207,11 +237,6 @@ class _RingPainter extends CustomPainter {
     // moldura apagada (trilho) por baixo, sempre
     _ring(canvas, track, w, h, t, 1);
     if (!active || fraction <= 0) return;
-    final color = fraction <= 0.15
-        ? LimiarColors.crimson300
-        : fraction <= 0.3
-            ? LimiarColors.amber500
-            : LimiarColors.gold300;
     _ring(
       canvas,
       Paint()
@@ -268,7 +293,8 @@ class _RingPainter extends CustomPainter {
       old.apDp != apDp ||
       old.thicknessAp != thicknessAp ||
       old.fraction != fraction ||
-      old.active != active;
+      old.active != active ||
+      old.color != color;
 }
 
 class _Seg {

@@ -17,6 +17,7 @@ import '../state/table_store.dart';
 import '../widgets/action_bar.dart';
 import '../widgets/action_bar_controller.dart';
 import '../widgets/bet_sheet.dart';
+import '../widgets/leave_confirm.dart';
 import '../widgets/settings_sheet.dart';
 import 'hand_fan.dart';
 import 'opponent_seat.dart';
@@ -85,9 +86,12 @@ class TableScreen extends ConsumerWidget {
         error ?? ref.watch(actionControllerProvider.select((u) => u.toast));
     final grid = PixelGrid.of(context);
 
+    // `←` pede confirmação antes do `LeaveTable` (`docs/05` §4.4, P-54)
     final topBar = TableTopBar(
       title: title ?? '',
-      onBack: onLeave,
+      onBack: onLeave == null
+          ? null
+          : ref.read(leaveConfirmOpenProvider.notifier).open,
       trailing: const TableTopBarActions(),
       trailingSlots: 2,
     );
@@ -98,6 +102,7 @@ class TableScreen extends ConsumerWidget {
           children: <Widget>[
             Positioned.fill(child: _loading(topBar)),
             const Positioned.fill(child: SettingsSheetHost()),
+            Positioned.fill(child: LeaveConfirmHost(onLeave: onLeave)),
           ],
         ),
       );
@@ -200,11 +205,12 @@ class TableScreen extends ConsumerWidget {
             hand: _Hand(onCardTap: onCardTap),
             turnStrip: const TurnStrip(),
             turnStripHeight: turnStripHeightDp(context),
-            actionBar: actionBar ?? ActionBar(onLeave: onLeave),
+            actionBar: actionBar ?? const ActionBar(),
           ),
         ),
         Positioned.fill(child: TableSheets(onLeave: onLeave)),
         const Positioned.fill(child: SettingsSheetHost()),
+        Positioned.fill(child: LeaveConfirmHost(onLeave: onLeave)),
         if (message != null)
           Positioned(
             left: grid.toDp(Spacing.s2),

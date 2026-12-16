@@ -6,6 +6,7 @@ import 'package:limiar/core/time/server_clock.dart';
 import 'package:limiar/features/lobby/lobby_controller.dart';
 import 'package:limiar/features/lobby/lobby_flow.dart';
 import 'package:limiar/features/table/layout/table_top_bar.dart';
+import 'package:limiar/features/table/widgets/leave_confirm.dart';
 
 import '../../support/hub_fakes.dart';
 
@@ -61,9 +62,12 @@ void main() {
     await tester.pump();
   }
 
-  /// Botão voltar da barra superior da mesa (sai da mesa: `LeaveTable`).
+  /// Botão voltar da barra superior da mesa: abre a confirmação (`docs/05` §4.4, P-54) e `SAIR`
+  /// envia o `LeaveTable`.
   Future<void> tapBack(WidgetTester tester) async {
     await tester.tap(find.byKey(kTableBackKey));
+    await tester.pump();
+    await tester.tap(find.byKey(LeaveConfirmKeys.leave));
     await tester.pump();
   }
 
@@ -116,6 +120,31 @@ void main() {
     final leave = transport.calls('LeaveTable').single.argument;
     expect(leave['tableId'], 'tbl_a');
     expect(find.text('JOGAR'), findsOneWidget);
+  });
+
+  testWidgets('P-54: voltar só abre a confirmação; FICAR não envia LeaveTable', (
+    tester,
+  ) async {
+    transport.autoReply['JoinMatchmaking'] = (_) => ok();
+    transport.autoReply['LeaveTable'] = (_) => ok();
+    await open(tester);
+    await tapText(tester, 'JOGAR');
+    await tester.pump();
+    await seat(tester);
+    await tester.tap(find.byKey(kTableBackKey));
+    await tester.pump();
+    expect(find.byKey(LeaveConfirmKeys.panel), findsOneWidget);
+    expect(transport.calls('LeaveTable'), isEmpty);
+    // toque no véu (um toque atrasado ou repetido): não fecha nem sai
+    await tester.tapAt(const Offset(5, 300));
+    await tester.pump();
+    expect(find.byKey(LeaveConfirmKeys.panel), findsOneWidget);
+    expect(transport.calls('LeaveTable'), isEmpty);
+    await tester.tap(find.byKey(LeaveConfirmKeys.stay));
+    await tester.pump();
+    expect(find.byKey(LeaveConfirmKeys.panel), findsNothing);
+    expect(transport.calls('LeaveTable'), isEmpty);
+    expect(find.byKey(const Key('table-screen')), findsOneWidget);
   });
 
   testWidgets('INSUFFICIENT_BALANCE aparece em PT-BR e libera o botão', (
