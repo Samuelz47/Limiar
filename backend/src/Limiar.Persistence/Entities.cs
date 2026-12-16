@@ -21,7 +21,7 @@ public sealed class User
     public string Status { get; set; } = "active";
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset LastSeenAt { get; set; }
-    /// <summary>SHA-256(IP de cadastro ‖ pepper); IPv6 = o /64 (03 §3.7, D-049). Conta o limite de guests por IP.</summary>
+    /// <summary>SHA-256(IP de cadastro ‖ pepper); IPv6 = o /64 (03 §3.7, D-050). Conta o limite de guests por IP.</summary>
     public byte[]? SignupIpHash { get; set; }
     /// <summary>SHA-256(rede /24 ou /64 ‖ pepper), para o job de multi-conta de 04 A5.</summary>
     public byte[]? SignupNetHash { get; set; }

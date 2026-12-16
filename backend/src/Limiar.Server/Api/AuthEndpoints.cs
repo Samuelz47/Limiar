@@ -15,7 +15,7 @@ namespace Limiar.Server.Api;
 public sealed record GuestAuthState(bool Enabled);
 
 /// <summary>
-/// Auth guest (03 §3.7, 04 A4, D-049): <c>POST /api/auth/guest</c>, <c>POST /api/auth/refresh</c> e
+/// Auth guest (03 §3.7, 04 A4, D-050): <c>POST /api/auth/guest</c>, <c>POST /api/auth/refresh</c> e
 /// <c>POST /api/auth/link/{google|apple}</c> (501). Tudo sob o rate limit <see cref="RateLimitPolicy"/> (10/min/IP).
 /// <para>
 /// Sem <c>ConnectionStrings:Limiar</c>: em Production a partida falha (o auth guest é o único acesso lá); em

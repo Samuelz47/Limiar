@@ -5,7 +5,7 @@ using NpgsqlTypes;
 namespace Limiar.Persistence;
 
 /// <summary>
-/// Cadastro guest (03 §3.7, D-049). Os hashes já chegam prontos do servidor (SHA-256 com pepper); o banco nunca vê
+/// Cadastro guest (03 §3.7, D-050). Os hashes já chegam prontos do servidor (SHA-256 com pepper); o banco nunca vê
 /// <c>deviceId</c>, IP nem refresh em claro.
 /// </summary>
 /// <param name="SignupBonus">Fichas do bônus de cadastro (<c>economy.json</c>); só entra se o aparelho nunca recebeu.</param>

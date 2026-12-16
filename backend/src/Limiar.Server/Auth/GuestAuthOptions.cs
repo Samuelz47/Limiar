@@ -3,7 +3,7 @@ using System.Text;
 namespace Limiar.Server.Auth;
 
 /// <summary>
-/// Auth guest (03 §3.7, D-049). Seção <c>Auth</c>. O pepper vem SEMPRE do ambiente (<c>Auth__DevicePepper</c>), nunca
+/// Auth guest (03 §3.7, D-050). Seção <c>Auth</c>. O pepper vem SEMPRE do ambiente (<c>Auth__DevicePepper</c>), nunca
 /// do código nem do <c>appsettings.json</c>: com ele, o hash do aparelho e do IP não se reverte por força bruta.
 /// </summary>
 public sealed class GuestAuthOptions
