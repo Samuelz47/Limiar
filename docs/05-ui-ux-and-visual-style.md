@@ -256,7 +256,7 @@ Posições dos oponentes por tamanho de mesa (o jogador local fica sempre embaix
 | Fase | Conteúdo |
 |---|---|
 | Esperando (não é sua vez) | Texto "VEZ DE {nome}" + anel do timer do jogador da vez. Sem botões |
-| `ChoosingReveal` | Tira de status: "ESCOLHA A CARTA PARA MOSTRAR" e, na linha de baixo, a dica "TOQUE NUMA CARTA SUA" (D-049). A carta tocada sobe (seleção). Botão primário `MOSTRAR` (dourado), habilitado após a seleção. Dá para trocar até o fim do tempo. Depois do `MOSTRAR` aceito pelo servidor (`yourChoice.slot` preenchido), a tira passa a "AGUARDANDO OS OUTROS JOGADORES" |
+| `ChoosingReveal` | Tira de status: "ESCOLHA A CARTA PARA MOSTRAR" e, sob o leque, a dica "TOQUE NUMA CARTA" no lugar da legenda `NA MÃO`, em `gold300`, até haver uma carta tocada (D-049). A carta tocada sobe (seleção). Botão primário `MOSTRAR` (dourado), habilitado após a seleção. Dá para trocar até o fim do tempo. Depois do `MOSTRAR` aceito pelo servidor (`yourChoice.slot` preenchido), a tira passa a "AGUARDANDO OS OUTROS JOGADORES" |
 | `Betting`, `toCall == 0` | `PASSAR` (secundário) · `APOSTAR ▲` (primário). Sem `DESISTIR` (D-006) |
 | `Betting`, `toCall > 0` | `DESISTIR` (secundário, carmesim no texto) · `PAGAR {x}` (secundário) · `AUMENTAR ▲` (primário) |
 | Sheet de aposta (sobe acima da barra) | Valor em `PixelDigits` escala 3 · `PixelSlider` de `minBet/minRaiseTo` até `allInAmount` · atalhos `½ POTE`, `POTE`, `ALL-IN` · `CONFIRMAR`. Arrastar para baixo fecha |
@@ -306,7 +306,7 @@ Vêm do playtest da M3-T15 (P-54, P-55, P-59, P-60, P-61). Tudo é desenhado em 
 | Sem `onLeave` | (já saindo) `SAIR` desabilitado |
 | Recompra | O sheet de recompra (§4.1) já tem `RECOMPRAR`/`SAIR` como escolha explícita de dois botões e não ganha confirmação |
 
-**Escolha da carta revelada (P-55).** A tira de status e a dica seguem a linha `ChoosingReveal` de §4.1. A decisão vem de `yourChoice` do servidor: `slot == null` = ainda não escolheu (mostrar a dica); `slot` preenchido = escolheu (esperar os outros). `yourChoice == null` = fora da mão ("AGUARDANDO A PRÓXIMA MÃO").
+**Escolha da carta revelada (P-55).** A tira de status e a dica seguem a linha `ChoosingReveal` de §4.1; a dica mora sob o leque (e não numa segunda linha da tira) porque com texto 1,3 a tira já ocupa as duas linhas só com o título. A legenda reserva o espaço da dica enquanto a janela está aberta, então o leque não pula quando a carta é tocada. A decisão vem de `yourChoice` do servidor: `slot == null` = ainda não escolheu (mostrar a dica); `slot` preenchido = escolheu (esperar os outros). `yourChoice == null` = fora da mão ("AGUARDANDO A PRÓXIMA MÃO").
 
 **Cartas à mostra × cartas na mão (P-59).** O leque do jogador local tem **dois grupos**, separados por um vão de 5 ap e uma linha pontilhada vertical de 1 ap (`graphite400`):
 
@@ -331,7 +331,7 @@ Só aparece com `roundContrib > 0` (zero é "ainda não apostou nesta rodada" e 
 | Elemento | Especificação |
 |---|---|
 | Moldura | O anel em volta do avatar vira sólido `gold500` (1 ap), sem timer |
-| Coroa | `icons/crown` de 10 ap no canto superior direito do avatar (oponente) ou ao lado do valor (você) |
+| Coroa | `icons/crown` de 16 ap (14 ap ao lado do seu valor) no canto superior direito do avatar (oponente) ou ao lado do valor (você) |
 | Valor ganho | Etiqueta dourada (`PixelPanelStyle.primary`) com `+{amount}`, no lugar da linha da aposta. O `amount` é o do `winners[]` do servidor, um por pote em que o assento ganhou, na ordem do pote (`index`): o cliente **não soma** prêmios de potes diferentes |
 | Movimento | Nenhum: o destaque é estático (vale com "Reduzir movimento"). As fichas e o pop do stack (§5.2) seguem como estão |
 

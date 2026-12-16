@@ -28,15 +28,7 @@ abstract final class ActionKeysUi {
   static const Key hit = Key('action-hit');
   static const Key stay = Key('action-stay');
   static const Key reveal = Key('action-reveal');
-  static const Key leave = Key('action-leave');
 }
-
-/// Fases em que não há mão rolando para você e a barra oferece `SAIR DA MESA`.
-const Set<String> _leavePhases = <String>{
-  TablePhases.waitingForPlayers,
-  TablePhases.showdown,
-  TablePhases.payout,
-};
 
 /// `DESISTIR`: fundo escuro com texto carmesim (`docs/05` §4.1). O fundo é `ink900` para o texto
 /// `crimson300` passar de 4,5:1 (sobre o cinza do botão comum daria 3:1). Nunca só cor: o texto diz
@@ -204,11 +196,10 @@ class _ChevronPainter extends CustomPainter {
       old.apDp != apDp || old.color != color;
 }
 
+/// Fora da mão (esperando jogadores, fim da mão) a barra fica **sem botões**: `SAIR DA MESA` não
+/// mora mais aqui, e sim no `←` da barra superior, com confirmação (`docs/05` §4.4, D-049; P-54).
 class ActionBar extends ConsumerWidget {
-  const ActionBar({super.key, this.onLeave});
-
-  /// Sair da mesa (`LeaveTable`); `null` desabilita `SAIR DA MESA`.
-  final VoidCallback? onLeave;
+  const ActionBar({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -250,16 +241,6 @@ class ActionBar extends ConsumerWidget {
           ),
         _ => null,
       };
-    } else if (turn == null && _leavePhases.contains(phase.phase)) {
-      buttons = <Widget>[
-        Expanded(
-          child: ActionButton(
-            key: ActionKeysUi.leave,
-            label: 'SAIR DA MESA',
-            onTap: onLeave,
-          ),
-        ),
-      ];
     } else {
       buttons = null;
     }

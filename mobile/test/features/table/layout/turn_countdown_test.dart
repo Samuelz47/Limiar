@@ -217,15 +217,37 @@ void main() {
       expect(s.text, 'SUA VEZ');
       expect(s.mine, isTrue);
     });
-    test('janela de revelação', () {
-      const open = RevealWindowDto(
+    test('janela de revelação: escolher × esperar (P-55, D-049)', () {
+      // `{ slot: null }`: participa e ainda não escolheu (docs/03 §3.6)
+      const choosing = RevealWindowDto(
+        deadline: 99,
+        readySeats: <int>[],
+        yourChoice: RevealChoiceDto(slot: null),
+      );
+      final pick = d(reveal: choosing);
+      expect(pick.text, 'ESCOLHA A CARTA PARA MOSTRAR');
+      expect(pick.mine, isTrue);
+      expect(pick.deadline, 99);
+
+      // escolha registrada pelo servidor: só resta esperar (sem dica)
+      const chosen = RevealWindowDto(
+        deadline: 99,
+        readySeats: <int>[],
+        yourChoice: RevealChoiceDto(slot: 1),
+      );
+      expect(d(reveal: chosen).text, 'AGUARDANDO OS OUTROS JOGADORES');
+
+      // `yourChoice == null`: fora da mão
+      const out = RevealWindowDto(
         deadline: 99,
         readySeats: <int>[],
         yourChoice: null,
       );
-      expect(d(reveal: open).text, 'TOQUE NA CARTA QUE VAI MOSTRAR');
-      expect(d(reveal: open).deadline, 99);
-      expect(d(reveal: open, inHand: false).text, 'AGUARDANDO A PRÓXIMA MÃO');
+      expect(d(reveal: out).text, 'AGUARDANDO A PRÓXIMA MÃO');
+      expect(
+        d(reveal: choosing, inHand: false).text,
+        'AGUARDANDO A PRÓXIMA MÃO',
+      );
     });
     test('sem turno', () {
       expect(d(phase: 'WaitingForPlayers').text, 'AGUARDANDO JOGADORES');

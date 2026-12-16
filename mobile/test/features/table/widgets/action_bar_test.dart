@@ -103,27 +103,19 @@ void main() {
       expect(buttonByKey(tester, ActionKeysUi.reveal).onTap, isNotNull);
     });
 
-    testWidgets('fim da mão: SAIR DA MESA chama o LeaveTable da tela', (
+    testWidgets('fim da mão e espera: a barra fica sem botões (P-54, D-049)', (
       tester,
     ) async {
-      var left = 0;
-      final base = bettingState();
-      final s = base.copyWith(
-        view: base.view.copyWith(phase: 'Payout', turn: null),
-      );
-      await open(tester, s, onLeave: () => left++);
-      expect(find.text('SAIR DA MESA'), findsOneWidget);
-      await tester.tap(find.byKey(ActionKeysUi.leave));
-      expect(left, 1);
-    });
-
-    testWidgets('sem onLeave, SAIR DA MESA fica desabilitado', (tester) async {
-      final base = bettingState();
-      final s = base.copyWith(
-        view: base.view.copyWith(phase: 'Showdown', turn: null),
-      );
-      await open(tester, s);
-      expect(buttonByKey(tester, ActionKeysUi.leave).onTap, isNull);
+      for (final phase in <String>['Showdown', 'Payout', 'WaitingForPlayers']) {
+        final base = bettingState();
+        await open(
+          tester,
+          base.copyWith(view: base.view.copyWith(phase: phase, turn: null)),
+        );
+        expect(find.byType(ActionButton), findsNothing, reason: phase);
+        expect(find.text('SAIR DA MESA'), findsNothing, reason: phase);
+        await tester.pumpWidget(const SizedBox());
+      }
     });
 
     testWidgets('layout sem overflow com texto 1,3 em cada fase', (
