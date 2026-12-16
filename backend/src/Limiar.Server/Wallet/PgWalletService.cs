@@ -28,6 +28,12 @@ public sealed class PgWalletService(LedgerService ledger) : IWalletService
         return Guid.TryParse(userId, out var id) && _cache.TryGetValue(id, out balance);
     }
 
+    /// <summary>
+    /// Saldo novo de um crédito feito fora deste serviço (login diário, M4-T5; SEC-M4L-08): só atualiza o cache de
+    /// exibição, sem I/O. Aditivo; nunca decide débito.
+    /// </summary>
+    public void NotifyBalance(Guid userId, long balance) => _cache[userId] = balance;
+
     public async ValueTask<long> GetBalanceAsync(string userId, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
