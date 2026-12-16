@@ -1,12 +1,17 @@
-# Limiar — staging/produção numa VPS (docs/03 §1 e §7). M2: só a api. O postgres entra no M4.
+# Limiar — staging/produção numa VPS (docs/03 §1 e §7).
 #
 #   cp .env.example .env    # preencher LIMIAR_DOMAIN, JWT_KEY e PLAYER_DIRECTORY_SECRET
 #   docker compose up -d --build
 #   ./install-site.sh       # instala o site no proxy compartilhado (infra/proxy) e recarrega o Caddy
 #   ./smoke.sh              # TLS, roteamento do hub e bloqueio de long polling
 #
+# Com PostgreSQL (M4-T15; roteiro completo no infra/README.md): COMPOSE_PROFILES=db no .env + as 3 senhas do banco; depois
+#   docker compose up -d postgres && docker compose run --rm migrate && docker compose up -d --build api
+# O serviço `postgres` fica no perfil `db`: sem COMPOSE_PROFILES=db ele não sobe (o staging atual segue sem banco até o
+# merge da M4-T25, condição da D-052). O `migrate` (perfil `migrate`) aplica as migrações e os grants como limiar_owner.
+#
 # A borda (TLS, 80/443) é o proxy COMPARTILHADO da VPS (D-033), que sobe antes e cria a rede edge-limiar.
-# Nenhum container daqui publica porta. A api fica na edge-limiar (só ela e o proxy) e na internal (o postgres, no M4).
+# Nenhum container daqui publica porta. A api fica na edge-limiar (só ela e o proxy) e na internal (com o postgres).
 name: limiar
 
 services:
@@ -31,12 +36,24 @@ services:
       # Tokens de tester (M3-T16) só valem com esta flag (SEC-T16-01). Ligada por padrão no staging; a api NÃO sobe com
       # ela ligada fora de Staging/Development, então a produção põe TESTER_TOKENS_ENABLED=false no .env.
       Auth__TesterTokens__Enabled: ${TESTER_TOKENS_ENABLED:-true}
-      # Auth guest (M4-T3, 03 §3.7): sem a connection string, as rotas /api/auth/* não existem no staging; em Production
-      # as duas são obrigatórias (fail-fast). O postgres entra na M4-T15. Pepper: >= 32 bytes, só pelo .env.
-      ConnectionStrings__Limiar: ${DATABASE_CONNECTION_STRING:-}
+      # PostgreSQL (M4-T15): a api conecta como limiar_app, que NÃO é dono das tabelas (P-86, SEC-M4L-05). A string só
+      # existe quando LIMIAR_APP_PASSWORD está no .env; sem ela não há /api/auth/* nem carteira em banco (staging sem
+      # postgres). Senha só com [A-Za-z0-9] (openssl rand -hex 24): ela entra numa connection string. Pool 20 < max_connections.
+      ConnectionStrings__Limiar: "${LIMIAR_APP_PASSWORD:+Host=postgres;Port=5432;Database=limiar;Username=limiar_app;Password=${LIMIAR_APP_PASSWORD};SSL Mode=Disable;GSS Encryption Mode=Disable;Maximum Pool Size=20}"
+      # A migração é um passo do deploy (serviço `migrate`), nunca da api. Com o perfil de produção ligado (04 A6), a api
+      # recusa subir com migração na partida, sem crash recovery, ou conectada como superusuário/dona das tabelas.
+      Persistence__MigrateOnStartup: "false"
+      Persistence__EnforceProductionProfile: "true"
+      # Auth guest (M4-T3, 03 §3.7): em Production a connection string e o pepper são obrigatórios (fail-fast).
+      # Pepper: >= 32 bytes, só pelo .env.
       Auth__DevicePepper: ${DEVICE_PEPPER:-}
     expose:
       - "8080"
+    # `required: false`: sem o perfil `db` o postgres não existe e a api sobe sem banco (staging atual).
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
     networks:
       internal: {}
       edge:
@@ -63,6 +80,90 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+  # PostgreSQL 17 (03 §5 e §7: 512 MB, shared_buffers=128MB, work_mem=4MB, max_connections=30). Só na rede `internal`:
+  # nenhuma porta publicada, e o pg_hba.conf só deixa limiar_app/limiar_owner entrarem no banco `limiar`.
+  postgres:
+    profiles: [db]
+    image: postgres:17-alpine
+    restart: unless-stopped
+    command:
+      - postgres
+      - -c
+      - hba_file=/etc/limiar/pg_hba.conf
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-128MB}
+      - -c
+      - work_mem=4MB
+      - -c
+      - max_connections=30
+      - -c
+      - password_encryption=scram-sha-256
+    environment:
+      # As 3 senhas vazias recusam o boot (a imagem e o init/10-roles.sh exigem); `:?` aqui quebraria o compose sem o perfil db.
+      # Superusuário: só pelo socket do container (backup/verificação por `docker compose exec`); não entra pela rede.
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-}"
+      # Lidas pelo init/10-roles.sh no primeiro boot do volume (roles.sql). Mudar depois: ALTER ROLE (README).
+      LIMIAR_OWNER_PASSWORD: "${LIMIAR_OWNER_PASSWORD:-}"
+      LIMIAR_APP_PASSWORD: "${LIMIAR_APP_PASSWORD:-}"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/pg_hba.conf:/etc/limiar/pg_hba.conf:ro
+      - ./postgres/roles.sql:/etc/limiar/roles.sql:ro
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    networks:
+      internal: {}
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]   # o entrypoint do postgres troca de dono/usuário no boot
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits:
+          memory: ${PG_MEM_LIMIT:-512m}
+    shm_size: 128mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d limiar"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 20s
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Passo de migração do deploy (P-76): script SQL idempotente gerado das migrações do EF + grants.sql, aplicado como
+  # limiar_owner. Roda e sai: `docker compose run --rm migrate`. Não sobe com o `up`.
+  migrate:
+    profiles: [migrate]
+    build:
+      context: ../backend
+      dockerfile: ../infra/postgres/migrate/Dockerfile
+      additional_contexts:
+        infra: ./postgres
+    image: ${LIMIAR_MIGRATE_IMAGE:-limiar-migrate:local}
+    restart: "no"
+    environment:
+      PGHOST: postgres
+      PGDATABASE: limiar
+      PGUSER: limiar_owner
+      PGPASSWORD: "${LIMIAR_OWNER_PASSWORD:-}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      internal: {}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+
+volumes:
+  pgdata: {}
 
 networks:
   internal: {}

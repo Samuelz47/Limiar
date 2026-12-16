@@ -1,0 +1,352 @@
+using System.Security.Cryptography;
+using Limiar.Persistence;
+using Limiar.Server.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
+using Testcontainers.PostgreSql;
+
+namespace Limiar.Server.Tests.Persistence;
+
+/// <summary>
+/// Um PostgreSQL 17 configurado como a infra de produção/staging (M4-T15, P-86, SEC-M4L-05, condição da D-052): roda os
+/// scripts REAIS de <c>infra/postgres</c> (<c>roles.sql</c> → migrações como <c>limiar_owner</c> → <c>grants.sql</c>), sem cópia
+/// no teste, e entrega as connection strings dos dois papéis.
+/// </summary>
+public sealed class DbRolesFixture : IAsyncLifetime
+{
+    public const string OwnerPassword = "owner-test-0123456789";
+    public const string AppPassword = "app-test-0123456789";
+
+    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17-alpine").Build();
+
+    public string AppConnectionString { get; private set; } = "";
+    public string OwnerConnectionString { get; private set; } = "";
+    public string SuperuserConnectionString { get; private set; } = "";
+
+    public async Task InitializeAsync()
+    {
+        await _container.StartAsync();
+        var infra = Path.Combine(RepoRoot(), "infra", "postgres");
+        await _container.CopyAsync(await File.ReadAllBytesAsync(Path.Combine(infra, "roles.sql")), "/tmp/roles.sql");
+        await _container.CopyAsync(await File.ReadAllBytesAsync(Path.Combine(infra, "grants.sql")), "/tmp/grants.sql");
+
+        await Psql("postgres", "postgres", "-v", $"owner_pw={OwnerPassword}", "-v", $"app_pw={AppPassword}", "-f", "/tmp/roles.sql");
+
+        string For(string user, string password, string database = "limiar") =>
+            new NpgsqlConnectionStringBuilder(_container.GetConnectionString())
+            { Database = database, Username = user, Password = password }.ConnectionString;
+        SuperuserConnectionString = For("postgres", "postgres");
+        OwnerConnectionString = For("limiar_owner", OwnerPassword);
+        AppConnectionString = For("limiar_app", AppPassword);
+
+        // As migrações vêm do EF, aplicadas pelo limiar_owner (o passo `migrate` do deploy usa o script gerado das mesmas).
+        await using (var ds = LimiarDbContext.CreateDataSource(OwnerConnectionString))
+        await using (var db = new LimiarDbContext(LimiarDbContext.BuildOptions(ds)))
+            await db.Database.MigrateAsync();
+        await Psql("limiar_owner", "limiar", "-f", "/tmp/grants.sql");
+        NpgsqlConnection.ClearAllPools();
+    }
+
+    public async Task DisposeAsync() => await _container.DisposeAsync();
+
+    private async Task Psql(string user, string database, params string[] args)
+    {
+        var cmd = new List<string> { "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-U", user, "-d", database };
+        cmd.AddRange(args);
+        var r = await _container.ExecAsync(cmd);
+        if (r.ExitCode != 0) throw new InvalidOperationException($"psql falhou ({r.ExitCode}): {r.Stderr}");
+    }
+
+    private static string RepoRoot()
+    {
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null; d = d.Parent)
+            if (File.Exists(Path.Combine(d.FullName, "infra", "postgres", "roles.sql"))) return d.FullName;
+        throw new DirectoryNotFoundException("infra/postgres/roles.sql não encontrado acima de " + AppContext.BaseDirectory);
+    }
+}
+
+/// <summary>
+/// Papéis do banco (SEC-M4L-05): a api conecta como <c>limiar_app</c>, que não é dono das tabelas. O append-only do ledger é
+/// um trigger, e quem é dono pode desligá-lo (<c>D_051_…</c> provou); por isso a conta da api não pode ser dona, não pode
+/// <c>TRUNCATE</c>, não pode criar objeto e só atualiza as colunas que o código atualiza.
+/// </summary>
+public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixture>
+{
+    private const string InsufficientPrivilege = "42501";
+
+    // ---------------------------------------------------------------------------- o que o limiar_app NÃO pode
+
+    [Theory]
+    // desligar ou trocar o trigger append-only (o ataque da SEC-M4L-05)
+    [InlineData("ALTER TABLE chip_ledger DISABLE TRIGGER chip_ledger_append_only")]
+    [InlineData("ALTER TABLE chip_ledger DISABLE TRIGGER ALL")]
+    [InlineData("ALTER TABLE chip_ledger DISABLE TRIGGER USER")]
+    [InlineData("ALTER TABLE chip_ledger ENABLE REPLICA TRIGGER chip_ledger_append_only")]
+    [InlineData("ALTER TABLE house_ledger DISABLE TRIGGER ALL")]
+    [InlineData("ALTER TABLE wallet_operations DISABLE TRIGGER ALL")]
+    [InlineData("DROP TRIGGER chip_ledger_append_only ON chip_ledger")]
+    [InlineData("DROP TRIGGER chip_ledger_no_truncate ON chip_ledger")]
+    [InlineData("CREATE OR REPLACE FUNCTION limiar_append_only() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$")]
+    [InlineData("SET session_replication_role = replica")]
+    // TRUNCATE (o trigger de TRUNCATE existe, mas o privilégio nem é concedido)
+    [InlineData("TRUNCATE chip_ledger")]
+    [InlineData("TRUNCATE house_ledger")]
+    [InlineData("TRUNCATE wallet_operations")]
+    [InlineData("TRUNCATE wallets CASCADE")]
+    [InlineData("TRUNCATE table_escrow")]
+    [InlineData("TRUNCATE users CASCADE")]
+    // esquema
+    [InlineData("DROP TABLE chip_ledger")]
+    [InlineData("DROP TABLE wallets CASCADE")]
+    [InlineData("ALTER TABLE chip_ledger ADD COLUMN x int")]
+    [InlineData("ALTER TABLE wallets DROP CONSTRAINT wallets_balance_check")]
+    [InlineData("CREATE TABLE public.intruso (i int)")]
+    [InlineData("CREATE TRIGGER intruso BEFORE INSERT ON wallets FOR EACH ROW EXECUTE FUNCTION limiar_append_only()")]
+    [InlineData("CREATE INDEX intruso ON users (created_at)")]
+    // privilégios e atributos do próprio papel
+    [InlineData("ALTER ROLE limiar_app SUPERUSER")]
+    [InlineData("ALTER TABLE chip_ledger OWNER TO limiar_app")]
+    // DML que o ledger e as colunas sem grant não admitem
+    [InlineData("UPDATE chip_ledger SET delta = delta")]
+    [InlineData("DELETE FROM chip_ledger")]
+    [InlineData("UPDATE house_ledger SET delta = delta")]
+    [InlineData("DELETE FROM house_ledger")]
+    [InlineData("DELETE FROM wallet_operations")]
+    [InlineData("UPDATE wallet_operations SET amount = amount")]
+    [InlineData("UPDATE wallets SET user_id = user_id")]
+    [InlineData("DELETE FROM wallets")]
+    [InlineData("UPDATE users SET display_name = display_name")]
+    [InlineData("UPDATE users SET status = 'active'")]
+    [InlineData("DELETE FROM users")]
+    [InlineData("UPDATE refresh_tokens SET token_hash = token_hash")]
+    [InlineData("UPDATE table_escrow SET tier = tier")]
+    [InlineData("SELECT 1 FROM \"__EFMigrationsHistory\"")]
+    public async Task The_api_role_is_refused(string sql)
+    {
+        await using var conn = new NpgsqlConnection(fx.AppConnectionString);
+        await conn.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync(); // se algo passasse, o rollback não deixa rastro
+        await using var cmd = new NpgsqlCommand(sql, conn, tx);
+        var ex = await Assert.ThrowsAsync<PostgresException>(() => cmd.ExecuteNonQueryAsync());
+        Assert.Equal(InsufficientPrivilege, ex.SqlState);
+    }
+
+    [Fact]
+    public async Task The_api_role_cannot_grant_itself_more()
+    {
+        // GRANT de quem não é dono e não tem grant option não dá erro (só WARNING), mas também não concede nada.
+        await using var conn = new NpgsqlConnection(fx.AppConnectionString);
+        await conn.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        await using (var grant = new NpgsqlCommand("GRANT ALL ON chip_ledger TO limiar_app", conn, tx)) await grant.ExecuteNonQueryAsync();
+        await using var check = new NpgsqlCommand("""
+            SELECT has_table_privilege('limiar_app', 'chip_ledger', 'UPDATE') OR has_table_privilege('limiar_app', 'chip_ledger', 'DELETE')
+                OR has_table_privilege('limiar_app', 'chip_ledger', 'TRUNCATE') OR has_table_privilege('limiar_app', 'chip_ledger', 'TRIGGER')
+            """, conn, tx);
+        Assert.False((bool)(await check.ExecuteScalarAsync())!);
+    }
+
+    [Fact]
+    public async Task The_owner_could_disable_the_trigger_which_is_why_the_api_never_connects_as_owner()
+    {
+        await using var conn = new NpgsqlConnection(fx.OwnerConnectionString);
+        await conn.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        await using var cmd = new NpgsqlCommand("ALTER TABLE chip_ledger DISABLE TRIGGER chip_ledger_append_only", conn, tx);
+        await cmd.ExecuteNonQueryAsync(); // o limite conhecido da D-051; o rollback desfaz
+        await tx.RollbackAsync();
+    }
+
+    [Fact]
+    public async Task Roles_have_no_special_attributes_and_the_database_belongs_to_the_owner()
+    {
+        var rows = await Query(fx.SuperuserConnectionString, """
+            SELECT rolname::text, rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls, rolcanlogin
+            FROM pg_roles WHERE rolname IN ('limiar_owner', 'limiar_app') ORDER BY 1
+            """, r => (r.GetString(0), r.GetBoolean(1) || r.GetBoolean(2) || r.GetBoolean(3) || r.GetBoolean(4) || r.GetBoolean(5), r.GetBoolean(6)));
+        Assert.Equal([("limiar_app", false, true), ("limiar_owner", false, true)], rows);
+
+        Assert.Equal(["limiar_owner"], await Query(fx.SuperuserConnectionString,
+            "SELECT pg_get_userbyid(datdba)::text FROM pg_database WHERE datname = 'limiar'", r => r.GetString(0)));
+        Assert.Equal([0L], await Query(fx.SuperuserConnectionString,
+            "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tableowner <> 'limiar_owner'", r => r.GetInt64(0)));
+        Assert.Equal([(false, false, false, true)], await Query(fx.SuperuserConnectionString, """
+            SELECT has_schema_privilege('limiar_app', 'public', 'CREATE'),
+                   has_database_privilege('limiar_app', 'limiar', 'CREATE'),
+                   has_database_privilege('limiar_app', 'limiar', 'TEMPORARY'),
+                   has_database_privilege('limiar_app', 'limiar', 'CONNECT')
+            """, r => (r.GetBoolean(0), r.GetBoolean(1), r.GetBoolean(2), r.GetBoolean(3))));
+    }
+
+    // ---------------------------------------------------------------------------- o que o limiar_app PODE (matriz)
+
+    /// <summary>Privilégios de tabela e colunas com UPDATE que o código usa hoje. Tabela nova precisa de uma linha aqui e no grants.sql.</summary>
+    private static readonly Dictionary<string, (string Table, string[] UpdateColumns)> Expected = new()
+    {
+        ["users"] = ("SELECT,INSERT", ["last_seen_at"]),
+        ["auth_identities"] = ("SELECT,INSERT", []),
+        ["refresh_tokens"] = ("SELECT,INSERT", ["revoked_at"]),
+        ["wallets"] = ("SELECT,INSERT", ["balance", "updated_at"]),
+        ["chip_ledger"] = ("SELECT,INSERT", []),
+        ["house_ledger"] = ("SELECT,INSERT", []),
+        ["house_accounts"] = ("SELECT,INSERT", ["balance"]),
+        ["table_escrow"] = ("SELECT,INSERT,DELETE", ["hand_number", "stack", "updated_at"]),
+        ["wallet_operations"] = ("SELECT,INSERT", ["balance_after", "outcome", "updated_at"]),
+        ["daily_rewards_log"] = ("SELECT,INSERT", []),
+        ["hand_history"] = ("SELECT,INSERT", []),
+        // Sem acesso até o código existir (cada task concede em grants.sql, junto com a linha acima).
+        ["cosmetics"] = ("", []),
+        ["user_cosmetics"] = ("", []),
+        ["user_equipped"] = ("", []),
+        ["ad_sessions"] = ("", []),
+        ["security_flags"] = ("", []),
+        ["__EFMigrationsHistory"] = ("", []),
+    };
+
+    [Fact]
+    public async Task The_privilege_matrix_is_exactly_what_the_code_needs_and_every_table_has_a_decision()
+    {
+        var tables = await Query(fx.SuperuserConnectionString,
+            "SELECT tablename::text FROM pg_tables WHERE schemaname = 'public' ORDER BY 1", r => r.GetString(0));
+        Assert.Equal(Expected.Keys.Order(StringComparer.Ordinal), tables.Order(StringComparer.Ordinal));
+
+        string[] privileges = ["SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"];
+        foreach (var table in tables)
+        {
+            var granted = new List<string>();
+            foreach (var p in privileges)
+            {
+                var has = (await Query(fx.SuperuserConnectionString,
+                    $"SELECT has_table_privilege('limiar_app', quote_ident('{table}'), '{p}')", r => r.GetBoolean(0))).Single();
+                if (has) granted.Add(p);
+            }
+            var columns = await Query(fx.SuperuserConnectionString, $"""
+                SELECT a.attname::text FROM pg_attribute a
+                WHERE a.attrelid = quote_ident('{table}')::regclass AND a.attnum > 0 AND NOT a.attisdropped
+                  AND has_column_privilege('limiar_app', a.attrelid, a.attnum, 'UPDATE') ORDER BY 1
+                """, r => r.GetString(0));
+
+            var (expectedTable, expectedColumns) = Expected[table];
+            Assert.True(string.Join(",", granted) == expectedTable, $"{table}: privilégios de tabela {string.Join(",", granted)}, esperado {expectedTable}");
+            Assert.True(columns.SequenceEqual(expectedColumns.Order(StringComparer.Ordinal)),
+                $"{table}: UPDATE em ({string.Join(",", columns)}), esperado ({string.Join(",", expectedColumns)})");
+        }
+    }
+
+    // ---------------------------------------------------------------------------- o código real roda como limiar_app
+
+    [Fact]
+    public async Task Every_write_path_of_the_real_services_works_as_the_api_role()
+    {
+        await using var ds = LimiarDbContext.CreateDataSource(fx.AppConnectionString);
+        var auth = new PgAuthStore(ds);
+        var rewards = new PgRewardsStore(ds);
+        var ledger = new LedgerService(ds);
+        static byte[] Hash() => RandomNumberGenerator.GetBytes(32);
+
+        // Auth guest: users + auth_identities + wallets + chip_ledger(signup_grant) + refresh_tokens; rotação (UPDATE colunas).
+        var first = Hash();
+        var signup = await auth.CreateGuestAsync(new GuestSignup(
+            Hash(), Hash(), Hash(), "Veloz_Lobo_123", 2000, 3, TimeSpan.FromHours(24), first, TimeSpan.FromDays(180)));
+        Assert.Equal(GuestSignupStatus.Created, signup.Status);
+        var user = signup.UserId;
+        Assert.Equal(RefreshStatus.Rotated, (await auth.RotateRefreshAsync(first, Hash(), TimeSpan.FromDays(180))).Status);
+
+        // Login diário: daily_rewards_log + wallets(balance, updated_at) + chip_ledger(daily_login).
+        var claim = await rewards.ClaimAsync(user, new DateOnly(2026, 12, 16), [200, 250, 300, 400, 500, 650, 1000]);
+        Assert.Equal(DailyClaimStatus.Claimed, claim.Status);
+        Assert.Equal(2200, claim.Balance);
+
+        // Escrow e carteira: buy-in, recompra, fim de mão, cash-out, estorno e crash recovery.
+        await SeedHouse("mid", 100_000);
+        Assert.Equal(LedgerStatus.Ok, (await ledger.BuyInAsync("T1", 0, RoomTier.Mid, LedgerOwner.User(user), 600, "buyin:t1:0")).Status);
+        Assert.Equal(LedgerStatus.Ok, (await ledger.BuyInAsync("T1", 1, RoomTier.Mid, LedgerOwner.Bot, 600, "botbuyin:t1:1")).Status);
+        Assert.Equal(LedgerStatus.Ok, (await ledger.TopUpAsync("T1", 0, 100, "rebuy:a")).Status);
+        Assert.Equal(LedgerStatus.Ok, (await ledger.TopUpAsync("T1", 0, 50, "rebuy:b")).Status);
+        Assert.Equal(LedgerStatus.Ok, (await ledger.RevertTopUpAsync("T1", 0, 50, "rebuy:b", "TABLE_REFUSED")).Status); // estorno
+        Assert.Equal(2, await ledger.PersistHandAsync("T1", 1, [(0, 650), (1, 450)]));
+        Assert.Equal(LedgerStatus.Ok, (await ledger.CashOutAsync("T1", 0, 650, "cashout:t1:0:1")).Status);
+        Assert.Equal(LedgerStatus.Ok, (await ledger.CashOutAsync("T1", 1, 450, "botcashout:t1:1:1")).Status);
+        Assert.Equal(LedgerStatus.Ok, (await ledger.BuyInAsync("T2", 3, RoomTier.Mid, LedgerOwner.User(user), 200, "buyin:t2:3")).Status);
+        Assert.Equal(1, (await ledger.RecoverEscrowAsync()).Refunded);
+
+        // hand_history: INSERT … ON CONFLICT (hand_id) DO NOTHING, pelo worker real.
+        var worker = new PersistenceWorker(ds, NullLogger<PersistenceWorker>.Instance);
+        await worker.StartAsync(CancellationToken.None);
+        var hand = new HandRecord(Guid.NewGuid(), "T1", "mid", 1, 9, 1_000, 31_000, """{"events":[]}""");
+        Assert.True(worker.TryEnqueue(hand));
+        Assert.True(worker.TryEnqueue(hand)); // mesma mão: o ON CONFLICT descarta
+        for (var i = 0; i < 100 && worker.Written < 2; i++) await Task.Delay(50);
+        await worker.StopAsync(CancellationToken.None);
+        Assert.Equal(0, worker.Dropped);
+
+        Assert.Equal([1L], await Query(fx.SuperuserConnectionString, "SELECT count(*) FROM hand_history", r => r.GetInt64(0)));
+        // Conservação (regra de ouro 6): carteira = Σ lançamentos da conta; escrow vazio depois do recovery.
+        Assert.Equal([(true, 0L)], await Query(fx.SuperuserConnectionString, $"""
+            SELECT (SELECT balance FROM wallets WHERE user_id = '{user}') = (SELECT SUM(delta) FROM chip_ledger WHERE user_id = '{user}'),
+                   (SELECT COALESCE(SUM(stack), 0) FROM table_escrow)::bigint
+            """, r => (r.GetBoolean(0), r.GetInt64(1))));
+
+        async Task SeedHouse(string tier, long balance)
+        {
+            await using var o = new NpgsqlConnection(fx.OwnerConnectionString);
+            await o.OpenAsync();
+            await using var cmd = new NpgsqlCommand(
+                $"INSERT INTO house_accounts (tier, balance) VALUES ('{tier}', {balance}) ON CONFLICT (tier) DO UPDATE SET balance = EXCLUDED.balance", o);
+            await cmd.ExecuteNonQueryAsync();
+        }
+    }
+
+    // ---------------------------------------------------------------------------- guard do perfil de produção
+
+    [Theory]
+    [InlineData("app", true, null)]
+    [InlineData("owner", false, "dona das tabelas")]
+    [InlineData("super", false, "superusuário")]
+    public async Task The_production_profile_guard_accepts_only_the_least_privileged_role(string who, bool ok, string? messagePart)
+    {
+        var cs = who switch { "app" => fx.AppConnectionString, "owner" => fx.OwnerConnectionString, _ => fx.SuperuserConnectionString };
+        await using var ds = LimiarDbContext.CreateDataSource(cs);
+        var guard = new PersistenceProfileGuard(
+            new PersistenceOptions { EnforceProductionProfile = true }, ds, NullLogger<PersistenceProfileGuard>.Instance);
+        if (ok) { await guard.StartingAsync(CancellationToken.None); return; }
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => guard.StartingAsync(CancellationToken.None));
+        Assert.Contains(messagePart!, ex.Message);
+        Assert.Contains("limiar_app", ex.Message);
+    }
+
+    [Theory]
+    [InlineData(true, true, "MigrateOnStartup")]
+    [InlineData(false, false, "RecoverEscrowOnStartup")]
+    public async Task The_production_profile_guard_refuses_migrating_in_the_api_and_a_disabled_crash_recovery(
+        bool migrate, bool recover, string messagePart)
+    {
+        await using var ds = LimiarDbContext.CreateDataSource(fx.AppConnectionString);
+        var guard = new PersistenceProfileGuard(
+            new PersistenceOptions { EnforceProductionProfile = true, MigrateOnStartup = migrate, RecoverEscrowOnStartup = recover },
+            ds, NullLogger<PersistenceProfileGuard>.Instance);
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => guard.StartingAsync(CancellationToken.None));
+        Assert.Contains(messagePart, ex.Message);
+    }
+
+    [Fact]
+    public async Task The_guard_is_off_unless_the_profile_is_enforced()
+    {
+        await using var ds = LimiarDbContext.CreateDataSource(fx.SuperuserConnectionString);
+        var guard = new PersistenceProfileGuard(
+            new PersistenceOptions { MigrateOnStartup = true, RecoverEscrowOnStartup = false }, ds, NullLogger<PersistenceProfileGuard>.Instance);
+        await guard.StartingAsync(CancellationToken.None); // dev/testes: nada a verificar
+    }
+
+    private static async Task<List<T>> Query<T>(string connectionString, string sql, Func<NpgsqlDataReader, T> map)
+    {
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        await using var r = await cmd.ExecuteReaderAsync();
+        var list = new List<T>();
+        while (await r.ReadAsync()) list.Add(map(r));
+        return list;
+    }
+}
