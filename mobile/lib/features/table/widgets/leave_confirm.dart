@@ -105,6 +105,7 @@ class LeaveConfirmHost extends ConsumerWidget {
                             child: ActionButton(
                               key: LeaveConfirmKeys.leave,
                               label: 'SAIR',
+                              icon: 'leave',
                               onTap: leave == null
                                   ? null
                                   : () {

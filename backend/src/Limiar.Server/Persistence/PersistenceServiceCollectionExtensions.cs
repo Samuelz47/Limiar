@@ -22,6 +22,14 @@ public sealed class PersistenceOptions
     /// testes que sobem o <c>Program</c> com um banco fictício (sem PostgreSQL) desligam.
     /// </summary>
     public bool RecoverEscrowOnStartup { get; set; } = true;
+
+    /// <summary>
+    /// Perfil de produção do banco (M4-T15, P-86, SEC-M4L-05/07): a api recusa subir com <see cref="MigrateOnStartup"/> ligado,
+    /// com o crash recovery desligado, ou conectada como superusuário/dona das tabelas (<see cref="PersistenceProfileGuard"/>).
+    /// Padrão: desligado, para os testes que sobem o <c>Program</c> com o superusuário do contêiner; o compose de
+    /// <c>infra/</c> liga em staging e produção (<c>Persistence__EnforceProductionProfile=true</c>; item do 04 A6).
+    /// </summary>
+    public bool EnforceProductionProfile { get; set; }
 }
 
 public static class PersistenceServiceCollectionExtensions
@@ -43,6 +51,8 @@ public static class PersistenceServiceCollectionExtensions
         var options = configuration.GetSection(PersistenceOptions.Section).Get<PersistenceOptions>() ?? new PersistenceOptions();
         services.AddSingleton(options);
         services.TryAddSingleton(_ => LimiarDbContext.CreateDataSource(cs)); // o mesmo do auth guest (M4-T3)
+        // Antes do crash recovery (que pode migrar): o guard confere o perfil de produção e a conta conectada (M4-T15).
+        services.AddHostedService<PersistenceProfileGuard>();
         services.AddSingleton(sp => new LedgerService(sp.GetRequiredService<NpgsqlDataSource>()));
         services.AddSingleton<PgWalletService>();
         services.AddSingleton<IWalletService>(sp => sp.GetRequiredService<PgWalletService>());

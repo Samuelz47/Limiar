@@ -1,0 +1,44 @@
+-- Privilégios do limiar_app (M4-T15, P-86, SEC-M4L-05). Roda como limiar_owner, no banco `limiar`, DEPOIS das migrações,
+-- e é idempotente: o migrador (migrate/) roda este arquivo a cada deploy. Começa do zero (REVOKE ALL) e concede
+-- exatamente o que o código faz hoje; tabela nova nasce SEM acesso para a api até alguém conceder aqui, com a task.
+-- O teste DbRolesTests confere a matriz abaixo contra o banco migrado e falha se surgir tabela sem decisão.
+--
+-- Quem escreve onde (grep dos SQL em Limiar.Persistence e Limiar.Server/Persistence):
+--   ledgers (chip_ledger, house_ledger): só INSERT/SELECT. Nada de UPDATE/DELETE/TRUNCATE (o trigger append-only
+--   ainda barra, mas agora a api nem tem o privilégio, e não é dona para desligar o trigger).
+
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM limiar_app;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM limiar_app;
+
+-- Auth guest (AuthStore, M4-T3)
+GRANT SELECT, INSERT ON users TO limiar_app;
+GRANT UPDATE (last_seen_at) ON users TO limiar_app;
+GRANT SELECT, INSERT ON auth_identities TO limiar_app;
+GRANT SELECT, INSERT ON refresh_tokens TO limiar_app;
+-- Rotação com motivo e sucessor (janela de tolerância do reuso, D-053/D-057, M4-T25).
+GRANT UPDATE (revoked_at, revoked_reason, replaced_by) ON refresh_tokens TO limiar_app;
+
+-- Carteira, escrow, banca e ledger (LedgerService, M4-T2; RewardsStore, M4-T5)
+GRANT SELECT, INSERT ON wallets TO limiar_app;
+GRANT UPDATE (balance, updated_at) ON wallets TO limiar_app;
+GRANT SELECT, INSERT ON chip_ledger TO limiar_app;
+GRANT SELECT, INSERT ON house_ledger TO limiar_app;
+GRANT SELECT, INSERT ON house_accounts TO limiar_app;
+GRANT UPDATE (balance) ON house_accounts TO limiar_app;
+GRANT SELECT, INSERT, DELETE ON table_escrow TO limiar_app;
+GRANT UPDATE (stack, hand_number, updated_at) ON table_escrow TO limiar_app;
+GRANT SELECT, INSERT ON wallet_operations TO limiar_app;
+GRANT UPDATE (outcome, balance_after, updated_at) ON wallet_operations TO limiar_app;
+GRANT SELECT, INSERT ON daily_rewards_log TO limiar_app;
+
+-- Histórico de mãos (PersistenceWorker, M4-T2). Retenção de 30 dias (P-80): ainda sem job; o DELETE entra com ele.
+GRANT SELECT, INSERT ON hand_history TO limiar_app;
+
+-- Sem acesso da api por enquanto (nenhum código as usa): cosmetics, user_cosmetics, user_equipped (M4-T6), ad_sessions
+-- (M4-T7), security_flags (M4-T13) e __EFMigrationsHistory (a api não migra). Quem criar o código concede aqui.
+
+-- Trava de instância única (InstanceLock, SEC-M4L-03, M4-T25): pg_try_advisory_lock de sessão, sem privilégio de tabela.
+-- Conferência do id de mesa (SEC-M4L-02): só SELECT em table_escrow, wallet_operations, chip_ledger e house_ledger (acima).
+
+-- Colunas serial (chip_ledger.id, house_ledger.id, …): o INSERT usa nextval da sequência.
+GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO limiar_app;
