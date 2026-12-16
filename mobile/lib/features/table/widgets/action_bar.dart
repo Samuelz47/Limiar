@@ -323,6 +323,7 @@ class ActionBar extends ConsumerWidget {
       child: ActionButton(
         key: ActionKeysUi.bet,
         label: legal.canCheck ? 'APOSTAR' : 'AUMENTAR',
+        icon: 'bet',
         style: PixelPanelStyle.primary,
         chevron: true,
         onTap: !busy && canOpen ? ctl.openBetSheet : null,
@@ -361,6 +362,7 @@ class ActionBar extends ConsumerWidget {
         child: ActionButton(
           key: ActionKeysUi.call,
           label: 'PAGAR ${formatChips(legal.callAmount)}',
+          icon: 'call',
           pressed: ui.sending == ActionKeys.call,
           onTap: !busy
               ? () => ctl.placeBet(ActionKeys.call, BetAction.call)

@@ -70,6 +70,27 @@ void main() {
     expect(icon('allin'), findsOneWidget);
   });
 
+  testWidgets('P-57: PAGAR (call) e APOSTAR/AUMENTAR (bet)', (tester) async {
+    await open(
+      tester,
+      myTurn(bettingState(), phase: 'Betting', legal: kLegalCall),
+    );
+    expect(icon('call'), findsOneWidget);
+    expect(icon('bet'), findsOneWidget);
+  });
+
+  testWidgets('P-57: sheet com 1/2 POTE, POTE e CONFIRMAR', (tester) async {
+    await open(
+      tester,
+      myTurn(bettingState(), phase: 'Betting', legal: kLegalCall),
+    );
+    await tester.tap(find.byKey(ActionKeysUi.bet));
+    await tester.pump();
+    expect(icon('half_pot'), findsOneWidget);
+    expect(icon('pot'), findsOneWidget);
+    expect(icon('confirm'), findsOneWidget);
+  });
+
   testWidgets('som e ajustes na barra superior', (tester) async {
     await open(tester, bettingState());
     expect(find.byKey(SettingsKeys.soundToggle), findsOneWidget);
