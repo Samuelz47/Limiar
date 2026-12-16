@@ -452,11 +452,46 @@ CREATE TABLE chip_ledger (                   -- append-only; nunca UPDATE/DELETE
   created_at       timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX ix_ledger_user_time ON chip_ledger(user_id, created_at DESC);
+CREATE INDEX ix_ledger_ref ON chip_ledger(ref_id);  -- INV-02-LEDGER: 1 consulta por fim de mão (regra 6, SEC-T8-08 d)
 
 CREATE TABLE house_accounts (                -- banca dos bots, pode ser negativa
   tier     room_tier PRIMARY KEY,
   balance  bigint NOT NULL DEFAULT 0
 );
+
+CREATE TABLE house_ledger (                  -- lançamentos da banca (02 §6); append-only, como o chip_ledger
+  id               bigserial PRIMARY KEY,
+  tier             room_tier NOT NULL,
+  delta            bigint NOT NULL CHECK (delta <> 0),
+  balance_after    bigint NOT NULL,               -- a banca pode ficar negativa
+  reason           varchar(12) NOT NULL
+                   CHECK (reason IN ('bot_buyin','bot_rebuy','bot_cashout','crash_refund')),
+  ref_id           varchar(64) NOT NULL,          -- tableId
+  idempotency_key  varchar(100) NOT NULL UNIQUE,
+  created_at       timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX ix_house_ledger_ref ON house_ledger(ref_id);
+
+CREATE TABLE wallet_operations (             -- conteúdo e desfecho de cada chave de carteira/banca (regra 5)
+  idempotency_key  varchar(100) PRIMARY KEY,      -- a mesma do lançamento (chip_ledger ou house_ledger), mesma transação
+  kind             varchar(8) NOT NULL
+                   CHECK (kind IN ('buyin','topup','revert','cashout','crash')),
+  owner_type       varchar(4) NOT NULL,           -- user | bot
+  user_id          uuid REFERENCES users(id),     -- a conta a que a chave fica presa (bot: NULL, banca do tier)
+  tier             room_tier NOT NULL,
+  table_id         varchar(16) NOT NULL,
+  seat             smallint NOT NULL CHECK (seat BETWEEN 0 AND 5),
+  amount           bigint NOT NULL CHECK (amount >= 0),
+  balance_after    bigint NOT NULL,               -- saldo do dono depois (carteira ou banca)
+  outcome          varchar(32),                   -- NULL = aplicada; código = recusa gravada pelo estorno (regra 5)
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  updated_at       timestamptz NOT NULL DEFAULT now(),
+  CHECK ((owner_type = 'user') = (user_id IS NOT NULL))
+);
+
+-- chip_ledger e house_ledger: append-only imposto no banco (trigger BEFORE UPDATE OR DELETE e BEFORE TRUNCATE
+-- que lança; vale para qualquer papel, inclusive o dono das tabelas). wallet_operations: só outcome,
+-- balance_after e updated_at mudam, e só no estorno (regra 5); DELETE recusado.
 
 CREATE TABLE table_escrow (                  -- fichas em mesa; base da recuperação após crash
   table_id     varchar(16) NOT NULL,
@@ -541,11 +576,11 @@ CREATE TABLE security_flags (
 
 **Regras de persistência das fichas:**
 1. Buy-in (assento já reservado em memória): na mesma transação, `UPDATE wallets … WHERE balance ≥ $x` + `INSERT chip_ledger(table_buyin)` + `INSERT table_escrow`.
-2. Payout: o actor publica `HandPersisted { tableId, handNumber, stacks[] , history }` no `PersistenceWorker` (fila limitada a 1.000 itens). Uma transação: `UPDATE table_escrow SET stack, hand_number WHERE hand_number < $n` + `INSERT hand_history` + `UPDATE house_accounts` (diferença dos bots).
-3. Cash-out: `DELETE table_escrow` + crédito na carteira + `INSERT chip_ledger(table_cashout, idempotency_key = 'cashout:{tableId}:{seat}:{handNumber}')`.
-4. **Crash recovery** (no boot): todo `table_escrow` restante → cash-out com `reason = crash_refund` no `stack` persistido (a mão em andamento é anulada, porque o escrow reflete o fim da última mão persistida). O escrow de bots volta para `house_accounts`.
-5. **Idempotência da operação inteira** (SEC-T8-01): a `idempotency_key` fica presa ao conteúdo da 1ª operação (mesa, assento, valor; buy-in também dono e tier). Repetir a chave devolve o desfecho gravado, marcado como replay, sem lançamento; a mesma chave com outro conteúdo dá `INVALID_AMOUNT`. Quem chama **nunca** repete o efeito fora da carteira num replay: não manda `Rebuy` nem `SitDown` à mesa. Na recompra, a chave é `rebuy:{userId}:{key}` e o estorno (mesa recusou depois do débito) grava a recusa na chave original, então repetir devolve essa recusa. O desfecho gravado é consultado antes da pré-checagem da mesa.
-6. **INV-02-LEDGER** (SEC-T8-02): a cada `PotsAwarded`, o Matchmaker confere a mesa contra o dinheiro de fora, com o livro da mesa (buy-ins + recompras − cash-outs) refeito com os eventos na ordem em que os processa: `ledger da mesa (Σ débitos − estornos − cash-outs com refId = tableId) == livro + pendentes` e `Σ table_escrow da mesa == livro + pendentes` ("pendente" = debitado e aceito pela mesa, com o `PlayerSeated`/`PlayerRebought` ainda na fila). Divergência: log crítico `INV-02-LEDGER`. A reação é da M4-T20.
+2. Payout: no `PotsAwarded`, o Matchmaker grava os stacks numa instrução só (`UPDATE table_escrow SET stack, hand_number WHERE hand_number < $n`, um assento por linha de `unnest`) e só depois confere a `INV-02-LEDGER` (regra 6), que precisa do escrow daquela mesma versão; por isso essa parte não passa pela fila. O `hand_history` vai pelo `PersistenceWorker` (fila limitada a 1.000 itens, fora do loop do Matchmaker, `INSERT … ON CONFLICT (hand_id) DO NOTHING`); fila cheia descarta a mão com log de erro e nunca segura a mesa. A banca **não** muda no payout: as fichas dos bots ficam no escrow e só entram ou saem da banca no buy-in, na recompra e no cash-out do bot (`house_ledger`, 02 §6). Atualizar a banca no payout contaria as fichas duas vezes.
+3. Cash-out: `DELETE table_escrow` + crédito na carteira + `INSERT chip_ledger(table_cashout, idempotency_key = 'cashout:{tableId}:{seat}:{stateVersion}')` (bot: banca + `house_ledger(bot_cashout)`). O `stateVersion` é o do `PlayerRemoved`, único na mesa; o `handNumber` repetiria a chave para dois jogadores que sentam e saem do mesmo assento sem mão entre eles (P-70).
+4. **Crash recovery** (no boot, antes de o servidor aceitar conexões): todo `table_escrow` restante → cash-out com `reason = crash_refund` no `stack` persistido (a mão em andamento é anulada, porque o escrow reflete o fim da última mão persistida). O escrow de bots volta para `house_accounts` (`house_ledger(crash_refund)`). Um escrow por transação, chave `crash:{tableId}:{seat}:{handNumber}:{userId|bot}`: rodar de novo (outro boot no meio da recuperação) não credita duas vezes.
+5. **Idempotência da operação inteira** (SEC-T8-01): a `idempotency_key` fica presa ao conteúdo da 1ª operação (mesa, assento, valor; buy-in também dono e tier) e à **conta** (`wallet_operations.user_id`; recompra e estorno: o dono do escrow tem de ser a conta gravada, SEC-T8-08 a). Repetir a chave devolve o desfecho gravado, marcado como replay, sem lançamento; a mesma chave com outro conteúdo ou de outra conta dá `INVALID_AMOUNT`, sem saldo na resposta (SEC-T8-08 b). O lançamento único vem do `UNIQUE` de `chip_ledger`/`house_ledger`; o conteúdo e o desfecho, de `wallet_operations` (mesma chave, mesma transação; a operação toma `pg_advisory_xact_lock` da chave, então duas chamadas iguais ao mesmo tempo viram 1 efeito + 1 replay). Quem chama **nunca** repete o efeito fora da carteira num replay: não manda `Rebuy` nem `SitDown` à mesa. Na recompra, a chave é `rebuy:{userId}:{key}` e o estorno (mesa recusou depois do débito) grava a recusa na chave original (`outcome`) na **mesma transação** do crédito de volta, então repetir devolve essa recusa. O desfecho gravado é consultado antes da pré-checagem da mesa. Operação que falha (saldo, assento, valor) não grava nada: a mesma chave pode ser tentada de novo. Chave com mais de 100 caracteres (ou que passe de 100 com o prefixo `revert:`) é erro de quem chama.
+6. **INV-02-LEDGER** (SEC-T8-02): a cada `PotsAwarded`, o Matchmaker confere a mesa contra o dinheiro de fora, com o livro da mesa (buy-ins + recompras − cash-outs) refeito com os eventos na ordem em que os processa: `ledger da mesa (Σ débitos − estornos − cash-outs com refId = tableId, em chip_ledger e house_ledger) == livro + pendentes` e `Σ table_escrow da mesa == livro + pendentes` ("pendente" = debitado e aceito pela mesa, com o `PlayerSeated`/`PlayerRebought` ainda na fila). No PostgreSQL, os dois lados vêm de **uma consulta só** por fim de mão (`ix_ledger_ref`, `ix_house_ledger_ref`, PK do escrow). Divergência: log crítico `INV-02-LEDGER`. A reação é da M4-T20.
 
 ---
 
@@ -672,3 +707,4 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 | 2026-12-06 | M2-T8 | `Server/Tables/TableActor.Cash.cs`: livro de fichas por mesa (INV-02 conferida a cada lote), `LeaveTable`/`Rebuy` condicionais ao ocupante e pré-checagem da recompra antes do débito. Sem mudança no contrato SignalR | Backend & Engine Dev |
 | 2026-12-06 | D-030 | §5 regras 5 e 6 (`fix/recompra-replay-sem-debito`, SEC-T8-01/02): `IWalletService` com replay marcado (`WalletResult.Replayed`), chave presa ao conteúdo, `FindTopUpAsync`, estorno grava a recusa na chave e `GetTableNetAsync`; Matchmaker com `INV-02-LEDGER` a cada fim de mão. Sem mudança no contrato SignalR | Backend & Engine Dev |
 | 2026-12-07 | D-033 | §1, §6 e §7: borda num proxy Caddy compartilhado da VPS (`infra/proxy`), com rede própria por projeto (`edge-limiar`) e IP fixo do proxy; o compose do Limiar só sobe a api (sem porta publicada) e o site vai em `infra/limiar.caddy` (`install-site.sh`). A api confia no `X-Forwarded-For` só do IP do proxy (SEC-T12-06; sai o `ASPNETCORE_FORWARDEDHEADERS_ENABLED`). Os limites de memória continuam os do perfil de 2 GB mesmo numa VPS maior. Sem mudança no contrato | Backend & Engine Dev |
+| 2026-12-16 | D-049 | §5 (M4-T2, P-70, P-71; Security aprova, toca o ledger): `ix_ledger_ref`; `house_ledger` (banca com lançamentos, 02 §6) e `wallet_operations` (conteúdo, conta e desfecho de cada chave); append-only imposto por trigger em `chip_ledger`/`house_ledger` (P-71); regra 2: escrow gravado pelo Matchmaker e `hand_history` pelo `PersistenceWorker`, banca sem mudança no payout; regra 3: chave do cash-out com `stateVersion` (P-70, o código já usava); regra 4: chave e ordem do crash recovery; regra 5: chave presa à conta e replay sem saldo (SEC-T8-08 a/b), estorno e desfecho na mesma transação (C2); regra 6: uma consulta por fim de mão (SEC-T8-08 d). Sem mudança no contrato SignalR | Backend & Engine Dev |
