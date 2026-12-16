@@ -15,9 +15,9 @@ void main() {
     ]);
   });
 
-  test('Flavor.parse cai em dev quando desconhecido', () {
+  test('Flavor.parse recusa nome desconhecido (P-27)', () {
     expect(Flavor.parse('staging'), Flavor.staging);
     expect(Flavor.parse('prod'), Flavor.prod);
-    expect(Flavor.parse('xyz'), Flavor.dev);
+    expect(() => Flavor.parse('xyz'), throwsArgumentError);
   });
 }

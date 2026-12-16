@@ -1,13 +1,24 @@
-/// Nome do flavor vindo do build (`--dart-define=FLAVOR=<dev|staging|prod>`).
+/// Nome do flavor vindo do build (`--dart-define=FLAVOR=<dev|staging|prod>`). Sem `FLAVOR`, é `dev`
+/// (`flutter run` e `flutter test` locais); qualquer outro valor **não compila** (P-27, SEC-T16-04).
 const String _kFlavorDefine =
     String.fromEnvironment('FLAVOR', defaultValue: 'dev');
 
+const bool _kFlavorKnown = _kFlavorDefine == 'dev' ||
+    _kFlavorDefine == 'staging' ||
+    _kFlavorDefine == 'prod';
+
+/// Erro de **compilação** quando `FLAVOR` é desconhecido (`Prod`, `production`, vazio…): a divisão
+/// constante por zero derruba a avaliação da constante em qualquer modo (um `assert` constante
+/// só vale com asserts ligados, e o release os desliga).
+const int _kFlavorGuard = _kFlavorKnown ? 0 : 1 ~/ 0;
+
 /// JWT de tester (`--dart-define=ACCESS_TOKEN=<jwt>`, emitido pela ferramenta da M3-T16).
 ///
-/// Resolvido em tempo de compilação: num build `prod` a constante é vazia, então o token nem entra
-/// no binário, mesmo que alguém passe o `--dart-define` por engano. Nunca versionar um token.
+/// Só o flavor `dev` o lê (P-27): a conta de verdade é a guest (M4-T4). Resolvido em tempo de
+/// compilação, então `staging` e `prod` nem levam o token no binário, mesmo com o `--dart-define`
+/// por engano. Nunca versionar um token.
 const String _kDefinedAccessToken =
-    _kFlavorDefine == 'prod' ? '' : String.fromEnvironment('ACCESS_TOKEN');
+    _kFlavorDefine == 'dev' ? String.fromEnvironment('ACCESS_TOKEN') : '';
 
 /// Ambiente do app, escolhido em tempo de build com `--dart-define=FLAVOR=<dev|staging|prod>`.
 enum Flavor {
@@ -15,12 +26,19 @@ enum Flavor {
   staging,
   prod;
 
+  /// Nome → flavor. Nome desconhecido é erro: nada de cair em `dev` e manter o token de tester.
   static Flavor parse(String value) => Flavor.values.firstWhere(
         (f) => f.name == value,
-        orElse: () => Flavor.dev,
+        orElse: () => throw ArgumentError.value(
+          value,
+          'FLAVOR',
+          'esperado dev, staging ou prod',
+        ),
       );
 
-  static final Flavor current = Flavor.parse(_kFlavorDefine);
+  // `_kFlavorGuard == 0` só existe para a constante ser avaliada (e falhar o build) neste caminho.
+  static final Flavor current =
+      _kFlavorGuard == 0 ? Flavor.parse(_kFlavorDefine) : Flavor.dev;
 
   /// Base do servidor. Pode ser sobrescrita com `--dart-define=SERVER_URL=...`.
   /// Vazia quando o ambiente ainda nao tem endereco definido.
@@ -47,13 +65,14 @@ enum Flavor {
     );
   }
 
-  /// JWT de tester deste flavor, ou `null`. Só `dev` e `staging` leem `ACCESS_TOKEN` (D-038);
-  /// o `prod` sempre ignora (a auth de verdade é a do M4).
+  /// JWT de tester, ou `null`. **Só `dev`** lê `ACCESS_TOKEN` (D-038, P-27): `staging` e `prod` usam
+  /// a conta guest do servidor (M4-T4). Para testar contra o staging com token: `FLAVOR=dev` e
+  /// `SERVER_URL=https://staging…` (`infra/README.md`).
   String? get accessToken => accessTokenFrom(_kDefinedAccessToken);
 
   /// Regra de [accessToken] sobre um valor cru (testável sem `--dart-define`).
   String? accessTokenFrom(String raw) {
-    if (this == Flavor.prod) return null;
+    if (this != Flavor.dev) return null;
     final token = raw.trim();
     return token.isEmpty ? null : token;
   }

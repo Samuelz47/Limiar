@@ -1,0 +1,66 @@
+/// Monta o que o app precisa para falar com o servidor, conforme o flavor (M4-T4).
+///
+/// - `dev` com `ACCESS_TOKEN`: token de tester fixo, **sem** conta guest (só desenvolvimento, P-27).
+/// - qualquer flavor com servidor e sem token fixo: conta guest criada em silêncio ([AuthSession]).
+/// - sem servidor: nada (o app mostra só o nome do flavor).
+library;
+
+import 'dart:io' show Platform;
+
+import '../contracts/protocol.dart' show kProtocolVersion;
+import '../core/auth/auth_api.dart';
+import '../core/auth/auth_session.dart';
+import '../core/auth/rest_client.dart';
+import '../core/auth/token_store.dart';
+import '../core/net/hub_client.dart';
+import '../core/net/hub_transport.dart';
+import '../core/time/server_clock.dart';
+import 'flavor.dart';
+
+/// Versão que o app informa no cadastro guest (`03` §3.7: 1–32 caracteres `[0-9A-Za-z.+-]`).
+/// Acompanha o `version:` do `pubspec.yaml` (um teste confere); o release pode sobrescrever com
+/// `--dart-define=APP_VERSION=`.
+const String kAppVersion =
+    String.fromEnvironment('APP_VERSION', defaultValue: '0.1.0+1');
+
+class AppServices {
+  const AppServices({this.hub, this.auth});
+
+  final HubClient? hub;
+
+  /// `null` com token fixo de `dev` ou sem servidor.
+  final AuthSession? auth;
+}
+
+AppServices buildServices(
+  Flavor flavor, {
+  String? fixedAccessToken,
+  TokenStore? store,
+  String? platform,
+}) {
+  final uri = flavor.hubUri(kProtocolVersion);
+  if (uri == null) return const AppServices();
+
+  final fixed = fixedAccessToken ?? flavor.accessToken;
+  final AuthSession? auth;
+  final AccessTokenSource tokens;
+  if (fixed != null) {
+    auth = null;
+    tokens = () async => fixed;
+  } else {
+    final session = AuthSession(
+      api: HttpAuthApi(IoRestClient(baseUrl: Uri.parse(flavor.serverUrl))),
+      store: store ?? SecureTokenStore(),
+      platform: platform ?? (Platform.isIOS ? 'ios' : 'android'),
+      appVersion: kAppVersion,
+    );
+    auth = session;
+    tokens = session.accessToken;
+  }
+
+  final hub = HubClient(
+    transport: SignalRTransport(hubUri: uri, accessToken: tokens),
+    clock: ServerClock(),
+  );
+  return AppServices(hub: hub, auth: auth);
+}

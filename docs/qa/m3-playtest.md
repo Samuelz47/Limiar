@@ -29,7 +29,7 @@ A sonda só existe com `--dart-define=SYNC_PROBE=true` e **nunca** no flavor `pr
 | 1 | `main` atualizada (com a T18, #76) e o staging no ar: `infra/smoke.sh staging.limiar.mastsoft.tech` → `Tudo ok.` | A borda da VPS mudou (P-39). Se o TLS falhar, parar e avisar o Orquestrador |
 | 2 | Token de tester com vida curta (`infra/README.md`, "Token de tester"): `--name <você> --ttl 2d` | Nunca colar o token neste arquivo nem no PR (use `<jwt>`) |
 | 3 | Compilar de um caminho **sem vírgula** (P-38b): `git worktree add ~/limiar-playtest origin/main` | |
-| 4 | **iOS, build do playtest (release):** `cd ~/limiar-playtest/mobile && flutter run --release --dart-define=FLAVOR=staging --dart-define=ACCESS_TOKEN="$TOKEN" --dart-define=SYNC_PROBE=true` | Para as §3.1–3.5 |
+| 4 | **iOS, build do playtest (release):** `cd ~/limiar-playtest/mobile && flutter run --release --dart-define=FLAVOR=dev --dart-define=SERVER_URL=https://staging.limiar.mastsoft.tech --dart-define=ACCESS_TOKEN="$TOKEN" --dart-define=SYNC_PROBE=true` | Para as §3.1–3.5 |
 | 5 | **iOS, build de medição (profile):** o mesmo comando com `--profile` no lugar de `--release` | Só para a §3.6 (fps). Com o DevTools aberto |
 | 6 | **Android:** não há runner (`mobile/android` não existe, P-38d) | Ver §7. A rodada 1 é **só iOS** |
 | 7 | Aparelho: volume ligado, chave de silencioso **desligada** (exceto onde o roteiro pede), brilho alto, "Reduzir movimento" do app desligado | |

@@ -2,33 +2,38 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:limiar/app/flavor.dart';
 import 'package:limiar/contracts/contracts.dart';
 
-/// D-038 (docs/06 M3-T4): o JWT de tester vem de `--dart-define=ACCESS_TOKEN` e só `dev` e
-/// `staging` o leem; o `prod` o ignora.
+/// D-038 / P-27 (docs/06 M3-T4, M4-T4): o JWT de tester vem de `--dart-define=ACCESS_TOKEN` e **só
+/// o `dev`** o lê; `staging` e `prod` usam a conta guest e ignoram o token. `FLAVOR` desconhecido não
+/// compila (testado à mão e por `tools/check_release_defines.sh`).
 void main() {
   const jwt = 'eyJhbGciOiJIUzI1NiJ9.e30.assinatura-de-teste';
 
   group('ACCESS_TOKEN', () {
-    test('prod ignora o token', () {
+    test('prod e staging ignoram o token', () {
       expect(Flavor.prod.accessTokenFrom(jwt), isNull);
       expect(Flavor.prod.accessToken, isNull);
+      expect(Flavor.staging.accessTokenFrom(jwt), isNull);
+      expect(Flavor.staging.accessToken, isNull);
     });
 
-    test('dev e staging leem o token', () {
+    test('só o dev lê o token', () {
       expect(Flavor.dev.accessTokenFrom(jwt), jwt);
-      expect(Flavor.staging.accessTokenFrom(jwt), jwt);
     });
 
     test('vazio ou só espaços vale ausente; espaços nas pontas saem', () {
       expect(Flavor.dev.accessTokenFrom(''), isNull);
-      expect(Flavor.staging.accessTokenFrom('  '), isNull);
-      expect(Flavor.staging.accessTokenFrom(' $jwt\n'), jwt);
+      expect(Flavor.dev.accessTokenFrom('  '), isNull);
+      expect(Flavor.dev.accessTokenFrom(' $jwt\n'), jwt);
     });
 
-    test('build prod nunca expõe token, com qualquer --dart-define', () {
-      // `flutter test --dart-define=FLAVOR=prod --dart-define=ACCESS_TOKEN=x` também passa aqui.
-      if (Flavor.current == Flavor.prod) {
-        expect(Flavor.current.accessToken, isNull);
-        expect(Flavor.dev.accessToken, isNull, reason: 'nem entra no binário');
+    test('build que não é dev nunca expõe token, com qualquer --dart-define',
+        () {
+      // `flutter test --dart-define=FLAVOR=staging --dart-define=ACCESS_TOKEN=x` também passa aqui:
+      // a constante só lê o ACCESS_TOKEN quando FLAVOR=dev, então o token nem entra no binário.
+      if (Flavor.current != Flavor.dev) {
+        for (final f in Flavor.values) {
+          expect(f.accessToken, isNull, reason: 'nem entra no binário');
+        }
       }
     });
   });
@@ -45,6 +50,26 @@ void main() {
 
     test('sem servidor definido devolve null', () {
       expect(Flavor.prod.hubUri(kProtocolVersion), isNull);
+    });
+  });
+
+  group('FLAVOR', () {
+    test(
+        'parse aceita só dev, staging e prod; o resto é erro (nada de cair em dev)',
+        () {
+      expect(Flavor.parse('dev'), Flavor.dev);
+      expect(Flavor.parse('staging'), Flavor.staging);
+      expect(Flavor.parse('prod'), Flavor.prod);
+      for (final bad in <String>[
+        'Prod',
+        'production',
+        'PROD',
+        '',
+        ' prod',
+        'xyz',
+      ]) {
+        expect(() => Flavor.parse(bad), throwsArgumentError, reason: "'$bad'");
+      }
     });
   });
 }

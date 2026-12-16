@@ -339,6 +339,21 @@ A "melhor mão" do showdown (§5.1) continua só nas cartas e só para quem cheg
 
 ---
 
+### 4.5 Conta guest: sessão perdida e bloqueios (D-054)
+
+A conta é criada **em silêncio** no 1º acesso (`03` §3.7, `POST /api/auth/guest`): não existe tela de login, cadastro nem pergunta. O jogador só vê algo quando o servidor diz que o app **não pode mais continuar com a conta que tinha**. O cliente não decide isso (`AGENTS.md` §4, regra 1): reage ao código de erro. Mesmo desenho dos estados terminais de `§4.3` (tela cheia, opaca, engole todo toque, região "viva" para leitor de tela, só `PixelPanel` e tokens, sem asset novo); o lobby e a mesa ficam montados por baixo.
+
+| Estado | Gatilho (`03` §3.7) | Título | Texto | Ação |
+|---|---|---|---|---|
+| Sessão perdida | `401 INVALID_REFRESH` ao renovar (refresh vencido, desconhecido ou reusado) | `Sessão encerrada` | `Não deu para manter sua conta neste aparelho. Vamos abrir uma conta nova. As fichas da conta anterior não passam para ela.` | Botão `CONTINUAR`: **só então** o app abre a conta nova. Sem o toque, nada é criado (a conta guest não tem outra credencial; criar uma nova sem avisar esconderia a perda das fichas) |
+| Conta suspensa | `403 ACCOUNT_BANNED` | `Conta suspensa` | `Esta conta está suspensa e não pode jogar.` | Sem botão |
+| Muitas contas na rede | `429 GUEST_LIMIT` | `Muitas contas novas` | `Esta rede abriu contas novas demais hoje. Tente de novo mais tarde ou em outra rede.` | Botão `TENTAR DE NOVO` |
+
+- Falha de **rede** ou erro 5xx ao renovar **não** é sessão perdida: os tokens ficam como estão e o hub tenta de novo no backoff dele (`HubClient`). Só a recusa explícita do servidor apaga a conta do aparelho.
+- Depois de `CONTINUAR`, se a rede falhar ao abrir a conta nova, o app não repete o aviso: a próxima conexão cria a conta em silêncio.
+- Depois da conta nova, o app reconecta o hub na hora (sem esperar o backoff).
+- Os tokens ficam no Keychain/Keystore (`flutter_secure_storage`); o `deviceId` é um id aleatório gravado ali, na primeira abertura.
+
 ## 5. Game feel e movimento
 
 Física: `SpringSimulation` + `AnimationController.animateWith` (sem pacote extra). Um único `Ticker` por mesa (`TableAnimator`) movimenta idle e partículas.
@@ -440,3 +455,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior). Por padrão respeit
 | 2026-12-10 | D-043 | §4.3: estados terminais `SessionReplaced` (tela cheia, `JOGAR AQUI`) e `ClientOutdated` (tela cheia, sem botão), aviso "você não está mais na mesa" (`Resync` → `NOT_SEATED`) e regra da mesa sem snapshot (`Resync`); sem asset novo (M3-T17; P-32, P-33, P-34) | Mobile |
 | 2026-12-10 | D-044 | §5.1: M3-T18. A "melhor mão" do showdown é a dos vencedores do pote principal no `PotsAwarded` (nada de ranking no cliente), a ordem do flip é horária a partir do jogador local (que não conta), e quem chega já desistido vê as cartas apagadas; o pulso do anel nos 3 s finais (§5.2) sai do relógio do servidor (`deadline − serverNow`) | Mobile & Game Feel Dev |
 | 2026-12-16 | D-049 | §4.1, §4.4 (novo) e §5.2: ajustes do playtest da M3-T15 (M4-T21). `SAIR DA MESA` sai da barra e vira confirmação no `←` (P-54); tira "ESCOLHA A CARTA PARA MOSTRAR" + dica (P-55); leque em `NA MÃO` × `À MOSTRA` (P-59); aposta da rodada por assento lida de `roundContrib` (P-60); coroa, moldura e `+valor` do premiado (P-61); anel do timer fica em perímetro, com cor por segundos restantes (P-52). Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |
+| 2026-12-16 | D-054 | §4.5 (novo): conta guest criada sem tela; aviso em tela cheia quando o refresh é recusado (`CONTINUAR` abre a conta nova), conta suspensa e limite de contas na rede; sem asset novo (M4-T4; P-74 lado do cliente) | Mobile & Game Feel Dev |
