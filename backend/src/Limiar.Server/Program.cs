@@ -74,6 +74,7 @@ var excludeSameNetwork = builder.Configuration.GetValue("Matchmaking:ExcludeSame
 builder.Services.AddLimiarMatchmaking(o => o.ExcludeSameNetwork = excludeSameNetwork);
 builder.Services.AddSingleton<ITableGateway, TableGateway>();
 builder.Services.AddLimiarHub(builder.Configuration);
+builder.Services.AddRewards(builder.Configuration); // M4-T5: login diário (só com ConnectionStrings:Limiar)
 
 var app = builder.Build();
 
@@ -86,6 +87,7 @@ app.UseRateLimiter();
 
 app.MapLimiarHub();
 app.MapAuthEndpoints();
+app.MapRewardsEndpoints();
 app.MapAdminEndpoints();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
