@@ -14,4 +14,8 @@
     </PackageReference>
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Seed\cosmetics.sql" LogicalName="Limiar.Persistence.Seed.cosmetics.sql" />
+  </ItemGroup>
+
 </Project>

@@ -1,0 +1,22 @@
+-- Catálogo inicial da loja (02 §4, 18 itens). Idempotente: o preço/nome/raridade do catálogo seguem este arquivo,
+-- mas `active` e a posse dos usuários nunca são tocados. Aplicado pela migração ShopSeed (recurso embutido).
+INSERT INTO cosmetics (sku, type, name, rarity, price) VALUES
+  ('theme_graphite', 'table_theme', 'Grafite', 'free', 0),
+  ('theme_night_neon', 'table_theme', 'Néon Noturno', 'rare', 6000),
+  ('theme_copper', 'table_theme', 'Cobre & Carvão', 'epic', 15000),
+  ('theme_aurora', 'table_theme', 'Aurora Austral', 'legendary', 35000),
+  ('back_plain', 'card_back', 'Liso', 'free', 0),
+  ('back_diamonds', 'card_back', 'Losangos', 'common', 2500),
+  ('back_waves', 'card_back', 'Ondas', 'common', 2500),
+  ('back_constellation', 'card_back', 'Constelação', 'rare', 6000),
+  ('back_stained_glass', 'card_back', 'Vitral', 'epic', 15000),
+  ('back_matte_gold', 'card_back', 'Ouro Fosco', 'legendary', 35000),
+  ('avatar_fox', 'avatar', 'Raposa', 'free', 0),
+  ('avatar_owl', 'avatar', 'Coruja', 'free', 0),
+  ('avatar_cat', 'avatar', 'Gato de Óculos', 'common', 2500),
+  ('avatar_robot', 'avatar', 'Autômato', 'common', 2500),
+  ('avatar_wolf', 'avatar', 'Lobo', 'rare', 6000),
+  ('avatar_dragon', 'avatar', 'Dragão de Papel', 'epic', 15000),
+  ('avatar_astronaut', 'avatar', 'Astronauta', 'epic', 15000),
+  ('avatar_phoenix', 'avatar', 'Fênix', 'legendary', 35000)
+ON CONFLICT (sku) DO UPDATE SET type = EXCLUDED.type, name = EXCLUDED.name, rarity = EXCLUDED.rarity, price = EXCLUDED.price;

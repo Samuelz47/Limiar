@@ -195,10 +195,10 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
         ["wallet_operations"] = ("SELECT,INSERT", ["balance_after", "outcome", "updated_at"]),
         ["daily_rewards_log"] = ("SELECT,INSERT", []),
         ["hand_history"] = ("SELECT,INSERT", []),
+        ["cosmetics"] = ("SELECT", []), // M4-T9 (P-99)
+        ["user_cosmetics"] = ("SELECT,INSERT", []),
+        ["user_equipped"] = ("SELECT,INSERT", ["avatar_id", "card_back_id", "table_theme_id"]),
         // Sem acesso até o código existir (cada task concede em grants.sql, junto com a linha acima).
-        ["cosmetics"] = ("", []),
-        ["user_cosmetics"] = ("", []),
-        ["user_equipped"] = ("", []),
         ["ad_sessions"] = ("", []),
         ["security_flags"] = ("", []),
         ["__EFMigrationsHistory"] = ("", []),

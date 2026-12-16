@@ -147,6 +147,7 @@ public sealed class PgAuthStore(NpgsqlDataSource dataSource) : IAuthStore
                 """,
                 ct, P("u", userId), P("b", balance), P("key", key));
         }
+        await PgShopStore.GrantDefaultsAsync(conn, tx, userId, ct); // itens grátis + equipado padrão (02 §4)
         await InsertRefreshAsync(conn, tx, userId, s.RefreshTokenHash, s.RefreshLifetime, ct);
 
         await tx.CommitAsync(ct);
