@@ -273,6 +273,7 @@ public sealed class RebuyReplayTests
             inner.RevertTopUpAsync(original, refusalCode, ct);
         public ValueTask<WalletResult> CashOutAsync(CashOutRequest request, CancellationToken ct = default) => inner.CashOutAsync(request, ct);
         public ValueTask<long> GetTableNetAsync(string tableId, CancellationToken ct = default) => inner.GetTableNetAsync(tableId, ct);
+        public ValueTask<TableLedgerAudit> AuditTableAsync(string tableId, CancellationToken ct = default) => inner.AuditTableAsync(tableId, ct);
 
         public async ValueTask<WalletResult> TopUpAsync(TopUpRequest request, CancellationToken ct = default)
         {

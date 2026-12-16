@@ -32,6 +32,8 @@ internal sealed class ServerFactory(
 
         var cs = connectionString ?? (environment == "Production" ? FictitiousConnectionString : null);
         if (!string.IsNullOrEmpty(cs)) builder.UseSetting("ConnectionStrings:Limiar", cs);
+        // Banco fictício: sem crash recovery no boot (M4-T2), que conectaria.
+        if (cs == FictitiousConnectionString) builder.UseSetting("Persistence:RecoverEscrowOnStartup", "false");
         if (devicePepper is not null) builder.UseSetting("Auth:DevicePepper", devicePepper);
         var testers = testerTokens ?? environment == "Staging";
         builder.UseSetting("Auth:TesterTokens:Enabled", testers ? "true" : "false");

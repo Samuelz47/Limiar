@@ -147,6 +147,9 @@ namespace Limiar.Persistence.Migrations
                     b.HasAlternateKey("IdempotencyKey")
                         .HasName("chip_ledger_idempotency_key_key");
 
+                    b.HasIndex("RefId")
+                        .HasDatabaseName("ix_ledger_ref");
+
                     b.HasIndex("UserId", "CreatedAt")
                         .IsDescending(false, true)
                         .HasDatabaseName("ix_ledger_user_time");
@@ -337,6 +340,68 @@ namespace Limiar.Persistence.Migrations
                         .HasName("house_accounts_pkey");
 
                     b.ToTable("house_accounts", (string)null);
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.HouseLedgerEntry", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseSerialColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("BalanceAfter")
+                        .HasColumnType("bigint")
+                        .HasColumnName("balance_after");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<long>("Delta")
+                        .HasColumnType("bigint")
+                        .HasColumnName("delta");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("RefId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("ref_id");
+
+                    b.Property<RoomTier>("Tier")
+                        .HasColumnType("room_tier")
+                        .HasColumnName("tier");
+
+                    b.HasKey("Id")
+                        .HasName("house_ledger_pkey");
+
+                    b.HasAlternateKey("IdempotencyKey")
+                        .HasName("house_ledger_idempotency_key_key");
+
+                    b.HasIndex("RefId")
+                        .HasDatabaseName("ix_house_ledger_ref");
+
+                    b.ToTable("house_ledger", null, t =>
+                        {
+                            t.HasCheckConstraint("house_ledger_delta_check", "delta <> 0");
+
+                            t.HasCheckConstraint("house_ledger_reason_check", "reason IN ('bot_buyin','bot_rebuy','bot_cashout','crash_refund')");
+                        });
                 });
 
             modelBuilder.Entity("Limiar.Persistence.RefreshToken", b =>
@@ -612,6 +677,85 @@ namespace Limiar.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Limiar.Persistence.WalletOperation", b =>
+                {
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<long>("Amount")
+                        .HasColumnType("bigint")
+                        .HasColumnName("amount");
+
+                    b.Property<long>("BalanceAfter")
+                        .HasColumnType("bigint")
+                        .HasColumnName("balance_after");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Outcome")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("outcome");
+
+                    b.Property<string>("OwnerType")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)")
+                        .HasColumnName("owner_type");
+
+                    b.Property<short>("Seat")
+                        .HasColumnType("smallint")
+                        .HasColumnName("seat");
+
+                    b.Property<string>("TableId")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("table_id");
+
+                    b.Property<RoomTier>("Tier")
+                        .HasColumnType("room_tier")
+                        .HasColumnName("tier");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("IdempotencyKey")
+                        .HasName("wallet_operations_pkey");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("wallet_operations", null, t =>
+                        {
+                            t.HasCheckConstraint("wallet_operations_amount_check", "amount >= 0");
+
+                            t.HasCheckConstraint("wallet_operations_kind_check", "kind IN ('buyin','topup','revert','cashout','crash')");
+
+                            t.HasCheckConstraint("wallet_operations_owner_check", "(owner_type = 'user') = (user_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("wallet_operations_seat_check", "seat BETWEEN 0 AND 5");
+                        });
+                });
+
             modelBuilder.Entity("Limiar.Persistence.AdSession", b =>
                 {
                     b.HasOne("Limiar.Persistence.User", null)
@@ -736,6 +880,15 @@ namespace Limiar.Persistence.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("wallets_user_id_fkey");
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.WalletOperation", b =>
+                {
+                    b.HasOne("Limiar.Persistence.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("wallet_operations_user_id_fkey");
                 });
 #pragma warning restore 612, 618
         }

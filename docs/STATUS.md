@@ -98,7 +98,7 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 | ID | Task | Ag. | Status | Nota |
 |---|---|---|---|---|
 | M4-T1 | `Limiar.Persistence` (EF Core + Npgsql) | BE | fechada (#84) | migração `InitialCreate` + 36 testes Testcontainers |
-| M4-T2 | Ledger, `PgWalletService`, `PgEscrowStore`, crash recovery | BE | bloqueada | aguarda T1 |
+| M4-T2 | Ledger, `PgWalletService`, `PgEscrowStore`, crash recovery | BE | em PR #89 | D-051 (emenda de `03` §5: `house_ledger`, `wallet_operations`, append-only); trata P-70 e P-71; pede revisão do Security |
 | M4-T3 | Auth guest | BE | em PR #88 | `/api/auth/guest`, `/refresh` (rotação, reuso → revoga todos), `link` 501, rate limit 10/min/IP; P-25 corrigida; spec `03` §3.7/§5 (D-050) e migração `AuthGuestSignupIp`; pede revisão do Security |
 | M4-T4 | Fluxo guest-first no app | MOB | bloqueada | aguarda T3 |
 | M4-T5 | Login diário | BE | bloqueada | aguarda T2 |
@@ -185,6 +185,10 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | P-76 | As migrações não são aplicadas na partida da api; falta decidir quem roda (`dotnet ef database update` no deploy ou `MigrateAsync` no boot) em staging/prod | M4-T3 (#88) | Info | BE | — | aberta → **M4-T15** |
 | P-77 | A carteira em memória ainda dá `InitialBalance` (2.000) a qualquer `userId` novo: até o `PgWalletService` entrar, o saldo de jogo ignora o bônus 1× por aparelho que o auth grava no `chip_ledger` | M4-T3 (#88) | Info | BE | — | aberta → **M4-T2** |
 | P-78 | Retenção de `users.signup_ip_hash`/`signup_net_hash` (dado pessoal pseudonimizado, hash com pepper): definir prazo e limpeza (o limite usa 24 h; o job de multi-conta de `04` A5, 7 dias) | M4-T3 (#88) | Baixo | PO + SEC | publicação | aberta, sem task (junto da P-64) |
+| P-79 | M4-T2: crash **no meio da mão** em que alguém saiu (forfeit): o cash-out dele já creditou `stack − contribuição` e apagou o escrow; a mão é anulada (os outros voltam ao stack do início da mão), então a contribuição dele no pote some. Não cria fichas, perde. O LED-05 (`Σ carteiras + banca` = antes da mão anulada) só fecha exato sem saída no meio da mão. Opções: devolver a contribuição no recovery (precisa gravar o forfeit da mão em curso) ou aceitar e registrar em `04` | M4-T2 | Baixo | SEC + GD decidem; BE | — | aberta, sem task (cabe na M4-T20) |
+| P-80 | `hand_history` sem a retenção de 30 dias de `03` §5: o `PersistenceWorker` (M4-T2) grava, mas nenhum job apaga o que passa de 30 dias | M4-T2 | Info | BE | — | aberta, sem task (cabe na M4-T15 ou na M4-T13) |
+| P-81 | A carteira PostgreSQL só conhece contas `users.id` (uuid). Os tokens de dev e de tester (`sub` que não é uuid, M3-T16) ficam sem carteira (saldo 0, buy-in recusado). Ligar o Pg no staging (`ConnectionStrings:Limiar`) espera a M4-T3 (contas guest) ou contas de tester criadas no banco | M4-T2 | Médio | ORQ + BE | deploy do Pg no staging | aberta (resolve com a M4-T3/M4-T15) |
+| P-82 | Teste instável na `main`: `ProjectingEventSinkTests.Table_keeps_playing_when_the_dispatcher_throws` falhou no `ci-backend` do merge do #84 (`26aaa41`, esperado 19 eventos, veio 20) e passa ao rodar de novo; sem relação com a M4-T1/T2 (projeção, nenhum arquivo de carteira). Provável corrida de tempo no teste. O mesmo vale para `EndToEndTests.PROJ_01_02_six_signalr_clients_play_to_showdown_without_leaks(seed: 29)`: falhou uma vez na suíte inteira local (M4-T2, depois do merge da M4-T3) e passa isolado | CI da `main`, 2026-12-16 (visto na M4-T2) | Baixo | QA + BE | — | aberta, sem task |
 
 ## 4. Próximo lote
 

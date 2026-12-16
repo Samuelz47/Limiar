@@ -58,6 +58,9 @@ public sealed class InMemoryEscrowStore : IEscrowStore
     internal EscrowEntry? Find(string tableId, int seat) =>
         _entries.TryGetValue((tableId, seat), out var e) ? e : null;
 
+    internal long TableStack(string tableId) =>
+        _entries.Values.Where(e => e.TableId == tableId).Sum(e => e.Stack);
+
     internal EscrowEntry? FindUser(string userId) =>
         _entries.Values.FirstOrDefault(e => e.Owner.Type == EscrowOwnerType.User && e.Owner.UserId == userId);
 
