@@ -99,9 +99,18 @@ public sealed partial class TableActor
     internal Task<TableResult> LeaveAsync(int seat, string playerId) =>
         OnTable(() => Owned(seat, playerId) ?? Apply(new LeaveTable(seat), _services.Clock.NowMs));
 
+    /// <summary>Por que <see cref="SubmitAsync"/> recusa <see cref="Rebuy"/> (M4-T19).</summary>
+    internal const string RebuyOnlyAfterDebit =
+        "Rebuy só entra na mesa por RebuyAsync, chamado pelo Matchmaker depois do débito na carteira (regras de ouro 5 e 6, INV-02).";
+
     /// <summary>
     /// <c>Rebuy</c> condicional (01 §8). Quem chama já debitou <paramref name="amount"/> da carteira para o escrow e
     /// estorna se o resultado for recusa: a mesa nunca cria fichas sem débito.
+    /// <para>
+    /// É o <b>único</b> caminho que aplica <see cref="Rebuy"/> na mesa (M4-T19): <see cref="SubmitAsync"/> recusa o comando,
+    /// e o único chamador no servidor é o <c>Matchmaker</c> (recompra do jogador e dos bots), depois do débito. Um teste de
+    /// arquitetura (<c>RebuyOnlyThroughMatchmakerTests</c>) lê o IL e quebra se outro tipo passar a chamar este método.
+    /// </para>
     /// </summary>
     internal Task<TableResult> RebuyAsync(int seat, string playerId, long amount) =>
         OnTable(() => Owned(seat, playerId) ?? Apply(new Rebuy(seat, amount), _services.Clock.NowMs));

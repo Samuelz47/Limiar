@@ -2,7 +2,7 @@
 
 > **Dono:** Orquestrador. Este arquivo responde "em que etapa estamos?" sem ninguém precisar ler código. O **plano** (tasks, dependências, DoD) continua em `docs/06-backlog-and-milestones.md`; aqui fica só o **estado**. Em caso de dúvida entre os dois sobre o que está fechado, vale o GitHub: PR mergeado na `main` = task fechada (`AGENTS.md` §8.3).
 >
-> **Atualizado em:** 2026-12-15 · **Base:** `main` em `b810f12` (último merge: #78)
+> **Atualizado em:** 2026-12-15 · **Base:** `main` em `628fd84` (último merge: #80)
 
 ## 1. Onde estamos
 
@@ -11,7 +11,7 @@
 | **Milestone atual** | **M4** — PostgreSQL, contas guest, economia, AdMob, hardening e release (o gate M3 passa com o merge do PR da D-046) |
 | **Gate M2** | ✅ **Passado** (#53: staging no ar, `smoke.sh` 8/8, 90 min de headless sem erro) |
 | **Gate M3** | ✅ **Aprovado pelo PO** (D-046): T1–T18 fechadas; MOB-01..05 e MOB-07 verdes na `main`; playtest no iOS com 53 mãos `✓` e 0 `✗`, sensação de jogo 4/5. Ressalvas aceitas: Android vai na M4-T23 (P-58), reconexão em aparelho dispensada (D-045), desempenho sem números do DevTools |
-| **Em andamento** | nenhuma task em PR. M3 inteiro fechado: T1 (#54), T14 (#55), T2 e T3 (#58), T4, T7 e T16 (#60), T5 e T11 (#61), T12 (#62), T6 (#63), T8 (#68), T9 (#69), T13 (#70), T17 (#72), T10 (#74), T18 (#76), T15 (#77, #78 e o PR da D-046). Próximo lote: **M4-T1 + M4-T21 + M4-T19** (§4) |
+| **Em andamento** | **Lote M4-T1 + M4-T19 + M4-T17 em PR** (aguardam o PO): T1 no #84, T19 no #83 (pede revisão do Security), T17 no #82. M3 inteiro fechado: T1 (#54), T14 (#55), T2 e T3 (#58), T4, T7 e T16 (#60), T5 e T11 (#61), T12 (#62), T6 (#63), T8 (#68), T9 (#69), T13 (#70), T17 (#72), T10 (#74), T18 (#76), T15 (#77, #78, #79) |
 | **Veto do Security ativo** | nenhum. O veto à **M4-T18** foi **retirado com condições** (C1–C4, `docs/reviews/m2-t8-security-review.md` §7.4), que precisam entrar no DoD dela antes do merge (P-15) |
 
 ### Gate M2 (`06`)
@@ -97,7 +97,7 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 
 | ID | Task | Ag. | Status | Nota |
 |---|---|---|---|---|
-| M4-T1 | `Limiar.Persistence` (EF Core + Npgsql) | BE | a iniciar |  |
+| M4-T1 | `Limiar.Persistence` (EF Core + Npgsql) | BE | em PR #84 | migração `InitialCreate` + 36 testes Testcontainers |
 | M4-T2 | Ledger, `PgWalletService`, `PgEscrowStore`, crash recovery | BE | bloqueada | aguarda T1 |
 | M4-T3 | Auth guest | BE | bloqueada | aguarda T1 |
 | M4-T4 | Fluxo guest-first no app | MOB | bloqueada | aguarda T3 |
@@ -113,9 +113,9 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 | M4-T14 | Teste de carga e caos | QA | bloqueada | aguarda T2, T11 |
 | M4-T15 | Infra de produção (PostgreSQL, backup) | BE | bloqueada | aguarda T1 |
 | M4-T16 | Checklist de release `04` A6 | SEC | bloqueada | aguarda T7, T13–T15, T18–T20. A6: **3 de 10 itens marcados** (o 9º veio do SEC-T12-08, #51; o 10º da M3-T16, D-040) |
-| M4-T17 | Busca de marca, originalidade, Termos/FAQ | ORQ | a iniciar | **busca de marca é obrigatória antes de publicar** (P-11) |
+| M4-T17 | Busca de marca, originalidade, Termos/FAQ | ORQ | em PR #82 | `docs/release/*`; busca feita: **conflito a tratar** (INPI cl. 9 e 28; P-11 segue aberta); Termos/FAQ em rascunho, publicação e revisão jurídica com o PO |
 | M4-T18 | Recompra idempotente até o ledger | BE | bloqueada | aguarda T2. veto do Security **retirado com condições** C1–C4 (P-01 verificada); as condições estão no DoD pela D-032 (#47), **aprovada pelo Security** no PR #52 (P-15). A C4 é a revisão do Security no PR desta task |
-| M4-T19 | Fechar `SubmitAsync(Rebuy)` sem débito | BE | a iniciar |  |
+| M4-T19 | Fechar `SubmitAsync(Rebuy)` sem débito | BE | em PR #83 | aguarda revisão do Security |
 | M4-T20 | Reação à violação da INV-02 / `INV-02-LEDGER` | SEC | bloqueada | aguarda T2. spec em `04` primeiro. Absorve SEC-T8-03 (P-07) |
 | M4-T21 | Ajustes de mesa do playtest (P-52, P-54, P-55, P-59, P-60, P-61) | MOB | a iniciar | `05` primeiro, depois o código |
 | M4-T22 | Bots menos agressivos na Novato (P-56) | GD | a iniciar | só `bots.json` + simulador |
@@ -137,7 +137,7 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | P-07 | **SEC-T8-03** (cash-out que falha deixa escrow órfão) | `docs/reviews/m2-t8-security-review.md` | Baixo | SEC | — | vai para a **M4-T20** |
 | P-08 | **SEC-T8-04** (Matchmaker espera a fila da mesa dentro do próprio loop) e **SEC-T8-05** (casos extras em `WebSocketOnlyTransportTests`) | idem | Baixo / Info | BE / QA | — | **sem task** (T8-04 junto com P-03; T8-05 baixa prioridade) |
 | P-09 | Resíduos Info da confirmação do Security (PR #48; SEC-M1-01/02/03/06/07 **fechados**): SEC-P09-01 (`secret` opcional em `BotSeed.Compute`), SEC-P09-02 (`01` §9.1 e `04` A3 divergem do código), SEC-P09-03 (`BOT_FALLBACK` grava a intenção do bot em Warning) | `docs/security/m1-t15-engine-review.md` | Info | BE / GD (texto do `01`) | — | **sem task**: o Orquestrador propõe ao PO uma task de limpeza no M4 (junto com a P-04) |
-| P-11 | **Busca de marca** "Limiar" (INPI, USPTO, lojas) antes de publicar | `AGENTS.md` (nome) | PO | ORQ (M4-T17) | publicação | aberta |
+| P-11 | **Nome e marca "Limiar"** | `AGENTS.md` (nome), M4-T17 (#82) | PO | **PO** | publicação | **D-048:** a busca (`docs/release/busca-de-marca.md`) achou no INPI os pedidos `LIMIAR` proc. 942421230 (cl. 9, apps) e 940006421 (cl. 28, inclui "jogo de cartas"), marcas `LIMIAR` em vigor na cl. 41 de outros ramos e o estúdio de jogos "Limiar Studios". **O PO decidiu manter "Limiar": é o nome do estúdio, não do jogo**, e aceita o risco. Falta: (a) definir o nome do jogo, se for outro (então a ficha da loja e uma busca de marca nova usam esse nome); (b) consulta manual USPTO/EUIPO/WIPO e busca nas lojas no dia do envio (roteiro na §3 do doc) |
 | P-13 | **A6:** 7 itens abertos (`CHECK`/UNIQUE na migração, SSV, logs de produção, TLS-only no staging, `/admin/*` só na rede interna, `DevAuth` desligado fora de Development, tokens de tester da M3-T16) | `docs/04-security-and-qa.md` | — | SEC (M4-T16) | release | aberta, por natureza só fecha no M4 |
 | P-14 | **SEC-H40-03** (mensagem que falha no binding não conta no rate limit) e resíduos Info do #46: **SEC-H46-01** (o 4108 duplica o `ErrorDispatchingHubEvent` do SignalR; comentários do filtro e do teste errados), **SEC-H46-02** (4107/4108 gravam a exceção inteira: exceção que sobe do hub não pode montar mensagem com valor do cliente; conferir na amostragem do A6) e **SEC-H46-03** (teste `…_limit_and_filter_live_in_the_global_hub_options` não confere o filtro) | `docs/reviews/fix-hub-hardening-security-review.md`, `docs/reviews/pos-merge-46-47-49-security-review.md` | Info | BE | — | **SEC-H40-01 e SEC-H40-02 fechados**: #46 revisado pós-merge pelo Security (PR #52, §3). O H40-03 vai com a P-03; H46-01/03 entram no mesmo PR que mexer no hub; H46-02 fica na M4-T16 (A6) |
 | P-16 | **SEC-I49-01**: a `edge-limiar` (`infra/proxy/docker-compose.yml`) não tem `ip_range`, então o IP fixo do Caddy (`.2`) fica no intervalo dinâmico. Se a api ganhar o `.2` (Caddy recriado enquanto ela reinicia, ou ordem de subida no reboot), o Caddy não sobe e a borda de **todos** os projetos da VPS cai. Sem efeito na confiança do `X-Forwarded-For`: o SEC-T12-06 está **fechado** | `docs/reviews/pos-merge-46-47-49-security-review.md` §5 (PR #52) | Info (disponibilidade) | BE | — | **corrigida (#62)** (`chore/proxy-ip-range`, `ip_range: 10.89.10.128/25`); **falta o PO reaplicar na VPS fora do horário de jogo** (roteiro em `infra/README.md`, "Reaplicar o `ip_range`"). **O staging subiu sem o `ip_range`** (P-10): hoje o Caddy tem o `.2` e a api outro IP, mas o risco vale a partir do primeiro reboot ou recriação do Caddy. Proposta: `chore/proxy-ip-range` (`ip_range: 10.89.10.128/25`, 1 linha) e reaplicar na VPS (recria o Caddy: fora do horário de jogo), antes de pôr outro projeto na VPS. **2026-12-10:** a api do Limiar estava com o `.2` (o proxy do Limiar tinha parado, ver P-39); o `.2` voltou para o Caddy e a api ficou no `.3`. O `ip_range` **continua sem aplicar** na VPS |
@@ -169,23 +169,35 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | P-60 | Playtest: **mostrar quanto cada um apostou na rodada** junto do assento. Sem mudança de contrato: o `Seat` já traz `roundContrib` (o cliente só exibe, não calcula). Emendar `05` §4 | anotações do PO | Médio | MOB + ORQ (`05`) | — | aberta → **M4-T21** |
 | P-61 | Playtest: **destaque visual do vencedor da mão além das moedas** (hoje: melhor mão sobe 4 ap com borda dourada, E4). Ex.: brilho/coroa (`icons/crown`) no avatar e o valor ganho em destaque. Emendar `05` §5 | anotações do PO | Baixo | MOB + ORQ (`05`) | — | aberta → **M4-T21** |
 | P-62 | Playtest (D1): **os SFX não tocam no iPhone** quando o app roda sem o Espelhamento do iPhone (com o espelhamento, o som saiu no Mac). Primeira suspeita: chave de silencioso ligada (contexto `ambient`, `05` §6); depois `.ogg` no iOS | relato do PO, 2026-12-15 | Médio | MOB | — (não bloqueia o gate M3, D-047) | aberta → **M4-T24** |
+| P-63 | Sprites gerados por IA dependem do LoRA `nerijs/pixel-art-xl` (Hugging Face), cujo card **não declara licença** | M4-T17 (#82), `docs/release/originalidade.md` | Médio | **PO** | publicação | aberta, sem task |
+| P-64 | **Política de Privacidade não existe** (as lojas exigem URL pública); faltam também o consentimento do AdMob (UMP) e o processo de exclusão de conta e dados (LGPD). Os Termos (`docs/release/termos.md`) marcam os pontos de **[REVISÃO JURÍDICA]** | M4-T17 (#82) | Médio | **PO** (advogado) | publicação | aberta, sem task |
+| P-65 | Tela de **Licenças** no app (fontes OFL e dependências) | M4-T17 (#82) | Baixo | MOB | publicação | aberta, sem task |
+| P-66 | Decidir se a mesa **identifica os bots** visualmente; hoje os Termos e o FAQ só avisam por texto que há jogadores controlados pelo sistema | M4-T17 (#82) | Baixo | **PO** + MOB | — | aberta, sem task |
+| P-67 | Nomes das salas divergem: `docs/02` (Iniciante / High Roller) × app (Novato / Alta) | M4-T17 (#82) | Baixo | GD | — | aberta, sem task (cabe na M4-T12 ou na M4-T11) |
+| P-68 | O `SitDown` humano continua aceito pelo `SubmitAsync` público e põe o buy-in na mesa sem a mesa conferir o débito (o mesmo buraco que a M4-T19 fechou para o `Rebuy`). Sem caminho pelo cliente hoje: só o `Matchmaker.SeatHumanAsync` monta `SitDown`, depois do débito, e o gateway recusa. Correção: teste de arquitetura "só o Matchmaker monta `SitDown`" ou um `SitAsync` só depois do débito | M4-T19 (#83) | Info | BE | — | aberta, sem task (cabe na M4-T18) |
+| P-69 | `daily_rewards_log.ad_transaction_id` UNIQUE virou **índice único** (o EF não aceita chave alternativa em coluna anulável), não constraint em `pg_constraint`; mesma semântica no PostgreSQL (NULLs não colidem). O Security confirma se atende ao item do `04` A6 | M4-T1 (#84) | Baixo | SEC | — | aberta (verificar no PR #84 ou na M4-T16) |
+| P-70 | Chave de idempotência do cash-out: `03` §5 regra 3 usa `{handNumber}`, o código em memória usa `stateVersion` (já no changelog da M2-T7) | M4-T1 (#84) | Info | BE | — | aberta → **M4-T2** |
+| P-71 | `03` §5 diz que o `chip_ledger` é append-only, mas o DDL não impõe (sem trigger nem `REVOKE UPDATE/DELETE`). Impor no banco é decisão de spec (`03` + Security) | M4-T1 (#84) | Info | SEC + BE | — | aberta, sem task (decidir antes da M4-T2 fechar) |
 
 ## 4. Próximo lote
 
-*Regerado em 2026-12-15, com o gate M3 aprovado (D-046). Segue `AGENTS.md` §7.4.*
+*Regerado em 2026-12-15, com o lote T1 + T19 + T17 em PR (#84, #83, #82). Segue `AGENTS.md` §7.4.*
 
-Candidatas (dependências fechadas): M4-T1, T17, T19, T21 e T22. Sem conflito de arquivos entre as três escolhidas.
+O caminho crítico do M4 passa pela T1: **T2 e T3 só viram candidatas depois do merge do #84** (`em PR` não destrava, §5 item 4). Candidatas já livres: M4-T21, T22 e T24. A T21 e a T24 escrevem as duas em `docs/05` (seções diferentes, mas a coluna "Arquivos" se sobrepõe), então não entram no mesmo lote.
+
+**Com o #84 mergeado (recomendado):**
 
 | # | Task | Agente | Modelo · effort | Arquivos | Por que pode rodar junto |
 |---|---|---|---|---|---|
-| 1 | M4-T1 — `Limiar.Persistence` (EF Core + Npgsql, migração de `03` §5) | BE | Sonnet 5.5 · medium | `backend/src/Limiar.Persistence/**`, `backend/tests/Limiar.Persistence.Tests/*` | Caminho crítico: destrava T2, T3 e T15, e por elas quase todo o M4 |
-| 2 | M4-T21 — Ajustes de mesa do playtest (P-52, P-54, P-55, P-59, P-60, P-61) | MOB | Sonnet 5.5 · high | `docs/05-ui-ux-and-visual-style.md`, `mobile/lib/features/table/**` | Destrava a T23; só o app, sem sobreposição com o backend. `05` primeiro, depois o código |
-| 3 | M4-T19 — Fechar `SubmitAsync(Rebuy)` sem débito | BE | Opus 5.5 · high | `TableActor`, `Matchmaker`, fixtures de `Projections` (linha da T19 no `06`) | Lógica de fichas com revisão do Security; destrava a T16. Não toca `Limiar.Persistence` |
+| 1 | M4-T2 — Ledger, `PgWalletService`, `PgEscrowStore`, `PersistenceWorker`, crash recovery | BE | Opus 5.5 · high | `Persistence/Ledger*.cs`, `Server/Wallet/Pg*.cs`, `Server/Persistence/PersistenceWorker.cs` | Caminho crítico (destrava T5, T7, T9, T11, T18, T20); depende só da T1. Trata P-70 e decide P-71 com o Security |
+| 2 | M4-T3 — Auth guest (`/api/auth/*`, remove `/dev/token`) | BE | Opus 5.5 · high | `Server/Api/AuthEndpoints.cs`, `Persistence/Auth*.cs` | Destrava T4 e T13; sem sobreposição com a T2. Leva a P-25 (`LifetimeValidator`) |
+| 3 | M4-T21 — Ajustes de mesa do playtest | MOB | Sonnet 5.5 · high | `docs/05`, `mobile/lib/features/table/**` | Só o app; destrava a T23 |
 
-**Ficam para o próximo lote:** M4-T22 (GD, Sonnet 5.5 · medium, só `bots.json`: barata, mas não destrava nada) e M4-T17 (ORQ, busca de marca; antes da publicação).
-**Assets a decidir:** nenhum novo. P-57 e P-58 já decididos (o PO gera; prompts em `docs/assets/prompts-icones-p57-p58.md`) e entram na M4-T23.
-**Orquestrador recomendado para este lote:** Opus 5.5 · high (inclui a T19, lógica de fichas com revisão do Security, §7.2).
-**Bloqueadas:** M4-T23 (T21 + PNGs do PO); demais do M4 pela cadeia T1 → T2/T3.
+**Se o #84 ainda não estiver mergeado:** M4-T21 (MOB, Sonnet 5.5 · high) + M4-T22 (GD, Sonnet 5.5 · medium, só `bots.json` e simulador). A T24 fica para depois da T21 (`docs/05`).
+
+**Assets a decidir:** nenhum novo (P-57 e P-58 já decididos, entram na M4-T23).
+**Orquestrador recomendado:** Opus 5.5 · high (T2 mexe no ledger e a T3 em auth, §7.2).
+**Bloqueadas:** T2, T3 e T15 (aguardam o merge do #84); T16 (aguarda T19 no #83 e as demais); T23 (T21 + PNGs do PO); demais pela cadeia T1 → T2/T3.
 
 ## 5. Como manter (resumo; a regra completa está em `AGENTS.md` §7.4 e §8)
 
@@ -224,3 +236,5 @@ Candidatas (dependências fechadas): M4-T1, T17, T19, T21 e T22. Sem conflito de
 | 2026-12-15 | D-045 | Decisões do PO depois do playtest: bloco B (reconexão em aparelho, P-35) dispensado do gate M3, fica a cobertura do MOB-04/05; ícones dos botões e ícone/tela de abertura do app (iOS e Android) produzidos pelo PO (P-57, P-58; P-38a e P-53 passam a eles); anotações do playtest viram P-59..P-61; task proposta M3-T19 | Orquestrador (decisão do PO) |
 | 2026-12-15 | D-046 | Gate M3 aprovado pelo PO (T15 no iOS: 53 mãos `✓`, sensação 4/5; Android na M4-T23); M4 em curso; nascem M4-T21..T23; P-21, P-35, P-41, P-49, P-51 e P-53 saem; próximo lote M4-T1 + T21 + T19 | Orquestrador (decisão do PO) |
 | 2026-12-15 | D-047 | P-62 (SFX mudos no iPhone fora do espelhamento) e M4-T24; não bloqueia o gate M3 | Orquestrador (decisão do PO) |
+| 2026-12-15 | D-031 | Lote M4-T1 (#84) + T19 (#83) + T17 (#82) em PR; P-63..P-71 novas (licença do LoRA, privacidade/LGPD, tela de licenças, identificação dos bots, nomes das salas, `SitDown` sem débito conferido, índice único do `ad_transaction_id`, chave do cash-out, `chip_ledger` append-only); próximo lote T2 + T3 + T21 depois do merge do #84 | Orquestrador |
+| 2026-12-15 | D-048 | P-11: o PO mantém "Limiar" como nome do **estúdio** (não do jogo) apesar dos pedidos `LIMIAR` no INPI (cl. 9 e 28); risco aceito. Nome do jogo a definir se for outro | Orquestrador (decisão do PO) |

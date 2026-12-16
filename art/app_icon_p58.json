@@ -1,0 +1,18 @@
+{
+  "app_icon_master.png": {
+    "trilha": "C",
+    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
+    "seed": 429785784,
+    "variacao": "p57 v1",
+    "prompt": "pixel art mobile app icon, square tile filling the whole image, dark graphite and deep emerald background, a large matte gold crescent moon floating above a thin glowing gold horizontal threshold line, a few tiny gold stars, symmetrical, centered, minimal, bold simple shapes, sharp pixels, light from top left, no text",
+    "negativo": "person, character, figure, people, hood, face, body, creature, animal, robot, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background, white background, cream background, paper",
+    "render": "1024x1024",
+    "pos": "1024x1024 opaco, sem pixelar nem quantizar (mesma exceção do app_icon_32)"
+  },
+  "app_icon_foreground.png": {
+    "origem": "lua e estrelas recortadas do app_icon_master.png (o render com fundo magenta não serviu)",
+    "pos": "máscara do ouro, fechada e suavizada; reduzido com Lanczos e alpha pré-multiplicado; arte de 238 px centrada, inteira dentro do círculo seguro de 288 px",
+    "script": "scripts/p58_foreground.py do pipeline de assets"
+  },
+  "background": "#1A3A30"
+}

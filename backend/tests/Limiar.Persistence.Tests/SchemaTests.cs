@@ -1,0 +1,181 @@
+using Microsoft.EntityFrameworkCore;
+using System.Text.RegularExpressions;
+
+namespace Limiar.Persistence.Tests;
+
+/// <summary>
+/// M4-T1 DoD: a migração aplica do zero e TODOS os CHECK/UNIQUE de docs/03 §5 e docs/02 §7 existem no banco.
+/// As listas esperadas são explícitas (uma linha por item) para o Security conferir item a item (04 A6).
+/// </summary>
+public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixture>
+{
+    // pg_get_constraintdef acrescenta parênteses e casts; compara sem espaços, parênteses e casts.
+    private static string Norm(string s) =>
+        Regex.Replace(Regex.Replace(s, @"::(text|character varying|reward_kind|ledger_reason|room_tier)", ""), @"[\s()]", "")
+            .ToLowerInvariant();
+
+    // (tabela, nome, expressão como escrita em 03 §5)
+    public static TheoryData<string, string, string> ExpectedChecks => new()
+    {
+        { "wallets", "wallets_balance_check", "balance >= 0" },                                          // 02 §7 saldo negativo
+        { "chip_ledger", "chip_ledger_delta_check", "delta <> 0" },
+        { "chip_ledger", "chip_ledger_balance_after_check", "balance_after >= 0" },
+        { "table_escrow", "table_escrow_seat_check", "seat BETWEEN 0 AND 5" },
+        { "table_escrow", "table_escrow_stack_check", "stack >= 0" },
+        { "table_escrow", "table_escrow_owner_check", "(owner_type = 'user') = (user_id IS NOT NULL)" },
+        { "cosmetics", "cosmetics_price_check", "price >= 0" },
+        { "daily_rewards_log", "daily_rewards_log_slot_check", "slot BETWEEN 1 AND 3" },                 // 02 §7 4º anúncio
+        { "daily_rewards_log", "daily_rewards_log_check", "kind = 'ad' OR slot = 1" },                   // login: sempre slot 1
+    };
+
+    [Theory]
+    [MemberData(nameof(ExpectedChecks))]
+    public async Task Check_constraint_exists_with_expected_definition(string table, string name, string expr)
+    {
+        var rows = await pg.QueryAsync(
+            $"SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c WHERE c.contype='c' AND c.conname='{name}' AND c.conrelid='public.{table}'::regclass",
+            r => r.GetString(0));
+        var def = Assert.Single(rows);
+        Assert.StartsWith("CHECK", def);
+        // pg normaliza "BETWEEN a AND b" para ">= a AND <= b"
+        var want = Norm(Regex.Replace(expr, @"(\w+) BETWEEN (\d+) AND (\d+)", "$1 >= $2 AND $1 <= $3"));
+        Assert.Contains(want, Norm(def));
+    }
+
+    [Fact]
+    public async Task No_unexpected_check_constraints()
+    {
+        var names = await pg.QueryAsync("SELECT conname FROM pg_constraint WHERE contype='c' AND connamespace='public'::regnamespace", r => r.GetString(0));
+        Assert.Equal(ExpectedChecks.Select(d => (string)d[1]).Order(), names.Order());
+    }
+
+    // (tabela, nome, colunas na ordem) — UNIQUE como constraint (pg_constraint contype 'u')
+    public static TheoryData<string, string, string> ExpectedUniqueConstraints => new()
+    {
+        { "auth_identities", "auth_identities_provider_provider_subject_key", "provider,provider_subject" },
+        { "refresh_tokens", "refresh_tokens_token_hash_key", "token_hash" },
+        { "chip_ledger", "chip_ledger_idempotency_key_key", "idempotency_key" },                         // 02 §7 replay SSV / idempotência
+        { "cosmetics", "cosmetics_sku_key", "sku" },
+        { "daily_rewards_log", "daily_rewards_log_user_id_reward_date_kind_slot_key", "user_id,reward_date,kind,slot" }, // 02 §7 login 2x / 4º anúncio
+    };
+
+    [Theory]
+    [MemberData(nameof(ExpectedUniqueConstraints))]
+    public async Task Unique_constraint_exists(string table, string name, string columns)
+    {
+        var rows = await pg.QueryAsync($"""
+            SELECT string_agg(a.attname, ',' ORDER BY k.ord)
+            FROM pg_constraint c
+            CROSS JOIN LATERAL unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)
+            JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.attnum
+            WHERE c.contype='u' AND c.conname='{name}' AND c.conrelid='public.{table}'::regclass
+            GROUP BY c.oid
+            """, r => r.GetString(0));
+        Assert.Equal(columns, Assert.Single(rows));
+    }
+
+    [Fact]
+    public async Task No_unexpected_unique_constraints()
+    {
+        var names = await pg.QueryAsync("SELECT conname FROM pg_constraint WHERE contype='u' AND connamespace='public'::regnamespace", r => r.GetString(0));
+        Assert.Equal(ExpectedUniqueConstraints.Select(d => (string)d[1]).Order(), names.Order());
+    }
+
+    // UNIQUE por índice (colunas anuláveis / parcial): pg_indexes.indexdef
+    public static TheoryData<string, string> ExpectedUniqueIndexes => new()
+    {
+        // 02 §7 replay do callback SSV: coluna anulável (o EF não aceita chave alternativa anulável); NULLs não colidem.
+        { "daily_rewards_log_ad_transaction_id_key", "CREATE UNIQUE INDEX daily_rewards_log_ad_transaction_id_key ON public.daily_rewards_log USING btree (ad_transaction_id)" },
+        // 1 assento por usuário
+        { "ux_escrow_user", "CREATE UNIQUE INDEX ux_escrow_user ON public.table_escrow USING btree (user_id) WHERE (user_id IS NOT NULL)" },
+    };
+
+    [Theory]
+    [MemberData(nameof(ExpectedUniqueIndexes))]
+    public async Task Unique_index_exists(string name, string definition)
+    {
+        var rows = await pg.QueryAsync($"SELECT indexdef FROM pg_indexes WHERE schemaname='public' AND indexname='{name}'", r => r.GetString(0));
+        Assert.Equal(definition, Assert.Single(rows));
+    }
+
+    [Fact]
+    public async Task No_unexpected_unique_indexes_besides_constraints_and_primary_keys()
+    {
+        var names = await pg.QueryAsync("""
+            SELECT i.relname FROM pg_index x JOIN pg_class i ON i.oid = x.indexrelid
+            WHERE i.relnamespace='public'::regnamespace AND x.indisunique AND NOT x.indisprimary
+              AND NOT EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conindid = x.indexrelid)
+            """, r => r.GetString(0));
+        Assert.Equal(ExpectedUniqueIndexes.Select(d => (string)d[0]).Order(), names.Order());
+    }
+
+    [Theory]
+    [InlineData("ix_users_device", "CREATE INDEX ix_users_device ON public.users USING btree (device_hash)")]
+    [InlineData("ix_ledger_user_time", "CREATE INDEX ix_ledger_user_time ON public.chip_ledger USING btree (user_id, created_at DESC)")]
+    [InlineData("ix_hand_history_time", "CREATE INDEX ix_hand_history_time ON public.hand_history USING btree (ended_at)")]
+    public async Task Plain_index_exists(string name, string definition)
+    {
+        var rows = await pg.QueryAsync($"SELECT indexdef FROM pg_indexes WHERE schemaname='public' AND indexname='{name}'", r => r.GetString(0));
+        Assert.Equal(definition, Assert.Single(rows));
+    }
+
+    [Fact]
+    public void Model_has_no_pending_changes_against_the_migration_snapshot()
+    {
+        using var db = pg.NewContext();
+        Assert.False(db.Database.HasPendingModelChanges());
+    }
+
+    [Fact]
+    public async Task Tables_are_exactly_those_of_section_5()
+    {
+        var tables = await pg.QueryAsync(
+            "SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename <> '__EFMigrationsHistory'", r => r.GetString(0));
+        Assert.Equal(new[]
+        {
+            "ad_sessions", "auth_identities", "chip_ledger", "cosmetics", "daily_rewards_log", "hand_history",
+            "house_accounts", "refresh_tokens", "security_flags", "table_escrow", "user_cosmetics", "user_equipped",
+            "users", "wallets",
+        }.Order(), tables.Order());
+    }
+
+    [Fact]
+    public async Task Enum_types_have_the_labels_of_section_5()
+    {
+        var rows = await pg.QueryAsync(
+            "SELECT t.typname, string_agg(e.enumlabel, ',' ORDER BY e.enumsortorder) FROM pg_type t JOIN pg_enum e ON e.enumtypid=t.oid GROUP BY t.typname ORDER BY 1",
+            r => (r.GetString(0), r.GetString(1)));
+        Assert.Equal(new[]
+        {
+            ("cosmetic_type", "table_theme,card_back,avatar"),
+            ("ledger_reason", "signup_grant,daily_login,ad_reward,table_buyin,table_cashout,shop_purchase,crash_refund,admin_adjust"),
+            ("reward_kind", "login,ad"),
+            ("room_tier", "rookie,mid,high"),
+        }, rows.ToArray());
+    }
+
+    // (tabela, coluna, tabela referenciada) — todas NO ACTION (o DDL não declara ON DELETE)
+    public static TheoryData<string, string, string> ExpectedForeignKeys => new()
+    {
+        { "auth_identities", "user_id", "users" }, { "refresh_tokens", "user_id", "users" }, { "wallets", "user_id", "users" },
+        { "chip_ledger", "user_id", "users" }, { "table_escrow", "user_id", "users" }, { "user_cosmetics", "user_id", "users" },
+        { "user_cosmetics", "cosmetic_id", "cosmetics" }, { "user_equipped", "user_id", "users" },
+        { "user_equipped", "table_theme_id", "cosmetics" }, { "user_equipped", "card_back_id", "cosmetics" },
+        { "user_equipped", "avatar_id", "cosmetics" }, { "daily_rewards_log", "user_id", "users" },
+        { "ad_sessions", "user_id", "users" }, { "security_flags", "user_id", "users" },
+    };
+
+    [Fact]
+    public async Task Foreign_keys_are_exactly_those_of_section_5()
+    {
+        var rows = await pg.QueryAsync("""
+            SELECT c.conrelid::regclass::text, a.attname, c.confrelid::regclass::text, c.confdeltype::text
+            FROM pg_constraint c JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum = c.conkey[1]
+            WHERE c.contype='f' AND c.connamespace='public'::regnamespace
+            """, r => (r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3)));
+        Assert.All(rows, x => Assert.Equal("a", x.Item4));
+        Assert.Equal(
+            ExpectedForeignKeys.Select(d => ((string)d[0], (string)d[1], (string)d[2])).Order(),
+            rows.Select(x => (x.Item1, x.Item2, x.Item3)).Order());
+    }
+}
