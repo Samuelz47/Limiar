@@ -508,6 +508,9 @@ public sealed class HubHardeningVerificationTests
                 b.UseEnvironment("Production");
                 b.UseSetting("Jwt:Key", JwtKey);
                 b.UseSetting("PlayerDirectory:Secret", "prod-log-test-player-directory-secret-0001");
+                // M4-T3: Production exige o banco do auth guest (o pool só conecta no 1º uso) e o pepper.
+                b.UseSetting("ConnectionStrings:Limiar", "Host=127.0.0.1;Port=1;Database=unused;Username=unused;Password=unused");
+                b.UseSetting("Auth:DevicePepper", ServerFactory.TestPepper);
                 b.ConfigureLogging(l => l.AddProvider(logs));
             });
             return new ProductionLoggingApp(factory, logs);

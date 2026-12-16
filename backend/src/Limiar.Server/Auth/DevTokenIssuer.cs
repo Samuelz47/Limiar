@@ -5,21 +5,23 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Limiar.Server.Auth;
 
-/// <summary>Emissor JWT HS256 (claims <c>sub</c>, <c>name</c>, <c>jti</c>). Usado pelo endpoint de dev até o auth guest (M4).</summary>
+/// <summary>Emissor JWT HS256 (claims <c>sub</c>, <c>name</c>, <c>jti</c> e, no auth guest, <c>device_hash</c>), com <c>nbf</c> e <c>exp</c>.</summary>
 public sealed class DevTokenIssuer(IOptions<JwtOptions> options, TimeProvider time) : ITokenIssuer
 {
-    public IssuedToken Issue(string userId, string displayName)
+    public IssuedToken Issue(string userId, string displayName, string? deviceHash = null)
     {
         var o = options.Value;
         var now = time.GetUtcNow();
         var expires = now.AddMinutes(o.AccessMinutes);
+        List<Claim> claims =
+        [
+            new(JwtRegisteredClaimNames.Sub, userId),
+            new(JwtRegisteredClaimNames.Name, displayName),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
+        ];
+        if (!string.IsNullOrEmpty(deviceHash)) claims.Add(new Claim(Hubs.HubClaims.DeviceHash, deviceHash));
         var token = new JwtSecurityToken(
-            o.Issuer, o.Audience,
-            [
-                new Claim(JwtRegisteredClaimNames.Sub, userId),
-                new Claim(JwtRegisteredClaimNames.Name, displayName),
-                new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
-            ],
+            o.Issuer, o.Audience, claims,
             notBefore: now.UtcDateTime, expires: expires.UtcDateTime,
             signingCredentials: new SigningCredentials(o.SigningKey(), SecurityAlgorithms.HmacSha256));
         return new IssuedToken(userId, new JwtSecurityTokenHandler().WriteToken(token), expires.ToUnixTimeMilliseconds());
