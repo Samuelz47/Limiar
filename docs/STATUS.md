@@ -101,7 +101,7 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 | M4-T2 | Ledger, `PgWalletService`, `PgEscrowStore`, crash recovery | BE | fechada (#89) | D-051 (emenda de `03` §5: `house_ledger`, `wallet_operations`, append-only); trata P-70 e P-71; pede revisão do Security |
 | M4-T3 | Auth guest | BE | fechada (#88) | `/api/auth/guest`, `/refresh` (rotação, reuso → revoga todos), `link` 501, rate limit 10/min/IP; P-25 corrigida; spec `03` §3.7/§5 (D-050) e migração `AuthGuestSignupIp`; pede revisão do Security |
 | M4-T4 | Fluxo guest-first no app | MOB | a iniciar | T3 fechada (#88). Fecha a P-27 |
-| M4-T5 | Login diário | BE | a iniciar | T2 fechada (#89) |
+| M4-T5 | Login diário | BE | em PR #PR | T2 fechada (#89) |
 | M4-T6 | Tela de Recompensas | MOB | bloqueada | aguarda T4, T5 |
 | M4-T7 | `/api/ads/*` + SSV | BE | a iniciar | T2 fechada (#89) |
 | M4-T8 | AdMob Rewarded | MOB | bloqueada | aguarda T4, T7 |
