@@ -98,7 +98,7 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 | ID | Task | Ag. | Status | Nota |
 |---|---|---|---|---|
 | M4-T1 | `Limiar.Persistence` (EF Core + Npgsql) | BE | em PR #84 | migração `InitialCreate` + 36 testes Testcontainers |
-| M4-T2 | Ledger, `PgWalletService`, `PgEscrowStore`, crash recovery | BE | bloqueada | aguarda T1 |
+| M4-T2 | Ledger, `PgWalletService`, `PgEscrowStore`, crash recovery | BE | em PR | D-049 (emenda de `03` §5: `house_ledger`, `wallet_operations`, append-only); trata P-70 e P-71; pede revisão do Security |
 | M4-T3 | Auth guest | BE | bloqueada | aguarda T1 |
 | M4-T4 | Fluxo guest-first no app | MOB | bloqueada | aguarda T3 |
 | M4-T5 | Login diário | BE | bloqueada | aguarda T2 |
@@ -178,6 +178,9 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | P-69 | `daily_rewards_log.ad_transaction_id` UNIQUE virou **índice único** (o EF não aceita chave alternativa em coluna anulável), não constraint em `pg_constraint`; mesma semântica no PostgreSQL (NULLs não colidem). O Security confirma se atende ao item do `04` A6 | M4-T1 (#84) | Baixo | SEC | — | aberta (verificar no PR #84 ou na M4-T16) |
 | P-70 | Chave de idempotência do cash-out: `03` §5 regra 3 usa `{handNumber}`, o código em memória usa `stateVersion` (já no changelog da M2-T7) | M4-T1 (#84) | Info | BE | — | aberta → **M4-T2** |
 | P-71 | `03` §5 diz que o `chip_ledger` é append-only, mas o DDL não impõe (sem trigger nem `REVOKE UPDATE/DELETE`). Impor no banco é decisão de spec (`03` + Security) | M4-T1 (#84) | Info | SEC + BE | — | aberta, sem task (decidir antes da M4-T2 fechar) |
+| P-72 | M4-T2: crash **no meio da mão** em que alguém saiu (forfeit): o cash-out dele já creditou `stack − contribuição` e apagou o escrow; a mão é anulada (os outros voltam ao stack do início da mão), então a contribuição dele no pote some. Não cria fichas, perde. O LED-05 (`Σ carteiras + banca` = antes da mão anulada) só fecha exato sem saída no meio da mão. Opções: devolver a contribuição no recovery (precisa gravar o forfeit da mão em curso) ou aceitar e registrar em `04` | M4-T2 | Baixo | SEC + GD decidem; BE | — | aberta, sem task (cabe na M4-T20) |
+| P-73 | `hand_history` sem a retenção de 30 dias de `03` §5: o `PersistenceWorker` (M4-T2) grava, mas nenhum job apaga o que passa de 30 dias | M4-T2 | Info | BE | — | aberta, sem task (cabe na M4-T15 ou na M4-T13) |
+| P-74 | A carteira PostgreSQL só conhece contas `users.id` (uuid). Os tokens de dev e de tester (`sub` que não é uuid, M3-T16) ficam sem carteira (saldo 0, buy-in recusado). Ligar o Pg no staging (`ConnectionStrings:Limiar`) espera a M4-T3 (contas guest) ou contas de tester criadas no banco | M4-T2 | Médio | ORQ + BE | deploy do Pg no staging | aberta (resolve com a M4-T3/M4-T15) |
 
 ## 4. Próximo lote
 
