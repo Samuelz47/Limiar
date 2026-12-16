@@ -28,6 +28,13 @@ services:
       # cabeçalho vindo do IP fixo do proxy na edge-limiar (ProxyTrust do Program; SEC-T12-06). O
       # ASPNETCORE_FORWARDEDHEADERS_ENABLED, que confia em qualquer remetente, não é usado.
       ForwardedHeaders__KnownProxies__0: ${PROXY_IP:-10.89.10.2}
+      # Tokens de tester (M3-T16) só valem com esta flag (SEC-T16-01). Ligada por padrão no staging; a api NÃO sobe com
+      # ela ligada fora de Staging/Development, então a produção põe TESTER_TOKENS_ENABLED=false no .env.
+      Auth__TesterTokens__Enabled: ${TESTER_TOKENS_ENABLED:-true}
+      # Auth guest (M4-T3, 03 §3.7): sem a connection string, as rotas /api/auth/* não existem no staging; em Production
+      # as duas são obrigatórias (fail-fast). O postgres entra na M4-T15. Pepper: >= 32 bytes, só pelo .env.
+      ConnectionStrings__Limiar: ${DATABASE_CONNECTION_STRING:-}
+      Auth__DevicePepper: ${DEVICE_PEPPER:-}
     expose:
       - "8080"
     networks:

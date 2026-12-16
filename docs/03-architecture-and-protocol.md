@@ -378,6 +378,20 @@ Com `byForfeit: true`, nenhuma carta fechada é revelada e não há `ShowdownRev
 
 Tokens: access JWT (HS256 ou ES256), 15 min. Refresh opaco de 256 bits, guardado como hash SHA-256, 180 dias, rotativo. No app, o refresh fica em `flutter_secure_storage` (Keychain/Keystore).
 
+**Auth guest (M4-T3, D-050):**
+
+| Rota | Regra |
+|---|---|
+| `POST /api/auth/guest` | `deviceId`: 8–128 caracteres ASCII visíveis; `platform` ∈ `android`, `ios`; `appVersion`: 1–32 caracteres `[0-9A-Za-z.+-]`. Campo extra ou fora disso → `400 INVALID_REQUEST`. Cria `users` (`display_name` gerado, `device_hash`, hashes do IP), `auth_identities(guest, users.id)`, `wallets` e o 1º refresh numa transação só. Bônus de cadastro (`economy.json` `signupBonus`) só se o `device_hash` nunca recebeu bônus: `chip_ledger(signup_grant)` com `idempotency_key = 'signup:{hex(device_hash)}'` (o `UNIQUE` garante 1× por aparelho); senão a carteira nasce com 0. Mais de 3 contas guest do mesmo IP (IPv6: mesmo /64) em 24 h → `429 GUEST_LIMIT` |
+| `POST /api/auth/refresh` | Refresh desconhecido ou vencido → `401 INVALID_REFRESH`. Refresh **já revogado** (reuso) → revoga **todos** os refresh do usuário e responde `401 INVALID_REFRESH` (o app volta ao cadastro guest). Conta `banned` → revoga todos e `403 ACCOUNT_BANNED`. Sucesso: revoga o apresentado e devolve um novo (rotação) |
+| `POST /api/auth/link/{google\|apple}` | Exige JWT. `501 NOT_IMPLEMENTED` na v1.0; outro provedor → `404` |
+| todas as `/api/auth/*` | 10 req/min por IP (IPv6: /64) → `429 RATE_LIMITED` |
+
+- `accessExpiresAt` em epoch ms UTC. O access JWT leva `sub` = `users.id`, `name` = `display_name` e `device_hash` (hex, usado na exclusão do matchmaking, §4). O refresh é base64url de 32 bytes do CSPRNG; o banco guarda só o SHA-256.
+- Corpo de erro REST: `{ "error": { "code": "INVALID_REFRESH", "message": "…" } }` (texto genérico, como no hub).
+- Validação do JWT no servidor (SEC-T16-01): `nbf` e `exp` obrigatórios e `exp − nbf ≤ 30 dias`; `sub` com prefixo `tester_` só é aceito com `Auth:TesterTokens:Enabled = true`, que a api recusa fora de Staging/Development (falha a partida).
+- Configuração: `ConnectionStrings:Limiar` e `Auth:DevicePepper` (≥ 32 bytes, só pelo ambiente). Em Production os dois são obrigatórios (falha a partida); em Staging/Development, sem a connection string as rotas de auth não existem (`404`) e o acesso é o token de tester (M3-T16) ou o `/dev/token` (só Development com `DevAuth:Enabled`).
+
 ---
 
 ## 4. Matchmaking
@@ -414,9 +428,12 @@ CREATE TABLE users (
   device_hash      bytea NOT NULL,                  -- SHA-256(deviceId || pepper)
   status           varchar(12) NOT NULL DEFAULT 'active',  -- active | banned
   created_at       timestamptz NOT NULL DEFAULT now(),
-  last_seen_at     timestamptz NOT NULL DEFAULT now()
+  last_seen_at     timestamptz NOT NULL DEFAULT now(),
+  signup_ip_hash   bytea,                           -- SHA-256(IP de cadastro || pepper); IPv6: o /64 (D-050)
+  signup_net_hash  bytea                            -- SHA-256(rede /24 ou /64 || pepper), para o job de multi-conta de 04 A5
 );
 CREATE INDEX ix_users_device ON users(device_hash);
+CREATE INDEX ix_users_signup_ip ON users(signup_ip_hash, created_at) WHERE signup_ip_hash IS NOT NULL;
 
 CREATE TABLE auth_identities (               -- preparado para Account Linking
   id               bigserial PRIMARY KEY,
@@ -672,3 +689,4 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 | 2026-12-06 | M2-T8 | `Server/Tables/TableActor.Cash.cs`: livro de fichas por mesa (INV-02 conferida a cada lote), `LeaveTable`/`Rebuy` condicionais ao ocupante e pré-checagem da recompra antes do débito. Sem mudança no contrato SignalR | Backend & Engine Dev |
 | 2026-12-06 | D-030 | §5 regras 5 e 6 (`fix/recompra-replay-sem-debito`, SEC-T8-01/02): `IWalletService` com replay marcado (`WalletResult.Replayed`), chave presa ao conteúdo, `FindTopUpAsync`, estorno grava a recusa na chave e `GetTableNetAsync`; Matchmaker com `INV-02-LEDGER` a cada fim de mão. Sem mudança no contrato SignalR | Backend & Engine Dev |
 | 2026-12-07 | D-033 | §1, §6 e §7: borda num proxy Caddy compartilhado da VPS (`infra/proxy`), com rede própria por projeto (`edge-limiar`) e IP fixo do proxy; o compose do Limiar só sobe a api (sem porta publicada) e o site vai em `infra/limiar.caddy` (`install-site.sh`). A api confia no `X-Forwarded-For` só do IP do proxy (SEC-T12-06; sai o `ASPNETCORE_FORWARDEDHEADERS_ENABLED`). Os limites de memória continuam os do perfil de 2 GB mesmo numa VPS maior. Sem mudança no contrato | Backend & Engine Dev |
+| 2026-12-16 | D-050 | §3.7 auth guest (M4-T3): validação do corpo, bônus de cadastro 1× por `device_hash` pela `idempotency_key` `signup:{hex}`, 3 guests/IP (IPv6 /64)/24 h, refresh com rotação e reuso → revoga todos, `link` = 501, rate limit 10/min/IP, corpo de erro REST, claim `device_hash`, validação de vida do JWT e `tester_` (SEC-T16-01). §5: `users.signup_ip_hash`/`signup_net_hash` + índice `ix_users_signup_ip` (o limite por IP precisa de onde contar; o hash com pepper evita guardar IP em claro). Rotas novas, sem quebra: `protocolVersion` continua 1 | Backend & Engine Dev |
