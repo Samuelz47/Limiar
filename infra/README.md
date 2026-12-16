@@ -1,7 +1,7 @@
-# infra — staging na VPS (M2-T13, proxy compartilhado D-033)
+# infra — staging e produção na VPS (M2-T13, proxy compartilhado D-033, PostgreSQL M4-T15)
 
 A borda é um **proxy compartilhado da VPS** (`proxy/`): um Caddy só, que publica 80/443 e serve todos os projetos
-da máquina. O Limiar sobe só a `api` (`Limiar.Server`). O `postgres` entra no M4 (docs/03 §7).
+da máquina. O Limiar sobe a `api` (`Limiar.Server`) e, com o perfil `db`, o `postgres` (seção "PostgreSQL", docs/03 §7).
 
 ```
 Internet ──► proxy (Caddy, /srv/proxy, 80/443)
@@ -18,10 +18,12 @@ do IP fixo do proxy na `edge-limiar` (`10.89.10.2`, SEC-T12-06).
 | `proxy/docker-compose.yml` | O Caddy compartilhado, as redes `edge-<projeto>` (sub-rede e IP do proxy fixos) e o volume dos certificados |
 | `proxy/Caddyfile` | Opções globais (e-mail ACME, admin só no localhost do container, h1/h2) e `import` dos sites |
 | `proxy/.env.example` | `ACME_EMAIL` |
-| `docker-compose.yml` | A api do Limiar: limites de memória (03 §7), healthcheck, rotação de logs, redes `internal` e `edge-limiar` |
+| `docker-compose.yml` | A api do Limiar e, nos perfis `db` e `migrate`, o `postgres` e o passo de migração: limites de memória (03 §7), healthcheck, rotação de logs, redes `internal` e `edge-limiar` |
+| `postgres/` | `roles.sql` (papéis `limiar_owner`/`limiar_app`), `grants.sql` (o que a api pode), `pg_hba.conf`, `init/` (cria os papéis no 1º boot), `migrate/` (imagem do passo de migração), `verify-roles.sh` |
+| `backup/` | `pg_dump.sh` (backup diário, cópia fora da VPS com `rclone`) e `restore-test.sh` (restaura em um postgres descartável e confere) |
 | `limiar.caddy` | O site do Limiar: TLS, hub **só WebSocket**, `/admin/*` fechado na borda. É modelo: `__LIMIAR_DOMAIN__` |
 | `install-site.sh` | Gera o site com o `LIMIAR_DOMAIN`, instala em `/srv/proxy/sites/`, valida e recarrega o Caddy |
-| `.env.example` | Variáveis do Limiar (`LIMIAR_DOMAIN`, `JWT_KEY`, `PLAYER_DIRECTORY_SECRET`). O `.env` nunca vai para o git |
+| `.env.example` | Variáveis do Limiar (`LIMIAR_DOMAIN`, `JWT_KEY`, `PLAYER_DIRECTORY_SECRET`, senhas do banco, backup). O `.env` nunca vai para o git |
 | `smoke.sh` | Verifica TLS, redirecionamento, bloqueio de long polling/SSE, negotiate e Upgrade WebSocket |
 
 ## Primeiro deploy (VPS Ubuntu 24.04/Debian 12, x86)
@@ -55,6 +57,117 @@ do IP fixo do proxy na `edge-limiar` (`10.89.10.2`, SEC-T12-06).
 8. **Verificar:** `./smoke.sh`. Com um token válido, `ACCESS_TOKEN=<jwt> ./smoke.sh` exige `101 Switching Protocols`
    em `wss://staging.<dominio>/hubs/table` (o token vem do `Limiar.MintToken`, seção seguinte).
 
+## PostgreSQL (M4-T15, P-76, P-86, P-88, D-058)
+
+O `postgres` (17-alpine) é um serviço do compose no perfil **`db`**: sem `COMPOSE_PROFILES=db` no `.env` ele não sobe, e
+a api sobe sem banco como hoje (sem `/api/auth/*`, carteira em memória). Só na rede `internal` (nenhuma porta publicada),
+limite de 512 MB (03 §7; perfil de 1 GB: `PG_MEM_LIMIT=300m` e `PG_SHARED_BUFFERS=64MB`), volume `pgdata`, logs rotacionados.
+
+| Papel | Quem usa | O que pode |
+|---|---|---|
+| `postgres` (superusuário) | `docker compose exec` (backup, manutenção) | Só pelo socket do container; o `pg_hba.conf` não o deixa entrar pela rede |
+| `limiar_owner` | **só o passo `migrate`** | Dono do banco e das tabelas: cria e altera o esquema |
+| `limiar_app` | **a api** | Não é dono de nada. Sem `ALTER`/`DROP`/`TRUNCATE`/`CREATE`/`TRIGGER`; sem `UPDATE`/`DELETE` nos ledgers; `UPDATE` só nas colunas de `postgres/grants.sql`. Por isso não desliga o trigger append-only (`ALTER TABLE … DISABLE TRIGGER` exige ser dono; SEC-M4L-05) |
+
+A api ainda confere sozinha: com `Persistence__EnforceProductionProfile=true` (o compose liga), ela **recusa subir** se
+a migração estiver ligada na partida, se o crash recovery estiver desligado ou se a conta conectada for superusuária,
+dona das tabelas ou puder criar objetos.
+
+### Subir o PostgreSQL (staging ou produção)
+
+> ⚠️ **Staging da VPS: ligue o PostgreSQL só depois do merge da M4-T25** (P-84: trava de instância única; condição da
+> D-052). Sem ela, uma 2ª instância da api com a 1ª viva **cria fichas** no crash recovery. Até lá o staging segue sem
+> `COMPOSE_PROFILES=db`. Fora da VPS (sua máquina, CI), pode subir quando quiser.
+
+1. **Senhas** (uma vez; só `[A-Za-z0-9]`, porque a do `limiar_app` entra numa connection string). No `infra/.env`:
+   ```bash
+   cd /srv/limiar/infra
+   {
+     echo "COMPOSE_PROFILES=db"
+     echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+     echo "LIMIAR_OWNER_PASSWORD=$(openssl rand -hex 24)"
+     echo "LIMIAR_APP_PASSWORD=$(openssl rand -hex 24)"
+     echo "DEVICE_PEPPER=$(openssl rand -base64 32)"
+   } >> .env && chmod 600 .env
+   ```
+   Em **produção** acrescente `ASPNETCORE_ENVIRONMENT=Production` e `TESTER_TOKENS_ENABLED=false`. Guarde o `DEVICE_PEPPER`
+   (trocá-lo "esquece" os aparelhos que já receberam bônus) e as senhas (cofre do PO). As senhas só valem no **primeiro boot
+   do volume**: depois, trocar é `ALTER ROLE` (abaixo).
+2. **Banco e papéis** (o 1º boot do volume roda `postgres/roles.sql`: cria `limiar_owner`, `limiar_app` e o banco `limiar`):
+   ```bash
+   docker compose up -d postgres && docker compose ps      # espere "healthy"
+   ```
+3. **Migrações, como `limiar_owner`** (o passo do deploy, P-76). Gera o script SQL das migrações do EF, aplica e reaplica o
+   `grants.sql`. É idempotente e roda a cada deploy que mude o esquema; dois ao mesmo tempo viram um (advisory lock):
+   ```bash
+   docker compose run --rm --build migrate        # termina listando as migrações aplicadas
+   ```
+   A api **nunca** migra (`Persistence__MigrateOnStartup=false` e o perfil de produção). Esquema novo = `git pull`, este
+   passo e só depois `docker compose up -d --build api`.
+4. **Api** (agora com `ConnectionStrings__Limiar` montada do `LIMIAR_APP_PASSWORD`, como `limiar_app`):
+   ```bash
+   docker compose up -d --build api
+   docker compose logs api | grep -E "conectou como|Crash recovery"   # "conectou como 'limiar_app'" e "nenhum escrow pendente"
+   ```
+5. **Verificar:**
+   ```bash
+   ./postgres/verify-roles.sh      # tenta o que o limiar_app NÃO pode (ALTER … DISABLE TRIGGER, TRUNCATE, DROP…): tudo "recusado"
+   ./smoke.sh                      # borda; com o postgres, o /api/auth/guest passa a existir:
+   curl -s -X POST https://staging.<dominio>/api/auth/guest -H 'Content-Type: application/json' \
+        -d '{"deviceId":"smoke-device-0001","platform":"android","appVersion":"1.0.0"}'   # 200 + userId/accessToken/refreshToken
+   ```
+   (3 contas por IP em 24 h: o teste gasta uma.) O `verify-roles.sh` também mostra por qual papel as conexões abertas entraram:
+   só `limiar_app`.
+
+### Atualizar com o banco no ar
+```bash
+cd /srv/limiar/infra && git pull --ff-only
+docker compose run --rm --build migrate          # só é preciso se o esquema mudou; sem mudança, não faz nada
+docker compose up -d --build api                 # drain antes (seção "Atualizar"): troca derruba as mesas
+```
+Task nova que cria tabela ou escreve em coluna nova **precisa** conceder em `postgres/grants.sql` (a tabela nasce sem acesso
+para a api) e na matriz do `DbRolesTests`.
+
+### Backup diário, fora da VPS
+`backup/pg_dump.sh` faz `pg_dump -Fc` do banco `limiar`, confere que o arquivo é legível e tem as tabelas do ledger, grava o
+SHA-256, **envia para fora da VPS com o `rclone`** e confere a cópia (`rclone check`). Sem destino configurado ele falha (backup
+só na própria VPS não conta). Guarda 7 dias no disco e 30 dias no destino.
+```bash
+apt-get install -y rclone                   # ou https://rclone.org/install/
+rclone config                               # crie um remoto (S3, B2, R2, Drive…); para cifrar no destino, um remoto do tipo `crypt` sobre ele
+echo 'BACKUP_RCLONE_REMOTE=meu-remoto:limiar-backups' >> /srv/limiar/infra/.env     # o monitor é opcional: BACKUP_PING_URL=<url do healthchecks.io>
+/srv/limiar/infra/backup/pg_dump.sh         # primeira rodada à mão: confira o arquivo no destino
+( crontab -l 2>/dev/null; echo '17 4 * * * /srv/limiar/infra/backup/pg_dump.sh >> /var/log/limiar-backup.log 2>&1' ) | crontab -
+```
+O dump é sem dono e sem ACL: a restauração recria os papéis (`roles.sql`) e reaplica o `grants.sql`. Nada de segredo vai no
+arquivo (o dump não leva senhas de papéis; os hashes de aparelho/IP já são com pepper), mas ele tem o ledger inteiro: cifre
+no destino.
+
+### Restaurar (roteiro, e teste em máquina limpa)
+**Teste (rode uma vez por mês e depois de mudar o backup)**, em qualquer máquina com Docker, sem tocar no banco real:
+```bash
+rclone copy meu-remoto:limiar-backups/limiar-<data>.dump  /tmp/restore/ && rclone copy meu-remoto:limiar-backups/limiar-<data>.dump.sha256 /tmp/restore/
+./backup/restore-test.sh /tmp/restore/limiar-<data>.dump
+# sobe um postgres:17-alpine descartável, recria os papéis, pg_restore, grants.sql e confere: sha256, tabelas, 6 triggers
+# append-only, carteira = Σ chip_ledger por conta, banca = Σ house_ledger, nenhum saldo negativo, limiar_app recusado. Termina com "Restauração ok."
+```
+**Desastre real (VPS nova ou volume perdido):** 1) siga "Subir o PostgreSQL" até o passo 2 (volume vazio, papéis criados);
+2) `docker compose exec -T postgres pg_restore -U postgres -d limiar --no-owner --no-acl --role=limiar_owner --exit-on-error < limiar-<data>.dump`;
+3) `docker compose run --rm migrate` (aplica o que faltar e reaplica os grants); 4) `docker compose up -d api`: o crash recovery
+devolve às carteiras o escrow das mesas que estavam abertas no backup (`crash_refund`). Ajuste feito depois do backup se perde:
+o RPO é de até 24 h.
+
+### Trocar senha de papel
+```bash
+docker compose exec -T postgres psql -U postgres -c "ALTER ROLE limiar_app PASSWORD '<nova>'"   # e edite LIMIAR_APP_PASSWORD no .env
+docker compose up -d api                                                                        # recria a api com a connection string nova
+```
+(Com `ALTER ROLE limiar_owner …` é igual, sem recriar nada além do `.env`.)
+
+### Teste sem a VPS (como esta task foi validada)
+`docker compose -p limiartest --env-file <env de teste> up -d postgres`, `run --rm migrate`, `up -d api`, `verify-roles.sh` com
+`COMPOSE_PROJECT_NAME=limiartest`. Os testes de CI (`DbRolesTests`, Testcontainers) rodam os mesmos `roles.sql`/`grants.sql`.
+
 ## Reaplicar o `ip_range` da `edge-limiar` (P-16, uma vez; só o PO, na VPS)
 
 O `proxy/docker-compose.yml` agora fixa `ip_range: 10.89.10.128/25` na `edge-limiar`: IPs dinâmicos só de `.128` a `.255`,
@@ -82,7 +195,7 @@ docker network inspect edge-limiar --format '{{range .Containers}}{{.Name}} {{.I
 
 ## Token de tester (M3-T16)
 
-O staging não tem `/dev/token` (só existe em Development com `DevAuth:Enabled`, SEC-T12-08) e, enquanto não tiver postgres (M4-T15), não tem o auth guest (M4-T3).
+O staging não tem `/dev/token` (só existe em Development com `DevAuth:Enabled`, SEC-T12-08) e, enquanto o `postgres` não estiver ligado (seção "PostgreSQL"), não tem o auth guest (M4-T3).
 Para o app e o `smoke.sh` entrarem no hub, o `Limiar.MintToken` (`backend/tools/`) emite um JWT HS256 de tester
 assinado com o `JWT_KEY` do staging, pelo mesmo emissor do servidor (`DevTokenIssuer`: mesmos `iss`, `aud` e claims).
 Ele roda **na sua máquina** (SDK .NET 10), não na VPS: o servidor não ganha rota de emissão nenhuma.
