@@ -101,7 +101,13 @@ public static class HubServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         // 04 A6 item 7: só WebSocket também na API (não depende do Caddy). Sem LongPolling/SSE (token na query em vários requests).
-        return endpoints.MapHub<TableHub>(TableHub.Path, o => o.Transports = HttpTransportType.WebSockets);
+        // 04 A4 (SEC-M4L-04, P-85): a conexão fecha no `exp` do JWT; o app reconecta com um token novo (que exige refresh),
+        // então conta banida ou com os refresh revogados não segue jogando pelo WebSocket aberto.
+        return endpoints.MapHub<TableHub>(TableHub.Path, o =>
+        {
+            o.Transports = HttpTransportType.WebSockets;
+            o.CloseOnAuthenticationExpiration = true;
+        });
     }
 
     private sealed class SubClaimUserIdProvider : IUserIdProvider
