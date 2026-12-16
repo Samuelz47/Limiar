@@ -30,4 +30,7 @@ public sealed class PgEscrowStore(LedgerService ledger) : IEscrowStore
         ArgumentNullException.ThrowIfNull(stacks);
         return await _ledger.PersistHandAsync(tableId, handNumber, [.. stacks.Select(s => (s.Seat, s.Stack))], ct).ConfigureAwait(false);
     }
+
+    public async ValueTask<bool> IsTableIdUsedAsync(string tableId, CancellationToken ct = default) =>
+        await _ledger.IsTableIdUsedAsync(tableId, ct).ConfigureAwait(false);
 }

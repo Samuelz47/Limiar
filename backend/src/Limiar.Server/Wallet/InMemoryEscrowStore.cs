@@ -8,6 +8,7 @@ namespace Limiar.Server.Wallet;
 public sealed class InMemoryEscrowStore : IEscrowStore
 {
     private readonly Dictionary<(string TableId, int Seat), EscrowEntry> _entries = [];
+    private readonly HashSet<string> _tableIds = new(StringComparer.Ordinal);
 
     /// <summary>Lock compartilhado com a carteira em memória.</summary>
     internal Lock Gate { get; } = new();
@@ -47,6 +48,11 @@ public sealed class InMemoryEscrowStore : IEscrowStore
         return ValueTask.FromResult(changed);
     }
 
+    public ValueTask<bool> IsTableIdUsedAsync(string tableId, CancellationToken ct = default)
+    {
+        lock (Gate) return ValueTask.FromResult(_tableIds.Contains(tableId));
+    }
+
     /// <summary>Σ stacks em escrow (conservação, regra de ouro 6). Para testes e métricas.</summary>
     public long TotalStack
     {
@@ -64,7 +70,11 @@ public sealed class InMemoryEscrowStore : IEscrowStore
     internal EscrowEntry? FindUser(string userId) =>
         _entries.Values.FirstOrDefault(e => e.Owner.Type == EscrowOwnerType.User && e.Owner.UserId == userId);
 
-    internal void Insert(EscrowEntry entry) => _entries.Add((entry.TableId, entry.Seat), entry);
+    internal void Insert(EscrowEntry entry)
+    {
+        _entries.Add((entry.TableId, entry.Seat), entry);
+        _tableIds.Add(entry.TableId);
+    }
 
     internal void Replace(EscrowEntry entry) => _entries[(entry.TableId, entry.Seat)] = entry;
 

@@ -49,4 +49,11 @@ public interface IEscrowStore
     /// <c>hand_number &lt; handNumber</c> (reaplicar a mesma mão não muda nada). Devolve quantos mudaram.
     /// </summary>
     ValueTask<int> PersistHandAsync(string tableId, long handNumber, IReadOnlyList<EscrowStack> stacks, CancellationToken ct = default);
+
+    /// <summary>
+    /// O id de mesa já foi usado (SEC-M4L-02)? As chaves de cash-out e de bot levam o id da mesa, que só é único dentro do
+    /// processo; o Matchmaker confere aqui antes de criar a mesa. PostgreSQL: qualquer escrow, operação ou lançamento com
+    /// esse id (inclusive de boots anteriores). Memória: os ids que esta instância já viu.
+    /// </summary>
+    ValueTask<bool> IsTableIdUsedAsync(string tableId, CancellationToken ct = default);
 }

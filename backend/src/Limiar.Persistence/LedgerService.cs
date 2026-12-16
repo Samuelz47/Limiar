@@ -50,26 +50,49 @@ public sealed record LedgerRecoveryReport(int Refunded, long ToWallets, long ToH
 /// <c>UNIQUE</c> na chave), escrow e <c>wallet_operations</c> (conteúdo, conta e desfecho da chave) mudam juntos.
 /// Todas as checagens vêm antes da 1ª escrita: falha não grava nada e a mesma chave pode ser tentada de novo.
 /// Ordem de travas: chave → escrow → carteira/banca (o buy-in, que cria o escrow, trava a carteira e só lê o escrow).
+/// <para>
+/// Timeout curto (SEC-M4L-01): cada operação com chave tem <see cref="OperationTimeout"/> no total (abrir a conexão,
+/// esperar a trava da chave, as instruções e o commit; padrão 5 s, contra os 30 s do Npgsql), e cada leitura avulsa
+/// o mesmo valor como <c>CommandTimeout</c>. Estourou: <see cref="OperationCanceledException"/> (ou
+/// <see cref="NpgsqlException"/>) e a transação não é gravada; quem chama repete com a mesma chave ou põe o assento
+/// em quarentena (o Matchmaker faz isso fora do laço dele).
+/// </para>
 /// </summary>
-public sealed class LedgerService(NpgsqlDataSource dataSource)
+public sealed class LedgerService(NpgsqlDataSource dataSource, TimeSpan? operationTimeout = null)
 {
     public const int MaxKeyLength = 100;
     public const string RevertPrefix = "revert:";
 
+    /// <summary>Teto padrão de uma operação (SEC-M4L-01).</summary>
+    public static readonly TimeSpan DefaultOperationTimeout = TimeSpan.FromSeconds(5);
+
     private readonly NpgsqlDataSource _ds = dataSource ?? throw new ArgumentNullException(nameof(dataSource));
+
+    /// <summary>Teto de cada operação (ver o resumo da classe).</summary>
+    public TimeSpan OperationTimeout { get; } = operationTimeout is { } t && t > TimeSpan.Zero ? t : DefaultOperationTimeout;
+
+    private int CommandTimeoutSeconds => Math.Max(1, (int)Math.Ceiling(OperationTimeout.TotalSeconds));
+
+    /// <summary>Comando avulso (fora de transação) com o timeout curto.</summary>
+    private NpgsqlCommand Read(string sql)
+    {
+        var cmd = _ds.CreateCommand(sql);
+        cmd.CommandTimeout = CommandTimeoutSeconds;
+        return cmd;
+    }
 
     // ------------------------------------------------------------------ leituras
 
     public async Task<long> GetBalanceAsync(Guid userId, CancellationToken ct = default)
     {
-        await using var cmd = _ds.CreateCommand("SELECT balance FROM wallets WHERE user_id = $1");
+        await using var cmd = Read("SELECT balance FROM wallets WHERE user_id = $1");
         cmd.Parameters.Add(Uuid(userId));
         return await cmd.ExecuteScalarAsync(ct) is long b ? b : 0;
     }
 
     public async Task<long> GetHouseBalanceAsync(RoomTier tier, CancellationToken ct = default)
     {
-        await using var cmd = _ds.CreateCommand("SELECT balance FROM house_accounts WHERE tier = $1");
+        await using var cmd = Read("SELECT balance FROM house_accounts WHERE tier = $1");
         cmd.Parameters.Add(new NpgsqlParameter<RoomTier> { TypedValue = tier });
         return await cmd.ExecuteScalarAsync(ct) is long b ? b : 0;
     }
@@ -99,7 +122,7 @@ public sealed class LedgerService(NpgsqlDataSource dataSource)
     /// <summary><c>INV-02-LEDGER</c>: ledger da mesa e Σ escrow da mesa numa consulta só (<c>ix_ledger_ref</c>, SEC-T8-08 d).</summary>
     public async Task<LedgerTableAudit> AuditTableAsync(string tableId, CancellationToken ct = default)
     {
-        await using var cmd = _ds.CreateCommand("""
+        await using var cmd = Read("""
             SELECT
               (SELECT COALESCE(-SUM(delta), 0) FROM chip_ledger
                  WHERE ref_id = $1 AND reason IN ('table_buyin', 'table_cashout', 'crash_refund'))::bigint
@@ -112,6 +135,24 @@ public sealed class LedgerService(NpgsqlDataSource dataSource)
         return new LedgerTableAudit(r.GetInt64(0), r.GetInt64(1));
     }
 
+    /// <summary>
+    /// O id de mesa já aparece no banco (SEC-M4L-02)? Escrow, <c>wallet_operations</c> ou lançamento com
+    /// <c>ref_id = tableId</c>. O id só é único dentro do processo; reaproveitá-lo depois de um reinício repetiria as chaves
+    /// de cash-out e de bot (que levam o id) e transformaria uma operação nova em replay sem efeito.
+    /// </summary>
+    public async Task<bool> IsTableIdUsedAsync(string tableId, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tableId);
+        await using var cmd = Read("""
+            SELECT EXISTS (SELECT 1 FROM table_escrow WHERE table_id = $1)
+                OR EXISTS (SELECT 1 FROM wallet_operations WHERE table_id = $1)
+                OR EXISTS (SELECT 1 FROM chip_ledger WHERE ref_id = $1)
+                OR EXISTS (SELECT 1 FROM house_ledger WHERE ref_id = $1)
+            """);
+        cmd.Parameters.Add(Text(tableId));
+        return await cmd.ExecuteScalarAsync(ct) is true;
+    }
+
     // ------------------------------------------------------------------ operações com chave
 
     /// <summary>Buy-in (03 §4 passo 3, §5 regra 1): debita a carteira (ou a banca) e cria o escrow com <c>stack = amount</c>.</summary>
@@ -120,7 +161,7 @@ public sealed class LedgerService(NpgsqlDataSource dataSource)
     {
         CheckKey(key);
         var op = new OpContent("buyin", owner, tier, tableId, seat, amount);
-        return RunAsync(key, async (c, tx) =>
+        return RunAsync(key, async (c, tx, ct) =>
         {
             if (await FindOpAsync(c, tx, key, ct) is { } done) return Replay(done, op, null);
             var balance = await LockAccountAsync(c, tx, owner, tier, ct);
@@ -149,7 +190,7 @@ public sealed class LedgerService(NpgsqlDataSource dataSource)
     public Task<LedgerResult> TopUpAsync(string tableId, int seat, long amount, string key, CancellationToken ct = default)
     {
         CheckKey(key);
-        return RunAsync(key, async (c, tx) =>
+        return RunAsync(key, async (c, tx, ct) =>
         {
             var e = await LockEscrowAsync(c, tx, tableId, seat, ct);
             if (await FindOpAsync(c, tx, key, ct) is { } done) return Replay(done, TopUpContent(tableId, seat, amount), e);
@@ -170,6 +211,9 @@ public sealed class LedgerService(NpgsqlDataSource dataSource)
     public async Task<LedgerResult?> FindTopUpAsync(string tableId, int seat, long amount, string key, CancellationToken ct = default)
     {
         CheckKey(key);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(OperationTimeout);
+        ct = timeout.Token;
         await using var c = await _ds.OpenConnectionAsync(ct);
         if (await FindOpAsync(c, null, key, ct) is not { } done) return null;
         var e = (await ReadEscrowAsync(c, null, "WHERE table_id = $1 AND seat = $2", ct, Text(tableId), Small(seat))).FirstOrDefault();
@@ -187,7 +231,7 @@ public sealed class LedgerService(NpgsqlDataSource dataSource)
         ArgumentException.ThrowIfNullOrWhiteSpace(refusalCode);
         if (refusalCode.Length > 32) throw new ArgumentException("Código de recusa com mais de 32 caracteres.", nameof(refusalCode));
         var revertKey = RevertPrefix + key;
-        return RunAsync(key, async (c, tx) =>
+        return RunAsync(key, async (c, tx, ct) =>
         {
             await AdvisoryLockAsync(c, tx, revertKey, ct); // a chave original já está travada pelo RunAsync
             var e = await LockEscrowAsync(c, tx, tableId, seat, ct);
@@ -219,7 +263,7 @@ public sealed class LedgerService(NpgsqlDataSource dataSource)
     public Task<LedgerResult> CashOutAsync(string tableId, int seat, long amount, string key, CancellationToken ct = default)
     {
         CheckKey(key);
-        return RunAsync(key, async (c, tx) =>
+        return RunAsync(key, async (c, tx, ct) =>
         {
             var e = await LockEscrowAsync(c, tx, tableId, seat, ct);
             var content = new OpContent("cashout", e?.Owner ?? default, e?.Tier ?? default, tableId, seat, amount);
@@ -250,7 +294,7 @@ public sealed class LedgerService(NpgsqlDataSource dataSource)
         ArgumentNullException.ThrowIfNull(stacks);
         if (stacks.Count == 0) return 0;
         foreach (var s in stacks) ArgumentOutOfRangeException.ThrowIfNegative(s.Stack);
-        await using var cmd = _ds.CreateCommand("""
+        await using var cmd = Read("""
             UPDATE table_escrow e SET stack = v.stack, hand_number = $2, updated_at = now()
             FROM unnest($3::smallint[], $4::bigint[]) AS v(seat, stack)
             WHERE e.table_id = $1 AND e.seat = v.seat AND e.hand_number < $2
@@ -274,7 +318,7 @@ public sealed class LedgerService(NpgsqlDataSource dataSource)
         foreach (var row in await ListEscrowAsync(ct))
         {
             var key = $"crash:{row.TableId}:{row.Seat}:{row.HandNumber}:{(row.Owner.IsBot ? "bot" : row.Owner.UserId!.Value.ToString("D"))}";
-            var r = await RunAsync(key, async (c, tx) =>
+            var r = await RunAsync(key, async (c, tx, ct) =>
             {
                 var e = await LockEscrowAsync(c, tx, row.TableId, row.Seat, ct);
                 if (e is null || e.Owner != row.Owner || e.HandNumber != row.HandNumber) return null; // já recuperado ou mudou
@@ -339,16 +383,21 @@ public sealed class LedgerService(NpgsqlDataSource dataSource)
     /// outra transação ao mesmo tempo (UNIQUE do escrow) vira <c>AlreadySeated</c>; chave já lançada no ledger por outra
     /// operação (UNIQUE do lançamento) vira <c>InvalidAmount</c> marcado como replay, sem efeito.
     /// </summary>
-    private async Task<T> RunAsync<T>(string key, Func<NpgsqlConnection, NpgsqlTransaction, Task<T>> body, CancellationToken ct)
+    private async Task<T> RunAsync<T>(
+        string key, Func<NpgsqlConnection, NpgsqlTransaction, CancellationToken, Task<T>> body, CancellationToken outer)
     {
         for (var attempt = 1; ; attempt++)
         {
+            // Timeout curto da operação inteira (SEC-M4L-01): conexão, trava da chave, instruções e commit.
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(outer);
+            timeout.CancelAfter(OperationTimeout);
+            var ct = timeout.Token;
             await using var c = await _ds.OpenConnectionAsync(ct);
             await using var tx = await c.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
             try
             {
                 await AdvisoryLockAsync(c, tx, key, ct);
-                var result = await body(c, tx);
+                var result = await body(c, tx, ct);
                 await tx.CommitAsync(ct);
                 return result;
             }
@@ -439,16 +488,20 @@ public sealed class LedgerService(NpgsqlDataSource dataSource)
             var after = await w.ExecuteScalarAsync(ct) is long b
                 ? b
                 : throw new InvalidOperationException($"Carteira inexistente para {owner.UserId}.");
-            await ExecAsync(c, tx, $"""
+            // SEC-M4L-07 (b): o motivo vai como parâmetro tipado (enum ledger_reason), nunca interpolado no SQL.
+            await ExecAsync(c, tx, """
                 INSERT INTO chip_ledger (user_id, delta, balance_after, reason, ref_id, idempotency_key)
-                VALUES ($1, $2, $3, '{reason}'::ledger_reason, $4, $5)
-                """, ct, Uuid(owner.UserId), Big(delta), Big(after), Text(refId), Text(key));
+                VALUES ($1, $2, $3, $4, $5, $6)
+                """, ct, Uuid(owner.UserId), Big(delta), Big(after), Reason(UserReason(reason)), Text(refId), Text(key));
             return after;
         }
     }
 
     private async Task<List<LedgerEscrow>> ReadEscrowAsync(string where, CancellationToken ct, params NpgsqlParameter[] args)
     {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(OperationTimeout);
+        ct = timeout.Token;
         await using var c = await _ds.OpenConnectionAsync(ct);
         return await ReadEscrowAsync(c, null, where, ct, args);
     }
@@ -483,4 +536,14 @@ public sealed class LedgerService(NpgsqlDataSource dataSource)
     private static NpgsqlParameter Big(long v) => new() { NpgsqlDbType = NpgsqlDbType.Bigint, Value = v };
     private static NpgsqlParameter Uuid(Guid? v) => new() { NpgsqlDbType = NpgsqlDbType.Uuid, Value = v is { } g ? g : DBNull.Value };
     private static NpgsqlParameter Tier(RoomTier v) => new NpgsqlParameter<RoomTier> { TypedValue = v };
+    private static NpgsqlParameter Reason(LedgerReason v) => new NpgsqlParameter<LedgerReason> { TypedValue = v };
+
+    /// <summary>Motivo do lançamento de mesa de um usuário no <c>chip_ledger</c>; outro valor é erro de quem chama.</summary>
+    internal static LedgerReason UserReason(string reason) => reason switch
+    {
+        "table_buyin" => LedgerReason.TableBuyin,
+        "table_cashout" => LedgerReason.TableCashout,
+        "crash_refund" => LedgerReason.CrashRefund,
+        _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "Motivo de lançamento de mesa desconhecido."),
+    };
 }
