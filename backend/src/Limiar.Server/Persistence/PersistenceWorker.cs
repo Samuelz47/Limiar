@@ -12,7 +12,7 @@ public sealed record HandRecord(
     Guid HandId, string TableId, string Tier, long HandNumber, int LimitValue, long StartedAtMs, long EndedAtMs, string SummaryJson);
 
 /// <summary>
-/// <c>PersistenceWorker</c> (03 §1, §5 regra 2, D-049): grava o <c>hand_history</c> fora do loop do Matchmaker e da
+/// <c>PersistenceWorker</c> (03 §1, §5 regra 2, D-051): grava o <c>hand_history</c> fora do loop do Matchmaker e da
 /// thread da mesa. Fila limitada a <see cref="Capacity"/> itens; <see cref="TryEnqueue"/> nunca bloqueia: fila cheia
 /// descarta a mão com log de erro (<see cref="Dropped"/>). Um leitor só, em lotes, com
 /// <c>ON CONFLICT (hand_id) DO NOTHING</c> (regravar a mesma mão não duplica). Erro do banco: tenta de novo com espera

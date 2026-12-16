@@ -26,7 +26,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "cosmetics", "cosmetics_price_check", "price >= 0" },
         { "daily_rewards_log", "daily_rewards_log_slot_check", "slot BETWEEN 1 AND 3" },                 // 02 §7 4º anúncio
         { "daily_rewards_log", "daily_rewards_log_check", "kind = 'ad' OR slot = 1" },                   // login: sempre slot 1
-        // M4-T2 (D-049)
+        // M4-T2 (D-051)
         { "house_ledger", "house_ledger_delta_check", "delta <> 0" },
         { "house_ledger", "house_ledger_reason_check", "reason = ANY (ARRAY['bot_buyin','bot_rebuy','bot_cashout','crash_refund'])" }, // pg grava IN como = ANY
         { "wallet_operations", "wallet_operations_kind_check", "kind = ANY (ARRAY['buyin','topup','revert','cashout','crash'])" },
@@ -64,7 +64,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "chip_ledger", "chip_ledger_idempotency_key_key", "idempotency_key" },                         // 02 §7 replay SSV / idempotência
         { "cosmetics", "cosmetics_sku_key", "sku" },
         { "daily_rewards_log", "daily_rewards_log_user_id_reward_date_kind_slot_key", "user_id,reward_date,kind,slot" }, // 02 §7 login 2x / 4º anúncio
-        { "house_ledger", "house_ledger_idempotency_key_key", "idempotency_key" },                       // M4-T2 (D-049)
+        { "house_ledger", "house_ledger_idempotency_key_key", "idempotency_key" },                       // M4-T2 (D-051)
     };
 
     [Theory]
@@ -144,7 +144,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
             "ad_sessions", "auth_identities", "chip_ledger", "cosmetics", "daily_rewards_log", "hand_history",
             "house_accounts", "refresh_tokens", "security_flags", "table_escrow", "user_cosmetics", "user_equipped",
             "users", "wallets",
-            "house_ledger", "wallet_operations", // M4-T2 (D-049)
+            "house_ledger", "wallet_operations", // M4-T2 (D-051)
         }.Order(), tables.Order());
     }
 
@@ -172,7 +172,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "user_equipped", "table_theme_id", "cosmetics" }, { "user_equipped", "card_back_id", "cosmetics" },
         { "user_equipped", "avatar_id", "cosmetics" }, { "daily_rewards_log", "user_id", "users" },
         { "ad_sessions", "user_id", "users" }, { "security_flags", "user_id", "users" },
-        { "wallet_operations", "user_id", "users" }, // M4-T2 (D-049)
+        { "wallet_operations", "user_id", "users" }, // M4-T2 (D-051)
     };
 
     [Fact]

@@ -1,6 +1,6 @@
 namespace Limiar.Persistence;
 
-// Tabelas da M4-T2 (docs/03 §5, D-049). Espelham o DDL 1:1, sem lógica: a lógica fica no LedgerService.
+// Tabelas da M4-T2 (docs/03 §5, D-051). Espelham o DDL 1:1, sem lógica: a lógica fica no LedgerService.
 
 /// <summary>Lançamento da banca dos bots (<c>house_ledger</c>, 02 §6). Append-only, como o <c>chip_ledger</c>.</summary>
 public sealed class HouseLedgerEntry

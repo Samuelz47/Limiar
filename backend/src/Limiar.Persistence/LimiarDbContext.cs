@@ -216,7 +216,7 @@ public sealed class LimiarDbContext(DbContextOptions<LimiarDbContext> options) :
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.NoAction);
         });
 
-        LedgerModel.Configure(mb); // M4-T2 (D-049)
+        LedgerModel.Configure(mb); // M4-T2 (D-051)
 
         ApplySnakeCaseAndPostgresNames(mb);
     }

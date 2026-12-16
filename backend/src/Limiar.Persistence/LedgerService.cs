@@ -45,7 +45,7 @@ public readonly record struct LedgerTableAudit(long LedgerNet, long EscrowTotal)
 public sealed record LedgerRecoveryReport(int Refunded, long ToWallets, long ToHouse, int Skipped);
 
 /// <summary>
-/// Ledger de fichas no PostgreSQL (03 §5, D-049). Cada operação é uma transação só, com
+/// Ledger de fichas no PostgreSQL (03 §5, D-051). Cada operação é uma transação só, com
 /// <c>pg_advisory_xact_lock</c> da chave: carteira/banca, lançamento (<c>chip_ledger</c>/<c>house_ledger</c>,
 /// <c>UNIQUE</c> na chave), escrow e <c>wallet_operations</c> (conteúdo, conta e desfecho da chave) mudam juntos.
 /// Todas as checagens vêm antes da 1ª escrita: falha não grava nada e a mesma chave pode ser tentada de novo.

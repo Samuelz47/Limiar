@@ -81,7 +81,7 @@ namespace Limiar.Persistence.Migrations
                 table: "wallet_operations",
                 column: "user_id");
 
-            // P-71 (D-049): append-only imposto no banco.
+            // P-71 (D-051): append-only imposto no banco.
             migrationBuilder.Sql(LedgerModel.AppendOnlyUp);
         }
 

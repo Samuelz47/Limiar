@@ -37,7 +37,7 @@ public sealed record WalletResult(bool Ok, string? Code, long Balance, bool Repl
 /// mesma chave com outro conteúdo ou de outra conta dá <c>INVALID_AMOUNT</c> sem efeito e sem saldo (SEC-T8-08 b).
 /// O saldo de usuário nunca fica negativo (<c>CHECK balance ≥ 0</c>); a banca dos bots pode (02 §6).
 /// Cada operação que mexe em carteira e escrow é uma transação só: ou as duas mudam, ou nenhuma.
-/// M2: <see cref="InMemoryWalletService"/>; M4: <see cref="PgWalletService"/> (PostgreSQL, D-049), com a mesma suíte de
+/// M2: <see cref="InMemoryWalletService"/>; M4: <see cref="PgWalletService"/> (PostgreSQL, D-051), com a mesma suíte de
 /// contrato (<c>WalletContractTests</c>).
 /// Erros (<c>Limiar.Contracts.ErrorCodes</c>): <c>INSUFFICIENT_BALANCE</c>, <c>ALREADY_SEATED</c> (assento
 /// com escrow ou usuário já com escrow), <c>NOT_SEATED</c> (sem escrow), <c>INVALID_AMOUNT</c>.

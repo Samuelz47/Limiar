@@ -29,6 +29,11 @@ final class TurnStatus {
   final bool mine;
 }
 
+/// Tira na escolha da revelada (`docs/05` §4.1, D-049). A dica "TOQUE NUMA CARTA" mora sob o
+/// leque (`hand_fan.dart`), perto do que o jogador precisa tocar.
+const String kChooseRevealText = 'ESCOLHA A CARTA PARA MOSTRAR';
+const String kWaitOthersText = 'AGUARDANDO OS OUTROS JOGADORES';
+
 /// Texto e prazo da tira, a partir de campos já prontos do snapshot.
 TurnStatus describeTurn({
   required String phase,
@@ -41,15 +46,16 @@ TurnStatus describeTurn({
   required SeatStatus? yourStatus,
 }) {
   if (reveal != null) {
-    if (!inHand) {
+    // `yourChoice == null`: o servidor diz que você não participa da mão (`docs/03` §3.6)
+    if (!inHand || reveal.yourChoice == null) {
       return TurnStatus('AGUARDANDO A PRÓXIMA MÃO', deadline: reveal.deadline);
     }
-    return TurnStatus(
-      reveal.yourChoice == null
-          ? 'TOQUE NA CARTA QUE VAI MOSTRAR'
-          : 'AGUARDANDO OS OUTROS JOGADORES',
-      deadline: reveal.deadline,
-    );
+    // `yourChoice.slot == null` = participa e ainda não escolheu (`docs/03` §3.6); com `slot` o
+    // servidor já registrou a escolha e só resta esperar os outros.
+    if (reveal.yourChoice?.slot == null) {
+      return TurnStatus(kChooseRevealText, deadline: reveal.deadline, mine: true);
+    }
+    return TurnStatus(kWaitOthersText, deadline: reveal.deadline);
   }
   if (turn != null) {
     if (turn.seat == yourSeat) {
@@ -158,9 +164,7 @@ class _Seconds extends StatelessWidget {
                 seconds,
                 key: const Key('turn-seconds'),
                 scale: 2,
-                color: fraction <= 0.3
-                    ? LimiarColors.amber500
-                    : LimiarColors.text100,
+                color: ringDigitsColorForSeconds(seconds),
               ),
             ),
           );

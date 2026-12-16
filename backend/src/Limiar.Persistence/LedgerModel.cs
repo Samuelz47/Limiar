@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Limiar.Persistence;
 
-/// <summary>Modelo das tabelas e índices da M4-T2 (docs/03 §5, D-049). Chamado por <see cref="LimiarDbContext"/>.</summary>
+/// <summary>Modelo das tabelas e índices da M4-T2 (docs/03 §5, D-051). Chamado por <see cref="LimiarDbContext"/>.</summary>
 internal static class LedgerModel
 {
     public static void Configure(ModelBuilder mb)
@@ -50,7 +50,7 @@ internal static class LedgerModel
     }
 
     /// <summary>
-    /// P-71 (D-049): append-only no banco, para qualquer papel. <c>chip_ledger</c>/<c>house_ledger</c>: UPDATE, DELETE e
+    /// P-71 (D-051): append-only no banco, para qualquer papel. <c>chip_ledger</c>/<c>house_ledger</c>: UPDATE, DELETE e
     /// TRUNCATE lançam. <c>wallet_operations</c>: DELETE e TRUNCATE lançam; UPDATE só em <c>outcome</c>,
     /// <c>balance_after</c> e <c>updated_at</c> (o estorno grava a recusa na chave original, regra 5).
     /// </summary>

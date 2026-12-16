@@ -217,10 +217,12 @@ Referência: 360×780 dp (180×390 ap com `artScale/dpr = 2`). Percentuais da al
 │        │ O2 │     │ O3 │     │ O4 │      │      Arco de oponentes: até 5
 │        └────┘     └────┘     └────┘      │      (3 no topo, 2 nas laterais)
 │        ▯▯▣ 540   ▯▯▣▣ 90    ▯▯▣ 1,2k     │ 28%  avatar 32 ap + anel do timer
-│ ┌────┐                            ┌────┐ │      ▯ fechada  ▣ aberta (mini)
+│        ●40       ●20        —            │      ▯ fechada  ▣ aberta (mini)
+│ ┌────┐                            ┌────┐ │      ● = aposta da rodada (§4.4)
 │ │ O1 │                            │ O5 │ │
 │ └────┘                            └────┘ │
 │ ▯▯▣ 300                         ▯▯▣ 80   │
+│ ●20                              —       │
 ├──────────────────────────────────────────┤
 │ [baralho 14]    ╔═══════════╗            │
 │                 ║  LIMITE   ║            │ 18%  Placa do limite (dourado),
@@ -228,10 +230,11 @@ Referência: 360×780 dp (180×390 ap com `artScale/dpr = 2`). Percentuais da al
 │                 ╚═══════════╝            │
 │       POTE 250  ·  PARALELO 120          │
 ├──────────────────────────────────────────┤
-│  ┌───┐ ┌───┐ ┌───┐ ┌───┐                 │
-│  │ 2 │ │ 5 │ │ 1 │ │ 1 │   SOMA 9 / 9    │ 22%  Suas cartas (28×40 ap, leque)
-│  │   │ │ ★ │ │   │ │ + │                 │      ★ = revelada, + = comprada
-│  └───┘ └───┘ └───┘ └───┘   STACK 380     │      soma local só para exibir
+│  ┌───┐ ┌───┐  ┆  ┌───┐ ┌───┐              │
+│  │ 2 │ │ 1 │  ┆  │ 5 │ │ 1 │   SOMA 9 / 9 │ 22%  Suas cartas (28×40 ap, leque)
+│  │   │ │   │  ┆  │ ★ │ │ + │   STACK 380  │      ★ = revelada, + = comprada
+│  └───┘ └───┘  ┆  └───┘ └───┘   APOSTA 40  │      soma local só para exibir
+│   NA MÃO      ┆    À MOSTRA                │      dois grupos separados (§4.4)
 ├──────────────────────────────────────────┤
 │  ◔ 7s  SUA VEZ                           │
 │ ┌──────────────────┐ ┌──────────────────┐│ 26%  ZONA DO POLEGAR
@@ -253,12 +256,12 @@ Posições dos oponentes por tamanho de mesa (o jogador local fica sempre embaix
 | Fase | Conteúdo |
 |---|---|
 | Esperando (não é sua vez) | Texto "VEZ DE {nome}" + anel do timer do jogador da vez. Sem botões |
-| `ChoosingReveal` | "TOQUE NA CARTA QUE VAI MOSTRAR". A carta tocada sobe (seleção). Botão primário `MOSTRAR` (dourado), habilitado após a seleção. Dá para trocar até o fim do tempo |
+| `ChoosingReveal` | Tira de status: "ESCOLHA A CARTA PARA MOSTRAR" e, sob o leque, a dica "TOQUE NUMA CARTA" no lugar da legenda `NA MÃO`, em `gold300`, até haver uma carta tocada (D-049). A carta tocada sobe (seleção). Botão primário `MOSTRAR` (dourado), habilitado após a seleção. Dá para trocar até o fim do tempo. Depois do `MOSTRAR` aceito pelo servidor (`yourChoice.slot` preenchido), a tira passa a "AGUARDANDO OS OUTROS JOGADORES" |
 | `Betting`, `toCall == 0` | `PASSAR` (secundário) · `APOSTAR ▲` (primário). Sem `DESISTIR` (D-006) |
 | `Betting`, `toCall > 0` | `DESISTIR` (secundário, carmesim no texto) · `PAGAR {x}` (secundário) · `AUMENTAR ▲` (primário) |
 | Sheet de aposta (sobe acima da barra) | Valor em `PixelDigits` escala 3 · `PixelSlider` de `minBet/minRaiseTo` até `allInAmount` · atalhos `½ POTE`, `POTE`, `ALL-IN` · `CONFIRMAR`. Arrastar para baixo fecha |
 | `HitOrStay` | `PUXAR` e `PARAR` grandes, 50/50, `buttonLg` |
-| Fim da mão | Resultado no centro. A barra mostra `SAIR DA MESA` (secundário) até a próxima mão |
+| Fim da mão | Resultado no centro e destaque de quem ganhou (§4.4). A barra fica **sem botões** até a próxima mão: `SAIR DA MESA` não mora mais aqui (§4.4, D-049) |
 | `RebuyOffer` | Sheet: slider de recompra (`min`–`max`), `RECOMPRAR` / `SAIR` |
 
 - Os botões habilitados vêm **só** do objeto `legal` do servidor. Sem `legal` → nada habilitado.
@@ -290,6 +293,50 @@ Depois do `JOGAR AQUI`, o cliente pede o estado de novo (o servidor manda o `Tab
 
 **Mesa sem snapshot** (P-34): "Sincronizando a mesa..." é só um estado de passagem. Se a mesa deve aparecer e o cliente não tem snapshot (ele chegou antes de a tela existir), o cliente pede `Resync`; se a chamada falhar, pede de novo quando a conexão voltar. A resposta é um snapshot (a mesa aparece) ou `NOT_SEATED` (aviso acima).
 
+### 4.4 Ajustes de mesa do playtest (D-049)
+
+Vêm do playtest da M3-T15 (P-54, P-55, P-59, P-60, P-61). Tudo é desenhado em código e com os sprites que já existem (`icons/coin`, `icons/crown`), sem asset novo. O cliente só **exibe** o que o servidor mandou (`AGENTS.md` §4, regra 1): nada aqui soma apostas, compara mãos ou decide quem ganhou.
+
+**Sair da mesa (P-54).** Um toque atrasado ou repetido não pode tirar o jogador da mesa. `SAIR DA MESA` **sai da barra de ações** (a zona do polegar, onde o jogador toca sem olhar, deixa de ter essa ação). O único caminho passa a ser o `←` da barra superior (alvo de 48 dp, fora da zona do polegar), e ele **sempre pede confirmação**:
+
+| Elemento | Especificação |
+|---|---|
+| Painel | Centrado na tela, sobre um véu opaco que **engole o toque** (tocar fora não fecha: um toque repetido não pode fechar nem confirmar nada). Título `SAIR DA MESA?` (`LimiarText.title`), texto "Você deixa a mesa e volta ao lobby." (`LimiarText.body`) |
+| Botões | `FICAR` (primário, à esquerda, é a saída segura) e `SAIR` (secundário, à direita). Alvos ≥ 48 dp. `SAIR` só chama o `LeaveTable` (o servidor decide o que acontece com a mão) |
+| Sem `onLeave` | (já saindo) `SAIR` desabilitado |
+| Recompra | O sheet de recompra (§4.1) já tem `RECOMPRAR`/`SAIR` como escolha explícita de dois botões e não ganha confirmação |
+
+**Escolha da carta revelada (P-55).** A tira de status e a dica seguem a linha `ChoosingReveal` de §4.1; a dica mora sob o leque (e não numa segunda linha da tira) porque com texto 1,3 a tira já ocupa as duas linhas só com o título. A legenda reserva o espaço da dica enquanto a janela está aberta, então o leque não pula quando a carta é tocada. A decisão vem de `yourChoice` do servidor: `slot == null` = ainda não escolheu (mostrar a dica); `slot` preenchido = escolheu (esperar os outros). `yourChoice == null` = fora da mão ("AGUARDANDO A PRÓXIMA MÃO").
+
+**Cartas à mostra × cartas na mão (P-59).** O leque do jogador local tem **dois grupos**, separados por um vão de 5 ap e uma linha pontilhada vertical de 1 ap (`graphite400`):
+
+| Grupo | Cartas | Legenda (`LimiarText.label`, `text300`, centrada sob o grupo) |
+|---|---|---|
+| `NA MÃO` (à esquerda) | As que só você vê: as iniciais ainda fechadas para a mesa e, no showdown, as que o servidor abriu | `NA MÃO` |
+| `À MOSTRA` (à direita) | As que a mesa inteira vê: a revelada (`origin: reveal`, marcador ★) e as compradas (`origin: hit`, marcador +) | `À MOSTRA` |
+
+Um grupo vazio some (e o vão com ele). Os dois grupos usam o mesmo passo entre cartas, calculado para caber na faixa (mínimo 8 ap). A legenda entra na linha dos marcadores, abaixo da carta; `TableMinimums.handAp` sobe de 58 para 66 ap por causa dela. O alvo de toque de cada carta continua ≥ 48 dp e a chave do alvo segue o índice da carta no snapshot, não a posição na tela.
+
+**Aposta da rodada por assento (P-60).** O assento mostra `Seat.roundContrib` exatamente como veio (o `BetPlaced` e o snapshot trazem o valor do assento; o cliente **não soma** nada):
+
+| Quem | Onde | Forma |
+|---|---|---|
+| Oponente | Última linha do assento, abaixo do stack (+8 ap na altura do assento) | `icons/coin` de 6 ap + `PixelDigits` escala 1, `text100` |
+| Você | Terceiro bloco da coluna à direita do leque, abaixo de `STACK`, com o rótulo `APOSTA` | `PixelDigits` escala 2, `text100` |
+
+Só aparece com `roundContrib > 0` (zero é "ainda não apostou nesta rodada" e some junto com o fim da rodada, que o servidor zera). Leitor de tela: "apostou N na rodada".
+
+**Quem ganhou a mão (P-61).** Além das fichas voando, o assento premiado (todo `seat` em `PotsAwarded.pots[*].winners`, inclusive vitória por W.O.) ganha, até o início da próxima mão:
+
+| Elemento | Especificação |
+|---|---|
+| Moldura | O anel em volta do avatar vira sólido `gold500` (1 ap), sem timer |
+| Coroa | `icons/crown` de 16 ap (14 ap ao lado do seu valor) no canto superior direito do avatar (oponente) ou ao lado do valor (você) |
+| Valor ganho | Etiqueta dourada (`PixelPanelStyle.primary`) com `+{amount}`, no lugar da linha da aposta. O `amount` é o do `winners[]` do servidor, um por pote em que o assento ganhou, na ordem do pote (`index`): o cliente **não soma** prêmios de potes diferentes |
+| Movimento | Nenhum: o destaque é estático (vale com "Reduzir movimento"). As fichas e o pop do stack (§5.2) seguem como estão |
+
+A "melhor mão" do showdown (§5.1) continua só nas cartas e só para quem chegou ao showdown; a moldura, a coroa e o valor valem para qualquer premiado.
+
 ---
 
 ## 5. Game feel e movimento
@@ -320,7 +367,7 @@ Física: `SpringSimulation` + `AnimationController.animateWith` (sem pacote extr
 | **Screen shake: estouro** (sua soma local > L) | 280 ms, 4 ap + `uPulse` carmesim 0 → 0,6 → 0 (350 ms) |
 | **Salvo pelo −1** | Carta −1 com contorno `jade400` pulsando 2× + toast "SALVO!" |
 | **Vitória** | 12 partículas `spark` saindo do pote, `uPulse` dourado 0,35, pop do stack |
-| **Timer** | Anel de 24 segmentos. ≤ 5 s → `amber500`; ≤ 3 s → `crimson500` e pulso de escala 1,08 por segundo |
+| **Timer** | Anel de **perímetro em pixels** (1 ap de espessura, esvazia no sentido horário a partir do meio do topo): **não** são 24 segmentos (D-049: o perímetro já passou pelo playtest da M3-T15, bloco E). A cor sai dos **segundos restantes** `s = ⌈(deadline − serverNow) / 1000⌉`, nunca da fração do turno: `s > 5` → `gold300`; `s ≤ 5` → `amber500`; `s ≤ 3` → `crimson500` e pulso de escala 1,08 por segundo. Os dígitos dentro do anel seguem a mesma regra, com `crimson300` no lugar de `crimson500` (texto, §2.1). Nunca só cor: o anel também encolhe e pulsa |
 
 ### 5.3 Fila de animação × estado do servidor
 - Os eventos atualizam o **estado** na hora (`TableStore`). As animações rodam numa fila (`AnimationQueue`) por cima.
@@ -392,3 +439,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior). Por padrão respeit
 | 2026-12-09 | D-039 | §2.4: a carta mantém o tamanho do layout com `FilterQuality.none` nas escalas não inteiras (sem `floor`), decidido pelos goldens da M3-T7 em `artScale` 4, 6 e 8; §5.1: a mola do overshoot do flip parte com velocidade 4/s (≈ 10%) | Mobile |
 | 2026-12-10 | D-043 | §4.3: estados terminais `SessionReplaced` (tela cheia, `JOGAR AQUI`) e `ClientOutdated` (tela cheia, sem botão), aviso "você não está mais na mesa" (`Resync` → `NOT_SEATED`) e regra da mesa sem snapshot (`Resync`); sem asset novo (M3-T17; P-32, P-33, P-34) | Mobile |
 | 2026-12-10 | D-044 | §5.1: M3-T18. A "melhor mão" do showdown é a dos vencedores do pote principal no `PotsAwarded` (nada de ranking no cliente), a ordem do flip é horária a partir do jogador local (que não conta), e quem chega já desistido vê as cartas apagadas; o pulso do anel nos 3 s finais (§5.2) sai do relógio do servidor (`deadline − serverNow`) | Mobile & Game Feel Dev |
+| 2026-12-16 | D-049 | §4.1, §4.4 (novo) e §5.2: ajustes do playtest da M3-T15 (M4-T21). `SAIR DA MESA` sai da barra e vira confirmação no `←` (P-54); tira "ESCOLHA A CARTA PARA MOSTRAR" + dica (P-55); leque em `NA MÃO` × `À MOSTRA` (P-59); aposta da rodada por assento lida de `roundContrib` (P-60); coroa, moldura e `+valor` do premiado (P-61); anel do timer fica em perímetro, com cor por segundos restantes (P-52). Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |

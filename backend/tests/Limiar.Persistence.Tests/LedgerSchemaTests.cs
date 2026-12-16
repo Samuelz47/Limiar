@@ -7,7 +7,7 @@ using Npgsql;
 namespace Limiar.Persistence.Tests;
 
 /// <summary>
-/// M4-T2 (D-049): o que a migração <c>LedgerOperations</c> acrescenta a 03 §5 existe no banco — índices da
+/// M4-T2 (D-051): o que a migração <c>LedgerOperations</c> acrescenta a 03 §5 existe no banco — índices da
 /// <c>INV-02-LEDGER</c>, UNIQUE e CHECK em ação (as listas completas estão em <see cref="SchemaTests"/>), triggers append-only (P-71) — e a
 /// migração desce e sobe de novo. O comportamento (replay, estorno, recovery) é testado em <c>Limiar.Server.Tests</c>.
 /// </summary>

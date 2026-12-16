@@ -5,7 +5,7 @@ using Limiar.Persistence;
 namespace Limiar.Server.Wallet;
 
 /// <summary>
-/// <see cref="IWalletService"/> no PostgreSQL (M4-T2, D-049): adaptador fino do <see cref="LedgerService"/>, que faz cada
+/// <see cref="IWalletService"/> no PostgreSQL (M4-T2, D-051): adaptador fino do <see cref="LedgerService"/>, que faz cada
 /// operação numa transação (carteira/banca, <c>chip_ledger</c>/<c>house_ledger</c>, escrow e <c>wallet_operations</c>).
 /// Mesma suíte de contrato do <see cref="InMemoryWalletService"/> (<c>WalletContractTests</c>).
 /// <para>

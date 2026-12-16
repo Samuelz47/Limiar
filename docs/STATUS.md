@@ -2,7 +2,7 @@
 
 > **Dono:** Orquestrador. Este arquivo responde "em que etapa estamos?" sem ninguém precisar ler código. O **plano** (tasks, dependências, DoD) continua em `docs/06-backlog-and-milestones.md`; aqui fica só o **estado**. Em caso de dúvida entre os dois sobre o que está fechado, vale o GitHub: PR mergeado na `main` = task fechada (`AGENTS.md` §8.3).
 >
-> **Atualizado em:** 2026-12-15 · **Base:** `main` em `628fd84` (último merge: #80)
+> **Atualizado em:** 2026-12-16 · **Base:** `main` em `930753a` (último merge: #85)
 
 ## 1. Onde estamos
 
@@ -11,7 +11,7 @@
 | **Milestone atual** | **M4** — PostgreSQL, contas guest, economia, AdMob, hardening e release (o gate M3 passa com o merge do PR da D-046) |
 | **Gate M2** | ✅ **Passado** (#53: staging no ar, `smoke.sh` 8/8, 90 min de headless sem erro) |
 | **Gate M3** | ✅ **Aprovado pelo PO** (D-046): T1–T18 fechadas; MOB-01..05 e MOB-07 verdes na `main`; playtest no iOS com 53 mãos `✓` e 0 `✗`, sensação de jogo 4/5. Ressalvas aceitas: Android vai na M4-T23 (P-58), reconexão em aparelho dispensada (D-045), desempenho sem números do DevTools |
-| **Em andamento** | **Lote M4-T1 + M4-T19 + M4-T17 em PR** (aguardam o PO): T1 no #84, T19 no #83 (pede revisão do Security), T17 no #82. M3 inteiro fechado: T1 (#54), T14 (#55), T2 e T3 (#58), T4, T7 e T16 (#60), T5 e T11 (#61), T12 (#62), T6 (#63), T8 (#68), T9 (#69), T13 (#70), T17 (#72), T10 (#74), T18 (#76), T15 (#77, #78, #79) |
+| **Em andamento** | **Lote M4-T2 + M4-T3 + M4-T21 em andamento** (sessões abertas em 2026-12-16, §4). Fechadas no M4: T1 (#84), T17 (#82), T19 (#83). M3 inteiro fechado: T1 (#54), T14 (#55), T2 e T3 (#58), T4, T7 e T16 (#60), T5 e T11 (#61), T12 (#62), T6 (#63), T8 (#68), T9 (#69), T13 (#70), T17 (#72), T10 (#74), T18 (#76), T15 (#77, #78, #79) |
 | **Veto do Security ativo** | nenhum. O veto à **M4-T18** foi **retirado com condições** (C1–C4, `docs/reviews/m2-t8-security-review.md` §7.4), que precisam entrar no DoD dela antes do merge (P-15) |
 
 ### Gate M2 (`06`)
@@ -97,8 +97,8 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 
 | ID | Task | Ag. | Status | Nota |
 |---|---|---|---|---|
-| M4-T1 | `Limiar.Persistence` (EF Core + Npgsql) | BE | em PR #84 | migração `InitialCreate` + 36 testes Testcontainers |
-| M4-T2 | Ledger, `PgWalletService`, `PgEscrowStore`, crash recovery | BE | em PR #89 | D-049 (emenda de `03` §5: `house_ledger`, `wallet_operations`, append-only); trata P-70 e P-71; pede revisão do Security |
+| M4-T1 | `Limiar.Persistence` (EF Core + Npgsql) | BE | fechada (#84) | migração `InitialCreate` + 36 testes Testcontainers |
+| M4-T2 | Ledger, `PgWalletService`, `PgEscrowStore`, crash recovery | BE | em PR #89 | D-051 (emenda de `03` §5: `house_ledger`, `wallet_operations`, append-only); trata P-70 e P-71; pede revisão do Security |
 | M4-T3 | Auth guest | BE | bloqueada | aguarda T1 |
 | M4-T4 | Fluxo guest-first no app | MOB | bloqueada | aguarda T3 |
 | M4-T5 | Login diário | BE | bloqueada | aguarda T2 |
@@ -111,15 +111,15 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 | M4-T12 | Valores finais de `economy.json` | GD | bloqueada | aguarda T2, T5, T9 |
 | M4-T13 | Jobs anti-colusão/anti-farming | SEC | bloqueada | aguarda T2, T3 |
 | M4-T14 | Teste de carga e caos | QA | bloqueada | aguarda T2, T11 |
-| M4-T15 | Infra de produção (PostgreSQL, backup) | BE | bloqueada | aguarda T1 |
+| M4-T15 | Infra de produção (PostgreSQL, backup) | BE | a iniciar | T1 fechada (#84) |
 | M4-T16 | Checklist de release `04` A6 | SEC | bloqueada | aguarda T7, T13–T15, T18–T20. A6: **3 de 10 itens marcados** (o 9º veio do SEC-T12-08, #51; o 10º da M3-T16, D-040) |
-| M4-T17 | Busca de marca, originalidade, Termos/FAQ | ORQ | em PR #82 | `docs/release/*`; busca feita: **conflito a tratar** (INPI cl. 9 e 28; P-11 segue aberta); Termos/FAQ em rascunho, publicação e revisão jurídica com o PO |
+| M4-T17 | Busca de marca, originalidade, Termos/FAQ | ORQ | fechada (#82) | `docs/release/*`; busca feita: **conflito a tratar** (INPI cl. 9 e 28; P-11 segue aberta); Termos/FAQ em rascunho, publicação e revisão jurídica com o PO |
 | M4-T18 | Recompra idempotente até o ledger | BE | bloqueada | aguarda T2. veto do Security **retirado com condições** C1–C4 (P-01 verificada); as condições estão no DoD pela D-032 (#47), **aprovada pelo Security** no PR #52 (P-15). A C4 é a revisão do Security no PR desta task |
-| M4-T19 | Fechar `SubmitAsync(Rebuy)` sem débito | BE | em PR #83 | aguarda revisão do Security |
+| M4-T19 | Fechar `SubmitAsync(Rebuy)` sem débito | BE | fechada (#83) | mergeada **sem a revisão do Security** (P-72) |
 | M4-T20 | Reação à violação da INV-02 / `INV-02-LEDGER` | SEC | bloqueada | aguarda T2. spec em `04` primeiro. Absorve SEC-T8-03 (P-07) |
-| M4-T21 | Ajustes de mesa do playtest (P-52, P-54, P-55, P-59, P-60, P-61) | MOB | a iniciar | `05` primeiro, depois o código |
+| M4-T21 | Ajustes de mesa do playtest (P-52, P-54, P-55, P-59, P-60, P-61) | MOB | em PR #87 | `05` D-049 + código + 15 goldens; sem asset novo; P-73 nova |
 | M4-T22 | Bots menos agressivos na Novato (P-56) | GD | a iniciar | só `bots.json` + simulador |
-| M4-T23 | Assets do playtest e runner Android (P-57, P-58) | MOB | bloqueada | aguarda T21 e os PNGs do PO (prompts em `docs/assets/prompts-icones-p57-p58.md`) |
+| M4-T23 | Assets do playtest e runner Android (P-57, P-58) | MOB | bloqueada | aguarda T21. Os PNGs do PO já estão na `main` (#80: 11 ícones, `art/app_icon_master.png`, `art/app_icon_foreground.png`) |
 | M4-T24 | SFX sem som no iPhone fora do espelhamento (P-62) | MOB | a iniciar | sem conflito com a T21 nem com a T23 (só `core/audio`, `assets/sfx`, `pubspec.yaml`) |
 
 ## 3. Pendências abertas
@@ -159,15 +159,15 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | P-46 | M3-T10: `sfx_ui` só toca nos botões de som e ajustes da mesa; falta ligar nos botões do lobby (`features/lobby/*` era da T17 no lote). O `SfxService` já está pronto para isso | #74 | Info | MOB | — | aberta, sem task (cabe em qualquer task do lobby) |
 | P-47 | M3-T10: `sfx_purchase` registrado e testado, mas o gatilho (loja e recompensas) só nasce na M4 | #74 | Info | MOB | — | aberta, entra na task da loja/recompensas da M4 |
 | P-50 | M3-T10: o shake e o som de estouro e o "SALVO!" disparam pela **soma local da própria mão** contra `L` (`05` §5.2 manda assim: "sua soma local > L"), não por um campo do servidor. É só cosmético (o resultado do estouro continua vindo do servidor no showdown), mas a regra de ouro 1 lista "estouro" entre o que o cliente não calcula. O Security deve dizer se aceita ou se o servidor manda um sinal explícito (junto com a P-28) | #74, `05` §5.2 | Info | SEC + BE (`03`) | — | aberta, sem task |
-| P-52 | M3-T18: o **anel do timer não segue `05` §5.2** em dois pontos (fora do escopo da T18, só o pulso entrou): as cores saem por fração do turno (`gold300` → `amber500` em ≤ 3 s → `crimson300` em ≤ 1,5 s de uma janela de 10 s) e não por segundos (≤ 5 s `amber500`; ≤ 3 s `crimson500`), e o anel é o perímetro em pixels, não "24 segmentos". Decidir: corrigir o código ou emendar `05` §5.2 (D-xxx) | M3-T18 | Baixo | MOB + PO | — | aberta → **M4-T21** |
-| P-54 | M3-T15 (bug 1): **SAIR DA MESA ocupa a barra de ações inteira** fora da mão (depois de desistir, fim da mão, esperando jogadores), no lugar de DESISTIR/PAGAR e sem confirmação. Um toque atrasado ou repetido tira o jogador da mesa (aconteceu no playtest). Proposta: botão menor fora da zona da barra, ou confirmação (`05` §4.1) | `docs/qa/m3-playtest.md` §5.4 | Médio | MOB (UX) + ORQ (`05`) | — | aberta → **M4-T21** |
-| P-55 | M3-T15 (bug 2): na escolha da carta revelada a tira de status diz "AGUARDANDO OS OUTROS JOGADORES" enquanto é o próprio jogador quem precisa escolher; MOSTRAR fica apagado sem dica de tocar numa carta | `docs/qa/m3-playtest.md` §5.4 | Baixo | MOB | — | aberta → **M4-T21** |
+| P-52 | M3-T18: o **anel do timer não segue `05` §5.2** em dois pontos (fora do escopo da T18, só o pulso entrou): as cores saem por fração do turno (`gold300` → `amber500` em ≤ 3 s → `crimson300` em ≤ 1,5 s de uma janela de 10 s) e não por segundos (≤ 5 s `amber500`; ≤ 3 s `crimson500`), e o anel é o perímetro em pixels, não "24 segmentos". Decidir: corrigir o código ou emendar `05` §5.2 (D-xxx) | M3-T18 | Baixo | MOB + PO | — | **resolvida no PR #87** (sai da tabela depois do merge) |
+| P-54 | M3-T15 (bug 1): **SAIR DA MESA ocupa a barra de ações inteira** fora da mão (depois de desistir, fim da mão, esperando jogadores), no lugar de DESISTIR/PAGAR e sem confirmação. Um toque atrasado ou repetido tira o jogador da mesa (aconteceu no playtest). Proposta: botão menor fora da zona da barra, ou confirmação (`05` §4.1) | `docs/qa/m3-playtest.md` §5.4 | Médio | MOB (UX) + ORQ (`05`) | — | **resolvida no PR #87** (sai da tabela depois do merge) |
+| P-55 | M3-T15 (bug 2): na escolha da carta revelada a tira de status diz "AGUARDANDO OS OUTROS JOGADORES" enquanto é o próprio jogador quem precisa escolher; MOSTRAR fica apagado sem dica de tocar numa carta | `docs/qa/m3-playtest.md` §5.4 | Baixo | MOB | — | **resolvida no PR #87** (sai da tabela depois do merge) |
 | P-56 | M3-T15 (bug 3, G5): na sala Novato os bots vão **all-in em quase toda mão** (potes de 1000–5000 com ante 10). Rodar o simulador e revisar os perfis em `bots.json` | `docs/qa/m3-playtest.md` §5.4 | Médio (balanceamento) | GD | sensação de jogo (G5) | aberta → **M4-T22** |
 | P-57 | **Assets (playtest, D-045): ícones dos botões, o PO gera na própria GPU.** Novos (64×64, pixel art, paleta `palette.gpl`, fundo transparente, como os da M3-T13): `bet` (APOSTAR/AUMENTAR), `call` (PAGAR), `leave` (SAIR DA MESA/SAIR), `confirm` (CONFIRMAR), `rebuy` (RECOMPRAR), `half_pot` (½ POTE), `pot` (POTE). Refazer: `settings`, `fold` (hoje parece um verso de carta), `reveal`, `check` (PASSAR). Total: 11 PNGs em `mobile/assets/sprites/icons/` | anotações do PO (playtest) | Baixo | **PO** entrega, MOB integra | M4-T23 | aberta, aguarda os arquivos |
 | P-58 | **Assets (D-045): ícone do app e tela de abertura no iOS e no Android, o PO gera.** Entregar 1 PNG mestre 1024×1024 sem transparência (ícone; pode ser o `brand/app_icon_32.png` refeito/ampliado) + 1 PNG 432×432 com transparência (primeiro plano do ícone adaptativo do Android, arte dentro do círculo central de 288 px) + cor de fundo (hex da paleta) para o adaptativo e para a tela de abertura. O MOB gera os tamanhos (`AppIcon.appiconset`, `mipmap-*`), cria o runner Android e a tela de abertura. Substitui P-38a e P-53 | P-38a, P-53 | Médio (gate M3: Android) | **PO** entrega, MOB integra | M4-T23 (Android) | aberta, aguarda os arquivos |
-| P-59 | Playtest: **separar as cartas à mostra das cartas na mão** do jogador local (hoje a revelada só ganha um ponto embaixo). Emendar `05` §4 antes do código | anotações do PO | Médio | MOB + ORQ (`05`) | — | aberta → **M4-T21** |
-| P-60 | Playtest: **mostrar quanto cada um apostou na rodada** junto do assento. Sem mudança de contrato: o `Seat` já traz `roundContrib` (o cliente só exibe, não calcula). Emendar `05` §4 | anotações do PO | Médio | MOB + ORQ (`05`) | — | aberta → **M4-T21** |
-| P-61 | Playtest: **destaque visual do vencedor da mão além das moedas** (hoje: melhor mão sobe 4 ap com borda dourada, E4). Ex.: brilho/coroa (`icons/crown`) no avatar e o valor ganho em destaque. Emendar `05` §5 | anotações do PO | Baixo | MOB + ORQ (`05`) | — | aberta → **M4-T21** |
+| P-59 | Playtest: **separar as cartas à mostra das cartas na mão** do jogador local (hoje a revelada só ganha um ponto embaixo). Emendar `05` §4 antes do código | anotações do PO | Médio | MOB + ORQ (`05`) | — | **resolvida no PR #87** (sai da tabela depois do merge) |
+| P-60 | Playtest: **mostrar quanto cada um apostou na rodada** junto do assento. Sem mudança de contrato: o `Seat` já traz `roundContrib` (o cliente só exibe, não calcula). Emendar `05` §4 | anotações do PO | Médio | MOB + ORQ (`05`) | — | **resolvida no PR #87** (sai da tabela depois do merge) |
+| P-61 | Playtest: **destaque visual do vencedor da mão além das moedas** (hoje: melhor mão sobe 4 ap com borda dourada, E4). Ex.: brilho/coroa (`icons/crown`) no avatar e o valor ganho em destaque. Emendar `05` §5 | anotações do PO | Baixo | MOB + ORQ (`05`) | — | **resolvida no PR #87** (sai da tabela depois do merge) |
 | P-62 | Playtest (D1): **os SFX não tocam no iPhone** quando o app roda sem o Espelhamento do iPhone (com o espelhamento, o som saiu no Mac). Primeira suspeita: chave de silencioso ligada (contexto `ambient`, `05` §6); depois `.ogg` no iOS | relato do PO, 2026-12-15 | Médio | MOB | — (não bloqueia o gate M3, D-047) | aberta → **M4-T24** |
 | P-63 | Sprites gerados por IA dependem do LoRA `nerijs/pixel-art-xl` (Hugging Face), cujo card **não declara licença** | M4-T17 (#82), `docs/release/originalidade.md` | Médio | **PO** | publicação | aberta, sem task |
 | P-64 | **Política de Privacidade não existe** (as lojas exigem URL pública); faltam também o consentimento do AdMob (UMP) e o processo de exclusão de conta e dados (LGPD). Os Termos (`docs/release/termos.md`) marcam os pontos de **[REVISÃO JURÍDICA]** | M4-T17 (#82) | Médio | **PO** (advogado) | publicação | aberta, sem task |
@@ -178,29 +178,34 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | P-69 | `daily_rewards_log.ad_transaction_id` UNIQUE virou **índice único** (o EF não aceita chave alternativa em coluna anulável), não constraint em `pg_constraint`; mesma semântica no PostgreSQL (NULLs não colidem). O Security confirma se atende ao item do `04` A6 | M4-T1 (#84) | Baixo | SEC | — | aberta (verificar no PR #84 ou na M4-T16) |
 | P-70 | Chave de idempotência do cash-out: `03` §5 regra 3 usa `{handNumber}`, o código em memória usa `stateVersion` (já no changelog da M2-T7) | M4-T1 (#84) | Info | BE | — | aberta → **M4-T2** |
 | P-71 | `03` §5 diz que o `chip_ledger` é append-only, mas o DDL não impõe (sem trigger nem `REVOKE UPDATE/DELETE`). Impor no banco é decisão de spec (`03` + Security) | M4-T1 (#84) | Info | SEC + BE | — | aberta, sem task (decidir antes da M4-T2 fechar) |
-| P-72 | M4-T2: crash **no meio da mão** em que alguém saiu (forfeit): o cash-out dele já creditou `stack − contribuição` e apagou o escrow; a mão é anulada (os outros voltam ao stack do início da mão), então a contribuição dele no pote some. Não cria fichas, perde. O LED-05 (`Σ carteiras + banca` = antes da mão anulada) só fecha exato sem saída no meio da mão. Opções: devolver a contribuição no recovery (precisa gravar o forfeit da mão em curso) ou aceitar e registrar em `04` | M4-T2 | Baixo | SEC + GD decidem; BE | — | aberta, sem task (cabe na M4-T20) |
-| P-73 | `hand_history` sem a retenção de 30 dias de `03` §5: o `PersistenceWorker` (M4-T2) grava, mas nenhum job apaga o que passa de 30 dias | M4-T2 | Info | BE | — | aberta, sem task (cabe na M4-T15 ou na M4-T13) |
-| P-74 | A carteira PostgreSQL só conhece contas `users.id` (uuid). Os tokens de dev e de tester (`sub` que não é uuid, M3-T16) ficam sem carteira (saldo 0, buy-in recusado). Ligar o Pg no staging (`ConnectionStrings:Limiar`) espera a M4-T3 (contas guest) ou contas de tester criadas no banco | M4-T2 | Médio | ORQ + BE | deploy do Pg no staging | aberta (resolve com a M4-T3/M4-T15) |
+| P-72 | **M4-T19 mergeada sem a revisão do Security** pedida no `STATUS` (no #83 só há um review automático que não rodou). Toca o `TableActor` e o débito do `Rebuy` | #83 | — | SEC | M4-T16 (A6) | aberta: revisão pós-merge do #83, como a do #46 (PR #52); pode ir junto com a revisão da M4-T2 |
+| P-73 | M4-T21 (f): o anel do timer usa `crimson500` em ≤ 3 s como manda `05` §5.2, mas `crimson500` sobre `felt900` dá 2,59:1 (abaixo de 3:1 para gráfico; o `crimson300` atual dava 4,10:1). O anel também encolhe e pulsa (nunca só cor). Decidir no aparelho: manter, ou trocar por `crimson300` no `05` §5.2 (D-xxx) | PR #87 | Baixo | MOB + PO | — | aberta |
+| P-79 | M4-T2: crash **no meio da mão** em que alguém saiu (forfeit): o cash-out dele já creditou `stack − contribuição` e apagou o escrow; a mão é anulada (os outros voltam ao stack do início da mão), então a contribuição dele no pote some. Não cria fichas, perde. O LED-05 (`Σ carteiras + banca` = antes da mão anulada) só fecha exato sem saída no meio da mão. Opções: devolver a contribuição no recovery (precisa gravar o forfeit da mão em curso) ou aceitar e registrar em `04` | M4-T2 | Baixo | SEC + GD decidem; BE | — | aberta, sem task (cabe na M4-T20) |
+| P-80 | `hand_history` sem a retenção de 30 dias de `03` §5: o `PersistenceWorker` (M4-T2) grava, mas nenhum job apaga o que passa de 30 dias | M4-T2 | Info | BE | — | aberta, sem task (cabe na M4-T15 ou na M4-T13) |
+| P-81 | A carteira PostgreSQL só conhece contas `users.id` (uuid). Os tokens de dev e de tester (`sub` que não é uuid, M3-T16) ficam sem carteira (saldo 0, buy-in recusado). Ligar o Pg no staging (`ConnectionStrings:Limiar`) espera a M4-T3 (contas guest) ou contas de tester criadas no banco | M4-T2 | Médio | ORQ + BE | deploy do Pg no staging | aberta (resolve com a M4-T3/M4-T15) |
+| P-82 | Teste instável na `main`: `ProjectingEventSinkTests.Table_keeps_playing_when_the_dispatcher_throws` falhou no `ci-backend` do merge do #84 (`26aaa41`, esperado 19 eventos, veio 20) e passa ao rodar de novo; sem relação com a M4-T1/T2 (projeção, nenhum arquivo de carteira). Provável corrida de tempo no teste | CI da `main`, 2026-12-16 (visto na M4-T2) | Baixo | QA + BE | — | aberta, sem task |
 
 ## 4. Próximo lote
 
-*Regerado em 2026-12-15, com o lote T1 + T19 + T17 em PR (#84, #83, #82). Segue `AGENTS.md` §7.4.*
+*Regerado em 2026-12-16, depois do merge de #82, #83, #84 e #85. Segue `AGENTS.md` §7.4.*
 
-O caminho crítico do M4 passa pela T1: **T2 e T3 só viram candidatas depois do merge do #84** (`em PR` não destrava, §5 item 4). Candidatas já livres: M4-T21, T22 e T24. A T21 e a T24 escrevem as duas em `docs/05` (seções diferentes, mas a coluna "Arquivos" se sobrepõe), então não entram no mesmo lote.
-
-**Com o #84 mergeado (recomendado):**
+**Lote em andamento** (uma sessão por task, a partir da `main` em `930753a`):
 
 | # | Task | Agente | Modelo · effort | Arquivos | Por que pode rodar junto |
 |---|---|---|---|---|---|
-| 1 | M4-T2 — Ledger, `PgWalletService`, `PgEscrowStore`, `PersistenceWorker`, crash recovery | BE | Opus 5.5 · high | `Persistence/Ledger*.cs`, `Server/Wallet/Pg*.cs`, `Server/Persistence/PersistenceWorker.cs` | Caminho crítico (destrava T5, T7, T9, T11, T18, T20); depende só da T1. Trata P-70 e decide P-71 com o Security |
+| 1 | M4-T2 — Ledger, `PgWalletService`, `PgEscrowStore`, `PersistenceWorker`, crash recovery | BE | Opus 5.5 · high | `Persistence/Ledger*.cs`, `Server/Wallet/Pg*.cs`, `Server/Persistence/PersistenceWorker.cs` | Caminho crítico (destrava T5, T7, T9, T11, T18, T20); T1 fechada. Trata P-70 e propõe a P-71 ao Security |
 | 2 | M4-T3 — Auth guest (`/api/auth/*`, remove `/dev/token`) | BE | Opus 5.5 · high | `Server/Api/AuthEndpoints.cs`, `Persistence/Auth*.cs` | Destrava T4 e T13; sem sobreposição com a T2. Leva a P-25 (`LifetimeValidator`) |
 | 3 | M4-T21 — Ajustes de mesa do playtest | MOB | Sonnet 5.5 · high | `docs/05`, `mobile/lib/features/table/**` | Só o app; destrava a T23 |
 
-**Se o #84 ainda não estiver mergeado:** M4-T21 (MOB, Sonnet 5.5 · high) + M4-T22 (GD, Sonnet 5.5 · medium, só `bots.json` e simulador). A T24 fica para depois da T21 (`docs/05`).
+**Risco de merge avisado nas sessões:** T2 e T3 não dividem arquivos da coluna, mas as duas registram serviços no `Program.cs` e podem gerar migração (`*ModelSnapshot.cs`). As duas foram orientadas a mexer o mínimo no `Program.cs` (método de extensão no próprio arquivo) e a avisar no PR se criarem migração; quem mergear depois regenera o snapshot.
 
-**Assets a decidir:** nenhum novo (P-57 e P-58 já decididos, entram na M4-T23).
+**Candidatas livres fora do lote:** M4-T15 (BE, Sonnet 5.5 · medium; `infra/**`) e M4-T22 (GD, Sonnet 5.5 · medium; `bots.json`). Ficaram de fora porque o lote já tem 3 tasks e as duas não estão no caminho crítico. A M4-T24 espera a T21 (as duas escrevem em `docs/05`).
+
+**Próximo lote previsto** (quando estas fecharem): T15 + T22 + T24 entram assim que houver vaga; com a T2 mergeada, T5, T7, T9, T11 e T18 passam a candidatas (T18 com as condições C1–C4 e a P-68); com a T3, a T4.
+
+**Assets a decidir:** nenhum novo (P-57 e P-58 entregues no #80, integram na M4-T23).
 **Orquestrador recomendado:** Opus 5.5 · high (T2 mexe no ledger e a T3 em auth, §7.2).
-**Bloqueadas:** T2, T3 e T15 (aguardam o merge do #84); T16 (aguarda T19 no #83 e as demais); T23 (T21 + PNGs do PO); demais pela cadeia T1 → T2/T3.
+**Bloqueadas:** T4 (T3); T5, T7, T9, T11, T18, T20 (T2); T6, T8, T10 (T4 e as de BE); T12, T13, T14 (T2 e as seguintes); T16 (T7, T13–T15, T18–T20, P-72); T23 (T21).
 
 ## 5. Como manter (resumo; a regra completa está em `AGENTS.md` §7.4 e §8)
 
@@ -241,3 +246,4 @@ O caminho crítico do M4 passa pela T1: **T2 e T3 só viram candidatas depois do
 | 2026-12-15 | D-047 | P-62 (SFX mudos no iPhone fora do espelhamento) e M4-T24; não bloqueia o gate M3 | Orquestrador (decisão do PO) |
 | 2026-12-15 | D-031 | Lote M4-T1 (#84) + T19 (#83) + T17 (#82) em PR; P-63..P-71 novas (licença do LoRA, privacidade/LGPD, tela de licenças, identificação dos bots, nomes das salas, `SitDown` sem débito conferido, índice único do `ad_transaction_id`, chave do cash-out, `chip_ledger` append-only); próximo lote T2 + T3 + T21 depois do merge do #84 | Orquestrador |
 | 2026-12-15 | D-048 | P-11: o PO mantém "Limiar" como nome do **estúdio** (não do jogo) apesar dos pedidos `LIMIAR` no INPI (cl. 9 e 28); risco aceito. Nome do jogo a definir se for outro | Orquestrador (decisão do PO) |
+| 2026-12-16 | D-031 | Reconciliação: T1 (#84), T17 (#82) e T19 (#83) fechadas; T15 a iniciar; PNGs da P-57/P-58 na `main` (#80); P-72 (T19 sem revisão do Security); lote T2 + T3 + T21 em andamento | Orquestrador |
