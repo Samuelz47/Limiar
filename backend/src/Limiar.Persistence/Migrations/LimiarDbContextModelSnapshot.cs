@@ -417,9 +417,18 @@ namespace Limiar.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at");
 
+                    b.Property<long?>("ReplacedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("replaced_by");
+
                     b.Property<DateTimeOffset?>("RevokedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("revoked_at");
+
+                    b.Property<string>("RevokedReason")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("revoked_reason");
 
                     b.Property<byte[]>("TokenHash")
                         .IsRequired()
@@ -436,9 +445,17 @@ namespace Limiar.Persistence.Migrations
                     b.HasAlternateKey("TokenHash")
                         .HasName("refresh_tokens_token_hash_key");
 
+                    b.HasIndex("ReplacedBy")
+                        .HasDatabaseName("ix_refresh_tokens_replaced_by");
+
                     b.HasIndex("UserId");
 
-                    b.ToTable("refresh_tokens", (string)null);
+                    b.ToTable("refresh_tokens", null, t =>
+                        {
+                            t.HasCheckConstraint("refresh_tokens_revoked_check", "(revoked_reason IS NULL) = (revoked_at IS NULL)");
+
+                            t.HasCheckConstraint("refresh_tokens_revoked_reason_check", "revoked_reason IS NULL OR revoked_reason IN ('rotated','replaced','reuse','banned')");
+                        });
                 });
 
             modelBuilder.Entity("Limiar.Persistence.SecurityFlag", b =>
@@ -742,6 +759,9 @@ namespace Limiar.Persistence.Migrations
                     b.HasKey("IdempotencyKey")
                         .HasName("wallet_operations_pkey");
 
+                    b.HasIndex("TableId")
+                        .HasDatabaseName("ix_wallet_operations_table");
+
                     b.HasIndex("UserId");
 
                     b.ToTable("wallet_operations", null, t =>
@@ -798,6 +818,12 @@ namespace Limiar.Persistence.Migrations
 
             modelBuilder.Entity("Limiar.Persistence.RefreshToken", b =>
                 {
+                    b.HasOne("Limiar.Persistence.RefreshToken", null)
+                        .WithMany()
+                        .HasForeignKey("ReplacedBy")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("refresh_tokens_replaced_by_fkey");
+
                     b.HasOne("Limiar.Persistence.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")

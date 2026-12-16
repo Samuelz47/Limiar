@@ -31,7 +31,7 @@ public sealed record GuestSignupResult(GuestSignupStatus Status, Guid UserId, st
 
 public enum RefreshStatus
 {
-    /// <summary>O apresentado foi revogado e o novo gravado.</summary>
+    /// <summary>O apresentado foi revogado e o novo gravado (ou, na janela da D-053, o sucessor intocado trocado por um novo).</summary>
     Rotated,
     /// <summary>Hash desconhecido ou vencido. Nada muda.</summary>
     Invalid,
@@ -42,7 +42,9 @@ public enum RefreshStatus
 }
 
 /// <param name="RevokedCount">Refresh revogados nesta chamada (rotação: 1; reuso/banimento: os que ainda valiam).</param>
-public sealed record RefreshResult(RefreshStatus Status, Guid UserId, string? DisplayName, byte[]? DeviceHash, int RevokedCount)
+/// <param name="InReuseWindow">A rotação foi a repetição de uma rotação recente (janela de tolerância da D-053, 04 A4).</param>
+public sealed record RefreshResult(
+    RefreshStatus Status, Guid UserId, string? DisplayName, byte[]? DeviceHash, int RevokedCount, bool InReuseWindow = false)
 {
     public static readonly RefreshResult Invalid = new(RefreshStatus.Invalid, Guid.Empty, null, null, 0);
 }
@@ -65,13 +67,27 @@ public interface IAuthStore
 /// <c>idempotency_key = 'signup:{hex(device_hash)}'</c>: o <c>UNIQUE</c> é a última barreira do "1× por aparelho"
 /// (regra de ouro 5: a carteira só nasce com saldo junto do lançamento).</item>
 /// <item><b>Refresh</b>: <c>SELECT … FOR UPDATE</c> na linha do token. Dois refresh simultâneos com o mesmo token
-/// esperam um pelo outro: o 2º acha o token revogado e trata como reuso (revoga todos).</item>
+/// esperam um pelo outro: o 2º acha o token revogado por rotação há instantes. Janela de tolerância (D-053, 04 A4):
+/// revogado <b>por rotação</b> há ≤ <see cref="ReuseWindow"/> e com o sucessor (o refresh emitido naquela rotação) ainda
+/// não usado nem revogado → é a repetição da mesma rotação (resposta perdida, pedido duplo): o sucessor é revogado
+/// (<c>replaced</c>) e um novo par é emitido, e a família continua com um só refresh válido. Fora disso (mais de 60 s,
+/// sucessor já usado ou revogado, ou o apresentado revogado por reuso/banimento/troca) → reuso: revoga todos. A ordem
+/// das travas é predecessor → sucessor; a rotação comum trava só o apresentado, então não há ciclo.</item>
 /// </list>
 /// O relógio é o do banco (<c>now()</c>): janela de IP, vencimento e revogação usam a mesma fonte.
 /// </summary>
 public sealed class PgAuthStore(NpgsqlDataSource dataSource) : IAuthStore
 {
     public const string SignupKeyPrefix = "signup:";
+
+    /// <summary>Janela de tolerância do reuso de refresh (D-053, 04 A4).</summary>
+    public static readonly TimeSpan ReuseWindow = TimeSpan.FromSeconds(60);
+
+    // Motivos de revogação (refresh_tokens.revoked_reason, D-053).
+    internal const string Rotated = "rotated";
+    internal const string Replaced = "replaced";
+    internal const string Reuse = "reuse";
+    internal const string BannedReason = "banned";
 
     // Espaços das travas consultivas de 2 argumentos (pg_advisory_xact_lock(int, int)): "LMa1"/"LMa2".
     private const int IpLockSpace = 0x4C4D6131;
@@ -147,12 +163,15 @@ public sealed class PgAuthStore(NpgsqlDataSource dataSource) : IAuthStore
 
         long tokenId;
         Guid userId;
-        bool revoked, expired;
+        bool revoked, expired, inWindow;
+        string? reason;
+        long? successor;
         await using (var cmd = Command(conn, tx,
             """
-            SELECT id, user_id, revoked_at IS NOT NULL, expires_at <= now()
+            SELECT id, user_id, revoked_at IS NOT NULL, expires_at <= now(), revoked_reason,
+                   revoked_at IS NOT NULL AND revoked_at >= now() - @window, replaced_by
             FROM refresh_tokens WHERE token_hash = @h FOR UPDATE
-            """, P("h", presentedHash)))
+            """, P("h", presentedHash), P("window", ReuseWindow)))
         await using (var r = await cmd.ExecuteReaderAsync(ct))
         {
             if (!await r.ReadAsync(ct))
@@ -165,16 +184,26 @@ public sealed class PgAuthStore(NpgsqlDataSource dataSource) : IAuthStore
             userId = r.GetGuid(1);
             revoked = r.GetBoolean(2);
             expired = r.GetBoolean(3);
+            reason = r.IsDBNull(4) ? null : r.GetString(4);
+            inWindow = r.GetBoolean(5);
+            successor = r.IsDBNull(6) ? null : r.GetInt64(6);
         }
 
+        var repeat = false;
         if (revoked)
         {
-            // Reuso de refresh revogado: alguém tem uma cópia (roubo ou repetição). Derruba a família inteira (04 A4).
-            var n = await RevokeAllAsync(conn, tx, userId, ct);
-            await tx.CommitAsync(ct);
-            return new RefreshResult(RefreshStatus.ReuseDetected, userId, null, null, n);
+            // D-053: repetição da rotação (resposta perdida, pedido duplo)? Só se o apresentado saiu por rotação há ≤ 60 s
+            // e o sucessor emitido nela ainda vale (não foi usado: usar revoga por rotação; nem revogado por outro motivo).
+            repeat = reason == Rotated && inWindow && successor is { } s && await LockLiveSuccessorAsync(conn, tx, s, userId, ct);
+            if (!repeat)
+            {
+                // Reuso de refresh revogado: alguém tem uma cópia (roubo ou repetição). Derruba a família inteira (04 A4).
+                var n = await RevokeAllAsync(conn, tx, userId, Reuse, ct);
+                await tx.CommitAsync(ct);
+                return new RefreshResult(RefreshStatus.ReuseDetected, userId, null, null, n);
+            }
         }
-        if (expired)
+        else if (expired)
         {
             await tx.RollbackAsync(ct);
             return RefreshResult.Invalid;
@@ -193,24 +222,48 @@ public sealed class PgAuthStore(NpgsqlDataSource dataSource) : IAuthStore
 
         if (!string.Equals(status, "active", StringComparison.Ordinal))
         {
-            var n = await RevokeAllAsync(conn, tx, userId, ct);
+            var n = await RevokeAllAsync(conn, tx, userId, BannedReason, ct);
             await tx.CommitAsync(ct);
             return new RefreshResult(RefreshStatus.Banned, userId, null, null, n);
         }
 
-        await ExecAsync(conn, tx, "UPDATE refresh_tokens SET revoked_at = now() WHERE id = @id", ct, P("id", tokenId));
-        await InsertRefreshAsync(conn, tx, userId, newHash, lifetime, ct);
+        var next = await InsertRefreshAsync(conn, tx, userId, newHash, lifetime, ct);
+        if (repeat)
+        {
+            // O sucessor nunca usado sai ("replaced", fora da janela se aparecer depois) e o predecessor passa a apontar o
+            // novo; o revoked_at dele não muda, então a janela continua contada da rotação original.
+            await ExecAsync(conn, tx,
+                "UPDATE refresh_tokens SET revoked_at = now(), revoked_reason = @why, replaced_by = @next WHERE id = @id",
+                ct, P("id", successor!.Value), P("why", Replaced), P("next", next));
+            await ExecAsync(conn, tx, "UPDATE refresh_tokens SET replaced_by = @next WHERE id = @id", ct, P("id", tokenId), P("next", next));
+        }
+        else
+        {
+            await ExecAsync(conn, tx,
+                "UPDATE refresh_tokens SET revoked_at = now(), revoked_reason = @why, replaced_by = @next WHERE id = @id",
+                ct, P("id", tokenId), P("why", Rotated), P("next", next));
+        }
         await ExecAsync(conn, tx, "UPDATE users SET last_seen_at = now() WHERE id = @u", ct, P("u", userId));
         await tx.CommitAsync(ct);
-        return new RefreshResult(RefreshStatus.Rotated, userId, name, device, 1);
+        return new RefreshResult(RefreshStatus.Rotated, userId, name, device, 1, InReuseWindow: repeat);
     }
 
-    private static Task InsertRefreshAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid userId, byte[] hash, TimeSpan lifetime, CancellationToken ct) =>
-        ExecAsync(conn, tx, "INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES (@u, @h, now() + @life)",
+    /// <summary>Trava o sucessor (mesmo usuário) e diz se ele ainda vale: não revogado e não vencido.</summary>
+    private static async Task<bool> LockLiveSuccessorAsync(NpgsqlConnection conn, NpgsqlTransaction tx, long id, Guid userId, CancellationToken ct)
+    {
+        await using var cmd = Command(conn, tx,
+            "SELECT revoked_at IS NULL AND expires_at > now() FROM refresh_tokens WHERE id = @id AND user_id = @u FOR UPDATE",
+            P("id", id), P("u", userId));
+        return await cmd.ExecuteScalarAsync(ct) is true;
+    }
+
+    private static Task<long> InsertRefreshAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid userId, byte[] hash, TimeSpan lifetime, CancellationToken ct) =>
+        ScalarAsync<long>(conn, tx, "INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES (@u, @h, now() + @life) RETURNING id",
             ct, P("u", userId), P("h", hash), P("life", lifetime));
 
-    private static Task<int> RevokeAllAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid userId, CancellationToken ct) =>
-        ExecAsync(conn, tx, "UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = @u AND revoked_at IS NULL", ct, P("u", userId));
+    private static Task<int> RevokeAllAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid userId, string reason, CancellationToken ct) =>
+        ExecAsync(conn, tx, "UPDATE refresh_tokens SET revoked_at = now(), revoked_reason = @why WHERE user_id = @u AND revoked_at IS NULL",
+            ct, P("u", userId), P("why", reason));
 
     /// <summary>Trava consultiva da transação; a chave são os 4 primeiros bytes do hash (colisão só serializa à toa).</summary>
     private static Task<int> LockAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int space, byte[] hash, CancellationToken ct) =>
