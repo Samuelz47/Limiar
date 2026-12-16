@@ -34,8 +34,15 @@ GRANT SELECT, INSERT ON daily_rewards_log TO limiar_app;
 -- Histórico de mãos (PersistenceWorker, M4-T2). Retenção de 30 dias (P-80): ainda sem job; o DELETE entra com ele.
 GRANT SELECT, INSERT ON hand_history TO limiar_app;
 
--- Sem acesso da api por enquanto (nenhum código as usa): cosmetics, user_cosmetics, user_equipped (M4-T6), ad_sessions
--- (M4-T7), security_flags (M4-T13) e __EFMigrationsHistory (a api não migra). Quem criar o código concede aqui.
+-- Loja (PgShopStore, M4-T9, P-99): catálogo só leitura (o seed vem da migração ShopSeed, como dono); posse só INSERT
+-- (nunca revende nem remove); equipado: INSERT no cadastro e UPDATE só das três colunas de item.
+GRANT SELECT ON cosmetics TO limiar_app;
+GRANT SELECT, INSERT ON user_cosmetics TO limiar_app;
+GRANT SELECT, INSERT ON user_equipped TO limiar_app;
+GRANT UPDATE (table_theme_id, card_back_id, avatar_id) ON user_equipped TO limiar_app;
+
+-- Sem acesso da api por enquanto (nenhum código as usa): ad_sessions (M4-T7), security_flags (M4-T13) e
+-- __EFMigrationsHistory (a api não migra). Quem criar o código concede aqui.
 
 -- Trava de instância única (InstanceLock, SEC-M4L-03, M4-T25): pg_try_advisory_lock de sessão, sem privilégio de tabela.
 -- Conferência do id de mesa (SEC-M4L-02): só SELECT em table_escrow, wallet_operations, chip_ledger e house_ledger (acima).

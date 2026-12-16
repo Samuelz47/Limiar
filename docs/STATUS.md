@@ -105,7 +105,7 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 | M4-T6 | Tela de Recompensas | MOB | bloqueada | aguarda T4, T5 |
 | M4-T7 | `/api/ads/*` + SSV | BE | a iniciar | T2 fechada (#89) |
 | M4-T8 | AdMob Rewarded | MOB | bloqueada | aguarda T4, T7 |
-| M4-T9 | Loja | BE | a iniciar | T2 fechada (#89) |
+| M4-T9 | Loja | BE | em PR | `PgShopStore` (compra atômica pelo ledger `shop_purchase`, chave `shop:{user}:{key}`), `/api/shop/*` e `/api/cosmetics/equip`, seed por migração, grátis no cadastro, grants (P-99). Pede revisão do Security |
 | M4-T10 | Loja e Perfil no app | MOB | bloqueada | aguarda T4, T9 |
 | M4-T11 | Lobby real (`/api/rooms`, `/api/me`) | BE | a iniciar | T2 fechada (#89). Fecha a P-31 |
 | M4-T12 | Valores finais de `economy.json` | GD | bloqueada | aguarda T5, T9 |

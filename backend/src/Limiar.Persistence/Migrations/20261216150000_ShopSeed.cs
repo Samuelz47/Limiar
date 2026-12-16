@@ -1,0 +1,27 @@
+using System.Reflection;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+
+#nullable disable
+
+namespace Limiar.Persistence.Migrations
+{
+    /// <summary>Seed dos 18 cosméticos da loja (02 §4): só dados, o modelo não muda. Fonte: <c>Seed/cosmetics.sql</c>.</summary>
+    [DbContext(typeof(LimiarDbContext))]
+    [Migration("20261216150000_ShopSeed")]
+    public partial class ShopSeed : Migration
+    {
+        protected override void Up(MigrationBuilder migrationBuilder)
+        {
+            using var s = typeof(ShopSeed).Assembly.GetManifestResourceStream("Limiar.Persistence.Seed.cosmetics.sql")
+                ?? throw new InvalidOperationException("Recurso Seed/cosmetics.sql ausente.");
+            using var r = new StreamReader(s);
+            migrationBuilder.Sql(r.ReadToEnd());
+        }
+
+        protected override void Down(MigrationBuilder migrationBuilder)
+        {
+            // Sem desfazer: o catálogo pode ter posse de usuários (FK).
+        }
+    }
+}
