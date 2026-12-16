@@ -119,7 +119,7 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 | M4-T20 | Reação à violação da INV-02 / `INV-02-LEDGER` | SEC | a iniciar | T2 fechada (#89). Spec em `04` primeiro. Absorve SEC-T8-03 (P-07). Divide o `Matchmaker.cs` com a T18 |
 | M4-T21 | Ajustes de mesa do playtest (P-52, P-54, P-55, P-59, P-60, P-61) | MOB | fechada (#87) | `05` D-049 + código + 15 goldens; sem asset novo; P-73 nova |
 | M4-T22 | Bots menos agressivos na Novato (P-56) | GD | a iniciar | só `bots.json` + simulador |
-| M4-T23 | Assets do playtest e runner Android (P-57, P-58) | MOB | em PR #PR | ícones ligados, ícone/abertura iOS e `mobile/android` criados; falta o teste no aparelho Android (P-100) |
+| M4-T23 | Assets do playtest e runner Android (P-57, P-58) | MOB | em PR #95 | ícones ligados, ícone/abertura iOS e `mobile/android` criados; falta o teste no aparelho Android (P-100) |
 | M4-T24 | SFX sem som no iPhone fora do espelhamento (P-62) | MOB | a iniciar | T21 fechada; só `core/audio`, `assets/sfx`, `pubspec.yaml` e `05` §6 |
 | M4-T25 | Correções do Security do lote T2/T3/T19 (P-83, P-84, P-85, janela da D-053) | BE | em andamento | nasceu na D-056 |
 
