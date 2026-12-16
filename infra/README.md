@@ -225,8 +225,9 @@ Usos:
 - **Smoke com token** (DoD 7 da M3-T16): da sua máquina, `ACCESS_TOKEN="$TOKEN" infra/smoke.sh staging.<dominio>`.
   A última linha passa a ser `ok    wss /hubs/table com token: 101` e o script termina com `Tudo ok.`
   Com um token de outra chave ou vencido, o mesmo check dá `FALHA` com `401`.
-- **App** (a leitura é da M3-T4; o flavor `prod` ignora o token):
-  `flutter run --dart-define=FLAVOR=staging --dart-define=ACCESS_TOKEN="$TOKEN"`.
+- **App** (só o flavor `dev` lê o token, P-27; `staging` e `prod` usam a conta guest, M4-T4, que o servidor só tem
+  com PostgreSQL ligado): `flutter run --dart-define=FLAVOR=dev --dart-define=SERVER_URL=https://staging.<dominio> --dart-define=ACCESS_TOKEN="$TOKEN"`.
+  Um build de release confere os defines antes: `tools/check_release_defines.sh <args do flutter build>` (exige `FLAVOR=prod`, sem `ACCESS_TOKEN`).
 
 Cuidados:
 - O `--dart-define` embute o token no build: um APK de staging com token é dos testers e não se publica. Um token

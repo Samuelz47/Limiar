@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../core/auth/auth_gate.dart';
+import '../core/auth/auth_session.dart';
 import '../core/lifecycle/lifecycle_host.dart';
 import '../core/net/hub_client.dart';
 import '../features/lobby/lobby_flow.dart';
@@ -12,13 +16,22 @@ const List<DeviceOrientation> kAllowedOrientations = <DeviceOrientation>[
 ];
 
 class LimiarApp extends StatelessWidget {
-  const LimiarApp({super.key, this.flavor = Flavor.dev, this.hub});
+  const LimiarApp({
+    super.key,
+    this.flavor = Flavor.dev,
+    this.hub,
+    this.auth,
+  });
 
   final Flavor flavor;
 
   /// Cliente do hub já criado e iniciado. Sem ele (flavor sem servidor ou token), a tela inicial
   /// é só o nome do flavor.
   final HubClient? hub;
+
+  /// Conta guest (M4-T4). Quando pede ação do jogador (sessão perdida, conta suspensa), o aviso
+  /// cobre o app inteiro.
+  final AuthSession? auth;
 
   @override
   Widget build(BuildContext context) {
@@ -34,7 +47,7 @@ class LimiarApp extends StatelessWidget {
         );
       },
       home: hub != null
-          ? LifecycleHost(hub: hub!, child: LobbyFlow(hub: hub!))
+          ? _withAuth(LifecycleHost(hub: hub!, child: LobbyFlow(hub: hub!)))
           : ColoredBox(
               color: const Color(0xFF000000),
               child: Center(
@@ -48,6 +61,17 @@ class LimiarApp extends StatelessWidget {
                 ),
               ),
             ),
+    );
+  }
+
+  Widget _withAuth(Widget child) {
+    final session = auth;
+    if (session == null) return child;
+    return AuthGate(
+      session: session,
+      // Conta nova depois do aviso: reconecta já, sem esperar o backoff do hub.
+      onSessionRenewed: () => unawaited(hub!.reconnectNow()),
+      child: child,
     );
   }
 }
