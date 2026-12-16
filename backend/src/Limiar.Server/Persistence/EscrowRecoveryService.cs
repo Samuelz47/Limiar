@@ -28,6 +28,12 @@ public sealed class EscrowRecoveryService(
             log.LogInformation("PostgreSQL: migrações aplicadas");
         }
 
+        if (!options.RecoverEscrowOnStartup)
+        {
+            log.LogWarning("Crash recovery desligado (Persistence:RecoverEscrowOnStartup=false): só para testes");
+            return;
+        }
+
         Report = await ledger.RecoverEscrowAsync(cancellationToken).ConfigureAwait(false);
         if (Report.Refunded > 0 || Report.Skipped > 0)
             log.LogWarning(

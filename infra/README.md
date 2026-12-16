@@ -82,7 +82,7 @@ docker network inspect edge-limiar --format '{{range .Containers}}{{.Name}} {{.I
 
 ## Token de tester (M3-T16)
 
-O staging não tem `/dev/token` (só existe em Development com `DevAuth:Enabled`, SEC-T12-08) e o auth guest é da M4-T3.
+O staging não tem `/dev/token` (só existe em Development com `DevAuth:Enabled`, SEC-T12-08) e, enquanto não tiver postgres (M4-T15), não tem o auth guest (M4-T3).
 Para o app e o `smoke.sh` entrarem no hub, o `Limiar.MintToken` (`backend/tools/`) emite um JWT HS256 de tester
 assinado com o `JWT_KEY` do staging, pelo mesmo emissor do servidor (`DevTokenIssuer`: mesmos `iss`, `aud` e claims).
 Ele roda **na sua máquina** (SDK .NET 10), não na VPS: o servidor não ganha rota de emissão nenhuma.
@@ -123,6 +123,9 @@ Cuidados:
   de jogo). Faça isso quando um token vazar e ao fim de cada rodada de playtest; os testers pedem um token novo.
 - Nunca commite token nem chave, nem em `docs/reports/` (use `<jwt>`). O `MintTokenTests` varre o repositório atrás de JWT.
 - Só com a chave do **staging**. A produção não tem token de tester: o acesso lá é o auth guest (M4-T3).
+- O servidor também barra (SEC-T16-01): token com `exp − nbf` acima de 30 dias, ou sem `nbf`/`exp`, dá `401` mesmo
+  com a chave certa; `sub` `tester_…` só vale com `Auth__TesterTokens__Enabled=true` (o compose liga por padrão,
+  `TESTER_TOKENS_ENABLED`), e a api não sobe com a flag ligada fora de Staging/Development.
 
 Memória: o padrão do `.env` é o perfil de 2 GB do `03` §7 (api com 900 MB, heap de 768 MB), **mesmo numa VPS
 maior**. Não aumente: a meta de capacidade e o teste de carga (M4-T14) medem esse teto, e ele protege os outros

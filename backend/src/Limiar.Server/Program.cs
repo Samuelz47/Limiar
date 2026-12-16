@@ -47,6 +47,8 @@ builder.Services
         };
     });
 builder.Services.AddAuthorization();
+// Auth guest (M4-T3) + vida do JWT ≤ 30 d e tester_ só com Auth:TesterTokens:Enabled (SEC-T16-01).
+builder.Services.AddGuestAuth(builder.Configuration, builder.Environment);
 
 // IP remoto atrás do Caddy (exclusão por rede do matchmaking, 03 §4): só o proxy configurado é confiável.
 builder.Services.Configure<ForwardedHeadersOptions>(o => ProxyTrust.Configure(o, builder.Configuration));
@@ -80,8 +82,10 @@ if (ProxyTrust.HasTrustedProxies(app.Services.GetRequiredService<IOptions<Forwar
     app.UseForwardedHeaders();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapLimiarHub();
+app.MapAuthEndpoints();
 app.MapAdminEndpoints();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));

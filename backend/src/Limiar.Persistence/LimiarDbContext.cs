@@ -63,6 +63,9 @@ public sealed class LimiarDbContext(DbContextOptions<LimiarDbContext> options) :
             e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
             e.Property(x => x.LastSeenAt).HasDefaultValueSql("now()");
             e.HasIndex(x => x.DeviceHash).HasDatabaseName("ix_users_device");
+            e.Property(x => x.SignupIpHash).HasColumnType("bytea");
+            e.Property(x => x.SignupNetHash).HasColumnType("bytea");
+            e.HasIndex(x => new { x.SignupIpHash, x.CreatedAt }).HasFilter("signup_ip_hash IS NOT NULL").HasDatabaseName("ix_users_signup_ip");
         });
 
         mb.Entity<AuthIdentity>(e =>

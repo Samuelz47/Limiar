@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Limiar.Persistence.Migrations
 {
     [DbContext(typeof(LimiarDbContext))]
-    [Migration("20261216001716_LedgerOperations")]
+    [Migration("20261216004237_LedgerOperations")]
     partial class LedgerOperations
     {
         /// <inheritdoc />
@@ -572,6 +572,14 @@ namespace Limiar.Persistence.Migrations
                         .HasColumnName("last_seen_at")
                         .HasDefaultValueSql("now()");
 
+                    b.Property<byte[]>("SignupIpHash")
+                        .HasColumnType("bytea")
+                        .HasColumnName("signup_ip_hash");
+
+                    b.Property<byte[]>("SignupNetHash")
+                        .HasColumnType("bytea")
+                        .HasColumnName("signup_net_hash");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -585,6 +593,10 @@ namespace Limiar.Persistence.Migrations
 
                     b.HasIndex("DeviceHash")
                         .HasDatabaseName("ix_users_device");
+
+                    b.HasIndex("SignupIpHash", "CreatedAt")
+                        .HasDatabaseName("ix_users_signup_ip")
+                        .HasFilter("signup_ip_hash IS NOT NULL");
 
                     b.ToTable("users", (string)null);
                 });

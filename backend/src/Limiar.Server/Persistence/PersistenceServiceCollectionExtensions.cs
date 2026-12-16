@@ -16,6 +16,12 @@ public sealed class PersistenceOptions
 
     /// <summary>Aplica as migrações do EF no boot, antes do crash recovery. Padrão: desligado (a infra aplica).</summary>
     public bool MigrateOnStartup { get; set; }
+
+    /// <summary>
+    /// Crash recovery no boot (03 §5 regra 4). Padrão: ligado, e assim tem de ficar em staging/produção (04 A6). Só os
+    /// testes que sobem o <c>Program</c> com um banco fictício (sem PostgreSQL) desligam.
+    /// </summary>
+    public bool RecoverEscrowOnStartup { get; set; } = true;
 }
 
 public static class PersistenceServiceCollectionExtensions
@@ -36,7 +42,7 @@ public static class PersistenceServiceCollectionExtensions
 
         var options = configuration.GetSection(PersistenceOptions.Section).Get<PersistenceOptions>() ?? new PersistenceOptions();
         services.AddSingleton(options);
-        services.AddSingleton(_ => LimiarDbContext.CreateDataSource(cs));
+        services.TryAddSingleton(_ => LimiarDbContext.CreateDataSource(cs)); // o mesmo do auth guest (M4-T3)
         services.AddSingleton(sp => new LedgerService(sp.GetRequiredService<NpgsqlDataSource>()));
         services.AddSingleton<PgWalletService>();
         services.AddSingleton<IWalletService>(sp => sp.GetRequiredService<PgWalletService>());

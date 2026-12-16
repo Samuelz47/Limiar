@@ -18,7 +18,7 @@ public sealed class PostgresWiringTests(PgContainerFixture pg)
     [Fact]
     public void Without_a_connection_string_the_wallet_stays_in_memory()
     {
-        using var app = new ServerFactory("Production");
+        using var app = new ServerFactory("Staging"); // staging sem postgres (Production exige o banco desde a M4-T3)
         var sp = app.Services;
         Assert.IsType<InMemoryWalletService>(sp.GetRequiredService<IWalletService>());
         Assert.IsType<InMemoryEscrowStore>(sp.GetRequiredService<IEscrowStore>());
@@ -44,6 +44,7 @@ public sealed class PostgresWiringTests(PgContainerFixture pg)
         Assert.IsType<PgEscrowStore>(sp.GetRequiredService<IEscrowStore>());
         Assert.IsType<PgWalletBalanceReader>(sp.GetRequiredService<IWalletBalanceReader>());
         Assert.IsType<HandHistorySink>(sp.GetRequiredService<ITableEventSink>());
+        Assert.Single(sp.GetServices<Npgsql.NpgsqlDataSource>()); // o mesmo data source do auth guest (M4-T3)
         Assert.Same(sp.GetRequiredService<IWalletService>(), GetMatchmakerWallet(sp.GetRequiredService<Matchmaker>()));
 
         var report = sp.GetRequiredService<EscrowRecoveryService>().Report;
@@ -105,6 +106,7 @@ public sealed class PostgresWiringTests(PgContainerFixture pg)
             builder.UseSetting("Jwt:Key", "test-key-test-key-test-key-test-key-1234");
             builder.UseSetting("PlayerDirectory:Secret", "test-player-directory-secret-0123456789");
             builder.UseSetting("ConnectionStrings:Limiar", connectionString);
+            builder.UseSetting("Auth:DevicePepper", ServerFactory.TestPepper);
             if (migrate) builder.UseSetting("Persistence:MigrateOnStartup", "true");
         }
     }
