@@ -14,16 +14,14 @@ public enum DailyClaimStatus { Claimed, AlreadyClaimed, NoAccount }
 public sealed record DailyClaimResult(DailyClaimStatus Status, long Amount = 0, int StreakDay = 0, long Balance = 0);
 
 /// <summary>
-/// Login diário no PostgreSQL (02 §3.2, 03 §5, regra de ouro 5). O resgate é <b>uma transação só</b>: trava consultiva
-/// por usuário, <c>daily_rewards_log</c> (<c>UNIQUE (user_id, reward_date, kind, slot)</c> é a última barreira do
+/// Login diário no PostgreSQL (02 §3.2, 03 §5, regra de ouro 5). O resgate é <b>uma transação só</b>: trava só da linha de
+/// <c>wallets</c> (<c>FOR UPDATE</c>; sem trava consultiva nem <c>wallet_operations</c>, SEC-M4L-08), <c>daily_rewards_log</c> (<c>UNIQUE (user_id, reward_date, kind, slot)</c> é a última barreira do
 /// "1× por dia"), <c>wallets</c> e <c>chip_ledger(daily_login)</c> com <c>idempotency_key = 'daily:{userId}:{AAAA-MM-DD}'</c>
 /// (determinística por usuário e dia). O dia UTC vem de quem chama (relógio injetado), nunca do banco, para os testes
 /// controlarem o tempo; a unicidade, porém, é do banco.
 /// </summary>
 public sealed class PgRewardsStore(NpgsqlDataSource dataSource)
 {
-    private const int UserLockSpace = 0x4C4D7231; // "LMr1"
-
     private readonly NpgsqlDataSource _db = dataSource ?? throw new ArgumentNullException(nameof(dataSource));
 
     public static string DailyLoginKey(Guid userId, DateOnly day) => $"daily:{userId}:{day:yyyy-MM-dd}";
@@ -65,9 +63,6 @@ public sealed class PgRewardsStore(NpgsqlDataSource dataSource)
 
         await using var conn = await _db.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
-
-        await Exec(conn, tx, "SELECT pg_advisory_xact_lock(@space, hashtext(@key))", ct,
-            new NpgsqlParameter<int>("space", UserLockSpace), new NpgsqlParameter<string>("key", userId.ToString()));
 
         // Carteira (travada até o commit). Sem carteira = conta inexistente: não cria saldo do nada.
         long balance;

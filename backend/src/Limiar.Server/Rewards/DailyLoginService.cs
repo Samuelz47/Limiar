@@ -1,5 +1,6 @@
 using Limiar.Persistence;
 using Limiar.Server.Config;
+using Limiar.Server.Wallet;
 
 namespace Limiar.Server.Rewards;
 
@@ -13,7 +14,7 @@ public sealed record DailyClaimOutcome(bool Claimed, bool NoAccount, long Amount
 /// Login diário (02 §3.2): valores de <c>economy.json</c>, dia UTC do <see cref="TimeProvider"/> injetado (nunca
 /// <c>DateTime.Now</c>), crédito pelo ledger numa transação só (<see cref="PgRewardsStore"/>).
 /// </summary>
-public sealed class DailyLoginService(PgRewardsStore store, EconomyConfig economy, TimeProvider time)
+public sealed class DailyLoginService(PgRewardsStore store, EconomyConfig economy, TimeProvider time, PgWalletService? wallet = null)
 {
     private IReadOnlyList<int> Amounts => economy.DailyLogin.Amounts;
 
@@ -33,6 +34,7 @@ public sealed class DailyLoginService(PgRewardsStore store, EconomyConfig econom
     public async Task<DailyClaimOutcome> ClaimAsync(Guid userId, CancellationToken ct)
     {
         var r = await store.ClaimAsync(userId, Today, Amounts, ct);
+        if (r.Status == DailyClaimStatus.Claimed) wallet?.NotifyBalance(userId, r.Balance); // cache de exibição da mesa
         return new DailyClaimOutcome(r.Status == DailyClaimStatus.Claimed, r.Status == DailyClaimStatus.NoAccount,
             r.Amount, r.StreakDay, r.Balance);
     }
