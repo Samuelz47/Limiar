@@ -105,7 +105,7 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 | M4-T6 | Tela de Recompensas | MOB | bloqueada | aguarda T4, T5 |
 | M4-T7 | `/api/ads/*` + SSV | BE | a iniciar | T2 fechada (#89) |
 | M4-T8 | AdMob Rewarded | MOB | bloqueada | aguarda T4, T7 |
-| M4-T9 | Loja | BE | em PR | `PgShopStore` (compra atômica pelo ledger `shop_purchase`, chave `shop:{user}:{key}`), `/api/shop/*` e `/api/cosmetics/equip`, seed por migração, grátis no cadastro, grants (P-99). Pede revisão do Security |
+| M4-T9 | Loja | BE | em PR #99 | `PgShopStore` (compra atômica pelo ledger `shop_purchase`, chave `shop:{user}:{key}`), `/api/shop/*` e `/api/cosmetics/equip`, seed por migração, grátis no cadastro, grants (P-99). Pede revisão do Security |
 | M4-T10 | Loja e Perfil no app | MOB | bloqueada | aguarda T4, T9 |
 | M4-T11 | Lobby real (`/api/rooms`, `/api/me`) | BE | a iniciar | T2 fechada (#89). Fecha a P-31 |
 | M4-T12 | Valores finais de `economy.json` | GD | bloqueada | aguarda T5, T9 |
@@ -266,4 +266,4 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | 2026-12-16 | D-052 | Revisão pós-merge do Security de #83, #88 e #89 (P-72): sem veto; D-051 aprovada com condições (P-84 e P-86 antes de ligar o Pg fora dos testes); P-05, P-25, P-69, P-70, P-71, P-72 e P-75 fechadas/decididas; P-26 só com os Info; P-74 decidida (D-053), falta implementar; voto do Security na P-79; P-13 com 6 itens abertos (A6 4/10); P-83..P-87 novas | Security & Anti-Cheat |
 | 2026-12-16 | D-056 | Revisão do Security (#92) e M4-T5 (#91) mergeadas; M4-T25 criada; M4-T15 ampliada (P-76, P-86, P-88); lote T25 + T15 + T23 em andamento; P-83..P-86 com dono | Orquestrador (decisão do PO) |
 | 2026-12-16 | D-058 | M4-T15 em PR #96: PostgreSQL no compose (perfil `db`), papéis `limiar_owner`/`limiar_app`, passo `migrate`, backup fora da VPS; P-76 e P-86 resolvidas no PR; P-88 aguarda ligar na VPS depois da M4-T25; P-97..P-99 novas | Backend & Engine Dev |
-| 2026-12-16 | D-060 | M4-T9 em PR: loja (`PgShopStore`, `/api/shop/*`, `/api/cosmetics/equip`), seed dos 18 itens por migração, grátis no cadastro; P-99 resolvida para cosmetics/user_cosmetics/user_equipped (restam T7, T13, P-80); P-103 nova | Backend & Engine Dev |
+| 2026-12-16 | D-060 | M4-T9 em PR #99: loja (`PgShopStore`, `/api/shop/*`, `/api/cosmetics/equip`), seed dos 18 itens por migração, grátis no cadastro; P-99 resolvida para cosmetics/user_cosmetics/user_equipped (restam T7, T13, P-80); P-103 nova | Backend & Engine Dev |
