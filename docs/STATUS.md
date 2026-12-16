@@ -99,7 +99,7 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 |---|---|---|---|---|
 | M4-T1 | `Limiar.Persistence` (EF Core + Npgsql) | BE | fechada (#84) | migração `InitialCreate` + 36 testes Testcontainers |
 | M4-T2 | Ledger, `PgWalletService`, `PgEscrowStore`, crash recovery | BE | bloqueada | aguarda T1 |
-| M4-T3 | Auth guest | BE | em PR #88 | `/api/auth/guest`, `/refresh` (rotação, reuso → revoga todos), `link` 501, rate limit 10/min/IP; P-25 corrigida; spec `03` §3.7/§5 (D-050) e migração `AuthGuestSignupIp`; pede revisão do Security |
+| M4-T3 | Auth guest | BE | em PR #88 | `/api/auth/guest`, `/refresh` (rotação, reuso → revoga todos), `link` 501, rate limit 10/min/IP; P-25 corrigida; spec `03` §3.7/§5 (D-053) e migração `AuthGuestSignupIp`; pede revisão do Security |
 | M4-T4 | Fluxo guest-first no app | MOB | bloqueada | aguarda T3 |
 | M4-T5 | Login diário | BE | bloqueada | aguarda T2 |
 | M4-T6 | Tela de Recompensas | MOB | bloqueada | aguarda T4, T5 |
@@ -180,11 +180,11 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | P-71 | `03` §5 diz que o `chip_ledger` é append-only, mas o DDL não impõe (sem trigger nem `REVOKE UPDATE/DELETE`). Impor no banco é decisão de spec (`03` + Security) | M4-T1 (#84) | Info | SEC + BE | — | aberta, sem task (decidir antes da M4-T2 fechar) |
 | P-72 | **M4-T19 mergeada sem a revisão do Security** pedida no `STATUS` (no #83 só há um review automático que não rodou). Toca o `TableActor` e o débito do `Rebuy` | #83 | — | SEC | M4-T16 (A6) | aberta: revisão pós-merge do #83, como a do #46 (PR #52); pode ir junto com a revisão da M4-T2 |
 | P-73 | M4-T21 (f): o anel do timer usa `crimson500` em ≤ 3 s como manda `05` §5.2, mas `crimson500` sobre `felt900` dá 2,59:1 (abaixo de 3:1 para gráfico; o `crimson300` atual dava 4,10:1). O anel também encolhe e pulsa (nunca só cor). Decidir no aparelho: manter, ou trocar por `crimson300` no `05` §5.2 (D-xxx) | PR #87 | Baixo | MOB + PO | — | aberta |
-| P-74 | Reuso de refresh estrito (`04` A4) + conta guest sem outra credencial: um refresh **repetido por falha de rede** depois de uma rotação que o servidor já fez revoga tudo e o jogador **perde a conta e as fichas** (o cadastro novo no mesmo aparelho não ganha bônus). Decidir janela de tolerância (spec do Security) ou aceitar; o app (M4-T4) serializa o refresh | M4-T3 (#88) | Médio | SEC + MOB | — | aberta, sem task (decidir antes da M4-T4 fechar) |
-| P-75 | O access JWT (15 min) continua valendo depois da revogação dos refresh ou do banimento: o hub não confere a conta | M4-T3 (#88) | Info | SEC | — | aberta, sem task (aceitar ou checar no `OnTokenValidated`) |
-| P-76 | As migrações não são aplicadas na partida da api; falta decidir quem roda (`dotnet ef database update` no deploy ou `MigrateAsync` no boot) em staging/prod | M4-T3 (#88) | Info | BE | — | aberta → **M4-T15** |
-| P-77 | A carteira em memória ainda dá `InitialBalance` (2.000) a qualquer `userId` novo: até o `PgWalletService` entrar, o saldo de jogo ignora o bônus 1× por aparelho que o auth grava no `chip_ledger` | M4-T3 (#88) | Info | BE | — | aberta → **M4-T2** |
-| P-78 | Retenção de `users.signup_ip_hash`/`signup_net_hash` (dado pessoal pseudonimizado, hash com pepper): definir prazo e limpeza (o limite usa 24 h; o job de multi-conta de `04` A5, 7 dias) | M4-T3 (#88) | Baixo | PO + SEC | publicação | aberta, sem task (junto da P-64) |
+| P-80 | Reuso de refresh estrito (`04` A4) + conta guest sem outra credencial: um refresh **repetido por falha de rede** depois de uma rotação que o servidor já fez revoga tudo e o jogador **perde a conta e as fichas** (o cadastro novo no mesmo aparelho não ganha bônus). Decidir janela de tolerância (spec do Security) ou aceitar; o app (M4-T4) serializa o refresh | M4-T3 (#88) | Médio | SEC + MOB | — | aberta, sem task (decidir antes da M4-T4 fechar) |
+| P-81 | O access JWT (15 min) continua valendo depois da revogação dos refresh ou do banimento: o hub não confere a conta | M4-T3 (#88) | Info | SEC | — | aberta, sem task (aceitar ou checar no `OnTokenValidated`) |
+| P-82 | As migrações não são aplicadas na partida da api; falta decidir quem roda (`dotnet ef database update` no deploy ou `MigrateAsync` no boot) em staging/prod | M4-T3 (#88) | Info | BE | — | aberta → **M4-T15** |
+| P-83 | A carteira em memória ainda dá `InitialBalance` (2.000) a qualquer `userId` novo: até o `PgWalletService` entrar, o saldo de jogo ignora o bônus 1× por aparelho que o auth grava no `chip_ledger` | M4-T3 (#88) | Info | BE | — | aberta → **M4-T2** |
+| P-84 | Retenção de `users.signup_ip_hash`/`signup_net_hash` (dado pessoal pseudonimizado, hash com pepper): definir prazo e limpeza (o limite usa 24 h; o job de multi-conta de `04` A5, 7 dias) | M4-T3 (#88) | Baixo | PO + SEC | publicação | aberta, sem task (junto da P-64) |
 
 ## 4. Próximo lote
 

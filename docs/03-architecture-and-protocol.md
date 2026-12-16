@@ -378,7 +378,7 @@ Com `byForfeit: true`, nenhuma carta fechada é revelada e não há `ShowdownRev
 
 Tokens: access JWT (HS256 ou ES256), 15 min. Refresh opaco de 256 bits, guardado como hash SHA-256, 180 dias, rotativo. No app, o refresh fica em `flutter_secure_storage` (Keychain/Keystore).
 
-**Auth guest (M4-T3, D-050):**
+**Auth guest (M4-T3, D-053):**
 
 | Rota | Regra |
 |---|---|
@@ -429,7 +429,7 @@ CREATE TABLE users (
   status           varchar(12) NOT NULL DEFAULT 'active',  -- active | banned
   created_at       timestamptz NOT NULL DEFAULT now(),
   last_seen_at     timestamptz NOT NULL DEFAULT now(),
-  signup_ip_hash   bytea,                           -- SHA-256(IP de cadastro || pepper); IPv6: o /64 (D-050)
+  signup_ip_hash   bytea,                           -- SHA-256(IP de cadastro || pepper); IPv6: o /64 (D-053)
   signup_net_hash  bytea                            -- SHA-256(rede /24 ou /64 || pepper), para o job de multi-conta de 04 A5
 );
 CREATE INDEX ix_users_device ON users(device_hash);
@@ -689,4 +689,4 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 | 2026-12-06 | M2-T8 | `Server/Tables/TableActor.Cash.cs`: livro de fichas por mesa (INV-02 conferida a cada lote), `LeaveTable`/`Rebuy` condicionais ao ocupante e pré-checagem da recompra antes do débito. Sem mudança no contrato SignalR | Backend & Engine Dev |
 | 2026-12-06 | D-030 | §5 regras 5 e 6 (`fix/recompra-replay-sem-debito`, SEC-T8-01/02): `IWalletService` com replay marcado (`WalletResult.Replayed`), chave presa ao conteúdo, `FindTopUpAsync`, estorno grava a recusa na chave e `GetTableNetAsync`; Matchmaker com `INV-02-LEDGER` a cada fim de mão. Sem mudança no contrato SignalR | Backend & Engine Dev |
 | 2026-12-07 | D-033 | §1, §6 e §7: borda num proxy Caddy compartilhado da VPS (`infra/proxy`), com rede própria por projeto (`edge-limiar`) e IP fixo do proxy; o compose do Limiar só sobe a api (sem porta publicada) e o site vai em `infra/limiar.caddy` (`install-site.sh`). A api confia no `X-Forwarded-For` só do IP do proxy (SEC-T12-06; sai o `ASPNETCORE_FORWARDEDHEADERS_ENABLED`). Os limites de memória continuam os do perfil de 2 GB mesmo numa VPS maior. Sem mudança no contrato | Backend & Engine Dev |
-| 2026-12-16 | D-050 | §3.7 auth guest (M4-T3): validação do corpo, bônus de cadastro 1× por `device_hash` pela `idempotency_key` `signup:{hex}`, 3 guests/IP (IPv6 /64)/24 h, refresh com rotação e reuso → revoga todos, `link` = 501, rate limit 10/min/IP, corpo de erro REST, claim `device_hash`, validação de vida do JWT e `tester_` (SEC-T16-01). §5: `users.signup_ip_hash`/`signup_net_hash` + índice `ix_users_signup_ip` (o limite por IP precisa de onde contar; o hash com pepper evita guardar IP em claro). Rotas novas, sem quebra: `protocolVersion` continua 1 | Backend & Engine Dev |
+| 2026-12-16 | D-053 | §3.7 auth guest (M4-T3): validação do corpo, bônus de cadastro 1× por `device_hash` pela `idempotency_key` `signup:{hex}`, 3 guests/IP (IPv6 /64)/24 h, refresh com rotação e reuso → revoga todos, `link` = 501, rate limit 10/min/IP, corpo de erro REST, claim `device_hash`, validação de vida do JWT e `tester_` (SEC-T16-01). §5: `users.signup_ip_hash`/`signup_net_hash` + índice `ix_users_signup_ip` (o limite por IP precisa de onde contar; o hash com pepper evita guardar IP em claro). Rotas novas, sem quebra: `protocolVersion` continua 1 | Backend & Engine Dev |
