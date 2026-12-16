@@ -1,0 +1,68 @@
+using Limiar.Persistence;
+using Limiar.Server.Projections;
+using Limiar.Server.Tables;
+using Limiar.Server.Wallet;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Npgsql;
+
+namespace Limiar.Server.Persistence;
+
+/// <summary>Opções do PostgreSQL (<c>Persistence:*</c>).</summary>
+public sealed class PersistenceOptions
+{
+    public const string Section = "Persistence";
+    public const string ConnectionStringName = "Limiar";
+
+    /// <summary>Aplica as migrações do EF no boot, antes do crash recovery. Padrão: desligado (a infra aplica).</summary>
+    public bool MigrateOnStartup { get; set; }
+}
+
+public static class PersistenceServiceCollectionExtensions
+{
+    /// <summary>
+    /// M4-T2: carteira, escrow e ledger no PostgreSQL quando há <c>ConnectionStrings:Limiar</c>; sem ela, nada muda e
+    /// valem os padrões em memória do <c>AddLimiarMatchmaking</c> (dev/testes). Chamar <b>depois</b> de registrar o
+    /// <see cref="ITableEventSink"/> e o <see cref="IWalletBalanceReader"/> (que são decorado e trocado aqui) e
+    /// <b>antes</b> do <c>AddLimiarMatchmaking</c> (que usa <c>TryAdd</c>). Registra também o crash recovery no boot e o
+    /// <see cref="PersistenceWorker"/> do <c>hand_history</c>.
+    /// </summary>
+    public static IServiceCollection AddLimiarPostgres(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+        var cs = configuration.GetConnectionString(PersistenceOptions.ConnectionStringName);
+        if (string.IsNullOrWhiteSpace(cs)) return services;
+
+        var options = configuration.GetSection(PersistenceOptions.Section).Get<PersistenceOptions>() ?? new PersistenceOptions();
+        services.AddSingleton(options);
+        services.AddSingleton(_ => LimiarDbContext.CreateDataSource(cs));
+        services.AddSingleton(sp => new LedgerService(sp.GetRequiredService<NpgsqlDataSource>()));
+        services.AddSingleton<PgWalletService>();
+        services.AddSingleton<IWalletService>(sp => sp.GetRequiredService<PgWalletService>());
+        services.AddSingleton<IEscrowStore, PgEscrowStore>();
+        services.Replace(ServiceDescriptor.Singleton<IWalletBalanceReader, PgWalletBalanceReader>());
+
+        services.AddSingleton<EscrowRecoveryService>();
+        services.AddHostedService(sp => sp.GetRequiredService<EscrowRecoveryService>());
+        services.AddSingleton<PersistenceWorker>();
+        services.AddHostedService(sp => sp.GetRequiredService<PersistenceWorker>());
+
+        // hand_history: o sink externo (Projector) passa a ser decorado pelo HandHistorySink.
+        var sink = services.LastOrDefault(d => d.ServiceType == typeof(ITableEventSink))
+                   ?? throw new InvalidOperationException("AddLimiarPostgres: registre o ITableEventSink antes.");
+        services.Remove(sink);
+        services.AddSingleton<ITableEventSink>(sp => new HandHistorySink(
+            Resolve<ITableEventSink>(sp, sink),
+            sp.GetRequiredService<PersistenceWorker>(),
+            sp.GetRequiredService<TableRegistry>(),
+            sp.GetService<ILoggerFactory>()?.CreateLogger<HandHistorySink>()));
+        services.TryAddSingleton<TableRegistry>();
+        return services;
+    }
+
+    private static T Resolve<T>(IServiceProvider sp, ServiceDescriptor d) where T : class =>
+        (T)(d.ImplementationInstance
+            ?? d.ImplementationFactory?.Invoke(sp)
+            ?? ActivatorUtilities.CreateInstance(sp, d.ImplementationType!));
+}

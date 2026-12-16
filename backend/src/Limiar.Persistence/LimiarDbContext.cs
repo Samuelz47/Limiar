@@ -21,6 +21,8 @@ public sealed class LimiarDbContext(DbContextOptions<LimiarDbContext> options) :
     public DbSet<AdSession> AdSessions => Set<AdSession>();
     public DbSet<HandHistory> HandHistory => Set<HandHistory>();
     public DbSet<SecurityFlag> SecurityFlags => Set<SecurityFlag>();
+    public DbSet<HouseLedgerEntry> HouseLedger => Set<HouseLedgerEntry>();
+    public DbSet<WalletOperation> WalletOperations => Set<WalletOperation>();
 
     /// <summary>Mapeia os enums do PostgreSQL no data source (necessário para ler/gravar os tipos de §5).</summary>
     public static NpgsqlDataSource CreateDataSource(string connectionString)
@@ -213,6 +215,8 @@ public sealed class LimiarDbContext(DbContextOptions<LimiarDbContext> options) :
             e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.NoAction);
         });
+
+        LedgerModel.Configure(mb); // M4-T2 (D-049)
 
         ApplySnakeCaseAndPostgresNames(mb);
     }

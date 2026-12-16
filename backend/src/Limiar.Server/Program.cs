@@ -5,6 +5,7 @@ using Limiar.Server.Auth;
 using Limiar.Server.Config;
 using Limiar.Server.Hubs;
 using Limiar.Server.Matchmaking;
+using Limiar.Server.Persistence;
 using Limiar.Server.Projections;
 using Limiar.Server.Tables;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -65,6 +66,7 @@ builder.Services.AddSingleton<SnapshotBuilder>();
 builder.Services.AddSingleton<TableSubscriptions>();
 builder.Services.AddSingleton<ITableSubscriptions>(sp => sp.GetRequiredService<TableSubscriptions>());
 builder.Services.AddSingleton<IMatchmakingListener>(sp => sp.GetRequiredService<TableSubscriptions>());
+builder.Services.AddLimiarPostgres(builder.Configuration); // M4-T2: carteira/escrow/ledger no PostgreSQL com ConnectionStrings:Limiar
 // Depois do sink e do listener: o AddLimiarMatchmaking usa TryAdd.
 var excludeSameNetwork = builder.Configuration.GetValue("Matchmaking:ExcludeSameNetwork", true);
 builder.Services.AddLimiarMatchmaking(o => o.ExcludeSameNetwork = excludeSameNetwork);

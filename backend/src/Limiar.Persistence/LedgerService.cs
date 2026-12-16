@@ -1,0 +1,477 @@
+using System.Data;
+using Npgsql;
+using NpgsqlTypes;
+
+namespace Limiar.Persistence;
+
+/// <summary>Dono de um escrow ou de uma operação: um usuário (carteira) ou um bot (banca do tier, 02 §6).</summary>
+public readonly record struct LedgerOwner(Guid? UserId)
+{
+    public static LedgerOwner User(Guid userId) => new(userId);
+    public static LedgerOwner Bot { get; } = new(null);
+    public bool IsBot => UserId is null;
+    internal string Type => IsBot ? "bot" : "user";
+}
+
+/// <summary>Desfecho de uma operação do <see cref="LedgerService"/>.</summary>
+public enum LedgerStatus
+{
+    Ok,
+    InsufficientBalance,
+    AlreadySeated,
+    NotSeated,
+    InvalidAmount,
+    /// <summary>Recusa da mesa gravada na chave por um estorno (<see cref="LedgerResult.RefusalCode"/>).</summary>
+    Refused,
+}
+
+/// <summary>
+/// Resultado de uma operação. <c>Balance</c>: saldo do dono depois (bot: banca). <c>Replayed</c>: a chave já existia e
+/// nada mudou agora (03 §5 regra 5). Replay de outro conteúdo ou de outra conta: <c>InvalidAmount</c> com saldo 0.
+/// </summary>
+/// <c>Account</c>: a conta cujo saldo é <c>Balance</c>, quando é de usuário (cache de saldo do servidor).
+public sealed record LedgerResult(LedgerStatus Status, long Balance, bool Replayed = false, string? RefusalCode = null, Guid? Account = null)
+{
+    public bool Ok => Status == LedgerStatus.Ok;
+}
+
+/// <summary>Escrow de um assento (<c>table_escrow</c>).</summary>
+public sealed record LedgerEscrow(string TableId, int Seat, RoomTier Tier, LedgerOwner Owner, long Stack, long HandNumber);
+
+/// <summary>Os dois lados da <c>INV-02-LEDGER</c> de uma mesa, lidos numa consulta só (03 §5 regra 6).</summary>
+public readonly record struct LedgerTableAudit(long LedgerNet, long EscrowTotal);
+
+/// <summary>Resultado do crash recovery (03 §5 regra 4, LED-05).</summary>
+public sealed record LedgerRecoveryReport(int Refunded, long ToWallets, long ToHouse, int Skipped);
+
+/// <summary>
+/// Ledger de fichas no PostgreSQL (03 §5, D-049). Cada operação é uma transação só, com
+/// <c>pg_advisory_xact_lock</c> da chave: carteira/banca, lançamento (<c>chip_ledger</c>/<c>house_ledger</c>,
+/// <c>UNIQUE</c> na chave), escrow e <c>wallet_operations</c> (conteúdo, conta e desfecho da chave) mudam juntos.
+/// Todas as checagens vêm antes da 1ª escrita: falha não grava nada e a mesma chave pode ser tentada de novo.
+/// Ordem de travas: chave → escrow → carteira/banca (o buy-in, que cria o escrow, trava a carteira e só lê o escrow).
+/// </summary>
+public sealed class LedgerService(NpgsqlDataSource dataSource)
+{
+    public const int MaxKeyLength = 100;
+    public const string RevertPrefix = "revert:";
+
+    private readonly NpgsqlDataSource _ds = dataSource ?? throw new ArgumentNullException(nameof(dataSource));
+
+    // ------------------------------------------------------------------ leituras
+
+    public async Task<long> GetBalanceAsync(Guid userId, CancellationToken ct = default)
+    {
+        await using var cmd = _ds.CreateCommand("SELECT balance FROM wallets WHERE user_id = $1");
+        cmd.Parameters.Add(Uuid(userId));
+        return await cmd.ExecuteScalarAsync(ct) is long b ? b : 0;
+    }
+
+    public async Task<long> GetHouseBalanceAsync(RoomTier tier, CancellationToken ct = default)
+    {
+        await using var cmd = _ds.CreateCommand("SELECT balance FROM house_accounts WHERE tier = $1");
+        cmd.Parameters.Add(new NpgsqlParameter<RoomTier> { TypedValue = tier });
+        return await cmd.ExecuteScalarAsync(ct) is long b ? b : 0;
+    }
+
+    public async Task<LedgerEscrow?> GetEscrowAsync(string tableId, int seat, CancellationToken ct = default)
+    {
+        var list = await ReadEscrowAsync("WHERE table_id = $1 AND seat = $2", ct, Text(tableId), Small(seat));
+        return list.Count == 0 ? null : list[0];
+    }
+
+    public async Task<LedgerEscrow?> FindEscrowByUserAsync(Guid userId, CancellationToken ct = default)
+    {
+        var list = await ReadEscrowAsync("WHERE user_id = $1", ct, Uuid(userId));
+        return list.Count == 0 ? null : list[0];
+    }
+
+    public Task<List<LedgerEscrow>> ListEscrowAsync(CancellationToken ct = default) =>
+        ReadEscrowAsync("ORDER BY table_id, seat", ct);
+
+    /// <summary>
+    /// Fichas que entraram na mesa pelo ledger: débitos de buy-in e recompra − estornos − cash-outs (inclui
+    /// <c>crash_refund</c>), de carteiras (<c>chip_ledger</c>) e bancas (<c>house_ledger</c>), com <c>ref_id = tableId</c>.
+    /// </summary>
+    public async Task<long> GetTableNetAsync(string tableId, CancellationToken ct = default) =>
+        (await AuditTableAsync(tableId, ct)).LedgerNet;
+
+    /// <summary><c>INV-02-LEDGER</c>: ledger da mesa e Σ escrow da mesa numa consulta só (<c>ix_ledger_ref</c>, SEC-T8-08 d).</summary>
+    public async Task<LedgerTableAudit> AuditTableAsync(string tableId, CancellationToken ct = default)
+    {
+        await using var cmd = _ds.CreateCommand("""
+            SELECT
+              (SELECT COALESCE(-SUM(delta), 0) FROM chip_ledger
+                 WHERE ref_id = $1 AND reason IN ('table_buyin', 'table_cashout', 'crash_refund'))::bigint
+            + (SELECT COALESCE(-SUM(delta), 0) FROM house_ledger WHERE ref_id = $1)::bigint,
+              (SELECT COALESCE(SUM(stack), 0) FROM table_escrow WHERE table_id = $1)::bigint
+            """);
+        cmd.Parameters.Add(Text(tableId));
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await r.ReadAsync(ct);
+        return new LedgerTableAudit(r.GetInt64(0), r.GetInt64(1));
+    }
+
+    // ------------------------------------------------------------------ operações com chave
+
+    /// <summary>Buy-in (03 §4 passo 3, §5 regra 1): debita a carteira (ou a banca) e cria o escrow com <c>stack = amount</c>.</summary>
+    public Task<LedgerResult> BuyInAsync(
+        string tableId, int seat, RoomTier tier, LedgerOwner owner, long amount, string key, CancellationToken ct = default)
+    {
+        CheckKey(key);
+        var op = new OpContent("buyin", owner, tier, tableId, seat, amount);
+        return RunAsync(key, async (c, tx) =>
+        {
+            if (await FindOpAsync(c, tx, key, ct) is { } done) return Replay(done, op, null);
+            var balance = await LockAccountAsync(c, tx, owner, tier, ct);
+            if (amount <= 0) return Fail(LedgerStatus.InvalidAmount, balance ?? 0);
+
+            await using (var seated = Cmd(c, tx,
+                "SELECT 1 FROM table_escrow WHERE (table_id = $1 AND seat = $2) OR (user_id IS NOT NULL AND user_id = $3) LIMIT 1",
+                Text(tableId), Small(seat), Uuid(owner.UserId)))
+            {
+                if (await seated.ExecuteScalarAsync(ct) is not null) return Fail(LedgerStatus.AlreadySeated, balance ?? 0);
+            }
+            if (!owner.IsBot && (balance is null || balance < amount))
+                return new LedgerResult(LedgerStatus.InsufficientBalance, balance ?? 0, Account: owner.UserId);
+
+            var after = await MoveAsync(c, tx, owner, tier, -amount, owner.IsBot ? "bot_buyin" : "table_buyin", tableId, key, ct);
+            await ExecAsync(c, tx, """
+                INSERT INTO table_escrow (table_id, seat, owner_type, user_id, tier, stack, hand_number)
+                VALUES ($1, $2, $3, $4, $5, $6, 0)
+                """, ct, Text(tableId), Small(seat), Text(owner.Type), Uuid(owner.UserId), Tier(tier), Big(amount));
+            await InsertOpAsync(c, tx, key, op, after, ct);
+            return new LedgerResult(LedgerStatus.Ok, after, Account: owner.UserId);
+        }, ct);
+    }
+
+    /// <summary>Recompra (01 §8, 02 §6): debita o dono do escrow e soma ao stack.</summary>
+    public Task<LedgerResult> TopUpAsync(string tableId, int seat, long amount, string key, CancellationToken ct = default)
+    {
+        CheckKey(key);
+        return RunAsync(key, async (c, tx) =>
+        {
+            var e = await LockEscrowAsync(c, tx, tableId, seat, ct);
+            if (await FindOpAsync(c, tx, key, ct) is { } done) return Replay(done, TopUpContent(tableId, seat, amount), e);
+            if (e is null) return Fail(LedgerStatus.NotSeated, 0);
+            var balance = await LockAccountAsync(c, tx, e.Owner, e.Tier, ct) ?? 0;
+            if (amount <= 0) return Fail(LedgerStatus.InvalidAmount, balance);
+            if (!e.Owner.IsBot && balance < amount) return new LedgerResult(LedgerStatus.InsufficientBalance, balance, Account: e.Owner.UserId);
+
+            var after = await MoveAsync(c, tx, e.Owner, e.Tier, -amount, e.Owner.IsBot ? "bot_rebuy" : "table_buyin", tableId, key, ct);
+            await ExecAsync(c, tx, "UPDATE table_escrow SET stack = stack + $3, updated_at = now() WHERE table_id = $1 AND seat = $2",
+                ct, Text(tableId), Small(seat), Big(amount));
+            await InsertOpAsync(c, tx, key, new OpContent("topup", e.Owner, e.Tier, tableId, seat, amount), after, ct);
+            return new LedgerResult(LedgerStatus.Ok, after, Account: e.Owner.UserId);
+        }, ct);
+    }
+
+    /// <summary>Desfecho gravado da recompra com esta chave, sem efeito; <c>null</c> se a chave nunca foi usada.</summary>
+    public async Task<LedgerResult?> FindTopUpAsync(string tableId, int seat, long amount, string key, CancellationToken ct = default)
+    {
+        CheckKey(key);
+        await using var c = await _ds.OpenConnectionAsync(ct);
+        if (await FindOpAsync(c, null, key, ct) is not { } done) return null;
+        var e = (await ReadEscrowAsync(c, null, "WHERE table_id = $1 AND seat = $2", ct, Text(tableId), Small(seat))).FirstOrDefault();
+        return Replay(done, TopUpContent(tableId, seat, amount), e);
+    }
+
+    /// <summary>
+    /// Desfaz uma recompra que a mesa recusou: tira do escrow, devolve ao dono e grava <paramref name="refusalCode"/> na
+    /// chave original, tudo na mesma transação (03 §5 regra 5, C2). A chave do estorno é <c>revert:{key}</c>.
+    /// </summary>
+    public Task<LedgerResult> RevertTopUpAsync(
+        string tableId, int seat, long amount, string key, string refusalCode, CancellationToken ct = default)
+    {
+        CheckKey(RevertPrefix + key);
+        ArgumentException.ThrowIfNullOrWhiteSpace(refusalCode);
+        if (refusalCode.Length > 32) throw new ArgumentException("Código de recusa com mais de 32 caracteres.", nameof(refusalCode));
+        var revertKey = RevertPrefix + key;
+        return RunAsync(key, async (c, tx) =>
+        {
+            await AdvisoryLockAsync(c, tx, revertKey, ct); // a chave original já está travada pelo RunAsync
+            var e = await LockEscrowAsync(c, tx, tableId, seat, ct);
+            var content = new OpContent("revert", e?.Owner ?? default, e?.Tier ?? default, tableId, seat, amount);
+            if (await FindOpAsync(c, tx, revertKey, ct) is { } done) return Replay(done, content, e, checkAccount: false);
+
+            // Só se desfaz um débito feito com este mesmo conteúdo, desta conta, e ainda não estornado.
+            if (await FindOpAsync(c, tx, key, ct) is not { } debit
+                || !Matches(debit, TopUpContent(tableId, seat, amount), e) || debit.Outcome is not null)
+                return Fail(LedgerStatus.InvalidAmount, 0);
+            if (e is null) return Fail(LedgerStatus.NotSeated, 0);
+            if (e.Stack < amount) return Fail(LedgerStatus.InvalidAmount, 0);
+
+            var after = await MoveAsync(c, tx, e.Owner, e.Tier, amount, e.Owner.IsBot ? "bot_cashout" : "table_cashout", tableId, revertKey, ct);
+            await ExecAsync(c, tx, "UPDATE table_escrow SET stack = stack - $3, updated_at = now() WHERE table_id = $1 AND seat = $2",
+                ct, Text(tableId), Small(seat), Big(amount));
+            await ExecAsync(c, tx,
+                "UPDATE wallet_operations SET outcome = $2, balance_after = $3, updated_at = now() WHERE idempotency_key = $1",
+                ct, Text(key), Text(refusalCode), Big(after));
+            await InsertOpAsync(c, tx, revertKey, content with { Owner = e.Owner, Tier = e.Tier }, after, ct);
+            return new LedgerResult(LedgerStatus.Ok, after, Account: e.Owner.UserId);
+        }, ct);
+    }
+
+    /// <summary>
+    /// Cash-out (03 §5 regra 3): apaga o escrow e credita <paramref name="amount"/> (≤ stack) ao dono. Valor 0 apaga sem
+    /// lançamento (o ledger não aceita delta 0), mas a chave fica gravada.
+    /// </summary>
+    public Task<LedgerResult> CashOutAsync(string tableId, int seat, long amount, string key, CancellationToken ct = default)
+    {
+        CheckKey(key);
+        return RunAsync(key, async (c, tx) =>
+        {
+            var e = await LockEscrowAsync(c, tx, tableId, seat, ct);
+            var content = new OpContent("cashout", e?.Owner ?? default, e?.Tier ?? default, tableId, seat, amount);
+            if (await FindOpAsync(c, tx, key, ct) is { } done) return Replay(done, content, e, checkAccount: false);
+            if (e is null) return Fail(LedgerStatus.NotSeated, 0);
+            // A mesa só tira fichas do stack (fold/forfeit): cash-out acima do escrow criaria fichas (regra de ouro 6).
+            var balance = await LockAccountAsync(c, tx, e.Owner, e.Tier, ct) ?? 0;
+            if (amount < 0 || amount > e.Stack) return Fail(LedgerStatus.InvalidAmount, balance);
+
+            var after = amount == 0
+                ? balance
+                : await MoveAsync(c, tx, e.Owner, e.Tier, amount, e.Owner.IsBot ? "bot_cashout" : "table_cashout", tableId, key, ct);
+            await ExecAsync(c, tx, "DELETE FROM table_escrow WHERE table_id = $1 AND seat = $2", ct, Text(tableId), Small(seat));
+            await InsertOpAsync(c, tx, key, content with { Owner = e.Owner, Tier = e.Tier }, after, ct);
+            return new LedgerResult(LedgerStatus.Ok, after, Account: e.Owner.UserId);
+        }, ct);
+    }
+
+    // ------------------------------------------------------------------ escrow por mão e recuperação
+
+    /// <summary>
+    /// Fim de mão (03 §5 regra 2): grava o stack de cada assento com escrow numa instrução só, só onde
+    /// <c>hand_number &lt; handNumber</c>. Devolve quantos mudaram.
+    /// </summary>
+    public async Task<int> PersistHandAsync(
+        string tableId, long handNumber, IReadOnlyList<(int Seat, long Stack)> stacks, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(stacks);
+        if (stacks.Count == 0) return 0;
+        foreach (var s in stacks) ArgumentOutOfRangeException.ThrowIfNegative(s.Stack);
+        await using var cmd = _ds.CreateCommand("""
+            UPDATE table_escrow e SET stack = v.stack, hand_number = $2, updated_at = now()
+            FROM unnest($3::smallint[], $4::bigint[]) AS v(seat, stack)
+            WHERE e.table_id = $1 AND e.seat = v.seat AND e.hand_number < $2
+            """);
+        cmd.Parameters.Add(Text(tableId));
+        cmd.Parameters.Add(Big(handNumber));
+        cmd.Parameters.Add(new NpgsqlParameter<short[]> { TypedValue = [.. stacks.Select(s => checked((short)s.Seat))] });
+        cmd.Parameters.Add(new NpgsqlParameter<long[]> { TypedValue = [.. stacks.Select(s => s.Stack)] });
+        return await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    /// <summary>
+    /// Crash recovery (03 §5 regra 4, LED-05): cada escrow restante volta ao dono pelo <c>stack</c> persistido
+    /// (<c>crash_refund</c>), um por transação, com a chave <c>crash:{tableId}:{seat}:{handNumber}:{userId|bot}</c>.
+    /// Rodar de novo não credita duas vezes. Só pode rodar com o servidor sem mesas (no boot).
+    /// </summary>
+    public async Task<LedgerRecoveryReport> RecoverEscrowAsync(CancellationToken ct = default)
+    {
+        int refunded = 0, skipped = 0;
+        long toWallets = 0, toHouse = 0;
+        foreach (var row in await ListEscrowAsync(ct))
+        {
+            var key = $"crash:{row.TableId}:{row.Seat}:{row.HandNumber}:{(row.Owner.IsBot ? "bot" : row.Owner.UserId!.Value.ToString("D"))}";
+            var r = await RunAsync(key, async (c, tx) =>
+            {
+                var e = await LockEscrowAsync(c, tx, row.TableId, row.Seat, ct);
+                if (e is null || e.Owner != row.Owner || e.HandNumber != row.HandNumber) return null; // já recuperado ou mudou
+                if (await FindOpAsync(c, tx, key, ct) is not null) return null; // não acontece: chave e DELETE na mesma transação
+                var balance = await LockAccountAsync(c, tx, e.Owner, e.Tier, ct) ?? 0;
+                var after = e.Stack == 0 ? balance : await MoveAsync(c, tx, e.Owner, e.Tier, e.Stack, "crash_refund", e.TableId, key, ct);
+                await ExecAsync(c, tx, "DELETE FROM table_escrow WHERE table_id = $1 AND seat = $2", ct, Text(e.TableId), Small(e.Seat));
+                await InsertOpAsync(c, tx, key, new OpContent("crash", e.Owner, e.Tier, e.TableId, e.Seat, e.Stack), after, ct);
+                return e;
+            }, ct);
+            if (r is null) { skipped++; continue; }
+            refunded++;
+            if (r.Owner.IsBot) toHouse += r.Stack; else toWallets += r.Stack;
+        }
+        return new LedgerRecoveryReport(refunded, toWallets, toHouse, skipped);
+    }
+
+    // ------------------------------------------------------------------ internos
+
+    private sealed record OpRow(
+        string Kind, string OwnerType, Guid? UserId, RoomTier Tier, string TableId, int Seat, long Amount, long BalanceAfter, string? Outcome);
+
+    /// <summary>Conteúdo a que a chave fica presa. <c>Owner</c>/<c>Tier</c> só contam no buy-in (nos outros vêm do escrow).</summary>
+    private sealed record OpContent(string Kind, LedgerOwner Owner, RoomTier Tier, string TableId, int Seat, long Amount);
+
+    private static OpContent TopUpContent(string tableId, int seat, long amount) => new("topup", default, default, tableId, seat, amount);
+
+    /// <summary>
+    /// A chave gravada bate com o pedido? Mesmo tipo, mesa, assento e valor (buy-in: também dono e tier). Recompra
+    /// (<paramref name="checkAccount"/>): o dono atual do escrow, se houver, tem de ser a conta gravada (SEC-T8-08 a).
+    /// </summary>
+    private static bool Matches(OpRow done, OpContent want, LedgerEscrow? escrow, bool checkAccount = true)
+    {
+        if (done.Kind != want.Kind || done.TableId != want.TableId || done.Seat != want.Seat || done.Amount != want.Amount)
+            return false;
+        if (want.Kind == "buyin")
+            return done.UserId == want.Owner.UserId && done.OwnerType == want.Owner.Type && done.Tier == want.Tier;
+        return !checkAccount || escrow is null || (done.UserId == escrow.Owner.UserId && done.OwnerType == escrow.Owner.Type);
+    }
+
+    private static LedgerResult Replay(OpRow done, OpContent want, LedgerEscrow? escrow, bool checkAccount = true)
+    {
+        if (!Matches(done, want, escrow, checkAccount))
+            return new LedgerResult(LedgerStatus.InvalidAmount, 0, Replayed: true); // sem saldo: pode ser de outra conta (SEC-T8-08 b)
+        return done.Outcome is null
+            ? new LedgerResult(LedgerStatus.Ok, done.BalanceAfter, Replayed: true)
+            : new LedgerResult(LedgerStatus.Refused, done.BalanceAfter, Replayed: true, done.Outcome);
+    }
+
+    private static LedgerResult Fail(LedgerStatus status, long balance) => new(status, balance);
+
+    private static void CheckKey(string key)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        if (key.Length > MaxKeyLength)
+            throw new ArgumentException($"idempotency_key com mais de {MaxKeyLength} caracteres.", nameof(key));
+    }
+
+    /// <summary>
+    /// Transação com a chave travada (<c>pg_advisory_xact_lock</c>): duas chamadas com a mesma chave ao mesmo tempo
+    /// viram 1 efeito + 1 replay. Deadlock/serialização: tenta de novo (até 3 vezes). Assento ou usuário ocupado por
+    /// outra transação ao mesmo tempo (UNIQUE do escrow) vira <c>AlreadySeated</c>.
+    /// </summary>
+    private async Task<T> RunAsync<T>(string key, Func<NpgsqlConnection, NpgsqlTransaction, Task<T>> body, CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            await using var c = await _ds.OpenConnectionAsync(ct);
+            await using var tx = await c.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+            try
+            {
+                await AdvisoryLockAsync(c, tx, key, ct);
+                var result = await body(c, tx);
+                await tx.CommitAsync(ct);
+                return result;
+            }
+            catch (PostgresException ex) when (attempt < 3 && ex.SqlState is PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation
+                                                && ex.ConstraintName is "table_escrow_pkey" or "ux_escrow_user"
+                                                && typeof(T) == typeof(LedgerResult))
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                return (T)(object)Fail(LedgerStatus.AlreadySeated, 0);
+            }
+        }
+    }
+
+    private static async Task AdvisoryLockAsync(NpgsqlConnection c, NpgsqlTransaction tx, string key, CancellationToken ct) =>
+        await ExecAsync(c, tx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", ct, Text(key));
+
+    private static async Task<OpRow?> FindOpAsync(NpgsqlConnection c, NpgsqlTransaction? tx, string key, CancellationToken ct)
+    {
+        await using var cmd = Cmd(c, tx, """
+            SELECT kind, owner_type, user_id, tier, table_id, seat, amount, balance_after, outcome
+            FROM wallet_operations WHERE idempotency_key = $1
+            """, Text(key));
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        if (!await r.ReadAsync(ct)) return null;
+        return new OpRow(
+            r.GetString(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetGuid(2), r.GetFieldValue<RoomTier>(3),
+            r.GetString(4), r.GetInt16(5), r.GetInt64(6), r.GetInt64(7), r.IsDBNull(8) ? null : r.GetString(8));
+    }
+
+    private static async Task InsertOpAsync(NpgsqlConnection c, NpgsqlTransaction tx, string key, OpContent op, long after, CancellationToken ct) =>
+        await ExecAsync(c, tx, """
+            INSERT INTO wallet_operations (idempotency_key, kind, owner_type, user_id, tier, table_id, seat, amount, balance_after)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            """, ct, Text(key), Text(op.Kind), Text(op.Owner.Type), Uuid(op.Owner.UserId), Tier(op.Tier),
+            Text(op.TableId), Small(op.Seat), Big(op.Amount), Big(after));
+
+    private static async Task<LedgerEscrow?> LockEscrowAsync(NpgsqlConnection c, NpgsqlTransaction tx, string tableId, int seat, CancellationToken ct) =>
+        (await ReadEscrowAsync(c, tx, "WHERE table_id = $1 AND seat = $2 FOR UPDATE", ct, Text(tableId), Small(seat))).FirstOrDefault();
+
+    /// <summary>
+    /// Trava a carteira (usuário) ou a banca do tier (bot; cria a linha com 0 se não existir) e devolve o saldo.
+    /// Usuário sem carteira: <c>null</c> (sem conta, não pode ser debitado).
+    /// </summary>
+    private static async Task<long?> LockAccountAsync(NpgsqlConnection c, NpgsqlTransaction tx, LedgerOwner owner, RoomTier tier, CancellationToken ct)
+    {
+        if (owner.IsBot)
+        {
+            await ExecAsync(c, tx, "INSERT INTO house_accounts (tier, balance) VALUES ($1, 0) ON CONFLICT (tier) DO NOTHING", ct, Tier(tier));
+            await using var h = Cmd(c, tx, "SELECT balance FROM house_accounts WHERE tier = $1 FOR UPDATE", Tier(tier));
+            return (long)(await h.ExecuteScalarAsync(ct))!;
+        }
+        await using var w = Cmd(c, tx, "SELECT balance FROM wallets WHERE user_id = $1 FOR UPDATE", Uuid(owner.UserId));
+        return await w.ExecuteScalarAsync(ct) is long b ? b : null;
+    }
+
+    /// <summary>Move <paramref name="delta"/> na carteira (com <c>chip_ledger</c>) ou na banca (com <c>house_ledger</c>).</summary>
+    private static async Task<long> MoveAsync(
+        NpgsqlConnection c, NpgsqlTransaction tx, LedgerOwner owner, RoomTier tier, long delta, string reason, string refId,
+        string key, CancellationToken ct)
+    {
+        if (owner.IsBot)
+        {
+            await using var h = Cmd(c, tx, "UPDATE house_accounts SET balance = balance + $2 WHERE tier = $1 RETURNING balance", Tier(tier), Big(delta));
+            var after = (long)(await h.ExecuteScalarAsync(ct))!;
+            await ExecAsync(c, tx, """
+                INSERT INTO house_ledger (tier, delta, balance_after, reason, ref_id, idempotency_key)
+                VALUES ($1, $2, $3, $4, $5, $6)
+                """, ct, Tier(tier), Big(delta), Big(after), Text(reason), Text(refId), Text(key));
+            return after;
+        }
+        else
+        {
+            await using var w = Cmd(c, tx,
+                "UPDATE wallets SET balance = balance + $2, updated_at = now() WHERE user_id = $1 RETURNING balance",
+                Uuid(owner.UserId), Big(delta));
+            var after = await w.ExecuteScalarAsync(ct) is long b
+                ? b
+                : throw new InvalidOperationException($"Carteira inexistente para {owner.UserId}.");
+            await ExecAsync(c, tx, $"""
+                INSERT INTO chip_ledger (user_id, delta, balance_after, reason, ref_id, idempotency_key)
+                VALUES ($1, $2, $3, '{reason}'::ledger_reason, $4, $5)
+                """, ct, Uuid(owner.UserId), Big(delta), Big(after), Text(refId), Text(key));
+            return after;
+        }
+    }
+
+    private async Task<List<LedgerEscrow>> ReadEscrowAsync(string where, CancellationToken ct, params NpgsqlParameter[] args)
+    {
+        await using var c = await _ds.OpenConnectionAsync(ct);
+        return await ReadEscrowAsync(c, null, where, ct, args);
+    }
+
+    private static async Task<List<LedgerEscrow>> ReadEscrowAsync(
+        NpgsqlConnection c, NpgsqlTransaction? tx, string where, CancellationToken ct, params NpgsqlParameter[] args)
+    {
+        await using var cmd = Cmd(c, tx, $"SELECT table_id, seat, tier, user_id, stack, hand_number FROM table_escrow {where}", args);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        var list = new List<LedgerEscrow>();
+        while (await r.ReadAsync(ct))
+            list.Add(new LedgerEscrow(r.GetString(0), r.GetInt16(1), r.GetFieldValue<RoomTier>(2),
+                new LedgerOwner(r.IsDBNull(3) ? null : r.GetGuid(3)), r.GetInt64(4), r.GetInt64(5)));
+        return list;
+    }
+
+    private static NpgsqlCommand Cmd(NpgsqlConnection c, NpgsqlTransaction? tx, string sql, params NpgsqlParameter[] args)
+    {
+        var cmd = new NpgsqlCommand(sql, c, tx);
+        cmd.Parameters.AddRange(args);
+        return cmd;
+    }
+
+    private static async Task ExecAsync(NpgsqlConnection c, NpgsqlTransaction tx, string sql, CancellationToken ct, params NpgsqlParameter[] args)
+    {
+        await using var cmd = Cmd(c, tx, sql, args);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    private static NpgsqlParameter Text(string v) => new() { NpgsqlDbType = NpgsqlDbType.Varchar, Value = v };
+    private static NpgsqlParameter Small(int v) => new() { NpgsqlDbType = NpgsqlDbType.Smallint, Value = checked((short)v) };
+    private static NpgsqlParameter Big(long v) => new() { NpgsqlDbType = NpgsqlDbType.Bigint, Value = v };
+    private static NpgsqlParameter Uuid(Guid? v) => new() { NpgsqlDbType = NpgsqlDbType.Uuid, Value = v is { } g ? g : DBNull.Value };
+    private static NpgsqlParameter Tier(RoomTier v) => new NpgsqlParameter<RoomTier> { TypedValue = v };
+}

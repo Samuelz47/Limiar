@@ -679,10 +679,8 @@ public sealed class Matchmaker : IAsyncDisposable
     {
         var pending = slot.PendingTopUps.Values.Sum() + slot.PendingBuyIns.Values.Sum();
         var expected = slot.Book.Expected + pending;
-        var ledger = await _s.Wallet.GetTableNetAsync(slot.Id).ConfigureAwait(false);
-        long escrow = 0;
-        for (var seat = 0; seat < HandRules.SeatCount; seat++)
-            escrow += (await _s.Escrow.GetAsync(slot.Id, seat).ConfigureAwait(false))?.Stack ?? 0;
+        // Uma leitura só por fim de mão (no PostgreSQL, uma consulta com ix_ledger_ref; SEC-T8-08 d).
+        var (ledger, escrow) = await _s.Wallet.AuditTableAsync(slot.Id).ConfigureAwait(false);
         if (ledger == expected && escrow == expected)
             return;
 

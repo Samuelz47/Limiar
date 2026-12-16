@@ -33,10 +33,12 @@ public sealed record WalletResult(bool Ok, string? Code, long Balance, bool Repl
 /// Carteira e banca (regra de ouro 5, 03 §5). Toda operação tem <c>IdempotencyKey</c>: repetir uma operação
 /// que deu certo devolve o mesmo resultado, marcado <see cref="WalletResult.Replayed"/>, sem mexer em nada
 /// (<c>chip_ledger.idempotency_key UNIQUE</c>). A chave fica presa ao conteúdo da 1ª operação (mesa, assento,
-/// valor; buy-in: também dono e tier): a mesma chave com outro conteúdo dá <c>INVALID_AMOUNT</c> sem efeito.
+/// valor; buy-in: também dono e tier) e à conta (recompra: o dono do escrow tem de ser o da 1ª vez, SEC-T8-08 a): a
+/// mesma chave com outro conteúdo ou de outra conta dá <c>INVALID_AMOUNT</c> sem efeito e sem saldo (SEC-T8-08 b).
 /// O saldo de usuário nunca fica negativo (<c>CHECK balance ≥ 0</c>); a banca dos bots pode (02 §6).
 /// Cada operação que mexe em carteira e escrow é uma transação só: ou as duas mudam, ou nenhuma.
-/// M2: <see cref="InMemoryWalletService"/>; M4: PostgreSQL com a mesma interface (hub e Matchmaker não mudam).
+/// M2: <see cref="InMemoryWalletService"/>; M4: <see cref="PgWalletService"/> (PostgreSQL, D-049), com a mesma suíte de
+/// contrato (<c>WalletContractTests</c>).
 /// Erros (<c>Limiar.Contracts.ErrorCodes</c>): <c>INSUFFICIENT_BALANCE</c>, <c>ALREADY_SEATED</c> (assento
 /// com escrow ou usuário já com escrow), <c>NOT_SEATED</c> (sem escrow), <c>INVALID_AMOUNT</c>.
 /// </summary>
@@ -73,4 +75,13 @@ public interface IWalletService
     /// de fichas dela (<c>TableCashBook.Expected</c>) mais o que foi debitado e a mesa ainda não publicou.
     /// </summary>
     ValueTask<long> GetTableNetAsync(string tableId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Os dois lados da <c>INV-02-LEDGER</c> de uma mesa lidos juntos: <see cref="GetTableNetAsync"/> e Σ dos stacks em
+    /// escrow da mesa. No PostgreSQL é uma consulta só por fim de mão (03 §5 regra 6, SEC-T8-08 d).
+    /// </summary>
+    ValueTask<TableLedgerAudit> AuditTableAsync(string tableId, CancellationToken ct = default);
 }
+
+/// <summary>Ledger da mesa (débitos − estornos − cash-outs, <c>refId = tableId</c>) e Σ escrow da mesa.</summary>
+public readonly record struct TableLedgerAudit(long LedgerNet, long EscrowTotal);
