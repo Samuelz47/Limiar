@@ -69,6 +69,7 @@ builder.Services.AddSingleton<TableSubscriptions>();
 builder.Services.AddSingleton<ITableSubscriptions>(sp => sp.GetRequiredService<TableSubscriptions>());
 builder.Services.AddSingleton<IMatchmakingListener>(sp => sp.GetRequiredService<TableSubscriptions>());
 builder.Services.AddLimiarPostgres(builder.Configuration); // M4-T2: carteira/escrow/ledger no PostgreSQL com ConnectionStrings:Limiar
+builder.Services.AddLimiarInstanceLock(builder.Configuration); // SEC-M4L-03: uma api por banco; entra antes do crash recovery
 // Depois do sink e do listener: o AddLimiarMatchmaking usa TryAdd.
 var excludeSameNetwork = builder.Configuration.GetValue("Matchmaking:ExcludeSameNetwork", true);
 builder.Services.AddLimiarMatchmaking(o => o.ExcludeSameNetwork = excludeSameNetwork);
