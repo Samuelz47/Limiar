@@ -107,7 +107,7 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 | M4-T8 | AdMob Rewarded | MOB | bloqueada | aguarda T4, T7 |
 | M4-T9 | Loja | BE | a iniciar | T2 fechada (#89) |
 | M4-T10 | Loja e Perfil no app | MOB | bloqueada | aguarda T4, T9 |
-| M4-T11 | Lobby real (`/api/rooms`, `/api/me`) | BE | a iniciar | T2 fechada (#89). Fecha a P-31 |
+| M4-T11 | Lobby real (`/api/rooms`, `/api/me`, `/api/wallet`) | BE | em PR #98 | `Api/LobbyEndpoints.cs`: contagem online = humanos do `TableRegistry` (teste de integração), só leitura, JWT. Servidor da P-31 feito; resta o app (P-110) |
 | M4-T12 | Valores finais de `economy.json` | GD | bloqueada | aguarda T5, T9 |
 | M4-T13 | Jobs anti-colusão/anti-farming | SEC | a iniciar | T2 e T3 fechadas |
 | M4-T14 | Teste de carga e caos | QA | bloqueada | aguarda T11 |
