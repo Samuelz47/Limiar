@@ -89,6 +89,7 @@ app.UseRateLimiter();
 app.MapLimiarHub();
 app.MapAuthEndpoints();
 app.MapRewardsEndpoints();
+app.MapLobbyEndpoints();
 app.MapAdminEndpoints();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
