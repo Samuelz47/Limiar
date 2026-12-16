@@ -7,6 +7,7 @@ using Limiar.Engine.Testing;
 using Limiar.Server.Config;
 using Limiar.Server.Matchmaking;
 using Limiar.Server.Tables;
+using Limiar.Server.Tests.Persistence;
 using Limiar.Server.Tests.Projections;
 using Limiar.Server.Tests.Tables;
 using Limiar.Server.Wallet;
@@ -42,31 +43,49 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
     private long _hands;
 
     /// <param name="wrapWallet">Troca a carteira que o Matchmaker vê (ex.: para mexer na mesa no meio de uma recompra).</param>
-    public MatchmakerHarness(ulong seed = 1, MatchmakingOptions? options = null, Func<IWalletService, IWalletService>? wrapWallet = null)
+    /// <param name="pg">M4-T2: carteira, escrow e ledger no PostgreSQL (usuários com id uuid, criados por <see cref="User"/>).
+    /// Sem ele, tudo em memória (<see cref="Wallet"/>, <see cref="Escrow"/>).</param>
+    /// <param name="historySink">Decora o sink das mesas (ex.: <c>HandHistorySink</c> do <c>hand_history</c>).</param>
+    public MatchmakerHarness(
+        ulong seed = 1,
+        MatchmakingOptions? options = null,
+        Func<IWalletService, IWalletService>? wrapWallet = null,
+        PgDatabase? pg = null,
+        Func<ITableEventSink, TableRegistry, ITableEventSink>? historySink = null)
     {
         Clock = new FakeClock(StartMs);
+        Pg = pg;
         Wallet = new InMemoryWalletService(Escrow, new InMemoryWalletOptions { InitialBalance = 0 });
+        IWalletService baseWallet = pg is null ? Wallet : pg.Wallet;
+        _wallet = new CountingWallet(wrapWallet?.Invoke(baseWallet) ?? baseWallet);
+        // Ids de mesa únicos por banco: as chaves de cash-out/bot levam o id da mesa.
+        var tablePrefix = pg is null ? "t" : "p" + Convert.ToHexStringLower(Guid.NewGuid().ToByteArray()[..3]) + "t";
         var tableServices = new TableActorServices(
             Clock,
             new SeededRandomSource(seed),
             new SeededRandomSource(seed ^ 0x5EED),
             new BotPolicy(Config.Value.Bots),
             [.. Enumerable.Range(0, 32).Select(i => (byte)i)],
-            Sink,
+            historySink?.Invoke(Sink, Registry) ?? Sink,
             Log,
             HandIdFactory: () => new Guid((int)seed, 0, 0, BitConverter.GetBytes(Interlocked.Increment(ref _hands))));
         Matchmaker = new Matchmaker(new MatchmakerServices(
             Config.Value.Economy,
             Config.Value.Bots.ProfileWeights,
-            wrapWallet?.Invoke(Wallet) ?? Wallet,
-            Escrow,
+            _wallet,
+            pg?.Escrow ?? (IEscrowStore)Escrow,
             Registry,
             tableServices,
             new SeededRandomSource(seed * 31 + 7),
             Listener,
             options,
-            () => $"t{Interlocked.Increment(ref _tables)}"));
+            () => $"{tablePrefix}{Interlocked.Increment(ref _tables)}"));
     }
+
+    private readonly CountingWallet _wallet;
+
+    /// <summary>Banco do modo PostgreSQL (<c>null</c> = em memória).</summary>
+    public PgDatabase? Pg { get; }
 
     public static EconomyConfig Economy => Config.Value.Economy;
     public static RoomConfig Rookie => Economy.Rooms.Single(r => r.Tier == "rookie");
@@ -98,7 +117,8 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
 
     public MatchmakingPlayer User(string id, string? device = null, string? ip = null, long balance = Balance)
     {
-        Wallet.SetBalance(id, balance);
+        if (Pg is null) Wallet.SetBalance(id, balance);
+        else Pg.NewUserAsync(balance, Guid.Parse(id)).GetAwaiter().GetResult();
         _granted[id] = balance;
         return new MatchmakingPlayer(id, "Nome_" + id, device ?? "dev-" + id, ip ?? IpFor(id));
     }
@@ -160,7 +180,7 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
 
     private string Fingerprint() =>
         string.Join(",", Registry.Tables.OrderBy(t => t.TableId).Select(t => $"{t.TableId}:{t.Actor.Current.StateVersion}"))
-        + $"|{Wallet.Ledger.Count}|{Listener.Seated.Count}|{Listener.QueueFailed.Count}|{Sink.Updates.Count}";
+        + $"|{_wallet.Operations}|{Listener.Seated.Count}|{Listener.QueueFailed.Count}|{Sink.Updates.Count}";
 
     /// <summary>Cada humano com decisão pendente age na hora. Devolve se alguém agiu.</summary>
     private async Task<bool> PlayHumansAsync()
@@ -249,5 +269,31 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
         if (!ExpectLedgerViolations)
             Assert.True(Matchmaker.LedgerViolations == 0, string.Join("\n", Log.Entries
                 .Where(e => e.Level == Microsoft.Extensions.Logging.LogLevel.Critical).Select(e => e.Message)));
+    }
+}
+
+/// <summary>Conta as chamadas que mexem em dinheiro (o "algo mudou" do <see cref="MatchmakerHarness.SettleAsync"/>).</summary>
+internal sealed class CountingWallet(IWalletService inner) : IWalletService
+{
+    private long _operations;
+
+    public long Operations => Interlocked.Read(ref _operations);
+
+    public ValueTask<long> GetBalanceAsync(string userId, CancellationToken ct = default) => inner.GetBalanceAsync(userId, ct);
+    public ValueTask<long> GetHouseBalanceAsync(string tier, CancellationToken ct = default) => inner.GetHouseBalanceAsync(tier, ct);
+    public ValueTask<WalletResult?> FindTopUpAsync(TopUpRequest request, CancellationToken ct = default) => inner.FindTopUpAsync(request, ct);
+    public ValueTask<long> GetTableNetAsync(string tableId, CancellationToken ct = default) => inner.GetTableNetAsync(tableId, ct);
+    public ValueTask<TableLedgerAudit> AuditTableAsync(string tableId, CancellationToken ct = default) => inner.AuditTableAsync(tableId, ct);
+
+    public ValueTask<WalletResult> BuyInAsync(BuyInRequest request, CancellationToken ct = default) => Count(inner.BuyInAsync(request, ct));
+    public ValueTask<WalletResult> TopUpAsync(TopUpRequest request, CancellationToken ct = default) => Count(inner.TopUpAsync(request, ct));
+    public ValueTask<WalletResult> RevertTopUpAsync(TopUpRequest original, string refusalCode, CancellationToken ct = default) =>
+        Count(inner.RevertTopUpAsync(original, refusalCode, ct));
+    public ValueTask<WalletResult> CashOutAsync(CashOutRequest request, CancellationToken ct = default) => Count(inner.CashOutAsync(request, ct));
+
+    private async ValueTask<WalletResult> Count(ValueTask<WalletResult> op)
+    {
+        try { return await op.ConfigureAwait(false); }
+        finally { Interlocked.Increment(ref _operations); }
     }
 }

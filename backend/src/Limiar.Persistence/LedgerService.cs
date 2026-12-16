@@ -336,7 +336,8 @@ public sealed class LedgerService(NpgsqlDataSource dataSource)
     /// <summary>
     /// Transação com a chave travada (<c>pg_advisory_xact_lock</c>): duas chamadas com a mesma chave ao mesmo tempo
     /// viram 1 efeito + 1 replay. Deadlock/serialização: tenta de novo (até 3 vezes). Assento ou usuário ocupado por
-    /// outra transação ao mesmo tempo (UNIQUE do escrow) vira <c>AlreadySeated</c>.
+    /// outra transação ao mesmo tempo (UNIQUE do escrow) vira <c>AlreadySeated</c>; chave já lançada no ledger por outra
+    /// operação (UNIQUE do lançamento) vira <c>InvalidAmount</c> marcado como replay, sem efeito.
     /// </summary>
     private async Task<T> RunAsync<T>(string key, Func<NpgsqlConnection, NpgsqlTransaction, Task<T>> body, CancellationToken ct)
     {
@@ -361,6 +362,14 @@ public sealed class LedgerService(NpgsqlDataSource dataSource)
             {
                 await tx.RollbackAsync(CancellationToken.None);
                 return (T)(object)Fail(LedgerStatus.AlreadySeated, 0);
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation
+                                                && ex.ConstraintName is "chip_ledger_idempotency_key_key" or "house_ledger_idempotency_key_key"
+                                                && typeof(T) == typeof(LedgerResult))
+            {
+                // A chave já foi lançada por outra operação fora da carteira de mesa (ex.: cadastro, loja): conflito, sem efeito.
+                await tx.RollbackAsync(CancellationToken.None);
+                return (T)(object)new LedgerResult(LedgerStatus.InvalidAmount, 0, Replayed: true);
             }
         }
     }
