@@ -78,6 +78,10 @@ dona das tabelas ou puder criar objetos.
 > ⚠️ **Staging da VPS: ligue o PostgreSQL só depois do merge da M4-T25** (P-84: trava de instância única; condição da
 > D-052). Sem ela, uma 2ª instância da api com a 1ª viva **cria fichas** no crash recovery. Até lá o staging segue sem
 > `COMPOSE_PROFILES=db`. Fora da VPS (sua máquina, CI), pode subir quando quiser.
+>
+> Ligar o banco também muda o staging: a carteira passa a ser a do PostgreSQL, e os tokens de tester (`sub` `tester_…`,
+> que não é uuid) ficam **sem carteira** (saldo 0, buy-in recusado; P-81). Depois de ligar, o app `staging` entra pela conta
+> guest (`/api/auth/guest`, M4-T4); o `Limiar.MintToken` segue valendo só para o `smoke.sh` e o flavor `dev`.
 
 1. **Senhas** (uma vez; só `[A-Za-z0-9]`, porque a do `limiar_app` entra numa connection string). No `infra/.env`:
    ```bash
