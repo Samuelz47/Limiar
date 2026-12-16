@@ -1,7 +1,10 @@
 #!/bin/sh
 # Passo de migração do deploy (M4-T15, P-76). Variáveis: PGHOST, PGUSER (limiar_owner), PGPASSWORD, PGDATABASE (limiar).
 set -eu
-: "${PGHOST:?defina PGHOST}" "${PGUSER:?defina PGUSER (limiar_owner)}" "${PGPASSWORD:?defina PGPASSWORD}"
+for name in PGHOST PGUSER PGPASSWORD; do
+  eval "value=\${$name:-}"
+  [ -n "$value" ] || { echo "migrate: defina $name (o compose passa; PGUSER = limiar_owner)" >&2; exit 1; }
+done
 export PGDATABASE="${PGDATABASE:-limiar}" PGCONNECT_TIMEOUT=10
 [ "$PGUSER" = "limiar_owner" ] || { echo "migrate: rode como limiar_owner (recebi '$PGUSER')" >&2; exit 2; }
 
