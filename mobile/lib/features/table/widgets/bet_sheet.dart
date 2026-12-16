@@ -358,6 +358,7 @@ class _BetSheetState extends State<BetSheet> {
               child: ActionButton(
                 key: SheetKeys.halfPot,
                 label: '1/2 POTE',
+                icon: 'half_pot',
                 onTap: _inRange(half) ? () => _pick(half!) : null,
               ),
             ),
@@ -366,6 +367,7 @@ class _BetSheetState extends State<BetSheet> {
               child: ActionButton(
                 key: SheetKeys.fullPot,
                 label: 'POTE',
+                icon: 'pot',
                 onTap: _inRange(pot) ? () => _pick(pot!) : null,
               ),
             ),
@@ -384,6 +386,7 @@ class _BetSheetState extends State<BetSheet> {
         actions: ActionButton(
           key: SheetKeys.confirm,
           label: 'CONFIRMAR',
+          icon: 'confirm',
           style: PixelPanelStyle.primary,
           pressed: widget.sending,
           onTap: _canConfirm ? _confirm : null,
@@ -448,6 +451,7 @@ class _RebuySheetState extends State<RebuySheet> {
             child: ActionButton(
               key: SheetKeys.rebuyLeave,
               label: 'SAIR',
+              icon: 'leave',
               onTap: widget.sending ? null : widget.onLeave,
             ),
           ),
@@ -456,6 +460,7 @@ class _RebuySheetState extends State<RebuySheet> {
             child: ActionButton(
               key: SheetKeys.rebuyConfirm,
               label: 'RECOMPRAR',
+              icon: 'rebuy',
               style: PixelPanelStyle.primary,
               pressed: widget.sending,
               onTap:
