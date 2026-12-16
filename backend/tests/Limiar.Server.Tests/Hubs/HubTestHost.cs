@@ -89,9 +89,9 @@ internal sealed class HubTestHost : IAsyncDisposable
             .Issue(userId, $"dev-{userId}").AccessToken;
 
     /// <summary>Cria (sem iniciar) uma conexão WebSocket com <c>?access_token=…&amp;pv=…</c>, como o app (03 §3.1).</summary>
-    public HubConnection Build(string userId, int pv = 1, Action<HubConnection>? handlers = null)
+    public HubConnection Build(string userId, int pv = 1, Action<HubConnection>? handlers = null, string? token = null)
     {
-        var url = new Uri(Server.BaseAddress, $"{TableHub.Path}?access_token={Token(userId)}&pv={pv}");
+        var url = new Uri(Server.BaseAddress, $"{TableHub.Path}?access_token={token ?? Token(userId)}&pv={pv}");
         var connection = new HubConnectionBuilder()
             .WithUrl(url, o =>
             {

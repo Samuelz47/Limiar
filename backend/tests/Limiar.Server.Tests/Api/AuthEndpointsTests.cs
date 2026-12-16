@@ -220,6 +220,8 @@ public sealed class AuthEndpointsTests(AuthDatabase db) : IClassFixture<AuthData
         var userId = guest.GetProperty("userId").GetString();
         var r0 = guest.GetProperty("refreshToken").GetString()!;
         var r1 = (await Json(await Post(http, "/api/auth/refresh", new { refreshToken = r0 }, ip))).GetProperty("refreshToken").GetString()!;
+        // O dono usa o sucessor: a repetição do r0 sai da janela da D-053 (sucessor já usado).
+        var r2 = (await Json(await Post(http, "/api/auth/refresh", new { refreshToken = r1 }, ip))).GetProperty("refreshToken").GetString()!;
 
         // Reuso do r0 (já revogado pela rotação): 401 e a família inteira cai.
         var reuse = await Post(http, "/api/auth/refresh", new { refreshToken = r0 }, ip);
@@ -227,9 +229,42 @@ public sealed class AuthEndpointsTests(AuthDatabase db) : IClassFixture<AuthData
         Assert.Equal("INVALID_REFRESH", await ErrorCode(reuse));
         Assert.Equal(0, await db.LongAsync($"SELECT count(*) FROM refresh_tokens WHERE user_id = '{userId}' AND revoked_at IS NULL"));
 
-        // O r1, que era o vigente, também não serve mais.
-        var after = await Post(http, "/api/auth/refresh", new { refreshToken = r1 }, ip);
+        // O r2, que era o vigente, também não serve mais.
+        var after = await Post(http, "/api/auth/refresh", new { refreshToken = r2 }, ip);
         Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);
+    }
+
+    /// <summary>
+    /// D-053 (04 A4), M4-T25: a resposta da rotação se perdeu e o app repete com o mesmo refresh em ≤ 60 s, com o sucessor
+    /// intocado → 200 com um par novo; o sucessor perdido deixa de valer e a família fica com um refresh só. Passados os
+    /// 60 s, a mesma repetição revoga todos.
+    /// </summary>
+    [Fact]
+    public async Task DoD_repeating_the_rotation_within_60_s_returns_a_new_pair_and_after_that_revokes_all()
+    {
+        await using var app = new AuthApp(db.ConnectionString);
+        var http = app.CreateClient();
+        var ip = NewIp();
+        var guest = await Json(await Guest(http, NewDevice(), ip));
+        var userId = guest.GetProperty("userId").GetString();
+        var r0 = guest.GetProperty("refreshToken").GetString()!;
+        var lost = (await Json(await Post(http, "/api/auth/refresh", new { refreshToken = r0 }, ip))).GetProperty("refreshToken").GetString()!;
+
+        var again = await Post(http, "/api/auth/refresh", new { refreshToken = r0 }, ip);
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        var pair = await Json(again);
+        Assert.Equal(userId, pair.GetProperty("userId").GetString());
+        Assert.False(string.IsNullOrEmpty(pair.GetProperty("accessToken").GetString()));
+        var r1 = pair.GetProperty("refreshToken").GetString()!;
+        Assert.NotEqual(lost, r1);
+        Assert.Equal(1, await db.LongAsync($"SELECT count(*) FROM refresh_tokens WHERE user_id = '{userId}' AND revoked_at IS NULL"));
+
+        // Fora da janela (rotação original há mais de 60 s): a repetição é reuso e derruba a família.
+        await db.LongAsync($"WITH u AS (UPDATE refresh_tokens SET revoked_at = now() - interval '61 seconds' WHERE user_id = '{userId}' AND revoked_reason = 'rotated' RETURNING 1) SELECT count(*) FROM u");
+        var late = await Post(http, "/api/auth/refresh", new { refreshToken = r0 }, ip);
+        Assert.Equal(HttpStatusCode.Unauthorized, late.StatusCode);
+        Assert.Equal(0, await db.LongAsync($"SELECT count(*) FROM refresh_tokens WHERE user_id = '{userId}' AND revoked_at IS NULL"));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Post(http, "/api/auth/refresh", new { refreshToken = r1 }, ip)).StatusCode);
     }
 
     [Theory]
