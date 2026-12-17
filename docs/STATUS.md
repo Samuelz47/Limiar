@@ -102,7 +102,7 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 | M4-T3 | Auth guest | BE | fechada (#88) | `/api/auth/guest`, `/refresh` (rotação, reuso → revoga todos), `link` 501, rate limit 10/min/IP; P-25 corrigida; spec `03` §3.7/§5 (D-050) e migração `AuthGuestSignupIp`; pede revisão do Security |
 | M4-T4 | Fluxo guest-first no app | MOB | em PR #93 | `core/auth` (guest em silêncio, Keychain, refresh em voo único, aviso antes da conta nova, `05` §4.5 / D-054); P-27 corrigida; P-74 lado do cliente; P-88..P-90 novas; **pede revisão do Security** (auth). Sonnet 5.5 · high, sem escalonar |
 | M4-T5 | Login diário | BE | fechada (#91) | T2 fechada (#89) |
-| M4-T6 | Tela de Recompensas | MOB | bloqueada | aguarda T4, T5 |
+| M4-T6 | Tela de Recompensas | MOB | bloqueada | aguarda T4, T5 · **assets prontos** (D-061, branch `art/m4-t6-recompensas`): `sprites/rewards/` com 7 luas do calendário e o selo de resgatado; estados do tile em `05` §4.2 |
 | M4-T7 | `/api/ads/*` + SSV | BE | a iniciar | T2 fechada (#89) |
 | M4-T8 | AdMob Rewarded | MOB | bloqueada | aguarda T4, T7 |
 | M4-T9 | Loja | BE | em PR #99 | `PgShopStore` (compra atômica pelo ledger `shop_purchase`, chave `shop:{user}:{key}`), `/api/shop/*` e `/api/cosmetics/equip`, seed por migração, grátis no cadastro, grants (P-99). Pede revisão do Security |
@@ -268,3 +268,4 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | 2026-12-16 | D-056 | Revisão do Security (#92) e M4-T5 (#91) mergeadas; M4-T25 criada; M4-T15 ampliada (P-76, P-86, P-88); lote T25 + T15 + T23 em andamento; P-83..P-86 com dono | Orquestrador (decisão do PO) |
 | 2026-12-16 | D-058 | M4-T15 em PR #96: PostgreSQL no compose (perfil `db`), papéis `limiar_owner`/`limiar_app`, passo `migrate`, backup fora da VPS; P-76 e P-86 resolvidas no PR; P-88 aguarda ligar na VPS depois da M4-T25; P-97..P-99 novas | Backend & Engine Dev |
 | 2026-12-16 | D-060 | M4-T9 em PR #99: loja (`PgShopStore`, `/api/shop/*`, `/api/cosmetics/equip`), seed dos 18 itens por migração, grátis no cadastro; P-99 resolvida para cosmetics/user_cosmetics/user_equipped (restam T7, T13, P-80); P-103 nova | Backend & Engine Dev |
+| 2026-12-16 | D-061 | Assets da M4-T6 decididos pelo PO antes da task (regra 13): calendário em fases da lua + selo de resgatado (8 PNGs, trilha B, `rewards/`), `05` §3.3/§4.2, `check_sprites.py`, `pubspec.yaml`, `LICENSES.md` e `sources.json` | PO (via pipeline de assets) |

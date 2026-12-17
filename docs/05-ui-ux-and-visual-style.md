@@ -197,7 +197,8 @@ Ferramenta: Aseprite ou LibreSprite. Fontes `.aseprite` em `art/` (fora do bundl
 | Borda da mesa | `table/felt_border_9slice.png` (escala de cinza, tingida pelo tema) | 24×24 | 1 |
 | Partículas | `fx/spark.png`, `fx/glint.png`, `fx/dust.png` | 5×5, 3×3, 2×2 | 3 |
 | Marca | `brand/wordmark_limiar.png`, `brand/app_icon_32.png` (ampliado ×32 para os ícones da loja) | 96×24, 32×32 | 2 |
-| **Total** | | | **72** |
+| Recompensas (M4-T6, D-061) | `rewards/moon_day_<d>.png`, `d` ∈ 1…7: a lua das faces com a fase do dia da sequência (dia 7 = cheia + halo dourado); `rewards/stamp_claimed.png`: selo de cera `jade700`/`jade400` com ✓ `paper100` (dia resgatado e vídeo assistido) | 64×64 px (32×32 ap) e 40×40 px (20×20 ap) | 8 |
+| **Total** | | | **72** (+ 7 da P-57 + 8 da M4-T6) |
 
 Validação automática (`tools/check_sprites.py`, task M3-T13): toda cor ∈ `palette.gpl`, dimensões iguais às da tabela, sem pixels semitransparentes (alpha ∈ {0, 255}), nome igual a um SKU do catálogo de `02` (faces: `face_<v>`).
 
@@ -272,7 +273,7 @@ Posições dos oponentes por tamanho de mesa (o jogador local fica sempre embaix
 | Tela | Estrutura (topo → polegar) |
 |---|---|
 | Lobby | Saldo (`PixelDigits`) + botão Recompensas · 3 cartões de sala (ante, buy-in, online) · seletor de buy-in · `JOGAR` (primário, na zona do polegar) |
-| Recompensas | Calendário de 7 dias da sequência · `RESGATAR` · 3 slots de vídeo (`ASSISTIR +300`) · contagem regressiva até `nextResetUtc` |
+| Recompensas | Calendário de 7 dias da sequência (cada dia é uma fase da lua, `rewards/moon_day_<d>`; resgatado = selo `stamp_claimed` sobre a lua em painel `felt800`; hoje = borda `gold500` piscando; futuro = sprite em tons de grafite por `ColorFilter` com cadeado, mas o halo dourado do dia 7 fica aceso) · `RESGATAR` · 3 slots de vídeo (`ASSISTIR +300`) · contagem regressiva até `nextResetUtc` |
 | Loja | Abas Mesa / Verso / Avatar · grade 2 colunas com prévia viva (carta com idle) · preço · `COMPRAR` / `EQUIPAR` |
 | Perfil | Avatar, nome gerado, itens equipados, aviso "conta convidada: vincular em breve" |
 
@@ -456,3 +457,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior). Por padrão respeit
 | 2026-12-10 | D-044 | §5.1: M3-T18. A "melhor mão" do showdown é a dos vencedores do pote principal no `PotsAwarded` (nada de ranking no cliente), a ordem do flip é horária a partir do jogador local (que não conta), e quem chega já desistido vê as cartas apagadas; o pulso do anel nos 3 s finais (§5.2) sai do relógio do servidor (`deadline − serverNow`) | Mobile & Game Feel Dev |
 | 2026-12-16 | D-049 | §4.1, §4.4 (novo) e §5.2: ajustes do playtest da M3-T15 (M4-T21). `SAIR DA MESA` sai da barra e vira confirmação no `←` (P-54); tira "ESCOLHA A CARTA PARA MOSTRAR" + dica (P-55); leque em `NA MÃO` × `À MOSTRA` (P-59); aposta da rodada por assento lida de `roundContrib` (P-60); coroa, moldura e `+valor` do premiado (P-61); anel do timer fica em perímetro, com cor por segundos restantes (P-52). Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |
 | 2026-12-16 | D-054 | §4.5 (novo): conta guest criada sem tela; aviso em tela cheia quando o refresh é recusado (`CONTINUAR` abre a conta nova), conta suspensa e limite de contas na rede; sem asset novo (M4-T4; P-74 lado do cliente) | Mobile & Game Feel Dev |
+| 2026-12-16 | D-061 | §3.3 e §4.2: sprites da tela de Recompensas (M4-T6), decisão do PO: calendário de 7 dias em fases da lua (`rewards/moon_day_1..7`, 64×64, padrão D) e selo de resgatado (`rewards/stamp_claimed`, 40×40), trilha B (desenhados em código a partir da lua das faces); estados do tile no app | PO (via pipeline de assets) |
