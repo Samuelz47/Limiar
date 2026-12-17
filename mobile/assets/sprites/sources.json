@@ -409,5 +409,45 @@
   "table/felt_border_9slice.png": {
     "trilha": "B",
     "metodo": "script Pillow (scripts/make_trackB.py do pipeline de assets)"
+  },
+  "rewards/moon_day_1.png": {
+    "trilha": "B",
+    "metodo": "script Pillow (scripts/m4t6_rewards.py do pipeline de assets)",
+    "origem": "lua v4 das faces (moon_full_00004_, outputs_raw/20261205_123845), fase do dia = PHASES de compose_faces.py"
+  },
+  "rewards/moon_day_2.png": {
+    "trilha": "B",
+    "metodo": "script Pillow (scripts/m4t6_rewards.py do pipeline de assets)",
+    "origem": "lua v4 das faces (moon_full_00004_, outputs_raw/20261205_123845), fase do dia = PHASES de compose_faces.py"
+  },
+  "rewards/moon_day_3.png": {
+    "trilha": "B",
+    "metodo": "script Pillow (scripts/m4t6_rewards.py do pipeline de assets)",
+    "origem": "lua v4 das faces (moon_full_00004_, outputs_raw/20261205_123845), fase do dia = PHASES de compose_faces.py"
+  },
+  "rewards/moon_day_4.png": {
+    "trilha": "B",
+    "metodo": "script Pillow (scripts/m4t6_rewards.py do pipeline de assets)",
+    "origem": "lua v4 das faces (moon_full_00004_, outputs_raw/20261205_123845), fase do dia = PHASES de compose_faces.py"
+  },
+  "rewards/moon_day_5.png": {
+    "trilha": "B",
+    "metodo": "script Pillow (scripts/m4t6_rewards.py do pipeline de assets)",
+    "origem": "lua v4 das faces (moon_full_00004_, outputs_raw/20261205_123845), fase do dia = PHASES de compose_faces.py"
+  },
+  "rewards/moon_day_6.png": {
+    "trilha": "B",
+    "metodo": "script Pillow (scripts/m4t6_rewards.py do pipeline de assets)",
+    "origem": "lua v4 das faces (moon_full_00004_, outputs_raw/20261205_123845), fase do dia = PHASES de compose_faces.py"
+  },
+  "rewards/moon_day_7.png": {
+    "trilha": "B",
+    "metodo": "script Pillow (scripts/m4t6_rewards.py do pipeline de assets)",
+    "origem": "lua v4 das faces (moon_full_00004_, outputs_raw/20261205_123845), fase do dia = PHASES de compose_faces.py, halo dourado"
+  },
+  "rewards/stamp_claimed.png": {
+    "trilha": "B",
+    "metodo": "script Pillow (scripts/m4t6_rewards.py do pipeline de assets)",
+    "variacao": "selo A (o B, carimbo vazado, foi descartado pelo PO)"
   }
 }

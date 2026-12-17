@@ -19,6 +19,7 @@
 |---|---|
 | `sprites/backs/back_diamonds*`, `back_waves*` | Trilha A: gerados por IA (mesmo modelo, LoRA e pós-processamento acima) |
 | `sprites/backs/back_plain*`, `chips/*`, `table/felt_border_9slice.png`, `fx/*`, `brand/wordmark_limiar.png` | Trilha B: desenhados por código (script Pillow do pipeline externo de assets) |
+| `sprites/rewards/*` (8) | Trilha B: desenhados por código (`scripts/m4t6_rewards.py` do pipeline externo); as luas reaproveitam a lua gerada por IA das faces, com a fase feita em código |
 | `sprites/icons/*` (22) | Trilha C: gerados por IA em 1024 px, reduzidos e retocados; 64×64 px ("padrão D", 2× o `docs/05`) |
 | `sprites/brand/app_icon_32.png`, `art/app_icon_1024.png` | Trilha C, **exceção aprovada pelo PO**: imagem comum, sem pixelar nem quantizar (64×64 por Lanczos); fora das checagens de paleta/alpha |
 

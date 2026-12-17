@@ -47,6 +47,7 @@ flutter:
     - assets/sprites/fx/
     - assets/sprites/table/
     - assets/sprites/brand/
+    - assets/sprites/rewards/
     # Os 15 SFX do MVP (docs/05 §6, M3-T14), tocados pelo SfxService (M3-T10). Um por arquivo para
     # `sources.json` (origem de cada take) ficar fora do bundle.
     - assets/sfx/shuffle.ogg

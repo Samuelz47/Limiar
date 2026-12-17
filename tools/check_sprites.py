@@ -27,6 +27,8 @@ ICONS = ["coin", "deck", "limit", "timer", "hit", "stay", "fold", "check", "alli
          # P-57 (D-045): ícones dos botões de aposta e da mesa
          "bet", "call", "leave", "confirm", "rebuy", "half_pot", "pot"]
 CHIPS = ["graphite", "jade", "crimson", "gold"]
+# M4-T6 (D-061): tela de Recompensas, padrão D (2x a grade em ap)
+REWARDS = {**{f"moon_day_{d}": (64, 64) for d in range(1, 8)}, "stamp_claimed": (40, 40)}
 
 
 def expected():
@@ -46,6 +48,8 @@ def expected():
     for i in ICONS:
         # EXCECAO aprovada pelo PO (commit 27cd6ef, "padrão D", 2x o docs/05): 64x64 em vez de 16x16.
         e[f"icons/{i}.png"] = (64, 64)
+    for r, size in REWARDS.items():
+        e[f"rewards/{r}.png"] = size
     e["table/felt_border_9slice.png"] = (24, 24)
     for n, s in (("spark", 5), ("glint", 3), ("dust", 2)):
         e[f"fx/{n}.png"] = (s, s)
