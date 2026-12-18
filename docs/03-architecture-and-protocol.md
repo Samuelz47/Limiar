@@ -368,7 +368,7 @@ Com `byForfeit: true`, nenhuma carta fechada é revelada e não há `ShowdownRev
 | POST | `/api/auth/link/{google\|apple}` | **Reservado**: `501` na v1.0 |
 | GET | `/api/me` | `{ "userId", "displayName", "equipped": {…}, "seatedTableId": null }` |
 | GET | `/api/wallet` | `{ "balance": 3150, "inPlay": 600 }` |
-| GET | `/api/rooms` | `[{ "tier": "rookie", "ante": 10, "minBuyIn": 200, "maxBuyIn": 1000, "playersOnline": 37 }]` |
+| GET | `/api/rooms` (`playersOnline` = assentos ocupados, humanos + bots; D-070) | `[{ "tier": "rookie", "ante": 10, "minBuyIn": 200, "maxBuyIn": 1000, "playersOnline": 37 }]` |
 | GET | `/api/rewards/status` | `{ "dailyLogin": { "claimedToday": false, "streakDay": 3, "nextAmount": 300 }, "ads": { "usedToday": 1, "max": 3, "amount": 300, "nextAvailableAt": 1796320830000 }, "nextResetUtc": "2026-12-04T00:00:00Z", "balance": 3150 }` |
 | POST | `/api/rewards/daily-login/claim` | → `{ "amount": 300, "streakDay": 3, "balance": 3450 }` ou `409 ALREADY_CLAIMED` |
 | POST | `/api/ads/session` | → `{ "nonce": "n_9fK…", "slot": 2, "expiresAt": … }` ou `409 SEATED` / `409 DAILY_LIMIT` / `429 COOLDOWN` |

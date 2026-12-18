@@ -52,6 +52,8 @@ public sealed class TableRegistry
 
     public int CountTables(string tier) => _tables.Values.Count(t => t.Tier == tier);
 
+    /// <summary>Assentos ocupados (humanos + bots): é o que o lobby mostra, para não revelar bots (04 A2.1).</summary>
+    public int CountSeated(string tier) => _tables.Values.Where(t => t.Tier == tier).Sum(t => t.Humans + t.Bots);
     public int CountHumans(string tier) => _tables.Values.Where(t => t.Tier == tier).Sum(t => t.Humans);
 
     public int CountBots(string tier) => _tables.Values.Where(t => t.Tier == tier).Sum(t => t.Bots);

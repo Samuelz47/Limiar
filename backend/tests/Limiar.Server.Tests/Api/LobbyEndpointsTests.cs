@@ -43,7 +43,7 @@ public sealed class LobbyEndpointsTests
 
         var after = await http.GetFromJsonAsync<JsonElement>("/api/rooms");
         foreach (var r in after.EnumerateArray())
-            Assert.Equal(host.Tables.CountHumans(r.GetProperty("tier").GetString()!), r.GetProperty("playersOnline").GetInt32());
+            Assert.Equal(host.Tables.CountSeated(r.GetProperty("tier").GetString()!), r.GetProperty("playersOnline").GetInt32());
         Assert.Equal(1, after.EnumerateArray().Sum(r => r.GetProperty("playersOnline").GetInt32()));
     }
 

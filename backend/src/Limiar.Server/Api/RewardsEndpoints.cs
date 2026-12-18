@@ -36,7 +36,7 @@ public static class RewardsEndpoints
         ArgumentNullException.ThrowIfNull(app);
         if (!app.ServiceProvider.GetRequiredService<RewardsState>().Enabled) return app;
 
-        var g = app.MapGroup("/api/rewards").RequireAuthorization();
+        var g = app.MapGroup("/api/rewards").RequireAuthorization().RequireRateLimiting(ShopEndpoints.UserRateLimitPolicy);
 
         g.MapGet("/status", async (HttpContext http, DailyLoginService svc, CancellationToken ct) =>
         {
