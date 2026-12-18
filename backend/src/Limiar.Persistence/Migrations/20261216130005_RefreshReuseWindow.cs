@@ -34,7 +34,7 @@ namespace Limiar.Persistence.Migrations
                 column: "replaced_by");
 
             // Tokens revogados antes da D-053 não têm motivo: ficam como "reuse", fora da janela de tolerância (conservador).
-            migrationBuilder.Sql("UPDATE refresh_tokens SET revoked_reason = 'reuse' WHERE revoked_at IS NOT NULL AND revoked_reason IS NULL");
+            migrationBuilder.Sql("UPDATE refresh_tokens SET revoked_reason = 'reuse' WHERE revoked_at IS NOT NULL AND revoked_reason IS NULL;");
 
             migrationBuilder.AddCheckConstraint(
                 name: "refresh_tokens_revoked_check",
