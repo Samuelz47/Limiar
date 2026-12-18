@@ -80,6 +80,7 @@ public sealed class RebuyUncertainTests
         await h.AdvanceUntilAsync(() => !h.Registry.TryGetSeat("a", out _));
         await h.SettleAsync();
         Assert.Null(await h.Escrow.FindByUserAsync("a"));
+        await AfterNextHandAsync(h, seat.TableId, onlyIfInHand: true);
         Assert.Equal(h.Granted, h.ChipsInSystem);
     }
 
@@ -257,9 +258,14 @@ public sealed class RebuyUncertainTests
         return (seat, actor);
     }
 
-    /// <summary>Espera o próximo fim de mão da mesa (o pote de quem saiu no meio da mão já foi pago aos escrows).</summary>
-    internal static async Task AfterNextHandAsync(MatchmakerHarness h, string tableId)
+    /// <summary>
+    /// Espera o próximo fim de mão da mesa (o pote de quem saiu no meio da mão já foi pago aos escrows). Com
+    /// <paramref name="onlyIfInHand"/>, só espera se a mesa ainda existe com uma mão em curso (sem humanos não há mão nova).
+    /// </summary>
+    internal static async Task AfterNextHandAsync(MatchmakerHarness h, string tableId, bool onlyIfInHand = false)
     {
+        if (onlyIfInHand && !h.Registry.Tables.Any(t => t.TableId == tableId && t.Actor.Current.State.Phase == TablePhase.InHand))
+            return;
         int Hands() => h.Sink.Updates.Count(u => u.TableId == tableId && u.Events.OfType<PotsAwarded>().Any());
         var before = Hands();
         await h.AdvanceUntilAsync(() => Hands() > before);

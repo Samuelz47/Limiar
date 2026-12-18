@@ -62,7 +62,12 @@ public sealed class PgRebuyUncertainTests(PgContainerFixture pg)
         await h.AdvanceUntilAsync(() => !h.Registry.TryGetSeat(a, out _));
         await h.SettleAsync();
         Assert.Null(await db.Escrow.GetAsync(seat.TableId, seat.Seat));
-        Assert.Equal(MatchmakerHarness.Balance, await db.Wallet.GetBalanceAsync(a));
+        // O estorno é assíncrono no Pg: enquanto ele roda, o relógio pode passar dos 10 s e os bots abrirem uma mão com "a"
+        // nela (que não joga). Saindo no meio dela, o ante fica no pote; o cash-out é o que a mesa decidiu.
+        var (_, _, cashOut) = Assert.Single(h.Listener.Unseated, u => u.Seat.UserId == a);
+        Assert.InRange(cashOut, 400 - MatchmakerHarness.Rookie.Ante, 400);
+        Assert.Equal(MatchmakerHarness.Balance - 400 + cashOut, await db.Wallet.GetBalanceAsync(a));
+        await RebuyUncertainTests.AfterNextHandAsync(h, seat.TableId, onlyIfInHand: true);
         Assert.Equal(granted, await db.ChipsInSystemAsync());
     }
 
