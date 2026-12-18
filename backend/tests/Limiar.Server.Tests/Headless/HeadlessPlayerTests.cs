@@ -30,10 +30,10 @@ public sealed class HeadlessPlayerTests
     {
         private readonly List<HeadlessPlayer> _players = [];
 
-        public Rig(ulong seed, int verifyEvery = 1)
+        public Rig(ulong seed, int verifyEvery = 1, Action<string, double>? onLatency = null)
         {
             Host = new AppHost(seed);
-            Options = new HeadlessOptions { VerifyEvery = verifyEvery, ReconnectBackoffMs = [0, 50, 100], MinSpacingMs = 0 };
+            Options = new HeadlessOptions { VerifyEvery = verifyEvery, ReconnectBackoffMs = [0, 50, 100], MinSpacingMs = 0, OnLatency = onLatency };
         }
 
         public AppHost Host { get; }
@@ -153,6 +153,27 @@ public sealed class HeadlessPlayerTests
         // Todos terminaram com a mesma versão (nenhum perdeu evento) e com os stacks que o servidor tem.
         await rig.SettleAsync();
         Assert.Single(rig.Players.Select(p => p.LastVersion).Distinct());
+    }
+
+    /// <summary>
+    /// M4-T14 (04 B4): o gancho de latência mede cada ação duas vezes, envio → ack e envio → evento público do próprio
+    /// assento, sem mudar o jogo. Toda ação aceita tem o seu evento, então as duas contagens batem com as decisões.
+    /// </summary>
+    [Fact]
+    public async Task Latency_hook_measures_every_action_to_its_ack_and_to_its_own_event()
+    {
+        var samples = new System.Collections.Concurrent.ConcurrentQueue<(string Metric, double Ms)>();
+        await using var rig = new Rig(seed: 41, verifyEvery: 0, onLatency: (m, ms) => samples.Enqueue((m, ms)));
+        await rig.SeatAsync(6);
+        await rig.RunUntilAsync(() => rig.Stats.HandsCompleted >= 10);
+        await rig.SettleAsync();
+
+        rig.AssertClean();
+        var decisions = rig.Players.Sum(p => p.Decisions);
+        Assert.Equal(decisions, samples.Count(s => s.Metric == "ack"));
+        Assert.Equal(decisions, samples.Count(s => s.Metric == "event"));
+        Assert.All(samples, s => Assert.InRange(s.Ms, 0, 10_000));
+        Assert.Equal(["ack", "event"], samples.Select(s => s.Metric).Distinct().Order());
     }
 
     [Fact]

@@ -1,0 +1,19 @@
+# Override do infra/docker-compose.yml para o teste de carga e caos (M4-T14, docs/qa/load-report.md).
+# Sobe um projeto ISOLADO (-p limiar-load): api + postgres com os MESMOS limites do compose (03 §7: api 900 MB e heap
+# 768 MB; postgres 512 MB, max_connections=30), com banco próprio. Não toca no staging nem no volume dele.
+# Diferenças, todas para a medição:
+#   - a api publica 127.0.0.1:${LOAD_API_PORT:-18080} (o gerador de carga roda no mesmo host, sem o proxy/TLS);
+#   - Matchmaking:ExcludeSameNetwork=false: as 1.000 conexões saem do mesmo IP e, com a exclusão por rede /24 (02 §5),
+#     nunca sentariam juntas;
+#   - a rede `edge` vira uma rede local do projeto (o proxy compartilhado não participa).
+services:
+  api:
+    ports:
+      - "127.0.0.1:${LOAD_API_PORT:-18080}:8080"
+    environment:
+      Matchmaking__ExcludeSameNetwork: "false"
+
+networks:
+  edge:
+    name: limiar-load-edge
+    external: false

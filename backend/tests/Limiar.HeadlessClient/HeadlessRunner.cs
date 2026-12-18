@@ -83,6 +83,18 @@ public sealed record RunOptions
     public string? BotsPath { get; init; }
     public string? Out { get; init; }
     public bool Quiet { get; init; }
+
+    /// <summary>
+    /// Modo de duração (M4-T14): joga até este tempo passar, em vez de parar na meta de <see cref="Hands"/>, e não conta
+    /// a meta como problema. Nulo = modo de meta de mãos (M2-T10).
+    /// </summary>
+    public TimeSpan? Duration { get; init; }
+
+    /// <summary>Id do usuário do cliente <c>i</c> (o <c>sub</c> do JWT). Nulo = <c>hc-{run}-{i}</c>. Com PostgreSQL, o id é o uuid de um usuário com carteira.</summary>
+    public Func<int, string>? UserIdFor { get; init; }
+
+    /// <summary>Chamado a cada ~250 ms durante o jogo, com o tempo decorrido (amostragem externa, M4-T14).</summary>
+    public Func<TimeSpan, Task>? OnTick { get; init; }
 }
 
 /// <summary>Resultado de uma execução.</summary>
@@ -105,7 +117,7 @@ public static class HeadlessRunner
         var players = new List<HeadlessPlayer>();
         for (var i = 0; i < o.Clients; i++)
         {
-            var userId = $"hc-{runId}-{i:D3}";
+            var userId = o.UserIdFor?.Invoke(i) ?? $"hc-{runId}-{i:D3}";
             var seed = (int)(o.Seed + (ulong)i);
             var profile = BotProfilePicker.Pick(new SeededRandomSource(o.Seed * 31 + (ulong)i), parameters.ProfileWeights);
             var secret = SHA256.HashData(Encoding.UTF8.GetBytes($"headless:{o.Seed}:{i}"));
@@ -130,9 +142,10 @@ public static class HeadlessRunner
             var chaosRng = new Random((int)o.Seed);
             var nextChaos = o.ChaosEverySeconds > 0 ? TimeSpan.FromSeconds(o.ChaosEverySeconds) : TimeSpan.MaxValue;
             var lastLog = TimeSpan.Zero;
-            while (stats.HandsCompleted < o.Hands && !cts.IsCancellationRequested)
+            while ((o.Duration is { } d ? clock.Elapsed < d : stats.HandsCompleted < o.Hands) && !cts.IsCancellationRequested)
             {
                 await Task.Delay(250, cts.Token).ContinueWith(_ => { });
+                if (o.OnTick is { } tick) await tick(clock.Elapsed);
                 if (players.All(p => p.Broke || p.SessionReplaced))
                 {
                     problems.Add("todos os clientes ficaram sem saldo ou sem sessão antes da meta");
@@ -161,11 +174,14 @@ public static class HeadlessRunner
             problems.Add($"execução interrompida: {e.GetType().Name}: {e.Message}");
         }
 
-        var reached = stats.HandsCompleted >= o.Hands;
         var elapsed = clock.Elapsed;
+        var reached = o.Duration is { } dur ? elapsed >= dur : stats.HandsCompleted >= o.Hands;
         if (!reached)
-            problems.Add($"meta não atingida: {stats.HandsCompleted}/{o.Hands} mãos em {elapsed.TotalSeconds:F0}s");
+            problems.Add(o.Duration is { } want
+                ? $"duração não atingida: {elapsed.TotalSeconds:F0}s de {want.TotalSeconds:F0}s ({stats.HandsCompleted} mãos)"
+                : $"meta não atingida: {stats.HandsCompleted}/{o.Hands} mãos em {elapsed.TotalSeconds:F0}s");
 
+        foreach (var p in players) p.BeginStop();
         await Task.WhenAll(players.Select(async p =>
         {
             try { await p.StopAsync(); }
