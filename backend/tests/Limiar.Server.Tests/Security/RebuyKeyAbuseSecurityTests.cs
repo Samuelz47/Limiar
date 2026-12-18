@@ -35,7 +35,7 @@ public sealed class RebuyKeyAbuseSecurityTests(ITestOutputHelper output)
         h.HumansPlay = false;
         var seat = await h.SeatAsync("a", buyIn: 400);
 
-        var results = await Task.WhenAll(Enumerable.Range(0, 16).Select(_ => h.Matchmaker.RebuyAsync("a", 100, "cmd-par")));
+        var results = await Task.WhenAll(Enumerable.Range(0, 16).Select(_ => h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("cmd-par"))));
         await h.SettleAsync();
 
         Assert.All(results, r => Assert.True(r.Ok));
@@ -57,7 +57,7 @@ public sealed class RebuyKeyAbuseSecurityTests(ITestOutputHelper output)
         h.HumansPlay = false;
         var seat = await h.SeatAsync("a", buyIn: 700);
 
-        var results = await Task.WhenAll(Enumerable.Range(0, 10).Select(i => h.Matchmaker.RebuyAsync("a", 100, $"cmd-{i}")));
+        var results = await Task.WhenAll(Enumerable.Range(0, 10).Select(i => h.Matchmaker.RebuyAsync("a", 100, Cmd.Id($"cmd-{i}"))));
         await h.SettleAsync();
 
         var applied = results.Count(r => r.Ok);
@@ -83,7 +83,7 @@ public sealed class RebuyKeyAbuseSecurityTests(ITestOutputHelper output)
         var b = await h.SeatAsync("b", buyIn: 1000); // mantém a mesa viva: a volta cai no mesmo assento
         var first = await h.SeatAsync("a", buyIn: 400);
         Assert.Equal(b.TableId, first.TableId);
-        Assert.True((await h.Matchmaker.RebuyAsync("a", 100, "cmd-old")).Ok);
+        Assert.True((await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("cmd-old"))).Ok);
         await h.SettleAsync();
         Assert.True((await h.Matchmaker.LeaveAsync("a")).Ok);
         await h.SettleAsync();
@@ -94,8 +94,8 @@ public sealed class RebuyKeyAbuseSecurityTests(ITestOutputHelper output)
         var ledger = h.Wallet.Ledger.Count;
         var rebought = Rebought(h, first.TableId, first.Seat);
 
-        var replay = await h.Matchmaker.RebuyAsync("a", 100, "cmd-old");
-        var otherAmount = await h.Matchmaker.RebuyAsync("a", 50, "cmd-old");
+        var replay = await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("cmd-old"));
+        var otherAmount = await h.Matchmaker.RebuyAsync("a", 50, Cmd.Id("cmd-old"));
         await h.SettleAsync();
         output.WriteLine($"replay mesma estadia anterior: ok={replay.Ok} code={replay.ErrorCode}; outro valor: {otherAmount.ErrorCode}");
 
@@ -117,7 +117,7 @@ public sealed class RebuyKeyAbuseSecurityTests(ITestOutputHelper output)
         await using var h = new MatchmakerHarness();
         h.HumansPlay = false;
         var first = await h.SeatAsync("a", buyIn: 400);
-        Assert.True((await h.Matchmaker.RebuyAsync("a", 100, "cmd-t")).Ok);
+        Assert.True((await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("cmd-t"))).Ok);
         await h.SettleAsync();
         Assert.True((await h.Matchmaker.LeaveAsync("a")).Ok);
         await h.SettleAsync();
@@ -127,7 +127,7 @@ public sealed class RebuyKeyAbuseSecurityTests(ITestOutputHelper output)
         Assert.NotEqual(first.TableId, again.Seat!.TableId); // a 1ª mesa foi destruída ao esvaziar
         var ledger = h.Wallet.Ledger.Count;
 
-        var replay = await h.Matchmaker.RebuyAsync("a", 100, "cmd-t");
+        var replay = await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("cmd-t"));
         await h.SettleAsync();
 
         Assert.Equal(ErrorCodes.InvalidAmount, replay.ErrorCode);
@@ -147,13 +147,13 @@ public sealed class RebuyKeyAbuseSecurityTests(ITestOutputHelper output)
         await using var h = new MatchmakerHarness();
         h.HumansPlay = false;
         var seat = await h.SeatAsync("a", buyIn: 400);
-        Assert.True((await h.Matchmaker.RebuyAsync("a", 100, "cmd-pre")).Ok);
+        Assert.True((await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("cmd-pre"))).Ok);
         await h.SettleAsync();
 
         await h.Matchmaker.DrainAsync();
         await h.SettleAsync();
-        var replay = await h.Matchmaker.RebuyAsync("a", 100, "cmd-pre");
-        var fresh = await h.Matchmaker.RebuyAsync("a", 100, "cmd-drain");
+        var replay = await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("cmd-pre"));
+        var fresh = await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("cmd-drain"));
         await h.SettleAsync();
         output.WriteLine($"drain: replay ok={replay.Ok} code={replay.ErrorCode}; nova ok={fresh.Ok} code={fresh.ErrorCode}");
 
@@ -174,8 +174,9 @@ public sealed class RebuyKeyAbuseSecurityTests(ITestOutputHelper output)
     /// Falha no meio: débito feito → mesa recusa (a mão começou entre a pré-checagem e a recompra) → o estorno falha (no M4:
     /// erro de banco). Propriedades de segurança: nenhuma ficha criada e a <c>INV-02-LEDGER</c> acusa no fim da mão seguinte
     /// (o ledger tem um débito que a mesa nunca recebeu: o sentido contrário ao teste de <c>RebuyReplayTests</c>).
-    /// Fica registrado na saída o desfecho que a repetição da chave devolve (SEC-T8-07: "aplicada", porque a chave continua
-    /// com o débito gravado, e as fichas somem do escrow no <c>PersistHandAsync</c>).
+    /// A repetição da chave devolve a recusa da mesa, nunca "aplicada" (SEC-T8-07, condição C3 da M4-T18, D-075: o desfecho
+    /// "estorno pendente" fica no Matchmaker, porque a carteira ainda diz "débito feito"); as fichas do débito somem do escrow
+    /// no <c>PersistHandAsync</c> (nunca são criadas) e a reação é da M4-T20.
     /// </summary>
     [Fact]
     public async Task Debit_then_table_refusal_then_failed_revert_mints_nothing_and_is_flagged_by_INV_02_ledger()
@@ -192,14 +193,14 @@ public sealed class RebuyKeyAbuseSecurityTests(ITestOutputHelper output)
 
         hooked!.BeforeTopUp = async request =>
         {
-            if (!request.IdempotencyKey.EndsWith(":cmd-f", StringComparison.Ordinal)) return;
+            if (request.IdempotencyKey != Cmd.RebuyKey("a", "cmd-f")) return;
             while (!actor.Current.State.InHand(seat.Seat) || actor.Current.State.Phase != TablePhase.InHand)
             {
                 h.Clock.AdvanceTo(h.Clock.NextDueMs!.Value);
                 await actor.InvokeAsync(_ => 0);
             }
         };
-        var r1 = await h.Matchmaker.RebuyAsync("a", 100, "cmd-f");
+        var r1 = await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("cmd-f"));
         await h.SettleAsync();
         hooked.BeforeTopUp = null;
         Assert.Equal(ErrorCodes.WrongPhase, r1.ErrorCode);
@@ -207,9 +208,12 @@ public sealed class RebuyKeyAbuseSecurityTests(ITestOutputHelper output)
         Assert.Equal(0, Rebought(h, seat.TableId, seat.Seat));
 
         var ledger = h.Wallet.Ledger.Count;
-        var replay = await h.Matchmaker.RebuyAsync("a", 100, "cmd-f");
+        var replay = await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("cmd-f"));
         await h.SettleAsync();
         output.WriteLine($"estorno falhou; repetição da chave: ok={replay.Ok} code={replay.ErrorCode}");
+        Assert.Equal(ErrorCodes.WrongPhase, replay.ErrorCode); // C3: nunca "aplicada"
+        Assert.Equal(1, h.Matchmaker.UncertainRebuys);
+        Assert.Equal(0, h.Matchmaker.RetainedSeats); // a carteira respondeu (recusou): não há o que repetir
         Assert.Equal(ledger, h.Wallet.Ledger.Count); // a repetição não debita de novo
         Assert.Equal(0, Rebought(h, seat.TableId, seat.Seat)); // nem vai à mesa
 

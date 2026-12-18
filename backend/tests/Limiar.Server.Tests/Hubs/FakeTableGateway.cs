@@ -17,6 +17,9 @@ internal sealed class FakeTableGateway : ITableGateway
 
     public ConcurrentDictionary<string, SeatLocation> Seats { get; } = new(StringComparer.Ordinal);
     public ConcurrentQueue<(SeatLocation Seat, TableCommand Command, Guid? HandId)> Submitted { get; } = new();
+
+    /// <summary><c>commandId</c> de cada <see cref="Submitted"/>, na mesma ordem.</summary>
+    public ConcurrentQueue<Guid> SubmittedCommandIds { get; } = new();
     public ConcurrentQueue<(PlayerContext Player, string Tier, long BuyIn)> Joined { get; } = new();
     public ConcurrentQueue<PlayerContext> Cancelled { get; } = new();
 
@@ -45,11 +48,16 @@ internal sealed class FakeTableGateway : ITableGateway
     public ValueTask<SeatLocation?> FindSeatAsync(string userId, CancellationToken cancellationToken) =>
         ValueTask.FromResult(Seats.TryGetValue(userId, out var s) ? s : null);
 
-    public async Task<GatewayResult> SubmitAsync(SeatLocation seat, TableCommand command, Guid? handId, CancellationToken cancellationToken)
+    public async Task<GatewayResult> SubmitAsync(
+        SeatLocation seat, TableCommand command, Guid commandId, Guid? handId, CancellationToken cancellationToken)
     {
         Interlocked.Increment(ref _effectCalls);
         if (Gate is { } gate) await gate.Task;
-        Submitted.Enqueue((seat, command, handId));
+        lock (Submitted)
+        {
+            Submitted.Enqueue((seat, command, handId));
+            SubmittedCommandIds.Enqueue(commandId);
+        }
         return Respond();
     }
 

@@ -298,17 +298,17 @@ public sealed class MatchmakerTests
         h.HumansPlay = false;
         var seat = await h.SeatAsync("a", buyIn: 400);
 
-        Assert.True((await h.Matchmaker.RebuyAsync("a", 300)).Ok);
+        Assert.True((await h.Matchmaker.RebuyAsync("a", 300, Guid.NewGuid())).Ok);
         await h.SettleAsync();
         Assert.Equal(700, h.StateOf(seat.TableId).Seats[seat.Seat]!.Stack);
         Assert.Equal(700, (await h.Escrow.FindByUserAsync("a"))!.Stack);
 
-        var refused = await h.Matchmaker.RebuyAsync("a", 400); // passaria do máximo (1000)
+        var refused = await h.Matchmaker.RebuyAsync("a", 400, Guid.NewGuid()); // passaria do máximo (1000)
         Assert.Equal(ErrorCodes.InvalidAmount, refused.ErrorCode);
         await h.SettleAsync();
         Assert.Equal(MatchmakerHarness.Balance - 700, await h.Wallet.GetBalanceAsync("a"));
         Assert.Equal(700, (await h.Escrow.FindByUserAsync("a"))!.Stack);
-        Assert.Equal(ErrorCodes.NotSeated, (await h.Matchmaker.RebuyAsync("zz", 100)).ErrorCode);
+        Assert.Equal(ErrorCodes.NotSeated, (await h.Matchmaker.RebuyAsync("zz", 100, Guid.NewGuid())).ErrorCode);
         Assert.Equal(h.Granted, h.ChipsInSystem);
     }
 

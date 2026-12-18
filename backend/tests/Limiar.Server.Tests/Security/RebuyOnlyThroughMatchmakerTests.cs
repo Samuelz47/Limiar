@@ -159,7 +159,7 @@ public sealed class RebuyOnlyThroughMatchmakerTests
         Assert.Equal(balance, await h.Wallet.GetBalanceAsync("a"));
         Assert.Equal(h.Granted, h.ChipsInSystem);
 
-        Assert.True((await h.Matchmaker.RebuyAsync("a", 100)).Ok);
+        Assert.True((await h.Matchmaker.RebuyAsync("a", 100, Guid.NewGuid())).Ok);
         await h.SettleAsync();
         Assert.Equal(500, h.StateOf(seat.TableId).Seats[seat.Seat]!.Stack);
         Assert.Equal(balance - 100, await h.Wallet.GetBalanceAsync("a"));

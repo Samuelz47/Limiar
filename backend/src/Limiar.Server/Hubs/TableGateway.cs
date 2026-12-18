@@ -13,7 +13,7 @@ namespace Limiar.Server.Hubs;
 /// <item><c>JoinMatchmaking</c>/<c>CancelMatchmaking</c> → Matchmaker (saldo, buy-in, <c>ALREADY_SEATED</c> e fila são
 /// dele). <c>Queued</c> é sucesso sem <c>stateVersion</c>: o snapshot chega quando o Matchmaker sentar (listener).</item>
 /// <item><c>LeaveTable</c> e <c>Rebuy</c> → Matchmaker (cash-out e débito na carteira pelo ledger; recompra direta no
-/// actor criaria fichas sem débito).</item>
+/// actor criaria fichas sem débito). A recompra leva o <c>commandId</c> como chave até o ledger (M4-T18).</item>
 /// <item><c>ChooseReveal</c>/<c>PlaceBet</c>/<c>HitOrStay</c> → actor da mesa, depois de conferir que o <c>handId</c> é
 /// o da mão atual (<c>STALE_TURN</c> sem efeito, 04 A1 regra 3) e que o assento ainda é do mesmo ocupante.</item>
 /// </list>
@@ -37,7 +37,8 @@ public sealed class TableGateway(Matchmaker matchmaker, TableRegistry tables, Sn
     public ValueTask<SeatLocation?> FindSeatAsync(string userId, CancellationToken cancellationToken) =>
         ValueTask.FromResult(tables.TryGetSeat(userId, out var a) ? new SeatLocation(a.TableId, a.Seat, a.PlayerId) : null);
 
-    public async Task<GatewayResult> SubmitAsync(SeatLocation seat, TableCommand command, Guid? handId, CancellationToken cancellationToken)
+    public async Task<GatewayResult> SubmitAsync(
+        SeatLocation seat, TableCommand command, Guid commandId, Guid? handId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(seat);
         ArgumentNullException.ThrowIfNull(command);
@@ -51,8 +52,9 @@ public sealed class TableGateway(Matchmaker matchmaker, TableRegistry tables, Sn
                         : GatewayResult.Fail(ErrorCodes.NotSeated);
 
                 case Rebuy rebuy:
+                    // C1 (M4-T18): o commandId tipado do hub vira a chave da recompra no ledger, montada no Matchmaker.
                     return UserOf(seat) is { } buyer
-                        ? From(await matchmaker.RebuyAsync(buyer, rebuy.Amount).ConfigureAwait(false))
+                        ? From(await matchmaker.RebuyAsync(buyer, rebuy.Amount, commandId).ConfigureAwait(false))
                         : GatewayResult.Fail(ErrorCodes.NotSeated);
 
                 case PlayHand:

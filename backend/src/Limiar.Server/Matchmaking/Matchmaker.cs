@@ -92,6 +92,9 @@ public sealed class Matchmaker : IAsyncDisposable
     // Estado abaixo: só a thread do leitor da fila toca (sem locks).
     private readonly Dictionary<string, Slot> _tables = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Queued> _queue = new(StringComparer.Ordinal);
+
+    /// <summary>Chave de recompra → desfecho "estorno pendente" (recompra incerta, P-94/C3; 03 §5 regra 7).</summary>
+    private readonly Dictionary<string, PendingRebuy> _pendingRebuys = new(StringComparer.Ordinal);
     private long _tableSequence;
     private bool _draining;
     private int _disposed;
@@ -158,16 +161,27 @@ public sealed class Matchmaker : IAsyncDisposable
     /// recusa da mesa desfaz o débito. Recompra precisa passar por aqui (nunca direto no <see cref="TableActor"/>),
     /// senão a mesa criaria fichas sem débito.
     /// <para>
-    /// <paramref name="idempotencyKey"/> (o <c>commandId</c> do cliente na M4-T18) vale para a operação inteira, presa a
-    /// <c>(userId, mesa, assento, valor)</c>: repetir a chave devolve o desfecho gravado (aplicada ou a recusa da mesa)
-    /// sem débito novo e sem mandar nada à mesa; a mesma chave com outro conteúdo dá <c>INVALID_AMOUNT</c> (SEC-T8-01).
+    /// <paramref name="commandId"/> (o <c>commandId</c> do hub, M4-T18) vira a chave <see cref="RebuyKey"/>, montada aqui
+    /// (C1: nunca de texto livre, nunca nula), e vale para a operação inteira, presa a <c>(userId, mesa, assento, valor)</c>:
+    /// repetir devolve o desfecho gravado (aplicada ou a recusa da mesa) sem débito novo e sem mandar nada à mesa, sem prazo
+    /// (inclusive depois da janela de 60 s do hub ou de reconectar); a mesma chave com outro conteúdo dá
+    /// <c>INVALID_AMOUNT</c> (SEC-T8-01). Recompra incerta (débito ou estorno sem resposta): ver <see cref="UncertainRebuys"/>.
     /// </para>
     /// </summary>
-    public Task<MatchmakingResult> RebuyAsync(string userId, long amount, string? idempotencyKey = null)
+    public Task<MatchmakingResult> RebuyAsync(string userId, long amount, Guid commandId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
-        return Ask<MatchmakingResult>(reply => new RebuyMessage(userId, amount, idempotencyKey, reply));
+        if (commandId == Guid.Empty)
+            throw new ArgumentException("Recompra de cliente sem commandId (C1 da M4-T18).", nameof(commandId));
+        var key = RebuyKey(userId, commandId);
+        return Ask<MatchmakingResult>(reply => new RebuyMessage(userId, amount, key, reply));
     }
+
+    /// <summary>
+    /// Chave da recompra no ledger (03 §5 regra 5, C1): <c>rebuy:{userId}:{commandId:D}</c>. O <c>commandId</c> tem
+    /// formato fixo no fim, então a chave é injetiva por usuário mesmo com <c>:</c> no <c>userId</c> (SEC-T8-08 a).
+    /// </summary>
+    public static string RebuyKey(string userId, Guid commandId) => $"rebuy:{userId}:{commandId:D}";
 
     /// <summary>Servidor em drain (03 §9): sem novos assentos.</summary>
     public bool IsDraining => Volatile.Read(ref _drainingFlag);
@@ -197,6 +211,22 @@ public sealed class Matchmaker : IAsyncDisposable
     /// que cresce é falha da carteira recorrente ou tentativa de repetir chave antiga.
     /// </summary>
     public long UncertainBuyIns => Volatile.Read(ref _uncertainBuyIns);
+
+    private long _uncertainRebuys;
+
+    /// <summary>
+    /// Recompras incertas desde a criação (P-94, C3 da M4-T18, D-075; 03 §5 regra 7): o débito esgotou as tentativas (pode
+    /// ter sido gravado sem resposta), ou a mesa recusou e o estorno esgotou as tentativas ou voltou com erro. A mesa não
+    /// recebe nada; a chave fica com o desfecho "estorno pendente" (repetir devolve a recusa, nunca "aplicada", e não
+    /// debita de novo). Sem resposta, o assento fica retido até o estorno, repetido fora do laço, responder: o stack dele
+    /// não vai ao escrow, nova recompra nele é recusada e o cash-out espera. Raro; um número que cresce é carteira instável.
+    /// </summary>
+    public long UncertainRebuys => Volatile.Read(ref _uncertainRebuys);
+
+    /// <summary>Assentos retidos agora por uma recompra incerta esperando o estorno (P-94).</summary>
+    public int RetainedSeats => Volatile.Read(ref _retained);
+
+    private int _retained;
 
     private int _quarantined;
 
@@ -287,6 +317,9 @@ public sealed class Matchmaker : IAsyncDisposable
                 break;
             case QuarantineDoneMessage m:
                 await OnQuarantineDoneAsync(m).ConfigureAwait(false);
+                break;
+            case RetentionDoneMessage m:
+                await OnRetentionDoneAsync(m).ConfigureAwait(false);
                 break;
             case DrainMessage m:
                 m.Reply.TrySetResult(await DrainCoreAsync().ConfigureAwait(false));
@@ -575,22 +608,27 @@ public sealed class Matchmaker : IAsyncDisposable
     /// <c>Rebuy</c> (M2-T8): a mesa confere antes (sem efeito) e só então a carteira é debitada; assim a recompra comum
     /// recusada (<c>INVALID_AMOUNT</c>, <c>WRONG_PHASE</c>, CASH-02) não gera lançamento nem estorno no ledger.
     /// <para>
-    /// Com chave (SEC-T8-01): o desfecho gravado é consultado antes da pré-checagem, para a repetição devolver o
-    /// mesmo desfecho mesmo que a mesa já esteja noutra fase. A chave da carteira é <c>rebuy:{userId}:{key}</c> e o
-    /// conteúdo (mesa, assento, valor) fica gravado com ela. Recusa na pré-checagem não grava nada: a mesma chave pode
-    /// ser tentada de novo (débito único, porque nada foi debitado da 1ª vez).
+    /// SEC-T8-01: o desfecho gravado é consultado antes da pré-checagem, para a repetição devolver o mesmo desfecho mesmo
+    /// que a mesa já esteja noutra fase. A chave da carteira é <see cref="RebuyKey"/> e o conteúdo (mesa, assento, valor)
+    /// fica gravado com ela. Antes da carteira vem o desfecho "estorno pendente" desta chave, que só existe aqui (recompra
+    /// incerta, P-94/C3): a carteira ainda pode dizer "débito feito" dela, e a resposta certa é a recusa. Recusa na
+    /// pré-checagem não grava nada: a mesma chave pode ser tentada de novo (débito único, porque nada foi debitado).
     /// </para>
     /// </summary>
-    private async Task<MatchmakingResult> RebuyCoreAsync(string userId, long amount, string? key)
+    private async Task<MatchmakingResult> RebuyCoreAsync(string userId, long amount, string key)
     {
         if (!_s.Registry.TryGetSeat(userId, out var a) || !_tables.TryGetValue(a.TableId, out var slot))
             return MatchmakingResult.Fail(ErrorCodes.NotSeated);
         if (amount <= 0)
             return MatchmakingResult.Fail(ErrorCodes.InvalidAmount);
 
-        var request = new TopUpRequest(a.TableId, a.Seat, amount, $"rebuy:{userId}:{key ?? Guid.NewGuid().ToString("N")}");
-        if (key is not null && await _s.Wallet.FindTopUpAsync(request).ConfigureAwait(false) is { } recorded)
+        var request = new TopUpRequest(a.TableId, a.Seat, amount, key);
+        if (_pendingRebuys.TryGetValue(key, out var pending))
+            return PendingOutcome(slot, request, pending);
+        if (await _s.Wallet.FindTopUpAsync(request).ConfigureAwait(false) is { } recorded)
             return Replayed(slot, request, recorded);
+        if (slot.Retained.ContainsKey(a.Seat))
+            return MatchmakingResult.Fail(ErrorCodes.ServerDraining); // recompra incerta no assento esperando o estorno
 
         var check = await CheckRebuyAsync(slot, a, amount).ConfigureAwait(false);
         if (check is not null)
@@ -614,13 +652,36 @@ public sealed class Matchmaker : IAsyncDisposable
     }
 
     /// <summary>
+    /// Repetição de uma recompra incerta (P-94, C3): devolve a recusa guardada, nunca "aplicada", sem ir à carteira nem à
+    /// mesa. Outro conteúdo com a mesma chave: <c>INVALID_AMOUNT</c>, como na carteira (SEC-T8-01).
+    /// </summary>
+    private MatchmakingResult PendingOutcome(Slot slot, TopUpRequest request, PendingRebuy pending)
+    {
+        var same = pending.Request with { IdempotencyKey = request.IdempotencyKey } == request;
+        _log.LogWarning("Matchmaker: recompra {Key} repetida na mesa {TableId} com o estorno pendente: recusa {Code}",
+            request.IdempotencyKey, slot.Id, same ? pending.Refusal : ErrorCodes.InvalidAmount);
+        return MatchmakingResult.Fail(same ? pending.Refusal : ErrorCodes.InvalidAmount);
+    }
+
+    /// <summary>
     /// Recompra: débito (carteira/banca → escrow) antes de a mesa aceitar; recusa desfaz. A mesa só aplica se o assento
     /// ainda é de <paramref name="playerId"/>. Até o <c>PlayerRebought</c> chegar pela fila, o valor fica em
     /// <c>PendingTopUps</c>: um <c>PotsAwarded</c> que chegue antes dele não inclui a recompra e a soma ao gravar o escrow.
+    /// Débito sem resposta, ou estorno sem resposta ou com erro: recompra incerta (<see cref="Uncertain"/>, P-94/C3).
     /// </summary>
     private async Task<(bool Ok, string? Code)> TopUpAndSubmitAsync(Slot slot, string playerId, TopUpRequest request)
     {
-        var debit = await WalletAsync("recompra", request.IdempotencyKey, () => _s.Wallet.TopUpAsync(request)).ConfigureAwait(false);
+        WalletResult debit;
+        try
+        {
+            debit = await WalletAsync("recompra", request.IdempotencyKey, () => _s.Wallet.TopUpAsync(request)).ConfigureAwait(false);
+        }
+        catch (WalletUnavailableException)
+        {
+            // P-94: o débito pode ter sido gravado (commit sem resposta). A mesa não recebe nada: o estorno decide, fora do laço.
+            Uncertain(slot, request, ErrorCodes.ServerDraining, retain: true, "débito sem resposta");
+            return (false, ErrorCodes.ServerDraining);
+        }
         if (debit.Replayed)
         {
             // A chave já foi usada: nada foi debitado agora, então a mesa não pode aplicar nada (SEC-T8-01).
@@ -644,15 +705,136 @@ public sealed class Matchmaker : IAsyncDisposable
             var revert = await WalletAsync("estorno da recompra", request.IdempotencyKey,
                 () => _s.Wallet.RevertTopUpAsync(request, refusal)).ConfigureAwait(false);
             if (!revert.Ok)
-                _log.LogCritical("Matchmaker: estorno da recompra {Key} falhou ({Code})", request.IdempotencyKey, revert.Code);
+            {
+                // A carteira respondeu e recusou o estorno (só por bug): repetir não muda nada. A chave continua "débito
+                // feito" lá, então o desfecho pendente fica aqui (C3); as fichas somem e a INV-02-LEDGER acusa (M4-T20).
+                Uncertain(slot, request, refusal, retain: false, $"estorno recusado pela carteira ({revert.Code})");
+            }
         }
-        catch (WalletUnavailableException ex)
+        catch (WalletUnavailableException)
         {
-            // O débito fica no escrow (as fichas não somem: o cash-out apaga o escrow e o crash recovery devolve o stack
-            // persistido). O caso da recompra é da M4-T18 (C3); aqui só não pode derrubar o laço.
-            _log.LogCritical(ex.InnerException, "Matchmaker: estorno da recompra {Key} sem resposta da carteira", request.IdempotencyKey);
+            // C3 (SEC-T8-07): o débito está no escrow e a chave diz "débito feito". O estorno decide, fora do laço.
+            Uncertain(slot, request, refusal, retain: true, "estorno sem resposta");
         }
         return (false, refusal);
+    }
+
+    // ---------------------------------------------------------------- recompra incerta (P-94, C3; D-075)
+
+    /// <summary>
+    /// Recompra incerta (03 §5 regra 7): grava o desfecho "estorno pendente" da chave (<paramref name="refusal"/>, devolvido
+    /// à repetição) e, com <paramref name="retain"/>, retém o assento até o estorno <c>revert:{chave}</c>, repetido fora do
+    /// laço, responder. Retido: o stack do assento não vai ao escrow nos fins de mão (o escrow guarda o débito incerto;
+    /// gravar por cima apagaria as fichas, e somá-lo criaria fichas no crash recovery se o débito não foi gravado), o último
+    /// stack fica guardado, nova recompra no assento é recusada, a <c>INV-02-LEDGER</c> da mesa fica adiada e o cash-out
+    /// de quem sair espera o estorno.
+    /// </summary>
+    private void Uncertain(Slot slot, TopUpRequest request, string refusal, bool retain, string what)
+    {
+        Interlocked.Increment(ref _uncertainRebuys);
+        _pendingRebuys[request.IdempotencyKey] = new PendingRebuy(request, refusal);
+        if (!retain)
+        {
+            _log.LogCritical(
+                "Matchmaker: recompra {Key} de {Amount} no assento {Seat} da mesa {TableId}: {What}; desfecho pendente {Code} " +
+                "guardado para a repetição (C3); o débito não volta e a INV-02-LEDGER vai acusar", request.IdempotencyKey,
+                request.Amount, request.Seat, slot.Id, what, refusal);
+            return;
+        }
+        var retention = new Retention(request, refusal);
+        slot.Retained[request.Seat] = retention;
+        Interlocked.Increment(ref _retained);
+        _log.LogCritical(
+            "Matchmaker: recompra {Key} de {Amount} no assento {Seat} da mesa {TableId}: {What}; assento retido e estorno " +
+            "repetido fora do laço (P-94)", request.IdempotencyKey, request.Amount, request.Seat, slot.Id, what);
+        ScheduleRetention(new RetentionJob(slot.Id, request.Seat, request, refusal, 1));
+    }
+
+    private void ScheduleRetention(RetentionJob job)
+    {
+        if (Volatile.Read(ref _disposed) != 0) return; // o crash recovery do próximo boot devolve o escrow
+        var delay = QuarantineBackoffMs[Math.Min(job.Attempt - 1, QuarantineBackoffMs.Length - 1)];
+        _s.TableServices.Clock.Schedule(_s.TableServices.Clock.NowMs + delay, () => _ = RunRetentionAsync(job));
+    }
+
+    /// <summary>
+    /// Fora do laço: o estorno da recompra incerta. Estornou (ou replay de uma tentativa que estornou) → <c>Reverted</c>.
+    /// Recusado e a chave não existe na carteira → <c>NoDebit</c> (o débito sem resposta não foi gravado; nada a desfazer).
+    /// Recusado com a chave já recusada → <c>Reverted</c>. Recusado com o débito gravado → <c>RevertRefused</c>.
+    /// Sem resposta → <c>null</c> (repete).
+    /// </summary>
+    private async Task RunRetentionAsync(RetentionJob job)
+    {
+        if (Volatile.Read(ref _disposed) != 0) return;
+        RetentionOutcome? outcome = null;
+        try
+        {
+            var r = await _s.Wallet.RevertTopUpAsync(job.Request, job.Refusal).ConfigureAwait(false);
+            if (r.Ok)
+                outcome = RetentionOutcome.Reverted;
+            else
+                outcome = await _s.Wallet.FindTopUpAsync(job.Request).ConfigureAwait(false) switch
+                {
+                    null => RetentionOutcome.NoDebit,
+                    { Ok: false, Code: not ErrorCodes.InvalidAmount } => RetentionOutcome.Reverted,
+                    _ => RetentionOutcome.RevertRefused,
+                };
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Matchmaker: estorno da recompra incerta {Key}, repetição {Attempt} sem resposta da carteira",
+                job.Request.IdempotencyKey, job.Attempt);
+        }
+        Post(new RetentionDoneMessage(job, outcome));
+    }
+
+    /// <summary>
+    /// No laço: com a resposta do estorno, grava no escrow o último stack guardado do assento, faz o cash-out que esperava
+    /// (se o jogador saiu) e solta o assento. Gravar o stack sem resposta: repete o ciclo (o estorno volta como replay).
+    /// </summary>
+    private async Task OnRetentionDoneAsync(RetentionDoneMessage m)
+    {
+        var job = m.Job;
+        var key = job.Request.IdempotencyKey;
+        if (m.Outcome is not { } outcome)
+        {
+            ScheduleRetention(job with { Attempt = job.Attempt + 1 });
+            return;
+        }
+        if (_tables.TryGetValue(job.TableId, out var slot) && slot.Retained.TryGetValue(job.Seat, out var retention)
+            && retention.Request.IdempotencyKey == key && retention.Latest is { } latest)
+        {
+            try
+            {
+                await AttemptAsync("escrow do assento retido", key,
+                    () => _s.Escrow.PersistHandAsync(slot.Id, latest.Hand, [new EscrowStack(job.Seat, latest.Stack)])).ConfigureAwait(false);
+            }
+            catch (WalletUnavailableException)
+            {
+                ScheduleRetention(job with { Attempt = job.Attempt + 1 }); // o assento continua retido e a chave, pendente
+                return;
+            }
+        }
+
+        if (outcome == RetentionOutcome.RevertRefused)
+            _log.LogCritical("Matchmaker: estorno da recompra incerta {Key} recusado pela carteira com o débito gravado; desfecho " +
+                "pendente {Code} fica guardado e as fichas não voltam (INV-02-LEDGER, M4-T20)", key, job.Refusal);
+        else
+            _pendingRebuys.Remove(key); // a carteira já guarda a recusa (estornou) ou nada (sem débito: a chave fica livre)
+        Interlocked.Decrement(ref _retained);
+        if (slot is null || !slot.Retained.TryGetValue(job.Seat, out retention) || retention.Request.IdempotencyKey != key)
+            return;
+
+        slot.Retained.Remove(job.Seat);
+        _log.LogWarning("Matchmaker: recompra incerta {Key} resolvida na repetição {Attempt} ({Outcome}); assento {Seat} da mesa " +
+            "{TableId} solto", key, job.Attempt, outcome, job.Seat, slot.Id);
+        if (retention.Removal is not { } cashOut)
+            return;
+
+        await CashOutAsync(slot, job.Seat, cashOut).ConfigureAwait(false);
+        if (!slot.Quarantine.ContainsKey(job.Seat) && slot.Seats[job.Seat] is Quarantined q && q.Key == cashOut.IdempotencyKey)
+            slot.Seats[job.Seat] = null;
+        await ReviewAsync(slot).ConfigureAwait(false);
     }
 
     // ---------------------------------------------------------------- eventos das mesas
@@ -717,7 +899,19 @@ public sealed class Matchmaker : IAsyncDisposable
         }
 
         var key = $"cashout:{slot.Id}:{p.Seat}:{version}";
-        await CashOutAsync(slot, p.Seat, new CashOutRequest(slot.Id, p.Seat, p.CashOut, key)).ConfigureAwait(false);
+        var cashOut = new CashOutRequest(slot.Id, p.Seat, p.CashOut, key);
+        if (slot.Retained.TryGetValue(p.Seat, out var retention))
+        {
+            // Recompra incerta no assento (P-94): o escrow pode ter o débito dela. O cash-out espera o estorno; o assento
+            // fica bloqueado até lá (o escrow ainda o ocupa), e o jogador sai do registro agora, como numa quarentena.
+            retention.Removal = cashOut;
+            _log.LogWarning("Matchmaker: cash-out {Key} de {Amount} espera o estorno da recompra incerta {Rebuy}",
+                key, p.CashOut, retention.Request.IdempotencyKey);
+        }
+        else
+        {
+            await CashOutAsync(slot, p.Seat, cashOut).ConfigureAwait(false);
+        }
         slot.PendingTopUps.Remove(p.Seat);
         slot.PendingBuyIns.Remove(p.Seat);
 
@@ -745,6 +939,12 @@ public sealed class Matchmaker : IAsyncDisposable
         if (slot.Quarantine.TryGetValue(seat, out var key))
         {
             slot.Seats[seat] = new Quarantined(key);
+            return;
+        }
+        // Cash-out esperando o estorno de uma recompra incerta (P-94): o mesmo bloqueio.
+        if (slot.Retained.TryGetValue(seat, out var retention) && retention.Removal is { } cashOut)
+        {
+            slot.Seats[seat] = new Quarantined(cashOut.IdempotencyKey);
             return;
         }
         // A vaga do bot que saiu para o humano da fila continua reservada para ele.
@@ -814,7 +1014,8 @@ public sealed class Matchmaker : IAsyncDisposable
     /// (SEC-M4L2-01), então esta chamada é só para chaves geradas pelo servidor e já conferidas (03 §5 regra 7):
     /// <list type="bullet">
     /// <item>cash-out <c>cashout:{mesa}:{assento}:{versão}</c>: id de mesa conferido no banco (SEC-M4L-02), versão única na mesa;</item>
-    /// <item>recompra <c>rebuy:{userId}:{commandId}</c>: o <c>FindTopUpAsync</c> confere que a chave é nova antes, e o laço é único;</item>
+    /// <item>recompra <c>rebuy:{userId}:{commandId:D}</c>: o <c>FindTopUpAsync</c> confere que a chave é nova antes, e o laço é
+    /// único (sem resposta depois das tentativas: recompra incerta, <see cref="UncertainRebuys"/>);</item>
     /// <item>estornos e devoluções (<c>revert:…</c>, <c>…:r</c>): derivadas de uma chave da carteira; o resultado só decide log
     /// e liberação do assento, e o crédito só sai apagando um escrow que existe.</item>
     /// </list>
@@ -941,9 +1142,18 @@ public sealed class Matchmaker : IAsyncDisposable
     /// </summary>
     private async Task OnHandSettledAsync(Slot slot, PotsAwarded awarded, long handNumber, long version)
     {
-        var stacks = awarded.Stacks
-            .Select(s => new EscrowStack(s.Seat, s.Amount + slot.PendingTopUps.GetValueOrDefault(s.Seat)))
-            .ToList();
+        var stacks = new List<EscrowStack>();
+        foreach (var s in awarded.Stacks)
+        {
+            var stack = new EscrowStack(s.Seat, s.Amount + slot.PendingTopUps.GetValueOrDefault(s.Seat));
+            if (slot.Retained.TryGetValue(s.Seat, out var retention))
+            {
+                // Assento retido (P-94): o stack fica guardado e vai ao escrow só quando o estorno responder.
+                if (retention.Removal is null) retention.Latest = (handNumber, stack.Stack);
+                continue;
+            }
+            stacks.Add(stack);
+        }
         try
         {
             await AttemptAsync("escrow do fim de mão", $"{slot.Id}:{handNumber}",
@@ -961,7 +1171,7 @@ public sealed class Matchmaker : IAsyncDisposable
         var fraction = _s.Economy.House.BotRebuyBelowFraction;
         foreach (var s in awarded.Stacks)
         {
-            if (slot.Seats[s.Seat] is not Bot { Left: false } bot || slot.Swap?.Seat == s.Seat)
+            if (slot.Seats[s.Seat] is not Bot { Left: false } bot || slot.Swap?.Seat == s.Seat || slot.Retained.ContainsKey(s.Seat))
                 continue;
             if (s.Amount >= fraction * bot.InitialBuyIn || bot.InitialBuyIn - s.Amount <= 0)
                 continue;
@@ -974,7 +1184,8 @@ public sealed class Matchmaker : IAsyncDisposable
             }
             catch (WalletUnavailableException ex)
             {
-                // Sem débito confirmado, a mesa não recebe nada; o bot segue com o stack que tem (02 §6 tenta na próxima mão).
+                // Débito e estorno sem resposta viram recompra incerta (assento retido) dentro do TopUpAndSubmitAsync; isto
+                // só não pode derrubar o fim de mão.
                 _log.LogError(ex.InnerException, "Matchmaker: recompra do bot {Seat} na mesa {TableId} sem resposta da carteira", s.Seat, slot.Id);
             }
         }
@@ -994,6 +1205,14 @@ public sealed class Matchmaker : IAsyncDisposable
     /// </summary>
     private async Task AuditLedgerAsync(Slot slot, long handNumber, long version)
     {
+        if (slot.Retained.Count > 0)
+        {
+            // Recompra incerta (P-94): o escrow do assento retido pode ter um débito que a mesa não tem, e o stack dele não
+            // foi gravado. Volta a valer no 1º fim de mão depois de o estorno responder.
+            _log.LogWarning("Mesa {TableId}: INV-02-LEDGER adiada na mão {Hand} ({Count} assento(s) retido(s) por recompra incerta)",
+                slot.Id, handNumber, slot.Retained.Count);
+            return;
+        }
         if (slot.Quarantine.Count > 0)
         {
             // O cash-out (ou estorno) do assento em quarentena ainda não chegou ao ledger nem apagou o escrow: a conferência
@@ -1177,6 +1396,25 @@ public sealed class Matchmaker : IAsyncDisposable
 
     private sealed record QuarantineJob(string TableId, int Seat, CashOutRequest Request, string What, int Attempt);
 
+    /// <summary>Recompra incerta: o pedido e a recusa que a repetição da chave recebe (P-94, C3).</summary>
+    private sealed record PendingRebuy(TopUpRequest Request, string Refusal);
+
+    /// <summary>
+    /// Assento retido por uma recompra incerta esperando o estorno (P-94): último stack de fim de mão não gravado no escrow
+    /// (<c>Latest</c>) e o cash-out que espera, se o jogador saiu (<c>Removal</c>).
+    /// </summary>
+    private sealed class Retention(TopUpRequest request, string refusal)
+    {
+        public TopUpRequest Request { get; } = request;
+        public string Refusal { get; } = refusal;
+        public (long Hand, long Stack)? Latest { get; set; }
+        public CashOutRequest? Removal { get; set; }
+    }
+
+    private sealed record RetentionJob(string TableId, int Seat, TopUpRequest Request, string Refusal, int Attempt);
+
+    private enum RetentionOutcome { Reverted, NoDebit, RevertRefused }
+
     private sealed record Queued(JoinRequest Request, string TableId, string? Network);
 
     private sealed class PendingSwap(int seat)
@@ -1207,6 +1445,9 @@ public sealed class Matchmaker : IAsyncDisposable
         /// <summary>Assento → chave do cash-out em quarentena (SEC-M4L-01).</summary>
         public Dictionary<int, string> Quarantine { get; } = [];
 
+        /// <summary>Assento → recompra incerta esperando o estorno (P-94).</summary>
+        public Dictionary<int, Retention> Retained { get; } = [];
+
         public int FreeSeats => Seats.Count(o => o is null);
         public int Occupied => Seats.Count(o => o is not null and not Quarantined);
         public int FirstFreeSeat => Array.IndexOf(Seats, null);
@@ -1226,13 +1467,14 @@ public sealed class Matchmaker : IAsyncDisposable
     private sealed record JoinMessage(JoinRequest Request, TaskCompletionSource<JoinResult> Reply) : AskMessage<JoinResult>(Reply);
     private sealed record CancelMessage(string UserId, TaskCompletionSource<MatchmakingResult> Reply) : AskMessage<MatchmakingResult>(Reply);
     private sealed record LeaveMessage(string UserId, TaskCompletionSource<MatchmakingResult> Reply) : AskMessage<MatchmakingResult>(Reply);
-    private sealed record RebuyMessage(string UserId, long Amount, string? Key, TaskCompletionSource<MatchmakingResult> Reply) : AskMessage<MatchmakingResult>(Reply);
+    private sealed record RebuyMessage(string UserId, long Amount, string Key, TaskCompletionSource<MatchmakingResult> Reply) : AskMessage<MatchmakingResult>(Reply);
     private sealed record DrainMessage(TaskCompletionSource<int> Reply) : AskMessage<int>(Reply);
     private sealed record SyncMessage(TaskCompletionSource<bool> Reply) : AskMessage<bool>(Reply);
     private sealed record UpdateMessage(TableUpdate Update) : Message;
     private sealed record FillDueMessage(string TableId) : Message;
     private sealed record SwapDoneMessage(string TableId, int Seat, bool Removed) : Message;
     private sealed record QuarantineDoneMessage(QuarantineJob Job, WalletResult? Result) : Message;
+    private sealed record RetentionDoneMessage(RetentionJob Job, RetentionOutcome? Outcome) : Message;
 
     /// <summary>A carteira não respondeu depois de <see cref="WalletAttempts"/> tentativas (SEC-M4L-01).</summary>
     private sealed class WalletUnavailableException(string what, string key, Exception inner)

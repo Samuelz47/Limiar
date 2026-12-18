@@ -118,14 +118,14 @@ public sealed class PostMergeFixes106107SecurityVerificationTests
     [Fact]
     public async Task SEC_FX_rebuy_with_an_old_key_never_reaches_the_retry_loop()
     {
-        var topUp = new Fault(k => k == "rebuy:a:R", [2, 3]);
+        var topUp = new Fault(k => k == Cmd.RebuyKey("a", "R"), [2, 3]);
         await using var h = new MatchmakerHarness(wrapWallet: w => new FaultWallet(w) { TopUp = topUp });
         h.HumansPlay = false;
         var seat = await h.SeatAsync("a", buyIn: 400);
 
-        Assert.True((await h.Matchmaker.RebuyAsync("a", 100, "R")).Ok);
+        Assert.True((await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("R"))).Ok);
         await h.SettleAsync();
-        Assert.True((await h.Matchmaker.RebuyAsync("a", 100, "R")).Ok); // desfecho gravado
+        Assert.True((await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("R"))).Ok); // desfecho gravado
         await h.SettleAsync();
 
         Assert.Equal(1, topUp.Calls);
@@ -144,12 +144,12 @@ public sealed class PostMergeFixes106107SecurityVerificationTests
     [Fact]
     public async Task SEC_FX_lost_rebuy_commit_is_applied_exactly_once()
     {
-        var topUp = new Fault(k => k == "rebuy:a:S", [1], afterCommit: true);
+        var topUp = new Fault(k => k == Cmd.RebuyKey("a", "S"), [1], afterCommit: true);
         await using var h = new MatchmakerHarness(wrapWallet: w => new FaultWallet(w) { TopUp = topUp });
         h.HumansPlay = false;
         var seat = await h.SeatAsync("a", buyIn: 400);
 
-        Assert.True((await h.Matchmaker.RebuyAsync("a", 100, "S")).Ok);
+        Assert.True((await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("S"))).Ok);
         await h.SettleAsync();
 
         Assert.Equal(2, topUp.Calls);

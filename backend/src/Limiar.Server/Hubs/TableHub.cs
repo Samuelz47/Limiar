@@ -160,7 +160,7 @@ public sealed class TableHub(
             var seat = await FindSeatOrLogAsync(method, tableId!);
             if (seat is null) return HubAcks.Fail(commandId!.Value, ErrorCodes.NotSeated);
             return await ToAckAsync(commandId!.Value,
-                gateway.SubmitAsync(seat, build(seat), handId, CancellationToken.None));
+                gateway.SubmitAsync(seat, build(seat), commandId!.Value, handId, CancellationToken.None));
         });
 
     private Task<CommandAck> RunIdempotent(string method, Guid? commandId, Func<Task<CommandAck>> execute)
