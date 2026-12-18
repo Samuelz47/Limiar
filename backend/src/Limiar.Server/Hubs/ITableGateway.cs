@@ -30,6 +30,11 @@ public interface ITableGateway
     /// ou <see cref="PlayHand"/> com <c>ChooseReveal</c>/<c>PlaceBet</c>/<c>HitOrStay</c>), com o assento já
     /// preenchido pelo hub a partir de <paramref name="seat"/> (nunca do payload, 04 A1 regra 5).
     /// </summary>
+    /// <param name="commandId">
+    /// <c>commandId</c> do comando (já conferido pelo hub: não vazio). A recompra leva a chave dela até o ledger
+    /// (<c>rebuy:{userId}:{commandId:D}</c>, 03 §5 regra 5, C1 da M4-T18): a repetição depois da janela de 60 s do hub, ou
+    /// depois de reconectar, devolve o desfecho gravado sem débito novo.
+    /// </param>
     /// <param name="handId">
     /// <c>handId</c> do comando, para <c>PlayHand</c>; <c>null</c> nos demais. Se não for a mão atual da mesa, o
     /// gateway devolve <see cref="ErrorCodes.StaleTurn"/> sem efeito (04 A1, regra 3).
@@ -39,7 +44,7 @@ public interface ITableGateway
     /// (M2-T6/M4), assim como o cash-out de <see cref="LeaveTable"/>. Use <see cref="GatewayResult.FromTable"/>
     /// para converter o <see cref="TableResult"/> da mesa.
     /// </remarks>
-    Task<GatewayResult> SubmitAsync(SeatLocation seat, TableCommand command, Guid? handId, CancellationToken cancellationToken);
+    Task<GatewayResult> SubmitAsync(SeatLocation seat, TableCommand command, Guid commandId, Guid? handId, CancellationToken cancellationToken);
 
     /// <summary>Entra na fila da sala <paramref name="tier"/> (03 §4). Assento, saldo e buy-in são validados aqui.</summary>
     Task<GatewayResult> JoinMatchmakingAsync(PlayerContext player, string tier, long buyIn, CancellationToken cancellationToken);

@@ -29,9 +29,9 @@ public sealed class RebuyReplayTests
         h.HumansPlay = false;
         var seat = await h.SeatAsync("a", buyIn: 400);
 
-        var r1 = await h.Matchmaker.RebuyAsync("a", 100, "cmd-1");
+        var r1 = await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("cmd-1"));
         await h.SettleAsync();
-        var r2 = await h.Matchmaker.RebuyAsync("a", 100, "cmd-1");
+        var r2 = await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("cmd-1"));
         await h.SettleAsync();
 
         Assert.True(r1.Ok);
@@ -60,9 +60,9 @@ public sealed class RebuyReplayTests
         await using var h = new MatchmakerHarness();
         h.HumansPlay = false;
         var seat = await h.SeatAsync("a", buyIn: 400);
-        await h.Matchmaker.RebuyAsync("a", 100, "cmd-1");
+        await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("cmd-1"));
         await h.SettleAsync();
-        await h.Matchmaker.RebuyAsync("a", 100, "cmd-1");
+        await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("cmd-1"));
         await h.SettleAsync();
 
         h.HumansPlay = true;
@@ -91,7 +91,7 @@ public sealed class RebuyReplayTests
         var actor = h.Table(seat.TableId).Actor;
         hooked!.BeforeTopUp = async request =>
         {
-            if (!request.IdempotencyKey.EndsWith(":cmd-x", StringComparison.Ordinal)) return;
+            if (request.IdempotencyKey != Cmd.RebuyKey("a", "cmd-x")) return;
             // Depois da pré-checagem e antes da recompra: deixa a mão acabar e a próxima começar com "a" nela.
             while (!actor.Current.State.InHand(seat.Seat) || actor.Current.State.Phase != TablePhase.InHand)
             {
@@ -101,16 +101,17 @@ public sealed class RebuyReplayTests
         };
         var balance = await h.Wallet.GetBalanceAsync("a");
 
-        var r1 = await h.Matchmaker.RebuyAsync("a", 100, "cmd-x");
+        var r1 = await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("cmd-x"));
         await h.SettleAsync();
         Assert.Equal(ErrorCodes.WrongPhase, r1.ErrorCode);
-        Assert.Equal(["rebuy:a:cmd-x", "revert:rebuy:a:cmd-x"],
-            h.Wallet.Ledger.Where(l => l.IdempotencyKey.Contains("cmd-x", StringComparison.Ordinal)).Select(l => l.IdempotencyKey));
+        var key = Cmd.RebuyKey("a", "cmd-x");
+        Assert.Equal([key, "revert:" + key],
+            h.Wallet.Ledger.Where(l => l.IdempotencyKey.EndsWith(key, StringComparison.Ordinal)).Select(l => l.IdempotencyKey));
         Assert.Equal(balance, await h.Wallet.GetBalanceAsync("a"));
 
         hooked.BeforeTopUp = null;
         var ledger = h.Wallet.Ledger.Count;
-        var r2 = await h.Matchmaker.RebuyAsync("a", 100, "cmd-x");
+        var r2 = await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("cmd-x"));
         await h.SettleAsync();
         Assert.Equal(ErrorCodes.WrongPhase, r2.ErrorCode);
         Assert.Equal(ledger, h.Wallet.Ledger.Count);
@@ -129,12 +130,12 @@ public sealed class RebuyReplayTests
         h.HumansPlay = false;
         var seat = await h.SeatAsync("a", buyIn: 400);
         // A 1ª vez (recusada pela mesa e estornada), como o Matchmaker grava com a chave do usuário.
-        var first = new TopUpRequest(seat.TableId, seat.Seat, 100, "rebuy:a:cmd-z");
+        var first = new TopUpRequest(seat.TableId, seat.Seat, 100, Cmd.RebuyKey("a", "cmd-z"));
         Assert.True((await h.Wallet.TopUpAsync(first)).Ok);
         Assert.True((await h.Wallet.RevertTopUpAsync(first, ErrorCodes.WrongPhase)).Ok);
         var ledger = h.Wallet.Ledger.Count;
 
-        var replay = await h.Matchmaker.RebuyAsync("a", 100, "cmd-z");
+        var replay = await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("cmd-z"));
         await h.SettleAsync();
 
         Assert.Equal(ErrorCodes.WrongPhase, replay.ErrorCode);
@@ -143,7 +144,7 @@ public sealed class RebuyReplayTests
         Assert.Equal(400, h.StateOf(seat.TableId).Seats[seat.Seat]!.Stack);
         Assert.Equal(400, (await h.Escrow.FindByUserAsync("a"))!.Stack);
 
-        Assert.True((await h.Matchmaker.RebuyAsync("a", 100, "cmd-novo")).Ok); // chave nova: recompra normal
+        Assert.True((await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("cmd-novo"))).Ok); // chave nova: recompra normal
         await h.SettleAsync();
         Assert.Equal(500, (await h.Escrow.FindByUserAsync("a"))!.Stack);
         Assert.Equal(h.Granted, h.ChipsInSystem);
@@ -155,11 +156,11 @@ public sealed class RebuyReplayTests
         await using var h = new MatchmakerHarness();
         h.HumansPlay = false;
         var seat = await h.SeatAsync("a", buyIn: 400);
-        Assert.True((await h.Matchmaker.RebuyAsync("a", 100, "cmd-1")).Ok);
+        Assert.True((await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("cmd-1"))).Ok);
         await h.SettleAsync();
         var ledger = h.Wallet.Ledger.Count;
 
-        var other = await h.Matchmaker.RebuyAsync("a", 50, "cmd-1");
+        var other = await h.Matchmaker.RebuyAsync("a", 50, Cmd.Id("cmd-1"));
         await h.SettleAsync();
 
         Assert.Equal(ErrorCodes.InvalidAmount, other.ErrorCode);
@@ -175,14 +176,14 @@ public sealed class RebuyReplayTests
     {
         await using var h = new MatchmakerHarness();
         var seat = await SeatMidHandAsync(h, "a");
-        Assert.True((await h.Matchmaker.RebuyAsync("a", 100, "cmd-1")).Ok); // fora da mão em curso: vale
+        Assert.True((await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("cmd-1"))).Ok); // fora da mão em curso: vale
         await h.SettleAsync();
         var actor = h.Table(seat.TableId).Actor;
         await h.AdvanceUntilAsync(() => actor.Current.State is { Phase: TablePhase.InHand } s && s.InHand(seat.Seat));
-        Assert.Equal(ErrorCodes.WrongPhase, (await h.Matchmaker.RebuyAsync("a", 100, "cmd-2")).ErrorCode);
+        Assert.Equal(ErrorCodes.WrongPhase, (await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("cmd-2"))).ErrorCode);
         var ledger = h.Wallet.Ledger.Count;
 
-        var replay = await h.Matchmaker.RebuyAsync("a", 100, "cmd-1");
+        var replay = await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("cmd-1"));
 
         Assert.True(replay.Ok);
         Assert.Equal(ledger, h.Wallet.Ledger.Count);
