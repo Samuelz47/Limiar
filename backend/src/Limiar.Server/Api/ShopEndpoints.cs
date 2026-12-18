@@ -1,4 +1,6 @@
 using Limiar.Persistence;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 
@@ -18,6 +20,19 @@ public sealed record EquipRequest(string? Type, string? Sku);
 /// </summary>
 public static class ShopEndpoints
 {
+    public const string UserRateLimitPolicy = "user-api";
+
+    /// <summary>04 A4: rewards, shop e cosméticos, 30/min por usuário (sub do JWT). Sempre registrada: Program.cs.</summary>
+    public static IServiceCollection AddUserRateLimit(this IServiceCollection services) =>
+        services.AddRateLimiter(o => o.AddPolicy(UserRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
+            http.User.FindFirst("sub")?.Value ?? "",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = AdsEndpoints.RequestsPerMinutePerUser,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+            })));
+
     public static IServiceCollection AddShop(this IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -43,7 +58,7 @@ public static class ShopEndpoints
             if (!TryUser(http, out var user)) return Error(401, "UNAUTHORIZED", "Conta não encontrada.");
             var items = await shop.GetCatalogAsync(user, ct);
             return Results.Ok(items.Select(i => new { sku = i.Sku, type = i.Type, name = i.Name, rarity = i.Rarity, price = i.Price, owned = i.Owned }));
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting(UserRateLimitPolicy);
 
         app.MapPost("/api/shop/purchase", async (HttpContext http, PurchaseRequest? req, PgShopStore shop, CancellationToken ct) =>
         {
@@ -60,7 +75,7 @@ public static class ShopEndpoints
                 PurchaseStatus.KeyConflict => Error(409, "IDEMPOTENCY_CONFLICT", "Chave já usada para outro item."),
                 _ => Error(401, "UNAUTHORIZED", "Conta não encontrada."),
             };
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting(UserRateLimitPolicy);
 
         app.MapPost("/api/cosmetics/equip", async (HttpContext http, EquipRequest? req, PgShopStore shop, CancellationToken ct) =>
         {
@@ -74,7 +89,7 @@ public static class ShopEndpoints
                 EquipStatus.UnknownItem => Error(404, "UNKNOWN_ITEM", "Item inexistente."),
                 _ => Error(400, "INVALID_TYPE", "O tipo não corresponde ao item."),
             };
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting(UserRateLimitPolicy);
 
         return app;
     }

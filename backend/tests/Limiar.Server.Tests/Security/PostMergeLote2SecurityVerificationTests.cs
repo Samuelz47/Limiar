@@ -120,7 +120,7 @@ public sealed class PostMergeLote2SecurityVerificationTests
     /// teste passa a exigir <c>playersOnline</c> igual aos assentos ocupados do tier.
     /// </summary>
     [Fact]
-    public async Task SEC_M4L2_02_rooms_online_count_tells_a_seated_player_how_many_opponents_are_bots()
+    public async Task SEC_M4L2_02_rooms_online_count_includes_bots_and_does_not_reveal_them()
     {
         await using var host = new AppHost();
         var a = await host.ConnectAsync("a", autoPlay: false);
@@ -135,8 +135,8 @@ public sealed class PostMergeLote2SecurityVerificationTests
             .GetProperty("playersOnline").GetInt32();
         var occupied = host.Table.Seats.Count(s => s is not null);
 
-        // DEFEITO (inverter com a correção): o jogador vê `occupied` assentos e só 1 humano no tier inteiro.
-        Assert.Equal(1, online);
+        // CORRIGIDO (P-116): playersOnline conta assentos ocupados (humanos + bots), sem separar quem é bot.
+        Assert.Equal(occupied, online);
         Assert.True(occupied >= 4, $"mesa com {occupied} assentos ocupados");
         Assert.Equal(occupied - 1, host.Table.Bots);
     }
@@ -151,7 +151,7 @@ public sealed class PostMergeLote2SecurityVerificationTests
 public sealed class PostMergeLote2RateLimitVerificationTests(AuthDatabase db) : IClassFixture<AuthDatabase>
 {
     [Fact]
-    public async Task SEC_M4L2_03_shop_and_rewards_routes_have_no_rate_limit()
+    public async Task SEC_M4L2_03_shop_and_rewards_routes_are_rate_limited_30_per_minute()
     {
         await using var app = new RewardsApp(db.ConnectionString, TimeProvider.System);
         var http = app.CreateClient();
@@ -165,8 +165,9 @@ public sealed class PostMergeLote2RateLimitVerificationTests(AuthDatabase db) : 
         for (var i = 0; i < 40; i++)
             codes.Add((await http.GetAsync("/api/shop/catalog")).StatusCode);
 
-        // DEFEITO (inverter com a correção): nenhum 429 em 40 pedidos por minuto.
-        Assert.All(codes, c => Assert.Equal(HttpStatusCode.OK, c));
+        // CORRIGIDO (P-117): 30 passam e o 31º em diante recebe 429.
+        Assert.Equal(30, codes.Count(c => c == HttpStatusCode.OK));
+        Assert.Equal(10, codes.Count(c => c == HttpStatusCode.TooManyRequests));
 
         var limited = app.Services.GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>().Endpoints
             .OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()
@@ -174,7 +175,7 @@ public sealed class PostMergeLote2RateLimitVerificationTests(AuthDatabase db) : 
                 || p.StartsWith("/api/cosmetics", StringComparison.Ordinal) || p.StartsWith("/api/rewards", StringComparison.Ordinal)))
             .ToList();
         Assert.Equal(5, limited.Count); // catalog, purchase, equip, rewards/status, rewards/daily-login/claim
-        Assert.All(limited, e => Assert.Null(e.Metadata.GetMetadata<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()));
+        Assert.All(limited, e => Assert.NotNull(e.Metadata.GetMetadata<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()));
     }
 }
 
