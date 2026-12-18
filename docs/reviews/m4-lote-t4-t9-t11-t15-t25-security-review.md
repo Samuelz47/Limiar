@@ -162,7 +162,7 @@ Pendências novas (`docs/STATUS.md` §3): **P-115** (SEC-M4L2-01, veto), **P-116
 | Suíte | Resultado |
 |---|---|
 | `dotnet build -c Release` (backend inteiro) | 0 erros, 0 avisos |
-| Suíte completa do backend (`dotnet test -c Release`, Testcontainers com `postgres:17-alpine`, com os testes novos) | ver o corpo do PR (preenchido com a saída da rodada) |
+| Suíte completa do backend (`dotnet test -c Release`, Testcontainers com `postgres:17-alpine`, com os testes novos) | **1.037/1.037**: Contracts 69, Bots 82, Simulator 12, Persistence 77, Engine 200, Server 597 (3ª rodada do Server). Nas duas rodadas anteriores falhou **um teste por vez, cada vez um diferente**, e os dois passam isolados (3× e 2×): `DrainTests.After_drain_no_new_seat_and_everyone_gets_ServerNotice_DRAINING` e `CashFlowHubTests.INV_02_holds_across_many_hands_with_joins_leaves_and_rebuys(seed: 6)`. Nenhum toca os arquivos desta revisão. Ficam na **P-82** (instáveis); como o 2º é de conservação, a QA reproduz com a seed 6 sob carga |
 | `PostMergeLote2*VerificationTests` (novos, desta revisão) | **4/4** |
 | CI dos PRs revisados | `build-test` verde em #96..#99; `analyze-test` (Flutter) verde no #93; GitGuardian vermelho no #96 (falso positivo, SEC-M4L2-10) |
 
