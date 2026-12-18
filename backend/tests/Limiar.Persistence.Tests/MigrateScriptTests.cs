@@ -25,13 +25,7 @@ public sealed class MigrateScriptTests : IAsyncLifetime
         await using var db = new LimiarDbContext(LimiarDbContext.BuildOptions(ds));
         var script = db.GetService<IMigrator>().GenerateScript(options: MigrationsSqlGenerationOptions.Idempotent);
 
-        var path = Path.Combine(Path.GetTempPath(), $"schema-{Guid.NewGuid():N}.sql");
-        await File.WriteAllTextAsync(path, script);
-        try
-        {
-            await _container.CopyAsync(path, "/tmp/schema.sql");
-        }
-        finally { File.Delete(path); }
+        await _container.CopyAsync(System.Text.Encoding.UTF8.GetBytes(script), "/tmp/schema.sql");
 
         for (var run = 1; run <= 2; run++)
         {
