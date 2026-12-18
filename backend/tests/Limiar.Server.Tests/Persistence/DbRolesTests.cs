@@ -121,6 +121,9 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
     [InlineData("DELETE FROM users")]
     [InlineData("UPDATE refresh_tokens SET token_hash = token_hash")]
     [InlineData("UPDATE table_escrow SET tier = tier")]
+    [InlineData("UPDATE ad_sessions SET user_id = user_id")]
+    [InlineData("UPDATE ad_sessions SET expires_at = expires_at")]
+    [InlineData("DELETE FROM ad_sessions")]
     [InlineData("SELECT 1 FROM \"__EFMigrationsHistory\"")]
     public async Task The_api_role_is_refused(string sql)
     {
@@ -198,8 +201,8 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
         ["cosmetics"] = ("SELECT", []), // M4-T9 (P-99)
         ["user_cosmetics"] = ("SELECT,INSERT", []),
         ["user_equipped"] = ("SELECT,INSERT", ["avatar_id", "card_back_id", "table_theme_id"]),
+        ["ad_sessions"] = ("SELECT,INSERT", ["used_at"]), // M4-T7 (P-99)
         // Sem acesso até o código existir (cada task concede em grants.sql, junto com a linha acima).
-        ["ad_sessions"] = ("", []),
         ["security_flags"] = ("", []),
         ["__EFMigrationsHistory"] = ("", []),
     };
@@ -272,6 +275,17 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
         var claim = await rewards.ClaimAsync(user, new DateOnly(2026, 12, 16), [200, 250, 300, 400, 500, 650, 1000]);
         Assert.Equal(DailyClaimStatus.Claimed, claim.Status);
         Assert.Equal(2200, claim.Balance);
+
+        // Rewarded (M4-T7): ad_sessions (INSERT, SELECT … FOR UPDATE, UPDATE used_at) + daily_rewards_log + wallets + chip_ledger(ad_reward).
+        var ads = new PgAdsStore(ds);
+        var limits = new AdLimits(3, 300, TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(30));
+        var now = DateTimeOffset.UtcNow;
+        var session = await ads.CreateSessionAsync(user, now, limits);
+        Assert.Equal(AdSessionStatus.Created, session.Status);
+        var credit = await ads.CreditAsync(new AdCreditClaim("roles-tx-1", user, session.Nonce), now.AddSeconds(5), limits);
+        Assert.Equal((AdCreditStatus.Credited, 2500L), (credit.Status, credit.Balance));
+        Assert.Equal(AdCreditStatus.Duplicate, (await ads.CreditAsync(new AdCreditClaim("roles-tx-1", user, session.Nonce), now.AddSeconds(6), limits)).Status);
+        Assert.Equal(1, (await ads.GetStateAsync(user, DateOnly.FromDateTime(now.UtcDateTime))).UsedToday);
 
         // Escrow e carteira: buy-in, recompra, fim de mão, cash-out, estorno e crash recovery.
         await SeedHouse("mid", 100_000);
