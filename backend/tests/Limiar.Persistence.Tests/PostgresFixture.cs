@@ -11,6 +11,8 @@ public sealed class PostgresFixture : IAsyncLifetime
     // Mesma versão do infra/ (docker-compose do M4-T15 usa postgres:17-alpine).
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17-alpine").Build();
 
+    public PostgreSqlContainer Container => _container;
+
     public NpgsqlDataSource DataSource { get; private set; } = null!;
 
     public async Task InitializeAsync()
