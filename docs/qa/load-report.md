@@ -56,7 +56,7 @@ A **conservação no banco** (`sql/conservation.sql`) confere `Σ carteiras + Σ
 
 ## 3. Rodadas no container do agente (2026-12-18)
 
-**Ambiente:** container Linux, 4 vCPU, 16 GB, cgroup v1, Docker 29.9; gerador e api no mesmo host (loopback). Servidor = `main` em `d4846f2` (a branch só muda `backend/tests/**` e docs), publicado no host e empacotado no estágio `runtime` do `backend/Dockerfile` (o build dentro do Docker não confia no CA do proxy do container; na VPS o `docker compose build` normal serve). Migração: o script idempotente com o `;` que falta (P-127) corrigido à mão **só na imagem local**.
+**Ambiente:** container Linux, 4 vCPU, 16 GB, cgroup v1, Docker 29.9; gerador e api no mesmo host (loopback). Servidor = `main` em `d4846f2` nas rodadas 1 e 2 e no 1º caos, e `main` em `b14a347` (depois do merge de #105–#107) na repetição do caos (§4); a branch só muda `backend/tests/**` e docs, publicado no host e empacotado no estágio `runtime` do `backend/Dockerfile` (o build dentro do Docker não confia no CA do proxy do container; na VPS o `docker compose build` normal serve). Migração: o script idempotente com o `;` que falta (P-127) corrigido à mão **só na imagem local**.
 
 ### 3.1 Rodada 1 — 1.000 clientes, 30 min (harness antigo)
 
@@ -104,6 +104,8 @@ Depois desta rodada, a suíte inteira (`dotnet test -c Release`, 1.092 testes) r
 | Carga depois do boot | as 1.000 conexões caíram (`WebSocketException`) e **reconectaram** sozinhas (backoff 0/1/2/5/10 s), voltaram à fila e jogaram: 4.221 mãos no total da rodada, 334 ids de mesa (167 antes + 167 depois), p95 comando→evento **2,45 ms**, RSS 286 MB e estável, **0 5xx** (64 GETs sem conexão durante a queda, esperado) |
 | Conservação final (em repouso) | system = external = 100.000.000 depois de 14.298 mãos no banco; 0 divergências |
 | Comandos em voo para a mesa morta | 3 `NOT_SEATED` do processo novo (a mesa não existe mais): resposta certa, contada em `observations` só na janela de caos |
+
+**Repetição sobre a `main` em `b14a347`** (com o #106, rate limit e `playersOnline`, e o #107, buy-in sem replay incerto, que mexe no caminho de buy-in que a carga usa): mesma rodada com o kill aos 7 min. **LED-05 verde de novo**: 167 mesas ativas, 1.000 escrows com 896.400 fichas, boot de 6 s, 1.000 operações `crash`, 896.400 devolvidas, 0 sobras, Σ = 100.000.000 antes e depois; carga depois do boot com 1.000 reconexões, p95 comando→evento 2,18 ms, RSS máx. 254 MB, 0 5xx, 0 problemas contados; conservação em repouso exata depois de 31.092 mãos no banco. (O RSS "cresceu 19%" na janela final porque a janela contém o reinício: o processo novo começa do zero. Na janela de caos o crescimento não é critério; o teto de 800 MB continua.)
 
 A leitura "na hora do kill" é a que importa para o LED-05 ("valor antes da 1ª mão anulada"): com a api morta, o banco fica parado, então ela é o estado exato da queda. A carga continua depois do boot, por isso a comparação usa as linhas de escrow da queda (`mesa:assento:mão:dono:stack`), não o escrow total.
 

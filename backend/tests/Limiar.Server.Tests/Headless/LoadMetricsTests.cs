@@ -72,6 +72,8 @@ public sealed class LoadMetricsTests
         Assert.Single(c.Check(good with { P95 = 150 }, rss, 0));
         Assert.Single(c.Check(good, rss with { MaxBytes = 800L * 1024 * 1024 }, 0));
         Assert.Single(c.Check(good, rss with { GrowthPercent = 5.01 }, 0));
+        Assert.Empty(c.Check(good, rss with { GrowthPercent = 19.3 }, 0, checkRssGrowth: false)); // caos: api reiniciou
+        Assert.Single(c.Check(good, rss with { MaxBytes = 801L * 1024 * 1024, GrowthPercent = 19.3 }, 0, checkRssGrowth: false));
         Assert.Single(c.Check(good, rss, http5xx: 1));
         Assert.Single(c.Check(new LatencySummary(0, 0, 0, 0, 0), rss, 0));
     }

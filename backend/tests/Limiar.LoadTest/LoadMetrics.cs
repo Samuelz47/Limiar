@@ -67,7 +67,11 @@ public sealed record RssVerdict(long MaxBytes, long WindowStartBytes, long Windo
 /// <summary>Critérios de aceite de 04 B4 (limites do DoD da M4-T14).</summary>
 public sealed record LoadCriteria(double P95LimitMs = 150, long RssLimitBytes = 800L * 1024 * 1024, double RssGrowthLimitPercent = 5)
 {
-    public IReadOnlyList<string> Check(LatencySummary events, RssVerdict? rss, long http5xx, bool expectLatency = true)
+    /// <param name="checkRssGrowth">
+    /// Falso na janela de caos: o processo novo da api começa do zero depois do kill, e o "crescimento" da janela final
+    /// é só o aquecimento dele. O teto de RSS continua valendo.
+    /// </param>
+    public IReadOnlyList<string> Check(LatencySummary events, RssVerdict? rss, long http5xx, bool expectLatency = true, bool checkRssGrowth = true)
     {
         var failures = new List<string>();
         if (expectLatency && events.Count == 0) failures.Add("nenhuma amostra de latência comando→evento");
@@ -76,7 +80,7 @@ public sealed record LoadCriteria(double P95LimitMs = 150, long RssLimitBytes = 
         if (rss is { } r && r.MaxBytes > 0)
         {
             if (r.MaxBytes >= RssLimitBytes) failures.Add($"RSS máximo {r.MaxBytes / 1048576.0:F0} MB ≥ {RssLimitBytes / 1048576} MB");
-            if (r.GrowthPercent > RssGrowthLimitPercent)
+            if (checkRssGrowth && r.GrowthPercent > RssGrowthLimitPercent)
                 failures.Add($"RSS cresceu {r.GrowthPercent:F1}% na janela final ({r.WindowSeconds:F0} s) > {RssGrowthLimitPercent}%");
         }
         if (http5xx > 0) failures.Add($"{http5xx} resposta(s) 5xx");

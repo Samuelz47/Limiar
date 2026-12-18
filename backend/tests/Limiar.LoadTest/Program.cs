@@ -173,7 +173,7 @@ try
     // processo novo (a mesa não existe mais): resposta certa, contada em observations.
     var deadTable = chaosWindow ? headlessProblems.Where(p => p.Contains(": NOT_SEATED", StringComparison.Ordinal)).ToList() : [];
     headlessProblems.RemoveAll(deadTable.Contains);
-    var failures = new LoadCriteria().Check(events, rssVerdict, http.ServerErrors).ToList();
+    var failures = new LoadCriteria().Check(events, rssVerdict, http.ServerErrors, checkRssGrowth: !chaosWindow).ToList();
     if (headlessProblems.Count > 0) failures.Add($"{headlessProblems.Count} problema(s) do headless (ver headless.problems)");
     if (!rssProbe.Enabled) failures.Add("RSS não medido (--rss-docker ou --rss-pid)");
 
