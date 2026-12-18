@@ -41,8 +41,13 @@ GRANT SELECT, INSERT ON user_cosmetics TO limiar_app;
 GRANT SELECT, INSERT ON user_equipped TO limiar_app;
 GRANT UPDATE (table_theme_id, card_back_id, avatar_id) ON user_equipped TO limiar_app;
 
--- Sem acesso da api por enquanto (nenhum código as usa): ad_sessions (M4-T7), security_flags (M4-T13) e
--- __EFMigrationsHistory (a api não migra). Quem criar o código concede aqui.
+-- Rewarded Ads (PgAdsStore, M4-T7, P-99): a sessão nasce no POST /api/ads/session e o crédito do SSV só marca used_at
+-- (o slot, o dono e o vencimento nunca mudam; nada é apagado). O crédito usa wallets, chip_ledger e daily_rewards_log (acima).
+GRANT SELECT, INSERT ON ad_sessions TO limiar_app;
+GRANT UPDATE (used_at) ON ad_sessions TO limiar_app;
+
+-- Sem acesso da api por enquanto (nenhum código as usa): security_flags (M4-T13) e __EFMigrationsHistory (a api não
+-- migra). Quem criar o código concede aqui.
 
 -- Trava de instância única (InstanceLock, SEC-M4L-03, M4-T25): pg_try_advisory_lock de sessão, sem privilégio de tabela.
 -- Conferência do id de mesa (SEC-M4L-02): só SELECT em table_escrow, wallet_operations, chip_ledger e house_ledger (acima).
