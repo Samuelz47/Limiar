@@ -16,12 +16,12 @@ public static class LobbyEndpoints
         ArgumentNullException.ThrowIfNull(app);
         var g = app.MapGroup("/api").RequireAuthorization();
 
-        // playersOnline = humanos sentados nas mesas do tier, pelo TableRegistry (bots não contam).
+        // playersOnline = assentos ocupados do tier (humanos + bots): 04 A2.1 não deixa revelar quem é bot.
         g.MapGet("/rooms", (EconomyConfig economy, TableRegistry tables) =>
             Results.Ok(economy.Rooms.Select(r => new
             {
                 tier = r.Tier, ante = r.Ante, minBuyIn = r.MinBuyIn, maxBuyIn = r.MaxBuyIn,
-                playersOnline = tables.CountHumans(r.Tier),
+                playersOnline = tables.CountSeated(r.Tier),
             })));
 
         g.MapGet("/me", (HttpContext http, TableRegistry tables) =>

@@ -188,6 +188,16 @@ public sealed class Matchmaker : IAsyncDisposable
     /// </summary>
     public long CashOutReplays => Volatile.Read(ref _cashOutReplays);
 
+    private long _uncertainBuyIns;
+
+    /// <summary>
+    /// Buy-ins (humano ou bot) que voltaram como replay depois de uma tentativa que lançou (SEC-M4L2-01): incertos, porque
+    /// o replay pode ser do commit da própria tentativa ou de uma operação antiga com a mesma chave. Ninguém senta: o escrow
+    /// (se existir) volta pela chave <c>revert:</c> e o pedido é recusado. Raro (falha transitória da carteira); um número
+    /// que cresce é falha da carteira recorrente ou tentativa de repetir chave antiga.
+    /// </summary>
+    public long UncertainBuyIns => Volatile.Read(ref _uncertainBuyIns);
+
     private int _quarantined;
 
     /// <summary>Assentos em quarentena agora (cash-out ou estorno esperando a carteira voltar, SEC-M4L-01).</summary>
@@ -422,10 +432,11 @@ public sealed class Matchmaker : IAsyncDisposable
         var key = $"buyin:{slot.Id}:{seat}:{r.IdempotencyKey ?? Guid.NewGuid().ToString("N")}";
         var revert = new CashOutRequest(slot.Id, seat, r.BuyIn, "revert:" + key);
         WalletResult buyIn;
+        bool uncertain;
         try
         {
-            buyIn = await WalletAsync("buy-in", key, () => _s.Wallet.BuyInAsync(
-                new BuyInRequest(slot.Id, seat, slot.Room.Tier, EscrowOwner.User(player.UserId), r.BuyIn, key))).ConfigureAwait(false);
+            (buyIn, uncertain) = await BuyInWalletAsync("buy-in",
+                new BuyInRequest(slot.Id, seat, slot.Room.Tier, EscrowOwner.User(player.UserId), r.BuyIn, key)).ConfigureAwait(false);
         }
         catch (WalletUnavailableException)
         {
@@ -433,6 +444,13 @@ public sealed class Matchmaker : IAsyncDisposable
             // ele volta NOT_SEATED e o assento é liberado. O pedido falha como antes (erro genérico do hub).
             Quarantine(slot, seat, revert, "estorno do buy-in incerto");
             throw;
+        }
+        if (uncertain)
+        {
+            // SEC-M4L2-01: a chave leva o commandId do cliente e pode ser a de um buy-in antigo nesta mesa e neste assento.
+            // Nunca senta; o estorno credita só se o escrow existir (commit desta vez) e libera o assento (ou quarentena).
+            await RefundAsync(slot, seat, revert, "estorno do buy-in incerto").ConfigureAwait(false);
+            return JoinResult.Rejected(ErrorCodes.ServerDraining);
         }
         if (!buyIn.Ok || buyIn.Replayed)
         {
@@ -791,13 +809,41 @@ public sealed class Matchmaker : IAsyncDisposable
 
     /// <summary>
     /// Chamada de carteira com <see cref="WalletAttempts"/> tentativas curtas. Esgotadas: <see cref="WalletUnavailableException"/>.
-    /// Um replay <c>Ok</c> depois de uma tentativa que lançou é o efeito dessa tentativa (commit cuja resposta se perdeu):
-    /// volta sem a marca de replay, para quem chama seguir como se a 1ª tivesse respondido.
+    /// Um replay <c>Ok</c> depois de uma tentativa que lançou é tratado como o efeito dessa tentativa (commit cuja resposta
+    /// se perdeu) e volta sem a marca de replay. Isso só vale se a chave <b>não existia</b> no banco antes da 1ª tentativa
+    /// (SEC-M4L2-01), então esta chamada é só para chaves geradas pelo servidor e já conferidas (03 §5 regra 7):
+    /// <list type="bullet">
+    /// <item>cash-out <c>cashout:{mesa}:{assento}:{versão}</c>: id de mesa conferido no banco (SEC-M4L-02), versão única na mesa;</item>
+    /// <item>recompra <c>rebuy:{userId}:{commandId}</c>: o <c>FindTopUpAsync</c> confere que a chave é nova antes, e o laço é único;</item>
+    /// <item>estornos e devoluções (<c>revert:…</c>, <c>…:r</c>): derivadas de uma chave da carteira; o resultado só decide log
+    /// e liberação do assento, e o crédito só sai apagando um escrow que existe.</item>
+    /// </list>
+    /// O buy-in nunca passa por aqui: usa <see cref="BuyInWalletAsync"/>.
     /// </summary>
     private async Task<WalletResult> WalletAsync(string what, string key, Func<ValueTask<WalletResult>> op)
     {
         var (result, threw) = await AttemptAsync(what, key, op).ConfigureAwait(false);
         return threw && result is { Ok: true, Replayed: true } ? result with { Replayed = false } : result;
+    }
+
+    /// <summary>
+    /// Buy-in (humano e bot) com as tentativas do laço, <b>sem</b> tirar a marca de replay (SEC-M4L2-01, D-068). Um replay
+    /// depois de uma tentativa que lançou é <c>Uncertain</c>: pode ser o commit da própria tentativa (o escrow existe) ou uma
+    /// operação antiga com a mesma chave (a do humano leva o <c>commandId</c> do cliente; não há escrow nem débito agora).
+    /// Quem chama nunca senta: estorna com <c>revert:{chave}</c> (credita só se o escrow existir; senão <c>NOT_SEATED</c>) e
+    /// recusa. Replay sem tentativa que lançou continua recusado pela guarda do SEC-T8-01.
+    /// </summary>
+    private async Task<(WalletResult Result, bool Uncertain)> BuyInWalletAsync(string what, BuyInRequest request)
+    {
+        var (result, threw) = await AttemptAsync(what, request.IdempotencyKey, () => _s.Wallet.BuyInAsync(request)).ConfigureAwait(false);
+        if (!threw || !result.Replayed)
+            return (result, false);
+        Interlocked.Increment(ref _uncertainBuyIns);
+        _log.LogWarning(
+            "Matchmaker: {What} {Key} voltou como replay depois de uma tentativa que lançou (SEC-M4L2-01): incerto, " +
+            "estorno pela chave revert: e recusa; ninguém senta no assento {Seat} da mesa {TableId}",
+            what, request.IdempotencyKey, request.Seat, request.TableId);
+        return (result, true);
     }
 
     /// <summary>Até <see cref="WalletAttempts"/> tentativas; devolve o valor e se alguma tentativa anterior lançou.</summary>
@@ -1013,14 +1059,23 @@ public sealed class Matchmaker : IAsyncDisposable
         var key = $"botbuyin:{slot.Id}:{seat}:{playerId}";
         var revert = new CashOutRequest(slot.Id, seat, buyIn, "revert:" + key);
         WalletResult debit;
+        bool uncertain;
         try
         {
-            debit = await WalletAsync("buy-in do bot", key,
-                () => _s.Wallet.BuyInAsync(new BuyInRequest(slot.Id, seat, room.Tier, EscrowOwner.Bot, buyIn, key))).ConfigureAwait(false);
+            (debit, uncertain) = await BuyInWalletAsync("buy-in do bot",
+                new BuyInRequest(slot.Id, seat, room.Tier, EscrowOwner.Bot, buyIn, key)).ConfigureAwait(false);
         }
         catch (WalletUnavailableException)
         {
             Quarantine(slot, seat, revert, "estorno do buy-in incerto do bot");
+            return false;
+        }
+        if (uncertain)
+        {
+            // A chave é nova (playerId novo, id de mesa conferido no banco), então o replay é quase certamente o commit da
+            // própria tentativa. Mesmo assim o buy-in segue a regra única (SEC-M4L2-01): estorna e não senta; o próximo
+            // preenchimento tenta de novo com outro playerId.
+            await RefundAsync(slot, seat, revert, "estorno do buy-in incerto do bot").ConfigureAwait(false);
             return false;
         }
         if (!debit.Ok || debit.Replayed) // a chave tem um playerId novo: replay aqui seria bug, e sentar criaria fichas
