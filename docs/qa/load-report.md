@@ -1,0 +1,140 @@
+# Teste de carga e caos — M4-T14
+
+> **Dono:** QA & Simulador. **Spec:** `docs/04-security-and-qa.md` B4 (carga) e B2 LED-05; `docs/03-architecture-and-protocol.md` §7 (limites do compose).
+> **Ferramenta:** `backend/tests/Limiar.LoadTest` (console, fora do `dotnet test`) + `loadtest.sh`.
+> **Situação:** rodadas no container do agente **verdes**; a **medida cheia na VPS de staging fica com o PO (P-128)**. Sem ela o DoD da M4-T14 não está verde.
+
+## 1. Resultado
+
+| Critério (`04` B4 / DoD da M4-T14) | Exigido | Container do agente (§3) | VPS de staging |
+|---|---|---|---|
+| Conexões simultâneas | 1.000 | **1.000** (1.000 sentadas o tempo todo depois da rampa) | P-128 |
+| Mesas | 250 | **167** (o matchmaker enche a mesa até 6; ver P-129) | P-128 |
+| Duração | 30 min | **38 min** (≈ 2,5 min para as 1.000 conectarem e entrarem na fila, todas sentadas antes do min 5; ≈ 33 min de regime) | P-128 |
+| p95 comando→evento | < 150 ms | **2,01 ms** (p99 3,50 ms; n = 239.131) | P-128 |
+| RSS da api | < 800 MB e estável (≤ 5% nos últimos 15 min) | **máx. 265 MB**; janela final de 15 min: 0,61% | P-128 |
+| Erros 5xx | 0 | **0** em 11.407 GETs da sonda | P-128 |
+| INV-02 via banco no fim | ok | **ok**: Σ carteiras + escrow + bancas = Σ entradas, toda carteira = Σ do seu ledger | P-128 |
+| Caos: `docker kill api` no meio da carga → LED-05 | verde | **verde** (§4) | P-128 |
+
+Duas rodadas de 30 min ou mais: a 1ª (§3.1) passou nos critérios de B4 e reprovou pelo próprio harness (7 `STALE_TURN` no encerramento, §5.1); a 2ª (§3.2), com o harness corrigido e 38 min, passou em tudo. A coluna do container usa a rodada 2.
+
+## 2. Como rodar (roteiro do PO na VPS)
+
+Roda num **projeto compose isolado** (`-p limiar-load`): api + postgres com os **mesmos limites** do `infra/docker-compose.yml` (api 900 MB, heap 768 MB, `gcServer=0`, `GCConserveMemory=5`; postgres 512 MB, `max_connections=30`, pool 20), banco e rede próprios. Não toca no staging, no volume dele nem no proxy. O override `compose.loadtest.yml` muda só três coisas, todas para a medição:
+
+- a api publica `127.0.0.1:18080` (o gerador roda no mesmo host, sem TLS nem proxy: mede o servidor, não a internet);
+- `Matchmaking:ExcludeSameNetwork=false`: as 1.000 conexões saem do mesmo IP, e a exclusão por rede /24 (`02` §7, `03` §4) não as deixaria sentar juntas;
+- a rede `edge` vira local do projeto.
+
+```bash
+# na VPS, na raiz do repositório, com a main que vai ser medida
+docker build -t limiar-api:local -f backend/Dockerfile backend                       # a mesma imagem do compose
+docker build -t limiar-migrate:local -f infra/postgres/migrate/Dockerfile \
+  --build-context infra=infra/postgres backend                                       # o `up` falha nele até a P-127
+cd backend/tests/Limiar.LoadTest
+export LOAD_WORK=$HOME/limiar-load                           # .env com segredos gerados, users.txt, relatórios
+./loadtest.sh up                                             # postgres → migrate → api; espera o /health
+./loadtest.sh seed 1000                                      # 1.000 usuários com 100.000 fichas (admin_adjust)
+./loadtest.sh load --clients 1000 --duration-min 38          # ≈ 2,5–5 min de rampa + ≥ 30 min de regime
+./loadtest.sh chaos --clients 1000                           # opcional: repete o LED-05 na VPS (§4)
+./loadtest.sh down                                           # apaga o projeto e o volume
+```
+
+Sai com `0` quando todos os critérios de B4 passam **e** a conservação no banco fecha depois da carga. O relatório vai para `$LOAD_WORK/load-report.json` (e `chaos-report.json`, `chaos-summary.json`, `conservation-*.txt`). Anexar os quatro ao PR que fechar a P-128.
+
+**Requisitos:** docker compose, .NET 10 SDK, `openssl`, `curl`; ~1,5 GB livres de RAM além do staging (api 900 MB + postgres 512 MB + o gerador). O gerador de 1.000 clientes usa ~1 núcleo; numa VPS de 2 vCPU ele disputa CPU com a api (registrar o `nproc` junto dos números).
+
+**O que o `Limiar.LoadTest` faz:** reaproveita o cliente headless da M2-T10 (`HeadlessRunner`/`HeadlessPlayer`, BotPolicy da produção, só a projeção recebida) com usuários reais do banco (JWT assinado com o `Jwt__Key` do projeto, `sub` = uuid do `users.txt`) e um atraso de "pensar" de 800–2.500 ms por ação, como uma pessoa. Mede:
+
+- **comando→evento**: do envio de cada ação (`PlaceBet`, `HitOrStay`, `ChooseReveal`) até o evento público que a aplica no próprio assento (`BetPlaced`/`PlayerHit`/`PlayerStayed`/`PlayerReady`); também comando→ack;
+- **RSS**: `VmRSS` do processo da api (`docker exec <api> cat /proc/1/status`) a cada 5 s; estabilidade = maior leitura dos últimos 15 min sobre a média do 1º minuto dessa janela;
+- **5xx**: sonda de 5 GETs/s em `/health`, `/api/rooms`, `/api/wallet` e `/api/me` com o JWT de um usuário sorteado (só leitura e sem rate limit por usuário: a loja e as recompensas ficam de fora, P-116/P-117);
+- **headless**: erros de comando, `BOT_FALLBACK`, dessincronias e quedas não provocadas reprovam.
+
+A **conservação no banco** (`sql/conservation.sql`) confere `Σ carteiras + Σ escrow + Σ bancas = Σ chip_ledger` de entrada e saída do sistema (`signup_grant`, `admin_adjust`, `daily_login`, `ad_reward` e `shop_purchase`, como pede a P-103), toda carteira = Σ do seu `chip_ledger`, toda banca = Σ do seu `house_ledger`, nenhuma carteira negativa. **Só vale em repouso**: durante uma mão, as fichas no pote de quem saiu no meio dela ficam só na memória da mesa até o fim da mão (o escrow é gravado por mão). Numa leitura no meio da carga, a diferença é transitória (ex.: 70 fichas com 45 escrows abertos), e some quando as mesas fecham. O script espera o escrow esvaziar antes da conferência final.
+
+## 3. Rodadas no container do agente (2026-12-18)
+
+**Ambiente:** container Linux, 4 vCPU, 16 GB, cgroup v1, Docker 29.9; gerador e api no mesmo host (loopback). Servidor = `main` em `d4846f2` nas rodadas 1 e 2 e no 1º caos, e `main` em `b14a347` (depois do merge de #105–#107) na repetição do caos (§4); a branch só muda `backend/tests/**` e docs, publicado no host e empacotado no estágio `runtime` do `backend/Dockerfile` (o build dentro do Docker não confia no CA do proxy do container; na VPS o `docker compose build` normal serve). Migração: o script idempotente com o `;` que falta (P-127) corrigido à mão **só na imagem local**.
+
+### 3.1 Rodada 1 — 1.000 clientes, 30 min (harness antigo)
+
+| | |
+|---|---|
+| Rampa | sequencial: 146 s até as 1.000 conectarem e entrarem na fila (`Start` + `JoinMatchmaking`, 20 ms entre clientes); 1.000 sentadas no min 5 |
+| Mesas / mãos | 167 / 9.998 (o banco tem 10.077, contando as que fecharam no fim) |
+| Decisões / eventos recebidos | 187.598 / 2.845.418 |
+| comando→evento | p50 1,06 · **p95 1,90** · p99 3,29 · máx 122 ms (n = 187.460) |
+| comando→ack | p50 1,04 · p95 1,88 · p99 3,27 · máx 185 ms |
+| RSS (`VmRSS`) | 252 MB no min 5 → 254 MB no min 15 → **265 MB máx.**; crescimento 4,36% na 2ª metade (a amostragem começa depois da rampa, e 27,5 min de amostras não cobrem 2 × 15 min: por isso a rodada 2 tem 38 min) |
+| Memória do container (`docker stats`) | ≈ 180 MiB / 900 MiB |
+| HTTP | 9.003 GETs, **0 5xx**, 0 falhas de conexão |
+| Recompras | 7.520; 0 `BOT_FALLBACK`, 0 dessincronias, 0 `Resync`, 0 quedas |
+| Conservação depois (em repouso) | system = external = 100.000.000; 0 divergências por conta |
+| Veredito do harness | reprovado por 7 `STALE_TURN` do encerramento (§5.1), corrigido para a rodada 2 |
+
+### 3.2 Rodada 2 — 1.000 clientes, 38 min (harness corrigido)
+
+| | |
+|---|---|
+| Veredito do `Limiar.LoadTest` | **`ok: true`**, `failures: []` (saída 0); conservação depois da carga `ok=true` |
+| Rampa | 146,9 s até as 1.000 conectarem e entrarem na fila |
+| Mesas / mãos | 167 / 12.669 nesta rodada (26.967 no banco, somando as anteriores) |
+| Decisões / eventos recebidos | 239.288 / 3.625.342 (≈ 105 ações/s e ≈ 1.590 eventos/s entregues) |
+| comando→evento | p50 1,17 · **p95 2,01** · p99 3,50 · máx 139 ms (n = 239.131); p95 por minuto entre 1,7 e 2,9 ms |
+| comando→ack | p50 1,15 · p95 1,97 · p99 3,46 · máx 210 ms |
+| RSS (`VmRSS`) | 251 MB no min 2 → 257 MB no min 13 → 263 MB no min 23 → **265 MB máx.**; janela dos últimos 15 min completa (900 s): 263,4 → 265,0 MB = **+0,61%** |
+| HTTP | 11.407 GETs (`/health`, `/api/rooms`, `/api/wallet`, `/api/me`), **0 5xx**, 0 4xx, 0 falhas de conexão |
+| Headless | 0 erros, 0 `BOT_FALLBACK`, 0 dessincronias, 0 `Resync`, 0 quedas, 9.554 recompras. No encerramento (todos saindo), 8 `STALE_TURN` e 6 `NOT_SEATED` ficaram em `rejectedByCode` sem contar como erro (§5.1) |
+| Conservação depois (em repouso) | Σ carteiras + escrow + bancas = Σ entradas = 100.000.000; 0 carteiras ≠ Σ ledger; 0 bancas ≠ Σ `house_ledger`; 0 negativas |
+
+Depois desta rodada, a suíte inteira (`dotnet test -c Release`, 1.092 testes) rodou com uma carga de 500 clientes ao lado, que foi interrompida com `kill` no meio: com humanos sumindo e bots completando as mesas, o banco levou 50 s para esvaziar o escrow e fechou exato de novo, agora com a banca no meio (bancas +570, carteiras −570; Σ = 100.000.000).
+
+## 4. Caos: `docker kill` da api no meio da carga (LED-05)
+
+`./loadtest.sh chaos --clients 1000` com `CHAOS_KILL_AFTER_SEC=600` (depois da rampa) e `CHAOS_AFTER_SEC=180`. O script tira o reinício automático do container, dá `docker kill` (SIGKILL, sem drain nem cash-out), lê o banco parado, sobe a api (`up -d`) e compara.
+
+| | |
+|---|---|
+| Na hora do kill | **167 mesas ativas**, 1.000 escrows (só humanos; a carga não chama bots) com 1.053.800 fichas; Σ carteiras + escrow + bancas = 100.000.000 |
+| Boot | **6 s** até o `/health`; log: `Crash recovery: 1000 escrows devolvidos (1053800 fichas para carteiras, 0 para a banca), 0 pulados` |
+| Depois do boot | escrow vazio; **1.000 operações `crash`** (uma por escrow); `crash_refund` = **1.053.800** = o escrow da queda; **0 escrows da queda sobrando**; Σ = 100.000.000 (igual à hora do kill); toda carteira = Σ do seu ledger |
+| **LED-05** | **verde** |
+| Carga depois do boot | as 1.000 conexões caíram (`WebSocketException`) e **reconectaram** sozinhas (backoff 0/1/2/5/10 s), voltaram à fila e jogaram: 4.221 mãos no total da rodada, 334 ids de mesa (167 antes + 167 depois), p95 comando→evento **2,45 ms**, RSS 286 MB e estável, **0 5xx** (64 GETs sem conexão durante a queda, esperado) |
+| Conservação final (em repouso) | system = external = 100.000.000 depois de 14.298 mãos no banco; 0 divergências |
+| Comandos em voo para a mesa morta | 3 `NOT_SEATED` do processo novo (a mesa não existe mais): resposta certa, contada em `observations` só na janela de caos |
+
+**Repetição sobre a `main` em `b14a347`** (com o #106, rate limit e `playersOnline`, e o #107, buy-in sem replay incerto, que mexe no caminho de buy-in que a carga usa): mesma rodada com o kill aos 7 min. **LED-05 verde de novo**: 167 mesas ativas, 1.000 escrows com 896.400 fichas, boot de 6 s, 1.000 operações `crash`, 896.400 devolvidas, 0 sobras, Σ = 100.000.000 antes e depois; carga depois do boot com 1.000 reconexões, p95 comando→evento 2,18 ms, RSS máx. 254 MB, 0 5xx, 0 problemas contados; conservação em repouso exata depois de 31.092 mãos no banco. (O RSS "cresceu 19%" na janela final porque a janela contém o reinício: o processo novo começa do zero. Na janela de caos o crescimento não é critério; o teto de 800 MB continua.)
+
+A leitura "na hora do kill" é a que importa para o LED-05 ("valor antes da 1ª mão anulada"): com a api morta, o banco fica parado, então ela é o estado exato da queda. A carga continua depois do boot, por isso a comparação usa as linhas de escrow da queda (`mesa:assento:mão:dono:stack`), não o escrow total.
+
+## 5. Achados
+
+### 5.1 `STALE_TURN` no fim da carga (harness, corrigido)
+
+7 em 187.598 decisões na rodada 1 e 10 no caos, todos com 7–9 s ainda de prazo. O `hand_history` de uma delas (`97064215-abb2-4a06-9aa5-05a3dbb3922a`, mesa `t2eaaef74122c`) mostra a causa: no `TurnStarted` 101 do assento 4, os assentos 5 e 3 saem (`PlayerRemoved reason=Left`) porque o harness estava encerrando, a mão acaba por W.O. e o `HitOrStay` do assento 4 chega para uma mão fechada. O servidor responde certo. Correção no harness: `HeadlessPlayer.BeginStop()` em todos antes de qualquer `LeaveTable`, e rejeição durante o encerramento não conta como erro.
+
+### 5.2 Script de migração quebrado (P-127, Alto, BE)
+
+`dotnet ef migrations script --idempotent` (o passo `migrate` do deploy, M4-T15) gera um `DO $EF$ … END $EF$` em que o `UPDATE refresh_tokens …` da migração `20261216130005_RefreshReuseWindow` fica **sem `;`**, e o `psql` para com `syntax error at or near "END"` (linha 535 do script). Num banco vazio ou já migrado, o `migrate` falha do mesmo jeito: **ligar o PostgreSQL no staging (P-88) ou em produção pelo roteiro do `infra/README.md` não funciona hoje.** Correção sugerida: `;` no fim da string de `migrationBuilder.Sql(…)` (não muda o esquema) e um teste que aplique o script idempotente com o `psql` num container (o `DbRolesTests` aplica as migrações pelo EF, não pelo script). Não corrigido aqui (código de produção).
+
+### 5.3 250 mesas (P-129, Orquestrador + GD)
+
+Com 1.000 humanos, o matchmaker enche cada mesa até 6 (`economy.json`, `maxSeats: 6`) e forma 167 mesas. As 250 de B4 (4 por mesa) não saem do lado do cliente. 167 mesas de 6 é o caso mais pesado de fan-out (cada ação vai para 6 conexões em vez de 4), e o actor por mesa não pesou (RSS 265 MB). Decidir se o critério é "1.000 conexões" (e as mesas que saírem) ou se a medida exige 250 mesas (ex.: com mesas de 4 por configuração de teste).
+
+### 5.4 P-82: `CashFlowHubTests.INV_02_holds_across_many_hands_with_joins_leaves_and_rebuys(seed: 6)`
+
+Rodei o teste (as duas seeds da `Theory`, 5 e 6) **40 vezes seguidas**, a maior parte com a carga de caos rodando no mesmo host (1.000 clientes, api e postgres sob carga, 4 vCPU): **40 de 40 verdes**. Depois, a suíte inteira (`dotnet test -c Release`, onde a falha apareceu) com 500 clientes de carga ao lado: **verde** (Server.Tests 643/643). Nenhuma violação de conservação. Não reproduziu; sem seed nem `handId` de falha, não há bug de conservação a abrir. A P-82 segue como instabilidade de tempo da suíte (segue `sem task`, com QA + BE).
+
+## 6. Arquivos
+
+| Arquivo | O quê |
+|---|---|
+| `backend/tests/Limiar.LoadTest/Program.cs` | console: opções, amostragem, relatório JSON, critérios |
+| `backend/tests/Limiar.LoadTest/LoadMetrics.cs` | percentil, janela de RSS, critérios de B4 (testados em `Limiar.Server.Tests/Headless/LoadMetricsTests.cs`) |
+| `backend/tests/Limiar.LoadTest/Probes.cs` | RSS (`/proc/<pid>/status`) e sonda HTTP de 5xx |
+| `backend/tests/Limiar.LoadTest/loadtest.sh` | `up`, `seed`, `check`, `load`, `chaos`, `down` |
+| `backend/tests/Limiar.LoadTest/compose.loadtest.yml` | override do compose (porta local, `ExcludeSameNetwork=false`, rede própria) |
+| `backend/tests/Limiar.LoadTest/sql/*.sql` | seed dos usuários e conservação no banco |
+| `backend/tests/Limiar.HeadlessClient/*` | aditivo: gancho `OnLatency`, `Duration`/`UserIdFor`/`OnTick` no `RunOptions`, `BeginStop`, mão/turno/prazo na mensagem de erro de comando |

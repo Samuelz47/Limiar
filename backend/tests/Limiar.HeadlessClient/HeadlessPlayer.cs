@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text.Json;
 using Limiar.Bots;
 using Limiar.Contracts;
@@ -51,6 +52,13 @@ public sealed record HeadlessOptions
 
     /// <summary>Espera antes de cada tentativa de reconexão (03 §3.1: 0, 1, 2, 5, 10 s e depois a cada 10 s).</summary>
     public IReadOnlyList<int> ReconnectBackoffMs { get; init; } = [0, 1_000, 2_000, 5_000, 10_000];
+
+    /// <summary>
+    /// Medidas de latência (M4-T14, <c>04</c> B4): <c>("ack", ms)</c> do envio de uma ação ao ack, e <c>("event", ms)</c>
+    /// do envio ao evento público que a aplica (<c>BetPlaced</c>/<c>PlayerHit</c>/<c>PlayerStayed</c>/<c>PlayerReady</c>
+    /// do próprio assento). O relógio começa depois do auto-limite de ritmo, na hora em que o comando sai. Nulo = não mede.
+    /// </summary>
+    public Action<string, double>? OnLatency { get; init; }
 }
 
 /// <summary>Contadores compartilhados entre os clientes de uma execução.</summary>
@@ -118,6 +126,7 @@ public sealed class HeadlessPlayer : IAsyncDisposable
     private int _decisions;
     private int _received;
     private int _verifyCounter;
+    private long _actionSentAt; // Stopwatch.GetTimestamp() da última ação ainda sem evento (0 = nenhuma)
 
     public HeadlessPlayer(
         string userId, Func<Task<HubConnection>> connect, BotPolicy policy, BotProfile profile, byte[] secret,
@@ -231,6 +240,20 @@ public sealed class HeadlessPlayer : IAsyncDisposable
         if (connection is null || _stopping) return;
         _chaosDrop = true;
         await connection.StopAsync();
+    }
+
+    /// <summary>
+    /// Começo do encerramento: não decide mais nada nem volta para a fila. O <see cref="HeadlessRunner"/> chama em
+    /// todos antes de qualquer um sair, porque a saída de um oponente no meio da mão a encerra por W.O. e a ação ainda
+    /// em voo do vizinho volta <c>STALE_TURN</c> (resposta certa do servidor, artefato do fim da execução).
+    /// </summary>
+    public void BeginStop()
+    {
+        lock (_gate)
+        {
+            _stopping = true;
+            _wantTable = false;
+        }
     }
 
     /// <summary>Sai da mesa (se sentado) e fecha a conexão.</summary>
@@ -467,6 +490,12 @@ public sealed class HeadlessPlayer : IAsyncDisposable
         var type = e.GetProperty("type").GetString()!;
         var payload = e.GetProperty("payload");
         _model.Apply(e);
+        if (_actionSentAt != 0 && type is EventTypes.BetPlaced or EventTypes.PlayerHit or EventTypes.PlayerStayed or EventTypes.PlayerReady
+            && payload.TryGetProperty("seat", out var seatEl) && seatEl.GetInt32() == _model.YourSeat)
+        {
+            _options.OnLatency?.Invoke("event", Stopwatch.GetElapsedTime(_actionSentAt).TotalMilliseconds);
+            _actionSentAt = 0;
+        }
         switch (type)
         {
             case EventTypes.HandEnded:
@@ -572,18 +601,18 @@ public sealed class HeadlessPlayer : IAsyncDisposable
             {
                 case ChooseReveal c:
                     method = "ChooseReveal";
-                    ack = await PacedAsync<CommandAck>(connection, method, new ChooseRevealCommand(Guid.NewGuid(), p.TableId, p.HandId, c.Slot));
+                    ack = await ActionAsync(connection, method, new ChooseRevealCommand(Guid.NewGuid(), p.TableId, p.HandId, c.Slot));
                     if (ack.Ok) lock (_gate) _model.NoteOwnChoice(c.Slot);
                     break;
                 case HitOrStay h:
                     method = "HitOrStay";
-                    ack = await PacedAsync<CommandAck>(connection, method, new HitOrStayCommand(
+                    ack = await ActionAsync(connection, method, new HitOrStayCommand(
                         Guid.NewGuid(), p.TableId, p.HandId, (int)h.TurnId,
                         h.Decision == EngineHitDecision.Hit ? ContractHitDecision.Hit : ContractHitDecision.Stay));
                     break;
                 case PlaceBet b:
                     method = "PlaceBet";
-                    ack = await PacedAsync<CommandAck>(connection, method, new PlaceBetCommand(
+                    ack = await ActionAsync(connection, method, new PlaceBetCommand(
                         Guid.NewGuid(), p.TableId, p.HandId, (int)b.TurnId, Map(b.Action), b.Amount));
                     break;
                 default:
@@ -609,7 +638,9 @@ public sealed class HeadlessPlayer : IAsyncDisposable
         }
         var code = ack.Error?.Code ?? "?";
         _rejected.AddOrUpdate(code, 1, (_, n) => n + 1);
-        Fail($"{method}: {code}");
+        if (_stopping) return; // encerramento: ver BeginStop
+        // Mão, turno e prazo no texto: o handoff QA → BE pede o handId (AGENTS.md §3).
+        Fail($"{method}: {code} (mesa {p.TableId}, mão {p.HandId}, assento {p.Seat}, turno {p.TurnId}, restavam {p.Deadline - ServerNow()} ms)");
     }
 
     private long _nextSendAt;
@@ -618,7 +649,7 @@ public sealed class HeadlessPlayer : IAsyncDisposable
     /// Toda chamada ao hub (comando, <c>Resync</c>, <c>SyncClock</c>) conta no rate limit da conexão, e o 3º excesso em
     /// 60 s a fecha: o cliente se auto-limita a ~9 chamadas/s em vez de depender do <c>RATE_LIMITED</c>.
     /// </summary>
-    private async Task<T> PacedAsync<T>(HubConnection connection, string method, object arg)
+    private async Task<T> PacedAsync<T>(HubConnection connection, string method, object arg, Action? onSend = null)
     {
         long wait;
         lock (_pace)
@@ -629,10 +660,25 @@ public sealed class HeadlessPlayer : IAsyncDisposable
             wait = at - now;
         }
         if (wait > 0) await Task.Delay((int)wait);
+        onSend?.Invoke();
         return await connection.InvokeAsync<T>(method, arg);
     }
 
     private readonly object _pace = new();
+
+    /// <summary>Uma ação do jogador (<see cref="PacedAsync{T}"/>) com as medidas de <see cref="HeadlessOptions.OnLatency"/>.</summary>
+    private async Task<CommandAck> ActionAsync(HubConnection connection, string method, object arg)
+    {
+        if (_options.OnLatency is null) return await PacedAsync<CommandAck>(connection, method, arg);
+        long sent = 0;
+        var ack = await PacedAsync<CommandAck>(connection, method, arg, () =>
+        {
+            sent = Stopwatch.GetTimestamp();
+            lock (_gate) _actionSentAt = sent;
+        });
+        _options.OnLatency("ack", Stopwatch.GetElapsedTime(sent).TotalMilliseconds);
+        return ack;
+    }
 
     private bool Reconnecting() => Volatile.Read(ref _pending) > 1 || _connection?.State != HubConnectionState.Connected;
 

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Teste de carga e caos (M4-T14, docs/04 B4): N clientes headless (o mesmo HeadlessPlayer da M2-T10, BotPolicy da
+    produção) contra um servidor real, medindo latência comando→evento, RSS da api e respostas 5xx. É um console, não
+    um projeto de teste: o `dotnet test` do CI não o executa. Roteiro: docs/qa/load-report.md.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\src\Limiar.Server\config\bots.json" Link="config\bots.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Limiar.HeadlessClient\Limiar.HeadlessClient.csproj" />
+  </ItemGroup>
+
+</Project>
