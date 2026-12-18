@@ -76,6 +76,7 @@ builder.Services.AddLimiarMatchmaking(o => o.ExcludeSameNetwork = excludeSameNet
 builder.Services.AddSingleton<ITableGateway, TableGateway>();
 builder.Services.AddLimiarHub(builder.Configuration);
 builder.Services.AddShop(builder.Configuration); builder.Services.AddRewards(builder.Configuration); // M4-T5: login diário (só com ConnectionStrings:Limiar)
+builder.Services.AddAds(builder.Configuration); // M4-T7: Rewarded + SSV (só com ConnectionStrings:Limiar)
 
 var app = builder.Build();
 
@@ -89,6 +90,7 @@ app.UseRateLimiter();
 app.MapLimiarHub();
 app.MapAuthEndpoints();
 app.MapRewardsEndpoints(); app.MapShopEndpoints();
+app.MapAdsEndpoints();
 app.MapLobbyEndpoints();
 app.MapAdminEndpoints();
 

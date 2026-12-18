@@ -42,6 +42,7 @@ public sealed class ConfigTests
         { "login vazio", n => n["dailyLogin"]!["amounts"] = new JsonArray() },
         { "raridade desconhecida", n => n["shop"]!["items"]![0]!["rarity"] = "mitica" },
         { "tipo errado", n => n["signupBonus"] = "muito" },
+        { "4 anúncios por dia (CHECK slot 1..3)", n => n["ads"]!["maxPerDay"] = 4 },
     };
 
     [Theory]

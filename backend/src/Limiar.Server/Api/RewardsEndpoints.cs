@@ -45,8 +45,9 @@ public static class RewardsEndpoints
             return Results.Ok(new
             {
                 dailyLogin = new { claimedToday = s.ClaimedToday, streakDay = s.StreakDay, nextAmount = s.NextAmount },
-                // nextAvailableAt: o intervalo entre vídeos é da M4-T7 (Rewarded Ads); até lá, sempre disponível.
-                ads = new { usedToday = s.AdsUsedToday, max = s.AdsMax, amount = s.AdsAmount, nextAvailableAt = (long?)null },
+                // nextAvailableAt (M4-T7, D-063): null = pode abrir sessão agora; senão epoch ms (intervalo ou meia-noite UTC).
+                ads = new { usedToday = s.AdsUsedToday, max = s.AdsMax, amount = s.AdsAmount,
+                    nextAvailableAt = s.AdsNextAvailableAt?.ToUnixTimeMilliseconds() },
                 nextResetUtc = s.NextResetUtc.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
                 balance = s.Balance,
             });

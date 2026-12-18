@@ -102,6 +102,7 @@ public sealed record EconomyConfig(
         Req(SignupBonus >= 0, "signupBonus negativo.");
         Req(DailyLogin.Amounts.Count > 0 && DailyLogin.Amounts.All(a => a >= 0), "dailyLogin.amounts inválido.");
         Req(Ads.MaxPerDay >= 0 && Ads.RewardAmount >= 0 && Ads.MinIntervalSeconds >= 0, "ads com valor negativo.");
+        Req(Ads.MaxPerDay <= 3, "ads.maxPerDay acima de 3 (o CHECK slot BETWEEN 1 AND 3 de daily_rewards_log, 03 §5).");
         Req(House.BotRebuyBelowFraction is >= 0 and <= 1, "house.botRebuyBelowFraction fora de 0..1.");
         Req(Shop.RarityBasePrices.Values.All(p => p >= 0), "preço base negativo.");
         Req(Shop.Items.Select(i => i.Sku).Distinct().Count() == Shop.Items.Count, "sku duplicado.");
