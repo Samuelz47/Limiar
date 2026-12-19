@@ -17,9 +17,9 @@
 
 | Sala | `tier` | Ante | Buy-in mín. | Buy-in máx. | Saldo exigido para entrar | Assentos |
 |---|---|---|---|---|---|---|
-| Iniciante | `rookie` | 10 | 200 (20 antes) | 1.000 (100 antes) | ≥ 200 | 4–6 |
+| Novato | `rookie` | 10 | 200 (20 antes) | 1.000 (100 antes) | ≥ 200 | 4–6 |
 | Intermediária | `mid` | 50 | 1.000 | 5.000 | ≥ 1.000 | 4–6 |
-| High Roller | `high` | 250 | 5.000 | 25.000 | ≥ 5.000 | 4–6 |
+| Alta | `high` | 250 | 5.000 | 25.000 | ≥ 5.000 | 4–6 |
 
 Regras:
 - O buy-in sai da carteira (`table_buyin`) e fica em custódia (`table_escrow`). Ao sair, o stack volta (`table_cashout`).
@@ -135,6 +135,13 @@ Regras:
 | Resultado líquido da casa (bots) por sala, 7 dias | entre −5% e +5% do volume que os bots apostaram | Ajustar `bots.json` |
 | Mediana de saldo, coorte D7 | Acompanhar | Detectar inflação |
 
+**Como medir (D-086).** As cinco métricas e a auditoria de conservação são consultas SQL em `docs/qa/economy-queries.sql` (M1..M5, A1..A3), rodadas sobre o banco de staging. Definições que valem para o painel:
+- **DAU** = contas com ao menos um lançamento em `chip_ledger` no dia UTC. Quem abre o app sem resgatar nem sentar não conta (o painel superestima a métrica de faucet por DAU até existir tabela de sessões).
+- **Faucet** = `signup_grant` + `daily_login` + `ad_reward`. **Sink** = `shop_purchase` (a compra é um **ralo**: sem ela a conservação em banco falha). `admin_adjust` não é faucet de §1: fica fora das métricas e entra só na auditoria.
+- **Patrimônio** (métrica 3) = `wallets.balance` + `table_escrow.stack` no momento da consulta; rodar no fechamento do dia UTC.
+- **Resultado da casa** (métrica 4) = Σ `house_ledger.delta` na janela + stack dos bots ainda em mesa; **volume** = antes + apostas dos assentos de bot em `hand_history.summary`.
+- **Conservação em banco**: `Σ carteiras + Σ escrow + Σ bancas = Σ(signup_grant, daily_login, ad_reward, admin_adjust) − Σ shop_purchase`. Diferença ≠ 0 é bug crítico (`AGENTS.md` regra 6).
+
 ---
 
 ## 6. Banca da casa (bots)
@@ -168,3 +175,4 @@ Regras:
 | Data | ID | Resumo | Autor |
 |---|---|---|---|
 | 2026-12-03 | D-000 | Versão inicial | Game Designer & Economista |
+| 2026-12-19 | D-086 | M4-T12: nomes das salas alinhados ao app e à ficha da loja (Novato / Intermediária / Alta; P-67); §5 ganha as definições e o ponteiro para `docs/qa/economy-queries.sql`, com o shop como ralo na conservação (P-103). Nenhum número mudou; `economy.json` confirmado como final de v1.0 | Game Designer & Economista |
