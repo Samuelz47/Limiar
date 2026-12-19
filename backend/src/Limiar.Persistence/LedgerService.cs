@@ -288,21 +288,41 @@ public sealed class LedgerService(NpgsqlDataSource dataSource, TimeSpan? operati
     /// Fim de mão (03 §5 regra 2): grava o stack de cada assento com escrow numa instrução só, só onde
     /// <c>hand_number &lt; handNumber</c>. Devolve quantos mudaram.
     /// </summary>
-    public async Task<int> PersistHandAsync(
+    public Task<int> PersistHandAsync(
         string tableId, long handNumber, IReadOnlyList<(int Seat, long Stack)> stacks, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(stacks);
+        return PersistHandAsync(tableId, handNumber, [.. stacks.Select(s => (s.Seat, s.Stack, (long?)null))], ct);
+    }
+
+    /// <summary>
+    /// Fim de mão com linhas delta (P-146, SEC-R112-01): <c>BaseHand</c> <c>null</c> grava o stack (absoluto, onde
+    /// <c>hand_number &lt; handNumber</c>); preenchido, soma <c>Stack</c> ao stack gravado só onde
+    /// <c>hand_number = BaseHand</c> (assento retido: o débito incerto que o escrow pode ter continua lá e comuta com o
+    /// estorno <c>stack − débito</c>). Tudo numa instrução: ou a mão inteira grava, ou nada (o <c>CHECK (stack &gt;= 0)</c>
+    /// recusa um delta que deixaria o escrow negativo). Cada assento casa com no máximo uma linha.
+    /// </summary>
+    public async Task<int> PersistHandAsync(
+        string tableId, long handNumber, IReadOnlyList<(int Seat, long Stack, long? BaseHand)> stacks, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(stacks);
         if (stacks.Count == 0) return 0;
-        foreach (var s in stacks) ArgumentOutOfRangeException.ThrowIfNegative(s.Stack);
+        foreach (var s in stacks)
+            if (s.BaseHand is null) ArgumentOutOfRangeException.ThrowIfNegative(s.Stack);
         await using var cmd = Read("""
-            UPDATE table_escrow e SET stack = v.stack, hand_number = $2, updated_at = now()
-            FROM unnest($3::smallint[], $4::bigint[]) AS v(seat, stack)
-            WHERE e.table_id = $1 AND e.seat = v.seat AND e.hand_number < $2
+            UPDATE table_escrow e
+               SET stack = CASE WHEN v.base_hand IS NULL THEN v.stack ELSE e.stack + v.stack END,
+                   hand_number = $2, updated_at = now()
+            FROM unnest($3::smallint[], $4::bigint[], $5::bigint[]) AS v(seat, stack, base_hand)
+            WHERE e.table_id = $1 AND e.seat = v.seat
+              AND CASE WHEN v.base_hand IS NULL THEN e.hand_number < $2
+                       ELSE e.hand_number = v.base_hand AND v.base_hand < $2 END
             """);
         cmd.Parameters.Add(Text(tableId));
         cmd.Parameters.Add(Big(handNumber));
         cmd.Parameters.Add(new NpgsqlParameter<short[]> { TypedValue = [.. stacks.Select(s => checked((short)s.Seat))] });
         cmd.Parameters.Add(new NpgsqlParameter<long[]> { TypedValue = [.. stacks.Select(s => s.Stack)] });
+        cmd.Parameters.Add(new NpgsqlParameter<long?[]> { TypedValue = [.. stacks.Select(s => s.BaseHand)], NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Bigint });
         return await cmd.ExecuteNonQueryAsync(ct);
     }
 

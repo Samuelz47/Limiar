@@ -26,8 +26,21 @@ public readonly record struct EscrowOwner(EscrowOwnerType Type, string? UserId)
 public sealed record EscrowEntry(
     string TableId, int Seat, string Tier, EscrowOwner Owner, long Stack, long HandNumber);
 
-/// <summary>Stack de um assento no fim de uma mão (para <see cref="IEscrowStore.PersistHandAsync"/>).</summary>
-public readonly record struct EscrowStack(int Seat, long Stack);
+/// <summary>
+/// Stack de um assento no fim de uma mão (para <see cref="IEscrowStore.PersistHandAsync"/>).
+/// <para>
+/// <b>Absoluto</b> (<paramref name="BaseHand"/> <c>null</c>, o caso comum): grava <c>stack = Stack</c> onde
+/// <c>hand_number &lt; handNumber</c>.
+/// </para>
+/// <para>
+/// <b>Delta</b> (<paramref name="BaseHand"/> preenchido; assento retido por recompra incerta, P-146/SEC-R112-01): soma
+/// <paramref name="Stack"/> (pode ser negativo) ao stack gravado, só se o escrow do assento está exatamente na mão
+/// <paramref name="BaseHand"/> (&lt; <c>handNumber</c>). Assim o débito incerto que o escrow pode guardar continua lá, e o
+/// estorno (<c>stack − débito</c>, outra transação) comuta com esta soma. O mesmo assento pode vir em mais de uma linha
+/// delta, uma por mão-base candidata (a gravação anterior falhou sem saber se aplicou): no máximo uma casa com o banco.
+/// </para>
+/// </summary>
+public readonly record struct EscrowStack(int Seat, long Stack, long? BaseHand = null);
 
 /// <summary>
 /// Escrow das fichas em mesa (03 §5). Criação e remoção acontecem só junto com a carteira, numa operação
@@ -46,7 +59,9 @@ public interface IEscrowStore
 
     /// <summary>
     /// Fim de mão (03 §5 regra 2): grava o stack de cada assento que tem escrow, só onde
-    /// <c>hand_number &lt; handNumber</c> (reaplicar a mesma mão não muda nada). Devolve quantos mudaram.
+    /// <c>hand_number &lt; handNumber</c> (reaplicar a mesma mão não muda nada), numa operação atômica. Linhas delta
+    /// (<see cref="EscrowStack.BaseHand"/>) somam ao stack gravado só onde <c>hand_number = BaseHand</c>; um resultado
+    /// negativo recusa a operação inteira. Devolve quantos assentos mudaram.
     /// </summary>
     ValueTask<int> PersistHandAsync(string tableId, long handNumber, IReadOnlyList<EscrowStack> stacks, CancellationToken ct = default);
 

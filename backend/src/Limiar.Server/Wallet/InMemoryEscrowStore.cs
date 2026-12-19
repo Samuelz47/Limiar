@@ -32,20 +32,26 @@ public sealed class InMemoryEscrowStore : IEscrowStore
         string tableId, long handNumber, IReadOnlyList<EscrowStack> stacks, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(stacks);
-        var changed = 0;
         lock (Gate)
         {
+            // Atômico como o UPDATE do PostgreSQL: confere tudo antes de mudar qualquer assento.
+            var updates = new Dictionary<int, EscrowEntry>();
             foreach (var s in stacks)
             {
-                ArgumentOutOfRangeException.ThrowIfNegative(s.Stack);
-                if (Find(tableId, s.Seat) is { } e && e.HandNumber < handNumber)
-                {
-                    _entries[(tableId, s.Seat)] = e with { Stack = s.Stack, HandNumber = handNumber };
-                    changed++;
-                }
+                if (s.BaseHand is null) ArgumentOutOfRangeException.ThrowIfNegative(s.Stack);
+                if (Find(tableId, s.Seat) is not { } e) continue;
+                var applies = s.BaseHand is { } baseHand ? e.HandNumber == baseHand && baseHand < handNumber : e.HandNumber < handNumber;
+                if (!applies) continue;
+                var stack = s.BaseHand is null ? s.Stack : e.Stack + s.Stack;
+                if (stack < 0)
+                    throw new InvalidOperationException($"Escrow {tableId}:{s.Seat} ficaria negativo ({e.Stack} + {s.Stack}).");
+                if (!updates.TryAdd(s.Seat, e with { Stack = stack, HandNumber = handNumber }))
+                    throw new ArgumentException($"Mais de uma linha casa com o escrow {tableId}:{s.Seat}.", nameof(stacks));
             }
+            foreach (var e in updates.Values)
+                _entries[(tableId, e.Seat)] = e;
+            return ValueTask.FromResult(updates.Count);
         }
-        return ValueTask.FromResult(changed);
     }
 
     public ValueTask<bool> IsTableIdUsedAsync(string tableId, CancellationToken ct = default)
