@@ -122,6 +122,7 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 | M4-T23 | Assets do playtest e runner Android (P-57, P-58) | MOB | fechada (#95) | ícones ligados, ícone/abertura iOS e `mobile/android` criados; falta o teste no aparelho Android (P-100) |
 | M4-T24 | SFX sem som no iPhone fora do espelhamento (P-62) | MOB | a iniciar | T21 fechada; só `core/audio`, `assets/sfx`, `pubspec.yaml` e `05` §6 |
 | M4-T25 | Correções do Security do lote T2/T3/T19 (P-83, P-84, P-85, janela da D-053) | BE | fechada (#97) | nasceu na D-056. `03` D-057; migração `RefreshReuseWindow`; trava de instância; quarentena do cash-out; hub fecha no `exp`; janela de 60 s do refresh. **Revisão do Security pendente** (P-111). Com o merge, a condição da D-052 para ligar o PostgreSQL no staging está cumprida (P-88) |
+| M4-T26 | Cartas do oponente separadas por grupo (P-144) | MOB | a iniciar | nasceu na D-076 (pedido do PO). Spec em `05` primeiro (cabe 14 ap por mini em `seatWidthAp`?), depois só `opponent_seat.dart` e seus testes; sem asset novo |
 
 ## 3. Pendências abertas
 
@@ -209,6 +210,7 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | P-141 | M4-T18 (Info): o desfecho "estorno pendente" da C3 fica **em memória** no Matchmaker (sem resposta da carteira, até o estorno responder; com o estorno recusado pela carteira, para sempre), não em `wallet_operations`. Sem resposta, não dá para gravar; só o Matchmaker chama a recompra; depois de reiniciar, o jogador não está sentado e a chave não alcança a mesa (`NOT_SEATED`, ou `INVALID_AMOUNT` noutra mesa). Decidir se o Security aceita ou pede um método de carteira que grave a recusa sem estornar | PR #112 | Info | SEC | — | aberta (propor na revisão C4) |
 | P-142 | M4-T18 (Info): a recompra incerta (débito sem resposta) recusa com `SERVER_DRAINING`, como o buy-in incerto da D-068; o app pode mostrar "servidor em manutenção". Decidir se fica ou se o contrato ganha um código próprio (incrementa `protocolVersion`) | PR #112 | Info | BE + MOB | — | aberta, sem task |
 | P-143 | M4-T18: a recompra incerta de **bot** usa o mesmo caminho da humana (`TopUpAndSubmitAsync`, assento retido), mas não tem teste próprio (levar um bot abaixo de 30% pede mãos e uma seed escolhida) | PR #112 | Baixo | QA | — | aberta, sem task |
+| P-144 | **Cartas do oponente ainda juntas:** o assento desenha fechadas e abertas na mesma fileira e as abertas começam em cima da última fechada (`MiniHandPlan`); o P-59 só separou o leque local. A spec em `05` (§4 e §4.4) precisa decidir dois grupos lado a lado ou duas linhas | pedido do PO, 2026-12-18 (jogo rodando no simulador; print `5-all-in-potes-paralelos`) | Médio | MOB | — (não bloqueia gate nem task) | aberta → **M4-T26** |
 
 ## 4. Próximo lote
 
@@ -226,7 +228,7 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 
 **Números reservados:** P-127 → P-134..P-135 e D-072; revisão → P-136..P-140 e D-073..D-074; T18 → P-141..P-143 e D-075.
 
-**Fora do lote:** T20 espera a T18 (mesmo `Matchmaker.cs`); T13 é a próxima da fila; T8, T10, T12, T22 e T24 na fila.
+**Fora do lote:** T20 espera a T18 (mesmo `Matchmaker.cs`); T13 é a próxima da fila; T8, T10, T12, T22, T24 e T26 na fila (a T26 só mexe em `opponent_seat.dart`, `05` e seus testes).
 **Assets a decidir:** nenhum. M4-T24: converter os SFX para `.m4a`, se for a causa, cai na regra 13.
 **Orquestrador recomendado:** Opus 5.5 · high (revisão do Security e task de ledger, §7.2).
 **Bloqueadas:** T20 (T18); T16 (T13, T18, T20, P-128, P-133).
@@ -287,3 +289,4 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | 2026-12-18 | D-071 | Reconciliação: #106, #107 e #108 mergeados (T14 fechada com DoD parcial, P-128); P-133 nova (revisão do Security de #106/#107, mergeados antes dela); T18 em andamento, T20 espera a T18; lote P-127 + P-133 + M4-T18 aprovado pelo PO | Orquestrador (decisão do PO) |
 | 2026-12-18 | D-073 | Revisão pós-merge do Security de #107 e #106 (P-133): os dois aprovados; **veto D-065 retirado** (§1). P-114 (a), P-115, P-116, P-117, P-124 e P-133 fechadas (saem na próxima reconciliação); P-136, P-137 e P-138 novas (P-139/P-140 sem uso); D-074 decide a P-124 | Security & Anti-Cheat |
 | 2026-12-18 | D-075 | M4-T18 em PR #112: chave da recompra `rebuy:{userId}:{commandId:D}` do hub ao ledger (C1) e recompra incerta (P-94, C3: desfecho "estorno pendente", assento retido, estorno fora do laço); `03` §3.3 e §5 regras 5 e 7; P-94 resolvida no PR; P-141..P-143 novas | Backend & Engine Dev |
+| 2026-12-18 | D-076 | Nasce a M4-T26 (cartas do oponente separadas por grupo) e a P-144, a pedido do PO depois de ver o jogo rodando; M4-T26 a iniciar, não bloqueia o gate | Orquestrador (decisão do PO) |
