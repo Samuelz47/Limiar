@@ -15,6 +15,7 @@ dependencies:
   # SFX (docs/05 §6): player por voz em lowLatency; contexto ambient no iOS.
   audioplayers: ^6.8.1
   flutter_secure_storage: ^11.2.0
+  google_mobile_ads: ^9.3.0
 
 dev_dependencies:
   flutter_test:

@@ -7,13 +7,20 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../core/ads/ads_api.dart' show AdRefusal;
+import '../../core/ads/rewarded_service.dart';
 import '../../core/audio/sfx_service.dart';
 import '../../core/auth/rest_client.dart';
 import '../../core/time/server_clock.dart';
+import '../../core/pixel/format_chips.dart';
 import '../table/fx/haptics.dart';
 import 'rewards_api.dart';
 
 enum RewardsPhase { loading, ready, claiming, failed }
+
+/// Onde está o vídeo recompensado (M4-T8): `opening` = sessão no servidor, anúncio carregando e na
+/// tela; `confirming` = o anúncio acabou e o app espera o servidor confirmar o crédito.
+enum VideoPhase { idle, opening, confirming }
 
 const String kRewardsLoadError =
     'Não foi possível carregar as recompensas. Tente de novo.';
@@ -22,27 +29,62 @@ const String kRewardsNetworkError =
 const String kRewardsClaimError =
     'Não foi possível resgatar agora. Tente de novo.';
 
+const String kVideoAbandoned =
+    'Assista ao vídeo até o fim para ganhar as fichas.';
+const String kVideoSeated = 'Saia da mesa para assistir a um vídeo.';
+const String kVideoDailyLimit =
+    'Você já assistiu aos vídeos de hoje. Volte amanhã.';
+const String kVideoCooldown = 'Aguarde um instante para o próximo vídeo.';
+const String kVideoRateLimited = 'Muitos pedidos. Tente de novo em instantes.';
+const String kVideoNoAd = 'Nenhum vídeo disponível agora. Tente mais tarde.';
+const String kVideoNoAdUnit = 'Vídeos indisponíveis nesta versão.';
+const String kVideoNotSignedIn =
+    'Sua conta ainda não está pronta. Tente de novo.';
+const String kVideoFailed =
+    'Não foi possível abrir o vídeo agora. Tente de novo.';
+const String kVideoPending =
+    'Vídeo concluído. As fichas entram quando o servidor confirmar.';
+
+/// Quantas consultas ao status depois do vídeo e de quanto em quanto tempo (`docs/02` §3.4: a cada
+/// 1 s, até 10 s).
+const int kVideoPollAttempts = 10;
+const Duration kVideoPollInterval = Duration(seconds: 1);
+
 class RewardsController extends ChangeNotifier {
   RewardsController({
     required RewardsApi api,
     required ServerClock clock,
     SfxService? sfx,
     Haptics? haptics,
+    RewardedService? rewarded,
+    Future<void> Function(Duration)? delay,
+    this.pollAttempts = kVideoPollAttempts,
+    this.pollInterval = kVideoPollInterval,
   })  : _api = api,
         _clock = clock,
         _sfx = sfx,
-        _haptics = haptics;
+        _haptics = haptics,
+        _rewarded = rewarded,
+        _delay = delay ?? Future<void>.delayed;
 
   final RewardsApi _api;
   final ServerClock _clock;
   final SfxService? _sfx;
   final Haptics? _haptics;
+  final RewardedService? _rewarded;
+  final Future<void> Function(Duration) _delay;
+
+  /// Consultas ao status depois do vídeo e o intervalo entre elas.
+  final int pollAttempts;
+  final Duration pollInterval;
 
   RewardsPhase _phase = RewardsPhase.loading;
   RewardsStatus? _status;
   String? _error;
   ClaimResult? _lastClaim;
   bool _disposed = false;
+  VideoPhase _video = VideoPhase.idle;
+  String? _notice;
 
   RewardsPhase get phase => _phase;
 
@@ -51,6 +93,25 @@ class RewardsController extends ChangeNotifier {
 
   /// Mensagem de erro em PT-BR, ou `null`.
   String? get error => _error;
+
+  /// Há vídeo recompensado neste build (serviço ligado). Sem ele, os slots só mostram o estado.
+  bool get videoEnabled => _rewarded != null;
+
+  VideoPhase get video => _video;
+
+  /// Aviso que não é erro (vídeo confirmado, recompensa pendente), ou `null`.
+  String? get notice => _notice;
+
+  /// Epoch ms em que o próximo vídeo libera, pelo servidor; `null` se pode assistir agora.
+  int? get nextVideoAt => _status?.ads.nextAvailableAt;
+
+  /// Tempo até o próximo vídeo liberar, pelo relógio do servidor; `null` se já pode.
+  Duration? untilNextVideo() {
+    final next = nextVideoAt;
+    if (next == null) return null;
+    final left = _clock.remaining(next);
+    return left > Duration.zero ? left : null;
+  }
 
   /// Resgate que acabou de acontecer (para o selo e o aviso do valor).
   ClaimResult? get lastClaim => _lastClaim;
@@ -68,6 +129,7 @@ class RewardsController extends ChangeNotifier {
   Future<void> load() async {
     if (_phase == RewardsPhase.claiming) return;
     _error = null;
+    _notice = null;
     if (_status == null) _phase = RewardsPhase.loading;
     _notify();
     try {
@@ -121,6 +183,82 @@ class RewardsController extends ChangeNotifier {
         _error = networkError ? kRewardsNetworkError : kRewardsClaimError;
         _notify();
     }
+  }
+
+  /// Envia a intenção de assistir a um vídeo (`docs/02` §3.4). Quem credita é o servidor, pelo SSV:
+  /// aqui o app só mostra o anúncio e depois **consulta** o status até o servidor confirmar.
+  Future<void> watchVideo() async {
+    final service = _rewarded;
+    final s = _status;
+    if (service == null ||
+        s == null ||
+        _phase != RewardsPhase.ready ||
+        _video != VideoPhase.idle ||
+        s.ads.usedToday >= s.ads.max) {
+      return;
+    }
+    _error = null;
+    _notice = null;
+    _video = VideoPhase.opening;
+    _notify();
+    try {
+      final outcome = await service.watch();
+      switch (outcome) {
+        case RewardedBusy():
+          break;
+        case RewardedCompleted():
+          // `onUserEarnedReward` não credita nada (MOB-06): só dispara a consulta ao servidor.
+          await _confirmVideo(baseline: s.ads.usedToday);
+        case RewardedAbandoned():
+          _error = kVideoAbandoned;
+        case RewardedRefused(:final reason):
+          _error = switch (reason) {
+            AdRefusal.seated => kVideoSeated,
+            AdRefusal.dailyLimit => kVideoDailyLimit,
+            AdRefusal.cooldown => kVideoCooldown,
+            AdRefusal.rateLimited => kVideoRateLimited,
+          };
+          unawaited(_refreshQuietly()); // traz o `nextAvailableAt` do servidor
+        case RewardedUnavailable(:final block):
+          _error = switch (block) {
+            RewardedBlock.notSignedIn => kVideoNotSignedIn,
+            RewardedBlock.noAdUnit => kVideoNoAdUnit,
+            RewardedBlock.noAd => kVideoNoAd,
+          };
+        case RewardedFailed(:final networkError):
+          _error = networkError ? kRewardsNetworkError : kVideoFailed;
+      }
+    } finally {
+      _video = VideoPhase.idle;
+      _notify();
+    }
+  }
+
+  /// Consulta o status a cada [pollInterval], até [pollAttempts] vezes, esperando `usedToday` passar
+  /// de [baseline]. O saldo mostrado é sempre o do servidor; nada é somado aqui.
+  Future<void> _confirmVideo({required int baseline}) async {
+    _video = VideoPhase.confirming;
+    _notify();
+    for (var i = 0; i < pollAttempts && !_disposed; i++) {
+      try {
+        final fresh = await _api.status();
+        if (_disposed) return;
+        if (fresh.ads.usedToday > baseline) {
+          _status = fresh;
+          _notice =
+              'Vídeo confirmado: +${formatChips(fresh.ads.amount)} fichas.';
+          _sfx?.play(Sfx.purchase);
+          _haptics?.play(HapticKind.medium);
+          return;
+        }
+      } on RestNetworkException {
+        // sem rede neste instante: tenta de novo na próxima volta
+      } on RewardsFormatException {
+        // resposta fora do contrato: idem
+      }
+      if (i < pollAttempts - 1) await _delay(pollInterval);
+    }
+    if (!_disposed) _notice = kVideoPending;
   }
 
   /// O reset passou (contagem chegou a zero): pede o status novo.

@@ -1,2 +1,7 @@
 #include "Generated.xcconfig"
 #include? "Signing.xcconfig"
+
+// AdMob (M4-T8, P-113): ID do APP, lido por `GADApplicationIdentifier` no Info.plist.
+// ID de teste público do Google. No release, trocar pelo ID real da conta AdMob do PO
+// (ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY); `tools/check_ads_formats.sh --release` recusa o de teste.
+ADMOB_APP_ID = ca-app-pub-3940256099942544~1458002511
