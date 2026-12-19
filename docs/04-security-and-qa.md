@@ -123,7 +123,78 @@ Na v1.0, flags **não** aplicam ban automático: geram fila de revisão manual.
 - [ ] Tokens de tester (`Limiar.MintToken`, M3-T16): vida ≤ 30 dias (a ferramenta recusa acima disso), rotacionar o `Jwt__Key` revoga todos, nenhum no repositório (nem token nem chave; `MintTokenTests` varre o repositório atrás de JWT). Só com o `Jwt__Key` do staging: a produção não tem token de tester, o acesso é o auth guest (A4, M4-T3). O `Jwt__Key` de produção é gerado à parte (nunca o do staging; conferir por hash, sem expor a chave) e o build `prod` do app ignora `ACCESS_TOKEN` (M3-T4). (SEC-T16-05)
 - [x] Papéis do banco no repositório (SEC-M4L-05, D-058): a api conecta como `limiar_app` (não é dona de tabela, sem `ALTER`/`DROP`/`TRUNCATE`/`CREATE`, `UPDATE` só nas colunas de `infra/postgres/grants.sql`); `limiar_owner` só no passo `migrate` do deploy; o compose liga `Persistence__EnforceProductionProfile=true` (a api recusa subir com migração na partida, sem crash recovery, ou conectada como superusuário/dona). (M4-T15 #96 + M4-T25 #97 + M4-T9 #99: `DbRolesTests` com PostgreSQL real prova `DISABLE TRIGGER`, `TRUNCATE`, `DELETE`/`UPDATE` no ledger e `CREATE` recusados e a matriz de grants sem tabela sem decisão; `PersistenceProfileGuard`; `pg_hba.conf` só SCRAM pela rede. Ver `docs/reviews/m4-lote-t4-t9-t11-t15-t25-security-review.md` §4)
 - [ ] Papéis do banco no ambiente real: `infra/postgres/verify-roles.sh` verde na VPS de produção e `Persistence__EnforceProductionProfile=true` no ambiente que roda a api (o guard é opt-in, P-97). Conferir no release (M4-T16)
+- [ ] Reação à violação da INV-02 (A7, D-079): `Inv02ReactionTests` (INV02-R1..R5, violação injetada → mesa suspensa, devolução pelo escrow e alerta 4401/4402/4404) verdes no CI; os contadores de A7.4 expostos e o alerta (EventId 4401, 4402 e 4404 em `Critical`) ligado no monitor de produção (P-150). Conferir no release (M4-T16)
 - [x] Findings da revisão pós-merge P-111 que bloqueiam o release fechados, com os testes de `Security/PostMergeLote2SecurityVerificationTests.cs` invertidos: **SEC-M4L2-01 (veto, D-065)**, SEC-M4L2-02 (`playersOnline` sem separar bots) e SEC-M4L2-03 (rate limit de A4 em rewards e shop). (#107, D-068: buy-in com replay incerto estorna e recusa, `SEC_M4L2_01_*` invertidos em memória e no PostgreSQL + 3 testes novos; #106, D-070: `playersOnline` = assentos ocupados e política `user-api` por `sub`, `SEC_M4L2_02/03` invertidos; conferido com `Security/PostMergeFixes106107SecurityVerificationTests.cs`. **Veto D-065 retirado (D-073).** Ver `docs/reviews/m4-fixes-106-107-security-review.md`)
+
+## A7. Reação à violação da INV-02 (M4-T20, D-079)
+
+A INV-02 (regra de ouro 6) é conferida em produção por dois detectores, e o Matchmaker vê mais dois sinais da mesma classe (dinheiro da mesa sem lastro no ledger). Os quatro levam à mesma reação. Princípio: **o ledger é a verdade** (regra de ouro 5); quando a mesa e o dinheiro de fora divergem, a mesa para e cada assento recebe o que o escrow tem, nunca o número da mesa. Não cria fichas, mesmo com o detector errado.
+
+### A7.1 Gatilhos
+
+| # | Gatilho | Onde | Quando | O que indica |
+|---|---|---|---|---|
+| 1 | **INV-02 da mesa** (`TableCashBook`) | `TableActor` | cada lote aplicado | o engine mexeu em stack ou pote sem evento de dinheiro (fichas criadas ou perdidas na mesa) |
+| 2 | **`INV-02-LEDGER`** (SEC-T8-02, `03` §5 regra 6) | Matchmaker | cada `PotsAwarded` | mesa ≠ ledger ou escrow (ex.: recompra aplicada sem débito, débito que a mesa nunca recebeu) |
+| 3 | **Cash-out recusado** pela carteira (SEC-T8-03) | Matchmaker | resposta do cash-out de um `PlayerRemoved`, no laço ou na repetição da quarentena | `INVALID_AMOUNT`: a mesa paga mais do que o escrow tem; `NOT_SEATED`: o assento não tem escrow (no laço; na quarentena `NOT_SEATED` continua sendo "já pago" ou "não havia escrow", `03` §5 regra 7); outro código: escrow órfão |
+| 4 | **Estorno de recompra recusado** pela carteira (SEC-T8-07, desfecho "estorno pendente" da C3) | Matchmaker | a carteira responde e recusa o `revert:{chave}`, no laço ou na repetição de um assento retido | o débito está no ledger (e no escrow) e a mesa não recebeu nada |
+
+A falha **sem resposta** da carteira não é gatilho: continua na quarentena e na retenção de `03` §5 regra 7 (a `INV-02-LEDGER` da mesa fica adiada enquanto houver uma delas).
+
+### A7.2 Reação: mesa suspensa
+
+1. **Sem mão nova.** A mesa para de iniciar mãos: no gatilho 1, no próprio lote (o `TableActor` liga o modo drain dele mesmo); nos outros, assim que o Matchmaker reage. A mão em curso vai até o fim e no `HandCleanup` seguinte todos saem, como no drain de `03` §9, só desta mesa; entre mãos, saem já.
+2. **Sem dinheiro novo.** Nenhum assento novo (humano, fila ou bot: a troca bot → humano pendente vai para outra mesa); a recompra é recusada com `SERVER_DRAINING` antes de qualquer débito (a repetição de uma chave já processada continua devolvendo o desfecho gravado); bots não recompram.
+3. **Escrow congelado.** O Matchmaker não grava mais stacks no escrow da mesa nem confere a `INV-02-LEDGER` dela. O stack guardado de um assento retido (P-94) para de andar na suspensão e é gravado quando o estorno responder, no mesmo ponto das outras cadeiras.
+4. **Devolução pelo escrow.** O cash-out de cada `PlayerRemoved` da mesa suspensa paga o **stack do escrow** do assento (fim da última mão gravada + recompras debitadas depois), não o `PlayerRemoved.CashOut`, com a chave de sempre (`cashout:{mesa}:{assento}:{versão}`). É o crash recovery (`03` §5 regra 4) de uma mesa só: toda mão cujo fim não foi gravado no escrow é anulada no dinheiro (a da violação e, se o fim da anterior ainda estava na fila do Matchmaker, também ela), e quem saiu no meio dela antes da suspensão perde a contribuição no pote, como no LED-05 (P-79). Assento sem escrow: nada a pagar, alerta 4404. Carteira sem resposta: quarentena (`03` §5 regra 7), que lê o escrow e paga fora do laço.
+5. **Fim.** A mesa é destruída quando o último assento esvazia (quarentena e retenção seguram o assento como hoje). O jogador fica livre para entrar noutra mesa assim que o escrow dele volta (`ALREADY_SEATED` só enquanto houver escrow). Sem ban e sem flag automática (A5); a mesa não fica parada esperando um operador.
+
+Por gatilho:
+
+| # | Além da suspensão |
+|---|---|
+| 1 | A mesa suspende antes de o Matchmaker gravar o fim da mão da violação: o escrow fica no último fim de mão bom e as fichas criadas não são pagas. |
+| 2 | O alerta sai depois de gravar o escrow da mão auditada, então a devolução paga esse escrow. Ledger **menor** que o escrow (fichas na mesa sem débito; o caminho conhecido foi fechado pela M4-T19) paga o excesso, como o crash recovery pagaria: o alerta 4401 leva ledger, escrow e livro para o ajuste manual. Falso positivo do detector custa só o drain da mesa (o escrow auditado é o stack da mesa). |
+| 3 | O assento recusado devolve o escrow na hora, com a chave `{chave do cash-out}:e` (antes o escrow ficava órfão e o usuário preso em `ALREADY_SEATED` até reiniciar). `NOT_SEATED` no laço: nada a devolver (alerta 4404: as fichas da mesa não tinham lastro). |
+| 4 | **No laço** (a mesa recusou e o estorno volta com erro): a suspensão vem antes do próximo fim de mão, então o escrow do assento ainda tem o débito e a devolução o paga de volta (as fichas do débito não somem mais). A chave continua com o desfecho "estorno pendente" em memória (C3, P-141): a repetição devolve a recusa. **Na repetição fora do laço** (assento retido cujo estorno, sem resposta antes, volta com erro): o stack guardado é gravado e o débito fica de fora do escrow (somá-lo criaria fichas se ele não estiver lá), alerta 4404 com a chave e o valor para o ajuste manual. |
+
+### A7.3 Alerta
+
+O alerta é o log estruturado com `EventId` fixo (`Limiar.Server.Tables.IntegrityLog`), com a mensagem começando por `ALERTA INV-02`:
+
+| EventId | Nome | Nível | Quando | Campos |
+|---|---|---|---|---|
+| 4401 | `IntegrityViolation` | `Critical` | cada gatilho de A7.1 | gatilho, mesa, mão/versão, números (mesa, livro, ledger, escrow, chave, código) |
+| 4402 | `IntegrityTableSuspended` | `Critical` | uma vez por mesa suspensa | mesa, gatilho |
+| 4403 | `IntegrityEscrowRefund` | `Warning` | cada devolução pelo escrow | mesa, assento, chave, valor pago, valor da mesa |
+| 4404 | `IntegrityManualAdjust` | `Critical` | fichas que a reação não devolve: assento sem escrow, débito de recompra fora do escrow | mesa, assento, chave, valor |
+
+Página o operador: qualquer 4401, 4402 ou 4404. O ajuste manual usa `admin_adjust` (`03` §5, P-152). Logs do alerta não levam carta nem token (A2.3).
+
+### A7.4 Contadores
+
+| Contador | Onde | Tipo | Sinal |
+|---|---|---|---|
+| `ConservationViolations` | `TableActor` | total | gatilho 1 (sempre 0) |
+| `LedgerViolations` | Matchmaker | total | gatilho 2 (sempre 0) |
+| `CashOutRefusals` | Matchmaker | total | gatilho 3 (sempre 0) |
+| `SuspendedTables` | Matchmaker | total | mesas suspensas (sempre 0) |
+| `CashOutReplays` | Matchmaker | total | SEC-M4L-02 (sempre 0) |
+| `UncertainRebuys` | Matchmaker | total | recompra incerta (P-94); conta também o gatilho 4 |
+| `UncertainBuyIns` | Matchmaker | total | buy-in incerto (D-068) |
+| `QuarantinedSeats`, `RetainedSeats` | Matchmaker | agora | carteira sem resposta |
+
+Os "sempre 0" diferentes de 0 são bug crítico e já saem como 4401. Os outros são **observação** (não página): crescendo, ou `QuarantinedSeats`/`RetainedSeats` > 0 por mais de 5 min, é carteira instável. O `UncertainBuyIns` conta também o replay **não `Ok`** depois de uma tentativa que lançou (SEC-FX-01, P-138): chave antiga repetida (o `commandId` do cliente na chave do buy-in, até a P-136) ou de outra conta. Ele sobe sem débito e sem perda de fichas; só preocupa junto com erros da carteira no log. A exposição dos contadores fora do processo é a P-150.
+
+### A7.5 Testes (`Limiar.Server.Tests/Security/Inv02ReactionTests.cs`)
+
+| ID | Cenário (violação injetada) | Esperado |
+|---|---|---|
+| INV02-R1 | Gatilho 1: 10 fichas criadas no stack de um assento no meio da mão | Nenhuma mão nova; todos saem no cleanup; cada um recebe o escrow do último fim de mão bom; `Σ carteiras + bancas + escrow` = concedido; 4401 e 4402 no log; a mesa é destruída |
+| INV02-R2 | Gatilho 2: recompra aplicada na mesa sem débito | Suspensão no fim da mão; devolução pelo escrow; recompra seguinte recusada com `SERVER_DRAINING` sem débito; 4401 e 4402 |
+| INV02-R3 | Gatilho 3: a carteira recusa o cash-out (`INVALID_AMOUNT`) | O assento devolve o escrow com `{chave}:e`; o usuário entra noutra mesa (sem `ALREADY_SEATED`); mesa suspensa; 4401 e 4402 |
+| INV02-R4 | Gatilho 4 no laço: débito → mesa recusa → estorno recusado | A repetição da chave devolve a recusa; mesa suspensa antes do próximo fim de mão; o débito volta pela devolução do escrow (`Σ` = concedido); 4401 e 4402 |
+| INV02-R5 | Quarentena: cash-out sem resposta e, na repetição, recusado (`INVALID_AMOUNT`) | Devolução do escrow fora do laço, assento solto, mesa suspensa; 4401 e 4402 |
 
 ---
 
@@ -311,3 +382,4 @@ Violação → o simulador para, grava `failure-<seed>-<handNumber>.json` (estad
 | 2026-12-18 | D-064 | Revisão pós-merge de #93, #96, #97, #98 e #99 (P-111): A6 com o item dos papéis marcado na parte do repositório e dois itens novos (papéis na VPS; findings que bloqueiam o release); A2.3 com a contagem de online (o "é bot" de A2.1 vale para agregados). Findings: 0 Crítico, 1 Alto, 2 Médio, 1 Baixo, 6 Info. Ver `docs/reviews/m4-lote-t4-t9-t11-t15-t25-security-review.md` | Security & Anti-Cheat |
 | 2026-12-18 | D-065 | **Veto** do SEC-M4L2-01 (replay de buy-in depois de falha transitória senta sem débito, regra de ouro 6): bloqueia o release (M4-T16) e o PostgreSQL em produção até `fix/buyin-replay-apos-falha`; não bloqueia o staging | Security & Anti-Cheat |
 | 2026-12-18 | D-073 | Revisão pós-merge de #107 e #106 (P-133): os dois aprovados; **veto D-065 retirado** (SEC-M4L2-01 corrigido). A6: item dos findings que bloqueavam o release marcado (6 de 13). A4: rate limit descrito como implementado (balde único por `sub` em rewards, shop e cosméticos, depois da autenticação). Findings: 0 Crítico/Alto/Médio, 1 Baixo (anterior ao #107), 4 Info. P-124 decidida (D-074: o `commandId` não entra na chave do buy-in). Ver `docs/reviews/m4-fixes-106-107-security-review.md` | Security & Anti-Cheat |
+| 2026-12-19 | D-079 | A7 (M4-T20): reação à violação da INV-02. Quatro gatilhos (INV-02 da mesa, `INV-02-LEDGER`, cash-out recusado SEC-T8-03, estorno de recompra recusado SEC-T8-07) → mesa suspensa: sem mão nova, sem dinheiro novo, escrow congelado e cash-out pago pelo escrow (crash recovery de uma mesa só); alerta por `EventId` 4401–4404; contadores e o `UncertainBuyIns` com replay não `Ok` (SEC-FX-01). A6: item da reação. Testes INV02-R1..R5 | Security & Anti-Cheat |
