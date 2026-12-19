@@ -26,5 +26,10 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- AdMob (M4-T8): ID do APP. Em dev/staging é o ID de teste do Google; no release vem de
+             -PadmobAppId=ca-app-pub-...~... (build.gradle.kts). Só Rewarded: nenhum banner/intersticial. -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="${admobAppId}" />
     </application>
 </manifest>
