@@ -1,6 +1,9 @@
 using System.Security.Cryptography;
+using Limiar.Bots;
 using Limiar.Persistence;
+using Limiar.Server.Ads;
 using Limiar.Server.Persistence;
+using Limiar.Server.Security.Jobs;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
@@ -124,6 +127,10 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
     [InlineData("UPDATE ad_sessions SET user_id = user_id")]
     [InlineData("UPDATE ad_sessions SET expires_at = expires_at")]
     [InlineData("DELETE FROM ad_sessions")]
+    // flags de 04 A5 (M4-T13): a api só grava e lê; editar ou apagar uma flag é da revisão manual, fora da api
+    [InlineData("UPDATE security_flags SET kind = kind")]
+    [InlineData("DELETE FROM security_flags")]
+    [InlineData("TRUNCATE security_flags")]
     [InlineData("SELECT 1 FROM \"__EFMigrationsHistory\"")]
     public async Task The_api_role_is_refused(string sql)
     {
@@ -202,8 +209,8 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
         ["user_cosmetics"] = ("SELECT,INSERT", []),
         ["user_equipped"] = ("SELECT,INSERT", ["avatar_id", "card_back_id", "table_theme_id"]),
         ["ad_sessions"] = ("SELECT,INSERT", ["used_at"]), // M4-T7 (P-99)
-        // Sem acesso até o código existir (cada task concede em grants.sql, junto com a linha acima).
-        ["security_flags"] = ("", []),
+        ["security_flags"] = ("SELECT,INSERT", []), // M4-T13 (P-99)
+        // Sem acesso (a api não migra). Tabela nova nasce aqui até a task que cria o código conceder em grants.sql.
         ["__EFMigrationsHistory"] = ("", []),
     };
 
@@ -319,6 +326,16 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
         Assert.Equal(0, worker.Dropped);
 
         Assert.Equal([1L], await Query(fx.SuperuserConnectionString, "SELECT count(*) FROM hand_history", r => r.GetInt64(0)));
+
+        // Jobs de 04 A5 (M4-T13, P-99): leem hand_history, users e chip_ledger e gravam security_flags (SELECT da
+        // deduplicação + INSERT), sem nenhum UPDATE: a flag não bane.
+        var signals = new SsvSignalCollector();
+        signals.Rejected(SsvVerdict.BadSignature);
+        signals.Refused(user.ToString(), "UNKNOWN_NONCE");
+        var jobs = new SecurityJobsService(new PgSecurityJobStore(ds), signals, new SecurityJobsOptions(), new StrengthWeights(0.4, 0.6),
+            TimeProvider.System);
+        Assert.Equal(2, (await jobs.RunOnceAsync(CancellationToken.None)).Inserted);
+        Assert.Equal(["active"], await Query(fx.SuperuserConnectionString, $"SELECT status FROM users WHERE id = '{user}'", r => r.GetString(0)));
         // Conservação (regra de ouro 6): carteira = Σ lançamentos da conta; escrow vazio depois do recovery.
         Assert.Equal([(true, 0L)], await Query(fx.SuperuserConnectionString, $"""
             SELECT (SELECT balance FROM wallets WHERE user_id = '{user}') = (SELECT SUM(delta) FROM chip_ledger WHERE user_id = '{user}'),

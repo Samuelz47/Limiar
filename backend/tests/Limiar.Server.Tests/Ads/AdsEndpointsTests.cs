@@ -210,6 +210,29 @@ public sealed class AdsEndpointsTests(AuthDatabase db) : IClassFixture<AuthDatab
     }
 
     [Fact]
+    public async Task A5_ssv_invalid_signal_is_counted_in_memory_and_the_request_never_writes_a_flag()
+    {
+        // P-112, D-081 (M4-T13): 4201 e 4202 só contam no SsvSignalCollector; o job de hora em hora grava. Nada no pedido.
+        await using var app = App(adUnits: [FakeAdMob.AdUnit]);
+        var (http, user) = await LoginAsync(app);
+        var nonce = (await OpenSessionAsync(http)).GetProperty("nonce").GetString()!;
+        var signals = app.Services.GetRequiredService<Limiar.Server.Security.Jobs.SsvSignalCollector>();
+        signals.Drain();
+        var flagsBefore = await db.LongAsync("SELECT count(*) FROM security_flags");
+
+        using var forger = new FakeAdMob(_google.KeyId);
+        Assert.Equal(HttpStatusCode.BadRequest, (await http.GetAsync(Ssv + forger.Query(FakeAdMob.Content(user.ToString(), nonce, "forged-9")))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync(SignedSsv(user, "n_naoexiste000000000009"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync(SignedSsv(user, nonce, adUnit: "ca-app-pub-0000000000000000/9"))).StatusCode);
+
+        var w = signals.Drain();
+        Assert.Equal(1, w.Rejected["BadSignature"]);
+        Assert.Equal(2, w.Refused.Where(kv => kv.Key.UserId == user.ToString()).Sum(kv => kv.Value));
+        Assert.Contains(w.Refused.Keys, k => k.Outcome == "AD_UNIT");
+        Assert.Equal(flagsBefore, await db.LongAsync("SELECT count(*) FROM security_flags"));
+    }
+
+    [Fact]
     public async Task Expired_nonce_is_answered_200_and_credits_nothing()
     {
         await using var app = App();
