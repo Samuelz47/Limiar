@@ -169,7 +169,7 @@ Pedido (não condição): acrescentar ao #117 os testes desta revisão como `bac
 |---|---|
 | C1 | **Cumprida.** Os cinco itens de §6 estão na A7 (abertura, A7.1 gatilho 3, A7.2 gatilhos 2 e 4, A7.3 4404) e na `03` §5 regra 7, com a linha da D-079 no changelog do `04` |
 | C2 | **Cumprida.** `main` trazida duas vezes (#116 em `d31e6e9`, #115 em `f8da604`), sem conflito; `P_141_*` com a asserção estrita (§5.3) |
-| Pedido | **Atendido.** `Review117SecurityTests.cs` está no #117, idêntico ao desta revisão; a cópia em `docs/reviews/` sai deste PR depois do merge do #117 (P-164) |
+| Pedido | **Atendido.** `Review117SecurityTests.cs` está no #117, idêntico ao desta revisão; a cópia em `docs/reviews/` saiu deste PR depois do merge do #117 (`dbfe0fe`; P-164) |
 
 ## 9. Evidência de execução
 
@@ -221,7 +221,7 @@ Testes desta revisão (`backend/tests/Limiar.Server.Tests/Security/Review117Secu
 | **P-161** (nova) | SEC-R117-03: gatilho 4 fora do laço grava `Latest + débito` quando o débito está confirmado; teste INV02-R6; inverter `SEC_R117_03_*`. BE; Baixo; junto da P-146 |
 | **P-162** (nova) | SEC-R117-02: escrow atrasado depois de falha de gravação do fim de mão não pode virar gatilho 3 nem anular a mão só para uma parte da mesa; inverter `SEC_R117_02_*`. BE + SEC; Baixo |
 | **P-163** (nova) | Condições **C1** e **C2** do #117. **Resolvida no #117** (head `591b42c`, §8) |
-| **P-164** (nova) | Testes desta revisão no repositório. **Resolvida no #117** (`Security/Review117SecurityTests.cs`); a cópia em `docs/reviews/` sai deste PR depois do merge do #117 |
+| **P-164** (nova) | Testes desta revisão no repositório. **Resolvida no #117** (`Security/Review117SecurityTests.cs`); a cópia em `docs/reviews/` saiu deste PR depois do merge do #117 (`dbfe0fe`) |
 | P-146 | Acrescentar ao `fix/` o SEC-R117-04 (`Latest` só depois da gravação) |
 | P-151 | Acrescentar o SEC-R117-06 (valor anunciado na devolução que vai para a quarentena) |
 | P-152 | O runbook do ajuste manual cobre os dois sentidos do gatilho 2 (devolver débito; registrar excesso pago) |
