@@ -355,6 +355,32 @@ A conta é criada **em silêncio** no 1º acesso (`03` §3.7, `POST /api/auth/gu
 - Depois da conta nova, o app reconecta o hub na hora (sem esperar o backoff).
 - Os tokens ficam no Keychain/Keystore (`flutter_secure_storage`); o `deviceId` é um id aleatório gravado ali, na primeira abertura.
 
+### 4.6 Vídeos recompensados (M4-T8, D-085)
+
+Só **Rewarded** (`02` §3.3): nenhum banner, intersticial, rewarded interstitial, app open ou nativo, nem IAP. O vídeo só é pedido na tela de Recompensas (o servidor recusa com `409 SEATED` a quem está numa mesa).
+
+**Fluxo** (`02` §3.4; o app nunca credita): toque no slot → `POST /api/ads/session` (`nonce`) → `RewardedAd.load` do bloco do build → SSV com `userId` = `users.id` da conta e `customData` = `nonce` → `show()`. O callback `onUserEarnedReward` **não muda o saldo**: só marca que o anúncio foi até o fim. Com o anúncio fechado, o app consulta `GET /api/rewards/status` a cada 1 s, até 10 vezes, esperando `ads.usedToday` subir; o saldo mostrado é o do status (MOB-06). Se o servidor não confirmar em 10 s, o aviso é "Vídeo concluído. As fichas entram quando o servidor confirmar." e a próxima abertura da tela consulta de novo (o SSV do Google pode atrasar). Anúncio fechado antes do fim não consulta nada.
+
+| Slot (`index` × `usedToday`) | Texto | Ação |
+|---|---|---|
+| `index < usedToday` | `ASSISTIDO` + selo | nenhuma |
+| `index == usedToday`, build com vídeo, sem espera | `ASSISTIR +<amount>` (cor de botão) | toque abre o fluxo; alvo mínimo 48 dp |
+| `index == usedToday`, sessão/anúncio em andamento | `ABRINDO VÍDEO...` / `CONFIRMANDO...` | nenhuma (sem toque duplo) |
+| `index == usedToday`, `ads.nextAvailableAt` no futuro | `LIBERA EM HH:MM:SS` (`deadline − serverNow`, 1 s) | nenhuma; volta sozinho ao chegar a zero |
+| `index > usedToday`, ou build sem vídeo | `ASSISTIR +<amount>` apagado | nenhuma |
+
+Avisos (PT-BR, banner acima do botão `RESGATAR`; erro em `danger`, aviso em `surface`): vídeo confirmado `Vídeo confirmado: +300 fichas.` (SFX `purchase` + haptic médio, como o resgate, P-123); recusas `Saia da mesa para assistir a um vídeo.`, `Você já assistiu aos vídeos de hoje. Volte amanhã.`, `Aguarde um instante para o próximo vídeo.`, `Muitos pedidos. Tente de novo em instantes.`; falhas `Nenhum vídeo disponível agora. Tente mais tarde.`, `Vídeos indisponíveis nesta versão.` (prod sem ID real), `Assista ao vídeo até o fim para ganhar as fichas.` (fechou antes), `Sem conexão com o servidor. Tente de novo.`.
+
+**IDs do AdMob** (`core/ads/ad_units.dart`; P-113): **dev e staging só usam os IDs de teste públicos do Google** (clicar em anúncio de produção da própria conta é tráfego inválido); **prod exige os IDs reais** e, sem eles, não mostra vídeo em vez de cair num ID de teste. Os IDs reais vêm da conta AdMob do PO e entram assim:
+
+| ID | Onde entra |
+|---|---|
+| Bloco Rewarded Android / iOS (`ca-app-pub-…/…`) | build do app: `--dart-define=ADMOB_REWARDED_ANDROID=…` e `--dart-define=ADMOB_REWARDED_IOS=…`; servidor: `Ads__AdMob__AdUnitIds__0` (Android) e `__1` (iOS) no compose/`.env` (lista vazia = o SSV aceita qualquer bloco assinado pelo Google) |
+| ID do **app** Android (`ca-app-pub-…~…`) | `-PadmobAppId=…` no Gradle (`android/app/build.gradle.kts`; manifesto `com.google.android.gms.ads.APPLICATION_ID`) |
+| ID do **app** iOS | `ADMOB_APP_ID` em `ios/Flutter/Release.xcconfig` (`Info.plist`, `GADApplicationIdentifier`) |
+
+`tools/check_ads_formats.sh --source` e `test/core/ads/ad_formats_test.dart` barram qualquer formato fora do escopo no código e só deixam `core/ads/admob_gateway.dart` importar `google_mobile_ads`; `--binary <apk|aab|ipa> [--release]` faz a busca de classes no snapshot Dart do build e, no release, recusa o ID de app de teste. SDK: `google_mobile_ads` 9.3.0 (Apache-2.0; traz `webview_flutter*`, BSD-3-Clause).
+
 ## 5. Game feel e movimento
 
 Física: `SpringSimulation` + `AnimationController.animateWith` (sem pacote extra). Um único `Ticker` por mesa (`TableAnimator`) movimenta idle e partículas.
@@ -458,3 +484,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior). Por padrão respeit
 | 2026-12-16 | D-049 | §4.1, §4.4 (novo) e §5.2: ajustes do playtest da M3-T15 (M4-T21). `SAIR DA MESA` sai da barra e vira confirmação no `←` (P-54); tira "ESCOLHA A CARTA PARA MOSTRAR" + dica (P-55); leque em `NA MÃO` × `À MOSTRA` (P-59); aposta da rodada por assento lida de `roundContrib` (P-60); coroa, moldura e `+valor` do premiado (P-61); anel do timer fica em perímetro, com cor por segundos restantes (P-52). Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |
 | 2026-12-16 | D-054 | §4.5 (novo): conta guest criada sem tela; aviso em tela cheia quando o refresh é recusado (`CONTINUAR` abre a conta nova), conta suspensa e limite de contas na rede; sem asset novo (M4-T4; P-74 lado do cliente) | Mobile & Game Feel Dev |
 | 2026-12-16 | D-061 | §3.3 e §4.2: sprites da tela de Recompensas (M4-T6), decisão do PO: calendário de 7 dias em fases da lua (`rewards/moon_day_1..7`, 64×64, padrão D) e selo de resgatado (`rewards/stamp_claimed`, 40×40), trilha B (desenhados em código a partir da lua das faces); estados do tile no app | PO (via pipeline de assets) |
+| 2026-12-19 | D-085 | §4.6 (novo): vídeos recompensados no app (M4-T8). Fluxo sessão → anúncio com SSV → consulta ao status (1 s, até 10 s), estados e textos dos 3 slots, `nextAvailableAt` como `LIBERA EM`, IDs de teste em dev/staging e IDs reais só em prod (onde cada um entra), escopo só Rewarded barrado por script e teste; `google_mobile_ads` 9.3.0 (Apache-2.0). Sem regra nova de `01`/`02` e sem mudança de contrato; sem asset novo | Mobile & Game Feel Dev |
