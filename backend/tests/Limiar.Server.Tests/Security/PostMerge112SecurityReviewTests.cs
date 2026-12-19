@@ -148,7 +148,7 @@ public sealed class PostMerge112SecurityReviewTests(PgContainerFixture pg)
                          tableIds: () => $"r112p{Interlocked.Increment(ref firstBoot)}"))
         {
             h1.HumansPlay = false;
-            h1.ExpectLedgerViolations = true; // o débito que o estorno não desfez some no próximo fim de mão (M4-T20)
+            h1.ExpectLedgerViolations = true; // antes da M4-T20, o débito que o estorno não desfez sumia no próximo fim de mão
             var seat = await h1.SeatAsync(a, buyIn: 400);
             seatTable = seat.TableId;
             granted = await db.GrantedAsync();
@@ -156,7 +156,8 @@ public sealed class PostMerge112SecurityReviewTests(PgContainerFixture pg)
             Assert.Equal(Drain, (await h1.Matchmaker.RebuyAsync(a, 100, Cmd.Id("p141"))).ErrorCode);
             await h1.AdvanceUntilAsync(() => h1.Matchmaker.RetainedSeats == 0);
             Assert.True(wallet!.Refused > 0);
-            Assert.Equal(Drain, (await h1.Matchmaker.RebuyAsync(a, 100, Cmd.Id("p141"))).ErrorCode); // pendente, em memória
+            Assert.Equal(1, h1.Matchmaker.SuspendedTables); // gatilho 4 fora do laço (M4-T20): a mesa vazia drena e "a" sai
+            Assert.Equal(ErrorCodes.NotSeated, (await h1.Matchmaker.RebuyAsync(a, 100, Cmd.Id("p141"))).ErrorCode); // recusa, nunca "aplicada"
             var op = await db.Wallet.FindTopUpAsync(new TopUpRequest(seat.TableId, seat.Seat, 100, key));
             Assert.True(op!.Ok); // no banco, a chave ainda diz "débito feito": só a memória responde a recusa
         }

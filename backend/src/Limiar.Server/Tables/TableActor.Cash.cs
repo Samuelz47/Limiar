@@ -70,8 +70,9 @@ public sealed record TableCashView(long StateVersion, TableCashBook Book, long C
 /// débito continua acontecendo antes do <see cref="RebuyAsync"/> e a recusa dele continua estornando: a pré-checagem
 /// não substitui o estorno, porque a mesa pode mudar entre as duas mensagens.</item>
 /// <item><b>Livro de fichas</b> (<see cref="TableCashBook"/>): conferido a cada lote aplicado; divergência é bug crítico
-/// (regra de ouro 6) e vai para o log como <c>INV-02</c>. A conferência contra ledger e escrow (<c>INV-02-LEDGER</c>) é do
-/// Matchmaker.</item>
+/// (regra de ouro 6): alerta 4401 (<see cref="IntegrityLog"/>) e a mesa para de iniciar mãos no próprio lote (04 A7.2,
+/// gatilho 1). O resto da reação (saída de todos, cash-out pelo escrow) é do Matchmaker, que lê
+/// <see cref="ConservationViolations"/>. A conferência contra ledger e escrow (<c>INV-02-LEDGER</c>) também é dele.</item>
 /// </list>
 /// Fold de quem sai no meio da mão, dinheiro morto, assento livre só no cleanup, oferta de recompra de 10 s e remoção
 /// por AFK/<c>broke</c> são do engine (<see cref="TableEngine"/>); o cash-out de cada <see cref="PlayerRemoved"/> é
@@ -83,7 +84,11 @@ public sealed partial class TableActor
     private TableCashBook _cash = TableCashBook.Empty;
     private long _cashViolations;
 
-    /// <summary>Lotes em que a INV-02 da mesa falhou desde a criação (0 sempre; diferente disso é bug crítico).</summary>
+    /// <summary>
+    /// Lotes em que a INV-02 da mesa falhou desde a criação (0 sempre; diferente disso é bug crítico). É escrito antes de
+    /// publicar o lote da violação, então o Matchmaker já o vê ao processar esse lote (04 A7.2: suspende antes de gravar o
+    /// escrow do fim daquela mão).
+    /// </summary>
     public long ConservationViolations => Volatile.Read(ref _cashViolations);
 
     /// <summary>Livro de fichas e fichas na mesa, lidos juntos na thread da mesa (depois de tudo o que já está na fila).</summary>
@@ -154,16 +159,25 @@ public sealed partial class TableActor
 
     /// <summary>
     /// Atualiza o livro com o lote recém-aplicado e confere a INV-02 da mesa. Chamado por <c>Apply</c> logo depois de
-    /// gravar o estado, na thread da mesa.
+    /// gravar o estado e antes de publicar o lote, na thread da mesa.
+    /// <para>
+    /// Violação (04 A7, gatilho 1): alerta 4401 e a mesa liga o drain dela mesma, então o <c>Apply</c> que chamou já não
+    /// inicia mão nova e o próximo <c>HandCleanup</c> tira todos. Os cash-outs dessa saída são pagos pelo escrow, não pelo
+    /// número da mesa (Matchmaker, A7.2 item 4): as fichas criadas não saem da mesa.
+    /// </para>
     /// </summary>
     private void Account(TableState state, ImmutableArray<DomainEvent> events, long firstVersion)
     {
         _cash = _cash.With(events);
         if (state.ChipsOnTable == _cash.Expected)
             return;
+        var details = $"versão {firstVersion}: fichas na mesa {state.ChipsOnTable} ≠ buy-ins {_cash.BuyIns} + recompras " +
+                      $"{_cash.Rebuys} − cash-outs {_cash.CashOuts}";
         Volatile.Write(ref _cashViolations, _cashViolations + 1);
-        _services.Log.LogCritical(
-            "Mesa {TableId}: INV-02 violada na versão {Version}: fichas na mesa {Chips} ≠ buy-ins {BuyIns} + recompras {Rebuys} − cash-outs {CashOuts}",
-            TableId, firstVersion, state.ChipsOnTable, _cash.BuyIns, _cash.Rebuys, _cash.CashOuts);
+        _draining = true;
+        if (_cashViolations == 1)
+            IntegrityLog.Violation(_services.Log, IntegrityLog.TableInv02, TableId, details + "; sem mão nova");
+        else // a mesa já está suspensa e a diferença costuma seguir nos lotes até todos saírem: um alerta por mesa basta
+            _services.Log.LogWarning("Mesa {TableId}: INV-02 segue violada (mesa suspensa): {Details}", TableId, details);
     }
 }
