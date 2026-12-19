@@ -100,6 +100,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
                   )
                 : SingleChildScrollView(child: _content(c, s)),
           ),
+          if (c.notice != null && s != null) _NoticeBanner(text: c.notice!),
           if (c.error != null && s != null) _ErrorBanner(text: c.error!),
           if (s != null && c.phase == RewardsPhase.failed)
             LobbyButton(label: 'TENTAR DE NOVO', onTap: c.load),
@@ -148,7 +149,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
         Text('Vídeos de hoje', style: LimiarText.label),
         const SizedBox(height: 8),
         for (var i = 0; i < s.ads.max; i++) ...<Widget>[
-          _VideoSlot(index: i, ads: s.ads),
+          _VideoSlot(index: i, controller: c),
           const SizedBox(height: 8),
         ],
         const SizedBox(height: 8),
@@ -311,52 +312,128 @@ class _DayTileState extends State<DayTile> with SingleTickerProviderStateMixin {
   }
 }
 
-class _VideoSlot extends StatelessWidget {
-  const _VideoSlot({required this.index, required this.ads});
+/// Slot de vídeo. O estado vem do servidor (`usedToday`, `nextAvailableAt`); o único slot com ação
+/// é o **próximo** (`index == usedToday`), e só se o build tem vídeo e o servidor não pediu espera.
+/// O valor mostrado é o `amount` do servidor; nada é creditado aqui.
+class _VideoSlot extends StatefulWidget {
+  const _VideoSlot({required this.index, required this.controller});
 
   final int index;
-  final AdsStatus ads;
+  final RewardsController controller;
+
+  @override
+  State<_VideoSlot> createState() => _VideoSlotState();
+}
+
+class _VideoSlotState extends State<_VideoSlot> {
+  Timer? _ticker;
+
+  RewardsController get _c => widget.controller;
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  /// Enquanto o servidor pede espera, redesenha a cada segundo (`deadline − serverNow`).
+  void _syncTicker(bool waiting) {
+    if (waiting && _ticker == null) {
+      _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted) return;
+        if (_c.untilNextVideo() == null) {
+          _ticker?.cancel();
+          _ticker = null;
+        }
+        setState(() {});
+      });
+    } else if (!waiting && _ticker != null) {
+      _ticker?.cancel();
+      _ticker = null;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final ads = _c.status!.ads;
+    final index = widget.index;
     final used = index < ads.usedToday;
-    return Semantics(
-      label: used
-          ? 'Vídeo ${index + 1}, assistido'
-          : 'Vídeo ${index + 1}, indisponível por enquanto',
-      excludeSemantics: true,
-      child: PixelPanel(
-        key: Key('slot-$index'),
-        style: PixelPanelStyle.button,
-        paddingAp: Spacing.s3,
-        child: Row(
-          children: <Widget>[
-            if (used)
-              Image.asset(
-                'assets/sprites/rewards/stamp_claimed.png',
-                width: PixelGrid.of(context).toDp(20),
-                height: PixelGrid.of(context).toDp(20),
-                fit: BoxFit.fill,
-                filterQuality: FilterQuality.none,
-                isAntiAlias: false,
-                excludeFromSemantics: true,
-              )
-            else
-              const IconSprite('video', sizeAp: 12),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                used ? 'ASSISTIDO' : 'ASSISTIR +${formatChips(ads.amount)}',
-                style: LimiarText.label.copyWith(
-                  color: used
-                      ? LimiarColors.text300
-                      : PixelPanelStyle.disabled.onFill,
-                ),
-              ),
-            ),
-          ],
-        ),
+    final isNext = index == ads.usedToday;
+    final wait = isNext ? _c.untilNextVideo() : null;
+    _syncTicker(wait != null);
+    final busy = _c.video != VideoPhase.idle;
+    final actionable = isNext && _c.videoEnabled && wait == null && !busy;
+
+    final String label;
+    final String semantics;
+    if (used) {
+      label = 'ASSISTIDO';
+      semantics = 'Vídeo ${index + 1}, assistido';
+    } else if (isNext && busy) {
+      label = _c.video == VideoPhase.opening
+          ? 'ABRINDO VÍDEO...'
+          : 'CONFIRMANDO...';
+      semantics = 'Vídeo ${index + 1}, $label';
+    } else if (wait != null) {
+      label = 'LIBERA EM ${formatCountdown(wait)}';
+      semantics = 'Vídeo ${index + 1}, libera em ${formatCountdown(wait)}';
+    } else if (actionable) {
+      label = 'ASSISTIR +${formatChips(ads.amount)}';
+      semantics =
+          'Assistir ao vídeo ${index + 1} para ganhar ${formatChips(ads.amount)} fichas';
+    } else {
+      label = 'ASSISTIR +${formatChips(ads.amount)}';
+      semantics = 'Vídeo ${index + 1}, indisponível por enquanto';
+    }
+    final textColor = used
+        ? LimiarColors.text300
+        : actionable
+            ? PixelPanelStyle.button.onFill
+            : PixelPanelStyle.disabled.onFill;
+
+    Widget slot = PixelPanel(
+      key: Key('slot-$index'),
+      style: PixelPanelStyle.button,
+      paddingAp: Spacing.s3,
+      child: Row(
+        children: <Widget>[
+          if (used)
+            Image.asset(
+              'assets/sprites/rewards/stamp_claimed.png',
+              width: PixelGrid.of(context).toDp(20),
+              height: PixelGrid.of(context).toDp(20),
+              fit: BoxFit.fill,
+              filterQuality: FilterQuality.none,
+              isAntiAlias: false,
+              excludeFromSemantics: true,
+            )
+          else
+            const IconSprite('video', sizeAp: 12),
+          const SizedBox(width: 8),
+          Expanded(
+            child:
+                Text(label, style: LimiarText.label.copyWith(color: textColor)),
+          ),
+        ],
       ),
+    );
+    if (actionable) {
+      slot = GestureDetector(
+        key: Key('slot-$index-watch'),
+        behavior: HitTestBehavior.opaque,
+        onTap: _c.watchVideo,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: kMinTouchTargetDp),
+          child: slot,
+        ),
+      );
+    }
+    return Semantics(
+      label: semantics,
+      button: actionable,
+      enabled: actionable || used ? null : false,
+      excludeSemantics: true,
+      child: slot,
     );
   }
 }
@@ -412,6 +489,30 @@ class _CountdownState extends State<Countdown> {
           Text('Próxima recompensa em', style: LimiarText.caption),
           Text(text, key: const Key('rewards-countdown'), style: LimiarText.title),
         ],
+      ),
+    );
+  }
+}
+
+class _NoticeBanner extends StatelessWidget {
+  const _NoticeBanner({required this.text});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Semantics(
+        liveRegion: true,
+        child: PixelPanel(
+          style: PixelPanelStyle.surface,
+          paddingAp: Spacing.s3,
+          child: Text(
+            text,
+            key: const Key('rewards-notice'),
+            style: LimiarText.body,
+          ),
+        ),
       ),
     );
   }

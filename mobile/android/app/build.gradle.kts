@@ -25,6 +25,14 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // AdMob (M4-T8, P-113): ID do APP no manifesto. Sem `-PadmobAppId=...` vale o ID de teste
+        // público do Google. No release, passar o ID real da conta AdMob do PO (nunca commitar):
+        //   flutter build appbundle --release ... -PadmobAppId=ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY
+        // (ou `admobAppId` em ~/.gradle/gradle.properties). `tools/check_ads_formats.sh --release`
+        // recusa um binário de release com o ID de teste.
+        manifestPlaceholders["admobAppId"] =
+            (project.findProperty("admobAppId") as String?)
+                ?: "ca-app-pub-3940256099942544~3347511713"
     }
 
     buildTypes {

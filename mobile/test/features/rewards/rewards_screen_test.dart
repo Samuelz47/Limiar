@@ -4,7 +4,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:limiar/core/audio/sfx_service.dart';
 import 'package:limiar/core/auth/rest_client.dart';
-import 'package:limiar/core/pixel/pixel.dart';
 import 'package:limiar/core/time/server_clock.dart';
 import 'package:limiar/features/rewards/rewards_api.dart';
 import 'package:limiar/features/rewards/rewards_controller.dart';
@@ -13,61 +12,10 @@ import 'package:limiar/features/table/fx/haptics.dart';
 import 'package:limiar/features/table/fx/pop_digits.dart';
 
 import '../../support/fx_fakes.dart';
+import '../../support/rewards_fakes.dart';
 import '../../support/table_harness.dart';
 
-final int _reset = DateTime.utc(2026, 12, 19).millisecondsSinceEpoch;
-
-RewardsStatus status({
-  bool claimed = false,
-  int streak = 3,
-  int balance = 3150,
-  int adsUsed = 1,
-}) =>
-    RewardsStatus(
-      dailyLogin: DailyLoginStatus(
-        claimedToday: claimed,
-        streakDay: streak,
-        nextAmount: 300,
-      ),
-      ads: AdsStatus(usedToday: adsUsed, max: 3, amount: 300),
-      nextResetEpochMs: _reset,
-      balance: balance,
-    );
-
-class FakeRewardsApi implements RewardsApi {
-  final List<Object> statuses = <Object>[];
-  final List<ClaimOutcome> claims = <ClaimOutcome>[];
-  int statusCalls = 0;
-  int claimCalls = 0;
-  Completer<void>? holdClaim;
-
-  @override
-  Future<RewardsStatus> status() async {
-    statusCalls++;
-    final item = statuses.length > 1 ? statuses.removeAt(0) : statuses.first;
-    if (item is Exception) throw item;
-    return item as RewardsStatus;
-  }
-
-  @override
-  Future<ClaimOutcome> claim() async {
-    claimCalls++;
-    final gate = holdClaim;
-    if (gate != null) await gate.future;
-    return claims.removeAt(0);
-  }
-}
-
-/// Raiz de teste: `MediaQuery` da tela de teste e a `PixelGrid`.
-Widget screenHarness(Widget screen) => Directionality(
-      textDirection: TextDirection.ltr,
-      child: Builder(
-        builder: (context) => MediaQuery.fromView(
-          view: View.of(context),
-          child: PixelGrid(child: screen),
-        ),
-      ),
-    );
+final int _reset = kRewardsResetMs;
 
 void main() {
   setUpAll(loadAppFonts);
