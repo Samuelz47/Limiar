@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Limiar.Engine.Events;
@@ -8,6 +9,9 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Limiar.Server.Persistence;
+
+/// <summary>Assento participante no <c>hand_history.summary</c> (M4-T13): <c>UserId</c> null para bot ou ocupante desconhecido.</summary>
+internal sealed record HandHistorySeat(int Seat, string? UserId, bool Bot);
 
 /// <summary>
 /// Decorador do <see cref="ITableEventSink"/> externo (Projector): entrega primeiro ao destino original e depois junta os
@@ -44,7 +48,7 @@ public sealed class HandHistorySink(ITableEventSink inner, PersistenceWorker wor
         {
             var e = update.Events[i];
             if (e is HandStarted started)
-                _hands[update.TableId] = new HandBuffer(started, update.ServerTimeMs);
+                _hands[update.TableId] = new HandBuffer(started, update.ServerTimeMs, SeatsOf(update.TableId, started));
             if (!_hands.TryGetValue(update.TableId, out var hand))
                 continue;
 
@@ -61,19 +65,44 @@ public sealed class HandHistorySink(ITableEventSink inner, PersistenceWorker wor
     private HandRecord Build(string tableId, HandBuffer hand, long endedAtMs)
     {
         var tier = _registry.TryGetTable(tableId, out var t) ? t.Tier : "rookie";
-        var summary = JsonSerializer.Serialize(new
-        {
-            handId = hand.Started.HandId,
-            handNumber = hand.Started.HandNumber,
-            events = hand.Events.Select(h => new { type = h.Type, version = h.Version, data = (object)h.Event }),
-        }, Json);
+        var summary = SerializeSummary(hand.Started, hand.Seats, hand.Events.Select(h => (h.Event, h.Version)));
         return new HandRecord(hand.Started.HandId, tableId, tier, hand.Started.HandNumber, hand.Limit,
             hand.StartedAtMs, endedAtMs, summary);
     }
 
-    private sealed class HandBuffer(HandStarted started, long startedAtMs)
+    /// <summary>
+    /// O JSON do <c>hand_history.summary</c>: <c>handId</c>, <c>handNumber</c>, <c>seats</c> e os eventos de domínio em ordem
+    /// (<c>type</c> = nome do tipo). Os jobs de 04 A5 (M4-T13) leem este formato; os testes deles montam os fixtures por aqui.
+    /// </summary>
+    internal static string SerializeSummary(HandStarted started, IReadOnlyList<HandHistorySeat> seats,
+        IEnumerable<(DomainEvent Event, long Version)> events) =>
+        JsonSerializer.Serialize(new
+        {
+            handId = started.HandId,
+            handNumber = started.HandNumber,
+            seats,
+            events = events.Select(h => new { type = h.Event.GetType().Name, version = h.Version, data = (object)h.Event }),
+        }, Json);
+
+    /// <summary>
+    /// Quem estava em cada assento participante no <c>HandStarted</c> (M4-T13): <c>userId</c> da conta (null para bot ou
+    /// assento que o registro não conhece). Os jobs de 04 A5 atribuem as mãos às contas por aqui; o <c>playerId</c> dos
+    /// eventos é opaco e muda a cada mesa. Só servidor, como o resto do resumo.
+    /// </summary>
+    private ImmutableArray<HandHistorySeat> SeatsOf(string tableId, HandStarted started)
+    {
+        _registry.TryGetTable(tableId, out var table);
+        return [.. started.Participants.Select(seat =>
+        {
+            var s = table is not null && seat >= 0 && seat < table.Seats.Length ? table.Seats[seat] : null;
+            return new HandHistorySeat(seat, s?.UserId, s?.IsBot ?? false);
+        })];
+    }
+
+    private sealed class HandBuffer(HandStarted started, long startedAtMs, ImmutableArray<HandHistorySeat> seats)
     {
         public HandStarted Started { get; } = started;
+        public ImmutableArray<HandHistorySeat> Seats { get; } = seats;
         public long StartedAtMs { get; } = startedAtMs;
         public int Limit { get; set; }
         public List<HandEvent> Events { get; } = [];

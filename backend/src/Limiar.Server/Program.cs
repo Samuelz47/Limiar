@@ -7,6 +7,7 @@ using Limiar.Server.Hubs;
 using Limiar.Server.Matchmaking;
 using Limiar.Server.Persistence;
 using Limiar.Server.Projections;
+using Limiar.Server.Security.Jobs;
 using Limiar.Server.Tables;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -77,6 +78,7 @@ builder.Services.AddSingleton<ITableGateway, TableGateway>();
 builder.Services.AddLimiarHub(builder.Configuration);
 builder.Services.AddUserRateLimit(); builder.Services.AddShop(builder.Configuration); builder.Services.AddRewards(builder.Configuration); // M4-T5: login diário (só com ConnectionStrings:Limiar)
 builder.Services.AddAds(builder.Configuration); // M4-T7: Rewarded + SSV (só com ConnectionStrings:Limiar)
+builder.Services.AddSecurityJobs(builder.Configuration); // M4-T13: jobs de 04 A5 de hora em hora (só com ConnectionStrings:Limiar)
 
 var app = builder.Build();
 

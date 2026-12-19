@@ -4,6 +4,7 @@ using System.Threading.RateLimiting;
 using Limiar.Persistence;
 using Limiar.Server.Ads;
 using Limiar.Server.Config;
+using Limiar.Server.Security.Jobs;
 using Limiar.Server.Tables;
 using Limiar.Server.Wallet;
 using Microsoft.AspNetCore.RateLimiting;
@@ -125,6 +126,7 @@ public static partial class AdsEndpoints
         ILoggerFactory loggers, IServiceProvider services, CancellationToken ct)
     {
         var log = loggers.CreateLogger(typeof(AdsEndpoints));
+        var signals = services.GetService<SsvSignalCollector>();
 
         // 1. Assinatura (sem banco).
         var v = await verifier.VerifyAsync(http.Request.QueryString.Value, ct);
@@ -132,6 +134,7 @@ public static partial class AdsEndpoints
         {
             SsvVerifier.TrySplit(http.Request.QueryString.Value, out _, out _, out var keyId);
             AdsLog.SsvRejected(log, v.Verdict, keyId);
+            signals?.Rejected(v.Verdict); // 04 A5 "SSV inválido": só memória; o job grava depois (P-112, D-081)
             return v.Verdict == SsvVerdict.KeysUnavailable
                 ? Error(503, "KEYS_UNAVAILABLE", "Tente de novo.")
                 : Error(400, "INVALID_SIGNATURE", "Assinatura inválida.");
@@ -143,6 +146,7 @@ public static partial class AdsEndpoints
         IResult Refuse(string outcome)
         {
             AdsLog.SsvRefused(log, outcome, Clip(cb.TransactionId), Clip(cb.UserId), Clip(prefix));
+            signals?.Refused(Clip(cb.UserId), outcome);
             return Results.Ok();
         }
 
