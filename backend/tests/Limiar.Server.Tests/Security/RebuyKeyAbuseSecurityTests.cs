@@ -172,17 +172,17 @@ public sealed class RebuyKeyAbuseSecurityTests(ITestOutputHelper output)
 
     /// <summary>
     /// Falha no meio: débito feito → mesa recusa (a mão começou entre a pré-checagem e a recompra) → o estorno falha (no M4:
-    /// erro de banco). Propriedades de segurança: nenhuma ficha criada e a <c>INV-02-LEDGER</c> acusa no fim da mão seguinte
-    /// (o ledger tem um débito que a mesa nunca recebeu: o sentido contrário ao teste de <c>RebuyReplayTests</c>).
-    /// A repetição da chave devolve a recusa da mesa, nunca "aplicada" (SEC-T8-07, condição C3 da M4-T18, D-075: o desfecho
-    /// "estorno pendente" fica no Matchmaker, porque a carteira ainda diz "débito feito"); as fichas do débito somem do escrow
-    /// no <c>PersistHandAsync</c> (nunca são criadas) e a reação é da M4-T20.
+    /// erro de banco). Propriedades de segurança: nenhuma ficha criada e nenhuma perdida. A repetição da chave devolve a
+    /// recusa da mesa, nunca "aplicada" (SEC-T8-07, condição C3 da M4-T18, D-075: o desfecho "estorno pendente" fica no
+    /// Matchmaker, porque a carteira ainda diz "débito feito"). Reação (M4-T20, 04 A7, gatilho 4): a mesa é suspensa na
+    /// recusa do estorno, antes do próximo fim de mão; o escrow congela com o débito e a devolução pelo escrow o paga de volta
+    /// (até a M4-T20, as fichas do débito sumiam no <c>PersistHandAsync</c> e só a <c>INV-02-LEDGER</c> acusava).
     /// </summary>
     [Fact]
-    public async Task Debit_then_table_refusal_then_failed_revert_mints_nothing_and_is_flagged_by_INV_02_ledger()
+    public async Task Debit_then_table_refusal_then_failed_revert_mints_nothing_and_suspends_the_table()
     {
         FailingRevertWallet? hooked = null;
-        await using var h = new MatchmakerHarness(wrapWallet: w => hooked = new FailingRevertWallet(w)) { ExpectLedgerViolations = true };
+        await using var h = new MatchmakerHarness(wrapWallet: w => hooked = new FailingRevertWallet(w));
         var b = await h.SeatAsync("b", buyIn: 1000);
         var actor = h.Table(b.TableId).Actor;
         await h.AdvanceUntilAsync(() => actor.Current.State.Phase == TablePhase.InHand);
@@ -217,25 +217,20 @@ public sealed class RebuyKeyAbuseSecurityTests(ITestOutputHelper output)
         Assert.Equal(ledger, h.Wallet.Ledger.Count); // a repetição não debita de novo
         Assert.Equal(0, Rebought(h, seat.TableId, seat.Seat)); // nem vai à mesa
 
-        h.HumansPlay = true;
-        // A mão anterior pode ter acabado durante o gancho: o PotsAwarded dela é processado depois do débito e já acusa.
-        await h.AdvanceUntilAsync(() => h.Matchmaker.LedgerViolations > 0);
-        await h.SettleAsync();
-        output.WriteLine($"INV-02-LEDGER: {h.Matchmaker.LedgerViolations} violações; ChipsInSystem={h.ChipsInSystem} granted={h.Granted}");
-
-        Assert.True(h.Matchmaker.LedgerViolations >= 1);
-        Assert.Equal(0, actor.ConservationViolations); // a INV-02 da mesa (autorreferente) não vê nada
-        Assert.True(h.ChipsInSystem <= h.Granted); // falha segura em dinheiro: pode perder (escrow sobrescrito), nunca criar
+        Assert.Equal(1, h.Matchmaker.SuspendedTables); // gatilho 4 (04 A7)
         Assert.Contains(h.Log.Entries, e => e.Level == Microsoft.Extensions.Logging.LogLevel.Critical
-            && e.Message.Contains("INV-02-LEDGER", StringComparison.Ordinal));
+            && e.Message.StartsWith($"ALERTA INV-02 [ESTORNO-RECUSADO] mesa {seat.TableId}", StringComparison.Ordinal));
 
-        // Saída: o cash-out é o stack da mesa (sem os 100), o escrow é apagado e os 100 debitados somem (SEC-T8-07).
-        await h.Matchmaker.LeaveAsync("a");
-        await h.AdvanceUntilAsync(() => !h.Registry.TryGetSeat("a", out _));
+        // A mesa termina a mão em curso, não inicia outra, todos saem e cada um recebe o escrow congelado (com o débito).
+        h.HumansPlay = true;
+        await h.AdvanceUntilAsync(() => !h.Registry.TryGetTable(seat.TableId, out _));
         await h.SettleAsync();
-        output.WriteLine($"depois da saída: escrow={(await h.Escrow.FindByUserAsync("a"))?.Stack} ChipsInSystem={h.ChipsInSystem} granted={h.Granted}");
+        output.WriteLine($"depois da suspensão: ChipsInSystem={h.ChipsInSystem} granted={h.Granted}");
+        Assert.Equal(0, h.Matchmaker.LedgerViolations); // escrow congelado: a INV-02-LEDGER não roda na mesa suspensa
+        Assert.Equal(0, actor.ConservationViolations); // a INV-02 da mesa (autorreferente) não vê nada
+        Assert.False(h.Registry.TryGetSeat("a", out _));
         Assert.Null(await h.Escrow.FindByUserAsync("a"));
-        Assert.True(h.ChipsInSystem <= h.Granted);
+        Assert.Equal(h.Granted, h.ChipsInSystem); // nem criadas nem perdidas: os 100 voltaram
     }
 
     /// <summary>Carteira cujo estorno de recompra falha (simula erro do banco no M4), com gancho antes do débito.</summary>
