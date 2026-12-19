@@ -47,13 +47,16 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
     /// Sem ele, tudo em memória (<see cref="Wallet"/>, <see cref="Escrow"/>).</param>
     /// <param name="historySink">Decora o sink das mesas (ex.: <c>HandHistorySink</c> do <c>hand_history</c>).</param>
     /// <param name="tableIds">Troca o gerador de id de mesa (SEC-M4L-02: ids que o banco já conhece).</param>
+    /// <param name="wrapEscrow">Troca o escrow que o Matchmaker vê (ex.: gravação do fim de mão que falha). A carteira
+    /// continua usando o de verdade.</param>
     public MatchmakerHarness(
         ulong seed = 1,
         MatchmakingOptions? options = null,
         Func<IWalletService, IWalletService>? wrapWallet = null,
         PgDatabase? pg = null,
         Func<ITableEventSink, TableRegistry, ITableEventSink>? historySink = null,
-        Func<string>? tableIds = null)
+        Func<string>? tableIds = null,
+        Func<IEscrowStore, IEscrowStore>? wrapEscrow = null)
     {
         Clock = new FakeClock(StartMs);
         Pg = pg;
@@ -75,7 +78,7 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
             Config.Value.Economy,
             Config.Value.Bots.ProfileWeights,
             _wallet,
-            pg?.Escrow ?? (IEscrowStore)Escrow,
+            wrapEscrow?.Invoke(pg?.Escrow ?? (IEscrowStore)Escrow) ?? pg?.Escrow ?? (IEscrowStore)Escrow,
             Registry,
             tableServices,
             new SeededRandomSource(seed * 31 + 7),

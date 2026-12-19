@@ -12,7 +12,8 @@ namespace Limiar.Server.Tests.Security;
 
 /// <summary>
 /// Revisão do Security do #117 (M4-T20, reação à violação da INV-02; <c>docs/reviews/m4-t20-117-security-review.md</c>).
-/// Os dois primeiros testes <b>documentam</b> findings (o que acontece hoje); quem corrigir inverte a asserção marcada.
+/// <c>SEC_R117_01_*</c> e <c>SEC_R117_03_*</c> foram <b>invertidos</b> pelo <c>fix/assento-retido-escrow</c> (P-160, P-161);
+/// <c>SEC_R117_02_*</c> continua documentando o finding (P-162); quem corrigir inverte a asserção marcada.
 /// O terceiro confere no PostgreSQL o caminho do gatilho 3 (devolução pelo escrow com <c>{chave}:e</c>), que o #117 só
 /// testa em memória.
 /// </summary>
@@ -21,14 +22,14 @@ public sealed class Review117SecurityTests(ITestOutputHelper output)
     // ------------------------------------------------------------------ SEC-R117-01
 
     /// <summary>
-    /// SEC-R117-01 (documenta): gatilho 2 no sentido "débito que a mesa nunca recebeu" (o contrário do INV02-R2). Desde o
-    /// #117 o único teste desse sentido (<c>RebuyKeyAbuseSecurityTests</c>) passou a parar no gatilho 4, antes da
-    /// <c>INV-02-LEDGER</c>; este mantém a prova de que o detector acusa. A auditoria roda depois de gravar o escrow da mão,
-    /// então o escrow é o número da mesa e a devolução não paga o débito: os 100 saem só no 4401 (ledger − escrow = 100),
-    /// sem 4404, embora A7.3 diga que o 4404 é o alerta das "fichas que a reação não devolve".
+    /// SEC-R117-01 (invertido na P-160): gatilho 2 no sentido "débito que a mesa nunca recebeu" (o contrário do INV02-R2).
+    /// Desde o #117 o único teste desse sentido (<c>RebuyKeyAbuseSecurityTests</c>) passou a parar no gatilho 4, antes da
+    /// <c>INV-02-LEDGER</c>; este mantém a prova de que o detector acusa. O lado do ledger é conferido <b>antes</b> de gravar
+    /// o escrow da mão: a mesa é suspensa sem gravar, o escrow ainda tem o débito e a devolução o paga de volta
+    /// (Σ = concedido). Ledger = escrow, então não há 4404.
     /// </summary>
     [Fact]
-    public async Task SEC_R117_01_debit_the_table_never_received_is_caught_by_INV_02_LEDGER_and_left_out_of_the_refund()
+    public async Task SEC_R117_01_debit_the_table_never_received_is_caught_by_INV_02_LEDGER_and_paid_back_by_the_refund()
     {
         await using var h = new MatchmakerHarness { ExpectLedgerViolations = true };
         h.HumansPlay = false;
@@ -48,9 +49,10 @@ public sealed class Review117SecurityTests(ITestOutputHelper output)
         Assert.Equal(0, h.Escrow.TotalStack);
         Assert.Contains(h.Log.Entries, e => e.Level == LogLevel.Critical
             && e.Message.StartsWith($"ALERTA INV-02 [INV-02-LEDGER] mesa {t}: ", StringComparison.Ordinal)
-            && e.Message.Contains("ledger − escrow = 100", StringComparison.Ordinal));
+            && e.Message.Contains("ledger − escrow = 0", StringComparison.Ordinal)
+            && e.Message.Contains("o fim da mão não foi gravado", StringComparison.Ordinal));
         Assert.DoesNotContain(h.Log.Entries, e => e.Message.Contains("fichas para ajuste manual", StringComparison.Ordinal));
-        Assert.Equal(h.Granted - 100, h.ChipsInSystem); // o débito não volta pela reação (ajuste manual pelo 4401)
+        Assert.Equal(h.Granted, h.ChipsInSystem); // P-160: o débito volta pela devolução do escrow
     }
 
     // ------------------------------------------------------------------ SEC-R117-02
@@ -114,14 +116,13 @@ public sealed class Review117SecurityTests(ITestOutputHelper output)
     // ------------------------------------------------------------------ SEC-R117-03
 
     /// <summary>
-    /// SEC-R117-03 (documenta): gatilho 4 <b>fora do laço</b>, que o #117 não testa. Débito da recompra gravado sem
-    /// resposta (assento retido), uma mão termina durante a retenção (o stack guardado anda) e o estorno, quando responde,
-    /// é recusado com o débito confirmado no ledger (<c>FindTopUpAsync</c> = <c>Ok</c>). O Matchmaker grava o stack guardado
-    /// por cima do escrow (que tinha o débito) e os 100 ficam para o ajuste manual (4404), embora o débito esteja
-    /// confirmado e somá-lo ao stack guardado não crie fichas.
+    /// SEC-R117-03 (invertido na P-161): gatilho 4 <b>fora do laço</b>. Débito da recompra gravado sem resposta (assento
+    /// retido), uma mão termina durante a retenção e o estorno, quando responde, é recusado com o débito confirmado no
+    /// ledger (<c>FindTopUpAsync</c> = <c>Ok</c>). O escrow do retido acompanhou a mesa por delta e ainda guarda o débito
+    /// (<c>stack da mesa + débito</c>): a devolução pelo escrow paga os 100 de volta, sem 4404.
     /// </summary>
     [Fact]
-    public async Task SEC_R117_03_revert_refused_outside_the_loop_drops_a_confirmed_debit_to_manual_adjust()
+    public async Task SEC_R117_03_revert_refused_outside_the_loop_pays_the_confirmed_debit_back_through_the_escrow()
     {
         ReviewWallet? wallet = null;
         await using var h = new MatchmakerHarness(wrapWallet: w => wallet = new ReviewWallet(w));
@@ -137,12 +138,15 @@ public sealed class Review117SecurityTests(ITestOutputHelper output)
         Assert.Equal(1, h.Matchmaker.RetainedSeats);
         Assert.Equal(500, (await h.Escrow.GetAsync(t, a.Seat))!.Stack); // o débito está no escrow
 
-        // Uma mão termina com o assento retido (o stack guardado anda; o escrow do retido não).
+        // Uma mão termina com o assento retido (o escrow do retido anda por delta, com o débito).
         h.HumansPlay = true;
         var actor = h.Table(t).Actor;
         await h.AdvanceUntilAsync(() => actor.Current.State.HandNumber >= 1 && actor.Current.State.Phase != TablePhase.InHand
                                         && h.Escrow.ListAsync().Result.Any(e => e.TableId == t && e.Seat != a.Seat && e.HandNumber >= 1));
         Assert.Equal(1, h.Matchmaker.RetainedSeats);
+        var hand = (await h.Escrow.ListAsync()).Where(e => e.TableId == t && e.Seat != a.Seat).Max(e => e.HandNumber);
+        Assert.Equal(hand, (await h.Escrow.GetAsync(t, a.Seat))!.HandNumber); // a mesma mão das outras cadeiras
+        Assert.Equal(h.Granted, h.ChipsInSystem);
 
         wallet.Revert = r => r.IdempotencyKey == key ? RevertMode.Refuse : RevertMode.Pass;
         await h.AdvanceUntilAsync(() => h.Matchmaker.RetainedSeats == 0);
@@ -153,10 +157,10 @@ public sealed class Review117SecurityTests(ITestOutputHelper output)
         await h.SettleAsync();
         output.WriteLine($"ChipsInSystem={h.ChipsInSystem} granted={h.Granted}");
         Assert.Equal(0, h.Escrow.TotalStack);
+        Assert.DoesNotContain(h.Log.Entries, e => e.Message.Contains("fichas para ajuste manual", StringComparison.Ordinal));
         Assert.Contains(h.Log.Entries, e => e.Level == LogLevel.Critical
-            && e.Message.StartsWith($"ALERTA INV-02 mesa {t} assento {a.Seat}: 100 fichas para ajuste manual ({key})", StringComparison.Ordinal));
-        // Inverter na correção (P-161): gravar o stack guardado + o débito confirmado → Σ = concedido, sem 4404.
-        Assert.Equal(h.Granted - 100, h.ChipsInSystem);
+            && e.Message.StartsWith($"ALERTA INV-02 [{IntegrityLog.RevertRefused}] mesa {t}: ", StringComparison.Ordinal));
+        Assert.Equal(h.Granted, h.ChipsInSystem); // P-161: o débito confirmado volta pela devolução do escrow
     }
 
     // ------------------------------------------------------------------ apoio

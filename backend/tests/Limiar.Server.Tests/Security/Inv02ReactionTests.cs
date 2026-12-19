@@ -62,12 +62,12 @@ public sealed class Inv02ReactionTests(ITestOutputHelper output)
 
     /// <summary>
     /// INV02-R2: recompra aplicada na mesa sem débito (bug injetado; sem caminho de produção desde a M4-T19). A
-    /// <c>INV-02-LEDGER</c> acusa no fim da mão, a mesa é suspensa, a recompra seguinte é recusada antes de debitar e os
-    /// cash-outs pagam o escrow auditado. O excesso (ledger − escrow = −100) é pago como o crash recovery pagaria e fica no
-    /// alerta para o ajuste manual (04 A7.2, gatilho 2).
+    /// <c>INV-02-LEDGER</c> confere o ledger no fim da mão, <b>antes</b> de gravar o escrow (P-160): acusa, a mesa é
+    /// suspensa sem gravar a mão, a recompra seguinte é recusada antes de debitar e os cash-outs pagam o escrow do último
+    /// fim de mão bom. O excesso sem débito (100) não sai da mesa: Σ = concedido.
     /// </summary>
     [Fact]
-    public async Task INV02_R2_ledger_violation_suspends_refuses_new_money_and_reports_the_excess()
+    public async Task INV02_R2_ledger_violation_suspends_before_persisting_and_does_not_pay_the_excess()
     {
         await using var h = new MatchmakerHarness { ExpectLedgerViolations = true };
         h.HumansPlay = false;
@@ -90,9 +90,12 @@ public sealed class Inv02ReactionTests(ITestOutputHelper output)
         await h.SettleAsync();
         output.WriteLine($"ChipsInSystem={h.ChipsInSystem} granted={h.Granted}");
         Assert.Equal(0, h.Escrow.TotalStack);
-        Assert.Equal(h.Granted + 100, h.ChipsInSystem); // o excesso do bug injetado, no alerta
+        Assert.Equal(h.Granted, h.ChipsInSystem); // P-160: o excesso do bug injetado não é pago
         AssertAlert(h, IntegrityLog.LedgerInv02, a.TableId);
-        Assert.Contains(h.Log.Entries, e => e.Level == LogLevel.Critical && e.Message.Contains("ledger − escrow = -100", StringComparison.Ordinal));
+        Assert.Contains(h.Log.Entries, e => e.Level == LogLevel.Critical
+            && e.Message.Contains("(sem esta mão)", StringComparison.Ordinal) && e.Message.Contains("ledger − escrow = 0", StringComparison.Ordinal)
+            && e.Message.Contains("o fim da mão não foi gravado", StringComparison.Ordinal));
+        Assert.DoesNotContain(h.Log.Entries, e => e.Message.Contains("fichas para ajuste manual", StringComparison.Ordinal));
     }
 
     // ------------------------------------------------------------------ INV02-R3: cash-out recusado (SEC-T8-03)
@@ -227,6 +230,92 @@ public sealed class Inv02ReactionTests(ITestOutputHelper output)
         Assert.Equal(JoinStatus.Seated, (await h.JoinAsync(player, 400)).Status);
     }
 
+    // ------------------------------------------------------------------ INV02-R6: estorno recusado fora do laço (P-161)
+
+    /// <summary>
+    /// INV02-R6 (P-161, SEC-R117-03): gatilho 4 <b>fora do laço</b>. O débito da recompra grava sem resposta (assento retido),
+    /// "a" joga mãos com o assento retido (o escrow dele anda por delta: stack da mesa + o débito incerto, P-146) e o
+    /// estorno, quando a carteira responde, é recusado com o débito confirmado no ledger. A mesa é suspensa, a devolução
+    /// pelo escrow paga o stack da mesa e o débito de volta: Σ = concedido, sem 4404; 4401 e 4402.
+    /// </summary>
+    [Fact]
+    public async Task INV02_R6_refused_revert_outside_the_loop_pays_the_confirmed_debit_back_through_the_escrow()
+    {
+        Review117SecurityTests.ReviewWallet? wallet = null;
+        await using var h = new MatchmakerHarness(wrapWallet: w => wallet = new Review117SecurityTests.ReviewWallet(w));
+        h.HumansPlay = false;
+        var b = await h.SeatAsync("b", buyIn: 1000);
+        var a = await h.SeatAsync("a", buyIn: 400);
+        Assert.Equal(b.TableId, a.TableId);
+        var t = a.TableId;
+        var key = Cmd.RebuyKey("a", "r6");
+        wallet!.TopUpCommitThenThrow = key;
+        wallet.Revert = r => r.IdempotencyKey == key ? Review117SecurityTests.RevertMode.Throw : Review117SecurityTests.RevertMode.Pass;
+        Assert.Equal(ErrorCodes.ServerDraining, (await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("r6"))).ErrorCode);
+        Assert.Equal(1, h.Matchmaker.RetainedSeats);
+
+        // Duas mãos com o assento retido: o escrow de "a" fica na mão das outras cadeiras, com o débito.
+        h.HumansPlay = true;
+        await h.AdvanceUntilAsync(() => h.Escrow.FindByUserAsync("b").Result is { HandNumber: >= 2 });
+        await h.SettleAsync();
+        var hand = (await h.Escrow.FindByUserAsync("b"))!.HandNumber;
+        var tableA = LastStack(h, t, a.Seat);
+        Assert.Equal((hand, tableA + 100), ((await h.Escrow.GetAsync(t, a.Seat))!.HandNumber, (await h.Escrow.GetAsync(t, a.Seat))!.Stack));
+        Assert.Equal(h.Granted, h.ChipsInSystem);
+
+        wallet.Revert = r => r.IdempotencyKey == key ? Review117SecurityTests.RevertMode.Refuse : Review117SecurityTests.RevertMode.Pass;
+        await h.AdvanceUntilAsync(() => h.Matchmaker.RetainedSeats == 0);
+        Assert.Equal(1, h.Matchmaker.SuspendedTables);
+        await h.AdvanceUntilAsync(() => !h.Registry.TryGetTable(t, out _));
+        await h.SettleAsync();
+        output.WriteLine($"mão {hand}; stack de a {tableA}; ChipsInSystem={h.ChipsInSystem} granted={h.Granted}");
+
+        Assert.Equal(0, h.Escrow.TotalStack);
+        Assert.Equal(h.Granted, h.ChipsInSystem);
+        AssertAlert(h, IntegrityLog.RevertRefused, t);
+        Assert.DoesNotContain(h.Log.Entries, e => e.Message.Contains("fichas para ajuste manual", StringComparison.Ordinal));
+        Assert.Equal(ErrorCodes.NotSeated, (await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("r6"))).ErrorCode); // recusa, nunca "aplicada"
+    }
+
+    // ------------------------------------------------------------------ INV02-R7: escrow sem débito, depois de gravar (P-160)
+
+    /// <summary>
+    /// INV02-R7 (P-160): o ledger bate antes de gravar, mas o escrow gravado não (escrow de um assento fora da mão com 50
+    /// fichas sem débito no ledger). A mesa é suspensa depois de gravar, e como <c>ledger ≠ escrow</c> sai o 4404 da mesa com
+    /// <c>ledger − escrow = −50</c> (a devolução pelo escrow paga as 50; o registro é para o ajuste manual).
+    /// </summary>
+    [Fact]
+    public async Task INV02_R7_escrow_without_ledger_after_persisting_suspends_and_reports_the_gap()
+    {
+        await using var h = new MatchmakerHarness { ExpectLedgerViolations = true };
+        var b = await h.SeatAsync("b", buyIn: 1000);
+        var actor = h.Table(b.TableId).Actor;
+        await h.AdvanceUntilAsync(() => actor.Current.State.Phase == TablePhase.InHand);
+        h.HumansPlay = false;
+        var a = await h.SeatAsync("a", buyIn: 400);
+        Assert.False(actor.Current.State.InHand(a.Seat)); // fora da mão: o fim dela não grava o escrow de "a"
+        lock (h.Escrow.Gate)
+        {
+            var e = h.Escrow.Find(a.TableId, a.Seat)!;
+            h.Escrow.Replace(e with { Stack = e.Stack + 50 }); // bug injetado: escrow sem débito
+        }
+
+        h.HumansPlay = true;
+        await h.AdvanceUntilAsync(() => h.Matchmaker.LedgerViolations > 0);
+        Assert.Equal(1, h.Matchmaker.SuspendedTables);
+        Assert.Contains(h.Log.Entries, e => e.Level == LogLevel.Critical
+            && e.Message.StartsWith($"ALERTA INV-02 [INV-02-LEDGER] mesa {a.TableId}: ", StringComparison.Ordinal)
+            && e.Message.Contains("(com esta mão)", StringComparison.Ordinal) && e.Message.Contains("ledger − escrow = -50", StringComparison.Ordinal));
+        Assert.Contains(h.Log.Entries, e => e.Level == LogLevel.Critical
+            && e.Message.StartsWith($"ALERTA INV-02 mesa {a.TableId}: -50 fichas para ajuste manual", StringComparison.Ordinal));
+
+        await h.AdvanceUntilAsync(() => !h.Registry.TryGetTable(a.TableId, out _));
+        await h.SettleAsync();
+        Assert.Equal(0, h.Escrow.TotalStack);
+        Assert.Equal(h.Granted + 50, h.ChipsInSystem); // pagas pela devolução, como o 4404 registra
+        AssertAlert(h, IntegrityLog.LedgerInv02, a.TableId);
+    }
+
     // ------------------------------------------------------------------ contrato do alerta (04 A7.3)
 
     [Fact]
@@ -256,6 +345,11 @@ public sealed class Inv02ReactionTests(ITestOutputHelper output)
         Assert.Contains(critical, m => m.StartsWith($"ALERTA INV-02 [{trigger}] mesa {tableId}: ", StringComparison.Ordinal));
         Assert.Contains(critical, m => m.StartsWith($"ALERTA INV-02 [{trigger}] mesa {tableId} suspensa", StringComparison.Ordinal));
     }
+
+    /// <summary>Stack do assento no último <c>PotsAwarded</c> da mesa.</summary>
+    private static long LastStack(MatchmakerHarness h, string tableId, int seat) =>
+        h.Sink.Updates.Where(u => u.TableId == tableId).SelectMany(u => u.Events).OfType<PotsAwarded>().Last()
+            .Stacks.Single(x => x.Seat == seat).Amount;
 
     private static long MaxHand(MatchmakerHarness h, string tableId) =>
         h.Sink.Updates.Where(u => u.TableId == tableId).SelectMany(u => u.Events).OfType<HandStarted>().Select(e => e.HandNumber).DefaultIfEmpty().Max();
