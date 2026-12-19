@@ -1,7 +1,7 @@
 # Revisão de segurança: #117 (M4-T20, reação à violação da INV-02)
 
 **Agente:** Security & Anti-Cheat · **Modelo:** Opus 5.5 · high · **Data:** 2026-12-19 · **Lote:** D-077
-**Base revisada:** branch `m4-t20-reacao-inv02`, head `9cd4048` (CI verde), contra a `main` em `fdf727b` (merge do #116). O #117 foi escrito por outra sessão do agente Security, então esta revisão é independente e vale como a revisão obrigatória do Security no PR (`AGENTS.md` §3: PR que toca Hub/Ledger).
+**Base revisada:** branch `m4-t20-reacao-inv02`, head `9cd4048` (CI verde), contra a `main` em `fdf727b` (merge do #116). **Atualização:** conferidos depois os heads `478919e` (merge do #116 e `P_141_*` ajustado) e `591b42c` (C1 e C2 aplicadas, merge do #115, testes desta revisão no repositório; §8, §9). Entre `9cd4048` e `591b42c` o código de `Matchmaking/` e `Tables/` não mudou: os findings de código continuam valendo como estão. O #117 foi escrito por outra sessão do agente Security, então esta revisão é independente e vale como a revisão obrigatória do Security no PR (`AGENTS.md` §3: PR que toca Hub/Ledger).
 
 | PR | Entrega | Diff lido |
 |---|---|---|
@@ -17,11 +17,11 @@
 | Alto | **0** | — |
 | Médio | **2** | SEC-R117-01, SEC-R117-05 |
 | Baixo | **3** | SEC-R117-02, 03, 04 |
-| Info | **4** | SEC-R117-06, 07, 08, 09 |
+| Info | **5** | SEC-R117-06, 07, 08, 09, 10 |
 
 | Item | Veredito |
 |---|---|
-| **#117 (M4-T20)** | **Aprovado com condições (C1 e C2, §8).** A reação faz o que a T20 pede: os quatro gatilhos suspendem a mesa, nenhuma reação cria fichas que o escrow não tenha, a devolução pelo escrow é idempotente e passa pelo ledger, e o SEC-T8-03 deixa de prender o usuário em `ALREADY_SEATED`. Nenhum cliente provoca a suspensão, e ela não vaza informação oculta |
+| **#117 (M4-T20)** | **Aprovado com condições (C1 e C2, §8), ambas cumpridas no head `591b42c`: liberado para o merge.** A reação faz o que a T20 pede: os quatro gatilhos suspendem a mesa, nenhuma reação cria fichas que o escrow não tenha, a devolução pelo escrow é idempotente e passa pelo ledger, e o SEC-T8-03 deixa de prender o usuário em `ALREADY_SEATED`. Nenhum cliente provoca a suspensão, e ela não vaza informação oculta |
 | **SEC-R117-05 (Médio, C2)** | **O merge do #117 com a `main` atual quebra o CI.** O #117 conflita com a `main` no `STATUS.md`, e o teste `PostMerge112SecurityReviewTests.P_141_*` (do #116, já na `main`) falha com o #117: a suspensão tira o jogador da mesa e a repetição da chave volta `NOT_SEATED` em vez de `SERVER_DRAINING`. A propriedade do teste (nunca "aplicada", sem débito novo) continua valendo; o teste precisa do ajuste de uma linha (§5.3) |
 | **SEC-R117-01 (Médio, C1)** | A A7 promete "nunca o número da mesa" e "não cria fichas, mesmo com o detector errado", mas no gatilho 2 a auditoria roda **depois** de gravar o escrow da mão: a devolução paga o número da mesa auditada, inclusive o excesso sem débito (o próprio INV02-R2 prova `Σ = concedido + 100`). No sentido contrário (débito que a mesa nunca recebeu), o débito não volta e não sai 4404. A condição C1 é só de texto; a correção de código vira a **P-160** |
 | **SEC-R112-01 (P-146)** | **A A7 não piora.** Na mesa suspensa o stack guardado do retido para no mesmo ponto do escrow das outras cadeiras (`OnHandSettledAsync` sai antes de mexer em `Latest`), então a divergência do crash no meio da retenção é a mesma de antes, nem maior nem mais longa. Ressalva no SEC-R117-04 (o `Latest` anda mesmo quando a gravação do fim de mão falha), que vai para o `fix/` da P-146 |
@@ -121,6 +121,11 @@ Assert.Equal(ErrorCodes.NotSeated, (await h1.Matchmaker.RebuyAsync(a, 100, Cmd.I
 
 O CI do #117 ficou verde porque o conflito impede o GitHub de montar o commit de merge: ele testou só o head.
 
+**Atualização (heads `478919e` e `591b42c`).** A pedido do Orquestrador, conferi a mudança que a sessão da T20 fez no `P_141_*`:
+
+- **`478919e`:** `Assert.Equal(1, SuspendedTables)` e `expected = Registry.TryGetSeat(a) ? SERVER_DRAINING : NOT_SEATED`. **Legítima, não enfraquece a C3.** Os dois valores aceitos são recusa, nunca "aplicada". Nenhum dos dois caminhos chega à carteira: `RebuyCoreAsync` responde `NOT_SEATED` pelo registro, antes de tudo, e a recusa pendente sai de `_pendingRebuys`, antes do `FindTopUpAsync`. A conferência nova (`SuspendedTables = 1`) prova o gatilho 4 fora do laço. O que a asserção antiga provava ("a memória responde a recusa enquanto o jogador está sentado") continua provado por INV02-R4 (repetição com `WRONG_PHASE`, sentado) e pelos testes da P-94. Ressalva (SEC-R117-10, Info): o cenário é determinístico (um humano, entre mãos: a mesa drena e ele sai na hora), então o ramo `SERVER_DRAINING` era inalcançável, e a condicional aceitaria uma regressão que deixasse o jogador sentado com a mesa suspensa.
+- **`591b42c`:** a asserção virou a estrita deste §5.3 (`NOT_SEATED` fixo, depois de `SuspendedTables = 1`), o que fecha o SEC-R117-10. O teste segue conferindo depois do bloco que a chave continua "débito feito" no banco (`FindTopUpAsync` = `Ok`) e, depois do reinício, que o número de lançamentos da chave não muda.
+
 ## 6. Spec (`04` A7 e A6)
 
 A A7 está bem amarrada ao código em quase tudo (gatilhos, ordem, chaves, alertas, contadores, testes). Pontos que precisam de texto (condição C1, §8):
@@ -156,7 +161,15 @@ O `03` é do Backend & Engine Dev, e o D-080 foi escrito pelo Security; este é 
 | **C1** | Ajustes de **texto** na A7 (§6 itens 1 a 5) e na `03` §5 regra 7 (§7), no próprio #117. Sem mudança de código | sessão da T20 | A A7 é a spec que o A6 e a M4-T16 vão conferir; hoje ela afirma uma garantia que o código e o INV02-R2 contradizem (SEC-R117-01). Pendência **P-163** |
 | **C2** | Trazer a `main` para o #117 (conflito no `STATUS.md`: manter as linhas da P-145 e da P-146 da `main` e acrescentar P-150..P-152) e ajustar a linha 159 do `P_141_*` como em §5.3. CI verde **com o merge** | sessão da T20 | Sem isso, o merge quebra a `main` (SEC-R117-05) |
 
-Pedido (não condição): acrescentar ao #117 o arquivo de testes desta revisão (`docs/reviews/m4-t20-117-security-review-tests.cs` → `backend/tests/Limiar.Server.Tests/Security/Review117SecurityTests.cs`). Ele só compila com o código do #117, por isso não está neste PR como teste. Se não entrar no #117, entra num PR do Security depois do merge (**P-164**).
+Pedido (não condição): acrescentar ao #117 os testes desta revisão como `backend/tests/Limiar.Server.Tests/Security/Review117SecurityTests.cs`. Eles só compilam com o código do #117, por isso não entram como teste neste PR (**P-164**).
+
+**Situação no head `591b42c` (conferida):**
+
+| Condição | Situação |
+|---|---|
+| C1 | **Cumprida.** Os cinco itens de §6 estão na A7 (abertura, A7.1 gatilho 3, A7.2 gatilhos 2 e 4, A7.3 4404) e na `03` §5 regra 7, com a linha da D-079 no changelog do `04` |
+| C2 | **Cumprida.** `main` trazida duas vezes (#116 em `d31e6e9`, #115 em `f8da604`), sem conflito; `P_141_*` com a asserção estrita (§5.3) |
+| Pedido | **Atendido.** `Review117SecurityTests.cs` está no #117, idêntico ao desta revisão; a cópia em `docs/reviews/` sai deste PR depois do merge do #117 (P-164) |
 
 ## 9. Evidência de execução
 
@@ -172,8 +185,11 @@ Em `backend/`, com Docker (Testcontainers, PostgreSQL 17), SDK .NET 10.0.405:
 | #117 + `Review117SecurityTests.cs` | `Review117*` + `Inv02ReactionTests` + `RebuyKeyAbuseSecurityTests`, 10 rodadas | **10/10** (16 testes por rodada) |
 | prévia do merge (#117 + `main` `fdf727b` + testes desta revisão) | suíte inteira | Server **672/673**: `P_141_*` falha (§5.3) |
 | prévia do merge com o ajuste de §5.3 | suíte inteira | **1.123/1.123**: Contracts 69, Bots 82, Simulator 12, Persistence 87, Engine 200, Server 673 (663 da `main` + 6 do #117 + 4 desta revisão) |
+| #117 (`478919e`, com o #116) | suíte inteira | **1.119/1.119** (Server 669) |
+| prévia do merge `478919e` + `main` `de8841a` (#115) + testes desta revisão | suíte inteira | **1.139/1.139** (Server 689) |
+| #117 (`591b42c`, C1 + C2 + testes desta revisão) | `dotnet build` / `dotnet test -c Release` | 0 avisos; **1.139/1.139** (Server 689) |
 
-Testes desta revisão (`docs/reviews/m4-t20-117-security-review-tests.cs`, rodados na branch do #117):
+Testes desta revisão (`backend/tests/Limiar.Server.Tests/Security/Review117SecurityTests.cs`, trazidos pelo #117; rodados na branch dele):
 
 | Teste | Prova |
 |---|---|
@@ -194,6 +210,7 @@ Testes desta revisão (`docs/reviews/m4-t20-117-security-review-tests.cs`, rodad
 | SEC-R117-06 | Info | `Matchmaker.cs:1383`, `:978` | Na devolução que vai para a quarentena antes de ler o escrow, o `OnUnseated` anuncia o valor da mesa, e o jogador recebe o do escrow | — | Junto da P-151 (aviso ao cliente na mesa suspensa) | não |
 | SEC-R117-07 | Info | `04` A7.4 | `ConservationViolations` conta lotes, não mesas: depois da 1ª violação, cada lote seguinte soma 1 (só o 1º alerta sai como 4401, os outros como `Warning`). "Sempre 0" continua valendo | — | Nenhuma (registrar se o contador for exposto na P-150) | não |
 | SEC-R117-08 | Info | `RebuyKeyAbuseSecurityTests.cs` | A reescrita fortalece a conservação, mas tira a única prova de que a `INV-02-LEDGER` acusa "débito sem mesa" | §5.2 | `SEC_R117_01_*` repõe (P-164) | não |
+| SEC-R117-10 | Info | `PostMerge112SecurityReviewTests.cs:159` (head `478919e`) | A asserção condicional aceitava `SERVER_DRAINING` ou `NOT_SEATED`; no cenário determinístico o 1º ramo era inalcançável | §5.3 | Asserção estrita. **Corrigido em `591b42c`** | não |
 | SEC-R117-09 | Info | `Integration/DrainTests.cs` | `After_drain_no_new_seat_and_everyone_gets_ServerNotice_DRAINING` falhou 1 vez em 2 rodadas da suíte inteira no #117 (6/6 isolado). Não passa por código do #117; teste de tempo do SignalR | — | Observar; se repetir no CI, pendência de QA | não |
 
 ## 11. Pendências
@@ -203,8 +220,8 @@ Testes desta revisão (`docs/reviews/m4-t20-117-security-review-tests.cs`, rodad
 | **P-160** (nova) | SEC-R117-01: gatilho 2 sem criar fichas (ledger conferido antes de gravar o escrow; 4404 para `ledger ≠ escrow`); emendar `03` §5 regra 6 e `04` A7. BE + SEC; Médio; sugerido junto do `fix/` da P-146 (mesmo trecho de `Matchmaker.cs`) |
 | **P-161** (nova) | SEC-R117-03: gatilho 4 fora do laço grava `Latest + débito` quando o débito está confirmado; teste INV02-R6; inverter `SEC_R117_03_*`. BE; Baixo; junto da P-146 |
 | **P-162** (nova) | SEC-R117-02: escrow atrasado depois de falha de gravação do fim de mão não pode virar gatilho 3 nem anular a mão só para uma parte da mesa; inverter `SEC_R117_02_*`. BE + SEC; Baixo |
-| **P-163** (nova) | Condição **C1** do #117: ajustes de texto da A7 e da `03` §5 regra 7 (§6, §7). Sessão da T20; bloqueia o merge do #117 |
-| **P-164** (nova) | Levar `docs/reviews/m4-t20-117-security-review-tests.cs` para `backend/tests/Limiar.Server.Tests/Security/Review117SecurityTests.cs` (no #117, ou num PR do Security depois do merge) e apagar a cópia em `docs/reviews/`. SEC; Baixo |
+| **P-163** (nova) | Condições **C1** e **C2** do #117. **Resolvida no #117** (head `591b42c`, §8) |
+| **P-164** (nova) | Testes desta revisão no repositório. **Resolvida no #117** (`Security/Review117SecurityTests.cs`); a cópia em `docs/reviews/` sai deste PR depois do merge do #117 |
 | P-146 | Acrescentar ao `fix/` o SEC-R117-04 (`Latest` só depois da gravação) |
 | P-151 | Acrescentar o SEC-R117-06 (valor anunciado na devolução que vai para a quarentena) |
 | P-152 | O runbook do ajuste manual cobre os dois sentidos do gatilho 2 (devolver débito; registrar excesso pago) |
@@ -213,4 +230,4 @@ Testes desta revisão (`docs/reviews/m4-t20-117-security-review-tests.cs`, rodad
 
 | Data | ID | Resumo | Autor |
 |---|---|---|---|
-| 2026-12-19 | D-082 | Revisão do Security do #117 (M4-T20): **aprovado com condições** C1 (texto da A7 e da `03` §5 regra 7, P-163) e C2 (merge da `main` e ajuste do `P_141_*`, SEC-R117-05). Sem veto. Findings: 0 Crítico/Alto, 2 Médio (SEC-R117-01: gatilho 2 paga o número da mesa auditada; SEC-R117-05: merge com a `main` quebra o CI), 3 Baixo, 4 Info. Parecer do Backend sobre D-080: viável, `protocolVersion` 1. A A7 não piora o SEC-R112-01. Pendências P-160..P-164 | Security & Anti-Cheat |
+| 2026-12-19 | D-082 | Revisão do Security do #117 (M4-T20): **aprovado com condições** C1 (texto da A7 e da `03` §5 regra 7, P-163) e C2 (merge da `main` e ajuste do `P_141_*`, SEC-R117-05). Sem veto. Findings: 0 Crítico/Alto, 2 Médio (SEC-R117-01: gatilho 2 paga o número da mesa auditada; SEC-R117-05: merge com a `main` quebra o CI), 3 Baixo, 4 Info. Parecer do Backend sobre D-080: viável, `protocolVersion` 1. A A7 não piora o SEC-R112-01. Pendências P-160..P-164. Atualização: C1 e C2 cumpridas no head `591b42c` (P-163 e P-164 resolvidas no #117); a mudança da T20 no `P_141_*` é legítima (SEC-R117-10, Info, corrigido) | Security & Anti-Cheat |
