@@ -83,6 +83,20 @@ public sealed class PgMatchmakerTests(PgContainerFixture pg, ITestOutputHelper o
         Assert.Equal(0, worker.Dropped);
         Assert.Equal(played, await db.ScalarAsync("SELECT count(*) FROM hand_history"));
         Assert.Equal(0, await db.ScalarAsync("SELECT count(*) FROM hand_history WHERE NOT (summary ? 'events') OR limit_value NOT BETWEEN 5 AND 12"));
+        // M4-T13: cada mão diz qual conta estava em cada assento participante (os jobs de 04 A5 atribuem por aqui), e só
+        // contas reais (bots com userId null).
+        Assert.Equal(0, await db.ScalarAsync("""
+            SELECT count(*) FROM hand_history h
+             WHERE jsonb_array_length(h.summary->'seats') <> jsonb_array_length(h.summary->'events'->0->'data'->'participants')
+            """));
+        Assert.True(await db.ScalarAsync("""
+            SELECT count(*) FROM hand_history h, jsonb_array_elements(h.summary->'seats') s
+             WHERE (s->>'userId') IN (SELECT id::text FROM users) AND NOT (s->>'bot')::boolean
+            """) > 0);
+        Assert.Equal(0, await db.ScalarAsync("""
+            SELECT count(*) FROM hand_history h, jsonb_array_elements(h.summary->'seats') s
+             WHERE (s->>'bot')::boolean AND s->>'userId' IS NOT NULL
+            """));
     }
 
     [Fact]
