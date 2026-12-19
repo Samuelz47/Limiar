@@ -148,7 +148,7 @@ public sealed class PostMerge112SecurityReviewTests(PgContainerFixture pg)
                          tableIds: () => $"r112p{Interlocked.Increment(ref firstBoot)}"))
         {
             h1.HumansPlay = false;
-            h1.ExpectLedgerViolations = true; // o débito que o estorno não desfez some no próximo fim de mão (M4-T20)
+            h1.ExpectLedgerViolations = true; // antes da M4-T20, o débito que o estorno não desfez sumia no próximo fim de mão
             var seat = await h1.SeatAsync(a, buyIn: 400);
             seatTable = seat.TableId;
             granted = await db.GrantedAsync();
@@ -156,7 +156,11 @@ public sealed class PostMerge112SecurityReviewTests(PgContainerFixture pg)
             Assert.Equal(Drain, (await h1.Matchmaker.RebuyAsync(a, 100, Cmd.Id("p141"))).ErrorCode);
             await h1.AdvanceUntilAsync(() => h1.Matchmaker.RetainedSeats == 0);
             Assert.True(wallet!.Refused > 0);
-            Assert.Equal(Drain, (await h1.Matchmaker.RebuyAsync(a, 100, Cmd.Id("p141"))).ErrorCode); // pendente, em memória
+            // M4-T20 (04 A7, gatilho 4): o estorno recusado suspende a mesa e, entre mãos, o jogador sai na hora (cash-out pelo
+            // escrow). A repetição nunca ouve "aplicada": a recusa pendente, em memória, se ainda sentado; senão NOT_SEATED.
+            Assert.Equal(1, h1.Matchmaker.SuspendedTables);
+            var expected = h1.Registry.TryGetSeat(a, out _) ? Drain : ErrorCodes.NotSeated;
+            Assert.Equal(expected, (await h1.Matchmaker.RebuyAsync(a, 100, Cmd.Id("p141"))).ErrorCode);
             var op = await db.Wallet.FindTopUpAsync(new TopUpRequest(seat.TableId, seat.Seat, 100, key));
             Assert.True(op!.Ok); // no banco, a chave ainda diz "débito feito": só a memória responde a recusa
         }
