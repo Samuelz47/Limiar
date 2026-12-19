@@ -46,8 +46,12 @@ GRANT UPDATE (table_theme_id, card_back_id, avatar_id) ON user_equipped TO limia
 GRANT SELECT, INSERT ON ad_sessions TO limiar_app;
 GRANT UPDATE (used_at) ON ad_sessions TO limiar_app;
 
--- Sem acesso da api por enquanto (nenhum código as usa): security_flags (M4-T13) e __EFMigrationsHistory (a api não
--- migra). Quem criar o código concede aqui.
+-- Jobs de 04 A5 (SecurityJobsService, M4-T13, P-99): a api grava flags e lê as que já existem (deduplicação por
+-- kind + details.subject). Só SELECT/INSERT: flag não se edita nem se apaga pela api (a revisão manual é fora dela), e
+-- nenhum job bane (users.status segue sem UPDATE). Os jobs leem hand_history, users e chip_ledger (concedidos acima).
+GRANT SELECT, INSERT ON security_flags TO limiar_app;
+
+-- Sem acesso da api (nenhum código usa): __EFMigrationsHistory (a api não migra). Tabela nova: quem criar o código concede aqui.
 
 -- Trava de instância única (InstanceLock, SEC-M4L-03, M4-T25): pg_try_advisory_lock de sessão, sem privilégio de tabela.
 -- Conferência do id de mesa (SEC-M4L-02): só SELECT em table_escrow, wallet_operations, chip_ledger e house_ledger (acima).
