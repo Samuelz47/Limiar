@@ -119,7 +119,7 @@ public sealed class RebuyUncertainTests
     /// Assento retido atravessando mãos e com saída no meio: o escrow do retido acompanha a mesa por delta e o stack do fim de
     /// mão não apaga o débito incerto dele (P-146); a
     /// <c>INV-02-LEDGER</c> fica adiada (sem falso positivo); o jogador sai, recebe a saída na hora e o cash-out espera o
-    /// estorno. Quando a carteira volta: estorno, último stack no escrow, cash-out, assento livre. Nenhuma ficha some.
+    /// estorno. Quando a carteira volta: estorno (tira o débito do escrow), cash-out, assento livre. Nenhuma ficha some.
     /// </summary>
     [Fact]
     public async Task Retained_seat_keeps_the_uncertain_debit_across_hands_and_its_cash_out_waits_for_the_revert()
