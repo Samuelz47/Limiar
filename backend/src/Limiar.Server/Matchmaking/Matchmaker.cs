@@ -861,7 +861,7 @@ public sealed class Matchmaker : IAsyncDisposable
 
         await CashOutAsync(slot, job.Seat, cashOut).ConfigureAwait(false);
         if (!slot.Quarantine.ContainsKey(job.Seat) && slot.Seats[job.Seat] is Quarantined q && q.Key == cashOut.IdempotencyKey)
-            slot.Seats[job.Seat] = null;
+            Release(slot, job.Seat);
         await ReviewAsync(slot).ConfigureAwait(false);
     }
 
@@ -973,11 +973,11 @@ public sealed class Matchmaker : IAsyncDisposable
     {
         _s.Registry.ClearSeat(slot.Id, seat);
         slot.Owed.Remove(seat);
-        slot.Escrowed.Remove(seat);
         // Cash-out em quarentena: o escrow ainda existe, então o assento só é liberado quando ele der certo (SEC-M4L-01).
-        if (slot.Quarantine.TryGetValue(seat, out var key))
+        // O espelho do escrow fica até lá (P-162): se o escrow da mesa estiver atrasado, a regravação inclui esta linha.
+        if (slot.Quarantine.TryGetValue(seat, out var pending))
         {
-            slot.Seats[seat] = new Quarantined(key);
+            slot.Seats[seat] = new Quarantined(pending.IdempotencyKey);
             return;
         }
         // Cash-out esperando o estorno de uma recompra incerta (P-94): o mesmo bloqueio.
@@ -986,8 +986,19 @@ public sealed class Matchmaker : IAsyncDisposable
             slot.Seats[seat] = new Quarantined(cashOut.IdempotencyKey);
             return;
         }
+        slot.Escrowed.Remove(seat);
         // A vaga do bot que saiu para o humano da fila continua reservada para ele.
         slot.Seats[seat] = slot.Swap is { Seat: var s, User: { } q } && s == seat ? new Reserved(q.Request.Player, q.Network) : null;
+    }
+
+    /// <summary>
+    /// Solta o assento bloqueado (quarentena ou retenção resolvida): o escrow dele não existe mais, e o espelho sai junto,
+    /// antes de outro ocupante poder sentar ali (P-162: uma regravação nunca alcança o buy-in de outro ocupante).
+    /// </summary>
+    private static void Release(Slot slot, int seat)
+    {
+        slot.Seats[seat] = null;
+        slot.Escrowed.Remove(seat);
     }
 
     /// <summary>
@@ -996,10 +1007,19 @@ public sealed class Matchmaker : IAsyncDisposable
     /// (nunca deveria acontecer com o id de mesa conferido no banco); o assento é liberado por um cash-out com chave nova,
     /// que não credita duas vezes: o cash-out só credita apagando o escrow (sem escrow, volta <c>NOT_SEATED</c>).
     /// Mesa suspensa: paga o escrow, não o valor da mesa (04 A7.2 item 4). Recusa da carteira: gatilho 3 (SEC-T8-03).
+    /// <b>Escrow atrasado</b> (P-162, SEC-R117-02): antes do cash-out, a mão que a mesa liquidou e não gravou é regravada
+    /// (<see cref="CatchUpAsync"/>); sem resposta do banco, o cash-out vai para a quarentena esperando a regravação, e nunca
+    /// paga o valor da mesa contra um escrow que não tem aquela mão.
     /// Devolve o valor pago (ou anunciado, se ficou para a quarentena).
     /// </summary>
     private async Task<long> CashOutAsync(Slot slot, int seat, CashOutRequest request)
     {
+        if (slot.SuspendedBy is null && EscrowBehind(slot) && !await CatchUpAsync(slot, request.Amount).ConfigureAwait(false)
+            && slot.SuspendedBy is null)
+        {
+            Quarantine(slot, seat, request, "cash-out com o escrow atrasado", removal: true, awaitCatchUp: true);
+            return request.Amount;
+        }
         if (slot.SuspendedBy is not null)
             return await RefundEscrowAsync(slot, seat, request, removal: true).ConfigureAwait(false);
 
@@ -1096,7 +1116,10 @@ public sealed class Matchmaker : IAsyncDisposable
         return (result, true);
     }
 
-    /// <summary>Até <see cref="WalletAttempts"/> tentativas; devolve o valor e se alguma tentativa anterior lançou.</summary>
+    /// <summary>
+    /// Até <see cref="WalletAttempts"/> tentativas; devolve o valor e se alguma tentativa anterior lançou. A recusa do escrow
+    /// (<see cref="EscrowRejectedException"/>, P-183) não é transitória: sai na hora, sem repetir.
+    /// </summary>
     private async Task<(T Value, bool Threw)> AttemptAsync<T>(string what, string key, Func<ValueTask<T>> op)
     {
         for (var attempt = 1; ; attempt++)
@@ -1105,7 +1128,7 @@ public sealed class Matchmaker : IAsyncDisposable
             {
                 return (await op().ConfigureAwait(false), attempt > 1);
             }
-            catch (Exception ex) when (ex is not ObjectDisposedException)
+            catch (Exception ex) when (ex is not ObjectDisposedException and not EscrowRejectedException)
             {
                 if (attempt >= WalletAttempts)
                 {
@@ -1125,17 +1148,19 @@ public sealed class Matchmaker : IAsyncDisposable
     /// também quando o assento já estava bloqueado por outra chave, que esta substitui).
     /// <paramref name="refund"/>: é uma devolução pelo escrow (04 A7.2 item 4); com <paramref name="atEscrow"/>, o valor ainda
     /// não foi lido e a repetição lê o escrow antes de pagar (o escrow da mesa suspensa não muda mais: só esta chave mexe nele).
+    /// <paramref name="awaitCatchUp"/> (P-162): o escrow da mesa está atrasado; o cash-out não vai à carteira antes de a
+    /// regravação (sempre no laço, <see cref="ResumeAfterCatchUpAsync"/>) dar certo.
     /// </summary>
     private void Quarantine(Slot slot, int seat, CashOutRequest request, string what, bool removal = false,
-        bool refund = false, bool atEscrow = false, long tableAmount = 0)
+        bool refund = false, bool atEscrow = false, long tableAmount = 0, bool awaitCatchUp = false)
     {
-        slot.Quarantine[seat] = request.IdempotencyKey;
+        slot.Quarantine[seat] = request;
         if (!removal || slot.Seats[seat] is Quarantined) slot.Seats[seat] = new Quarantined(request.IdempotencyKey);
         Interlocked.Increment(ref _quarantined);
         _log.LogCritical(
             "Matchmaker: {What} {Key} de {Amount} sem resposta da carteira; assento {Seat} da mesa {TableId} em quarentena, " +
             "repetição fora do laço (SEC-M4L-01)", what, request.IdempotencyKey, atEscrow ? "(escrow)" : request.Amount, seat, slot.Id);
-        ScheduleQuarantine(new QuarantineJob(slot.Id, seat, request, what, 1, refund, atEscrow, tableAmount));
+        ScheduleQuarantine(new QuarantineJob(slot.Id, seat, request, what, 1, refund, atEscrow, tableAmount, awaitCatchUp));
     }
 
     private void ScheduleQuarantine(QuarantineJob job)
@@ -1153,6 +1178,12 @@ public sealed class Matchmaker : IAsyncDisposable
     private async Task RunQuarantineAsync(QuarantineJob job)
     {
         if (Volatile.Read(ref _disposed) != 0) return; // o crash recovery do próximo boot devolve o escrow
+        if (job.AwaitCatchUp)
+        {
+            // P-162: a regravação do escrow atrasado é da mesa inteira e só roda no laço; o cash-out espera por ela.
+            Post(new QuarantineDoneMessage(job, null));
+            return;
+        }
         WalletResult? result = null;
         try
         {
@@ -1175,15 +1206,29 @@ public sealed class Matchmaker : IAsyncDisposable
     private async Task OnQuarantineDoneAsync(QuarantineDoneMessage m)
     {
         var job = m.Job;
+        if (job.AwaitCatchUp)
+        {
+            await ResumeAfterCatchUpAsync(job).ConfigureAwait(false);
+            return;
+        }
         if (m.Result is not { } r)
         {
             ScheduleQuarantine(job with { Attempt = job.Attempt + 1 });
             return;
         }
         var key = job.Request.IdempotencyKey;
-        Interlocked.Decrement(ref _quarantined);
         _tables.TryGetValue(job.TableId, out var slot);
-        if (slot is not null && slot.Quarantine.TryGetValue(job.Seat, out var k) && k == key)
+        if (r is { Ok: false, Code: ErrorCodes.InvalidAmount } && !job.Refund && slot is not null && EscrowBehind(slot))
+        {
+            // P-162: o cash-out passou do escrow porque o escrow da mesa está atrasado (um fim de mão não foi gravado), não
+            // por bug: não é o gatilho 3. Espera a regravação e repete com a mesma chave (a recusa não gravou nada).
+            _log.LogWarning("Matchmaker: quarentena {Key} de {Amount} passou do escrow atrasado da mesa {TableId}; espera a " +
+                "regravação (P-162)", key, job.Request.Amount, slot.Id);
+            await ResumeAfterCatchUpAsync(job with { AwaitCatchUp = true }).ConfigureAwait(false);
+            return;
+        }
+        Interlocked.Decrement(ref _quarantined);
+        if (slot is not null && slot.Quarantine.TryGetValue(job.Seat, out var k) && k.IdempotencyKey == key)
             slot.Quarantine.Remove(job.Seat);
 
         if (!r.Ok && r.Code != ErrorCodes.NotSeated)
@@ -1209,14 +1254,41 @@ public sealed class Matchmaker : IAsyncDisposable
                 key, job.Attempt, r.Ok ? "pago" : "sem escrow");
             if (job.Refund && r.Ok)
                 IntegrityLog.EscrowRefund(_log, job.TableId, job.Seat, key, job.Request.Amount, job.TableAmount);
+            else if (job.Refund && job.AtEscrow && slot is not null)
+                ManualAdjust(slot, job.Seat, key, job.TableAmount,
+                    "assento da mesa suspensa sem escrow: as fichas da mesa não tinham lastro");
             else if (job.Refund && job.AtEscrow)
                 IntegrityLog.ManualAdjust(_log, job.TableId, job.Seat, key, job.TableAmount,
                     "assento da mesa suspensa sem escrow: as fichas da mesa não tinham lastro");
         }
         if (slot is null) return;
         if (slot.Seats[job.Seat] is Quarantined q && q.Key == key)
-            slot.Seats[job.Seat] = null;
+            Release(slot, job.Seat);
         await ReviewAsync(slot).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// No laço (P-162): cash-out em quarentena esperando a regravação do escrow atrasado. Escrow em dia (uma mão gravada
+    /// depois, ou a regravação daqui) → o cash-out volta para a repetição fora do laço, com a mesma chave e o valor da mesa.
+    /// Mesa suspensa (inclusive pela conferência da regravação) → escrow congelado: a repetição vira devolução pelo escrow
+    /// (04 A7.2 item 4), coerente com as outras cadeiras, que também recebem o escrow sem a mão não gravada. Banco ainda
+    /// sem resposta → espera de novo.
+    /// </summary>
+    private async Task ResumeAfterCatchUpAsync(QuarantineJob job)
+    {
+        var next = job with { Attempt = job.Attempt + 1 };
+        if (_tables.TryGetValue(job.TableId, out var slot))
+        {
+            if (slot.SuspendedBy is null && EscrowBehind(slot) && !await CatchUpAsync(slot, 0).ConfigureAwait(false)
+                && slot.SuspendedBy is null)
+            {
+                ScheduleQuarantine(next);
+                return;
+            }
+            if (slot.SuspendedBy is not null && !job.Refund)
+                next = next with { Refund = true, AtEscrow = true, TableAmount = job.Request.Amount };
+        }
+        ScheduleQuarantine(next with { AwaitCatchUp = false });
     }
 
     /// <summary>
@@ -1230,6 +1302,17 @@ public sealed class Matchmaker : IAsyncDisposable
     /// acompanha a mesa mão a mão, junto das outras cadeiras (nunca numa mão diferente delas, SEC-R117-04), e o crash
     /// recovery no meio da retenção paga o stack da mesa (+ o débito, se ele foi gravado e não estornado).
     /// </para>
+    /// <para>
+    /// <b>Escrow atrasado</b> (P-162, SEC-R117-02): se esta gravação, ou a leitura do ledger antes dela, fica sem resposta, o
+    /// espelho guarda esta mão como mão-base possível de cada cadeira e o escrow da mesa fica atrasado
+    /// (<see cref="EscrowBehind"/>) até uma gravação dar certo: a da mão seguinte, que leva junto as cadeiras atrasadas fora
+    /// dela (quem saiu e espera o cash-out com a linha ainda no escrow), ou a regravação antes de um cash-out
+    /// (<see cref="CatchUpAsync"/>).
+    /// </para>
+    /// <para>
+    /// <b>Auditoria adiada</b> (quarentena ou assento retido): o lado do ledger é conferido mesmo assim, contra o livro mais o
+    /// que está em voo (<see cref="LedgerMatches"/>, P-181, SEC-R122-02); só o lado do escrow fica adiado.
+    /// </para>
     /// </summary>
     private async Task OnHandSettledAsync(Slot slot, PotsAwarded awarded, long handNumber, long version)
     {
@@ -1241,92 +1324,198 @@ public sealed class Matchmaker : IAsyncDisposable
             return;
         }
 
-        var rows = new List<EscrowStack>();
         var stacks = new Dictionary<int, long>(); // assento → stack da mesa no escrow (sem débito incerto)
         foreach (var s in awarded.Stacks)
         {
             // Quem saiu nesta mão tem stack 0 na mão (forfeit); o escrow dele guarda o que a mesa deve até o cash-out (P-165).
-            var stack = slot.Owed.TryGetValue(s.Seat, out var owed) ? owed : s.Amount + slot.PendingTopUps.GetValueOrDefault(s.Seat);
-            if (slot.Retained.ContainsKey(s.Seat))
-            {
-                if (!slot.Escrowed.TryGetValue(s.Seat, out var bases))
-                {
-                    _log.LogCritical("Matchmaker: assento retido {Seat} da mesa {TableId} sem stack gravado conhecido; fim da mão {Hand} " +
-                        "não gravado nele", s.Seat, slot.Id, handNumber);
-                    continue;
-                }
-                foreach (var (hand, written) in bases)
-                    if (hand < handNumber) rows.Add(new EscrowStack(s.Seat, stack - written, BaseHand: hand));
-            }
-            else
-            {
-                rows.Add(new EscrowStack(s.Seat, stack));
-            }
-            stacks[s.Seat] = stack;
+            stacks[s.Seat] = slot.Owed.TryGetValue(s.Seat, out var owed) ? owed : s.Amount + slot.PendingTopUps.GetValueOrDefault(s.Seat);
         }
+        // P-162: cadeira com o escrow atrasado fora desta mão (saiu e espera o cash-out, com a linha ainda no escrow) vai junto,
+        // com o que a mesa deve a ela; assim a mesa inteira fica em dia na mesma instrução.
+        foreach (var (seat, bases) in slot.Escrowed)
+            if (bases.Count > 1 && !stacks.ContainsKey(seat))
+                stacks[seat] = Target(bases).Stack;
+        var rows = Rows(slot, handNumber, stacks);
 
-        var audit = !AuditDeferred(slot, handNumber);
+        var deferred = AuditDeferred(slot, handNumber);
         var expected = LedgerExpected(slot);
         var key = $"{slot.Id}:{handNumber}";
         try
         {
             // P-160: o lado do ledger não depende do escrow; divergiu → a mesa é suspensa sem gravar esta mão, e a devolução
-            // paga o escrow do último fim de mão bom (+ débitos depois dele), todo com lastro.
-            if (audit)
+            // paga o escrow do último fim de mão bom (+ débitos depois dele), todo com lastro. P-181: também com a auditoria
+            // adiada, contra o livro mais o que está em voo.
+            var before = (await AttemptAsync("INV-02-LEDGER antes de gravar", key, () => _s.Wallet.AuditTableAsync(slot.Id)).ConfigureAwait(false)).Value;
+            if (!LedgerMatches(slot, before.LedgerNet, expected))
             {
-                var before = (await AttemptAsync("INV-02-LEDGER antes de gravar", key, () => _s.Wallet.AuditTableAsync(slot.Id)).ConfigureAwait(false)).Value;
-                if (before.LedgerNet != expected)
-                {
-                    await LedgerViolationAsync(slot, handNumber, version, before, expected, persisted: false).ConfigureAwait(false);
-                    return;
-                }
+                await LedgerViolationAsync(slot, handNumber, version, before, expected, persisted: false).ConfigureAwait(false);
+                return;
             }
         }
         catch (WalletUnavailableException)
         {
-            // Sem conferir o ledger, a mão não é gravada: o escrow fica inteiro no fim da mão anterior (a próxima grava por
-            // cima; o crash recovery usa o que estiver lá).
-            _log.LogCritical("Matchmaker: INV-02-LEDGER da mão {Hand} da mesa {TableId} sem resposta; stacks não gravados no escrow",
-                handNumber, slot.Id);
+            // Sem conferir o ledger, a mão não é gravada: o escrow fica inteiro no fim da mão anterior, atrasado (P-162).
+            MarkBehind(slot, stacks, handNumber);
+            _log.LogCritical("Matchmaker: INV-02-LEDGER da mão {Hand} da mesa {TableId} sem resposta; stacks não gravados no escrow " +
+                "(escrow atrasado, P-162)", handNumber, slot.Id);
             await BotRebuysAsync(slot, awarded, handNumber).ConfigureAwait(false);
             return;
         }
 
+        if (!await PersistAsync(slot, handNumber, rows, stacks, key, "escrow do fim de mão").ConfigureAwait(false))
+        {
+            await BotRebuysAsync(slot, awarded, handNumber).ConfigureAwait(false);
+            return;
+        }
+
+        if (!deferred && await EscrowSideFailsAsync(slot, handNumber, version, expected, key).ConfigureAwait(false))
+            return;
+        await BotRebuysAsync(slot, awarded, handNumber).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Linhas da gravação da mão <paramref name="handNumber"/> (03 §5 regra 2): absoluta (o stack da mesa por cima, onde
+    /// <c>hand_number &lt; mão</c>) ou, no assento retido, uma delta por mão-base possível (P-146). Assento retido sem espelho
+    /// fica de fora (e sai de <paramref name="stacks"/>).
+    /// </summary>
+    private List<EscrowStack> Rows(Slot slot, long handNumber, Dictionary<int, long> stacks)
+    {
+        var rows = new List<EscrowStack>();
+        foreach (var (seat, stack) in stacks.ToList())
+        {
+            if (!slot.Retained.ContainsKey(seat))
+            {
+                rows.Add(new EscrowStack(seat, stack));
+                continue;
+            }
+            if (!slot.Escrowed.TryGetValue(seat, out var bases))
+            {
+                _log.LogCritical("Matchmaker: assento retido {Seat} da mesa {TableId} sem stack gravado conhecido; mão {Hand} " +
+                    "não gravada nele", seat, slot.Id, handNumber);
+                stacks.Remove(seat);
+                continue;
+            }
+            foreach (var (hand, written) in bases)
+                if (hand < handNumber) rows.Add(new EscrowStack(seat, stack - written, BaseHand: hand));
+        }
+        return rows;
+    }
+
+    /// <summary>
+    /// Grava as linhas de uma mão (uma instrução só). Gravou: o espelho de cada assento passa a ter só esta mão. Sem resposta:
+    /// o escrow fica inteiro na mão anterior ou inteiro nesta, e o espelho guarda esta como mão-base possível (escrow atrasado,
+    /// P-162). Recusa do escrow (P-183, SEC-R122-05: delta negativo, só com bug no espelho): erro não transitório, nada foi
+    /// gravado e repetir recusaria a mão de todas as cadeiras a cada mão; é o gatilho 2 (lado do escrow, 04 A7) e a mesa é
+    /// suspensa, com o escrow sem esta mão.
+    /// </summary>
+    private async Task<bool> PersistAsync(Slot slot, long handNumber, List<EscrowStack> rows, Dictionary<int, long> stacks, string key, string what)
+    {
         try
         {
-            await AttemptAsync("escrow do fim de mão", key, () => _s.Escrow.PersistHandAsync(slot.Id, handNumber, rows)).ConfigureAwait(false);
-            foreach (var (seat, stack) in stacks)
-                slot.Escrowed[seat] = [(handNumber, stack)];
+            await AttemptAsync(what, key, () => _s.Escrow.PersistHandAsync(slot.Id, handNumber, rows)).ConfigureAwait(false);
         }
         catch (WalletUnavailableException)
         {
-            // O escrow fica inteiro na mão anterior ou inteiro nesta (uma instrução só; pode ter gravado sem resposta). A
-            // próxima mão grava por cima; o assento retido guarda as duas mãos-base possíveis. A auditoria desta mão não roda.
-            foreach (var (seat, stack) in stacks)
-                if (slot.Escrowed.TryGetValue(seat, out var bases) && !bases.Exists(b => b.Hand == handNumber))
-                    bases.Add((handNumber, stack));
-            _log.LogCritical("Matchmaker: stacks da mão {Hand} da mesa {TableId} não gravados no escrow; INV-02-LEDGER não conferida",
-                handNumber, slot.Id);
-            await BotRebuysAsync(slot, awarded, handNumber).ConfigureAwait(false);
-            return;
+            MarkBehind(slot, stacks, handNumber);
+            _log.LogCritical("Matchmaker: {What} da mão {Hand} da mesa {TableId} sem resposta; escrow atrasado até a próxima " +
+                "gravação (P-162); INV-02-LEDGER não conferida", what, handNumber, slot.Id);
+            return false;
         }
-
-        if (audit)
+        catch (EscrowRejectedException ex)
         {
-            try
+            Interlocked.Increment(ref _ledgerViolations);
+            IntegrityLog.Violation(_log, IntegrityLog.LedgerInv02, slot.Id,
+                $"mão {handNumber}: o escrow recusou a gravação ({ex.Message}); o espelho do escrow diverge do banco; " +
+                "o fim da mão não foi gravado no escrow");
+            await SuspendAsync(slot, IntegrityLog.LedgerInv02).ConfigureAwait(false);
+            return false;
+        }
+        foreach (var (seat, stack) in stacks)
+            slot.Escrowed[seat] = [(handNumber, stack)];
+        return true;
+    }
+
+    /// <summary>Gravação sem resposta (ou sem conferir o ledger): esta mão vira mão-base possível de cada assento (P-162).</summary>
+    private static void MarkBehind(Slot slot, Dictionary<int, long> stacks, long handNumber)
+    {
+        foreach (var (seat, stack) in stacks)
+            if (slot.Escrowed.TryGetValue(seat, out var bases) && !bases.Exists(b => b.Hand == handNumber))
+                bases.Add((handNumber, stack));
+    }
+
+    /// <summary>
+    /// O escrow da mesa está atrasado (P-162)? Algum assento tem mais de uma mão-base possível: a gravação de um fim de mão
+    /// não deu certo com certeza e nenhuma gravação depois dela deu.
+    /// </summary>
+    private static bool EscrowBehind(Slot slot) => slot.Escrowed.Values.Any(b => b.Count > 1);
+
+    /// <summary>O que o escrow do assento deve ter: a mão-base mais nova do espelho (a última que a mesa liquidou).</summary>
+    private static (long Hand, long Stack) Target(List<(long Hand, long Stack)> bases) => bases.MaxBy(b => b.Hand);
+
+    /// <summary>
+    /// Regravação do escrow atrasado (P-162, SEC-R117-02), no laço, antes de um cash-out da mesa: grava numa instrução só,
+    /// para cada assento atrasado, o que a mesa diz que ele tem (<see cref="Target"/>: a última mão liquidada + recompras
+    /// depois dela; quem saiu: o que a mesa deve), na mão mais nova entre eles. Monta tudo do espelho, que é por ocupante
+    /// (o buy-in o recomeça e o assento solto o apaga): nunca alcança o escrow de outro ocupante, e a mesa inteira fica na
+    /// mesma mão (nunca o vencedor numa e o perdedor noutra). Antes de gravar confere o lado do ledger com o livro deste
+    /// momento (P-160; <paramref name="unpaid"/> é o cash-out que o livro já descontou e a carteira ainda não pagou), e
+    /// depois o lado do escrow, como no fim de mão. Devolve se o escrow ficou em dia; falso: o banco não respondeu (continua
+    /// atrasado) ou a mesa foi suspensa.
+    /// </summary>
+    private async Task<bool> CatchUpAsync(Slot slot, long unpaid)
+    {
+        var targets = slot.Escrowed.Where(kv => kv.Value.Count > 1).ToDictionary(kv => kv.Key, kv => Target(kv.Value));
+        if (targets.Count == 0)
+            return true;
+        var handNumber = targets.Values.Max(t => t.Hand);
+        var stacks = targets.ToDictionary(kv => kv.Key, kv => kv.Value.Stack);
+        var rows = Rows(slot, handNumber, stacks);
+        var version = slot.Actor.Current.StateVersion;
+        var deferred = AuditDeferred(slot, handNumber);
+        var expected = LedgerExpected(slot) + unpaid;
+        var key = $"{slot.Id}:{handNumber}:regravação";
+        try
+        {
+            var before = (await AttemptAsync("INV-02-LEDGER antes da regravação", key, () => _s.Wallet.AuditTableAsync(slot.Id)).ConfigureAwait(false)).Value;
+            if (!LedgerMatches(slot, before.LedgerNet, expected))
             {
-                // O lado do escrow precisa do escrow desta mão (2ª leitura do fim de mão, 03 §5 regra 6).
-                var after = (await AttemptAsync("INV-02-LEDGER depois de gravar", key, () => _s.Wallet.AuditTableAsync(slot.Id)).ConfigureAwait(false)).Value;
-                if (after.LedgerNet != expected || after.EscrowTotal != expected)
-                    await LedgerViolationAsync(slot, handNumber, version, after, expected, persisted: true).ConfigureAwait(false);
-            }
-            catch (WalletUnavailableException)
-            {
-                _log.LogCritical("Matchmaker: INV-02-LEDGER (escrow) da mão {Hand} da mesa {TableId} sem resposta; não conferida",
-                    handNumber, slot.Id);
+                await LedgerViolationAsync(slot, handNumber, version, before, expected, persisted: false).ConfigureAwait(false);
+                return false;
             }
         }
-        await BotRebuysAsync(slot, awarded, handNumber).ConfigureAwait(false);
+        catch (WalletUnavailableException)
+        {
+            _log.LogCritical("Matchmaker: INV-02-LEDGER da regravação do escrow atrasado da mesa {TableId} sem resposta; escrow " +
+                "continua atrasado (P-162)", slot.Id);
+            return false;
+        }
+        if (!await PersistAsync(slot, handNumber, rows, stacks, key, "regravação do escrow atrasado").ConfigureAwait(false))
+            return false;
+        _log.LogWarning("Matchmaker: escrow atrasado da mesa {TableId} regravado na mão {Hand} ({Seats} assento(s)) antes do " +
+            "cash-out (P-162)", slot.Id, handNumber, stacks.Count);
+        return deferred || !await EscrowSideFailsAsync(slot, handNumber, version, expected, key).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Lado do escrow da <c>INV-02-LEDGER</c>, depois de gravar (2ª leitura do fim de mão, 03 §5 regra 6). Devolve se acusou
+    /// (a mesa foi suspensa).
+    /// </summary>
+    private async Task<bool> EscrowSideFailsAsync(Slot slot, long handNumber, long version, long expected, string key)
+    {
+        try
+        {
+            var after = (await AttemptAsync("INV-02-LEDGER depois de gravar", key, () => _s.Wallet.AuditTableAsync(slot.Id)).ConfigureAwait(false)).Value;
+            if (after.LedgerNet == expected && after.EscrowTotal == expected)
+                return false;
+            await LedgerViolationAsync(slot, handNumber, version, after, expected, persisted: true).ConfigureAwait(false);
+            return true;
+        }
+        catch (WalletUnavailableException)
+        {
+            _log.LogCritical("Matchmaker: INV-02-LEDGER (escrow) da mão {Hand} da mesa {TableId} sem resposta; não conferida",
+                handNumber, slot.Id);
+            return false;
+        }
     }
 
     /// <summary>Recompra dos bots abaixo de 30% do buy-in (02 §6), depois de gravar o fim de mão.</summary>
@@ -1358,25 +1547,59 @@ public sealed class Matchmaker : IAsyncDisposable
     }
 
     /// <summary>
-    /// A <c>INV-02-LEDGER</c> desta mão fica adiada? Com assento retido (recompra incerta, P-94: o escrow e o ledger podem ter
-    /// um débito que a mesa não tem; volta a valer no 1º fim de mão depois de o estorno responder) ou em quarentena (o
-    /// cash-out ainda não chegou ao ledger nem apagou o escrow; SEC-M4L-01), a conferência daria falso positivo.
+    /// O lado do <b>escrow</b> da <c>INV-02-LEDGER</c> desta mão fica adiado? Com assento retido (recompra incerta, P-94: o
+    /// escrow pode ter um débito que a mesa não tem; volta a valer no 1º fim de mão depois de o estorno responder) ou em
+    /// quarentena (o cash-out ainda não apagou o escrow; SEC-M4L-01), a conferência do escrow daria falso positivo. O lado do
+    /// ledger não fica adiado: confere com o que está em voo (<see cref="LedgerMatches"/>, P-181).
     /// </summary>
     private bool AuditDeferred(Slot slot, long handNumber)
     {
         if (slot.Retained.Count > 0)
         {
-            _log.LogWarning("Mesa {TableId}: INV-02-LEDGER adiada na mão {Hand} ({Count} assento(s) retido(s) por recompra incerta)",
-                slot.Id, handNumber, slot.Retained.Count);
+            _log.LogWarning("Mesa {TableId}: INV-02-LEDGER (lado do escrow) adiada na mão {Hand} ({Count} assento(s) retido(s) por " +
+                "recompra incerta); lado do ledger com o que está em voo", slot.Id, handNumber, slot.Retained.Count);
             return true;
         }
         if (slot.Quarantine.Count > 0)
         {
-            _log.LogWarning("Mesa {TableId}: INV-02-LEDGER adiada na mão {Hand} ({Count} assento(s) em quarentena)",
-                slot.Id, handNumber, slot.Quarantine.Count);
+            _log.LogWarning("Mesa {TableId}: INV-02-LEDGER (lado do escrow) adiada na mão {Hand} ({Count} assento(s) em quarentena); " +
+                "lado do ledger com o que está em voo", slot.Id, handNumber, slot.Quarantine.Count);
             return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Lado do ledger da <c>INV-02-LEDGER</c> (P-160) com o que está em voo (P-181, SEC-R122-02). Sem quarentena nem assento
+    /// retido, <c>ledger == esperado</c>. Com eles, a carteira pode ou não ter aplicado cada operação que ficou sem resposta,
+    /// e o ledger vale o esperado mais uma soma de:
+    /// <list type="bullet">
+    /// <item>cash-out em quarentena (o livro já o descontou): + valor se ainda não pagou. Estorno de buy-in incerto em
+    /// quarentena (o livro não tem o buy-in): + valor se o débito foi gravado e o estorno ainda não. Os dois: 0 ou o valor.</item>
+    /// <item>recompra incerta de assento retido (a mesa não recebeu): + débito se gravado e não estornado: 0 ou o valor.</item>
+    /// <item>cash-out que espera o estorno da retenção (o livro já o descontou, a carteira nunca recebeu): + valor, sempre.</item>
+    /// </list>
+    /// Fichas sem débito deixam o ledger <b>abaixo</b> do esperado, fora de qualquer soma: a mão não é gravada, também com a
+    /// auditoria adiada, e a devolução não paga o excesso. Débito sem mesa só escapa se for igual a uma das somas, e aí o
+    /// escrow ainda o guarda (o lado do escrow acusa quando a auditoria voltar).
+    /// </summary>
+    private static bool LedgerMatches(Slot slot, long ledgerNet, long expected)
+    {
+        var diff = ledgerNet - expected;
+        var sums = new HashSet<long> { 0 };
+        foreach (var q in slot.Quarantine.Values)
+            Add(q.Amount);
+        foreach (var r in slot.Retained.Values)
+        {
+            if (r.Removal is { } cashOut) diff -= cashOut.Amount;
+            Add(r.Request.Amount);
+        }
+        return sums.Contains(diff);
+
+        void Add(long amount)
+        {
+            foreach (var s in sums.ToList()) sums.Add(s + amount);
+        }
     }
 
     /// <summary>
@@ -1402,16 +1625,53 @@ public sealed class Matchmaker : IAsyncDisposable
         Interlocked.Increment(ref _ledgerViolations);
         var pending = expected - slot.Book.Expected;
         var gap = audit.LedgerNet - audit.EscrowTotal;
+        var inFlight = slot.Quarantine.Count + slot.Retained.Count;
         IntegrityLog.Violation(_log, IntegrityLog.LedgerInv02, slot.Id,
             $"mão {handNumber} (versão {version}): ledger {audit.LedgerNet} / escrow {audit.EscrowTotal} " +
             $"({(persisted ? "com" : "sem")} esta mão) ≠ buy-ins {slot.Book.BuyIns} + recompras {slot.Book.Rebuys} − cash-outs " +
             $"{slot.Book.CashOuts} + pendentes {pending} = {expected} (ledger − escrow = {gap})" +
+            (inFlight > 0 ? $"; {inFlight} operação(ões) em voo (quarentena/retenção) consideradas" : "") +
             (persisted ? "" : "; o fim da mão não foi gravado no escrow"));
         if (gap != 0)
-            IntegrityLog.TableManualAdjust(_log, slot.Id, gap, persisted
+            TableManualAdjust(slot, gap, persisted
                 ? "o escrow gravado não bate com o ledger; a devolução paga o escrow"
                 : "a devolução paga o escrow sem esta mão; positivo inclui o que quem saiu no meio dela deixou no pote");
         await SuspendAsync(slot, IntegrityLog.LedgerInv02).ConfigureAwait(false);
+    }
+
+    /// <summary>4404 de um assento (04 A7.3); marca a mesa como já alertada (<see cref="AuditClosedAsync"/>).</summary>
+    private void ManualAdjust(Slot slot, int seat, string key, long amount, string reason)
+    {
+        slot.AdjustReported = true;
+        IntegrityLog.ManualAdjust(_log, slot.Id, seat, key, amount, reason);
+    }
+
+    /// <summary>4404 da mesa inteira (04 A7.3); marca a mesa como já alertada (<see cref="AuditClosedAsync"/>).</summary>
+    private void TableManualAdjust(Slot slot, long amount, string reason)
+    {
+        slot.AdjustReported = true;
+        IntegrityLog.TableManualAdjust(_log, slot.Id, amount, reason);
+    }
+
+    /// <summary>
+    /// P-182 (nenhuma ficha some sem alerta): mesa suspensa encerrada, com todo assento pago ou devolvido. O ledger dela tem de
+    /// ter voltado a 0 (tudo o que entrou saiu). Diferente disso, e sem 4404 antes nesta mesa, a reação perdeu (positivo) ou
+    /// criou (negativo) fichas sem alerta, por exemplo escrow atrás da mesa sem o Matchmaker saber, ou a contribuição ao pote
+    /// de quem saiu no meio da mão anulada: 4404 da mesa com o valor. Uma leitura por mesa suspensa.
+    /// </summary>
+    private async Task AuditClosedAsync(Slot slot)
+    {
+        try
+        {
+            var net = (await AttemptAsync("ledger da mesa suspensa encerrada", slot.Id, () => _s.Wallet.GetTableNetAsync(slot.Id)).ConfigureAwait(false)).Value;
+            if (net != 0)
+                TableManualAdjust(slot, net, "mesa suspensa encerrada com o ledger da mesa diferente de 0 depois de todas as " +
+                    "devoluções; positivo: fichas debitadas que ninguém recebeu de volta");
+        }
+        catch (WalletUnavailableException)
+        {
+            _log.LogCritical("Matchmaker: ledger da mesa suspensa {TableId} não conferido no encerramento (carteira sem resposta)", slot.Id);
+        }
     }
 
     // ---------------------------------------------------------------- reação à violação da INV-02 (04 A7, M4-T20)
@@ -1458,7 +1718,7 @@ public sealed class Matchmaker : IAsyncDisposable
         }
         if (entry is null)
         {
-            IntegrityLog.ManualAdjust(_log, slot.Id, seat, key, request.Amount,
+            ManualAdjust(slot, seat, key, request.Amount,
                 "assento da mesa suspensa sem escrow: as fichas da mesa não tinham lastro");
             if (!removal) slot.Seats[seat] = null;
             return 0;
@@ -1479,7 +1739,7 @@ public sealed class Matchmaker : IAsyncDisposable
         {
             // O escrow da mesa suspensa só muda por esta chave: recusa (ou chave já usada) aqui é bug.
             Interlocked.Increment(ref _cashOutRefusals);
-            IntegrityLog.ManualAdjust(_log, slot.Id, seat, key, refund.Amount,
+            ManualAdjust(slot, seat, key, refund.Amount,
                 $"devolução pelo escrow {(r.Replayed ? "com chave já usada" : $"recusada ({r.Code})")}; o escrow fica para o crash recovery");
             if (!removal) slot.Seats[seat] = null;
             return 0;
@@ -1504,7 +1764,7 @@ public sealed class Matchmaker : IAsyncDisposable
         await SuspendAsync(slot, IntegrityLog.CashOutRefused).ConfigureAwait(false);
         if (code == ErrorCodes.NotSeated || wasRefund)
         {
-            IntegrityLog.ManualAdjust(_log, slot.Id, seat, request.IdempotencyKey, request.Amount, code == ErrorCodes.NotSeated
+            ManualAdjust(slot, seat, request.IdempotencyKey, request.Amount, code == ErrorCodes.NotSeated
                 ? "assento sem escrow: as fichas da mesa não tinham lastro"
                 : "a devolução pelo escrow também foi recusada; o escrow fica para o crash recovery");
             if (!removal) slot.Seats[seat] = null;
@@ -1627,6 +1887,8 @@ public sealed class Matchmaker : IAsyncDisposable
         _s.Registry.RemoveTable(slot.Id);
         await slot.Actor.DisposeAsync().ConfigureAwait(false);
         _log.LogInformation("Matchmaker: mesa {TableId} encerrada", slot.Id);
+        if (slot.SuspendedBy is not null && !slot.AdjustReported)
+            await AuditClosedAsync(slot).ConfigureAwait(false);
     }
 
     private static async Task<TableResult?> SubmitAsync(Slot slot, TableCommand command)
@@ -1676,11 +1938,12 @@ public sealed class Matchmaker : IAsyncDisposable
 
     /// <summary>
     /// Cash-out em quarentena. <c>Refund</c>: devolução pelo escrow (04 A7.2); <c>AtEscrow</c>: o valor ainda não foi lido do
-    /// escrow; <c>TableAmount</c>: o que a mesa decidiu (só para o alerta 4403).
+    /// escrow; <c>TableAmount</c>: o que a mesa decidiu (só para o alerta 4403); <c>AwaitCatchUp</c>: o escrow da mesa está
+    /// atrasado e o cash-out espera a regravação no laço (P-162).
     /// </summary>
     private sealed record QuarantineJob(
         string TableId, int Seat, CashOutRequest Request, string What, int Attempt,
-        bool Refund = false, bool AtEscrow = false, long TableAmount = 0);
+        bool Refund = false, bool AtEscrow = false, long TableAmount = 0, bool AwaitCatchUp = false);
 
     /// <summary>Recompra incerta: o pedido e a recusa que a repetição da chave recebe (P-94, C3).</summary>
     private sealed record PendingRebuy(TopUpRequest Request, string Refusal);
@@ -1730,8 +1993,8 @@ public sealed class Matchmaker : IAsyncDisposable
         /// <summary>Gatilho que suspendeu a mesa (04 A7.2), ou <c>null</c>. Suspensa = fechada, escrow congelado, cash-out pelo escrow.</summary>
         public string? SuspendedBy { get; set; }
 
-        /// <summary>Assento → chave do cash-out em quarentena (SEC-M4L-01).</summary>
-        public Dictionary<int, string> Quarantine { get; } = [];
+        /// <summary>Assento → cash-out (ou estorno) em quarentena (SEC-M4L-01); o valor entra na conferência do ledger (P-181).</summary>
+        public Dictionary<int, CashOutRequest> Quarantine { get; } = [];
 
         /// <summary>Assento → recompra incerta esperando o estorno (P-94).</summary>
         public Dictionary<int, Retention> Retained { get; } = [];
@@ -1743,6 +2006,9 @@ public sealed class Matchmaker : IAsyncDisposable
         /// do delta do assento retido.
         /// </summary>
         public Dictionary<int, List<(long Hand, long Stack)>> Escrowed { get; } = [];
+
+        /// <summary>Já saiu um 4404 desta mesa (o encerramento da mesa suspensa não repete o alerta, P-182).</summary>
+        public bool AdjustReported { get; set; }
 
         /// <summary>Assento → cash-out decidido pela mesa para quem saiu, até o <c>SeatFreed</c> (P-165).</summary>
         public Dictionary<int, long> Owed { get; } = [];

@@ -44,7 +44,7 @@ public sealed class InMemoryEscrowStore : IEscrowStore
                 if (!applies) continue;
                 var stack = s.BaseHand is null ? s.Stack : e.Stack + s.Stack;
                 if (stack < 0)
-                    throw new InvalidOperationException($"Escrow {tableId}:{s.Seat} ficaria negativo ({e.Stack} + {s.Stack}).");
+                    throw new EscrowRejectedException($"Escrow {tableId}:{s.Seat} ficaria negativo ({e.Stack} + {s.Stack}).");
                 if (!updates.TryAdd(s.Seat, e with { Stack = stack, HandNumber = handNumber }))
                     throw new ArgumentException($"Mais de uma linha casa com o escrow {tableId}:{s.Seat}.", nameof(stacks));
             }

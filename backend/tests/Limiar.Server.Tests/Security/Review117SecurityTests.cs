@@ -12,8 +12,8 @@ namespace Limiar.Server.Tests.Security;
 
 /// <summary>
 /// Revisão do Security do #117 (M4-T20, reação à violação da INV-02; <c>docs/reviews/m4-t20-117-security-review.md</c>).
-/// <c>SEC_R117_01_*</c> e <c>SEC_R117_03_*</c> foram <b>invertidos</b> pelo <c>fix/assento-retido-escrow</c> (P-160, P-161);
-/// <c>SEC_R117_02_*</c> continua documentando o finding (P-162); quem corrigir inverte a asserção marcada.
+/// <c>SEC_R117_01_*</c> e <c>SEC_R117_03_*</c> foram <b>invertidos</b> pelo <c>fix/assento-retido-escrow</c> (P-160, P-161) e
+/// <c>SEC_R117_02_*</c> pelo <c>fix/escrow-atrasado</c> (P-162, P-182).
 /// O terceiro confere no PostgreSQL o caminho do gatilho 3 (devolução pelo escrow com <c>{chave}:e</c>), que o #117 só
 /// testa em memória.
 /// </summary>
@@ -58,15 +58,83 @@ public sealed class Review117SecurityTests(ITestOutputHelper output)
     // ------------------------------------------------------------------ SEC-R117-02
 
     /// <summary>
-    /// SEC-R117-02 (documenta): o escrow da mão H não foi gravado (carteira fora do ar no fim da mão; aqui simulado
-    /// deslocando 50 fichas entre dois escrows, que é o estado que a falha deixa). O perdedor sai primeiro e recebe o
-    /// número da mesa (≤ escrow, a carteira aceita); o vencedor sai depois, o cash-out passa do escrow (<c>INVALID_AMOUNT</c>)
-    /// e vira o gatilho 3: mesa suspensa, vencedor pago pelo escrow antigo. A mão H conta para um e é anulada para o outro:
-    /// 50 fichas somem (nunca são criadas), sem 4404. Antes do #117 o resultado em fichas era o mesmo (escrow órfão até o
-    /// crash recovery); o #117 só torna a falha visível e suspende a mesa por um motivo que não é bug.
+    /// SEC-R117-02 (invertido na P-162, <c>fix/escrow-atrasado</c>): a gravação do fim de uma mão falha de verdade (as
+    /// tentativas do laço lançam, com ou sem commit), ou falha a leitura do ledger antes dela (SEC-R122-03), e os dois humanos
+    /// saem no cleanup dessa mão (os bots saem depois, com a mesa vazia). Antes, quem perdeu a mão recebia o número da mesa
+    /// contra o escrow antigo, o cash-out de quem ganhou (humano ou bot) passava do escrow (<c>INVALID_AMOUNT</c>, gatilho 3),
+    /// a mesa era suspensa e o pote sumia sem 4404. Agora o escrow da
+    /// mesa está marcado como atrasado e é regravado (a mesa inteira, na mesma mão) antes do 1º cash-out: cada um recebe o
+    /// valor da mesa, ninguém cai no gatilho 3, a mesa não é suspensa e Σ = concedido.
+    /// </summary>
+    [Theory]
+    [InlineData("gravação sem commit")]
+    [InlineData("gravação com commit")]
+    [InlineData("leitura do ledger")]
+    public async Task SEC_R117_02_failed_hand_persist_is_rewritten_before_the_cash_outs(string failure)
+    {
+        StaleEscrowTests.OutageEscrow? escrow = null;
+        ReviewWallet? wallet = null;
+        await using var h = new MatchmakerHarness(
+            wrapWallet: w => wallet = new ReviewWallet(w), wrapEscrow: e => escrow = new StaleEscrowTests.OutageEscrow(e));
+        var a = await h.SeatAsync("a", buyIn: 1000);
+        var b = await h.SeatAsync("b", buyIn: 1000);
+        Assert.Equal(a.TableId, b.TableId);
+        var t = a.TableId;
+        var actor = h.Table(t).Actor;
+
+        long hand;
+        if (failure == "leitura do ledger")
+        {
+            await h.AdvanceUntilAsync(() => actor.Current.State.Phase == TablePhase.InHand);
+            hand = actor.Current.State.HandNumber;
+            wallet!.AuditThrows = Matchmaker.WalletAttempts; // a próxima leitura é a do fim desta mão
+            await h.AdvanceUntilAsync(() => wallet.AuditThrows == 0 && actor.Current.State.Phase == TablePhase.HandComplete);
+            await h.SettleAsync();
+            Assert.Equal(hand, actor.Current.State.HandNumber);
+        }
+        else
+        {
+            hand = (await StaleEscrowTests.FailOneHandAsync(h, escrow!, t, commit: failure == "gravação com commit")).Hand;
+        }
+        // Quem ganhou a mão (humano ou bot) tem na mesa mais do que no escrow; quem perdeu, menos.
+        var state = actor.Current.State;
+        var behind = Enumerable.Range(0, state.Seats.Length).Where(s => state.Seats[s] is not null)
+            .Select(s => (Seat: s, Table: state.Seats[s]!.Stack, Escrow: h.Escrow.GetAsync(t, s).Result!)).ToList();
+        if (failure != "gravação com commit")
+            Assert.Contains(behind, x => x.Escrow.HandNumber < hand && x.Escrow.Stack < x.Table); // o escrow do vencedor ficou atrás
+        var (loser, winner) = state.Seats[a.Seat]!.Stack <= state.Seats[b.Seat]!.Stack ? (a, b) : (b, a);
+        var tableLoser = state.Seats[loser.Seat]!.Stack;
+        var tableWinner = state.Seats[winner.Seat]!.Stack;
+        var granted = h.Granted;
+        Assert.Equal(granted, h.ChipsInSystem);
+
+        await h.Matchmaker.LeaveAsync(loser.UserId);
+        await h.Matchmaker.LeaveAsync(winner.UserId);
+        await h.AdvanceUntilAsync(() => !h.Registry.TryGetTable(t, out _));
+        await h.SettleAsync();
+        output.WriteLine($"{failure}: mão {hand}; " + string.Join("; ", behind.Select(x =>
+                             $"assento {x.Seat} mesa {x.Table} escrow {x.Escrow.Stack} (mão {x.Escrow.HandNumber})")) +
+                         $"; ChipsInSystem={h.ChipsInSystem} granted={granted}");
+
+        Assert.Equal(0, h.Matchmaker.CashOutRefusals);
+        Assert.Equal(0, h.Matchmaker.SuspendedTables);
+        Assert.Equal(0, h.Escrow.TotalStack);
+        Assert.Equal(MatchmakerHarness.Balance - 1000 + tableLoser, await h.Wallet.GetBalanceAsync(loser.UserId));
+        Assert.Equal(MatchmakerHarness.Balance - 1000 + tableWinner, await h.Wallet.GetBalanceAsync(winner.UserId));
+        Assert.Equal(granted, h.ChipsInSystem); // P-162: o pote não some
+        Assert.DoesNotContain(h.Log.Entries, e => e.Message.Contains("fichas para ajuste manual", StringComparison.Ordinal));
+        Assert.Contains(h.Log.Entries, e => e.Message.Contains($"escrow atrasado da mesa {t} regravado na mão {hand}", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// SEC-R117-02, o mínimo da P-182: o escrow atrás da mesa <b>sem o Matchmaker saber</b> (bug: aqui, 50 fichas deslocadas
+    /// à mão entre dois escrows, sem falha de gravação; o espelho acha que o escrow está em dia). O perdedor sai primeiro e
+    /// recebe o número da mesa; o cash-out do vencedor passa do escrow e vira o gatilho 3, e ele recebe o escrow antigo. O
+    /// pote some (Σ = concedido − 50), mas não em silêncio: quando a mesa suspensa é encerrada, o ledger dela não voltou a 0
+    /// e sai o 4404 da mesa com as 50 fichas (antes: nenhum alerta).
     /// </summary>
     [Fact]
-    public async Task SEC_R117_02_stale_escrow_after_a_failed_hand_persist_suspends_on_the_winner_cash_out_and_loses_the_pot()
+    public async Task SEC_R117_02_escrow_behind_without_the_matchmaker_knowing_ends_in_a_4404_for_the_lost_pot()
     {
         await using var h = new MatchmakerHarness();
         var a = await h.SeatAsync("a", buyIn: 1000);
@@ -84,7 +152,6 @@ public sealed class Review117SecurityTests(ITestOutputHelper output)
         var tableLoser = actor.Current.State.Seats[loser.Seat]!.Stack;
         var tableWinner = actor.Current.State.Seats[winner.Seat]!.Stack;
 
-        // "Gravação do fim da mão H falhou": o escrow ficou no ponto em que o perdedor tinha 50 a mais e o vencedor 50 a menos.
         lock (h.Escrow.Gate)
         {
             var el = h.Escrow.Find(t, loser.Seat)!;
@@ -102,12 +169,13 @@ public sealed class Review117SecurityTests(ITestOutputHelper output)
         output.WriteLine($"perdedor {loser.Seat} mesa {tableLoser}; vencedor {winner.Seat} mesa {tableWinner}; " +
                          $"ChipsInSystem={h.ChipsInSystem} granted={granted}");
 
-        Assert.Equal(1, h.Matchmaker.CashOutRefusals); // gatilho 3 sem bug de mesa nem de carteira
+        Assert.Equal(1, h.Matchmaker.CashOutRefusals); // gatilho 3: o Matchmaker não sabia do atraso
         Assert.Equal(1, h.Matchmaker.SuspendedTables);
         Assert.Equal(0, h.Escrow.TotalStack);
-        // Inverter na correção (P-162): Σ = concedido.
         Assert.Equal(granted - 50, h.ChipsInSystem);
-        Assert.DoesNotContain(h.Log.Entries, e => e.Message.Contains("fichas para ajuste manual", StringComparison.Ordinal));
+        Assert.Contains(h.Log.Entries, e => e.Level == LogLevel.Critical
+            && e.Message.StartsWith($"ALERTA INV-02 mesa {t}: 50 fichas para ajuste manual (ledger − escrow da mesa): mesa suspensa encerrada",
+                StringComparison.Ordinal));
         Assert.Contains(h.Log.Entries, e => e.Level == LogLevel.Warning
             && e.Message.Contains($"devolução pelo escrow cashout:{t}:{winner.Seat}:", StringComparison.Ordinal)
             && e.Message.Contains($"de {tableWinner - 50} (a mesa dizia {tableWinner})", StringComparison.Ordinal));
@@ -174,6 +242,15 @@ public sealed class Review117SecurityTests(ITestOutputHelper output)
 
         public Func<CashOutRequest, WalletResult?>? CashOut { get; set; }
         public string? TopUpCommitThenThrow { get; set; }
+
+        /// <summary>Quantas das próximas leituras da <c>INV-02-LEDGER</c> lançam (carteira sem resposta).</summary>
+        public int AuditThrows
+        {
+            get => Volatile.Read(ref _auditThrows);
+            set => Volatile.Write(ref _auditThrows, value);
+        }
+
+        private int _auditThrows;
         public Func<TopUpRequest, RevertMode>? Revert { get; set; }
 
         public ValueTask<long> GetBalanceAsync(string userId, CancellationToken ct = default) => inner.GetBalanceAsync(userId, ct);
@@ -181,7 +258,16 @@ public sealed class Review117SecurityTests(ITestOutputHelper output)
         public ValueTask<WalletResult> BuyInAsync(BuyInRequest request, CancellationToken ct = default) => inner.BuyInAsync(request, ct);
         public ValueTask<WalletResult?> FindTopUpAsync(TopUpRequest request, CancellationToken ct = default) => inner.FindTopUpAsync(request, ct);
         public ValueTask<long> GetTableNetAsync(string tableId, CancellationToken ct = default) => inner.GetTableNetAsync(tableId, ct);
-        public ValueTask<TableLedgerAudit> AuditTableAsync(string tableId, CancellationToken ct = default) => inner.AuditTableAsync(tableId, ct);
+        public ValueTask<TableLedgerAudit> AuditTableAsync(string tableId, CancellationToken ct = default) =>
+            Interlocked.Decrement(ref _auditThrows) >= 0
+                ? throw new TimeoutException("carteira sem resposta (teste)")
+                : Restore(inner.AuditTableAsync(tableId, ct));
+
+        private ValueTask<TableLedgerAudit> Restore(ValueTask<TableLedgerAudit> audit)
+        {
+            Interlocked.Increment(ref _auditThrows); // não passa de 0 para baixo
+            return audit;
+        }
 
         public ValueTask<WalletResult> CashOutAsync(CashOutRequest request, CancellationToken ct = default) =>
             CashOut?.Invoke(request) is { } scripted ? ValueTask.FromResult(scripted) : inner.CashOutAsync(request, ct);
