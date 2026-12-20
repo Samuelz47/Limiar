@@ -1,4 +1,5 @@
 using Limiar.Persistence;
+using Npgsql;
 
 namespace Limiar.Server.Wallet;
 
@@ -28,7 +29,15 @@ public sealed class PgEscrowStore(LedgerService ledger) : IEscrowStore
         string tableId, long handNumber, IReadOnlyList<EscrowStack> stacks, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(stacks);
-        return await _ledger.PersistHandAsync(tableId, handNumber, [.. stacks.Select(s => (s.Seat, s.Stack, s.BaseHand))], ct).ConfigureAwait(false);
+        try
+        {
+            return await _ledger.PersistHandAsync(tableId, handNumber, [.. stacks.Select(s => (s.Seat, s.Stack, s.BaseHand))], ct).ConfigureAwait(false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.CheckViolation)
+        {
+            // P-183: o CHECK (stack >= 0) recusou a instrução inteira; repetir dá o mesmo erro.
+            throw new EscrowRejectedException($"Escrow da mesa {tableId} recusou o fim da mão {handNumber} ({ex.ConstraintName}).", ex);
+        }
     }
 
     public async ValueTask<bool> IsTableIdUsedAsync(string tableId, CancellationToken ct = default) =>

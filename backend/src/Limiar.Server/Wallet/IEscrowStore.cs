@@ -43,6 +43,13 @@ public sealed record EscrowEntry(
 public readonly record struct EscrowStack(int Seat, long Stack, long? BaseHand = null);
 
 /// <summary>
+/// O escrow <b>recusou</b> a gravação de um fim de mão (P-183, SEC-R122-05): uma linha delta deixaria um stack negativo
+/// (<c>CHECK (stack &gt;= 0)</c>). Erro não transitório: nada foi gravado (a instrução é uma só) e repetir dá o mesmo erro.
+/// Só acontece com bug no espelho do escrow do Matchmaker; quem chama não repete e suspende a mesa (04 A7).
+/// </summary>
+public sealed class EscrowRejectedException(string message, Exception? inner = null) : Exception(message, inner);
+
+/// <summary>
 /// Escrow das fichas em mesa (03 §5). Criação e remoção acontecem só junto com a carteira, numa operação
 /// atômica de <see cref="IWalletService"/> (buy-in, recompra, cash-out); aqui ficam a consulta e a
 /// persistência dos stacks a cada mão. M2: <see cref="InMemoryEscrowStore"/>; M4: PostgreSQL, sem mudar quem usa.
@@ -61,7 +68,7 @@ public interface IEscrowStore
     /// Fim de mão (03 §5 regra 2): grava o stack de cada assento que tem escrow, só onde
     /// <c>hand_number &lt; handNumber</c> (reaplicar a mesma mão não muda nada), numa operação atômica. Linhas delta
     /// (<see cref="EscrowStack.BaseHand"/>) somam ao stack gravado só onde <c>hand_number = BaseHand</c>; um resultado
-    /// negativo recusa a operação inteira. Devolve quantos assentos mudaram.
+    /// negativo recusa a operação inteira (<see cref="EscrowRejectedException"/>). Devolve quantos assentos mudaram.
     /// </summary>
     ValueTask<int> PersistHandAsync(string tableId, long handNumber, IReadOnlyList<EscrowStack> stacks, CancellationToken ct = default);
 
