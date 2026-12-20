@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../core/ads/rewarded_service.dart';
 import '../core/auth/auth_gate.dart';
+import '../core/auth/authed_rest_client.dart';
 import '../core/auth/auth_session.dart';
 import '../core/lifecycle/lifecycle_host.dart';
 import '../core/net/hub_client.dart';
@@ -21,6 +23,8 @@ class LimiarApp extends StatelessWidget {
     this.flavor = Flavor.dev,
     this.hub,
     this.auth,
+    this.rest,
+    this.rewarded,
   });
 
   final Flavor flavor;
@@ -32,6 +36,10 @@ class LimiarApp extends StatelessWidget {
   /// Conta guest (M4-T4). Quando pede ação do jogador (sessão perdida, conta suspensa), o aviso
   /// cobre o app inteiro.
   final AuthSession? auth;
+
+  /// REST autenticado e vídeo recompensado (M4): liga Loja, Perfil e Recompensas ao lobby.
+  final AuthedRestClient? rest;
+  final RewardedService? rewarded;
 
   @override
   Widget build(BuildContext context) {
@@ -47,7 +55,7 @@ class LimiarApp extends StatelessWidget {
         );
       },
       home: hub != null
-          ? _withAuth(LifecycleHost(hub: hub!, child: LobbyFlow(hub: hub!)))
+          ? _withAuth(LifecycleHost(hub: hub!, child: LobbyFlow(hub: hub!, rest: rest, rewarded: rewarded)))
           : ColoredBox(
               color: const Color(0xFF000000),
               child: Center(

@@ -1,5 +1,6 @@
 /// Tela Lobby (`docs/05` §4.2): cartões de sala, seletor de buy-in e `JOGAR` na zona do polegar.
-/// O saldo (`PixelDigits`) e o botão Recompensas entram com a M4; aqui só o fluxo de entrada.
+/// Com o REST ligado (M4-T10), mostra o saldo do servidor (`PixelDigits`) e os atalhos Recompensas,
+/// Loja e Perfil; sem ele, só o fluxo de entrada.
 library;
 
 import 'package:flutter/widgets.dart';
@@ -7,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import '../../app/theme/theme.dart';
 import '../../core/pixel/pixel.dart';
 import '../table/background/felt_background.dart';
+import '../profile/wallet_store.dart';
 import 'lobby_controller.dart';
 import 'rooms.dart';
 
@@ -43,10 +45,15 @@ class LobbyButton extends StatelessWidget {
             child: Center(
               widthFactor: 1,
               heightFactor: 1,
-              child: Text(
-                label,
-                textAlign: TextAlign.center,
-                style: LimiarText.button.copyWith(color: panel.onFill),
+              // rótulo longo em coluna estreita (grade da loja) encolhe em vez de quebrar a palavra
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  textAlign: TextAlign.center,
+                  style: LimiarText.button.copyWith(color: panel.onFill),
+                ),
               ),
             ),
           ),
@@ -57,10 +64,24 @@ class LobbyButton extends StatelessWidget {
 }
 
 class LobbyScreen extends StatefulWidget {
-  const LobbyScreen({super.key, required this.controller, this.rooms = kRooms});
+  const LobbyScreen({
+    super.key,
+    required this.controller,
+    this.rooms = kRooms,
+    this.wallet,
+    this.onRewards,
+    this.onShop,
+    this.onProfile,
+  });
 
   final LobbyController controller;
   final List<RoomConfig> rooms;
+
+  /// Saldo do servidor; sem ele, nada é mostrado.
+  final WalletStore? wallet;
+  final VoidCallback? onRewards;
+  final VoidCallback? onShop;
+  final VoidCallback? onProfile;
 
   @override
   State<LobbyScreen> createState() => _LobbyScreenState();
@@ -70,11 +91,45 @@ class _LobbyScreenState extends State<LobbyScreen> {
   late RoomConfig _room = widget.rooms.first;
   late int _buyIn = _room.minBuyIn;
 
+  @override
+  void didUpdateWidget(LobbyScreen old) {
+    super.didUpdateWidget(old);
+    if (identical(old.rooms, widget.rooms)) return;
+    // A lista do servidor chegou: mantém a sala escolhida (e o buy-in, se ainda couber).
+    final same = widget.rooms.where((r) => r.tier == _room.tier);
+    if (same.isEmpty) {
+      _room = widget.rooms.first;
+      _buyIn = _room.minBuyIn;
+    } else {
+      _room = same.first;
+      _buyIn = _buyIn.clamp(_room.minBuyIn, _room.maxBuyIn);
+    }
+  }
+
   void _pickRoom(RoomConfig r) {
     setState(() {
       _room = r;
       _buyIn = r.minBuyIn;
     });
+  }
+
+  /// `RECOMPENSAS`, `LOJA` e `PERFIL` acima do `JOGAR`, na zona do polegar.
+  Widget _shortcuts(bool busy) {
+    Widget button(String label, VoidCallback? onTap) => Expanded(
+          child: LobbyButton(label: label, onTap: busy ? null : onTap),
+        );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: <Widget>[
+          button('PRÊMIOS', widget.onRewards),
+          const SizedBox(width: 8),
+          button('LOJA', widget.onShop),
+          const SizedBox(width: 8),
+          button('PERFIL', widget.onProfile),
+        ],
+      ),
+    );
   }
 
   @override
@@ -93,7 +148,13 @@ class _LobbyScreenState extends State<LobbyScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  Text('Limiar', style: LimiarText.title),
+                  Row(
+                    children: <Widget>[
+                      Expanded(child: Text('Limiar', style: LimiarText.title)),
+                      if (widget.wallet != null)
+                        _Balance(wallet: widget.wallet!),
+                    ],
+                  ),
                   const SizedBox(height: 4),
                   Text('Escolha uma sala', style: LimiarText.caption),
                   const SizedBox(height: 16),
@@ -126,14 +187,44 @@ class _LobbyScreenState extends State<LobbyScreen> {
                       label: 'CANCELAR',
                       onTap: c.phase == LobbyPhase.queued ? c.cancel : null,
                     ),
-                  ] else
+                  ] else ...<Widget>[
+                    if (widget.onShop != null) _shortcuts(busy),
                     LobbyButton(
                       label: 'JOGAR',
                       style: PixelPanelStyle.primary,
                       onTap: busy ? null : () => c.join(_room.tier, _buyIn),
                     ),
+                  ],
                 ],
               ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Saldo do servidor no canto do lobby.
+class _Balance extends StatelessWidget {
+  const _Balance({required this.wallet});
+  final WalletStore wallet;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: wallet,
+      builder: (context, _) {
+        final b = wallet.balance;
+        if (b == null) return const SizedBox.shrink();
+        return Semantics(
+          label: 'Saldo ${formatChips(b)} fichas',
+          child: ExcludeSemantics(
+            child: PixelDigits.chips(
+              b,
+              key: const Key('lobby-balance'),
+              scale: 3,
+              color: LimiarColors.gold300,
             ),
           ),
         );
@@ -194,6 +285,18 @@ class _RoomCard extends StatelessWidget {
                   ],
                 ),
               ),
+              if (room.playersOnline != null) ...<Widget>[
+                Text(
+                  '${room.playersOnline} jogando',
+                  key: Key('room-online-${room.tier}'),
+                  style: LimiarText.caption.copyWith(
+                    color: selected
+                        ? PixelPanelStyle.primary.onFill
+                        : LimiarColors.text300,
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
               Text(
                 'Ante ${formatChips(room.ante)}',
                 style: LimiarText.label.copyWith(

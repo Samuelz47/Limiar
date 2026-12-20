@@ -11,9 +11,24 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/ads/rewarded_service.dart';
+import '../../core/audio/sfx_service.dart';
+import '../../core/auth/authed_rest_client.dart';
 import '../../core/lifecycle/command_outbox.dart';
 import '../../core/net/hub_client.dart';
 import '../../core/pixel/pixel.dart';
+import '../profile/equipped_store.dart';
+import '../profile/profile_api.dart';
+import '../profile/profile_screen.dart';
+import '../profile/wallet_store.dart';
+import '../rewards/rewards_api.dart';
+import '../rewards/rewards_controller.dart';
+import '../rewards/rewards_screen.dart';
+import '../shop/shop_api.dart';
+import '../shop/shop_controller.dart';
+import '../shop/shop_screen.dart';
+import '../table/fx/haptics.dart';
+import '../table/fx/juice_settings.dart';
 import '../table/layout/table_clock.dart';
 import '../table/layout/table_screen.dart';
 import '../table/state/table_commands.dart';
@@ -22,11 +37,22 @@ import '../table/state/sync_probe.dart';
 import '../table/state/table_store.dart';
 import 'lobby_controller.dart';
 import 'lobby_screen.dart';
+import 'rooms.dart';
+
+/// Telas fora da mesa que o lobby abre (M4-T10, P-121).
+enum LobbyPage { lobby, rewards, shop, profile }
 
 class LobbyFlow extends StatefulWidget {
-  const LobbyFlow({super.key, required this.hub});
+  const LobbyFlow({super.key, required this.hub, this.rest, this.rewarded});
 
   final HubClient hub;
+
+  /// REST autenticado. Sem ele (token fixo de `dev`), o lobby segue com a lista local de salas e
+  /// sem Loja, Perfil e Recompensas.
+  final AuthedRestClient? rest;
+
+  /// Vídeo recompensado (M4-T8).
+  final RewardedService? rewarded;
 
   @override
   State<LobbyFlow> createState() => _LobbyFlowState();
@@ -38,6 +64,15 @@ class _LobbyFlowState extends State<LobbyFlow> {
   late final ProviderSubscription<TableState?> _store;
   StreamSubscription<HubStatus>? _statusSub;
   bool _syncing = false;
+
+  final EquippedStore _equipped = EquippedStore();
+  WalletStore? _wallet;
+  ProfileApi? _profile;
+  ShopController? _shop;
+  RewardsController? _rewards;
+  List<RoomConfig> _rooms = kRooms;
+  String _displayName = '';
+  LobbyPage _page = LobbyPage.lobby;
 
   /// Sonda de sincronia do playtest (M3-T15): só com `--dart-define=SYNC_PROBE=true`, nunca em `prod`.
   SyncProbe? _probe;
@@ -71,9 +106,64 @@ class _LobbyFlowState extends State<LobbyFlow> {
     _statusSub = widget.hub.statusChanges.listen((s) {
       if (s == HubStatus.connected) _ensureTable();
     });
+    _initRest();
     // Snapshot que chegou antes de este fluxo existir (o hub sobe antes do app): o stream não
     // repete, mas o hub lembra a mesa. Pede o estado de novo (P-34).
     _ensureTable(widget.hub.tableId);
+  }
+
+  /// Liga o REST do lobby (M4-T10/T11): saldo, salas, perfil, loja e recompensas, tudo do servidor.
+  void _initRest() {
+    final rest = widget.rest;
+    if (rest == null) return;
+    final profile = _profile = ProfileApi(rest);
+    final wallet = _wallet = WalletStore(api: profile);
+    final sfx = SfxService(backend: _container.read(sfxBackendProvider));
+    final haptics = Haptics(_container.read(hapticsSinkProvider));
+    _shop = ShopController(
+      api: ShopApi(rest),
+      equipped: _equipped,
+      wallet: wallet,
+      sfx: sfx,
+      haptics: haptics,
+    );
+    _rewards = RewardsController(
+      api: RewardsApi(rest),
+      clock: widget.hub.clock,
+      sfx: sfx,
+      haptics: haptics,
+      rewarded: widget.rewarded,
+    );
+    unawaited(_loadHome());
+  }
+
+  /// Saldo, salas e `equipped` ao abrir o lobby e ao voltar para ele. Falha de rede deixa o que já
+  /// estava na tela (lista local de salas incluída).
+  Future<void> _loadHome() async {
+    final profile = _profile;
+    if (profile == null) return;
+    unawaited(_wallet?.refresh());
+    try {
+      final me = await profile.me();
+      if (!mounted) return;
+      _equipped.applyFromServer(me.equipped);
+      setState(() => _displayName = me.displayName);
+    } on Object {
+      // sem rede: tenta de novo na próxima abertura do lobby
+    }
+    try {
+      final rooms = await profile.rooms();
+      if (mounted) setState(() => _rooms = rooms);
+    } on Object {
+      // mantém a lista que já está na tela
+    }
+  }
+
+  void _go(LobbyPage page) {
+    if (_page == page) return;
+    final leavingHome = _page == LobbyPage.lobby;
+    setState(() => _page = page);
+    if (page == LobbyPage.lobby && !leavingHome) unawaited(_loadHome());
   }
 
   /// A mesa deve aparecer e o store não tem snapshot (chegou antes de o store existir, ou se
@@ -110,6 +200,10 @@ class _LobbyFlowState extends State<LobbyFlow> {
       ..removeListener(_forgetTable)
       ..removeListener(_ensureTable)
       ..dispose();
+    _shop?.dispose();
+    _rewards?.dispose();
+    _wallet?.dispose();
+    _equipped.dispose();
     _probeSub?.close();
     _probe?.dispose();
     _store.close();
@@ -121,13 +215,14 @@ class _LobbyFlowState extends State<LobbyFlow> {
   Widget build(BuildContext context) {
     return UncontrolledProviderScope(
       container: _container,
-      child: PixelGrid(
+      child: TableThemeScope(
+        store: _equipped,
+        child: PixelGrid(
         child: ListenableBuilder(
           listenable: _controller,
           builder: (context, _) {
-            if (_controller.inLobby) {
-              return LobbyScreen(controller: _controller);
-            }
+            if (_controller.inLobby) return _lobbyPage();
+            _page = LobbyPage.lobby; // sentou: ao voltar, abre o lobby
             final table = TableScreen(
               error: _controller.error,
               onLeave: _controller.phase == LobbyPhase.leaving
@@ -143,7 +238,57 @@ class _LobbyFlowState extends State<LobbyFlow> {
           },
         ),
       ),
+      ),
     );
+  }
+
+  Widget _lobbyPage() {
+    final shop = _shop;
+    final rewards = _rewards;
+    final wallet = _wallet;
+    if (shop == null || rewards == null || wallet == null) {
+      return LobbyScreen(controller: _controller, rooms: _rooms);
+    }
+    void back() => _go(LobbyPage.lobby);
+    // Voltar do sistema (Android) nas telas internas volta ao lobby em vez de sair do app.
+    Widget inner(Widget page) => PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) back();
+          },
+          child: page,
+        );
+    switch (_page) {
+      case LobbyPage.rewards:
+        return inner(RewardsScreen(controller: rewards, onBack: back));
+      case LobbyPage.shop:
+        return inner(ShopScreen(controller: shop, onBack: back));
+      case LobbyPage.profile:
+        return inner(
+          ProfileScreen(
+          displayName: _displayName,
+          equipped: _equipped,
+          wallet: wallet,
+          nameOf: (sku) {
+            for (final i in shop.items) {
+              if (i.sku == sku) return i.name;
+            }
+            return sku;
+          },
+          onBack: back,
+          onShop: () => _go(LobbyPage.shop),
+        ),
+        );
+      case LobbyPage.lobby:
+        return LobbyScreen(
+          controller: _controller,
+          rooms: _rooms,
+          wallet: wallet,
+          onRewards: () => _go(LobbyPage.rewards),
+          onShop: () => _go(LobbyPage.shop),
+          onProfile: () => _go(LobbyPage.profile),
+        );
+    }
   }
 }
 

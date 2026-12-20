@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../../app/theme/tokens.dart';
 import '../../../core/pixel/pixel.dart';
+import '../../profile/equipped_store.dart' show TableThemeScope;
 import '../background/felt_background.dart';
 import '../fx/table_fx.dart';
 import 'table_geometry.dart';
@@ -107,10 +108,12 @@ class TableLayout extends StatelessWidget {
         );
         // `uPulse` do juice (estouro, vitória), quando a mesa tem `TableFx` acima.
         final pulse = FxScope.maybeOf(context)?.pulse;
-        if (pulse == null) return FeltBackground(child: stack);
+        final theme = TableThemeScope.of(context);
+        if (pulse == null) return FeltBackground(theme: theme, child: stack);
         return ValueListenableBuilder<FeltPulse>(
           valueListenable: pulse,
           builder: (context, p, child) => FeltBackground(
+            theme: theme,
             pulse: p.value.clamp(0.0, 1.0),
             pulseColor: p.color,
             child: child!,

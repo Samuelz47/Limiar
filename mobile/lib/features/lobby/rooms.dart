@@ -3,7 +3,8 @@
 ///
 /// Só exibição e escolha de buy-in. Quem valida saldo e buy-in é o servidor (`INSUFFICIENT_BALANCE`,
 /// `INVALID_BUYIN`); o app nunca decide se o jogador pode entrar (`AGENTS.md` §4, regra 1).
-/// Trocar por `/api/rooms` quando ela existir (M4-T11).
+/// Com o servidor ligado, o lobby usa `GET /api/rooms` (`ProfileApi.rooms`) e esta lista é só o
+/// fallback e a fonte dos nomes (P-110).
 library;
 
 final class RoomConfig {
@@ -14,6 +15,7 @@ final class RoomConfig {
     required this.minBuyIn,
     required this.maxBuyIn,
     required this.minBalance,
+    this.playersOnline,
   });
 
   /// Identificador enviado em `JoinMatchmaking.tier`.
@@ -25,6 +27,9 @@ final class RoomConfig {
   final int minBuyIn;
   final int maxBuyIn;
   final int minBalance;
+
+  /// Assentos ocupados no tier (`/api/rooms`); `null` quando vem da tabela local.
+  final int? playersOnline;
 
   /// Atalhos de buy-in: mínimo, meio e máximo da sala.
   List<int> get buyInPresets => <int>[
