@@ -1,11 +1,13 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:limiar/app/theme/table_themes.dart';
+import 'package:limiar/core/ads/consent.dart';
 import 'package:limiar/features/profile/equipped_store.dart';
 import 'package:limiar/features/profile/profile_api.dart';
 import 'package:limiar/features/profile/profile_screen.dart';
 import 'package:limiar/features/profile/wallet_store.dart';
 
+import '../../support/ads_fakes.dart';
 import '../../support/rewards_fakes.dart' show screenHarness;
 import '../../support/shop_fakes.dart';
 import '../../support/table_harness.dart';
@@ -105,4 +107,92 @@ void main() {
     expect(find.text('Raposa'), findsOneWidget);
     expect(find.text('Coruja'), findsNothing);
   });
+
+  group('Privacidade dos anúncios (M4-T30, P-208)', () {
+    Future<(FakeConsentGateway, EquippedStore, WalletStore)> pump(
+      WidgetTester tester, {
+      required bool optionsRequired,
+      bool withService = true,
+      bool throwOnAsk = false,
+    }) async {
+      final consent = FakeConsentGateway()..optionsRequired = optionsRequired;
+      final service = fakeRewarded(
+        FakeAdsApi(),
+        FakeAdGateway(),
+        consent: throwOnAsk ? _ThrowingConsent(consent) : consent,
+      );
+      final equipped = EquippedStore();
+      final wallet = WalletStore(api: ProfileApi(authedFor(FakeShopServer())));
+      addTearDown(() {
+        wallet.dispose();
+        equipped.dispose();
+      });
+      useScreen(tester, logical: const Size(360, 640), dpr: 2);
+      await tester.pumpWidget(
+        screenHarness(
+          ProfileScreen(
+            displayName: 'Jogador_1',
+            equipped: equipped,
+            wallet: wallet,
+            onShop: () {},
+            rewarded: withService ? service : null,
+          ),
+        ),
+      );
+      await tester.pump();
+      return (consent, equipped, wallet);
+    }
+
+    testWidgets('exigido: o botão aparece e o toque abre as opções do UMP',
+        (tester) async {
+      final (consent, _, _) = await pump(tester, optionsRequired: true);
+      expect(find.text(kAdPrivacyLabel), findsOneWidget);
+      final box = tester.getSize(
+        find
+            .ancestor(
+              of: find.text(kAdPrivacyLabel),
+              matching: find.byType(ConstrainedBox),
+            )
+            .last,
+      );
+      expect(box.height, greaterThanOrEqualTo(48));
+      await tester.tap(find.text(kAdPrivacyLabel));
+      await tester.pump();
+      expect(consent.optionsShown, 1);
+    });
+
+    testWidgets('não exigido: o botão não existe e nada é aberto', (tester) async {
+      final (consent, _, _) = await pump(tester, optionsRequired: false);
+      expect(find.text(kAdPrivacyLabel), findsNothing);
+      expect(consent.optionsShown, 0);
+    });
+
+    testWidgets('sem RewardedService (build sem anúncios): sem botão', (tester) async {
+      await pump(tester, optionsRequired: true, withService: false);
+      expect(find.text(kAdPrivacyLabel), findsNothing);
+    });
+
+    testWidgets('o UMP falha ao responder: falha fechada, sem botão e sem exceção',
+        (tester) async {
+      await pump(tester, optionsRequired: true, throwOnAsk: true);
+      expect(find.text(kAdPrivacyLabel), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  });
+}
+
+/// Consentimento cuja pergunta `privacyOptionsRequired` falha.
+class _ThrowingConsent implements AdConsentGateway {
+  _ThrowingConsent(this._inner);
+
+  final AdConsentGateway _inner;
+
+  @override
+  Future<AdConsentState> gather() => _inner.gather();
+
+  @override
+  Future<bool> privacyOptionsRequired() async => throw StateError('UMP');
+
+  @override
+  Future<void> showPrivacyOptions() => _inner.showPrivacyOptions();
 }
