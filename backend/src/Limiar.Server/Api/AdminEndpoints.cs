@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using Limiar.Server.Hubs;
 using Limiar.Server.Matchmaking;
+using Limiar.Server.Tables;
 
 namespace Limiar.Server.Api;
 
@@ -26,6 +27,9 @@ public static class AdminEndpoints
             var notified = connections.BroadcastNotice(DrainCode, DrainMessage);
             return Results.Ok(new { draining = true, tables, notified });
         });
+
+        // Contadores da reação à INV-02 fora do processo (04 A7.4, P-150): só números, nenhum dado de jogador.
+        admin.MapGet("/integrity", (Matchmaker matchmaker, TableRegistry tables) => Results.Ok(IntegritySnapshot.Read(matchmaker, tables)));
         return app;
     }
 
@@ -40,4 +44,32 @@ public static class AdminEndpoints
         var b = ip.GetAddressBytes();
         return b[0] == 10 || (b[0] == 172 && b[1] is >= 16 and <= 31) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254);
     }
+}
+
+/// <summary>
+/// Resposta de <c>GET /admin/integrity</c> (03 §9; 04 A7.4): os contadores da reação à INV-02, lidos sem lock
+/// (<c>Volatile</c>). Só números (sem mesa, usuário, carta ou token). "Sempre 0": diferente de 0 é bug crítico e já saiu
+/// como 4401/4402 no log; os outros são observação. Os contadores acumulam desde o boot do processo.
+/// </summary>
+/// <param name="ConservationViolationsActiveTables">
+/// Gatilho 1 (sempre 0): soma de <c>TableActor.ConservationViolations</c> das mesas ainda ativas. Uma mesa suspensa some
+/// quando o último assento sai, então este número cai junto; o total desde o boot do gatilho 1 está em
+/// <c>SuspendedTables</c> (P-190).
+/// </param>
+public sealed record IntegritySnapshot(
+    long ConservationViolationsActiveTables,
+    long LedgerViolations,
+    long CashOutRefusals,
+    long SuspendedTables,
+    long CashOutReplays,
+    long UncertainRebuys,
+    long UncertainBuyIns,
+    int QuarantinedSeats,
+    int RetainedSeats,
+    bool Draining)
+{
+    public static IntegritySnapshot Read(Matchmaker m, TableRegistry tables) => new(
+        tables.Tables.Sum(t => t.Actor.ConservationViolations),
+        m.LedgerViolations, m.CashOutRefusals, m.SuspendedTables, m.CashOutReplays,
+        m.UncertainRebuys, m.UncertainBuyIns, m.QuarantinedSeats, m.RetainedSeats, m.IsDraining);
 }
