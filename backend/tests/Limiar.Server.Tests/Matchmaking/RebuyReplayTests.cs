@@ -223,7 +223,7 @@ public sealed class RebuyReplayTests
 
     /// <summary>
     /// SEC-T8-02: recompra aplicada na mesa sem passar pela carteira. A INV-02 da mesa não vê nada (é autorreferente); a
-    /// <c>INV-02-LEDGER</c> do Matchmaker acusa no fim da mão.
+    /// <c>INV-02-LEDGER</c> do Matchmaker acusa no fim da mão, antes de gravar o escrow (P-160): o escrow fica sem as 100.
     /// <para>
     /// Desde a M4-T19 não há caminho de produção para isso (<c>SubmitAsync</c> recusa <c>Rebuy</c> e só o Matchmaker
     /// chama <c>RebuyAsync</c>, depois do débito; ver <c>RebuyOnlyThroughMatchmakerTests</c>). O teste injeta o bug
@@ -241,11 +241,13 @@ public sealed class RebuyReplayTests
         await h.SettleAsync();
 
         h.HumansPlay = true;
-        await h.AdvanceUntilAsync(() => h.Escrow.FindByUserAsync("a").Result is { HandNumber: > 0 });
+        await h.AdvanceUntilAsync(() => h.Matchmaker.LedgerViolations > 0);
 
         Assert.Equal(0, actor.ConservationViolations);
         Assert.True((await actor.ReadCashAsync()).Conserved);
-        Assert.True(h.Matchmaker.LedgerViolations >= 1);
+        Assert.Equal(1, h.Matchmaker.LedgerViolations);
+        var escrow = (await h.Escrow.FindByUserAsync("a"))!;
+        Assert.Equal((0L, 400L), (escrow.HandNumber, escrow.Stack)); // a mão da divergência não foi gravada (P-160)
     }
 
     /// <summary>Mesa com mão em curso (humano "b" + bots) e <paramref name="user"/> sentado no meio dela (fora da mão).</summary>

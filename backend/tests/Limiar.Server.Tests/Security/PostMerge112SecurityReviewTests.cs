@@ -13,8 +13,8 @@ namespace Limiar.Server.Tests.Security;
 /// Revisão C4 do Security, pós-merge do #112 (M4-T18, recompra idempotente até o ledger; P-145,
 /// <c>docs/reviews/m4-t18-112-security-review.md</c>). Carteira PostgreSQL real (Testcontainers).
 /// <list type="bullet">
-/// <item><c>SEC_R112_01_*</c> <b>documenta o comportamento atual</b> de um finding e deve ser <b>invertido</b> pela correção
-/// (a pendência diz como).</item>
+/// <item><c>SEC_R112_01_*</c> documentava o finding e foi <b>invertido</b> pela correção da P-146 (assento retido gravado por
+/// delta): Σ fichas = concedido depois do crash recovery, com e sem o débito incerto gravado.</item>
 /// <item><c>P_137_*</c> e <c>P_141_*</c> provam as conclusões da revisão e ficam como regressão.</item>
 /// </list>
 /// </summary>
@@ -26,17 +26,14 @@ public sealed class PostMerge112SecurityReviewTests(PgContainerFixture pg)
     // ------------------------------------------------------------------ SEC-R112-01 (finding, Médio)
 
     /// <summary>
-    /// SEC-R112-01: com o assento retido por uma recompra incerta (P-94), o stack dele <b>não</b> vai ao escrow nos fins de
-    /// mão, mas o dos outros assentos vai. Se o jogador retido perde fichas para a mesa antes de o estorno responder, o
-    /// escrow guarda o stack velho dele e o dos vencedores já guarda o ganho: o estado gravado tem fichas a mais. Se o
-    /// processo cai (ou é desligado) nessa janela, o crash recovery (03 §5 regra 4) paga o escrow como está e <b>cria</b>
-    /// essas fichas (regra de ouro 6). Hoje: Σ fichas = concedido + perda do retido, antes e depois do recovery.
-    /// Correção (pendência P-146): o escrow do assento retido acompanha o stack da mesa sem apagar o débito incerto (gravar
-    /// por delta, <c>stack = stack + (novo − último gravado)</c>), ou o assento retido não joga até o estorno responder. A
-    /// correção inverte as duas últimas conferências (Σ fichas = concedido).
+    /// SEC-R112-01 (invertido na P-146): com o assento retido por uma recompra incerta (P-94), o escrow dele acompanha a mesa
+    /// <b>por delta</b> (<c>stack = stack + (novo − último gravado)</c>), na mesma instrução e na mesma mão das outras
+    /// cadeiras. O jogador retido perde fichas para a mesa e o processo cai antes de o estorno responder: o crash recovery
+    /// (03 §5 regra 4) paga o stack da mesa dele, e Σ fichas = concedido antes e depois do recovery (antes da correção, o
+    /// escrow guardava o stack velho e o recovery <b>criava</b> a perda). Aqui o débito incerto não chegou ao banco.
     /// </summary>
     [Fact]
-    public async Task SEC_R112_01_retained_seat_losing_at_the_table_makes_crash_recovery_create_chips()
+    public async Task SEC_R112_01_retained_seat_losing_at_the_table_is_refunded_its_table_stack_by_crash_recovery()
     {
         await using var db = await pg.CreateAsync();
         FlakyRebuyWallet? flaky = null;
@@ -66,14 +63,56 @@ public sealed class PostMerge112SecurityReviewTests(PgContainerFixture pg)
         var loss = 400 - StackOfA(LastAward())!.Value;
         Assert.True(loss > 0);
         var escrowA = (await db.Escrow.GetAsync(seat.TableId, seat.Seat))!;
-        Assert.Equal((0L, 400L), (escrowA.HandNumber, escrowA.Stack)); // stack velho; os outros assentos estão na mão {lastHand}
+        Assert.Equal((lastHand, 400L - loss), (escrowA.HandNumber, escrowA.Stack)); // a mesma mão das outras cadeiras
 
-        // Comportamento atual (o finding): o estado gravado já tem a perda de "a" duas vezes, e o recovery a paga.
-        Assert.Equal(granted + loss, await db.ChipsInSystemAsync());
+        // Corrigido (P-146): o estado gravado fecha com o concedido, e o recovery paga o stack da mesa.
+        Assert.Equal(granted, await db.ChipsInSystemAsync());
         await db.Ledger.RecoverEscrowAsync();
         Assert.Equal(0, await db.ScalarAsync("SELECT count(*) FROM table_escrow"));
-        Assert.Equal(MatchmakerHarness.Balance, await db.Wallet.GetBalanceAsync(a)); // a mesa dizia 400 − perda
-        Assert.Equal(granted + loss, await db.ChipsInSystemAsync()); // regra de ouro 6: fichas criadas
+        Assert.Equal(MatchmakerHarness.Balance - loss, await db.Wallet.GetBalanceAsync(a)); // a mesa dizia 400 − perda
+        Assert.Equal(granted, await db.ChipsInSystemAsync()); // regra de ouro 6
+    }
+
+    /// <summary>
+    /// SEC-R112-01 com o débito incerto <b>gravado</b> (commit sem resposta): o escrow do retido tem stack da mesa + 100, e a
+    /// gravação por delta mantém os 100 lá mão a mão. O processo cai antes do estorno: o recovery devolve o stack da mesa e o
+    /// débito juntos (o jogador recebe de volta os 100 que a mesa nunca aplicou) e Σ fichas = concedido.
+    /// </summary>
+    [Fact]
+    public async Task SEC_R112_01_retained_seat_with_the_debit_committed_keeps_it_in_the_escrow_through_the_crash()
+    {
+        await using var db = await pg.CreateAsync();
+        FlakyRebuyWallet? flaky = null;
+        await using var h = new MatchmakerHarness(pg: db, wrapWallet: w => flaky = new FlakyRebuyWallet(w));
+        var a = Guid.NewGuid().ToString();
+        var b = await h.SeatAsync(Guid.NewGuid().ToString(), buyIn: 1000);
+        var seat = await h.SeatAsync(a, buyIn: 400);
+        Assert.Equal(b.TableId, seat.TableId);
+        var granted = await db.GrantedAsync();
+
+        flaky!.Sabotage(Cmd.RebuyKey(a, "k2"), commitTopUp: true, topUpThrows: 3, revertThrows: int.MaxValue);
+        Assert.Equal(Drain, (await h.Matchmaker.RebuyAsync(a, 100, Cmd.Id("k2"))).ErrorCode);
+        Assert.Equal(1, h.Matchmaker.RetainedSeats);
+        Assert.Equal(500, (await db.Escrow.GetAsync(seat.TableId, seat.Seat))!.Stack);
+
+        PotsAwarded? LastAward() => h.Sink.Updates.Where(u => u.TableId == seat.TableId)
+            .SelectMany(u => u.Events).OfType<PotsAwarded>().LastOrDefault();
+        long? StackOfA(PotsAwarded? p) => p is null ? null : p.Stacks.Where(s => s.Seat == seat.Seat).Select(s => (long?)s.Amount).FirstOrDefault();
+        await h.AdvanceUntilAsync(() => StackOfA(LastAward()) is < 400);
+        await h.SettleAsync();
+
+        await h.Matchmaker.DisposeAsync();
+        var lastHand = (await db.Escrow.GetAsync(b.TableId, b.Seat))!.HandNumber;
+        var loss = 400 - StackOfA(LastAward())!.Value;
+        Assert.True(loss > 0);
+        var escrowA = (await db.Escrow.GetAsync(seat.TableId, seat.Seat))!;
+        Assert.Equal((lastHand, 500L - loss), (escrowA.HandNumber, escrowA.Stack)); // stack da mesa + o débito incerto
+
+        Assert.Equal(granted, await db.ChipsInSystemAsync());
+        await db.Ledger.RecoverEscrowAsync();
+        Assert.Equal(0, await db.ScalarAsync("SELECT count(*) FROM table_escrow"));
+        Assert.Equal(MatchmakerHarness.Balance - loss, await db.Wallet.GetBalanceAsync(a)); // −500 no débito, +500 − perda no recovery
+        Assert.Equal(granted, await db.ChipsInSystemAsync());
     }
 
     // ------------------------------------------------------------------ P-137 (SEC-FX-02) não alcança a recompra

@@ -116,9 +116,10 @@ public sealed class RebuyUncertainTests
     }
 
     /// <summary>
-    /// Assento retido atravessando mãos e com saída no meio: o stack do fim de mão não apaga o débito incerto do escrow; a
+    /// Assento retido atravessando mãos e com saída no meio: o escrow do retido acompanha a mesa por delta e o stack do fim de
+    /// mão não apaga o débito incerto dele (P-146); a
     /// <c>INV-02-LEDGER</c> fica adiada (sem falso positivo); o jogador sai, recebe a saída na hora e o cash-out espera o
-    /// estorno. Quando a carteira volta: estorno, último stack no escrow, cash-out, assento livre. Nenhuma ficha some.
+    /// estorno. Quando a carteira volta: estorno (tira o débito do escrow), cash-out, assento livre. Nenhuma ficha some.
     /// </summary>
     [Fact]
     public async Task Retained_seat_keeps_the_uncertain_debit_across_hands_and_its_cash_out_waits_for_the_revert()
@@ -138,7 +139,12 @@ public sealed class RebuyUncertainTests
         await h.AdvanceUntilAsync(() => h.Escrow.FindByUserAsync("b").Result is { HandNumber: > 0 });
         await h.SettleAsync();
         var escrowA = (await h.Escrow.FindByUserAsync("a"))!;
-        Assert.Equal((0L, 500L), (escrowA.HandNumber, escrowA.Stack)); // stack da mesa não gravado por cima do débito
+        var handB = (await h.Escrow.FindByUserAsync("b"))!.HandNumber;
+        var tableA = h.Sink.Updates.Where(u => u.TableId == seat.TableId).SelectMany(u => u.Events).OfType<PotsAwarded>()
+            .Last().Stacks.Single(s => s.Seat == seat.Seat).Amount;
+        // P-146: o escrow do retido anda com a mesa (mesma mão das outras cadeiras) e guarda o débito incerto (+100).
+        Assert.Equal((handB, tableA + 100), (escrowA.HandNumber, escrowA.Stack));
+        Assert.Equal(h.Granted, h.ChipsInSystem);
         Assert.Equal(1, h.Matchmaker.RetainedSeats);
         Assert.Equal(0, h.Matchmaker.LedgerViolations);
         Assert.Contains(h.Log.Entries, e => e.Message.Contains("retido(s) por recompra incerta", StringComparison.Ordinal));

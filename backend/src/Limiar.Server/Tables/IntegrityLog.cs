@@ -38,4 +38,13 @@ public static partial class IntegrityLog
     [LoggerMessage(EventId = 4404, EventName = "IntegrityManualAdjust", Level = LogLevel.Critical,
         Message = "ALERTA INV-02 mesa {TableId} assento {Seat}: {Amount} fichas para ajuste manual ({Key}): {Reason}")]
     public static partial void ManualAdjust(ILogger log, string tableId, int seat, string key, long amount, string reason);
+
+    /// <summary>
+    /// 4404 da mesa inteira (gatilho 2, P-160): <c>ledger − escrow</c> da mesa suspensa, que a devolução pelo escrow não
+    /// acerta. Positivo: fichas debitadas que o escrow não tem (não voltam; inclui o que quem saiu no meio da mão anulada
+    /// deixou no pote). Negativo: escrow sem débito no ledger (a devolução paga).
+    /// </summary>
+    public static void TableManualAdjust(ILogger log, string tableId, long amount, string reason) =>
+        log.Log(LogLevel.Critical, ManualAdjustId,
+            "ALERTA INV-02 mesa {TableId}: {Amount} fichas para ajuste manual (ledger − escrow da mesa): {Reason}", tableId, amount, reason);
 }

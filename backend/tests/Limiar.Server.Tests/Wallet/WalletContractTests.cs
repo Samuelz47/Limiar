@@ -269,6 +269,39 @@ public abstract class WalletContractTests : IAsyncLifetime
         Assert.Null(await Escrow.FindByUserAsync(U("b")));
     }
 
+    /// <summary>
+    /// P-146: linha delta (assento retido) soma ao stack gravado só onde o escrow está na mão-base dela, numa operação com as
+    /// linhas absolutas; com duas mãos-base candidatas, só a do banco casa; o débito que o escrow tinha continua lá;
+    /// repetir a mesma mão não soma de novo; delta que deixaria o escrow negativo recusa a mão inteira.
+    /// </summary>
+    [Fact]
+    public async Task Persist_hand_delta_rows_add_to_the_stack_only_on_their_base_hand()
+    {
+        await Wallet.BuyInAsync(BuyIn("a", 0, 400, "k1"));
+        await Wallet.BuyInAsync(BuyIn("b", 1, 1000, "k2"));
+        Assert.True((await Wallet.TopUpAsync(new TopUpRequest("t1", 0, 100, "up1"))).Ok); // débito "incerto": escrow 500
+
+        // Mão 1: "b" absoluto; "a" perdeu 10 na mesa (400 → 390), por delta a partir da mão 0.
+        Assert.Equal(2, await Escrow.PersistHandAsync("t1", 1, [new EscrowStack(1, 1010), new EscrowStack(0, -10, BaseHand: 0)]));
+        Assert.Equal((490L, 1L), ((await Escrow.GetAsync("t1", 0))!.Stack, (await Escrow.GetAsync("t1", 0))!.HandNumber));
+        Assert.Equal(0, await Escrow.PersistHandAsync("t1", 1, [new EscrowStack(1, 1010), new EscrowStack(0, -10, BaseHand: 0)]));
+
+        // Mão 2 com duas candidatas (a gravação da 1 poderia não ter aplicado): só a da mão 1 casa.
+        Assert.Equal(2, await Escrow.PersistHandAsync("t1", 2,
+            [new EscrowStack(1, 1030), new EscrowStack(0, 370 - 400, BaseHand: 0), new EscrowStack(0, 370 - 390, BaseHand: 1)]));
+        Assert.Equal((470L, 2L), ((await Escrow.GetAsync("t1", 0))!.Stack, (await Escrow.GetAsync("t1", 0))!.HandNumber));
+
+        // O estorno do débito comuta com o delta: escrow = stack da mesa.
+        Assert.True((await Wallet.RevertTopUpAsync(new TopUpRequest("t1", 0, 100, "up1"), "SERVER_DRAINING")).Ok);
+        Assert.Equal(370, (await Escrow.GetAsync("t1", 0))!.Stack);
+
+        // Delta que deixaria o escrow negativo: nada grava (nem a linha absoluta).
+        await Assert.ThrowsAnyAsync<Exception>(async () =>
+            await Escrow.PersistHandAsync("t1", 3, [new EscrowStack(1, 1), new EscrowStack(0, -371, BaseHand: 2)]));
+        Assert.Equal((1030L, 2L), ((await Escrow.GetAsync("t1", 1))!.Stack, (await Escrow.GetAsync("t1", 1))!.HandNumber));
+        Assert.Equal((370L, 2L), ((await Escrow.GetAsync("t1", 0))!.Stack, (await Escrow.GetAsync("t1", 0))!.HandNumber));
+    }
+
     [Fact]
     public async Task Concurrent_buy_ins_never_overdraw_a_wallet()
     {
