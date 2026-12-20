@@ -148,7 +148,7 @@ public sealed class PostMergeLote2SecurityVerificationTests
 
     private static async Task<JoinResult> JoinWithKeyAsync(MatchmakerHarness h, MatchmakingPlayer player, string key)
     {
-        var r = await h.Matchmaker.JoinAsync(new JoinRequest(player, "rookie", 600, key));
+        var r = await h.JoinWithBuyInNonceAsync(player, 600, key);
         await h.SettleAsync();
         return r;
     }
@@ -285,7 +285,7 @@ public sealed class PostMergeLote2PgVerificationTests(Limiar.Server.Tests.Persis
         var b = h.User(Guid.NewGuid().ToString());
         var table = (await h.JoinAsync(b, 600)).Seat!.TableId;
 
-        var first = await h.Matchmaker.JoinAsync(new JoinRequest(a, "rookie", 600, "K"));
+        var first = await h.JoinWithBuyInNonceAsync(a, 600, "K");
         await h.SettleAsync();
         var seat = first.Seat!.Seat;
         Assert.Equal(table, first.Seat.TableId);
@@ -294,11 +294,11 @@ public sealed class PostMergeLote2PgVerificationTests(Limiar.Server.Tests.Persis
         var granted = await db.GrantedAsync();
         Assert.Equal(granted, await db.ChipsInSystemAsync());
 
-        var control = await h.Matchmaker.JoinAsync(new JoinRequest(a, "rookie", 600, "K"));
+        var control = await h.JoinWithBuyInNonceAsync(a, 600, "K");
         await h.SettleAsync();
         Assert.Equal(JoinStatus.Rejected, control.Status);
 
-        var attack = await h.Matchmaker.JoinAsync(new JoinRequest(a, "rookie", 600, "K"));
+        var attack = await h.JoinWithBuyInNonceAsync(a, 600, "K");
         await h.SettleAsync();
         Assert.Equal(1, flaky.Thrown);
 
@@ -325,7 +325,7 @@ public sealed class PostMergeLote2PgVerificationTests(Limiar.Server.Tests.Persis
         var table = (await h.JoinAsync(b, 600)).Seat!.TableId;
         var granted = await db.GrantedAsync();
 
-        var lost = await h.Matchmaker.JoinAsync(new JoinRequest(a, "rookie", 600, "L"));
+        var lost = await h.JoinWithBuyInNonceAsync(a, 600, "L");
         await h.SettleAsync();
         Assert.Equal(1, flaky.Thrown);
 
@@ -338,7 +338,7 @@ public sealed class PostMergeLote2PgVerificationTests(Limiar.Server.Tests.Persis
         Assert.Equal(granted, await db.ChipsInSystemAsync());
         Assert.Equal(1, await db.ScalarAsync("SELECT count(*) FROM wallet_operations WHERE idempotency_key LIKE 'revert:buyin:%:L'"));
 
-        var again = await h.Matchmaker.JoinAsync(new JoinRequest(a, "rookie", 600, "L2"));
+        var again = await h.JoinWithBuyInNonceAsync(a, 600, "L2");
         await h.SettleAsync();
         Assert.Equal(JoinStatus.Seated, again.Status);
         Assert.Equal(MatchmakerHarness.Balance - 600, await db.Wallet.GetBalanceAsync(a.UserId));

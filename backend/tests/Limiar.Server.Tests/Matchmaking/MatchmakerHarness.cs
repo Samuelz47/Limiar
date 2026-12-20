@@ -84,7 +84,29 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
             new SeededRandomSource(seed * 31 + 7),
             Listener,
             options,
-            tableIds ?? (() => $"{tablePrefix}{Interlocked.Increment(ref _tables)}")));
+            tableIds ?? (() => $"{tablePrefix}{Interlocked.Increment(ref _tables)}"),
+            BuyInNonceFactory: () => Interlocked.Exchange(ref _nextBuyInNonce, null) ?? Guid.NewGuid().ToString("N")));
+    }
+
+    private string? _nextBuyInNonce;
+
+    /// <summary>
+    /// Costura de teste da chave do buy-in (P-136, D-074): o nonce do <b>próximo</b> buy-in de humano
+    /// (<c>buyin:{mesa}:{assento}:{nonce}</c>), uma vez; depois volta a ser aleatório. Só para os testes que repetem a chave
+    /// de propósito (SEC-M4L2-01, SEC-FX); em produção a costura é <c>null</c> e o cliente não tem como escolher a chave.
+    /// </summary>
+    public string? NextBuyInNonce
+    {
+        get => Volatile.Read(ref _nextBuyInNonce);
+        set => Volatile.Write(ref _nextBuyInNonce, value);
+    }
+
+    /// <summary>Entra no tier <paramref name="tier"/> com o nonce da chave do buy-in escolhido pelo teste (<see cref="NextBuyInNonce"/>).</summary>
+    public async Task<JoinResult> JoinWithBuyInNonceAsync(MatchmakingPlayer player, long buyIn, string nonce, string tier = "rookie")
+    {
+        NextBuyInNonce = nonce;
+        try { return await Matchmaker.JoinAsync(new JoinRequest(player, tier, buyIn)); }
+        finally { NextBuyInNonce = null; }
     }
 
     private readonly CountingWallet _wallet;
