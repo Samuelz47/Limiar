@@ -1,0 +1,189 @@
+/// Estado da Loja (M4-T10): carrega o catálogo do servidor e envia as intenções de comprar e
+/// equipar. Preço, posse e saldo são sempre os do servidor (`AGENTS.md` §4, regra 1); o app não
+/// decide se o jogador "pode" comprar.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../../core/audio/sfx_service.dart';
+import '../../core/auth/rest_client.dart';
+import '../../core/net/hub_client.dart' show newCommandId;
+import '../profile/equipped_store.dart';
+import '../profile/wallet_store.dart';
+import '../table/fx/haptics.dart';
+import 'shop_api.dart';
+
+enum ShopPhase { loading, ready, failed }
+
+const String kShopLoadError =
+    'Não foi possível carregar a loja. Tente de novo.';
+const String kShopNetworkError = 'Sem conexão com o servidor. Tente de novo.';
+const String kShopPurchaseError =
+    'Não foi possível comprar agora. Tente de novo.';
+const String kShopInsufficient = 'Fichas insuficientes para esse item.';
+const String kShopEquipError = 'Não foi possível equipar agora. Tente de novo.';
+
+class ShopController extends ChangeNotifier {
+  ShopController({
+    required ShopApi api,
+    required EquippedStore equipped,
+    required WalletStore wallet,
+    SfxService? sfx,
+    Haptics? haptics,
+    String Function()? newKey,
+  })  : _api = api,
+        _equipped = equipped,
+        _wallet = wallet,
+        _sfx = sfx,
+        _haptics = haptics,
+        _newKey = newKey ?? newCommandId;
+
+  final ShopApi _api;
+  final EquippedStore _equipped;
+  final WalletStore _wallet;
+  final SfxService? _sfx;
+  final Haptics? _haptics;
+  final String Function() _newKey;
+
+  ShopPhase _phase = ShopPhase.loading;
+  List<CatalogItem> _items = const <CatalogItem>[];
+  String _tab = CosmeticType.tableTheme;
+  String? _busySku;
+  String? _error;
+  String? _notice;
+  bool _disposed = false;
+
+  /// Chave de idempotência por item: uma falha de rede repete a **mesma** chave, então o servidor
+  /// nunca debita duas vezes (`03` §3.7).
+  final Map<String, String> _keys = <String, String>{};
+
+  ShopPhase get phase => _phase;
+  List<CatalogItem> get items => _items;
+  String get tab => _tab;
+  String? get busySku => _busySku;
+  String? get error => _error;
+  String? get notice => _notice;
+  int? get balance => _wallet.balance;
+
+  /// Itens da aba atual, na ordem do servidor.
+  List<CatalogItem> get visibleItems =>
+      _items.where((i) => i.type == _tab).toList(growable: false);
+
+  bool isEquipped(CatalogItem item) =>
+      _equipped.isEquipped(item.type, item.sku);
+
+  void selectTab(String type) {
+    if (_tab == type) return;
+    _tab = type;
+    _error = null;
+    _notice = null;
+    _notify();
+  }
+
+  Future<void> load() async {
+    _error = null;
+    _notice = null;
+    if (_items.isEmpty) _phase = ShopPhase.loading;
+    _notify();
+    unawaited(_wallet.refresh());
+    try {
+      _items = await _api.catalog();
+      _phase = ShopPhase.ready;
+    } on RestNetworkException {
+      _fail(kShopNetworkError);
+    } on ShopFormatException {
+      _fail(kShopLoadError);
+    }
+    _notify();
+  }
+
+  /// Envia a intenção de comprar [sku].
+  Future<void> buy(String sku) async {
+    if (_busySku != null || _phase != ShopPhase.ready) return;
+    final item = _find(sku);
+    if (item == null || item.owned) return;
+    _busySku = sku;
+    _error = null;
+    _notice = null;
+    _notify();
+    final key = _keys.putIfAbsent(sku, _newKey);
+    final outcome = await _api.purchase(sku, key);
+    _busySku = null;
+    switch (outcome) {
+      case PurchaseOk(:final balance):
+        _keys.remove(sku);
+        _wallet.set(balance);
+        _markOwned(sku);
+        _notice = '${item.name} é seu!';
+        _sfx?.play(Sfx.purchase);
+        _haptics?.play(HapticKind.medium);
+      case PurchaseAlreadyOwned():
+        _keys.remove(sku);
+        _markOwned(sku);
+      case PurchaseInsufficient():
+        _keys.remove(sku);
+        _error = kShopInsufficient;
+      case PurchaseFailed(:final networkError):
+        // sem resposta: mantém a chave para a nova tentativa ser a mesma compra
+        if (!networkError) _keys.remove(sku);
+        _error = networkError ? kShopNetworkError : kShopPurchaseError;
+    }
+    _notify();
+  }
+
+  /// Envia a intenção de equipar [sku] (o servidor confere a posse).
+  Future<void> equip(String sku) async {
+    if (_busySku != null || _phase != ShopPhase.ready) return;
+    final item = _find(sku);
+    if (item == null || !item.owned) return;
+    _busySku = sku;
+    _error = null;
+    _notice = null;
+    _notify();
+    final outcome = await _api.equip(item.type, sku);
+    _busySku = null;
+    switch (outcome) {
+      case EquipOk():
+        _equipped.didEquip(item.type, sku);
+        _haptics?.play(HapticKind.selection);
+      case EquipNotOwned():
+        _error = kShopEquipError;
+        _notify();
+        await load(); // a posse que o app achava ter não existe: mostra a do servidor
+        return;
+      case EquipFailed(:final networkError):
+        _error = networkError ? kShopNetworkError : kShopEquipError;
+    }
+    _notify();
+  }
+
+  CatalogItem? _find(String sku) {
+    for (final i in _items) {
+      if (i.sku == sku) return i;
+    }
+    return null;
+  }
+
+  void _markOwned(String sku) {
+    _items = <CatalogItem>[
+      for (final i in _items) i.sku == sku ? i.copyWith(owned: true) : i,
+    ];
+  }
+
+  void _fail(String message) {
+    _error = message;
+    _phase = _items.isEmpty ? ShopPhase.failed : ShopPhase.ready;
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
