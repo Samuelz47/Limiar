@@ -18,6 +18,7 @@ do IP fixo do proxy na `edge-limiar` (`10.89.10.2`, SEC-T12-06).
 | `proxy/docker-compose.yml` | O Caddy compartilhado, as redes `edge-<projeto>` (sub-rede e IP do proxy fixos) e o volume dos certificados |
 | `proxy/Caddyfile` | Opções globais (e-mail ACME, admin só no localhost do container, h1/h2) e `import` dos sites |
 | `proxy/.env.example` | `ACME_EMAIL` |
+| `monitor/integrity-watch.sh` | Alerta de produção da reação à INV-02 (`04` A7): log 4401/4402/4404 e contadores de `/admin/integrity`, pelo cron do host; teste em `monitor/test-integrity-watch.sh` |
 | `docker-compose.yml` | A api do Limiar e, nos perfis `db` e `migrate`, o `postgres` e o passo de migração: limites de memória (03 §7), healthcheck, rotação de logs, redes `internal` e `edge-limiar` |
 | `postgres/` | `roles.sql` (papéis `limiar_owner`/`limiar_app`), `grants.sql` (o que a api pode), `pg_hba.conf`, `init/` (cria os papéis no 1º boot), `migrate/` (imagem do passo de migração), `verify-roles.sh` |
 | `backup/` | `pg_dump.sh` (backup diário, cópia fora da VPS com `rclone`) e `restore-test.sh` (restaura em um postgres descartável e confere) |
@@ -171,6 +172,37 @@ docker compose up -d api                                                        
 ### Teste sem a VPS (como esta task foi validada)
 `docker compose -p limiartest --env-file <env de teste> up -d postgres`, `run --rm migrate`, `up -d api`, `verify-roles.sh` com
 `COMPOSE_PROJECT_NAME=limiartest`. Os testes de CI (`DbRolesTests`, Testcontainers) rodam os mesmos `roles.sql`/`grants.sql`.
+
+## Alerta da reação à INV-02 (M4-T27, P-150)
+A api conta e loga a violação da INV-02 (`04` A7): `EventId` **4401**, **4402** e **4404** (`Critical`) página o operador. Sem
+monitor, o `docker logs` ninguém lê; por isso o `monitor/integrity-watch.sh` roda no **host**, pelo cron, sem Prometheus, Grafana
+nem agente (regra de ouro 11). A cada rodada ele (1) lê o log da api desde a rodada anterior atrás dos três `EventId` (o 4403 é
+`Warning` e não paga) e (2) lê `GET /admin/integrity` por dentro do container (só rede interna; `03` §7) e vê se algum contador
+"sempre 0" **subiu**. Qualquer um dos dois dispara o alerta (exit 1); falha da própria rodada sai com 2 e aparece no log do cron.
+O alerta vai para `ALERT_LOG` (`/var/log/limiar-integrity.alerts`), para o syslog (`logger`, prioridade `user.crit`) e, se
+`ALERT_WEBHOOK_URL` estiver no `.env`, para um POST de texto puro nessa URL. O texto que sai da VPS só leva EventId, contagens e
+contadores; mesa, chave e valores ficam no log local (`docker compose logs api | grep 'ALERTA INV-02'`).
+```bash
+# 1) uma vez, no host (o .env é o de infra/; a URL é segredo, não commite):
+echo 'ALERT_WEBHOOK_URL=<URL do canal escolhido pelo PO>' >> /srv/limiar/infra/.env     # P-190: canal = decisão do PO
+echo 'ALERT_HEARTBEAT_URL=<url do healthchecks.io>'     >> /srv/limiar/infra/.env     # opcional: o silêncio do cron vira alerta lá
+( crontab -l 2>/dev/null; echo '* * * * * /srv/limiar/infra/monitor/integrity-watch.sh >> /var/log/limiar-integrity.log 2>&1' ) | crontab -
+# 2) teste sem a VPS (compose e curl falsos; sem Docker):
+./monitor/test-integrity-watch.sh
+```
+Sem `ALERT_WEBHOOK_URL` o alerta fica só no log local e no syslog: **ninguém é acordado**. O canal (e-mail, Telegram, ntfy, Slack…)
+é decisão do PO (P-190); qualquer um que receba um POST de texto serve (o `Title` vai no cabeçalho, como o ntfy lê).
+
+**Roteiro para ver o alerta disparar no staging (PO, uma vez, depois de ligar o cron; DoD da M4-T27).** A violação precisa ser
+injetada, e a api não tem rota para isso (de propósito). Duas formas, nenhuma toca o dinheiro:
+1. **Fim a fim do canal** (cron + leitura do log + canal; não passa pelo motor): escreva uma linha no stdout da api, que é o que o
+   `docker logs` lê: `docker compose exec -T api sh -c 'echo "crit: Test[4402]" > /proc/1/fd/1'`. Em até 1 min a mensagem chega no
+   canal, em `/var/log/limiar-integrity.alerts` e em `journalctl -t limiar-integrity`.
+2. **Com a violação de verdade**: só em staging com `COMPOSE_PROFILES=db`, por um teste de integração fora do repositório; não há
+   caminho de produção que a provoque (fechados pela M4-T19). O `AdminIntegrityTests` do CI já prova a rota e o contador depois da
+   violação injetada (INV02-R1).
+Depois do teste, confirme que a rodada seguinte volta ao silêncio (exit 0) e **apague a linha de teste do log** se o canal for público.
+`./smoke.sh` confere que `/admin/integrity` dá `404` com `X-Limiar-Edge: admin-blocked` pela borda.
 
 ## Reaplicar o `ip_range` da `edge-limiar` (P-16, uma vez; só o PO, na VPS)
 

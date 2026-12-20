@@ -58,6 +58,7 @@ check "long polling POST bloqueado na borda"        "$(probe -X POST --data x "$
 check "Server-Sent Events bloqueado na borda"       "$(probe -H 'Accept: text/event-stream' "$base/hubs/table?id=abc")" '[[ $s == 403 && $e == transport-blocked ]]'
 check "negotiate chega na api"                      "$(probe -X POST "$base/hubs/table/negotiate?negotiateVersion=1")" '[[ $e == - && $s != 000 ]]'
 check "rotas /admin fechadas na borda"              "$(probe -X POST "$base/admin/drain")"        '[[ $s == 404 && $e == admin-blocked ]]'
+check "contadores /admin/integrity fechados na borda" "$(probe "$base/admin/integrity")"           '[[ $s == 404 && $e == admin-blocked ]]'
 
 ws=(--http1.1 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13'
     -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' --max-time 5)

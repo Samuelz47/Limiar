@@ -1,0 +1,115 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Reflection;
+using System.Text.Json;
+using Limiar.Engine.Hand;
+using Limiar.Server.Api;
+using Limiar.Server.Tables;
+
+namespace Limiar.Server.Tests.Integration;
+
+/// <summary>M4-T27 (P-150): <c>GET /admin/integrity</c> (03 §9; 04 A7.4): só da rede interna, só contadores.</summary>
+public sealed class AdminIntegrityTests
+{
+    private static Task<HttpResponseMessage> GetAsync(AppHost host) => host.CreateClient().GetAsync("/admin/integrity");
+
+    [Theory]
+    [InlineData("8.8.8.8")]
+    [InlineData("2001:db8::1")]
+    [InlineData("172.32.0.1")]
+    public async Task Integrity_refuses_external_origin_with_404_and_no_body(string ip)
+    {
+        await using var host = new AppHost(remoteIp: IPAddress.Parse(ip));
+        var res = await GetAsync(host);
+        Assert.Equal(HttpStatusCode.NotFound, res.StatusCode);
+        Assert.Empty(await res.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Integrity_refuses_unknown_origin()
+    {
+        await using var host = new AppHost();
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(host)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Integrity_refuses_other_verbs()
+    {
+        await using var host = new AppHost(remoteIp: IPAddress.Loopback);
+        var res = await host.CreateClient().PostAsync("/admin/integrity", null);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, res.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("127.0.0.1")]
+    [InlineData("172.18.0.5")]
+    [InlineData("10.0.0.7")]
+    public async Task Integrity_internal_origin_gets_all_counters_at_zero_on_a_clean_server(string ip)
+    {
+        await using var host = new AppHost(remoteIp: IPAddress.Parse(ip));
+        var res = await GetAsync(host);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var snap = await res.Content.ReadFromJsonAsync<IntegritySnapshot>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Equal(new IntegritySnapshot(0, 0, 0, 0, 0, 0, 0, 0, 0, false), snap);
+    }
+
+    /// <summary>A resposta só tem os contadores de A7.4 (nomes fixos que o monitor lê), nenhum dado de jogador ou mesa.</summary>
+    [Fact]
+    public async Task Integrity_body_has_only_the_A74_counters()
+    {
+        await using var host = new AppHost(remoteIp: IPAddress.Loopback);
+        var c = await host.ConnectAsync("alice-secret-user");
+        Assert.True((await c.JoinAsync()).Ok);
+        await host.SettleAsync();
+        var raw = await (await GetAsync(host)).Content.ReadAsStringAsync();
+        using var doc = JsonDocument.Parse(raw);
+        var names = doc.RootElement.EnumerateObject().Select(p => p.Name).Order().ToArray();
+        Assert.Equal(
+            new[] { "cashOutRefusals", "cashOutReplays", "conservationViolationsActiveTables", "draining", "ledgerViolations",
+                    "quarantinedSeats", "retainedSeats", "suspendedTables", "uncertainBuyIns", "uncertainRebuys" },
+            names);
+        Assert.DoesNotContain("alice", raw, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(host.Table.TableId, raw, StringComparison.Ordinal);
+    }
+
+    /// <summary>Violação injetada (INV02-R1): depois da suspensão a rota devolve <c>suspendedTables = 1</c>.</summary>
+    [Fact]
+    public async Task Integrity_reports_the_suspension_after_an_injected_violation()
+    {
+        await using var host = new AppHost(seed: 5, remoteIp: IPAddress.Loopback);
+        var clients = new List<GameClient>();
+        for (var i = 0; i < 4; i++)
+        {
+            var c = await host.ConnectAsync($"u{i}");
+            c.Hold = true; // a mesa para na 1ª vez de aposta
+            Assert.True((await c.JoinAsync()).Ok);
+            clients.Add(c);
+        }
+        await host.RunUntilAsync(() => host.Table.Actor.Current.State.Hand?.Phase == HandPhase.Betting);
+
+        var before = await (await GetAsync(host)).Content.ReadFromJsonAsync<IntegritySnapshot>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Equal(0, before!.SuspendedTables);
+
+        var actor = host.Table.Actor;
+        await actor.InvokeAsync(current =>
+        {
+            var hand = current.State.Hand!;
+            var (seat, player) = hand.Players.First(p => !p.Value.Folded);
+            var state = current.State with { Hand = hand with { Players = hand.Players.SetItem(seat, player with { Stack = player.Stack + 10 }) } };
+            typeof(TableActor).GetField("_current", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(actor, current with { State = state });
+            return 0;
+        });
+        foreach (var c in clients) c.StartPlaying();
+
+        // O contador da mesa aparece enquanto ela existe; depois da suspensão o do Matchmaker fica.
+        await host.RunUntilAsync(() => host.Matchmaker.SuspendedTables > 0);
+        var during = await (await GetAsync(host)).Content.ReadFromJsonAsync<IntegritySnapshot>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Equal(1, during!.SuspendedTables);
+        await host.RunUntilAsync(() => host.Tables.Tables.Count == 0);
+        var after = await (await GetAsync(host)).Content.ReadFromJsonAsync<IntegritySnapshot>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Equal(1, after!.SuspendedTables);
+        Assert.Equal(0, after.ConservationViolationsActiveTables); // a mesa sumiu: o total do gatilho 1 é o SuspendedTables
+        Assert.Equal(0, after.CashOutRefusals);
+        Assert.Equal(0, after.LedgerViolations);
+    }
+}
