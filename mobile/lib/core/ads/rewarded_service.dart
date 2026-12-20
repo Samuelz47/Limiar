@@ -9,6 +9,7 @@
 library;
 
 import 'ads_api.dart';
+import 'consent.dart';
 
 /// O resultado de carregar e mostrar um anúncio (a parte que fala com o SDK).
 sealed class AdRunResult {
@@ -38,10 +39,14 @@ final class AdRunFailed extends AdRunResult {
 abstract interface class RewardedAdGateway {
   /// Carrega o bloco [adUnitId], liga o SSV (`userId`, `customData`) e mostra o anúncio. Completa
   /// quando o anúncio **fecha** (ou falha), nunca antes.
+  ///
+  /// [personalized] não tem valor padrão de propósito: é `true` só com consentimento dado
+  /// ([AdConsentState.personalized]); `false` vira `AdRequest(nonPersonalizedAds: true)` (`05` §4.6).
   Future<AdRunResult> loadAndShow({
     required String adUnitId,
     required String userId,
     required String customData,
+    required bool personalized,
   });
 }
 
@@ -55,6 +60,10 @@ enum RewardedBlock {
 
   /// O SDK não trouxe anúncio (sem preenchimento ou falha ao exibir).
   noAd,
+
+  /// O jogador não respondeu ao aviso de privacidade (UMP) e o Google não liberou o pedido de
+  /// anúncio (`canRequestAds` falso). Nenhum anúncio é pedido e nenhuma sessão é aberta (M4-T28).
+  consentRequired,
 }
 
 sealed class RewardedOutcome {
@@ -103,15 +112,18 @@ class RewardedService {
   RewardedService({
     required AdsApi api,
     required RewardedAdGateway gateway,
+    required AdConsentGateway consent,
     required Future<String?> Function() userId,
     required String? Function() adUnitId,
   })  : _api = api,
         _gateway = gateway,
+        _consent = consent,
         _userId = userId,
         _adUnitId = adUnitId;
 
   final AdsApi _api;
   final RewardedAdGateway _gateway;
+  final AdConsentGateway _consent;
   final Future<String?> Function() _userId;
   final String? Function() _adUnitId;
 
@@ -120,8 +132,26 @@ class RewardedService {
   /// Um vídeo em andamento (sessão aberta, anúncio carregando ou na tela).
   bool get isRunning => _running;
 
-  /// Ordem de `docs/02` §3.4: o servidor confere primeiro (sentado, limite do dia, intervalo) e só
-  /// então o anúncio é carregado, para não gastar um anúncio que o servidor não vai creditar.
+  /// O Perfil mostra `Privacidade dos anúncios` só quando for `true` (`05` §4.6).
+  Future<bool> privacyOptionsRequired() => _consent.privacyOptionsRequired();
+
+  /// Abre o formulário de opções de privacidade do UMP.
+  Future<void> showPrivacyOptions() => _consent.showPrivacyOptions();
+
+  /// O fluxo de consentimento. Falha fechada: se o gateway lançar, não há anúncio.
+  Future<AdConsentState> _gatherConsent() async {
+    try {
+      return await _consent.gather();
+    } on Object {
+      return AdConsentState.denied;
+    }
+  }
+
+  /// Ordem (`docs/05` §4.6, `docs/02` §3.4): conta → ID do bloco → **consentimento (UMP)** → o
+  /// servidor confere (sentado, limite do dia, intervalo) → só então o anúncio é carregado, para não
+  /// gastar um anúncio que o servidor não vai creditar. O consentimento vem antes da sessão para não
+  /// deixar um nonce aberto no servidor por um anúncio que não vai carregar; nada fala com o SDK de
+  /// anúncios antes de `canRequestAds`.
   Future<RewardedOutcome> watch() async {
     if (_running) return const RewardedBusy();
     _running = true;
@@ -134,6 +164,10 @@ class RewardedService {
       if (adUnit == null) {
         return const RewardedUnavailable(RewardedBlock.noAdUnit);
       }
+      final consent = await _gatherConsent();
+      if (!consent.canRequestAds) {
+        return const RewardedUnavailable(RewardedBlock.consentRequired);
+      }
       final session = await _api.openSession();
       switch (session) {
         case AdSessionRefused(:final reason, :final nextAvailableAt):
@@ -145,6 +179,7 @@ class RewardedService {
             adUnitId: adUnit,
             userId: userId,
             customData: nonce,
+            personalized: consent.personalized,
           );
           return switch (run) {
             AdRunEarned() => const RewardedCompleted(),

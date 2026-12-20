@@ -13,6 +13,8 @@ import '../auth/authed_rest_client.dart';
 import 'ad_units.dart';
 import 'admob_gateway.dart';
 import 'ads_api.dart';
+import 'consent.dart';
+import 'consent_gateway.dart';
 import 'rewarded_service.dart';
 
 RewardedService createRewardedService({
@@ -21,12 +23,14 @@ RewardedService createRewardedService({
   Flavor? flavor,
   bool? isIos,
   RewardedAdGateway? gateway,
+  AdConsentGateway? consent,
 }) {
   final f = flavor ?? Flavor.current;
   final ios = isIos ?? Platform.isIOS;
   return RewardedService(
     api: AdsApi(client),
     gateway: gateway ?? AdMobRewardedGateway(),
+    consent: consent ?? UmpConsentGateway(flavor: f),
     // `userId` só existe depois que os tokens foram lidos do armazenamento: pedir o access os carrega
     // (e renova ou cria a conta, como qualquer chamada REST).
     userId: () async {

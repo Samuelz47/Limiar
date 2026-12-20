@@ -38,6 +38,8 @@ const String kVideoCooldown = 'Aguarde um instante para o próximo vídeo.';
 const String kVideoRateLimited = 'Muitos pedidos. Tente de novo em instantes.';
 const String kVideoNoAd = 'Nenhum vídeo disponível agora. Tente mais tarde.';
 const String kVideoNoAdUnit = 'Vídeos indisponíveis nesta versão.';
+const String kVideoConsent =
+    'Para assistir a vídeos, responda ao aviso de privacidade.';
 const String kVideoNotSignedIn =
     'Sua conta ainda não está pronta. Tente de novo.';
 const String kVideoFailed =
@@ -224,6 +226,7 @@ class RewardsController extends ChangeNotifier {
             RewardedBlock.notSignedIn => kVideoNotSignedIn,
             RewardedBlock.noAdUnit => kVideoNoAdUnit,
             RewardedBlock.noAd => kVideoNoAd,
+            RewardedBlock.consentRequired => kVideoConsent,
           };
         case RewardedFailed(:final networkError):
           _error = networkError ? kRewardsNetworkError : kVideoFailed;

@@ -8,7 +8,10 @@ library;
 import 'dart:io' show Platform;
 
 import '../contracts/protocol.dart' show kProtocolVersion;
+import '../core/ads/rewarded_factory.dart';
+import '../core/ads/rewarded_service.dart';
 import '../core/auth/auth_api.dart';
+import '../core/auth/authed_rest_client.dart';
 import '../core/auth/auth_session.dart';
 import '../core/auth/rest_client.dart';
 import '../core/auth/token_store.dart';
@@ -24,12 +27,19 @@ const String kAppVersion =
     String.fromEnvironment('APP_VERSION', defaultValue: '0.1.0+1');
 
 class AppServices {
-  const AppServices({this.hub, this.auth});
+  const AppServices({this.hub, this.auth, this.rest, this.rewarded});
 
   final HubClient? hub;
 
   /// `null` com token fixo de `dev` ou sem servidor.
   final AuthSession? auth;
+
+  /// REST autenticado (loja, perfil, recompensas, `/api/wallet`, `/api/rooms`). `null` sem conta
+  /// guest: com token fixo de `dev` o app usa só o hub, e o lobby segue com a lista local de salas.
+  final AuthedRestClient? rest;
+
+  /// Vídeo recompensado (M4-T8); `null` quando não há conta guest.
+  final RewardedService? rewarded;
 }
 
 AppServices buildServices(
@@ -44,23 +54,28 @@ AppServices buildServices(
   final fixed = fixedAccessToken ?? flavor.accessToken;
   final AuthSession? auth;
   final AccessTokenSource tokens;
+  AuthedRestClient? rest;
+  RewardedService? rewarded;
   if (fixed != null) {
     auth = null;
     tokens = () async => fixed;
   } else {
+    final http = IoRestClient(baseUrl: Uri.parse(flavor.serverUrl));
     final session = AuthSession(
-      api: HttpAuthApi(IoRestClient(baseUrl: Uri.parse(flavor.serverUrl))),
+      api: HttpAuthApi(http),
       store: store ?? SecureTokenStore(),
       platform: platform ?? (Platform.isIOS ? 'ios' : 'android'),
       appVersion: kAppVersion,
     );
     auth = session;
     tokens = session.accessToken;
+    rest = AuthedRestClient(rest: http, session: session);
+    rewarded = createRewardedService(client: rest, session: session);
   }
 
   final hub = HubClient(
     transport: SignalRTransport(hubUri: uri, accessToken: tokens),
     clock: ServerClock(),
   );
-  return AppServices(hub: hub, auth: auth);
+  return AppServices(hub: hub, auth: auth, rest: rest, rewarded: rewarded);
 }

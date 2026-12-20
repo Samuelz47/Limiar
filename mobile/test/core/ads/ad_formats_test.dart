@@ -30,15 +30,30 @@ void main() {
     expect(hits, isEmpty, reason: hits.join('\n'));
   });
 
-  test('só o gateway importa o SDK do AdMob, e só usa RewardedAd', () {
+  test(
+      'só os dois gateways (anúncio e UMP) importam o SDK do AdMob; o do anúncio só usa RewardedAd',
+      () {
     final importers = <String>[
       for (final f in _dartFiles('lib'))
         if (f.readAsStringSync().contains('package:google_mobile_ads')) f.path,
     ];
-    expect(importers, <String>['lib/core/ads/admob_gateway.dart']);
+    importers.sort();
+    expect(importers, <String>[
+      'lib/core/ads/admob_gateway.dart',
+      'lib/core/ads/consent_gateway.dart',
+    ]);
     final gateway = File('lib/core/ads/admob_gateway.dart').readAsStringSync();
     expect(gateway, contains('RewardedAd.load('));
     expect(gateway, isNot(contains('InterstitialAd')));
+  });
+
+  test(
+      'o pedido de anúncio nunca sai com o AdRequest() padrão: carrega a escolha de personalização (M4-T28)',
+      () {
+    final gateway = File('lib/core/ads/admob_gateway.dart').readAsStringSync();
+    final code = gateway.split('\n').map((l) => l.split('//').first).join('\n');
+    expect(code, isNot(contains('AdRequest()')));
+    expect(code, contains('AdRequest(nonPersonalizedAds: !personalized)'));
   });
 
   test('a config nativa não declara activity ou view de formato proibido', () {
@@ -54,7 +69,9 @@ void main() {
     }
   });
 
-  test('o ID de APP do AdMob está no manifesto e no Info.plist (o SDK não abre sem ele)', () {
+  test(
+      'o ID de APP do AdMob está no manifesto e no Info.plist (o SDK não abre sem ele)',
+      () {
     expect(
       File('android/app/src/main/AndroidManifest.xml').readAsStringSync(),
       contains('com.google.android.gms.ads.APPLICATION_ID'),

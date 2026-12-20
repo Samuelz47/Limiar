@@ -19,6 +19,8 @@ Future<void> main() async {
       flavor: Flavor.current,
       hub: services.hub,
       auth: services.auth,
+      rest: services.rest,
+      rewarded: services.rewarded,
     ),
   );
 }
