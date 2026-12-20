@@ -2,6 +2,10 @@
 #include? "Signing.xcconfig"
 
 // AdMob (M4-T8, P-113): ID do APP, lido por `GADApplicationIdentifier` no Info.plist.
-// ID de teste público do Google. No release, trocar pelo ID real da conta AdMob do PO
-// (ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY); `tools/check_ads_formats.sh --release` recusa o de teste.
+// ID de teste público do Google, só para o build local. O ID **real** do release entra num
+// `ios/Flutter/AdMob.xcconfig` fora do git (como o `Signing.xcconfig`), com uma linha
+//   ADMOB_APP_ID = ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY
+// e `tools/check_ads_formats.sh --binary <ipa> --release` recusa o ID de teste no build final
+// (SEC-R121-02, P-196). Esta linha vem **antes** do `#include?` para o arquivo local vencer.
 ADMOB_APP_ID = ca-app-pub-3940256099942544~1458002511
+#include? "AdMob.xcconfig"

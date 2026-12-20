@@ -4,7 +4,8 @@
 #
 #   tools/check_ads_formats.sh --source
 #       Procura no código Dart (mobile/lib) e na config nativa qualquer uso de formato proibido, e
-#       confere que só `core/ads/admob_gateway.dart` importa `google_mobile_ads`.
+#       confere que só `core/ads/admob_gateway.dart` (anúncio) e `core/ads/consent_gateway.dart` (UMP,
+#       M4-T28) importam `google_mobile_ads`, e que ninguém fala com o canal de plataforma do plugin.
 #   tools/check_ads_formats.sh --binary <app.apk|app.aab|app.ipa|pasta> [--release]
 #       Procura os mesmos nomes de classe no que o Dart compilou (libapp.so / App.framework/App):
 #       é o que o app alcança. As classes do SDK e do plugin nativo (dex, framework) ficam fora da
@@ -13,23 +14,38 @@
 #   tools/check_ads_formats.sh --self-test
 set -euo pipefail
 
-# Formatos fora do escopo. `AdWidget`/`AdSize` só servem a banner/nativo.
+# Formatos fora do escopo. `AdWidget`/`AdSize` só servem a banner/nativo. A segunda linha (SEC-R121-01,
+# P-195) são os caminhos do `google_mobile_ads` 9.3.0 que abrem intersticial, app open ou banner
+# **sem** escrever o nome da classe do formato (preloaders: o tipo de retorno do `pollAd` nem precisa
+# aparecer; banner fluido; listeners e opções de banner/nativo).
 FORBIDDEN='BannerAd|AdManagerBannerAd|InterstitialAd|AdManagerInterstitialAd|RewardedInterstitialAd|AppOpenAd|NativeAd|NativeTemplateStyle|AdWidget|AdSize|AnchoredAdaptiveBannerAdSize'
+FORBIDDEN="$FORBIDDEN"'|InterstitialAdPreloader|AppOpenAdPreloader|InterstitialAdLoadCallback|AppOpenAdLoadCallback|RewardedInterstitialAdLoadCallback|FluidAdManagerBannerAd|FluidAdWidget|FluidAdSize|InlineAdaptiveSize|SmartBannerAdSize|BannerAdListener|AdManagerBannerAdListener|NativeAdListener|NativeAdOptions|AdWithView'
+# O canal de plataforma do plugin: chamá-lo à mão (`loadBannerAd`, `loadInterstitialAd`) contorna a
+# guarda por nome de classe.
+PLUGIN_CHANNEL='plugins.flutter.io/google_mobile_ads'
 TEST_APP_IDS='ca-app-pub-3940256099942544~'
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 check_source() {
   local root="${1:-$ROOT/mobile}" bad=0 hits
+  # Os testes de guarda citam os nomes proibidos de propósito (para barrá-los).
   hits="$(grep -rEn --include='*.dart' "\b($FORBIDDEN)\b" "$root/lib" "$root/test" 2>/dev/null \
-    | grep -v 'test/core/ads/ad_formats_test.dart' || true)"
+    | grep -v -e 'test/core/ads/ad_formats_test.dart' -e 'test/core/ads/security_review_121_test.dart' || true)"
   if [[ -n "$hits" ]]; then
     echo "ERRO: formato de anúncio fora do escopo no código:" >&2; echo "$hits" >&2; bad=1
   fi
-  # Só o gateway importa o SDK.
+  # Só os dois gateways (anúncio e UMP) importam o SDK; o teste do UMP usa os tipos dele.
   hits="$(grep -rEln --include='*.dart' "package:google_mobile_ads" "$root/lib" "$root/test" 2>/dev/null \
-    | grep -v -e 'lib/core/ads/admob_gateway.dart' -e 'test/core/ads/ad_formats_test.dart' || true)"
+    | grep -v -e 'lib/core/ads/admob_gateway.dart' -e 'lib/core/ads/consent_gateway.dart' \
+              -e 'test/core/ads/ad_formats_test.dart' -e 'test/core/ads/consent_gateway_test.dart' || true)"
   if [[ -n "$hits" ]]; then
-    echo "ERRO: só core/ads/admob_gateway.dart pode importar google_mobile_ads:" >&2; echo "$hits" >&2; bad=1
+    echo "ERRO: só core/ads/admob_gateway.dart e core/ads/consent_gateway.dart podem importar google_mobile_ads:" >&2; echo "$hits" >&2; bad=1
+  fi
+  # Ninguém fala com o canal de plataforma do plugin (SEC-R121-01, P-195).
+  hits="$(grep -rnF --include='*.dart' --include='*.kt' --include='*.java' --include='*.swift' --include='*.m' \
+    -e "$PLUGIN_CHANNEL" "$root/lib" "$root/android/app/src" "$root/ios/Runner" 2>/dev/null || true)"
+  if [[ -n "$hits" ]]; then
+    echo "ERRO: uso do canal de plataforma do plugin de anúncios ($PLUGIN_CHANNEL):" >&2; echo "$hits" >&2; bad=1
   fi
   # Config nativa: nada de activity/serviço de formato proibido declarado à mão.
   hits="$(grep -rEn "AdActivity|BannerAdView|GADBannerView|GADInterstitial" \
@@ -95,6 +111,7 @@ self_test() {
   }
 
   mk_src "$tmp/s1"; echo "import 'package:google_mobile_ads/google_mobile_ads.dart'; RewardedAd? a;" > "$tmp/s1/lib/core/ads/admob_gateway.dart"
+  echo "import 'package:google_mobile_ads/google_mobile_ads.dart'; ConsentForm? f;" > "$tmp/s1/lib/core/ads/consent_gateway.dart"
   expect ok  "só RewardedAd no gateway" check_source "$tmp/s1"
   mk_src "$tmp/s2"; echo "BannerAd? b;" > "$tmp/s2/lib/x.dart"
   expect err "BannerAd no código" check_source "$tmp/s2"
@@ -106,6 +123,15 @@ self_test() {
   expect err "AdWidget" check_source "$tmp/s5"
   mk_src "$tmp/s6"; echo 'class MyBannerAdapter {}' > "$tmp/s6/lib/x.dart"
   expect ok  "nome parecido não é formato (palavra inteira)" check_source "$tmp/s6"
+  # SEC-R121-01 / P-195: o que escapava da lista antiga.
+  for n in InterstitialAdPreloader AppOpenAdPreloader FluidAdManagerBannerAd FluidAdWidget BannerAdListener NativeAdOptions AdWithView; do
+    mk_src "$tmp/p_$n"; echo "final x = $n;" > "$tmp/p_$n/lib/x.dart"
+    expect err "$n no código" check_source "$tmp/p_$n"
+  done
+  mk_src "$tmp/s7"; echo "const c = MethodChannel('plugins.flutter.io/google_mobile_ads');" > "$tmp/s7/lib/x.dart"
+  expect err "canal de plataforma do plugin" check_source "$tmp/s7"
+  mk_src "$tmp/s8"; echo "import 'package:google_mobile_ads/google_mobile_ads.dart';" > "$tmp/s8/lib/core/ads/consent_gateway.dart"
+  expect ok  "o gateway do UMP pode importar o SDK" check_source "$tmp/s8"
 
   mk_apk "$tmp/b1" "RewardedAd RewardedAdLoadCallback" "ca-app-pub-1111111111111111~2222222222"
   (cd "$tmp/b1" && zip -qr ../ok.apk .)
@@ -115,6 +141,10 @@ self_test() {
 BannerAd" "x"
   (cd "$tmp/b2" && zip -qr ../banner.apk .)
   expect err "apk com BannerAd no Dart" check_binary "$tmp/banner.apk"
+  mk_apk "$tmp/b2b" "RewardedAd
+InterstitialAdPreloader" "x"
+  (cd "$tmp/b2b" && zip -qr ../preloader.apk .)
+  expect err "apk com InterstitialAdPreloader no Dart (P-195)" check_binary "$tmp/preloader.apk"
   mk_apk "$tmp/b3" "RewardedAd" "ca-app-pub-3940256099942544~3347511713"
   (cd "$tmp/b3" && zip -qr ../test.apk .)
   expect ok  "apk de teste fora do release" check_binary "$tmp/test.apk"

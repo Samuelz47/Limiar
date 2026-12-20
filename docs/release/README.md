@@ -9,6 +9,7 @@ Pacote da M4-T17 (marca, originalidade, ficha da loja, Termos e FAQ). Tudo é **
 | `ficha-da-loja.md` | Nome, subtítulo, descrições, palavras-chave, classificação etária, segurança de dados. |
 | `termos.md` | Termos de Uso (rascunho). |
 | `faq.md` | Perguntas frequentes. |
+| `formulario-de-dados.md` | Rascunho do formulário de dados das lojas (Data safety / App Privacy) citando o SDK do AdMob e as permissões do manifesto (M4-T28, D-096). |
 
 ## Checklist de publicação
 
@@ -23,8 +24,8 @@ Pacote da M4-T17 (marca, originalidade, ficha da loja, Termos e FAQ). Tudo é **
 | 7 | Escrever a **Política de Privacidade** (LGPD): dados coletados, base legal, retenção, AdMob/UMP, exclusão de conta, contato do encarregado. **Ainda não existe.** | PO (advogado) + Orquestrador (rascunho, se pedido) | aberto (nova) |
 | 8 | Definir o **e-mail de contato** público e o **responsável** (razão social/CNPJ) e substituir os `<placeholders>` | PO | aberto |
 | 9 | Publicar **Termos, Política de Privacidade e FAQ** numa **URL pública** (as lojas exigem a URL da Política; os Termos são recomendados) e colocar os links na ficha, no app (tela de Perfil/Ajustes) e no formulário de consentimento | PO | aberto |
-| 10 | Preencher os questionários de classificação etária (IARC/Play, App Store) e de **segurança de dados** (Play) / **privacidade** (App Store), conforme `ficha-da-loja.md` | PO | aberto |
-| 11 | Configurar o **consentimento** de anúncios (Google UMP, onde exigido) e declarar o SDK do AdMob | PO + Mobile (M4) | aberto |
+| 10 | Preencher os questionários de classificação etária (IARC/Play, App Store) e de **segurança de dados** (Play) / **privacidade** (App Store), conforme `ficha-da-loja.md` e o rascunho de `formulario-de-dados.md` | PO | aberto (rascunho pronto, M4-T28) |
+| 11 | **Consentimento** de anúncios (Google UMP): **código feito na M4-T28** (`05` §4.6; pedido personalizado só com consentimento). Falta o PO configurar no AdMob (Privacidade e mensagens: mensagem GDPR, mensagem do IDFA para o ATT) e decidir a política da LGPD (P-206); prova em aparelho na P-207 | PO + Mobile | parcial (código feito) |
 | 12 | Decidir se o app identifica os bots na mesa (aviso dentro do app) e, se sim, abrir task de UI | PO + Mobile | aberto (nova) |
 | 13 | Criar o **processo de exclusão de conta/dados** (LGPD e exigência das lojas) | Backend + PO | aberto (nova) |
 | 14 | Tela de **Licenças** no app (fontes OFL e dependências) | Mobile | aberto (nova) |
