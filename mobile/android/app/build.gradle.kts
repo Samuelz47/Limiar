@@ -5,6 +5,31 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// AdMob (M4-T8, P-113; M4-T28, P-196): ID do APP no manifesto. Sem `-PadmobAppId=...` vale o ID de teste
+// público do Google, só para dev/staging. No release, passar o ID real da conta AdMob do PO (nunca
+// commitar):
+//   flutter build appbundle --release ... -PadmobAppId=ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY
+// (ou `admobAppId` em ~/.gradle/gradle.properties).
+val admobTestAppIdPrefix = "ca-app-pub-3940256099942544~"
+val admobAppId: String =
+    (project.findProperty("admobAppId") as String?) ?: "${admobTestAppIdPrefix}3347511713"
+
+// SEC-R121-02 (P-196): um build de RELEASE com o ID de app de teste **falha**: o release sairia sem
+// receita (e, com `Ads__AdMob__AdUnitIds` vazio no servidor, creditando anúncio de teste em prod).
+gradle.taskGraph.whenReady {
+    val release = allTasks.any { t ->
+        t.project == project &&
+            (t.name.startsWith("assemble") || t.name.startsWith("bundle") || t.name.startsWith("package")) &&
+            t.name.endsWith("Release")
+    }
+    if (release && admobAppId.startsWith(admobTestAppIdPrefix)) {
+        throw GradleException(
+            "Build de release com o ID de APP de teste do AdMob. " +
+                "Passe -PadmobAppId=ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY (conta AdMob do PO).",
+        )
+    }
+}
+
 android {
     namespace = "tech.mastsoft.limiar"
     compileSdk = flutter.compileSdkVersion
@@ -25,14 +50,8 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        // AdMob (M4-T8, P-113): ID do APP no manifesto. Sem `-PadmobAppId=...` vale o ID de teste
-        // público do Google. No release, passar o ID real da conta AdMob do PO (nunca commitar):
-        //   flutter build appbundle --release ... -PadmobAppId=ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY
-        // (ou `admobAppId` em ~/.gradle/gradle.properties). `tools/check_ads_formats.sh --release`
-        // recusa um binário de release com o ID de teste.
-        manifestPlaceholders["admobAppId"] =
-            (project.findProperty("admobAppId") as String?)
-                ?: "ca-app-pub-3940256099942544~3347511713"
+        // AdMob (M4-T8, P-113): ID do APP no manifesto (`admobAppId`, definido acima).
+        manifestPlaceholders["admobAppId"] = admobAppId
     }
 
     buildTypes {

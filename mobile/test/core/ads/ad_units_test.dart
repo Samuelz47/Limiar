@@ -51,6 +51,27 @@ void main() {
       expect(rewardedAdUnitId(flavor: Flavor.prod, isIos: true), isNull);
     });
 
+    test('um bloco de teste do Google no --dart-define é recusado (P-196)', () {
+      for (final ios in <bool>[false, true]) {
+        for (final testId in <String>[
+          kAdMobTestRewardedAndroid,
+          kAdMobTestRewardedIos,
+          'ca-app-pub-3940256099942544/1033173712',
+        ]) {
+          expect(
+            rewardedAdUnitId(
+              flavor: Flavor.prod,
+              isIos: ios,
+              definedAndroid: testId,
+              definedIos: testId,
+            ),
+            isNull,
+            reason: '$testId ios=$ios',
+          );
+        }
+      }
+    });
+
     test('ID malformado ou o ID do APP (~) é recusado', () {
       for (final bad in <String>[
         'lixo',
@@ -75,7 +96,8 @@ void main() {
     expect(isTestAdUnit(kAdMobTestRewardedAndroid), isTrue);
     expect(isTestAdUnit(kAdMobTestRewardedIos), isTrue);
     expect(isTestAdUnit(_real), isFalse);
-    expect(kAdMobTestRewardedAndroid, startsWith('ca-app-pub-3940256099942544/'));
+    expect(
+        kAdMobTestRewardedAndroid, startsWith('ca-app-pub-3940256099942544/'),);
     expect(kAdMobTestAppIdIos, startsWith('ca-app-pub-3940256099942544~'));
   });
 }

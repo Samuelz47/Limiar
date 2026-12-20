@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:limiar/core/ads/ads_api.dart';
+import 'package:limiar/core/ads/consent.dart';
 import 'package:limiar/core/ads/rewarded_service.dart';
 import 'package:limiar/core/audio/sfx_service.dart';
 import 'package:limiar/core/auth/rest_client.dart';
@@ -168,6 +169,23 @@ void main() {
       expect(controller.error, kVideoAbandoned);
       expect(api.statusCalls, 0);
       expect(delays, isEmpty);
+      expect(controller.video, VideoPhase.idle);
+    });
+
+    test('sem resposta ao aviso de privacidade (UMP): avisa e não abre sessão (M4-T28)', () async {
+      final consent = FakeConsentGateway(
+        state: const AdConsentState(
+          canRequestAds: false,
+          status: AdConsentStatus.required,
+        ),
+      );
+      controller = build(rewarded: fakeRewarded(adsApi, gateway, consent: consent));
+      api.statuses.add(status(adsUsed: 0));
+      await controller.load();
+      await controller.watchVideo();
+      expect(controller.error, kVideoConsent);
+      expect(adsApi.openCalls, 0);
+      expect(gateway.calls, isEmpty);
       expect(controller.video, VideoPhase.idle);
     });
 

@@ -1,5 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- AdMob (M4-T28, D-096, P-198): ID de publicidade, usado só no pedido personalizado (com
+         consentimento do UMP). O SDK a mescla de qualquer jeito; declarar deixa a decisão visível.
+         Remover (tools:node="remove") só se o PO optar por só anúncio não personalizado, com o Security. -->
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID"/>
     <application
         android:label="Limiar"
         android:name="${applicationName}"

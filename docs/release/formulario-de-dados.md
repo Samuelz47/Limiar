@@ -1,0 +1,109 @@
+# Formulário de dados das lojas (rascunho): Data safety (Google Play) e App Privacy (App Store)
+
+**Rascunho da M4-T28 (D-096, P-170, P-198), a revisar pelo PO e por um advogado antes de enviar.** Quem preenche o formulário e responde por ele é o **PO**: as lojas pedem que o desenvolvedor decida as respostas, e o Google diz o mesmo sobre o SDK. Este arquivo só reúne o que o app e o servidor fazem hoje, e o que o SDK do AdMob declara, para o PO não partir do zero. Complementa `ficha-da-loja.md` ("Segurança dos dados") e depende da **Política de Privacidade** (P-64), que ainda não existe.
+
+Estado do código descrito aqui: `main` + M4-T28. Dependências do app que tratam dado de jogador: **só o `google_mobile_ads`** (AdMob, com o UMP). As demais (`flutter_riverpod`, `signalr_netcore`, `audioplayers`, `flutter_secure_storage`) não enviam dado a terceiros. **Não há** SDK de analytics, de relatório de falhas, de login social nem de pagamento.
+
+## 1. O SDK de anúncios: `google_mobile_ads` 9.3.0 (Google Mobile Ads SDK + User Messaging Platform)
+
+| Item | Valor |
+|---|---|
+| Quem é | Google (AdMob); o plugin Flutter `google_mobile_ads` 9.3.0 (Apache-2.0) embrulha o SDK nativo de cada sistema |
+| Formato usado | **Só Rewarded** (vídeo recompensado, `02` §3.3). Nenhum banner, intersticial, app open ou nativo |
+| Quando fala com o Google | Só quando o jogador toca num slot de vídeo (tela de Recompensas): o consentimento (UMP) e o anúncio. Quem nunca toca num vídeo não fala com o Google |
+| O que o app manda de seu | O `user_id` do SSV = `users.id` da conta (um UUID interno, **sem nome, e-mail ou telefone**) e o `custom_data` = o nonce da sessão (`02` §3.4). O Google devolve os dois no callback assinado para o servidor |
+| Consentimento | UMP (`05` §4.6). Pedido **personalizado só com consentimento dado**; sem consentimento, `nonPersonalizedAds` |
+
+### Dados que o SDK coleta e compartilha, segundo o Google (conferir de novo no dia do envio)
+
+Fontes: Google, "Google Play data disclosure" (AdMob Android, SDK 25.6.0 na leitura de 2026-12-20) e "App store data disclosure" (AdMob iOS). O Google avisa que o responsável pelas respostas é o desenvolvedor.
+
+| Dado | O que é | Finalidade (segundo o Google) |
+|---|---|---|
+| **Endereço IP** | Pode servir para estimar a localização geral do aparelho | Publicidade, análise, prevenção de fraude |
+| **Interações com o produto** | Abrir o app, toques e exibição de vídeo | idem |
+| **Diagnóstico** | Falhas (crash logs), tempo de abertura, taxa de travamento, consumo de energia | idem |
+| **Identificadores de dispositivo e de conta** | Android: **ID de publicidade (Ad ID)** e **app set ID**; iOS: IDFA (**só** se o jogador permitir o ATT) e dados de publicidade | idem |
+
+Tudo criptografado em trânsito (TLS). A coleta do Ad ID no Android é opcional e o jogador pode zerá-lo ou apagá-lo nas configurações do sistema.
+
+## 2. Dados que o próprio Limiar coleta (servidor `Limiar.Server`)
+
+| Dado | Detalhe | Para quê | Ligado à pessoa? | Compartilhado? |
+|---|---|---|---|---|
+| ID da conta | `users.id` (UUID gerado no servidor; conta guest, sem login) | Funcionamento do jogo | Sim, à conta | Só o `user_id` do SSV vai ao Google (§1) |
+| Identificador do aparelho (hash) | O app cria um id **aleatório** (não é o ID de hardware) e guarda no Keychain/Keystore; o servidor guarda só o **SHA-256 com sal** (`device_hash`, `02` §7) | Anti-abuso (bônus único por aparelho, contas repetidas) | Sim, à conta | Não |
+| Endereço IP | Usado no pedido; o servidor guarda **hashes** do IP (limite de contas por rede, colusão) | Anti-abuso e segurança | Sim, à conta | Não |
+| Nome de exibição | Gerado pelo servidor (o jogador não digita nome real) | Funcionamento do jogo | Sim | Visível a outros jogadores da mesa |
+| Avatar e cosméticos escolhidos | Escolha dentro do app | Funcionamento do jogo | Sim | Visível a outros jogadores da mesa |
+| Saldo de fichas, ledger, histórico de mãos | Fichas **virtuais** sem valor (`02`) | Funcionamento do jogo e prevenção de fraude | Sim | Não |
+| Compras | **Nenhuma** (sem IAP na v1.0) | — | — | — |
+| Localização precisa, contatos, fotos, microfone, câmera, saúde, finanças, mensagens | **Não coleta** | — | — | — |
+
+Retenção e exclusão de conta/dados: **não definidas** (P-64, `README.md` itens 7 e 13). As duas lojas exigem a resposta.
+
+## 3. Rascunho: Google Play, seção "Segurança dos dados"
+
+Tudo abaixo é **proposta**; o PO decide.
+
+| Pergunta do Play | Resposta proposta | Origem |
+|---|---|---|
+| O app coleta ou compartilha algum dado? | **Sim** | §1, §2 |
+| Os dados são criptografados em trânsito? | **Sim** (HTTPS pelo Caddy no servidor, `03` §3.7 e §7; TLS no SDK) | `03`; Google |
+| Os usuários podem pedir a exclusão dos dados? | **A definir**: depende do processo de exclusão (`README.md` item 13) | P-64 |
+| **Localização aproximada** | Coletada (IP → localização geral, pelo SDK); **compartilhada** com o Google; finalidade: publicidade, análise, prevenção de fraude | §1 |
+| **Informações pessoais: IDs de usuário** | Coletado (`users.id`, `device_hash`); compartilhado: **o `user_id` do SSV com o Google**; finalidade: funcionamento do app, prevenção de fraude | §1, §2 |
+| **Dispositivo ou outros IDs** | Coletado e compartilhado (Ad ID e app set ID, pelo SDK); finalidade: publicidade, análise, prevenção de fraude | §1 |
+| **Atividade no app: interações no app** | Coletada e compartilhada (SDK: toques, abertura, vídeo); finalidade: publicidade, análise | §1 |
+| **Informações do app e desempenho: relatórios de falhas e diagnóstico** | Coletados e compartilhados (SDK); finalidade: análise, prevenção de fraude | §1 |
+| **Atividade no app: outro conteúdo gerado pelo usuário / histórico** | Histórico de mãos e saldo ficam no servidor; **não** compartilhados com terceiros | §2 |
+| Dados opcionais ou obrigatórios? | Os do SDK: **opcionais** só quanto ao Ad ID (o jogador pode zerá-lo); o restante é parte do funcionamento do vídeo | Google |
+
+Pontos que o PO confere no Play Console:
+
+1. **Declaração do ID de publicidade** ("Conteúdo do app → ID de publicidade"): **Sim**, usado para **Publicidade ou marketing**. É a que casa com a permissão `com.google.android.gms.permission.AD_ID` (§5).
+2. A resposta "compartilhado com terceiros" para os dados do SDK é a que o Google orienta; os dados de anúncio não são "vendidos" no sentido da Apple, mas **não** afirme isso sem o advogado.
+3. As respostas têm de bater com o que a **Política de Privacidade** diz (P-64) e com a mensagem configurada no AdMob (Privacidade e mensagens).
+
+## 4. Rascunho: App Store, "App Privacy" (rótulos de privacidade) e ATT
+
+| Pergunta | Resposta proposta |
+|---|---|
+| Coleta dados? | **Sim** |
+| **Identificadores: ID do dispositivo** | Coletado (`device_hash` próprio; IDFA do SDK se o ATT for permitido). **Ligado à identidade do usuário: sim** (conta). **Usado para rastreamento: sim**, *se* houver anúncio personalizado com ATT permitido (a decisão final é do PO e do advogado, ver "Rastreamento" abaixo) |
+| **Identificadores: ID de usuário** | Coletado (`users.id`); funcionalidade do app e prevenção de fraude |
+| **Dados de uso: interação com o produto** | Coletado pelo SDK (anúncios e análise) |
+| **Diagnóstico: dados de falha e de desempenho** | Coletado pelo SDK |
+| **Localização: aproximada** | Coletada pelo SDK a partir do IP; publicidade |
+| **Dados de uso: dados de publicidade** | Coletados pelo SDK |
+| Compras, contatos, fotos, finanças, saúde, conteúdo do usuário | Não coleta |
+
+**Rastreamento (ATT).** O app declara `NSUserTrackingUsageDescription` e a lista `SKAdNetworkItems` do Google no `Info.plist` (M4-T28). O **prompt do ATT** não é chamado por código do app: o formulário do UMP o mostra **se** o PO configurar no AdMob (Privacidade e mensagens) a **mensagem de explicação do IDFA**. Sem a configuração, o prompt não aparece, o SDK não recebe o IDFA e o app **não rastreia**; com ela, "rastreamento" passa a ser **sim** no rótulo e o ATT passa a ser exigido pela Apple. A resposta do rótulo tem de acompanhar essa escolha (P-206).
+
+Também confira a **privacy manifest** (`PrivacyInfo.xcprivacy`) que o SDK da Google traz no framework, e a do app, no primeiro build.
+
+## 5. Permissões que o SDK mescla no manifesto Android (P-198)
+
+| Permissão | Quem declara | Para quê | Decisão |
+|---|---|---|---|
+| `android.permission.INTERNET` | app | falar com o servidor e o Google | fica |
+| `com.google.android.gms.permission.AD_ID` | **app, de forma explícita (M4-T28)**; o SDK a mescla de qualquer jeito | ID de publicidade, pedido personalizado (com consentimento) | **fica**. Remover (`tools:node="remove"`) só se o PO decidir por anúncio **sempre** não personalizado, com revisão do Security (muda o que o SDK coleta) |
+| `android.permission.ACCESS_NETWORK_STATE` | SDK (mesclada no build) | saber se há rede antes de pedir anúncio | fica (sem ação do app) |
+| `android.permission.ACCESS_ADSERVICES_AD_ID`, `_ATTRIBUTION`, `_CUSTOM_AUDIENCE`, `_TOPICS` | SDK (mescladas no build, Privacy Sandbox) | atribuição e tópicos de anúncio em aparelhos com a API | ficam; sem ação do app. Aparecem no formulário via "Dispositivo ou outros IDs" e "Interações no app" |
+
+**Conferir no primeiro build real** (este ambiente não tem Android SDK): `bundletool dump manifest --bundle app.aab` (ou `apkanalyzer manifest print app.apk`) e comparar com a tabela. Qualquer permissão fora dela volta ao Security.
+
+## 6. O que falta (não é código do app)
+
+| Item | Quem |
+|---|---|
+| Escrever e publicar a **Política de Privacidade** (menciona o AdMob, o UMP, o `user_id` do SSV, retenção, exclusão e contato) | PO + advogado (P-64) |
+| Decidir a política da **LGPD** para anúncio: `notRequired` = não personalizado (proposta) ou configurar a mensagem do AdMob também para o Brasil | PO + advogado (P-206) |
+| Configurar no AdMob (Privacidade e mensagens): mensagem GDPR (EEA/Reino Unido/Suíça), mensagem de explicação do IDFA (ATT), idioma PT-BR | PO |
+| Preencher os dois formulários com base neste rascunho | PO |
+| Provar em aparelho: formulário do UMP (região forçada), prompt do ATT, manifesto mesclado, `nonPersonalizedAds` efetivo | PO + Mobile (P-207) |
+
+## Changelog
+| Data | ID | Resumo | Autor |
+|---|---|---|---|
+| 2026-12-20 | D-096 | Primeira versão (M4-T28, P-170, P-198): dados do SDK segundo o Google, dados do Limiar, rascunho do Data safety e do App Privacy, permissões do manifesto | Mobile & Game Feel Dev |

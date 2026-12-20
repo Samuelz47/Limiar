@@ -1,5 +1,6 @@
-/// Implementação do [RewardedAdGateway] sobre `google_mobile_ads` (M4-T8). É o **único** arquivo do
-/// app que importa o SDK, e só usa [RewardedAd]: nenhum banner, intersticial, rewarded interstitial,
+/// Implementação do [RewardedAdGateway] sobre `google_mobile_ads` (M4-T8). Junto de
+/// `consent_gateway.dart` (UMP, M4-T28), é um dos **dois** únicos arquivos do app que importam o
+/// SDK, e só usa [RewardedAd]: nenhum banner, intersticial, rewarded interstitial,
 /// app open ou nativo (escopo fechado da v1.0, `AGENTS.md` §4 regra 10; `tools/check_ads_formats.sh`
 /// e `test/core/ads/ad_formats_test.dart` guardam isso).
 library;
@@ -27,13 +28,16 @@ class AdMobRewardedGateway implements RewardedAdGateway {
     required String adUnitId,
     required String userId,
     required String customData,
+    required bool personalized,
   }) async {
+    // O consentimento (UMP) já liberou `canRequestAds` antes de chegar aqui (`RewardedService`).
     await _ensureInitialized();
     final loaded = Completer<({RewardedAd? ad, int? code})>();
     unawaited(
       RewardedAd.load(
         adUnitId: adUnitId,
-        request: const AdRequest(),
+        // Sem consentimento dado, o pedido é não personalizado (`05` §4.6, M4-T28).
+        request: AdRequest(nonPersonalizedAds: !personalized),
         rewardedAdLoadCallback: RewardedAdLoadCallback(
           onAdLoaded: (ad) => loaded.complete((ad: ad, code: null)),
           onAdFailedToLoad: (error) {

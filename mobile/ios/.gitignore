@@ -35,3 +35,5 @@ Runner/GeneratedPluginRegistrant.*
 
 # Time de assinatura de cada dev (nao versionar)
 Flutter/Signing.xcconfig
+# ID de app do AdMob do release (M4-T28, P-196): fora do git, como a assinatura.
+Flutter/AdMob.xcconfig

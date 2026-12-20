@@ -3,7 +3,8 @@
 /// **dev e staging só usam os IDs de teste públicos do Google**, mesmo que um `--dart-define` traga
 /// outro: clicar ou assistir a anúncio de produção da própria conta em aparelho de teste é tráfego
 /// inválido e pode suspender a conta AdMob. **prod exige** os IDs reais por `--dart-define`; sem
-/// eles não há anúncio (o botão avisa que não há vídeo), em vez de cair num ID de teste.
+/// eles, ou com um bloco de teste, não há anúncio (o botão avisa que não há vídeo), em vez de cair
+/// num ID de teste (SEC-R121-02, P-196).
 ///
 /// Onde entra cada ID real (antes do release, vêm da conta AdMob do PO):
 /// - **ID do bloco Rewarded** (`ca-app-pub-<pub>/<bloco>`): no build do app,
@@ -11,8 +12,9 @@
 ///   e no servidor, `Ads__AdMob__AdUnitIds__0` (e `__1` para o segundo sistema) no compose/`.env`.
 ///   Com a lista vazia o SSV aceita qualquer `ad_unit` assinado pelo Google (P-113).
 /// - **ID do app** (`ca-app-pub-<pub>~<app>`): Android, `-PadmobAppId=...` no Gradle
-///   (`android/app/build.gradle.kts`); iOS, `ADMOB_APP_ID` em `ios/Flutter/Release.xcconfig`
-///   (`ios/Runner/Info.plist`, `GADApplicationIdentifier`).
+///   (`android/app/build.gradle.kts`; o build de release **falha** com o ID de teste); iOS,
+///   `ADMOB_APP_ID` em `ios/Flutter/AdMob.xcconfig` (fora do git, incluído pelo `Release.xcconfig`;
+///   `ios/Runner/Info.plist`, `GADApplicationIdentifier`).
 /// Nunca inventar nem commitar ID real neste arquivo.
 library;
 
@@ -50,7 +52,9 @@ String? rewardedAdUnitId({
     return isIos ? kAdMobTestRewardedIos : kAdMobTestRewardedAndroid;
   }
   final id = (isIos ? definedIos : definedAndroid).trim();
-  if (id.isEmpty || !_looksLikeAdUnit(id)) return null;
+  // prod nunca usa um bloco de teste do Google, nem se vier no `--dart-define` (SEC-R121-02, P-196):
+  // falha fechada (sem vídeo) em vez de um release sem receita e com o crédito preso em "pendente".
+  if (id.isEmpty || !_looksLikeAdUnit(id) || isTestAdUnit(id)) return null;
   return id;
 }
 
@@ -58,6 +62,9 @@ String? rewardedAdUnitId({
 bool _looksLikeAdUnit(String id) =>
     RegExp(r'^ca-app-pub-\d{16}/\d{10}$').hasMatch(id);
 
-/// `true` se [id] é um dos blocos de teste do Google.
-bool isTestAdUnit(String id) =>
-    id == kAdMobTestRewardedAndroid || id == kAdMobTestRewardedIos;
+/// Publisher dos IDs de teste públicos do Google (blocos `…/<bloco>` e apps `…~<app>`).
+const String kAdMobTestPublisher = 'ca-app-pub-3940256099942544';
+
+/// `true` se [id] é um bloco de teste do Google (qualquer bloco do publisher de teste, não só os dois
+/// Rewarded conhecidos: um deles trocado por outro formato de teste não escapa).
+bool isTestAdUnit(String id) => id.startsWith('$kAdMobTestPublisher/');

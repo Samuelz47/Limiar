@@ -64,7 +64,7 @@ Por que essa faixa: o produto é uma **simulação de jogo de cartas com apostas
 | Identificadores do dispositivo (hash) | Sim | Usado só para anti-abuso (bônus único por dispositivo); guardado como hash SHA-256 com sal (`docs/02` §7). |
 | Endereço IP | Sim | Anti-abuso (colusão, contas múltiplas). |
 | Nome de exibição, avatar, saldo de fichas, histórico de mãos | Sim | Necessários para jogar. |
-| Dados de anúncios (AdMob) | Sim | Identificador de publicidade e dados do SDK de anúncios. **Pendente: formulário de consentimento (UMP) e declaração dos dados do SDK.** |
+| Dados de anúncios (AdMob) | Sim | Identificador de publicidade e dados do SDK de anúncios. Consentimento (UMP) no app desde a M4-T28; a declaração dos dados do SDK está rascunhada em `formulario-de-dados.md`. **Pendente:** o PO preencher o formulário e configurar as mensagens no AdMob. |
 | Dados financeiros, localização precisa, contatos, fotos | Não | — |
 
 ## Capturas e vídeo
