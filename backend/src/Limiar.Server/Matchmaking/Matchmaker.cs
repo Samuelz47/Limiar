@@ -1308,7 +1308,7 @@ public sealed class Matchmaker : IAsyncDisposable
                 IntegrityLog.EscrowRefund(_log, job.TableId, job.Seat, key, job.Request.Amount, job.TableAmount);
             else if (job.Refund && job.AtEscrow && slot is not null)
                 ManualAdjust(slot, job.Seat, key, job.TableAmount,
-                    "assento da mesa suspensa sem escrow: as fichas da mesa não tinham lastro");
+                    "assento da mesa suspensa sem escrow: as fichas da mesa não tinham lastro", measuredInLedger: false);
             else if (job.Refund && job.AtEscrow)
                 IntegrityLog.ManualAdjust(_log, job.TableId, job.Seat, key, job.TableAmount,
                     "assento da mesa suspensa sem escrow: as fichas da mesa não tinham lastro");
@@ -1745,34 +1745,42 @@ public sealed class Matchmaker : IAsyncDisposable
         await SuspendAsync(slot, IntegrityLog.LedgerInv02).ConfigureAwait(false);
     }
 
-    /// <summary>4404 de um assento (04 A7.3); marca a mesa como já alertada (<see cref="AuditClosedAsync"/>).</summary>
-    private void ManualAdjust(Slot slot, int seat, string key, long amount, string reason)
+    /// <summary>
+    /// 4404 de um assento (04 A7.3). <paramref name="measuredInLedger"/> (P-202): o valor está no ledger da mesa e entra na
+    /// soma que o encerramento desconta (<see cref="Slot.AdjustedInLedger"/>): a devolução pelo escrow recusada (o escrow fica
+    /// para o crash recovery). O assento sem escrow (fichas da mesa sem lastro, nunca debitadas) não mexeu no ledger e não entra.
+    /// </summary>
+    private void ManualAdjust(Slot slot, int seat, string key, long amount, string reason, bool measuredInLedger)
     {
-        slot.AdjustReported = true;
+        if (measuredInLedger) slot.AdjustedInLedger += amount;
         IntegrityLog.ManualAdjust(_log, slot.Id, seat, key, amount, reason);
     }
 
-    /// <summary>4404 da mesa inteira (04 A7.3); marca a mesa como já alertada (<see cref="AuditClosedAsync"/>).</summary>
+    /// <summary>4404 da mesa inteira no gatilho 2 (<c>ledger − escrow</c>, 04 A7.3): medido no ledger, entra na soma (P-202).</summary>
     private void TableManualAdjust(Slot slot, long amount, string reason)
     {
-        slot.AdjustReported = true;
+        slot.AdjustedInLedger += amount;
         IntegrityLog.TableManualAdjust(_log, slot.Id, amount, reason);
     }
 
     /// <summary>
     /// P-182 (nenhuma ficha some sem alerta): mesa suspensa encerrada, com todo assento pago ou devolvido. O ledger dela tem de
-    /// ter voltado a 0 (tudo o que entrou saiu). Diferente disso, e sem 4404 antes nesta mesa, a reação perdeu (positivo) ou
-    /// criou (negativo) fichas sem alerta, por exemplo escrow atrás da mesa sem o Matchmaker saber, ou a contribuição ao pote
-    /// de quem saiu no meio da mão anulada: 4404 da mesa com o valor. Uma leitura por mesa suspensa.
+    /// ter voltado a 0 (tudo o que entrou saiu). Conferido <b>sempre</b>, tenha ou não havido 4404 antes nela (P-202,
+    /// SEC-R128-02, 04 A7.3): o 4404 de encerramento leva <c>ledger final − Σ 4404 já dados na mesa</c> (só os medidos no
+    /// ledger, <see cref="Slot.AdjustedInLedger"/>), quando não for 0. Positivo: fichas debitadas que ninguém recebeu de volta
+    /// e que nenhum alerta anterior contou (ex.: escrow atrás da mesa sem o Matchmaker saber, a contribuição ao pote de quem
+    /// saiu no meio da mão anulada); negativo: pagas a mais, ou um alerta anterior maior que a perda. Uma leitura por mesa.
     /// </summary>
     private async Task AuditClosedAsync(Slot slot)
     {
         try
         {
             var net = (await AttemptAsync("ledger da mesa suspensa encerrada", slot.Id, () => _s.Wallet.GetTableNetAsync(slot.Id)).ConfigureAwait(false)).Value;
-            if (net != 0)
-                TableManualAdjust(slot, net, "mesa suspensa encerrada com o ledger da mesa diferente de 0 depois de todas as " +
-                    "devoluções; positivo: fichas debitadas que ninguém recebeu de volta");
+            var unreported = net - slot.AdjustedInLedger;
+            if (unreported != 0)
+                IntegrityLog.TableManualAdjust(_log, slot.Id, unreported, $"mesa suspensa encerrada: ledger final {net} − Σ 4404 já " +
+                    $"dados na mesa {slot.AdjustedInLedger} ≠ 0 depois de todas as devoluções (P-202); positivo: fichas debitadas " +
+                    "que ninguém recebeu de volta e que nenhum alerta anterior contou");
         }
         catch (WalletUnavailableException)
         {
@@ -1825,7 +1833,7 @@ public sealed class Matchmaker : IAsyncDisposable
         if (entry is null)
         {
             ManualAdjust(slot, seat, key, request.Amount,
-                "assento da mesa suspensa sem escrow: as fichas da mesa não tinham lastro");
+                "assento da mesa suspensa sem escrow: as fichas da mesa não tinham lastro", measuredInLedger: false);
             if (!removal) slot.Seats[seat] = null;
             return 0;
         }
@@ -1846,7 +1854,8 @@ public sealed class Matchmaker : IAsyncDisposable
             // O escrow da mesa suspensa só muda por esta chave: recusa (ou chave já usada) aqui é bug.
             Interlocked.Increment(ref _cashOutRefusals);
             ManualAdjust(slot, seat, key, refund.Amount,
-                $"devolução pelo escrow {(r.Replayed ? "com chave já usada" : $"recusada ({r.Code})")}; o escrow fica para o crash recovery");
+                $"devolução pelo escrow {(r.Replayed ? "com chave já usada" : $"recusada ({r.Code})")}; o escrow fica para o crash recovery",
+                measuredInLedger: true);
             if (!removal) slot.Seats[seat] = null;
             return 0;
         }
@@ -1870,9 +1879,11 @@ public sealed class Matchmaker : IAsyncDisposable
         await SuspendAsync(slot, IntegrityLog.CashOutRefused).ConfigureAwait(false);
         if (code == ErrorCodes.NotSeated || wasRefund)
         {
+            // P-202: só a devolução recusada (o escrow fica no ledger da mesa) entra na soma do encerramento.
             ManualAdjust(slot, seat, request.IdempotencyKey, request.Amount, code == ErrorCodes.NotSeated
                 ? "assento sem escrow: as fichas da mesa não tinham lastro"
-                : "a devolução pelo escrow também foi recusada; o escrow fica para o crash recovery");
+                : "a devolução pelo escrow também foi recusada; o escrow fica para o crash recovery",
+                measuredInLedger: code != ErrorCodes.NotSeated);
             if (!removal) slot.Seats[seat] = null;
             return 0;
         }
@@ -1994,7 +2005,7 @@ public sealed class Matchmaker : IAsyncDisposable
         await slot.Actor.DisposeAsync().ConfigureAwait(false);
         CountConservationViolations(slot); // P-192: o total da mesa encerrada fica no acumulado
         _log.LogInformation("Matchmaker: mesa {TableId} encerrada", slot.Id);
-        if (slot.SuspendedBy is not null && !slot.AdjustReported)
+        if (slot.SuspendedBy is not null)
             await AuditClosedAsync(slot).ConfigureAwait(false);
     }
 
@@ -2124,8 +2135,11 @@ public sealed class Matchmaker : IAsyncDisposable
         /// </summary>
         public Dictionary<int, List<(long Hand, long Stack)>> Escrowed { get; } = [];
 
-        /// <summary>Já saiu um 4404 desta mesa (o encerramento da mesa suspensa não repete o alerta, P-182).</summary>
-        public bool AdjustReported { get; set; }
+        /// <summary>
+        /// Σ dos 4404 já dados nesta mesa que foram medidos no ledger dela (gatilho 2 e devolução pelo escrow recusada): o
+        /// encerramento da mesa suspensa alerta só o que sobra (P-202, SEC-R128-02, 04 A7.3).
+        /// </summary>
+        public long AdjustedInLedger { get; set; }
 
         /// <summary>Assento → cash-out decidido pela mesa para quem saiu, até o <c>SeatFreed</c> (P-165).</summary>
         public Dictionary<int, long> Owed { get; } = [];
