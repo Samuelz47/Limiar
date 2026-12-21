@@ -54,6 +54,12 @@ class UmpConsentGateway implements AdConsentGateway {
 
   ConsentInformation get _info => _information ?? ConsentInformation.instance;
 
+  /// Já houve uma atualização bem-sucedida nesta sessão do app (há um gateway só por sessão).
+  bool _updated = false;
+
+  /// A atualização que o Perfil pediu e ainda não voltou: reabrir a tela não dispara outra.
+  Future<bool>? _profileUpdate;
+
   @override
   Future<AdConsentState> gather() async {
     // 1. Atualiza as informações. Falha de rede aqui não bloqueia por si: vale o `canRequestAds`
@@ -104,6 +110,7 @@ class UmpConsentGateway implements AdConsentGateway {
     _info.requestConsentInfoUpdate(
       params,
       () {
+        _updated = true;
         if (!done.isCompleted) done.complete(true);
       },
       (FormError _) {
@@ -125,8 +132,13 @@ class UmpConsentGateway implements AdConsentGateway {
   Future<bool> privacyOptionsRequired() async {
     // O Google só garante o requisito depois de atualizar as informações na sessão (SEC-R132-02).
     // Só a atualização: o formulário de consentimento fica para o `gather()`, no toque num vídeo.
+    // Para o Perfil basta uma atualização bem-sucedida por sessão (P-249); se falhar, a próxima
+    // abertura tenta de novo.
     try {
-      await _requestUpdate();
+      if (!_updated) {
+        await (_profileUpdate ??=
+            _requestUpdate().whenComplete(() => _profileUpdate = null));
+      }
     } on Object {
       // vale o valor que o SDK guardou, lido abaixo
     }

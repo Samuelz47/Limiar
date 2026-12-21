@@ -30,6 +30,11 @@ const String kRewardsNetworkError =
 const String kRewardsClaimError =
     'Não foi possível resgatar agora. Tente de novo.';
 
+/// Erro inesperado no resgate: o pedido pode ter chegado ao servidor, então o texto não afirma que
+/// creditou nem que não creditou. Tentar de novo é seguro (um resgate por dia, `docs/02` §3).
+const String kRewardsClaimUnknown =
+    'Não foi possível confirmar o resgate. Tente de novo.';
+
 const String kVideoAbandoned =
     'Assista ao vídeo até o fim para ganhar as fichas.';
 const String kVideoSeated = 'Saia da mesa para assistir a um vídeo.';
@@ -158,6 +163,9 @@ class RewardsController extends ChangeNotifier {
       _fail(kRewardsLoadError);
     } on AuthException catch (e) {
       _fail(_sessionHeld(e) ? kRewardsLoadError : kRewardsNetworkError);
+    } on Object {
+      // Keychain/Keystore, TLS etc.: a tela nunca fica em `loading` (P-248)
+      _fail(kRewardsLoadError);
     }
     _notify();
   }
@@ -178,6 +186,12 @@ class RewardsController extends ChangeNotifier {
       // o token não saiu: nada foi resgatado; o botão volta
       _phase = RewardsPhase.ready;
       if (!_sessionHeld(e)) _error = kRewardsNetworkError;
+      _notify();
+      return;
+    } on Object {
+      // desfecho desconhecido: o botão volta e o saldo segue o último do servidor (P-248)
+      _phase = RewardsPhase.ready;
+      _error = kRewardsClaimUnknown;
       _notify();
       return;
     }

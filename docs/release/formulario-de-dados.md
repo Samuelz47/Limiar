@@ -2,7 +2,7 @@
 
 **Rascunho da M4-T28 (D-096, P-170, P-198), a revisar pelo PO e por um advogado antes de enviar.** Quem preenche o formulário e responde por ele é o **PO**: as lojas pedem que o desenvolvedor decida as respostas, e o Google diz o mesmo sobre o SDK. Este arquivo só reúne o que o app e o servidor fazem hoje, e o que o SDK do AdMob declara, para o PO não partir do zero. Complementa `ficha-da-loja.md` ("Segurança dos dados") e depende da **Política de Privacidade** (P-64), que ainda não existe.
 
-Estado do código descrito aqui: `main` + M4-T28. Dependências do app que tratam dado de jogador: **só o `google_mobile_ads`** (AdMob, com o UMP). As demais (`flutter_riverpod`, `signalr_netcore`, `audioplayers`, `flutter_secure_storage`) não enviam dado a terceiros. **Não há** SDK de analytics, de relatório de falhas, de login social nem de pagamento.
+Estado do código descrito aqui: `main` + M4-T28 + D-110 (P-249). Dependências do app que tratam dado de jogador: **só o `google_mobile_ads`** (AdMob, com o UMP). As demais (`flutter_riverpod`, `signalr_netcore`, `audioplayers`, `flutter_secure_storage`) não enviam dado a terceiros. **Não há** SDK de analytics, de relatório de falhas, de login social nem de pagamento.
 
 ## 1. O SDK de anúncios: `google_mobile_ads` 9.3.0 (Google Mobile Ads SDK + User Messaging Platform)
 
@@ -10,13 +10,15 @@ Estado do código descrito aqui: `main` + M4-T28. Dependências do app que trata
 |---|---|
 | Quem é | Google (AdMob); o plugin Flutter `google_mobile_ads` 9.3.0 (Apache-2.0) embrulha o SDK nativo de cada sistema |
 | Formato usado | **Só Rewarded** (vídeo recompensado, `02` §3.3). Nenhum banner, intersticial, app open ou nativo |
-| Quando fala com o Google | Em dois momentos: (1) quando o jogador toca num slot de vídeo (tela de Recompensas): o consentimento (UMP) e o anúncio; (2) quando abre o **Perfil**: só a atualização das informações de consentimento do UMP, sem formulário e sem pedido de anúncio (para saber se o botão `Privacidade dos anúncios` é exigido). Quem não faz nenhum dos dois não fala com o Google pelo código do app (o comportamento nativo do SDK na abertura ainda não foi provado, P-215) |
+| Quando fala com o Google | Em dois momentos: (1) quando o jogador toca num slot de vídeo (tela de Recompensas): o consentimento (UMP) e o anúncio; (2) quando abre o **Perfil**: só a atualização das informações de consentimento do UMP, sem formulário e sem pedido de anúncio (para saber se o botão `Privacidade dos anúncios` é exigido), até dar certo uma vez na sessão do app (a atualização feita num vídeo também conta; se falhar, a abertura seguinte tenta de novo). O contato é **antes de qualquer resposta de consentimento**. Num build sem bloco de anúncio, nem o Perfil nem o vídeo falam com o Google. Quem não faz nenhum dos dois não fala com o Google pelo código do app (o comportamento nativo do SDK na abertura ainda não foi provado, P-215) |
 | O que o app manda de seu | O `user_id` do SSV = `users.id` da conta (um UUID interno, **sem nome, e-mail ou telefone**) e o `custom_data` = o nonce da sessão (`02` §3.4). O Google devolve os dois no callback assinado para o servidor |
 | Consentimento | UMP (`05` §4.6). Depois de o jogador **responder** ao formulário (`obtained`, mesmo que recuse), o app não marca `nonPersonalizedAds`, e a personalização segue a escolha gravada pelo UMP (TC string do IAB TCF), que o SDK lê. Sem resposta, ou onde o formulário não é exigido, `nonPersonalizedAds` |
 
 ### Dados que o SDK coleta e compartilha, segundo o Google (conferir de novo no dia do envio)
 
 Fontes: Google, "Google Play data disclosure" (AdMob Android, SDK 25.6.0 na leitura de 2026-12-20) e "App store data disclosure" (AdMob iOS). O Google avisa que o responsável pelas respostas é o desenvolvedor.
+
+**O que o UMP coleta não está confirmado.** A tabela abaixo vem das páginas do SDK de **anúncios**. A "Google Play data disclosure" (https://developers.google.com/admob/android/privacy/play-data-disclosure, relida em 2026-12-21) não menciona o UMP, e não foi achada página do Google que liste o que ele coleta. A página do UMP (https://developers.google.com/admob/flutter/privacy) descreve como pedir a atualização, não os dados enviados. Não dá para dizer que o contato feito pelo Perfil leva só o endereço IP, nem que leva o resto da tabela: medir em aparelho (P-215) antes de enviar os formulários.
 
 | Dado | O que é | Finalidade (segundo o Google) |
 |---|---|---|
@@ -57,7 +59,7 @@ Tudo abaixo é **proposta**; o PO decide.
 | **Atividade no app: interações no app** | Coletada e compartilhada (SDK: toques, abertura, vídeo); finalidade: publicidade, análise | §1 |
 | **Informações do app e desempenho: relatórios de falhas e diagnóstico** | Coletados e compartilhados (SDK); finalidade: análise, prevenção de fraude | §1 |
 | **Atividade no app: outro conteúdo gerado pelo usuário / histórico** | Histórico de mãos e saldo ficam no servidor; **não** compartilhados com terceiros | §2 |
-| Dados opcionais ou obrigatórios? | Os do SDK: **opcionais** só quanto ao Ad ID (o jogador pode zerá-lo); o restante é parte do funcionamento do vídeo | Google |
+| Dados opcionais ou obrigatórios? | Os do SDK: **opcionais** só quanto ao Ad ID (o jogador pode zerá-lo). O restante **não é só do vídeo**: abrir o Perfil (num build com anúncio) já contata o Google, mesmo sem o jogador pedir vídeo. Se isso torna a coleta obrigatória na resposta do Play é decisão do PO e do advogado **[REVISÃO JURÍDICA]**; o que o UMP envia nesse contato não está confirmado (§1) | Google; §1 |
 
 Pontos que o PO confere no Play Console:
 
@@ -97,14 +99,24 @@ Também confira a **privacy manifest** (`PrivacyInfo.xcprivacy`) que o SDK da Go
 
 | Item | Quem |
 |---|---|
-| Escrever e publicar a **Política de Privacidade** (menciona o AdMob, o UMP, o `user_id` do SSV, retenção, exclusão e contato) | PO + advogado (P-64) |
+| Escrever e publicar a **Política de Privacidade** (menciona o AdMob, o UMP, o `user_id` do SSV, retenção, exclusão e contato, e o que está na lista abaixo sobre o contato com o Google) | PO + advogado (P-64) |
 | Decidir a política da **LGPD** para anúncio: `notRequired` = não personalizado (proposta) ou configurar a mensagem do AdMob também para o Brasil | PO + advogado (P-206) |
 | Configurar no AdMob (Privacidade e mensagens): mensagem GDPR (EEA/Reino Unido/Suíça), mensagem de explicação do IDFA (ATT), idioma PT-BR | PO |
 | Preencher os dois formulários com base neste rascunho | PO |
 | Provar em aparelho: formulário do UMP (região forçada), prompt do ATT, manifesto mesclado, `nonPersonalizedAds` efetivo | PO + Mobile (P-207) |
+| Capturar o tráfego de uma abertura que vai direto ao Perfil, sem vídeo (destino e dados); abrir o Perfil e tocar num vídeo com a 1ª atualização ainda em voo, para ver se as duas chamadas ao UMP convivem | PO (aparelho) + Mobile (P-215) |
+
+**O que a Política de Privacidade precisa dizer sobre o contato com o Google** (SEC-R142-03; o texto é do PO e do advogado) **[REVISÃO JURÍDICA]**:
+
+1. O Google é contatado ao **abrir o Perfil** e ao tocar num vídeo, **antes de qualquer resposta de consentimento**.
+2. Para quê: saber se a lei da região exige o aviso de consentimento e o botão `Privacidade dos anúncios`.
+3. Quais dados vão: no mínimo o **endereço IP**; o restante conforme o que a P-215 medir (§1).
+4. A **base legal** desse contato, a definir pelo advogado. Não é o consentimento, porque o contato vem antes dele.
+5. Como o jogador revê a escolha: pelo botão `Privacidade dos anúncios` no Perfil, que só existe onde o UMP exige; o texto para as demais regiões é do advogado.
 
 ## Changelog
 | Data | ID | Resumo | Autor |
 |---|---|---|---|
 | 2026-12-20 | D-096 | Primeira versão (M4-T28, P-170, P-198): dados do SDK segundo o Google, dados do Limiar, rascunho do Data safety e do App Privacy, permissões do manifesto | Mobile & Game Feel Dev |
+| 2026-12-21 | D-110 | §1, §3 e §6: o contato com o Google não é mais só do vídeo (o Perfil atualiza o UMP, uma vez por sessão, e nada sem bloco de anúncio); o que o UMP coleta não está confirmado; o que a Política precisa dizer (SEC-R142-02, SEC-R142-03) | Mobile & Game Feel Dev |
 | 2026-12-21 | D-104 | §1: `obtained` só diz que o jogador respondeu (a personalização segue o TC string que o SDK lê); abrir o Perfil passa a atualizar as informações de consentimento com o Google (SEC-R132-01, SEC-R132-02) | Mobile & Game Feel Dev |

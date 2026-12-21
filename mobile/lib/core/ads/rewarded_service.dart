@@ -132,8 +132,12 @@ class RewardedService {
   /// Um vídeo em andamento (sessão aberta, anúncio carregando ou na tela).
   bool get isRunning => _running;
 
-  /// O Perfil mostra `Privacidade dos anúncios` só quando for `true` (`05` §4.6).
-  Future<bool> privacyOptionsRequired() => _consent.privacyOptionsRequired();
+  /// O Perfil mostra `Privacidade dos anúncios` só quando for `true` (`05` §4.6). Sem bloco de
+  /// anúncio (a mesma guarda do [watch]), o UMP nem é chamado: não há o que consentir (P-249).
+  Future<bool> privacyOptionsRequired() async {
+    if (_adUnitId() == null) return false;
+    return _consent.privacyOptionsRequired();
+  }
 
   /// Abre o formulário de opções de privacidade do UMP.
   Future<void> showPrivacyOptions() => _consent.showPrivacyOptions();
