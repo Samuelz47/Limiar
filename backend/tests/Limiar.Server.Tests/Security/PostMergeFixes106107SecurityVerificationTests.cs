@@ -36,7 +36,7 @@ public sealed class PostMergeFixes106107SecurityVerificationTests
         var a = h.User("a");
         var table = (await h.JoinAsync(h.User("b"), 600)).Seat!.TableId;
 
-        var lost = await h.Matchmaker.JoinAsync(new JoinRequest(a, "rookie", 600, "L"));
+        var lost = await h.JoinWithBuyInNonceAsync(a, 600, "L");
         await h.SettleAsync();
 
         Assert.Equal(JoinStatus.Rejected, lost.Status);
@@ -64,7 +64,7 @@ public sealed class PostMergeFixes106107SecurityVerificationTests
         Assert.Equal(MatchmakerHarness.Balance, await h.Wallet.GetBalanceAsync("a"));
         Assert.Equal(h.Granted, h.ChipsInSystem);
 
-        var again = await h.Matchmaker.JoinAsync(new JoinRequest(a, "rookie", 600, "L2"));
+        var again = await h.JoinWithBuyInNonceAsync(a, 600, "L2");
         await h.SettleAsync();
         Assert.Equal(JoinStatus.Seated, again.Status);
         Assert.Equal(h.Granted, h.ChipsInSystem);
@@ -86,14 +86,14 @@ public sealed class PostMergeFixes106107SecurityVerificationTests
         var d = h.User("d");
         var table = (await h.JoinAsync(h.User("b"), 600)).Seat!.TableId;
 
-        var first = await h.Matchmaker.JoinAsync(new JoinRequest(a, "rookie", 600, "K"));
+        var first = await h.JoinWithBuyInNonceAsync(a, 600, "K");
         await h.SettleAsync();
         var seat = first.Seat!.Seat;
         Assert.True((await h.Matchmaker.LeaveAsync("a")).Ok);
         await h.SettleAsync();
 
         // "d" cai no mesmo assento com a mesma chave; a 1ª tentativa lança, a 2ª volta como replay da operação de "a".
-        var other = await h.Matchmaker.JoinAsync(new JoinRequest(d, "rookie", 600, "K"));
+        var other = await h.JoinWithBuyInNonceAsync(d, 600, "K");
         await h.SettleAsync();
 
         Assert.Equal(3, buyIn.Calls);

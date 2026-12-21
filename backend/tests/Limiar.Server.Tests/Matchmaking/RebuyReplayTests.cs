@@ -201,7 +201,7 @@ public sealed class RebuyReplayTests
         h.HumansPlay = false;
         var b = await h.SeatAsync("b", buyIn: 1000); // mantém a mesa viva: a volta cai no mesmo assento
         var player = h.User("a");
-        var first = await h.Matchmaker.JoinAsync(new JoinRequest(player, "rookie", 400, "j-1"));
+        var first = await h.JoinWithBuyInNonceAsync(player, 400, "j-1");
         await h.SettleAsync();
         Assert.Equal((JoinStatus.Seated, b.TableId), (first.Status, first.Seat!.TableId));
         Assert.True((await h.Matchmaker.LeaveAsync("a")).Ok);
@@ -209,7 +209,7 @@ public sealed class RebuyReplayTests
         Assert.Null(h.StateOf(b.TableId).Seats[first.Seat.Seat]);
         var ledger = h.Wallet.Ledger.Count;
 
-        var replay = await h.Matchmaker.JoinAsync(new JoinRequest(player, "rookie", 400, "j-1"));
+        var replay = await h.JoinWithBuyInNonceAsync(player, 400, "j-1");
         await h.SettleAsync();
 
         Assert.Equal((JoinStatus.Rejected, ErrorCodes.AlreadySeated), (replay.Status, replay.ErrorCode));
