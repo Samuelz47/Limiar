@@ -9,8 +9,9 @@ namespace Limiar.Server.Tests.Security;
 /// <c>docker compose</c> e um <c>curl</c> falsos, como no <c>infra/monitor/test-integrity-watch.sh</c>: o log e o JSON de
 /// <c>/admin/integrity</c> de cada rodada vêm de arquivos, e o que iria para o webhook fica gravado.
 /// <para>
-/// Os <c>SEC_R127_*</c> provam os achados como estão na <c>main</c> (<c>b5a6977</c>); quem corrigir <b>inverte</b> a asserção
-/// marcada. Rodar aqui também põe o teste do próprio script no CI do backend (hoje ele não roda em CI nenhum, P-194).
+/// Os <c>SEC_R127_*</c> provaram os achados como estavam na <c>main</c> (<c>b5a6977</c>); a correção da M4-T29 (P-204, D-100:
+/// estado por contador, <c>bootedAtMs</c> da rota, <c>curl -K -</c>) <b>inverteu</b> a asserção marcada. Rodar aqui também põe
+/// o teste do próprio script no CI do backend; o job <c>monitor</c> do <c>ci-backend.yml</c> o roda em bash puro (P-194).
 /// </para>
 /// </summary>
 public sealed class Review127MonitorScriptTests(ITestOutputHelper output)
@@ -25,75 +26,100 @@ public sealed class Review127MonitorScriptTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// <b>SEC-R127-01 (Baixo), caso 1: alerta falso.</b> O script compara a <b>soma</b> dos contadores "sempre 0" com a da
-    /// rodada anterior e lê "soma caiu" como reinício do processo (zera a base). Mas um deles,
-    /// <c>conservationViolationsActiveTables</c>, cai sozinho quando a mesa suspensa pelo gatilho 1 é encerrada (P-192).
-    /// Rodada 1: gatilho 1 (alerta certo). Rodada 2: igual (silêncio certo). Rodada 3: a mesa foi encerrada, nada novo
-    /// aconteceu, e o script alerta de novo (<c>suspendedTables=1</c>), como se fosse um incidente novo.
+    /// <b>SEC-R127-01 (Baixo), caso 1: alerta falso, corrigido (P-204).</b> Antes o script comparava a <b>soma</b> dos
+    /// contadores e lia "soma caiu" como reinício; o <c>conservationViolationsActiveTables</c> cai sozinho quando a mesa
+    /// suspensa pelo gatilho 1 é encerrada, e a 3ª rodada alertava de novo sem nada novo. Agora o script compara contador a
+    /// contador, com o acumulado do gatilho 1 (<c>conservationViolations</c>, P-192) no lugar do total por mesa ativa: a 3ª
+    /// rodada fica em silêncio.
     /// </summary>
     [Fact]
-    public void SEC_R127_01_closing_a_trigger_1_table_reads_as_a_restart_and_pages_again()
+    public void SEC_R127_01_closing_a_trigger_1_table_does_not_page_again()
     {
         using var m = new Monitor();
-        Assert.Equal(1, m.Round(Counters(cvat: 1, suspended: 1)));
-        Assert.Equal(0, m.Round(Counters(cvat: 1, suspended: 1)));
-        var third = m.Round(Counters(cvat: 0, suspended: 1));
+        Assert.Equal(1, m.Round(Counters(cvat: 1, cv: 1, suspended: 1)));
+        Assert.Equal(0, m.Round(Counters(cvat: 1, cv: 1, suspended: 1)));
+        var third = m.Round(Counters(cvat: 0, cv: 1, suspended: 1));
         output.WriteLine(m.Sent);
-        Assert.Equal(1, third); // SEC-R127-01: alerta sem incidente novo (inverter: 0)
+        Assert.Equal(0, third); // SEC-R127-01 corrigido: sem incidente novo, sem alerta
     }
 
     /// <summary>
-    /// <b>SEC-R127-01, caso 2: alerta perdido.</b> Na mesma rodada, a mesa do gatilho 1 é encerrada (−1) e outro contador
-    /// "sempre 0" sobe (+1, aqui <c>cashOutReplays</c>, que não suspende mesa). A soma fica igual e, com o log perdido (o caso
-    /// para o qual os contadores existem: rotação do <c>json-file</c>, log desligado), ninguém é avisado.
+    /// <b>SEC-R127-01, caso 2: alerta perdido, corrigido (P-204).</b> Na mesma rodada, a mesa do gatilho 1 é encerrada (−1) e
+    /// outro contador "sempre 0" sobe (+1, aqui <c>cashOutReplays</c>). Com a soma, ficava igual e, com o log perdido, ninguém
+    /// era avisado. Contador a contador, o que subiu alerta.
     /// </summary>
     [Fact]
-    public void SEC_R127_01_a_new_counter_hidden_by_a_closing_table_is_not_paged()
+    public void SEC_R127_01_a_new_counter_next_to_a_closing_table_is_paged()
     {
         using var m = new Monitor();
-        Assert.Equal(1, m.Round(Counters(cvat: 1, suspended: 1)));
-        Assert.Equal(0, m.Round(Counters(cvat: 1, suspended: 1)));
-        var third = m.Round(Counters(cvat: 0, suspended: 1, replays: 1));
-        Assert.Equal(0, third); // SEC-R127-01: cashOutReplays 0 → 1 sem alerta (inverter: 1)
+        Assert.Equal(1, m.Round(Counters(cvat: 1, cv: 1, suspended: 1)));
+        Assert.Equal(0, m.Round(Counters(cvat: 1, cv: 1, suspended: 1)));
+        var third = m.Round(Counters(cvat: 0, cv: 1, suspended: 1, replays: 1));
+        Assert.Equal(1, third); // SEC-R127-01 corrigido: cashOutReplays 0 → 1 alerta
+        Assert.Contains("cashOutReplays=1", m.Sent, StringComparison.Ordinal);
     }
 
     /// <summary>
-    /// <b>SEC-R127-01, caso 3: reinício.</b> Uma mesa suspensa pelo gatilho 2 (<c>ledgerViolations=1</c>,
+    /// <b>SEC-R127-01, caso 3: reinício, corrigido (P-204).</b> Uma mesa suspensa pelo gatilho 2 (<c>ledgerViolations=1</c>,
     /// <c>suspendedTables=1</c>), já alertada. A api reinicia (deploy: contadores voltam a 0) e, antes da rodada seguinte,
-    /// outra mesa é suspensa pelo gatilho 3 (<c>cashOutRefusals=1</c>, <c>suspendedTables=1</c>): a soma volta a 2, igual à
-    /// base, e o script não vê o incidente novo. Sem o log, nada sai. Comparar contador a contador já pegaria
-    /// (<c>cashOutRefusals</c> 0 → 1); a rota também não diz quando o processo subiu.
+    /// outra mesa é suspensa pelo gatilho 3 (<c>cashOutRefusals=1</c>, <c>suspendedTables=1</c>). Com a soma, ficava igual à
+    /// base e nada saía. Agora a rota diz quando o processo subiu (<c>bootedAtMs</c>): boot novo zera a base e o incidente
+    /// novo alerta; e mesmo sem a hora do boot (api anterior), o <c>cashOutRefusals</c> 0 → 1 alerta contador a contador.
     /// </summary>
-    [Fact]
-    public void SEC_R127_01_a_restart_followed_by_a_new_suspension_is_not_paged_from_the_counters()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SEC_R127_01_a_restart_followed_by_a_new_suspension_is_paged_from_the_counters(bool withBoot)
     {
         using var m = new Monitor();
-        Assert.Equal(1, m.Round(Counters(ledger: 1, suspended: 1)));
-        Assert.Equal(0, m.Round(Counters(ledger: 1, suspended: 1)));
-        var after = m.Round(Counters(refusals: 1, suspended: 1)); // reinício + gatilho 3 entre duas rodadas
-        Assert.Equal(0, after); // SEC-R127-01: incidente novo depois do reinício sem alerta pelos contadores (inverter: 1)
+        long? boot1 = withBoot ? 1_000 : null, boot2 = withBoot ? 2_000 : null;
+        Assert.Equal(1, m.Round(Counters(ledger: 1, suspended: 1, boot: boot1)));
+        Assert.Equal(0, m.Round(Counters(ledger: 1, suspended: 1, boot: boot1)));
+        var after = m.Round(Counters(refusals: 1, suspended: 1, boot: boot2)); // reinício + gatilho 3 entre duas rodadas
+        output.WriteLine(m.Sent);
+        Assert.Equal(1, after); // SEC-R127-01 corrigido: o incidente novo depois do reinício alerta pelos contadores
+        Assert.Contains("cashOutRefusals=1", m.Sent, StringComparison.Ordinal);
     }
 
     /// <summary>
-    /// <b>SEC-R127-02 (Info).</b> O <c>ALERT_WEBHOOK_URL</c> (segredo: quem tem a URL de um tópico ntfy/Telegram/Slack
-    /// posta alertas falsos ou, no ntfy, lê os verdadeiros) vai na <b>linha de comando</b> do <c>curl</c>, visível em
-    /// <c>ps</c>/<c>/proc/*/cmdline</c> para qualquer usuário do host durante a chamada; a VPS é compartilhada com outros
-    /// projetos (D-033). Correção: passar a URL por arquivo de config do curl lido do stdin (<c>curl -K -</c>).
+    /// P-204: um reinício com os <b>mesmos</b> números (outra mesa suspensa pelo mesmo gatilho depois do deploy) também
+    /// alerta: a hora do boot mudou, então a base volta a 0. Sem a rota dizer quando o processo subiu, isso era invisível.
     /// </summary>
     [Fact]
-    public void SEC_R127_02_webhook_url_is_on_the_curl_command_line()
+    public void Property_restart_with_the_same_numbers_pages_thanks_to_the_boot_time()
+    {
+        using var m = new Monitor();
+        Assert.Equal(1, m.Round(Counters(ledger: 1, suspended: 1, boot: 1_000)));
+        Assert.Equal(0, m.Round(Counters(ledger: 1, suspended: 1, boot: 1_000)));
+        Assert.Equal(1, m.Round(Counters(ledger: 1, suspended: 1, boot: 2_000)));
+        Assert.Equal(0, m.Round(Counters(ledger: 1, suspended: 1, boot: 2_000)));
+    }
+
+    /// <summary>
+    /// <b>SEC-R127-02 (Info), corrigido (P-204).</b> O <c>ALERT_WEBHOOK_URL</c> (segredo: quem tem a URL de um tópico
+    /// ntfy/Telegram/Slack posta alertas falsos ou, no ntfy, lê os verdadeiros) ia na <b>linha de comando</b> do <c>curl</c>,
+    /// visível em <c>ps</c>/<c>/proc/*/cmdline</c> no host compartilhado (D-033). Agora vai num arquivo de config do curl lido
+    /// do stdin (<c>curl -K -</c>): fora do argv, e o curl ainda recebe a URL.
+    /// </summary>
+    [Fact]
+    public void SEC_R127_02_webhook_url_is_not_on_the_curl_command_line()
     {
         using var m = new Monitor(webhook: "https://ntfy.invalid/topico-secreto-abc123");
         Assert.Equal(1, m.Round(Counters(), log: "crit: Limiar.Server.Tables.IntegrityLog[4402]"));
-        Assert.Contains("topico-secreto-abc123", m.CurlArgs, StringComparison.Ordinal); // SEC-R127-02 (inverter: DoesNotContain)
+        Assert.DoesNotContain("topico-secreto-abc123", m.CurlArgs, StringComparison.Ordinal); // SEC-R127-02 corrigido
+        Assert.Contains("-K -", m.CurlArgs, StringComparison.Ordinal);
+        Assert.Contains("url = \"https://ntfy.invalid/topico-secreto-abc123\"", m.CurlStdin, StringComparison.Ordinal);
     }
 
     // ------------------------------------------------------------------ apoio
 
-    private static string Counters(long cvat = 0, long suspended = 0, long replays = 0, long refusals = 0, long ledger = 0) =>
+    /// <summary>JSON de <c>/admin/integrity</c>. <paramref name="cv"/>: acumulado do gatilho 1 (P-192); <paramref name="boot"/>: <c>bootedAtMs</c> (P-204), ausente se nulo.</summary>
+    private static string Counters(long cvat = 0, long suspended = 0, long replays = 0, long refusals = 0, long ledger = 0,
+        long cv = 0, long? boot = null) =>
         $"{{\"conservationViolationsActiveTables\":{cvat},\"ledgerViolations\":{ledger},\"cashOutRefusals\":{refusals}," +
         $"\"suspendedTables\":{suspended},\"cashOutReplays\":{replays},\"uncertainRebuys\":0,\"uncertainBuyIns\":0," +
-        "\"quarantinedSeats\":0,\"retainedSeats\":0,\"draining\":false}";
+        $"\"quarantinedSeats\":0,\"retainedSeats\":0,\"draining\":false,\"conservationViolations\":{cv}" +
+        (boot is { } b ? $",\"bootedAtMs\":{b}}}" : "}");
 
     private static string MonitorDir
     {
@@ -138,6 +164,7 @@ public sealed class Review127MonitorScriptTests(ITestOutputHelper output)
             File.WriteAllText(P("curl"), """
                 #!/usr/bin/env bash
                 printf '%s\n' "$*" >> "$FAKE_ARGS"
+                [[ " $* " == *" -K - "* ]] && cat >> "$FAKE_STDIN"
                 while [[ $# -gt 0 ]]; do [[ $1 == --data-binary ]] && printf '%s\n' "$2" >> "$FAKE_SENT"; shift; done
                 exit 0
                 """.Replace("\r", "", StringComparison.Ordinal));
@@ -149,10 +176,12 @@ public sealed class Review127MonitorScriptTests(ITestOutputHelper output)
             }
             File.WriteAllText(P("sent"), "");
             File.WriteAllText(P("args"), "");
+            File.WriteAllText(P("stdin"), "");
             _env = new Dictionary<string, string>
             {
                 ["COMPOSE_CMD"] = P("compose"), ["CURL_CMD"] = P("curl"),
                 ["FAKE_LOGS"] = P("logs"), ["FAKE_COUNTERS"] = P("counters"), ["FAKE_SENT"] = P("sent"), ["FAKE_ARGS"] = P("args"),
+                ["FAKE_STDIN"] = P("stdin"),
                 ["ALERT_STATE_DIR"] = P("state"), ["ALERT_LOG"] = P("alerts"), ["ALERT_WEBHOOK_URL"] = webhook,
                 ["ALERT_NAME"] = "teste", ["ALERT_HEARTBEAT_URL"] = "",
             };
@@ -160,6 +189,7 @@ public sealed class Review127MonitorScriptTests(ITestOutputHelper output)
 
         public string Sent => File.ReadAllText(P("sent"));
         public string CurlArgs => File.ReadAllText(P("args"));
+        public string CurlStdin => File.ReadAllText(P("stdin"));
 
         /// <summary>Uma rodada do cron com este JSON de contadores e este log desde a rodada anterior; devolve o código de saída.</summary>
         public int Round(string counters, string log = "")

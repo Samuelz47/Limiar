@@ -10,8 +10,12 @@ namespace Limiar.Server.Matchmaking;
 /// </summary>
 public sealed record MatchmakingPlayer(string UserId, string DisplayName, string? DeviceHash, string? RemoteIp);
 
-/// <summary><c>JoinMatchmaking</c> (03 §3.3). <c>IdempotencyKey</c>: o <c>commandId</c>, se houver (entra na chave do buy-in).</summary>
-public sealed record JoinRequest(MatchmakingPlayer Player, string Tier, long BuyIn, string? IdempotencyKey = null);
+/// <summary>
+/// <c>JoinMatchmaking</c> (03 §3.3). Sem chave do cliente (P-136, D-074, SEC-FX-03): a chave do buy-in no ledger é só do
+/// servidor, <c>buyin:{mesa}:{assento}:{nonce}</c>, com nonce novo a cada pedido. Repassar o <c>commandId</c> ao buy-in
+/// exige nova revisão do Security.
+/// </summary>
+public sealed record JoinRequest(MatchmakingPlayer Player, string Tier, long BuyIn);
 
 public enum JoinStatus
 {

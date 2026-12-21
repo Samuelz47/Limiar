@@ -2,10 +2,18 @@ name: ci-backend
 on:
   push:
     branches: [main]
-    paths: ["backend/**", "tools/check_coverage.py", ".github/workflows/ci-backend.yml"]
+    paths: ["backend/**", "infra/monitor/**", "tools/check_coverage.py", ".github/workflows/ci-backend.yml"]
   pull_request:
-    paths: ["backend/**", "tools/check_coverage.py", ".github/workflows/ci-backend.yml"]
+    paths: ["backend/**", "infra/monitor/**", "tools/check_coverage.py", ".github/workflows/ci-backend.yml"]
 jobs:
+  # Alerta da reação à INV-02 (M4-T27/M4-T29, P-194): o teste do monitor do host roda só com bash e coreutils (compose e curl
+  # falsos), sem Docker nem .NET; barato e independente do build.
+  monitor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Teste do integrity-watch.sh (bash puro)
+        run: bash infra/monitor/test-integrity-watch.sh
   build-test:
     runs-on: ubuntu-latest
     defaults:

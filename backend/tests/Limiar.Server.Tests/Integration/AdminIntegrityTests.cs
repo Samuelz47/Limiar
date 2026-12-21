@@ -8,7 +8,7 @@ using Limiar.Server.Tables;
 
 namespace Limiar.Server.Tests.Integration;
 
-/// <summary>M4-T27 (P-150): <c>GET /admin/integrity</c> (03 §9; 04 A7.4): só da rede interna, só contadores.</summary>
+/// <summary>M4-T27 (P-150) e M4-T29 (P-192, P-204): <c>GET /admin/integrity</c> (03 §7; 04 A7.4): só da rede interna, só contadores.</summary>
 public sealed class AdminIntegrityTests
 {
     private static Task<HttpResponseMessage> GetAsync(AppHost host) => host.CreateClient().GetAsync("/admin/integrity");
@@ -50,10 +50,14 @@ public sealed class AdminIntegrityTests
         var res = await GetAsync(host);
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var snap = await res.Content.ReadFromJsonAsync<IntegritySnapshot>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        Assert.Equal(new IntegritySnapshot(0, 0, 0, 0, 0, 0, 0, 0, 0, false), snap);
+        Assert.NotNull(snap);
+        Assert.Equal(new IntegritySnapshot(0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, host.Matchmaker.StartedAtMs), snap);
     }
 
-    /// <summary>A resposta só tem os contadores de A7.4 (nomes fixos que o monitor lê), nenhum dado de jogador ou mesa.</summary>
+    /// <summary>
+    /// A resposta só tem os contadores de A7.4 (nomes fixos que o monitor lê), o acumulado do gatilho 1 (P-192) e a hora do
+    /// boot (P-204), nenhum dado de jogador ou mesa.
+    /// </summary>
     [Fact]
     public async Task Integrity_body_has_only_the_A74_counters()
     {
@@ -65,8 +69,9 @@ public sealed class AdminIntegrityTests
         using var doc = JsonDocument.Parse(raw);
         var names = doc.RootElement.EnumerateObject().Select(p => p.Name).Order().ToArray();
         Assert.Equal(
-            new[] { "cashOutRefusals", "cashOutReplays", "conservationViolationsActiveTables", "draining", "ledgerViolations",
-                    "quarantinedSeats", "retainedSeats", "suspendedTables", "uncertainBuyIns", "uncertainRebuys" },
+            new[] { "bootedAtMs", "cashOutRefusals", "cashOutReplays", "conservationViolations", "conservationViolationsActiveTables",
+                    "draining", "ledgerViolations", "quarantinedSeats", "retainedSeats", "suspendedTables", "uncertainBuyIns",
+                    "uncertainRebuys" },
             names);
         Assert.DoesNotContain("alice", raw, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(host.Table.TableId, raw, StringComparison.Ordinal);
@@ -105,10 +110,13 @@ public sealed class AdminIntegrityTests
         await host.RunUntilAsync(() => host.Matchmaker.SuspendedTables > 0);
         var during = await (await GetAsync(host)).Content.ReadFromJsonAsync<IntegritySnapshot>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.Equal(1, during!.SuspendedTables);
+        Assert.True(during.ConservationViolations >= 1);
         await host.RunUntilAsync(() => host.Tables.Tables.Count == 0);
         var after = await (await GetAsync(host)).Content.ReadFromJsonAsync<IntegritySnapshot>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.Equal(1, after!.SuspendedTables);
-        Assert.Equal(0, after.ConservationViolationsActiveTables); // a mesa sumiu: o total do gatilho 1 é o SuspendedTables
+        Assert.Equal(0, after.ConservationViolationsActiveTables); // a mesa sumiu: o total por mesa ativa cai...
+        Assert.True(after.ConservationViolations >= during.ConservationViolations); // ...e o acumulado do gatilho 1 (P-192) fica
+        Assert.Equal(during.BootedAtMs, after.BootedAtMs); // mesmo processo
         Assert.Equal(0, after.CashOutRefusals);
         Assert.Equal(0, after.LedgerViolations);
     }

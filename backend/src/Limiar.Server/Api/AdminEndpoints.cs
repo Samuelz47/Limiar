@@ -7,7 +7,7 @@ using Limiar.Server.Tables;
 namespace Limiar.Server.Api;
 
 /// <summary>
-/// <c>/admin/*</c> (03 §9; 04 A6): só da rede interna. Origem externa recebe 404 (a rota "não existe" para quem
+/// <c>/admin/*</c> (03 §7; 04 A6): só da rede interna. Origem externa recebe 404 (a rota "não existe" para quem
 /// está fora). Sem autenticação por JWT: a barreira é a rede (o Caddy não publica <c>/admin</c>).
 /// </summary>
 public static class AdminEndpoints
@@ -47,14 +47,19 @@ public static class AdminEndpoints
 }
 
 /// <summary>
-/// Resposta de <c>GET /admin/integrity</c> (03 §9; 04 A7.4): os contadores da reação à INV-02, lidos sem lock
+/// Resposta de <c>GET /admin/integrity</c> (03 §7; 04 A7.4): os contadores da reação à INV-02, lidos sem lock
 /// (<c>Volatile</c>). Só números (sem mesa, usuário, carta ou token). "Sempre 0": diferente de 0 é bug crítico e já saiu
-/// como 4401/4402 no log; os outros são observação. Os contadores acumulam desde o boot do processo.
+/// como 4401/4402 no log; os outros são observação. Os contadores acumulam desde o boot do processo
+/// (<see cref="BootedAtMs"/>).
 /// </summary>
 /// <param name="ConservationViolationsActiveTables">
-/// Gatilho 1 (sempre 0): soma de <c>TableActor.ConservationViolations</c> das mesas ainda ativas. Uma mesa suspensa some
-/// quando o último assento sai, então este número cai junto; o total desde o boot do gatilho 1 está em
-/// <c>SuspendedTables</c> (P-190).
+/// Gatilho 1: soma de <c>TableActor.ConservationViolations</c> das mesas ainda ativas. Uma mesa suspensa some quando o
+/// último assento sai, então este número cai junto; é observação. O total desde o boot é <see cref="ConservationViolations"/>.
+/// </param>
+/// <param name="ConservationViolations">Gatilho 1 acumulado desde o boot no Matchmaker (sempre 0; não cai quando a mesa fecha; P-192).</param>
+/// <param name="BootedAtMs">
+/// Quando o processo da api subiu (epoch ms UTC, relógio do servidor; o nascimento do Matchmaker). Muda a cada reinício: o
+/// monitor zera a base dos contadores quando ela muda (SEC-R127-01, P-204).
 /// </param>
 public sealed record IntegritySnapshot(
     long ConservationViolationsActiveTables,
@@ -66,10 +71,13 @@ public sealed record IntegritySnapshot(
     long UncertainBuyIns,
     int QuarantinedSeats,
     int RetainedSeats,
-    bool Draining)
+    bool Draining,
+    long ConservationViolations,
+    long BootedAtMs)
 {
     public static IntegritySnapshot Read(Matchmaker m, TableRegistry tables) => new(
         tables.Tables.Sum(t => t.Actor.ConservationViolations),
         m.LedgerViolations, m.CashOutRefusals, m.SuspendedTables, m.CashOutReplays,
-        m.UncertainRebuys, m.UncertainBuyIns, m.QuarantinedSeats, m.RetainedSeats, m.IsDraining);
+        m.UncertainRebuys, m.UncertainBuyIns, m.QuarantinedSeats, m.RetainedSeats, m.IsDraining,
+        m.ConservationViolations, m.StartedAtMs);
 }

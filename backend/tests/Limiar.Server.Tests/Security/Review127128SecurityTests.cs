@@ -15,8 +15,9 @@ namespace Limiar.Server.Tests.Security;
 /// Revisão pós-merge do Security do #127 (M4-T27, <c>GET /admin/integrity</c>) e do #128 (<c>fix/escrow-atrasado</c>, D-090),
 /// P-200 (<c>docs/reviews/m4-t27-t128-security-review.md</c>).
 /// <para>
-/// Os testes <c>SEC_R128_*</c> provam os achados como o código está na <c>main</c> (<c>b5a6977</c>): quem corrigir
-/// <b>inverte</b> a asserção marcada. Os <c>Property_*</c> provam o que a revisão afirma estar certo.
+/// Os testes <c>SEC_R128_*</c> provaram os achados como o código estava na <c>main</c> (<c>b5a6977</c>); a correção
+/// <b>inverte</b> a asserção marcada (M4-T29, D-100: SEC-R128-01 na P-201). Os <c>Property_*</c> provam o que a revisão
+/// afirma estar certo.
 /// </para>
 /// </summary>
 public sealed class Review127128SecurityTests(ITestOutputHelper output)
@@ -24,16 +25,15 @@ public sealed class Review127128SecurityTests(ITestOutputHelper output)
     // ------------------------------------------------------------------ SEC-R128-01: regravação dentro do laço global
 
     /// <summary>
-    /// <b>SEC-R128-01 (Baixo).</b> O cash-out que espera a regravação do escrow atrasado (P-162) é repetido pela quarentena,
-    /// mas a repetição volta ao laço e roda a regravação <b>dentro</b> dele (<c>ResumeAfterCatchUpAsync → CatchUpAsync</c>):
-    /// a leitura do ledger e a gravação do escrow, cada uma com até 3 tentativas de 5 s no PostgreSQL. Enquanto o banco não
-    /// responde, o laço — que é <b>global</b>, de todas as mesas — fica parado esperando. Aqui a leitura do ledger da
-    /// regravação fica pendurada e o laço não atende nem um <c>SyncAsync</c>.
-    /// Correção: a regravação de uma mesa atrasada fora do laço (como a quarentena da SEC-M4L-01), ou uma tentativa só, curta,
-    /// por mesa e por rodada. Quem corrigir inverte a asserção marcada (o laço responde com a regravação pendurada).
+    /// <b>SEC-R128-01 (Baixo), corrigido na M4-T29 (P-201).</b> Antes, o cash-out que espera a regravação do escrow atrasado
+    /// (P-162) voltava da quarentena ao laço e rodava a regravação <b>dentro</b> dele, com as 3 tentativas de cada chamada: com
+    /// a leitura do ledger pendurada, o laço — que é <b>global</b>, de todas as mesas — não atendia nem um <c>SyncAsync</c>.
+    /// Agora a regravação é uma <b>rodada da mesa</b> (<c>Matchmaker.OnCatchUpDueAsync</c>): uma tentativa, com as leituras
+    /// curtas (<see cref="Matchmaker.CatchUpRoundReadTimeoutMs"/>). A leitura pendurada passa do teto, a rodada falha e o laço
+    /// segue (asserção invertida).
     /// </summary>
     [Fact]
-    public async Task SEC_R128_01_catch_up_retry_of_a_waiting_cash_out_blocks_the_global_loop()
+    public async Task SEC_R128_01_catch_up_round_of_a_waiting_cash_out_does_not_block_the_global_loop()
     {
         StaleEscrowTests.OutageEscrow? escrow = null;
         GateWallet? wallet = null;
@@ -54,7 +54,7 @@ public sealed class Review127128SecurityTests(ITestOutputHelper output)
         var sync = h.Matchmaker.SyncAsync();
         var first = await Task.WhenAny(sync, Task.Delay(1_000));
         output.WriteLine($"laço respondeu com a regravação pendurada? {first == sync}");
-        Assert.NotSame(sync, first); // SEC-R128-01: o laço global está parado na regravação (inverter na correção)
+        Assert.Same(sync, first); // SEC-R128-01 corrigido (P-201): o laço responde com a leitura da regravação pendurada
 
         wallet.ReleaseAudits();
         await sync;
@@ -95,13 +95,13 @@ public sealed class Review127128SecurityTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// SEC-R128-01, segunda metade: cada assento que espera (os dois humanos e, depois, os bots que saem da mesa vazia) roda
-    /// a <b>sua</b> regravação, todas da mesma mesa e no mesmo instante (as quarentenas nasceram juntas e têm o mesmo
-    /// backoff). Com o banco fora, cada uma custa ao laço a leitura do ledger e a gravação com as tentativas todas; a mesa
-    /// precisa de uma só.
+    /// SEC-R128-01, segunda metade, corrigida na M4-T29 (P-201): antes, cada assento que esperava (os dois humanos e, depois,
+    /// os bots que saem da mesa vazia) rodava a <b>sua</b> regravação, todas da mesma mesa e no mesmo instante (até 4 leituras
+    /// do ledger da mesa por instante). Agora os cash-outs esperam a rodada da mesa: no máximo uma leitura do ledger da mesa
+    /// por instante, por mais assentos que esperem (asserção invertida).
     /// </summary>
     [Fact]
-    public async Task SEC_R128_01_each_waiting_seat_runs_its_own_catch_up_of_the_same_table_at_the_same_instant()
+    public async Task SEC_R128_01_waiting_seats_share_one_catch_up_per_table_per_round()
     {
         StaleEscrowTests.OutageEscrow? escrow = null;
         GateWallet? wallet = null;
@@ -123,7 +123,8 @@ public sealed class Review127128SecurityTests(ITestOutputHelper output)
         var perInstant = wallet.Audits.Where(x => x.TableId == t).GroupBy(x => x.AtMs).Select(g => g.Count()).ToList();
         output.WriteLine($"{waiting} assento(s) esperando; leituras do ledger da mesa em 60 s: {perInstant.Sum()} " +
                          $"em {perInstant.Count} instante(s), máx. {perInstant.Max()} no mesmo instante");
-        Assert.True(perInstant.Max() >= 2); // SEC-R128-01: uma regravação por assento, não por mesa (inverter: máx. 1)
+        Assert.Equal(1, perInstant.Max()); // SEC-R128-01 corrigido (P-201): uma regravação por mesa por rodada
+        Assert.True(perInstant.Count >= 3); // e as rodadas continuam no ritmo da quarentena enquanto o banco não volta
 
         escrow!.Down = false;
         await h.AdvanceUntilAsync(() => !h.Registry.TryGetTable(t, out _));
