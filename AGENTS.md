@@ -351,6 +351,9 @@ Todo PR de task mexia nas mesmas linhas do `STATUS.md` e cada merge deixava os o
 - O Orquestrador junta essas linhas numa branch `chore/status-<AAAA-MM-DD>` e abre **um PR de STATUS por lote**, no fim, que vale também como a reconciliação do lote seguinte (§7.4, passo 0). Linha nova de task no `06` vai no mesmo PR.
 - Ordem de merge: os PRs das tasks primeiro, o PR de STATUS por último. Sessão que achar o PR de STATUS desatualizado manda a correção ao Orquestrador; não abre outro PR de STATUS.
 - Os docs de spec (`03`, `04`, `05`, `06` e `docs/reviews/`) continuam no PR da task que os muda (regra de ouro 9), com um dono por doc por lote para não colidirem.
+- **Prevenir conflito na montagem do lote:** além da coluna "Arquivos" (§7.4, passo 2), o brief de cada sessão diz em texto que ela **não toca o `docs/STATUS.md`** e lista quais docs `.md` compartilhados (`03`, `04`, `05`, `06`, `AGENTS.md`, `CHANGELOG`s) ela pode mudar; cada um desses tem **um só dono no lote**.
+- **Se um PR de task entrar em conflito** depois de outro merge: o Orquestrador (ou a sessão da task) faz `git merge origin/main` na branch da task e resolve; nunca rebase nem force-push. Se o conflito for só no `STATUS.md`, fica a versão da `main` e as linhas vão para o PR de STATUS.
+- **PR mergeado antes de um commit previsto** (ex.: o código que esperava a spec): o resto vai numa branch nova a partir da `main`, num PR seguinte da mesma task; nunca push numa branch já mergeada.
 
 ## Changelog
 | Data | ID | Resumo | Autor |
