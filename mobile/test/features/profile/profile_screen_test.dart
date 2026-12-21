@@ -1,7 +1,11 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:limiar/app/flavor.dart';
 import 'package:limiar/app/theme/table_themes.dart';
 import 'package:limiar/core/ads/consent.dart';
+import 'package:limiar/core/ads/consent_gateway.dart';
 import 'package:limiar/features/profile/equipped_store.dart';
 import 'package:limiar/features/profile/profile_api.dart';
 import 'package:limiar/features/profile/profile_screen.dart';
@@ -156,9 +160,68 @@ void main() {
             .last,
       );
       expect(box.height, greaterThanOrEqualTo(48));
+      await tester.runAsync(() async {
+        for (final e in find.byType(Image).evaluate().toList()) {
+          await precacheImage((e.widget as Image).image, e);
+        }
+      });
+      await tester.pump(const Duration(milliseconds: 50));
+      await expectLater(
+        find.byType(ProfileScreen),
+        matchesGoldenFile('goldens/perfil_privacidade.png'),
+      );
       await tester.tap(find.text(kAdPrivacyLabel));
       await tester.pump();
       expect(consent.optionsShown, 1);
+    });
+
+    testWidgets(
+        'Perfil aberto antes de qualquer vídeo: atualiza o UMP e mostra o botão (P-216)',
+        (tester) async {
+      final info = _UmpInfo();
+      final forms = <String>[];
+      const channel = MethodChannel(
+        'plugins.flutter.io/google_mobile_ads/ump',
+        StandardMethodCodec(),
+      );
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        (call) async {
+          forms.add(call.method);
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null),
+      );
+      final service = fakeRewarded(
+        FakeAdsApi(),
+        FakeAdGateway(),
+        consent: UmpConsentGateway(flavor: Flavor.staging, information: info),
+      );
+      final equipped = EquippedStore();
+      final wallet = WalletStore(api: ProfileApi(authedFor(FakeShopServer())));
+      addTearDown(() {
+        wallet.dispose();
+        equipped.dispose();
+      });
+      useScreen(tester, logical: const Size(360, 640), dpr: 2);
+      await tester.pumpWidget(
+        screenHarness(
+          ProfileScreen(
+            displayName: 'Jogador_1',
+            equipped: equipped,
+            wallet: wallet,
+            onShop: () {},
+            rewarded: service,
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(info.updates, 1);
+      expect(find.text(kAdPrivacyLabel), findsOneWidget);
+      expect(forms, isEmpty);
     });
 
     testWidgets('não exigido: o botão não existe e nada é aberto', (tester) async {
@@ -195,4 +258,37 @@ class _ThrowingConsent implements AdConsentGateway {
 
   @override
   Future<void> showPrivacyOptions() => _inner.showPrivacyOptions();
+}
+
+/// SDK do UMP como numa sessão nova: o requisito só é conhecido depois da atualização.
+class _UmpInfo implements ConsentInformation {
+  int updates = 0;
+
+  @override
+  void requestConsentInfoUpdate(
+    ConsentRequestParameters params,
+    OnConsentInfoUpdateSuccessListener success,
+    OnConsentInfoUpdateFailureListener failure,
+  ) {
+    updates++;
+    success();
+  }
+
+  @override
+  Future<PrivacyOptionsRequirementStatus>
+      getPrivacyOptionsRequirementStatus() async => updates == 0
+          ? PrivacyOptionsRequirementStatus.unknown
+          : PrivacyOptionsRequirementStatus.required;
+
+  @override
+  Future<bool> canRequestAds() async => false;
+
+  @override
+  Future<ConsentStatus> getConsentStatus() async => ConsentStatus.unknown;
+
+  @override
+  Future<bool> isConsentFormAvailable() async => true;
+
+  @override
+  Future<void> reset() async {}
 }

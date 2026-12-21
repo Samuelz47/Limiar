@@ -18,6 +18,10 @@ class _FakeInfo implements ConsentInformation {
   PrivacyOptionsRequirementStatus options =
       PrivacyOptionsRequirementStatus.notRequired;
   bool throwOnRead = false;
+  bool throwOnUpdate = false;
+
+  /// Se definido, o requisito só aparece depois de uma atualização bem-sucedida (como o SDK).
+  PrivacyOptionsRequirementStatus? optionsAfterUpdate;
   final List<ConsentRequestParameters> params = <ConsentRequestParameters>[];
 
   @override
@@ -27,8 +31,10 @@ class _FakeInfo implements ConsentInformation {
     OnConsentInfoUpdateFailureListener failure,
   ) {
     params.add(p);
+    if (throwOnUpdate) throw PlatformException(code: 'x');
     if (neverAnswers) return;
     if (updateSucceeds) {
+      options = optionsAfterUpdate ?? options;
       success();
     } else {
       failure(FormError(errorCode: 3, message: 'sem rede'));
@@ -169,6 +175,36 @@ void main() {
     expect(await gateway().privacyOptionsRequired(), isFalse);
     info.throwOnRead = true;
     expect(await gateway().privacyOptionsRequired(), isFalse);
+  });
+
+  test(
+      'opções de privacidade: atualiza antes de ler e não mostra formulário (P-216)',
+      () async {
+    info
+      ..options = PrivacyOptionsRequirementStatus.unknown
+      ..optionsAfterUpdate = PrivacyOptionsRequirementStatus.required;
+    expect(await gateway().privacyOptionsRequired(), isTrue);
+    expect(info.params, hasLength(1));
+    expect(info.params.single.tagForUnderAgeOfConsent, isFalse);
+    expect(formCalls, isEmpty);
+  });
+
+  test(
+      'opções de privacidade: erro na atualização mantém o valor guardado (P-216)',
+      () async {
+    info
+      ..options = PrivacyOptionsRequirementStatus.required
+      ..updateSucceeds = false;
+    expect(await gateway().privacyOptionsRequired(), isTrue);
+    info
+      ..updateSucceeds = true
+      ..neverAnswers = true;
+    expect(await gateway().privacyOptionsRequired(), isTrue);
+    info
+      ..neverAnswers = false
+      ..throwOnUpdate = true;
+    expect(await gateway().privacyOptionsRequired(), isTrue);
+    expect(formCalls, isEmpty);
   });
 
   test('showPrivacyOptions abre o formulário de opções e termina', () async {

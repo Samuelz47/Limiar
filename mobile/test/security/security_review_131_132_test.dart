@@ -1,12 +1,11 @@
 /// Revisão do Security do #131 (M4-T10, Loja e Perfil) e do #132 (M4-T28, consentimento dos
 /// anúncios), pós-merge (P-205, D-099): `docs/reviews/m4-t10-t28-131-132-security-review.md`.
 ///
-/// - **SEC-R131-01** (documenta; inverter na P-214): uma `AuthException` da sessão (refresh sem rede,
-///   conta perdida ou bloqueada) escapa de `ShopApi`/`ShopController`. A compra deixa `busySku` preso
-///   (a loja ignora todo toque até reabrir o app) e o `load()` da primeira abertura fica em `loading`.
-///   Não mexe em fichas: o servidor nunca recebeu o pedido, e a chave da compra fica guardada.
-/// - **SEC-R132-02** (documenta; inverter na P-216): `privacyOptionsRequired()` lê o requisito do UMP
-///   sem atualizar as informações de consentimento na sessão do app.
+/// - **SEC-R131-01** (corrigido na P-214): uma `AuthException` da sessão (refresh sem rede, conta
+///   perdida ou bloqueada) não escapa da loja: `busySku` é liberado, o `load()` sai do `loading` e a
+///   chave da compra fica guardada.
+/// - **SEC-R132-02** (corrigido na P-216): `privacyOptionsRequired()` atualiza as informações de
+///   consentimento, sem mostrar formulário, antes de ler o requisito do UMP.
 /// - Propriedades (regra de ouro 1 e escopo dos anúncios) que o #131 e o #132 têm de manter.
 ///
 /// Este arquivo não cita nomes de formato proibido nem importa o SDK de anúncios: a guarda
@@ -73,16 +72,23 @@ Iterable<File> _dartFiles(String dir) => Directory(dir)
 String _code(String line) => line.split('//').first;
 
 void main() {
-  group('SEC-R131-01: AuthException da sessão escapa da loja (P-214)', () {
+  group('SEC-R131-01: AuthException da sessão não prende a loja (P-214)', () {
     test(
-        'SEC_R131_01_compra_com_refresh_sem_rede_deixa_a_loja_presa (documenta: inverter na P-214)',
+        'SEC_R131_01_compra_com_refresh_sem_rede_libera_a_loja',
         () async {
       final clock = _Clock();
       final auth = FakeAuthApi();
       final server = FakeShopServer(balance: 3150);
       final client =
           AuthedRestClient(rest: server, session: _session(clock, auth));
-      final s = _shopOn(client);
+      final keys = <String>[];
+      final s = _shopOn(
+        client,
+        newKey: () {
+          keys.add('key-${keys.length + 1}');
+          return keys.last;
+        },
+      );
       await s.shop.load();
       expect(s.shop.phase, ShopPhase.ready);
 
@@ -91,23 +97,21 @@ void main() {
       auth.script.add(const AuthException(AuthFailure.network));
       final before = server.requests.length;
 
-      // Hoje: a exceção sobe da compra (o toque da tela usa `unawaited`, então vira erro sem dono).
-      await expectLater(
-        s.shop.buy('back_waves'),
-        throwsA(isA<AuthException>()),
-      );
+      await s.shop.buy('back_waves');
       // Nada chegou ao servidor: nenhuma ficha em jogo.
       expect(server.requests.length, before);
       expect(server.debits, 0);
-      // Mas a loja ficou presa: `busySku` não volta a `null` e nenhum aviso aparece...
-      expect(s.shop.busySku, 'back_waves');
+      expect(s.shop.busySku, isNull);
+      expect(s.shop.error, kShopNetworkError);
+      // Com a rede de volta, o próximo toque funciona, com a **mesma** chave.
+      await s.shop.buy('back_waves');
+      expect(server.debits, 1);
       expect(s.shop.error, isNull);
-      // ...e, com a rede de volta, o próximo toque (de qualquer item) é ignorado em silêncio.
-      await s.shop.buy('avatar_cat');
-      await s.shop.equip('avatar_owl');
-      expect(server.requests.length, before);
-      // INVERTER (P-214): `buy` termina sem lançar, com `busySku == null`, o aviso de rede
-      // (`kShopNetworkError`) e a **mesma** chave guardada para a próxima tentativa.
+      final sent = server.requests
+          .where((r) => r.path == '/api/shop/purchase')
+          .map((r) => (r.body! as Map<String, dynamic>)['idempotencyKey']);
+      expect(sent, <String>['key-1']);
+      expect(keys, <String>['key-1']);
 
       s.shop.dispose();
       s.wallet.dispose();
@@ -115,7 +119,7 @@ void main() {
     });
 
     test(
-        'SEC_R131_01_primeira_abertura_sem_refresh_fica_em_loading (documenta: inverter na P-214)',
+        'SEC_R131_01_primeira_abertura_sem_refresh_oferece_tentar_de_novo',
         () async {
       final clock = _Clock();
       final auth = FakeAuthApi();
@@ -126,13 +130,54 @@ void main() {
       clock.t = clock.t.add(const Duration(minutes: 30));
       auth.script.add(const AuthException(AuthFailure.network));
 
-      await expectLater(s.shop.load(), throwsA(isA<AuthException>()));
-      // A tela mostra o carregando para sempre, sem "tentar de novo".
-      expect(s.shop.phase, ShopPhase.loading);
-      expect(s.shop.error, isNull);
-      // INVERTER (P-214): `phase == failed` e `error == kShopNetworkError` (a tela oferece tentar
-      // de novo, como no `RestNetworkException`).
+      await s.shop.load();
+      expect(s.shop.phase, ShopPhase.failed);
+      expect(s.shop.error, kShopNetworkError);
+      await s.shop.load();
+      expect(s.shop.phase, ShopPhase.ready);
 
+      s.shop.dispose();
+      s.wallet.dispose();
+      s.equipped.dispose();
+    });
+
+    test('SEC_R131_01_compra_com_sessao_perdida_libera_a_loja (o AuthGate avisa)', () async {
+      final clock = _Clock();
+      final auth = FakeAuthApi();
+      final server = FakeShopServer(balance: 3150);
+      final s = _shopOn(
+        AuthedRestClient(rest: server, session: _session(clock, auth)),
+      );
+      await s.shop.load();
+      await s.shop.buy('back_waves');
+      clock.t = clock.t.add(const Duration(minutes: 30));
+      auth.script.add(const AuthException(AuthFailure.invalidRefresh));
+
+      await s.shop.buy('avatar_cat');
+      expect(s.shop.busySku, isNull);
+      expect(s.shop.error, isNull);
+      expect(server.debits, 1);
+      s.shop.dispose();
+      s.wallet.dispose();
+      s.equipped.dispose();
+    });
+
+    test('SEC_R131_01_equipar_com_refresh_sem_rede_libera_a_loja', () async {
+      final clock = _Clock();
+      final auth = FakeAuthApi();
+      final server = FakeShopServer(balance: 3150);
+      final s = _shopOn(
+        AuthedRestClient(rest: server, session: _session(clock, auth)),
+      );
+      await s.shop.load();
+      await s.shop.buy('back_waves');
+      clock.t = clock.t.add(const Duration(minutes: 30));
+      auth.script.add(const AuthException(AuthFailure.network));
+
+      await s.shop.equip('back_waves');
+      expect(s.shop.busySku, isNull);
+      expect(s.shop.error, kShopNetworkError);
+      expect(server.debits, 1);
       s.shop.dispose();
       s.wallet.dispose();
       s.equipped.dispose();
@@ -282,20 +327,25 @@ void main() {
     });
 
     test(
-        'SEC_R132_02_opcoes_de_privacidade_sem_atualizar_o_consentimento (documenta: inverter na P-216)',
+        'SEC_R132_02_opcoes_de_privacidade_atualizam_o_consentimento_antes_de_ler',
         () {
       final src = File('lib/core/ads/consent_gateway.dart').readAsStringSync();
       final start = src.indexOf('Future<bool> privacyOptionsRequired()');
       expect(start, isNonNegative);
       final end = src.indexOf('@override', start);
-      final body = src.substring(start, end < 0 ? src.length : end);
-      // Hoje: lê o requisito direto, sem `requestConsentInfoUpdate` na sessão do app. O Google só
-      // garante o valor depois da atualização; numa abertura em que o jogador ainda não tocou num
-      // vídeo, o botão do Perfil (P-208) pode não aparecer na EEA.
-      expect(body, contains('getPrivacyOptionsRequirementStatus'));
-      expect(body, isNot(contains('_requestUpdate')));
-      // INVERTER (P-216): o método (ou quem o chama no Perfil) atualiza antes de ler, sem mostrar o
-      // formulário de consentimento, e um erro na atualização mantém o valor guardado.
+      final body = src
+          .substring(start, end < 0 ? src.length : end)
+          .split('\n')
+          .map(_code)
+          .join('\n');
+      final update = body.indexOf('_requestUpdate');
+      expect(update, isNonNegative);
+      expect(
+        update,
+        lessThan(body.indexOf('getPrivacyOptionsRequirementStatus')),
+      );
+      // só atualiza: o formulário é do `gather()`
+      expect(body, isNot(contains('ConsentForm')));
     });
   });
 }
