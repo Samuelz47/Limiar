@@ -175,26 +175,52 @@ O plano detalhado, com tasks atômicas, fica em `docs/06-backlog-and-milestones.
 
 ## 7. Protocolo do Orquestrador: paralelismo e seleção de modelo
 
-Base: guia público de escolha de modelos Claude (claude.dev, nov/2026). Números de custo e benchmark são do artigo e devem ser revalidados com a nossa própria medição (§7.6).
+Base (D-106): system card do Claude Opus 5.6 e do Sonnet 5.6 (Anthropic, 2026-12-21), §8.4 (FrontierCode 2.0), §8.7 (CursorBench 4.1) e §6.5.3, mais o nosso histórico: nos PRs de M1–M4 não há registro de escalonamento por falha no DoD (as poucas subidas de modelo foram decididas antes de começar). Benchmark é ponto de partida; quem decide é a nossa medição (§7.6).
 
 ### 7.1 Modelos permitidos
 
 | Modelo | Uso no projeto | Custo relativo (input/output por 1M tokens) |
 |---|---|---|
-| **Claude Opus 5.5** | Orquestração, lógica crítica (dinheiro, visibilidade, concorrência), revisões de segurança, shader e game feel, playtest com visão | $4 / $20 (1×) |
-| **Claude Sonnet 5.5** | Tasks bem delimitadas com spec e DoD claros: endpoints, DTOs, telas, scaffolds, testes a partir de exemplos, balanceamento | $2 / $10 (½) |
-| **Claude Haiku 5.5** | Subagentes baratos: buscar arquivos, rodar testes e ler logs, resumir `sim-report.json`, validar JSON e schemas | $0,10 / $0,50 com prompt ≤ 100K (≈ 1/20) |
-| ~~Claude Fable 5.2~~ | **Proibido neste projeto** (decisão do PO). Quando o guia indicaria Fable, use Opus 5.5 com effort mais alto ou quebre a task | — |
+| **Claude Sonnet 5.6** | **Padrão de toda task de código** com spec e DoD claros, inclusive as que eram Opus · `medium`: endpoints, DTOs, telas, cliente de rede/estado, hub, simulador, bots, testes, infra, balanceamento | $2 / $10 (½) |
+| **Claude Opus 5.6** | Só onde o erro é caro e difícil de ver num teste: fichas/ledger, visibilidade, auth, concorrência do `TableActor`, crash recovery, revisão do Security, gates, orquestração, shader e game feel novos | $4 / $20 (1×) |
+| **Claude Haiku 5.5** | Subagentes baratos: buscar arquivos, rodar testes e ler logs, resumir `sim-report.json`, validar JSON e schemas | $0,10 / $0,50 com prompt ≤ 100K (≈ 1/40) |
+| ~~Claude Fable 5.2~~ | **Proibido neste projeto** (decisão do PO). O Opus 5.6 fica acima dele nos dois benchmarks de código abaixo, por menos | — |
 
-Effort disponível: `low` · `medium` · `high` · `xhigh` · `max`.
+Os modelos 5.5 (Opus e Sonnet) saem de uso: a geração 5.6 tem o mesmo preço por token.
+
+**Nota e custo médio por task em cada effort** (custos e notas com ≈ foram lidos dos gráficos; uma rodada por ponto, então diferenças de 1–2 pontos não dizem nada):
+
+| Modelo · effort | FrontierCode 2.0 | CursorBench 4.1 |
+|---|---|---|
+| Sonnet 5.6 · `low` | 42,1% · $0,48 | 48,5% · ≈ $0,7 |
+| Sonnet 5.6 · `medium` | ≈ 46% · ≈ $0,6 | 51,1% · ≈ $0,9 |
+| Sonnet 5.6 · `high` | ≈ 49% · ≈ $1 | ≈ 54% · ≈ $1,6 |
+| Sonnet 5.6 · `xhigh` | 52,1% · $1,61 | 57,0% · ≈ $2,6 |
+| Sonnet 5.6 · `max` | ≈ 52% · $3,79 | 58,9% · ≈ $6 |
+| Opus 5.6 · `low` | ≈ 56% · $1,28 | ≈ 59% · ≈ $2,3 |
+| **Opus 5.6 · `medium`** | ≈ 56% · ≈ $1,4 | ≈ 59% · ≈ $2,5 |
+| Opus 5.6 · `high` | 55,7% · ≈ $1,8 | ≈ 61% · ≈ $3,3 |
+| Opus 5.6 · `xhigh` | 57,6% · $3,12 | ≈ 61% · ≈ $4,7 |
+| Opus 5.6 · `max` | ≈ 56% · $12,68 | 63,9% · ≈ $16 |
+| *Opus 5.5 · `medium` (o que usávamos)* | *≈ 31% · ≈ $1,7* | *50,0% · ≈ $2,9* |
+| *Opus 5.5 · `high` (o que usávamos)* | *≈ 36% · ≈ $2,4* | *≈ 54% · ≈ $3,9* |
+
+O que isso muda aqui:
+1. **Sonnet 5.6 · `high` cobre o que era Opus 5.5 · `medium`, e empata com o Opus 5.5 · `high`** no CursorBench (acima dele no FrontierCode), por cerca de 40% a 60% do custo.
+2. **Sonnet 5.6 · `xhigh`/`max` não compensa:** custa igual ou mais que o Opus 5.6 · `medium` e pontua menos. Se o Sonnet em `high` não deu conta, o próximo passo é trocar de modelo.
+3. **Opus 5.6 rende quase o mesmo de `low` a `high`:** `medium` é o padrão, `high` fica para revisão e gate.
+4. **`max` fora de uso** (e `xhigh` só como exceção, §7.3): no Opus, `max` custa cerca de 9× o `medium` no FrontierCode sem ganho.
+5. **Ressalva do Sonnet 5.6:** em 103 sessões reais retomadas logo antes de um modelo anterior tomar uma ação destrutiva, ele também a tomou em 32% dos casos, contra 16% do Opus 5.6. Por isso, a operação em ambiente real tem linha própria em §7.3.
+
+Effort disponível: `low` · `medium` · `high` · `xhigh` · `max`. O padrão da API nos dois modelos 5.6 é `medium`; definir sempre o effort de forma explícita ao abrir a sessão.
 
 ### 7.2 Modelo do Orquestrador
 
 | Situação do próximo lote | Modelo do Orquestrador | Effort |
 |---|---|---|
-| Padrão (coordenar agentes, decidir dependências e conflitos) | **Opus 5.5** | `medium` |
-| O lote inclui um gate de milestone, uma task de segurança ou uma decisão que muda spec | **Opus 5.5** | `high` |
-| O lote só tem tasks mecânicas de baixo risco (scaffold, assets, docs, config) com DoD automático | **Sonnet 5.5** | `medium` |
+| Padrão (coordenar agentes, decidir dependências e conflitos) | **Opus 5.6** | `medium` |
+| O lote inclui um gate de milestone, uma task de segurança ou uma decisão que muda spec | **Opus 5.6** | `high` |
+| Só reconciliação do `STATUS.md`, ou lote só com tasks mecânicas de baixo risco (scaffold, assets, docs, config) com DoD automático | **Sonnet 5.6** | `medium` |
 
 O Orquestrador **nunca** é obrigado a usar o próprio modelo nas tasks. Ele escolhe por task (§7.3): em geral, um modelo menor que o dele.
 
@@ -202,27 +228,34 @@ O Orquestrador **nunca** é obrigado a usar o próprio modelo nas tasks. Ele esc
 
 Toda task no `docs/06` tem a coluna **Modelo · effort**. O Orquestrador pode mudar a sugestão, desde que registre o motivo no relatório.
 
-| Tipo de task | Modelo inicial | Effort inicial |
-|---|---|---|
-| Lógica que mexe em fichas, potes, ranking, regras do motor, concorrência do `TableActor` | Opus 5.5 | `high` |
-| Visibilidade/projeção, auth, ledger, SSV, crash recovery | Opus 5.5 | `high` |
-| Revisão do Security, gate de milestone | Opus 5.5 | `high` |
-| Simulador, motor de bots, cliente de rede/estado, shader, game feel, playtest visual | Opus 5.5 | `medium` |
-| Feature com spec e DoD claros (endpoint, DTO, tela, widget, testes a partir de exemplos numéricos) | Sonnet 5.5 | `medium` (→ `high` se a lógica for densa) |
-| Scaffold, CI, Docker, codegen, config, fixtures | Sonnet 5.5 | `low` |
-| Balanceamento e análise de relatórios | Sonnet 5.5 | `medium`, com subagente Haiku lendo os relatórios |
-| Subtarefas dentro de qualquer task: buscar arquivos, rodar testes, ler logs, resumir saídas | Haiku 5.5 (subagente) | padrão |
+| Tipo de task | Antes (5.5) | **Agora: modelo inicial** | **Effort inicial** |
+|---|---|---|---|
+| Fichas, potes, ledger, escrow, SSV, crash recovery, concorrência do `TableActor` | Opus · `high` | **Opus 5.6** | `medium` |
+| Visibilidade/projeção e auth (código) | Opus · `high` | **Opus 5.6** | `medium` |
+| Revisão do Security, gate de milestone, checklist de release | Opus · `high` | **Opus 5.6** | `high` |
+| Regras do motor e ranking sem mexer em ficha, com exemplos numéricos em `01` | Opus · `high` | **Sonnet 5.6** | `high` |
+| Simulador, motor de bots, hub e matchmaking sem ledger, cliente de rede/estado, teste de carga, jobs de análise | Opus · `medium` | **Sonnet 5.6** | `high` |
+| Playtest guiado e conferência visual | Opus · `medium` | **Sonnet 5.6** | `medium` |
+| Shader e game feel **novos** (o DoD é gosto, não teste) | Opus · `medium` | **Opus 5.6** | `medium` |
+| Feature com spec e DoD claros (endpoint, DTO, tela, widget, testes a partir de exemplos) | Sonnet · `medium`/`high` | **Sonnet 5.6** | `medium` (→ `high` se a lógica for densa) |
+| Scaffold, CI, Docker, codegen, config, fixtures, `fix/` de uma linha | Sonnet · `low` | **Sonnet 5.6** | `low` |
+| Balanceamento e análise de relatórios | Sonnet · `medium` | **Sonnet 5.6** | `medium`, com subagente Haiku lendo os relatórios |
+| Operação em ambiente real: VPS, migração ou ajuste manual em banco com dados, backup/restore | sem linha própria | **Opus 5.6** | `medium`, com o PO confirmando cada passo destrutivo |
+| Subtarefas dentro de qualquer task: buscar arquivos, rodar testes, ler logs, resumir saídas | Haiku 5.5 | **Haiku 5.5** (subagente) | padrão |
 
 Regras complementares:
 1. **Edição de código e julgamento ficam no modelo principal da task.** Haiku só faz trabalho em que o erro é barato de detectar (busca, leitura, execução de testes).
-2. **Escada de escalonamento** quando a task falha no DoD:
+2. **Na dúvida entre duas linhas, vale a de maior risco:** uma tela que também mexe em saldo é "ledger", não "feature". Task mista grande é candidata a ser quebrada: a parte de fichas no Opus, o resto no Sonnet.
+3. **Escada de escalonamento** quando a task falha no DoD:
    1. Garantir que o modelo consegue se verificar (teste, build ou script do DoD rodando).
-   2. Subir o effort um nível.
-   3. Subir de modelo (Haiku → Sonnet → Opus), começando com effort **mais baixo** do que estava no modelo menor.
-   4. Opus 5.5 em `max` ainda falhando: **quebrar a task** em partes menores (Fable não é opção).
-3. **Tasks com verificação automática** (DoD 100% por testes): rodar primeiro em `low`; refazer só as que falharem em `high`.
-4. **Uma sessão nova por task**, aberta com o brief escrito (linha da task no `06` + seções de spec citadas). Trocar de modelo no meio da sessão perde o cache de prompt, então não se troca o modelo de uma sessão em andamento.
-5. Contexto do modelo caro sempre enxuto: leitura extensa (logs, relatórios, varreduras de código) é delegada a subagentes Haiku/Sonnet.
+   2. Sonnet 5.6: subir o effort um nível, **até `high`**.
+   3. Sonnet 5.6 · `high` falhou → **Opus 5.6 · `medium`** (não Sonnet · `xhigh`), em sessão nova.
+   4. Opus 5.6 · `medium` falhou → `high`.
+   5. Opus 5.6 · `high` falhou → **quebrar a task** em partes menores. `xhigh` só se ela não puder ser quebrada, com o motivo no relatório; `max` só com OK do PO.
+4. **Tasks com verificação automática** (DoD 100% por testes) e fora das linhas do Opus: podem começar no Sonnet 5.6 em `low`; refazer só as que falharem, em `high`.
+5. **Uma sessão nova por task**, aberta com o brief escrito (linha da task no `06` + seções de spec citadas). Trocar de modelo no meio da sessão perde o cache de prompt, então não se troca o modelo de uma sessão em andamento.
+6. Contexto do modelo caro sempre enxuto: leitura extensa (logs, relatórios, varreduras de código) é delegada a subagentes Haiku/Sonnet.
+7. **As revisões do Security continuam obrigatórias** (§2.6), seja qual for o modelo que escreveu o código.
 
 ### 7.4 Relatório de Fechamento (obrigatório ao fim de toda task)
 
@@ -252,7 +285,7 @@ Motivo de ter menos de 3: <se aplicável>
 ## 🎨 Assets a decidir com o PO antes de iniciar
 - <ID>: <arquivos/formato/quantidade; opções: GPU do PO · IA · placeholders> — ou `nenhum`
 
-## 🎛️ Orquestrador recomendado para este lote: <Opus 5.5 · medium | Opus 5.5 · high | Sonnet 5.5 · medium>
+## 🎛️ Orquestrador recomendado para este lote: <Opus 5.6 · medium | Opus 5.6 · high | Sonnet 5.6 · medium>
 Motivo: <1 linha, conforme §7.2>
 
 ## ⏳ Bloqueadas
@@ -265,6 +298,8 @@ Motivo: <1 linha, conforme §7.2>
 O relatório é a versão de conversa do `docs/STATUS.md`: o conteúdo é o mesmo, e o arquivo é o que fica no repositório.
 
 ### 7.5 Exemplo real (após fechar M1-T1)
+
+*Registro histórico: os modelos são os da época (5.5). Pela §7.3 atual, a M1-T6 seria Opus 5.6 · `medium`.*
 
 Candidatas com dependências satisfeitas: M1-T2, M1-T6, M1-T7 (dependem só da T1) e M1-T10 (sem dependência). São 4, então uma fica para o próximo lote.
 
@@ -279,6 +314,7 @@ Fica para o próximo lote: M1-T10 (GD, Sonnet 5.5 · medium), pois não está no
 ### 7.6 Medição contínua
 - Toda task registra no relatório o modelo, o effort e se houve escalonamento.
 - Ao fim de cada milestone, o Orquestrador revisa a tabela §7.3: tipos de task que **nunca** escalonaram podem descer um nível (de effort ou de modelo); tipos que escalonaram em > 30% dos casos sobem.
+- **Teste das linhas que desceram para o Sonnet 5.6 (D-106):** se uma task dessas precisar subir para o Opus, ou se a revisão do Security achar nela um finding Médio ou maior, o Orquestrador registra no relatório. Na segunda ocorrência no mesmo tipo de task, a linha volta para Opus 5.6 · `medium`.
 
 ## 8. Fluxo Git (obrigatório em toda task)
 
@@ -367,3 +403,4 @@ Todo PR de task mexia nas mesmas linhas do `STATUS.md` e cada merge deixava os o
 | 2026-12-06 | D-031 | `docs/STATUS.md` (estado vivo: etapa, gate, status das tasks, pendências, próximo lote); §2.1, §7.4 (passo 0 e campo de pendências no relatório) e §8 (ler no começo, atualizar a própria linha e registrar pendências no PR) | Orquestrador |
 | 2026-12-07 | D-033 | Regra de ouro 11: o orçamento é o perfil de 1–2 GB do Limiar (limites do compose), mesmo numa VPS maior compartilhada (o PO contratou uma VPS de 8 GB para vários projetos); borda num proxy compartilhado (`infra/proxy`) | Orquestrador |
 | 2026-12-21 | D-102 | §8.4: PR de task não toca o `docs/STATUS.md`; as sessões mandam as linhas ao Orquestrador, que abre um PR de STATUS por lote, no fim (pedido do PO: os PRs do lote entravam em conflito a cada merge), mais as regras contra conflito (dono único de cada doc `.md` compartilhado no lote, merge da `main` na branch da task, PR seguinte quando a branch já entrou); §2.1, §8.2 e o corpo do PR (§8.3) ajustados | Orquestrador (decisão do PO) |
+| 2026-12-21 | D-106 | §7 refeita para Opus 5.6 e Sonnet 5.6 (system card de 2026-12-21): Sonnet 5.6 vira o padrão de código e assume o que era Opus · `medium`; Opus 5.6 fica com fichas, visibilidade, auth, concorrência, operação real, revisões e gates; `high` do Opus só em revisão/gate; escada sem Sonnet `xhigh` e sem `max`; critério de volta em §7.6 | Orquestrador (pedido do PO) |
