@@ -13,6 +13,8 @@ public sealed class ProfileStats
     public long Wins;
     public long Net;
     public long Folds;
+    /// <summary>Participações em que o assento ficou all-in (ante, call, bet, raise ou all-in).</summary>
+    public long AllIns;
     public long Hits;
     public long Stays;
     public long Showdowns;
@@ -34,6 +36,8 @@ public sealed class Stats
     public long Forfeits;
     public long PotTotal;
     public long SidePotHands;
+    /// <summary>Mãos em que pelo menos um assento ficou all-in.</summary>
+    public long AllInHands;
     public long AllBusted;
     public long DeckExhausted;
     public long Turns;
@@ -71,6 +75,9 @@ public sealed class Stats
             Forfeits++;
         if (paid.Pots.Length > 1)
             SidePotHands++;
+        var allIn = AllInSeats(events);
+        if (allIn.Count > 0)
+            AllInHands++;
 
         var final = paid.Stacks.ToDictionary(s => s.Seat, s => s.Amount);
         var winners = paid.Pots.SelectMany(p => p.Winners).Where(w => w.Amount > 0).Select(w => w.Seat).ToHashSet();
@@ -81,6 +88,7 @@ public sealed class Stats
             s.Net += final[seat] + ledger.Removed.GetValueOrDefault(seat) - start;
             if (winners.Contains(seat)) s.Wins++;
             if (hand.Players[seat].Folded) s.Folds++;
+            if (allIn.Contains(seat)) s.AllIns++;
         }
 
         foreach (var e in events)
@@ -101,6 +109,28 @@ public sealed class Stats
                 if (h.Busted) s.BustsAtShowdown++;
             }
         }
+    }
+
+    /// <summary>
+    /// Assentos que ficaram all-in na mão. Sai dos eventos, não do estado final: a devolução da aposta não
+    /// coberta desliga o <c>AllIn</c> de quem empurrou o stack e não foi pago por inteiro.
+    /// </summary>
+    public static HashSet<int> AllInSeats(IReadOnlyList<DomainEvent> events)
+    {
+        var seats = new HashSet<int>();
+        foreach (var e in events)
+        {
+            switch (e)
+            {
+                case AntesPosted antes:
+                    seats.UnionWith(antes.Posted.Where(a => a.AllIn).Select(a => a.Seat));
+                    break;
+                case BetPlaced { Stack: 0 } bet:
+                    seats.Add(bet.Seat);
+                    break;
+            }
+        }
+        return seats;
     }
 
     public void RecordTableEvents(ImmutableArray<DomainEvent> events)

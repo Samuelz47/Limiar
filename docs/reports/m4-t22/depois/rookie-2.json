@@ -1,0 +1,85 @@
+{
+  "seed": 2,
+  "hands": 10000,
+  "violations": 0,
+  "botFallbacks": 0,
+  "config": {
+    "tier": "rookie",
+    "ante": 10,
+    "tables": 8,
+    "players": "4-6",
+    "churn": 0.02,
+    "afkRate": 0.01
+  },
+  "chips": {
+    "totalBuyIns": 1254076,
+    "totalCashOuts": 1127450,
+    "onTables": 126626,
+    "delta": 0
+  },
+  "projections": {
+    "checked": true,
+    "events": 472670,
+    "frames": 1322439,
+    "frameChecks": 2825031
+  },
+  "byProfile": {
+    "conservative": {
+      "handsPlayed": 19297,
+      "winRate": 0.235,
+      "netPerHandInAntes": -0.4483,
+      "foldRate": 0.5876,
+      "allInRate": 0.0736,
+      "hitRate": 0.4697,
+      "bustAtShowdown": 0.0597
+    },
+    "aggressive": {
+      "handsPlayed": 14200,
+      "winRate": 0.2166,
+      "netPerHandInAntes": -0.0426,
+      "foldRate": 0.605,
+      "allInRate": 0.0691,
+      "hitRate": 0.4586,
+      "bustAtShowdown": 0.0584
+    },
+    "bluffer": {
+      "handsPlayed": 15253,
+      "winRate": 0.2552,
+      "netPerHandInAntes": 0.6069,
+      "foldRate": 0.5494,
+      "allInRate": 0.0836,
+      "hitRate": 0.4975,
+      "bustAtShowdown": 0.0819
+    }
+  },
+  "hand": {
+    "showdownRate": 0.6551,
+    "forfeitRate": 0.3449,
+    "avgPotInAntes": 77.5729,
+    "sidePotRate": 0.1016,
+    "allInHandRate": 0.2028,
+    "allBustedRate": 0.0138,
+    "deckExhaustedRate": 0.0005,
+    "avgTurnsPerHand": 14.8938
+  },
+  "limits": {
+    "5": 0.125,
+    "6": 0.1253,
+    "7": 0.1216,
+    "8": 0.1284,
+    "9": 0.1245,
+    "10": 0.1187,
+    "11": 0.1282,
+    "12": 0.1283
+  },
+  "activity": {
+    "botCommands": 195730,
+    "seated": 1111,
+    "rebuys": 1075,
+    "leaves": 322,
+    "forfeitsMidHand": 118,
+    "afkTimeouts": 1911,
+    "afkRemovals": 17,
+    "brokeRemovals": 733
+  }
+}
