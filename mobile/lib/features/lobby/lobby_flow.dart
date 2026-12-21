@@ -277,6 +277,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
           },
           onBack: back,
           onShop: () => _go(LobbyPage.shop),
+          rewarded: widget.rewarded,
         ),
         );
       case LobbyPage.lobby:
