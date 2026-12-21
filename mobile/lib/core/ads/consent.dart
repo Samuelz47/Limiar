@@ -62,9 +62,9 @@ abstract interface class AdConsentGateway {
   Future<AdConsentState> gather();
 
   /// `true` quando o Google exige um ponto de entrada permanente para rever a escolha (EEA/Reino
-  /// Unido): o Perfil mostra `Privacidade dos anúncios` só então (`05` §4.6). Atualiza as
-  /// informações de consentimento antes de ler, **sem** mostrar formulário; se a atualização falhar,
-  /// vale o valor guardado.
+  /// Unido): o Perfil mostra `Privacidade dos anúncios` só então (`05` §4.6). Antes de ler, atualiza
+  /// as informações de consentimento, **sem** mostrar formulário, se ainda não houve atualização
+  /// bem-sucedida nesta sessão do app; se a atualização falhar, vale o valor guardado.
   Future<bool> privacyOptionsRequired();
 
   /// Abre o formulário de opções de privacidade do UMP.

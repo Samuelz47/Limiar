@@ -1,8 +1,8 @@
 /// Revisão do Security do #142 (consentimento no Perfil e `AuthException` na loja e nas
 /// Recompensas), pós-merge (D-107): `docs/reviews/m4-141-142-security-review.md`.
 ///
-/// - **SEC-R142-01** e **SEC-R142-02**: os testes com esses nomes **documentam o comportamento
-///   atual** e devem ser **invertidos** pela correção.
+/// - **SEC-R142-01** e **SEC-R142-02** (corrigidos na D-110, P-248 e P-249): os testes com esses
+///   nomes provam a correção.
 /// - Os demais são propriedades que o #142 tem de manter. O UMP aqui é o código Dart real do plugin
 ///   sobre um canal simulado que responde **depois** (o SDK de verdade é assíncrono), sem importar o
 ///   SDK de anúncios (guarda `tools/check_ads_formats.sh --source`).
@@ -11,6 +11,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:limiar/app/flavor.dart';
@@ -135,6 +136,20 @@ class _ClaimThrows extends FakeRewardsApi {
   }
 }
 
+/// Cliente que lança [error] (se houver) em vez de ir ao servidor.
+class _Throwing implements RestClient {
+  _Throwing(this._inner);
+  final RestClient _inner;
+  Object? error;
+
+  @override
+  Future<RestResponse> send(RestRequest request) async {
+    final e = error;
+    if (e != null) throw e;
+    return _inner.send(request);
+  }
+}
+
 RewardsController _rewards(RewardsApi api, {RewardedService? rewarded}) =>
     RewardsController(
       api: api,
@@ -199,10 +214,9 @@ void main() {
     });
 
     /// SEC-R142-02: o vídeo confere o ID do bloco **antes** do consentimento, então um build sem
-    /// bloco real nunca fala com o Google por ele; o Perfil não confere e fala. Correção: a mesma
-    /// guarda no `RewardedService.privacyOptionsRequired()`; aí `sdk.updates` vira 0.
+    /// bloco real nunca fala com o Google por ele; o Perfil tem a mesma guarda (P-249).
     testWidgets(
-        'SEC_R142_02_perfil_fala_com_o_google_num_build_sem_bloco_de_anuncio',
+        'SEC_R142_02_perfil_nao_fala_com_o_google_num_build_sem_bloco_de_anuncio',
         (tester) async {
       final server = FakeShopServer();
       final session = _Expiring(server);
@@ -244,12 +258,116 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pump();
-      expect(sdk.updates, 1);
 
-      // Mesmo assim: nenhum formulário, nenhum anúncio e nada ao servidor.
-      expect(sdk.calls.where((c) => c.contains('Form')), isEmpty);
+      // nenhuma chamada ao UMP, nenhum anúncio e nada ao servidor
+      expect(sdk.calls, isEmpty);
+      expect(find.text(kAdPrivacyLabel), findsNothing);
       expect(sdk.adsCalls, 0);
       expect(server.requests, isEmpty);
+    });
+  });
+
+  group('#142: o Perfil atualiza o consentimento uma vez por sessão (P-249)', () {
+    late _NativeSdk sdk;
+    setUp(() => sdk = _NativeSdk());
+    tearDown(() => sdk.dispose());
+
+    Future<void> openProfile(
+      WidgetTester tester,
+      RewardedService service,
+    ) async {
+      final equipped = EquippedStore();
+      final wallet =
+          WalletStore(api: ProfileApi(_Expiring(FakeShopServer()).client));
+      addTearDown(() {
+        wallet.dispose();
+        equipped.dispose();
+      });
+      await tester.pumpWidget(
+        screenHarness(
+          ProfileScreen(
+            key: UniqueKey(), // tela nova: como sair do Perfil e voltar
+            displayName: 'Jogador_1',
+            equipped: equipped,
+            wallet: wallet,
+            rewarded: service,
+          ),
+        ),
+      );
+    }
+
+    RewardedService service() => fakeRewarded(
+          FakeAdsApi(),
+          FakeAdGateway(),
+          consent: UmpConsentGateway(flavor: Flavor.prod),
+        );
+
+    Future<void> settle(WidgetTester tester) async {
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump();
+    }
+
+    testWidgets('aberto duas vezes: uma atualização', (tester) async {
+      final s = service();
+      await openProfile(tester, s);
+      await settle(tester);
+      await openProfile(tester, s);
+      await settle(tester);
+      expect(sdk.updates, 1);
+      expect(find.text(kAdPrivacyLabel), findsOneWidget);
+    });
+
+    testWidgets('reaberto com a atualização ainda em voo: uma atualização',
+        (tester) async {
+      final s = service();
+      await openProfile(tester, s);
+      await tester.pump(const Duration(milliseconds: 5));
+      await openProfile(tester, s);
+      await settle(tester);
+      expect(sdk.updates, 1);
+      expect(find.text(kAdPrivacyLabel), findsOneWidget);
+    });
+
+    testWidgets('atualização que falha: a abertura seguinte tenta de novo',
+        (tester) async {
+      final s = service();
+      sdk.updateFails = true;
+      await openProfile(tester, s);
+      await settle(tester);
+      expect(sdk.updates, 1);
+      expect(find.text(kAdPrivacyLabel), findsNothing);
+
+      sdk.updateFails = false;
+      await openProfile(tester, s);
+      await settle(tester);
+      expect(sdk.updates, 2);
+      expect(find.text(kAdPrivacyLabel), findsOneWidget);
+
+      await openProfile(tester, s);
+      await settle(tester);
+      expect(sdk.updates, 2);
+    });
+
+    testWidgets('sem resposta em 20 s: a abertura seguinte tenta de novo',
+        (tester) async {
+      final s = service();
+      sdk.updateDelay = const Duration(minutes: 5);
+      await openProfile(tester, s);
+      await tester.pump(const Duration(seconds: 21));
+      await openProfile(tester, s);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(sdk.updates, 2);
+      await tester.pump(const Duration(minutes: 6)); // esvazia os timers
+    });
+
+    test('o vídeo segue atualizando a cada vez, e a atualização dele vale ao '
+        'Perfil', () async {
+      final gateway = UmpConsentGateway(flavor: Flavor.prod);
+      await gateway.gather();
+      await gateway.gather();
+      expect(sdk.updates, 2);
+      expect(await gateway.privacyOptionsRequired(), isTrue);
+      expect(sdk.updates, 2);
     });
   });
 
@@ -353,24 +471,81 @@ void main() {
       });
     }
 
-    /// SEC-R142-01: `claim()` só trata `AuthException` e não tem `finally` (a loja e o vídeo têm).
-    /// Outro erro (Keychain/Keystore, TLS fora do handshake) deixa a tela em `claiming`, e o
-    /// `load()` volta sem fazer nada nesse estado. Correção: `finally`/`on Object`; aí a fase
-    /// esperada vira `ready`.
-    test('SEC_R142_01_resgate_com_erro_que_nao_e_auth_prende_a_tela', () async {
+    /// SEC-R142-01: um erro que não é `AuthException` (Keychain/Keystore, TLS fora do handshake)
+    /// não prende a tela. O pedido pode ter chegado ao servidor: o app não afirma crédito nem a
+    /// falta dele, e o saldo segue o último que o servidor mandou (P-248).
+    test('SEC_R142_01_resgate_com_erro_que_nao_e_auth_nao_prende_a_tela',
+        () async {
       final api = _ClaimThrows(PlatformException(code: 'keystore'))
         ..statuses.add(status());
       final c = _rewards(api);
       await c.load();
-      await expectLater(c.claim(), throwsA(isA<PlatformException>()));
-      expect(c.phase, RewardsPhase.claiming);
+      await c.claim();
+      expect(c.phase, RewardsPhase.ready);
+      expect(c.error, kRewardsClaimUnknown);
+      expect(c.lastClaim, isNull);
+      expect(c.notice, isNull);
+      expect(c.status!.dailyLogin.claimedToday, isFalse);
+      expect(c.balance, 3150);
+
       final before = api.statusCalls;
       await c.load();
+      expect(api.statusCalls, before + 1);
+      expect(c.error, isNull);
       await c.claim();
-      expect(c.phase, RewardsPhase.claiming);
-      expect((api.statusCalls, api.claimCalls), (before, 1));
+      expect(api.claimCalls, 2);
+      expect(c.phase, RewardsPhase.ready);
+      c.dispose();
+    });
+
+    test('load() das Recompensas com erro inesperado: sai do loading', () async {
+      final api = FakeRewardsApi()
+        ..statuses.addAll(<Object>[
+          PlatformException(code: 'keystore'),
+          status(),
+          Exception('TLS'),
+        ]);
+      final c = _rewards(api);
+      await c.load();
+      expect(c.phase, RewardsPhase.failed);
+      expect(c.error, kRewardsLoadError);
+      await c.load();
+      expect(c.phase, RewardsPhase.ready);
+      // já com status na tela: continua usável, com o saldo do servidor
+      await c.load();
+      expect(c.phase, RewardsPhase.ready);
+      expect(c.error, kRewardsLoadError);
       expect(c.balance, 3150);
       c.dispose();
+    });
+  });
+
+  group('load() da loja com erro inesperado (P-248)', () {
+    test('sai do loading, e a abertura seguinte carrega', () async {
+      final server = _Throwing(FakeShopServer(balance: 3150))
+        ..error = PlatformException(code: 'keystore');
+      final equipped = EquippedStore();
+      final wallet = WalletStore(api: ProfileApi(authedFor(server)));
+      final shop = ShopController(
+        api: ShopApi(authedFor(server)),
+        equipped: equipped,
+        wallet: wallet,
+      );
+      await shop.load();
+      expect(shop.phase, ShopPhase.failed);
+      expect(shop.error, kShopLoadError);
+      server.error = null;
+      await shop.load();
+      expect(shop.phase, ShopPhase.ready);
+      expect(shop.error, isNull);
+      // já com o catálogo na tela: continua usável
+      server.error = StateError('TLS');
+      await shop.load();
+      expect(shop.phase, ShopPhase.ready);
+      expect(shop.error, kShopLoadError);
+      shop.dispose();
+      wallet.dispose();
+      equipped.dispose();
     });
   });
 }

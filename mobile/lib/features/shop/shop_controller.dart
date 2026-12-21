@@ -113,6 +113,9 @@ class ShopController extends ChangeNotifier {
     } on AuthException catch (e) {
       // sessão perdida ou bloqueada: o `AuthGate` avisa; a loja só sai do `loading`
       _fail(_sessionHeld(e) ? kShopLoadError : kShopNetworkError);
+    } on Object {
+      // Keychain/Keystore, TLS etc.: a tela nunca fica em `loading` (P-248)
+      _fail(kShopLoadError);
     }
     _notify();
   }
