@@ -123,6 +123,13 @@ class UmpConsentGateway implements AdConsentGateway {
 
   @override
   Future<bool> privacyOptionsRequired() async {
+    // O Google só garante o requisito depois de atualizar as informações na sessão (SEC-R132-02).
+    // Só a atualização: o formulário de consentimento fica para o `gather()`, no toque num vídeo.
+    try {
+      await _requestUpdate();
+    } on Object {
+      // vale o valor que o SDK guardou, lido abaixo
+    }
     try {
       return await _info.getPrivacyOptionsRequirementStatus() ==
           PrivacyOptionsRequirementStatus.required;

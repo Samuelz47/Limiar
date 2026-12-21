@@ -2,7 +2,8 @@
 /// quando o pedido pode ser personalizado. Dart puro: quem fala com o UMP do Google é
 /// `consent_gateway.dart`, e quem decide o que fazer com o resultado é o `RewardedService`.
 ///
-/// Regra (`05` §4.6): **personalizado só com consentimento dado**. Sem anúncio nenhum se o Google
+/// Regra (`05` §4.6): o app só deixa de marcar `npa` depois de o jogador **responder** ao formulário;
+/// aí quem decide a personalização é o TC string (TCF) que o SDK lê. Sem anúncio nenhum se o Google
 /// não liberar o pedido (`canRequestAds` falso).
 library;
 
@@ -17,7 +18,7 @@ enum AdConsentStatus {
   /// O Google não exige consentimento nesta região (ex.: Brasil, por padrão).
   notRequired,
 
-  /// O jogador respondeu ao formulário e deu o consentimento.
+  /// O jogador respondeu ao formulário (aceitando ou não; a escolha está no TC string).
   obtained,
 }
 
@@ -34,8 +35,9 @@ final class AdConsentState {
 
   final AdConsentStatus status;
 
-  /// O pedido pode ser **personalizado** só quando o jogador consentiu. `notRequired` (região sem
-  /// formulário) **não** vale como consentimento: a leitura conservadora da LGPD (`05` §4.6, P-206).
+  /// O pedido sai sem `npa` só quando o jogador respondeu ao formulário (`obtained`); a
+  /// personalização segue então o TC string. `notRequired` (região sem formulário) **não** vale
+  /// como resposta: a leitura conservadora da LGPD (`05` §4.6, P-206).
   bool get personalized => canRequestAds && status == AdConsentStatus.obtained;
 
   @override
@@ -60,7 +62,9 @@ abstract interface class AdConsentGateway {
   Future<AdConsentState> gather();
 
   /// `true` quando o Google exige um ponto de entrada permanente para rever a escolha (EEA/Reino
-  /// Unido): o Perfil mostra `Privacidade dos anúncios` só então (`05` §4.6).
+  /// Unido): o Perfil mostra `Privacidade dos anúncios` só então (`05` §4.6). Atualiza as
+  /// informações de consentimento antes de ler, **sem** mostrar formulário; se a atualização falhar,
+  /// vale o valor guardado.
   Future<bool> privacyOptionsRequired();
 
   /// Abre o formulário de opções de privacidade do UMP.
