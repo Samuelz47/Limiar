@@ -3,9 +3,11 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Limiar.Persistence;
+using Limiar.Server.Auth;
 using Limiar.Server.Tests.Api;
 using Limiar.Server.Tests.Hubs;
 using Limiar.Server.Tests.Persistence;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Limiar.Server.Tests.Shop;
 
@@ -28,6 +30,7 @@ public sealed class ShopStoreTests(PgContainerFixture fx)
         var (db, shop, user) = await SetupAsync(fx, 0);
         await using var _ = db;
         var catalog = await shop.GetCatalogAsync(user);
+        Assert.NotNull(catalog);
         Assert.Equal(18, catalog.Count);
         Assert.Equal(["avatar_fox", "avatar_owl", "back_plain", "theme_graphite"], catalog.Where(i => i.Owned).Select(i => i.Sku).Order());
         Assert.All(catalog.Where(i => i.Price == 0), i => Assert.True(i.Owned));
@@ -108,6 +111,46 @@ public sealed class ShopStoreTests(PgContainerFixture fx)
              WHERE e.user_id = '{user}' AND b.sku = 'back_waves' AND a.sku = 'avatar_owl'
             """));
     }
+
+    [Fact]
+    public async Task Equipped_reads_without_writing_and_an_account_without_a_row_has_the_free_defaults()
+    {
+        var (db, shop, user) = await SetupAsync(fx, 0);
+        await using var _ = db;
+        var equipped = await shop.GetEquippedAsync(user);
+        Assert.Equal(
+            new Dictionary<string, string> { ["table_theme"] = "theme_graphite", ["card_back"] = "back_plain", ["avatar"] = "avatar_fox" },
+            equipped);
+        Assert.Equal(0, await db.ScalarAsync($"SELECT count(*) FROM user_equipped WHERE user_id = '{user}'"));
+        Assert.Empty(await shop.GetEquippedAsync(Guid.NewGuid())); // sem linha em users
+    }
+
+    [Fact]
+    public async Task SEC_M4L2_05_account_without_users_row_has_no_catalog_and_cannot_equip()
+    {
+        var (db, shop, _) = await SetupAsync(fx, 0);
+        await using var __ = db;
+        var ghost = Guid.NewGuid();
+        Assert.Null(await shop.GetCatalogAsync(ghost));
+        Assert.Equal(EquipStatus.NoAccount, await shop.EquipAsync(ghost, "avatar", "avatar_owl"));
+        Assert.Equal(PurchaseStatus.NoAccount, (await shop.PurchaseAsync(ghost, "back_waves", Guid.NewGuid())).Status);
+        Assert.Equal(0, await db.ScalarAsync($"SELECT count(*) FROM user_cosmetics WHERE user_id = '{ghost}'"));
+    }
+
+    [Fact]
+    public async Task SEC_M4L2_05_equip_without_user_equipped_row_takes_effect_or_fails()
+    {
+        var (db, shop, user) = await SetupAsync(fx, 0);
+        await using var _ = db;
+        Assert.Equal(EquipStatus.Equipped, await shop.EquipAsync(user, "avatar", "avatar_owl")); // conta sem a linha
+        Assert.Equal("avatar_owl", (await shop.GetEquippedAsync(user))["avatar"]);
+
+        // falta um item padrão no catálogo: a linha não pode ser criada, então o equipar falha em vez de dar 204
+        var other = G(await db.NewUserAsync(0));
+        await db.ExecAsync("UPDATE cosmetics SET sku = 'theme_gone' WHERE sku = 'theme_graphite'");
+        Assert.Equal(EquipStatus.Unavailable, await shop.EquipAsync(other, "avatar", "avatar_owl"));
+        Assert.Equal(0, await db.ScalarAsync($"SELECT count(*) FROM user_equipped WHERE user_id = '{other}'"));
+    }
 }
 
 /// <summary>M4-T9 pela API: cadastro já concede os itens grátis; compra, 409, 402, equipar e 403.</summary>
@@ -126,6 +169,53 @@ public sealed class ShopEndpointsTests(AuthDatabase db) : IClassFixture<AuthData
 
     private static async Task<string> CodeAsync(HttpResponseMessage r) =>
         (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetProperty("code").GetString()!;
+
+    private static async Task<Dictionary<string, string>> EquippedAsync(HttpClient http) =>
+        (await http.GetFromJsonAsync<JsonElement>("/api/me")).GetProperty("equipped")
+            .EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!);
+
+    [Fact]
+    public async Task Me_returns_the_three_equipped_types_for_a_new_account_and_after_equipping()
+    {
+        await using var app = new RewardsApp(db.ConnectionString, TimeProvider.System);
+        var (http, userId) = await LoginAsync(app);
+        Assert.Equal(
+            new Dictionary<string, string> { ["table_theme"] = "theme_graphite", ["card_back"] = "back_plain", ["avatar"] = "avatar_fox" },
+            await EquippedAsync(http));
+
+        await using (var cmd = db.DataSource.CreateCommand($"""
+            INSERT INTO user_cosmetics (user_id, cosmetic_id)
+            SELECT '{userId}', id FROM cosmetics WHERE sku IN ('back_waves')
+            """)) await cmd.ExecuteNonQueryAsync();
+        foreach (var (type, sku) in new[] { ("card_back", "back_waves"), ("avatar", "avatar_owl"), ("table_theme", "theme_graphite") })
+            Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsJsonAsync("/api/cosmetics/equip", new { type, sku })).StatusCode);
+
+        Assert.Equal(
+            new Dictionary<string, string> { ["table_theme"] = "theme_graphite", ["card_back"] = "back_waves", ["avatar"] = "avatar_owl" },
+            await EquippedAsync(http));
+    }
+
+    [Fact]
+    public async Task SEC_M4L2_05_valid_jwt_of_an_account_without_users_row_gets_401_not_500()
+    {
+        await using var app = new RewardsApp(db.ConnectionString, TimeProvider.System);
+        var http = app.CreateClient();
+        var token = app.Services.GetRequiredService<ITokenIssuer>().Issue(Guid.NewGuid().ToString(), "ghost").AccessToken;
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var responses = new[]
+        {
+            await http.GetAsync("/api/shop/catalog"),
+            await http.PostAsJsonAsync("/api/shop/purchase", new { sku = "back_waves", idempotencyKey = Guid.NewGuid() }),
+            await http.PostAsJsonAsync("/api/cosmetics/equip", new { type = "avatar", sku = "avatar_owl" }),
+        };
+        foreach (var res in responses)
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+            Assert.Equal("UNAUTHORIZED", await CodeAsync(res));
+        }
+        Assert.Empty(await EquippedAsync(http)); // /api/me segue 200, sem nada a ler (03 §3.7)
+    }
 
     [Fact]
     public async Task Requires_authentication()
