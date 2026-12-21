@@ -18,7 +18,7 @@ public sealed record EquipRequest(string? Type, string? Sku);
 /// <c>POST /api/cosmetics/equip</c>. Preço, posse e saldo são do servidor; o cliente só envia o sku e a chave. Sem
 /// PostgreSQL (dev/testes em memória) as rotas não existem.
 /// </summary>
-public static class ShopEndpoints
+public static partial class ShopEndpoints
 {
     public const string UserRateLimitPolicy = "user-api";
 
@@ -63,7 +63,7 @@ public static class ShopEndpoints
         app.MapPost("/api/shop/purchase", async (HttpContext http, PurchaseRequest? req, PgShopStore shop, CancellationToken ct) =>
         {
             if (!TryUser(http, out var user)) return Error(401, "UNAUTHORIZED", "Conta não encontrada.");
-            if (req is not { Sku: { Length: > 0 and <= 40 } sku } || !Guid.TryParse(req.IdempotencyKey, out var key))
+            if (req is not { Sku: { } sku } || !IsSku(sku) || !Guid.TryParse(req.IdempotencyKey, out var key))
                 return Error(400, "INVALID_REQUEST", "Informe sku e idempotencyKey (uuid).");
             var r = await shop.PurchaseAsync(user, sku, key, ct);
             return r.Status switch
@@ -77,12 +77,15 @@ public static class ShopEndpoints
             };
         }).RequireAuthorization().RequireRateLimiting(UserRateLimitPolicy);
 
+        var log = app.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Limiar.Server.Shop");
         app.MapPost("/api/cosmetics/equip", async (HttpContext http, EquipRequest? req, PgShopStore shop, CancellationToken ct) =>
         {
             if (!TryUser(http, out var user)) return Error(401, "UNAUTHORIZED", "Conta não encontrada.");
-            if (req is not { Type: { Length: > 0 } type, Sku: { Length: > 0 and <= 40 } sku })
+            if (req is not { Type: { Length: > 0 } type, Sku: { } sku } || !IsSku(sku))
                 return Error(400, "INVALID_REQUEST", "Informe type e sku.");
-            return await shop.EquipAsync(user, type, sku, ct) switch
+            var status = await shop.EquipAsync(user, type, sku, ct);
+            if (status == EquipStatus.Unavailable) LogEquipUnavailable(log); // 04 SEC-R141-02: erro de configuração
+            return status switch
             {
                 EquipStatus.Equipped => Results.NoContent(),
                 EquipStatus.NotOwned => Error(403, "NOT_OWNED", "Você não tem este item."),
@@ -95,6 +98,18 @@ public static class ShopEndpoints
 
         return app;
     }
+
+    /// <summary>
+    /// <c>[a-z0-9_]{1,40}</c>, a string inteira (03 §3.7, SEC-R141-01). Caractere a caractere: em regex, <c>$</c> aceitaria
+    /// um <c>\n</c> no fim.
+    /// </summary>
+    internal static bool IsSku(string sku) =>
+        sku.Length is > 0 and <= 40 && sku.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '_');
+
+    // Sem userId, type ou sku: nada do jogador nem texto do cliente vai para o log.
+    [LoggerMessage(EventId = 4501, EventName = "ShopEquipUnavailable", Level = LogLevel.Error,
+        Message = "Equipar respondeu 503 EQUIP_UNAVAILABLE: o equipado padrão não pôde ser criado; confira os itens grátis padrão no catálogo")]
+    private static partial void LogEquipUnavailable(ILogger logger);
 
     private static bool TryUser(HttpContext http, out Guid user) =>
         Guid.TryParse(http.User.FindFirst("sub")?.Value, out user);
