@@ -56,7 +56,7 @@ public static class ShopEndpoints
         app.MapGet("/api/shop/catalog", async (HttpContext http, PgShopStore shop, CancellationToken ct) =>
         {
             if (!TryUser(http, out var user)) return Error(401, "UNAUTHORIZED", "Conta não encontrada.");
-            var items = await shop.GetCatalogAsync(user, ct);
+            if (await shop.GetCatalogAsync(user, ct) is not { } items) return Error(401, "UNAUTHORIZED", "Conta não encontrada.");
             return Results.Ok(items.Select(i => new { sku = i.Sku, type = i.Type, name = i.Name, rarity = i.Rarity, price = i.Price, owned = i.Owned }));
         }).RequireAuthorization().RequireRateLimiting(UserRateLimitPolicy);
 
@@ -87,7 +87,9 @@ public static class ShopEndpoints
                 EquipStatus.Equipped => Results.NoContent(),
                 EquipStatus.NotOwned => Error(403, "NOT_OWNED", "Você não tem este item."),
                 EquipStatus.UnknownItem => Error(404, "UNKNOWN_ITEM", "Item inexistente."),
-                _ => Error(400, "INVALID_TYPE", "O tipo não corresponde ao item."),
+                EquipStatus.WrongType => Error(400, "INVALID_TYPE", "O tipo não corresponde ao item."),
+                EquipStatus.NoAccount => Error(401, "UNAUTHORIZED", "Conta não encontrada."),
+                _ => Error(503, "EQUIP_UNAVAILABLE", "Não foi possível equipar agora."),
             };
         }).RequireAuthorization().RequireRateLimiting(UserRateLimitPolicy);
 

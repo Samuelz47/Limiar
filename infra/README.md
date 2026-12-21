@@ -193,6 +193,18 @@ echo 'ALERT_HEARTBEAT_URL=<url do healthchecks.io>'     >> /srv/limiar/infra/.en
 Sem `ALERT_WEBHOOK_URL` o alerta fica só no log local e no syslog: **ninguém é acordado**. O canal (e-mail, Telegram, ntfy, Slack…)
 é decisão do PO (P-190); qualquer um que receba um POST de texto serve (o `Title` vai no cabeçalho, como o ntfy lê).
 
+**Estado entre rodadas** (`ALERT_STATE_DIR`, padrão `/var/lib/limiar-monitor`):
+- Os contadores "sempre 0" (`ledgerViolations`, `cashOutRefusals`, `suspendedTables`, `cashOutReplays` e
+  `conservationViolations`) são guardados e comparados **um a um** (arquivo `counters`, uma linha `contador=valor`): qualquer
+  um que sobe alerta, mesmo que outro tenha caído.
+- A hora do boot da api (`bootedAtMs`, arquivo `boot`) detecta o reinício: se mudou desde a rodada anterior, a base dos
+  contadores volta a 0. Numa api sem o campo, um contador que caiu faz o mesmo.
+- `quarantinedSeats` ou `retainedSeats` > 0 por **5 rodadas seguidas** (arquivo `observe`) viram uma linha de `AVISO` no log
+  do cron (`/var/log/limiar-integrity.log`), repetida quando a contagem chega a um múltiplo de 60 rodadas. Não vai ao webhook,
+  ao `ALERT_LOG` nem ao syslog e não muda o exit: é carteira ou escrow instável (`04` A7.4); confira o log da api.
+- O estado no formato antigo (um número só, a soma dos contadores) é convertido na 1ª rodada: a leitura atual vira a base,
+  sem alerta pelos contadores nessa rodada (o alerta pelo log continua valendo).
+
 **Roteiro para ver o alerta disparar no staging (PO, uma vez, depois de ligar o cron; DoD da M4-T27).** A violação precisa ser
 injetada, e a api não tem rota para isso (de propósito). Duas formas, nenhuma toca o dinheiro:
 1. **Fim a fim do canal** (cron + leitura do log + canal; não passa pelo motor): escreva uma linha no stdout da api, que é o que o
