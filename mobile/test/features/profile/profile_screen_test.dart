@@ -156,6 +156,16 @@ void main() {
             .last,
       );
       expect(box.height, greaterThanOrEqualTo(48));
+      await tester.runAsync(() async {
+        for (final e in find.byType(Image).evaluate().toList()) {
+          await precacheImage((e.widget as Image).image, e);
+        }
+      });
+      await tester.pump(const Duration(milliseconds: 50));
+      await expectLater(
+        find.byType(ProfileScreen),
+        matchesGoldenFile('goldens/perfil_privacidade.png'),
+      );
       await tester.tap(find.text(kAdPrivacyLabel));
       await tester.pump();
       expect(consent.optionsShown, 1);

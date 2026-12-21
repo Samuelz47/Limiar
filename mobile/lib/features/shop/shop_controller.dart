@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../core/audio/sfx_service.dart';
+import '../../core/auth/auth_api.dart';
 import '../../core/auth/rest_client.dart';
 import '../../core/net/hub_client.dart' show newCommandId;
 import '../profile/equipped_store.dart';
@@ -24,6 +25,20 @@ const String kShopPurchaseError =
     'Não foi possível comprar agora. Tente de novo.';
 const String kShopInsufficient = 'Fichas insuficientes para esse item.';
 const String kShopEquipError = 'Não foi possível equipar agora. Tente de novo.';
+
+/// Sessão que só o jogador destrava: o `AuthGate` mostra o aviso. O resto (refresh sem rede, 5xx,
+/// limite de taxa) é tratado como falha de rede.
+bool _sessionHeld(AuthException e) => switch (e.failure) {
+      AuthFailure.invalidRefresh ||
+      AuthFailure.accountBanned ||
+      AuthFailure.guestLimit =>
+        true,
+      AuthFailure.rateLimited ||
+      AuthFailure.invalidRequest ||
+      AuthFailure.network ||
+      AuthFailure.server =>
+        false,
+    };
 
 class ShopController extends ChangeNotifier {
   ShopController({
@@ -95,6 +110,9 @@ class ShopController extends ChangeNotifier {
       _fail(kShopNetworkError);
     } on ShopFormatException {
       _fail(kShopLoadError);
+    } on AuthException catch (e) {
+      // sessão perdida ou bloqueada: o `AuthGate` avisa; a loja só sai do `loading`
+      _fail(_sessionHeld(e) ? kShopLoadError : kShopNetworkError);
     }
     _notify();
   }
@@ -109,28 +127,34 @@ class ShopController extends ChangeNotifier {
     _notice = null;
     _notify();
     final key = _keys.putIfAbsent(sku, _newKey);
-    final outcome = await _api.purchase(sku, key);
-    _busySku = null;
-    switch (outcome) {
-      case PurchaseOk(:final balance):
-        _keys.remove(sku);
-        _wallet.set(balance);
-        _markOwned(sku);
-        _notice = '${item.name} é seu!';
-        _sfx?.play(Sfx.purchase);
-        _haptics?.play(HapticKind.medium);
-      case PurchaseAlreadyOwned():
-        _keys.remove(sku);
-        _markOwned(sku);
-      case PurchaseInsufficient():
-        _keys.remove(sku);
-        _error = kShopInsufficient;
-      case PurchaseFailed(:final networkError):
-        // sem resposta: mantém a chave para a nova tentativa ser a mesma compra
-        if (!networkError) _keys.remove(sku);
-        _error = networkError ? kShopNetworkError : kShopPurchaseError;
+    try {
+      final outcome = await _api.purchase(sku, key);
+      switch (outcome) {
+        case PurchaseOk(:final balance):
+          _keys.remove(sku);
+          _wallet.set(balance);
+          _markOwned(sku);
+          _notice = '${item.name} é seu!';
+          _sfx?.play(Sfx.purchase);
+          _haptics?.play(HapticKind.medium);
+        case PurchaseAlreadyOwned():
+          _keys.remove(sku);
+          _markOwned(sku);
+        case PurchaseInsufficient():
+          _keys.remove(sku);
+          _error = kShopInsufficient;
+        case PurchaseFailed(:final networkError):
+          // sem resposta: mantém a chave para a nova tentativa ser a mesma compra
+          if (!networkError) _keys.remove(sku);
+          _error = networkError ? kShopNetworkError : kShopPurchaseError;
+      }
+    } on AuthException catch (e) {
+      // o token não saiu: a chave fica guardada; sessão perdida ou bloqueada é com o `AuthGate`
+      if (!_sessionHeld(e)) _error = kShopNetworkError;
+    } finally {
+      _busySku = null;
+      _notify();
     }
-    _notify();
   }
 
   /// Envia a intenção de equipar [sku] (o servidor confere a posse).
@@ -142,21 +166,25 @@ class ShopController extends ChangeNotifier {
     _error = null;
     _notice = null;
     _notify();
-    final outcome = await _api.equip(item.type, sku);
-    _busySku = null;
-    switch (outcome) {
-      case EquipOk():
-        _equipped.didEquip(item.type, sku);
-        _haptics?.play(HapticKind.selection);
-      case EquipNotOwned():
-        _error = kShopEquipError;
-        _notify();
-        await load(); // a posse que o app achava ter não existe: mostra a do servidor
-        return;
-      case EquipFailed(:final networkError):
-        _error = networkError ? kShopNetworkError : kShopEquipError;
+    try {
+      final outcome = await _api.equip(item.type, sku);
+      switch (outcome) {
+        case EquipOk():
+          _equipped.didEquip(item.type, sku);
+          _haptics?.play(HapticKind.selection);
+        case EquipNotOwned():
+          _error = kShopEquipError;
+          _notify();
+          await load(); // a posse que o app achava ter não existe: mostra a do servidor
+        case EquipFailed(:final networkError):
+          _error = networkError ? kShopNetworkError : kShopEquipError;
+      }
+    } on AuthException catch (e) {
+      if (!_sessionHeld(e)) _error = kShopNetworkError;
+    } finally {
+      _busySku = null;
+      _notify();
     }
-    _notify();
   }
 
   CatalogItem? _find(String sku) {

@@ -1,3 +1,4 @@
+using Limiar.Persistence;
 using Limiar.Server.Config;
 using Limiar.Server.Tables;
 using Limiar.Server.Wallet;
@@ -24,14 +25,19 @@ public static class LobbyEndpoints
                 playersOnline = tables.CountSeated(r.Tier),
             })));
 
-        g.MapGet("/me", (HttpContext http, TableRegistry tables) =>
+        g.MapGet("/me", async (HttpContext http, TableRegistry tables, CancellationToken ct) =>
         {
             if (UserId(http) is not { } user) return Unauthorized();
+            // Sem PostgreSQL (dev em memória) não há loja; sub que não é uuid (tester_, /dev/token) não tem conta.
+            var shop = http.RequestServices.GetService<PgShopStore>();
+            var equipped = shop is not null && Guid.TryParse(user, out var account)
+                ? await shop.GetEquippedAsync(account, ct)
+                : new Dictionary<string, string>();
             return Results.Ok(new
             {
                 userId = user,
                 displayName = http.User.FindFirst("name")?.Value ?? "",
-                equipped = new { }, // cosméticos equipados: M4-T9/T10 (P-110)
+                equipped, // type → sku (03 §3.7)
                 seatedTableId = tables.TryGetSeat(user, out var seat) ? seat.TableId : null,
             });
         });

@@ -10,9 +10,9 @@ Estado do código descrito aqui: `main` + M4-T28. Dependências do app que trata
 |---|---|
 | Quem é | Google (AdMob); o plugin Flutter `google_mobile_ads` 9.3.0 (Apache-2.0) embrulha o SDK nativo de cada sistema |
 | Formato usado | **Só Rewarded** (vídeo recompensado, `02` §3.3). Nenhum banner, intersticial, app open ou nativo |
-| Quando fala com o Google | Só quando o jogador toca num slot de vídeo (tela de Recompensas): o consentimento (UMP) e o anúncio. Quem nunca toca num vídeo não fala com o Google |
+| Quando fala com o Google | Em dois momentos: (1) quando o jogador toca num slot de vídeo (tela de Recompensas): o consentimento (UMP) e o anúncio; (2) quando abre o **Perfil**: só a atualização das informações de consentimento do UMP, sem formulário e sem pedido de anúncio (para saber se o botão `Privacidade dos anúncios` é exigido). Quem não faz nenhum dos dois não fala com o Google pelo código do app (o comportamento nativo do SDK na abertura ainda não foi provado, P-215) |
 | O que o app manda de seu | O `user_id` do SSV = `users.id` da conta (um UUID interno, **sem nome, e-mail ou telefone**) e o `custom_data` = o nonce da sessão (`02` §3.4). O Google devolve os dois no callback assinado para o servidor |
-| Consentimento | UMP (`05` §4.6). Pedido **personalizado só com consentimento dado**; sem consentimento, `nonPersonalizedAds` |
+| Consentimento | UMP (`05` §4.6). Depois de o jogador **responder** ao formulário (`obtained`, mesmo que recuse), o app não marca `nonPersonalizedAds`, e a personalização segue a escolha gravada pelo UMP (TC string do IAB TCF), que o SDK lê. Sem resposta, ou onde o formulário não é exigido, `nonPersonalizedAds` |
 
 ### Dados que o SDK coleta e compartilha, segundo o Google (conferir de novo no dia do envio)
 
@@ -87,7 +87,7 @@ Também confira a **privacy manifest** (`PrivacyInfo.xcprivacy`) que o SDK da Go
 | Permissão | Quem declara | Para quê | Decisão |
 |---|---|---|---|
 | `android.permission.INTERNET` | app | falar com o servidor e o Google | fica |
-| `com.google.android.gms.permission.AD_ID` | **app, de forma explícita (M4-T28)**; o SDK a mescla de qualquer jeito | ID de publicidade, pedido personalizado (com consentimento) | **fica**. Remover (`tools:node="remove"`) só se o PO decidir por anúncio **sempre** não personalizado, com revisão do Security (muda o que o SDK coleta) |
+| `com.google.android.gms.permission.AD_ID` | **app, de forma explícita (M4-T28)**; o SDK a mescla de qualquer jeito | ID de publicidade, pedido personalizado (conforme a escolha no UMP) | **fica**. Remover (`tools:node="remove"`) só se o PO decidir por anúncio **sempre** não personalizado, com revisão do Security (muda o que o SDK coleta) |
 | `android.permission.ACCESS_NETWORK_STATE` | SDK (mesclada no build) | saber se há rede antes de pedir anúncio | fica (sem ação do app) |
 | `android.permission.ACCESS_ADSERVICES_AD_ID`, `_ATTRIBUTION`, `_CUSTOM_AUDIENCE`, `_TOPICS` | SDK (mescladas no build, Privacy Sandbox) | atribuição e tópicos de anúncio em aparelhos com a API | ficam; sem ação do app. Aparecem no formulário via "Dispositivo ou outros IDs" e "Interações no app" |
 
@@ -107,3 +107,4 @@ Também confira a **privacy manifest** (`PrivacyInfo.xcprivacy`) que o SDK da Go
 | Data | ID | Resumo | Autor |
 |---|---|---|---|
 | 2026-12-20 | D-096 | Primeira versão (M4-T28, P-170, P-198): dados do SDK segundo o Google, dados do Limiar, rascunho do Data safety e do App Privacy, permissões do manifesto | Mobile & Game Feel Dev |
+| 2026-12-21 | D-104 | §1: `obtained` só diz que o jogador respondeu (a personalização segue o TC string que o SDK lê); abrir o Perfil passa a atualizar as informações de consentimento com o Google (SEC-R132-01, SEC-R132-02) | Mobile & Game Feel Dev |

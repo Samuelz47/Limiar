@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import '../../core/ads/ads_api.dart' show AdRefusal;
 import '../../core/ads/rewarded_service.dart';
 import '../../core/audio/sfx_service.dart';
+import '../../core/auth/auth_api.dart';
 import '../../core/auth/rest_client.dart';
 import '../../core/time/server_clock.dart';
 import '../../core/pixel/format_chips.dart';
@@ -51,6 +52,20 @@ const String kVideoPending =
 /// 1 s, até 10 s).
 const int kVideoPollAttempts = 10;
 const Duration kVideoPollInterval = Duration(seconds: 1);
+
+/// Sessão que só o jogador destrava: o `AuthGate` mostra o aviso. O resto (refresh sem rede, 5xx,
+/// limite de taxa) é tratado como falha de rede.
+bool _sessionHeld(AuthException e) => switch (e.failure) {
+      AuthFailure.invalidRefresh ||
+      AuthFailure.accountBanned ||
+      AuthFailure.guestLimit =>
+        true,
+      AuthFailure.rateLimited ||
+      AuthFailure.invalidRequest ||
+      AuthFailure.network ||
+      AuthFailure.server =>
+        false,
+    };
 
 class RewardsController extends ChangeNotifier {
   RewardsController({
@@ -141,6 +156,8 @@ class RewardsController extends ChangeNotifier {
       _fail(kRewardsNetworkError);
     } on RewardsFormatException {
       _fail(kRewardsLoadError);
+    } on AuthException catch (e) {
+      _fail(_sessionHeld(e) ? kRewardsLoadError : kRewardsNetworkError);
     }
     _notify();
   }
@@ -154,7 +171,16 @@ class RewardsController extends ChangeNotifier {
     _error = null;
     _phase = RewardsPhase.claiming;
     _notify();
-    final outcome = await _api.claim();
+    final ClaimOutcome outcome;
+    try {
+      outcome = await _api.claim();
+    } on AuthException catch (e) {
+      // o token não saiu: nada foi resgatado; o botão volta
+      _phase = RewardsPhase.ready;
+      if (!_sessionHeld(e)) _error = kRewardsNetworkError;
+      _notify();
+      return;
+    }
     switch (outcome) {
       case ClaimOk(:final result):
         _lastClaim = result;
@@ -231,6 +257,9 @@ class RewardsController extends ChangeNotifier {
         case RewardedFailed(:final networkError):
           _error = networkError ? kRewardsNetworkError : kVideoFailed;
       }
+    } on AuthException catch (e) {
+      // a sessão do vídeo não saiu (o pedido não chegou ao servidor)
+      if (!_sessionHeld(e)) _error = kRewardsNetworkError;
     } finally {
       _video = VideoPhase.idle;
       _notify();
@@ -258,6 +287,8 @@ class RewardsController extends ChangeNotifier {
         // sem rede neste instante: tenta de novo na próxima volta
       } on RewardsFormatException {
         // resposta fora do contrato: idem
+      } on AuthException {
+        // token sem renovar neste instante: idem (o vídeo já foi visto)
       }
       if (i < pollAttempts - 1) await _delay(pollInterval);
     }

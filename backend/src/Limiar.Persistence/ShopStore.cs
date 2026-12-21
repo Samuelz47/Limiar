@@ -11,7 +11,9 @@ public enum PurchaseStatus { Purchased, AlreadyOwned, InsufficientBalance, Unkno
 /// <param name="Replayed">A chave já tinha sido usada para este item: nada mudou agora.</param>
 public sealed record PurchaseResult(PurchaseStatus Status, long Balance = 0, bool Replayed = false);
 
-public enum EquipStatus { Equipped, NotOwned, UnknownItem, WrongType }
+/// <summary><c>NoAccount</c>: sem linha em <c>users</c>. <c>Unavailable</c>: a conta não tem <c>user_equipped</c> e ele não pôde
+/// ser criado (falta um item padrão no catálogo): nada foi equipado.</summary>
+public enum EquipStatus { Equipped, NotOwned, UnknownItem, WrongType, NoAccount, Unavailable }
 
 /// <summary>
 /// Loja de cosméticos no PostgreSQL (02 §4, 03 §3.7 e §5, regra de ouro 5). A compra é <b>uma transação só</b>: trava da
@@ -50,9 +52,42 @@ public sealed class PgShopStore(NpgsqlDataSource dataSource)
             new NpgsqlParameter<string>("b", FreeBack), new NpgsqlParameter<string>("a", FreeAvatar));
     }
 
-    public async Task<IReadOnlyList<ShopItem>> GetCatalogAsync(Guid userId, CancellationToken ct = default)
+    /// <summary>
+    /// O equipado da conta, <c>type</c> → <c>sku</c> (03 §3.7, <c>GET /api/me</c>). Só leitura. Conta sem linha em
+    /// <c>user_equipped</c> vale os padrões grátis; conta sem linha em <c>users</c> não tem nada (dicionário vazio).
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, string>> GetEquippedAsync(Guid userId, CancellationToken ct = default)
     {
         await using var conn = await _db.OpenConnectionAsync(ct);
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT coalesce(t.sku, @t), coalesce(b.sku, @b), coalesce(a.sku, @a)
+              FROM users u
+              LEFT JOIN user_equipped e ON e.user_id = u.id
+              LEFT JOIN cosmetics t ON t.id = e.table_theme_id
+              LEFT JOIN cosmetics b ON b.id = e.card_back_id
+              LEFT JOIN cosmetics a ON a.id = e.avatar_id
+             WHERE u.id = @u
+            """, conn);
+        cmd.Parameters.Add(new NpgsqlParameter<Guid>("u", userId));
+        cmd.Parameters.Add(new NpgsqlParameter<string>("t", FreeTheme));
+        cmd.Parameters.Add(new NpgsqlParameter<string>("b", FreeBack));
+        cmd.Parameters.Add(new NpgsqlParameter<string>("a", FreeAvatar));
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        if (!await r.ReadAsync(ct)) return new Dictionary<string, string>();
+        return new Dictionary<string, string>
+        {
+            ["table_theme"] = r.GetString(0),
+            ["card_back"] = r.GetString(1),
+            ["avatar"] = r.GetString(2),
+        };
+    }
+
+    /// <summary>O catálogo com a posse da conta; <c>null</c> = não há conta (sem linha em <c>users</c>).</summary>
+    public async Task<IReadOnlyList<ShopItem>?> GetCatalogAsync(Guid userId, CancellationToken ct = default)
+    {
+        await using var conn = await _db.OpenConnectionAsync(ct);
+        if (!await AccountExistsAsync(conn, null, userId, ct)) return null; // antes do GrantDefaults: a FK daria 500
         await GrantDefaultsAsync(conn, null, userId, ct);
         await using var cmd = new NpgsqlCommand(
             """
@@ -158,6 +193,7 @@ public sealed class PgShopStore(NpgsqlDataSource dataSource)
     {
         await using var conn = await _db.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
+        if (!await AccountExistsAsync(conn, tx, userId, ct)) { await tx.RollbackAsync(ct); return EquipStatus.NoAccount; }
         await GrantDefaultsAsync(conn, tx, userId, ct);
 
         short id; string actualType; bool owned;
@@ -183,16 +219,24 @@ public sealed class PgShopStore(NpgsqlDataSource dataSource)
             "card_back" => "card_back_id",
             _ => "avatar_id",
         };
-        await Exec(conn, tx, $"UPDATE user_equipped SET {column} = @c WHERE user_id = @u", ct,
+        var updated = await Exec(conn, tx, $"UPDATE user_equipped SET {column} = @c WHERE user_id = @u", ct,
             new NpgsqlParameter<short>("c", id), new NpgsqlParameter<Guid>("u", userId));
+        if (updated != 1) { await tx.RollbackAsync(ct); return EquipStatus.Unavailable; }
         await tx.CommitAsync(ct);
         return EquipStatus.Equipped;
     }
 
-    private static async Task Exec(NpgsqlConnection conn, NpgsqlTransaction? tx, string sql, CancellationToken ct, params NpgsqlParameter[] ps)
+    private static async Task<bool> AccountExistsAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid userId, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand("SELECT 1 FROM users WHERE id = @u", conn, tx);
+        cmd.Parameters.Add(new NpgsqlParameter<Guid>("u", userId));
+        return await cmd.ExecuteScalarAsync(ct) is not null;
+    }
+
+    private static async Task<int> Exec(NpgsqlConnection conn, NpgsqlTransaction? tx, string sql, CancellationToken ct, params NpgsqlParameter[] ps)
     {
         await using var cmd = new NpgsqlCommand(sql, conn, tx);
         cmd.Parameters.AddRange(ps);
-        await cmd.ExecuteNonQueryAsync(ct);
+        return await cmd.ExecuteNonQueryAsync(ct);
     }
 }
