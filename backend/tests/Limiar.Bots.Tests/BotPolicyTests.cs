@@ -26,14 +26,14 @@ public class Bot01ExampleTests
         Assert.Equal([1, 2, 3], r.Opponents.Select(o => o.Seat));
         Assert.Equal([10.79, 8.79, 5.79], r.Opponents.Select(o => Math.Round(o.Est, 2)));
         Assert.Equal([1.0, 0.0, 1.0], r.Opponents.Select(o => o.Beat));
-        Assert.Equal(0.4 * 8 / 9 + 0.6 * 2 / 3, r.Strength, 12);
-        Assert.Equal(0.756, Math.Round(r.Strength, 3));
+        Assert.Equal(0.4 * 8 / 9 + 0.59 * 2 / 3, r.Strength, 12);
+        Assert.Equal(0.749, Math.Round(r.Strength, 3));
     }
 
-    [Theory] // BOT-01: toCall == 0 → Conservador ½ pote, Agressivo ¾ pote, Blefador ¾ pote (pote = 4 antes de 10)
-    [InlineData(BotProfile.Conservative, 20)]
-    [InlineData(BotProfile.Aggressive, 30)]
-    [InlineData(BotProfile.Bluffer, 30)]
+    [Theory] // BOT-01: toCall == 0 → Conservador ¼ pote, Agressivo ⅜ pote, Blefador ⅜ pote (pote = 4 antes de 10)
+    [InlineData(BotProfile.Conservative, 10)]
+    [InlineData(BotProfile.Aggressive, 20)] // ⅜ × 40 = 15 → 20
+    [InlineData(BotProfile.Bluffer, 20)]
     public void BOT_01_betting_with_nothing_to_call(BotProfile profile, long bet)
     {
         var (state, _) = Betting1(9, Bot01Hands, Bot01Reveals);
@@ -218,16 +218,19 @@ public class BettingRuleTests
     // Bot no assento 1 com 3, 4, 1 (o mesmo H ≈ 0,756 do BOT-01); o assento 0 mostra 7 e aposta 20.
     private static readonly sbyte[][] FacingBet = [[7, 1, 1], [3, 4, 1], [5, 2, 2], [2, 3, 3]];
 
-    private static HandState AfterOpeningBet(sbyte[][] hands, long bet = 20, long[]? stacks = null)
+    // L = 12. Assento 1 com 4, 3, 4 = 11 e todos os outros estimados abaixo (H = 0,957).
+    private static readonly sbyte[][] StrongAtSeat1 = [[1, 1, 1], [4, 3, 4], [1, 2, 2], [1, 3, 3]];
+
+    private static HandState AfterOpeningBet(sbyte[][] hands, long bet = 20, long[]? stacks = null, int limit = 9)
     {
-        var (state, ctx) = Betting1(9, hands, [0, 0, 0, 0], stacks);
+        var (state, ctx) = Betting1(limit, hands, [0, 0, 0, 0], stacks);
         return Ok(HandEngine.Apply(state, new PlaceBet(0, state.TurnId, BetAction.Bet, bet), ctx));
     }
 
     [Theory] // toCall = 20, pote = 60 → PO = 20/80 = 0,25
-    [InlineData(BotProfile.Conservative, BetAction.Raise, 50L)] // 0,756 ≥ 0,75 → 2,5 × 20
-    [InlineData(BotProfile.Aggressive, BetAction.Call, null)]  // < 0,88; 0,756 ≥ 0,25 + 0,12
-    [InlineData(BotProfile.Bluffer, BetAction.Raise, 60L)]     // 0,756 ≥ 0,75 → 3 × 20
+    [InlineData(BotProfile.Conservative, BetAction.Call, null)] // 0,749 < 0,93; ≥ 0,25 + 0,25
+    [InlineData(BotProfile.Aggressive, BetAction.Call, null)]   // < 0,95; ≥ 0,25 + 0,30
+    [InlineData(BotProfile.Bluffer, BetAction.Call, null)]      // < 0,93; ≥ 0,25 + 0,22
     public void Facing_a_bet_raise_or_call_by_profile(BotProfile profile, BetAction action, long? amount)
     {
         var state = AfterOpeningBet(FacingBet);
@@ -237,6 +240,20 @@ public class BettingRuleTests
 
         Assert.False(d.IsFallback);
         Assert.Equal(new PlaceBet(1, state.TurnId, action, amount), d.Command);
+    }
+
+    [Theory] // Mão quase máxima (H ≥ 0,95) enfrentando aposta: raise 2 × 20
+    [InlineData(BotProfile.Conservative)]
+    [InlineData(BotProfile.Aggressive)]
+    [InlineData(BotProfile.Bluffer)]
+    public void Very_strong_hand_raises_a_bet(BotProfile profile)
+    {
+        var state = AfterOpeningBet(StrongAtSeat1, limit: 12);
+
+        var d = Decide(NoNoise, state, 1, profile);
+
+        Assert.False(d.IsFallback);
+        Assert.Equal(new PlaceBet(1, state.TurnId, BetAction.Raise, 40), d.Command);
     }
 
     [Theory]
@@ -252,8 +269,8 @@ public class BettingRuleTests
         Assert.Equal(new PlaceBet(1, state.TurnId, BetAction.Fold), d.Command);
     }
 
-    [Theory] // Blefador fraco com ≤ 2 oponentes ativos: raise 3 × currentBet com 15% de chance
-    [InlineData(0, BetAction.Raise, 60L)]
+    [Theory] // Blefador fraco com ≤ 2 oponentes ativos: raise 2 × currentBet com 15% de chance
+    [InlineData(0, BetAction.Raise, 40L)]
     [InlineData(999_999, BetAction.Fold, null)]
     public void Bluffer_bluff_raises_against_two_opponents(int roll, BetAction action, long? amount)
     {
@@ -267,8 +284,8 @@ public class BettingRuleTests
         Assert.Equal(new PlaceBet(2, state.TurnId, action, amount), d.Command);
     }
 
-    [Theory] // Blefador fraco com toCall == 0: Bet ¾ pote com 35% de chance
-    [InlineData(0, BetAction.Bet, 30L)]
+    [Theory] // Blefador fraco com toCall == 0: Bet ⅜ pote com 25% de chance
+    [InlineData(0, BetAction.Bet, 20L)]
     [InlineData(999_999, BetAction.Check, null)]
     public void Bluffer_bluff_bets_when_checked_to(int roll, BetAction action, long? amount)
     {
@@ -279,24 +296,35 @@ public class BettingRuleTests
         Assert.Equal(new PlaceBet(0, state.TurnId, action, amount), d.Command);
     }
 
-    [Theory] // H ≈ 0,97 ≥ limiar de all-in de todos os perfis (0,95 / 0,85 / 0,90)
-    [InlineData(BotProfile.Conservative)]
-    [InlineData(BotProfile.Aggressive)]
-    [InlineData(BotProfile.Bluffer)]
-    public void Very_strong_hand_goes_all_in(BotProfile profile)
+    [Theory] // D-103: H vai no máximo a 0,99, então o all-in por força (1,00) não dispara
+    [InlineData(BotProfile.Conservative, 10L)]
+    [InlineData(BotProfile.Aggressive, 20L)]
+    [InlineData(BotProfile.Bluffer, 20L)]
+    public void Strongest_hand_does_not_shove_by_strength(BotProfile profile, long bet)
     {
-        var (state, _) = Betting1(12, [[4, 3, 4], [1, 1, 1], [1, 2, 2], [1, 3, 3]], [0, 0, 0, 0]);
-        Assert.True(HandReading.Read(SeatViewProjector.Project(state, 0), Params.Strength).Strength >= 0.95);
+        var (state, _) = Betting1(11, [[4, 3, 4], [1, 1, 1], [1, 2, 2], [1, 3, 3]], [0, 0, 0, 0]);
+        Assert.Equal(0.99, HandReading.Read(SeatViewProjector.Project(state, 0), Params.Strength).Strength, 12);
 
         var d = Decide(NoNoise, state, 0, profile);
+
+        Assert.Equal(new PlaceBet(0, state.TurnId, BetAction.Bet, bet), d.Command);
+    }
+
+    [Fact] // O atalho continua no código: com o limiar baixado no arquivo, a mão forte vai all-in
+    public void Lower_all_in_threshold_still_shoves()
+    {
+        var p = NoNoise with { Betting = NoNoise.Betting with { Conservative = NoNoise.Betting.Conservative with { AllInMinH = 0.90 } } };
+        var (state, _) = Betting1(11, [[4, 3, 4], [1, 1, 1], [1, 2, 2], [1, 3, 3]], [0, 0, 0, 0]);
+
+        var d = Decide(p, state, 0, BotProfile.Conservative);
 
         Assert.Equal(new PlaceBet(0, state.TurnId, BetAction.AllIn), d.Command);
     }
 
-    [Fact] // Bet ½ pote = 20 > 50% de um stack de 30 → AllIn
+    [Fact] // Bet ¼ pote = 10 > 50% de um stack de 15 → AllIn
     public void Bet_committing_more_than_half_the_stack_becomes_all_in()
     {
-        var (state, _) = Betting1(9, Bot01Hands, Bot01Reveals, stacks: [40, 1000, 1000, 1000]);
+        var (state, _) = Betting1(9, Bot01Hands, Bot01Reveals, stacks: [25, 1000, 1000, 1000]);
 
         var d = Decide(NoNoise, state, 0, BotProfile.Conservative);
 
@@ -315,13 +343,13 @@ public class BettingRuleTests
         Assert.Equal(new PlaceBet(0, state.TurnId, BetAction.AllIn), d.Command);
     }
 
-    [Fact] // Bet de 1 pote arredondado ao ante: pote 4 × 15 = 60 → 60; ½ pote = 30 → 30
+    [Fact] // Arredondado ao ante: pote 4 × 15 = 60 → ¼ = 15; ⅜ = 22,5 → 30
     public void Bet_amount_is_rounded_to_a_multiple_of_the_ante()
     {
         var (state, _) = Betting1(9, Bot01Hands, Bot01Reveals, ante: 15);
 
-        Assert.Equal(new PlaceBet(0, state.TurnId, BetAction.Bet, 30), Decide(NoNoise, state, 0, BotProfile.Conservative).Command);
-        Assert.Equal(new PlaceBet(0, state.TurnId, BetAction.Bet, 45), Decide(NoNoise, state, 0, BotProfile.Bluffer).Command); // ¾ × 60 = 45
+        Assert.Equal(new PlaceBet(0, state.TurnId, BetAction.Bet, 15), Decide(NoNoise, state, 0, BotProfile.Conservative).Command);
+        Assert.Equal(new PlaceBet(0, state.TurnId, BetAction.Bet, 30), Decide(NoNoise, state, 0, BotProfile.Bluffer).Command);
     }
 
     [Fact] // Ruído: Fold → Call
@@ -349,7 +377,7 @@ public class BettingRuleTests
     [Fact] // Ruído: raise → Call
     public void Noise_turns_raise_into_call()
     {
-        var state = AfterOpeningBet(FacingBet);
+        var state = AfterOpeningBet(StrongAtSeat1, limit: 12);
 
         var d = Decide(Params, state, 1, BotProfile.Conservative, new ScriptedRandomSource(0));
 

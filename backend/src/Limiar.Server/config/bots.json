@@ -5,7 +5,7 @@
   "profileWeights": { "conservative": 0.40, "aggressive": 0.30, "bluffer": 0.30 },
   "thinkTimeMs": { "min": 2000, "max": 4000 },
   "noiseEpsilon": 0.05,
-  "strength": { "weightTotalRatio": 0.4, "weightBeat": 0.6 },
+  "strength": { "weightTotalRatio": 0.4, "weightBeat": 0.59 },
   "reveal": {
     "conservative": { "rule": "median" },
     "aggressive": { "rule": "highest" },
@@ -19,24 +19,24 @@
   },
   "betting": {
     "conservative": {
-      "bet": [ { "minH": 0.55, "potFraction": 0.5 } ],
-      "raise": { "minH": 0.75, "multiplier": 2.5 },
-      "callMargin": 0.00,
-      "allInMinH": 0.90
+      "bet": [ { "minH": 0.62, "potFraction": 0.25 } ],
+      "raise": { "minH": 0.93, "multiplier": 2.0 },
+      "callMargin": 0.25,
+      "allInMinH": 1.00
     },
     "aggressive": {
-      "bet": [ { "minH": 0.88, "potFraction": 1.0 }, { "minH": 0.68, "potFraction": 0.75 } ],
-      "raise": { "minH": 0.88, "multiplier": 3.0 },
-      "callMargin": 0.12,
-      "allInMinH": 0.94
+      "bet": [ { "minH": 0.90, "potFraction": 0.5 }, { "minH": 0.72, "potFraction": 0.375 } ],
+      "raise": { "minH": 0.95, "multiplier": 2.0 },
+      "callMargin": 0.30,
+      "allInMinH": 1.00
     },
     "bluffer": {
-      "bet": [ { "minH": 0.55, "potFraction": 0.75 } ],
-      "bluffBet": { "maxH": 0.35, "chance": 0.25, "potFraction": 0.75 },
-      "raise": { "minH": 0.75, "multiplier": 3.0 },
-      "bluffRaise": { "maxH": 0.35, "chance": 0.15, "maxActiveOpponents": 2, "multiplier": 3.0 },
-      "callMargin": -0.02,
-      "allInMinH": 0.88
+      "bet": [ { "minH": 0.62, "potFraction": 0.375 } ],
+      "bluffBet": { "maxH": 0.35, "chance": 0.25, "potFraction": 0.375 },
+      "raise": { "minH": 0.93, "multiplier": 2.0 },
+      "bluffRaise": { "maxH": 0.35, "chance": 0.15, "maxActiveOpponents": 2, "multiplier": 2.0 },
+      "callMargin": 0.22,
+      "allInMinH": 1.00
     },
     "allInStackCommitFraction": 0.50
   }

@@ -16,21 +16,21 @@ public class BotParametersTests
         Assert.Equal(new ProfileWeights(0.40, 0.30, 0.30), p.ProfileWeights);
         Assert.Equal(new ThinkTime(2000, 4000), p.ThinkTimeMs);
         Assert.Equal(0.05, p.NoiseEpsilon);
-        Assert.Equal(new StrengthWeights(0.4, 0.6), p.Strength);
+        Assert.Equal(new StrengthWeights(0.4, 0.59), p.Strength);
         Assert.Equal(new BlufferRevealRule("bluffer", 0.60, 0.20), p.Reveal.Bluffer);
         Assert.Equal(new DrawProfile(0.27, 0.05), p.DrawFor(BotProfile.Aggressive));
         Assert.Equal(new OverLimitHit(2, 0.15), p.Draw.OverLimitHit);
 
         var aggressive = p.BettingFor(BotProfile.Aggressive);
-        Assert.Equal([new BetTier(0.88, 1.0), new BetTier(0.68, 0.75)], aggressive.Bet.ToArray());
-        Assert.Equal(new RaiseRule(0.88, 3.0), aggressive.Raise);
-        Assert.Equal(0.12, aggressive.CallMargin);
+        Assert.Equal([new BetTier(0.90, 0.5), new BetTier(0.72, 0.375)], aggressive.Bet.ToArray());
+        Assert.Equal(new RaiseRule(0.95, 2.0), aggressive.Raise);
+        Assert.Equal(0.30, aggressive.CallMargin);
         Assert.Null(aggressive.BluffBet);
 
         var bluffer = p.BettingFor(BotProfile.Bluffer);
-        Assert.Equal(new BluffBet(0.35, 0.25, 0.75), bluffer.BluffBet);
-        Assert.Equal(new BluffRaise(0.35, 0.15, 2, 3.0), bluffer.BluffRaise);
-        Assert.Equal(0.90, p.BettingFor(BotProfile.Conservative).AllInMinH);
+        Assert.Equal(new BluffBet(0.35, 0.25, 0.375), bluffer.BluffBet);
+        Assert.Equal(new BluffRaise(0.35, 0.15, 2, 2.0), bluffer.BluffRaise);
+        Assert.Equal(1.00, p.BettingFor(BotProfile.Conservative).AllInMinH);
         Assert.Equal(0.50, p.Betting.AllInStackCommitFraction);
     }
 
@@ -38,7 +38,7 @@ public class BotParametersTests
     public void Policy_follows_the_file_not_hardcoded_numbers()
     {
         var json = JsonNode.Parse(RealJson)!;
-        json["betting"]!["conservative"]!["bet"]![0]!["minH"] = 0.80; // H = 0,756 deixa de bastar
+        json["betting"]!["conservative"]!["bet"]![0]!["minH"] = 0.80; // H = 0,749 deixa de bastar
         var p = BotParameters.FromJson(json.ToJsonString());
         var (state, _) = Betting1(9, Bot01Hands, Bot01Reveals);
 

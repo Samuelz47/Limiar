@@ -185,7 +185,7 @@ key(p) = ( T ≤ L ? 0 : 1,          // válidas antes de estouradas
 | `P_neg` | `|{c ∈ U : c = −1}| / |U|` |
 | `Est_i` | Estimativa do oponente i = soma das cartas abertas dele + (nº de cartas fechadas dele × `meanU`) |
 | `Beat_i` | 1 se `Est_i > L`; senão 1 se `T > Est_i`; 0,5 se `T == round(Est_i)`; senão 0 |
-| `H` (força) | Se `T > L`: 0. Senão `0,4 × clamp(T/L, 0, 1) + 0,6 × média(Beat_i)` sobre os oponentes não desistentes |
+| `H` (força) | Se `T > L`: 0. Senão `0,4 × clamp(T/L, 0, 1) + 0,59 × média(Beat_i)` sobre os oponentes não desistentes (máximo 0,99) |
 | `PO` (pot odds) | `toCall / (pote_total + toCall)` |
 | `pote_total` | Soma dos potes + apostas da rodada em curso |
 
@@ -213,11 +213,13 @@ key(p) = ( T ≤ L ? 0 : 1,          // válidas antes de estouradas
 
 | Situação | Conservador | Agressivo | Blefador |
 |---|---|---|---|
-| `toCall == 0` | Bet ½ pote se `H ≥ 0,55`; senão Check | Bet ¾ pote se `H ≥ 0,68`; Bet 1 pote se `H ≥ 0,88`; senão Check | Bet ¾ pote se `H ≥ 0,55`; se `H < 0,35`, blefa Bet ¾ pote com 25% de chance; senão Check |
-| `toCall > 0`: aumentar | Raise para 2,5 × `currentBet` se `H ≥ 0,75` | Raise para 3 × `currentBet` se `H ≥ 0,88` | Raise para 3 × se `H ≥ 0,75`; blefa raise com 15% de chance se `H < 0,35` e ≤ 2 oponentes ativos |
-| `toCall > 0`: pagar | Call se `H ≥ PO` | Call se `H ≥ PO + 0,12` | Call se `H ≥ PO − 0,02` |
+| `toCall == 0` | Bet ¼ pote se `H ≥ 0,62`; senão Check | Bet ⅜ pote se `H ≥ 0,72`; Bet ½ pote se `H ≥ 0,90`; senão Check | Bet ⅜ pote se `H ≥ 0,62`; se `H < 0,35`, blefa Bet ⅜ pote com 25% de chance; senão Check |
+| `toCall > 0`: aumentar | Raise para 2 × `currentBet` se `H ≥ 0,93` | Raise para 2 × `currentBet` se `H ≥ 0,95` | Raise para 2 × se `H ≥ 0,93`; blefa raise com 15% de chance se `H < 0,35` e ≤ 2 oponentes ativos |
+| `toCall > 0`: pagar | Call se `H ≥ PO + 0,25` | Call se `H ≥ PO + 0,30` | Call se `H ≥ PO + 0,22` |
 | `toCall > 0`: senão | Fold | Fold | Fold |
-| All-in | Se `H ≥ 0,90` | Se `H ≥ 0,94` | Se `H ≥ 0,88` |
+| All-in por força | Se `H ≥ 1,00` | Se `H ≥ 1,00` | Se `H ≥ 1,00` |
+
+O all-in por força está **desligado** (D-103): `H` vai no máximo a 0,99, então o limiar 1,00 nunca é atingido. O bot só fica all-in pela regra dos 50% do stack, pelo valor limitado ao stack ou ao pagar uma aposta que o consome.
 
 Regras de arredondamento e segurança:
 - O valor de Bet/Raise é arredondado para múltiplo do ante e limitado a `[mínimo legal, stack]`.
@@ -229,8 +231,8 @@ Regras de arredondamento e segurança:
 - `U` = baralho − {3,4,1,7,5,2} → contagens: −1×7, 1×6, 2×5, 3×4, 4×3, 5×2, 6×2, 7×0 → `|U| = 29`, `ΣU = 77 − 22 = 55`, `meanU ≈ 1,897`.
 - `P_bust` = cartas com `c > 1` = 5+4+3+2+2 = 16 → 16/29 ≈ **0,552** → todos os perfis dão **Stay**.
 - `Est` = 7+3,79 = 10,79 (>L → Beat 1); 5+3,79 = 8,79 (T=8 < 8,79 e round=9 ≠ 8 → Beat 0); 2+3,79 = 5,79 (Beat 1). Média = 0,667.
-- `H = 0,4 × 8/9 + 0,6 × 0,667 = 0,356 + 0,400 =` **0,756**.
-- Com `toCall == 0`: Conservador **Bet ½ pote** (0,756 ≥ 0,55); Agressivo **Bet ¾ pote** (0,68 ≤ 0,756 < 0,88); Blefador **Bet ¾ pote** (≥ 0,55).
+- `H = 0,4 × 8/9 + 0,59 × 0,667 = 0,356 + 0,393 =` **0,749**.
+- Com `toCall == 0`: Conservador **Bet ¼ pote** (0,749 ≥ 0,62); Agressivo **Bet ⅜ pote** (0,72 ≤ 0,749 < 0,90); Blefador **Bet ⅜ pote** (≥ 0,62).
 
 ---
 
@@ -327,3 +329,4 @@ Apostas 2: C aposta 300. D (stack 120) dá all-in de 120. Todos os outros desist
 | 2026-12-03 | D-004 (rev.) | Todos estourados: maior soma vence (antes: menor excesso). Exemplo 2 e RANK-03 atualizados | PO / Game Designer |
 | 2026-12-04 | D-016 | §10: saída fora da vez (sair/AFK) = fold com dinheiro morto; nível da maior contribuição viva no `BuildPots`; ordem liquidação → remoção (M1-T8). Aguarda aprovação do GD | Backend & Engine Dev |
 | 2026-12-05 | D-020 | §9.3: limiares dos 3 perfis recalibrados pelo simulador (M1-T14); média de `netPerHandInAntes` em 13 seeds × 10.000 mãos: −0,01 / +0,08 / −0,23 (antes: −7 / +9 / −3). Exemplo §9.4: Agressivo passa a apostar ¾ pote. `bots.json` e BOT-01 alinhados | Game Designer |
+| 2026-12-21 | D-103 | §9.2–9.4: bots menos agressivos (P-56, M4-T22). Peso de `Beat` 0,6 → 0,59 (desliga o all-in por força), bets menores, raise 2× com limiar 0,93/0,95, call com margem maior. Mãos com all-in no simulador: 83% → 21%. Vale para as três salas. `bots.json` e BOT-01 alinhados | Game Designer |
