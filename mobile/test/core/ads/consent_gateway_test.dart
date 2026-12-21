@@ -8,6 +8,14 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:limiar/app/flavor.dart';
 import 'package:limiar/core/ads/consent.dart';
 import 'package:limiar/core/ads/consent_gateway.dart';
+import 'package:limiar/features/profile/equipped_store.dart';
+import 'package:limiar/features/profile/profile_api.dart';
+import 'package:limiar/features/profile/profile_screen.dart';
+import 'package:limiar/features/profile/wallet_store.dart';
+
+import '../../support/ads_fakes.dart';
+import '../../support/rewards_fakes.dart' show screenHarness;
+import '../../support/shop_fakes.dart';
 
 /// [ConsentInformation] falso: responde pelo roteiro e guarda os parâmetros recebidos.
 class _FakeInfo implements ConsentInformation {
@@ -204,6 +212,39 @@ void main() {
       ..neverAnswers = false
       ..throwOnUpdate = true;
     expect(await gateway().privacyOptionsRequired(), isTrue);
+    expect(formCalls, isEmpty);
+  });
+
+  testWidgets(
+      'Perfil aberto antes de qualquer vídeo: atualiza o UMP e mostra o botão (P-216)',
+      (tester) async {
+    // como numa sessão nova do SDK: o requisito só é conhecido depois da atualização
+    info
+      ..options = PrivacyOptionsRequirementStatus.unknown
+      ..optionsAfterUpdate = PrivacyOptionsRequirementStatus.required;
+    final equipped = EquippedStore();
+    final wallet = WalletStore(api: ProfileApi(authedFor(FakeShopServer())));
+    addTearDown(() {
+      wallet.dispose();
+      equipped.dispose();
+    });
+    await tester.pumpWidget(
+      screenHarness(
+        ProfileScreen(
+          displayName: 'Jogador_1',
+          equipped: equipped,
+          wallet: wallet,
+          rewarded: fakeRewarded(
+            FakeAdsApi(),
+            FakeAdGateway(),
+            consent: gateway(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(info.params, hasLength(1));
+    expect(find.text(kAdPrivacyLabel), findsOneWidget);
     expect(formCalls, isEmpty);
   });
 
