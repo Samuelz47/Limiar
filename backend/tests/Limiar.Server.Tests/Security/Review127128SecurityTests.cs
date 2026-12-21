@@ -135,15 +135,16 @@ public sealed class Review127128SecurityTests(ITestOutputHelper output)
     // ------------------------------------------------------------------ SEC-R128-02: 4404 de encerramento pulado
 
     /// <summary>
-    /// <b>SEC-R128-02 (Baixo).</b> O 4404 de encerramento da mesa suspensa (P-182) só roda se a mesa ainda não teve nenhum
-    /// 4404 (<c>AdjustReported</c>). Aqui o 1º defeito (escrow com 50 sem débito, INV02-R7) sai no 4404 da mesa com −50; depois
+    /// <b>SEC-R128-02 (Baixo), corrigido na M4-T29 (P-202, 04 A7.3 da D-099).</b> Antes, o 4404 de encerramento da mesa
+    /// suspensa (P-182) só rodava se a mesa ainda não tivesse nenhum 4404 (<c>AdjustReported</c>). Aqui o 1º defeito (escrow com 50 sem débito, INV02-R7) sai no 4404 da mesa com −50; depois
     /// da suspensão um 2º defeito, independente, tira 30 do escrow de outro assento (o caso que a P-182 existe para pegar:
     /// escrow atrás da mesa sem o Matchmaker saber). A devolução paga o escrow, 30 fichas somem, e o encerramento não confere
-    /// nada: o único registro continua dizendo −50, e o ajuste manual feito por ele erra em 30.
-    /// Correção: o encerramento confere sempre e alerta a diferença entre o ledger final e a soma dos 4404 já dados na mesa.
+    /// nada: o único registro continuava dizendo −50, e o ajuste manual feito por ele errava em 30.
+    /// Agora o encerramento confere sempre e alerta <c>ledger final − Σ 4404 já dados na mesa</c> (−20 − (−50) = +30):
+    /// o 2º 4404 sai com as 30 fichas (asserção invertida).
     /// </summary>
     [Fact]
-    public async Task SEC_R128_02_closing_audit_is_skipped_after_an_earlier_4404_and_a_later_loss_goes_unreported()
+    public async Task SEC_R128_02_closing_audit_after_an_earlier_4404_reports_the_later_loss()
     {
         await using var h = new MatchmakerHarness { ExpectLedgerViolations = true };
         var b = await h.SeatAsync("b", buyIn: 1000);
@@ -181,8 +182,10 @@ public sealed class Review127128SecurityTests(ITestOutputHelper output)
         Assert.Equal(0, h.Escrow.TotalStack);
         Assert.Equal(h.Granted + 50 - 30, h.ChipsInSystem); // 50 pagas a mais (registradas) e 30 sumidas (não registradas)
         Assert.Equal(-20, net);
-        Assert.Single(adjusts); // SEC-R128-02: só o −50; o +30 do encerramento não sai (inverter: 2º 4404 com +30)
+        Assert.Equal(2, adjusts.Count); // SEC-R128-02 corrigido (P-202): o −50 e o +30 do encerramento
         Assert.StartsWith($"ALERTA INV-02 mesa {t}: -50 fichas para ajuste manual", adjusts[0], StringComparison.Ordinal);
+        Assert.StartsWith($"ALERTA INV-02 mesa {t}: 30 fichas para ajuste manual", adjusts[1], StringComparison.Ordinal);
+        Assert.Equal(-(-50 + 30), h.ChipsInSystem - h.Granted); // a soma dos alertas acerta exatamente o que divergiu
     }
 
     // ------------------------------------------------------------------ SEC-R128-03: tolerância do P-181
