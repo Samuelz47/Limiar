@@ -68,6 +68,7 @@ public static class Report
                 w.WriteNumber("winRate", Ratio(p.Wins, p.HandsPlayed));
                 w.WriteNumber("netPerHandInAntes", Ratio(p.Net / ante, p.HandsPlayed));
                 w.WriteNumber("foldRate", Ratio(p.Folds, p.HandsPlayed));
+                w.WriteNumber("allInRate", Ratio(p.AllIns, p.HandsPlayed));
                 w.WriteNumber("hitRate", Ratio(p.Hits, p.Hits + p.Stays));
                 w.WriteNumber("bustAtShowdown", Ratio(p.BustsAtShowdown, p.Showdowns));
                 w.WriteEndObject();
@@ -79,6 +80,7 @@ public static class Report
             w.WriteNumber("forfeitRate", Ratio(st.Forfeits, st.Hands));
             w.WriteNumber("avgPotInAntes", Ratio(st.PotTotal / ante, st.Hands));
             w.WriteNumber("sidePotRate", Ratio(st.SidePotHands, st.Hands));
+            w.WriteNumber("allInHandRate", Ratio(st.AllInHands, st.Hands));
             w.WriteNumber("allBustedRate", Ratio(st.AllBusted, st.Hands));
             w.WriteNumber("deckExhaustedRate", Ratio(st.DeckExhausted, st.Hands));
             w.WriteNumber("avgTurnsPerHand", Ratio(st.Turns, st.Hands));
