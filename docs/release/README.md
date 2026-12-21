@@ -29,6 +29,7 @@ Pacote da M4-T17 (marca, originalidade, ficha da loja, Termos e FAQ). Tudo é **
 | 12 | Decidir se o app identifica os bots na mesa (aviso dentro do app) e, se sim, abrir task de UI | PO + Mobile | aberto (nova) |
 | 13 | Criar o **processo de exclusão de conta/dados** (LGPD e exigência das lojas) | Backend + PO | aberto (nova) |
 | 14 | Tela de **Licenças** no app (fontes OFL e dependências) | Mobile | aberto (nova) |
+| 15 | **Guardas de anúncio no build de release** (M4-T30, P-196, P-209 b): rodar `tools/check_release_defines.sh <os mesmos argumentos do flutter build>` **antes** do build (exige `FLAVOR=prod`, sem `ACCESS_TOKEN`, e `ADMOB_REWARDED_ANDROID`/`ADMOB_REWARDED_IOS` reais, um de cada, recusando o publisher de teste `3940256099942544`), e **depois** do build `tools/check_ads_formats.sh --binary <app.aab\|app.apk\|app.ipa> --release` (sem formato fora do escopo no que o Dart compilou e sem o ID de APP de teste no manifesto/`Info.plist`). Os dois falham o release se algo estiver errado; o CI já roda o `--self-test` dos dois e o `--source` de anúncios | PO (ou quem fizer o build) | roteiro pronto; vale no 1º build real (P-209 c) |
 
 ## Sobre as pendências do STATUS
 

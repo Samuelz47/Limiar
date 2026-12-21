@@ -5,6 +5,7 @@ library;
 import 'package:flutter/widgets.dart';
 
 import '../../app/theme/theme.dart';
+import '../../core/ads/rewarded_service.dart';
 import '../../core/pixel/pixel.dart';
 import '../lobby/lobby_screen.dart' show LobbyButton;
 import '../shop/shop_api.dart';
@@ -25,6 +26,7 @@ class ProfileScreen extends StatelessWidget {
     this.nameOf,
     this.onBack,
     this.onShop,
+    this.rewarded,
   });
 
   /// Nome gerado da conta (`/api/me`); vazio mostra "Jogador".
@@ -36,6 +38,10 @@ class ProfileScreen extends StatelessWidget {
   final String Function(String sku)? nameOf;
   final VoidCallback? onBack;
   final VoidCallback? onShop;
+
+  /// Serviço de anúncios (UMP): com ele, `Privacidade dos anúncios` aparece onde o Google exige
+  /// (`05` §4.6, M4-T30). Sem ele (build sem anúncios), o botão não existe.
+  final RewardedService? rewarded;
 
   @override
   Widget build(BuildContext context) {
@@ -152,6 +158,10 @@ class ProfileScreen extends StatelessWidget {
               ),
             ),
           ),
+          if (rewarded != null) ...<Widget>[
+            const SizedBox(height: 8),
+            AdPrivacyButton(service: rewarded!),
+          ],
           if (onShop != null) ...<Widget>[
             const SizedBox(height: 8),
             LobbyButton(
@@ -167,6 +177,55 @@ class ProfileScreen extends StatelessWidget {
 
   String _name(String sku) => nameOf?.call(sku) ?? sku;
 }
+
+/// `Privacidade dos anúncios` (M4-T30, P-208): entrada permanente para rever a escolha do UMP.
+/// Só aparece quando `privacyOptionsRequired()` for verdadeiro; o toque abre `showPrivacyOptions()`.
+/// Enquanto a pergunta não volta (ou se ela falha), o botão não existe: falha fechada.
+class AdPrivacyButton extends StatefulWidget {
+  const AdPrivacyButton({super.key, required this.service});
+
+  final RewardedService service;
+
+  @override
+  State<AdPrivacyButton> createState() => _AdPrivacyButtonState();
+}
+
+class _AdPrivacyButtonState extends State<AdPrivacyButton> {
+  bool _required = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ask();
+  }
+
+  Future<void> _ask() async {
+    try {
+      final required = await widget.service.privacyOptionsRequired();
+      if (mounted && required != _required) setState(() => _required = required);
+    } catch (_) {
+      // sem resposta do UMP: sem botão
+    }
+  }
+
+  Future<void> _open() async {
+    try {
+      await widget.service.showPrivacyOptions();
+    } catch (_) {
+      // o formulário é do SDK; falha dele não derruba a tela
+    }
+    // a escolha pode ter mudado a exigência
+    if (mounted) await _ask();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_required) return const SizedBox.shrink();
+    return LobbyButton(label: kAdPrivacyLabel, onTap: _open);
+  }
+}
+
+const String kAdPrivacyLabel = 'Privacidade dos anúncios';
 
 class _Slot extends StatelessWidget {
   const _Slot({required this.label, required this.name, required this.child});

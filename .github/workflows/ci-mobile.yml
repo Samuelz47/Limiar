@@ -8,6 +8,10 @@ on:
       - "tools/gen_contracts.*"
       - "tools/check_sprites.py"
       - "tools/check_release_defines.sh"
+      - "tools/check_ads_formats.sh"
+      - "mobile/lib/core/ads/**"
+      - "mobile/android/**"
+      - "mobile/ios/Runner/**"
       - "backend/src/Limiar.Contracts/schemas/**"
       - "backend/tests/fixtures/frames/**"
       - "docs/05-ui-ux-and-visual-style.md"
@@ -18,6 +22,10 @@ on:
       - "tools/gen_contracts.*"
       - "tools/check_sprites.py"
       - "tools/check_release_defines.sh"
+      - "tools/check_ads_formats.sh"
+      - "mobile/lib/core/ads/**"
+      - "mobile/android/**"
+      - "mobile/ios/Runner/**"
       - "backend/src/Limiar.Contracts/schemas/**"
       - "backend/tests/fixtures/frames/**"
       - "docs/05-ui-ux-and-visual-style.md"
@@ -38,9 +46,14 @@ jobs:
         run: |
           python3 tools/check_sprites.py --self-test
           python3 tools/check_sprites.py
-      - name: Guard de release (FLAVOR=prod, sem ACCESS_TOKEN; P-27)
+      - name: Guard de release (FLAVOR=prod, sem ACCESS_TOKEN, IDs reais do AdMob; P-27, P-196)
         working-directory: .
         run: tools/check_release_defines.sh --self-test
+      - name: Guarda de anúncios (só Rewarded; SEC-R121-01, P-195, P-209 a)
+        working-directory: .
+        run: |
+          tools/check_ads_formats.sh --self-test
+          tools/check_ads_formats.sh --source
       - run: flutter --version
       - run: flutter pub get
       - name: DTOs gerados em dia com os JSON Schemas
