@@ -10,10 +10,12 @@ fails=0
 cat > "$t/compose" <<'FAKE'
 #!/usr/bin/env bash
 case "$1" in
-  logs) [[ -f $FAKE_LOGS_FAIL ]] && { echo "boom"; exit 1; }
+  logs) [[ -f $FAKE_LOGS_HANG ]] && exec sleep 60
+        [[ -f $FAKE_LOGS_FAIL ]] && { echo "boom"; exit 1; }
         # Como o `--since` de verdade: linha que começa com a data e é anterior à janela não volta (sem data, volta sempre).
         awk -v s="$4" 's !~ /^[0-9]{4}-/ || $0 !~ /^[0-9]{4}-/ || $1 >= s' "$FAKE_LOGS" ;;
-  exec) [[ -f $FAKE_COUNTERS_FAIL ]] && { echo "wget: can't connect"; exit 1; }; cat "$FAKE_COUNTERS" ;;
+  exec) [[ -f $FAKE_COUNTERS_HANG ]] && exec sleep 60
+        [[ -f $FAKE_COUNTERS_FAIL ]] && { echo "wget: can't connect"; exit 1; }; cat "$FAKE_COUNTERS" ;;
 esac
 FAKE
 cat > "$t/curl" <<'FAKE'
@@ -25,6 +27,8 @@ if [[ " $* " == *" --data-binary "* ]]; then
   [[ -f $FAKE_CURL_KILL ]] && { kill -9 "$PPID"; exit 1; }
   [[ -f $FAKE_CURL_FAIL ]] && exit 22
 else echo "$*" >> "$FAKE_PINGS"; fi
+# `-w '%{http_code}'`: 200, ou o que o teste puser em $FAKE_CURL_CODE (um 3xx sai 0 no curl de verdade).
+if [[ -f $FAKE_CURL_CODE ]]; then cat "$FAKE_CURL_CODE"; else printf 200; fi
 exit 0
 FAKE
 chmod +x "$t/compose" "$t/curl"
@@ -32,12 +36,13 @@ chmod +x "$t/compose" "$t/curl"
 export COMPOSE_CMD="$t/compose" CURL_CMD="$t/curl" FAKE_LOGS="$t/logs" FAKE_COUNTERS="$t/counters" FAKE_SENT="$t/sent" \
   FAKE_ARGV="$t/argv" FAKE_URLS="$t/urls" \
   FAKE_PINGS="$t/pings" FAKE_LOGS_FAIL="$t/logs.fail" FAKE_COUNTERS_FAIL="$t/counters.fail" FAKE_CURL_FAIL="$t/curl.fail" \
-  FAKE_CURL_KILL="$t/curl.kill" \
+  FAKE_CURL_KILL="$t/curl.kill" FAKE_CURL_CODE="$t/curl.code" FAKE_LOGS_HANG="$t/logs.hang" \
+  FAKE_COUNTERS_HANG="$t/counters.hang" \
   ALERT_STATE_DIR="$t/state" ALERT_LOG="$t/alerts" ALERT_WEBHOOK_URL="http://hook.invalid/x" ALERT_NAME=teste \
   ALERT_HEARTBEAT_URL="http://ping.invalid/ok"
 
 zeros='{"conservationViolationsActiveTables":0,"ledgerViolations":0,"cashOutRefusals":0,"suspendedTables":0,"cashOutReplays":0,"uncertainRebuys":3,"uncertainBuyIns":2,"quarantinedSeats":1,"retainedSeats":1,"draining":false,"conservationViolations":0,"bootedAtMs":1000}'
-reset() { rm -rf "$t/state" "$t/sent" "$t/pings" "$t/alerts" "$t/argv" "$t/urls" "$t"/*.fail "$t"/*.kill; : > "$t/logs"; echo "$zeros" > "$t/counters"; }
+reset() { rm -rf "$t/state" "$t/sent" "$t/pings" "$t/alerts" "$t/argv" "$t/urls" "$t"/*.fail "$t"/*.kill "$t"/*.hang "$t/curl.code"; : > "$t/logs"; echo "$zeros" > "$t/counters"; }
 # set k v [k v…]: troca contadores no JSON de base (zeros).
 counters() { local j=$zeros; while [[ $# -gt 1 ]]; do j=$(sed -E "s/\"$1\":[0-9]+/\"$1\":$2/" <<<"$j"); shift 2; done; echo "$j" > "$t/counters"; }
 run() { "$here/integrity-watch.sh" "$@" >"$t/out" 2>&1; echo $?; }
@@ -184,10 +189,16 @@ check "T15 sem pendente, a falha volta a sair 2" 2 "$(run)"
 reset; prime; stamped 'crit: Limiar.Tables[4402]' > "$t/logs"
 check "T16 sem webhook: sai 1" 1 "$(ALERT_WEBHOOK_URL= run)"; check "T16 nada pendente" 0 "$([[ -e $t/state/pending ]] && echo 1 || echo 0)"
 check "T16 rodada seguinte em silêncio" 0 "$(ALERT_WEBHOOK_URL= run)"
-# Webhook retirado com um pendente: registra no log local uma vez e sai da fila.
-reset; prime; touch "$t/curl.fail"; stamped 'crit: Limiar.Tables[4402]' > "$t/logs"; run >/dev/null; : > "$t/alerts"
+# Webhook retirado com um pendente (SEC-R151-04): registra uma vez, mantém, soma o que chega e entrega na volta.
+reset; prime; touch "$t/curl.fail"; stamped 'crit: Limiar.Tables[4402]' > "$t/logs"; run >/dev/null; : > "$t/alerts"; : > "$t/logs"
 check "T16 webhook retirado: sai 1" 1 "$(ALERT_WEBHOOK_URL= run)"; check "T16 registra o pendente" 1 "$(lines '4402×1' "$t/alerts")"
-check "T16 depois: silêncio" 0 "$(ALERT_WEBHOOK_URL= run)"
+check "T16 pendente mantido" 1 "$(lines '^4402=1$' "$t/state/pending")"
+check "T16 2ª rodada sem canal: sai 1" 1 "$(ALERT_WEBHOOK_URL= run)"; check "T16 registrou uma vez só" 1 "$(lines . "$t/alerts")"
+check "T16 aviso uma vez só" 0 "$(lines 'AVISO: ALERT_WEBHOOK_URL' "$t/out")"
+echo 'crit: Limiar.Tables[4401]' > "$t/logs"; ALERT_WEBHOOK_URL= run >/dev/null; : > "$t/logs"
+check "T16 sem canal, o novo soma" 1 "$(lines '^4401=1$' "$t/state/pending")"
+rm "$t/curl.fail"; : > "$t/sent"; check "T16 canal volta: sai 1" 1 "$(run)"
+check "T16 entrega os dois" 1 "$(lines '4401×1 4402×1' "$t/sent")"; check "T16 depois: silêncio" 0 "$(run)"
 
 # T17: pendente corrompido ou hostil: nada é executado, o aviso sai e o que é legível é preservado.
 reset; mkdir -p "$t/state"; printf '%s\n' "x[\$(touch $t/pwned)]=1" "4401=\$(touch $t/pwned)" "4402=08" \
@@ -206,5 +217,33 @@ check "T18 sem --wait sai 0" 0 "$(run)"
 ( sleep 1; flock -u 8 ) & check "T18 --wait espera a trava e roda" 0 "$(run --wait)"; wait
 check "T18 --wait rodou" 1 "$([[ -s $t/state/last_run ]] && echo 1 || echo 0)"
 exec 8>&-
+
+# T19 (SEC-R151-01): leitura pendurada tem prazo; o que já foi lido no log sai na mesma rodada.
+reset; prime; stamped 'crit: Limiar.Tables[4402]' > "$t/logs"; touch "$t/counters.hang"; start=$SECONDS
+check "T19 contadores pendurados: sai 1" 1 "$(run)"; check "T19 em até 10 s (+ folga)" 1 "$(( SECONDS - start <= 15 ))"
+check "T19 alerta entregue" 1 "$(lines '4402×1 \(contadores não lidos' "$t/sent")"
+reset; touch "$t/logs.hang"; start=$SECONDS
+check "T19 log pendurado: sai 2" 2 "$(run)"; check "T19 log em até 10 s (+ folga)" 1 "$(( SECONDS - start <= 15 ))"
+check "T19 diz que foi o prazo" 1 "$(lines 'logs: sem resposta no prazo' "$t/out")"
+
+# T20 (SEC-R151-02): só 2xx é entrega.
+reset; prime; stamped 'crit: Limiar.Tables[4402]' > "$t/logs"; printf 302 > "$t/curl.code"
+check "T20 302: sai 1" 1 "$(run)"; check "T20 302 fica pendente" 1 "$(lines '^4402=1$' "$t/state/pending")"
+check "T20 diz o código" 1 "$(lines 'recusou o alerta \(HTTP 302' "$t/out")"
+: > "$t/logs"; printf 204 > "$t/curl.code"; check "T20 204 entrega" 1 "$(run)"
+check "T20 saiu da fila" 0 "$([[ -e $t/state/pending ]] && echo 1 || echo 0)"
+reset; : > "$t/pings"; printf 301 > "$t/curl.code"; run >/dev/null
+check "T20 heartbeat redirecionado avisa" 1 "$(lines 'heartbeat falhou \(HTTP 301' "$t/out")"
+
+# T21 (SEC-R151-03): pendente que não se grava (disco cheio) não avança o estado; trava que não abre sai 2.
+if [[ -e /dev/full ]]; then
+  reset; prime; echo '2026-01-01T00:00:00Z' > "$t/state/last_run"; ln -s /dev/full "$t/state/pending.tmp"; touch "$t/curl.fail"
+  echo 'crit: Limiar.Tables[4402]' > "$t/logs"
+  check "T21 disco cheio: sai 1" 1 "$(run)"; check "T21 avisa que não gravou" 1 "$(lines 'não gravou' "$t/out")"
+  check "T21 janela parada" '2026-01-01T00:00:00Z' "$(<"$t/state/last_run")"
+  check "T21 sem pendente vazio" 0 "$([[ -e $t/state/pending ]] && echo 1 || echo 0)"
+fi
+reset; mkdir -p "$t/state/.lock"
+check "T21 trava que não abre: sai 2" 2 "$(run)"; check "T21 diz que é a trava" 1 "$(lines 'não abriu a trava' "$t/out")"
 
 [[ $fails -eq 0 ]] && echo "integrity-watch: todos os testes passaram" || { echo "integrity-watch: $fails falha(s)"; exit 1; }

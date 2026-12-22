@@ -415,6 +415,7 @@ public sealed class Review135137SecurityTests(ITestOutputHelper output)
                 url=$(cat); echo "$url" >> "$FAKE/curl.log"
                 [[ -f $FAKE/hookfails && $url == *hook.invalid* ]] && exit 22
                 while [[ $# -gt 0 ]]; do [[ $1 == --data-binary ]] && printf '%s\n' "$2" >> "$FAKE/sent"; shift; done
+                printf 200
                 exit 0
                 """);
             ClearCurl();
