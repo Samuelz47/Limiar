@@ -1,7 +1,7 @@
 # Revisão de segurança: #150 (guardas de release de Ads) e #151 (monitor da INV-02), pós-merge, e decisão da P-276
 
 **Agente:** Security & Anti-Cheat · **Modelo:** Opus 5.6 · high · **Data:** 2026-12-22 · **Decisão:** D-117
-**Base revisada:** `main` em `db85571`. O #150 entrou em `f0e7641` e o #151 em `d841c42`, os dois sem a revisão do Security que pediam (`AGENTS.md` §2.6: Ads e alerta do ledger). Esta é a revisão obrigatória, feita depois do merge, autorizada pelo PO (P-286). Nenhum arquivo dos dois PRs mudou depois deles.
+**Base revisada:** `main` em `db85571`. O #150 entrou em `f0e7641` e o #151 em `d841c42`, os dois sem a revisão do Security que pediam (`AGENTS.md` §2.6: Ads e alerta do ledger). Esta é a revisão obrigatória, feita depois do merge, autorizada pelo PO (P-286). Nenhum script dos dois PRs mudou depois deles. Durante a revisão entraram o #155 (P-256, crash recovery) e o #156 (P-272 a P-274, consentimento e avisos); a branch foi posta sobre eles, que **não foram revistos aqui**.
 
 | PR | Entrega | O que foi lido |
 |---|---|---|
@@ -93,7 +93,7 @@
 
 #### SEC-R151-01 — Baixo — Api pendurada segura o alerta que a rodada já leu
 - **Onde:** `infra/monitor/integrity-watch.sh:105` (leitura dos contadores sem prazo), antes do envio. A leitura já não tinha prazo; o #151 cobriu só a conexão recusada.
-- **Cenário:** a violação sai no log e a api trava: aceita a conexão e não responde. O `wget` da imagem (BusyBox) espera 15 min por padrão. Até lá o `4402` já lido não sai, e as rodadas seguintes saem 0 com "outra rodada em andamento".
+- **Cenário:** a violação sai no log e a api trava: aceita a conexão e não responde. O `wget` do Alpine (BusyBox), o mesmo da imagem, espera **15 min** (medido). Até lá o `4402` já lido não sai, e as rodadas seguintes saem 0 com "outra rodada em andamento".
 - **Impacto:** alerta atrasado em cerca de 15 min, não perdido. A mesa já está suspensa pela A7. O heartbeat também para, então quem tiver `ALERT_HEARTBEAT_URL` percebe antes.
 - **Correção (P-288, BE/infra):** prazo de até 10 s na leitura dos contadores, no host (`timeout 10`) e no `wget` (`-T 8`), e um prazo também no `docker compose logs`. Estourou, vale o caminho que já existe para a api fora do ar. Conferi que o `timeout 10` resolve e mantém o teste do script verde. Inverter `SEC_R151_01_*`.
 
@@ -230,8 +230,8 @@ Os 4 `SEC_R150_*` falham contra o protótipo de §4, e o `SEC_R151_01_*` e o `02
 Executado neste ambiente, com .NET SDK 10.0.405, PostgreSQL 17 (Testcontainers), Flutter 3.50.4 e Android SDK 36:
 
 - `dotnet build -c Release`: 0 avisos, 0 erros.
-- `dotnet test -c Release`, tudo verde: Server 778 (772 da `main` + 6), Engine 200, Persistence 87, Bots 86, Contracts 69, Simulator 14.
-- `flutter analyze --fatal-infos --fatal-warnings`: `No issues found!`; `flutter test`: `+994: All tests passed!` (985 da `main` + 9).
+- `dotnet test -c Release`, tudo verde, já sobre o #155 e o #156: Server 783 (777 da `main` + 6), Engine 200, Persistence 87, Bots 86, Contracts 69, Simulator 14.
+- `flutter analyze --fatal-infos --fatal-warnings`: `No issues found!`; `flutter test`: `+1001: All tests passed!` (992 da `main` + 9).
 - `check_release_defines.sh --self-test`, `check_ads_formats.sh --self-test` e `--source`, `test-integrity-watch.sh`: ok.
 - **Builds reais** na cópia de §5, com IDs fictícios: APK, AAB, APK com intersticial e APK só com o canal. Permissões do APK: as do SDK já documentadas (P-198), mais `WAKE_LOCK` e `FOREGROUND_SERVICE`, que não estão em `docs/release` e entram na conferência do manifesto da P-207.
 
@@ -239,7 +239,6 @@ Executado neste ambiente, com .NET SDK 10.0.405, PostgreSQL 17 (Testcontainers),
 - **iOS:** nenhum IPA. A medição usou o código Dart compilado para iOS, mas num arquivo de Android; falta rodar a guarda num `App.framework/App` real.
 - **Build do repositório como está:** não compila (P-287). As evidências (d) e (e) do A6 têm de sair do build oficial.
 - **macOS:** o `bash` 3.2 e o `strings` de lá. Rodar os dois `--self-test` na máquina do build.
-- **Os 15 min do `wget`** são o padrão do BusyBox; medi que ele ainda esperava depois de 45 s.
 - **VPS:** `docker compose` real, webhook de verdade e o roteiro de deploy (P-190).
 
 ## 10. O que falta para a M4-T16, do lado do Security
