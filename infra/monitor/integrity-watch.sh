@@ -15,6 +15,16 @@
 #      observação (A7.4), não página; assentos em quarentena ou retidos (quarantinedSeats, retainedSeats) > 0 por 5
 #      rodadas seguidas viram uma linha de AVISO no log do cron, sem webhook (SEC-R127-03).
 #
+# API fora do ar (SEC-R137-03): violação achada no log é avisada mesmo sem /admin/integrity, dizendo que os contadores não
+# foram lidos. A janela do log avança (a mesma linha não volta a cada minuto); a base dos contadores, não. Sem violação no
+# log e sem contadores, a rodada sai 2 e a janela do log fica parada.
+#
+# Canal fora do ar (SEC-R137-02): o alerta que o webhook não aceitou fica em $ALERT_STATE_DIR/pending e vai de novo a cada
+# rodada até o canal aceitar; enquanto houver pendente não há heartbeat e a rodada sai 1. O pendente é UM registro, que soma
+# os alertas seguintes (contagem por EventId; valor e quanto subiu por contador): o canal que volta recebe uma mensagem só e
+# o arquivo não cresce. É gravado antes de o estado avançar. Entregue, vira pending.sent (só o último, para conferência).
+# Sem ALERT_WEBHOOK_URL nada fica pendente.
+#
 # Notificação (o CANAL é decisão do PO, P-190): sempre grava em $ALERT_LOG e no syslog (`logger`, se existir); se
 # ALERT_WEBHOOK_URL estiver no infra/.env, também faz um POST de texto puro nela (serve ntfy, Telegram sendMessage via
 # proxy próprio, Slack/Discord via adaptador…). O texto que SAI da VPS tem só EventId, contagens e contadores: mesa, chave
@@ -26,11 +36,14 @@
 #   ALERT_NAME          rótulo no texto (padrão: LIMIAR_DOMAIN do .env, senão o hostname)
 #   ALERT_LOG           padrão /var/log/limiar-integrity.alerts
 #   ALERT_STATE_DIR     padrão /var/lib/limiar-monitor (última rodada, contadores um a um, boot da api, rodadas com
-#                       assento em quarentena/retido)
+#                       assento em quarentena/retido, alerta pendente)
 #   ALERT_FIRST_WINDOW  janela da 1ª rodada, padrão 5m
 #   ALERT_HEARTBEAT_URL GET no fim de cada rodada OK (healthchecks.io etc.): o silêncio do cron também vira alerta lá
-# Saída: 0 = nada a alertar; 1 = alerta disparado; 2 = a própria rodada falhou (compose/log/contador ilegível).
+# Uso: integrity-watch.sh [--wait]   (--wait: espera até 2 min a rodada do cron terminar; para o deploy, infra/README.md)
+# Saída: 0 = nada a alertar; 1 = alerta disparado ou ainda pendente; 2 = sem alerta, mas a própria rodada falhou
+# (compose/log/contador ilegível, ou --wait sem a trava).
 set -uo pipefail
+wait_lock=0; [[ ${1:-} == --wait ]] && wait_lock=1
 cd "$(dirname "$0")/.."
 
 env_get() { [[ -f .env ]] && grep -E "^$1=" .env | tail -1 | cut -d= -f2- || true; }
@@ -47,106 +60,209 @@ heartbeat=$(cfg ALERT_HEARTBEAT_URL)
 
 log() { printf '%s integrity-watch: %s\n' "$(date -u +%FT%TZ)" "$*"; }
 fail() { log "FALHOU: $*"; exit 2; }
+# Falha de uma fonte não encerra a rodada: o pendente ainda é reenviado e a violação já lida, avisada.
+failed=0
+broken() { log "FALHOU: $*"; failed=1; }
 
 # curl com a URL pelo stdin (arquivo de config do curl, `-K -`): fora do argv (SEC-R127-02). Uso: curl_url URL [opções…]
+# O stderr é descartado: a mensagem de erro do curl pode citar a URL (ou o host dela), que é segredo.
 curl_url() {
   local url=$1; shift
   url=${url//\\/\\\\}; url=${url//\"/\\\"}
-  "$curl_cmd" -K - "$@" <<<"url = \"$url\""
+  "$curl_cmd" -K - "$@" <<<"url = \"$url\"" 2>/dev/null
 }
 
 mkdir -p "$state_dir" || fail "sem $state_dir"
-exec 9>"$state_dir/.lock"; flock -n 9 || { log "outra rodada em andamento"; exit 0; }
+exec 9>"$state_dir/.lock"
+if (( wait_lock )); then
+  flock -w 120 9 || fail "outra rodada não terminou em 2 min"
+else
+  flock -n 9 || { log "outra rodada em andamento"; exit 0; }
+fi
 
 now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 since=$first
 [[ -s $state_dir/last_run ]] && since=$(<"$state_dir/last_run")
 
 # --- 1. log -----------------------------------------------------------------------------------------------------------
-logs=$("${compose[@]}" logs --no-color --since "$since" api 2>&1) || fail "docker compose logs: ${logs:0:200}"
+logs_ok=1
+logs=$("${compose[@]}" logs --no-color --since "$since" api 2>&1) || { broken "docker compose logs: ${logs:0:200}"; logs_ok=0; logs=""; }
 pattern='\[(4401|4402|4404)\]|"EventId":[[:space:]]*\{?[^,}]*\b(4401|4402|4404)\b'
 hits=$(grep -E "$pattern" <<<"$logs" || true)
-summary=""
+declare -A found=()
 for id in 4401 4402 4404; do
   n=$(grep -cE "\[$id\]|\"EventId\":[[:space:]]*\{?[^,}]*\b$id\b" <<<"$hits" || true)
-  [[ ${n:-0} -gt 0 ]] && summary+="$id×$n "
+  [[ ${n:-0} -gt 0 ]] && found[$id]=$n
 done
 
 # --- 2. contadores ----------------------------------------------------------------------------------------------------
-body=$("${compose[@]}" exec -T api wget -q -O - http://127.0.0.1:8080/admin/integrity 2>&1) || fail "GET /admin/integrity: ${body:0:200}"
-num() { grep -oE "\"$1\":[0-9]+" <<<"$body" | head -1 | cut -d: -f2; }
 # Os "sempre 0" comparados um a um (SEC-R127-01). conservationViolations (P-192) é opcional: api anterior à M4-T29 não o tem.
 watched=(ledgerViolations cashOutRefusals suspendedTables cashOutReplays conservationViolations)
-declare -A cur=() prev=()
-for c in "${watched[@]}"; do
-  v=$(num "$c")
-  if [[ -z $v ]]; then
-    [[ $c == conservationViolations ]] && continue
-    fail "contador $c ausente na resposta: ${body:0:200}"
-  fi
-  cur[$c]=$v
-done
-boot=$(num bootedAtMs)
-
-# Estado da rodada anterior: uma linha `contador=valor` por contador. O formato antigo (um número só, a soma) vira base
-# igual à leitura atual, sem alertar pelos contadores nesta rodada (o log continua valendo).
-legacy=0
-if [[ -s $state_dir/counters ]]; then
-  if grep -qE '^[0-9]+$' "$state_dir/counters"; then
-    legacy=1; log "estado antigo (soma dos contadores) convertido para um contador por linha"
+declare -A cur=() prev=() rose=()
+num() { grep -oE "\"$1\":[0-9]+" <<<"$body" | head -1 | cut -d: -f2; }
+counters_ok=0; body=""
+if (( logs_ok )); then
+  if body=$("${compose[@]}" exec -T api wget -q -O - http://127.0.0.1:8080/admin/integrity 2>&1); then
+    counters_ok=1
+    for c in "${watched[@]}"; do
+      v=$(num "$c")
+      if [[ -z $v ]]; then
+        [[ $c == conservationViolations ]] && continue
+        broken "contador $c ausente na resposta: ${body:0:200}"; counters_ok=0; break
+      fi
+      cur[$c]=$v
+    done
   else
-    while IFS='=' read -r k v; do [[ $k =~ ^[A-Za-z]+$ && $v =~ ^[0-9]+$ ]] && prev[$k]=$v; done < "$state_dir/counters"
+    broken "GET /admin/integrity: ${body:0:200}"
   fi
 fi
-prev_boot=""; [[ -s $state_dir/boot ]] && prev_boot=$(<"$state_dir/boot")
 
-# Reinício: a hora do boot mudou; sem ela (api antiga ou 1ª rodada com ela), algum contador que caiu (só sobem no processo).
-restart=0
-if [[ -n $boot && -n $prev_boot ]]; then
-  [[ $boot != "$prev_boot" ]] && restart=1
-else
-  for c in "${!cur[@]}"; do (( cur[$c] < ${prev[$c]:-0} )) && restart=1; done
+if (( counters_ok )); then
+  boot=$(num bootedAtMs)
+
+  # Estado da rodada anterior: uma linha `contador=valor` por contador. O formato antigo (um número só, a soma) vira base
+  # igual à leitura atual, sem alertar pelos contadores nesta rodada (o log continua valendo).
+  legacy=0
+  if [[ -s $state_dir/counters ]]; then
+    if grep -qE '^[0-9]+$' "$state_dir/counters"; then
+      legacy=1; log "estado antigo (soma dos contadores) convertido para um contador por linha"
+    else
+      while IFS='=' read -r k v; do [[ $k =~ ^[A-Za-z]+$ && $v =~ ^[0-9]+$ ]] && prev[$k]=$v; done < "$state_dir/counters"
+    fi
+  fi
+  prev_boot=""; [[ -s $state_dir/boot ]] && prev_boot=$(<"$state_dir/boot")
+
+  # Reinício: a hora do boot mudou; sem ela (api antiga ou 1ª rodada com ela), algum contador que caiu (só sobem no processo).
+  restart=0
+  if [[ -n $boot && -n $prev_boot ]]; then
+    [[ $boot != "$prev_boot" ]] && restart=1
+  else
+    for c in "${!cur[@]}"; do (( cur[$c] < ${prev[$c]:-0} )) && restart=1; done
+  fi
+  if (( restart )); then
+    log "a api reiniciou desde a última rodada${boot:+ (bootedAtMs $prev_boot → $boot)}: base dos contadores volta a 0"
+    prev=()
+  fi
+
+  for c in "${watched[@]}"; do
+    [[ -n ${cur[$c]:-} ]] || continue
+    p=${prev[$c]:-0}; (( legacy )) && p=${cur[$c]}
+    (( cur[$c] > p )) && rose[$c]=$(( cur[$c] - p ))
+  done
+
+  # Observação (SEC-R127-03): assento em quarentena ou retido por 5 rodadas seguidas → aviso só no log do cron.
+  streak=0; [[ -s $state_dir/observe && $(<"$state_dir/observe") =~ ^[0-9]+$ ]] && streak=$(<"$state_dir/observe")
+  quarantined=$(num quarantinedSeats); retained=$(num retainedSeats)
+  if (( ${quarantined:-0} + ${retained:-0} > 0 )); then streak=$((streak + 1)); else streak=0; fi
 fi
-if (( restart )); then
-  log "a api reiniciou desde a última rodada${boot:+ (bootedAtMs $prev_boot → $boot)}: base dos contadores volta a 0"
-  prev=()
+
+# --- 3. alerta e pendente ---------------------------------------------------------------------------------------------
+# O registro do alerta (m_*): contagem por EventId, quanto subiu e valor por contador. Só números e nomes conhecidos.
+declare -A m_log=() m_delta=() m_val=()
+m_unread=0; m_corrupt=0; m_late=0
+
+compose_msg() {
+  local id c logs_part="" counters_part="" notes=""
+  for id in 4401 4402 4404; do [[ -n ${m_log[$id]:-} ]] && logs_part+="$id×${m_log[$id]} "; done
+  for c in "${watched[@]}"; do [[ -n ${m_delta[$c]:-} ]] && counters_part+="$c=${m_val[$c]} (+${m_delta[$c]}) "; done
+  (( m_unread )) && notes+="(contadores não lidos: /admin/integrity sem resposta) "
+  (( m_corrupt )) && notes+="(havia alerta pendente ilegível: confira o log local de alertas) "
+  (( m_late )) && notes+="(atrasado: envio anterior não confirmado) "
+  printf '%s' "ALERTA INV-02 [$name] ${logs_part:+log: ${logs_part}}${counters_part:+contadores: ${counters_part}}${notes}(detalhe no log da api: docker compose logs api | grep 'ALERTA INV-02')"
+}
+
+# Soma o que esta rodada achou ao registro.
+add_found() {
+  local id c
+  for id in "${!found[@]}"; do m_log[$id]=$(( ${m_log[$id]:-0} + found[$id] )); done
+  for c in "${!rose[@]}"; do m_delta[$c]=$(( ${m_delta[$c]:-0} + rose[$c] )); m_val[$c]=${cur[$c]}; done
+  (( counters_ok )) || m_unread=1
+}
+
+new=0; (( ${#found[@]} + ${#rose[@]} > 0 )) && new=1
+new_msg=""
+if (( new )); then add_found; new_msg=$(compose_msg); m_log=(); m_delta=(); m_val=(); m_unread=0; fi
+
+# Pendente de rodadas anteriores. Lido linha a linha contra formatos fixos (nada é executado); o que não bate marca o
+# registro como ilegível, e o aviso sai assim mesmo.
+pending=$state_dir/pending
+had_pending=0
+if [[ -e $pending ]]; then
+  had_pending=1; m_late=1; parsed=0
+  if [[ -f $pending && -r $pending ]]; then
+    while IFS= read -r line || [[ -n $line ]]; do
+      if [[ $line =~ ^(4401|4402|4404)=([0-9]{1,12})$ ]]; then
+        m_log[${BASH_REMATCH[1]}]=$(( ${m_log[${BASH_REMATCH[1]}]:-0} + 10#${BASH_REMATCH[2]} )); parsed=1
+      elif [[ $line =~ ^(ledgerViolations|cashOutRefusals|suspendedTables|cashOutReplays|conservationViolations)=([0-9]{1,18}):([0-9]{1,18})$ ]]; then
+        m_val[${BASH_REMATCH[1]}]=$(( 10#${BASH_REMATCH[2]} )); m_delta[${BASH_REMATCH[1]}]=$(( 10#${BASH_REMATCH[3]} )); parsed=1
+      elif [[ $line == unread=1 ]]; then m_unread=1
+      elif [[ $line == corrupt=1 ]]; then m_corrupt=1; parsed=1
+      else m_corrupt=1
+      fi
+    done < "$pending"
+  fi
+  (( parsed )) || m_corrupt=1
+fi
+(( new )) && add_found
+
+msg=""; (( new || had_pending )) && msg=$(compose_msg)
+
+# O pendente é gravado (arquivo temporário + mv) ANTES de o estado avançar: queda no meio da rodada não perde o alerta. Se
+# não deu para gravar, o estado não avança e a próxima rodada acha tudo de novo.
+saved=1
+if (( new )) && [[ -n $webhook ]]; then
+  {
+    for id in "${!m_log[@]}"; do printf '%s=%s\n' "$id" "${m_log[$id]}"; done
+    for c in "${!m_delta[@]}"; do printf '%s=%s:%s\n' "$c" "${m_val[$c]}" "${m_delta[$c]}"; done
+    (( m_unread )) && echo unread=1
+    (( m_corrupt )) && echo corrupt=1
+    true
+  } > "$pending.tmp" && mv -fT "$pending.tmp" "$pending" || { broken "não gravou $pending: o estado não avança"; saved=0; }
 fi
 
-detail=""; counters_up=0
-for c in "${watched[@]}"; do
-  [[ -n ${cur[$c]:-} ]] || continue
-  p=${prev[$c]:-0}; (( legacy )) && p=${cur[$c]}
-  if (( cur[$c] > p )); then counters_up=1; detail+="$c=${cur[$c]} (+$(( cur[$c] - p ))) "; fi
-done
-
-# Observação (SEC-R127-03): assento em quarentena ou retido por 5 rodadas seguidas → aviso só no log do cron.
-streak=0; [[ -s $state_dir/observe && $(<"$state_dir/observe") =~ ^[0-9]+$ ]] && streak=$(<"$state_dir/observe")
-quarantined=$(num quarantinedSeats); retained=$(num retainedSeats)
-if (( ${quarantined:-0} + ${retained:-0} > 0 )); then streak=$((streak + 1)); else streak=0; fi
-
-# Só avança o estado depois de ler as duas fontes (se uma falhou, a janela e a base antigas valem na próxima rodada).
-echo "$now" > "$state_dir/last_run"
-for c in "${!cur[@]}"; do printf '%s=%s\n' "$c" "${cur[$c]}"; done > "$state_dir/counters"
-if [[ -n $boot ]]; then echo "$boot" > "$state_dir/boot"; else rm -f "$state_dir/boot"; fi
-echo "$streak" > "$state_dir/observe"
-if (( streak == 5 || (streak > 5 && streak % 60 == 0) )); then
-  log "AVISO: quarantinedSeats=${quarantined:-0} retainedSeats=${retained:-0} há $streak rodadas seguidas: carteira/escrow" \
-      "instável (04 A7.4); confira o log da api (Matchmaker: quarentena, recompra incerta, regravação do escrow atrasado)"
+# Log local e syslog recebem o que é novo nesta rodada (o reenvio não repete). Sem webhook, um pendente que sobrou de quando
+# havia um canal é registrado uma vez antes de sair da fila.
+[[ -n $new_msg || -n $webhook ]] || new_msg=$msg
+if [[ -n $new_msg ]]; then
+  log "$new_msg"
+  printf '%s %s\n' "$now" "$new_msg" >> "$alert_log" 2>/dev/null || log "aviso: não gravou $alert_log"
+  command -v logger >/dev/null && logger -t limiar-integrity -p user.crit -- "$new_msg" || true
 fi
 
-if [[ -z $summary && $counters_up -eq 0 ]]; then
+# --- 4. estado --------------------------------------------------------------------------------------------------------
+# A janela do log avança quando as duas fontes foram lidas, ou quando o que o log mostrou já virou alerta (senão a mesma
+# linha voltaria a cada minuto com a api fora). A base dos contadores só avança com leitura.
+if (( saved && logs_ok && (counters_ok || new) )); then echo "$now" > "$state_dir/last_run"; fi
+if (( saved && counters_ok )); then
+  for c in "${!cur[@]}"; do printf '%s=%s\n' "$c" "${cur[$c]}"; done > "$state_dir/counters"
+  # Sem a hora do boot (api antiga) o arquivo fica vazio, que vale como ausente.
+  if [[ -n $boot ]]; then echo "$boot"; fi > "$state_dir/boot"
+  echo "$streak" > "$state_dir/observe"
+  if (( streak == 5 || (streak > 5 && streak % 60 == 0) )); then
+    log "AVISO: quarantinedSeats=${quarantined:-0} retainedSeats=${retained:-0} há $streak rodadas seguidas: carteira/escrow" \
+        "instável (04 A7.4); confira o log da api (Matchmaker: quarentena, recompra incerta, regravação do escrow atrasado)"
+  fi
+fi
+
+# --- 5. envio ---------------------------------------------------------------------------------------------------------
+if (( ! new && ! had_pending )); then
+  (( failed )) && exit 2
   [[ -z $heartbeat ]] || curl_url "$heartbeat" -fsS -m 10 -o /dev/null || log "aviso: heartbeat falhou"
   exit 0
 fi
 
-msg="ALERTA INV-02 [$name] ${summary:+log: ${summary}}${detail:+contadores: ${detail}}(detalhe no log da api: docker compose logs api | grep 'ALERTA INV-02')"
-log "$msg"
-printf '%s %s\n' "$now" "$msg" >> "$alert_log" 2>/dev/null || log "aviso: não gravou $alert_log"
-command -v logger >/dev/null && logger -t limiar-integrity -p user.crit -- "$msg" || true
+# Tira da fila sem apagar: fica a cópia do último registro.
+dequeue() { [[ ! -e $pending ]] || mv -fT "$pending" "$pending.sent" || log "aviso: não tirou $pending da fila: o alerta vai de novo"; }
+
 if [[ -n $webhook ]]; then
-  curl_url "$webhook" -fsS -m 15 -o /dev/null --data-binary "$msg" -H 'Content-Type: text/plain; charset=utf-8' -H 'Title: Limiar INV-02' \
-    || log "ERRO: o webhook recusou o alerta (confira ALERT_WEBHOOK_URL); o alerta ficou só no log local"
+  if curl_url "$webhook" -fsS -m 15 -o /dev/null --data-binary "$msg" -H 'Content-Type: text/plain; charset=utf-8' -H 'Title: Limiar INV-02'; then
+    dequeue
+    (( had_pending )) && log "alerta pendente entregue"
+  else
+    log "ERRO: o webhook recusou o alerta (confira ALERT_WEBHOOK_URL); fica pendente e vai de novo na próxima rodada"
+  fi
 else
+  dequeue
   log "AVISO: ALERT_WEBHOOK_URL não definido, o alerta ficou só no log local (P-190: canal a escolher pelo PO)"
 fi
 exit 1
