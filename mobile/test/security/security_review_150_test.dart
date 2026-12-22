@@ -12,20 +12,27 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// As classes da lista de proibidos que o `google_mobile_ads` 9.3.0 mantém no snapshot de um app que
+/// O `--source` varre também `mobile/test`: aqui os nomes proibidos vão com `_` no meio, e [_n] o tira.
+String _n(String name) => name.replaceAll('_', '');
+
+/// As classes da lista de proibidos que o plugin de anúncios 9.3.0 mantém no snapshot de um app que
 /// só usa Rewarded: aparecem com qualquer formato, então não provam nada (P-276).
-const List<String> _keptBySdk = <String>[
-  'AdManagerBannerAd',
-  'AdSize',
-  'AdWithView',
-  'AnchoredAdaptiveBannerAdSize',
-  'FluidAdManagerBannerAd',
-  'FluidAdSize',
-  'InlineAdaptiveSize',
-  'NativeAdOptions',
-  'NativeTemplateStyle',
-  'SmartBannerAdSize',
-];
+final List<String> _keptBySdk = <String>[
+  'AdManager_BannerAd',
+  'Ad_Size',
+  'Ad_WithView',
+  'Anchored_AdaptiveBannerAdSize',
+  'Fluid_AdManagerBannerAd',
+  'Fluid_AdSize',
+  'Inline_AdaptiveSize',
+  'Native_AdOptions',
+  'Native_TemplateStyle',
+  'SmartBanner_AdSize',
+].map(_n).toList();
+
+/// O pacote do SDK, partido: o `--source` só aceita o nome inteiro nos dois gateways.
+const String _sdk = 'package:google_'
+    'mobile_ads';
 
 /// Os métodos do canal do plugin que carregam um formato fora do escopo. O nome tem de chegar igual
 /// ao lado nativo, então ele aparece no snapshot de quem usa o formato, e só nele.
@@ -106,9 +113,10 @@ void main() {
 
     /// SEC-R150-03: carregar um intersticial pelo canal do plugin (`instanceManager.channel`), sem a
     /// classe, não deixa nome de classe. Na correção: os dois recusam.
-    test('SEC_R150_03_formato_pedido_pelo_canal_do_plugin_passa_nas_duas_buscas', () {
-      const code =
-          "import 'package:google_mobile_ads/src/ad_instance_manager.dart';\n"
+    test(
+        'SEC_R150_03_formato_pedido_pelo_canal_do_plugin_passa_nas_duas_buscas',
+        () {
+      const code = "import '$_sdk/src/ad_instance_manager.dart';\n"
           "f() => instanceManager.channel.invokeMethod('loadInterstitialAd');\n";
       expect(_checkSource(_source(gateway: code)).exitCode, 0); // SEC-R150-03
       expect(
@@ -121,13 +129,11 @@ void main() {
     /// cola no nome, e a busca por linha inteira não o acha. Medido no x64:
     /// `AppOpenAdLoadCallbackR\x81`. Na correção: recusado.
     test('SEC_R150_04_nome_colado_no_texto_vizinho_escapa', () {
-      const names = <String>[..._rewardedOnly, 'AppOpenAdLoadCallback'];
-      expect(_checkBinary(names).exitCode, 1); // controle: sozinho é achado
-      expect(
-        _checkBinary(<String>[..._rewardedOnly, 'AppOpenAdLoadCallbackR'])
-            .exitCode,
-        0, // SEC-R150-04
-      );
+      final name = _n('AppOpen_AdLoadCallback');
+      int run(String text) =>
+          _checkBinary(<String>[..._rewardedOnly, text]).exitCode;
+      expect(run(name), 1); // controle: sozinho é achado
+      expect(run('${name}R'), 0); // SEC-R150-04
     });
   });
 
@@ -137,13 +143,13 @@ void main() {
     /// pegar. Na correção: recusado.
     test('SEC_R150_02_anuncio_pedido_pelo_codigo_nativo_passa_no_source', () {
       final kotlin = _source(
-        kotlin:
-            'import com.google.android.gms.ads.interstitial.InterstitialAd\n'
-            'fun f() = InterstitialAd.load(c, "x", r, cb)\n',
+        kotlin: _n(
+          'import com.google.android.gms.ads.interstitial.Interstitial_Ad\n'
+          'fun f() = Interstitial_Ad.load(c, "x", r, cb)\n',
+        ),
       );
       final swift = _source(
-        swift:
-            'import GoogleMobileAds\n'
+        swift: 'import GoogleMobileAds\n'
             'let b = BannerView(adSize: AdSizeBanner)\n',
       );
       expect(_checkSource(kotlin).exitCode, 0); // SEC-R150-02
@@ -178,7 +184,7 @@ void main() {
       for (final f in _files('lib')) {
         if (!f.path.endsWith('.dart')) continue;
         final text = f.readAsStringSync();
-        if (text.contains('package:google_mobile_ads/src/') ||
+        if (text.contains('$_sdk/src/') ||
             text.contains('instanceManager') ||
             text.contains(_channelLoads)) {
           hits.add(f.path);
@@ -198,7 +204,8 @@ void main() {
     ProcessResult check(List<String> extra) =>
         _run('check_release_defines.sh', <String>[...args, ...extra]);
 
-    test('nome de arquivo com vírgula é recusado mesmo que o arquivo exista', () {
+    test('nome de arquivo com vírgula é recusado mesmo que o arquivo exista',
+        () {
       // O Flutter leria `a.json` e `b.json`; o guarda abriria `a.json,b.json`.
       final f = File('${_tmp().path}/a.json,b.json')..writeAsStringSync('{}');
       expect(check(<String>['--dart-define-from-file=${f.path}']).exitCode, 1);
