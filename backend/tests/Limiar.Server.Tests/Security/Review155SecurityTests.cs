@@ -11,20 +11,20 @@ namespace Limiar.Server.Tests.Security;
 
 /// <summary>
 /// Revisão pós-merge do Security do #155 (conferência do ledger por mesa no crash recovery, P-256, D-119),
-/// <c>docs/reviews/m4-155-156-security-review.md</c>, no PostgreSQL real. O <c>SEC_R155_01_*</c> <b>documenta o comportamento
-/// atual</b> e deve ser <b>invertido</b> pela correção; os outros são propriedades que o #155 tem de manter.
+/// <c>docs/reviews/m4-155-156-security-review.md</c>, no PostgreSQL real. O <c>SEC_R155_01_*</c> documentava o
+/// defeito e foi <b>invertido</b> pela correção (P-217); os outros são propriedades que o #155 tem de manter.
 /// </summary>
 [Collection("pg")]
 public sealed class Review155SecurityTests(PgContainerFixture pg)
 {
     /// <summary>
-    /// <b>SEC-R155-01 (Baixo).</b> O banco não responde à conferência de uma mesa com diferença: sai um <c>Critical</c> sem
-    /// EventId, que o monitor não lê (ele procura 4401, 4402 e 4404), e nenhum outro boot confere a mesa. Na correção sai um
-    /// 4404 da mesa dizendo que o ledger não foi conferido (junto da P-217). As devoluções acontecem todas, mesmo com todas as
-    /// conferências sem resposta, no tempo do teto de cada uma.
+    /// <b>SEC-R155-01 (Baixo), corrigido na P-217.</b> O banco não responde à conferência de uma mesa com diferença: antes saía
+    /// um <c>Critical</c> sem EventId, que o monitor não lê (ele procura 4401, 4402 e 4404). Agora sai <b>um</b> 4404 por mesa
+    /// dizendo que o ledger não foi conferido, sem valor (asserção invertida). Nenhum outro boot a confere nem repete o alerta.
+    /// As devoluções acontecem todas, mesmo com todas as conferências sem resposta, no tempo do teto de cada uma.
     /// </summary>
     [Fact]
-    public async Task SEC_R155_01_an_unanswered_audit_is_neither_paged_nor_retried()
+    public async Task SEC_R155_01_an_unanswered_audit_raises_one_4404_without_an_amount_per_table()
     {
         await using var db = await pg.CreateAsync();
         string[] tables = ["ta", "tb", "tc"];
@@ -47,10 +47,15 @@ public sealed class Review155SecurityTests(PgContainerFixture pg)
         Assert.Equal(await db.GrantedAsync() - 300, await db.ChipsInSystemAsync());
         var critical = log.Entries.Where(e => e.Level == LogLevel.Critical).ToList();
         Assert.Equal(3, critical.Count);
-        Assert.All(critical, e => Assert.Equal(0, e.Id)); // SEC-R155-01: não é 4404, ninguém é avisado
+        Assert.All(critical, e => Assert.Equal(IntegrityLog.ManualAdjustId.Id, e.Id)); // SEC-R155-01 corrigido: o monitor lê
+        Assert.All(critical, e => Assert.NotNull(e.Error));
+        Assert.Equal(tables, log.NotAudited);
+        Assert.Empty(log.Adjusts); // nenhum valor
+        Assert.Contains(log.Entries, e => e.Message.Contains("conferido em 0 mesa(s), 0 com diferença, 3 sem resposta", StringComparison.Ordinal));
 
         await Recovery(db.Ledger, db, log).StartingAsync(CancellationToken.None);
-        Assert.Empty(log.Adjusts); // SEC-R155-01: o boot seguinte, com o banco bom, não confere
+        Assert.Empty(log.Adjusts); // o boot seguinte, com o banco bom, não confere
+        Assert.Equal(tables, log.NotAudited); // nem repete o alerta
         foreach (var t in tables) Assert.Equal(100, await db.Wallet.GetTableNetAsync(t));
     }
 
@@ -86,7 +91,8 @@ public sealed class Review155SecurityTests(PgContainerFixture pg)
 
     /// <summary>
     /// A devolução falha e o banco some em seguida (nenhuma conexão nova): não dá para saber se a mesa esvaziou. O erro que
-    /// derruba a partida é o da devolução, a dúvida fica no log <c>Critical</c>, e o boot seguinte paga e confere.
+    /// derruba a partida é o da devolução, a dúvida sai num 4404 "ledger não conferido" sem valor (P-217), e o boot seguinte paga
+    /// e confere.
     /// </summary>
     [Fact]
     public async Task Property_the_database_gone_after_a_failed_refund_keeps_the_original_error()
@@ -112,13 +118,17 @@ public sealed class Review155SecurityTests(PgContainerFixture pg)
         }
         finally { AppDomain.CurrentDomain.FirstChanceException -= OnError; }
         Assert.True(gone);
-        Assert.Contains(log.Entries, e => e.Level == LogLevel.Critical
-            && e.Message.Contains("não deu para saber se ela ficou sem escrow", StringComparison.Ordinal));
+        var doubt = Assert.Single(log.Entries, e => e.Level == LogLevel.Critical);
+        Assert.Equal(IntegrityLog.ManualAdjustId.Id, doubt.Id);
+        Assert.Contains("não deu para saber se ela ficou sem escrow", doubt.Message, StringComparison.Ordinal);
+        Assert.NotNull(doubt.Error);
+        Assert.Equal(["ta"], log.NotAudited);
         Assert.Empty(log.Adjusts);
 
         await AllowRefundsAsync(db);
         await Recovery(db.Ledger, db, log).StartingAsync(CancellationToken.None);
         Assert.Equal(["ta: 100"], log.Adjusts);
+        Assert.Equal(["ta"], log.NotAudited);
         Assert.Equal(await db.GrantedAsync() - 100, await db.ChipsInSystemAsync());
 
         void OnError(object? _, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e)
@@ -176,6 +186,7 @@ public sealed class Review155SecurityTests(PgContainerFixture pg)
             await AllowRefundsAsync(db);
         }
         Assert.Equal(expected, log.Adjusts.Order(StringComparer.Ordinal));
+        Assert.Empty(log.NotAudited); // toda leitura respondeu
         Assert.Equal(0, await db.ScalarAsync("SELECT count(*) FROM table_escrow"));
         Assert.Equal(before, await db.ChipsInSystemAsync());
     }
@@ -209,15 +220,20 @@ public sealed class Review155SecurityTests(PgContainerFixture pg)
 
     private sealed class EventLog : ILogger<EscrowRecoveryService>
     {
-        private readonly ConcurrentQueue<(int Id, LogLevel Level, string Message)> _entries = new();
-        public IReadOnlyList<(int Id, LogLevel Level, string Message)> Entries => [.. _entries];
-        /// <summary>Os 4404 dados, como "mesa: valor", na ordem.</summary>
+        private readonly ConcurrentQueue<(int Id, LogLevel Level, string Message, Exception? Error)> _entries = new();
+        public IReadOnlyList<(int Id, LogLevel Level, string Message, Exception? Error)> Entries => [.. _entries];
+        /// <summary>Os 4404 com valor, como "mesa: valor", na ordem.</summary>
         public IReadOnlyList<string> Adjusts =>
-            [.. Entries.Where(e => e.Id == IntegrityLog.ManualAdjustId.Id)
+            [.. Entries.Where(e => e.Id == IntegrityLog.ManualAdjustId.Id && !IsNotAudited(e.Message))
                 .Select(e => e.Message["ALERTA INV-02 mesa ".Length..e.Message.IndexOf(" fichas", StringComparison.Ordinal)])];
+        /// <summary>As mesas dos 4404 "ledger não conferido" (P-217), na ordem.</summary>
+        public IReadOnlyList<string> NotAudited =>
+            [.. Entries.Where(e => e.Id == IntegrityLog.ManualAdjustId.Id && IsNotAudited(e.Message))
+                .Select(e => e.Message["ALERTA INV-02 mesa ".Length..e.Message.IndexOf(": ledger não conferido", StringComparison.Ordinal)])];
+        private static bool IsNotAudited(string message) => message.Contains(": ledger não conferido", StringComparison.Ordinal);
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
         public bool IsEnabled(LogLevel logLevel) => true;
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-            _entries.Enqueue((eventId.Id, logLevel, formatter(state, exception)));
+            _entries.Enqueue((eventId.Id, logLevel, formatter(state, exception), exception));
     }
 }
