@@ -15,17 +15,41 @@ import '../../../support/table_harness.dart';
 
 /// Cartas do oponente em dois grupos (`docs/05` §4.4; P-144).
 
-List<bool> _faces(int closed, int open) => <bool>[
-      for (var i = 0; i < closed; i++) false,
-      for (var i = 0; i < open; i++) true,
+/// [closed] fechadas e depois [values] à mostra; a primeira à mostra é a revelada.
+List<MiniCard> _cards(int closed, List<int> values, {int revealedAt = 0}) =>
+    <MiniCard>[
+      for (var i = 0; i < closed; i++) (value: null, revealed: false),
+      for (var i = 0; i < values.length; i++)
+        (value: values[i], revealed: i == revealedAt),
     ];
 
 Rect _rect(MiniSlot s) => Rect.fromLTWH(
       s.left.toDouble(),
       s.top.toDouble(),
-      CardSize.mini.widthAp.toDouble(),
+      s.width.toDouble(),
       s.height.toDouble(),
     );
+
+/// O que precisa ficar descoberto: na mini, o selo do canto (a 1 ap da borda, sem a margem
+/// direita); a ficha inteira.
+Rect _valueRect(MiniSlot s, int value) => s.chip
+    ? _rect(s)
+    : Rect.fromLTWH(
+        s.left + 1.0,
+        s.top + 1.0,
+        cornerWidthAp(value) - 1.0,
+        9,
+      );
+
+/// Valores de teste: tudo positivo, tudo −1, −1 alternado e um baralho misto.
+List<List<int>> _valueSets(int n) => <List<int>>[
+      List<int>.filled(n, 7),
+      List<int>.filled(n, -1),
+      <int>[for (var i = 0; i < n; i++) i.isEven ? -1 : 4],
+      <int>[
+        for (var i = 0; i < n; i++) const [5, 1, 2, -1, 3, 6, 1][i % 7],
+      ],
+    ];
 
 const _hidden = HiddenCardDto();
 PublicCardDto _open(int v, [CardOrigin origin = CardOrigin.hit]) =>
@@ -65,41 +89,88 @@ class _Store extends TableStore {
 
 void main() {
   group('MiniHandPlan', () {
-    test('0..3 fechadas × 0..26 à mostra: sem sobreposição e dentro do assento',
-        () {
-      for (var closed = 0; closed <= 3; closed++) {
-        for (var open = 0; open <= 26; open++) {
-          final faces = _faces(closed, open);
-          final plan = MiniHandPlan.of(faces);
-          final reason = '$closed fechadas, $open à mostra';
-          expect(plan.slots, hasLength(faces.length), reason: reason);
-          final hidden = <Rect>[];
-          final shown = <Rect>[];
-          for (var i = 0; i < faces.length; i++) {
-            final slot = plan.slots[i];
-            if (slot == null) continue;
-            final r = _rect(slot);
-            expect(r.left, greaterThanOrEqualTo(0), reason: reason);
-            expect(
-              r.right,
-              lessThanOrEqualTo(TableGeometry.seatWidthAp),
-              reason: reason,
-            );
-            (faces[i] ? shown : hidden).add(r);
-          }
-          expect(hidden, hasLength(closed), reason: reason);
-          expect(shown.length + plan.overflow, open, reason: reason);
-          for (final h in hidden) {
-            for (final o in shown) {
-              expect(h.overlaps(o), isFalse, reason: reason);
+    test(
+      '0..3 fechadas × 0..26 à mostra: todo valor visível inteiro, revelada sempre visível',
+      () {
+        for (var closed = 0; closed <= 3; closed++) {
+          for (var open = 0; open <= 26; open++) {
+            for (final values in _valueSets(open)) {
+              for (final revealedAt in <int>{0, open ~/ 2, open - 1}) {
+                if (open > 0 && revealedAt < 0) continue;
+                final cards = _cards(closed, values, revealedAt: revealedAt);
+                final plan = MiniHandPlan.of(cards);
+                final reason = '$closed + $values (revelada $revealedAt)';
+                final placed = <(int, MiniSlot)>[
+                  for (var i = 0; i < cards.length; i++)
+                    if (plan.slots[i] case final slot?) (i, slot),
+                ];
+                final all = <MiniSlot>[
+                  for (final (_, slot) in placed) slot,
+                  if (plan.overflowSlot case final slot?) slot,
+                ];
+                for (final slot in all) {
+                  final r = _rect(slot);
+                  expect(r.left, greaterThanOrEqualTo(0), reason: reason);
+                  expect(
+                    r.right,
+                    lessThanOrEqualTo(TableGeometry.seatWidthAp),
+                    reason: reason,
+                  );
+                  expect(
+                    r.bottom,
+                    lessThanOrEqualTo(SeatMetrics.cardsHeightAp),
+                    reason: reason,
+                  );
+                }
+                final shownOpen = placed.where((p) => p.$1 >= closed).toList();
+                expect(
+                  placed.length - shownOpen.length,
+                  closed,
+                  reason: reason,
+                );
+                expect(shownOpen.length + plan.overflow, open, reason: reason);
+                if (open > 0) {
+                  expect(
+                    plan.slots[closed + revealedAt],
+                    isNotNull,
+                    reason: reason,
+                  );
+                }
+                for (var k = 0; k < shownOpen.length; k++) {
+                  final (i, slot) = shownOpen[k];
+                  final value = _valueRect(slot, cards[i].value!);
+                  // nada pintado depois cobre o valor
+                  for (final (_, later) in shownOpen.skip(k + 1)) {
+                    expect(
+                      value.overlaps(_rect(later)),
+                      isFalse,
+                      reason: reason,
+                    );
+                  }
+                  if (plan.overflowSlot case final extra?) {
+                    expect(
+                      value.overlaps(_rect(extra)),
+                      isFalse,
+                      reason: reason,
+                    );
+                  }
+                  for (final (_, h) in placed.take(closed)) {
+                    expect(
+                      _rect(h).overlaps(_rect(slot)),
+                      isFalse,
+                      reason: reason,
+                    );
+                  }
+                }
+              }
             }
           }
         }
-      }
-    });
+      },
+    );
 
     test('fechadas em cima (só o topo), à mostra embaixo (carta inteira)', () {
-      final plan = MiniHandPlan.of(_faces(2, 1));
+      final plan = MiniHandPlan.of(_cards(2, <int>[5]));
       expect(plan.slots[0]!.top, 0);
       expect(plan.slots[0]!.height, 6);
       expect(plan.slots[2]!.top, 8);
@@ -112,29 +183,53 @@ void main() {
     });
 
     test('sem à mostra, as fechadas aparecem inteiras na linha de baixo', () {
-      final plan = MiniHandPlan.of(_faces(3, 0));
-      for (final slot in plan.slots) {
+      for (final slot in MiniHandPlan.of(_cards(3, <int>[])).slots) {
         expect(slot!.top, 8);
         expect(slot.height, 20);
       }
     });
 
     test('grupo vazio não ocupa lugar', () {
-      expect(MiniHandPlan.of(_faces(0, 2)).slots.map((s) => s!.top), [8, 8]);
-      expect(MiniHandPlan.of(const <bool>[]).slots, isEmpty);
+      expect(
+        MiniHandPlan.of(_cards(0, <int>[2, 3])).slots.map((s) => s!.top),
+        <int>[8, 8],
+      );
+      expect(MiniHandPlan.of(const <MiniCard>[]).slots, isEmpty);
     });
 
-    test('a ordem do snapshot manda: o grupo sai de faceUp, não da posição',
-        () {
-      final plan = MiniHandPlan.of(<bool>[true, false, true, false]);
-      expect(plan.slots.map((s) => s!.top), [8, 0, 8, 0]);
+    test('minis enquanto os valores cabem; depois, fichas', () {
+      bool chips(List<int> values) =>
+          MiniHandPlan.of(_cards(0, values)).slots.any((s) => s!.chip);
+      expect(chips(<int>[5, 1, 2]), isFalse);
+      expect(chips(<int>[-1, 7, 2]), isFalse);
+      expect(chips(<int>[5, 1, 2, 3]), isTrue);
+      expect(chips(<int>[-1, -1, 2]), isTrue);
     });
 
-    test('mais de 5 à mostra: as 5 últimas e +k', () {
-      final plan = MiniHandPlan.of(_faces(2, 9));
-      expect(plan.overflow, 4);
-      expect(plan.slots.sublist(2, 6), everyElement(isNull));
-      expect(plan.slots.sublist(6), everyElement(isNotNull));
+    test('até 8 positivas aparecem todas; a 9ª resume as mais antigas', () {
+      expect(MiniHandPlan.of(_cards(2, List<int>.filled(8, 1))).overflow, 0);
+      final plan = MiniHandPlan.of(_cards(2, List<int>.filled(9, 1)));
+      expect(plan.overflow, greaterThan(0));
+      // a revelada (a 1ª à mostra) fica; somem as seguintes
+      expect(plan.slots[2], isNotNull);
+      expect(plan.slots[3], isNull);
+    });
+    test('nunca mostra menos que 5 cartas, com até 7 "−1" no baralho', () {
+      for (var open = 1; open <= 14; open++) {
+        for (var mask = 0; mask < (1 << open); mask++) {
+          final minus = mask.toRadixString(2).replaceAll('0', '').length;
+          if (minus > 7) continue;
+          final plan = MiniHandPlan.of(<MiniCard>[
+            for (var i = 0; i < open; i++)
+              (value: mask & (1 << i) != 0 ? -1 : 3, revealed: i == 0),
+          ]);
+          expect(
+            open - plan.overflow,
+            greaterThanOrEqualTo(open < 5 ? open : 5),
+            reason: '$open à mostra, máscara $mask',
+          );
+        }
+      }
     });
   });
 
@@ -181,7 +276,8 @@ void main() {
       'mistas_resumidas': _allSeats(<CardDto>[
         _hidden,
         _hidden,
-        for (var i = 0; i < 9; i++) _open(1),
+        _open(5, CardOrigin.reveal),
+        for (var i = 0; i < 10; i++) _open(i.isEven ? 1 : -1),
       ]),
       'desistido': _allSeats(
         <CardDto>[_hidden, _hidden, _open(4, CardOrigin.reveal)],
@@ -203,17 +299,17 @@ void main() {
     }
 
     testWidgets('+k só quando não cabem', (tester) async {
-      await pump(tester, cases['abertas']!);
+      await pump(tester, cases['mistas_mesa_cheia']!);
       expect(find.byKey(const Key('opponent-overflow')), findsNothing);
       await pump(tester, cases['mistas_resumidas']!);
-      expect(find.text('+4'), findsNWidgets(5));
+      expect(find.byKey(const Key('opponent-overflow')), findsNWidgets(5));
     });
 
     testWidgets('leitor de tela diz os grupos e omite o vazio', (tester) async {
       final handle = tester.ensureSemantics();
       await pump(tester, cases['mistas_resumidas']!);
       expect(
-        find.bySemanticsLabel(RegExp('2 fechadas, 9 à mostra')),
+        find.bySemanticsLabel(RegExp('2 fechadas, 11 à mostra')),
         findsNWidgets(5),
       );
       await pump(tester, cases['fechadas']!);

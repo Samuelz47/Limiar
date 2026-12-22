@@ -350,9 +350,15 @@ A "melhor mão" do showdown (§5.1) continua só nas cartas e só para quem cheg
 |---|---|---|
 | Fechadas | 23–29 ap (6 ap) | Só o topo do verso mini, encaixado sobre a base do avatar. Passo `min(15, 20 / (n − 1))`: 2 cartas = 29 ap, sem se tocar; 3 = 34 ap |
 | Vão | 29–31 ap | Vazio |
-| À mostra | 31–51 ap | Minis inteiras com o valor no canto. Passo `20 / (m − 1)` entre 5 e 10 ap |
+| À mostra | 31–51 ap | Minis ou fichas de valor (abaixo) |
 
-- A linha de baixo cabe **5** cartas no passo mínimo (14 + 4 × 5 = 34 ap; abaixo de 5 ap o valor do canto some sob a carta seguinte). Com `m > 5`, aparecem as **5 últimas** da lista do servidor e uma etiqueta `+k` (`k = m − 5`) sobre o canto inferior esquerdo da linha, sem cobrir os valores.
+**Todo valor visível aparece inteiro.** O selo do canto da mini termina a 7 ap da borda (a 13 ap no −1). Meio selo mente: um `−1` cortado se lê `−` e, junto do vizinho, `− 7` vira −7.
+
+- **Minis**, enquanto cada carta coberta puder mostrar o selo inteiro (passo ≥ 7 ap; ≥ 13 ap no −1; a soma dos passos ≤ 20 ap): até 3 cartas, ou 2 cobertas com um −1 entre elas.
+- **Fichas de valor**, daí em diante: plaquinhas de papel (`paper100`) de 9 ap de altura, com `cardInk` e o −1 em `jade700`, para duas vizinhas não se lerem como um número só. Largura 7 ap; o −1, 9 ap (sinal estreito de 3 ap, desenhado). Vão de 2 ap, até duas fileiras, na ordem do servidor. Cabem 8 positivas.
+- Se não couberem, somem as **mais antigas, nunca a revelada** (`origin: reveal`), e a etiqueta `+k` (fundo `ink900`) abre a primeira fileira. Com até 7 cartas −1 no baralho, ficam sempre visíveis pelo menos 5 à mostra (ou todas, se forem menos).
+- Desenhado em código, sem asset novo. A melhor mão do showdown contorna as fichas em `gold500`; na ficha não há flip.
+
 - Grupo vazio some. Sem cartas à mostra (escolha da revelada), as fechadas aparecem inteiras na linha de baixo.
 - O showdown vira as fechadas, que passam para a linha de baixo. No `Desistir`, o que continuar fechado fica acinzentado como hoje.
 - O nome desce para 52 ap: o assento cresce 5 ap (70 ap + nome; ≈ 79,5 ap com texto 1,3, dentro dos 80 ap mínimos do arco).
@@ -538,4 +544,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior). Por padrão respeit
 | 2026-12-21 | D-104 | §4.6: `obtained` só diz que o jogador respondeu (sem `npa`; a personalização segue o TC string que o SDK lê); o fluxo do UMP é refeito a cada vídeo; o Perfil atualiza as informações de consentimento, sem formulário, antes de ler o requisito das opções de privacidade (P-214 texto, P-216; SEC-R132-01..03). Sem regra de `01`/`02`, sem mudança de contrato; sem asset novo | Mobile & Game Feel Dev |
 | 2026-12-21 | D-110 | §4.6: o Perfil não chama o UMP num build sem bloco de anúncio; uma atualização bem-sucedida das informações de consentimento por sessão do app basta para o Perfil, e a falha é tentada de novo na abertura seguinte (P-249, SEC-R142-02); o fluxo do vídeo não muda. Sem regra de `01`/`02`, sem mudança de contrato; sem asset novo | Mobile & Game Feel Dev |
 | 2026-12-22 | D-118 | §4.6: a atualização das informações de consentimento feita para o Perfil vale 24 h (antes: enquanto o processo vivesse) e vídeo e Perfil esperam a mesma atualização em voo (P-272, SEC-R147-01 e 02); regiões do UMP descritas como no SDK e na página do Google, não só EEA e Reino Unido (P-274, SEC-R147-04). Sem regra de `01`/`02`, sem mudança de contrato; sem asset novo | Mobile & Game Feel Dev |
-| 2026-12-22 | D-131 | §4 e §4.4: cartas do oponente em duas linhas, fechadas (só o topo do verso) sobre as à mostra, com a conta de largura do pior caso (2 + 24; 26 no showdown) e `+k` acima de 5 à mostra (M4-T26; P-144). Sem asset novo, sem mudança de contrato | Mobile & Game Feel Dev |
+| 2026-12-22 | D-131 | §4 e §4.4: cartas do oponente em duas linhas, fechadas (só o topo do verso) sobre as à mostra, com a conta de largura do pior caso (2 + 24; 26 no showdown) fichas de valor quando as minis cortariam o valor, a revelada sempre visível e `+k` quando as fichas não cabem (M4-T26; P-144). Sem asset novo, sem mudança de contrato | Mobile & Game Feel Dev |
