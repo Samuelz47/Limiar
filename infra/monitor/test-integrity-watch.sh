@@ -33,13 +33,16 @@ exit 0
 FAKE
 chmod +x "$t/compose" "$t/curl"
 
-export COMPOSE_CMD="$t/compose" CURL_CMD="$t/curl" FAKE_LOGS="$t/logs" FAKE_COUNTERS="$t/counters" FAKE_SENT="$t/sent" \
-  FAKE_ARGV="$t/argv" FAKE_URLS="$t/urls" \
-  FAKE_PINGS="$t/pings" FAKE_LOGS_FAIL="$t/logs.fail" FAKE_COUNTERS_FAIL="$t/counters.fail" FAKE_CURL_FAIL="$t/curl.fail" \
-  FAKE_CURL_KILL="$t/curl.kill" FAKE_CURL_CODE="$t/curl.code" FAKE_LOGS_HANG="$t/logs.hang" \
-  FAKE_COUNTERS_HANG="$t/counters.hang" \
-  ALERT_STATE_DIR="$t/state" ALERT_LOG="$t/alerts" ALERT_WEBHOOK_URL="http://hook.invalid/x" ALERT_NAME=teste \
+export COMPOSE_CMD="$t/compose" CURL_CMD="$t/curl" ALERT_WEBHOOK_URL="http://hook.invalid/x" ALERT_NAME=teste \
   ALERT_HEARTBEAT_URL="http://ping.invalid/ok"
+# Arquivos de uma rodada (o que os falsos leem e escrevem, e o estado do monitor), todos dentro de $t.
+point() {
+  export FAKE_LOGS="$t/logs" FAKE_COUNTERS="$t/counters" FAKE_SENT="$t/sent" FAKE_ARGV="$t/argv" FAKE_URLS="$t/urls" \
+    FAKE_PINGS="$t/pings" FAKE_LOGS_FAIL="$t/logs.fail" FAKE_COUNTERS_FAIL="$t/counters.fail" FAKE_CURL_FAIL="$t/curl.fail" \
+    FAKE_CURL_KILL="$t/curl.kill" FAKE_CURL_CODE="$t/curl.code" FAKE_LOGS_HANG="$t/logs.hang" \
+    FAKE_COUNTERS_HANG="$t/counters.hang" ALERT_STATE_DIR="$t/state" ALERT_LOG="$t/alerts"
+}
+point
 
 zeros='{"conservationViolationsActiveTables":0,"ledgerViolations":0,"cashOutRefusals":0,"suspendedTables":0,"cashOutReplays":0,"uncertainRebuys":3,"uncertainBuyIns":2,"quarantinedSeats":1,"retainedSeats":1,"draining":false,"conservationViolations":0,"bootedAtMs":1000}'
 reset() { rm -rf "$t/state" "$t/sent" "$t/pings" "$t/alerts" "$t/argv" "$t/urls" "$t"/*.fail "$t"/*.kill "$t"/*.hang "$t/curl.code"; : > "$t/logs"; echo "$zeros" > "$t/counters"; }
@@ -218,14 +221,6 @@ check "T18 sem --wait sai 0" 0 "$(run)"
 check "T18 --wait rodou" 1 "$([[ -s $t/state/last_run ]] && echo 1 || echo 0)"
 exec 8>&-
 
-# T19 (SEC-R151-01): leitura pendurada tem prazo; o que já foi lido no log sai na mesma rodada.
-reset; prime; stamped 'crit: Limiar.Tables[4402]' > "$t/logs"; touch "$t/counters.hang"; start=$SECONDS
-check "T19 contadores pendurados: sai 1" 1 "$(run)"; check "T19 em até 10 s (+ folga)" 1 "$(( SECONDS - start <= 15 ))"
-check "T19 alerta entregue" 1 "$(lines '4402×1 \(contadores não lidos' "$t/sent")"
-reset; touch "$t/logs.hang"; start=$SECONDS
-check "T19 log pendurado: sai 2" 2 "$(run)"; check "T19 log em até 10 s (+ folga)" 1 "$(( SECONDS - start <= 15 ))"
-check "T19 diz que foi o prazo" 1 "$(lines 'logs: sem resposta no prazo' "$t/out")"
-
 # T20 (SEC-R151-02): só 2xx é entrega.
 reset; prime; stamped 'crit: Limiar.Tables[4402]' > "$t/logs"; printf 302 > "$t/curl.code"
 check "T20 302: sai 1" 1 "$(run)"; check "T20 302 fica pendente" 1 "$(lines '^4402=1$' "$t/state/pending")"
@@ -245,5 +240,59 @@ if [[ -e /dev/full ]]; then
 fi
 reset; mkdir -p "$t/state/.lock"
 check "T21 trava que não abre: sai 2" 2 "$(run)"; check "T21 diz que é a trava" 1 "$(lines 'não abriu a trava' "$t/out")"
+
+# T22 (P-317, SEC-R160-01): log ilegível não esconde o que os contadores mostram.
+reset; prime; : > "$t/pings"; window=$(<"$t/state/last_run")
+stamped 'crit: Limiar.Tables[4402]' > "$t/logs"; counters suspendedTables 1; touch "$t/logs.fail"
+check "T22 log falho e contador subiu: sai 2" 2 "$(run)"
+check "T22 avisa pelo contador" 1 "$(lines 'contadores: suspendedTables=1 \(\+1\)' "$t/sent")"
+check "T22 sem heartbeat" 0 "$(lines . "$t/pings")"; check "T22 janela do log parada" "$window" "$(<"$t/state/last_run")"
+check "T22 log ainda falho, contador parado: sai 2" 2 "$(run)"; check "T22 não repete o aviso" 1 "$(lines . "$t/sent")"
+check "T22 segue sem heartbeat" 0 "$(lines . "$t/pings")"
+rm "$t/logs.fail"; check "T22 o log volta: avisa o que estava nele" 1 "$(run)"
+check "T22 entrega o EventId" 1 "$(last_sent | grep -c '4402×1')"
+check "T22 sem repetir o contador" 0 "$(last_sent | grep -c 'suspendedTables')"
+# Contadores parados: nada a avisar, mas a rodada falhou.
+reset; prime; : > "$t/pings"; touch "$t/logs.fail"
+check "T22 log falho, contadores parados: sai 2" 2 "$(run)"; check "T22 sem alerta" 0 "$(lines . "$t/sent")"
+check "T22 parados: sem heartbeat" 0 "$(lines . "$t/pings")"
+# O 4404 não tem contador: espera o log.
+reset; prime; stamped 'crit: Limiar.Tables[4404]' > "$t/logs"; touch "$t/logs.fail"; run >/dev/null; rm "$t/logs.fail"
+check "T22 4404 sai quando o log volta" 1 "$(run)"; check "T22 cita o 4404" 1 "$(lines '4404×1' "$t/sent")"
+# Log e api falhos juntos: sem falso alerta.
+reset; prime; : > "$t/pings"; window=$(<"$t/state/last_run"); touch "$t/logs.fail" "$t/counters.fail"
+check "T22 log e api falhos: sai 2" 2 "$(run)"; check "T22 juntos: sem alerta" 0 "$(lines . "$t/sent")"
+check "T22 juntos: sem heartbeat" 0 "$(lines . "$t/pings")"; check "T22 juntos: janela parada" "$window" "$(<"$t/state/last_run")"
+check "T22 juntos: base parada" 1 "$(lines '^suspendedTables=0$' "$t/state/counters")"
+# Canal fora junto com o log: o alerta dos contadores fica pendente e é entregue.
+reset; prime; counters suspendedTables 1; touch "$t/logs.fail" "$t/curl.fail"
+check "T22 log e canal fora: sai 2" 2 "$(run)"; check "T22 fica pendente" 1 "$(lines '^suspendedTables=1:1$' "$t/state/pending")"
+rm "$t/curl.fail"; : > "$t/sent"; check "T22 canal volta: entrega" 1 "$(run)"
+check "T22 entregue o contador" 1 "$(lines 'suspendedTables=1 \(\+1\)' "$t/sent")"
+# T19 (SEC-R151-01): leitura pendurada tem prazo; o que já foi lido no log sai na mesma rodada. Os três casos só esperam o
+# prazo, então rodam em paralelo, cada um no seu diretório; o código de saída de cada um é o número de falhas dele.
+t19_counters_hang() {
+  reset; prime; stamped 'crit: Limiar.Tables[4402]' > "$t/logs"; touch "$t/counters.hang"; start=$SECONDS
+  check "T19 contadores pendurados: sai 1" 1 "$(run)"; check "T19 em até 10 s (+ folga)" 1 "$(( SECONDS - start <= 15 ))"
+  check "T19 alerta entregue" 1 "$(lines '4402×1 \(contadores não lidos' "$t/sent")"
+}
+t19_logs_hang() {
+  reset; touch "$t/logs.hang"; start=$SECONDS
+  check "T19 log pendurado: sai 2" 2 "$(run)"; check "T19 log em até 10 s (+ folga)" 1 "$(( SECONDS - start <= 15 ))"
+  check "T19 diz que foi o prazo" 1 "$(lines 'logs: sem resposta no prazo' "$t/out")"
+}
+# Log pendurado (P-317): os contadores ainda são lidos.
+t22_logs_hang() {
+  reset; prime; counters suspendedTables 1; touch "$t/logs.hang"; start=$SECONDS
+  check "T22 log pendurado e contador subiu: sai 2" 2 "$(run)"; check "T22 dentro do prazo" 1 "$(( SECONDS - start <= 15 ))"
+  check "T22 avisa mesmo assim" 1 "$(lines 'suspendedTables=1 \(\+1\)' "$t/sent")"
+}
+pids=()
+for c in t19_counters_hang t19_logs_hang t22_logs_hang; do
+  ( t="$t/$c"; mkdir "$t"; point; fails=0; "$c"; exit "$fails" ) > "$t/$c.out" 2>&1 & pids+=("$!:$c")
+done
+for p in "${pids[@]}"; do
+  wait "${p%%:*}"; rc=$?; cat "$t/${p#*:}.out"; fails=$((fails + rc))
+done
 
 [[ $fails -eq 0 ]] && echo "integrity-watch: todos os testes passaram" || { echo "integrity-watch: $fails falha(s)"; exit 1; }

@@ -21,12 +21,13 @@ namespace Limiar.Server.Persistence;
 /// volta) e sai o 4404 da mesa (<see cref="IntegrityLog"/>, 04 A7.3) com o valor, para o ajuste manual. Assim uma recuperação
 /// que cai no meio já alertou as mesas que esvaziou; a que ficou pela metade é conferida no boot que a terminar. Se a
 /// devolução que falhou tinha gravado (só a resposta se perdeu) e era a última da mesa, a mesa é conferida antes de o erro
-/// subir. Nada muda no banco; leitura sem resposta (até <see cref="LedgerService.OperationTimeout"/>) só vira log.
+/// subir. Nada muda no banco; leitura sem resposta (até <see cref="LedgerService.OperationTimeout"/>) não derruba a
+/// partida nem se repete: sai o 4404 da mesa "ledger não conferido", sem valor (P-217, SEC-R155-01).
 /// </para>
 /// <para>
 /// <b>Janela que resta:</b> nada no banco registra que a conferência foi feita, então a mesa fica sem alerta se o processo
-/// morre entre o commit da última devolução dela e o log, se essa leitura fica sem resposta (log <c>Critical</c>), ou se o
-/// commit sem resposta só termina no banco depois da verificação acima (03 §5 regra 4).
+/// morre entre o commit da última devolução dela e o log, ou se o commit sem resposta só termina no banco depois da
+/// verificação acima (03 §5 regra 4).
 /// </para>
 /// </summary>
 public sealed class EscrowRecoveryService(
@@ -53,7 +54,7 @@ public sealed class EscrowRecoveryService(
         var tables = (await ledger.ListEscrowAsync(cancellationToken).ConfigureAwait(false))
             .Select(e => e.TableId).Distinct(StringComparer.Ordinal).ToList();
         var audited = new HashSet<string>(StringComparer.Ordinal);
-        var unbalanced = 0;
+        var (unbalanced, unanswered) = (0, 0);
         try
         {
             Report = await ledger.RecoverEscrowAsync(AuditAsync, cancellationToken).ConfigureAwait(false);
@@ -73,21 +74,27 @@ public sealed class EscrowRecoveryService(
         else
             log.LogInformation("Crash recovery: nenhum escrow pendente");
         if (audited.Count > 0)
-            log.LogInformation("Crash recovery: ledger conferido em {Tables} mesa(s), {Unbalanced} com diferença (P-186)",
-                audited.Count, unbalanced);
+            log.LogInformation("Crash recovery: ledger conferido em {Tables} mesa(s), {Unbalanced} com diferença, " +
+                "{Unanswered} sem resposta (P-186, P-217)", audited.Count - unanswered, unbalanced, unanswered);
 
         async Task AuditAsync(string table)
         {
-            if (audited.Add(table) && await AuditTableAsync(table).ConfigureAwait(false))
-                unbalanced++;
+            if (!audited.Add(table))
+                return;
+            switch (await AuditTableAsync(table).ConfigureAwait(false))
+            {
+                case null: unanswered++; break;
+                case not 0: unbalanced++; break;
+            }
         }
     }
 
     /// <summary>
-    /// P-186: o ledger da mesa recuperada voltou a 0? Diferente disso, 4404 da mesa com o valor (<c>true</c>). Nunca lança.
+    /// P-186: o ledger da mesa recuperada voltou a 0? Diferente disso, 4404 da mesa com o valor. Sem resposta (<c>null</c>):
+    /// 4404 "ledger não conferido", sem valor (P-217). Devolve o ledger da mesa. Nunca lança.
     /// Não segue o cancelamento da partida: a mesa já não tem escrow, então nenhum outro boot a conferiria.
     /// </summary>
-    private async Task<bool> AuditTableAsync(string table)
+    private async Task<long?> AuditTableAsync(string table)
     {
         long net;
         try
@@ -97,20 +104,22 @@ public sealed class EscrowRecoveryService(
         }
         catch (Exception ex)
         {
-            log.LogCritical(ex, "Crash recovery: ledger da mesa {TableId} não conferido depois da devolução (P-186)", table);
-            return false;
+            IntegrityLog.TableNotAudited(log, table, "crash recovery: o escrow da mesa foi devolvido e a leitura do ledger dela " +
+                "ficou sem resposta; o próximo boot não a confere", ex);
+            return null;
         }
         if (net == 0)
-            return false;
+            return net;
         IntegrityLog.TableManualAdjust(log, table, net, "crash recovery: o ledger da mesa não voltou a 0 depois de devolver " +
             "todo o escrow; positivo: fichas debitadas que ninguém recebeu de volta (ex.: contribuição ao pote de quem saiu " +
             "no meio da mão anulada)");
-        return true;
+        return net;
     }
 
     /// <summary>
     /// P-256: depois de uma devolução que falhou, a mesa ficou sem escrow (a última devolução gravou e a resposta se perdeu)?
-    /// Com escrow restante, o próximo boot a termina e confere. Nunca lança: o erro que sobe é o da devolução.
+    /// Com escrow restante, o próximo boot a termina e confere. Sem resposta, a mesa pode ter ficado sem conferência: 4404
+    /// "ledger não conferido", sem valor (P-217). Nunca lança: o erro que sobe é o da devolução.
     /// </summary>
     private async Task<bool> IsEmptiedAsync(string table)
     {
@@ -122,8 +131,8 @@ public sealed class EscrowRecoveryService(
         }
         catch (Exception ex)
         {
-            log.LogCritical(ex, "Crash recovery: a devolução da mesa {TableId} falhou e não deu para saber se ela ficou sem escrow; " +
-                "se ficou, o ledger dela não será conferido no próximo boot (P-256)", table);
+            IntegrityLog.TableNotAudited(log, table, "crash recovery: a devolução da mesa falhou e não deu para saber se ela " +
+                "ficou sem escrow; se ficou, o próximo boot não a confere; se não ficou, o próximo boot a termina e confere", ex);
             return false;
         }
     }

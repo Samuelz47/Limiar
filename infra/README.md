@@ -178,10 +178,13 @@ A api conta e loga a violação da INV-02 (`04` A7): `EventId` **4401**, **4402*
 monitor, o `docker logs` ninguém lê; por isso o `monitor/integrity-watch.sh` roda no **host**, pelo cron, sem Prometheus, Grafana
 nem agente (regra de ouro 11). A cada rodada ele (1) lê o log da api desde a rodada anterior atrás dos três `EventId` (o 4403 é
 `Warning` e não paga) e (2) lê `GET /admin/integrity` por dentro do container (só rede interna; `03` §7) e vê se algum contador
-"sempre 0" **subiu**. Qualquer um dos dois dispara o alerta (exit 1); falha da própria rodada sai com 2 e aparece no log do cron.
+"sempre 0" **subiu**. Qualquer um dos dois dispara o alerta (exit 1); falha da própria rodada sai com 2 e aparece no log do cron (mesmo que o alerta tenha saído pelos contadores).
 Se `/admin/integrity` não responde (api fora do ar ou em laço de reinício), a violação
 achada no log **é avisada assim mesmo**, dizendo que os contadores não foram lidos; a mesma linha não volta nas rodadas
 seguintes. Cada leitura (log e contadores) tem prazo de até 10 s, então uma api pendurada vale como api fora do ar.
+Se é a leitura do **log** que falha ou passa do prazo, os contadores são lidos assim mesmo e o que subiu é avisado; a
+rodada sai 2, sem heartbeat, e o log sem ler é lido na rodada seguinte (a mesma violação pode então gerar um segundo aviso).
+O 4404 não tem contador: só chega quando o log volta.
 Se o webhook não responde `2xx` (um `3xx` também não conta: use a URL final), o alerta fica **pendente** e vai de novo a cada minuto até o canal aceitar, sem
 heartbeat e com exit 1 enquanto isso; os alertas novos somam no mesmo registro, então o canal que volta recebe **uma** mensagem.
 O alerta vai para `ALERT_LOG` (`/var/log/limiar-integrity.alerts`), para o syslog (`logger`, prioridade `user.crit`) e, se
@@ -200,7 +203,7 @@ Sem `ALERT_WEBHOOK_URL` o alerta fica só no log local e no syslog: **ninguém �
 
 **Estado entre rodadas** (`ALERT_STATE_DIR`, padrão `/var/lib/limiar-monitor`):
 - `last_run`: de quando o log é lido na próxima rodada. Avança quando o log e os contadores foram lidos, ou quando o que o
-  log mostrou já virou alerta.
+  log mostrou já virou alerta. Não avança se a leitura do log falhou.
 - `pending`: o alerta que o webhook ainda não aceitou (contagem por `EventId`, quanto cada contador subiu; sem mesa, chave
   nem URL; tamanho fixo). Entregue, vira `pending.sent` (só o último). Ilegível, o aviso sai dizendo isso. Sem
   `ALERT_WEBHOOK_URL` não se cria pendente, mas o que já existe **fica** (a rodada sai 1, sem heartbeat) até o canal voltar:
@@ -342,7 +345,7 @@ build, drain, monitor e só então a troca.
    |---|---|
    | `0` | Nada a alertar: siga para o passo 4 |
    | `1` | Há alerta (novo ou pendente). Antes de trocar, guarde o log: `docker compose logs api > /root/limiar-api-$(date -u +%Y%m%dT%H%M%SZ).log`, e trate pela `04` A7. Se apareceu `o webhook recusou`, corrija o canal e rode de novo; o pendente fica no host e sobrevive à troca, mas o detalhe (mesa, valores) só está no log que você guardou. Com o log guardado, siga para o passo 4 |
-   | `2` | A rodada falhou: **não troque ainda**. Veja a linha `FALHOU`, corrija e rode de novo. Se a api não voltar a responder, guarde o log (comando acima), procure nele `ALERTA INV-02` e só então troque |
+   | `2` | A rodada falhou: **não troque ainda**. Veja a linha `FALHOU`, corrija e rode de novo. Se a falha foi do log, pode haver também uma linha `ALERTA INV-02` (pelos contadores): trate-a como no `1`, mas só troque depois de ler o log. Se a api não voltar a responder, guarde o log (comando acima), procure nele `ALERTA INV-02` e só então troque |
 4. **Troca:**
    ```bash
    docker compose up -d api

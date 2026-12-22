@@ -47,4 +47,13 @@ public static partial class IntegrityLog
     public static void TableManualAdjust(ILogger log, string tableId, long amount, string reason) =>
         log.Log(LogLevel.Critical, ManualAdjustId,
             "ALERTA INV-02 mesa {TableId}: {Amount} fichas para ajuste manual (ledger − escrow da mesa): {Reason}", tableId, amount, reason);
+
+    /// <summary>
+    /// 4404 da mesa que ficou <b>sem conferência</b> (P-217, SEC-R128-04, SEC-R155-01): a leitura do ledger dela não teve
+    /// resposta e ninguém mais a confere. Sem valor de propósito: a diferença é desconhecida, não é "diferença de N" nem mesa
+    /// certa. Quem opera confere o ledger da mesa à mão.
+    /// </summary>
+    public static void TableNotAudited(ILogger log, string tableId, string reason, Exception? exception = null) =>
+        log.Log(LogLevel.Critical, ManualAdjustId, exception,
+            "ALERTA INV-02 mesa {TableId}: ledger não conferido, diferença desconhecida; conferir a mesa à mão: {Reason}", tableId, reason);
 }

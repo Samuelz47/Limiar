@@ -132,8 +132,8 @@ public sealed class RecoveryLedgerAuditTests(PgContainerFixture pg)
 
     /// <summary>
     /// A conferência de "ta" fica sem resposta (<c>house_ledger</c> travada: a devolução de humano não a toca, a leitura do
-    /// ledger da mesa sim) e a devolução de "tb" falha: o que derruba a partida é o erro da devolução; a leitura só vira log
-    /// <c>Critical</c>, no tempo do teto, sem 4404.
+    /// ledger da mesa sim) e a devolução de "tb" falha: o que derruba a partida é o erro da devolução; a leitura sai
+    /// no 4404 "ledger não conferido", sem valor (P-217), no tempo do teto.
     /// </summary>
     [Fact]
     public async Task Unanswered_audit_in_a_failed_recovery_keeps_the_original_error()
@@ -156,9 +156,9 @@ public sealed class RecoveryLedgerAuditTests(PgContainerFixture pg)
         }
 
         Assert.Null(await db.Escrow.GetAsync("ta", 1)); // devolvida antes da leitura sem resposta
-        Assert.Empty(Adjusts(log));
-        Assert.Single(log.Entries, e => e.Level == LogLevel.Critical
-            && e.Message.Contains("ledger da mesa ta não conferido", StringComparison.Ordinal));
+        var alert = Assert.Single(log.Entries, e => e.Level == LogLevel.Critical);
+        Assert.Equal(IntegrityLog.ManualAdjustId.Id, alert.Id);
+        Assert.StartsWith("ALERTA INV-02 mesa ta: ledger não conferido", alert.Message, StringComparison.Ordinal);
     }
 
     /// <summary>

@@ -1769,7 +1769,8 @@ public sealed class Matchmaker : IAsyncDisposable
     /// SEC-R128-02, 04 A7.3): o 4404 de encerramento leva <c>ledger final − Σ 4404 já dados na mesa</c> (só os medidos no
     /// ledger, <see cref="Slot.AdjustedInLedger"/>), quando não for 0. Positivo: fichas debitadas que ninguém recebeu de volta
     /// e que nenhum alerta anterior contou (ex.: escrow atrás da mesa sem o Matchmaker saber, a contribuição ao pote de quem
-    /// saiu no meio da mão anulada); negativo: pagas a mais, ou um alerta anterior maior que a perda. Uma leitura por mesa.
+    /// saiu no meio da mão anulada); negativo: pagas a mais, ou um alerta anterior maior que a perda. Uma leitura por mesa;
+    /// sem resposta, sai o 4404 "ledger não conferido", sem valor (P-217).
     /// </summary>
     private async Task AuditClosedAsync(Slot slot)
     {
@@ -1784,7 +1785,8 @@ public sealed class Matchmaker : IAsyncDisposable
         }
         catch (WalletUnavailableException)
         {
-            _log.LogCritical("Matchmaker: ledger da mesa suspensa {TableId} não conferido no encerramento (carteira sem resposta)", slot.Id);
+            IntegrityLog.TableNotAudited(_log, slot.Id, "mesa suspensa encerrada e a carteira não respondeu; os 4404 que ela já " +
+                "tenha dado continuam valendo e têm de ser descontados do ledger final");
         }
     }
 

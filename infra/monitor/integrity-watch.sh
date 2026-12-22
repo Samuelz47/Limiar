@@ -19,6 +19,10 @@
 # foram lidos. A janela do log avança (a mesma linha não volta a cada minuto); a base dos contadores, não. Sem violação no
 # log e sem contadores, a rodada sai 2 e a janela do log fica parada.
 #
+# Log ilegível (P-317, SEC-R160-01): os contadores são lidos e comparados assim mesmo, e o que subiu é avisado. A janela do
+# log NÃO anda (o que ficou sem ler, inclusive o 4404, que não tem contador, é lido na rodada seguinte, e a mesma violação
+# pode gerar um segundo aviso, pelo log) e a rodada sai 2, sem heartbeat, mesmo tendo avisado.
+#
 # Leituras com prazo (SEC-R151-01): `docker compose logs` e os contadores têm no máximo 10 s cada (`timeout`, e `wget -T` no
 # container). Estourou, vale o mesmo caminho da api fora do ar: o que já foi lido é avisado.
 #
@@ -45,8 +49,9 @@
 #   ALERT_FIRST_WINDOW  janela da 1ª rodada, padrão 5m
 #   ALERT_HEARTBEAT_URL GET no fim de cada rodada OK (healthchecks.io etc.): o silêncio do cron também vira alerta lá
 # Uso: integrity-watch.sh [--wait]   (--wait: espera até 2 min a rodada do cron terminar; para o deploy, infra/README.md)
-# Saída: 0 = nada a alertar; 1 = alerta disparado ou ainda pendente; 2 = sem alerta, mas a própria rodada falhou
-# (compose/log/contador ilegível ou fora do prazo, trava que não abre, ou --wait sem a trava).
+# Saída: 0 = nada a alertar; 1 = alerta disparado ou ainda pendente; 2 = a própria rodada falhou (compose/log/contador
+# ilegível ou fora do prazo, trava que não abre, ou --wait sem a trava) e não há alerta, OU o log não foi lido e o alerta
+# saiu só pelos contadores (P-317).
 set -uo pipefail
 wait_lock=0; [[ ${1:-} == --wait ]] && wait_lock=1
 cd "$(dirname "$0")/.."
@@ -117,24 +122,23 @@ done
 
 # --- 2. contadores ----------------------------------------------------------------------------------------------------
 # Os "sempre 0" comparados um a um (SEC-R127-01). conservationViolations (P-192) é opcional: api anterior à M4-T29 não o tem.
+# Lidos também com o log falho (P-317, SEC-R160-01).
 watched=(ledgerViolations cashOutRefusals suspendedTables cashOutReplays conservationViolations)
 declare -A cur=() prev=() rose=()
 num() { grep -oE "\"$1\":[0-9]+" <<<"$body" | head -1 | cut -d: -f2; }
 counters_ok=0; body=""
-if (( logs_ok )); then
-  if body=$(bounded "${compose[@]}" exec -T api wget -q -T 8 -O - http://127.0.0.1:8080/admin/integrity 2>&1); then
-    counters_ok=1
-    for c in "${watched[@]}"; do
-      v=$(num "$c")
-      if [[ -z $v ]]; then
-        [[ $c == conservationViolations ]] && continue
-        broken "contador $c ausente na resposta: ${body:0:200}"; counters_ok=0; break
-      fi
-      cur[$c]=$v
-    done
-  else
-    rc=$?; broken "GET /admin/integrity: $(late $rc)${body:0:200}"
-  fi
+if body=$(bounded "${compose[@]}" exec -T api wget -q -T 8 -O - http://127.0.0.1:8080/admin/integrity 2>&1); then
+  counters_ok=1
+  for c in "${watched[@]}"; do
+    v=$(num "$c")
+    if [[ -z $v ]]; then
+      [[ $c == conservationViolations ]] && continue
+      broken "contador $c ausente na resposta: ${body:0:200}"; counters_ok=0; break
+    fi
+    cur[$c]=$v
+  done
+else
+  rc=$?; broken "GET /admin/integrity: $(late $rc)${body:0:200}"
 fi
 
 if (( counters_ok )); then
@@ -296,4 +300,6 @@ elif (( had_pending )); then
 else
   log "AVISO: ALERT_WEBHOOK_URL não definido, o alerta ficou só no log local (P-190: canal a escolher pelo PO)"
 fi
+# Alerta achado numa rodada sem o log (só pode ter vindo dos contadores): a rodada falhou, sai 2 (P-317).
+(( new && ! logs_ok )) && exit 2
 exit 1
