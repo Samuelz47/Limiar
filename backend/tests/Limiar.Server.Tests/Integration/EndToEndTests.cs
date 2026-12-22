@@ -34,11 +34,16 @@ public sealed class EndToEndTests
         {
             var c = await host.ConnectAsync($"u{i}");
             c.BetWhenOpen = i == 0; // movimenta fichas na 1ª rodada
+            // Segura o turno até os 6 sentarem: jogando sozinhos, os 4 primeiros fecham a mão 1 sem o relógio andar e,
+            // sob carga, antes de u4/u5 entrarem, que então só veem 1 HandEnded e pedem uma 3ª mão (P-82).
+            c.Hold = true;
             Assert.True((await c.JoinAsync()).Ok);
             clients.Add(c);
         }
 
         // A mão 1 começa com 4 (03 §2.2); os 2 últimos entram como waiting e jogam a mão 2, com os 6.
+        await host.SettleAsync();
+        foreach (var c in clients) c.StartPlaying();
         await host.RunUntilAsync(() => clients.All(c => c.CountApplied(EventTypes.HandEnded) >= 2));
 
         var table = host.Table;
@@ -46,6 +51,7 @@ public sealed class EndToEndTests
         Assert.Equal(0, table.Bots);
         var showdowns = clients[0].Applied.Where(e => GameClient.Type(e) == EventTypes.ShowdownRevealed).ToList();
         Assert.Equal(2, showdowns.Count);
+        Assert.Equal(4, showdowns[0].GetProperty("payload").GetProperty("hands").GetArrayLength());
         Assert.Equal(6, showdowns[1].GetProperty("payload").GetProperty("hands").GetArrayLength());
 
         foreach (var c in clients)
