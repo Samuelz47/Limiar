@@ -44,7 +44,10 @@ internal sealed class Capture(AppHost host, string scenario)
             _recorders.Add(rec);
             _current[userId] = rec;
         }
+        Host.Connections.TryGet(userId, out var previous);
         await rec.Connection.StartAsync();
+        // O StartAsync termina no handshake, antes do OnConnectedAsync (P-82, P-332).
+        await Host.WaitForAsync(() => Host.Connections.TryGet(userId, out var current) && current != previous, $"registro de {userId}");
         return rec;
     }
 
@@ -67,7 +70,10 @@ internal sealed class Capture(AppHost host, string scenario)
         lock (_gate) return [.. r.Items];
     }
 
-    /// <summary>Espera o servidor parar (filas vazias) e nenhum frame novo chegar por algumas rodadas.</summary>
+    /// <summary>
+    /// Espera o servidor parar (filas vazias), cada gravador atual do grupo de uma mesa ter a versão atual dela
+    /// (<see cref="RecorderBehind"/>) e nenhum frame novo chegar por algumas rodadas.
+    /// </summary>
     public async Task SettleAsync()
     {
         var stable = 0;
@@ -77,13 +83,29 @@ internal sealed class Capture(AppHost host, string scenario)
         {
             await Host.SettleAsync();
             var n = Count;
-            stable = n == last ? stable + 1 : 0;
+            stable = n == last && !RecorderBehind() ? stable + 1 : 0;
             if (stable >= 3) return;
             last = n;
             await Task.Delay(15);
         }
-        throw new TimeoutException($"Captura {Scenario}: frames não pararam de chegar.");
+        throw new TimeoutException($"Captura {Scenario}: frames não pararam de chegar (gravador atrasado={RecorderBehind()}); {Host.Describe()}");
     }
+
+    /// <summary>
+    /// Algum gravador atual (aberto) de um membro do grupo de uma mesa ainda não recebeu a versão atual dela (P-332): o
+    /// mesmo atraso no fio que o <see cref="AppHost"/> espera para o <c>GameClient</c> (P-82).
+    /// </summary>
+    private bool RecorderBehind() => Host.AnyMemberBehind((user, version) =>
+    {
+        Recorder? rec = null;
+        lock (_gate)
+            if (user is not null) _current.TryGetValue(user, out rec);
+        return rec is { IsClosed: false } && !ItemsOf(rec).Any(i => VersionOf(i.Kind, i.Frame) >= version);
+    });
+
+    /// <summary>Versão do envelope gravado; no ack do <c>Resync</c> o envelope vem em <c>payload</c>.</summary>
+    private static long VersionOf(string kind, JsonElement frame) =>
+        (kind == "event" ? frame : frame.GetProperty("payload")).GetProperty("stateVersion").GetInt64();
 
     /// <summary>Guarda a mão como o servidor a conhece (cartas reais), para conferir os frames contra ela.</summary>
     public void RecordTruth(string label, TableState state, RegisteredTableView table)

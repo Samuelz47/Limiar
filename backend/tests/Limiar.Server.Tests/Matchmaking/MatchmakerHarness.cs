@@ -62,7 +62,7 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
         Pg = pg;
         Wallet = new InMemoryWalletService(Escrow, new InMemoryWalletOptions { InitialBalance = 0 });
         IWalletService baseWallet = pg is null ? Wallet : pg.Wallet;
-        _wallet = new CountingWallet(wrapWallet?.Invoke(baseWallet) ?? baseWallet);
+        _wallet = new CountingWallet(wrapWallet?.Invoke(baseWallet) ?? baseWallet, _inFlight);
         // Ids de mesa únicos por banco: as chaves de cash-out/bot levam o id da mesa.
         var tablePrefix = pg is null ? "t" : "p" + Convert.ToHexStringLower(Guid.NewGuid().ToByteArray()[..3]) + "t";
         var tableServices = new TableActorServices(
@@ -78,7 +78,7 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
             Config.Value.Economy,
             Config.Value.Bots.ProfileWeights,
             _wallet,
-            wrapEscrow?.Invoke(pg?.Escrow ?? (IEscrowStore)Escrow) ?? pg?.Escrow ?? (IEscrowStore)Escrow,
+            new CountingEscrow(wrapEscrow?.Invoke(pg?.Escrow ?? (IEscrowStore)Escrow) ?? pg?.Escrow ?? (IEscrowStore)Escrow, _inFlight),
             Registry,
             tableServices,
             new SeededRandomSource(seed * 31 + 7),
@@ -110,6 +110,9 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
     }
 
     private readonly CountingWallet _wallet;
+
+    /// <summary>Chamadas à carteira e ao escrow sem resposta (P-332); o <see cref="SettleAsync"/> espera chegar a zero.</summary>
+    private readonly InFlightCalls _inFlight = new();
 
     /// <summary>Banco do modo PostgreSQL (<c>null</c> = em memória).</summary>
     public PgDatabase? Pg { get; }
@@ -182,13 +185,19 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
 
     public TableState StateOf(string tableId) => Table(tableId).Actor.Current.State;
 
-    /// <summary>Espera o Matchmaker e as mesas ficarem parados (inclui continuações em thread pool).</summary>
+    /// <summary>
+    /// Espera o Matchmaker e as mesas ficarem parados (inclui continuações em thread pool) <b>e</b> toda chamada à carteira
+    /// e ao escrow responder. O estorno e a repetição da quarentena rodam fora do laço, que o <c>SyncAsync</c> não vê: sem
+    /// isso o teste anda o relógio virtual com o banco ainda respondendo (P-332). Espera em tempo real, até 20 s.
+    /// </summary>
     public async Task SettleAsync()
     {
         var last = "";
         var stable = 0;
-        for (var i = 0; i < 500 && stable < 2; i++)
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        for (var i = 0; i < 500 && stable < 2;)
         {
+            var idle = _inFlight.Count == 0; // lido antes dos Sync: o Post de quem já respondeu está na fila
             await Matchmaker.SyncAsync();
             foreach (var t in Registry.Tables)
             {
@@ -198,10 +207,15 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
             await Matchmaker.SyncAsync();
             await Task.Delay(1);
             var now = Fingerprint();
-            stable = now == last ? stable + 1 : 0;
+            idle &= _inFlight.Count == 0;
+            stable = idle && now == last ? stable + 1 : 0;
             last = now;
             if (stable == 0 && HumansPlay && await PlayHumansAsync())
                 last = "";
+            if (idle)
+                i++;
+            else if (DateTime.UtcNow >= deadline)
+                throw new TimeoutException($"Carteira ou escrow sem resposta há 20 s ({_inFlight.Count} chamada(s) em voo).");
         }
     }
 
@@ -299,18 +313,53 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
     }
 }
 
-/// <summary>Conta as chamadas que mexem em dinheiro (o "algo mudou" do <see cref="MatchmakerHarness.SettleAsync"/>).</summary>
-internal sealed class CountingWallet(IWalletService inner) : IWalletService
+/// <summary>
+/// Chamadas assíncronas à carteira e ao escrow ainda sem resposta. Uma chamada só sai da conta <b>depois</b> de quem a
+/// esperava rodar até o próximo <c>await</c> (o <c>SetResult</c> roda a continuação na hora, por isso o
+/// <c>TaskCompletionSource</c> sem <c>RunContinuationsAsynchronously</c>): no estorno e na quarentena, até o <c>Post</c> no
+/// laço ou até a chamada seguinte, que já entra na conta.
+/// </summary>
+internal sealed class InFlightCalls
+{
+    private long _count;
+
+    public long Count => Interlocked.Read(ref _count);
+
+    public ValueTask<T> Track<T>(ValueTask<T> call) => call.IsCompleted ? call : new ValueTask<T>(Hold(call.AsTask()));
+
+    private Task<T> Hold<T>(Task<T> call)
+    {
+        Interlocked.Increment(ref _count);
+        var done = new TaskCompletionSource<T>();
+        _ = call.ContinueWith(t =>
+        {
+            try
+            {
+                if (t.IsFaulted) done.TrySetException(t.Exception!.InnerExceptions);
+                else if (t.IsCanceled) done.TrySetCanceled();
+                else done.TrySetResult(t.Result);
+            }
+            finally { Interlocked.Decrement(ref _count); }
+        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        return done.Task;
+    }
+}
+
+/// <summary>
+/// Conta as chamadas que mexem em dinheiro (o "algo mudou" do <see cref="MatchmakerHarness.SettleAsync"/>) e as que
+/// ainda não responderam (<see cref="InFlightCalls"/>).
+/// </summary>
+internal sealed class CountingWallet(IWalletService inner, InFlightCalls inFlight) : IWalletService
 {
     private long _operations;
 
     public long Operations => Interlocked.Read(ref _operations);
 
-    public ValueTask<long> GetBalanceAsync(string userId, CancellationToken ct = default) => inner.GetBalanceAsync(userId, ct);
-    public ValueTask<long> GetHouseBalanceAsync(string tier, CancellationToken ct = default) => inner.GetHouseBalanceAsync(tier, ct);
-    public ValueTask<WalletResult?> FindTopUpAsync(TopUpRequest request, CancellationToken ct = default) => inner.FindTopUpAsync(request, ct);
-    public ValueTask<long> GetTableNetAsync(string tableId, CancellationToken ct = default) => inner.GetTableNetAsync(tableId, ct);
-    public ValueTask<TableLedgerAudit> AuditTableAsync(string tableId, CancellationToken ct = default) => inner.AuditTableAsync(tableId, ct);
+    public ValueTask<long> GetBalanceAsync(string userId, CancellationToken ct = default) => inFlight.Track(inner.GetBalanceAsync(userId, ct));
+    public ValueTask<long> GetHouseBalanceAsync(string tier, CancellationToken ct = default) => inFlight.Track(inner.GetHouseBalanceAsync(tier, ct));
+    public ValueTask<WalletResult?> FindTopUpAsync(TopUpRequest request, CancellationToken ct = default) => inFlight.Track(inner.FindTopUpAsync(request, ct));
+    public ValueTask<long> GetTableNetAsync(string tableId, CancellationToken ct = default) => inFlight.Track(inner.GetTableNetAsync(tableId, ct));
+    public ValueTask<TableLedgerAudit> AuditTableAsync(string tableId, CancellationToken ct = default) => inFlight.Track(inner.AuditTableAsync(tableId, ct));
 
     public ValueTask<WalletResult> BuyInAsync(BuyInRequest request, CancellationToken ct = default) => Count(inner.BuyInAsync(request, ct));
     public ValueTask<WalletResult> TopUpAsync(TopUpRequest request, CancellationToken ct = default) => Count(inner.TopUpAsync(request, ct));
@@ -318,9 +367,22 @@ internal sealed class CountingWallet(IWalletService inner) : IWalletService
         Count(inner.RevertTopUpAsync(original, refusalCode, ct));
     public ValueTask<WalletResult> CashOutAsync(CashOutRequest request, CancellationToken ct = default) => Count(inner.CashOutAsync(request, ct));
 
-    private async ValueTask<WalletResult> Count(ValueTask<WalletResult> op)
+    private ValueTask<WalletResult> Count(ValueTask<WalletResult> op) => inFlight.Track(Counted(op));
+
+    private async ValueTask<WalletResult> Counted(ValueTask<WalletResult> op)
     {
         try { return await op.ConfigureAwait(false); }
         finally { Interlocked.Increment(ref _operations); }
     }
+}
+
+/// <summary>Escrow com a mesma conta de chamadas sem resposta (a devolução pelo escrow lê o escrow fora do laço).</summary>
+internal sealed class CountingEscrow(IEscrowStore inner, InFlightCalls inFlight) : IEscrowStore
+{
+    public ValueTask<EscrowEntry?> GetAsync(string tableId, int seat, CancellationToken ct = default) => inFlight.Track(inner.GetAsync(tableId, seat, ct));
+    public ValueTask<EscrowEntry?> FindByUserAsync(string userId, CancellationToken ct = default) => inFlight.Track(inner.FindByUserAsync(userId, ct));
+    public ValueTask<IReadOnlyList<EscrowEntry>> ListAsync(CancellationToken ct = default) => inFlight.Track(inner.ListAsync(ct));
+    public ValueTask<int> PersistHandAsync(string tableId, long handNumber, IReadOnlyList<EscrowStack> stacks, CancellationToken ct = default) =>
+        inFlight.Track(inner.PersistHandAsync(tableId, handNumber, stacks, ct));
+    public ValueTask<bool> IsTableIdUsedAsync(string tableId, CancellationToken ct = default) => inFlight.Track(inner.IsTableIdUsedAsync(tableId, ct));
 }
