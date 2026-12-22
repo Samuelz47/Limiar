@@ -10,7 +10,9 @@ fails=0
 cat > "$t/compose" <<'FAKE'
 #!/usr/bin/env bash
 case "$1" in
-  logs) [[ -f $FAKE_LOGS_FAIL ]] && { echo "boom"; exit 1; }; cat "$FAKE_LOGS" ;;
+  logs) [[ -f $FAKE_LOGS_FAIL ]] && { echo "boom"; exit 1; }
+        # Como o `--since` de verdade: linha que começa com a data e é anterior à janela não volta (sem data, volta sempre).
+        awk -v s="$4" 's !~ /^[0-9]{4}-/ || $0 !~ /^[0-9]{4}-/ || $1 >= s' "$FAKE_LOGS" ;;
   exec) [[ -f $FAKE_COUNTERS_FAIL ]] && { echo "wget: can't connect"; exit 1; }; cat "$FAKE_COUNTERS" ;;
 esac
 FAKE
@@ -20,6 +22,7 @@ echo "$*" >> "$FAKE_ARGV"
 [[ " $* " == *" -K - "* ]] && sed -nE 's/^url = "(.*)"$/\1/p' >> "$FAKE_URLS"
 if [[ " $* " == *" --data-binary "* ]]; then
   while [[ $# -gt 0 ]]; do [[ $1 == --data-binary ]] && { printf '%s\n' "$2" >> "$FAKE_SENT"; }; shift; done
+  [[ -f $FAKE_CURL_KILL ]] && { kill -9 "$PPID"; exit 1; }
   [[ -f $FAKE_CURL_FAIL ]] && exit 22
 else echo "$*" >> "$FAKE_PINGS"; fi
 exit 0
@@ -29,14 +32,15 @@ chmod +x "$t/compose" "$t/curl"
 export COMPOSE_CMD="$t/compose" CURL_CMD="$t/curl" FAKE_LOGS="$t/logs" FAKE_COUNTERS="$t/counters" FAKE_SENT="$t/sent" \
   FAKE_ARGV="$t/argv" FAKE_URLS="$t/urls" \
   FAKE_PINGS="$t/pings" FAKE_LOGS_FAIL="$t/logs.fail" FAKE_COUNTERS_FAIL="$t/counters.fail" FAKE_CURL_FAIL="$t/curl.fail" \
+  FAKE_CURL_KILL="$t/curl.kill" \
   ALERT_STATE_DIR="$t/state" ALERT_LOG="$t/alerts" ALERT_WEBHOOK_URL="http://hook.invalid/x" ALERT_NAME=teste \
   ALERT_HEARTBEAT_URL="http://ping.invalid/ok"
 
 zeros='{"conservationViolationsActiveTables":0,"ledgerViolations":0,"cashOutRefusals":0,"suspendedTables":0,"cashOutReplays":0,"uncertainRebuys":3,"uncertainBuyIns":2,"quarantinedSeats":1,"retainedSeats":1,"draining":false,"conservationViolations":0,"bootedAtMs":1000}'
-reset() { rm -rf "$t/state" "$t/sent" "$t/pings" "$t/alerts" "$t/argv" "$t/urls" "$t"/*.fail; : > "$t/logs"; echo "$zeros" > "$t/counters"; }
+reset() { rm -rf "$t/state" "$t/sent" "$t/pings" "$t/alerts" "$t/argv" "$t/urls" "$t"/*.fail "$t"/*.kill; : > "$t/logs"; echo "$zeros" > "$t/counters"; }
 # set k v [k v…]: troca contadores no JSON de base (zeros).
 counters() { local j=$zeros; while [[ $# -gt 1 ]]; do j=$(sed -E "s/\"$1\":[0-9]+/\"$1\":$2/" <<<"$j"); shift 2; done; echo "$j" > "$t/counters"; }
-run() { "$here/integrity-watch.sh" >"$t/out" 2>&1; echo $?; }
+run() { "$here/integrity-watch.sh" "$@" >"$t/out" 2>&1; echo $?; }
 check() { # nome esperado obtido
   if [[ $2 == "$3" ]]; then echo "ok   $1"; else echo "FAIL $1: esperado '$2', obtido '$3'"; fails=$((fails + 1)); fi
 }
@@ -111,5 +115,96 @@ counters quarantinedSeats 0 retainedSeats 0; run >/dev/null; check "T10 zera a s
 # T11: estado antigo (soma dos contadores) não vira alerta falso na 1ª rodada depois da atualização.
 reset; mkdir -p "$t/state"; echo 1 > "$t/state/counters"; counters suspendedTables 1
 check "T11 estado antigo: silêncio" 0 "$(run)"; check "T11 convertido" 1 "$(grep -c '^suspendedTables=1$' "$t/state/counters")"
+
+# Contagem de linhas que casam (0 se o arquivo não existe).
+lines() { [[ -f $2 ]] && grep -cE -- "$1" "$2" || true; [[ -f $2 ]] || echo 0; }
+last_sent() { tail -1 "$t/sent" 2>/dev/null; }
+# Linha de log com a data de agora menos 10 s: a rodada que a lê a deixa para trás quando a janela avança.
+stamped() { echo "$(date -u -d '10 seconds ago' +%FT%TZ) $*"; }
+
+# Uma rodada limpa, com a janela recuada 1 min para a linha datada da próxima caber nela.
+prime() { run >/dev/null; date -u -d '60 seconds ago' +%FT%TZ > "$t/state/last_run"; }
+
+# T12 (SEC-R137-02): webhook que falha e volta. Pendente reenviado até o canal aceitar; heartbeat só depois da entrega.
+reset; prime; : > "$t/pings"; touch "$t/curl.fail"
+stamped 'crit: Limiar.Tables[4402]' > "$t/logs"; counters suspendedTables 1
+check "T12 canal fora: sai 1" 1 "$(run)"; check "T12 fica pendente" 1 "$(lines '^4402=1$' "$t/state/pending")"
+check "T12 pendente sem URL" 0 "$(lines 'invalid' "$t/state/pending")"
+check "T12 2ª rodada sem novidade sai 1" 1 "$(run)"; check "T12 sem heartbeat com pendente" 0 "$(lines . "$t/pings")"
+check "T12 reenvio não repete o log local" 1 "$(lines 'ALERTA INV-02' "$t/alerts")"
+rm "$t/curl.fail"; : > "$t/sent"
+check "T12 canal volta: entrega, sai 1" 1 "$(run)"
+check "T12 entrega o EventId e o contador" 1 "$(lines '4402×1 contadores: suspendedTables=1 \(\+1\) \(atrasado' "$t/sent")"
+check "T12 saiu da fila" 0 "$([[ -e $t/state/pending ]] && echo 1 || echo 0)"
+check "T12 rodada da entrega sem heartbeat" 0 "$(lines . "$t/pings")"
+: > "$t/sent"; check "T12 depois da entrega: silêncio" 0 "$(run)"; check "T12 nada reenviado" 0 "$(lines . "$t/sent")"
+check "T12 heartbeat volta" 1 "$(lines . "$t/pings")"
+
+# T13: canal fora e violações novas: uma mensagem só quando volta, contagens somadas, arquivo sem crescer.
+reset; prime; touch "$t/curl.fail"
+stamped 'crit: Limiar.Tables[4401]' > "$t/logs"; counters suspendedTables 1; run >/dev/null
+printf '%s\n' 'crit: Limiar.Tables[4401]' 'crit: Limiar.Tables[4404]' > "$t/logs"; counters suspendedTables 3 ledgerViolations 1
+check "T13 falha seguida de violação nova: sai 1" 1 "$(run)"
+for _ in 1 2 3 4 5; do run >/dev/null; done # linhas sem data: voltam a cada rodada, como uma violação que continua
+check "T13 o pendente não cresce" 4 "$(lines . "$t/state/pending")"
+: > "$t/logs"; rm "$t/curl.fail"; : > "$t/sent"; run >/dev/null
+check "T13 uma mensagem só" 1 "$(lines . "$t/sent")"
+check "T13 contagens somadas" 1 "$(lines '4401×7 4404×6 ' "$t/sent")"
+check "T13 contadores somados" 1 "$(lines 'ledgerViolations=1 \(\+1\) suspendedTables=3 \(\+3\)' "$t/sent")"
+
+# T14: a rodada morre no envio (queda no meio): o pendente já está gravado e a próxima o entrega.
+reset; prime; stamped 'crit: Limiar.Tables[4402]' > "$t/logs"; touch "$t/curl.kill"
+run >/dev/null 2>&1; rm "$t/curl.kill"; : > "$t/logs"; : > "$t/sent"
+check "T14 pendente gravado antes do envio" 1 "$(lines '^4402=1$' "$t/state/pending")"
+check "T14 a próxima entrega" 1 "$(run)"; check "T14 com o EventId" 1 "$(lines '4402×1' "$t/sent")"
+# …e se o pendente não pode ser gravado, o estado não avança.
+reset; prime; echo '2026-01-01T00:00:00Z' > "$t/state/last_run"; mkdir "$t/state/pending.tmp"; touch "$t/curl.fail"
+echo 'crit: Limiar.Tables[4402]' > "$t/logs"; counters suspendedTables 1
+check "T14 sem gravar: sai 1" 1 "$(run)"; check "T14 janela parada" '2026-01-01T00:00:00Z' "$(<"$t/state/last_run")"
+check "T14 base parada" 1 "$(lines '^suspendedTables=0$' "$t/state/counters")"; rmdir "$t/state/pending.tmp"
+
+# T15 (SEC-R137-03): api fora do ar com violação no log, por várias rodadas: avisa uma vez.
+reset; prime; : > "$t/pings"; touch "$t/counters.fail"; stamped 'crit: Limiar.Tables[4401]' > "$t/logs"
+check "T15 api fora com violação: sai 1" 1 "$(run)"
+check "T15 diz que não leu os contadores" 1 "$(lines '4401×1 \(contadores não lidos' "$t/sent")"
+check "T15 2ª rodada: falha da rodada" 2 "$(run)"; check "T15 3ª rodada: falha da rodada" 2 "$(run)"
+check "T15 avisou uma vez" 1 "$(lines . "$t/sent")"; check "T15 sem heartbeat" 0 "$(lines . "$t/pings")"
+check "T15 base dos contadores parada" 1 "$(lines '^suspendedTables=0$' "$t/state/counters")"
+# A api volta (mesmo boot) com o contador que subiu: alerta pelos contadores.
+rm "$t/counters.fail"; counters suspendedTables 1
+check "T15 api volta com contador que subiu" 1 "$(run)"; check "T15 cita o contador" 1 "$(last_sent | grep -c 'suspendedTables=1 (+1)')"
+# Canal e api fora ao mesmo tempo: pendente; a rodada sai 1 mesmo sem as fontes.
+reset; prime; touch "$t/counters.fail" "$t/curl.fail"; stamped 'crit: Limiar.Tables[4401]' > "$t/logs"
+check "T15 api e canal fora: sai 1" 1 "$(run)"; check "T15 pendente com a api fora: sai 1" 1 "$(run)"
+touch "$t/logs.fail"; rm "$t/curl.fail"; : > "$t/sent"
+check "T15 reenvia mesmo sem o log" 1 "$(run)"; check "T15 entregue" 1 "$(lines '4401×1' "$t/sent")"
+check "T15 sem pendente, a falha volta a sair 2" 2 "$(run)"
+
+# T16: sem ALERT_WEBHOOK_URL nada fica pendente.
+reset; prime; stamped 'crit: Limiar.Tables[4402]' > "$t/logs"
+check "T16 sem webhook: sai 1" 1 "$(ALERT_WEBHOOK_URL= run)"; check "T16 nada pendente" 0 "$([[ -e $t/state/pending ]] && echo 1 || echo 0)"
+check "T16 rodada seguinte em silêncio" 0 "$(ALERT_WEBHOOK_URL= run)"
+# Webhook retirado com um pendente: registra no log local uma vez e sai da fila.
+reset; prime; touch "$t/curl.fail"; stamped 'crit: Limiar.Tables[4402]' > "$t/logs"; run >/dev/null; : > "$t/alerts"
+check "T16 webhook retirado: sai 1" 1 "$(ALERT_WEBHOOK_URL= run)"; check "T16 registra o pendente" 1 "$(lines '4402×1' "$t/alerts")"
+check "T16 depois: silêncio" 0 "$(ALERT_WEBHOOK_URL= run)"
+
+# T17: pendente corrompido ou hostil: nada é executado, o aviso sai e o que é legível é preservado.
+reset; mkdir -p "$t/state"; printf '%s\n' "x[\$(touch $t/pwned)]=1" "4401=\$(touch $t/pwned)" "4402=08" \
+  'suspendedTables=2:2' '`touch '"$t"'/pwned`' > "$t/state/pending"
+check "T17 sai 1" 1 "$(run)"; check "T17 nada executado" 0 "$([[ -e $t/pwned ]] && echo 1 || echo 0)"
+check "T17 preserva o legível e avisa" 1 "$(lines '4402×8 contadores: suspendedTables=2 \(\+2\) \(havia alerta pendente ilegível' "$t/sent")"
+check "T17 nada do lixo sai da VPS" 0 "$(lines 'touch|pwned' "$t/sent")"
+check "T17 depois: silêncio" 0 "$(run)"
+reset; mkdir -p "$t/state"; : > "$t/state/pending"
+check "T17 pendente vazio: avisa" 1 "$(run)"; check "T17 diz que é ilegível" 1 "$(lines 'pendente ilegível' "$t/sent")"
+
+# T18: --wait (deploy) não dá "tudo certo" enquanto outra rodada segura a trava.
+reset; mkdir -p "$t/state"
+exec 8>"$t/state/.lock"; flock 8
+check "T18 sem --wait sai 0" 0 "$(run)"
+( sleep 1; flock -u 8 ) & check "T18 --wait espera a trava e roda" 0 "$(run --wait)"; wait
+check "T18 --wait rodou" 1 "$([[ -s $t/state/last_run ]] && echo 1 || echo 0)"
+exec 8>&-
 
 [[ $fails -eq 0 ]] && echo "integrity-watch: todos os testes passaram" || { echo "integrity-watch: $fails falha(s)"; exit 1; }

@@ -21,8 +21,8 @@ namespace Limiar.Server.Tests.Security;
 /// <summary>
 /// Revisão pós-merge do Security do #137 e do #138 (M4-T29), D-109 (<c>docs/reviews/m4-135-137-security-review.md</c>).
 /// <para>
-/// Os <c>SEC_R137_*</c> <b>documentam</b> o comportamento da <c>main</c> (<c>18457a3</c>); a correção inverte a asserção
-/// marcada. Os <c>Property_*</c> provam o que a revisão afirma estar certo.
+/// Os <c>SEC_R137_*</c> nasceram <b>documentando</b> o comportamento da <c>main</c> (<c>18457a3</c>); os do monitor (02 e 03)
+/// já estão invertidos pela P-257, e o 01 (P-256) ainda documenta. Os <c>Property_*</c> provam o que a revisão afirma estar certo.
 /// </para>
 /// </summary>
 public sealed class Review135137SecurityTests(ITestOutputHelper output)
@@ -235,46 +235,67 @@ public sealed class Review135137SecurityTests(ITestOutputHelper output)
     // ------------------------------------------------------------------ SEC-R137-02 e 03: monitor
 
     /// <summary>
-    /// <b>SEC-R137-02 (Baixo).</b> O estado avança <b>antes</b> do envio: se o webhook falha uma vez, a rodada seguinte não vê
-    /// novidade, não reenvia e ainda manda o heartbeat de "tudo bem". O alerta de violação fica só no log local.
+    /// <b>SEC-R137-02 (Baixo), corrigido (P-257).</b> O estado avançava <b>antes</b> do envio: com o webhook falhando uma vez, a
+    /// rodada seguinte não via novidade, não reenviava e mandava o heartbeat. Agora o alerta fica pendente, vai de novo até o
+    /// canal aceitar, e não há heartbeat antes disso.
     /// </summary>
     [Fact]
-    public void SEC_R137_02_an_alert_whose_webhook_fails_once_is_never_sent_again()
+    public void SEC_R137_02_an_alert_whose_webhook_fails_is_resent_until_the_channel_accepts_it()
     {
         using var m = new Monitor();
         Assert.Equal(0, m.Round());
         m.HookFails = true;
+        m.ClearCurl();
         Assert.Equal(1, m.Round(log: "crit: Limiar.Tables[4402]", ledger: 1));
+        Assert.Equal(1, m.Round(ledger: 1)); // sem novidade, mas pendente
+        Assert.DoesNotContain("ping.invalid", m.Curl, StringComparison.Ordinal);
+        Assert.DoesNotContain("invalid", File.ReadAllText(m.PathOf("state/pending")), StringComparison.Ordinal);
+
         m.HookFails = false;
         m.ClearCurl();
         var next = m.Round(ledger: 1);
-        output.WriteLine(m.Curl);
-        // Inverter na correção: a rodada seguinte reenvia o alerta pendente (sai 1) e não manda o heartbeat antes disso.
-        Assert.Equal(0, next);
+        output.WriteLine(m.Sent);
+        Assert.Equal(1, next); // SEC-R137-02 corrigido: reenvia o pendente
+        Assert.Contains("hook.invalid", m.Curl, StringComparison.Ordinal);
+        Assert.DoesNotContain("ping.invalid", m.Curl, StringComparison.Ordinal);
+        Assert.Contains("4402×1", m.Sent, StringComparison.Ordinal);
+        Assert.Contains("ledgerViolations=1 (+1)", m.Sent, StringComparison.Ordinal);
+
+        m.ClearCurl();
+        Assert.Equal(0, m.Round(ledger: 1)); // entregue: silêncio, e o heartbeat volta
         Assert.DoesNotContain("hook.invalid", m.Curl, StringComparison.Ordinal);
         Assert.Contains("ping.invalid", m.Curl, StringComparison.Ordinal);
     }
 
     /// <summary>
-    /// <b>SEC-R137-03 (Baixo).</b> Um 4401 já lido no log não sai se <c>/admin/integrity</c> não responde: a rodada termina em
-    /// "FALHOU" (sai 2) antes de avisar, em toda rodada enquanto a api estiver fora. Se o container é recriado nesse meio
-    /// tempo (deploy), o log e os contadores somem com ele e o alerta se perde.
+    /// <b>SEC-R137-03 (Baixo), corrigido (P-257).</b> Um 4401 já lido no log não saía se <c>/admin/integrity</c> não respondia.
+    /// Agora sai, dizendo que os contadores não foram lidos; a mesma linha não volta nas rodadas seguintes (a janela do log
+    /// avança) e a base dos contadores não avança sem leitura.
     /// </summary>
     [Fact]
-    public void SEC_R137_03_a_violation_in_the_log_is_not_paged_while_the_api_is_down()
+    public void SEC_R137_03_a_violation_in_the_log_is_paged_once_while_the_api_is_down()
     {
         using var m = new Monitor();
         Assert.Equal(0, m.Round());
+        File.WriteAllText(m.PathOf("state/last_run"), $"{DateTime.UtcNow.AddMinutes(-1):yyyy-MM-ddTHH:mm:ssZ}\n");
         m.ClearCurl();
         m.ApiDown = true;
-        // Inverter na correção: 1, com o webhook chamado.
-        Assert.Equal(2, m.Round(log: "crit: Limiar.Tables[4401]"));
-        Assert.Equal(2, m.Round(log: "crit: Limiar.Tables[4401]"));
-        Assert.DoesNotContain("hook.invalid", m.Curl, StringComparison.Ordinal);
+        var line = $"{DateTime.UtcNow.AddSeconds(-10):yyyy-MM-ddTHH:mm:ssZ} crit: Limiar.Tables[4401]";
+        var counters = File.ReadAllText(m.PathOf("state/counters"));
 
-        m.ApiDown = false; // container novo: log vazio, contadores em 0, outro boot
-        Assert.Equal(0, m.Round(boot: 2_000));
-        Assert.DoesNotContain("hook.invalid", m.Curl, StringComparison.Ordinal);
+        Assert.Equal(1, m.Round(log: line)); // SEC-R137-03 corrigido
+        Assert.Equal(2, m.Round(log: line)); // a linha ficou para trás; a rodada em si falhou
+        Assert.Equal(2, m.Round(log: line));
+        output.WriteLine(m.Sent);
+        Assert.Single(m.Sent.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        Assert.Contains("4401×1", m.Sent, StringComparison.Ordinal);
+        Assert.Contains("contadores não lidos", m.Sent, StringComparison.Ordinal);
+        Assert.Equal(counters, File.ReadAllText(m.PathOf("state/counters")));
+
+        m.ApiDown = false; // a api volta com o contador que subiu
+        m.ClearCurl();
+        Assert.Equal(1, m.Round(ledger: 1));
+        Assert.Contains("ledgerViolations=1", m.Sent, StringComparison.Ordinal);
     }
 
     /// <summary>Contadores ilegíveis: a rodada sai 2 e a janela do log não avança (o que apareceu nela volta na próxima).</summary>
@@ -386,13 +407,14 @@ public sealed class Review135137SecurityTests(ITestOutputHelper output)
         {
             Script("compose", """
                 case "$1" in
-                  logs) cat "$FAKE/logs" ;;
+                  logs) awk -v s="$4" 's !~ /^[0-9]{4}-/ || $0 !~ /^[0-9]{4}-/ || $1 >= s' "$FAKE/logs" ;;
                   exec) [[ -f $FAKE/apidown ]] && { echo 'service "api" is not running'; exit 1; }; cat "$FAKE/counters" ;;
                 esac
                 """);
             Script("curl", """
                 url=$(cat); echo "$url" >> "$FAKE/curl.log"
                 [[ -f $FAKE/hookfails && $url == *hook.invalid* ]] && exit 22
+                while [[ $# -gt 0 ]]; do [[ $1 == --data-binary ]] && printf '%s\n' "$2" >> "$FAKE/sent"; shift; done
                 exit 0
                 """);
             ClearCurl();
@@ -401,7 +423,13 @@ public sealed class Review135137SecurityTests(ITestOutputHelper output)
         public bool HookFails { set => Flag("hookfails", value); }
         public bool ApiDown { set => Flag("apidown", value); }
         public string Curl => File.ReadAllText(PathOf("curl.log"));
-        public void ClearCurl() => File.WriteAllText(PathOf("curl.log"), "");
+        /// <summary>Textos que o canal aceitou desde o último <see cref="ClearCurl"/>.</summary>
+        public string Sent => File.ReadAllText(PathOf("sent"));
+        public void ClearCurl()
+        {
+            File.WriteAllText(PathOf("curl.log"), "");
+            File.WriteAllText(PathOf("sent"), "");
+        }
         public string PathOf(string name) => Path.Combine(_dir, name);
 
         public int Round(string log = "", long ledger = 0, long boot = 1_000, string extra = "")

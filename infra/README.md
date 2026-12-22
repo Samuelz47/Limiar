@@ -109,7 +109,8 @@ dona das tabelas ou puder criar objetos.
    ```
    A api **nunca** migra (`Persistence__MigrateOnStartup=false` e o perfil de produção). Esquema novo = `git pull`, este
    passo e só depois `docker compose up -d --build api`.
-4. **Api** (agora com `ConnectionStrings__Limiar` montada do `LIMIAR_APP_PASSWORD`, como `limiar_app`):
+4. **Api** (agora com `ConnectionStrings__Limiar` montada do `LIMIAR_APP_PASSWORD`, como `limiar_app`). Se a api já está no ar,
+   isto troca o container: faça antes os passos 1 a 3 de "Atualizar" (build, drain e monitor).
    ```bash
    docker compose up -d --build api
    docker compose logs api | grep -E "conectou como|Crash recovery"   # "conectou como 'limiar_app'" e "nenhum escrow pendente"
@@ -125,10 +126,9 @@ dona das tabelas ou puder criar objetos.
    só `limiar_app`.
 
 ### Atualizar com o banco no ar
+É o roteiro da seção "Atualizar", com a migração no passo 1, depois do `git pull`:
 ```bash
-cd /srv/limiar/infra && git pull --ff-only
 docker compose run --rm --build migrate          # só é preciso se o esquema mudou; sem mudança, não faz nada
-docker compose up -d --build api                 # drain antes (seção "Atualizar"): troca derruba as mesas
 ```
 Task nova que cria tabela ou escreve em coluna nova **precisa** conceder em `postgres/grants.sql` (a tabela nasce sem acesso
 para a api) e na matriz do `DbRolesTests`.
@@ -179,6 +179,10 @@ monitor, o `docker logs` ninguém lê; por isso o `monitor/integrity-watch.sh` r
 nem agente (regra de ouro 11). A cada rodada ele (1) lê o log da api desde a rodada anterior atrás dos três `EventId` (o 4403 é
 `Warning` e não paga) e (2) lê `GET /admin/integrity` por dentro do container (só rede interna; `03` §7) e vê se algum contador
 "sempre 0" **subiu**. Qualquer um dos dois dispara o alerta (exit 1); falha da própria rodada sai com 2 e aparece no log do cron.
+Se `/admin/integrity` não responde (api fora do ar ou em laço de reinício), a violação
+achada no log **é avisada assim mesmo**, dizendo que os contadores não foram lidos; a mesma linha não volta nas rodadas
+seguintes. Se o webhook não aceita o alerta, ele fica **pendente** e vai de novo a cada minuto até o canal aceitar, sem
+heartbeat e com exit 1 enquanto isso; os alertas novos somam no mesmo registro, então o canal que volta recebe **uma** mensagem.
 O alerta vai para `ALERT_LOG` (`/var/log/limiar-integrity.alerts`), para o syslog (`logger`, prioridade `user.crit`) e, se
 `ALERT_WEBHOOK_URL` estiver no `.env`, para um POST de texto puro nessa URL. O texto que sai da VPS só leva EventId, contagens e
 contadores; mesa, chave e valores ficam no log local (`docker compose logs api | grep 'ALERTA INV-02'`).
@@ -194,9 +198,14 @@ Sem `ALERT_WEBHOOK_URL` o alerta fica só no log local e no syslog: **ninguém �
 é decisão do PO (P-190); qualquer um que receba um POST de texto serve (o `Title` vai no cabeçalho, como o ntfy lê).
 
 **Estado entre rodadas** (`ALERT_STATE_DIR`, padrão `/var/lib/limiar-monitor`):
+- `last_run`: de quando o log é lido na próxima rodada. Avança quando o log e os contadores foram lidos, ou quando o que o
+  log mostrou já virou alerta.
+- `pending`: o alerta que o webhook ainda não aceitou (contagem por `EventId`, quanto cada contador subiu; sem mesa, chave
+  nem URL; tamanho fixo). Entregue, vira `pending.sent` (só o último). Ilegível, o aviso sai dizendo isso. Sem
+  `ALERT_WEBHOOK_URL` nada fica pendente. **Não apague `pending` à mão** sem antes anotar o que está nele.
 - Os contadores "sempre 0" (`ledgerViolations`, `cashOutRefusals`, `suspendedTables`, `cashOutReplays` e
   `conservationViolations`) são guardados e comparados **um a um** (arquivo `counters`, uma linha `contador=valor`): qualquer
-  um que sobe alerta, mesmo que outro tenha caído.
+  um que sobe alerta, mesmo que outro tenha caído. A base só avança quando `/admin/integrity` responde.
 - A hora do boot da api (`bootedAtMs`, arquivo `boot`) detecta o reinício: se mudou desde a rodada anterior, a base dos
   contadores volta a 0. Numa api sem o campo, um contador que caiu faz o mesmo.
 - `quarantinedSeats` ou `retainedSeats` > 0 por **5 rodadas seguidas** (arquivo `observe`) viram uma linha de `AVISO` no log
@@ -310,13 +319,35 @@ para `/srv/proxy` (o `.env` e o `sites/` são da VPS) e rode `docker compose up 
 
 ## Atualizar
 
-```bash
-cd /srv/limiar/infra && git pull --ff-only && docker compose up -d --build api
-./install-site.sh    # só se o limiar.caddy mudou; recarrega o Caddy sem derrubar conexões
-```
-Enquanto o drain (M2-T9) não existe, trocar a api derruba as mesas em curso. A partir do M2-T9: `POST /admin/drain`
-pela rede interna (`docker compose exec api wget -qO- --post-data= http://127.0.0.1:8080/admin/drain`), esperar as
-mesas fecharem (máx. 5 min) e só então trocar o container (03 §7).
+Trocar o container da api **derruba as mesas em curso e apaga o log e os contadores** do container antigo. Por isso a ordem é:
+build, drain, monitor e só então a troca.
+
+1. **Código e imagem**, com a api antiga ainda no ar:
+   ```bash
+   cd /srv/limiar/infra && git pull --ff-only
+   docker compose build api   # com o banco, a migração vem aqui ("Atualizar com o banco no ar")
+   ```
+2. **Drain** (só pela rede interna): sem assento novo, e as mesas fecham no fim da mão. Espere elas fecharem (máx. 5 min; o que
+   restar é do crash recovery; `03` §7):
+   ```bash
+   docker compose exec -T api wget -qO- --post-data= http://127.0.0.1:8080/admin/drain
+   ```
+3. **Monitor**, para ler o log e os contadores que a troca apaga (o 4404 do encerramento das mesas sai no drain):
+   ```bash
+   ./monitor/integrity-watch.sh --wait; echo "saiu $?"
+   ```
+   | Saiu | O que fazer |
+   |---|---|
+   | `0` | Nada a alertar: siga para o passo 4 |
+   | `1` | Há alerta (novo ou pendente). Antes de trocar, guarde o log: `docker compose logs api > /root/limiar-api-$(date -u +%Y%m%dT%H%M%SZ).log`, e trate pela `04` A7. Se apareceu `o webhook recusou`, corrija o canal e rode de novo; o pendente fica no host e sobrevive à troca, mas o detalhe (mesa, valores) só está no log que você guardou. Com o log guardado, siga para o passo 4 |
+   | `2` | A rodada falhou: **não troque ainda**. Veja a linha `FALHOU`, corrija e rode de novo. Se a api não voltar a responder, guarde o log (comando acima), procure nele `ALERTA INV-02` e só então troque |
+4. **Troca:**
+   ```bash
+   docker compose up -d api
+   ./install-site.sh      # só se o limiar.caddy mudou; recarrega o Caddy sem derrubar conexões
+   ```
+
+Vale para qualquer outra troca do container (senha de papel, `JWT_KEY`, `ip_range`, ligar o PostgreSQL): drain e monitor antes.
 
 ## Decisões de borda
 - **Só WebSocket:** a borda deixa passar só `POST /hubs/*/negotiate` e requisições com `Upgrade: websocket`. Long polling
