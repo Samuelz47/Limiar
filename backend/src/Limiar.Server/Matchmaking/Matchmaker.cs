@@ -75,6 +75,13 @@ public sealed record MatchmakerServices(
 /// sem mão nova nem dinheiro novo, escrow congelado e todo cash-out dela pago pelo escrow do assento
 /// (<see cref="RefundEscrowAsync"/>), como um crash recovery de uma mesa só. Alerta: <see cref="IntegrityLog"/> (4401–4404).
 /// </para>
+/// <para>
+/// <b>Mesa lenta (P-08, SEC-T8-04).</b> O laço espera uma mesa no máximo <see cref="MatchmakingOptions.TableWaitMs"/>
+/// (<see cref="AskTableAsync"/>). A desistência é atômica (<see cref="TableClaim"/>): ou a mesa pegou o comando, ou ele está
+/// cancelado e nunca será aplicado, então o estorno de um débito não cria fichas. Depois da 1ª desistência a mesa fica
+/// <see cref="Slot.Stalled"/>: nada mais espera por ela, nem é debitado, até ela responder a uma sonda. O que não pode ser
+/// cancelado (drain, saída dos bots) fica na fila dela e o laço segue (<see cref="PostToTableAsync"/>).
+/// </para>
 /// </summary>
 public sealed class Matchmaker : IAsyncDisposable
 {
@@ -104,6 +111,7 @@ public sealed class Matchmaker : IAsyncDisposable
     private readonly ILogger _log;
     private readonly IMatchmakingListener _listener;
     private readonly bool _excludeNetwork;
+    private readonly long _tableWaitMs;
     private readonly Dictionary<string, RoomConfig> _rooms;
     private readonly Channel<Message> _inbox;
     private readonly Task _loop;
@@ -133,7 +141,10 @@ public sealed class Matchmaker : IAsyncDisposable
         _s = services;
         _log = services.TableServices.Logger ?? NullLogger.Instance;
         _listener = services.Listener ?? NullMatchmakingListener.Instance;
-        _excludeNetwork = (services.Options ?? new MatchmakingOptions()).ExcludeSameNetwork;
+        var options = services.Options ?? new MatchmakingOptions();
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.TableWaitMs, 1);
+        _excludeNetwork = options.ExcludeSameNetwork;
+        _tableWaitMs = options.TableWaitMs;
         _rooms = services.Economy.Rooms.ToDictionary(r => r.Tier, StringComparer.Ordinal);
         _startedAtMs = services.TableServices.Clock.NowMs;
         _inbox = Channel.CreateUnbounded<Message>(new UnboundedChannelOptions
@@ -285,6 +296,14 @@ public sealed class Matchmaker : IAsyncDisposable
     /// <summary>Assentos em quarentena agora (cash-out ou estorno esperando a carteira voltar, SEC-M4L-01).</summary>
     public int QuarantinedSeats => Volatile.Read(ref _quarantined);
 
+    private long _tableTimeouts;
+
+    /// <summary>
+    /// Vezes em que uma mesa não respondeu ao Matchmaker em <see cref="MatchmakingOptions.TableWaitMs"/> (P-08). Uma por
+    /// travamento, não por comando. Nenhuma ficha está em risco; um número que cresce é mesa ou processo sobrecarregado.
+    /// </summary>
+    public long TableTimeouts => Volatile.Read(ref _tableTimeouts);
+
     private bool _drainingFlag;
 
     /// <summary>
@@ -376,6 +395,12 @@ public sealed class Matchmaker : IAsyncDisposable
             case CatchUpDueMessage m:
                 await OnCatchUpDueAsync(m).ConfigureAwait(false);
                 break;
+            case TableBackMessage m:
+                await OnTableBackAsync(m).ConfigureAwait(false);
+                break;
+            case TableDisposedMessage m:
+                CountConservationViolations(m.Slot);
+                break;
             case DrainMessage m:
                 m.Reply.TrySetResult(await DrainCoreAsync().ConfigureAwait(false));
                 break;
@@ -394,14 +419,21 @@ public sealed class Matchmaker : IAsyncDisposable
             _queue.Remove(user);
             _listener.OnQueueFailed(user, ErrorCodes.ServerDraining);
         }
+        // O drain vai para todas as mesas antes de esperar qualquer uma: uma mesa lenta não atrasa a saída das outras.
+        var drains = new List<(Slot Slot, Task Drain)>();
         foreach (var slot in _tables.Values.ToList())
         {
             slot.FillTimer?.Dispose();
             slot.FillTimer = null;
             slot.Swap = null;
             slot.Closing = true; // sem bots novos; a mesa é destruída quando o último assento esvaziar
-            try { await slot.Actor.DrainAsync().ConfigureAwait(false); }
-            catch (ObjectDisposedException) { }
+            drains.Add((slot, slot.Actor.DrainAsync()));
+        }
+        await CompletesInTimeAsync(Task.WhenAll(drains.Where(d => !d.Slot.Stalled).Select(d => d.Drain))).ConfigureAwait(false); // uma espera para todas
+        foreach (var (slot, drain) in drains)
+        {
+            if (!drain.IsCompleted) MarkStalled(slot, "drain");
+            _ = drain.Exception; // mesa já encerrada: nada a fazer
             if (slot.Seats.All(o => o is null)) await DestroyAsync(slot).ConfigureAwait(false);
         }
         _log.LogWarning("Matchmaker: modo drain ligado ({Tables} mesas)", _tables.Count);
@@ -438,7 +470,7 @@ public sealed class Matchmaker : IAsyncDisposable
             return JoinResult.Rejected(ErrorCodes.ServerDraining);
         var network = Network(r.Player);
         var eligible = _tables.Values
-            .Where(t => t.Room.Tier == room.Tier && !t.Closing && !Conflicts(t, r.Player, network))
+            .Where(t => t.Room.Tier == room.Tier && !t.Closing && !t.Stalled && !Conflicts(t, r.Player, network))
             .ToList();
 
         var withSeat = eligible.Where(t => t.FreeSeats > 0)
@@ -512,6 +544,8 @@ public sealed class Matchmaker : IAsyncDisposable
     /// <summary>03 §4 passo 3: reserva, buy-in atômico (carteira → escrow), senta; falha libera a reserva.</summary>
     private async Task<JoinResult> SeatHumanAsync(Slot slot, int seat, JoinRequest r)
     {
+        if (slot.Stalled)
+            return JoinResult.Rejected(ErrorCodes.ServerDraining); // P-08: nem debita para uma mesa que não responde
         var player = r.Player;
         var network = Network(player);
         var playerId = NewPlayerId(slot);
@@ -550,10 +584,12 @@ public sealed class Matchmaker : IAsyncDisposable
             return JoinResult.Rejected(buyIn.Ok ? ErrorCodes.AlreadySeated : buyIn.Code ?? ErrorCodes.InsufficientBalance);
         }
 
-        var sit = await SubmitAsync(slot, new SitDown(seat, playerId, r.BuyIn)).ConfigureAwait(false);
+        var (sit, _) = await AskTableAsync(slot, "entrada",
+            claim => slot.Actor.SubmitAsync(new SitDown(seat, playerId, r.BuyIn), claim)).ConfigureAwait(false);
         if (sit is not { Ok: true })
         {
-            // A mesa recusou (não deveria: o Matchmaker é quem reserva). Devolve o buy-in.
+            // A mesa recusou (não deveria: o Matchmaker é quem reserva), foi encerrada ou não respondeu (P-08: o SitDown está
+            // cancelado, ela nunca o aplica). Devolve o buy-in.
             await RefundAsync(slot, seat, revert, "estorno do buy-in").ConfigureAwait(false);
             return JoinResult.Rejected(sit?.Code ?? ErrorCodes.ServerDraining);
         }
@@ -658,7 +694,9 @@ public sealed class Matchmaker : IAsyncDisposable
     {
         if (!_s.Registry.TryGetSeat(userId, out var a) || !_tables.TryGetValue(a.TableId, out var slot))
             return MatchmakingResult.Fail(ErrorCodes.NotSeated);
-        var r = await OnActorAsync(() => slot.Actor.LeaveAsync(a.Seat, a.PlayerId)).ConfigureAwait(false);
+        var (r, timedOut) = await AskTableAsync(slot, "saída", claim => slot.Actor.LeaveAsync(a.Seat, a.PlayerId, claim)).ConfigureAwait(false);
+        if (timedOut)
+            return MatchmakingResult.Fail(ErrorCodes.WrongPhase); // P-08: cancelada, ele continua sentado; pode pedir de novo
         return r is { Ok: true } ? MatchmakingResult.Success(slot.Actor.Current.StateVersion) : MatchmakingResult.Fail(r?.Code ?? ErrorCodes.NotSeated);
     }
 
@@ -731,6 +769,8 @@ public sealed class Matchmaker : IAsyncDisposable
     /// </summary>
     private async Task<(bool Ok, string? Code)> TopUpAndSubmitAsync(Slot slot, string playerId, TopUpRequest request)
     {
+        if (slot.Stalled)
+            return (false, ErrorCodes.WrongPhase); // P-08: nem debita para uma mesa que não responde
         WalletResult debit;
         try
         {
@@ -752,7 +792,9 @@ public sealed class Matchmaker : IAsyncDisposable
         if (!debit.Ok)
             return (false, debit.Code);
 
-        var r = await OnActorAsync(() => slot.Actor.RebuyAsync(request.Seat, playerId, request.Amount)).ConfigureAwait(false);
+        // P-08: sem resposta no prazo, a recompra está cancelada na fila (a mesa nunca a aplica) e segue como recusa: estorno.
+        var (r, _) = await AskTableAsync(slot, "recompra",
+            claim => slot.Actor.RebuyAsync(request.Seat, playerId, request.Amount, claim)).ConfigureAwait(false);
         if (r is { Ok: true })
         {
             slot.PendingTopUps[request.Seat] = slot.PendingTopUps.GetValueOrDefault(request.Seat) + request.Amount;
@@ -1808,8 +1850,7 @@ public sealed class Matchmaker : IAsyncDisposable
         slot.FillTimer = null;
         Interlocked.Increment(ref _suspendedTables);
         IntegrityLog.TableSuspended(_log, trigger, slot.Id);
-        try { await slot.Actor.DrainAsync().ConfigureAwait(false); }
-        catch (ObjectDisposedException) { }
+        await PostToTableAsync(slot, "drain da mesa suspensa", slot.Actor.DrainAsync()).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -1927,6 +1968,8 @@ public sealed class Matchmaker : IAsyncDisposable
 
     private async Task<bool> SeatBotAsync(Slot slot, int seat)
     {
+        if (slot.Stalled)
+            return false; // P-08: o preenchimento volta quando a mesa responder (OnTableBackAsync)
         var room = slot.Room;
         var buyIn = BotBuyIn(room);
         var profile = BotProfilePicker.Pick(_s.Rng, _s.BotProfileWeights);
@@ -1962,9 +2005,8 @@ public sealed class Matchmaker : IAsyncDisposable
             return false;
         }
 
-        TableResult? sit;
-        try { sit = await slot.Actor.SeatBotAsync(seat, playerId, buyIn, profile).ConfigureAwait(false); }
-        catch (ObjectDisposedException) { sit = null; }
+        var (sit, _) = await AskTableAsync(slot, "entrada do bot",
+            claim => slot.Actor.SeatBotAsync(seat, playerId, buyIn, profile, claim)).ConfigureAwait(false);
         if (sit is not { Ok: true })
         {
             _log.LogError("Matchmaker: mesa {TableId} recusou bot no assento {Seat} ({Code})", slot.Id, seat, sit?.Code);
@@ -1993,7 +2035,7 @@ public sealed class Matchmaker : IAsyncDisposable
         slot.FillTimer = null;
         for (var seat = 0; seat < slot.Seats.Length; seat++)
             if (slot.Seats[seat] is Bot { Left: false })
-                await SubmitAsync(slot, new LeaveTable(seat)).ConfigureAwait(false); // cash-out vem pelo PlayerRemoved
+                await PostToTableAsync(slot, "saída do bot", slot.Actor.SubmitAsync(new LeaveTable(seat))).ConfigureAwait(false); // cash-out vem pelo PlayerRemoved
         if (slot.Seats.All(o => o is null))
             await DestroyAsync(slot).ConfigureAwait(false);
     }
@@ -2004,32 +2046,112 @@ public sealed class Matchmaker : IAsyncDisposable
             return;
         slot.FillTimer?.Dispose();
         _s.Registry.RemoveTable(slot.Id);
-        await slot.Actor.DisposeAsync().ConfigureAwait(false);
+        // A mesa está vazia, então encerrar não mexe em fichas; se ela não esvaziar a fila no prazo (P-08), termina fora do laço.
+        var disposed = slot.Actor.DisposeAsync().AsTask();
+        if (!slot.Stalled && await CompletesInTimeAsync(disposed).ConfigureAwait(false))
+            await disposed.ConfigureAwait(false);
+        else
+            _ = disposed.ContinueWith(t =>
+            {
+                if (t.Exception is { } ex) _log.LogError(ex, "Matchmaker: falha ao encerrar a mesa {TableId}", slot.Id);
+                Post(new TableDisposedMessage(slot)); // reconta: a mesa ainda podia ter lotes na fila
+            }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         CountConservationViolations(slot); // P-192: o total da mesa encerrada fica no acumulado
         _log.LogInformation("Matchmaker: mesa {TableId} encerrada", slot.Id);
         if (slot.SuspendedBy is not null)
             await AuditClosedAsync(slot).ConfigureAwait(false);
     }
 
-    private static async Task<TableResult?> SubmitAsync(Slot slot, TableCommand command)
+    // ---------------------------------------------------------------- espera limitada na mesa (P-08, SEC-T8-04)
+
+    /// <summary>
+    /// Manda um comando à mesa e espera no máximo <see cref="MatchmakingOptions.TableWaitMs"/>. <c>TimedOut</c>: o comando está
+    /// <b>cancelado</b> e a mesa nunca o aplica (<see cref="TableClaim"/>), então quem chama pode estornar. Se a mesa já o
+    /// tinha pegado quando o prazo venceu, a resposta é esperada até o fim: ela o está aplicando agora, em memória e sem I/O.
+    /// Mesa encerrada: valor <c>null</c>, sem <c>TimedOut</c>.
+    /// </summary>
+    private async Task<(T? Value, bool TimedOut)> AskTableAsync<T>(Slot slot, string what, Func<TableClaim, Task<T>> send) where T : class
     {
-        try { return await slot.Actor.SubmitAsync(command).ConfigureAwait(false); }
-        catch (ObjectDisposedException) { return null; }
+        if (slot.Stalled)
+            return (null, true);
+        var claim = new TableClaim();
+        var reply = send(claim);
+        if (!await CompletesInTimeAsync(reply).ConfigureAwait(false) && claim.TryCancel())
+        {
+            MarkStalled(slot, what);
+            return (null, true);
+        }
+        try { return (await reply.ConfigureAwait(false), false); }
+        catch (ObjectDisposedException) { return (null, false); }
     }
 
-    /// <summary>Comando condicional à mesa (<c>TableActor.Cash.cs</c>); <c>null</c> se ela já foi encerrada.</summary>
-    private static async Task<TableResult?> OnActorAsync(Func<Task<TableResult>> call)
+    /// <summary>
+    /// Espera limitada por algo que a mesa <b>tem</b> de fazer (drain, saída dos bots): passou do prazo, a mensagem fica na fila
+    /// dela e o laço segue. O efeito em fichas vem depois, pelos eventos (<c>PlayerRemoved</c>).
+    /// </summary>
+    private async Task PostToTableAsync(Slot slot, string what, Task posted)
     {
-        try { return await call().ConfigureAwait(false); }
-        catch (ObjectDisposedException) { return null; }
+        if (!slot.Stalled && await CompletesInTimeAsync(posted).ConfigureAwait(false))
+        {
+            try { await posted.ConfigureAwait(false); }
+            catch (ObjectDisposedException) { }
+            return;
+        }
+        MarkStalled(slot, what);
+        _ = posted.ContinueWith(t => _log.LogError(t.Exception, "Matchmaker: {What} falhou na mesa {TableId}", what, slot.Id),
+            CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
-    /// <summary>Pré-checagem da recompra; mesa encerrada = <c>NOT_SEATED</c>.</summary>
-    private static async Task<string?> CheckRebuyAsync(Slot slot, SeatAssignment a, long amount)
+    private async Task<bool> CompletesInTimeAsync(Task task)
     {
-        try { return await slot.Actor.CheckRebuyAsync(a.Seat, a.PlayerId, amount).ConfigureAwait(false); }
-        catch (ObjectDisposedException) { return ErrorCodes.NotSeated; }
+        if (task.IsCompleted)
+            return true;
+        var due = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var clock = _s.TableServices.Clock;
+        using (clock.Schedule(clock.NowMs + _tableWaitMs, () => due.TrySetResult()))
+            await Task.WhenAny(task, due.Task).ConfigureAwait(false);
+        return task.IsCompleted;
     }
+
+    /// <summary>
+    /// A mesa não respondeu no prazo: até ela responder à sonda posta aqui no fim da fila dela, ninguém senta, recompra nem
+    /// espera por ela. Assim um travamento custa ao laço uma espera, e não uma por comando.
+    /// </summary>
+    private void MarkStalled(Slot slot, string what)
+    {
+        if (slot.Stalled)
+            return;
+        Interlocked.Increment(ref _tableTimeouts);
+        _log.LogError("Matchmaker: mesa {TableId} sem resposta em {WaitMs} ms ({What}); fora do matchmaking até responder (P-08)",
+            slot.Id, _tableWaitMs, what);
+        var id = slot.Id;
+        slot.Probe = slot.Actor.InvokeAsync(_ => true);
+        _ = slot.Probe.ContinueWith(t =>
+        {
+            _ = t.Exception; // mesa encerrada: a mensagem não acha a mesa
+            Post(new TableBackMessage(id));
+        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+    }
+
+    /// <summary>A mesa voltou: refaz o que o travamento pode ter pulado (preencher com bots, fechar a mesa vazia).</summary>
+    private async Task OnTableBackAsync(TableBackMessage m)
+    {
+        if (!_tables.TryGetValue(m.TableId, out var slot) || slot.Stalled)
+            return;
+        _log.LogWarning("Matchmaker: mesa {TableId} voltou a responder", slot.Id);
+        await ReviewAsync(slot).ConfigureAwait(false);
+    }
+
+    /// <summary>Pré-checagem da recompra; mesa encerrada = <c>NOT_SEATED</c>; sem resposta no prazo = <c>WRONG_PHASE</c> (nada foi debitado).</summary>
+    private async Task<string?> CheckRebuyAsync(Slot slot, SeatAssignment a, long amount)
+    {
+        // A resposta nula ("seria aceita") vem embrulhada, para não se confundir com a mesa encerrada.
+        var (answer, timedOut) = await AskTableAsync(slot, "pré-checagem da recompra", async claim =>
+            new RebuyCheck(await slot.Actor.CheckRebuyAsync(a.Seat, a.PlayerId, amount, claim).ConfigureAwait(false))).ConfigureAwait(false);
+        return timedOut ? ErrorCodes.WrongPhase : answer is null ? ErrorCodes.NotSeated : answer.Code;
+    }
+
+    private sealed record RebuyCheck(string? Code);
 
     /// <summary>Id público e opaco do assento (não deriva do userId; único na mesa).</summary>
     private static string NewPlayerId(Slot slot)
@@ -2120,6 +2242,12 @@ public sealed class Matchmaker : IAsyncDisposable
         public PendingSwap? Swap { get; set; }
         public bool Closing { get; set; }
 
+        /// <summary>Sonda na fila da mesa que passou do prazo (P-08).</summary>
+        public Task? Probe { get; set; }
+
+        /// <summary>A mesa não respondeu no prazo e ainda não respondeu à sonda (P-08): nada espera por ela.</summary>
+        public bool Stalled => Probe is { IsCompleted: false };
+
         /// <summary>Gatilho que suspendeu a mesa (04 A7.2), ou <c>null</c>. Suspensa = fechada, escrow congelado, cash-out pelo escrow.</summary>
         public string? SuspendedBy { get; set; }
 
@@ -2183,6 +2311,8 @@ public sealed class Matchmaker : IAsyncDisposable
     private sealed record QuarantineDoneMessage(QuarantineJob Job, WalletResult? Result) : Message;
     private sealed record RetentionDoneMessage(RetentionJob Job, RetentionOutcome? Outcome) : Message;
     private sealed record CatchUpDueMessage(string TableId, CatchUpRound Round) : Message;
+    private sealed record TableBackMessage(string TableId) : Message;
+    private sealed record TableDisposedMessage(Slot Slot) : Message;
 
     /// <summary>A carteira não respondeu depois de <see cref="WalletAttempts"/> tentativas (SEC-M4L-01).</summary>
     private sealed class WalletUnavailableException(string what, string key, Exception inner)

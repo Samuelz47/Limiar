@@ -156,6 +156,13 @@ public sealed class ClientConnection
         }
     }
 
+    /// <summary>Fecha a conexão, descartando o pendente (ex.: a mesa recusou a inscrição). O app reconecta e recebe o snapshot.</summary>
+    public void Abort()
+    {
+        Close();
+        AbortOnce();
+    }
+
     private async Task PumpAsync()
     {
         await foreach (var envelope in _outbox.Reader.ReadAllAsync().ConfigureAwait(false))

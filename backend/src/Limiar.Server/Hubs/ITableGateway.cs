@@ -55,8 +55,10 @@ public interface ITableGateway
     /// <summary>
     /// <c>TableSnapshot</c> projetado para o dono de <paramref name="seat"/> (ack do <c>Resync</c>, 03 §3.3), ou
     /// <c>null</c> se o assento não existe mais. Deve ser consistente com a sequência de eventos já enviada
-    /// (ler pela fila da mesa, <c>TableActor.InvokeAsync</c>).
+    /// (ler pela fila da mesa, <c>TableActor.InvokeFromClientAsync</c>).
     /// </summary>
+    /// <exception cref="Tables.TableBusyException">Pedidos de clientes demais na fila da mesa (P-03 b): o hub responde
+    /// <c>RATE_LIMITED</c>, e não <c>NOT_SEATED</c>, que faria o app esquecer a mesa.</exception>
     Task<EventEnvelope<TableSnapshotPayload>?> GetSnapshotAsync(SeatLocation seat, CancellationToken cancellationToken);
 }
 

@@ -59,6 +59,11 @@ internal static partial class HubLog
         Message = "Comando {Method} de {UserId} na conexão substituída {ConnectionId}; recusado e conexão fechada")]
     public static partial void ReplacedConnectionCommand(ILogger logger, string method, string userId, string connectionId);
 
+    // P-03: no máximo 1 linha por minuto e por chave (KeyedRateLimiter); o IP não vai para o log.
+    [LoggerMessage(EventId = 4109, EventName = "SecurityConnectRateLimited", Level = LogLevel.Warning,
+        Message = "Segurança: conexões demais por minuto ({Scope}); a de {UserId} foi recusada com 429")]
+    public static partial void ConnectRateLimited(ILogger logger, string userId, string scope);
+
     // SEC-H40-01: erro real do hub (não HubException), numa categoria Limiar.* — a do SignalR fica em Critical.
     [LoggerMessage(EventId = 4107, EventName = "UnexpectedHubMethodError", Level = LogLevel.Error,
         Message = "Erro inesperado no método {Method} do hub: {ExceptionType}")]

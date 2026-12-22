@@ -5,6 +5,7 @@
 #   - a api publica 127.0.0.1:${LOAD_API_PORT:-18080} (o gerador de carga roda no mesmo host, sem o proxy/TLS);
 #   - Matchmaking:ExcludeSameNetwork=false: as 1.000 conexões saem do mesmo IP e, com a exclusão por rede /24 (02 §5),
 #     nunca sentariam juntas;
+#   - Hub:ConnectsPerMinutePerIp folgado: pelo mesmo motivo, o limite de conexões por IP (03 §3.1) barraria o gerador;
 #   - a rede `edge` vira uma rede local do projeto (o proxy compartilhado não participa).
 services:
   api:
@@ -12,6 +13,7 @@ services:
       - "127.0.0.1:${LOAD_API_PORT:-18080}:8080"
     environment:
       Matchmaking__ExcludeSameNetwork: "false"
+      Hub__ConnectsPerMinutePerIp: "100000"
 
 networks:
   edge:

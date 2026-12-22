@@ -126,8 +126,15 @@ public sealed class TableGateway(Matchmaker matchmaker, TableRegistry tables, Sn
         if (handId is null || state.Phase != TablePhase.InHand || state.Hand?.HandId != handId)
             return GatewayResult.Fail(ErrorCodes.StaleTurn);
 
-        var result = await actor.SubmitAsync(command).ConfigureAwait(false);
-        return GatewayResult.FromTable(result, actor.Current.StateVersion);
+        try
+        {
+            var result = await actor.SubmitFromClientAsync(seat.PlayerId, command).ConfigureAwait(false);
+            return GatewayResult.FromTable(result, actor.Current.StateVersion);
+        }
+        catch (TableBusyException)
+        {
+            return GatewayResult.Fail(ErrorCodes.RateLimited); // teto da fila (P-03 b): a mesa não viu o comando
+        }
     }
 
     /// <summary>Dono humano do assento (o <c>LeaveTable</c>/<c>Rebuy</c> do Matchmaker é por usuário).</summary>

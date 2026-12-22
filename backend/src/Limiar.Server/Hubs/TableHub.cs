@@ -4,6 +4,7 @@ using Limiar.Contracts.Commands;
 using Limiar.Contracts.Private;
 using Limiar.Contracts.Public;
 using Limiar.Engine.Table;
+using Limiar.Server.Tables;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Options;
@@ -25,8 +26,8 @@ namespace Limiar.Server.Hubs;
 /// <list type="number">
 /// <item>validação estrita do JSON (no protocolo, <see cref="HubJson.Options"/>: campo extra, tipo errado ou campo
 /// obrigatório ausente → erro de invocação, sem ack e sem tocar a mesa);</item>
-/// <item><c>pv</c> da conexão (<c>CLIENT_OUTDATED</c>) e rate limit por conexão (<c>RATE_LIMITED</c>; o 3º excesso
-/// em 60 s fecha a conexão);</item>
+/// <item><c>pv</c> da conexão (<c>CLIENT_OUTDATED</c>) e rate limit por conexão e por usuário (<c>RATE_LIMITED</c>;
+/// o 3º excesso em 60 s fecha a conexão). O do usuário (<see cref="HubLimits"/>) soma as conexões e não zera na reconexão;</item>
 /// <item>idempotência por <c>(userId, commandId)</c> por 60 s (<see cref="CommandIdempotencyCache"/>);</item>
 /// <item><c>tableId</c> = mesa onde o usuário está sentado, senão <c>NOT_SEATED</c> + log de segurança (04 A1);</item>
 /// <item>envio ao gateway e conversão do resultado em <see cref="CommandAck"/>.</item>
@@ -42,6 +43,7 @@ public sealed class TableHub(
     CommandIdempotencyCache idempotency,
     ConnectionRegistry connections,
     ITableSubscriptions subscriptions,
+    HubLimits limits,
     TimeProvider time,
     IOptions<LimiarHubOptions> options,
     ILogger<TableHub> logger) : Hub
@@ -112,7 +114,10 @@ public sealed class TableHub(
 
     public Task<CommandAck> Rebuy(RebuyCommand command) =>
         RunSeated(nameof(Rebuy), command?.CommandId, command?.TableId, null,
-            seat => new EngineRebuy(seat.Seat, command!.Amount));
+            seat => new EngineRebuy(seat.Seat, command!.Amount),
+            // SEC-T8-04. Só o comando que vai executar conta: a repetição do mesmo commandId (reenvio depois de reconectar)
+            // sai do cache, com o ack da 1ª vez. A recusa não fica no cache.
+            admit: () => limits.TryRebuy(UserId));
 
     public Task<CommandAck> ChooseReveal(ChooseRevealCommand command) =>
         RunSeated(nameof(ChooseReveal), command?.CommandId, command?.TableId, command?.HandId,
@@ -136,7 +141,15 @@ public sealed class TableHub(
         RefuseIfReplaced(nameof(Resync));
 
         var seat = await FindSeatOrLogAsync(nameof(Resync), command.TableId);
-        var snapshot = seat is null ? null : await gateway.GetSnapshotAsync(seat, Context.ConnectionAborted);
+        EventEnvelope<TableSnapshotPayload>? snapshot;
+        try
+        {
+            snapshot = seat is null ? null : await gateway.GetSnapshotAsync(seat, Context.ConnectionAborted);
+        }
+        catch (TableBusyException)
+        {
+            return HubAcks.Fail<EventEnvelope<TableSnapshotPayload>>(Guid.Empty, ErrorCodes.RateLimited);
+        }
         RefuseIfReplaced(nameof(Resync)); // substituída enquanto lia o snapshot: o ack não sai por esta conexão
         return snapshot is null
             ? HubAcks.Fail<EventEnvelope<TableSnapshotPayload>>(Guid.Empty, ErrorCodes.NotSeated)
@@ -153,12 +166,13 @@ public sealed class TableHub(
     // ---- Pipeline ----
 
     private Task<CommandAck> RunSeated(
-        string method, Guid? commandId, string? tableId, Guid? handId, Func<SeatLocation, TableCommand> build) =>
+        string method, Guid? commandId, string? tableId, Guid? handId, Func<SeatLocation, TableCommand> build, Func<bool>? admit = null) =>
         RunIdempotent(method, commandId, async () =>
         {
             RequireText(method, tableId, "tableId");
             var seat = await FindSeatOrLogAsync(method, tableId!);
             if (seat is null) return HubAcks.Fail(commandId!.Value, ErrorCodes.NotSeated);
+            if (admit is not null && !admit()) return HubAcks.Fail(commandId!.Value, ErrorCodes.RateLimited);
             return await ToAckAsync(commandId!.Value,
                 gateway.SubmitAsync(seat, build(seat), commandId!.Value, handId, CancellationToken.None));
         });
@@ -177,7 +191,11 @@ public sealed class TableHub(
     {
         if (Context.Items.ContainsKey(OutdatedItem)) return ErrorCodes.ClientOutdated;
         var limiter = (ConnectionRateLimiter)Context.Items[RateLimiterItem]!;
-        switch (limiter.TryAcquire())
+        var decision = limiter.TryAcquire();
+        // A conexão primeiro: o que ela já recusou não gasta o balde do usuário.
+        if (decision == RateLimitDecision.Allowed && !limits.Commands.TryAcquire(UserId).Allowed)
+            decision = limiter.Exceeded();
+        switch (decision)
         {
             case RateLimitDecision.Allowed:
                 return null;

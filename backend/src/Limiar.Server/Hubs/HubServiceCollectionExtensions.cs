@@ -4,6 +4,7 @@ using Limiar.Contracts;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.AspNetCore.SignalR.Protocol;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
@@ -56,6 +57,7 @@ public static class HubServiceCollectionExtensions
 
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<CommandIdempotencyCache>();
+        services.TryAddSingleton<HubLimits>();
         services.TryAddSingleton<ConnectionRegistry>();
         services.TryAddSingleton<ITableSubscriptions>(NoTableSubscriptions.Instance);
         services.AddSingleton<IUserIdProvider, SubClaimUserIdProvider>();
@@ -68,6 +70,11 @@ public static class HubServiceCollectionExtensions
                 o.MaximumParallelInvocationsPerClient = 1;
             })
             .AddJsonProtocol(o => o.PayloadSerializerOptions = HubJson.Options);
+        // SEC-H40-03: o protocolo JSON do SignalR sai do registro e volta embrulhado por quem conta o que não chega ao hub.
+        services.RemoveAll<IHubProtocol>();
+        services.AddSingleton<IHubProtocol>(sp => new NonCommandMessageGuard(
+            ActivatorUtilities.CreateInstance<JsonHubProtocol>(sp),
+            sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<IOptions<LimiarHubOptions>>()));
         // SEC-H40-02: no HubOptions GLOBAL. Um Configure em HubOptions<TableHub> não marca UserHasSetValues, e aí o
         // SignalR ignora o HubOptions<TableHub> inteiro (limite efetivo era o padrão de 32 KB). Só há um hub.
         services.AddOptions<HubOptions>()
@@ -103,11 +110,14 @@ public static class HubServiceCollectionExtensions
         // 04 A6 item 7: só WebSocket também na API (não depende do Caddy). Sem LongPolling/SSE (token na query em vários requests).
         // 04 A4 (SEC-M4L-04, P-85): a conexão fecha no `exp` do JWT; o app reconecta com um token novo (que exige refresh),
         // então conta banida ou com os refresh revogados não segue jogando pelo WebSocket aberto.
-        return endpoints.MapHub<TableHub>(TableHub.Path, o =>
+        // P-03 a: conexões por minuto, por usuário e por IP, antes do WebSocket (429).
+        var hub = endpoints.MapHub<TableHub>(TableHub.Path, o =>
         {
             o.Transports = HttpTransportType.WebSockets;
             o.CloseOnAuthenticationExpiration = true;
         });
+        hub.Add(HubConnectGate.Wrap);
+        return hub;
     }
 
     private sealed class SubClaimUserIdProvider : IUserIdProvider
