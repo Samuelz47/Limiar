@@ -2,7 +2,7 @@
 
 > **Dono:** Orquestrador. Este arquivo responde "em que etapa estamos?" sem ninguém precisar ler código. O **plano** (tasks, dependências, DoD) continua em `docs/06-backlog-and-milestones.md`; aqui fica só o **estado**. Em caso de dúvida entre os dois sobre o que está fechado, vale o GitHub: PR mergeado na `main` = task fechada (`AGENTS.md` §8.3).
 >
-> **Atualizado em:** 2026-12-22 · **Base:** `main` em `9f161c8` (último merge: #152)
+> **Atualizado em:** 2026-12-22 · **Base:** `main` em `9f161c8` (último merge: #152); o #154 (complemento do #152, só `docs/reviews/`) entra antes deste arquivo
 
 ## 1. Onde estamos
 
@@ -230,13 +230,13 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | P-273 | **SEC-R147-03**: vídeo, compra e equipar com erro desconhecido destravam a tela sem avisar, e o vídeo para de consultar o status (anterior ao #147; sem risco de crédito ou débito duplo). Inverter `SEC_R147_03_*` | idem §3.3 | Info | MOB | — | aberta, sem task (proposta em §4) |
 | P-274 | **SEC-R147-04**: `formulario-de-dados.md` §1 não conta o toque em `Privacidade dos anúncios` (abre o formulário do Google); `termos.md` §13 diz que o SDK trata dados conforme o consentimento, mas o 1º contato vem antes dele; `05` §4.6 cita só EEA e Reino Unido | idem §3.3 | Baixo | MOB (formulário, `05`) + PO/advogado (Termos) | release (`04` A6, consentimento) | aberta, sem task (parte do Mobile proposta em §4) |
 | P-276 | **`check_ads_formats.sh --binary` reprova o app atual** (anterior ao #150): o `google_mobile_ads` mantém no snapshot Dart 10 classes da lista de proibidos (P-195): `AdManagerBannerAd`, `AdSize`, `AdWithView`, `AnchoredAdaptiveBannerAdSize`, `FluidAdManagerBannerAd`, `FluidAdSize`, `InlineAdaptiveSize`, `NativeAdOptions`, `NativeTemplateStyle`, `SmartBannerAdSize`. Medido num `libapp.so` montado com `frontend_server` + `gen_snapshot`, não num `flutter build`. Decidir o que a busca no binário proíbe sem perder banner, intersticial e app open; depois ajustar o script | #150 | Médio (sugerido pelo MOB; o Security confirma) | SEC (decide) + MOB (script) | release (`04` A6, build, letra (d)) | aberta, sem task (decisão proposta em §4) |
-| P-286 | **Revisão do Security do #150 (guardas de Ads) e do #151 (alerta da INV-02)**: os dois PRs pediam a revisão (`AGENTS.md` §2.6) e foram mergeados antes dela. Inclui aplicar no `04` A6 e A7.4 os textos propostos nos corpos dos dois; até lá o `04` ainda descreve os limites antigos (P-257, P-258), e a lista do que falta para a M4-T16 em `docs/reviews/m4-146-147-security-review.md` §8 não cita o #151 nem a P-276 | reconciliação D-116 | Baixo (processo) | SEC | M4-T16 | aberta, sem task (proposta em §4) |
+| P-286 | **Revisão do Security do #150 (guardas de Ads) e do #151 (alerta da INV-02)**: os dois PRs pediam a revisão (`AGENTS.md` §2.6) e foram mergeados antes dela. Inclui aplicar no `04` A6 e A7.4 os textos propostos nos corpos dos dois; até lá o `04` ainda descreve os limites antigos (P-257, P-258) | reconciliação D-116 | Baixo (processo) | SEC | M4-T16 | aberta, sem task (proposta em §4) |
 
 ## 4. Próximo lote
 
 *Proposta do Orquestrador para o lote seguinte ao D-113, **aguardando o PO**. Segue `AGENTS.md` §7.4 e §8.4: nenhum PR de task toca o `docs/STATUS.md`; cada doc `.md` compartilhado tem um só dono no lote.*
 
-**Em PR:** nenhuma. Fechadas no lote D-113: #150 (P-258; Sonnet 5.6 · medium), #151 (P-257; Sonnet 5.6 · medium) e #152 (revisão do #146 e do #147, P-261; Opus 5.6 · high). Nenhuma escalonou. Medição do `AGENTS.md` §7.6: nenhum finding Médio ou maior no #146 (Sonnet 5.6 · low) nem no #147 (Sonnet 5.6 · medium); o #150 e o #151 só contam depois da P-286.
+**Em PR:** nenhuma depois do merge do #154. Fechadas no lote D-113: #150 (P-258; Sonnet 5.6 · medium), #151 (P-257; Sonnet 5.6 · medium) e #152 (revisão do #146 e do #147, P-261; Opus 5.6 · high). Nenhuma escalonou. Medição do `AGENTS.md` §7.6: nenhum finding Médio ou maior no #146 (Sonnet 5.6 · low) nem no #147 (Sonnet 5.6 · medium); o #150 e o #151 só contam depois da P-286.
 
 | # | Task | Agente | Modelo · effort | Arquivos | Por que pode rodar junto |
 |---|---|---|---|---|---|
@@ -338,4 +338,4 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | 2026-12-21 | D-106 | §4: modelos do lote proposto e da fila sem task na geração 5.6 (`AGENTS.md` §7.3); P-137 passa de Opus · high para Opus 5.6 · medium. D-103..D-105 seguem reservados para o lote | Orquestrador (pedido do PO) |
 | 2026-12-21 | D-108 | STATUS do lote D-103 num PR só: #140 (política de modelos, D-106), #141 (P-211, P-219; D-105), #142 (P-214, P-216, P-224; D-104), #143 (M4-T22; D-103) e #144 (revisão do #141/#142; D-107). M4-T22 fechada; saem P-56, P-211, P-214, P-216, P-219 e P-224; novas P-231, P-232 e P-246..P-250; P-64, P-119, P-215 e a linha da M4-T16 atualizadas; proposta do próximo lote em §4 | Orquestrador |
 | 2026-12-22 | D-112 | STATUS do lote D-109 num PR só: #146 (P-246, P-247; D-111), #147 (P-248, P-249 e texto da P-250; D-110) e #148 (revisão do #135 e do #137/#138, P-231; D-109). Saem P-229, P-230, P-231 e P-246..P-249; novas P-256..P-261 (P-261: #146 e #147 mergeados sem a revisão do Security); P-250 e as linhas da M4-T16, T29 e T30 atualizadas; proposta do próximo lote em §4 | Orquestrador |
-| 2026-12-22 | D-116 | STATUS do lote D-113 num PR só: #150 (P-258; D-114), #151 (P-257; D-115) e #152 (revisão do #146 e do #147, P-261; D-113). Saem P-257, P-258 e P-261; novas P-271..P-274, P-276 (a guarda do binário reprova o app) e P-286 (#150 e #151 mergeados sem a revisão do Security); P-209, P-250 e as linhas da M4-T16, T29 e T30 atualizadas; proposta do próximo lote em §4 | Orquestrador |
+| 2026-12-22 | D-116 | STATUS do lote D-113 num PR só: #150 (P-258; D-114), #151 (P-257; D-115) e #152 + #154 (revisão do #146 e do #147, P-261; D-113). Saem P-257, P-258 e P-261; novas P-271..P-274, P-276 (a guarda do binário reprova o app) e P-286 (#150 e #151 mergeados sem a revisão do Security); P-209, P-250 e as linhas da M4-T16, T29 e T30 atualizadas; proposta do próximo lote em §4 | Orquestrador |
