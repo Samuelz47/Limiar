@@ -193,7 +193,12 @@ public sealed class PostMerge112SecurityReviewTests(PgContainerFixture pg)
             granted = await db.GrantedAsync();
 
             Assert.Equal(Drain, (await h1.Matchmaker.RebuyAsync(a, 100, Cmd.Id("p141"))).ErrorCode);
-            await h1.AdvanceUntilAsync(() => h1.Matchmaker.RetainedSeats == 0);
+            // Dispara só a 1ª repetição do estorno e espera o fim dela com o relógio parado (P-259). Ela roda fora do laço,
+            // no banco, e o SettleAsync não a vê: avançar de prazo em prazo até lá chegava a sentar os bots e a abrir a mão,
+            // e a mesa suspensa no meio da mão ainda tinha "a" sentado (SERVER_DRAINING).
+            await h1.AdvanceAsync(Matchmaker.QuarantineBackoffMs[0]);
+            await WaitForAsync(() => Task.FromResult(h1.Matchmaker.RetainedSeats == 0));
+            await h1.SettleAsync();
             Assert.True(wallet!.Refused > 0);
             Assert.Equal(1, h1.Matchmaker.SuspendedTables); // gatilho 4 fora do laço (M4-T20): a mesa vazia drena e "a" sai
             Assert.Equal(ErrorCodes.NotSeated, (await h1.Matchmaker.RebuyAsync(a, 100, Cmd.Id("p141"))).ErrorCode); // recusa, nunca "aplicada"
@@ -228,12 +233,12 @@ public sealed class PostMerge112SecurityReviewTests(PgContainerFixture pg)
 
     private static async Task WaitForAsync(Func<Task<bool>> condition)
     {
-        for (var i = 0; i < 200; i++)
+        for (var i = 0; i < 2_000; i++)
         {
             if (await condition()) return;
             await Task.Delay(10);
         }
-        Assert.Fail("condição não ocorreu em 2 s");
+        Assert.Fail("condição não ocorreu em 20 s");
     }
 
     /// <summary>

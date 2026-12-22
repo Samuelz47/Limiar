@@ -97,6 +97,9 @@ public sealed class ProjectingEventSinkTests
             await actor.InvokeAsync(_ => 0);
             if (clock.NextDueMs is { } due) clock.AdvanceTo(due);
         }
+        // HandNumber muda antes de a mesa publicar o lote: esvazia a fila (relógio parado) antes de contar, senão um
+        // Dispatch ainda em curso entra entre a leitura de Calls e a do log (P-82).
+        await actor.InvokeAsync(_ => 0);
 
         Assert.True(actor.Current.State.HandNumber >= 2, $"mão {actor.Current.State.HandNumber}, fase {actor.Current.State.Phase}");
         Assert.True(dispatcher.Calls > 10);

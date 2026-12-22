@@ -134,7 +134,11 @@ internal sealed class AppHost : WebApplicationFactory<Program>
     {
         var client = new GameClient(this, userId, BuildConnection(userId)) { AutoPlay = autoPlay };
         lock (_clients) _clients.Add(client);
+        Connections.TryGet(userId, out var previous);
         await client.Connection.StartAsync();
+        // O StartAsync do cliente termina no handshake, antes do OnConnectedAsync: sem esperar o registro, a conexão
+        // anterior do usuário pode se registrar depois desta e substituí-la, e o comando em voo é cancelado (P-82).
+        await WaitForAsync(() => Connections.TryGet(userId, out var current) && current != previous, $"registro de {userId}");
         return client;
     }
 
@@ -148,7 +152,9 @@ internal sealed class AppHost : WebApplicationFactory<Program>
 
     /// <summary>
     /// Espera o sistema parar com o relógio virtual parado: nenhum comando em voo, nenhum <c>Resync</c> em curso,
-    /// filas do Matchmaker e das mesas vazias e nenhum frame novo chegando aos clientes por algumas rodadas.
+    /// filas do Matchmaker e das mesas vazias, todo cliente do grupo de uma mesa com a versão atual dela
+    /// (<see cref="ClientBehind"/>) e nenhum frame novo chegando aos clientes por algumas rodadas. Frames sem mesa
+    /// (<c>ServerNotice</c>, <c>stateVersion</c> 0) não têm versão a esperar: use <see cref="WaitForAsync"/>.
     /// </summary>
     public async Task SettleAsync()
     {
@@ -164,13 +170,50 @@ internal sealed class AppHost : WebApplicationFactory<Program>
                 catch (ObjectDisposedException) { }
             }
             var count = Clients.Sum(c => c.ReceivedCount);
-            var busy = Pending > 0 || Clients.Any(c => c.Resyncing) || HumanMustAct();
+            var busy = Pending > 0 || Clients.Any(c => c.Resyncing) || HumanMustAct() || ClientBehind();
             stable = !busy && count == last ? stable + 1 : 0;
             if (stable >= 3) return;
             last = count;
             await Task.Delay(15);
         }
-        throw new TimeoutException($"Sistema não parou: pendentes={Pending}, humano devendo ação={HumanMustAct()}; {Describe()}");
+        throw new TimeoutException($"Sistema não parou: pendentes={Pending}, humano devendo ação={HumanMustAct()}, cliente atrasado={ClientBehind()}; {Describe()}");
+    }
+
+    /// <summary>
+    /// Espera (tempo real, sem avançar o relógio virtual) o que o <see cref="SettleAsync"/> não enxerga, porque ainda
+    /// está no fio ou fora das filas.
+    /// </summary>
+    public async Task WaitForAsync(Func<bool> done, string what)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        while (!done())
+        {
+            if (DateTime.UtcNow >= deadline) throw new TimeoutException($"Não aconteceu: {what}; {Describe()}");
+            await Task.Delay(5);
+        }
+    }
+
+    /// <summary>
+    /// Algum membro do grupo de uma mesa ainda não recebeu a versão atual dela (P-82): os frames saem da mesa para a
+    /// fila da conexão e daí para o WebSocket, e sob carga um cliente fica para trás por mais que as rodadas estáveis
+    /// do <see cref="SettleAsync"/>. Avançar o relógio nessa hora abre a mão seguinte com o cliente ainda na anterior.
+    /// Conta o frame mais novo <b>recebido</b>, mesmo o que o cliente descartou (HUB-04), que o <c>Resync</c> cobre.
+    /// </summary>
+    private bool ClientBehind()
+    {
+        var clients = Clients;
+        foreach (var t in Tables.Tables)
+        {
+            var version = t.Actor.Current.StateVersion;
+            foreach (var (playerId, _) in Dispatcher.MembersOf(t.TableId))
+            {
+                var user = t.Seats.FirstOrDefault(s => s?.PlayerId == playerId)?.UserId;
+                var client = clients.LastOrDefault(c => c.UserId == user); // a conexão nova substitui a anterior
+                if (client is not { IsCurrent: true } || client.LastVersion >= version) continue;
+                if (!client.Received.Any(e => GameClient.Version(e) >= version)) return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>Avança o relógio virtual de prazo em prazo até <paramref name="done"/> (ou falha após muitos passos).</summary>

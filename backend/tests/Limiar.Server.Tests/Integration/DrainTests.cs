@@ -57,6 +57,9 @@ public sealed class DrainTests
         var b = await host.ConnectAsync("b", autoPlay: false); // conectado, sem assento
 
         Assert.Equal(HttpStatusCode.OK, (await DrainAsync(host)).StatusCode);
+        // O aviso não tem mesa nem versão: o SettleAsync pode voltar com ele ainda no fio (P-259).
+        await host.WaitForAsync(() => new[] { a, b }.All(c => c.Received.Any(e => GameClient.Type(e) == EventTypes.ServerNotice)),
+            "ServerNotice nos dois clientes");
         await host.SettleAsync();
 
         foreach (var c in new[] { a, b })
