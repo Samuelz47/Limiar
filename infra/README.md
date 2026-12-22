@@ -181,7 +181,8 @@ nem agente (regra de ouro 11). A cada rodada ele (1) lê o log da api desde a ro
 "sempre 0" **subiu**. Qualquer um dos dois dispara o alerta (exit 1); falha da própria rodada sai com 2 e aparece no log do cron.
 Se `/admin/integrity` não responde (api fora do ar ou em laço de reinício), a violação
 achada no log **é avisada assim mesmo**, dizendo que os contadores não foram lidos; a mesma linha não volta nas rodadas
-seguintes. Se o webhook não aceita o alerta, ele fica **pendente** e vai de novo a cada minuto até o canal aceitar, sem
+seguintes. Cada leitura (log e contadores) tem prazo de até 10 s, então uma api pendurada vale como api fora do ar.
+Se o webhook não responde `2xx` (um `3xx` também não conta: use a URL final), o alerta fica **pendente** e vai de novo a cada minuto até o canal aceitar, sem
 heartbeat e com exit 1 enquanto isso; os alertas novos somam no mesmo registro, então o canal que volta recebe **uma** mensagem.
 O alerta vai para `ALERT_LOG` (`/var/log/limiar-integrity.alerts`), para o syslog (`logger`, prioridade `user.crit`) e, se
 `ALERT_WEBHOOK_URL` estiver no `.env`, para um POST de texto puro nessa URL. O texto que sai da VPS só leva EventId, contagens e
@@ -202,7 +203,8 @@ Sem `ALERT_WEBHOOK_URL` o alerta fica só no log local e no syslog: **ninguém �
   log mostrou já virou alerta.
 - `pending`: o alerta que o webhook ainda não aceitou (contagem por `EventId`, quanto cada contador subiu; sem mesa, chave
   nem URL; tamanho fixo). Entregue, vira `pending.sent` (só o último). Ilegível, o aviso sai dizendo isso. Sem
-  `ALERT_WEBHOOK_URL` nada fica pendente. **Não apague `pending` à mão** sem antes anotar o que está nele.
+  `ALERT_WEBHOOK_URL` não se cria pendente, mas o que já existe **fica** (a rodada sai 1, sem heartbeat) até o canal voltar:
+  dá para tirar a URL ruim e pôr a certa depois. **Não apague `pending` à mão** sem antes anotar o que está nele.
 - Os contadores "sempre 0" (`ledgerViolations`, `cashOutRefusals`, `suspendedTables`, `cashOutReplays` e
   `conservationViolations`) são guardados e comparados **um a um** (arquivo `counters`, uma linha `contador=valor`): qualquer
   um que sobe alerta, mesmo que outro tenha caído. A base só avança quando `/admin/integrity` responde.

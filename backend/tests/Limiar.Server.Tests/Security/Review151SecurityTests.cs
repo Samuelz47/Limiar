@@ -8,48 +8,40 @@ namespace Limiar.Server.Tests.Security;
 /// <summary>
 /// Revisão pós-merge do Security do #151 (alerta da INV-02 pendente e com a api fora),
 /// <c>docs/reviews/m4-150-151-security-review.md</c> (D-117). Roda o <c>integrity-watch.sh</c> de verdade, com
-/// <c>docker compose</c> falso. Os <c>SEC_R151_*</c> <b>documentam o comportamento atual</b> e devem ser <b>invertidos</b> pela
-/// correção; os <c>Property_*</c> são o que o #151 tem de manter.
+/// <c>docker compose</c> falso. Os <c>SEC_R151_*</c> provaram os achados como estavam; a correção (P-288, P-289) <b>inverteu</b>
+/// as asserções. Os <c>Property_*</c> são o que o #151 tem de manter.
 /// </summary>
 public sealed class Review151SecurityTests(ITestOutputHelper output)
 {
     private const string Violation = "crit: Limiar.Tables[4402]";
 
     /// <summary>
-    /// <b>SEC-R151-01 (Baixo).</b> Com a api <b>pendurada</b> (aceita a conexão e não responde), a leitura dos contadores não
-    /// tem prazo: a violação que a rodada <b>já leu no log</b> não sai enquanto o <c>wget</c> espera (o padrão do BusyBox é
-    /// 15 min), e as rodadas seguintes saem 0 ("outra rodada em andamento"). Na correção (prazo de até 10 s), a 1ª
-    /// rodada termina sozinha com 1 e o canal recebe o <c>4402</c>.
+    /// <b>SEC-R151-01 (Baixo), corrigido (P-288).</b> Com a api <b>pendurada</b> (aceita a conexão e não responde), a leitura
+    /// dos contadores tem prazo de até 10 s: a rodada termina sozinha com 1 e o canal recebe o <c>4402</c> já lido no log.
     /// </summary>
     [Fact]
-    public void SEC_R151_01_a_hung_api_holds_an_alert_already_read_from_the_log()
+    public void SEC_R151_01_a_hung_api_does_not_hold_an_alert_already_read_from_the_log()
     {
         using var m = new Monitor();
         Assert.Equal(0, m.Round());
         m.Flag("hang", true);
         m.Log = Violation;
 
-        using var stuck = m.Start();
-        Assert.True(SpinWait.SpinUntil(() => File.Exists(m.PathOf("hanging")), 20_000), "a rodada não chegou aos contadores");
-        Assert.Equal(0, m.Round()); // SEC-R151-01: a rodada do cron seguinte diz que está tudo bem
-        Assert.Contains("outra rodada em andamento", m.Output, StringComparison.Ordinal);
-        Assert.False(stuck.WaitForExit(13_000)); // SEC-R151-01: sem prazo próprio
-        Assert.Equal("", m.Sent); // SEC-R151-01: o 4402 já lido não saiu
-
-        m.Flag("hang", false); // a api responde: só então o alerta sai
-        Assert.True(stuck.WaitForExit(30_000));
-        Assert.Equal(1, stuck.ExitCode);
+        var clock = Stopwatch.StartNew();
+        Assert.Equal(1, m.Round()); // a api continua pendurada
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), $"a rodada levou {clock.Elapsed}");
+        Assert.True(File.Exists(m.PathOf("hanging")), "a rodada não chegou aos contadores");
         Assert.Contains("4402×1", m.Sent, StringComparison.Ordinal);
+        Assert.Contains("contadores não lidos", m.Sent, StringComparison.Ordinal);
+        Assert.Contains("sem resposta no prazo", m.Output, StringComparison.Ordinal);
     }
 
     /// <summary>
-    /// <b>SEC-R151-02 (Baixo).</b> Com o <c>curl</c> de verdade, um <c>3xx</c> do webhook (URL <c>http</c> que redireciona para
-    /// <c>https</c>, endereço que mudou) conta como entregue: <c>-f</c> só recusa a partir de 400 e ninguém segue o
-    /// redirecionamento. O alerta sai da fila e o silêncio volta. Na correção só <c>2xx</c> é entrega: o <c>302</c> fica
-    /// pendente, como o <c>500</c>.
+    /// <b>SEC-R151-02 (Baixo), corrigido (P-288).</b> Com o <c>curl</c> de verdade, só <c>2xx</c> é entrega: o <c>302</c> do
+    /// webhook fica pendente, como o <c>500</c>, até o canal aceitar.
     /// </summary>
     [Fact]
-    public void SEC_R151_02_a_redirect_from_the_webhook_counts_as_delivered()
+    public void SEC_R151_02_a_redirect_from_the_webhook_does_not_count_as_delivered()
     {
         using var hook = new Hook();
         using var m = new Monitor { Webhook = hook.Url, RealCurl = true };
@@ -64,18 +56,23 @@ public sealed class Review151SecurityTests(ITestOutputHelper output)
         m.Log = "";
         Assert.Equal(1, m.Round());
         Assert.Equal(2, hook.Requests);
-        Assert.False(File.Exists(m.PathOf("state/pending"))); // SEC-R151-02: saiu da fila sem chegar a ninguém
-        Assert.Equal(0, m.Round()); // SEC-R151-02: e o silêncio volta
-        Assert.Equal(2, hook.Requests);
+        Assert.True(File.Exists(m.PathOf("state/pending"))); // continua na fila
+        Assert.Contains("HTTP 302", m.Output, StringComparison.Ordinal);
+
+        hook.Status = 204;
+        Assert.Equal(1, m.Round());
+        Assert.Equal(3, hook.Requests);
+        Assert.False(File.Exists(m.PathOf("state/pending")));
+        Assert.Equal(0, m.Round());
+        Assert.Equal(3, hook.Requests);
     }
 
     /// <summary>
-    /// <b>SEC-R151-03 (Info).</b> Com o disco cheio, o pendente é "gravado" vazio: o erro de escrita não é conferido (o bloco
-    /// termina em <c>true</c>) e o estado avança, ao contrário do que diz o <c>03</c> §7. O aviso ainda sai depois, sem o
-    /// <c>EventId</c>. Na correção o estado não avança e a rodada seguinte acha a violação de novo.
+    /// <b>SEC-R151-03 (Info), corrigido (P-289).</b> Com o disco cheio, a escrita do pendente é conferida: a falha aparece, o
+    /// estado não avança e a rodada seguinte acha a violação de novo, com o <c>EventId</c>.
     /// </summary>
     [Fact]
-    public void SEC_R151_03_a_failed_write_of_the_pending_alert_still_advances_the_state()
+    public void SEC_R151_03_a_failed_write_of_the_pending_alert_does_not_advance_the_state()
     {
         if (!File.Exists("/dev/full")) return; // só Linux (o CI e a VPS)
         using var m = new Monitor();
@@ -85,23 +82,23 @@ public sealed class Review151SecurityTests(ITestOutputHelper output)
         m.Flag("hookfails", true);
         m.Log = Violation;
         Assert.Equal(1, m.Round());
-        Assert.DoesNotContain("não gravou", m.Output, StringComparison.Ordinal); // SEC-R151-03: a falha passa calada
-        Assert.NotEqual("2026-01-01T00:00:00Z", File.ReadAllText(m.PathOf("state/last_run")).Trim()); // SEC-R151-03
+        Assert.Contains("não gravou", m.Output, StringComparison.Ordinal);
+        Assert.Equal("2026-01-01T00:00:00Z", File.ReadAllText(m.PathOf("state/last_run")).Trim());
+        Assert.False(File.Exists(m.PathOf("state/pending")));
 
+        File.Delete(m.PathOf("state/pending.tmp")); // o disco volta; o log da api ainda tem a linha
         m.Flag("hookfails", false);
-        m.Log = "";
         Assert.Equal(1, m.Round());
         output.WriteLine(m.Sent);
-        Assert.Contains("pendente ilegível", m.Sent, StringComparison.Ordinal); // o aviso não se perde…
-        Assert.DoesNotContain("4402", m.Sent, StringComparison.Ordinal); // SEC-R151-03: …mas o que era, sim
+        Assert.Contains("4402×1", m.Sent, StringComparison.Ordinal);
     }
 
     /// <summary>
-    /// <b>SEC-R151-04 (Info).</b> Uma única rodada sem <c>ALERT_WEBHOOK_URL</c> (o operador tira a URL ruim antes de pôr a
-    /// certa) descarta o pendente: quando o canal volta, nada é enviado. Na correção o pendente espera o canal.
+    /// <b>SEC-R151-04 (Info), corrigido (P-289).</b> Uma rodada sem <c>ALERT_WEBHOOK_URL</c> registra o pendente uma vez e o
+    /// <b>mantém</b>: quando o canal volta, o alerta é enviado.
     /// </summary>
     [Fact]
-    public void SEC_R151_04_one_round_without_the_webhook_drops_the_pending_alert()
+    public void SEC_R151_04_rounds_without_the_webhook_keep_the_pending_alert()
     {
         using var m = new Monitor();
         Assert.Equal(0, m.Round());
@@ -112,11 +109,17 @@ public sealed class Review151SecurityTests(ITestOutputHelper output)
         m.Log = "";
         var url = m.Webhook;
         m.Webhook = "";
+        var before = File.ReadAllLines(m.PathOf("alerts")).Length;
         Assert.Equal(1, m.Round());
+        Assert.Equal(1, m.Round());
+        Assert.Equal(before + 1, File.ReadAllLines(m.PathOf("alerts")).Length); // registrado uma vez
+        Assert.True(File.Exists(m.PathOf("state/pending")));
+
         m.Webhook = url;
         m.Flag("hookfails", false);
-        Assert.Equal(0, m.Round()); // SEC-R151-04: canal de volta, silêncio
-        Assert.Equal("", m.Sent);
+        Assert.Equal(1, m.Round());
+        Assert.Contains("4402×1", m.Sent, StringComparison.Ordinal);
+        Assert.Equal(0, m.Round());
     }
 
     /// <summary>
@@ -226,6 +229,7 @@ public sealed class Review151SecurityTests(ITestOutputHelper output)
                 url=$(cat)
                 [[ $url == *hook.invalid* && -f $FAKE/hookfails ]] && exit 22
                 while [[ $# -gt 0 ]]; do [[ $1 == --data-binary ]] && printf '%s\n' "$2" >> "$FAKE/sent"; shift; done
+                printf 200
                 exit 0
                 """);
             File.WriteAllText(PathOf("counters"),

@@ -19,11 +19,16 @@
 # foram lidos. A janela do log avança (a mesma linha não volta a cada minuto); a base dos contadores, não. Sem violação no
 # log e sem contadores, a rodada sai 2 e a janela do log fica parada.
 #
+# Leituras com prazo (SEC-R151-01): `docker compose logs` e os contadores têm no máximo 10 s cada (`timeout`, e `wget -T` no
+# container). Estourou, vale o mesmo caminho da api fora do ar: o que já foi lido é avisado.
+#
 # Canal fora do ar (SEC-R137-02): o alerta que o webhook não aceitou fica em $ALERT_STATE_DIR/pending e vai de novo a cada
-# rodada até o canal aceitar; enquanto houver pendente não há heartbeat e a rodada sai 1. O pendente é UM registro, que soma
-# os alertas seguintes (contagem por EventId; valor e quanto subiu por contador): o canal que volta recebe uma mensagem só e
-# o arquivo não cresce. É gravado antes de o estado avançar. Entregue, vira pending.sent (só o último, para conferência).
-# Sem ALERT_WEBHOOK_URL nada fica pendente.
+# rodada até o canal aceitar (só resposta 2xx é entrega; 3xx não é seguido nem conta; SEC-R151-02); enquanto houver pendente
+# não há heartbeat e a rodada sai 1. O pendente é UM registro, que soma os alertas seguintes (contagem por EventId; valor e
+# quanto subiu por contador): o canal que volta recebe uma mensagem só e o arquivo não cresce. É gravado e relido antes de o
+# estado avançar (disco cheio: o estado não avança; SEC-R151-03). Entregue, vira pending.sent (só o último, para
+# conferência). Sem ALERT_WEBHOOK_URL não se cria pendente, mas o que já existe é MANTIDO (e soma os alertas novos),
+# registrado no log local uma vez, até o canal voltar (SEC-R151-04).
 #
 # Notificação (o CANAL é decisão do PO, P-190): sempre grava em $ALERT_LOG e no syslog (`logger`, se existir); se
 # ALERT_WEBHOOK_URL estiver no infra/.env, também faz um POST de texto puro nela (serve ntfy, Telegram sendMessage via
@@ -41,7 +46,7 @@
 #   ALERT_HEARTBEAT_URL GET no fim de cada rodada OK (healthchecks.io etc.): o silêncio do cron também vira alerta lá
 # Uso: integrity-watch.sh [--wait]   (--wait: espera até 2 min a rodada do cron terminar; para o deploy, infra/README.md)
 # Saída: 0 = nada a alertar; 1 = alerta disparado ou ainda pendente; 2 = sem alerta, mas a própria rodada falhou
-# (compose/log/contador ilegível, ou --wait sem a trava).
+# (compose/log/contador ilegível ou fora do prazo, trava que não abre, ou --wait sem a trava).
 set -uo pipefail
 wait_lock=0; [[ ${1:-} == --wait ]] && wait_lock=1
 cd "$(dirname "$0")/.."
@@ -72,8 +77,22 @@ curl_url() {
   "$curl_cmd" -K - "$@" <<<"url = \"$url\"" 2>/dev/null
 }
 
+# Entregue é só resposta 2xx (SEC-R151-02): o `-f` sozinho deixa passar 3xx, que não chega a ninguém. Deixa o código em $code.
+code=""
+delivered() {
+  local url=$1; shift
+  code=$(curl_url "$url" -fsS -o /dev/null -w '%{http_code}' "$@") && [[ $code == 2?? ]]
+}
+
+# Leitura com prazo de até 10 s (SEC-R151-01): 8 s e, se o processo ignorar o TERM, KILL 2 s depois. O stdin vem de
+# /dev/null porque o `timeout` roda o comando fora do grupo do terminal: ler do TTY (`--wait` à mão) o pararia.
+bounded() { timeout -k 2 8 "$@" </dev/null; }
+# Explica na mensagem de falha que foi o prazo (124: TERM; 137: KILL).
+late() { [[ $1 == 124 || $1 == 137 ]] && echo "sem resposta no prazo; "; }
+
 mkdir -p "$state_dir" || fail "sem $state_dir"
-exec 9>"$state_dir/.lock"
+# Sem este `fail`, o bash segue sem o fd 9, o `flock` falha e a rodada sairia 0 como "outra em andamento".
+exec 9>"$state_dir/.lock" || fail "não abriu a trava $state_dir/.lock"
 if (( wait_lock )); then
   flock -w 120 9 || fail "outra rodada não terminou em 2 min"
 else
@@ -86,7 +105,8 @@ since=$first
 
 # --- 1. log -----------------------------------------------------------------------------------------------------------
 logs_ok=1
-logs=$("${compose[@]}" logs --no-color --since "$since" api 2>&1) || { broken "docker compose logs: ${logs:0:200}"; logs_ok=0; logs=""; }
+logs=$(bounded "${compose[@]}" logs --no-color --since "$since" api 2>&1) || {
+  rc=$?; broken "docker compose logs: $(late $rc)${logs:0:200}"; logs_ok=0; logs=""; }
 pattern='\[(4401|4402|4404)\]|"EventId":[[:space:]]*\{?[^,}]*\b(4401|4402|4404)\b'
 hits=$(grep -E "$pattern" <<<"$logs" || true)
 declare -A found=()
@@ -102,7 +122,7 @@ declare -A cur=() prev=() rose=()
 num() { grep -oE "\"$1\":[0-9]+" <<<"$body" | head -1 | cut -d: -f2; }
 counters_ok=0; body=""
 if (( logs_ok )); then
-  if body=$("${compose[@]}" exec -T api wget -q -O - http://127.0.0.1:8080/admin/integrity 2>&1); then
+  if body=$(bounded "${compose[@]}" exec -T api wget -q -T 8 -O - http://127.0.0.1:8080/admin/integrity 2>&1); then
     counters_ok=1
     for c in "${watched[@]}"; do
       v=$(num "$c")
@@ -113,7 +133,7 @@ if (( logs_ok )); then
       cur[$c]=$v
     done
   else
-    broken "GET /admin/integrity: ${body:0:200}"
+    rc=$?; broken "GET /admin/integrity: $(late $rc)${body:0:200}"
   fi
 fi
 
@@ -210,23 +230,28 @@ msg=""; (( new || had_pending )) && msg=$(compose_msg)
 # O pendente é gravado (arquivo temporário + mv) ANTES de o estado avançar: queda no meio da rodada não perde o alerta. Se
 # não deu para gravar, o estado não avança e a próxima rodada acha tudo de novo.
 saved=1
-if (( new )) && [[ -n $webhook ]]; then
-  {
-    for id in "${!m_log[@]}"; do printf '%s=%s\n' "$id" "${m_log[$id]}"; done
-    for c in "${!m_delta[@]}"; do printf '%s=%s:%s\n' "$c" "${m_val[$c]}" "${m_delta[$c]}"; done
-    (( m_unread )) && echo unread=1
-    (( m_corrupt )) && echo corrupt=1
-    true
-  } > "$pending.tmp" && mv -fT "$pending.tmp" "$pending" || { broken "não gravou $pending: o estado não avança"; saved=0; }
+if (( new )) && [[ -n $webhook || $had_pending == 1 ]]; then
+  content=""
+  for id in "${!m_log[@]}"; do content+="$id=${m_log[$id]}"$'\n'; done
+  for c in "${!m_delta[@]}"; do content+="$c=${m_val[$c]}:${m_delta[$c]}"$'\n'; done
+  (( m_unread )) && content+=unread=1$'\n'
+  (( m_corrupt )) && content+=corrupt=1$'\n'
+  # Confere a escrita (SEC-R151-03): o erro do printf e, relendo, o conteúdo. O `-f` evita reler o que não é arquivo.
+  printf '%s' "$content" > "$pending.tmp" && [[ -f $pending.tmp && $(<"$pending.tmp") == "${content%$'\n'}" ]] &&
+    mv -fT "$pending.tmp" "$pending" || { broken "não gravou $pending: o estado não avança"; saved=0; }
 fi
 
-# Log local e syslog recebem o que é novo nesta rodada (o reenvio não repete). Sem webhook, um pendente que sobrou de quando
-# havia um canal é registrado uma vez antes de sair da fila.
-[[ -n $new_msg || -n $webhook ]] || new_msg=$msg
-if [[ -n $new_msg ]]; then
-  log "$new_msg"
-  printf '%s %s\n' "$now" "$new_msg" >> "$alert_log" 2>/dev/null || log "aviso: não gravou $alert_log"
-  command -v logger >/dev/null && logger -t limiar-integrity -p user.crit -- "$new_msg" || true
+# Log local e syslog recebem o que é novo nesta rodada (o reenvio não repete). Sem webhook, o pendente (de quando havia um
+# canal) é registrado inteiro uma vez, com a marca $held, e fica na fila (SEC-R151-04).
+held=$state_dir/pending.held
+log_msg=$new_msg; first_held=0
+if [[ -n $webhook ]]; then rm -f "$held"
+elif (( had_pending )) && [[ ! -e $held ]]; then log_msg=$msg; first_held=1
+fi
+if [[ -n $log_msg ]]; then
+  log "$log_msg"
+  printf '%s %s\n' "$now" "$log_msg" >> "$alert_log" 2>/dev/null || log "aviso: não gravou $alert_log"
+  command -v logger >/dev/null && logger -t limiar-integrity -p user.crit -- "$log_msg" || true
 fi
 
 # --- 4. estado --------------------------------------------------------------------------------------------------------
@@ -247,7 +272,7 @@ fi
 # --- 5. envio ---------------------------------------------------------------------------------------------------------
 if (( ! new && ! had_pending )); then
   (( failed )) && exit 2
-  [[ -z $heartbeat ]] || curl_url "$heartbeat" -fsS -m 10 -o /dev/null || log "aviso: heartbeat falhou"
+  [[ -z $heartbeat ]] || delivered "$heartbeat" -m 10 || log "aviso: heartbeat falhou (HTTP ${code:-sem resposta})"
   exit 0
 fi
 
@@ -255,14 +280,20 @@ fi
 dequeue() { [[ ! -e $pending ]] || mv -fT "$pending" "$pending.sent" || log "aviso: não tirou $pending da fila: o alerta vai de novo"; }
 
 if [[ -n $webhook ]]; then
-  if curl_url "$webhook" -fsS -m 15 -o /dev/null --data-binary "$msg" -H 'Content-Type: text/plain; charset=utf-8' -H 'Title: Limiar INV-02'; then
+  if delivered "$webhook" -m 15 --data-binary "$msg" -H 'Content-Type: text/plain; charset=utf-8' -H 'Title: Limiar INV-02'; then
     dequeue
     (( had_pending )) && log "alerta pendente entregue"
   else
-    log "ERRO: o webhook recusou o alerta (confira ALERT_WEBHOOK_URL); fica pendente e vai de novo na próxima rodada"
+    next="fica pendente e vai de novo na próxima rodada"
+    (( saved )) || next="o pendente não foi gravado; a próxima rodada lê o alerta de novo"
+    log "ERRO: o webhook recusou o alerta (HTTP ${code:-sem resposta}; confira ALERT_WEBHOOK_URL); $next"
+  fi
+elif (( had_pending )); then
+  if (( first_held )); then
+    : > "$held"
+    log "AVISO: ALERT_WEBHOOK_URL não definido, o alerta pendente fica guardado até o canal voltar (P-190)"
   fi
 else
-  dequeue
   log "AVISO: ALERT_WEBHOOK_URL não definido, o alerta ficou só no log local (P-190: canal a escolher pelo PO)"
 fi
 exit 1

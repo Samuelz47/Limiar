@@ -166,6 +166,7 @@ public sealed class Review127MonitorScriptTests(ITestOutputHelper output)
                 printf '%s\n' "$*" >> "$FAKE_ARGS"
                 [[ " $* " == *" -K - "* ]] && cat >> "$FAKE_STDIN"
                 while [[ $# -gt 0 ]]; do [[ $1 == --data-binary ]] && printf '%s\n' "$2" >> "$FAKE_SENT"; shift; done
+                printf 200
                 exit 0
                 """.Replace("\r", "", StringComparison.Ordinal));
             Assert.False(OperatingSystem.IsWindows(), "o monitor roda no host Linux da VPS (bash, flock)");
