@@ -90,6 +90,8 @@ public sealed class EndToEndTests
 
         // Conexão antiga: SessionReplaced como último envelope e fechada.
         await old.Closed.WaitAsync(Wait);
+        // O cliente do SignalR dispara o Closed sem esperar os handlers em fila: o frame pode não estar gravado (P-327).
+        await host.WaitForAsync(() => old.ReceivedCount > oldCount, "SessionReplaced na conexão antiga");
         Assert.Equal(oldCount + 1, old.ReceivedCount);
         Assert.Equal(EventTypes.SessionReplaced, GameClient.Type(old.Received[^1]));
 
@@ -172,6 +174,8 @@ public sealed class EndToEndTests
         var second = await host.ConnectAsync("u1");
 
         await first.Closed.WaitAsync(Wait);
+        // O cliente do SignalR dispara o Closed sem esperar os handlers em fila: o frame pode não estar gravado (P-327).
+        await host.WaitForAsync(() => first.ReceivedCount > 0, "SessionReplaced na 1ª conexão");
         var replaced = Assert.Single(first.Received);
         Assert.Equal(EventTypes.SessionReplaced, GameClient.Type(replaced));
         Assert.Equal(0, GameClient.Version(replaced));
