@@ -1,87 +1,150 @@
 #!/usr/bin/env bash
-# Confere os --dart-define de um build de RELEASE do app (P-27, SEC-T16-04):
+# Confere os defines de um build de RELEASE do app (P-27, SEC-T16-04):
 #   - FLAVOR=prod, exatamente uma vez (nada de `Prod`, `production`, ausente ou repetido);
-#   - nenhum ACCESS_TOKEN (nem em --dart-define, nem em --dart-define-from-file);
+#   - SERVER_URL=https://…, exatamente uma vez (sem ele o `prod` abre sem servidor);
+#   - nenhum ACCESS_TOKEN;
 #   - ADMOB_REWARDED_ANDROID e ADMOB_REWARDED_IOS, cada um exatamente uma vez, no formato de bloco
 #     `ca-app-pub-<16 dígitos>/<10 dígitos>` e **fora** do publisher de teste do Google
 #     (3940256099942544): sem eles o prod fica sem vídeo; com um de teste, o anúncio credita sem
 #     receita e é tráfego inválido (SEC-R121-02, P-196, P-209 b; M4-T30).
-# Uso:  tools/check_release_defines.sh <os mesmos argumentos do flutter build> \
+#
+# Formas aceitas (SEC-R135-01, P-258): `--dart-define=CHAVE=valor`, `--dart-define CHAVE=valor` e
+# `--dart-define-from-file` com um objeto JSON em UTF-8 (precisa de `python3`). As outras formas
+# que o `flutter build` aceita são recusadas, porque o que o guarda não lê ele não confere:
+# `-D`, `--dart-defines`, `--DartDefines`, `.env`, UTF-16, `--extra-front-end-options` (leva `-D`)
+# e `-P`/`--android-project-arg` com `dart-defines=` ou `extra-front-end-options=` (passam por
+# cima dos defines no Android). Nenhuma recusa imprime o valor do argumento.
+# O guarda só vê a linha de comando: não lê `gradle.properties` nem variáveis de ambiente.
+#
+# Uso (da pasta `mobile/`, para os caminhos relativos baterem):
+#       ../tools/check_release_defines.sh <os mesmos argumentos do flutter build> \
 #         && flutter build ipa --release <os mesmos argumentos>
 #       tools/check_release_defines.sh --self-test
 set -euo pipefail
 
-check() {
-  local flavors=() has_token=0 prev="" arg value ad_android=() ad_ios=()
-  for arg in "$@"; do
-    value=""
-    if [[ "$prev" == "--dart-define" ]]; then value="$arg"
-    elif [[ "$arg" == --dart-define=* ]]; then value="${arg#--dart-define=}"
-    elif [[ "$prev" == "--dart-define-from-file" ]]; then
-      scan_file "$arg" || return 1
-    elif [[ "$arg" == --dart-define-from-file=* ]]; then
-      scan_file "${arg#--dart-define-from-file=}" || return 1
-    fi
-    case "$value" in
-      FLAVOR=*) flavors+=("${value#FLAVOR=}") ;;
-      ACCESS_TOKEN|ACCESS_TOKEN=*) has_token=1 ;;
-      ADMOB_REWARDED_ANDROID=*) ad_android+=("${value#*=}") ;;
-      ADMOB_REWARDED_IOS=*) ad_ios+=("${value#*=}") ;;
+# Lê um arquivo de defines como o Flutter o leria, mas só aceita objeto JSON em UTF-8. Escreve
+# `CHAVE=valor\0` das chaves conferidas (todas as ocorrências, inclusive repetidas) e `ok\0` no
+# fim: sem o `ok`, a leitura falhou. Nunca escreve o conteúdo do arquivo em mensagem de erro.
+READ_DEFINES='
+import json, sys
+
+KEYS = ("FLAVOR", "SERVER_URL", "ACCESS_TOKEN", "ADMOB_REWARDED_ANDROID", "ADMOB_REWARDED_IOS")
+
+class Obj(list):
+    pass
+
+try:
+    with open(sys.argv[1], "rb") as f:
+        data = json.loads(f.read().decode("utf-8"), object_pairs_hook=Obj)
+    if not isinstance(data, Obj):
+        raise ValueError
+    out = []
+    for key, value in data:
+        # o Flutter monta CHAVE=valor: um "=" na chave mudaria qual define ela é
+        if "=" in key or "\0" in key:
+            raise ValueError
+        if key in KEYS:
+            if not isinstance(value, str) or "\0" in value:
+                raise ValueError
+            out.append(key + "=" + value + "\0")
+    out.append("ok\0")
+    sys.stdout.buffer.write("".join(out).encode("utf-8"))
+except Exception:
+    sys.exit(1)
+'
+
+refuse() { echo "ERRO: $1" >&2; return 1; }
+
+# Os arrays são os locais de `check` (escopo dinâmico do bash).
+add_define() {
+  local key="${1%%=*}" value=""
+  [[ "$1" == *=* ]] && value="${1#*=}"
+  case "$key" in
+    FLAVOR) flavors+=("$value") ;;
+    SERVER_URL) servers+=("$value") ;;
+    ACCESS_TOKEN) has_token=1 ;;
+    ADMOB_REWARDED_ANDROID) ad_android+=("$value") ;;
+    ADMOB_REWARDED_IOS) ad_ios+=("$value") ;;
+  esac
+}
+
+scan_file() {
+  local file="$1" entry read_ok=0
+  # O Flutter separa este argumento por vírgula: o que o guarda abriria não é o que o build lê.
+  [[ "$file" != *,* ]] || { refuse "--dart-define-from-file com vírgula no caminho; repita o argumento, um arquivo por vez."; return 1; }
+  [[ -f "$file" ]] || { refuse "$file não existe."; return 1; }
+  command -v python3 >/dev/null 2>&1 || { refuse "python3 não encontrado; sem ele o guarda não lê $file."; return 1; }
+  while IFS= read -r -d '' entry; do
+    if [[ "$entry" == ok ]]; then read_ok=1; else add_define "$entry"; fi
+  done < <(python3 -I -c "$READ_DEFINES" "$file")
+  [[ $read_ok -eq 1 ]] || { refuse "$file não é um objeto JSON em UTF-8 (com as chaves conferidas em texto); .env e UTF-16 não são aceitos."; return 1; }
+}
+
+# `-P`/`--android-project-arg` vai para o Gradle **depois** dos defines, separado por vírgula.
+check_project_args() {
+  local item rest="$1,"
+  while [[ -n "$rest" ]]; do
+    item="${rest%%,*}"; rest="${rest#*,}"
+    case "${item%%=*}" in
+      dart-defines|extra-front-end-options)
+        refuse "-P/--android-project-arg com ${item%%=*} passa por cima dos defines; use --dart-define."; return 1 ;;
     esac
-    prev="$arg"
   done
-  if [[ $has_token -eq 1 || ${FILE_TOKEN:-0} -eq 1 ]]; then
-    echo "ERRO: build de release com ACCESS_TOKEN (o token de tester não vai para o binário)." >&2
-    return 1
+}
+
+check() {
+  local flavors=() servers=() ad_android=() ad_ios=() has_token=0 arg
+  while [[ $# -gt 0 ]]; do
+    arg="$1"; shift
+    case "$arg" in
+      --dart-define|--dart-define-from-file|--android-project-arg|--android-project-args|-P)
+        [[ $# -gt 0 ]] || { refuse "$arg sem valor."; return 1; }
+        case "$arg" in
+          --dart-define) add_define "$1" ;;
+          --dart-define-from-file) scan_file "$1" || return 1 ;;
+          *) check_project_args "$1" || return 1 ;;
+        esac
+        shift ;;
+      --dart-define=*) add_define "${arg#*=}" ;;
+      --dart-define-from-file=*) scan_file "${arg#*=}" || return 1 ;;
+      --android-project-arg=*|--android-project-args=*) check_project_args "${arg#*=}" || return 1 ;;
+      -P*) check_project_args "${arg#-P}" || return 1 ;;
+      -D*) refuse "-D não é aceito; use --dart-define."; return 1 ;;
+      --dart-defines|--dart-defines=*|--DartDefines|--DartDefines=*)
+        refuse "${arg%%=*} não é aceito; use --dart-define."; return 1 ;;
+      --extra-front-end-options|--extra-front-end-options=*)
+        refuse "--extra-front-end-options não é aceito (leva -D para o compilador)."; return 1 ;;
+      --) refuse "'--' não é aceito: o flutter deixaria de ler o que vem depois."; return 1 ;;
+    esac
+  done
+  if [[ $has_token -eq 1 ]]; then
+    refuse "build de release com ACCESS_TOKEN (o token de tester não vai para o binário)."; return 1
   fi
-  local all=("${flavors[@]}" ${FILE_FLAVORS:+"${FILE_FLAVORS[@]}"})
-  if [[ ${#all[@]} -ne 1 || "${all[0]}" != "prod" ]]; then
-    echo "ERRO: o release exige --dart-define=FLAVOR=prod exatamente uma vez (veio: ${all[*]:-nada})." >&2
-    return 1
+  if [[ ${#flavors[@]} -ne 1 || "${flavors[0]:-}" != "prod" ]]; then
+    refuse "o release exige --dart-define=FLAVOR=prod exatamente uma vez (vieram ${#flavors[@]}, ou o valor não é prod)."; return 1
   fi
-  ad_android+=(${FILE_AD_ANDROID:+"${FILE_AD_ANDROID[@]}"})
-  ad_ios+=(${FILE_AD_IOS:+"${FILE_AD_IOS[@]}"})
-  check_ad_unit ANDROID "${ad_android[@]:-}" || return 1
-  check_ad_unit IOS "${ad_ios[@]:-}" || return 1
+  local url='^https://[^/?#[:space:]]+[^[:space:]]*$'
+  if [[ ${#servers[@]} -ne 1 ]] || ! [[ "${servers[0]}" =~ $url ]]; then
+    refuse "o release exige --dart-define=SERVER_URL=https://<servidor> exatamente uma vez (vieram ${#servers[@]}, ou o valor não é https)."; return 1
+  fi
+  check_ad_unit ANDROID ${ad_android[@]+"${ad_android[@]}"} || return 1
+  check_ad_unit IOS ${ad_ios[@]+"${ad_ios[@]}"} || return 1
 }
 
 # Um ID de bloco Rewarded por plataforma: exatamente um, real (nunca o publisher de teste).
+# Os IDs de bloco não são segredo (vão no binário); mesmo assim a mensagem de erro não os imprime.
 check_ad_unit() {
   local platform="$1"; shift
-  local ids=("$@")
-  [[ ${#ids[@]} -eq 1 && -z "${ids[0]}" ]] && ids=()
-  if [[ ${#ids[@]} -ne 1 ]]; then
-    echo "ERRO: o release exige --dart-define=ADMOB_REWARDED_$platform=<ID do bloco> exatamente uma vez (vieram ${#ids[@]})." >&2
-    return 1
+  if [[ $# -ne 1 || -z "${1:-}" ]]; then
+    refuse "o release exige --dart-define=ADMOB_REWARDED_$platform=<ID do bloco> exatamente uma vez (vieram $#)."; return 1
   fi
-  local id="${ids[0]}"
+  local id="$1" format='^ca-app-pub-[0-9]{16}/[0-9]{10}$'
   if [[ "$id" == *3940256099942544* ]]; then
-    echo "ERRO: ADMOB_REWARDED_$platform é um ID de TESTE do Google (3940256099942544); o release usa o ID real da conta AdMob." >&2
-    return 1
+    refuse "ADMOB_REWARDED_$platform é um ID de TESTE do Google (3940256099942544); o release usa o ID real da conta AdMob."; return 1
   fi
-  if ! [[ "$id" =~ ^ca-app-pub-[0-9]{16}/[0-9]{10}$ ]]; then
-    echo "ERRO: ADMOB_REWARDED_$platform fora do formato ca-app-pub-<16 dígitos>/<10 dígitos>." >&2
-    return 1
+  if ! [[ "$id" =~ $format ]]; then
+    refuse "ADMOB_REWARDED_$platform fora do formato ca-app-pub-<16 dígitos>/<10 dígitos>."; return 1
   fi
-}
-
-# Arquivo de defines (JSON): só procura as chaves, sem imprimir valores.
-FILE_TOKEN=0
-FILE_FLAVORS=()
-FILE_AD_ANDROID=()
-FILE_AD_IOS=()
-scan_file() {
-  local file="$1"
-  if [[ ! -f "$file" ]]; then echo "ERRO: $file não existe." >&2; return 1; fi
-  if grep -Eq '"ACCESS_TOKEN"' "$file"; then FILE_TOKEN=1; fi
-  local f
-  while IFS= read -r f; do FILE_FLAVORS+=("$f"); done < <(
-    grep -Eo '"FLAVOR"[[:space:]]*:[[:space:]]*"[^"]*"' "$file" | sed -E 's/.*:[[:space:]]*"([^"]*)"/\1/')
-  # Os IDs de bloco não são segredo (vão no binário); a mensagem de erro não os imprime.
-  while IFS= read -r f; do FILE_AD_ANDROID+=("$f"); done < <(
-    grep -Eo '"ADMOB_REWARDED_ANDROID"[[:space:]]*:[[:space:]]*"[^"]*"' "$file" | sed -E 's/.*:[[:space:]]*"([^"]*)"/\1/')
-  while IFS= read -r f; do FILE_AD_IOS+=("$f"); done < <(
-    grep -Eo '"ADMOB_REWARDED_IOS"[[:space:]]*:[[:space:]]*"[^"]*"' "$file" | sed -E 's/.*:[[:space:]]*"([^"]*)"/\1/')
 }
 
 self_test() {
@@ -91,50 +154,106 @@ self_test() {
   local I='--dart-define=ADMOB_REWARDED_IOS=ca-app-pub-1111111111111111/3333333333'
   local TA='--dart-define=ADMOB_REWARDED_ANDROID=ca-app-pub-3940256099942544/5224354917'
   local TI='--dart-define=ADMOB_REWARDED_IOS=ca-app-pub-3940256099942544/1712485313'
+  local F='--dart-define=FLAVOR=prod'
+  local S='--dart-define=SERVER_URL=https://api.example.test'
   expect() { # expect ok|err args...
-    local want="$1"; shift
-    FILE_TOKEN=0; FILE_FLAVORS=(); FILE_AD_ANDROID=(); FILE_AD_IOS=()
+    local want="$1" got; shift
     if (check "$@") >/dev/null 2>&1; then got=ok; else got=err; fi
     if [[ "$got" != "$want" ]]; then echo "FALHA: esperado $want com: $*" >&2; fail=1; fi
   }
-  expect ok  --release --dart-define=FLAVOR=prod "$A" "$I"
-  expect ok  --dart-define FLAVOR=prod --dart-define=SERVER_URL=https://x "$A" "$I"
-  expect err --release "$A" "$I"
-  expect err --dart-define=FLAVOR=Prod "$A" "$I"
-  expect err --dart-define=FLAVOR=production "$A" "$I"
-  expect err --dart-define=FLAVOR=staging "$A" "$I"
-  expect err --dart-define=FLAVOR=dev "$A" "$I"
-  expect err --dart-define=FLAVOR=prod --dart-define=FLAVOR=dev "$A" "$I"
-  expect err --dart-define=FLAVOR=prod --dart-define=ACCESS_TOKEN=abc "$A" "$I"
-  expect err --dart-define=FLAVOR=prod --dart-define ACCESS_TOKEN=abc "$A" "$I"
-  expect err --dart-define=FLAVOR=prod --dart-define=ACCESS_TOKEN= "$A" "$I"
+  # `ok3` leva FLAVOR, SERVER_URL e os dois blocos; cada `err` abaixo muda uma coisa só.
+  local ok3=("$F" "$S" "$A" "$I")
+  expect ok  --release "${ok3[@]}"
+  expect ok  --dart-define FLAVOR=prod --dart-define SERVER_URL=https://x "$A" "$I"
+  expect err --release "$S" "$A" "$I"
+  local v
+  for v in Prod production staging dev; do expect err "--dart-define=FLAVOR=$v" "$S" "$A" "$I"; done
+  expect err "${ok3[@]}" --dart-define=FLAVOR=dev
+  expect err "${ok3[@]}" --dart-define=FLAVOR
+  expect err "${ok3[@]}" --dart-define=ACCESS_TOKEN=abc
+  expect err "${ok3[@]}" --dart-define ACCESS_TOKEN=abc
+  expect err "${ok3[@]}" --dart-define=ACCESS_TOKEN=
+  # SERVER_URL: ausente, repetido, sem TLS, vazio e sem host.
+  expect err "$F" "$A" "$I"
+  expect err "${ok3[@]}" "$S"
+  for v in http://api.example.test '' https:// https:///x api.example.test 'https://a b'; do
+    expect err "$F" "--dart-define=SERVER_URL=$v" "$A" "$I"
+  done
+  # Outras formas que o flutter aceita (SEC-R135-01).
+  expect err "${ok3[@]}" -DFLAVOR=dev
+  expect err "${ok3[@]}" -D FLAVOR=dev
+  expect err "${ok3[@]}" -D ACCESS_TOKEN=abc
+  expect err "${ok3[@]}" --dart-defines=FLAVOR=dev
+  expect err "${ok3[@]}" --dart-defines FLAVOR=dev
+  expect err "${ok3[@]}" --DartDefines=FLAVOR=dev
+  expect err "${ok3[@]}" --DartDefines FLAVOR=dev
+  expect err "${ok3[@]}" --extra-front-end-options=-DFLAVOR=dev
+  expect err "${ok3[@]}" --extra-front-end-options -DFLAVOR=dev
+  expect err "${ok3[@]}" -Pdart-defines=RkxBVk9SPWRldg==
+  expect err "${ok3[@]}" -P dart-defines=RkxBVk9SPWRldg==
+  expect err "${ok3[@]}" --android-project-arg=dart-defines=x
+  expect err "${ok3[@]}" --android-project-args dart-defines=x
+  expect err "${ok3[@]}" -PadmobAppId=x,dart-defines=x
+  expect err "${ok3[@]}" -Pextra-front-end-options=-DFLAVOR=dev
+  expect err "$S" "$A" "$I" -- "$F"
+  expect ok  "${ok3[@]}" -PadmobAppId=ca-app-pub-1111111111111111~2222222222
+  expect ok  "${ok3[@]}" --android-project-arg admobAppId=ca-app-pub-1111111111111111~2222222222
   # IDs do AdMob (P-196, P-209 b): falta, teste, formato, repetição.
-  expect err --dart-define=FLAVOR=prod
-  expect err --dart-define=FLAVOR=prod "$A"
-  expect err --dart-define=FLAVOR=prod "$I"
-  expect err --dart-define=FLAVOR=prod --dart-define=ADMOB_REWARDED_ANDROID= "$I"
-  expect err --dart-define=FLAVOR=prod "$TA" "$TI"
-  expect err --dart-define=FLAVOR=prod "$TA" "$I"
-  expect err --dart-define=FLAVOR=prod "$A" "$TI"
-  expect err --dart-define=FLAVOR=prod --dart-define ADMOB_REWARDED_ANDROID=ca-app-pub-3940256099942544/9999999999 "$I"
-  expect err --dart-define=FLAVOR=prod --dart-define=ADMOB_REWARDED_ANDROID=ca-app-pub-1111111111111111~2222222222 "$I"
-  expect err --dart-define=FLAVOR=prod --dart-define=ADMOB_REWARDED_ANDROID=qualquer-coisa "$I"
-  expect err --dart-define=FLAVOR=prod "$A" "$A" "$I"
+  expect err "$F" "$S"
+  expect err "$F" "$S" "$A"
+  expect err "$F" "$S" "$I"
+  expect err "$F" "$S" --dart-define=ADMOB_REWARDED_ANDROID= "$I"
+  expect err "$F" "$S" "$TA" "$TI"
+  expect err "$F" "$S" "$TA" "$I"
+  expect err "$F" "$S" "$A" "$TI"
+  expect err "$F" "$S" --dart-define ADMOB_REWARDED_ANDROID=ca-app-pub-3940256099942544/9999999999 "$I"
+  expect err "$F" "$S" --dart-define=ADMOB_REWARDED_ANDROID=ca-app-pub-1111111111111111~2222222222 "$I"
+  expect err "$F" "$S" --dart-define=ADMOB_REWARDED_ANDROID=qualquer-coisa "$I"
+  expect err "$F" "$S" "$A" "$A" "$I"
+  # Arquivo de defines: só objeto JSON em UTF-8.
   local tmp; tmp="$(mktemp -d)"
-  printf '{"FLAVOR":"prod","ADMOB_REWARDED_ANDROID":"ca-app-pub-1111111111111111/2222222222","ADMOB_REWARDED_IOS":"ca-app-pub-1111111111111111/3333333333"}' > "$tmp/ok.json"
-  printf '{"FLAVOR":"prod","ACCESS_TOKEN":"abc","ADMOB_REWARDED_ANDROID":"ca-app-pub-1111111111111111/2222222222","ADMOB_REWARDED_IOS":"ca-app-pub-1111111111111111/3333333333"}' > "$tmp/token.json"
-  printf '{"FLAVOR":"staging","ADMOB_REWARDED_ANDROID":"ca-app-pub-1111111111111111/2222222222","ADMOB_REWARDED_IOS":"ca-app-pub-1111111111111111/3333333333"}' > "$tmp/staging.json"
-  printf '{"FLAVOR":"prod"}' > "$tmp/sem_ids.json"
-  printf '{"FLAVOR":"prod","ADMOB_REWARDED_ANDROID":"ca-app-pub-3940256099942544/5224354917","ADMOB_REWARDED_IOS":"ca-app-pub-3940256099942544/1712485313"}' > "$tmp/teste.json"
+  local ua='"ADMOB_REWARDED_ANDROID":"ca-app-pub-1111111111111111/2222222222"'
+  local ui='"ADMOB_REWARDED_IOS":"ca-app-pub-1111111111111111/3333333333"'
+  local base="\"FLAVOR\":\"prod\",\"SERVER_URL\":\"https://x\",$ua,$ui"
+  write() { printf '%s' "$2" > "$tmp/$1"; }
+  write ok.json "{$base}"
+  write extra.json '{"APP_VERSION":"1.0.0+1","N":1,"B":true,"O":{"FLAVOR":"dev"}}'
+  write token.json "{$base,\"ACCESS_TOKEN\":\"abc\"}"
+  write token_esc.json "{$base,\"ACCESS\\u005fTOKEN\":\"abc\"}"
+  write flavor_esc.json "{$base,\"FL\\u0041VOR\":\"dev\"}"
+  write repetida.json "{\"FLAVOR\":\"dev\",$base}"
+  write chave_igual.json "{$base,\"FLAVOR=dev\":\"x\"}"
+  write staging.json "{\"FLAVOR\":\"staging\",\"SERVER_URL\":\"https://x\",$ua,$ui}"
+  write sem_url.json "{\"FLAVOR\":\"prod\",$ua,$ui}"
+  write http.json "{\"FLAVOR\":\"prod\",\"SERVER_URL\":\"http://x\",$ua,$ui}"
+  write sem_ids.json '{"FLAVOR":"prod","SERVER_URL":"https://x"}'
+  write teste.json "{\"FLAVOR\":\"prod\",\"SERVER_URL\":\"https://x\",\"ADMOB_REWARDED_ANDROID\":\"ca-app-pub-3940256099942544/5224354917\",\"ADMOB_REWARDED_IOS\":\"ca-app-pub-3940256099942544/1712485313\"}"
+  write nao_texto.json "{$base,\"SERVER_URL\":1}"
+  write lista.json "[{$base}]"
+  write quebrado.json "{$base"
+  write release.env 'ACCESS_TOKEN=abc'
+  write vazio.json ''
+  python3 -I -c 'import sys; d=open(sys.argv[1],"rb").read().decode()
+for n,e in (("utf16.json","utf-16"),("utf16le.json","utf-16-le"),("bom.json","utf-8-sig")): open(sys.argv[2]+"/"+n,"wb").write(d.encode(e))' "$tmp/ok.json" "$tmp"
   expect ok  --dart-define-from-file="$tmp/ok.json"
-  expect err --dart-define-from-file="$tmp/token.json"
-  expect err --dart-define-from-file "$tmp/staging.json"
-  expect err --dart-define-from-file="$tmp/inexistente.json"
-  expect err --dart-define-from-file="$tmp/sem_ids.json"
-  expect err --dart-define-from-file="$tmp/teste.json"
+  expect ok  --dart-define-from-file "$tmp/ok.json" --dart-define-from-file="$tmp/extra.json"
+  for v in token token_esc flavor_esc repetida chave_igual staging sem_url http sem_ids teste nao_texto lista quebrado vazio utf16 utf16le bom inexistente; do
+    expect err --dart-define-from-file="$tmp/$v.json"
+  done
+  expect err "${ok3[@]}" --dart-define-from-file "$tmp/release.env"
+  expect err "${ok3[@]}" --dart-define-from-file="$tmp/extra.json,$tmp/token.json"
+  # Sem python3 o guarda não lê o arquivo: falha, com a mensagem certa.
+  local msg
+  msg="$( (PATH="$tmp/sem-nada" check --dart-define-from-file="$tmp/ok.json") 2>&1 )" && { echo "FALHA: passou sem python3" >&2; fail=1; }
+  [[ "$msg" == *"python3 não encontrado"* ]] || { echo "FALHA: sem python3, mensagem inesperada: $msg" >&2; fail=1; }
   rm -rf "$tmp"
   [[ $fail -eq 0 ]] && echo "self-test ok"
   return $fail
 }
 
-if [[ "${1:-}" == "--self-test" ]]; then self_test; else check "$@"; fi
+if [[ "${1:-}" == "--self-test" ]]; then
+  [[ $# -eq 1 ]] || { echo "uso: $0 --self-test" >&2; exit 2; }
+  self_test
+else
+  check "$@"
+fi
