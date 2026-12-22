@@ -136,6 +136,57 @@ public sealed class ProjectionLeakTests
         }
     }
 
+    /// <summary>
+    /// SEC-R167-01 (P-339): quem está sentado e espera a próxima mão também recebe um <c>CardsDealt</c> próprio, e o
+    /// <see cref="FrameChecks"/> não distingue carta alheia ali (sem dono = do destinatário). Cinco na mão e um sem
+    /// fichas, sentado fora (janela de recompra): o frame dele tem de vir com <c>yourCards</c> nulo.
+    /// </summary>
+    [Fact]
+    public async Task CardsDealt_of_a_seated_player_waiting_for_the_next_hand_has_no_cards()
+    {
+        await using var t = new ProjectionTable(5);
+        await t.StartSixHandedAsync();
+
+        // Só os assentos 0 e 1 vão all-in (mesmo stack): quem perde fica sem fichas; os outros 4 desistem.
+        int? toAct = null;
+        var allInDuel = new HandScript(
+            _ => 0,
+            (_, _, legal) => toAct is 0 or 1
+                ? (legal.AllInAmount is null ? Engine.Betting.BetAction.Call : Engine.Betting.BetAction.AllIn, null)
+                : (legal.CanCheck ? Engine.Betting.BetAction.Check : Engine.Betting.BetAction.Fold, null),
+            _ => false);
+        await t.PlayHandAsync(allInDuel, state =>
+        {
+            toAct = state.Hand!.ToActSeat;
+            return Task.CompletedTask;
+        });
+        var waiting = Assert.Single(t.State.Occupied, s => s.Stack == 0).Seat;
+
+        var before = t.Frames.Count;
+        var updates = t.Sink.Updates.Count;
+        await t.AdvanceToAsync(t.State.NextHandAtMs);
+        Assert.Equal(TablePhase.InHand, t.State.Phase);
+        Assert.Equal(5, t.State.Hand!.Players.Count);
+        Assert.False(t.State.InHand(waiting));
+        Assert.Equal(Engine.Table.SeatStatus.SittingOut, t.State.Seats[waiting]!.Status);
+
+        var dealt = t.Sink.Updates.Skip(updates).SelectMany(u => u.Events).OfType<CardsDealt>().Single();
+        var frames = t.Frames.Skip(before).Where(f => f.Type == EventTypes.CardsDealt).ToList();
+        Assert.Equal(7, frames.Count); // 6 sentados (o que espera inclusive) + o público
+        var own = Assert.Single(frames, f => f.Recipient is FrameRecipient.Player p && p.Seat == waiting);
+        Assert.Equal(JsonValueKind.Null, own.Envelope.GetProperty("payload").GetProperty("yourCards").ValueKind);
+        foreach (var f in frames)
+        {
+            var yourCards = f.Envelope.GetProperty("payload").GetProperty("yourCards");
+            if (f.Recipient is FrameRecipient.Player p && p.Seat != waiting)
+                Assert.Equal(dealt.Hands.Single(h => h.Seat == p.Seat).Cards.Select(c => (int)c.Value),
+                    yourCards.EnumerateArray().Select(c => c.GetProperty("value").GetInt32()));
+            else
+                Assert.Equal(JsonValueKind.Null, yourCards.ValueKind);
+        }
+        AssertEveryConnection(t);
+    }
+
     [Fact]
     public async Task CardsRevealed_includes_slot_only_in_the_owners_payload()
     {
