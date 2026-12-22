@@ -2,6 +2,7 @@ using Limiar.Persistence;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Net.Http.Headers;
 using Npgsql;
 
 namespace Limiar.Server.Api;
@@ -75,7 +76,7 @@ public static partial class ShopEndpoints
                 PurchaseStatus.KeyConflict => Error(409, "IDEMPOTENCY_CONFLICT", "Chave já usada para outro item."),
                 _ => Error(401, "UNAUTHORIZED", "Conta não encontrada."),
             };
-        }).RequireAuthorization().RequireRateLimiting(UserRateLimitPolicy);
+        }).RequireAuthorization().RequireRateLimiting(UserRateLimitPolicy).RequireUtf8Charset();
 
         var log = app.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Limiar.Server.Shop");
         app.MapPost("/api/cosmetics/equip", async (HttpContext http, EquipRequest? req, PgShopStore shop, CancellationToken ct) =>
@@ -94,9 +95,50 @@ public static partial class ShopEndpoints
                 EquipStatus.NoAccount => Error(401, "UNAUTHORIZED", "Conta não encontrada."),
                 _ => Error(503, "EQUIP_UNAVAILABLE", "Não foi possível equipar agora."),
             };
-        }).RequireAuthorization().RequireRateLimiting(UserRateLimitPolicy);
+        }).RequireAuthorization().RequireRateLimiting(UserRateLimitPolicy).RequireUtf8Charset();
 
         return app;
+    }
+
+    /// <summary>
+    /// <c>415</c> para todo <c>charset</c> que não seja <c>utf-8</c> (SEC-R146-01): sem isto o ASP.NET responde <c>500</c> e
+    /// grava o texto do cliente no log. Envolve o delegate final do endpoint: roda depois da autenticação e do rate limit e
+    /// antes de o corpo ser lido (um filtro de endpoint roda depois). Nada é logado.
+    /// </summary>
+    private static RouteHandlerBuilder RequireUtf8Charset(this RouteHandlerBuilder route)
+    {
+        route.Finally(endpoint =>
+        {
+            var next = endpoint.RequestDelegate!;
+            endpoint.RequestDelegate = http =>
+            {
+                if (TryAcceptCharset(http.Request)) return next(http);
+                http.Response.StatusCode = StatusCodes.Status415UnsupportedMediaType; // sem corpo, como o 415 do ASP.NET
+                return Task.CompletedTask;
+            };
+        });
+        return route;
+    }
+
+    /// <summary>
+    /// Aceita quando todos os <c>charset</c> do <c>Content-Type</c> são <c>utf-8</c>, ou não há nenhum. Tira as aspas de
+    /// <c>"utf-8"</c>, que o ASP.NET não tira (daria <c>500</c>). Cabeçalho que não se deixa ler segue adiante: o ASP.NET
+    /// já o recusa sem tocar no corpo.
+    /// </summary>
+    private static bool TryAcceptCharset(HttpRequest request)
+    {
+        if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var media)) return true;
+        var quoted = false;
+        foreach (var p in media.Parameters.Where(p => p.Name.Equals("charset", StringComparison.OrdinalIgnoreCase)))
+        {
+            var value = HeaderUtilities.RemoveQuotes(p.Value);
+            if (!value.Equals("utf-8", StringComparison.OrdinalIgnoreCase)) return false;
+            if (value.Length == p.Value.Length) continue;
+            p.Value = value;
+            quoted = true;
+        }
+        if (quoted) request.ContentType = media.ToString();
+        return true;
     }
 
     /// <summary>
