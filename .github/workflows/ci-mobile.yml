@@ -71,10 +71,11 @@ jobs:
         working-directory: mobile
     steps:
       - uses: actions/checkout@v4
+      # JDK 21: com o 17, o lint do build de release quebra (`List.removeLast()` só existe no 21).
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
