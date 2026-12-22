@@ -1,7 +1,7 @@
 # Revisão de segurança: #150 (guardas de release de Ads) e #151 (monitor da INV-02), pós-merge, e decisão da P-276
 
 **Agente:** Security & Anti-Cheat · **Modelo:** Opus 5.6 · high · **Data:** 2026-12-22 · **Decisão:** D-117
-**Base revisada:** `main` em `db85571`. O #150 entrou em `f0e7641` e o #151 em `d841c42`, os dois sem a revisão do Security que pediam (`AGENTS.md` §2.6: Ads e alerta do ledger). Esta é a revisão obrigatória, feita depois do merge, autorizada pelo PO (P-286). Nenhum script dos dois PRs mudou depois deles. Durante a revisão entraram o #155 (P-256, crash recovery) e o #156 (P-272 a P-274, consentimento e avisos); a branch foi posta sobre eles, que **não foram revistos aqui**.
+**Base revisada:** `main` em `db85571`. O #150 entrou em `f0e7641` e o #151 em `d841c42`, os dois sem a revisão do Security que pediam (`AGENTS.md` §2.6: Ads e alerta do ledger). Esta é a revisão obrigatória, feita depois do merge, autorizada pelo PO (P-286). Nenhum script dos dois PRs mudou depois deles. Durante a revisão entraram o #155 (P-256, crash recovery) e o #156 (P-272 a P-274, consentimento e avisos); a branch foi posta sobre eles, revistos à parte em `m4-155-156-security-review.md`.
 
 | PR | Entrega | O que foi lido |
 |---|---|---|
