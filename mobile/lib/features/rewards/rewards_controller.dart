@@ -274,6 +274,9 @@ class RewardsController extends ChangeNotifier {
     } on AuthException catch (e) {
       // a sessão do vídeo não saiu (o pedido não chegou ao servidor)
       if (!_sessionHeld(e)) _error = kRewardsNetworkError;
+    } on Object {
+      // Keychain/Keystore, TLS etc.: a tela destrava e o jogador é avisado (P-273)
+      _error = kVideoFailed;
     } finally {
       _video = VideoPhase.idle;
       _notify();
@@ -286,23 +289,21 @@ class RewardsController extends ChangeNotifier {
     _video = VideoPhase.confirming;
     _notify();
     for (var i = 0; i < pollAttempts && !_disposed; i++) {
+      RewardsStatus? fresh;
       try {
-        final fresh = await _api.status();
-        if (_disposed) return;
-        if (fresh.ads.usedToday > baseline) {
-          _status = fresh;
-          _notice =
-              'Vídeo confirmado: +${formatChips(fresh.ads.amount)} fichas.';
-          _sfx?.play(Sfx.purchase);
-          _haptics?.play(HapticKind.medium);
-          return;
-        }
-      } on RestNetworkException {
-        // sem rede neste instante: tenta de novo na próxima volta
-      } on RewardsFormatException {
-        // resposta fora do contrato: idem
-      } on AuthException {
-        // token sem renovar neste instante: idem (o vídeo já foi visto)
+        fresh = await _api.status();
+      } on Object {
+        // sem rede, resposta fora do contrato, token ou Keychain/Keystore neste instante: o vídeo
+        // já foi visto, então tenta de novo na próxima volta (P-273)
+      }
+      if (_disposed) return;
+      if (fresh != null && fresh.ads.usedToday > baseline) {
+        _status = fresh;
+        _notice =
+            'Vídeo confirmado: +${formatChips(fresh.ads.amount)} fichas.';
+        _sfx?.play(Sfx.purchase);
+        _haptics?.play(HapticKind.medium);
+        return;
       }
       if (i < pollAttempts - 1) await _delay(pollInterval);
     }

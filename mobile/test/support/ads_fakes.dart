@@ -9,9 +9,14 @@ class FakeAdsApi implements AdsApi {
   final List<AdSessionResult> sessions = <AdSessionResult>[];
   int openCalls = 0;
 
+  /// Se definido, `openSession` lança.
+  Object? openError;
+
   @override
   Future<AdSessionResult> openSession() async {
     openCalls++;
+    final e = openError;
+    if (e != null) throw e;
     return sessions.isEmpty
         ? const AdSessionOpen(nonce: 'n_test', slot: 1, expiresAt: 1)
         : sessions.removeAt(0);
