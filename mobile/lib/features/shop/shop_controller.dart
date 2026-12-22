@@ -23,6 +23,10 @@ const String kShopLoadError =
 const String kShopNetworkError = 'Sem conexão com o servidor. Tente de novo.';
 const String kShopPurchaseError =
     'Não foi possível comprar agora. Tente de novo.';
+/// Erro inesperado na compra: o pedido pode ter chegado ao servidor, então o texto não afirma que
+/// comprou nem que não comprou. Tentar de novo é seguro (mesma chave de idempotência).
+const String kShopPurchaseUnknown =
+    'Não foi possível confirmar a compra. Tente de novo.';
 const String kShopInsufficient = 'Fichas insuficientes para esse item.';
 const String kShopEquipError = 'Não foi possível equipar agora. Tente de novo.';
 
@@ -154,6 +158,9 @@ class ShopController extends ChangeNotifier {
     } on AuthException catch (e) {
       // o token não saiu: a chave fica guardada; sessão perdida ou bloqueada é com o `AuthGate`
       if (!_sessionHeld(e)) _error = kShopNetworkError;
+    } on Object {
+      // desfecho desconhecido (P-273): a chave fica guardada
+      _error = kShopPurchaseUnknown;
     } finally {
       _busySku = null;
       _notify();
@@ -184,6 +191,8 @@ class ShopController extends ChangeNotifier {
       }
     } on AuthException catch (e) {
       if (!_sessionHeld(e)) _error = kShopNetworkError;
+    } on Object {
+      _error = kShopEquipError;
     } finally {
       _busySku = null;
       _notify();

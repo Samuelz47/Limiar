@@ -39,26 +39,36 @@ const String _kDefinedTestDevice =
   return (geography: g, device: d);
 }
 
+/// Por quanto tempo uma atualização bem-sucedida das informações de consentimento vale para o
+/// Perfil (P-272, D-118). O processo do app pode viver dias em segundo plano, e a exigência do
+/// Google pode mudar nesse meio-tempo.
+const Duration kConsentInfoTtl = Duration(hours: 24);
+
 class UmpConsentGateway implements AdConsentGateway {
   UmpConsentGateway({
     Flavor? flavor,
     ConsentInformation? information,
     Duration updateTimeout = const Duration(seconds: 20),
+    DateTime Function()? now,
   })  : _flavor = flavor ?? Flavor.current,
         _information = information,
-        _updateTimeout = updateTimeout;
+        _updateTimeout = updateTimeout,
+        _now = now ?? DateTime.now;
 
   final Flavor _flavor;
   final ConsentInformation? _information;
   final Duration _updateTimeout;
 
+  /// Relógio de parede, não monotônico: o monotônico não anda com o aparelho suspenso.
+  final DateTime Function() _now;
+
   ConsentInformation get _info => _information ?? ConsentInformation.instance;
 
-  /// Já houve uma atualização bem-sucedida nesta sessão do app (há um gateway só por sessão).
-  bool _updated = false;
+  /// Quando foi a última atualização bem-sucedida (há um gateway só por processo do app).
+  DateTime? _updatedAt;
 
-  /// A atualização que o Perfil pediu e ainda não voltou: reabrir a tela não dispara outra.
-  Future<bool>? _profileUpdate;
+  /// A atualização em voo, do vídeo ou do Perfil: quem chegar enquanto isso espera a mesma.
+  Future<bool>? _inFlight;
 
   @override
   Future<AdConsentState> gather() async {
@@ -92,7 +102,20 @@ class UmpConsentGateway implements AdConsentGateway {
     }
   }
 
-  Future<bool> _requestUpdate() {
+  /// Nunca duas atualizações ao mesmo tempo (P-272, SEC-R147-02). Terminada (ou vencido o prazo de
+  /// resposta), a próxima chamada pede uma nova.
+  Future<bool> _requestUpdate() =>
+      _inFlight ??= _sendUpdate().whenComplete(() => _inFlight = null);
+
+  /// `false` se nunca deu certo, se passou [kConsentInfoTtl] ou se o relógio voltou para trás.
+  bool get _isFresh {
+    final at = _updatedAt;
+    if (at == null) return false;
+    final age = _now().difference(at);
+    return !age.isNegative && age < kConsentInfoTtl;
+  }
+
+  Future<bool> _sendUpdate() {
     final done = Completer<bool>();
     final debug = umpDebugConfig(flavor: _flavor);
     final params = ConsentRequestParameters(
@@ -110,7 +133,7 @@ class UmpConsentGateway implements AdConsentGateway {
     _info.requestConsentInfoUpdate(
       params,
       () {
-        _updated = true;
+        _updatedAt = _now();
         if (!done.isCompleted) done.complete(true);
       },
       (FormError _) {
@@ -132,13 +155,10 @@ class UmpConsentGateway implements AdConsentGateway {
   Future<bool> privacyOptionsRequired() async {
     // O Google só garante o requisito depois de atualizar as informações na sessão (SEC-R132-02).
     // Só a atualização: o formulário de consentimento fica para o `gather()`, no toque num vídeo.
-    // Para o Perfil basta uma atualização bem-sucedida por sessão (P-249); se falhar, a próxima
-    // abertura tenta de novo.
+    // Para o Perfil, uma atualização bem-sucedida vale por [kConsentInfoTtl] (P-249, P-272); se
+    // falhar, a próxima abertura tenta de novo.
     try {
-      if (!_updated) {
-        await (_profileUpdate ??=
-            _requestUpdate().whenComplete(() => _profileUpdate = null));
-      }
+      if (!_isFresh) await _requestUpdate();
     } on Object {
       // vale o valor que o SDK guardou, lido abaixo
     }
