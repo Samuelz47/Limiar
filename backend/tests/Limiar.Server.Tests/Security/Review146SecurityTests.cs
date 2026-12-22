@@ -14,8 +14,8 @@ namespace Limiar.Server.Tests.Security;
 
 /// <summary>
 /// Revisão pós-merge do Security do #146 (<c>sku</c> malformado e log do <c>503</c> do equipar),
-/// <c>docs/reviews/m4-146-147-security-review.md</c> (D-113). O <c>SEC_R146_01_*</c> <b>documenta o comportamento atual</b>
-/// e deve ser <b>invertido</b> pela correção; os outros são propriedades que o #146 tem de manter. Onde o status importa, o
+/// <c>docs/reviews/m4-146-147-security-review.md</c> (D-113). Os <c>SEC_R146_01_*</c> cobrem a correção do finding (P-271);
+/// os outros são propriedades que o #146 tem de manter. Onde o status importa, o
 /// servidor é o Kestrel de verdade: o TestServer repassa a exceção em vez de responder <c>500</c>.
 /// </summary>
 [Collection("pg")]
@@ -75,14 +75,13 @@ public sealed class Review146SecurityTests(PgContainerFixture fx)
     }
 
     /// <summary>
-    /// <b>SEC-R146-01 (Info, anterior ao #146):</b> um <c>charset</c> desconhecido no <c>Content-Type</c> derruba a leitura
-    /// do corpo com <c>InvalidOperationException</c>, que o ASP.NET não trata como pedido inválido: <c>500</c> nas duas rotas
-    /// da loja, e o texto do cliente vai para o log em <c>Error</c>. Nada é gravado. As rotas de auth, que leem o corpo por
-    /// conta própria, já respondem <c>400</c>. Correção: recusar com <c>415</c> antes de ler o corpo. <b>Inverter:</b>
-    /// trocar <c>500</c> por <c>415</c> e a asserção do log por <c>DoesNotContain</c>.
+    /// <b>SEC-R146-01 (Info, anterior ao #146), corrigido (P-271):</b> um <c>charset</c> desconhecido no <c>Content-Type</c>
+    /// dava <c>500</c> nas duas rotas da loja e levava o texto do cliente para o log. Agora é <c>415</c> antes de ler o
+    /// corpo, nada do cliente vai para o log e nada é gravado. As rotas de auth, que leem o corpo por conta própria,
+    /// seguem respondendo <c>400</c>.
     /// </summary>
     [Fact]
-    public async Task SEC_R146_01_unknown_charset_is_500_in_the_shop_and_reaches_the_log()
+    public async Task SEC_R146_01_unknown_charset_is_415_in_the_shop_and_stays_out_of_the_log()
     {
         await using var db = await fx.CreateAsync();
         var logs = new FullLogs();
@@ -97,10 +96,82 @@ public sealed class Review146SecurityTests(PgContainerFixture fx)
             Assert.Equal(HttpStatusCode.BadRequest, await SendAsync(http, route, "{}"u8.ToArray(), charset));
         Assert.DoesNotContain(logs.Lines, l => l.Contains("texto-do-cliente"));
         foreach (var route in new[] { Purchase, Equip })
-            Assert.Equal(HttpStatusCode.InternalServerError, await SendAsync(http, route, "{}"u8.ToArray(), charset));
-        Assert.Contains(logs.Lines, l => l.Contains("texto-do-cliente"));
+            Assert.Equal(HttpStatusCode.UnsupportedMediaType, await SendAsync(http, route, "{}"u8.ToArray(), charset));
+        Assert.DoesNotContain(logs.Lines, l => l.Contains("texto-do-cliente"));
         Assert.Equal(before, await StateAsync(db, userId));
     }
+
+    /// <summary>
+    /// SEC-R146-01: todo <c>charset</c> que não seja <c>utf-8</c>, inclusive conhecido, vazio ou repetido, é <c>415</c> sem
+    /// corpo nas duas rotas. O corpo é um pedido válido: se fosse lido, teria efeito.
+    /// </summary>
+    [Fact]
+    public async Task SEC_R146_01_any_other_charset_is_415_without_effect()
+    {
+        await using var db = await fx.CreateAsync();
+        await using var app = new RewardsApp(db.ConnectionString, TimeProvider.System);
+        app.UseKestrel(0);
+        app.StartServer();
+        var (http, userId, _) = await LoginAsync(app);
+        await db.SetBalanceAsync(userId, 10_000);
+        var before = await StateAsync(db, userId);
+        string[] contentTypes =
+        [
+            "application/json; charset=utf-16", "application/json; charset=iso-8859-1", "application/json; charset=us-ascii",
+            "application/json; charset=utf8", "application/json; charset=\"x\"", "application/json; charset=\"\"",
+            "application/json; charset=", "application/json; charset", "application/json; CHARSET=x",
+            "application/json; charset=x; charset=utf-8", "application/json; charset=utf-8; charset=x",
+            "application/json; charset=utf-8; charset=", "application/problem+json; charset=x",
+        ];
+        foreach (var (route, body) in ValidBodies())
+            foreach (var contentType in contentTypes)
+                Assert.True(HttpStatusCode.UnsupportedMediaType == await SendAsync(http, route, body, contentType),
+                    $"{route}: {contentType}");
+        Assert.Equal(before, await StateAsync(db, userId));
+    }
+
+    /// <summary>Sem <c>charset</c>, ou com <c>utf-8</c> em qualquer caixa e com ou sem aspas, o pedido segue como antes.</summary>
+    [Fact]
+    public async Task SEC_R146_01_utf8_charset_or_none_is_accepted()
+    {
+        await using var db = await fx.CreateAsync();
+        await using var app = new RewardsApp(db.ConnectionString, TimeProvider.System);
+        app.UseKestrel(0);
+        app.StartServer();
+        var (http, userId, _) = await LoginAsync(app);
+        await db.SetBalanceAsync(userId, 10_000);
+        string[] contentTypes =
+        [
+            "application/json", "application/json; charset=utf-8", "application/json; charset=UTF-8",
+            "application/json; charset=\"utf-8\"", "application/json; Charset=\"Utf-8\"",
+            "application/json; charset=utf-8; charset=UTF-8",
+        ];
+        foreach (var contentType in contentTypes)
+            foreach (var (route, body) in ValidBodies())
+            {
+                var expected = route == Purchase ? HttpStatusCode.OK : HttpStatusCode.NoContent;
+                Assert.True(expected == await SendAsync(http, route, body, contentType), $"{route}: {contentType}");
+            }
+    }
+
+    /// <summary>SEC-R146-01: a autenticação continua na frente da recusa por <c>charset</c>.</summary>
+    [Fact]
+    public async Task SEC_R146_01_unauthenticated_request_is_still_401()
+    {
+        await using var db = await fx.CreateAsync();
+        await using var app = new RewardsApp(db.ConnectionString, TimeProvider.System);
+        app.UseKestrel(0);
+        app.StartServer();
+        var http = app.CreateClient();
+        foreach (var (route, body) in ValidBodies())
+            Assert.Equal(HttpStatusCode.Unauthorized, await SendAsync(http, route, body, "application/json; charset=x"));
+    }
+
+    private static (string Route, byte[] Body)[] ValidBodies() =>
+    [
+        (Purchase, "{\"sku\":\"back_waves\",\"idempotencyKey\":\"5b0c2d0e-6a1f-4a57-9d3b-1f0a4c1f0002\"}"u8.ToArray()),
+        (Equip, "{\"type\":\"avatar\",\"sku\":\"avatar_owl\"}"u8.ToArray()),
+    ];
 
     /// <summary>A recusa do <c>sku</c> vem antes do banco: com as tabelas fora do ar ela segue <c>400</c>, e um sku válido não.</summary>
     [Fact]
