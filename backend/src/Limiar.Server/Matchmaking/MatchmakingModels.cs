@@ -89,4 +89,10 @@ public sealed class MatchmakingOptions
     /// clientes vêm do mesmo IP, então o ambiente de dev pode desligar. A exclusão por <c>device_hash</c> vale sempre.
     /// </summary>
     public bool ExcludeSameNetwork { get; set; } = true;
+
+    /// <summary>
+    /// Quanto o laço do Matchmaker, que é global, espera uma mesa (P-08, SEC-T8-04). Uma mesa sã responde em microssegundos;
+    /// 2 s só passam com ela travada ou o processo sem CPU, e ficam bem abaixo dos 10 s que o app espera por um ack.
+    /// </summary>
+    public long TableWaitMs { get; set; } = 2_000;
 }

@@ -2,10 +2,12 @@ using System.Security.Cryptography;
 using Limiar.Bots;
 using Limiar.Engine.Rng;
 using Limiar.Server.Config;
+using Limiar.Server.Hubs;
 using Limiar.Server.Tables;
 using Limiar.Server.Wallet;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Limiar.Server.Matchmaking;
 
@@ -43,6 +45,7 @@ public static class MatchmakingServiceCollectionExtensions
         services.TryAddSingleton(sp =>
         {
             var config = sp.GetRequiredService<LimiarConfig>();
+            var hub = sp.GetService<IOptions<LimiarHubOptions>>()?.Value ?? new LimiarHubOptions(); // tetos da fila (P-03 b)
             return new TableActorServices(
                 sp.GetRequiredService<IClock>(),
                 new CryptoRandomSource(),
@@ -50,7 +53,11 @@ public static class MatchmakingServiceCollectionExtensions
                 new BotPolicy(config.Bots),
                 RandomNumberGenerator.GetBytes(32), // segredo do BotSeed: novo a cada processo
                 sp.GetRequiredService<ITableEventSink>(),
-                sp.GetService<ILoggerFactory>()?.CreateLogger("Limiar.Tables"));
+                sp.GetService<ILoggerFactory>()?.CreateLogger("Limiar.Tables"))
+            {
+                ClientInboxPerPlayer = hub.TableInboxPerPlayer,
+                ClientInboxPerTable = hub.TableInboxPerTable,
+            };
         });
 
         services.TryAddSingleton(sp =>

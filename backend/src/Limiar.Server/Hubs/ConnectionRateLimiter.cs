@@ -52,9 +52,20 @@ public sealed class ConnectionRateLimiter
                 return RateLimitDecision.Allowed;
             }
 
-            while (_excesses.Count > 0 && now - _excesses.Peek() >= _excessWindowMs) _excesses.Dequeue();
-            _excesses.Enqueue(now);
-            return _excesses.Count >= _maxExcesses ? RateLimitDecision.Disconnect : RateLimitDecision.Limited;
+            return RegisterExcess(now);
         }
+    }
+
+    /// <summary>Recusa decidida fora daqui (limite do usuário, <see cref="HubLimits.Commands"/>): conta como excesso desta conexão.</summary>
+    public RateLimitDecision Exceeded()
+    {
+        lock (_gate) return RegisterExcess(_time.GetUtcNow().ToUnixTimeMilliseconds());
+    }
+
+    private RateLimitDecision RegisterExcess(long now)
+    {
+        while (_excesses.Count > 0 && now - _excesses.Peek() >= _excessWindowMs) _excesses.Dequeue();
+        _excesses.Enqueue(now);
+        return _excesses.Count >= _maxExcesses ? RateLimitDecision.Disconnect : RateLimitDecision.Limited;
     }
 }

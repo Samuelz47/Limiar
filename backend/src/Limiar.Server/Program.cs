@@ -73,7 +73,8 @@ builder.Services.AddLimiarPostgres(builder.Configuration); // M4-T2: carteira/es
 builder.Services.AddLimiarInstanceLock(builder.Configuration); // SEC-M4L-03: uma api por banco; entra antes do crash recovery
 // Depois do sink e do listener: o AddLimiarMatchmaking usa TryAdd.
 var excludeSameNetwork = builder.Configuration.GetValue("Matchmaking:ExcludeSameNetwork", true);
-builder.Services.AddLimiarMatchmaking(o => o.ExcludeSameNetwork = excludeSameNetwork);
+var tableWaitMs = builder.Configuration.GetValue("Matchmaking:TableWaitMs", new MatchmakingOptions().TableWaitMs); // P-08
+builder.Services.AddLimiarMatchmaking(o => (o.ExcludeSameNetwork, o.TableWaitMs) = (excludeSameNetwork, tableWaitMs));
 builder.Services.AddSingleton<ITableGateway, TableGateway>();
 builder.Services.AddLimiarHub(builder.Configuration);
 builder.Services.AddUserRateLimit(); builder.Services.AddShop(builder.Configuration); builder.Services.AddRewards(builder.Configuration); // M4-T5: login diário (só com ConnectionStrings:Limiar)

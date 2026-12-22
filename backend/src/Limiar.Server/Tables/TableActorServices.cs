@@ -32,6 +32,12 @@ public sealed record TableActorServices(
     /// <summary>Atraso máximo de decisão do bot (01 §9.1), inclusivo.</summary>
     public const long BotMaxDelayMs = 4_000;
 
+    /// <summary>Mensagens de um mesmo cliente que podem esperar na fila da mesa (P-03 b).</summary>
+    public int ClientInboxPerPlayer { get; init; } = 16;
+
+    /// <summary>Mensagens de clientes, somadas, que podem esperar na fila da mesa (P-03 b): &gt; 6 × a do jogador.</summary>
+    public int ClientInboxPerTable { get; init; } = 128;
+
     internal ILogger Log => Logger ?? NullLogger.Instance;
 
     internal Guid NewHandId() => HandIdFactory?.Invoke() ?? Guid.NewGuid();
@@ -43,6 +49,8 @@ public sealed record TableActorServices(
         ArgumentNullException.ThrowIfNull(BotDelayRng);
         ArgumentNullException.ThrowIfNull(BotPolicy);
         ArgumentNullException.ThrowIfNull(Sink);
+        ArgumentOutOfRangeException.ThrowIfLessThan(ClientInboxPerPlayer, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(ClientInboxPerTable, 1);
         if (BotSecret is null || BotSecret.Length < 32)
             throw new ArgumentException("BotSecret precisa de ≥ 32 bytes.", nameof(BotSecret));
     }

@@ -15,6 +15,17 @@ namespace Limiar.Server.Matchmaking;
 /// </summary>
 public static class NetworkPrefix
 {
+    /// <summary>
+    /// Origem para limite de taxa (P-03 a): o IPv4 inteiro (um /24 juntaria assinantes diferentes) ou o /64 do IPv6 (dentro
+    /// dele o cliente troca de endereço à vontade). Sem IP → <c>null</c>.
+    /// </summary>
+    public static string? HostOf(IPAddress? address)
+    {
+        if (address is null) return null;
+        if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+        return address.AddressFamily == AddressFamily.InterNetwork ? $"v4:{address}" : Of(address.ToString());
+    }
+
     public static string? Of(string? ip)
     {
         if (string.IsNullOrWhiteSpace(ip) || !IPAddress.TryParse(ip.Trim(), out var address))

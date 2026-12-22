@@ -23,7 +23,8 @@ namespace Limiar.Server.Tables;
 /// automático da mão com ≥ 4 prontos.</item>
 /// </list>
 /// Os eventos de cada comando aplicado saem, na ordem, por <see cref="ITableEventSink"/>. Fluxos de dinheiro
-/// (sair, recompra, livro de fichas) ficam em <c>TableActor.Cash.cs</c>.
+/// (sair, recompra, livro de fichas) ficam em <c>TableActor.Cash.cs</c>; o teto do que vem do cliente, em
+/// <c>TableActor.Inbox.cs</c>.
 /// </summary>
 public sealed partial class TableActor : IAsyncDisposable
 {
@@ -80,8 +81,10 @@ public sealed partial class TableActor : IAsyncDisposable
     /// criaria fichas sem lançamento no ledger.
     /// </para>
     /// </summary>
+    /// <param name="command">O comando.</param>
+    /// <param name="claim">Permite a quem envia desistir enquanto a mesa não pegou o comando (<see cref="TableClaim"/>).</param>
     /// <exception cref="ArgumentException">Comando agendado pela mesa, bot sem perfil ou <see cref="Rebuy"/>.</exception>
-    public Task<TableResult> SubmitAsync(TableCommand command)
+    public Task<TableResult> SubmitAsync(TableCommand command, TableClaim? claim = null)
     {
         ArgumentNullException.ThrowIfNull(command);
         switch (command)
@@ -92,7 +95,7 @@ public sealed partial class TableActor : IAsyncDisposable
                 throw new ArgumentException(RebuyOnlyAfterDebit, nameof(command));
             case SitDown or LeaveTable:
             case PlayHand { Command: ChooseReveal or PlaceBet or HitOrStay }:
-                return Enqueue(command, null);
+                return Enqueue(command, null, claim);
             default:
                 throw new ArgumentException(
                     $"{Describe(command)} é agendado pela própria mesa e não pode vir de fora (regra de ouro 4).",
@@ -101,8 +104,8 @@ public sealed partial class TableActor : IAsyncDisposable
     }
 
     /// <summary>Senta um bot com o perfil sorteado pelo matchmaker (01 §9.1).</summary>
-    public Task<TableResult> SeatBotAsync(int seat, string playerId, long buyIn, BotProfile profile) =>
-        Enqueue(new SitDown(seat, playerId, buyIn, IsBot: true), profile);
+    public Task<TableResult> SeatBotAsync(int seat, string playerId, long buyIn, BotProfile profile, TableClaim? claim = null) =>
+        Enqueue(new SitDown(seat, playerId, buyIn, IsBot: true), profile, claim);
 
     /// <summary>
     /// Quanto tempo, no máximo, a mesa segura o início da próxima mão depois de tirar um bot para um humano
@@ -132,16 +135,24 @@ public sealed partial class TableActor : IAsyncDisposable
     /// Lê o estado na thread da mesa, depois de tudo o que já está na fila: o resultado é consistente com a
     /// sequência de <see cref="TableUpdate"/> publicada até ali (base do snapshot de reconexão).
     /// </summary>
-    public Task<T> InvokeAsync<T>(Func<TableActorState, T> read)
+    public Task<T> InvokeAsync<T>(Func<TableActorState, T> read) => InvokeAsync(read, null);
+
+    private Task<T> InvokeAsync<T>(Func<TableActorState, T> read, TableClaim? claim)
     {
         ArgumentNullException.ThrowIfNull(read);
+        var (message, reply) = Invocation(read);
+        return _inbox.Writer.TryWrite(message with { Claim = claim }) ? reply : Task.FromException<T>(Closed());
+    }
+
+    private static (InvokeMessage Message, Task<T> Reply) Invocation<T>(Func<TableActorState, T> read)
+    {
         var reply = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         var message = new InvokeMessage(state =>
         {
             try { reply.TrySetResult(read(state)); }
             catch (Exception ex) { reply.TrySetException(ex); }
         });
-        return _inbox.Writer.TryWrite(message) ? reply.Task : Task.FromException<T>(Closed());
+        return (message, reply.Task);
     }
 
     public async ValueTask DisposeAsync()
@@ -163,10 +174,10 @@ public sealed partial class TableActor : IAsyncDisposable
     /// <summary>Posta uma mensagem interna (callbacks de timer, testes). Ignorada se a mesa já fechou.</summary>
     internal void Post(TableMessage message) => _inbox.Writer.TryWrite(message);
 
-    private Task<TableResult> Enqueue(TableCommand command, BotProfile? profile)
+    private Task<TableResult> Enqueue(TableCommand command, BotProfile? profile, TableClaim? claim)
     {
         var reply = new TaskCompletionSource<TableResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-        return _inbox.Writer.TryWrite(new CommandMessage(command, profile, reply))
+        return _inbox.Writer.TryWrite(new CommandMessage(command, profile, reply) { Claim = claim })
             ? reply.Task
             : Task.FromException<TableResult>(Closed());
     }
@@ -179,6 +190,8 @@ public sealed partial class TableActor : IAsyncDisposable
     {
         await foreach (var message in _inbox.Reader.ReadAllAsync().ConfigureAwait(false))
         {
+            if (message.ClientKey is { } client) ReleaseClient(client);
+            if (message.Claim is { } claim && !claim.TryTake()) continue; // quem enviou desistiu: nunca aplica (P-08)
             try
             {
                 Handle(message);

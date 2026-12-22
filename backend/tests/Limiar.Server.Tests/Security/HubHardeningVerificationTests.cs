@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Security.Claims;
 using System.Text.Json;
 using Limiar.Contracts;
@@ -158,8 +159,9 @@ public sealed class HubHardeningVerificationTests
     }
 
     /// <summary>
-    /// SEC-H40-01, ganchos de ciclo de vida: o dispatcher grava exceção de <c>OnConnectedAsync</c>/<c>OnDisconnectedAsync</c>
-    /// na categoria silenciada, então o filtro grava 1 Error (4108) e deixa a exceção seguir. <see cref="HubException"/>
+    /// SEC-H40-01, ganchos de ciclo de vida: o filtro grava 1 Error (4108) na categoria <c>Limiar.*</c> e deixa a exceção
+    /// seguir. Ela não passa pela categoria silenciada: o <c>HubConnectionHandler</c> do SignalR grava a própria linha
+    /// (<c>ErrorDispatchingHubEvent</c>), então em produção saem 2 (SEC-H46-01). <see cref="HubException"/>
     /// no <c>OnConnectedAsync</c> é recusa esperada: sem log.
     /// </summary>
     [Fact]
@@ -230,6 +232,11 @@ public sealed class HubHardeningVerificationTests
         var hub = host.Services.GetRequiredService<IOptions<HubOptions<TableHub>>>().Value;
         Assert.Equal(2048, global.MaximumReceiveMessageSize); // vem do LimiarHubOptions (seção Hub)
         Assert.Null(hub.MaximumReceiveMessageSize);
+        // SEC-H46-03: o filtro também está no global. O SignalR guarda o tipo num HubFilterFactory interno.
+        var filters = (System.Collections.IEnumerable?)typeof(HubOptions)
+            .GetProperty("HubFilters", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(global);
+        Assert.Contains(filters!.Cast<object>(), f => f is HubExceptionLogFilter
+            || f.GetType().GetFields(BindingFlags.Instance | BindingFlags.NonPublic).Any(x => typeof(HubExceptionLogFilter).Equals(x.GetValue(f))));
         Assert.Equal(4096, new LimiarHubOptions().MaximumReceiveMessageSize); // o padrão de 03 (changelog M2-T5)
     }
 
@@ -331,18 +338,22 @@ public sealed class HubHardeningVerificationTests
     /// Payload que falha no binding do SignalR (campo extra, tipo errado, enum numérico, método inexistente):
     /// <list type="bullet">
     /// <item>não chega ao método do hub nem a um <see cref="IHubFilter"/> registrado — um filtro <b>não</b> resolveria;</item>
-    /// <item>não consome o rate limit (depois de 60 falhas no mesmo segundo, os 10 tokens estão intactos);</item>
-    /// <item>não derruba a conexão, não toca o gateway e não grava log em Information+ (só Debug do SignalR);</item>
+    /// <item>não consome o rate limit de comandos (os 10 tokens ficam intactos), mas conta na camada de protocolo
+    /// (<see cref="NonCommandMessageGuard"/>, D-136): 30 por minuto, e a 31ª fecha a conexão;</item>
+    /// <item>não toca o gateway e não grava log em Information+ (só Debug do SignalR); fechar a conexão não
+    /// grava nada em Warning+;</item>
     /// <item>o erro devolvido é genérico (sem nome de campo nem detalhe do JSON, 04 A2.3).</item>
     /// </list>
     /// </summary>
     [Fact]
-    public async Task SEC_H40_03_binding_failures_bypass_hub_filters_and_the_rate_limit_but_are_cheap_and_quiet()
+    public async Task SEC_H40_03_binding_failures_never_reach_the_hub_and_too_many_in_a_minute_close_the_connection()
     {
         var filter = new CountingFilter();
         await using var host = await FilteredHost.StartAsync(filter);
         host.Gateway.Seat("u1");
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var c = await host.ConnectAsync("u1");
+        c.Closed += _ => { closed.TrySetResult(); return Task.CompletedTask; };
         var logsBefore = host.Logs.Entries.Count;
 
         object[] payloads =
@@ -352,7 +363,7 @@ public sealed class HubHardeningVerificationTests
             new { commandId = Guid.NewGuid(), tableId = 42 }, // número no lugar de string
         ];
         var messages = new HashSet<string>();
-        for (var i = 0; i < 60; i++)
+        for (var i = 0; i < 24; i++) // com os pings do cliente, ainda abaixo de 30
         {
             var ex = await Assert.ThrowsAsync<HubException>(() =>
                 c.InvokeAsync<CommandAck>(i % 4 == 3 ? "MetodoQueNaoExiste" : "LeaveTable", payloads[i % 3]));
@@ -382,6 +393,14 @@ public sealed class HubHardeningVerificationTests
         var limited = await c.InvokeAsync<CommandAck<SyncClockResult>>("SyncClock", new SyncClockCommand(0));
         Assert.Equal(ErrorCodes.RateLimited, limited.Error?.Code);
         Assert.Equal(11, filter.Invocations); // o filtro só vê o que passou do binding
+
+        // Passou de 30 na mesma janela: a conexão fecha, sem ack e sem log do volume do cliente.
+        var logsBeforeExcess = host.Logs.Entries.Count;
+        for (var i = 0; i < 6 && !closed.Task.IsCompleted; i++)
+            await Assert.ThrowsAnyAsync<Exception>(() => c.InvokeAsync<CommandAck>("MetodoQueNaoExiste", payloads[0]));
+        await closed.Task.WaitAsync(Wait);
+        Assert.Equal(0, host.Gateway.EffectCalls);
+        Assert.DoesNotContain(host.Logs.Entries.Skip(logsBeforeExcess), e => e.Level >= LogLevel.Warning);
     }
 
     // ------------------------------------------------------------------ apoio

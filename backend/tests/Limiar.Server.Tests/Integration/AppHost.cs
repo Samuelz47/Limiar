@@ -78,6 +78,12 @@ internal sealed class AppHost : WebApplicationFactory<Program>
         builder.UseSetting("Matchmaking:ExcludeSameNetwork", "false");
         // O relógio do rate limit é o real e os clientes automáticos agem em microssegundos (HUB-03 testa o limite).
         builder.UseSetting("Hub:CommandsPerSecond", "100000");
+        builder.UseSetting("Hub:UserCommandsPerSecond", "100000"); // idem para os limites por usuário (P-03; HubLimitsTests)
+        builder.UseSetting("Hub:UserCommandBurst", "100000");
+        builder.UseSetting("Hub:RebuysPerSecond", "100000");
+        builder.UseSetting("Hub:RebuysPerMinute", "100000");
+        builder.UseSetting("Hub:IdempotencyMaxPerUser", "1000000");
+        builder.UseSetting("Hub:IdempotencyMaxTotal", "1000000");
         foreach (var (key, value) in _settings) builder.UseSetting(key, value);
 
         builder.ConfigureLogging(l => l.SetMinimumLevel(LogLevel.Warning));
