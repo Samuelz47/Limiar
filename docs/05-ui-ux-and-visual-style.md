@@ -89,6 +89,8 @@ Fontes empacotadas em `mobile/assets/fonts/` (licença SIL OFL 1.1). **Não** us
 | `buttonLg` | Silkscreen | 24 | 700 | PUXAR / PARAR |
 | `label` | Silkscreen | 12 | 400 | Chips de status ("ALL-IN", "PAROU") |
 
+Todos os estilos desligam a ligadura `liga` (`FontFeature.disable('liga')`): no Pixelify Sans, `fi` vira um glifo que se lê mal ("Perfil", "Grafite"; D-137, P-212).
+
 **Números do jogo** (limite, pote, stacks, valores de carta, timer) **não** usam fonte: usam `PixelDigits`, um `CustomPainter` com glifos bitmap próprios de 5×7 px de arte (`0–9`, `−`, `+`, `k`, `M` e a vírgula decimal `,` de 2×7 px, que o formato `12,5k` abaixo exige). Motivos: largura fixa (o count-up não "pula"), nitidez em escala inteira e identidade própria.
 
 | Uso de `PixelDigits` | Escala (px de arte por pixel do glifo) |
@@ -547,3 +549,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior). Por padrão respeit
 | 2026-12-21 | D-110 | §4.6: o Perfil não chama o UMP num build sem bloco de anúncio; uma atualização bem-sucedida das informações de consentimento por sessão do app basta para o Perfil, e a falha é tentada de novo na abertura seguinte (P-249, SEC-R142-02); o fluxo do vídeo não muda. Sem regra de `01`/`02`, sem mudança de contrato; sem asset novo | Mobile & Game Feel Dev |
 | 2026-12-22 | D-118 | §4.6: a atualização das informações de consentimento feita para o Perfil vale 24 h (antes: enquanto o processo vivesse) e vídeo e Perfil esperam a mesma atualização em voo (P-272, SEC-R147-01 e 02); regiões do UMP descritas como no SDK e na página do Google, não só EEA e Reino Unido (P-274, SEC-R147-04). Sem regra de `01`/`02`, sem mudança de contrato; sem asset novo | Mobile & Game Feel Dev |
 | 2026-12-22 | D-131 | §4, §4.4 e §5.1: cartas do oponente viram cartinhas só com o número (sombra no número, fundo de papel), com o verso equipado em cartinha do mesmo tamanho nas fechadas; até duas fileiras, e `+k` nas mãos grandes; abertura própria no showdown (M4-T26; P-144). Sem asset novo, sem mudança de contrato | Mobile & Game Feel Dev (escolha do PO) |
+| 2026-12-22 | D-137 | §2.3: os estilos de texto desligam a ligadura `liga` (P-212). Sem asset novo, sem mudança de contrato | Mobile & Game Feel Dev |

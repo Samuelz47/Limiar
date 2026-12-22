@@ -77,9 +77,9 @@ check_source() {
   # Anúncio pedido direto ao SDK nativo (SEC-R150-02): a busca no binário não olha o código nativo. A
   # única citação aceita é a chave do ID de app no manifesto; o registrante é gerado pelo Flutter.
   hits="$(grep -rnIE --exclude='GeneratedPluginRegistrant.*' \
-    'com\.google\.android\.gms\.ads|GoogleMobileAds' "$root/android/app/src" "$root/ios/Runner" 2>/dev/null \
+    'com\.google\.android\.gms\.ads|com\.google\.android\.libraries\.ads|GoogleMobileAds' "$root/android/app/src" "$root/ios/Runner" 2>/dev/null \
     | sed 's/com\.google\.android\.gms\.ads\.APPLICATION_ID//g' \
-    | grep -E ':[0-9]+:.*(com\.google\.android\.gms\.ads|GoogleMobileAds)' || true)"
+    | grep -E ':[0-9]+:.*(com\.google\.android\.(gms|libraries)\.ads|GoogleMobileAds)' || true)"
   if [[ -n "$hits" ]]; then
     echo "ERRO: código nativo do app usa o SDK de anúncios:" >&2; echo "$hits" >&2; bad=1
   fi
@@ -252,10 +252,14 @@ aBcDeFgH" "ca-app-pub-1111111111111111~2222222222"
   mk_bin() { i=$((i + 1)); mk_apk "$tmp/r$i" "$1" "x"; }
   for n in $kept; do base+=$'\n'"$n"; done
   mk_bin "$base"; expect ok "as 10 classes que o plugin mantém" check_binary "$tmp/r$i"
-  local channel forbidden
-  IFS='|' read -ra channel <<< "$CHANNEL_LOADS"
+  # Os métodos do canal vão por extenso (SEC-R159-01): se o laço percorresse `CHANNEL_LOADS`, tirar
+  # um nome da lista passaria sem falha.
+  local channel='loadBannerAd loadAdManagerBannerAd loadFluidAd loadNativeAd loadInterstitialAd
+    loadAdManagerInterstitialAd loadRewardedInterstitialAd loadAppOpenAd MobileAds#startPreloading
+    MobileAds#pollAd'
+  local forbidden
   IFS='|' read -ra forbidden <<< "$FORBIDDEN"
-  for n in "${channel[@]}"; do
+  for n in $channel; do
     mk_bin "$base"$'\n'"$n"; expect err "$n no snapshot" check_binary "$tmp/r$i"
   done
   local banned=0
@@ -281,8 +285,15 @@ aBcDeFgH" "ca-app-pub-1111111111111111~2222222222"
   expect err "instanceManager no gateway" check_source "$tmp/g2"
   mk_src "$tmp/g3"; echo "f() => c.invokeMethod('loadInterstitialAd');" > "$tmp/g3/$gw"
   expect err "loadInterstitialAd no gateway" check_source "$tmp/g3"
+  # Os 10 também no --source: no binário, dois deles ainda cairiam pelo nome da classe que contêm.
+  for n in $channel; do
+    mk_src "$tmp/c_$n"; echo "f() => c.invokeMethod('$n');" > "$tmp/c_$n/$gw"
+    expect err "$n no gateway" check_source "$tmp/c_$n"
+  done
   mk_src "$tmp/n1"; echo 'import com.google.android.gms.ads.AdView' > "$tmp/n1/android/app/src/M.kt"
   expect err "Kotlin usa o SDK de anúncios" check_source "$tmp/n1"
+  mk_src "$tmp/n1b"; echo 'import com.google.android.libraries.ads.mobile.sdk.banner.AdView' > "$tmp/n1b/android/app/src/M.kt"
+  expect err "Kotlin usa o SDK de anúncios de nova geração" check_source "$tmp/n1b"
   mk_src "$tmp/n2"; echo 'import GoogleMobileAds' > "$tmp/n2/ios/Runner/M.swift"
   expect err "Swift usa o SDK de anúncios" check_source "$tmp/n2"
   mk_src "$tmp/n3"
