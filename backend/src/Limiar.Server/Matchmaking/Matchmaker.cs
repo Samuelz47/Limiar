@@ -1785,8 +1785,8 @@ public sealed class Matchmaker : IAsyncDisposable
         }
         catch (WalletUnavailableException)
         {
-            IntegrityLog.TableNotAudited(_log, slot.Id, "mesa suspensa encerrada e a carteira não respondeu; os 4404 que ela já " +
-                "tenha dado continuam valendo e têm de ser descontados do ledger final");
+            IntegrityLog.TableNotAudited(_log, slot.Id, "mesa suspensa encerrada e a carteira não respondeu; seguir a regra de " +
+                "04 A7.3, \"Conferir a mesa à mão\" (nem todo alerta anterior dela se desconta: o de assento sem escrow não está no ledger)");
         }
     }
 
