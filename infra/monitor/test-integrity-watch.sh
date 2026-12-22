@@ -185,7 +185,7 @@ check "T15 api volta com contador que subiu" 1 "$(run)"; check "T15 cita o conta
 reset; prime; touch "$t/counters.fail" "$t/curl.fail"; stamped 'crit: Limiar.Tables[4401]' > "$t/logs"
 check "T15 api e canal fora: sai 1" 1 "$(run)"; check "T15 pendente com a api fora: sai 1" 1 "$(run)"
 touch "$t/logs.fail"; rm "$t/curl.fail"; : > "$t/sent"
-check "T15 reenvia mesmo sem o log" 1 "$(run)"; check "T15 entregue" 1 "$(lines '4401×1' "$t/sent")"
+check "T15 reenvia mesmo sem o log" 2 "$(run)"; check "T15 entregue" 1 "$(lines '4401×1' "$t/sent")"
 check "T15 sem pendente, a falha volta a sair 2" 2 "$(run)"
 
 # T16: sem ALERT_WEBHOOK_URL nada fica pendente.
@@ -267,7 +267,9 @@ check "T22 juntos: base parada" 1 "$(lines '^suspendedTables=0$' "$t/state/count
 # Canal fora junto com o log: o alerta dos contadores fica pendente e é entregue.
 reset; prime; counters suspendedTables 1; touch "$t/logs.fail" "$t/curl.fail"
 check "T22 log e canal fora: sai 2" 2 "$(run)"; check "T22 fica pendente" 1 "$(lines '^suspendedTables=1:1$' "$t/state/pending")"
-rm "$t/curl.fail"; : > "$t/sent"; check "T22 canal volta: entrega" 1 "$(run)"
+# P-338 (SEC-R165-01): rodada só de reenvio, sem o log, não pode sair 1.
+check "T22 reenvio recusado sem o log: sai 2" 2 "$(run)"
+rm "$t/curl.fail"; : > "$t/sent"; check "T22 canal volta: entrega" 2 "$(run)"
 check "T22 entregue o contador" 1 "$(lines 'suspendedTables=1 \(\+1\)' "$t/sent")"
 # T19 (SEC-R151-01): leitura pendurada tem prazo; o que já foi lido no log sai na mesma rodada. Os três casos só esperam o
 # prazo, então rodam em paralelo, cada um no seu diretório; o código de saída de cada um é o número de falhas dele.

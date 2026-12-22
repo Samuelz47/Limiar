@@ -80,7 +80,8 @@ public sealed class LedgerNotAuditedTests
         var prefix = $"ALERTA INV-02 mesa {table}: ledger não conferido";
         Assert.StartsWith(prefix, message, StringComparison.Ordinal);
         Assert.DoesNotContain("fichas", message, StringComparison.Ordinal);
-        Assert.DoesNotMatch("[0-9]", message[prefix.Length..].Replace("4404", "", StringComparison.Ordinal));
+        Assert.DoesNotMatch("[0-9]", message[prefix.Length..].Replace("4404", "", StringComparison.Ordinal)
+            .Replace("04 A7.3", "", StringComparison.Ordinal)); // a referência à spec não é valor (P-337)
     }
 
     private sealed class EventLog : ILogger
