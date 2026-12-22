@@ -10,8 +10,11 @@ namespace Limiar.Server.Hubs;
 /// não teve efeito e pode ser tentado de novo com o mesmo id: execução que lançou exceção (sem ack) e recusa por limite
 /// (<c>RATE_LIMITED</c>: do <c>Rebuy</c> ou da fila da mesa).
 /// <para>
-/// <b>Teto</b> (P-03 c, SEC-T12-03): <see cref="LimiarHubOptions.IdempotencyMaxPerUser"/> por usuário e
-/// <see cref="LimiarHubOptions.IdempotencyMaxTotal"/> no total. No teto, comando <b>novo</b> é recusado
+/// <b>Teto</b> (P-03 c, SEC-T12-03): <see cref="LimiarHubOptions.IdempotencyMaxPerUser"/> por usuário e, somados todos, a
+/// área comum (<see cref="LimiarHubOptions.IdempotencyMaxTotal"/>). Com a comum cheia, só quem tem menos que a própria reserva
+/// (<see cref="LimiarHubOptions.IdempotencyReservedPerUser"/>) ainda guarda comando novo, na área reservada
+/// (<see cref="LimiarHubOptions.IdempotencyReservedTotal"/>): poucas contas que a encham não travam as outras (SEC-R176-01). O
+/// total nunca passa de comum + reservada. No teto, comando <b>novo</b> é recusado
 /// (<c>RATE_LIMITED</c>, sem executar); nenhuma entrada viva é expulsa, porque a repetição dela rodaria o comando outra vez.
 /// Repetição de um comando guardado continua respondida com o teto cheio.
 /// </para>
@@ -33,7 +36,9 @@ public sealed class CommandIdempotencyCache
     private readonly TimeProvider _time;
     private readonly long _windowMs;
     private readonly int _maxPerUser;
-    private readonly int _maxTotal;
+    private readonly int _maxTotal; // área comum
+    private readonly int _reserve; // por usuário
+    private readonly int _hardTotal; // comum + reservada
     private int _count;
     private long _lastSweepMs;
 
@@ -46,7 +51,9 @@ public sealed class CommandIdempotencyCache
         _maxPerUser = options.Value.IdempotencyMaxPerUser;
         _maxTotal = options.Value.IdempotencyMaxTotal;
         if (_windowMs <= 0) throw new ArgumentOutOfRangeException(nameof(options), "IdempotencyWindow deve ser > 0.");
-        if (_maxPerUser < 1 || _maxTotal < 1) throw new ArgumentOutOfRangeException(nameof(options), "Tetos de idempotência devem ser ≥ 1.");
+        _reserve = options.Value.IdempotencyReservedPerUser;
+        if (_maxPerUser < 1 || _maxTotal < 1 || _reserve < 0 || options.Value.IdempotencyReservedTotal < 0) throw new ArgumentOutOfRangeException(nameof(options), "Tetos de idempotência inválidos.");
+        _hardTotal = checked(_maxTotal + options.Value.IdempotencyReservedTotal);
         _lastSweepMs = NowMs;
     }
 
@@ -78,10 +85,10 @@ public sealed class CommandIdempotencyCache
                 Remove(userId, commandId, existing);
             }
 
-            if (mine?.Count >= _maxPerUser) SweepUser(userId, mine, now);
+            if (mine is not null && IsFull(mine.Count)) SweepUser(userId, mine, now); // as vencidas dele não contam contra ele
             if (_count >= _maxTotal && now - _lastSweepMs >= FullSweepIntervalMs) Sweep(now);
             if (!_byUser.TryGetValue(userId, out mine)) mine = null; // as varreduras tiram o usuário sem entradas
-            if (mine?.Count >= _maxPerUser || _count >= _maxTotal)
+            if (IsFull(mine?.Count ?? 0))
                 return Task.FromResult(HubAcks.Fail(commandId, ErrorCodes.RateLimited));
 
             if (mine is null) _byUser[userId] = mine = [];
@@ -91,6 +98,10 @@ public sealed class CommandIdempotencyCache
         _ = RunAsync(userId, commandId, entry, execute);
         return entry.Ack.Task;
     }
+
+    /// <summary>Quem já tem <paramref name="mine"/> entradas não pode guardar mais uma agora? Sob o lock.</summary>
+    private bool IsFull(int mine) =>
+        mine >= _maxPerUser || _count >= _hardTotal || (_count >= _maxTotal && mine >= _reserve);
 
     private async Task RunAsync(string userId, Guid commandId, Entry entry, Func<Task<CommandAck>> execute)
     {

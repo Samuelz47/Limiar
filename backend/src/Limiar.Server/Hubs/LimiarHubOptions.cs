@@ -62,8 +62,22 @@ public sealed class LimiarHubOptions
     /// <summary>Entradas do cache de idempotência por usuário. Uma pessoa jogando gera poucas dezenas por minuto.</summary>
     public int IdempotencyMaxPerUser { get; set; } = 300;
 
-    /// <summary>Entradas do cache de idempotência no total: 1.000 jogadores a 50 comandos por minuto, ≈ 25 MB.</summary>
+    /// <summary>
+    /// Área comum do cache de idempotência: 1.000 jogadores a 50 comandos por minuto. Cheia, valem só as reservas.
+    /// </summary>
     public int IdempotencyMaxTotal { get; set; } = 50_000;
+
+    /// <summary>
+    /// Entradas que cada usuário ainda pode guardar com a área comum cheia (SEC-R176-01): poucas contas insistentes não travam
+    /// quem joga, que gera poucas dezenas por minuto.
+    /// </summary>
+    public int IdempotencyReservedPerUser { get; set; } = 100;
+
+    /// <summary>
+    /// Entradas além da área comum, só para as reservas: 1.000 usuários (a meta de conexões, 03 §7) com a reserva inteira. O
+    /// cache nunca passa de <see cref="IdempotencyMaxTotal"/> + este valor (150.000 entradas, ≈ 40 MB).
+    /// </summary>
+    public int IdempotencyReservedTotal { get; set; } = 100_000;
 
     /// <summary>Pedidos do mesmo jogador na fila da mesa (comando, inscrição, snapshot). A conexão tem no máximo 1 comando em voo.</summary>
     public int TableInboxPerPlayer { get; set; } = 16;

@@ -311,10 +311,11 @@ public sealed class HubLimitsTests
 /// <summary>P-03 c: teto do <see cref="CommandIdempotencyCache"/> sem expulsar entrada viva.</summary>
 public sealed class CommandIdempotencyCacheCapTests
 {
-    private static (CommandIdempotencyCache Cache, ManualTimeProvider Time) Create(int perUser, int total)
+    private static (CommandIdempotencyCache Cache, ManualTimeProvider Time) Create(int perUser, int total, int reserve = 0, int reservedTotal = 0)
     {
         var time = new ManualTimeProvider(DateTimeOffset.FromUnixTimeMilliseconds(1_796_320_800_000));
-        return (new CommandIdempotencyCache(time, Options.Create(new LimiarHubOptions { IdempotencyMaxPerUser = perUser, IdempotencyMaxTotal = total })), time);
+        return (new CommandIdempotencyCache(time, Options.Create(new LimiarHubOptions { IdempotencyMaxPerUser = perUser, IdempotencyMaxTotal = total,
+            IdempotencyReservedPerUser = reserve, IdempotencyReservedTotal = reservedTotal })), time);
     }
 
     private sealed class Probe
@@ -344,6 +345,7 @@ public sealed class CommandIdempotencyCacheCapTests
         Assert.True((await cache.GetOrExecuteAsync("u1", extra, probe.Run)).Ok); // a recusa não ficou guardada
     }
 
+    /// <summary>Sem reserva (ou com a área reservada também cheia), o teto total vale para todos.</summary>
     [Fact]
     public async Task Full_in_total_refuses_everyone_new_until_the_window_passes()
     {
@@ -386,5 +388,61 @@ public sealed class CommandIdempotencyCacheCapTests
         Task<CommandAck> Run() { Interlocked.Increment(ref runs); return Task.FromResult(new CommandAck(true, Guid.Empty)); }
         await Parallel.ForEachAsync(Enumerable.Range(0, 2_000), async (i, _) => await cache.GetOrExecuteAsync($"u{i % 4}", Guid.NewGuid(), Run));
         Assert.Equal((120, 120), (runs, cache.Count));
+    }
+
+    // ---- SEC-R176-01 (P-377): reserva por usuário ----
+
+    /// <summary>
+    /// Números de produção: 200 contas, cada uma no máximo do próprio limite, enchem a área comum por 5 minutos. Quem joga a 1
+    /// comando por segundo (bem mais que uma pessoa) nunca é recusado; as contas são, e o total fica no limite documentado.
+    /// </summary>
+    [Fact]
+    public async Task Accounts_filling_the_cache_never_block_a_normal_player()
+    {
+        var time = new ManualTimeProvider(DateTimeOffset.FromUnixTimeMilliseconds(1_796_320_800_000));
+        var options = new LimiarHubOptions();
+        var cache = new CommandIdempotencyCache(time, Options.Create(options));
+        var probe = new Probe();
+        int refusedAttackers = 0, peak = 0;
+        for (var second = 0; second < 300; second++)
+        {
+            for (var i = 0; i < 200 * options.UserCommandsPerSecond; i++)
+                if (!(await cache.GetOrExecuteAsync($"conta{i % 200}", Guid.NewGuid(), probe.Run)).Ok) refusedAttackers++;
+            Assert.True((await cache.GetOrExecuteAsync("vítima", Guid.NewGuid(), probe.Run)).Ok, $"vítima recusada em {second} s");
+            peak = Math.Max(peak, cache.Count);
+            time.Advance(TimeSpan.FromSeconds(1));
+        }
+        Assert.True(refusedAttackers > 0);
+        Assert.InRange(peak, options.IdempotencyMaxTotal, options.IdempotencyMaxTotal + options.IdempotencyReservedTotal);
+    }
+
+    [Fact]
+    public async Task Common_area_full_refuses_who_used_the_reserve_and_keeps_the_stored_commands()
+    {
+        var (cache, time) = Create(perUser: 10, total: 6, reserve: 2, reservedTotal: 100);
+        var probe = new Probe();
+        var first = Guid.NewGuid();
+        await cache.GetOrExecuteAsync("guloso", first, probe.Run);
+        for (var i = 0; i < 5; i++) Assert.True((await cache.GetOrExecuteAsync("guloso", Guid.NewGuid(), probe.Run)).Ok);
+
+        Assert.Equal(ErrorCodes.RateLimited, (await cache.GetOrExecuteAsync("guloso", Guid.NewGuid(), probe.Run)).Error?.Code);
+        for (var i = 0; i < 2; i++) Assert.True((await cache.GetOrExecuteAsync("outro", Guid.NewGuid(), probe.Run)).Ok);
+        Assert.Equal(ErrorCodes.RateLimited, (await cache.GetOrExecuteAsync("outro", Guid.NewGuid(), probe.Run)).Error?.Code);
+        Assert.Equal(1, (await cache.GetOrExecuteAsync("guloso", first, probe.Run)).StateVersion); // nada foi expulso nem reexecutado
+        Assert.Equal((8, 8), (probe.Runs, cache.Count));
+        time.Advance(TimeSpan.FromSeconds(60));
+        Assert.True((await cache.GetOrExecuteAsync("guloso", Guid.NewGuid(), probe.Run)).Ok);
+    }
+
+    /// <summary>Muitas contas entrando aos poucos, e em paralelo: o total para no limite, exato.</summary>
+    [Fact]
+    public async Task Total_never_passes_common_plus_reserved_however_many_users_come()
+    {
+        var (cache, _) = Create(perUser: 30, total: 100, reserve: 5, reservedTotal: 50);
+        var runs = 0;
+        Task<CommandAck> Run() { Interlocked.Increment(ref runs); return Task.FromResult(new CommandAck(true, Guid.Empty)); }
+        for (var u = 0; u < 60; u++)
+            await Parallel.ForEachAsync(Enumerable.Range(0, 40), async (_, _) => await cache.GetOrExecuteAsync($"u{u}", Guid.NewGuid(), Run));
+        Assert.Equal((150, 150), (runs, cache.Count));
     }
 }
