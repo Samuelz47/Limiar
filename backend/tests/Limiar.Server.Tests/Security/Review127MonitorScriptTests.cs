@@ -20,7 +20,9 @@ public sealed class Review127MonitorScriptTests(ITestOutputHelper output)
     [Fact]
     public void Property_monitor_own_test_suite_passes()
     {
-        var (code, text) = Run("bash", Path.Combine(MonitorDir, "test-integrity-watch.sh"), new Dictionary<string, string>());
+        // Teto maior só aqui: o script inteiro espera vários prazos de produção e o runner do CI roda os outros testes junto.
+        var (code, text) = Run("bash", Path.Combine(MonitorDir, "test-integrity-watch.sh"), new Dictionary<string, string>(),
+            timeoutSeconds: 180);
         output.WriteLine(text);
         Assert.Equal(0, code);
     }
@@ -135,14 +137,15 @@ public sealed class Review127MonitorScriptTests(ITestOutputHelper output)
         }
     }
 
-    private static (int Code, string Output) Run(string file, string arg, IReadOnlyDictionary<string, string> env)
+    private static (int Code, string Output) Run(string file, string arg, IReadOnlyDictionary<string, string> env,
+        int timeoutSeconds = 60)
     {
         var psi = new ProcessStartInfo(file, [arg]) { RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var (k, v) in env) psi.Environment[k] = v;
         using var p = Process.Start(psi)!;
         var stdout = p.StandardOutput.ReadToEndAsync();
         var stderr = p.StandardError.ReadToEndAsync();
-        Assert.True(p.WaitForExit(60_000), "o script não terminou em 60 s");
+        Assert.True(p.WaitForExit(timeoutSeconds * 1000), $"o script não terminou em {timeoutSeconds} s");
         return (p.ExitCode, stdout.Result + stderr.Result);
     }
 
