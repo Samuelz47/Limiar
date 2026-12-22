@@ -1,7 +1,7 @@
 # Revisão de segurança: #159 (guarda do binário de anúncios) e #160 (monitor da INV-02), antes do merge
 
 **Agente:** Security & Anti-Cheat · **Modelo:** Opus 5.6 · high · **Data:** 2026-12-22 · **Decisão:** D-124
-**SHAs revisados:** #159 em `1525eb9` e #160 em `70215d3`, sobre a `main` em `0dbb6ae`. Commit novo em qualquer um dos dois pede nova conferência.
+**SHAs revisados:** #159 em `1525eb9` e #160 em `70215d3`, sobre a `main` em `0dbb6ae` (o #161 entrou depois; §8). Commit novo em qualquer um dos dois pede nova conferência.
 
 | PR | Entrega | O que foi lido |
 |---|---|---|
@@ -109,7 +109,7 @@ Numa cópia local com o #159 e o #161 juntos, `flutter build --release` com IDs 
 
 ## 5. Spec (`04`)
 
-- **A6, build de produção:** segue **desmarcado**. P-276 conferida; falta a P-287 e o build oficial.
+- **A6, build de produção:** segue **desmarcado**. P-276 conferida; a P-287 entrou com o #161; falta o build oficial.
 - **A6, reação à INV-02:** segue **desmarcado** (falta a P-190). P-288 e P-289 conferidas: a evidência já pode sair com o monitor do #160.
 - **A7.4:** limites do monitor reescritos.
 - **Changelog:** D-124.
@@ -139,8 +139,8 @@ Passam na `main` de hoje e também com cada PR aplicado, então a ordem dos merg
 - **Instalar ou abrir o APK** (P-100).
 - **VPS:** nada rodou lá; o tempo de leitura do log é deste ambiente.
 
-## 8. Fora do escopo: o CI do #161 está vermelho
-O #161 não foi revisado aqui, só usado para compilar. O job `android-apk` dele falha no APK de **release**: o lint do Android chama `List.removeLast()`, que só existe a partir do Java 21, e o CI usa o JDK 17. Aqui, com JDK 21, o mesmo código compilou. Sugestão para a sessão autora: `java-version: 21` no job, e anotar que a máquina do release também precisa do JDK 21.
+## 8. O #161 (P-287)
+Entrou na `main` (`083196a`) durante esta revisão. Não foi revisado aqui, só usado para compilar. Os builds usaram o commit `8366d49`; o que veio depois nele só mudou o JDK do CI, de 17 para 21. O lint do APK de release precisa do Java 21, então **a máquina do build oficial também precisa do JDK 21**.
 
 ## 9. Pendências
 
