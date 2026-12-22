@@ -1,25 +1,30 @@
 #!/usr/bin/env bash
-# Guarda do escopo de anúncios da v1.0 (AGENTS.md §4 regra 10; docs/02 §3.3; M4-T8):
+# Guarda do escopo de anúncios da v1.0 (AGENTS.md §4 regra 10; docs/02 §3.3; M4-T8; D-117):
 # só Rewarded. Nenhum banner, intersticial, rewarded interstitial, app open ou nativo.
 #
 #   tools/check_ads_formats.sh --source
-#       Procura no código Dart (mobile/lib) e na config nativa qualquer uso de formato proibido, e
-#       confere que só `core/ads/admob_gateway.dart` (anúncio) e `core/ads/consent_gateway.dart` (UMP,
-#       M4-T28) importam `google_mobile_ads`, e que ninguém fala com o canal de plataforma do plugin.
+#       Procura no código Dart (mobile/lib e mobile/test) as classes de formato proibido e confere
+#       que só `core/ads/admob_gateway.dart` (anúncio) e `core/ads/consent_gateway.dart` (UMP, M4-T28)
+#       importam `google_mobile_ads`. No mobile/lib, gateways inclusive, recusa o interior do plugin
+#       (`…/src/`, `instanceManager`) e os métodos do canal que carregam formato proibido. No código
+#       nativo (android/app/src e ios/Runner), recusa qualquer uso do SDK de anúncios.
 #   tools/check_ads_formats.sh --binary <app.apk|app.aab|app.ipa|pasta> [--release]
-#       Procura os mesmos nomes de classe no que o Dart compilou (libapp.so / App.framework/App):
-#       é o que o app alcança. As classes do SDK e do plugin nativo (dex, framework) ficam fora da
-#       conta: o plugin do Google as leva todas, e o app não tem como chamá-las.
-#       Controle positivo (SEC-R135-02, P-258): `RewardedAd` tem de **aparecer** em cada snapshot.
-#       Se não aparece, a guarda não está enxergando os nomes (build com `--obfuscate`, `strings`
-#       que não lê o arquivo) e falha. O release é sem `--obfuscate`. Precisa de `strings`,
-#       `python3` (texto UTF-16; o `strings` do macOS não tem `-e l`) e `unzip`.
+#       Procura no que o Dart compilou (libapp.so / App.framework/App) o que só aparece quando um
+#       formato proibido é usado: os métodos do canal que o carregam e as classes que somem do
+#       snapshot quando ninguém as usa. A lista do --source não serve aqui: o plugin sempre leva
+#       algumas daquelas classes (P-276). As classes do SDK e do plugin nativo (dex, framework) ficam
+#       fora da conta: o plugin do Google as leva todas. Os nomes são os do `google_mobile_ads` 9.3.0:
+#       ao subir de versão, repetir a medição de docs/reviews/m4-150-151-security-review.md §4.2.
+#       Controle positivo (SEC-R135-02, P-258): `RewardedAd` e `loadRewardedAd` têm de **aparecer**
+#       em cada snapshot. Se não aparecem, a guarda não está enxergando os nomes (build com
+#       `--obfuscate`, `strings` que não lê o arquivo) e falha. O release é sem `--obfuscate`.
+#       Precisa de `strings`, `python3` (texto UTF-16; o `strings` do macOS não tem `-e l`) e `unzip`.
 #       Com --release, recusa também o ID de APP de teste do Google no manifesto/Info.plist (P-113),
 #       e falha se não achar neles nenhum ID de app do AdMob para conferir.
 #   tools/check_ads_formats.sh --self-test
 set -euo pipefail
 
-# Formatos fora do escopo. `AdWidget`/`AdSize` só servem a banner/nativo. A segunda linha (SEC-R121-01,
+# Formatos fora do escopo, no código (só --source). `AdWidget`/`AdSize` só servem a banner/nativo. A segunda linha (SEC-R121-01,
 # P-195) são os caminhos do `google_mobile_ads` 9.3.0 que abrem intersticial, app open ou banner
 # **sem** escrever o nome da classe do formato (preloaders: o tipo de retorno do `pollAd` nem precisa
 # aparecer; banner fluido; listeners e opções de banner/nativo).
@@ -28,6 +33,14 @@ FORBIDDEN="$FORBIDDEN"'|InterstitialAdPreloader|AppOpenAdPreloader|InterstitialA
 # O canal de plataforma do plugin: chamá-lo à mão (`loadBannerAd`, `loadInterstitialAd`) contorna a
 # guarda por nome de classe.
 PLUGIN_CHANNEL='plugins.flutter.io/google_mobile_ads'
+# Métodos do canal que carregam um formato fora do escopo. O nome tem de chegar igual ao lado nativo,
+# então resiste até ao `--obfuscate` e só está no snapshot de quem usa o formato.
+CHANNEL_LOADS='loadBannerAd|loadAdManagerBannerAd|loadFluidAd|loadNativeAd|loadInterstitialAd|loadAdManagerInterstitialAd|loadRewardedInterstitialAd|loadAppOpenAd|MobileAds#startPreloading|MobileAds#pollAd'
+# --binary: recusados como trecho de qualquer texto do snapshot...
+BIN_ANYWHERE="$CHANNEL_LOADS"'|AdManagerInterstitialAd|AppOpenAd|AdWidget|InterstitialAdPreloader|InterstitialAdLoadCallback|BannerAdListener|NativeAdListener'
+# ...e só como o texto inteiro, porque são parte de nomes que o plugin sempre leva. No snapshot o byte
+# de tamanho do próximo texto pode ser legível e colar no nome (SEC-R150-04): até 2 caracteres a mais.
+BIN_LINE='BannerAd|InterstitialAd|RewardedInterstitialAd|NativeAd'
 TEST_APP_IDS='ca-app-pub-3940256099942544~'
 ANY_APP_ID='ca-app-pub-[0-9]{16}~[0-9]{10}'
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -53,6 +66,22 @@ check_source() {
     -e "$PLUGIN_CHANNEL" "$root/lib" "$root/android/app/src" "$root/ios/Runner" 2>/dev/null || true)"
   if [[ -n "$hits" ]]; then
     echo "ERRO: uso do canal de plataforma do plugin de anúncios ($PLUGIN_CHANNEL):" >&2; echo "$hits" >&2; bad=1
+  fi
+  # No código do app, nem os gateways usam o interior do plugin ou pedem formato pelo canal
+  # (SEC-R150-03).
+  hits="$(grep -rEn --include='*.dart' \
+    "package:google_mobile_ads/src/|\binstanceManager\b|$CHANNEL_LOADS" "$root/lib" || true)"
+  if [[ -n "$hits" ]]; then
+    echo "ERRO: interior do plugin de anúncios ou carga de formato fora do escopo:" >&2; echo "$hits" >&2; bad=1
+  fi
+  # Anúncio pedido direto ao SDK nativo (SEC-R150-02): a busca no binário não olha o código nativo. A
+  # única citação aceita é a chave do ID de app no manifesto; o registrante é gerado pelo Flutter.
+  hits="$(grep -rnIE --exclude='GeneratedPluginRegistrant.*' \
+    'com\.google\.android\.gms\.ads|GoogleMobileAds' "$root/android/app/src" "$root/ios/Runner" 2>/dev/null \
+    | sed 's/com\.google\.android\.gms\.ads\.APPLICATION_ID//g' \
+    | grep -E ':[0-9]+:.*(com\.google\.android\.gms\.ads|GoogleMobileAds)' || true)"
+  if [[ -n "$hits" ]]; then
+    echo "ERRO: código nativo do app usa o SDK de anúncios:" >&2; echo "$hits" >&2; bad=1
   fi
   # Config nativa: nada de activity/serviço de formato proibido declarado à mão.
   hits="$(grep -rEn "AdActivity|BannerAdView|GADBannerView|GADInterstitial" \
@@ -103,13 +132,17 @@ scan_binary() {
   while IFS= read -r f; do
     found=1
     text_of "$f" "$txt" || { echo "ERRO: não consegui ler $f." >&2; return 2; }
-    dart_hits="$(grep -Ex "($FORBIDDEN)" "$txt" | sort -u || true)"
+    dart_hits="$({ grep -Eo "$BIN_ANYWHERE" "$txt"; grep -E "^($BIN_LINE).{0,2}$" "$txt"; } | sort -u || true)"
     if [[ -n "$dart_hits" ]]; then
-      echo "ERRO: classe de formato fora do escopo no snapshot Dart ($f):" >&2; echo "$dart_hits" >&2; bad=1
+      echo "ERRO: formato fora do escopo no snapshot Dart ($f):" >&2; echo "$dart_hits" >&2; bad=1
     fi
-    # Controle positivo: o app usa o Rewarded; sem ver o nome dele, o "nada proibido" não prova nada.
-    if ! grep -qx 'RewardedAd' "$txt"; then
+    # Controle positivo: o app usa o Rewarded; sem ver o nome da classe e o do método do canal, o
+    # "nada proibido" não prova nada.
+    if ! grep -Eq '^RewardedAd.{0,2}$' "$txt"; then
       echo "ERRO: RewardedAd não aparece no snapshot Dart ($f): a guarda não enxerga os nomes. Build com --obfuscate?" >&2; bad=1
+    fi
+    if ! grep -qF 'loadRewardedAd' "$txt"; then
+      echo "ERRO: loadRewardedAd não aparece no snapshot Dart ($f): a guarda não enxerga os métodos do canal." >&2; bad=1
     fi
   done < <(find "$tree" -type f \( -name 'libapp.so' -o -path '*App.framework/App' \))
   if [[ $found -eq 0 ]]; then
@@ -173,19 +206,23 @@ self_test() {
   expect ok  "o gateway do UMP pode importar o SDK" check_source "$tmp/s8"
 
   mk_apk "$tmp/b1" "RewardedAd
+loadRewardedAd
 RewardedAdLoadCallback" "ca-app-pub-1111111111111111~2222222222"
   (cd "$tmp/b1" && zip -qr ../ok.apk .)
   expect ok  "apk só com Rewarded" check_binary "$tmp/ok.apk"
   expect ok  "apk de release com ID real" check_binary "$tmp/ok.apk" --release
   mk_apk "$tmp/b2" "RewardedAd
+loadRewardedAd
 BannerAd" "x"
   (cd "$tmp/b2" && zip -qr ../banner.apk .)
   expect err "apk com BannerAd no Dart" check_binary "$tmp/banner.apk"
   mk_apk "$tmp/b2b" "RewardedAd
+loadRewardedAd
 InterstitialAdPreloader" "x"
   (cd "$tmp/b2b" && zip -qr ../preloader.apk .)
   expect err "apk com InterstitialAdPreloader no Dart (P-195)" check_binary "$tmp/preloader.apk"
-  mk_apk "$tmp/b3" "RewardedAd" "ca-app-pub-3940256099942544~3347511713"
+  local ok_lib=$'RewardedAd\nloadRewardedAd'
+  mk_apk "$tmp/b3" "$ok_lib" "ca-app-pub-3940256099942544~3347511713"
   (cd "$tmp/b3" && zip -qr ../test.apk .)
   expect ok  "apk de teste fora do release" check_binary "$tmp/test.apk"
   expect err "apk de release com ID de teste" check_binary "$tmp/test.apk" --release
@@ -194,19 +231,64 @@ InterstitialAdPreloader" "x"
 aBcDeFgH" "ca-app-pub-1111111111111111~2222222222"
   expect err "snapshot ofuscado" check_binary "$tmp/b5"
   expect err "snapshot ofuscado no release" check_binary "$tmp/b5" --release
-  mk_apk "$tmp/b6" "RewardedAd" "ca-app-pub-1111111111111111~2222222222"
+  mk_apk "$tmp/b6" "$ok_lib" "ca-app-pub-1111111111111111~2222222222"
   mkdir -p "$tmp/b6/lib/x86_64"; echo nomesOfuscados > "$tmp/b6/lib/x86_64/libapp.so"
   expect err "um dos snapshots sem RewardedAd" check_binary "$tmp/b6"
-  mk_apk "$tmp/b7" "RewardedAd" "x"; rm "$tmp/b7/AndroidManifest.xml"
+  mk_apk "$tmp/b7" "$ok_lib" "x"; rm "$tmp/b7/AndroidManifest.xml"
   expect ok  "sem manifesto, fora do release" check_binary "$tmp/b7"
   expect err "release sem manifesto nem Info.plist" check_binary "$tmp/b7" --release
-  mk_apk "$tmp/b8" "RewardedAd" "nada que pareça um ID"
+  mk_apk "$tmp/b8" "$ok_lib" "nada que pareça um ID"
   expect err "release sem ID de app legível" check_binary "$tmp/b8" --release
   utf16() { python3 -I -c 'import sys; open(sys.argv[1],"wb").write(b"\x03\x00" + sys.argv[2].encode("utf-16-le"))' "$1" "$2"; }
-  mk_apk "$tmp/b9" "RewardedAd" "x"; utf16 "$tmp/b9/AndroidManifest.xml" "ca-app-pub-3940256099942544~3347511713"
+  mk_apk "$tmp/b9" "$ok_lib" "x"; utf16 "$tmp/b9/AndroidManifest.xml" "ca-app-pub-3940256099942544~3347511713"
   expect err "ID de teste em UTF-16" check_binary "$tmp/b9" --release
   utf16 "$tmp/b9/AndroidManifest.xml" "ca-app-pub-1111111111111111~2222222222"
   expect ok  "ID real em UTF-16" check_binary "$tmp/b9" --release
+  # D-117 (P-276): o que o plugin sempre leva passa; o que só o formato proibido traz, não.
+  # As 26 classes de FORBIDDEN menos as 10 que o plugin mantém no snapshot do app.
+  local kept='AdManagerBannerAd AdSize AdWithView AnchoredAdaptiveBannerAdSize FluidAdManagerBannerAd
+    FluidAdSize InlineAdaptiveSize NativeAdOptions NativeTemplateStyle SmartBannerAdSize'
+  local base="$ok_lib" i=0 n
+  mk_bin() { i=$((i + 1)); mk_apk "$tmp/r$i" "$1" "x"; }
+  for n in $kept; do base+=$'\n'"$n"; done
+  mk_bin "$base"; expect ok "as 10 classes que o plugin mantém" check_binary "$tmp/r$i"
+  local channel forbidden
+  IFS='|' read -ra channel <<< "$CHANNEL_LOADS"
+  IFS='|' read -ra forbidden <<< "$FORBIDDEN"
+  for n in "${channel[@]}"; do
+    mk_bin "$base"$'\n'"$n"; expect err "$n no snapshot" check_binary "$tmp/r$i"
+  done
+  local banned=0
+  for n in "${forbidden[@]}"; do
+    [[ " $(echo $kept) " == *" $n "* ]] && continue
+    banned=$((banned + 1))
+    mk_bin "$base"$'\n'"$n"; expect err "$n no snapshot" check_binary "$tmp/r$i"
+  done
+  [[ $banned -eq 16 ]] || { echo "FALHA: esperadas 16 classes proibidas no binário, há $banned" >&2; fail=1; }
+  for n in AppOpenAdLoadCallbackR InterstitialAdR; do
+    mk_bin "$base"$'\n'"$n"; expect err "$n (nome colado no vizinho)" check_binary "$tmp/r$i"
+  done
+  mk_bin "$base"$'\nNativeAdOptions\nonRewardedInterstitialAdUserEarnedReward'
+  expect ok  "nomes parecidos que sempre estão no app" check_binary "$tmp/r$i"
+  mk_bin $'RewardedAdR\nloadRewardedAd'; expect ok "RewardedAd colado no vizinho" check_binary "$tmp/r$i"
+  mk_bin "RewardedAd"; expect err "sem loadRewardedAd" check_binary "$tmp/r$i"
+  mk_bin "loadRewardedAd"; expect err "sem RewardedAd (ofuscado)" check_binary "$tmp/r$i"
+  # D-117: o que o --source passa a ver.
+  local gw=lib/core/ads/admob_gateway.dart
+  mk_src "$tmp/g1"; echo "import 'package:google_mobile_ads/src/ad_instance_manager.dart';" > "$tmp/g1/$gw"
+  expect err "gateway importa o interior do plugin" check_source "$tmp/g1"
+  mk_src "$tmp/g2"; echo "f() => instanceManager.channel;" > "$tmp/g2/$gw"
+  expect err "instanceManager no gateway" check_source "$tmp/g2"
+  mk_src "$tmp/g3"; echo "f() => c.invokeMethod('loadInterstitialAd');" > "$tmp/g3/$gw"
+  expect err "loadInterstitialAd no gateway" check_source "$tmp/g3"
+  mk_src "$tmp/n1"; echo 'import com.google.android.gms.ads.AdView' > "$tmp/n1/android/app/src/M.kt"
+  expect err "Kotlin usa o SDK de anúncios" check_source "$tmp/n1"
+  mk_src "$tmp/n2"; echo 'import GoogleMobileAds' > "$tmp/n2/ios/Runner/M.swift"
+  expect err "Swift usa o SDK de anúncios" check_source "$tmp/n2"
+  mk_src "$tmp/n3"
+  echo '<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID"/>' > "$tmp/n3/android/app/src/AndroidManifest.xml"
+  echo 'new io.flutter.plugins.googlemobileads.GoogleMobileAdsPlugin();' > "$tmp/n3/android/app/src/GeneratedPluginRegistrant.java"
+  expect ok  "chave do ID de app e registrante gerado" check_source "$tmp/n3"
   printf 'corrompido' > "$tmp/ruim.apk"
   expect err "zip corrompido" check_binary "$tmp/ruim.apk"
   expect err "--source numa pasta sem lib/" check_source "$tmp/nao-existe"

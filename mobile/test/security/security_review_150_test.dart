@@ -1,10 +1,9 @@
 /// Revisão do Security do #150 (guardas de release de anúncios, P-258), pós-merge (D-117), e decisão
 /// da P-276: `docs/reviews/m4-150-151-security-review.md`.
 ///
-/// - Os `SEC_R150_*` **documentam o comportamento atual** das guardas e devem ser **invertidos** pela
-///   correção (P-276). Os trechos de snapshot são os nomes medidos no app compilado.
-/// - Os demais são propriedades que valem hoje. Os dois do grupo "código do app" fecham no CI, desde
-///   já, o que o `--source` ainda não vê.
+/// - Os `SEC_R150_*` foram **invertidos** pela correção da guarda (P-276, §4.3 da revisão). Os trechos
+///   de snapshot são os nomes medidos no app compilado.
+/// - Os demais são propriedades que o app e os guardas têm de manter.
 library;
 
 import 'dart:convert';
@@ -102,46 +101,44 @@ void main() {
       expect(_checkBinary(_rewardedOnly).exitCode, 0);
     });
 
-    /// SEC-R150-01: o app real, só com Rewarded, é reprovado. Na correção: aprovado.
-    test('SEC_R150_01_as_classes_que_o_sdk_mantem_reprovam_o_app', () {
+    /// SEC-R150-01: o app real, só com Rewarded, é aprovado.
+    test('SEC_R150_01_as_classes_que_o_sdk_mantem_nao_reprovam_o_app', () {
       final r = _checkBinary(<String>[..._rewardedOnly, ..._keptBySdk]);
-      expect(r.exitCode, 1); // SEC-R150-01
-      for (final name in _keptBySdk) {
-        expect('${r.stderr}'.split('\n'), contains(name)); // SEC-R150-01
-      }
+      expect(r.exitCode, 0, reason: '${r.stderr}');
     });
 
     /// SEC-R150-03: carregar um intersticial pelo canal do plugin (`instanceManager.channel`), sem a
-    /// classe, não deixa nome de classe. Na correção: os dois recusam.
+    /// classe, não deixa nome de classe. As duas buscas recusam.
     test(
-        'SEC_R150_03_formato_pedido_pelo_canal_do_plugin_passa_nas_duas_buscas',
+        'SEC_R150_03_formato_pedido_pelo_canal_do_plugin_e_recusado_nas_duas_buscas',
         () {
       const code = "import '$_sdk/src/ad_instance_manager.dart';\n"
           "f() => instanceManager.channel.invokeMethod('loadInterstitialAd');\n";
-      expect(_checkSource(_source(gateway: code)).exitCode, 0); // SEC-R150-03
+      expect(_checkSource(_source(gateway: code)).exitCode, 1);
       expect(
         _checkBinary(<String>[..._rewardedOnly, 'loadInterstitialAd']).exitCode,
-        0, // SEC-R150-03
+        1,
       );
     });
 
     /// SEC-R150-04: o texto seguinte do snapshot pode começar por um byte legível, que o `strings`
     /// cola no nome, e a busca por linha inteira não o acha. Medido no x64:
-    /// `AppOpenAdLoadCallbackR\x81`. Na correção: recusado.
-    test('SEC_R150_04_nome_colado_no_texto_vizinho_escapa', () {
+    /// `AppOpenAdLoadCallbackR\x81`. É recusado assim mesmo.
+    test('SEC_R150_04_nome_colado_no_texto_vizinho_e_recusado', () {
       final name = _n('AppOpen_AdLoadCallback');
       int run(String text) =>
           _checkBinary(<String>[..._rewardedOnly, text]).exitCode;
       expect(run(name), 1); // controle: sozinho é achado
-      expect(run('${name}R'), 0); // SEC-R150-04
+      expect(run('${name}R'), 1);
+      expect(run('${_n('Interstitial_Ad')}R'), 1); // nome de linha inteira
     });
   });
 
   group('código do app', () {
     /// SEC-R150-02: anúncio pedido direto ao SDK nativo, em Kotlin ou Swift. A busca no binário não
-    /// olha o dex nem o executável (o plugin leva todas as classes), então só o `--source` poderia
-    /// pegar. Na correção: recusado.
-    test('SEC_R150_02_anuncio_pedido_pelo_codigo_nativo_passa_no_source', () {
+    /// olha o dex nem o executável (o plugin leva todas as classes), então quem recusa é o `--source`.
+    test('SEC_R150_02_anuncio_pedido_pelo_codigo_nativo_e_recusado_no_source',
+        () {
       final kotlin = _source(
         kotlin: _n(
           'import com.google.android.gms.ads.interstitial.Interstitial_Ad\n'
@@ -152,8 +149,8 @@ void main() {
         swift: 'import GoogleMobileAds\n'
             'let b = BannerView(adSize: AdSizeBanner)\n',
       );
-      expect(_checkSource(kotlin).exitCode, 0); // SEC-R150-02
-      expect(_checkSource(swift).exitCode, 0); // SEC-R150-02
+      expect(_checkSource(kotlin).exitCode, 1);
+      expect(_checkSource(swift).exitCode, 1);
     });
 
     test('o código nativo do app não usa o SDK de anúncios', () {
