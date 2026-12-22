@@ -2,6 +2,8 @@
 /// nome e stack. Só exibe o que o servidor mandou no [SeatDto] (`AGENTS.md` §4, regra 1; MOB-07).
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -28,9 +30,15 @@ abstract final class SeatMetrics {
   /// Avatar (32) + anel (1 de cada lado).
   static const int ringAp = kAvatarAp + 2;
 
-  /// A mini sobrepõe a base do avatar.
-  static const int cardsTopAp = 26;
-  static const int cardsHeightAp = 20;
+  /// Faixa das cartas (`docs/05` §4.4): a linha das fechadas (só o topo do verso, sobre a base do
+  /// avatar), um vão e a linha das à mostra.
+  static const int cardsTopAp = 23;
+  static const int stripHeightAp = 6;
+  static const int rowGapAp = 2;
+
+  /// Topo da linha das à mostra, relativo à faixa.
+  static const int openTopAp = stripHeightAp + rowGapAp;
+  static const int cardsHeightAp = openTopAp + 20;
   static const int nameTopAp = cardsTopAp + cardsHeightAp + 1;
 
   /// Dígitos do stack. `docs/05` §2.3 pede escala 2, mas 5 assentos em 180 ap deixam 34 ap por
@@ -127,6 +135,7 @@ class _SeatView extends StatelessWidget {
     final name = dto.displayName ?? '';
     final stack = dto.stack ?? 0;
     final chip = _statusChip(dto.status);
+    final cardsLabel = _cardsLabel(dto.cards ?? const <CardDto>[]);
 
     final seatBody = RepaintBoundary(
       child: SizedBox(
@@ -222,6 +231,7 @@ class _SeatView extends StatelessWidget {
     return Semantics(
       container: true,
       label: '$name, $stack fichas${chip == null ? '' : ', ${chip.text}'}'
+          '${cardsLabel.isEmpty ? '' : ', $cardsLabel'}'
           '${prizes.isEmpty ? '' : ', ganhou ${prizes.amounts.join(' e ')}'}',
       excludeSemantics: true,
       child: seatBody,
@@ -244,6 +254,16 @@ class _SeatView extends StatelessWidget {
         child: BetTag(key: betTagKey(dto.seat), amount: bet),
       ),
     );
+  }
+
+  /// "N fechadas, M à mostra"; grupo vazio não é falado.
+  static String _cardsLabel(List<CardDto> cards) {
+    final open = cards.where((c) => _MiniHand.faceValue(c) != null).length;
+    final closed = cards.length - open;
+    return <String>[
+      if (closed > 0) '$closed ${closed == 1 ? 'fechada' : 'fechadas'}',
+      if (open > 0) '$open à mostra',
+    ].join(', ');
   }
 
   static _Chip? _statusChip(SeatStatus s) => switch (s) {
@@ -314,46 +334,83 @@ class _StackDigits extends StatelessWidget {
   }
 }
 
-/// Passo entre cartas fechadas do oponente em ap (só a borda aparece).
-const int kHiddenStepAp = 3;
-
-/// Passo mínimo e máximo entre cartas abertas em ap (o valor do canto tem 7 ap de largura).
-const int kOpenStepMinAp = 4;
+/// Passo máximo entre fechadas e passo mínimo e máximo entre cartas à mostra, em ap (o valor do
+/// canto tem 7 ap de largura; abaixo de 5 ap de passo
+/// ele some sob a carta seguinte).
+const int kHiddenStepMaxAp = 15;
+const int kOpenStepMinAp = 5;
 const int kOpenStepMaxAp = 10;
 
-/// Posições em ap de cada carta mini, na ordem de `faceUp` (fechadas primeiro, abertas depois) e
-/// a largura total. Pura: o teste confere sem montar widget.
+/// Cartas à mostra que cabem em `TableGeometry.seatWidthAp` no passo mínimo.
+const int kOpenVisibleMax = 5;
+
+/// Lugar de uma carta mini na faixa de cartas do assento, em ap.
+@immutable
+final class MiniSlot {
+  const MiniSlot(this.left, this.top, this.height);
+
+  final int left;
+  final int top;
+
+  /// Altura visível: a fechada encaixada mostra só o topo do verso.
+  final int height;
+}
+
+/// Onde cada carta vai, na ordem do `faceUp` do snapshot (`docs/05` §4.4): fechadas na linha de
+/// cima, à mostra na de baixo, cada linha centrada no assento. Pura: o teste confere sem montar
+/// widget.
 class MiniHandPlan {
-  const MiniHandPlan(this.lefts, this.width);
+  const MiniHandPlan(this.slots, this.overflow);
 
   factory MiniHandPlan.of(List<bool> faceUp) {
-    final hidden = faceUp.where((f) => !f).length;
-    final open = faceUp.length - hidden;
+    final open = faceUp.where((f) => f).length;
+    final hidden = faceUp.length - open;
     final cardW = CardSize.mini.widthAp;
-    final openStart = hidden * kHiddenStepAp;
-    var step = kOpenStepMaxAp;
-    if (open > 1) {
-      final room = TableGeometry.seatWidthAp - cardW - openStart;
-      step = (room ~/ (open - 1)).clamp(kOpenStepMinAp, kOpenStepMaxAp);
-    }
-    final lefts = <int>[];
+    final cardH = CardSize.mini.heightAp;
+    final overflow = math.max(0, open - kOpenVisibleMax);
+    final shown = open - overflow;
+
+    int step(int count, int min, int max) => count < 2
+        ? 0
+        : ((TableGeometry.seatWidthAp - cardW) ~/ (count - 1)).clamp(min, max);
+    int start(int count, int step) => count == 0
+        ? 0
+        : (TableGeometry.seatWidthAp - cardW - step * (count - 1)) ~/ 2;
+
+    final hStep = step(hidden, 1, kHiddenStepMaxAp);
+    final oStep = step(shown, kOpenStepMinAp, kOpenStepMaxAp);
+    final hStart = start(hidden, hStep);
+    final oStart = start(shown, oStep);
+    // Sem nenhuma à mostra, as fechadas aparecem inteiras na linha de baixo.
+    final hTop = open == 0 ? SeatMetrics.openTopAp : 0;
+    final hHeight = open == 0 ? cardH : SeatMetrics.stripHeightAp;
+
+    final slots = <MiniSlot?>[];
     var h = 0;
     var o = 0;
     for (final f in faceUp) {
-      lefts.add(f ? openStart + step * o++ : kHiddenStepAp * h++);
+      if (f) {
+        final i = o++ - overflow;
+        slots.add(
+          i < 0
+              ? null
+              : MiniSlot(oStart + oStep * i, SeatMetrics.openTopAp, cardH),
+        );
+      } else {
+        slots.add(MiniSlot(hStart + hStep * h++, hTop, hHeight));
+      }
     }
-    final end = open == 0
-        ? (hidden - 1) * kHiddenStepAp + cardW
-        : openStart + step * (open - 1) + cardW;
-    return MiniHandPlan(lefts, faceUp.isEmpty ? 0 : end);
+    return MiniHandPlan(slots, overflow);
   }
 
-  final List<int> lefts;
-  final int width;
+  /// Um por carta; `null` = à mostra antiga, resumida em `+k`.
+  final List<MiniSlot?> slots;
+
+  /// Quantas à mostra ficaram fora (`+k`).
+  final int overflow;
 }
 
-/// Cartas mini do oponente, centradas. As fechadas ficam coladas à esquerda (só mostram a borda)
-/// e as abertas vêm depois, espaçadas para o valor do canto aparecer.
+/// Cartas mini do oponente em dois grupos: fechadas e à mostra.
 class _MiniHand extends StatelessWidget {
   const _MiniHand({
     required this.cards,
@@ -374,23 +431,27 @@ class _MiniHand extends StatelessWidget {
     if (cards.isEmpty) return const SizedBox.shrink();
     final grid = PixelGrid.of(context);
     final plan = MiniHandPlan.of(<bool>[
-      for (final c in cards) _faceValue(c) != null,
+      for (final c in cards) faceValue(c) != null,
     ]);
-    return Align(
-      alignment: Alignment.topCenter,
-      child: SizedBox(
-        width: grid.toDp(plan.width),
-        height: grid.toDp(SeatMetrics.cardsHeightAp),
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: <Widget>[
-            for (var i = 0; i < cards.length; i++)
-              Positioned(
-                left: grid.toDp(plan.lefts[i]),
-                top: 0,
+    return Stack(
+      clipBehavior: Clip.none,
+      children: <Widget>[
+        for (var i = 0; i < cards.length; i++)
+          if (plan.slots[i] case final slot?)
+            Positioned(
+              // a carta que muda de linha no showdown mantém o estado (e o flip)
+              key: ValueKey<int>(i),
+              left: grid.toDp(slot.left),
+              top: grid.toDp(slot.top),
+              child: ClipRect(
+                clipper: _StripClipper(
+                  slot.height < CardSize.mini.heightAp
+                      ? grid.toDp(slot.height)
+                      : null,
+                ),
                 child: CardWidget(
                   size: CardSize.mini,
-                  value: _faceValue(cards[i]),
+                  value: faceValue(cards[i]),
                   backSku: backSku,
                   dimmed: dimmed,
                   dimmedBrightness: 0.55,
@@ -398,16 +459,49 @@ class _MiniHand extends StatelessWidget {
                   bestHand: bestHand,
                 ),
               ),
-          ],
-        ),
-      ),
+            ),
+        if (plan.overflow > 0)
+          Positioned(
+            left: 0,
+            bottom: 0,
+            child: PixelPanel(
+              key: const Key('opponent-overflow'),
+              style: PixelPanelStyle.button,
+              paddingAp: 1,
+              child: Text(
+                '+${plan.overflow}',
+                maxLines: 1,
+                textScaler: TextScaler.noScaling,
+                style: LimiarText.label.copyWith(
+                  color: PixelPanelStyle.button.onFill,
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 
   /// Valor só se o servidor mandou a face aberta (`faceUp`); fechada = verso.
-  static int? _faceValue(CardDto c) => switch (c) {
+  static int? faceValue(CardDto c) => switch (c) {
         PublicCardDto(:final value) => value,
         OwnCardDto(:final value, faceUp: true) => value,
         _ => null,
       };
+}
+
+/// Corta a carta encaixada na altura [heightDp]; `null` não corta (o contorno da melhor mão e a
+/// elevação passam da carta).
+class _StripClipper extends CustomClipper<Rect> {
+  const _StripClipper(this.heightDp);
+
+  final double? heightDp;
+
+  @override
+  Rect getClip(Size size) => heightDp == null
+      ? (Offset.zero & size).inflate(size.longestSide)
+      : Rect.fromLTWH(0, 0, size.width, heightDp!);
+
+  @override
+  bool shouldReclip(_StripClipper old) => old.heightDp != heightDp;
 }
