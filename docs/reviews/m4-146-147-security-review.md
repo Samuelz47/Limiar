@@ -1,7 +1,7 @@
 # Revisão de segurança: #146 (`sku` malformado na loja) e #147 (UMP no Perfil, erros nas Recompensas e na loja), pós-merge
 
 **Agente:** Security & Anti-Cheat · **Modelo:** Opus 5.6 · high · **Data:** 2026-12-22 · **Decisão:** D-113
-**Base revisada:** `main` em `c79414e`. O #147 entrou em `55eb838` e o #146 em `95dad91`, os dois sem a revisão do Security que pediam (`AGENTS.md` §2.6: rota autenticada e Ads). Esta é a revisão obrigatória, feita depois do merge, autorizada pelo PO (P-261). Nenhum arquivo dos dois PRs mudou depois deles.
+**Base revisada:** `main` em `c79414e`. O #147 entrou em `55eb838` e o #146 em `95dad91`, os dois sem a revisão do Security que pediam (`AGENTS.md` §2.6: rota autenticada e Ads). Esta é a revisão obrigatória, feita depois do merge, autorizada pelo PO (P-261). Nenhum arquivo de produção dos dois PRs mudou depois deles. Durante a revisão entrou o #150 (P-258, guardas de release); a branch foi posta sobre ele, que **não foi revisto aqui**.
 
 | PR | Entrega | O que foi lido |
 |---|---|---|
@@ -138,7 +138,7 @@ Cada mutação foi rodada em cópia da árvore, contra os testes que já estavam
 ## 5. Spec (`04`)
 
 - **A6, item do consentimento:** continua **desmarcado**. Passam a constar como conferidas a P-249 e a parte do Mobile na P-250, e entra a P-274. Faltam a prova em aparelho, as decisões do PO e a Política.
-- Nenhum outro item muda. As outras correções do lote (P-257 e P-258) ainda não estão na `main` e não foram consideradas.
+- Nenhum outro item muda. As outras correções do lote não foram consideradas: a P-258 entrou durante a revisão (#150), sem ser revista aqui, e a P-257 ainda não estava na `main`. As condições de uso das guardas escritas no A6 (D-109) continuam até o Security conferir o #150.
 - **Changelog:** D-113.
 
 ## 6. Testes desta revisão
@@ -171,7 +171,7 @@ A P-261 sai da lista. Restam:
 
 | O quê | Quem | Item do A6 |
 |---|---|---|
-| P-258, ou as condições de uso das guardas, no 1º build real; saída do `--binary` e do Gradle anexada (P-209 c) | MOB + PO | build de produção |
+| Conferir o #150 (P-258) e rever as condições de uso das guardas no A6; no 1º build real, anexar a saída do `--binary` e do Gradle (P-209 c) | SEC; MOB + PO | build de produção |
 | IDs reais do AdMob, no app e no servidor (P-113) | PO | build de produção |
 | Prova em aparelho (P-207, P-215), LGPD e mensagens do AdMob (P-206), Política de Privacidade (P-64, P-250) e textos da P-274 | PO + MOB | consentimento |
 | Alerta disparado no staging (P-190), de preferência depois da P-257 | PO | reação à INV-02 |
