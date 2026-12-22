@@ -9,13 +9,12 @@ namespace Limiar.Server.Tests.Security;
 public sealed class Review160SecurityTests
 {
     /// <summary>
-    /// <b>SEC-R160-01 (Baixo).</b> Leitura do log que falha <b>no meio</b> (e, desde o #160, a que passa do prazo) joga fora a
-    /// violação já lida e pula os contadores, que também a mostram: a rodada sai 2 e ninguém é avisado enquanto a falha
-    /// durar. <b>Documenta o comportamento atual.</b> Na correção (P-317) os contadores são lidos mesmo assim: a rodada
-    /// sai 1 e o canal recebe <c>suspendedTables=1 (+1)</c>.
+    /// <b>SEC-R160-01 (Baixo), corrigido na P-317.</b> Leitura do log que falha (ou passa do prazo) não esconde mais a
+    /// violação que os contadores mostram: o canal recebe <c>suspendedTables=1 (+1)</c>, a rodada sai 2 e, quando o log
+    /// volta a ser lido, o que estava nele também é avisado (a janela não andou).
     /// </summary>
     [Fact]
-    public void SEC_R160_01_a_failed_log_read_hides_a_violation_the_counters_show()
+    public void SEC_R160_01_a_failed_log_read_does_not_hide_a_violation_the_counters_show()
     {
         Assert.False(OperatingSystem.IsWindows(), "o monitor roda no host Linux da VPS (bash, flock)");
         if (OperatingSystem.IsWindows()) return;
@@ -50,14 +49,18 @@ public sealed class Review160SecurityTests
             File.WriteAllText(P("logs"), "crit: Limiar.Tables[4402]\n");
             File.WriteAllText(P("counters"), counters.Replace('%', '1'));
             File.WriteAllText(P("logsfail"), "");
-            Assert.Equal(2, Round(dir)); // SEC-R160-01
-            Assert.Equal("", File.ReadAllText(P("sent"))); // SEC-R160-01: nem pelo log nem pelos contadores
+            Assert.Equal(2, Round(dir)); // a rodada falhou…
+            var first = File.ReadAllText(P("sent"));
+            Assert.Contains("suspendedTables=1 (+1)", first, StringComparison.Ordinal); // …mas avisou pelo contador
+            Assert.DoesNotContain("4402", first, StringComparison.Ordinal);
 
-            // Atraso, não perda: quando o log volta a ser lido, a janela não andou e o alerta sai.
+            // A janela do log não andou: a linha que ficou sem ler sai quando o log volta, sem repetir o contador.
             File.Delete(P("logsfail"));
+            File.WriteAllText(P("sent"), "");
             Assert.Equal(1, Round(dir));
-            Assert.Contains("4402×1", File.ReadAllText(P("sent")), StringComparison.Ordinal);
-            Assert.Contains("suspendedTables=1 (+1)", File.ReadAllText(P("sent")), StringComparison.Ordinal);
+            var second = File.ReadAllText(P("sent"));
+            Assert.Contains("4402×1", second, StringComparison.Ordinal);
+            Assert.DoesNotContain("suspendedTables", second, StringComparison.Ordinal);
         }
         finally
         {
