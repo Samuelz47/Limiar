@@ -1,7 +1,7 @@
 # Revisão de segurança: #146 (`sku` malformado na loja) e #147 (UMP no Perfil, erros nas Recompensas e na loja), pós-merge
 
 **Agente:** Security & Anti-Cheat · **Modelo:** Opus 5.6 · high · **Data:** 2026-12-22 · **Decisão:** D-113
-**Base revisada:** `main` em `c79414e`. O #147 entrou em `55eb838` e o #146 em `95dad91`, os dois sem a revisão do Security que pediam (`AGENTS.md` §2.6: rota autenticada e Ads). Esta é a revisão obrigatória, feita depois do merge, autorizada pelo PO (P-261). Nenhum arquivo de produção dos dois PRs mudou depois deles. Durante a revisão entrou o #150 (P-258, guardas de release); a branch foi posta sobre ele, que **não foi revisto aqui**.
+**Base revisada:** `main` em `c79414e`. O #147 entrou em `55eb838` e o #146 em `95dad91`, os dois sem a revisão do Security que pediam (`AGENTS.md` §2.6: rota autenticada e Ads). Esta é a revisão obrigatória, feita depois do merge, autorizada pelo PO (P-261). Nenhum arquivo de produção dos dois PRs mudou depois deles. Durante a revisão entraram o #150 (P-258, guardas de release) e o #151 (P-257, monitor); a branch foi posta sobre eles, que **não foram revistos aqui**.
 
 | PR | Entrega | O que foi lido |
 |---|---|---|
@@ -138,7 +138,7 @@ Cada mutação foi rodada em cópia da árvore, contra os testes que já estavam
 ## 5. Spec (`04`)
 
 - **A6, item do consentimento:** continua **desmarcado**. Passam a constar como conferidas a P-249 e a parte do Mobile na P-250, e entra a P-274. Faltam a prova em aparelho, as decisões do PO e a Política.
-- Nenhum outro item muda. As outras correções do lote não foram consideradas: a P-258 entrou durante a revisão (#150), sem ser revista aqui, e a P-257 ainda não estava na `main`. As condições de uso das guardas escritas no A6 (D-109) continuam até o Security conferir o #150.
+- Nenhum outro item muda. A P-258 (#150) e a P-257 (#151) entraram na `main` durante a revisão, sem a revisão do Security. Os textos do A6 sobre elas, inclusive as condições de uso das guardas (D-109), ficam como estão até essa revisão.
 - **Changelog:** D-113.
 
 ## 6. Testes desta revisão
@@ -171,10 +171,13 @@ A P-261 sai da lista. Restam:
 
 | O quê | Quem | Item do A6 |
 |---|---|---|
-| Conferir o #150 (P-258) e rever as condições de uso das guardas no A6; no 1º build real, anexar a saída do `--binary` e do Gradle (P-209 c) | SEC; MOB + PO | build de produção |
+| **Revisão pós-merge do #150** (P-258, corrigida na `main`), com as condições de uso das guardas no A6 | SEC | build de produção |
+| **P-276** (aberta): segundo a sessão da P-258, o `check_ads_formats.sh --binary` reprova o app atual, por 10 classes que o próprio SDK mantém no snapshot. Não foi reproduzido aqui. Se confirmar, a evidência (d) não sai como o A6 pede, e falta decidir o que a busca proíbe | SEC (decisão) + MOB | build de produção |
+| 1º build real, com a saída do `--binary` e do Gradle anexada (P-209 c) | MOB + PO | build de produção |
 | IDs reais do AdMob, no app e no servidor (P-113) | PO | build de produção |
 | Prova em aparelho (P-207, P-215), LGPD e mensagens do AdMob (P-206), Política de Privacidade (P-64, P-250) e textos da P-274 | PO + MOB | consentimento |
-| Alerta disparado no staging (P-190), de preferência depois da P-257 | PO | reação à INV-02 |
+| **Revisão pós-merge do #151** (P-257, corrigida na `main`) | SEC | reação à INV-02 |
+| Alerta disparado no staging (P-190) | PO | reação à INV-02 |
 | `smoke.sh` e `verify-roles.sh` no ambiente real; amostra dos logs; `DevAuth` e chave de produção | PO + SEC | TLS, `/admin`, papéis, logs, tokens |
 | Conferir a evidência do SSV (LED-02, LED-03, assinatura e nonce) e marcar | SEC, na própria M4-T16 | SSV |
 
