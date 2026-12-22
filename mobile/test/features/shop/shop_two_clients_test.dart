@@ -6,8 +6,8 @@ import 'package:limiar/features/profile/profile_api.dart';
 import 'package:limiar/features/profile/wallet_store.dart';
 import 'package:limiar/features/shop/shop_api.dart';
 import 'package:limiar/features/shop/shop_controller.dart';
+import 'package:limiar/features/table/layout/opponent_seat.dart';
 import 'package:limiar/features/table/state/table_state.dart';
-import 'package:limiar/features/table/widgets/card_widget.dart';
 
 import '../../support/shop_fakes.dart';
 import '../../support/table_harness.dart';
@@ -63,17 +63,18 @@ void main() {
     final stateB = base.copyWith(view: base.view.copyWith(seats: seats));
 
     useScreen(tester, logical: const Size(360, 640), dpr: 2);
-    await tester.pumpWidget(tableHarness(state: stateB, clock: clockFor(stateB)));
+    await tester
+        .pumpWidget(tableHarness(state: stateB, clock: clockFor(stateB)));
     await settleImages(tester);
 
     final backs = tester
-        .widgetList<CardWidget>(find.byType(CardWidget))
+        .widgetList<SeatCardTile>(find.byType(SeatCardTile))
         .where((c) => c.value == null && c.backSku == 'back_waves');
     expect(backs, isNotEmpty, reason: 'B deve ver o verso Ondas de A');
     // as cartas viradas dos outros oponentes continuam com o verso padrão
     expect(
       tester
-          .widgetList<CardWidget>(find.byType(CardWidget))
+          .widgetList<SeatCardTile>(find.byType(SeatCardTile))
           .any((c) => c.value == null && c.backSku == 'back_plain'),
       isTrue,
     );

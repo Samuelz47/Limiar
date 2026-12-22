@@ -108,7 +108,7 @@ Formatação: até 9.999 o número é exibido inteiro; de 10.000 a 999.999 usa `
 - `artScale` (pixels físicos por `ap`) = `clamp(floor(larguraFísica / 180), 3, 8)`. Em 1080 px de largura → 6 (tela com 180 ap de largura).
 - 1 `ap` em dp = `artScale / devicePixelRatio`. Fica centralizado em `PixelGrid.of(context)`.
 - Sprites: `Image(filterQuality: FilterQuality.none, isAntiAlias: false)`, tamanho = `spriteSize × artScale / dpr`. Só **escala inteira** de `artScale`.
-- **Sprites HD** (D-019): faces e versos de carta têm **4 px de sprite por `ap`** (112×160 px ocupam 28×40 ap; mini 56×80 px ocupam 14×20 ap) e avatares têm **2 px por `ap`** (64×64 px ocupam 32×32 ap). O layout continua em `ap`; o tamanho desenhado é o do layout, sempre com `FilterQuality.none`. A escala física por px de sprite é `artScale / 4` (cartas) e `artScale / 2` (avatares): inteira em `artScale` 4 e 8 (cartas) e em 4, 6 e 8 (avatares). Nos demais casos (`artScale` 3, 5, 6 e 7) o vizinho-mais-próximo repete linhas de forma irregular. **Decisão da M3-T7 (D-039, goldens `card_artscale{4,6,8}.png`):** a carta **mantém o tamanho do layout** com `FilterQuality.none`; **não** usa `floor` da escala nem filtro bilinear. Motivo: 4 px de sprite ocupam exatamente `artScale` px físicos, então a grade de 1 ap (contorno, moldura, formas) fica exata e a irregularidade fica **dentro** de cada ap (o detalhe HD, como o dither, alterna 1 e 2 px físicos, ≈ 0,5 dp numa tela de 1080 px). O `floor` encolheria a carta para 2/3 do layout em `artScale` 6 (1/2 em 3), quebrando o wireframe de §4; o bilinear borraria a arte.
+- **Sprites HD** (D-019): faces e versos de carta têm **4 px de sprite por `ap`** (112×160 px ocupam 28×40 ap; mini 56×80 px ocupam 14×20 ap) e avatares têm **2 px por `ap`** (64×64 px ocupam 32×32 ap). O layout continua em `ap`; o tamanho desenhado é o do layout, sempre com `FilterQuality.none` (exceção: o verso reduzido no assento do oponente, §4.4). A escala física por px de sprite é `artScale / 4` (cartas) e `artScale / 2` (avatares): inteira em `artScale` 4 e 8 (cartas) e em 4, 6 e 8 (avatares). Nos demais casos (`artScale` 3, 5, 6 e 7) o vizinho-mais-próximo repete linhas de forma irregular. **Decisão da M3-T7 (D-039, goldens `card_artscale{4,6,8}.png`):** a carta **mantém o tamanho do layout** com `FilterQuality.none`; **não** usa `floor` da escala nem filtro bilinear. Motivo: 4 px de sprite ocupam exatamente `artScale` px físicos, então a grade de 1 ap (contorno, moldura, formas) fica exata e a irregularidade fica **dentro** de cada ap (o detalhe HD, como o dither, alterna 1 e 2 px físicos, ≈ 0,5 dp numa tela de 1080 px). O `floor` encolheria a carta para 2/3 do layout em `artScale` 6 (1/2 em 3), quebrando o wireframe de §4; o bilinear borraria a arte.
 - **Em repouso**, posições de sprites e painéis pixelados são arredondadas para múltiplos de 1 `ap` (`PixelSnap`). **Em movimento** (mola, tilt, voo de ficha) a posição é livre e o snap volta quando a animação acaba.
 - `CustomPainter` pixelado desenha só retângulos alinhados ao grid (`canvas.drawRect` com coordenadas inteiras em `ap`), com `Paint()..isAntiAlias = false`.
 - Espaçamento: múltiplos de 2 `ap` (`s1 = 2ap`, `s2 = 4ap`, `s3 = 6ap`, `s4 = 8ap`, `s6 = 12ap`).
@@ -217,12 +217,14 @@ Referência: 360×780 dp (180×390 ap com `artScale/dpr = 2`). Percentuais da al
 │        ┌────┐     ┌────┐     ┌────┐      │
 │        │ O2 │     │ O3 │     │ O4 │      │      Arco de oponentes: até 5
 │        └────┘     └────┘     └────┘      │      (3 no topo, 2 nas laterais)
-│        ▯▯▣ 540   ▯▯▣▣ 90    ▯▯▣ 1,2k     │ 28%  avatar 32 ap + anel do timer
-│        ●40       ●20        —            │      ▯ fechada  ▣ aberta (mini)
+│       5 ▒ ▒     2 ▒ ▒ 3      1 ▒ ▒       │      5 = cartinha à mostra, só o número
+│         540       90         1,2k        │ 28%  ▒ = carta fechada, o verso (§4.4)
+│        ●40    ●20     —                  │      avatar 32 ap + anel do timer
 │ ┌────┐                            ┌────┐ │      ● = aposta da rodada (§4.4)
 │ │ O1 │                            │ O5 │ │
 │ └────┘                            └────┘ │
-│ ▯▯▣ 300                         ▯▯▣ 80   │
+│ 4 ▒ ▒ 1                          3 ▒ ▒   │
+│  300                              80     │
 │ ●20                              —       │
 ├──────────────────────────────────────────┤
 │ [baralho 14]    ╔═══════════╗            │
@@ -340,6 +342,32 @@ A "melhor mão" do showdown (§5.1) continua só nas cartas e só para quem cheg
 
 ---
 
+**Cartas do oponente (P-144, D-131).** O assento mostra **só o número** de cada carta à mostra, numa cartinha de papel, e, no lugar de cada carta fechada, uma cartinha do mesmo tamanho com **o verso que o dono equipou** (`cardBackSku` do servidor; `02` §4: visível para toda a mesa). O estilo é o mesmo para qualquer quantidade de cartas. O cliente separa por `faceUp`, acha a revelada e as compradas por `origin` e não calcula nada: nenhuma soma ou total da mão alheia aparece.
+
+| Elemento | Especificação |
+|---|---|
+| À mostra | 7×9 ap (o −1, 9×9 ap): papel `paper100` com os cantos de 1 ap cortados, sombra `ink900` de 1 ap no feltro, `PixelDigits` escala 1 em `cardInk` com sombra `paper300`. O −1 é `jade700`, com sinal estreito de 3 ap (o glifo de 5 ap levaria a carta a 13 ap) |
+| Fechada | 7×9 ap: `backs/<sku>_mini.png` reduzido (≈ metade), com a mesma sombra no feltro. Exceção à regra de §2.4: `FilterQuality.medium`, porque com `none` a redução perde linhas do desenho e o verso não se reconhece. SKU sem sprite: verso desenhado por código |
+| Ordem | Revelada, fechadas, compradas (ordem do servidor): `5 ▒ ▒ 1 2`. No showdown o número entra no lugar do verso |
+| Vão | 1 ap; nada cobre um valor, então todo valor visível aparece inteiro |
+| Melhor mão | Contorno `gold500` de 1 ap nas cartinhas, sem subir |
+| Desistiu | Tudo a 55% de brilho |
+
+*Conta de largura* (assento de 34 ap; colunas de 36 ap em 180 ap): revelada + 2 fechadas + 1 comprada = 4 × 7 + 3 vãos = **31 ap** (33 com um −1), uma fileira; com 2 compradas são 39 ap, duas fileiras. O pior caso (`01` §2–3: 35 cartas, mínimo 4 jogadores × 3 = 12 distribuídas, 23 para um só assento comprar) é **2 fechadas + 24 à mostra**, e **26 à mostra** no showdown.
+
+1. Coube em 34 ap: **uma fileira**, em `y` 37–46 ap, toda abaixo do avatar.
+2. Não coube: as três iniciais em cima (`y` 32–41) e as compradas embaixo (42–51).
+3. As compradas não cabem numa fileira: tudo corre nas duas, na mesma ordem, e cada verso a partir do 2º se encaixa no anterior (sobram 3 ap dele).
+4. Ainda não coube: as **compradas mais antigas** viram `+k` (`text300`, sem fundo), logo depois das iniciais. A revelada e as fechadas nunca somem. Com 2 fechadas, até 5 à mostra nada some, e cabem 7 positivas. Com `+k` ficam visíveis pelo menos 5 positivas, ou 4 com vários −1 (2 no extremo, com 10 ou mais resumidas).
+
+- Com duas fileiras, a de cima cobre 2 ap da base do anel do avatar, nunca o rosto.
+- Quando o servidor abre uma fechada (revelação e showdown), o verso se fecha (`scaleX` 1 → 0), as posições são refeitas e o número abre (0 → 1), com os tempos e o escalonamento de "Virar" (§5.1), sem o overshoot. "Reduzir movimento": 150 ms, sem escalonar.
+- O nome fica em 52 ap: o assento tem 70 ap + nome (≈ 79,5 ap com texto 1,3, dentro dos 80 ap mínimos do arco).
+- Leitor de tela: "N fechadas, M à mostra" (grupo vazio omitido), com M contando todas, inclusive as resumidas em `+k`.
+- Sem asset novo: papel, número e sombra em código; o verso é o sprite que já existe.
+
+---
+
 ### 4.5 Conta guest: sessão perdida e bloqueios (D-054)
 
 A conta é criada **em silêncio** no 1º acesso (`03` §3.7, `POST /api/auth/guest`): não existe tela de login, cadastro nem pergunta. O jogador só vê algo quando o servidor diz que o app **não pode mais continuar com a conta que tinha**. O cliente não decide isso (`AGENTS.md` §4, regra 1): reage ao código de erro. Mesmo desenho dos estados terminais de `§4.3` (tela cheia, opaca, engole todo toque, região "viva" para leitor de tela, só `PixelPanel` e tokens, sem asset novo); o lobby e a mesa ficam montados por baixo.
@@ -422,9 +450,9 @@ Física: `SpringSimulation` + `AnimationController.animateWith` (sem pacote extr
 | **Virar** | `scaleX` 1 → 0 (90 ms, easeIn), troca verso/face, 0 → 1 (90 ms, easeOut) + overshoot de mola leve (`stiffness 600, damping 20`, partindo de 1,0 com velocidade 4/s: ≈ 10% de overshoot; D-039) |
 | **Selecionar** (escolha da revelada) | Sobe −6 ap, escala 1,06, mola `stiffness 520, damping 26`; as outras cartas escurecem para 70% |
 | **Tilt pseudo-3D** (tocar/arrastar) | `Matrix4.identity()..setEntry(3, 2, 0.0015)..rotateX(-dy·θ)..rotateY(dx·θ)`, com `dx, dy` ∈ [−1, 1] (posição do dedo em relação ao centro da carta) e `θ` máx. 14°. Uma faixa de brilho de 1 ap (`paper100` → branco 30%) desliza na direção oposta. Ao soltar: volta com mola `stiffness 300, damping 16` (1 balanço visível) |
-| **Desistir** | As cartas deslizam 12 ap para baixo, inclinam 8° e somem (220 ms, easeIn). As cartas do oponente viram mini fechadas acinzentadas. Quem entra na mesa já desistido (snapshot, reconexão) vê as cartas apagadas, sem animar |
+| **Desistir** | As cartas deslizam 12 ap para baixo, inclinam 8° e somem (220 ms, easeIn). As cartas do oponente ficam a 55% de brilho no lugar (§4.4). Quem entra na mesa já desistido (snapshot, reconexão) vê as cartas apagadas, sem animar |
 | **Revelação simultânea** | Todas as reveladas viram juntas, 40 ms de diferença em ordem horária a partir do jogador local, que não entra na conta (só cosmético; o evento é único) |
-| **Showdown** | As fechadas viram em sequência por assento (120 ms), na mesma ordem horária. A melhor mão sobe 4 ap com borda `gold500` (1 ap, por fora da carta). **"Melhor mão" é decisão do servidor** (`AGENTS.md` §4, regra 1): os vencedores do pote principal (`PotsAwarded.pots[0].winners`) que chegaram ao showdown; empate acende todos; vitória por W.O. (`byForfeit`) não acende ninguém. O cliente nunca compara mãos |
+| **Showdown** | As fechadas viram em sequência por assento (120 ms), na mesma ordem horária. A melhor mão sobe 4 ap com borda `gold500` (1 ap, por fora da carta); no assento do oponente, só a borda (§4.4). **"Melhor mão" é decisão do servidor** (`AGENTS.md` §4, regra 1): os vencedores do pote principal (`PotsAwarded.pots[0].winners`) que chegaram ao showdown; empate acende todos; vitória por W.O. (`byForfeit`) não acende ninguém. O cliente nunca compara mãos |
 
 ### 5.2 Números, fichas e tela
 
@@ -518,3 +546,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior). Por padrão respeit
 | 2026-12-21 | D-104 | §4.6: `obtained` só diz que o jogador respondeu (sem `npa`; a personalização segue o TC string que o SDK lê); o fluxo do UMP é refeito a cada vídeo; o Perfil atualiza as informações de consentimento, sem formulário, antes de ler o requisito das opções de privacidade (P-214 texto, P-216; SEC-R132-01..03). Sem regra de `01`/`02`, sem mudança de contrato; sem asset novo | Mobile & Game Feel Dev |
 | 2026-12-21 | D-110 | §4.6: o Perfil não chama o UMP num build sem bloco de anúncio; uma atualização bem-sucedida das informações de consentimento por sessão do app basta para o Perfil, e a falha é tentada de novo na abertura seguinte (P-249, SEC-R142-02); o fluxo do vídeo não muda. Sem regra de `01`/`02`, sem mudança de contrato; sem asset novo | Mobile & Game Feel Dev |
 | 2026-12-22 | D-118 | §4.6: a atualização das informações de consentimento feita para o Perfil vale 24 h (antes: enquanto o processo vivesse) e vídeo e Perfil esperam a mesma atualização em voo (P-272, SEC-R147-01 e 02); regiões do UMP descritas como no SDK e na página do Google, não só EEA e Reino Unido (P-274, SEC-R147-04). Sem regra de `01`/`02`, sem mudança de contrato; sem asset novo | Mobile & Game Feel Dev |
+| 2026-12-22 | D-131 | §4, §4.4 e §5.1: cartas do oponente viram cartinhas só com o número (sombra no número, fundo de papel), com o verso equipado em cartinha do mesmo tamanho nas fechadas; até duas fileiras, e `+k` nas mãos grandes; abertura própria no showdown (M4-T26; P-144). Sem asset novo, sem mudança de contrato | Mobile & Game Feel Dev (escolha do PO) |

@@ -2,7 +2,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:limiar/contracts/contracts.dart';
 import 'package:limiar/core/time/server_clock.dart';
-import 'package:limiar/features/table/layout/opponent_seat.dart';
 import 'package:limiar/features/table/layout/timer_ring.dart';
 import 'package:limiar/features/table/layout/turn_strip.dart';
 
@@ -254,29 +253,6 @@ void main() {
       expect(d(phase: 'Showdown').text, 'FIM DA MÃO');
       expect(d(status: SeatStatus.folded).text, 'VOCÊ DESISTIU');
       expect(d(phase: 'Showdown').deadline, isNull);
-    });
-  });
-
-  group('cartas mini do oponente', () {
-    test('fechadas coladas à esquerda, abertas espaçadas dentro de 34 ap', () {
-      // 2 fechadas + 3 abertas (revelada e 2 compradas)
-      final plan = MiniHandPlan.of(<bool>[false, false, true, true, true]);
-      expect(plan.lefts.take(2), <int>[0, 3]);
-      expect(plan.width, lessThanOrEqualTo(34));
-      // as abertas mostram pelo menos o valor do canto (7 ap) exceto a última
-      expect(plan.lefts[3] - plan.lefts[2], greaterThanOrEqualTo(7));
-    });
-    test('uma aberta e duas fechadas', () {
-      final plan = MiniHandPlan.of(<bool>[false, false, true]);
-      expect(plan.lefts, <int>[0, 3, 6]);
-      expect(plan.width, 20);
-    });
-    test('muitas abertas: passo cai ao mínimo, nunca abaixo de 4 ap', () {
-      final plan =
-          MiniHandPlan.of(<bool>[false, false, true, true, true, true, true]);
-      for (var i = 3; i < plan.lefts.length; i++) {
-        expect(plan.lefts[i] - plan.lefts[i - 1], greaterThanOrEqualTo(4));
-      }
     });
   });
 }

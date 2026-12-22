@@ -4,12 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:limiar/contracts/contracts.dart';
 import 'package:limiar/core/pixel/pixel.dart';
 import 'package:limiar/core/time/server_clock.dart';
+import 'package:limiar/features/table/layout/opponent_seat.dart';
 import 'package:limiar/features/table/layout/table_clock.dart';
 import 'package:limiar/features/table/layout/table_screen.dart';
 import 'package:limiar/features/table/state/table_reducer.dart';
 import 'package:limiar/features/table/state/table_state.dart';
 import 'package:limiar/features/table/state/table_store.dart';
-import 'package:limiar/features/table/widgets/card_widget.dart';
 
 import '../../../support/fx_fakes.dart';
 import '../../../support/table_harness.dart';
@@ -92,15 +92,15 @@ void main() {
         );
       expect(opponents.length, greaterThanOrEqualTo(2));
 
-      // as cartas que estavam fechadas e agora têm face, por assento
-      Iterable<CardWidgetState> flipping(int seat) => tester
-          .stateList<CardWidgetState>(
+      // quantas cartas o assento ainda desenha fechadas
+      int closed(int seat) => tester
+          .state<SeatCardsState>(
             find.descendant(
               of: find.byKey(ValueKey<String>('opponent-$seat')),
-              matching: find.byType(CardWidget),
+              matching: find.byType(SeatCards),
             ),
           )
-          .where((s) => s.debugShownValue == null);
+          .debugClosed;
 
       store.put(pair.after);
       await tester.pump(); // reconstrói com os valores novos; os timers começam
@@ -109,19 +109,19 @@ void main() {
       await tester.pump(const Duration(milliseconds: 1));
       await tester.pump(const Duration(milliseconds: 130));
       expect(
-        flipping(opponents[0]),
-        isEmpty,
+        closed(opponents[0]),
+        0,
         reason: 'o 1º assento virou sem esperar',
       );
       expect(
-        flipping(opponents[1]),
-        isNotEmpty,
+        closed(opponents[1]),
+        greaterThan(0),
         reason: 'o 2º espera os 120 ms',
       );
 
       await tester.pumpAndSettle();
       for (final seat in opponents) {
-        expect(flipping(seat), isEmpty, reason: 'assento $seat terminou');
+        expect(closed(seat), 0, reason: 'assento $seat terminou');
       }
     },
   );
