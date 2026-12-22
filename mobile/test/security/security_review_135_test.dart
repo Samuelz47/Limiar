@@ -271,7 +271,7 @@ void main() {
       expect(r.stdout, isNot(contains('ok')));
       expect(r.stderr, contains('RewardedAd não aparece'));
       // controle: o mesmo pacote, com o nome visível, passa
-      lib.writeAsStringSync('RewardedAd\n');
+      lib.writeAsStringSync('RewardedAd\nloadRewardedAd\n');
       expect(_run('check_ads_formats.sh', args).exitCode, 0);
       // argumento desconhecido não pula a conferência do release em silêncio
       expect(
