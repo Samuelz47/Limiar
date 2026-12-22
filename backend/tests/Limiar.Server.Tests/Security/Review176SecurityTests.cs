@@ -206,32 +206,34 @@ public sealed class Review176SecurityTests : Review176Scenarios
     }
 
     /// <summary>
-    /// SEC-R176-01: o teto total da idempotência é um só para todos. 167 contas a 5 comandos/s cada, dentro de todos os limites
-    /// por usuário, o enchem, e aí o comando novo de <b>qualquer</b> jogador é recusado enquanto elas insistirem.
+    /// SEC-R176-01 (P-377), corrigido: o teto total da idempotência era um só para todos, e 167 contas a 5 comandos/s o enchiam e
+    /// travavam os comandos novos de qualquer jogador. Com a reserva por usuário, nem 1.000 contas no máximo do próprio limite
+    /// recusam quem joga a 1 comando/s, e o total continua com teto.
     /// </summary>
-    [Fact]
-    public async Task SEC_R176_01_a_few_accounts_within_their_limits_block_every_other_player()
+    [Theory]
+    [InlineData(167, 5)]
+    [InlineData(1_000, 10)]
+    public async Task SEC_R176_01_accounts_within_their_limits_never_block_another_player(int accounts, int perSecond)
     {
         var time = new ManualTimeProvider(DateTimeOffset.UnixEpoch.AddYears(56));
-        var options = Options.Create(new LimiarHubOptions());
+        var defaults = new LimiarHubOptions();
+        var options = Options.Create(defaults);
         var cache = new CommandIdempotencyCache(time, options);
         var limits = new HubLimits(time, options);
         Task<CommandAck> Run() => Task.FromResult(new CommandAck(true, Guid.Empty));
         async Task<bool> SendAsync(string user) =>
             limits.Commands.TryAcquire(user).Allowed && (await cache.GetOrExecuteAsync(user, Guid.NewGuid(), Run)).Ok;
 
-        int asked = 0, refused = 0;
-        for (var second = 0; second < 300; second++)
+        int refused = 0, peak = 0;
+        for (var second = 0; second < 180; second++)
         {
-            for (var i = 0; i < 167 * 5; i++) await SendAsync($"conta{i % 167}");
-            if (second >= 60)
-            {
-                asked++;
-                if (!await SendAsync("vítima")) refused++;
-            }
+            for (var i = 0; i < accounts * perSecond; i++) await SendAsync($"conta{i % accounts}");
+            if (!await SendAsync("vítima")) refused++;
+            peak = Math.Max(peak, cache.Count);
             time.Advance(TimeSpan.FromSeconds(1));
         }
-        Assert.Equal((240, 240), (asked, refused)); // inverter com a correção: refused == 0
+        Assert.Equal(0, refused);
+        Assert.InRange(peak, defaults.IdempotencyMaxTotal, defaults.IdempotencyMaxTotal + defaults.IdempotencyReservedTotal);
     }
 }
 

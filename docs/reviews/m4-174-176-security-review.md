@@ -1,7 +1,7 @@
 # Revisão de segurança: #174 (`415` na loja) e #176 (limites de taxa, filas e espera do Matchmaker)
 
 **Agente:** Security & Anti-Cheat · **Modelo:** Opus 5.6 · **Data:** 2026-12-22 · **Decisão:** D-139
-**SHAs revisados:** #174 em `14e57ab` e #176 em `0dde2b6`. Commit novo no #176 pede nova conferência.
+**SHAs revisados:** #174 em `14e57ab` e #176 em `1e7307b` (primeiro em `0dde2b6`; depois só a diferença, que corrige o SEC-R176-01). Commit novo no #176 pede nova conferência.
 
 | PR | Entrega | O que foi lido |
 |---|---|---|
@@ -17,16 +17,16 @@ O #174 foi mergeado (`a969da1`) durante a revisão, antes do veredito. O código
 | Severidade | Quantidade | IDs |
 |---|---|---|
 | Crítico / Alto | **0** | — |
-| Médio | **1** | SEC-R176-01 (P-377) |
+| Médio | **1, corrigido no próprio #176** | SEC-R176-01 (P-377) |
 | Baixo | **0** novos | a P-362, da sessão dona, fica confirmada como Baixo |
-| Info | **2** | §3.5, aceitos, sem pendência |
+| Info | **3** | §3.5, aceitos, sem pendência |
 
 | PR | Veredito |
 |---|---|
 | **#174** | **Aprovado.** SEC-R146-01 resolvido, sem finding |
-| **#176** | **Aprovado com uma condição de release:** corrigir o SEC-R176-01. Nenhuma ficha é criada nem perdida, e os findings da P-03, da P-08 e o SEC-H40-03 estão resolvidos |
+| **#176** | **Aprovado**, em `1e7307b`. O SEC-R176-01, achado em `0dde2b6`, foi corrigido antes do merge. Nenhuma ficha é criada nem perdida, e os findings da P-03, da P-08 e o SEC-H40-03 estão resolvidos |
 
-**Veto:** nenhum. **Recomendação:** corrigir o SEC-R176-01 no próprio #176, antes do merge, porque é pequeno. Se o PO preferir mergear já, a P-377 bloqueia o release, não o merge.
+**Veto:** nenhum. **Condição para o merge:** nenhuma. **Ordem:** #176 e depois este PR.
 
 **`AGENTS.md` §7.6:** o #174 (Sonnet 5.6 · low) não conta como ocorrência. O #176 já foi feito no Opus 5.6 · medium, então o Médio não devolve nenhuma linha.
 
@@ -74,13 +74,16 @@ Os quatro testes `SEC_R174_*` falham na `main` anterior ao #174 e passam com ele
 | `SEC_H40_03_*` reescrito | **Correto.** Mantém as asserções que ainda valem (não chega ao hub, não gasta o limite de comandos, erro genérico, sem log) e troca só "não derruba" por "a 31ª fecha" | diff |
 | Log 4109 | sem IP e no máximo uma linha por minuto e por chave | leitura; teste do PR |
 
-### 3.3 SEC-R176-01 — Médio — poucas contas travam os comandos de todos
+### 3.3 SEC-R176-01 — Médio, corrigido — poucas contas travavam os comandos de todos
+Descrição do que havia em `0dde2b6`:
 - **Onde:** `CommandIdempotencyCache`, no teto total (`IdempotencyMaxTotal`, 50.000).
 - **Cenário:** cada conta pode guardar 300 comandos por minuto, isto é, 5 por segundo, metade do limite de comandos dela. **167 contas** enchem o total com cerca de 835 mensagens pequenas por segundo. Elas nem precisam estar sentadas: um comando recusado também ocupa vaga.
 - **Impacto:** todo comando **novo** de **qualquer** jogador é recusado com `RATE_LIMITED` enquanto o ataque durar: aposta, compra de carta, saída, recompra. Quem está na mão perde o turno por tempo e as fichas que já apostou, e depois é removido por AFK. No teste, a vítima teve **240 de 240** comandos recusados.
 - **Por que Médio:** nenhuma ficha é criada e nada vaza, mas o jogo inteiro para. O custo é preparar as contas: são 3 guests por IP (ou por /64 de IPv6) a cada 24 h, então 56 redes num dia, ou uma só ao longo de 56 dias. Uma faixa IPv6 comum já tem /64 de sobra.
 - **É novo neste PR:** antes, o mesmo volume só ocupava memória (cerca de 25 MB, pela estimativa do PR).
-- **Correção (P-377, BE):** no teto total, recusar só quem já tem a sua parte: `entradas do usuário ≥ teto ÷ usuários com entradas`. O total continua limitado, a no máximo o dobro do teto. Experimentei essa condição, e a vítima cai para **0 de 240** recusas. Os testes de teto do PR que esperam a recusa de todos mudam junto. Inverter `SEC_R176_01_*`.
+- **Correção (P-377, `1e7307b`):** cada usuário tem uma reserva de 100 comandos por minuto. Com a área comum (50.000) cheia, só quem ainda não usou a própria reserva guarda comando novo, numa área à parte de 100.000. O total nunca passa de 150.000 entradas, cerca de 40 MB pela medição da sessão dona, e a api tem limite de 900 MB. Entrada viva continua sem ser expulsa.
+
+**Conferência da correção:** li a diferença inteira (4 arquivos). `SEC_R176_01_*` invertido, com os números de produção: a vítima, a 1 comando por segundo, tem **0 de 180** recusas contra 167 contas e também contra 1.000 contas no máximo do próprio limite, e o total respeita o teto. O `03` §3.3 bate com o código.
 
 ### 3.4 P-362 — Baixo, confirmado, pode ficar fora do release
 Se a mesa trava **enquanto aplica** um comando, o laço do Matchmaker espera sem prazo, e ninguém entra, sai nem recompra em mesa nenhuma. Desistir ali criaria fichas, então esperar é o certo. Só um bug causa isso, porque aplicar é memória pura, sem I/O. Antes do #176 qualquer mesa lenta já fazia o mesmo, então o risco **diminuiu**. O teste novo fixa o comportamento.
@@ -91,7 +94,11 @@ Quando a P-362 for feita, sugiro um alerta: hoje, nesse estado, nada é logado e
 - **Limite por IP num IP compartilhado:** cerca de 30 contas no mesmo IP conseguem gastar as 600 conexões e atrasar quem divide aquele IP. O efeito fica nesse IP, não derruba quem já está conectado, e o app volta sozinho.
 - **Token roubado:** quem tem o access token pode gastar as conexões do dono e atrasar a volta dele, até o token vencer (15 min). Antes já podia derrubá-lo em laço.
 
+- **Idempotência com contas demais:** a correção encarece o ataque, não o torna impossível. Para recusar todos de novo seriam precisas perto de 1.170 contas ativas ao mesmo tempo (167 com 300 comandos e 1.000 com 100), mais que a meta de 1.000 conexões do servidor. Nesse tamanho já é ataque de volume contra a VPS.
+
 ## 4. Mutações no #176
+
+Feitas em `0dde2b6`; a correção não tocou nesses trechos, exceto o teto da idempotência, que ganhou testes próprios.
 
 | Mutação | Pega por |
 |---|---|
@@ -107,12 +114,12 @@ Quando a P-362 for feita, sugiro um alerta: hoje, nesse estado, nada é logado e
 ## 5. Spec (`04`)
 
 - **A4:** entram os limites de taxa e filas do hub.
-- **A6:** item novo, **desmarcado**, para o SEC-R176-01.
+- **A6:** sem item novo; o SEC-R176-01 foi corrigido antes do merge.
 
 ## 6. Testes e evidência
 
-- **Prévia do merge** (#176 + `main` em `bef5a33` + testes do #174): `dotnet build -c Release` sem avisos e 1.314 testes verdes (Server 858, Engine 200, Persistence 87, Bots 86, Contracts 69, Simulator 14), com PostgreSQL real. Depois, os 12 casos novos do #176, também verdes.
-- **CI** verde nos dois SHAs.
+- **Prévia do merge** (`1e7307b` + `main` em `bef5a33` + esta branch): `dotnet build -c Release` sem avisos e 1.330 testes verdes (Server 874, Engine 200, Persistence 87, Bots 86, Contracts 69, Simulator 14), com PostgreSQL real.
+- **CI** verde nos SHAs revisados.
 - **Os testes `SEC_R176_*` só compilam com o #176 na `main`.**
 
 **Não verificado:**
@@ -124,7 +131,7 @@ Quando a P-362 for feita, sugiro um alerta: hoje, nesse estado, nada é logado e
 
 | # | O quê | Severidade | Dono | Situação |
 |---|---|---|---|---|
-| P-377 | SEC-R176-01: teto total da idempotência recusa todos os jogadores | Médio | BE | nova; **bloqueia o release** |
+| P-377 | SEC-R176-01: teto total da idempotência recusava todos os jogadores | Médio | BE | **conferida**; fecha no merge do #176 |
 | P-362 | mesa que trava enquanto aplica prende o laço do Matchmaker | Baixo | BE | severidade confirmada; fora do release |
 | P-271 | `415` na loja | Info | BE | fechada no #174, conferida |
 | P-03, P-08 | limites, filas e espera do Matchmaker | Médio / Baixo | BE | conferidas; fecham no merge do #176 |
@@ -135,4 +142,4 @@ P-378 a P-386 não foram usadas.
 ## Changelog
 | Data | ID | Resumo | Autor |
 |---|---|---|---|
-| 2026-12-22 | D-139 | Revisão do #174 (aprovado) e do #176 (aprovado com condição de release, SEC-R176-01 → P-377); `04` A4 e A6; testes `Review174SecurityTests` e `Review176SecurityTests` | Security & Anti-Cheat |
+| 2026-12-22 | D-139 | Revisão do #174 (aprovado) e do #176 (aprovado; SEC-R176-01, P-377, corrigido antes do merge); `04` A4; testes `Review174SecurityTests` e `Review176SecurityTests` | Security & Anti-Cheat |
