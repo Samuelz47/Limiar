@@ -18,7 +18,7 @@ using Microsoft.Extensions.Logging;
 namespace Limiar.Server.Tests.Security;
 
 /// <summary>
-/// Revisão do Security do #174 (P-271, SEC-R146-01: <c>415</c> por <c>charset</c> na loja), D-139. O que os testes do PR não
+/// Revisão do Security do #174 (P-271, SEC-R146-01: <c>415</c> por <c>charset</c> na loja), <c>docs/reviews/m4-174-176-security-review.md</c> (D-139). O que os testes do PR não
 /// provam: cabeçalho que o <c>HttpClient</c> não deixa mandar (bytes crus num socket, Kestrel de verdade), a ordem limite de
 /// taxa → recusa → corpo, e que a recusa não gasta a chave de idempotência.
 /// </summary>
