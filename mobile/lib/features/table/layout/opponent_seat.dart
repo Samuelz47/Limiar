@@ -1,12 +1,14 @@
-/// Assento de oponente no arco do topo (`docs/05` §4): avatar com anel do timer, cartas mini,
+/// Assento de oponente no arco do topo (`docs/05` §4): avatar com anel do timer, cartinhas,
 /// nome e stack. Só exibe o que o servidor mandou no [SeatDto] (`AGENTS.md` §4, regra 1; MOB-07).
 library;
 
-import 'dart:math' as math;
+import 'dart:async';
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/theme/motion.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../app/theme/typography.dart';
 import '../../../contracts/contracts.dart';
@@ -17,7 +19,6 @@ import '../fx/pop_digits.dart';
 import '../fx/seat_prizes.dart';
 import '../state/table_store.dart';
 import '../widgets/card_sprite.dart' show dimColor;
-import '../widgets/card_widget.dart';
 import '../widgets/settings_sheet.dart' show IconSprite;
 import 'avatar_sprite.dart';
 import 'seat_tags.dart';
@@ -31,16 +32,11 @@ abstract final class SeatMetrics {
   /// Avatar (32) + anel (1 de cada lado).
   static const int ringAp = kAvatarAp + 2;
 
-  /// Faixa das cartas (`docs/05` §4.4): a linha das fechadas (só o topo do verso, sobre a base do
-  /// avatar), um vão e a linha das à mostra.
-  static const int cardsTopAp = 23;
-  static const int stripHeightAp = 6;
-  static const int rowGapAp = 2;
-
-  /// Topo da linha das à mostra, relativo à faixa.
-  static const int openTopAp = stripHeightAp + rowGapAp;
-  static const int cardsHeightAp = openTopAp + 20;
-  static const int nameTopAp = cardsTopAp + cardsHeightAp + 1;
+  /// Faixa das cartinhas (`docs/05` §4.4): até duas fileiras de 9 ap + 1 ap de sombra. A de cima
+  /// só encosta na borda do avatar; uma fileira sozinha fica centrada, abaixo dele.
+  static const int cardsTopAp = 32;
+  static const int cardsHeightAp = 2 * kSeatCardRowAp;
+  static const int nameTopAp = cardsTopAp + cardsHeightAp;
 
   /// Dígitos do stack. `docs/05` §2.3 pede escala 2, mas 5 assentos em 180 ap deixam 34 ap por
   /// coluna e um stack de 3 dígitos em escala 2 já ocupa 34 ap (os vizinhos encostam): escala 1.
@@ -116,7 +112,7 @@ class _SeatView extends StatelessWidget {
   /// Escalonamento do flip da revelação e do showdown (`docs/05` §5.1).
   final Duration flipDelay;
 
-  /// Melhor mão do showdown: as cartas sobem 4 ap com borda `gold500`.
+  /// Melhor mão do showdown: contorno `gold500` nas cartinhas.
   final bool bestHand;
 
   /// Prêmios do assento no `PotsAwarded` (vazio = não ganhou): moldura, coroa e `+valor`.
@@ -164,9 +160,8 @@ class _SeatView extends StatelessWidget {
               right: 0,
               top: grid.toDp(SeatMetrics.cardsTopAp),
               height: grid.toDp(SeatMetrics.cardsHeightAp),
-              child: _MiniHand(
+              child: SeatCards(
                 cards: dto.cards ?? const <CardDto>[],
-                backSku: dto.cardBackSku ?? CardSprites.defaultBack,
                 dimmed: _out,
                 flipDelay: flipDelay,
                 bestHand: bestHand,
@@ -259,7 +254,7 @@ class _SeatView extends StatelessWidget {
 
   /// "N fechadas, M à mostra"; grupo vazio não é falado.
   static String _cardsLabel(List<CardDto> cards) {
-    final open = cards.where((c) => _MiniHand.faceValue(c) != null).length;
+    final open = cards.where((c) => SeatCards.faceValue(c) != null).length;
     final closed = cards.length - open;
     return <String>[
       if (closed > 0) '$closed ${closed == 1 ? 'fechada' : 'fechadas'}',
@@ -335,346 +330,388 @@ class _StackDigits extends StatelessWidget {
   }
 }
 
-/// Passo máximo entre cartas lado a lado, em ap (15 = sem se tocar).
-const int kMiniStepMaxAp = 15;
+/// Cartinha do assento (`docs/05` §4.4): 9 ap de altura e 1 ap de sombra; 1 ap entre vizinhas.
+const int kSeatCardHeightAp = 9;
+const int kSeatCardRowAp = kSeatCardHeightAp + 1;
+const int kSeatCardGapAp = 1;
 
-/// Ficha de valor (`docs/05` §4.4): o mesmo selo do canto da mini, 9 ap de altura, com 2 ap de
-/// vão (cabe o contorno da melhor mão) e no máximo duas fileiras.
-const int kChipHeightAp = 9;
-const int kChipGapAp = 2;
+/// Tracinho de uma carta fechada, na base da fileira.
+const int kClosedDashWidthAp = 3;
+const int kClosedDashHeightAp = 2;
 
-/// Largura em ap do selo do canto da mini (`MiniCornerValue`): glifos e 1 ap de cada lado.
-int cornerWidthAp(int value) =>
-    PixelGlyphs.measure(CardSprites.valueText(value)) + 2;
+/// Sinal estreito (3 ap): com o glifo de 5 ap, o "−1" ocuparia 13 ap.
+const int kSeatSignAp = 3;
 
-/// Sinal estreito da ficha (3 ap): com o glifo de 5 ap, o "−1" mediria 13 ap e a fileira
-/// levaria só duas fichas.
-const int kChipSignAp = 3;
+/// Largura da cartinha: o glifo e 1 ap de cada lado; o −1 soma o sinal (a coluna vazia do glifo
+/// `1` faz o vão).
+int seatCardWidthAp(int? value) => switch (value) {
+      null => kClosedDashWidthAp,
+      < 0 => kSeatSignAp + PixelGlyphs.glyphWidth + 1,
+      _ => PixelGlyphs.glyphWidth + 2,
+    };
 
-/// Largura da ficha do valor: 7 ap; o −1, 9 ap (margem, sinal e o glifo, cuja coluna vazia
-/// faz o vão e a margem).
-int chipWidthAp(int value) => value < 0 ? 1 + kChipSignAp + 5 : 7;
-
-/// Largura da etiqueta `+k`: margem, sinal, vão, dígitos e margem.
+/// Largura da etiqueta `+k`: sinal, vão e dígitos (sem fundo, não precisa de margem).
 int overflowWidthAp(int hidden) =>
-    kChipSignAp + 3 + PixelGlyphs.measure('$hidden');
+    kSeatSignAp + 1 + PixelGlyphs.measure('$hidden');
 
-/// O que o plano precisa saber de cada carta: o valor (`null` = fechada) e se é a revelada.
-typedef MiniCard = ({int? value, bool revealed});
+/// O que o plano precisa saber de cada carta: o valor (`null` = fechada) e a origem.
+typedef SeatCard = ({int? value, CardOrigin? origin});
 
-/// Lugar de uma carta (ou ficha de valor) na faixa de cartas do assento, em ap.
+/// Lugar de uma carta na faixa do assento, em ap.
 @immutable
-final class MiniSlot {
-  const MiniSlot(
-    this.left,
-    this.top,
-    this.width,
-    this.height, {
-    this.chip = false,
-  });
+final class SeatCardSlot {
+  const SeatCardSlot(this.left, this.top, this.width);
 
   final int left;
   final int top;
   final int width;
-
-  /// Altura visível: a fechada encaixada mostra só o topo do verso.
-  final int height;
-
-  /// Ficha só com o valor, no lugar da mini.
-  final bool chip;
 }
 
-/// Onde cada carta vai, na ordem do snapshot (`docs/05` §4.4): fechadas na linha de cima, à
-/// mostra na de baixo. O valor de toda carta à mostra visível aparece inteiro: minis sobrepostas
-/// enquanto couber, senão fichas de valor. Pura: o teste confere sem montar widget.
-class MiniHandPlan {
-  const MiniHandPlan(this.slots, {this.overflow = 0, this.overflowSlot});
+/// Onde cada carta vai (`docs/05` §4.4), sempre no mesmo estilo: a revelada, as outras duas
+/// iniciais (tracinho enquanto fechadas) e as compradas. Uma fileira se couber; senão as compradas
+/// descem; senão tudo corre em duas fileiras, e as compradas mais antigas viram `+k`. Nenhuma
+/// carta cobre outra. Pura: o teste confere sem montar widget.
+class SeatCardsPlan {
+  const SeatCardsPlan(this.slots, {this.overflow = 0, this.overflowSlot});
 
-  factory MiniHandPlan.of(List<MiniCard> cards) {
-    final open = <int>[
-      for (var i = 0; i < cards.length; i++)
-        if (cards[i].value != null) i,
+  factory SeatCardsPlan.of(List<SeatCard> cards) {
+    bool revealed(int i) => cards[i].origin == CardOrigin.reveal;
+    bool bought(int i) => cards[i].origin == CardOrigin.hit;
+    final all = <int>[for (var i = 0; i < cards.length; i++) i];
+    final initial = <int>[
+      ...all.where(revealed),
+      ...all.where((i) => !revealed(i) && !bought(i)),
     ];
-    final slots = List<MiniSlot?>.filled(cards.length, null);
-    _placeHidden(cards, slots, open.isEmpty);
-    if (open.isEmpty || _placeMinis(cards, open, slots)) {
-      return MiniHandPlan(slots);
+    final hits = all.where(bought).toList();
+    int width(int i) => seatCardWidthAp(cards[i].value);
+
+    final oneRow = <int>[...initial, ...hits];
+    if (_rowWidth(oneRow.map(width)) <= _seatW) {
+      return _place(cards.length, <List<int>>[oneRow], width);
     }
-    return _placeChips(cards, open, slots);
+    if (_rowWidth(initial.map(width)) <= _seatW &&
+        _rowWidth(hits.map(width)) <= _seatW) {
+      return _place(cards.length, <List<int>>[initial, hits], width);
+    }
+    for (var hidden = 0;; hidden++) {
+      int w(int i) => i == _overflow ? overflowWidthAp(hidden) : width(i);
+      final rows = _wrap(
+        <int>[...initial, if (hidden > 0) _overflow, ...hits.skip(hidden)],
+        w,
+      );
+      if (rows.length <= 2) {
+        return _place(cards.length, rows, w, overflow: hidden);
+      }
+    }
   }
 
-  /// Um por carta; `null` = à mostra resumida em `+k`.
-  final List<MiniSlot?> slots;
+  /// Um por carta, na ordem do snapshot; `null` = comprada resumida em `+k`.
+  final List<SeatCardSlot?> slots;
 
-  /// Quantas à mostra ficaram fora (`+k`), e onde vai a etiqueta.
+  /// Quantas compradas ficaram fora (`+k`), e onde vai a etiqueta.
   final int overflow;
-  final MiniSlot? overflowSlot;
+  final SeatCardSlot? overflowSlot;
+
+  /// Marca a etiqueta `+k` no meio dos índices das cartas.
+  static const int _overflow = -1;
 
   static int get _seatW => TableGeometry.seatWidthAp;
-  static int get _cardW => CardSize.mini.widthAp;
-  static int get _cardH => CardSize.mini.heightAp;
 
-  static void _placeHidden(
-    List<MiniCard> cards,
-    List<MiniSlot?> slots,
-    bool alone,
-  ) {
-    final hidden = <int>[
-      for (var i = 0; i < cards.length; i++)
-        if (cards[i].value == null) i,
-    ];
-    final n = hidden.length;
-    final step =
-        n < 2 ? 0 : ((_seatW - _cardW) ~/ (n - 1)).clamp(1, kMiniStepMaxAp);
-    final start = (_seatW - _cardW - step * (n - 1)) ~/ 2;
-    // Sem nenhuma à mostra, as fechadas aparecem inteiras na linha de baixo.
-    final top = alone ? SeatMetrics.openTopAp : 0;
-    final height = alone ? _cardH : SeatMetrics.stripHeightAp;
-    for (var k = 0; k < n; k++) {
-      slots[hidden[k]] = MiniSlot(start + step * k, top, _cardW, height);
+  static int _rowWidth(Iterable<int> widths) => widths.isEmpty
+      ? 0
+      : widths.fold<int>(0, (a, w) => a + w + kSeatCardGapAp) - kSeatCardGapAp;
+
+  static List<List<int>> _wrap(List<int> items, int Function(int) width) {
+    final rows = <List<int>>[<int>[]];
+    for (final item in items) {
+      if (_rowWidth(<int>[...rows.last, item].map(width)) > _seatW) {
+        rows.add(<int>[]);
+      }
+      rows.last.add(item);
     }
+    return rows;
   }
 
-  /// Minis: cada carta coberta precisa mostrar o selo do canto (1 ap da borda + os glifos).
-  static bool _placeMinis(
-    List<MiniCard> cards,
-    List<int> open,
-    List<MiniSlot?> slots,
-  ) {
-    final need = <int>[
-      for (final i in open.take(open.length - 1))
-        cornerWidthAp(cards[i].value!),
-    ];
-    final slack = _seatW - _cardW - need.fold<int>(0, (a, b) => a + b);
-    if (slack < 0) return false;
-    final extra = need.isEmpty ? 0 : slack ~/ need.length;
-    final steps = <int>[
-      for (final w in need) math.max(w, math.min(w + extra, kMiniStepMaxAp)),
-    ];
-    var left = (_seatW - _cardW - steps.fold<int>(0, (a, b) => a + b)) ~/ 2;
-    for (var k = 0; k < open.length; k++) {
-      slots[open[k]] = MiniSlot(left, SeatMetrics.openTopAp, _cardW, _cardH);
-      if (k < steps.length) left += steps[k];
-    }
-    return true;
-  }
-
-  /// Fichas em até duas fileiras. Se não couberem, somem as mais antigas (nunca a revelada) e a
-  /// etiqueta `+k` vem primeiro.
-  static MiniHandPlan _placeChips(
-    List<MiniCard> cards,
-    List<int> open,
-    List<MiniSlot?> slots,
-  ) {
-    final shown = List<int>.of(open);
-    var hidden = 0;
-    while (true) {
-      final widths = <int>[
-        if (hidden > 0) overflowWidthAp(hidden),
-        for (final i in shown) chipWidthAp(cards[i].value!),
-      ];
-      final rows = <List<int>>[<int>[]];
-      var used = 0;
-      for (final w in widths) {
-        final next = rows.last.isEmpty ? w : used + kChipGapAp + w;
-        if (next > _seatW) {
-          rows.add(<int>[w]);
-          used = w;
+  static SeatCardsPlan _place(
+    int count,
+    List<List<int>> rows,
+    int Function(int) width, {
+    int overflow = 0,
+  }) {
+    final slots = List<SeatCardSlot?>.filled(count, null);
+    SeatCardSlot? overflowSlot;
+    for (var r = 0; r < rows.length; r++) {
+      var left = (_seatW - _rowWidth(rows[r].map(width))) ~/ 2;
+      final top = rows.length == 1 ? kSeatCardRowAp ~/ 2 : r * kSeatCardRowAp;
+      for (final item in rows[r]) {
+        final slot = SeatCardSlot(left, top, width(item));
+        if (item == _overflow) {
+          overflowSlot = slot;
         } else {
-          rows.last.add(w);
-          used = next;
+          slots[item] = slot;
         }
+        left += slot.width + kSeatCardGapAp;
       }
-      if (rows.length > 2) {
-        final oldest = shown.indexWhere((i) => !cards[i].revealed);
-        shown.removeAt(oldest);
-        hidden++;
-        continue;
-      }
-      final places = <MiniSlot>[];
-      for (var r = 0; r < rows.length; r++) {
-        final row = rows[r];
-        final width =
-            row.fold<int>(0, (a, b) => a + b) + kChipGapAp * (row.length - 1);
-        var left = (_seatW - width) ~/ 2;
-        final top = SeatMetrics.openTopAp +
-            (rows.length == 1
-                ? (_cardH - kChipHeightAp) ~/ 2
-                : r * (kChipHeightAp + kChipGapAp));
-        for (final w in row) {
-          places.add(MiniSlot(left, top, w, kChipHeightAp, chip: true));
-          left += w + kChipGapAp;
-        }
-      }
-      final first = hidden > 0 ? 1 : 0;
-      for (var k = 0; k < shown.length; k++) {
-        slots[shown[k]] = places[first + k];
-      }
-      return MiniHandPlan(
-        slots,
-        overflow: hidden,
-        overflowSlot: hidden > 0 ? places.first : null,
-      );
     }
+    return SeatCardsPlan(slots, overflow: overflow, overflowSlot: overflowSlot);
   }
 }
 
-/// Cartas mini do oponente em dois grupos: fechadas e à mostra.
-class _MiniHand extends StatelessWidget {
-  const _MiniHand({
+/// Cartas do oponente: cartinhas com o número e um tracinho por carta fechada.
+///
+/// Quando o servidor abre uma fechada (revelação e showdown), o tracinho se fecha, as posições
+/// são refeitas no meio do giro e o número abre (`docs/05` §5.1), depois de [flipDelay].
+class SeatCards extends StatefulWidget {
+  const SeatCards({
+    super.key,
     required this.cards,
-    required this.backSku,
-    required this.dimmed,
-    required this.flipDelay,
-    required this.bestHand,
+    this.dimmed = false,
+    this.flipDelay = Duration.zero,
+    this.bestHand = false,
   });
 
   final List<CardDto> cards;
-  final String backSku;
   final bool dimmed;
   final Duration flipDelay;
   final bool bestHand;
 
+  /// Valor só se o servidor mandou a face aberta (`faceUp`); `null` = fechada.
+  static int? faceValue(CardDto c) => switch (c) {
+        PublicCardDto(:final value) => value,
+        OwnCardDto(:final value, faceUp: true) => value,
+        _ => null,
+      };
+
+  static CardOrigin? _origin(CardDto c) => switch (c) {
+        PublicCardDto(:final origin) => origin,
+        OwnCardDto(:final origin) => origin,
+        _ => null,
+      };
+
+  @override
+  State<SeatCards> createState() => SeatCardsState();
+}
+
+/// Estado do [SeatCards]. Público só para os testes lerem o que está desenhado.
+class SeatCardsState extends State<SeatCards>
+    with SingleTickerProviderStateMixin {
+  /// `scaleX` das cartas em [_turning].
+  late final AnimationController _turn =
+      AnimationController(vsync: this, value: 1);
+
+  /// O que está desenhado; atrasa em relação a `widget.cards` enquanto o giro não troca o lado.
+  late List<CardDto> _shown = widget.cards;
+  Set<int> _turning = const <int>{};
+  Timer? _delay;
+  int _generation = 0;
+
+  /// Cartas ainda desenhadas como fechadas.
+  @visibleForTesting
+  int get debugClosed =>
+      _shown.where((c) => SeatCards.faceValue(c) == null).length;
+
+  @visibleForTesting
+  bool get debugTurning => _turn.value != 1;
+
+  @override
+  void didUpdateWidget(SeatCards oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(oldWidget.cards, widget.cards)) return;
+    final opened = <int>{
+      if (widget.cards.length >= _shown.length)
+        for (var i = 0; i < _shown.length; i++)
+          if (SeatCards.faceValue(_shown[i]) == null &&
+              SeatCards.faceValue(widget.cards[i]) != null)
+            i,
+    };
+    // o mesmo giro continua: um snapshot novo não o recomeça
+    if (opened.isNotEmpty && setEquals(opened, _turning)) return;
+    // já trocou de lado e falta só abrir: atualiza sem cortar o fim do giro
+    if (opened.isEmpty &&
+        widget.cards.length >= _shown.length &&
+        _turning.every((i) => SeatCards.faceValue(_shown[i]) != null)) {
+      _shown = widget.cards;
+      return;
+    }
+    _generation++;
+    _delay?.cancel();
+    _turn.value = 1;
+    _turning = opened;
+    if (opened.isEmpty) {
+      _shown = widget.cards;
+      return;
+    }
+    final generation = _generation;
+    if (widget.flipDelay > Duration.zero && !_reduceMotion) {
+      _delay = Timer(widget.flipDelay, () => unawaited(_open(generation)));
+    } else {
+      unawaited(_open(generation));
+    }
+  }
+
+  @override
+  void dispose() {
+    _delay?.cancel();
+    _turn.dispose();
+    super.dispose();
+  }
+
+  bool get _reduceMotion =>
+      MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+  Future<void> _open(int generation) async {
+    if (!mounted || generation != _generation) return;
+    final half =
+        _reduceMotion ? CardMotion.reducedTransition ~/ 2 : CardMotion.flipHalf;
+    try {
+      await _turn
+          .animateTo(0, duration: half, curve: CardMotion.flipInCurve)
+          .orCancel;
+      if (!mounted || generation != _generation) return;
+      setState(() => _shown = widget.cards);
+      await _turn
+          .animateTo(1, duration: half, curve: CardMotion.flipOutCurve)
+          .orCancel;
+      if (mounted && generation == _generation) _turning = const <int>{};
+    } on TickerCanceled {
+      // outra mudança (ou o dispose) interrompeu este giro
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (cards.isEmpty) return const SizedBox.shrink();
+    if (_shown.isEmpty) return const SizedBox.shrink();
     final grid = PixelGrid.of(context);
-    final plan = MiniHandPlan.of(<MiniCard>[
-      for (final c in cards) (value: faceValue(c), revealed: _revealed(c)),
+    final brightness = widget.dimmed ? 0.55 : 1.0;
+    final plan = SeatCardsPlan.of(<SeatCard>[
+      for (final c in _shown)
+        (value: SeatCards.faceValue(c), origin: SeatCards._origin(c)),
     ]);
     return Stack(
       clipBehavior: Clip.none,
       children: <Widget>[
-        for (var i = 0; i < cards.length; i++)
+        for (var i = 0; i < _shown.length; i++)
           if (plan.slots[i] case final slot?)
             Positioned(
-              // a carta que muda de linha no showdown mantém o estado (e o flip)
               key: ValueKey<int>(i),
               left: grid.toDp(slot.left),
               top: grid.toDp(slot.top),
-              child: slot.chip
-                  ? _ValueChip(
-                      value: faceValue(cards[i])!,
-                      widthAp: slot.width,
-                      brightness: dimmed ? 0.55 : 1,
-                      bestHand: bestHand,
-                    )
-                  : ClipRect(
-                      clipper: _StripClipper(
-                        slot.height < CardSize.mini.heightAp
-                            ? grid.toDp(slot.height)
-                            : null,
-                      ),
-                      child: CardWidget(
-                        size: CardSize.mini,
-                        value: faceValue(cards[i]),
-                        backSku: backSku,
-                        dimmed: dimmed,
-                        dimmedBrightness: 0.55,
-                        flipDelay: flipDelay,
-                        bestHand: bestHand,
-                      ),
-                    ),
+              child: _turned(
+                i,
+                SeatCardTile(
+                  value: SeatCards.faceValue(_shown[i]),
+                  brightness: brightness,
+                  bestHand: widget.bestHand,
+                ),
+              ),
             ),
         if (plan.overflowSlot case final slot?)
           Positioned(
             key: const Key('opponent-overflow'),
             left: grid.toDp(slot.left),
             top: grid.toDp(slot.top),
-            child: _SignedTile(
-              sign: '+',
-              digits: '${plan.overflow}',
-              widthAp: slot.width,
-              fill: LimiarColors.ink900,
-              ink: LimiarColors.text100,
+            child: _Overflow(
+              hidden: plan.overflow,
+              color: dimColor(LimiarColors.text300, brightness),
             ),
           ),
       ],
     );
   }
 
-  static bool _revealed(CardDto c) => switch (c) {
-        PublicCardDto(origin: CardOrigin.reveal) => true,
-        OwnCardDto(origin: CardOrigin.reveal) => true,
-        _ => false,
-      };
-
-  /// Valor só se o servidor mandou a face aberta (`faceUp`); fechada = verso.
-  static int? faceValue(CardDto c) => switch (c) {
-        PublicCardDto(:final value) => value,
-        OwnCardDto(:final value, faceUp: true) => value,
-        _ => null,
-      };
+  Widget _turned(int i, Widget tile) => _turning.contains(i)
+      ? AnimatedBuilder(
+          animation: _turn,
+          child: tile,
+          builder: (context, child) => Transform(
+            alignment: Alignment.center,
+            transform: Matrix4.diagonal3Values(_turn.value, 1, 1),
+            child: child,
+          ),
+        )
+      : tile;
 }
 
-/// Valor sem a carta: uma plaquinha de papel, para duas fichas vizinhas não se lerem como um
-/// número só (`5` e `1` ≠ `51`). Tinta `cardInk`; o −1 em `jade700`, com o sinal.
-class _ValueChip extends StatelessWidget {
-  const _ValueChip({
+/// Uma carta do assento: papel com os cantos cortados, sombra no feltro e o número com sombra
+/// (`cardInk`; o −1 em `jade700`, com o sinal). [value] `null` = fechada: só um tracinho.
+class SeatCardTile extends StatelessWidget {
+  const SeatCardTile({
+    super.key,
     required this.value,
-    required this.widthAp,
-    required this.brightness,
-    required this.bestHand,
+    this.brightness = 1,
+    this.bestHand = false,
   });
 
-  final int value;
-  final int widthAp;
+  final int? value;
   final double brightness;
+
+  /// Melhor mão do showdown: contorno `gold500`.
   final bool bestHand;
 
   @override
   Widget build(BuildContext context) {
     final grid = PixelGrid.of(context);
-    return SizedBox(
-      width: grid.toDp(widthAp),
-      height: grid.toDp(kChipHeightAp),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: <Widget>[
-          _SignedTile(
-            sign: value < 0 ? '−' : '',
-            digits: '${value.abs()}',
-            widthAp: widthAp,
-            fill: dimColor(LimiarColors.paper100, brightness),
-            ink: dimColor(
-              value < 0 ? LimiarColors.jade700 : LimiarColors.cardInk,
-              brightness,
-            ),
-          ),
-          if (bestHand)
-            Positioned(
-              left: -grid.ap,
-              top: -grid.ap,
-              right: -grid.ap,
-              bottom: -grid.ap,
-              child: CustomPaint(
-                painter: CardOutlinePainter(
-                  color: LimiarColors.gold500,
-                  apDp: grid.ap,
-                ),
-              ),
-            ),
+    final v = value;
+    final width = seatCardWidthAp(v);
+    Color dim(Color c) => dimColor(c, brightness);
+    Widget box(int left, int top, int w, int h, Color color) => Positioned(
+          left: grid.toDp(left),
+          top: grid.toDp(top),
+          width: grid.toDp(w),
+          height: grid.toDp(h),
+          child: ColoredBox(color: color),
+        );
+    // o meio do glifo de 7 ap, depois de 1 ap de margem
+    const middle = 4;
+    const h = kSeatCardHeightAp;
+
+    final List<Widget> parts;
+    if (v == null) {
+      parts = <Widget>[
+        box(
+          0,
+          h - kClosedDashHeightAp,
+          width,
+          kClosedDashHeightAp,
+          dim(LimiarColors.text300),
+        ),
+      ];
+    } else {
+      final paper = dim(LimiarColors.paper100);
+      final shade = dim(LimiarColors.paper300);
+      final ink = dim(v < 0 ? LimiarColors.jade700 : LimiarColors.cardInk);
+      parts = <Widget>[
+        if (bestHand)
+          box(-1, -1, width + 2, h + 2, LimiarColors.gold500)
+        else ...<Widget>[
+          box(1, 1, width, h - 1, LimiarColors.ink900),
+          box(1, h, width - 1, 1, LimiarColors.ink900),
         ],
-      ),
+        box(1, 0, width - 2, h, paper),
+        box(0, 1, width, h - 2, paper),
+        if (v < 0) box(2, middle + 1, kSeatSignAp, 1, shade),
+        if (v < 0) box(1, middle, kSeatSignAp, 1, ink),
+        Positioned(
+          left: grid.toDp(v < 0 ? kSeatSignAp + 1 : 1),
+          top: grid.toDp(1),
+          child: PixelDigits('${v.abs()}', color: ink, shadowColor: shade),
+        ),
+      ];
+    }
+    return SizedBox(
+      width: grid.toDp(width),
+      height: grid.toDp(h),
+      child: Stack(clipBehavior: Clip.none, children: parts),
     );
   }
 }
 
-/// Plaquinha com um sinal estreito opcional (`−` ou `+`, desenhado) e os dígitos.
-class _SignedTile extends StatelessWidget {
-  const _SignedTile({
-    required this.sign,
-    required this.digits,
-    required this.widthAp,
-    required this.fill,
-    required this.ink,
-  });
+/// Etiqueta `+k` das compradas resumidas, sem fundo (não é uma carta).
+class _Overflow extends StatelessWidget {
+  const _Overflow({required this.hidden, required this.color});
 
-  final String sign;
-  final String digits;
-  final int widthAp;
-  final Color fill;
-  final Color ink;
+  final int hidden;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
@@ -684,49 +721,22 @@ class _SignedTile extends StatelessWidget {
           top: grid.toDp(top),
           width: grid.toDp(width),
           height: grid.toDp(height),
-          child: ColoredBox(color: ink),
+          child: ColoredBox(color: color),
         );
-    // o meio do glifo de 7 ap, depois de 1 ap de margem
-    const middle = 4;
-    // o "+" tem 1 ap de vão antes dos dígitos; no "−1" a coluna vazia do glifo faz o vão
-    final digitsLeft = switch (sign) {
-      '+' => kChipSignAp + 2,
-      '−' => kChipSignAp + 1,
-      _ => 1,
-    };
     return SizedBox(
-      width: grid.toDp(widthAp),
-      height: grid.toDp(kChipHeightAp),
-      child: ColoredBox(
-        color: fill,
-        child: Stack(
-          children: <Widget>[
-            if (sign.isNotEmpty) bar(1, middle, kChipSignAp, 1),
-            if (sign == '+') bar(2, middle - 1, 1, 3),
-            Positioned(
-              left: grid.toDp(digitsLeft),
-              top: grid.toDp(1),
-              child: PixelDigits(digits, color: ink),
-            ),
-          ],
-        ),
+      width: grid.toDp(overflowWidthAp(hidden)),
+      height: grid.toDp(kSeatCardHeightAp),
+      child: Stack(
+        children: <Widget>[
+          bar(0, 4, kSeatSignAp, 1),
+          bar(1, 3, 1, 3),
+          Positioned(
+            left: grid.toDp(kSeatSignAp + 1),
+            top: grid.toDp(1),
+            child: PixelDigits('$hidden', color: color),
+          ),
+        ],
       ),
     );
   }
-}
-
-/// Corta a carta encaixada na altura [heightDp]; `null` não corta (o contorno da melhor mão e a
-/// elevação passam da carta).
-class _StripClipper extends CustomClipper<Rect> {
-  const _StripClipper(this.heightDp);
-
-  final double? heightDp;
-
-  @override
-  Rect getClip(Size size) => heightDp == null
-      ? (Offset.zero & size).inflate(size.longestSide)
-      : Rect.fromLTWH(0, 0, size.width, heightDp!);
-
-  @override
-  bool shouldReclip(_StripClipper old) => old.heightDp != heightDp;
 }

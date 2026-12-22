@@ -217,14 +217,14 @@ Referência: 360×780 dp (180×390 ap com `artScale/dpr = 2`). Percentuais da al
 │        ┌────┐     ┌────┐     ┌────┐      │
 │        │ O2 │     │ O3 │     │ O4 │      │      Arco de oponentes: até 5
 │        └────┘     └────┘     └────┘      │      (3 no topo, 2 nas laterais)
-│        ▔▔    ▔▔     ▔▔                 │      ▔ fechada (só o topo do verso)
-│        ▣  540 ▣▣ 90  ▣  1,2k            │ 28%  ▣ à mostra (mini), linha de baixo (§4.4)
+│       5 _ _     2 _ _ 3    1 _ _ 6 2     │      5 = cartinha à mostra, só o número
+│         540       90         1,2k        │ 28%  _ = carta fechada, tracinho (§4.4)
 │        ●40    ●20     —                  │      avatar 32 ap + anel do timer
 │ ┌────┐                            ┌────┐ │      ● = aposta da rodada (§4.4)
 │ │ O1 │                            │ O5 │ │
 │ └────┘                            └────┘ │
-│  ▔▔                               ▔▔     │
-│  ▣  300                           ▣  80  │
+│ 4 _ _ 1                          3 _ _   │
+│  300                              80     │
 │ ●20                              —       │
 ├──────────────────────────────────────────┤
 │ [baralho 14]    ╔═══════════╗            │
@@ -342,27 +342,29 @@ A "melhor mão" do showdown (§5.1) continua só nas cartas e só para quem cheg
 
 ---
 
-**Cartas do oponente em dois grupos (P-144, D-131).** O assento separa as **fechadas** (só o verso, `faceUp: false`) das **à mostra** (`faceUp: true`: a revelada, as compradas e, no showdown, as que o servidor abriu). O cliente agrupa só por `faceUp` e acha a revelada por `origin`; não calcula nada.
+**Cartas do oponente (P-144, D-131).** O assento mostra **só o número** de cada carta à mostra, numa cartinha de papel, e **um tracinho** por carta fechada. O verso não é desenhado. O estilo é o mesmo para qualquer quantidade de cartas. O cliente separa por `faceUp`, acha a revelada e as compradas por `origin` e não calcula nada: nenhuma soma ou total da mão alheia aparece.
 
-*Conta de largura* (assento de 34 ap; colunas de 36 ap em 180 ap; mini de 14×20 ap). Lado a lado, como no leque local: 2 fechadas com passo 3 ocupam 17 ap, vão + linha pontilhada 3 ap, 1 aberta 14 ap = 34 ap. A 2ª aberta já precisaria de mais 4 ap (38 > 34). O pior caso (`01` §2–3: 35 cartas, mínimo 4 jogadores × 3 = 12 distribuídas, 23 para um só assento comprar) é **2 fechadas + 24 à mostra** na mão, e **26 à mostra** no showdown. Por isso os grupos ficam em **duas linhas**, sem linha pontilhada (o vão e o contraste verso × face bastam).
+| Elemento | Especificação |
+|---|---|
+| À mostra | 7×9 ap (o −1, 9×9 ap): papel `paper100` com os cantos de 1 ap cortados, sombra `ink900` de 1 ap no feltro, `PixelDigits` escala 1 em `cardInk` com sombra `paper300`. O −1 é `jade700`, com sinal estreito de 3 ap (o glifo de 5 ap levaria a carta a 13 ap) |
+| Fechada | Tracinho de 3×2 ap em `text300`, na base da fileira |
+| Ordem | Revelada, fechadas, compradas (ordem do servidor): `5 _ _ 1 2`. No showdown o número entra no lugar do tracinho |
+| Vão | 1 ap; nenhuma carta cobre outra, então todo valor visível aparece inteiro |
+| Melhor mão | Contorno `gold500` de 1 ap nas cartinhas, sem subir |
+| Desistiu | Tudo a 55% de brilho |
 
-| Linha | `y` no assento | Conteúdo |
-|---|---|---|
-| Fechadas | 23–29 ap (6 ap) | Só o topo do verso mini, encaixado sobre a base do avatar. Passo `min(15, 20 / (n − 1))`: 2 cartas = 29 ap, sem se tocar; 3 = 34 ap |
-| Vão | 29–31 ap | Vazio |
-| À mostra | 31–51 ap | Minis ou fichas de valor (abaixo) |
+*Conta de largura* (assento de 34 ap; colunas de 36 ap em 180 ap): revelada + 2 fechadas + 2 compradas = 7 + 3 + 3 + 7 + 7 + 4 vãos = **31 ap** (33 com um −1), uma fileira só. O pior caso (`01` §2–3: 35 cartas, mínimo 4 jogadores × 3 = 12 distribuídas, 23 para um só assento comprar) é **2 fechadas + 24 à mostra**, e **26 à mostra** no showdown.
 
-**Todo valor visível aparece inteiro.** O selo do canto da mini termina a 7 ap da borda (a 13 ap no −1). Meio selo mente: um `−1` cortado se lê `−` e, junto do vizinho, `− 7` vira −7.
+1. Coube em 34 ap: **uma fileira**, em `y` 37–46 ap, toda abaixo do avatar.
+2. Não coube: as três iniciais em cima (`y` 32–41) e as compradas embaixo (42–51).
+3. As compradas não cabem numa fileira: tudo corre nas duas, na mesma ordem.
+4. Ainda não coube: as **compradas mais antigas** viram `+k` (`text300`, sem fundo), logo depois das iniciais. A revelada e as fechadas nunca somem. Com 2 fechadas cabem 7 à mostra positivas sem `+k`; com `+k` ficam visíveis pelo menos 6, ou 4 em mãos com vários −1.
 
-- **Minis**, enquanto cada carta coberta puder mostrar o selo inteiro (passo ≥ 7 ap; ≥ 13 ap no −1; a soma dos passos ≤ 20 ap): até 3 cartas, ou 2 cobertas com um −1 entre elas.
-- **Fichas de valor**, daí em diante: plaquinhas de papel (`paper100`) de 9 ap de altura, com `cardInk` e o −1 em `jade700`, para duas vizinhas não se lerem como um número só. Largura 7 ap; o −1, 9 ap (sinal estreito de 3 ap, desenhado). Vão de 2 ap, até duas fileiras, na ordem do servidor. Cabem 8 positivas.
-- Se não couberem, somem as **mais antigas, nunca a revelada** (`origin: reveal`), e a etiqueta `+k` (fundo `ink900`) abre a primeira fileira. Com até 7 cartas −1 no baralho, ficam sempre visíveis pelo menos 5 à mostra (ou todas, se forem menos).
-- Desenhado em código, sem asset novo. A melhor mão do showdown contorna as fichas em `gold500`; na ficha não há flip.
-
-- Grupo vazio some. Sem cartas à mostra (escolha da revelada), as fechadas aparecem inteiras na linha de baixo.
-- O showdown vira as fechadas, que passam para a linha de baixo. No `Desistir`, o que continuar fechado fica acinzentado como hoje.
-- O nome desce para 52 ap: o assento cresce 5 ap (70 ap + nome; ≈ 79,5 ap com texto 1,3, dentro dos 80 ap mínimos do arco).
+- Com duas fileiras, a de cima cobre 2 ap da base do anel do avatar, nunca o rosto.
+- Quando o servidor abre uma fechada (revelação e showdown), o tracinho se fecha (`scaleX` 1 → 0), as posições são refeitas e o número abre (0 → 1), com os tempos e o escalonamento de "Virar" (§5.1), sem o overshoot. "Reduzir movimento": 150 ms, sem escalonar.
+- O nome fica em 52 ap: o assento tem 70 ap + nome (≈ 79,5 ap com texto 1,3, dentro dos 80 ap mínimos do arco).
 - Leitor de tela: "N fechadas, M à mostra" (grupo vazio omitido), com M contando todas, inclusive as resumidas em `+k`.
+- Desenhado em código, sem asset novo.
 
 ---
 
@@ -448,9 +450,9 @@ Física: `SpringSimulation` + `AnimationController.animateWith` (sem pacote extr
 | **Virar** | `scaleX` 1 → 0 (90 ms, easeIn), troca verso/face, 0 → 1 (90 ms, easeOut) + overshoot de mola leve (`stiffness 600, damping 20`, partindo de 1,0 com velocidade 4/s: ≈ 10% de overshoot; D-039) |
 | **Selecionar** (escolha da revelada) | Sobe −6 ap, escala 1,06, mola `stiffness 520, damping 26`; as outras cartas escurecem para 70% |
 | **Tilt pseudo-3D** (tocar/arrastar) | `Matrix4.identity()..setEntry(3, 2, 0.0015)..rotateX(-dy·θ)..rotateY(dx·θ)`, com `dx, dy` ∈ [−1, 1] (posição do dedo em relação ao centro da carta) e `θ` máx. 14°. Uma faixa de brilho de 1 ap (`paper100` → branco 30%) desliza na direção oposta. Ao soltar: volta com mola `stiffness 300, damping 16` (1 balanço visível) |
-| **Desistir** | As cartas deslizam 12 ap para baixo, inclinam 8° e somem (220 ms, easeIn). As cartas do oponente viram mini fechadas acinzentadas. Quem entra na mesa já desistido (snapshot, reconexão) vê as cartas apagadas, sem animar |
+| **Desistir** | As cartas deslizam 12 ap para baixo, inclinam 8° e somem (220 ms, easeIn). As cartas do oponente ficam a 55% de brilho no lugar (§4.4). Quem entra na mesa já desistido (snapshot, reconexão) vê as cartas apagadas, sem animar |
 | **Revelação simultânea** | Todas as reveladas viram juntas, 40 ms de diferença em ordem horária a partir do jogador local, que não entra na conta (só cosmético; o evento é único) |
-| **Showdown** | As fechadas viram em sequência por assento (120 ms), na mesma ordem horária. A melhor mão sobe 4 ap com borda `gold500` (1 ap, por fora da carta). **"Melhor mão" é decisão do servidor** (`AGENTS.md` §4, regra 1): os vencedores do pote principal (`PotsAwarded.pots[0].winners`) que chegaram ao showdown; empate acende todos; vitória por W.O. (`byForfeit`) não acende ninguém. O cliente nunca compara mãos |
+| **Showdown** | As fechadas viram em sequência por assento (120 ms), na mesma ordem horária. A melhor mão sobe 4 ap com borda `gold500` (1 ap, por fora da carta); no assento do oponente, só a borda (§4.4). **"Melhor mão" é decisão do servidor** (`AGENTS.md` §4, regra 1): os vencedores do pote principal (`PotsAwarded.pots[0].winners`) que chegaram ao showdown; empate acende todos; vitória por W.O. (`byForfeit`) não acende ninguém. O cliente nunca compara mãos |
 
 ### 5.2 Números, fichas e tela
 
@@ -544,4 +546,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior). Por padrão respeit
 | 2026-12-21 | D-104 | §4.6: `obtained` só diz que o jogador respondeu (sem `npa`; a personalização segue o TC string que o SDK lê); o fluxo do UMP é refeito a cada vídeo; o Perfil atualiza as informações de consentimento, sem formulário, antes de ler o requisito das opções de privacidade (P-214 texto, P-216; SEC-R132-01..03). Sem regra de `01`/`02`, sem mudança de contrato; sem asset novo | Mobile & Game Feel Dev |
 | 2026-12-21 | D-110 | §4.6: o Perfil não chama o UMP num build sem bloco de anúncio; uma atualização bem-sucedida das informações de consentimento por sessão do app basta para o Perfil, e a falha é tentada de novo na abertura seguinte (P-249, SEC-R142-02); o fluxo do vídeo não muda. Sem regra de `01`/`02`, sem mudança de contrato; sem asset novo | Mobile & Game Feel Dev |
 | 2026-12-22 | D-118 | §4.6: a atualização das informações de consentimento feita para o Perfil vale 24 h (antes: enquanto o processo vivesse) e vídeo e Perfil esperam a mesma atualização em voo (P-272, SEC-R147-01 e 02); regiões do UMP descritas como no SDK e na página do Google, não só EEA e Reino Unido (P-274, SEC-R147-04). Sem regra de `01`/`02`, sem mudança de contrato; sem asset novo | Mobile & Game Feel Dev |
-| 2026-12-22 | D-131 | §4 e §4.4: cartas do oponente em duas linhas, fechadas (só o topo do verso) sobre as à mostra, com a conta de largura do pior caso (2 + 24; 26 no showdown); fichas de valor quando as minis cortariam o valor, a revelada sempre visível e `+k` quando as fichas não cabem (M4-T26; P-144). Sem asset novo, sem mudança de contrato | Mobile & Game Feel Dev |
+| 2026-12-22 | D-131 | §4, §4.4 e §5.1: cartas do oponente viram cartinhas só com o número (sombra no número, fundo de papel) e um tracinho por carta fechada, sem o verso; uma fileira no caso comum, duas e `+k` nas mãos grandes; abertura própria no showdown (M4-T26; P-144). Sem asset novo, sem mudança de contrato | Mobile & Game Feel Dev (escolha do PO) |

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,37 +11,31 @@ import 'package:limiar/features/table/layout/table_geometry.dart';
 import 'package:limiar/features/table/layout/table_screen.dart';
 import 'package:limiar/features/table/state/table_state.dart';
 import 'package:limiar/features/table/state/table_store.dart';
-import 'package:limiar/features/table/widgets/card_widget.dart';
 
 import '../../../support/table_harness.dart';
 
-/// Cartas do oponente em dois grupos (`docs/05` §4.4; P-144).
+/// Cartas do oponente: cartinhas com o número e um tracinho por fechada (`docs/05` §4.4; P-144).
 
-/// [closed] fechadas e depois [values] à mostra; a primeira à mostra é a revelada.
-List<MiniCard> _cards(int closed, List<int> values, {int revealedAt = 0}) =>
-    <MiniCard>[
-      for (var i = 0; i < closed; i++) (value: null, revealed: false),
+/// [closed] fechadas, a revelada ([values] vazio = sem ela) e o resto comprado; [opened] iniciais
+/// abertas no showdown.
+List<SeatCard> _cards(
+  int closed,
+  List<int> values, {
+  List<int> opened = const <int>[],
+}) =>
+    <SeatCard>[
+      for (var i = 0; i < closed; i++) (value: null, origin: null),
+      for (final v in opened) (value: v, origin: CardOrigin.showdown),
       for (var i = 0; i < values.length; i++)
-        (value: values[i], revealed: i == revealedAt),
+        (value: values[i], origin: i == 0 ? CardOrigin.reveal : CardOrigin.hit),
     ];
 
-Rect _rect(MiniSlot s) => Rect.fromLTWH(
+Rect _rect(SeatCardSlot s) => Rect.fromLTWH(
       s.left.toDouble(),
       s.top.toDouble(),
       s.width.toDouble(),
-      s.height.toDouble(),
+      kSeatCardHeightAp.toDouble(),
     );
-
-/// O que precisa ficar descoberto: na mini, o selo do canto (a 1 ap da borda, sem a margem
-/// direita); a ficha inteira.
-Rect _valueRect(MiniSlot s, int value) => s.chip
-    ? _rect(s)
-    : Rect.fromLTWH(
-        s.left + 1.0,
-        s.top + 1.0,
-        cornerWidthAp(value) - 1.0,
-        9,
-      );
 
 /// Valores de teste: tudo positivo, tudo −1, −1 alternado e um baralho misto.
 List<List<int>> _valueSets(int n) => <List<int>>[
@@ -50,6 +46,46 @@ List<List<int>> _valueSets(int n) => <List<int>>[
         for (var i = 0; i < n; i++) const [5, 1, 2, -1, 3, 6, 1][i % 7],
       ],
     ];
+
+/// Confere o plano: tudo dentro do assento, nada sobre nada, a conta fecha e as iniciais ficam.
+void _check(List<SeatCard> cards) {
+  final plan = SeatCardsPlan.of(cards);
+  final reason = '$cards';
+  expect(plan.slots.length, cards.length, reason: reason);
+  final rects = <Rect>[
+    for (final slot in plan.slots)
+      if (slot != null) _rect(slot),
+    if (plan.overflowSlot case final slot?) _rect(slot),
+  ];
+  for (var i = 0; i < rects.length; i++) {
+    final r = rects[i];
+    expect(r.left, greaterThanOrEqualTo(0), reason: reason);
+    expect(
+      r.right,
+      lessThanOrEqualTo(TableGeometry.seatWidthAp),
+      reason: reason,
+    );
+    expect(r.top, greaterThanOrEqualTo(0), reason: reason);
+    expect(
+      r.bottom,
+      lessThanOrEqualTo(SeatMetrics.cardsHeightAp),
+      reason: reason,
+    );
+    for (final other in rects.skip(i + 1)) {
+      expect(r.overlaps(other), isFalse, reason: reason);
+    }
+  }
+  expect(
+    plan.slots.where((s) => s == null).length,
+    plan.overflow,
+    reason: reason,
+  );
+  for (var i = 0; i < cards.length; i++) {
+    if (cards[i].origin != CardOrigin.hit) {
+      expect(plan.slots[i], isNotNull, reason: 'inicial $i some: $reason');
+    }
+  }
+}
 
 const _hidden = HiddenCardDto();
 PublicCardDto _open(int v, [CardOrigin origin = CardOrigin.hit]) =>
@@ -76,6 +112,51 @@ TableState _allSeats(List<CardDto> cards, {SeatStatus? status}) {
   return s;
 }
 
+/// Telas de referência do MOB-03.
+const _screens = <(String, Size, double, EdgeInsets, double)>[
+  ('360x640_texto1_0', Size(360, 640), 2, EdgeInsets.only(top: 24), 1),
+  ('360x640_texto1_3', Size(360, 640), 2, EdgeInsets.only(top: 24), 1.3),
+  (
+    '430x932_texto1_0',
+    Size(430, 932),
+    3,
+    EdgeInsets.only(top: 47, bottom: 34),
+    1,
+  ),
+  (
+    '430x932_texto1_3',
+    Size(430, 932),
+    3,
+    EdgeInsets.only(top: 47, bottom: 34),
+    1.3,
+  ),
+];
+
+/// Showdown premiado (fixture 04): todos abriram, menos o assento 1, que desistiu.
+TableState _showdown() {
+  var s = withPlayers(stateAfter('04-aposta-call-compra', 43), 6);
+  for (final seat in <int>[0, 2, 4, 5]) {
+    s = _withCards(
+      s,
+      seat,
+      <CardDto>[
+        _open(2, CardOrigin.showdown),
+        _open(4, CardOrigin.reveal),
+        _open(seat == 5 ? -1 : 3, CardOrigin.showdown),
+        _open(1),
+        if (seat != 4) _open(-1),
+      ],
+      status: SeatStatus.active,
+    );
+  }
+  return _withCards(
+    s,
+    1,
+    <CardDto>[_hidden, _open(1, CardOrigin.reveal), _hidden],
+    status: SeatStatus.folded,
+  );
+}
+
 class _Store extends TableStore {
   _Store(this.initial);
 
@@ -88,148 +169,91 @@ class _Store extends TableStore {
 }
 
 void main() {
-  group('MiniHandPlan', () {
+  group('SeatCardsPlan', () {
     test(
-      '0..3 fechadas × 0..26 à mostra: todo valor visível inteiro, revelada sempre visível',
-      () {
-        for (var closed = 0; closed <= 3; closed++) {
-          for (var open = 0; open <= 26; open++) {
-            for (final values in _valueSets(open)) {
-              for (final revealedAt in <int>{0, open ~/ 2, open - 1}) {
-                if (open > 0 && revealedAt < 0) continue;
-                final cards = _cards(closed, values, revealedAt: revealedAt);
-                final plan = MiniHandPlan.of(cards);
-                final reason = '$closed + $values (revelada $revealedAt)';
-                final placed = <(int, MiniSlot)>[
-                  for (var i = 0; i < cards.length; i++)
-                    if (plan.slots[i] case final slot?) (i, slot),
-                ];
-                final all = <MiniSlot>[
-                  for (final (_, slot) in placed) slot,
-                  if (plan.overflowSlot case final slot?) slot,
-                ];
-                for (final slot in all) {
-                  final r = _rect(slot);
-                  expect(r.left, greaterThanOrEqualTo(0), reason: reason);
-                  expect(
-                    r.right,
-                    lessThanOrEqualTo(TableGeometry.seatWidthAp),
-                    reason: reason,
-                  );
-                  expect(
-                    r.bottom,
-                    lessThanOrEqualTo(SeatMetrics.cardsHeightAp),
-                    reason: reason,
-                  );
-                }
-                final shownOpen = placed.where((p) => p.$1 >= closed).toList();
-                expect(
-                  placed.length - shownOpen.length,
-                  closed,
-                  reason: reason,
-                );
-                expect(shownOpen.length + plan.overflow, open, reason: reason);
-                if (open > 0) {
-                  expect(
-                    plan.slots[closed + revealedAt],
-                    isNotNull,
-                    reason: reason,
-                  );
-                }
-                for (var k = 0; k < shownOpen.length; k++) {
-                  final (i, slot) = shownOpen[k];
-                  final value = _valueRect(slot, cards[i].value!);
-                  // nada pintado depois cobre o valor
-                  for (final (_, later) in shownOpen.skip(k + 1)) {
-                    expect(
-                      value.overlaps(_rect(later)),
-                      isFalse,
-                      reason: reason,
-                    );
-                  }
-                  if (plan.overflowSlot case final extra?) {
-                    expect(
-                      value.overlaps(_rect(extra)),
-                      isFalse,
-                      reason: reason,
-                    );
-                  }
-                  for (final (_, h) in placed.take(closed)) {
-                    expect(
-                      _rect(h).overlaps(_rect(slot)),
-                      isFalse,
-                      reason: reason,
-                    );
-                  }
-                }
-              }
-            }
+        '0..3 fechadas × 0..24 à mostra: todo valor inteiro, iniciais visíveis',
+        () {
+      for (var closed = 0; closed <= 3; closed++) {
+        for (var open = 0; open <= 24; open++) {
+          for (final values in _valueSets(open)) {
+            _check(_cards(closed, values));
           }
         }
-      },
-    );
-
-    test('fechadas em cima (só o topo), à mostra embaixo (carta inteira)', () {
-      final plan = MiniHandPlan.of(_cards(2, <int>[5]));
-      expect(plan.slots[0]!.top, 0);
-      expect(plan.slots[0]!.height, 6);
-      expect(plan.slots[2]!.top, 8);
-      expect(plan.slots[2]!.height, 20);
-      // as duas fechadas não se tocam
-      expect(
-        plan.slots[1]!.left - plan.slots[0]!.left,
-        greaterThanOrEqualTo(14),
-      );
-    });
-
-    test('sem à mostra, as fechadas aparecem inteiras na linha de baixo', () {
-      for (final slot in MiniHandPlan.of(_cards(3, <int>[])).slots) {
-        expect(slot!.top, 8);
-        expect(slot.height, 20);
       }
     });
 
-    test('grupo vazio não ocupa lugar', () {
+    test('showdown: 2 abertas + a revelada + 0..23 compradas', () {
+      for (var bought = 0; bought <= 23; bought++) {
+        for (final values in _valueSets(bought + 1)) {
+          for (final opened in const <List<int>>[
+            <int>[7, 3],
+            <int>[-1, 3],
+            <int>[-1, -1],
+          ]) {
+            _check(_cards(0, values, opened: opened));
+          }
+        }
+      }
+    });
+
+    test('ordem na tela: revelada, fechadas, compradas; uma fileira se couber',
+        () {
+      // no snapshot a revelada está no meio das fechadas
+      final plan = SeatCardsPlan.of(const <SeatCard>[
+        (value: null, origin: null),
+        (value: 5, origin: CardOrigin.reveal),
+        (value: null, origin: null),
+        (value: 1, origin: CardOrigin.hit),
+        (value: 2, origin: CardOrigin.hit),
+      ]);
+      final lefts = plan.slots.map((s) => s!.left).toList();
+      expect(lefts[1], lessThan(lefts[0]));
+      expect(lefts[0], lessThan(lefts[2]));
+      expect(lefts[2], lessThan(lefts[3]));
+      expect(lefts[3], lessThan(lefts[4]));
+      expect(plan.slots.map((s) => s!.top).toSet(), <int>{5});
+    });
+
+    test('a fileira única fica abaixo do avatar e do anel', () {
       expect(
-        MiniHandPlan.of(_cards(0, <int>[2, 3])).slots.map((s) => s!.top),
-        <int>[8, 8],
+        SeatMetrics.cardsTopAp + kSeatCardRowAp ~/ 2,
+        greaterThan(SeatMetrics.ringAp),
       );
-      expect(MiniHandPlan.of(const <MiniCard>[]).slots, isEmpty);
     });
 
-    test('minis enquanto os valores cabem; depois, fichas', () {
-      bool chips(List<int> values) =>
-          MiniHandPlan.of(_cards(0, values)).slots.any((s) => s!.chip);
-      expect(chips(<int>[5, 1, 2]), isFalse);
-      expect(chips(<int>[-1, 7, 2]), isFalse);
-      expect(chips(<int>[5, 1, 2, 3]), isTrue);
-      expect(chips(<int>[-1, -1, 2]), isTrue);
+    test('sem caber numa fileira, as compradas descem', () {
+      final plan = SeatCardsPlan.of(_cards(2, <int>[3, -1, -1, -1]));
+      expect(plan.slots.map((s) => s!.top), <int>[0, 0, 0, 10, 10, 10]);
     });
 
-    test('até 8 positivas aparecem todas; a 9ª resume as mais antigas', () {
-      expect(MiniHandPlan.of(_cards(2, List<int>.filled(8, 1))).overflow, 0);
-      final plan = MiniHandPlan.of(_cards(2, List<int>.filled(9, 1)));
-      expect(plan.overflow, greaterThan(0));
-      // a revelada (a 1ª à mostra) fica; somem as seguintes
-      expect(plan.slots[2], isNotNull);
-      expect(plan.slots[3], isNull);
+    test('`+k` resume as compradas mais antigas', () {
+      final plan = SeatCardsPlan.of(_cards(2, List<int>.filled(12, 1)));
+      expect(plan.overflow, 6);
+      final bought = plan.slots.skip(3).toList();
+      expect(bought.take(plan.overflow), everyElement(isNull));
+      expect(bought.skip(plan.overflow), everyElement(isNotNull));
     });
-    test('nunca mostra menos que 5 cartas, com até 7 "−1" no baralho', () {
+
+    test('mínimo à mostra com 2 fechadas, até 14 abertas e até 7 "−1"', () {
+      var least = 99;
+      var leastPositive = 99;
       for (var open = 1; open <= 14; open++) {
         for (var mask = 0; mask < (1 << open); mask++) {
           final minus = mask.toRadixString(2).replaceAll('0', '').length;
           if (minus > 7) continue;
-          final plan = MiniHandPlan.of(<MiniCard>[
-            for (var i = 0; i < open; i++)
-              (value: mask & (1 << i) != 0 ? -1 : 3, revealed: i == 0),
-          ]);
-          expect(
-            open - plan.overflow,
-            greaterThanOrEqualTo(open < 5 ? open : 5),
-            reason: '$open à mostra, máscara $mask',
+          final plan = SeatCardsPlan.of(
+            _cards(2, <int>[
+              for (var i = 0; i < open; i++) mask & (1 << i) != 0 ? -1 : 3,
+            ]),
           );
+          if (plan.overflow > 0) {
+            least = math.min(least, open - plan.overflow);
+            if (minus == 0) leastPositive = open - plan.overflow;
+          }
         }
       }
+      expect(leastPositive, 6);
+      expect(least, 4);
     });
   });
 
@@ -239,13 +263,16 @@ void main() {
     Future<void> pump(
       WidgetTester tester,
       TableState s, {
+      Size size = const Size(360, 640),
+      double dpr = 2,
+      EdgeInsets safe = const EdgeInsets.only(top: 24),
       double textScale = 1,
     }) async {
       useScreen(
         tester,
-        logical: const Size(360, 640),
-        dpr: 2,
-        safe: const EdgeInsets.only(top: 24),
+        logical: size,
+        dpr: dpr,
+        safe: safe,
         textScale: textScale,
       );
       // desmonta antes: o `ProviderScope` não troca o override de um já montado
@@ -257,6 +284,13 @@ void main() {
 
     final cases = <String, TableState>{
       'fechadas': _allSeats(<CardDto>[_hidden, _hidden, _hidden]),
+      'comum': _allSeats(<CardDto>[
+        _hidden,
+        _open(5, CardOrigin.reveal),
+        _hidden,
+        _open(1),
+        _open(-1),
+      ]),
       'abertas': _allSeats(<CardDto>[
         _open(5, CardOrigin.showdown),
         _open(2, CardOrigin.reveal),
@@ -286,17 +320,53 @@ void main() {
     };
 
     for (final entry in cases.entries) {
-      for (final textScale in <double>[1, 1.3]) {
-        final scale = textScale == 1 ? '1_0' : '1_3';
-        testWidgets('golden ${entry.key}, texto $textScale', (tester) async {
-          await pump(tester, entry.value, textScale: textScale);
+      for (final (name, size, dpr, safe, textScale) in _screens) {
+        testWidgets('golden ${entry.key}, $name', (tester) async {
+          await pump(
+            tester,
+            entry.value,
+            size: size,
+            dpr: dpr,
+            safe: safe,
+            textScale: textScale,
+          );
           await expectLater(
             find.byKey(const Key('table-screen')),
-            matchesGoldenFile('goldens/t26_${entry.key}_texto$scale.png'),
+            matchesGoldenFile('goldens/t26_${entry.key}_$name.png'),
           );
         });
       }
     }
+
+    testWidgets('golden showdown, com a melhor mão', (tester) async {
+      await pump(tester, _showdown());
+      await expectLater(
+        find.byKey(const Key('table-screen')),
+        matchesGoldenFile('goldens/t26_showdown_360x640_texto1_0.png'),
+      );
+    });
+
+    testWidgets('mostra só os valores das cartas à mostra, nunca o total',
+        (tester) async {
+      await pump(tester, cases['comum']!);
+      for (final seat in <int>[0, 1, 2, 4, 5]) {
+        final digits = tester
+            .widgetList<PixelDigits>(
+              find.descendant(
+                of: find.descendant(
+                  of: find.byKey(ValueKey<String>('opponent-$seat')),
+                  matching: find.byType(SeatCards),
+                ),
+                matching: find.byType(PixelDigits),
+              ),
+            )
+            .map((d) => d.text)
+            .toList()
+          ..sort();
+        expect(digits, <String>['1', '1', '5'], reason: 'assento $seat');
+      }
+      expect(find.byType(SeatCardTile), findsNWidgets(25));
+    });
 
     testWidgets('+k só quando não cabem', (tester) async {
       await pump(tester, cases['mistas_mesa_cheia']!);
@@ -318,7 +388,7 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('a carta que abre no showdown mantém o estado (flip)',
+    testWidgets('showdown: o tracinho fecha, troca no meio e o número abre',
         (tester) async {
       final closed = _withCards(
         hitOrStayState(),
@@ -326,43 +396,83 @@ void main() {
         <CardDto>[_hidden, _open(2, CardOrigin.reveal)],
       );
       final store = _Store(closed);
-      useScreen(tester, logical: const Size(360, 640), dpr: 2);
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            tableStoreProvider.overrideWith(() => store),
-            serverClockProvider.overrideWithValue(clockFor(closed)),
-          ],
-          child: Directionality(
-            textDirection: TextDirection.ltr,
-            child: Builder(
-              builder: (context) => MediaQuery.fromView(
-                view: View.of(context),
-                child: const PixelGrid(child: TableScreen()),
-              ),
+      await _pumpStore(tester, store, closed);
+      SeatCardsState seat() => tester.state(
+            find.descendant(
+              of: find.byKey(const ValueKey<String>('opponent-0')),
+              matching: find.byType(SeatCards),
             ),
-          ),
-        ),
-      );
-      await settleImages(tester);
-      final card = find.descendant(
-        of: find.byKey(const ValueKey<String>('opponent-0')),
-        matching: find.byType(CardWidget),
-      );
-      final before = tester.state(card.first);
-      final open = _withCards(
-        hitOrStayState(),
-        0,
-        <CardDto>[
+          );
+      expect(seat().debugClosed, 1);
+      store.show(
+        _withCards(closed, 0, <CardDto>[
           _open(6, CardOrigin.showdown),
           _open(2, CardOrigin.reveal),
-        ],
+        ]),
       );
-      store.show(open);
       await tester.pump();
-      expect(tester.widget<CardWidget>(card.first).value, 6);
-      expect(identical(tester.state(card.first), before), isTrue);
+      await tester.pump(const Duration(milliseconds: 45));
+      expect(seat().debugClosed, 1, reason: 'ainda fechando');
+      expect(seat().debugTurning, isTrue);
       await tester.pumpAndSettle();
+      expect(seat().debugClosed, 0);
+      expect(seat().debugTurning, isFalse);
+    });
+
+    testWidgets('mão nova no meio do giro: volta a fechada, sem o valor antigo',
+        (tester) async {
+      final closed = _withCards(
+        hitOrStayState(),
+        0,
+        <CardDto>[_hidden, _hidden, _hidden],
+      );
+      final store = _Store(closed);
+      await _pumpStore(tester, store, closed);
+      store.show(
+        _withCards(closed, 0, <CardDto>[
+          _hidden,
+          _open(6, CardOrigin.reveal),
+          _hidden,
+        ]),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 45));
+      store.show(
+        _withCards(closed, 0, <CardDto>[_hidden, _hidden, _hidden]),
+      );
+      await tester.pumpAndSettle();
+      final seat = find.byKey(const ValueKey<String>('opponent-0'));
+      final state = tester.state<SeatCardsState>(
+        find.descendant(of: seat, matching: find.byType(SeatCards)),
+      );
+      expect(state.debugClosed, 3);
+      expect(state.debugTurning, isFalse);
     });
   });
+}
+
+Future<void> _pumpStore(
+  WidgetTester tester,
+  _Store store,
+  TableState initial,
+) async {
+  useScreen(tester, logical: const Size(360, 640), dpr: 2);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        tableStoreProvider.overrideWith(() => store),
+        serverClockProvider.overrideWithValue(clockFor(initial)),
+      ],
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Builder(
+          builder: (context) => MediaQuery.fromView(
+            view: View.of(context),
+            child: const PixelGrid(child: TableScreen()),
+          ),
+        ),
+      ),
+    ),
+  );
+  await settleImages(tester);
 }
