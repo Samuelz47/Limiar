@@ -14,7 +14,7 @@ import 'package:limiar/features/table/state/table_store.dart';
 
 import '../../../support/table_harness.dart';
 
-/// Cartas do oponente: cartinhas com o número e um tracinho por fechada (`docs/05` §4.4; P-144).
+/// Cartas do oponente: cartinhas com o número e o verso equipado nas fechadas (`docs/05` §4.4; P-144).
 
 /// [closed] fechadas, a revelada ([values] vazio = sem ela) e o resto comprado; [opened] iniciais
 /// abertas no showdown.
@@ -52,13 +52,13 @@ void _check(List<SeatCard> cards) {
   final plan = SeatCardsPlan.of(cards);
   final reason = '$cards';
   expect(plan.slots.length, cards.length, reason: reason);
-  final rects = <Rect>[
-    for (final slot in plan.slots)
-      if (slot != null) _rect(slot),
-    if (plan.overflowSlot case final slot?) _rect(slot),
+  final placed = <(bool, Rect)>[
+    for (var i = 0; i < cards.length; i++)
+      if (plan.slots[i] case final slot?) (cards[i].value == null, _rect(slot)),
+    if (plan.overflowSlot case final slot?) (false, _rect(slot)),
   ];
-  for (var i = 0; i < rects.length; i++) {
-    final r = rects[i];
+  for (var i = 0; i < placed.length; i++) {
+    final (closed, r) = placed[i];
     expect(r.left, greaterThanOrEqualTo(0), reason: reason);
     expect(
       r.right,
@@ -71,8 +71,13 @@ void _check(List<SeatCard> cards) {
       lessThanOrEqualTo(SeatMetrics.cardsHeightAp),
       reason: reason,
     );
-    for (final other in rects.skip(i + 1)) {
-      expect(r.overlaps(other), isFalse, reason: reason);
+    for (final (otherClosed, other) in placed.skip(i + 1)) {
+      // só um verso pode se encaixar em outro, e sobram 3 ap dele
+      if (closed && otherClosed) {
+        expect((other.left - r.left).abs(), greaterThanOrEqualTo(3));
+      } else {
+        expect(r.overlaps(other), isFalse, reason: reason);
+      }
     }
   }
   expect(
@@ -102,6 +107,22 @@ TableState _withCards(
   seats[seat] = seats[seat].copyWith(cards: cards, status: status);
   return base.copyWith(view: base.view.copyWith(seats: seats));
 }
+
+/// O mesmo assento com o verso [sku] (o `copyWith` não troca cosmético).
+SeatDto _withBack(SeatDto o, String sku) => SeatDto(
+      seat: o.seat,
+      status: o.status,
+      playerId: o.playerId,
+      displayName: o.displayName,
+      avatarSku: o.avatarSku,
+      cardBackSku: sku,
+      stack: o.stack,
+      roundContrib: o.roundContrib,
+      handContrib: o.handContrib,
+      afkStrikes: o.afkStrikes,
+      isYou: o.isYou,
+      cards: o.cards,
+    );
 
 /// Todos os oponentes (você é o assento 3) com as mesmas [cards].
 TableState _allSeats(List<CardDto> cards, {SeatStatus? status}) {
@@ -203,14 +224,12 @@ void main() {
         (value: null, origin: null),
         (value: 5, origin: CardOrigin.reveal),
         (value: null, origin: null),
-        (value: 1, origin: CardOrigin.hit),
-        (value: 2, origin: CardOrigin.hit),
+        (value: -1, origin: CardOrigin.hit),
       ]);
       final lefts = plan.slots.map((s) => s!.left).toList();
       expect(lefts[1], lessThan(lefts[0]));
       expect(lefts[0], lessThan(lefts[2]));
       expect(lefts[2], lessThan(lefts[3]));
-      expect(lefts[3], lessThan(lefts[4]));
       expect(plan.slots.map((s) => s!.top).toSet(), <int>{5});
     });
 
@@ -228,7 +247,7 @@ void main() {
 
     test('`+k` resume as compradas mais antigas', () {
       final plan = SeatCardsPlan.of(_cards(2, List<int>.filled(12, 1)));
-      expect(plan.overflow, 6);
+      expect(plan.overflow, 7);
       final bought = plan.slots.skip(3).toList();
       expect(bought.take(plan.overflow), everyElement(isNull));
       expect(bought.skip(plan.overflow), everyElement(isNotNull));
@@ -236,6 +255,7 @@ void main() {
 
     test('mínimo à mostra com 2 fechadas, até 14 abertas e até 7 "−1"', () {
       var least = 99;
+      var leastHuge = 99;
       var leastPositive = 99;
       for (var open = 1; open <= 14; open++) {
         for (var mask = 0; mask < (1 << open); mask++) {
@@ -247,13 +267,20 @@ void main() {
             ]),
           );
           if (plan.overflow > 0) {
-            least = math.min(least, open - plan.overflow);
+            expect(open, greaterThan(5), reason: 'até 5 à mostra nada some');
+            if (plan.overflow < 10) {
+              least = math.min(least, open - plan.overflow);
+            } else {
+              leastHuge = math.min(leastHuge, open - plan.overflow);
+            }
             if (minus == 0) leastPositive = open - plan.overflow;
           }
         }
       }
-      expect(leastPositive, 6);
+      expect(leastPositive, 5);
       expect(least, 4);
+      // `+k` de dois dígitos: só a partir de 12 à mostra
+      expect(leastHuge, 2);
     });
   });
 
@@ -368,6 +395,45 @@ void main() {
       expect(find.byType(SeatCardTile), findsNWidgets(25));
     });
 
+    testWidgets('a fechada mostra o verso equipado; SKU sem sprite não quebra',
+        (tester) async {
+      final base = _allSeats(<CardDto>[_hidden, _open(5, CardOrigin.reveal)]);
+      final seats = List<SeatDto>.of(base.view.seats);
+      const skus = <int, String>{
+        0: 'back_plain',
+        1: 'back_waves',
+        2: 'back_matte_gold',
+        4: 'back_constellation',
+        5: 'back_do_futuro',
+      };
+      skus.forEach((i, sku) => seats[i] = _withBack(seats[i], sku));
+      await pump(
+        tester,
+        base.copyWith(view: base.view.copyWith(seats: seats)),
+      );
+      skus.forEach((i, sku) {
+        final image = find.descendant(
+          of: find.descendant(
+            of: find.byKey(ValueKey<String>('opponent-$i')),
+            matching: find.byType(SeatCards),
+          ),
+          matching: find.byType(Image),
+        );
+        if (sku == 'back_do_futuro') {
+          expect(image, findsNothing);
+        } else {
+          expect(
+            (tester.widget<Image>(image).image as AssetImage).assetName,
+            'assets/sprites/backs/${sku}_mini.png',
+          );
+        }
+      });
+      await expectLater(
+        find.byKey(const Key('table-screen')),
+        matchesGoldenFile('goldens/t26_versos_360x640_texto1_0.png'),
+      );
+    });
+
     testWidgets('+k só quando não cabem', (tester) async {
       await pump(tester, cases['mistas_mesa_cheia']!);
       expect(find.byKey(const Key('opponent-overflow')), findsNothing);
@@ -388,7 +454,7 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('showdown: o tracinho fecha, troca no meio e o número abre',
+    testWidgets('showdown: o verso fecha, troca no meio e o número abre',
         (tester) async {
       final closed = _withCards(
         hitOrStayState(),

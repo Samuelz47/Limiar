@@ -18,7 +18,8 @@ import '../fx/card_choreography.dart';
 import '../fx/pop_digits.dart';
 import '../fx/seat_prizes.dart';
 import '../state/table_store.dart';
-import '../widgets/card_sprite.dart' show dimColor;
+import '../widgets/card_sprite.dart'
+    show CardBackFallback, CardSize, CardSprites, dimColor;
 import '../widgets/settings_sheet.dart' show IconSprite;
 import 'avatar_sprite.dart';
 import 'seat_tags.dart';
@@ -161,6 +162,7 @@ class _SeatView extends StatelessWidget {
               top: grid.toDp(SeatMetrics.cardsTopAp),
               height: grid.toDp(SeatMetrics.cardsHeightAp),
               child: SeatCards(
+                backSku: dto.cardBackSku ?? CardSprites.defaultBack,
                 cards: dto.cards ?? const <CardDto>[],
                 dimmed: _out,
                 flipDelay: flipDelay,
@@ -335,20 +337,18 @@ const int kSeatCardHeightAp = 9;
 const int kSeatCardRowAp = kSeatCardHeightAp + 1;
 const int kSeatCardGapAp = 1;
 
-/// Tracinho de uma carta fechada, na base da fileira.
-const int kClosedDashWidthAp = 3;
-const int kClosedDashHeightAp = 2;
-
 /// Sinal estreito (3 ap): com o glifo de 5 ap, o "−1" ocuparia 13 ap.
 const int kSeatSignAp = 3;
 
-/// Largura da cartinha: o glifo e 1 ap de cada lado; o −1 soma o sinal (a coluna vazia do glifo
+/// Largura da cartinha, aberta ou fechada: o glifo e 1 ap de cada lado; o −1 soma o sinal (a coluna vazia do glifo
 /// `1` faz o vão).
 int seatCardWidthAp(int? value) => switch (value) {
-      null => kClosedDashWidthAp,
-      < 0 => kSeatSignAp + PixelGlyphs.glyphWidth + 1,
+      != null && < 0 => kSeatSignAp + PixelGlyphs.glyphWidth + 1,
       _ => PixelGlyphs.glyphWidth + 2,
     };
+
+/// Quanto aparece de um verso encaixado no anterior, nas mãos que não cabem.
+const int kTuckedBackAp = 3;
 
 /// Largura da etiqueta `+k`: sinal, vão e dígitos (sem fundo, não precisa de margem).
 int overflowWidthAp(int hidden) =>
@@ -368,9 +368,9 @@ final class SeatCardSlot {
 }
 
 /// Onde cada carta vai (`docs/05` §4.4), sempre no mesmo estilo: a revelada, as outras duas
-/// iniciais (tracinho enquanto fechadas) e as compradas. Uma fileira se couber; senão as compradas
-/// descem; senão tudo corre em duas fileiras, e as compradas mais antigas viram `+k`. Nenhuma
-/// carta cobre outra. Pura: o teste confere sem montar widget.
+/// iniciais (o verso enquanto fechadas) e as compradas. Uma fileira se couber; senão as compradas
+/// descem; senão tudo corre em duas fileiras, com os versos encaixados, e as compradas mais antigas
+/// viram `+k`. Nada cobre um valor. Pura: o teste confere sem montar widget.
 class SeatCardsPlan {
   const SeatCardsPlan(this.slots, {this.overflow = 0, this.overflowSlot});
 
@@ -393,14 +393,26 @@ class SeatCardsPlan {
         _rowWidth(hits.map(width)) <= _seatW) {
       return _place(cards.length, <List<int>>[initial, hits], width);
     }
+    // falta espaço: o 2º e o 3º versos se encaixam no anterior (não têm valor a mostrar)
+    final tucked = initial.where((i) => cards[i].value == null).skip(1).toSet();
     for (var hidden = 0;; hidden++) {
-      int w(int i) => i == _overflow ? overflowWidthAp(hidden) : width(i);
+      int w(int i) => i == _overflow
+          ? overflowWidthAp(hidden)
+          : tucked.contains(i)
+              ? kTuckedBackAp - kSeatCardGapAp
+              : width(i);
       final rows = _wrap(
         <int>[...initial, if (hidden > 0) _overflow, ...hits.skip(hidden)],
         w,
       );
       if (rows.length <= 2) {
-        return _place(cards.length, rows, w, overflow: hidden);
+        return _place(
+          cards.length,
+          rows,
+          w,
+          overflow: hidden,
+          tucked: tucked,
+        );
       }
     }
   }
@@ -437,6 +449,7 @@ class SeatCardsPlan {
     List<List<int>> rows,
     int Function(int) width, {
     int overflow = 0,
+    Set<int> tucked = const <int>{},
   }) {
     final slots = List<SeatCardSlot?>.filled(count, null);
     SeatCardSlot? overflowSlot;
@@ -444,33 +457,44 @@ class SeatCardsPlan {
       var left = (_seatW - _rowWidth(rows[r].map(width))) ~/ 2;
       final top = rows.length == 1 ? kSeatCardRowAp ~/ 2 : r * kSeatCardRowAp;
       for (final item in rows[r]) {
-        final slot = SeatCardSlot(left, top, width(item));
+        final w = width(item);
+        final slot = tucked.contains(item)
+            ? SeatCardSlot(
+                left + w - seatCardWidthAp(null),
+                top,
+                seatCardWidthAp(null),
+              )
+            : SeatCardSlot(left, top, w);
         if (item == _overflow) {
           overflowSlot = slot;
         } else {
           slots[item] = slot;
         }
-        left += slot.width + kSeatCardGapAp;
+        left += w + kSeatCardGapAp;
       }
     }
     return SeatCardsPlan(slots, overflow: overflow, overflowSlot: overflowSlot);
   }
 }
 
-/// Cartas do oponente: cartinhas com o número e um tracinho por carta fechada.
+/// Cartas do oponente: cartinhas com o número e, nas fechadas, o verso que o dono equipou.
 ///
-/// Quando o servidor abre uma fechada (revelação e showdown), o tracinho se fecha, as posições
+/// Quando o servidor abre uma fechada (revelação e showdown), o verso se fecha, as posições
 /// são refeitas no meio do giro e o número abre (`docs/05` §5.1), depois de [flipDelay].
 class SeatCards extends StatefulWidget {
   const SeatCards({
     super.key,
     required this.cards,
+    this.backSku = CardSprites.defaultBack,
     this.dimmed = false,
     this.flipDelay = Duration.zero,
     this.bestHand = false,
   });
 
   final List<CardDto> cards;
+
+  /// Verso equipado pelo dono (`cardBackSku` do servidor).
+  final String backSku;
   final bool dimmed;
   final Duration flipDelay;
   final bool bestHand;
@@ -600,6 +624,7 @@ class SeatCardsState extends State<SeatCards>
                 i,
                 SeatCardTile(
                   value: SeatCards.faceValue(_shown[i]),
+                  backSku: widget.backSku,
                   brightness: brightness,
                   bestHand: widget.bestHand,
                 ),
@@ -633,16 +658,18 @@ class SeatCardsState extends State<SeatCards>
 }
 
 /// Uma carta do assento: papel com os cantos cortados, sombra no feltro e o número com sombra
-/// (`cardInk`; o −1 em `jade700`, com o sinal). [value] `null` = fechada: só um tracinho.
+/// (`cardInk`; o −1 em `jade700`, com o sinal). [value] `null` = fechada: o verso [backSku].
 class SeatCardTile extends StatelessWidget {
   const SeatCardTile({
     super.key,
     required this.value,
+    this.backSku = CardSprites.defaultBack,
     this.brightness = 1,
     this.bestHand = false,
   });
 
   final int? value;
+  final String backSku;
   final double brightness;
 
   /// Melhor mão do showdown: contorno `gold500`.
@@ -665,28 +692,23 @@ class SeatCardTile extends StatelessWidget {
     const middle = 4;
     const h = kSeatCardHeightAp;
 
+    final shadow = <Widget>[
+      if (bestHand)
+        box(-1, -1, width + 2, h + 2, LimiarColors.gold500)
+      else ...<Widget>[
+        box(1, 1, width, h - 1, LimiarColors.ink900),
+        box(1, h, width - 1, 1, LimiarColors.ink900),
+      ],
+    ];
     final List<Widget> parts;
     if (v == null) {
-      parts = <Widget>[
-        box(
-          0,
-          h - kClosedDashHeightAp,
-          width,
-          kClosedDashHeightAp,
-          dim(LimiarColors.text300),
-        ),
-      ];
+      parts = <Widget>[...shadow, Positioned.fill(child: _back())];
     } else {
       final paper = dim(LimiarColors.paper100);
       final shade = dim(LimiarColors.paper300);
       final ink = dim(v < 0 ? LimiarColors.jade700 : LimiarColors.cardInk);
       parts = <Widget>[
-        if (bestHand)
-          box(-1, -1, width + 2, h + 2, LimiarColors.gold500)
-        else ...<Widget>[
-          box(1, 1, width, h - 1, LimiarColors.ink900),
-          box(1, h, width - 1, 1, LimiarColors.ink900),
-        ],
+        ...shadow,
         box(1, 0, width - 2, h, paper),
         box(0, 1, width, h - 2, paper),
         if (v < 0) box(2, middle + 1, kSeatSignAp, 1, shade),
@@ -702,6 +724,27 @@ class SeatCardTile extends StatelessWidget {
       width: grid.toDp(width),
       height: grid.toDp(h),
       child: Stack(clipBehavior: Clip.none, children: parts),
+    );
+  }
+
+  /// O sprite mini reduzido à metade. `medium`: com `none`, a redução perderia linhas do desenho e
+  /// o verso não se reconheceria (exceção de `docs/05` §2.4).
+  Widget _back() {
+    Widget fallback() => FittedBox(
+          fit: BoxFit.fill,
+          child: CardBackFallback(size: CardSize.mini, brightness: brightness),
+        );
+    if (!CardSprites.shippedBacks.contains(backSku)) return fallback();
+    return Image.asset(
+      CardSprites.backAsset(backSku, CardSize.mini),
+      fit: BoxFit.fill,
+      filterQuality: FilterQuality.medium,
+      gaplessPlayback: true,
+      excludeFromSemantics: true,
+      color:
+          brightness < 1 ? dimColor(const Color(0xFFFFFFFF), brightness) : null,
+      colorBlendMode: BlendMode.modulate,
+      errorBuilder: (context, error, stack) => fallback(),
     );
   }
 }
