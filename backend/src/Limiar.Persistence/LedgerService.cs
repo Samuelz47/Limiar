@@ -330,13 +330,20 @@ public sealed class LedgerService(NpgsqlDataSource dataSource, TimeSpan? operati
     /// Crash recovery (03 §5 regra 4, LED-05): cada escrow restante volta ao dono pelo <c>stack</c> persistido
     /// (<c>crash_refund</c>), um por transação, com a chave <c>crash:{tableId}:{seat}:{handNumber}:{userId|bot}</c>.
     /// Rodar de novo não credita duas vezes. Só pode rodar com o servidor sem mesas (no boot).
+    /// <para>
+    /// <paramref name="onTableDone"/> (P-256) é esperado logo depois do commit da última devolução de cada mesa e antes da
+    /// primeira da mesa seguinte: é onde o boot confere o ledger da mesa. Uma devolução que falha lança dali mesmo, sem
+    /// chamá-lo para a mesa dela.
+    /// </para>
     /// </summary>
-    public async Task<LedgerRecoveryReport> RecoverEscrowAsync(CancellationToken ct = default)
+    public async Task<LedgerRecoveryReport> RecoverEscrowAsync(Func<string, Task>? onTableDone = null, CancellationToken ct = default)
     {
         int refunded = 0, skipped = 0;
         long toWallets = 0, toHouse = 0;
-        foreach (var row in await ListEscrowAsync(ct))
+        var rows = await ListEscrowAsync(ct); // por mesa e assento: os assentos de uma mesa vêm juntos
+        for (var i = 0; i < rows.Count; i++)
         {
+            var row = rows[i];
             var key = $"crash:{row.TableId}:{row.Seat}:{row.HandNumber}:{(row.Owner.IsBot ? "bot" : row.Owner.UserId!.Value.ToString("D"))}";
             var r = await RunAsync(key, async (c, tx, ct) =>
             {
@@ -349,9 +356,14 @@ public sealed class LedgerService(NpgsqlDataSource dataSource, TimeSpan? operati
                 await InsertOpAsync(c, tx, key, new OpContent("crash", e.Owner, e.Tier, e.TableId, e.Seat, e.Stack), after, ct);
                 return e;
             }, ct);
-            if (r is null) { skipped++; continue; }
-            refunded++;
-            if (r.Owner.IsBot) toHouse += r.Stack; else toWallets += r.Stack;
+            if (r is null) skipped++;
+            else
+            {
+                refunded++;
+                if (r.Owner.IsBot) toHouse += r.Stack; else toWallets += r.Stack;
+            }
+            if (onTableDone is not null && (i == rows.Count - 1 || rows[i + 1].TableId != row.TableId))
+                await onTableDone(row.TableId);
         }
         return new LedgerRecoveryReport(refunded, toWallets, toHouse, skipped);
     }
