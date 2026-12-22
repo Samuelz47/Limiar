@@ -148,6 +148,8 @@ public readonly record struct Card(sbyte Value); // −1..7. Sem id: cartas igua
 - `OnConnectedAsync`: se o usuário está sentado, o servidor envia `TableSnapshot` automaticamente (reconexão transparente).
 - Keep-alive do SignalR: `KeepAliveInterval = 10s`, `ClientTimeoutInterval = 30s`. No Flutter, reconexão automática com backoff de `[0, 1, 2, 5, 10]` s e depois a cada 10 s.
 - A conexão fecha no `exp` do access JWT (`CloseOnAuthenticationExpiration`, 04 A4, SEC-M4L-04; D-057). O app renova o token antes do `exp` e, se a conexão cair por isso, reconecta com o token novo (o assento continua; snapshot na reconexão). Conta banida ou com os refresh revogados não consegue token novo e sai.
+- **Conexões por minuto** (P-03, D-136; seção `Hub`): **20 por usuário** (20 seguidas, depois 1 a cada 3 s) e **600 por IP** (600 seguidas, depois 10/s; IPv4 inteiro, IPv6 por /64). Acima disso, HTTP **`429`** com `{ "error": { "code": "RATE_LIMITED", … } }` e `Retry-After`, **antes** do WebSocket: nada chega ao hub, à mesa nem ao snapshot, e a conexão em uso não é substituída. Para o app é uma falha de conexão comum: o backoff segue crescendo (abrir e derrubar depois do handshake o zeraria). O backoff faz no máximo 9 tentativas no 1º minuto, então a reconexão normal não chega ao limite. O do IP é folgado porque operadora móvel e Wi-Fi compartilhado põem muitos jogadores no mesmo IP; o IP é o que o `ForwardedHeaders` resolve. O limite do usuário é conferido primeiro, para quem o estourou não gastar o do IP.
+- Mensagem que não chega a um método do hub (argumento inválido, método inexistente, ping, cancelamento): mais de **30 por minuto** na conexão → conexão fechada (SEC-H40-03, D-136). O app manda só o ping do keep-alive.
 
 ### 3.2 Envelope dos eventos (Servidor → Cliente)
 Todos os eventos chegam no **único** método de cliente `Event`:
@@ -193,6 +195,17 @@ Métodos do hub, chamados com `InvokeAsync`. Todos devolvem `CommandAck`. `comma
 
 Rate limit: 10 comandos/s por conexão (excesso → `RATE_LIMITED`; 3 excessos em 60 s → conexão fechada).
 
+Limites por usuário (P-03, P-08, D-136): valem somados entre as conexões, não zeram na reconexão e respondem `RATE_LIMITED` sem efeito. Os números ficam na seção `Hub`.
+
+| Limite | Valor | Observação |
+|---|---|---|
+| Comandos do usuário | 20 de uma vez, 10/s sustentados | Uma conexão dentro do próprio limite nunca chega aqui. Conta como excesso da conexão |
+| `Rebuy` do usuário | 1/s e 10/min (10 seguidos, depois 1 a cada 6 s) | Só o `Rebuy` que vai executar conta: repetir o `commandId` devolve o ack da 1ª vez |
+| Comandos guardados na idempotência | 300 por usuário, 50.000 no total | No teto, comando **novo** é recusado; nenhuma entrada viva sai antes dos 60 s, e a repetição dela continua respondida |
+| Pedidos na fila da mesa | 16 por jogador, 128 por mesa | Só o que vem do cliente (jogada, inscrição da conexão, `Resync`). Mensagem interna (timers, drain, troca de bot, entrada, saída, recompra) nunca é recusada nem descartada. Inscrição recusada fecha a conexão, e o app reconecta |
+
+A recusa `RATE_LIMITED` não fica guardada na idempotência: o mesmo `commandId` pode ser tentado de novo. O estado por usuário e por IP tem teto de 20.000 chaves por limite e varredura a cada 10 s; no teto, chave nova é recusada.
+
 ### 3.4 Códigos de erro
 
 | Código | Significado |
@@ -200,13 +213,13 @@ Rate limit: 10 comandos/s por conexão (excesso → `RATE_LIMITED`; 3 excessos e
 | `NOT_SEATED` / `ALREADY_SEATED` | Estado de assento incompatível |
 | `INSUFFICIENT_BALANCE` | Saldo da carteira menor que o buy-in ou a recompra |
 | `INVALID_BUYIN` | Fora de `[min,max]` da sala |
-| `WRONG_PHASE` | Comando não aceito na fase atual |
+| `WRONG_PHASE` | Comando não aceito na fase atual. Também `LeaveTable`/`Rebuy` que a mesa não respondeu a tempo (§4), sem efeito |
 | `NOT_YOUR_TURN` / `STALE_TURN` | Não é seu turno / `turnId` diferente do atual |
 | `ILLEGAL_ACTION` | Ação fora de `legal` (ex.: fold com check possível) |
 | `INVALID_AMOUNT` | Valor abaixo do mínimo, acima do stack ou não inteiro |
-| `RATE_LIMITED` | Excesso de comandos |
+| `RATE_LIMITED` | Excesso de comandos ou de conexões (§3.1, §3.3), ou fila da mesa cheia; sem efeito |
 | `CLIENT_OUTDATED` | `pv` abaixo do mínimo |
-| `SERVER_DRAINING` | Deploy em andamento; não aceita novos assentos. Também é a recusa genérica do assento quando a carteira falhou no buy-in (fila, P-95 a; buy-in incerto, §5 regra 7) |
+| `SERVER_DRAINING` | Deploy em andamento; não aceita novos assentos. Também é a recusa genérica do assento quando a carteira falhou no buy-in (fila, P-95 a; buy-in incerto, §5 regra 7) ou a mesa não respondeu a tempo (§4) |
 
 ### 3.5 Objetos comuns
 
@@ -378,7 +391,7 @@ Com `byForfeit: true`, nenhuma carta fechada é revelada e não há `ShowdownRev
 | GET | `/api/shop/catalog` | `[{ "sku", "type", "name", "rarity", "price", "owned": true }]` |
 | POST | `/api/shop/purchase` | `{ "sku": "back_waves", "idempotencyKey": "uuid" }` → `{ "balance": 650 }` / `409 ALREADY_OWNED` / `402 INSUFFICIENT_BALANCE` |
 | POST | `/api/cosmetics/equip` | `{ "type": "card_back", "sku": "back_waves" }` → `204` / `403 NOT_OWNED`
-| | *Loja (D-060)* | Só com `ConnectionStrings:Limiar`. `rarity` ∈ `free`/`common`/`rare`/`epic`/`legendary`; `type` ∈ `table_theme`/`card_back`/`avatar`. Na compra e no equipar, o `sku` é `[a-z0-9_]{1,40}`, a string inteira (sem espaço, maiúscula, `U+0000` nem `\n` no fim); fora disso, `400 INVALID_REQUEST`, antes de qualquer acesso ao banco (D-111, SEC-R141-01). `idempotencyKey` é um uuid obrigatório (`400 INVALID_REQUEST` se faltar ou não for uuid); a chave do ledger é `shop:{userId}:{key}` com `ref_id = sku`, presa à conta. Repetir a chave com o mesmo `sku` devolve `200` com o saldo atual sem novo débito; com outro `sku`, `409 IDEMPOTENCY_CONFLICT`. `404 UNKNOWN_ITEM` (sku inexistente ou inativo). Equipar: `404 UNKNOWN_ITEM`, `400 INVALID_TYPE` (tipo não é o do item). Os itens grátis (`price = 0`) e o equipado padrão (`theme_graphite`, `back_plain`, `avatar_fox`) são concedidos na transação do cadastro, e de novo (idempotente) ao abrir o catálogo, comprar ou equipar, para contas anteriores à loja. JWT válido de conta sem linha em `users` → `401 UNAUTHORIZED` no catálogo, na compra e no equipar (D-105, SEC-M4L2-05). Equipar só responde `204` com o item gravado: se a conta não tem `user_equipped` e ele não pôde ser criado (item padrão ausente do catálogo), `503 EQUIP_UNAVAILABLE` sem efeito, com um `LogError` sem dado do jogador (SEC-R141-02). |
+| | *Loja (D-060)* | Só com `ConnectionStrings:Limiar`. `rarity` ∈ `free`/`common`/`rare`/`epic`/`legendary`; `type` ∈ `table_theme`/`card_back`/`avatar`. Na compra e no equipar, o `sku` é `[a-z0-9_]{1,40}`, a string inteira (sem espaço, maiúscula, `U+0000` nem `\n` no fim); fora disso, `400 INVALID_REQUEST`, antes de qualquer acesso ao banco (D-111, SEC-R141-01). Nas rotas `POST`, `Content-Type` com `charset` diferente de `utf-8` responde `415`, antes de ler o corpo (P-271, D-138). `idempotencyKey` é um uuid obrigatório (`400 INVALID_REQUEST` se faltar ou não for uuid); a chave do ledger é `shop:{userId}:{key}` com `ref_id = sku`, presa à conta. Repetir a chave com o mesmo `sku` devolve `200` com o saldo atual sem novo débito; com outro `sku`, `409 IDEMPOTENCY_CONFLICT`. `404 UNKNOWN_ITEM` (sku inexistente ou inativo). Equipar: `404 UNKNOWN_ITEM`, `400 INVALID_TYPE` (tipo não é o do item). Os itens grátis (`price = 0`) e o equipado padrão (`theme_graphite`, `back_plain`, `avatar_fox`) são concedidos na transação do cadastro, e de novo (idempotente) ao abrir o catálogo, comprar ou equipar, para contas anteriores à loja. JWT válido de conta sem linha em `users` → `401 UNAUTHORIZED` no catálogo, na compra e no equipar (D-105, SEC-M4L2-05). Equipar só responde `204` com o item gravado: se a conta não tem `user_equipped` e ele não pôde ser criado (item padrão ausente do catálogo), `503 EQUIP_UNAVAILABLE` sem efeito, com um `LogError` sem dado do jogador (SEC-R141-02). |
 
 Tokens: access JWT (HS256 ou ES256), 15 min. Refresh opaco de 256 bits, guardado como hash SHA-256, 180 dias, rotativo. No app, o refresh fica em `flutter_secure_storage` (Keychain/Keystore).
 
@@ -413,6 +426,12 @@ JoinMatchmaking(tier, buyIn):
   5. Mesa cheia (6) com bot e humano na fila do tier → o bot sai no próximo HandCleanup e o humano entra.
   6. Bots só entram enquanto a mesa tiver < 4 jogadores: nunca ocupam a 5ª nem a 6ª vaga (reservadas a humanos).
 ```
+
+**Mesa lenta** (P-08, SEC-T8-04, D-136). O Matchmaker é um laço só para todas as mesas, então espera uma mesa no máximo **2 s** (`Matchmaking:TableWaitMs`).
+- **Desistência atômica:** cada comando leva uma marca disputada uma vez só. Ou a mesa a pega antes de aplicar, ou o Matchmaker cancela, e aí a mesa descarta o comando quando chegar a ele. Se a mesa ganhou, o Matchmaker espera a resposta (ela está aplicando em memória, sem I/O).
+- **Depois de um débito**, desistência é recusa: buy-in volta por `revert:` (`SERVER_DRAINING`) e recompra é estornada (`WRONG_PHASE`, gravada na chave); estorno sem resposta segue a §5 regra 7. Nenhuma ficha é criada nem perdida quando a mesa volta. Saída cancelada: `WRONG_PHASE`, e o jogador continua sentado.
+- **Uma espera por travamento:** depois da 1ª, a mesa sai do matchmaking e todo pedido para ela é recusado na hora, sem débito, até ela responder a uma sonda no fim da própria fila. Na volta, o Matchmaker refaz o preenchimento com bots.
+- **O que não pode ser cancelado** (drain, saída dos bots de uma mesa que fecha) fica na fila da mesa e o laço segue; o cash-out vem depois, pelos eventos.
 
 ---
 
@@ -770,3 +789,4 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 | 2026-12-22 | D-123 | §7 (`fix/p288-p289-monitor`, P-288 e P-289, SEC-R151-01 a 04; Security revisa, toca o alerta da INV-02): leituras do monitor com prazo de até 10 s; só `2xx` é entrega; escrita do pendente conferida; trava que não abre sai 2; sem `ALERT_WEBHOOK_URL` o pendente é registrado uma vez e mantido. Sem mudança no contrato SignalR nem em código do servidor | Backend & Engine Dev |
 | 2026-12-22 | D-127 | §7 e §5 regras 4 e 6 (`fix/p317-monitor-contadores-sem-log`; Security revisa, toca o alerta da INV-02): P-317 (SEC-R160-01): o monitor lê e compara os contadores mesmo com a leitura do log falha ou fora do prazo, sem andar a janela do log, saindo 2 e sem heartbeat; P-217 (texto; o código vem no PR dela): a leitura do ledger sem resposta, no crash recovery e no encerramento da mesa suspensa, vira o 4404 da mesa "ledger não conferido", sem valor. Sem mudança no contrato SignalR nem em código do servidor neste PR | Backend & Engine Dev |
 | 2026-12-22 | D-132 | §7 (`fix/p337-p338-alerta-monitor`, P-338, SEC-R165-01; Security revisa, toca o alerta da INV-02): o monitor sai 2 sempre que o log não foi lido, também quando só reenvia um alerta pendente; P-337 (SEC-R164-01) é só o texto do 4404 "ledger não conferido" do encerramento, que passa a apontar para `04` A7.3. Sem mudança no contrato SignalR nem em fichas | Backend & Engine Dev |
+| 2026-12-22 | D-136 | §3.1, §3.3, §3.4 e §4 (`fix/p03-p08-limites-e-filas`, P-03, P-08 e parte da P-14: SEC-T12-03, SEC-T8-04, SEC-T8-05, SEC-H40-03, SEC-H46-01 e 03; Security revisa, toca hub, concorrência e ledger): limites por usuário e por IP que não zeram na reconexão (`429` antes do WebSocket), limite próprio de `Rebuy`, teto da idempotência e dos pedidos de clientes na fila da mesa, limite de mensagens que não chegam ao hub, e espera máxima do Matchmaker na mesa com desistência atômica. §3.7: `415` nas rotas `POST` da loja (P-271, D-138; código em outro PR). Mesmos códigos de erro; `protocolVersion` 1, sem mudança nos schemas | Backend & Engine Dev |
