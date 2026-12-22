@@ -21,14 +21,15 @@
 #
 # Log ilegível (P-317, SEC-R160-01): os contadores são lidos e comparados assim mesmo, e o que subiu é avisado. A janela do
 # log NÃO anda (o que ficou sem ler, inclusive o 4404, que não tem contador, é lido na rodada seguinte, e a mesma violação
-# pode gerar um segundo aviso, pelo log) e a rodada sai 2, sem heartbeat, mesmo tendo avisado.
+# pode gerar um segundo aviso, pelo log) e a rodada sai 2, sem heartbeat, mesmo tendo avisado ou reenviado o pendente
+# (P-338, SEC-R165-01: o deploy lê 1 como "pode trocar o container").
 #
 # Leituras com prazo (SEC-R151-01): `docker compose logs` e os contadores têm no máximo 10 s cada (`timeout`, e `wget -T` no
 # container). Estourou, vale o mesmo caminho da api fora do ar: o que já foi lido é avisado.
 #
 # Canal fora do ar (SEC-R137-02): o alerta que o webhook não aceitou fica em $ALERT_STATE_DIR/pending e vai de novo a cada
 # rodada até o canal aceitar (só resposta 2xx é entrega; 3xx não é seguido nem conta; SEC-R151-02); enquanto houver pendente
-# não há heartbeat e a rodada sai 1. O pendente é UM registro, que soma os alertas seguintes (contagem por EventId; valor e
+# não há heartbeat e a rodada sai 1 (2 se o log não foi lido). O pendente é UM registro, que soma os alertas seguintes (contagem por EventId; valor e
 # quanto subiu por contador): o canal que volta recebe uma mensagem só e o arquivo não cresce. É gravado e relido antes de o
 # estado avançar (disco cheio: o estado não avança; SEC-R151-03). Entregue, vira pending.sent (só o último, para
 # conferência). Sem ALERT_WEBHOOK_URL não se cria pendente, mas o que já existe é MANTIDO (e soma os alertas novos),
@@ -49,9 +50,9 @@
 #   ALERT_FIRST_WINDOW  janela da 1ª rodada, padrão 5m
 #   ALERT_HEARTBEAT_URL GET no fim de cada rodada OK (healthchecks.io etc.): o silêncio do cron também vira alerta lá
 # Uso: integrity-watch.sh [--wait]   (--wait: espera até 2 min a rodada do cron terminar; para o deploy, infra/README.md)
-# Saída: 0 = nada a alertar; 1 = alerta disparado ou ainda pendente; 2 = a própria rodada falhou (compose/log/contador
-# ilegível ou fora do prazo, trava que não abre, ou --wait sem a trava) e não há alerta, OU o log não foi lido e o alerta
-# saiu só pelos contadores (P-317).
+# Saída: 0 = nada a alertar; 1 = alerta disparado ou ainda pendente, com o log lido; 2 = o log não foi lido (haja ou não
+# alerta, novo ou reenviado; P-317, P-338), OU a própria rodada falhou sem alerta (compose/contador ilegível ou fora do
+# prazo, trava que não abre, ou --wait sem a trava).
 set -uo pipefail
 wait_lock=0; [[ ${1:-} == --wait ]] && wait_lock=1
 cd "$(dirname "$0")/.."
@@ -300,6 +301,6 @@ elif (( had_pending )); then
 else
   log "AVISO: ALERT_WEBHOOK_URL não definido, o alerta ficou só no log local (P-190: canal a escolher pelo PO)"
 fi
-# Alerta achado numa rodada sem o log (só pode ter vindo dos contadores): a rodada falhou, sai 2 (P-317).
-(( new && ! logs_ok )) && exit 2
+# Sem o log a rodada falhou, haja alerta novo (só dos contadores, P-317) ou só o pendente reenviado (P-338): sai 2.
+(( logs_ok )) || exit 2
 exit 1
