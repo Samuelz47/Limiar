@@ -1,7 +1,6 @@
 plugins {
     id("com.android.application")
-    id("kotlin-android")
-    // O plugin Gradle do Flutter vem depois dos plugins Android e Kotlin.
+    // O plugin Gradle do Flutter vem depois do plugin Android (ele aplica o do Kotlin).
     id("dev.flutter.flutter-gradle-plugin")
 }
 
@@ -40,10 +39,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
-    }
-
     defaultConfig {
         applicationId = "tech.mastsoft.limiar"
         minSdk = flutter.minSdkVersion
@@ -59,6 +54,12 @@ android {
             // TODO(M4-T10/T11): assinatura de release com keystore própria (fora do git).
             signingConfig = signingConfigs.getByName("debug")
         }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
 }
 
