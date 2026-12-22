@@ -18,8 +18,8 @@ public sealed class Review151SecurityTests(ITestOutputHelper output)
     /// <summary>
     /// <b>SEC-R151-01 (Baixo).</b> Com a api <b>pendurada</b> (aceita a conexão e não responde), a leitura dos contadores não
     /// tem prazo: a violação que a rodada <b>já leu no log</b> não sai enquanto o <c>wget</c> espera (o padrão do BusyBox é
-    /// 15 min), e as rodadas seguintes saem 0 ("outra rodada em andamento"). Na correção: com prazo curto, a 1ª rodada
-    /// termina sozinha com 1 e o canal recebe o <c>4402</c>.
+    /// 15 min), e as rodadas seguintes saem 0 ("outra rodada em andamento"). Na correção (prazo de até 10 s), a 1ª
+    /// rodada termina sozinha com 1 e o canal recebe o <c>4402</c>.
     /// </summary>
     [Fact]
     public void SEC_R151_01_a_hung_api_holds_an_alert_already_read_from_the_log()
@@ -33,7 +33,7 @@ public sealed class Review151SecurityTests(ITestOutputHelper output)
         Assert.True(SpinWait.SpinUntil(() => File.Exists(m.PathOf("hanging")), 20_000), "a rodada não chegou aos contadores");
         Assert.Equal(0, m.Round()); // SEC-R151-01: a rodada do cron seguinte diz que está tudo bem
         Assert.Contains("outra rodada em andamento", m.Output, StringComparison.Ordinal);
-        Assert.False(stuck.WaitForExit(2_000)); // SEC-R151-01: sem prazo próprio
+        Assert.False(stuck.WaitForExit(13_000)); // SEC-R151-01: sem prazo próprio
         Assert.Equal("", m.Sent); // SEC-R151-01: o 4402 já lido não saiu
 
         m.Flag("hang", false); // a api responde: só então o alerta sai

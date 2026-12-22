@@ -2,7 +2,7 @@
 /// da P-276: `docs/reviews/m4-150-151-security-review.md`.
 ///
 /// - Os `SEC_R150_*` **documentam o comportamento atual** das guardas e devem ser **invertidos** pela
-///   correção (P-276 e P-287). Os trechos de snapshot são os nomes medidos no app compilado.
+///   correção (P-276). Os trechos de snapshot são os nomes medidos no app compilado.
 /// - Os demais são propriedades que valem hoje. Os dois do grupo "código do app" fecham no CI, desde
 ///   já, o que o `--source` ainda não vê.
 library;
