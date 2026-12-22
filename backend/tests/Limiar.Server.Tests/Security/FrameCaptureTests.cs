@@ -243,6 +243,9 @@ public sealed class FrameCaptureTests
         foreach (var old in new[] { oldB!, oldC! })
         {
             await old.Closed.WaitAsync(TimeSpan.FromSeconds(10));
+            // O cliente do SignalR dispara o Closed sem esperar os handlers em fila: o frame pode não estar gravado (P-327, P-333).
+            await host.WaitForAsync(() => old.Events.Any(e => Recorder.Type(e) == EventTypes.SessionReplaced),
+                $"SessionReplaced em {old.Label}");
             Assert.Equal(EventTypes.SessionReplaced, Recorder.Type(old.Events[^1]));
         }
         // Quem saiu: o último frame é o próprio PlayerRemoved (left); nada da mão depois disso.

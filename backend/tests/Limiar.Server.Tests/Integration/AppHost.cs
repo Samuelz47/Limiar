@@ -202,16 +202,26 @@ internal sealed class AppHost : WebApplicationFactory<Program>
     private bool ClientBehind()
     {
         var clients = Clients;
+        return AnyMemberBehind((user, version) =>
+        {
+            var client = clients.LastOrDefault(c => c.UserId == user); // a conexão nova substitui a anterior
+            return client is { IsCurrent: true } && client.LastVersion < version
+                && !client.Received.Any(e => GameClient.Version(e) >= version);
+        });
+    }
+
+    /// <summary>
+    /// Vale <paramref name="behind"/>(usuário, versão atual da mesa) para algum membro do grupo de uma mesa? Serve ao
+    /// <see cref="GameClient"/> (acima) e ao gravador de frames (<c>Security.Capture</c>, P-332).
+    /// </summary>
+    public bool AnyMemberBehind(Func<string?, long, bool> behind)
+    {
         foreach (var t in Tables.Tables)
         {
             var version = t.Actor.Current.StateVersion;
             foreach (var (playerId, _) in Dispatcher.MembersOf(t.TableId))
-            {
-                var user = t.Seats.FirstOrDefault(s => s?.PlayerId == playerId)?.UserId;
-                var client = clients.LastOrDefault(c => c.UserId == user); // a conexão nova substitui a anterior
-                if (client is not { IsCurrent: true } || client.LastVersion >= version) continue;
-                if (!client.Received.Any(e => GameClient.Version(e) >= version)) return true;
-            }
+                if (behind(t.Seats.FirstOrDefault(s => s?.PlayerId == playerId)?.UserId, version))
+                    return true;
         }
         return false;
     }
