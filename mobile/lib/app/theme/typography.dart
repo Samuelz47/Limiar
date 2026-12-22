@@ -14,12 +14,19 @@ abstract final class LimiarFonts {
 /// O Pixelify Sans é uma fonte variável eixo `wght` 400–700: o peso vai em `fontVariations`
 /// (e em `fontWeight`, para quem consultar o estilo). `caption` (12 dp) é o mínimo absoluto.
 abstract final class LimiarText {
+  /// Sem a ligadura `fi`: no Pixelify Sans ela vira um glifo estranho em "Perfil" e "Grafite"
+  /// (P-212). Todo estilo novo passa por um dos dois construtores abaixo.
+  static const List<FontFeature> _features = <FontFeature>[
+    FontFeature.disable('liga'),
+  ];
+
   static TextStyle _pixelify(double size, int weight, [Color? color]) =>
       TextStyle(
         fontFamily: LimiarFonts.pixelify,
         fontSize: size,
         fontWeight: FontWeight.values[(weight ~/ 100) - 1],
         fontVariations: <FontVariation>[FontVariation('wght', weight * 1.0)],
+        fontFeatures: _features,
         color: color ?? LimiarColors.text100,
         height: 1.2,
       );
@@ -29,6 +36,7 @@ abstract final class LimiarText {
         fontFamily: LimiarFonts.silkscreen,
         fontSize: size,
         fontWeight: FontWeight.values[(weight ~/ 100) - 1],
+        fontFeatures: _features,
         color: color ?? LimiarColors.text100,
         height: 1.2,
       );

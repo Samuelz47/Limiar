@@ -50,6 +50,40 @@ void main() {
     });
   });
 
+  group('sem ligadura fi (P-212)', () {
+    test('todo estilo desliga `liga`', () {
+      for (final e in LimiarText.byName.entries) {
+        expect(
+          e.value.fontFeatures,
+          contains(const FontFeature.disable('liga')),
+          reason: e.key,
+        );
+      }
+    });
+
+    test('todo estilo declarado entra em byName (e no teste acima)', () {
+      final source = File('lib/app/theme/typography.dart').readAsStringSync();
+      final declared = RegExp(
+        r'static\s+(?:final\s+|const\s+)?TextStyle\s+(?:get\s+)?([a-z]\w*)\s*(?:=|;)',
+      ).allMatches(source).map((m) => m.group(1)!).toSet();
+      expect(declared, LimiarText.byName.keys.toSet());
+    });
+
+    test('só typography.dart escolhe a família das fontes', () {
+      final others = Directory('lib')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.dart'))
+          .where((f) => !f.path.endsWith('typography.dart'))
+          .where(
+            (f) =>
+                f.readAsStringSync().contains(RegExp('fontFamily|LimiarFonts')),
+          )
+          .map((f) => f.path);
+      expect(others, isEmpty);
+    });
+  });
+
   group('fontes empacotadas', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
 
