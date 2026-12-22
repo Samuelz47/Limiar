@@ -1,8 +1,8 @@
 /// Revisão do Security do #135 (M4-T30: botão `Privacidade dos anúncios` e guardas de release),
 /// pós-merge (D-109): `docs/reviews/m4-135-137-security-review.md`.
 ///
-/// - Os testes `SEC_R135_*` **documentam o comportamento atual** e devem ser **invertidos** pela
-///   correção.
+/// - Os testes `SEC_R135_*` foram **invertidos** pela correção das guardas (P-258): provam que a
+///   guarda recusa o que antes passava.
 /// - Os demais são propriedades que o #135 tem de manter. O UMP é o código Dart real do plugin sobre
 ///   um canal simulado, sem importar o SDK de anúncios.
 library;
@@ -100,6 +100,7 @@ const String _android =
     '--dart-define=ADMOB_REWARDED_ANDROID=ca-app-pub-1111111111111111/2222222222';
 const String _ios =
     '--dart-define=ADMOB_REWARDED_IOS=ca-app-pub-1111111111111111/3333333333';
+const String _server = '--dart-define=SERVER_URL=https://api.example.test';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -183,16 +184,17 @@ void main() {
   group('#135: guardas de release', () {
     test('controle: os argumentos certos passam', () {
       expect(
-        _run('check_release_defines.sh', <String>[_prod, _android, _ios])
-            .exitCode,
+        _run(
+          'check_release_defines.sh',
+          <String>[_prod, _server, _android, _ios],
+        ).exitCode,
         0,
       );
     });
 
-    /// SEC-R135-01: o `flutter build` (3.50) também aceita `-D`, `--dart-defines`, `--DartDefines` e
-    /// arquivo `.env`, e o último define vence. O guarda só lê `--dart-define` e JSON. Correção:
-    /// recusar as outras formas (ou lê-las); aí todos viram 1.
-    test('SEC_R135_01_define_por_outra_forma_passa_pelo_guarda', () {
+    /// SEC-R135-01: o `flutter build` também aceita `-D`, `--dart-defines`, `--DartDefines` e
+    /// arquivo `.env`, e o último define vence. O guarda recusa o que não lê.
+    test('SEC_R135_01_define_por_outra_forma_e_recusado', () {
       final dir = Directory.systemTemp.createTempSync('limiar-r135-');
       addTearDown(() => dir.deleteSync(recursive: true));
       final env = File('${dir.path}/release.env')
@@ -207,12 +209,16 @@ void main() {
           '-DADMOB_REWARDED_ANDROID=ca-app-pub-3940256099942544/5224354917',
         ],
         <String>['--dart-define-from-file=${env.path}'],
+        // No Android, o que vai por `-P` entra no Gradle depois dos defines.
+        <String>['-Pdart-defines=RkxBVk9SPWRldg=='],
+        <String>['--android-project-arg=admobAppId=x,dart-defines=x'],
+        <String>['--extra-front-end-options=-DFLAVOR=dev'],
       ]) {
         final r = _run(
           'check_release_defines.sh',
-          <String>[_prod, _android, _ios, ...extra],
+          <String>[_prod, _server, _android, _ios, ...extra],
         );
-        expect(r.exitCode, 0, reason: '$extra');
+        expect(r.exitCode, 1, reason: '$extra');
       }
     });
 
@@ -224,13 +230,21 @@ void main() {
       for (final args in <List<String>>[
         <String>[
           _prod,
+          _server,
           _android,
           _ios,
           '--dart-define=ACCESS_TOKEN=segredo-xyz',
         ],
-        <String>[_prod, _android, _ios, '--dart-define-from-file=${json.path}'],
         <String>[
           _prod,
+          _server,
+          _android,
+          _ios,
+          '--dart-define-from-file=${json.path}',
+        ],
+        <String>[
+          _prod,
+          _server,
           _android,
           '--dart-define=ADMOB_REWARDED_IOS=segredo-xyz',
         ],
@@ -241,23 +255,32 @@ void main() {
       }
     });
 
-    /// SEC-R135-02: a guarda do binário procura nomes de classe; com `--obfuscate` (ou sem o
-    /// `strings` na máquina) não há nome para achar e ela diz "ok". Correção: exigir que `RewardedAd`
-    /// **apareça** no snapshot (controle positivo); aí vira 1.
-    test('SEC_R135_02_binario_ofuscado_passa_pela_guarda', () {
+    /// SEC-R135-02: com `--obfuscate` (ou sem o `strings` na máquina) não há nome de classe para
+    /// achar. A guarda exige ver `RewardedAd` no snapshot (controle positivo).
+    test('SEC_R135_02_binario_ofuscado_e_recusado', () {
       final dir = Directory.systemTemp.createTempSync('limiar-r135-');
       addTearDown(() => dir.deleteSync(recursive: true));
-      File('${dir.path}/lib/arm64-v8a/libapp.so')
+      final lib = File('${dir.path}/lib/arm64-v8a/libapp.so')
         ..createSync(recursive: true)
         ..writeAsStringSync('nomesOfuscados\naBcDeFgH\n');
       File('${dir.path}/AndroidManifest.xml')
           .writeAsStringSync('ca-app-pub-1111111111111111~2222222222\n');
-      final r = _run(
-        'check_ads_formats.sh',
-        <String>['--binary', dir.path, '--release'],
+      final args = <String>['--binary', dir.path, '--release'];
+      final r = _run('check_ads_formats.sh', args);
+      expect(r.exitCode, 1);
+      expect(r.stdout, isNot(contains('ok')));
+      expect(r.stderr, contains('RewardedAd não aparece'));
+      // controle: o mesmo pacote, com o nome visível, passa
+      lib.writeAsStringSync('RewardedAd\n');
+      expect(_run('check_ads_formats.sh', args).exitCode, 0);
+      // argumento desconhecido não pula a conferência do release em silêncio
+      expect(
+        _run(
+          'check_ads_formats.sh',
+          <String>['--binary', dir.path, '--Release'],
+        ).exitCode,
+        2,
       );
-      expect(r.exitCode, 0);
-      expect(r.stdout, contains('ok'));
     });
   });
 }
