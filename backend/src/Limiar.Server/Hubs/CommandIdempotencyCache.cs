@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Limiar.Contracts;
 using Microsoft.Extensions.Options;
 
@@ -7,21 +6,36 @@ namespace Limiar.Server.Hubs;
 /// <summary>
 /// Idempotência por <c>commandId</c> (03 §3.3, HUB-02): a primeira chamada de <c>(userId, commandId)</c> executa o
 /// comando; as repetidas na janela (60 s desde a primeira) recebem o <b>mesmo</b> <see cref="CommandAck"/>, sem
-/// reexecutar. Chamadas concorrentes (duas conexões do mesmo usuário) esperam a mesma execução. Se a execução
-/// lançar exceção (falha inesperada, sem ack), a entrada é descartada e o cliente pode repetir.
+/// reexecutar. Chamadas concorrentes (duas conexões do mesmo usuário) esperam a mesma execução. Não fica guardado o que
+/// não teve efeito e pode ser tentado de novo com o mesmo id: execução que lançou exceção (sem ack) e recusa por limite
+/// (<c>RATE_LIMITED</c>: do <c>Rebuy</c> ou da fila da mesa).
+/// <para>
+/// <b>Teto</b> (P-03 c, SEC-T12-03): <see cref="LimiarHubOptions.IdempotencyMaxPerUser"/> por usuário e
+/// <see cref="LimiarHubOptions.IdempotencyMaxTotal"/> no total. No teto, comando <b>novo</b> é recusado
+/// (<c>RATE_LIMITED</c>, sem executar); nenhuma entrada viva é expulsa, porque a repetição dela rodaria o comando outra vez.
+/// Repetição de um comando guardado continua respondida com o teto cheio.
+/// </para>
 /// </summary>
 /// <remarks>
-/// Em memória, por processo (03: 1 VPS; sem Redis, regra de ouro 11). O volume é limitado pelo rate limit
-/// (≤ 10 cmd/s × 60 s por conexão). Entradas vencidas saem numa varredura a cada <see cref="SweepInterval"/>.
+/// Em memória, por processo (03: 1 VPS; sem Redis, regra de ouro 11). Um lock só: as operações sob ele são de dicionário, e o
+/// comando roda fora. Entradas vencidas saem numa varredura a cada <see cref="SweepInterval"/>, e as do usuário também
+/// quando ele bate no teto.
 /// </remarks>
 public sealed class CommandIdempotencyCache
 {
     internal static readonly TimeSpan SweepInterval = TimeSpan.FromSeconds(10);
 
-    private readonly ConcurrentDictionary<Key, Entry> _entries = new();
+    /// <summary>Com o teto total atingido, a varredura fora de hora roda no máximo uma vez por este intervalo.</summary>
+    private const long FullSweepIntervalMs = 1_000;
+
+    private readonly Lock _gate = new();
+    private readonly Dictionary<string, Dictionary<Guid, Entry>> _byUser = new(StringComparer.Ordinal);
     private readonly TimeProvider _time;
     private readonly long _windowMs;
-    private long _nextSweepMs;
+    private readonly int _maxPerUser;
+    private readonly int _maxTotal;
+    private int _count;
+    private long _lastSweepMs;
 
     public CommandIdempotencyCache(TimeProvider time, IOptions<LimiarHubOptions> options)
     {
@@ -29,68 +43,96 @@ public sealed class CommandIdempotencyCache
         ArgumentNullException.ThrowIfNull(options);
         _time = time;
         _windowMs = (long)options.Value.IdempotencyWindow.TotalMilliseconds;
+        _maxPerUser = options.Value.IdempotencyMaxPerUser;
+        _maxTotal = options.Value.IdempotencyMaxTotal;
         if (_windowMs <= 0) throw new ArgumentOutOfRangeException(nameof(options), "IdempotencyWindow deve ser > 0.");
-        _nextSweepMs = NowMs + (long)SweepInterval.TotalMilliseconds;
+        if (_maxPerUser < 1 || _maxTotal < 1) throw new ArgumentOutOfRangeException(nameof(options), "Tetos de idempotência devem ser ≥ 1.");
+        _lastSweepMs = NowMs;
     }
 
     /// <summary>Entradas guardadas (vencidas ainda não varridas incluídas). Para testes e métricas.</summary>
-    public int Count => _entries.Count;
+    public int Count
+    {
+        get { lock (_gate) return _count; }
+    }
 
     private long NowMs => _time.GetUtcNow().ToUnixTimeMilliseconds();
 
-    /// <summary>Devolve o ack já produzido para <c>(userId, commandId)</c> ou executa <paramref name="execute"/> uma vez.</summary>
+    /// <summary>
+    /// Devolve o ack já produzido para <c>(userId, commandId)</c> ou executa <paramref name="execute"/> uma vez. Comando novo
+    /// com o teto cheio: <c>RATE_LIMITED</c>, sem executar.
+    /// </summary>
     public Task<CommandAck> GetOrExecuteAsync(string userId, Guid commandId, Func<Task<CommandAck>> execute)
     {
         ArgumentException.ThrowIfNullOrEmpty(userId);
         ArgumentNullException.ThrowIfNull(execute);
 
-        var now = NowMs;
-        SweepIfDue(now);
-        var key = new Key(userId, commandId);
-        while (true)
+        Entry entry;
+        lock (_gate)
         {
-            if (_entries.TryGetValue(key, out var existing))
+            var now = NowMs;
+            if (now - _lastSweepMs >= (long)SweepInterval.TotalMilliseconds) Sweep(now);
+            if (_byUser.TryGetValue(userId, out var mine) && mine.TryGetValue(commandId, out var existing))
             {
                 if (!existing.IsExpired(now)) return existing.Ack.Task;
-                _entries.TryRemove(new KeyValuePair<Key, Entry>(key, existing));
-                continue;
+                Remove(userId, commandId, existing);
             }
 
-            var entry = new Entry(now + _windowMs);
-            if (_entries.TryAdd(key, entry))
-            {
-                _ = RunAsync(key, entry, execute);
-                return entry.Ack.Task;
-            }
+            if (mine?.Count >= _maxPerUser) SweepUser(userId, mine, now);
+            if (_count >= _maxTotal && now - _lastSweepMs >= FullSweepIntervalMs) Sweep(now);
+            if (!_byUser.TryGetValue(userId, out mine)) mine = null; // as varreduras tiram o usuário sem entradas
+            if (mine?.Count >= _maxPerUser || _count >= _maxTotal)
+                return Task.FromResult(HubAcks.Fail(commandId, ErrorCodes.RateLimited));
+
+            if (mine is null) _byUser[userId] = mine = [];
+            mine[commandId] = entry = new Entry(now + _windowMs);
+            _count++;
         }
+        _ = RunAsync(userId, commandId, entry, execute);
+        return entry.Ack.Task;
     }
 
-    private async Task RunAsync(Key key, Entry entry, Func<Task<CommandAck>> execute)
+    private async Task RunAsync(string userId, Guid commandId, Entry entry, Func<Task<CommandAck>> execute)
     {
         try
         {
-            entry.Ack.TrySetResult(await execute().ConfigureAwait(false));
+            var ack = await execute().ConfigureAwait(false);
+            if (ack.Error?.Code == ErrorCodes.RateLimited) Forget(); // recusado sem efeito: repetir depois vale
+            entry.Ack.TrySetResult(ack);
         }
         catch (Exception ex)
         {
-            // Sem ack: a repetição do commandId deve poder tentar de novo.
-            _entries.TryRemove(new KeyValuePair<Key, Entry>(key, entry));
+            Forget(); // sem ack: a repetição do commandId deve poder tentar de novo
             entry.Ack.TrySetException(ex);
         }
-    }
 
-    private void SweepIfDue(long now)
-    {
-        var due = Interlocked.Read(ref _nextSweepMs);
-        if (now < due) return;
-        if (Interlocked.CompareExchange(ref _nextSweepMs, now + (long)SweepInterval.TotalMilliseconds, due) != due) return;
-        foreach (var pair in _entries)
+        void Forget()
         {
-            if (pair.Value.IsExpired(now)) _entries.TryRemove(pair);
+            lock (_gate) Remove(userId, commandId, entry);
         }
     }
 
-    private readonly record struct Key(string UserId, Guid CommandId);
+    /// <summary>Tira a entrada se ainda for ela. Sob o lock.</summary>
+    private void Remove(string userId, Guid commandId, Entry entry)
+    {
+        if (!_byUser.TryGetValue(userId, out var mine) || !mine.TryGetValue(commandId, out var current) || current != entry) return;
+        mine.Remove(commandId);
+        _count--;
+        if (mine.Count == 0) _byUser.Remove(userId);
+    }
+
+    private void Sweep(long now)
+    {
+        _lastSweepMs = now;
+        foreach (var (user, entries) in _byUser) SweepUser(user, entries, now); // remover na enumeração é permitido no Dictionary
+    }
+
+    private void SweepUser(string userId, Dictionary<Guid, Entry> entries, long now)
+    {
+        foreach (var (id, entry) in entries)
+            if (entry.IsExpired(now) && entries.Remove(id)) _count--;
+        if (entries.Count == 0) _byUser.Remove(userId);
+    }
 
     private sealed class Entry(long expiresAtMs)
     {

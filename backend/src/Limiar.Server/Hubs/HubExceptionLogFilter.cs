@@ -13,7 +13,10 @@ namespace Limiar.Server.Hubs;
 /// grava o 4105/4106 em Debug.</item>
 /// <item>Qualquer outra exceção (bug, gateway quebrado) → 1 Error (4107) com o nome do método e a exceção; nunca os
 /// argumentos da invocação (payload do cliente). A exceção segue para o SignalR, que responde com erro genérico.</item>
-/// <item>Exceção em <c>OnConnectedAsync</c>/<c>OnDisconnectedAsync</c> → 1 Error (4108), pelo mesmo motivo.</item>
+/// <item>Exceção em <c>OnConnectedAsync</c>/<c>OnDisconnectedAsync</c> → 1 Error (4108). Aqui o motivo é outro: essas exceções
+/// <b>não</b> passam pela categoria silenciada. O <c>HubConnectionHandler</c> do SignalR já as grava em Error
+/// (<c>ErrorDispatchingHubEvent</c>), então saem 2 linhas; o 4108 só acrescenta uma na categoria <c>Limiar.*</c>, para o
+/// alerta. Não silenciar a do SignalR (SEC-H46-01).</item>
 /// </list>
 /// Registrado no <see cref="HubOptions"/> <b>global</b> (o <c>HubOptions&lt;TableHub&gt;</c> sem
 /// <c>UserHasSetValues</c> é ignorado pelo SignalR: SEC-H40-02).

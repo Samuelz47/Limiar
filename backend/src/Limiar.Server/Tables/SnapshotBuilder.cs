@@ -35,13 +35,16 @@ public sealed class SnapshotBuilder(Projector projector, IClock clock)
         return _projector.ProjectSnapshot(table, tier, seat, _clock.NowMs);
     }
 
-    /// <summary>Lê o snapshot pela fila da mesa (ack do <c>Resync</c>). <c>null</c> se o assento não é mais dele ou a mesa fechou.</summary>
+    /// <summary>
+    /// Lê o snapshot pela fila da mesa (ack do <c>Resync</c>). <c>null</c> se o assento não é mais dele ou a mesa fechou. É
+    /// pedido de cliente: acima do teto da fila, <see cref="TableBusyException"/> (P-03 b).
+    /// </summary>
     public async Task<OutboundFrame?> ReadAsync(TableActor actor, string tier, int seat, string playerId)
     {
         ArgumentNullException.ThrowIfNull(actor);
         try
         {
-            return await actor.InvokeAsync(state => Build(state, tier, seat, playerId)).ConfigureAwait(false);
+            return await actor.InvokeFromClientAsync(playerId, state => Build(state, tier, seat, playerId)).ConfigureAwait(false);
         }
         catch (ObjectDisposedException)
         {

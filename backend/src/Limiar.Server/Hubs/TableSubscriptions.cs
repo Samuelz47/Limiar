@@ -9,7 +9,8 @@ public interface ITableSubscriptions
 {
     /// <summary>
     /// Se o usuário da conexão está sentado, inscreve a conexão no grupo da mesa e envia o <c>TableSnapshot</c>
-    /// (reconexão transparente). Não lança por falta de assento ou mesa encerrada.
+    /// (reconexão transparente). Não lança por falta de assento ou mesa encerrada. Mesa com pedidos de clientes demais na
+    /// fila (P-03 b): a conexão é fechada, porque aberta sem inscrição ela não receberia nenhum evento.
     /// </summary>
     Task SubscribeAsync(ClientConnection connection);
 }
@@ -43,14 +44,14 @@ public sealed class TableSubscriptions(
     public Task SubscribeAsync(ClientConnection connection)
     {
         ArgumentNullException.ThrowIfNull(connection);
-        return tables.TryGetSeat(connection.UserId, out var seat) ? AttachAsync(seat, connection) : Task.CompletedTask;
+        return tables.TryGetSeat(connection.UserId, out var seat) ? AttachAsync(seat, connection, fromClient: true) : Task.CompletedTask;
     }
 
     public void OnSeated(SeatAssignment seat)
     {
         // Thread do Matchmaker: não espera a mesa.
         if (seat is not null && connections.TryGet(seat.UserId, out var connection))
-            _ = AttachAsync(seat, connection);
+            _ = AttachAsync(seat, connection, fromClient: false); // uma por buy-in, não é volume do cliente: fora do teto
     }
 
     public void OnUnseated(SeatAssignment seat, RemovalReason reason, long cashOut)
@@ -63,16 +64,23 @@ public sealed class TableSubscriptions(
     public void OnQueueFailed(string userId, string errorCode) =>
         log.LogInformation("Fila do matchmaking: {UserId} saiu sem sentar ({Code})", userId, errorCode);
 
-    private async Task AttachAsync(SeatAssignment seat, ClientConnection connection)
+    private async Task AttachAsync(SeatAssignment seat, ClientConnection connection, bool fromClient)
     {
         if (!tables.TryGetTable(seat.TableId, out var table)) return;
         try
         {
-            var attached = await table.Actor.InvokeAsync(state => dispatcher.Attach(
+            bool Attach(TableActorState state) => dispatcher.Attach(
                 seat.TableId, seat.PlayerId, connection,
-                () => snapshots.Build(state, table.Tier, seat.Seat, seat.PlayerId))).ConfigureAwait(false);
+                () => snapshots.Build(state, table.Tier, seat.Seat, seat.PlayerId));
+            var attached = await (fromClient
+                ? table.Actor.InvokeFromClientAsync(seat.PlayerId, Attach)
+                : table.Actor.InvokeAsync(Attach)).ConfigureAwait(false);
             if (attached)
                 log.LogDebug("Conexão {ConnectionId} inscrita na mesa {TableId} (assento {Seat})", connection.ConnectionId, seat.TableId, seat.Seat);
+        }
+        catch (TableBusyException)
+        {
+            connection.Abort();
         }
         catch (ObjectDisposedException)
         {

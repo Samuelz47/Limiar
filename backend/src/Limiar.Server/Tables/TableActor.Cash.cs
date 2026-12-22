@@ -101,8 +101,8 @@ public sealed partial class TableActor
     /// na mesma hora em que o 2º timeout o remove (AFK-03), dá um único <see cref="PlayerRemoved"/>: a fila da mesa
     /// serializa os dois e o segundo encontra o assento <see cref="SeatStatus.Leaving"/> ou vazio.
     /// </summary>
-    internal Task<TableResult> LeaveAsync(int seat, string playerId) =>
-        OnTable(() => Owned(seat, playerId) ?? Apply(new LeaveTable(seat), _services.Clock.NowMs));
+    internal Task<TableResult> LeaveAsync(int seat, string playerId, TableClaim? claim = null) =>
+        OnTable(() => Owned(seat, playerId) ?? Apply(new LeaveTable(seat), _services.Clock.NowMs), claim);
 
     /// <summary>Por que <see cref="SubmitAsync"/> recusa <see cref="Rebuy"/> (M4-T19).</summary>
     internal const string RebuyOnlyAfterDebit =
@@ -117,21 +117,21 @@ public sealed partial class TableActor
     /// arquitetura (<c>RebuyOnlyThroughMatchmakerTests</c>) lê o IL e quebra se outro tipo passar a chamar este método.
     /// </para>
     /// </summary>
-    internal Task<TableResult> RebuyAsync(int seat, string playerId, long amount) =>
-        OnTable(() => Owned(seat, playerId) ?? Apply(new Rebuy(seat, amount), _services.Clock.NowMs));
+    internal Task<TableResult> RebuyAsync(int seat, string playerId, long amount, TableClaim? claim = null) =>
+        OnTable(() => Owned(seat, playerId) ?? Apply(new Rebuy(seat, amount), _services.Clock.NowMs), claim);
 
     /// <summary>
     /// Código de erro que a recompra teria agora (03 §3.4), ou <c>null</c> se ela seria aceita. Não muda nada: o
     /// engine é puro e o resultado é descartado.
     /// </summary>
-    internal Task<string?> CheckRebuyAsync(int seat, string playerId, long amount) =>
+    internal Task<string?> CheckRebuyAsync(int seat, string playerId, long amount, TableClaim? claim = null) =>
         OnTable(() =>
         {
             if (Owned(seat, playerId) is { } refused) return refused.Code;
             var dryRun = TableEngine.Apply(_current.State, new Rebuy(seat, amount),
                 EngineContext.Create(NoRandomness.Instance, _services.Clock.NowMs));
             return dryRun.Code;
-        });
+        }, claim);
 
     /// <summary>
     /// RNG da simulação de recompra: a recompra não sorteia nada, e a simulação não pode consumir o RNG do jogo
@@ -155,7 +155,7 @@ public sealed partial class TableActor
     }
 
     /// <summary>Executa <paramref name="action"/> na thread da mesa, na ordem da fila (mesmo caminho de <see cref="InvokeAsync{T}"/>).</summary>
-    private Task<T> OnTable<T>(Func<T> action) => InvokeAsync(_ => action());
+    private Task<T> OnTable<T>(Func<T> action, TableClaim? claim) => InvokeAsync(_ => action(), claim);
 
     /// <summary>
     /// Atualiza o livro com o lote recém-aplicado e confere a INV-02 da mesa. Chamado por <c>Apply</c> logo depois de

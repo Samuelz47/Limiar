@@ -7,7 +7,14 @@ namespace Limiar.Server.Tables;
 /// Mensagem da fila de um <see cref="TableActor"/> (03 §1: <c>Channel&lt;TableMessage&gt;</c> com um único
 /// leitor). Comandos externos e disparos de timer viram mensagens e são processados um por vez.
 /// </summary>
-internal abstract record TableMessage;
+internal abstract record TableMessage
+{
+    /// <summary>Quem enviou pode desistir (Matchmaker, P-08); <c>null</c>: a mensagem é sempre processada.</summary>
+    public TableClaim? Claim { get; init; }
+
+    /// <summary>Dono da vaga no teto de mensagens de clientes (P-03 b); <c>null</c>: mensagem interna, fora do teto.</summary>
+    public string? ClientKey { get; init; }
+}
 
 /// <summary>Comando vindo de fora da mesa (hub, matchmaker). <c>Profile</c> só para bot sentando.</summary>
 internal sealed record CommandMessage(
