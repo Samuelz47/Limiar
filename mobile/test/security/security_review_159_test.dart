@@ -20,9 +20,9 @@ String _script() {
 }
 
 void main() {
-  /// SEC-R159-02 (Info): a busca no código nativo (D-117, §4.3 item 4) só cita o SDK atual.
-  /// **Documenta o comportamento atual**; na correção (P-318), recusado.
-  test('SEC_R159_02_sdk_nativo_de_nova_geracao_passa_no_source', () {
+  /// SEC-R159-02 (Info), corrigido na P-318: a busca no código nativo também cita o SDK de nova
+  /// geração, e o `--source` o recusa.
+  test('SEC_R159_02_sdk_nativo_de_nova_geracao_e_recusado_no_source', () {
     final dir = Directory.systemTemp.createTempSync('limiar-r159-');
     addTearDown(() => dir.deleteSync(recursive: true));
     for (final (path, text) in <(String, String)>[
@@ -42,7 +42,8 @@ void main() {
       'bash',
       <String>[_script(), '--source', dir.path],
     );
-    expect(r.exitCode, 0, reason: '${r.stderr}'); // SEC-R159-02
+    expect(r.exitCode, 1, reason: '${r.stderr}'); // SEC-R159-02
+    expect('${r.stderr}', contains('código nativo do app usa o SDK'));
   });
 
   test('o projeto Android do app não usa o SDK de nova geração', () {
