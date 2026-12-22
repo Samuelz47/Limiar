@@ -22,7 +22,7 @@ namespace Limiar.Server.Tests.Security;
 /// Revisão pós-merge do Security do #137 e do #138 (M4-T29), D-109 (<c>docs/reviews/m4-135-137-security-review.md</c>).
 /// <para>
 /// Os <c>SEC_R137_*</c> nasceram <b>documentando</b> o comportamento da <c>main</c> (<c>18457a3</c>); os do monitor (02 e 03)
-/// já estão invertidos pela P-257, e o 01 (P-256) ainda documenta. Os <c>Property_*</c> provam o que a revisão afirma estar certo.
+/// já estão invertidos pela P-257, e o 01 pela P-256 (D-119). Os <c>Property_*</c> provam o que a revisão afirma estar certo.
 /// </para>
 /// </summary>
 public sealed class Review135137SecurityTests(ITestOutputHelper output)
@@ -493,12 +493,12 @@ public sealed class Review135137SecurityTests(ITestOutputHelper output)
 public sealed class Review137RecoverySecurityTests(PgContainerFixture pg)
 {
     /// <summary>
-    /// <b>SEC-R137-01 (Baixo).</b> O recovery é interrompido no meio: a mesa "ta" já foi devolvida e a "tb" não responde. A
-    /// partida falha antes da conferência, que só roda depois de <b>todas</b> as devoluções. O boot seguinte lista só as mesas
-    /// que ainda têm escrow ("tb"), então as 100 fichas de "ta" que ninguém recebeu de volta ficam sem 4404 para sempre.
+    /// <b>SEC-R137-01 (Baixo), corrigido na P-256 (D-119).</b> O recovery é interrompido no meio: a mesa "ta" já foi devolvida
+    /// e a "tb" não responde. A partida falha, mas "ta" foi conferida logo depois da última devolução dela: as 100 fichas que
+    /// ninguém recebeu de volta saem no 4404 deste boot. O seguinte só vê "tb" e não alerta "ta" de novo.
     /// </summary>
     [Fact]
-    public async Task SEC_R137_01_a_table_emptied_by_an_interrupted_recovery_is_never_audited()
+    public async Task SEC_R137_01_a_table_emptied_by_an_interrupted_recovery_is_audited_once()
     {
         await using var db = await pg.CreateAsync();
         var a = await db.NewUserAsync(1_000);
@@ -531,8 +531,9 @@ public sealed class Review137RecoverySecurityTests(PgContainerFixture pg)
         Assert.Equal(1, second.Report!.Refunded);
         Assert.Equal(100, await db.Wallet.GetTableNetAsync("ta"));
         Assert.Equal(await db.GrantedAsync() - 100, await db.ChipsInSystemAsync()); // nada pago duas vezes
-        // Inverter na correção: um 4404 da mesa "ta" com 100.
-        Assert.DoesNotContain(log.Entries, e => e.Id == IntegrityLog.ManualAdjustId.Id);
+        // Um 4404 da mesa "ta" com 100, somando os dois boots ("log" é o mesmo nos dois).
+        var adjust = Assert.Single(log.Entries, e => e.Id == IntegrityLog.ManualAdjustId.Id);
+        Assert.StartsWith("ALERTA INV-02 mesa ta: 100 fichas para ajuste manual", adjust.Message, StringComparison.Ordinal);
     }
 
     /// <summary>A recuperação repetida (outro boot sem escrow) não credita nem alerta de novo.</summary>
