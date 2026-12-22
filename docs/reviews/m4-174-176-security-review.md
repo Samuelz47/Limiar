@@ -57,7 +57,7 @@ Os quatro testes `SEC_R174_*` falham na `main` anterior ao #174 e passam com ele
 | Mesmo `commandId` depois da desistência | devolve a recusa gravada na chave, com a mesa presa ou não; nunca aplica | teste do PR; sorteio abaixo |
 | Desiste da saída | o jogador continua sentado; a saída seguinte paga uma vez | teste do PR |
 | A mesa já está aplicando quando o prazo vence | o Matchmaker espera e **não** estorna | teste novo, determinístico (o do PR era uma corrida) |
-| Tudo misturado | fichas conservadas, `INV-01`, `INV-02` e `INV-02-LEDGER` sem violação, cada recompra aplicada no máximo uma vez, e só quando alguma resposta foi "ok" | teste novo: 60 pedidos por semente, com mesa que trava antes, durante e depois, e carteira que falha antes ou depois do commit. 23 sementes em memória e 4 no PostgreSQL |
+| Tudo misturado | fichas conservadas, `INV-01`, `INV-02` e `INV-02-LEDGER` sem violação, cada recompra aplicada no máximo uma vez, e só quando alguma resposta foi "ok" | teste novo: 60 pedidos por semente, com mesa que trava antes, durante e depois, e carteira que falha antes ou depois do commit. 23 sementes em memória e 5 no PostgreSQL |
 
 ### 3.2 Os outros pontos pedidos
 
