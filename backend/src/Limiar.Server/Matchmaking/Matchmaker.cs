@@ -80,7 +80,8 @@ public sealed record MatchmakerServices(
 /// (<see cref="AskTableAsync"/>). A desistência é atômica (<see cref="TableClaim"/>): ou a mesa pegou o comando, ou ele está
 /// cancelado e nunca será aplicado, então o estorno de um débito não cria fichas. Depois da 1ª desistência a mesa fica
 /// <see cref="Slot.Stalled"/>: nada mais espera por ela, nem é debitado, até ela responder a uma sonda. O que não pode ser
-/// cancelado (drain, saída dos bots) fica na fila dela e o laço segue (<see cref="PostToTableAsync"/>).
+/// cancelado (drain, saída dos bots) fica na fila dela e o laço segue (<see cref="PostToTableAsync"/>). A mesa que trava
+/// <b>aplicando</b> um comando é esperada sem prazo, com alerta (<see cref="AwaitApplyingAsync"/>, P-362).
 /// </para>
 /// </summary>
 public sealed class Matchmaker : IAsyncDisposable
@@ -122,6 +123,12 @@ public sealed class Matchmaker : IAsyncDisposable
 
     /// <summary>Chave de recompra → desfecho "estorno pendente" (recompra incerta, P-94/C3; 03 §5 regra 7).</summary>
     private readonly Dictionary<string, PendingRebuy> _pendingRebuys = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Todo id de mesa que este processo já criou, inclusive das encerradas (P-402): só o escrow de uma mesa <b>fora</b> daqui é
+    /// órfão de outro processo. Não encolhe: são ~100 bytes por mesa e o processo reinicia a cada deploy.
+    /// </summary>
+    private readonly HashSet<string> _ownTables = new(StringComparer.Ordinal);
     private long _tableSequence;
     private bool _draining;
     private int _disposed;
@@ -453,8 +460,12 @@ public sealed class Matchmaker : IAsyncDisposable
         if (_s.Registry.TryGetSeat(user, out _) || _queue.ContainsKey(user) || IsAtAnyTable(user))
             return JoinResult.Rejected(ErrorCodes.AlreadySeated);
 
+        var needed = Math.Max(r.BuyIn, room.MinBalance);
         var balance = await _s.Wallet.GetBalanceAsync(user).ConfigureAwait(false);
-        if (balance < Math.Max(r.BuyIn, room.MinBalance))
+        // P-402: o que falta no saldo pode estar num escrow órfão; sem isto ele nem chegaria ao buy-in que o descobre.
+        if (balance < needed && await RefundOrphanEscrowAsync(user).ConfigureAwait(false))
+            balance = await _s.Wallet.GetBalanceAsync(user).ConfigureAwait(false);
+        if (balance < needed)
             return JoinResult.Rejected(ErrorCodes.InsufficientBalance);
 
         return await PlaceAsync(r, room).ConfigureAwait(false);
@@ -536,6 +547,7 @@ public sealed class Matchmaker : IAsyncDisposable
         var actor = new TableActor(id, new TableConfig(room.Ante, room.MinBuyIn, room.MaxBuyIn), _s.TableServices with { Sink = sink });
         var slot = new Slot(id, room, actor, ++_tableSequence);
         _tables.Add(id, slot);
+        _ownTables.Add(id);
         _s.Registry.AddTable(id, room.Tier, actor);
         _log.LogInformation("Matchmaker: mesa {TableId} criada ({Tier})", id, room.Tier);
         return slot;
@@ -560,6 +572,10 @@ public sealed class Matchmaker : IAsyncDisposable
         try
         {
             (buyIn, uncertain) = await BuyInWalletAsync("buy-in", request).ConfigureAwait(false);
+            // P-402: escrow órfão de outro processo. Devolvido, o mesmo buy-in é tentado uma vez mais (a recusa não gravou a chave).
+            if (buyIn is { Ok: false, Replayed: false, Code: ErrorCodes.AlreadySeated }
+                && await RefundOrphanEscrowAsync(player.UserId).ConfigureAwait(false))
+                (buyIn, uncertain) = await BuyInWalletAsync("buy-in", request).ConfigureAwait(false);
         }
         catch (WalletUnavailableException)
         {
@@ -610,6 +626,63 @@ public sealed class Matchmaker : IAsyncDisposable
         var assignment = new SeatAssignment(player.UserId, player.DisplayName, slot.Id, slot.Room.Tier, seat, playerId);
         _listener.OnSeated(assignment);
         return JoinResult.Seated(assignment, slot.Actor.Current.StateVersion);
+    }
+
+    /// <summary>
+    /// Escrow órfão (P-402, SEC-R180-01; 03 §5 regra 4): a api caiu com o COMMIT de um buy-in (ou de um fim de mão) em voo, e o
+    /// crash recovery do boot seguinte rodou sem ele. O escrow do jogador ficou numa mesa que não existe mais. Devolve-o como o
+    /// crash recovery: o stack persistido, com a chave dele (<c>crash:{mesa}:{assento}:{mão}:{usuário}</c>). Só paga apagando o
+    /// escrow, então repetir não paga duas vezes. Devolve se o escrow foi devolvido.
+    /// <para>
+    /// <b>Nunca</b> toca o escrow de uma mesa deste processo (<see cref="_ownTables"/>): viva, suspensa, em quarentena, com
+    /// operação em andamento, ou já encerrada (escrow que a devolução da 04 A7 não conseguiu pagar já saiu no 4404 e fica para o
+    /// boot). Mesa de outro processo está morta pela mesma garantia do crash recovery: a trava de instância única.
+    /// </para>
+    /// <para>
+    /// No fim confere a mesa: o que sobra no ledger tem de ser o que ainda está em escrow (outros assentos). Diferente disso, ou
+    /// sem resposta, 4404 da mesa, como no boot. Carteira sem resposta: nada muda, e o próximo pedido do jogador tenta de novo.
+    /// </para>
+    /// </summary>
+    private async Task<bool> RefundOrphanEscrowAsync(string userId)
+    {
+        EscrowEntry orphan;
+        try
+        {
+            var (found, _) = await AttemptAsync("busca de escrow órfão", userId, () => _s.Escrow.FindByUserAsync(userId)).ConfigureAwait(false);
+            if (found is null || _ownTables.Contains(found.TableId))
+                return false;
+            orphan = found;
+            var key = $"crash:{orphan.TableId}:{orphan.Seat}:{orphan.HandNumber}:{orphan.Owner.UserId}";
+            var request = new CashOutRequest(orphan.TableId, orphan.Seat, orphan.Stack, key);
+            var paid = await WalletAsync("devolução de escrow órfão", key, () => _s.Wallet.CashOutAsync(request)).ConfigureAwait(false);
+            if (!paid.Ok || paid.Replayed)
+            {
+                _log.LogError("Matchmaker: escrow órfão {Key} de {Amount} não devolvido ({Code}, replay {Replayed}); fica para o " +
+                    "próximo pedido ou para o crash recovery (P-402)", key, orphan.Stack, paid.Code, paid.Replayed);
+                return false;
+            }
+            _log.LogWarning("Matchmaker: escrow órfão {Key} de {Amount} devolvido: a mesa {TableId} é de outro processo e o crash " +
+                "recovery não o viu (P-402)", key, orphan.Stack, orphan.TableId);
+        }
+        catch (WalletUnavailableException)
+        {
+            return false; // já logado; pago ou não, o próximo pedido resolve com a mesma chave
+        }
+
+        try
+        {
+            var audit = (await AttemptAsync("ledger da mesa do escrow órfão", orphan.TableId,
+                () => _s.Wallet.AuditTableAsync(orphan.TableId)).ConfigureAwait(false)).Value;
+            if (audit.LedgerNet != audit.EscrowTotal)
+                IntegrityLog.TableManualAdjust(_log, orphan.TableId, audit.LedgerNet - audit.EscrowTotal,
+                    "escrow órfão devolvido (P-402) e o ledger da mesa não bate com o escrow que resta nela; o 4404 do crash " +
+                    "recovery da mesma mesa, se houve, já pode incluir esta diferença");
+        }
+        catch (WalletUnavailableException)
+        {
+            IntegrityLog.TableNotAudited(_log, orphan.TableId, "escrow órfão devolvido (P-402) e a carteira não respondeu à conferência");
+        }
+        return true;
     }
 
     // ---------------------------------------------------------------- fila e troca bot → humano (passo 5)
@@ -2068,7 +2141,8 @@ public sealed class Matchmaker : IAsyncDisposable
     /// <summary>
     /// Manda um comando à mesa e espera no máximo <see cref="MatchmakingOptions.TableWaitMs"/>. <c>TimedOut</c>: o comando está
     /// <b>cancelado</b> e a mesa nunca o aplica (<see cref="TableClaim"/>), então quem chama pode estornar. Se a mesa já o
-    /// tinha pegado quando o prazo venceu, a resposta é esperada até o fim: ela o está aplicando agora, em memória e sem I/O.
+    /// tinha pegado quando o prazo venceu, a resposta é esperada até o fim (<see cref="AwaitApplyingAsync"/>): ela o está
+    /// aplicando agora, em memória e sem I/O.
     /// Mesa encerrada: valor <c>null</c>, sem <c>TimedOut</c>.
     /// </summary>
     private async Task<(T? Value, bool TimedOut)> AskTableAsync<T>(Slot slot, string what, Func<TableClaim, Task<T>> send) where T : class
@@ -2076,14 +2150,35 @@ public sealed class Matchmaker : IAsyncDisposable
         if (slot.Stalled)
             return (null, true);
         var claim = new TableClaim();
+        var sentAt = _s.TableServices.Clock.NowMs;
         var reply = send(claim);
-        if (!await CompletesInTimeAsync(reply).ConfigureAwait(false) && claim.TryCancel())
+        if (!await CompletesInTimeAsync(reply).ConfigureAwait(false))
         {
-            MarkStalled(slot, what);
-            return (null, true);
+            if (claim.TryCancel())
+            {
+                MarkStalled(slot, what);
+                return (null, true);
+            }
+            await AwaitApplyingAsync(slot, what, reply, sentAt).ConfigureAwait(false);
         }
         try { return (await reply.ConfigureAwait(false), false); }
         catch (ObjectDisposedException) { return (null, false); }
+    }
+
+    /// <summary>
+    /// A mesa pegou o comando antes do prazo e ainda o aplica (P-362): espera <b>sem prazo</b>, porque desistir aqui estornaria
+    /// um débito que ela ainda pode aplicar (fichas criadas). O laço inteiro para junto, então passado mais um
+    /// <see cref="MatchmakingOptions.TableWaitMs"/> sai o alerta 4405, uma vez por travamento, e o 4406 quando ela responde.
+    /// O segundo prazo separa a mesa travada da que só pegou o comando no último instante.
+    /// </summary>
+    private async Task AwaitApplyingAsync(Slot slot, string what, Task reply, long sentAt)
+    {
+        if (await CompletesInTimeAsync(reply).ConfigureAwait(false))
+            return;
+        var clock = _s.TableServices.Clock;
+        IntegrityLog.TableStuck(_log, slot.Id, what, clock.NowMs - sentAt);
+        await Task.WhenAny(reply).ConfigureAwait(false); // sem prazo e sem lançar: quem chama lê a resposta
+        IntegrityLog.TableUnstuck(_log, slot.Id, what, clock.NowMs - sentAt);
     }
 
     /// <summary>
