@@ -1,12 +1,12 @@
-# Revisão de segurança: #196 (crash recovery espera o fim de mão em andamento) e testes da recompra (P-143, P-447)
+# Revisão de segurança: #196 (crash recovery espera o fim de mão em andamento) e #198 (testes da recompra)
 
 **Agente:** Security & Anti-Cheat · **Modelo:** Opus 5.6 · high · **Data:** 2026-12-23 · **Decisão:** D-160
-**SHAs revisados:** #196 em `6e9fe34` e o PR dos testes da recompra (P-143 e P-447) em `b7d1e64`. Commit novo em qualquer um pede nova conferência.
+**SHAs revisados:** #196 em `6e9fe34` e #198 em `b7d1e64`. Commit novo em qualquer um pede nova conferência.
 
 | PR | Entrega | O que foi lido |
 |---|---|---|
 | #196 | P-437 (SEC-R192-01): o boot espera as escritas que o processo morto deixou em andamento no escrow | o diff inteiro, o `LedgerService`, o `EscrowRecoveryService`, `grants.sql` e o healthcheck do compose |
-| testes da recompra | P-143: teste da recompra incerta de bot; P-447: teste que dependia do tempo real | o diff inteiro e, no `Matchmaker`, a recompra, a retenção do assento e a gravação do fim de mão |
+| #198 | P-143: teste da recompra incerta de bot; P-447: teste que dependia do tempo real | o diff inteiro e, no `Matchmaker`, a recompra, a retenção do assento e a gravação do fim de mão |
 
 **Critérios:** regras de ouro 4, 5 e 6; `04` A4, A6 e A7; `03` §5.
 
@@ -20,11 +20,11 @@
 | PR | Veredito |
 |---|---|
 | **#196** | **Aprovado.** Um fim de mão que o banco ainda executava entra inteiro ou fica inteiro de fora |
-| **PR dos testes da recompra** | **Aprovado.** Só testes, e nenhuma conferência de fichas foi afrouxada |
+| **#198** | **Aprovado.** Só testes, e nenhuma conferência de fichas foi afrouxada |
 
 **Veto:** nenhum. **Condição para o merge:** nenhuma. **Ordem:** #196 antes deste PR, porque os testes daqui só compilam com ele.
 
-**`AGENTS.md` §7.6:** o PR dos testes da recompra (Sonnet 5.6 · high) não conta como ocorrência, porque não teve finding.
+**`AGENTS.md` §7.6:** o #198 (Sonnet 5.6 · high) não conta como ocorrência, porque não teve finding.
 
 ## 2. #196: espera antes da listagem
 
@@ -59,7 +59,7 @@ Nos dois, um assento sai pelo stack antigo e o outro pelo novo. O 4404 traz a di
 
 **Para o operador:** a chave `crash:` leva a mão paga. Mãos diferentes na mesma mesa são o sinal da mistura (`04` A7.3, regra 4).
 
-## 4. Testes da recompra (P-143 e P-447)
+## 4. #198: testes da recompra (P-143 e P-447)
 
 | Ponto | Conclusão | Como foi conferido |
 |---|---|---|
@@ -80,10 +80,10 @@ Nos dois, um assento sai pelo stack antigo e o outro pelo novo. O 4404 traz a di
 | #196 | `COMMIT` no lugar do `ROLLBACK` | testes da P-256; com o `lock_timeout` de sessão, também o do PR |
 | #196 | sem o `lock_timeout` | nenhum. Inócua: o teto do cliente ainda encerra a espera, em 10 s |
 | #196 | esperar **depois** da primeira listagem | **nenhum teste do repositório**. À mão, o 4404 de 100 fichas se perdeu. Precisa de um buy-in em voo e da resposta do último `COMMIT` perdida no mesmo boot, então não pedi teste |
-| testes da recompra | o bot retido pede outra recompra; débito sem resposta tratado como recusa; a mesa recebe as fichas do débito incerto; chave sem o número da mão | teste do bot, nos 4 casos |
-| testes da recompra | o fim de mão grava por cima do escrow retido | teste do bot, com o débito gravado |
-| testes da recompra | sem a consulta da chave **e** sem o tratamento do replay | recompra final do `Review176SecurityTests`, nas 6 execuções |
-| testes da recompra | só sem o tratamento do replay | nenhum destes testes: a consulta da chave ainda cobre o caso |
+| #198 | o bot retido pede outra recompra; débito sem resposta tratado como recusa; a mesa recebe as fichas do débito incerto; chave sem o número da mão | teste do bot, nos 4 casos |
+| #198 | o fim de mão grava por cima do escrow retido | teste do bot, com o débito gravado |
+| #198 | sem a consulta da chave **e** sem o tratamento do replay | recompra final do `Review176SecurityTests`, nas 6 execuções |
+| #198 | só sem o tratamento do replay | nenhum destes testes: a consulta da chave ainda cobre o caso |
 
 ## 6. Spec (`04`)
 
@@ -92,8 +92,8 @@ Nos dois, um assento sai pelo stack antigo e o outro pelo novo. O 4404 traz a di
 
 ## 7. Testes e evidência
 
-- **Combinação `main` (`e84a6ff`) + #196 + `b7d1e64` + os testes daqui:** build sem avisos e 1.522 testes verdes localmente, nenhum pulado, com PostgreSQL 17 real.
-- **CI** verde no #196 (`6e9fe34`); o do PR dos testes da recompra ainda não foi visto, porque ele não estava aberto. A revisão foi feita na branch `fix/p143-p447-testes-recompra`.
+- **Combinação `main` (`e84a6ff`) + #196 + #198 + os testes daqui:** build sem avisos e 1.522 testes verdes localmente, nenhum pulado, com PostgreSQL 17 real.
+- **CI** verde no #196 (`6e9fe34`). O do #198 (`b7d1e64`) ainda rodava quando esta linha foi escrita; o resultado vai no #197.
 - **Testes desta revisão:** `Review196SecurityTests` (11).
 
 **Não verificado:** nada rodou em VPS, staging nem produção. O #195 (app) não faz parte desta revisão nem da combinação.
@@ -103,12 +103,12 @@ Nos dois, um assento sai pelo stack antigo e o outro pelo novo. O 4404 traz a di
 | # | O quê | Severidade | Dono | Situação |
 |---|---|---|---|---|
 | P-437 | SEC-R192-01: fim de mão ainda executando no boot | Baixo | BE | conferida; fecha no merge do #196 |
-| P-143 | recompra incerta de bot sem teste próprio | Baixo | QA | conferida; fecha no merge do PR dos testes da recompra |
-| P-447 | `SEC_R176_random_stalls_…` instável por tempo real | Info | Security / QA | conferida; fecha no merge do PR dos testes da recompra |
+| P-143 | recompra incerta de bot sem teste próprio | Baixo | QA | conferida; fecha no merge do #198 |
+| P-447 | `SEC_R176_random_stalls_…` instável por tempo real | Info | Security / QA | conferida; fecha no merge do #198 |
 
 P-472 a P-476 não foram usadas.
 
 ## Changelog
 | Data | ID | Resumo | Autor |
 |---|---|---|---|
-| 2026-12-23 | D-160 | Revisão do #196 e do PR dos testes da recompra: os dois aprovados, sem veto; resíduo do `03` §5 aceito como Info (SEC-R196-01); `04` A7.3, regra 4; testes `Review196SecurityTests` | Security & Anti-Cheat |
+| 2026-12-23 | D-160 | Revisão do #196 e do #198: os dois aprovados, sem veto; resíduo do `03` §5 aceito como Info (SEC-R196-01); `04` A7.3, regra 4; testes `Review196SecurityTests` | Security & Anti-Cheat |

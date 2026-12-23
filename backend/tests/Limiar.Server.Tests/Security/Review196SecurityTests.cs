@@ -9,7 +9,7 @@ using Npgsql;
 namespace Limiar.Server.Tests.Security;
 
 /// <summary>
-/// Revisão do Security do #196 (P-437 = SEC-R192-01), <c>docs/reviews/m4-196-security-review.md</c> (D-160): o crash recovery
+/// Revisão do Security do #196 (P-437 = SEC-R192-01), <c>docs/reviews/m4-196-198-security-review.md</c> (D-160): o crash recovery
 /// espera as escritas que o processo morto deixou em andamento em <c>table_escrow</c>, e o que ainda resta depois dessa espera.
 /// </summary>
 [Collection("pg")]
