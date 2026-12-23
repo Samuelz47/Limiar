@@ -54,6 +54,7 @@ Anote o id da **mesa** (na mensagem, depois de "mesa"). Depois ache a sua linha:
 | 4404 `… assento S: N fichas … sem escrow` | A mesa dizia que o assento tinha N, mas não havia escrow | §3 e §4. **N não é o valor devido:** o valor sai do ledger da mesa |
 | 4404 `… o escrow fica para o crash recovery` | O escrow ainda existe e volta no próximo boot | **Não ajuste.** Reinicie a api com o drain (`infra/README.md`, "Atualizar") e só então vá ao §4 |
 | 4404 `ledger não conferido, diferença desconhecida` | Ninguém conferiu a mesa | §3 e §4. Pode não faltar nada |
+| `longHeldSeats` (só no aviso do monitor, sem número 44xx) | Um assento passou de 5 minutos em quarentena ou retido: as fichas do jogador esperam o banco responder | **Não ajuste:** elas ainda voltam sozinhas. Veja se o banco está saudável e siga o §3. Este contador não cai até a api reiniciar; quem diz se **ainda** há assento parado são `quarantinedSeats` e `retainedSeats` |
 
 **Não some alertas.** A mesma falta pode sair num 4404 do assento, noutro da mesa e noutro depois do reinício. O número que vale é o `pendente` do diagnóstico.
 
