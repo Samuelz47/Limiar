@@ -2,7 +2,7 @@
 
 > **Dono:** Orquestrador. Este arquivo responde "em que etapa estamos?" sem ninguém precisar ler código. O **plano** (tasks, dependências, DoD) continua em `docs/06-backlog-and-milestones.md`; aqui fica só o **estado**. Em caso de dúvida entre os dois sobre o que está fechado, vale o GitHub: PR mergeado na `main` = task fechada (`AGENTS.md` §8.3).
 >
-> **Atualizado em:** 2026-12-23 · **Base:** `main` em `e84a6ff` (último merge: #194), mais o #195, o #196, o #198 e o #197, que entram antes deste PR
+> **Atualizado em:** 2026-12-23 · **Base:** `main` em `be3b7a5` (último merge: #198), mais o #197, que entra antes deste PR
 
 ## 1. Onde estamos
 
