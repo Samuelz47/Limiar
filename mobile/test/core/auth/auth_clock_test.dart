@@ -372,6 +372,11 @@ void main() {
       await hub.start();
       await until(() => server.hubAttempts >= 8, '8 tentativas');
       expect(server.refreshes, 1);
+      // Termina conectado: o `stop()` do signalr_netcore não volta se pegar um `start()` que falha, e o
+      // `dispose` do tearDown ficaria preso (SEC-R210-01).
+      server.hubStatus = null;
+      await connected();
+      expect(server.refreshes, 1);
     });
 
     test('401 para qualquer JWT: 1 refresh, e outro só depois de 1 min',
