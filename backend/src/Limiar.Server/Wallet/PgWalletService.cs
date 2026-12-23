@@ -78,6 +78,11 @@ public sealed class PgWalletService(LedgerService ledger) : IWalletService
     public async ValueTask<WalletResult> CashOutAsync(CashOutRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (request.CheckedReverts() is { } buyIn)
+            return PgMapping.Owner(buyIn.Owner) is { } owner
+                ? Map(await _ledger.RevertBuyInAsync(buyIn.TableId, buyIn.Seat, PgMapping.Tier(buyIn.Tier), owner, buyIn.Amount,
+                    buyIn.IdempotencyKey, ErrorCodes.ServerDraining, ct).ConfigureAwait(false))
+                : WalletResult.Fail(ErrorCodes.NotSeated, 0); // sem conta no banco: o buy-in nunca debitou
         return Map(await _ledger.CashOutAsync(request.TableId, request.Seat, request.Amount, request.IdempotencyKey, ct).ConfigureAwait(false));
     }
 

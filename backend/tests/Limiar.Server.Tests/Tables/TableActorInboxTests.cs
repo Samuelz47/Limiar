@@ -59,7 +59,7 @@ public sealed class TableActorInboxTests
         await Assert.ThrowsAsync<TableBusyException>(() => t.Actor.InvokeFromClientAsync("outro", _ => 0));
 
         t.Clock.AdvanceTo(t.Clock.NextDueMs!.Value); // o prazo da escolha vence com a fila cheia
-        var sit = t.Actor.SubmitAsync(new SitDown(5, "human-5", 1000));
+        var sit = t.Actor.SitAsync(5, "human-5", 1000);
         var leave = t.Actor.LeaveAsync(0, "human-0");
         var rebuy = t.Actor.CheckRebuyAsync(1, "human-1", 100);
         var read = t.Actor.ReadCashAsync();

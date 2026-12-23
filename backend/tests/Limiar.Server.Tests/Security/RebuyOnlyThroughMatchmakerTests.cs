@@ -27,7 +27,7 @@ public sealed class RebuyOnlyThroughMatchmakerTests
 {
     private static readonly Assembly Server = typeof(TableActor).Assembly;
 
-    private const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+    internal const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
     // ------------------------------------------------------------ arquitetura (IL)
 
@@ -48,7 +48,7 @@ public sealed class RebuyOnlyThroughMatchmakerTests
     {
         // O hub manda Rebuy/LeaveTable ao Matchmaker pelo gateway, nunca direto ao actor (o mesmo assembly enxerga os
         // métodos internal: quem garante é este teste).
-        string[] cash = [nameof(TableActor.RebuyAsync), nameof(TableActor.CheckRebuyAsync), nameof(TableActor.LeaveAsync)];
+        string[] cash = [nameof(TableActor.RebuyAsync), nameof(TableActor.CheckRebuyAsync), nameof(TableActor.LeaveAsync), nameof(TableActor.SitAsync)];
         var fromHubs = SitesOf(m => m is MethodBase mb && mb.DeclaringType == typeof(TableActor) && cash.Contains(mb.Name))
             .Where(s => s.Owner.Namespace == "Limiar.Server.Hubs")
             .Select(s => s.Source)
@@ -127,7 +127,7 @@ public sealed class RebuyOnlyThroughMatchmakerTests
         // Defesa em profundidade: Post é internal; um CommandMessage com Rebuy montado à mão não pode aplicar nada.
         var log = new ListLogger<TableActor>();
         await using var actor = NewActor(log);
-        Assert.True((await actor.SubmitAsync(new SitDown(0, "human-0", 600))).Ok);
+        Assert.True((await actor.SitAsync(0, "human-0", 600)).Ok);
         var before = await actor.ReadCashAsync();
 
         var reply = new TaskCompletionSource<TableResult>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -173,7 +173,7 @@ public sealed class RebuyOnlyThroughMatchmakerTests
 
     // ------------------------------------------------------------ apoio
 
-    private static TableActor NewActor(ILogger log) => new("tbl_t19", TableHarness.Rookie, new TableActorServices(
+    internal static TableActor NewActor(ILogger log) => new("tbl_t19", TableHarness.Rookie, new TableActorServices(
         new FakeClock(TableHarness.StartMs),
         new SeededRandomSource(19),
         new SeededRandomSource(19 ^ 0x5EED),
@@ -182,17 +182,17 @@ public sealed class RebuyOnlyThroughMatchmakerTests
         new RecordingSink(),
         log));
 
-    private static bool Same(MemberInfo m, MethodBase target) =>
+    internal static bool Same(MemberInfo m, MethodBase target) =>
         m is MethodBase mb && mb.Module == target.Module && mb.MetadataToken == target.MetadataToken;
 
     /// <summary>Uma referência no IL: tipo de fora (<c>Owner</c>), tipo onde o IL está e "Tipo.Método" do código-fonte.</summary>
-    private sealed record Site(Type Owner, Type DeclaringType, string Source);
+    internal sealed record Site(Type Owner, Type DeclaringType, string Source);
 
     /// <summary>
     /// Cada método do servidor cujo IL referencia um membro que satisfaz <paramref name="match"/>. Tipos aninhados
     /// (lambdas, máquinas de estado) contam para o tipo de fora; o método é o do código-fonte.
     /// </summary>
-    private static IEnumerable<Site> SitesOf(Func<MemberInfo, bool> match)
+    internal static IEnumerable<Site> SitesOf(Func<MemberInfo, bool> match)
     {
         foreach (var type in Server.GetTypes())
             foreach (var m in type.GetMethods(All).Cast<MethodBase>().Concat(type.GetConstructors(All)))

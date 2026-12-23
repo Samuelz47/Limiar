@@ -27,7 +27,7 @@ public sealed class TableActorCashTests
         Assert.Null(t.State.Seats[0]);
 
         // Outro jogador senta no mesmo assento: um LeaveTable atrasado do anterior não o atinge.
-        Assert.True((await t.Actor.SubmitAsync(new SitDown(0, "newcomer", 500))).Ok);
+        Assert.True((await t.Actor.SitAsync(0, "newcomer", 500)).Ok);
         Assert.Equal("NOT_SEATED", (await t.Actor.LeaveAsync(0, "human-0")).Code);
         Assert.Equal("NOT_SEATED", (await t.Actor.RebuyAsync(0, "human-0", 100)).Code);
         Assert.Equal("newcomer", t.State.Seats[0]!.PlayerId);
@@ -76,7 +76,7 @@ public sealed class TableActorCashTests
         Assert.Equal(version, t.Actor.Current.StateVersion);
         Assert.Equal(600, t.State.Seats[0]!.Stack);
 
-        Assert.True((await t.Actor.SubmitAsync(new SitDown(3, "human-3", 600))).Ok);
+        Assert.True((await t.Actor.SitAsync(3, "human-3", 600)).Ok);
         Assert.Equal(TablePhase.InHand, t.State.Phase);
         Assert.Equal("WRONG_PHASE", await t.Actor.CheckRebuyAsync(0, "human-0", 100));
         Assert.Equal("WRONG_PHASE", (await t.Actor.RebuyAsync(0, "human-0", 100)).Code);
@@ -93,7 +93,7 @@ public sealed class TableActorCashTests
             await checkedTable.Actor.CheckRebuyAsync(i % 3, $"human-{i % 3}", 10 * i);
 
         foreach (var t in new[] { checkedTable, plain })
-            Assert.True((await t.Actor.SubmitAsync(new SitDown(3, "human-3", 1000))).Ok);
+            Assert.True((await t.Actor.SitAsync(3, "human-3", 1000)).Ok);
         Assert.Equal(plain.State.Hand!.Deck.ToArray(), checkedTable.State.Hand!.Deck.ToArray());
         Assert.Equal(plain.State.ButtonSeat, checkedTable.State.ButtonSeat);
     }
