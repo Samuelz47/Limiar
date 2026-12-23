@@ -124,6 +124,8 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
     [InlineData("DELETE FROM users")]
     [InlineData("UPDATE refresh_tokens SET token_hash = token_hash")]
     [InlineData("UPDATE table_escrow SET tier = tier")]
+    [InlineData("UPDATE hand_history SET summary = summary")]
+    [InlineData("TRUNCATE hand_history")]
     [InlineData("UPDATE ad_sessions SET user_id = user_id")]
     [InlineData("UPDATE ad_sessions SET expires_at = expires_at")]
     [InlineData("DELETE FROM ad_sessions")]
@@ -204,7 +206,7 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
         ["table_escrow"] = ("SELECT,INSERT,DELETE", ["hand_number", "stack", "updated_at"]),
         ["wallet_operations"] = ("SELECT,INSERT", ["balance_after", "outcome", "updated_at"]),
         ["daily_rewards_log"] = ("SELECT,INSERT", []),
-        ["hand_history"] = ("SELECT,INSERT", []),
+        ["hand_history"] = ("SELECT,INSERT,DELETE", []), // DELETE: retenção de 30 dias (P-80)
         ["cosmetics"] = ("SELECT", []), // M4-T9 (P-99)
         ["user_cosmetics"] = ("SELECT,INSERT", []),
         ["user_equipped"] = ("SELECT,INSERT", ["avatar_id", "card_back_id", "table_theme_id"]),
@@ -326,6 +328,11 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
         Assert.Equal(0, worker.Dropped);
 
         Assert.Equal([1L], await Query(fx.SuperuserConnectionString, "SELECT count(*) FROM hand_history", r => r.GetInt64(0)));
+
+        // Retenção (P-80): a mão acima é de 1970, então o job a apaga com o DELETE concedido.
+        var retention = new HandHistoryRetentionService(ds, new HandHistoryRetentionOptions(), TimeProvider.System);
+        Assert.Equal(1, await retention.RunOnceAsync(CancellationToken.None));
+        Assert.Equal([0L], await Query(fx.SuperuserConnectionString, "SELECT count(*) FROM hand_history", r => r.GetInt64(0)));
 
         // Jobs de 04 A5 (M4-T13, P-99): leem hand_history, users e chip_ledger e gravam security_flags (SELECT da
         // deduplicação + INSERT), sem nenhum UPDATE: a flag não bane.

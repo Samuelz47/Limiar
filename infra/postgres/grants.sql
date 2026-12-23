@@ -31,8 +31,9 @@ GRANT SELECT, INSERT ON wallet_operations TO limiar_app;
 GRANT UPDATE (outcome, balance_after, updated_at) ON wallet_operations TO limiar_app;
 GRANT SELECT, INSERT ON daily_rewards_log TO limiar_app;
 
--- Histórico de mãos (PersistenceWorker, M4-T2). Retenção de 30 dias (P-80): ainda sem job; o DELETE entra com ele.
-GRANT SELECT, INSERT ON hand_history TO limiar_app;
+-- Histórico de mãos (PersistenceWorker, M4-T2). DELETE só para a retenção de 30 dias (HandHistoryRetentionService, P-80);
+-- sem UPDATE: mão gravada não se edita.
+GRANT SELECT, INSERT, DELETE ON hand_history TO limiar_app;
 
 -- Loja (PgShopStore, M4-T9, P-99): catálogo só leitura (o seed vem da migração ShopSeed, como dono); posse só INSERT
 -- (nunca revende nem remove); equipado: INSERT no cadastro e UPDATE só das três colunas de item.
