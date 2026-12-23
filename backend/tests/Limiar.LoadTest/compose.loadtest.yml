@@ -5,7 +5,11 @@
 #   - a api publica 127.0.0.1:${LOAD_API_PORT:-18080} (o gerador de carga roda no mesmo host, sem o proxy/TLS);
 #   - Matchmaking:ExcludeSameNetwork=false: as 1.000 conexões saem do mesmo IP e, com a exclusão por rede /24 (02 §5),
 #     nunca sentariam juntas;
-#   - Hub:ConnectsPerMinutePerIp folgado: pelo mesmo motivo, o limite de conexões por IP (03 §3.1) barraria o gerador;
+#   - Hub:ConnectsPerMinutePerIp folgado (LOAD_CONNECTS_PER_IP, padrão 100000): as 1.000 conexões saem de um IP só, e na
+#     volta em massa depois do docker kill o limite de produção (600/min por IP, 03 §3.1) barraria o gerador, o que não
+#     acontece com jogadores em redes diferentes. LOAD_CONNECTS_PER_IP=600 mede exatamente esse caso;
+#   - TODOS os outros limites (D-136: comandos por conexão e por usuário, Rebuy, conexões por usuário, idempotência, fila
+#     da mesa, mensagens fora do hub) ficam com os valores de produção;
 #   - a rede `edge` vira uma rede local do projeto (o proxy compartilhado não participa).
 services:
   api:
@@ -13,7 +17,7 @@ services:
       - "127.0.0.1:${LOAD_API_PORT:-18080}:8080"
     environment:
       Matchmaking__ExcludeSameNetwork: "false"
-      Hub__ConnectsPerMinutePerIp: "100000"
+      Hub__ConnectsPerMinutePerIp: "${LOAD_CONNECTS_PER_IP:-100000}"
 
 networks:
   edge:

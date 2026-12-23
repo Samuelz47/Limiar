@@ -9,8 +9,10 @@
 #   ./loadtest.sh down               derruba o projeto e apaga o volume do banco
 #
 # Variáveis: LOAD_WORK (padrão /tmp/limiar-load: .env, users.txt, relatórios), LOAD_API_PORT (18080),
-# LOAD_IMAGE (limiar-api:local), CHAOS_KILL_AFTER_SEC (90), CHAOS_AFTER_SEC (120: carga depois do boot).
-# Pré-requisitos: docker compose, dotnet 10, imagens limiar-api:local e limiar-migrate:local (docker compose build).
+# LOAD_IMAGE (limiar-api:load) e LOAD_MIGRATE_IMAGE (limiar-migrate:load) — tags próprias, para não trocar a imagem que o
+# staging usa; as duas e a porta são gravadas no $LOAD_WORK/.env na 1ª execução —, LOAD_CONNECTS_PER_IP (100000; 600 =
+# o valor de produção), CHAOS_KILL_AFTER_SEC (600: depois da rampa de 1.000), CHAOS_AFTER_SEC (180: carga depois do boot).
+# Pré-requisitos: docker compose, dotnet 10, openssl, curl e as duas imagens construídas (docs/qa/load-report.md §2).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -31,7 +33,8 @@ DEVICE_PEPPER=$(openssl rand -hex 32)
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 LIMIAR_OWNER_PASSWORD=$(openssl rand -hex 24)
 LIMIAR_APP_PASSWORD=$(openssl rand -hex 24)
-LIMIAR_API_IMAGE=${LOAD_IMAGE:-limiar-api:local}
+LIMIAR_API_IMAGE=${LOAD_IMAGE:-limiar-api:load}
+LIMIAR_MIGRATE_IMAGE=${LOAD_MIGRATE_IMAGE:-limiar-migrate:load}
 LOAD_API_PORT=$PORT
 EOF
 fi
@@ -48,6 +51,13 @@ wait_healthy() {
     [ $SECONDS -lt $deadline ] || { log "api não respondeu /health"; dc logs --tail 50 api >&2; return 1; }
     sleep 1
   done
+}
+
+# `up -d` de novo antes de medir: se LOAD_CONNECTS_PER_IP mudou, a api é recriada AGORA, e não no boot depois do kill
+# (o que trocaria o container no meio da medida).
+start_api() {
+  dc up -d api
+  wait_healthy
 }
 
 check() {
@@ -92,14 +102,16 @@ case "${1:-}" in
   check) check "${2:-check}" ;;
   load)
     shift
+    start_api
     loadtest --out "$WORK/load-report.json" "$@" && load_ok=true || load_ok=false
     quiesce
     check after-load && [ "$load_ok" = true ]
     ;;
   chaos)
     shift
-    kill_after="${CHAOS_KILL_AFTER_SEC:-90}"
-    after="${CHAOS_AFTER_SEC:-120}"
+    kill_after="${CHAOS_KILL_AFTER_SEC:-600}"
+    after="${CHAOS_AFTER_SEC:-180}"
+    start_api
     check before-load
     loadtest --chaos-window --duration-min "$(awk "BEGIN{print ($kill_after + 30 + $after) / 60}")" \
       --out "$WORK/chaos-report.json" "$@" > "$WORK/chaos-load.log" 2>&1 &
@@ -142,5 +154,5 @@ case "${1:-}" in
     [ "$led05" = true ] && [ "$final_ok" = true ]
     ;;
   down) dc down -v ;;
-  *) sed -n '2,16p' "$0"; exit 2 ;;
+  *) sed -n '2,18p' "$0"; exit 2 ;;
 esac
