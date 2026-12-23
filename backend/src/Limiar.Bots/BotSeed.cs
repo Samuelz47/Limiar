@@ -5,13 +5,20 @@ namespace Limiar.Bots;
 
 /// <summary>
 /// Semente reprodutível da decisão: <c>hash(handId, seat, turnId)</c> (01 §9.1). Estável entre
-/// processos e plataformas (não usa <c>GetHashCode</c>). <paramref name="secret"/> é uma chave do
-/// servidor: como o <c>handId</c> é público (03 §3.5), sem chave um cliente poderia prever os blefes.
+/// processos e plataformas (não usa <c>GetHashCode</c>). É um HMAC-SHA256 com uma chave obrigatória de
+/// pelo menos <see cref="MinSecretBytes"/> bytes: como o <c>handId</c> é público (03 §3.5), sem chave um
+/// cliente poderia prever os blefes (04 A3).
 /// </summary>
 public static class BotSeed
 {
-    public static ulong Compute(Guid handId, int seat, long turnId, ReadOnlySpan<byte> secret = default)
+    /// <summary>Tamanho mínimo da chave: o da saída do SHA-256.</summary>
+    public const int MinSecretBytes = HMACSHA256.HashSizeInBytes;
+
+    public static ulong Compute(Guid handId, int seat, long turnId, ReadOnlySpan<byte> secret)
     {
+        if (secret.Length < MinSecretBytes)
+            throw new ArgumentException($"O segredo do BotSeed precisa de pelo menos {MinSecretBytes} bytes.", nameof(secret));
+
         Span<byte> data = stackalloc byte[16 + 4 + 8];
         if (!handId.TryWriteBytes(data[..16], bigEndian: true, out _))
             throw new InvalidOperationException("Falha ao serializar o handId.");

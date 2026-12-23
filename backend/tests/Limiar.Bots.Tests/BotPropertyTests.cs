@@ -124,15 +124,41 @@ public class BotPropertyTests
     public void BotSeed_is_stable_and_depends_on_hand_seat_turn_and_secret()
     {
         var hand = Guid.Parse("6b1d9a0e-5c8e-4b8e-9d0f-1a2b3c4d5e6f");
-        var baseSeed = BotSeed.Compute(hand, 2, 57);
+        var baseSeed = BotSeed.Compute(hand, 2, 57, BotKit.TestSecret);
 
         // Valor fixo: a semente não pode mudar entre versões/plataformas sem quebrar a reprodução de bugs.
-        Assert.Equal(baseSeed, BotSeed.Compute(hand, 2, 57));
+        Assert.Equal(baseSeed, BotSeed.Compute(hand, 2, 57, BotKit.TestSecret));
         Assert.Equal(0xA1663F3293981429UL, baseSeed);
-        Assert.NotEqual(baseSeed, BotSeed.Compute(hand, 3, 57));
-        Assert.NotEqual(baseSeed, BotSeed.Compute(hand, 2, 58));
-        Assert.NotEqual(baseSeed, BotSeed.Compute(Guid.Empty, 2, 57));
-        Assert.NotEqual(baseSeed, BotSeed.Compute(hand, 2, 57, "segredo-do-servidor"u8));
+        Assert.NotEqual(baseSeed, BotSeed.Compute(hand, 3, 57, BotKit.TestSecret));
+        Assert.NotEqual(baseSeed, BotSeed.Compute(hand, 2, 58, BotKit.TestSecret));
+        Assert.NotEqual(baseSeed, BotSeed.Compute(Guid.Empty, 2, 57, BotKit.TestSecret));
+        Assert.NotEqual(baseSeed, BotSeed.Compute(hand, 2, 57, "segredo-do-servidor-com-32-bytes"u8));
+    }
+
+    [Theory] // SEC-P09-01: sem segredo, ou com segredo curto, a semente não é calculada
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(31)]
+    public void BotSeed_refuses_a_secret_shorter_than_32_bytes(int length)
+    {
+        var error = Assert.Throws<ArgumentException>(() => BotSeed.Compute(Guid.Empty, 0, 0, new byte[length]));
+        Assert.Equal("secret", error.ParamName);
+    }
+
+    [Fact]
+    public void BotSeed_accepts_32_bytes_and_requires_the_secret_argument()
+    {
+        _ = BotSeed.Compute(Guid.Empty, 0, 0, new byte[32]);
+        var secret = typeof(BotSeed).GetMethod(nameof(BotSeed.Compute))!.GetParameters()[3];
+        Assert.False(secret.HasDefaultValue);
+    }
+
+    [Fact] // SEC-P09-03: o código que vai para o log em Warning só diz a fase
+    public void FallbackCode_names_only_the_phase()
+    {
+        Assert.Equal("betting", new BotDecision(new PlaceBet(0, 1, BetAction.Fold), true, "betting: Raise 120 ilegal").FallbackCode);
+        Assert.Equal("reveal", new BotDecision(new ChooseReveal(0, 0), true, "reveal: x").FallbackCode);
+        Assert.Equal("hit", new BotDecision(new HitOrStay(0, 1, HitDecision.Stay), true, "hitOrStay: x").FallbackCode);
     }
 
     [Fact] // 01 §9.1: Conservador 40%, Agressivo 30%, Blefador 30%
