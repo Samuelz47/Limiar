@@ -1,7 +1,7 @@
 # Revisão de segurança: #200 (backup só cifrado), #201 (cache de saldo e limite do lobby) e #202 (tradução fora do hub)
 
 **Agente:** Security & Anti-Cheat · **Modelo:** Opus 5.6 · high · **Data:** 2026-12-23 · **Decisão:** D-165
-**SHAs revisados:** #200 em `4ccb485` e, com a correção, em `c723938`; #201 em `9823883`; #202 em `293119b`.
+**SHAs revisados:** #200 em `4ccb485` e, com a correção, em `c723938`; #201 em `9823883`; #202 em `293119b`. O PO mergeou os três em 2026-12-23, exatamente em `c723938`, `9823883` e `293119b`.
 
 | PR | Entrega | O que foi lido |
 |---|---|---|
@@ -21,11 +21,11 @@
 
 | PR | Veredito |
 |---|---|
-| **#200** | **Aprovado** em `c723938`, depois da correção. Mergeado pelo PO nesse SHA |
+| **#200** | **Aprovado** em `c723938`, depois da correção |
 | **#201** | **Aprovado** |
 | **#202** | **Aprovado.** Fecha o SEC-T12-01 |
 
-**Veto:** nenhum. **Condição para o merge do #201 e do #202:** nenhuma, em qualquer ordem. Este PR entra depois dos dois, porque os testes dele usam o código deles.
+**Veto:** nenhum. **Condição para o merge:** nenhuma. **Ordem:** os três já estão na `main`; falta só este PR.
 
 **`AGENTS.md` §7.6:** o #200 (Sonnet 5.6 · medium) e o #202 (Sonnet 5.6 · high) não contam como ocorrência: nenhum finding Médio ou maior.
 
@@ -110,7 +110,7 @@ Um `crypt` sem sal (`password2`) é aceito: os dados vão cifrados pela senha, e
 
 ## 7. Testes e evidência
 
-- **Os três combinados** (`main` em `f03fcaa` + os três SHAs + os testes daqui): build sem avisos e 1.550 testes verdes localmente, nenhum pulado, com PostgreSQL 17 real; `test-pg-dump.sh` e `test-integrity-watch.sh` verdes.
+- **Antes do merge** (`main` em `f03fcaa` + os três SHAs + os testes daqui): build sem avisos e 1.550 testes verdes localmente, nenhum pulado, com PostgreSQL 17 real; `test-pg-dump.sh` e `test-integrity-watch.sh` verdes.
 - **CI** verde em `c723938`, `9823883` e `293119b`.
 - **Testes desta revisão:** `Review201SecurityTests` (14) e `Review202SecurityTests` (2).
 
@@ -121,8 +121,8 @@ Um `crypt` sem sal (`password2`) é aceito: os dados vão cifrados pela senha, e
 | # | O quê | Severidade | Dono | Situação |
 |---|---|---|---|---|
 | P-118 | SEC-M4L2-04: backup sem cifra | Baixo | BE + PO | **fechada** no merge do #200; o ambiente real fica na P-98 |
-| P-04 | SEC-T12-01: hub com `Engine.Hand` | Médio | BE | fecha no merge do #202 |
-| P-119 | SEC-M4L2-05 c, SEC-M4L2-08 e SEC-R141-03 | Info | BE | essas partes fecham no merge do #201; seguem 06, 07, 09 e 10 |
+| P-04 | SEC-T12-01: hub com `Engine.Hand` | Médio | BE | **fechada** no merge do #202 |
+| P-119 | SEC-M4L2-05 c, SEC-M4L2-08 e SEC-R141-03 | Info | BE | essas partes **fechadas** no merge do #201; seguem 06, 07, 09 e 10 |
 
 P-492 a P-496 não foram usadas.
 
