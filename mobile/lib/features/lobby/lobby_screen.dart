@@ -163,33 +163,46 @@ class _LobbyScreenState extends State<LobbyScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      Expanded(child: Text('Limiar', style: LimiarText.title)),
-                      if (widget.wallet != null)
-                        _Balance(wallet: widget.wallet!),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text('Escolha uma sala', style: LimiarText.caption),
-                  const SizedBox(height: 16),
-                  for (final r in widget.rooms) ...<Widget>[
-                    _RoomCard(
-                      room: r,
-                      selected: r.tier == _room.tier,
-                      onTap: _clicking(busy ? null : () => _pickRoom(r)),
+                  // a parte de cima rola só quando não cabe (360×640 com texto grande, ou com
+                  // o aviso de erro); o pé, com o `JOGAR`, fica sempre na tela (P-443)
+                  Expanded(
+                    child: SingleChildScrollView(
+                      key: const Key('lobby-scroll'),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            Expanded(child: Text('Limiar', style: LimiarText.title)),
+                            if (widget.wallet != null)
+                              _Balance(wallet: widget.wallet!),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text('Escolha uma sala', style: LimiarText.caption),
+                        const SizedBox(height: 16),
+                        for (final r in widget.rooms) ...<Widget>[
+                          _RoomCard(
+                            room: r,
+                            selected: r.tier == _room.tier,
+                            onTap: _clicking(busy ? null : () => _pickRoom(r)),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                        // folga só no texto 1,0: ampliado, ela faria a tela rolar (P-443)
+                        if (MediaQuery.textScalerOf(context).scale(1) <= 1)
+                          const SizedBox(height: 8),
+                        _BuyInSelector(
+                          room: _room,
+                          value: _buyIn,
+                          enabled: !busy,
+                          onChanged: (v) => setState(() => _buyIn = v),
+                          clicking: _clicking,
+                        ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 8),
-                  ],
-                  const SizedBox(height: 8),
-                  _BuyInSelector(
-                    room: _room,
-                    value: _buyIn,
-                    enabled: !busy,
-                    onChanged: (v) => setState(() => _buyIn = v),
-                    clicking: _clicking,
                   ),
-                  const Spacer(),
                   if (c.error != null) _ErrorBanner(text: c.error!),
                   if (c.phase == LobbyPhase.queued ||
                       c.phase == LobbyPhase.cancelling) ...<Widget>[
@@ -266,6 +279,24 @@ class _RoomCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final sideColor = selected
+        ? PixelPanelStyle.primary.onFill
+        : LimiarColors.text300;
+    final online = room.playersOnline == null
+        ? null
+        : Text(
+            '${room.playersOnline} jogando',
+            key: Key('room-online-${room.tier}'),
+            style: LimiarText.caption.copyWith(color: sideColor),
+          );
+    final ante = Text(
+      'Ante ${formatChips(room.ante)}',
+      style: LimiarText.label.copyWith(
+        color: selected
+            ? PixelPanelStyle.primary.onFill
+            : LimiarColors.gold300,
+      ),
+    );
     return Semantics(
       button: true,
       selected: selected,
@@ -305,26 +336,23 @@ class _RoomCard extends StatelessWidget {
                   ],
                 ),
               ),
-              if (room.playersOnline != null) ...<Widget>[
-                Text(
-                  '${room.playersOnline} jogando',
-                  key: Key('room-online-${room.tier}'),
-                  style: LimiarText.caption.copyWith(
-                    color: selected
-                        ? PixelPanelStyle.primary.onFill
-                        : LimiarColors.text300,
-                  ),
-                ),
-                const SizedBox(width: 8),
+              // com texto ampliado, "N jogando" vai para baixo do ante: lado a lado, o nome
+              // quebrava no meio e os cartões empurravam o buy-in para fora da tela (P-443)
+              if (MediaQuery.textScalerOf(context).scale(1) > 1)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: <Widget>[
+                    ante,
+                    if (online != null) online,
+                  ],
+                )
+              else ...<Widget>[
+                if (online != null) ...<Widget>[
+                  online,
+                  const SizedBox(width: 8),
+                ],
+                ante,
               ],
-              Text(
-                'Ante ${formatChips(room.ante)}',
-                style: LimiarText.label.copyWith(
-                  color: selected
-                      ? PixelPanelStyle.primary.onFill
-                      : LimiarColors.gold300,
-                ),
-              ),
             ],
           ),
         ),

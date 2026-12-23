@@ -4,8 +4,10 @@ import 'package:limiar/core/audio/sfx_service.dart';
 import 'package:limiar/core/net/hub_client.dart';
 import 'package:limiar/core/time/server_clock.dart';
 import 'package:limiar/features/lobby/lobby_flow.dart';
+import 'package:limiar/features/lobby/rooms.dart';
 import 'package:limiar/features/profile/profile_screen.dart';
 import 'package:limiar/features/table/fx/juice_settings.dart';
+import 'package:limiar/features/table/widgets/leave_confirm.dart';
 import 'package:limiar/features/table/widgets/settings_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -13,6 +15,17 @@ import '../../support/fx_fakes.dart';
 import '../../support/hub_fakes.dart' show FakeTransport, snapshotFrame;
 import '../../support/shop_fakes.dart';
 import '../../support/table_harness.dart' show loadAppFonts, useScreen;
+
+List<Map<String, Object?>> _threeRooms() => <Map<String, Object?>>[
+      for (final r in kRooms)
+        <String, Object?>{
+          'tier': r.tier,
+          'ante': r.ante,
+          'minBuyIn': r.minBuyIn,
+          'maxBuyIn': r.maxBuyIn,
+          'playersOnline': 37,
+        },
+    ];
 
 /// P-422: os ajustes abrem também fora da mesa, pelo Perfil.
 void main() {
@@ -27,6 +40,7 @@ void main() {
     bool sound = true,
     double textScale = 1,
     Size size = const Size(360, 640),
+    bool allRooms = false,
   }) async {
     SharedPreferences.setMockInitialValues(<String, Object>{
       JuiceSettingsStore.soundKey: sound,
@@ -57,7 +71,11 @@ void main() {
               pageBuilder: (context, animation, secondary) => LobbyFlow(
                 hub: hub,
                 settings: store,
-                rest: authedFor(FakeShopServer(balance: 100)),
+                rest: authedFor(
+                  allRooms
+                      ? (FakeShopServer(balance: 3150)..rooms = _threeRooms())
+                      : FakeShopServer(balance: 100),
+                ),
                 sfxBackend: sfx,
               ),
             ),
@@ -65,8 +83,6 @@ void main() {
         ),
       ),
     );
-    // o lobby já estoura 4 px em 360×640 com texto 1,3, antes desta tarefa (P-443)
-    if (textScale > 1) expect(tester.takeException(), isNotNull);
     await tester.tap(find.text('PERFIL'));
     await tester.pump();
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
@@ -185,4 +201,120 @@ void main() {
       expect(sheet.bottom, lessThanOrEqualTo(640));
     });
   }
+
+  group('na mesa (P-442)', () {
+    Future<void> sit(WidgetTester tester) async {
+      await open(tester, size: const Size(540, 1000));
+      await tester.tap(find.text('VOLTAR'));
+      await tester.pump();
+      transport.push(snapshotFrame(1));
+      await tester.pump();
+      expect(find.byKey(const Key('table-screen')), findsOneWidget);
+    }
+
+    testWidgets('voltar do sistema com o sheet aberto fecha só o sheet',
+        (tester) async {
+      await sit(tester);
+      final sent = transport.invocations.length;
+      // duas vezes: o `PopScope` volta a valer quando o sheet reabre
+      for (var i = 0; i < 2; i++) {
+        await tap(tester, SettingsKeys.open);
+        expect(await systemBack(tester), isTrue);
+        expect(find.byType(SettingsSheet), findsNothing);
+        expect(find.byKey(const Key('table-screen')), findsOneWidget);
+        expect(find.byKey(LeaveConfirmKeys.panel), findsNothing);
+      }
+      expect(transport.invocations.length, sent);
+    });
+
+    testWidgets('voltar com o sheet fechado: igual a antes (vai ao sistema)',
+        (tester) async {
+      await sit(tester);
+      final sent = transport.invocations.length;
+      expect(await systemBack(tester), isFalse);
+      // depois de abrir e fechar também
+      await tap(tester, SettingsKeys.open);
+      await tap(tester, SettingsKeys.close);
+      expect(await systemBack(tester), isFalse);
+      expect(find.byKey(const Key('table-screen')), findsOneWidget);
+      expect(find.byKey(LeaveConfirmKeys.panel), findsNothing);
+      expect(transport.invocations.length, sent);
+    });
+  });
+
+  group('lobby em 360x640 (P-443)', () {
+    final scroll = find.byKey(const Key('lobby-scroll'));
+    double extent(WidgetTester tester) => tester
+        .state<ScrollableState>(
+          find.descendant(of: scroll, matching: find.byType(Scrollable)),
+        )
+        .position
+        .maxScrollExtent;
+
+    Future<void> openLobby(WidgetTester tester, double scale) async {
+      await open(tester, textScale: scale, allRooms: true);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('VOLTAR'));
+      await tester.pump();
+    }
+
+    void expectOnScreen(WidgetTester tester, String text) {
+      final rect = tester.getRect(find.text(text));
+      expect(rect.top, greaterThanOrEqualTo(0), reason: text);
+      expect(rect.bottom, lessThanOrEqualTo(640), reason: text);
+    }
+
+    testWidgets('texto 1,0: cabe sem rolar', (tester) async {
+      await openLobby(tester, 1.0);
+      expect(extent(tester), 0);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('texto 1,3: sem estouro, sem cortar texto', (tester) async {
+      await openLobby(tester, 1.3);
+      expect(tester.takeException(), isNull);
+      for (final t in <String>['JOGAR', 'PERFIL', 'MÁX', 'Escolha uma sala']) {
+        expectOnScreen(tester, t);
+      }
+      // nenhum texto da parte que rola fica fora dela em repouso
+      final visible = tester.getRect(scroll).bottom;
+      for (final t in <String>['MÍN', 'MEIO', 'MÁX']) {
+        expect(tester.getRect(find.text(t)).bottom, lessThanOrEqualTo(visible));
+      }
+      // as 3 salas e o buy-in cabem sem rolar, e nenhum nome quebra no meio
+      expect(extent(tester), 0);
+      final oneLine = tester.getSize(find.text('Novato')).height;
+      for (final r in kRooms) {
+        expect(tester.getSize(find.text(r.name)).height, oneLine);
+      }
+    });
+
+    testWidgets('texto 1,3 com aviso de erro e fila: o pé fica na tela',
+        (tester) async {
+      await openLobby(tester, 1.3);
+      transport.autoReply['JoinMatchmaking'] = (_) => <String, dynamic>{
+            'ok': false,
+            'commandId': 'c',
+            'error': <String, dynamic>{'code': 'X', 'message': 'x'},
+          };
+      await tester.tap(find.text('JOGAR'));
+      await tester.pump();
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('lobby-error')), findsOneWidget);
+      expectOnScreen(tester, 'JOGAR');
+
+      transport.autoReply['JoinMatchmaking'] = (_) => <String, dynamic>{
+            'ok': true,
+            'commandId': 'c',
+            'stateVersion': 1,
+            'error': null,
+          };
+      await tester.tap(find.text('JOGAR'));
+      await tester.pump();
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expectOnScreen(tester, 'CANCELAR');
+    });
+  });
 }
