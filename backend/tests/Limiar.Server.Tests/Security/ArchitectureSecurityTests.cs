@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Reflection.Emit;
 using System.Security.Cryptography;
 using Limiar.Engine.Rng;
+using Limiar.Engine.Table;
 using Limiar.Server.Hubs;
 using Limiar.Server.Tables;
 using Limiar.Server.Tests.Integration;
@@ -19,22 +20,6 @@ public sealed class ArchitectureSecurityTests
 {
     private static readonly Assembly Server = typeof(TableHub).Assembly;
 
-    /// <summary>
-    /// Exceções conhecidas a "<c>Limiar.Server.Hubs</c> não referencia <c>Limiar.Engine.Hand</c>" (04 A2.2 item 3),
-    /// registradas como finding SEC-T12-01 da revisão M2-T12: o hub traduz o comando do cliente para o comando do motor
-    /// (<c>EngineCommand</c>, <c>ChooseReveal</c>, <c>HitOrStay</c>, <c>HitDecision</c> moram em <c>Engine.Hand</c>) e o <c>TableGateway</c> lê
-    /// <c>HandState.HandId</c> para o <c>STALE_TURN</c>. Nenhum desses tipos é serializado para o fio. A lista só pode
-    /// diminuir: tipo novo de <c>Engine.Hand</c> no hub (ex.: <c>PlayerHand</c>, que carrega cartas) quebra o teste.
-    /// </summary>
-    private static readonly HashSet<string> KnownHubToEngineHand = new(StringComparer.Ordinal)
-    {
-        "Limiar.Engine.Hand.EngineCommand",
-        "Limiar.Engine.Hand.ChooseReveal",
-        "Limiar.Engine.Hand.HitOrStay",
-        "Limiar.Engine.Hand.HitDecision",
-        "Limiar.Engine.Hand.HandState",
-    };
-
     [Fact]
     public void Hubs_never_reference_Engine_Cards()
     {
@@ -43,12 +28,14 @@ public sealed class ArchitectureSecurityTests
         Assert.Empty(refs.Where(r => r.Target.Namespace == "Limiar.Engine.Cards").Select(Describe));
     }
 
+    /// <summary>SEC-T12-01 fechado (P-04): sem exceções. A tradução para o motor mora em <c>Limiar.Server.Tables</c>.</summary>
     [Fact]
-    public void Hubs_reference_Engine_Hand_only_through_the_known_exceptions()
+    public void Hubs_never_reference_Engine_Hand()
     {
-        var refs = ReferencesFrom("Limiar.Server.Hubs").Where(r => r.Target.Namespace == "Limiar.Engine.Hand").ToList();
-        var unknown = refs.Where(r => !KnownHubToEngineHand.Contains(r.Target.FullName!)).Select(Describe).Distinct().ToList();
-        Assert.True(unknown.Count == 0, string.Join("\n", unknown));
+        var refs = ReferencesFrom("Limiar.Server.Hubs");
+        Assert.NotEmpty(refs);
+        var forbidden = refs.Where(r => r.Target.Namespace == "Limiar.Engine.Hand").Select(Describe).Distinct().ToList();
+        Assert.True(forbidden.Count == 0, string.Join("\n", forbidden));
     }
 
     [Fact]
@@ -70,10 +57,28 @@ public sealed class ArchitectureSecurityTests
     [Fact]
     public void Self_check_the_IL_scanner_sees_member_access_inside_async_methods()
     {
-        // O TableGateway só toca HandState dentro de um método async (state.Hand?.HandId): o scanner precisa enxergar.
+        // A violação que o item 3 proíbe, na forma que o TableGateway tinha antes da P-04: HandState não aparece em
+        // nenhuma assinatura, só no corpo da máquina de estado do método async.
+        var sample = typeof(AsyncHandAccessSample);
+        Assert.Contains(ReferencesOf([sample, .. sample.GetNestedTypes(All)]),
+            r => r.Target.FullName == "Limiar.Engine.Hand.HandState" && r.From.Contains("<ReadAsync>", StringComparison.Ordinal));
+
+        // E no assembly real: ClientHandCommands é classe estática (não pode ser campo, local nem parâmetro), então só
+        // o operando da chamada dentro do PlayAsync (async) a mostra.
         Assert.Contains(ReferencesFrom("Limiar.Server.Hubs"),
-            r => r.Target.FullName == "Limiar.Engine.Hand.HandState" && r.From.Contains("TableGateway", StringComparison.Ordinal));
+            r => r.Target.FullName == "Limiar.Server.Tables.ClientHandCommands"
+                && r.From.Contains("TableGateway+<PlayAsync>", StringComparison.Ordinal));
         Assert.Contains(ReferencesFrom("Limiar.Server.Projections"), r => r.Target.Namespace == "Limiar.Engine.Cards");
+    }
+
+    /// <summary>Só existe para o autoteste do leitor de IL (nunca é chamada).</summary>
+    private static class AsyncHandAccessSample
+    {
+        public static async Task<Guid?> ReadAsync(TableState state)
+        {
+            await Task.Yield();
+            return state.Hand?.HandId;
+        }
     }
 
     /// <summary>Program real (sem os substitutos dos testes): baralho, limite, botão e atraso dos bots no CSPRNG.</summary>
@@ -113,10 +118,13 @@ public sealed class ArchitectureSecurityTests
     private const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
     /// <summary>Tipos referenciados por todo tipo do namespace (e aninhados), em assinaturas e no corpo dos métodos.</summary>
-    private static List<Reference> ReferencesFrom(string ns)
+    private static List<Reference> ReferencesFrom(string ns) => ReferencesOf(Server.GetTypes()
+        .Where(t => t.Namespace == ns || (t.Namespace?.StartsWith(ns + ".", StringComparison.Ordinal) ?? false)));
+
+    private static List<Reference> ReferencesOf(IEnumerable<Type> types)
     {
         var result = new List<Reference>();
-        foreach (var type in Server.GetTypes().Where(t => t.Namespace == ns || (t.Namespace?.StartsWith(ns + ".", StringComparison.Ordinal) ?? false)))
+        foreach (var type in types)
         {
             var from = type.FullName ?? type.Name;
             void Add(Type? t)
