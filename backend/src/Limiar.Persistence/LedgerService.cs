@@ -49,7 +49,9 @@ public sealed record LedgerRecoveryReport(int Refunded, long ToWallets, long ToH
 /// <c>pg_advisory_xact_lock</c> da chave: carteira/banca, lançamento (<c>chip_ledger</c>/<c>house_ledger</c>,
 /// <c>UNIQUE</c> na chave), escrow e <c>wallet_operations</c> (conteúdo, conta e desfecho da chave) mudam juntos.
 /// Todas as checagens vêm antes da 1ª escrita: falha não grava nada e a mesma chave pode ser tentada de novo.
-/// Ordem de travas: chave → escrow → carteira/banca (o buy-in, que cria o escrow, trava a carteira e só lê o escrow).
+/// Ordem de travas (03 §5 regra 5): chave da operação → chave <c>revert:</c> (só nos estornos) → escrow → carteira/banca.
+/// O estorno toma a chave <b>original</b> primeiro, como a operação que ele desfaz, então espera um commit dela em voo
+/// (P-137). O buy-in, que cria o escrow, trava a carteira e só lê o escrow.
 /// <para>
 /// Timeout curto (SEC-M4L-01): cada operação com chave tem <see cref="OperationTimeout"/> no total (abrir a conexão,
 /// esperar a trava da chave, as instruções e o commit; padrão 5 s, contra os 30 s do Npgsql), e cada leitura avulsa
@@ -228,8 +230,7 @@ public sealed class LedgerService(NpgsqlDataSource dataSource, TimeSpan? operati
         string tableId, int seat, long amount, string key, string refusalCode, CancellationToken ct = default)
     {
         CheckKey(RevertPrefix + key);
-        ArgumentException.ThrowIfNullOrWhiteSpace(refusalCode);
-        if (refusalCode.Length > 32) throw new ArgumentException("Código de recusa com mais de 32 caracteres.", nameof(refusalCode));
+        CheckRefusal(refusalCode);
         var revertKey = RevertPrefix + key;
         return RunAsync(key, async (c, tx, ct) =>
         {
@@ -273,13 +274,60 @@ public sealed class LedgerService(NpgsqlDataSource dataSource, TimeSpan? operati
             var balance = await LockAccountAsync(c, tx, e.Owner, e.Tier, ct) ?? 0;
             if (amount < 0 || amount > e.Stack) return Fail(LedgerStatus.InvalidAmount, balance);
 
-            var after = amount == 0
-                ? balance
-                : await MoveAsync(c, tx, e.Owner, e.Tier, amount, e.Owner.IsBot ? "bot_cashout" : "table_cashout", tableId, key, ct);
-            await ExecAsync(c, tx, "DELETE FROM table_escrow WHERE table_id = $1 AND seat = $2", ct, Text(tableId), Small(seat));
-            await InsertOpAsync(c, tx, key, content with { Owner = e.Owner, Tier = e.Tier }, after, ct);
-            return new LedgerResult(LedgerStatus.Ok, after, Account: e.Owner.UserId);
+            return await PayOutAsync(c, tx, e, amount, balance, key, content, ct);
         }, ct);
+    }
+
+    /// <summary>
+    /// Desfaz um buy-in que não pôs ninguém na mesa (P-137, SEC-FX-02): cash-out do escrow que ele criou, com a chave
+    /// <c>revert:{key}</c>. Toma antes a trava da chave original, então um buy-in com o commit em voo termina primeiro e o
+    /// estorno vê o escrow dele.
+    /// <para>
+    /// Se o buy-in não gravou nada, grava <paramref name="refusalCode"/> na chave original (<c>outcome</c>, saldo intacto) e
+    /// volta <c>NotSeated</c>: um buy-in que ainda chegue com ela devolve essa recusa, sem débito nem escrow. Só paga o escrow
+    /// do dono deste buy-in, inteiro (stack diferente do buy-in: <c>InvalidAmount</c>, sem efeito); chave usada com outro conteúdo ou já recusada: <c>NotSeated</c>, sem efeito.
+    /// </para>
+    /// </summary>
+    public Task<LedgerResult> RevertBuyInAsync(
+        string tableId, int seat, RoomTier tier, LedgerOwner owner, long amount, string key, string refusalCode, CancellationToken ct = default)
+    {
+        var revertKey = RevertPrefix + key;
+        CheckKey(revertKey);
+        CheckRefusal(refusalCode);
+        var buyIn = new OpContent("buyin", owner, tier, tableId, seat, amount);
+        return RunAsync(key, async (c, tx, ct) =>
+        {
+            await AdvisoryLockAsync(c, tx, revertKey, ct); // a chave original já está travada pelo RunAsync
+            var content = new OpContent("cashout", owner, tier, tableId, seat, amount);
+            if (await FindOpAsync(c, tx, revertKey, ct) is { } done) return Replay(done, content, null);
+            if (await FindOpAsync(c, tx, key, ct) is not { } debit)
+            {
+                // Sem conta não há o que recusar: o buy-in dela nunca debita. Valor inválido também não.
+                if (amount > 0 && await ReadBalanceAsync(c, tx, owner, tier, ct) is { } current)
+                    await InsertOpAsync(c, tx, key, buyIn, current, ct, refusalCode);
+                return Fail(LedgerStatus.NotSeated, 0);
+            }
+            if (!Matches(debit, buyIn, null) || debit.Outcome is not null) return Fail(LedgerStatus.NotSeated, 0);
+
+            var e = await LockEscrowAsync(c, tx, tableId, seat, ct);
+            if (e is null || e.Owner != owner) return Fail(LedgerStatus.NotSeated, 0); // já pago por outra chave
+            var balance = await LockAccountAsync(c, tx, e.Owner, e.Tier, ct) ?? 0;
+            // Ninguém jogou com este escrow, então ele ainda é o buy-in inteiro. Diferente disso é bug: não paga pela metade.
+            if (amount != e.Stack) return Fail(LedgerStatus.InvalidAmount, balance);
+            return await PayOutAsync(c, tx, e, amount, balance, revertKey, content, ct);
+        }, ct);
+    }
+
+    /// <summary>Paga o escrow já travado: crédito ao dono (0 não lança), apaga o escrow e grava a chave.</summary>
+    private static async Task<LedgerResult> PayOutAsync(
+        NpgsqlConnection c, NpgsqlTransaction tx, LedgerEscrow e, long amount, long balance, string key, OpContent content, CancellationToken ct)
+    {
+        var after = amount == 0
+            ? balance
+            : await MoveAsync(c, tx, e.Owner, e.Tier, amount, e.Owner.IsBot ? "bot_cashout" : "table_cashout", e.TableId, key, ct);
+        await ExecAsync(c, tx, "DELETE FROM table_escrow WHERE table_id = $1 AND seat = $2", ct, Text(e.TableId), Small(e.Seat));
+        await InsertOpAsync(c, tx, key, content with { Owner = e.Owner, Tier = e.Tier }, after, ct);
+        return new LedgerResult(LedgerStatus.Ok, after, Account: e.Owner.UserId);
     }
 
     // ------------------------------------------------------------------ escrow por mão e recuperação
@@ -409,6 +457,12 @@ public sealed class LedgerService(NpgsqlDataSource dataSource, TimeSpan? operati
             throw new ArgumentException($"idempotency_key com mais de {MaxKeyLength} caracteres.", nameof(key));
     }
 
+    private static void CheckRefusal(string refusalCode)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(refusalCode);
+        if (refusalCode.Length > 32) throw new ArgumentException("Código de recusa com mais de 32 caracteres.", nameof(refusalCode));
+    }
+
     /// <summary>
     /// Transação com a chave travada (<c>pg_advisory_xact_lock</c>): duas chamadas com a mesma chave ao mesmo tempo
     /// viram 1 efeito + 1 replay. Deadlock/serialização: tenta de novo (até 3 vezes). Assento ou usuário ocupado por
@@ -471,12 +525,14 @@ public sealed class LedgerService(NpgsqlDataSource dataSource, TimeSpan? operati
             r.GetString(4), r.GetInt16(5), r.GetInt64(6), r.GetInt64(7), r.IsDBNull(8) ? null : r.GetString(8));
     }
 
-    private static async Task InsertOpAsync(NpgsqlConnection c, NpgsqlTransaction tx, string key, OpContent op, long after, CancellationToken ct) =>
+    private static async Task InsertOpAsync(NpgsqlConnection c, NpgsqlTransaction tx, string key, OpContent op, long after, CancellationToken ct,
+        string? outcome = null) =>
         await ExecAsync(c, tx, """
-            INSERT INTO wallet_operations (idempotency_key, kind, owner_type, user_id, tier, table_id, seat, amount, balance_after)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            INSERT INTO wallet_operations (idempotency_key, kind, owner_type, user_id, tier, table_id, seat, amount, balance_after, outcome)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
             """, ct, Text(key), Text(op.Kind), Text(op.Owner.Type), Uuid(op.Owner.UserId), Tier(op.Tier),
-            Text(op.TableId), Small(op.Seat), Big(op.Amount), Big(after));
+            Text(op.TableId), Small(op.Seat), Big(op.Amount), Big(after),
+            new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)outcome ?? DBNull.Value });
 
     private static async Task<LedgerEscrow?> LockEscrowAsync(NpgsqlConnection c, NpgsqlTransaction tx, string tableId, int seat, CancellationToken ct) =>
         (await ReadEscrowAsync(c, tx, "WHERE table_id = $1 AND seat = $2 FOR UPDATE", ct, Text(tableId), Small(seat))).FirstOrDefault();
@@ -495,6 +551,15 @@ public sealed class LedgerService(NpgsqlDataSource dataSource, TimeSpan? operati
         }
         await using var w = Cmd(c, tx, "SELECT balance FROM wallets WHERE user_id = $1 FOR UPDATE", Uuid(owner.UserId));
         return await w.ExecuteScalarAsync(ct) is long b ? b : null;
+    }
+
+    /// <summary>Saldo sem trava, só para registrar; usuário sem carteira: <c>null</c>; banca ainda sem linha: 0.</summary>
+    private static async Task<long?> ReadBalanceAsync(NpgsqlConnection c, NpgsqlTransaction tx, LedgerOwner owner, RoomTier tier, CancellationToken ct)
+    {
+        await using var cmd = owner.IsBot
+            ? Cmd(c, tx, "SELECT balance FROM house_accounts WHERE tier = $1", Tier(tier))
+            : Cmd(c, tx, "SELECT balance FROM wallets WHERE user_id = $1", Uuid(owner.UserId));
+        return await cmd.ExecuteScalarAsync(ct) is long b ? b : owner.IsBot ? 0 : null;
     }
 
     /// <summary>Move <paramref name="delta"/> na carteira (com <c>chip_ledger</c>) ou na banca (com <c>house_ledger</c>).</summary>

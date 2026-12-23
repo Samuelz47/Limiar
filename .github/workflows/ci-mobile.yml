@@ -29,6 +29,9 @@ on:
       - "backend/src/Limiar.Contracts/schemas/**"
       - "backend/tests/fixtures/frames/**"
       - "docs/05-ui-ux-and-visual-style.md"
+# SEC-R135-03: token só com leitura, sem depender do padrão do repositório.
+permissions:
+  contents: read
 jobs:
   analyze-test:
     runs-on: ubuntu-latest
@@ -37,7 +40,7 @@ jobs:
         working-directory: mobile
     steps:
       - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0 (tag v2)
         with:
           channel: stable
           cache: true
@@ -76,7 +79,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0 (tag v2)
         with:
           channel: stable
           cache: true

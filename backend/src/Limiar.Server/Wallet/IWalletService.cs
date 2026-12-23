@@ -15,7 +15,33 @@ public sealed record TopUpRequest(string TableId, int Seat, long Amount, string 
 /// banca). <c>Amount</c> é o valor decidido pela mesa (<c>PlayerRemoved.CashOut</c>) e nunca passa do stack do
 /// escrow. Amount 0 apaga o escrow sem lançamento (o ledger não aceita delta 0).
 /// </summary>
-public sealed record CashOutRequest(string TableId, int Seat, long Amount, string IdempotencyKey);
+public sealed record CashOutRequest(string TableId, int Seat, long Amount, string IdempotencyKey)
+{
+    /// <summary>
+    /// Preenchido, é o <b>estorno</b> deste buy-in (P-137, SEC-FX-02): a carteira espera um commit dele em voo antes de ler o
+    /// escrow e, se ele não gravou nada, grava <see cref="Limiar.Contracts.ErrorCodes.ServerDraining"/> na chave dele, para que
+    /// um buy-in atrasado não debite nem crie escrow. Montado só por <see cref="RevertOf"/>.
+    /// </summary>
+    public BuyInRequest? Reverts { get; init; }
+
+    /// <summary>O estorno de <paramref name="buyIn"/>: mesmo assento e valor, chave <c>revert:{chave}</c>.</summary>
+    public static CashOutRequest RevertOf(BuyInRequest buyIn)
+    {
+        ArgumentNullException.ThrowIfNull(buyIn);
+        return new(buyIn.TableId, buyIn.Seat, buyIn.Amount, RevertKey(buyIn)) { Reverts = buyIn };
+    }
+
+    /// <summary>
+    /// O buy-in a estornar, ou <c>null</c> num cash-out comum. Um pedido que não é exatamente o de <see cref="RevertOf"/>
+    /// (outra chave, assento ou valor) é erro de quem chama.
+    /// </summary>
+    internal BuyInRequest? CheckedReverts() =>
+        Reverts is null || this == RevertOf(Reverts)
+            ? Reverts
+            : throw new ArgumentException($"Estorno {IdempotencyKey} não corresponde ao buy-in {Reverts.IdempotencyKey}.");
+
+    private static string RevertKey(BuyInRequest buyIn) => "revert:" + buyIn.IdempotencyKey;
+}
 
 /// <summary>
 /// Resultado de uma operação de carteira. <c>Balance</c>: saldo do dono depois (bot: banca do tier).
@@ -67,6 +93,10 @@ public interface IWalletService
     /// </summary>
     ValueTask<WalletResult> RevertTopUpAsync(TopUpRequest original, string refusalCode, CancellationToken ct = default);
 
+    /// <summary>
+    /// Cash-out (paga e apaga o escrow) ou, com <see cref="CashOutRequest.Reverts"/>, o estorno de um buy-in: espera o
+    /// commit dele em voo; sem buy-in gravado, volta <c>NOT_SEATED</c> e a chave dele passa a guardar a recusa (P-137).
+    /// </summary>
     ValueTask<WalletResult> CashOutAsync(CashOutRequest request, CancellationToken ct = default);
 
     /// <summary>

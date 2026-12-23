@@ -130,7 +130,7 @@ public sealed class TableActorBotTests
     {
         await using var t = TableHarness.Create(new FixedRandom(500));
         await t.SeatBotsAsync(3);
-        Assert.True((await t.Actor.SubmitAsync(new SitDown(5, "human-5", 1000))).Ok);
+        Assert.True((await t.Actor.SitAsync(5, "human-5", 1000)).Ok);
         Assert.Equal(TablePhase.InHand, t.State.Phase);
 
         await t.AdvanceAsync(10_000);
