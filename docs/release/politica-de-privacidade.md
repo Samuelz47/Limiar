@@ -23,7 +23,7 @@
 | 11 | Revisão das decisões automáticas e canal de contestação | advogado | 9 |
 | 12 | O registro de erro do servidor web guarda o endereço IP (4.5): decidir se o IP passa a ser mascarado; conferir se a configuração na VPS é igual à do repositório (não verificado). O caso da confirmação de vídeo foi visto só por leitura, sem teste | PO + Security | 4.5, 8 |
 | 13 | URL pública desta política e o link dela no app, nas lojas e na mensagem do AdMob | PO | 13 |
-| 14 | Prazo máximo das cópias guardadas no servidor para apurar um caso (o roteiro do operador já manda apagá-las quando o caso termina); prazo dos registros de ajuste manual e de revisão no banco | PO + advogado | 4.2, 4.5, 8 |
+| 14 | Prazo dos registros de ajuste manual e de revisão no banco | PO + advogado | 4.2, 4.5, 8 |
 
 ---
 
@@ -90,7 +90,7 @@ No Android, desinstalar o aplicativo ou limpar os dados apaga o que fica no apar
 - Não mantemos registro de acesso do servidor web. Mas, quando o servidor do jogo está fora do ar ou fecha a conexão antes de responder, o **registro de erro** do servidor web guarda, de quem tentou usar o aplicativo, o **endereço IP**, a identificação do programa usado (User-Agent), o endereço da função acessada e o horário. O token de sessão enviado pelo aplicativo no Android e no iOS não aparece nesse registro.
 - Se o servidor do jogo estiver fora quando o Google enviar a confirmação de um vídeo, esse registro de erro pode incluir também o identificador da conta e o código da sessão do vídeo.
 - Os registros de erro do servidor web ficam só no servidor.
-- Para apurar um caso (suspeita de abuso ou diferença nas fichas), quem opera o servidor pode guardar nele, fora do banco de dados, uma cópia de uma mão usada como prova (com cartas e contas), do registro (log) do servidor do jogo e do diagnóstico de um ajuste. Essas cópias **podem passar dos 30 dias das mãos**. Elas servem só para apurar o caso e devem ser apagadas quando a revisão terminar, com prazo máximo a definir **[PO]** **[REVISÃO JURÍDICA]**.
+- Para apurar um caso (suspeita de abuso ou diferença nas fichas), quem opera o servidor pode guardar nele, fora do banco de dados, uma cópia de uma mão usada como prova (com cartas e contas), do registro (log) do servidor do jogo e do diagnóstico de um ajuste. Essas cópias **podem passar dos 30 dias das mãos**. Elas servem só para apurar o caso e devem ser apagadas quando a revisão terminar e, em qualquer caso, no máximo 30 dias depois de copiadas **[REVISÃO JURÍDICA]**.
 - Fazemos cópia de segurança diária do banco de dados, que inclui os dados acima guardados no servidor. A cópia enviada para fora do servidor é **cifrada**.
 
 ### 4.6 O que não coletamos
@@ -169,7 +169,7 @@ As lojas de aplicativos (Google Play e App Store) distribuem o jogo e tratam dad
 | Sessões de anúncio | **Sem prazo definido** **[PO]** |
 | Sinais de abuso | **Sem prazo definido** **[PO]** |
 | Registros de ajuste manual e de revisão (motivo e operador) | **Sem prazo definido** **[PO]** |
-| Cópias guardadas para apurar um caso | Até a revisão terminar; **prazo máximo a definir** **[PO]** **[REVISÃO JURÍDICA]**. Podem passar dos 30 dias das mãos |
+| Cópias guardadas para apurar um caso | Até a revisão terminar, e no máximo 30 dias depois de copiadas **[REVISÃO JURÍDICA]**. Como a cópia pode ser feita perto do fim dos 30 dias da mão, o total pode passar de 30 dias |
 | Registros técnicos (logs), inclusive os de erro do servidor web, que têm o IP | **Sem prazo em dias**: até 3 arquivos de 10 MB por serviço, só no servidor; o mais antigo é substituído quando o limite de tamanho é atingido **[PO]** |
 | Dados no seu aparelho | Até você apagar, desinstalar (ver 4.4 sobre iOS) ou o app substituí-los |
 | Dados do Google | Conforme a política do Google |
