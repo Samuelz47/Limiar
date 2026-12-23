@@ -12,10 +12,18 @@ namespace Limiar.Server.Api;
 /// </summary>
 public static class LobbyEndpoints
 {
+    public const string RateLimitPolicy = "lobby-api";
+
+    /// <summary>
+    /// Por usuário, somando as três rotas (04 A4, SEC-M4L2-08, SEC-R141-03). O app faz 3 pedidos a cada volta ao lobby e
+    /// mais 1 ao abrir a loja: 120 são 30 idas e voltas à loja em um minuto, uma a cada 2 s.
+    /// </summary>
+    public const int RequestsPerMinutePerUser = 120;
+
     public static IEndpointRouteBuilder MapLobbyEndpoints(this IEndpointRouteBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        var g = app.MapGroup("/api").RequireAuthorization();
+        var g = app.MapGroup("/api").RequireAuthorization().RequireRateLimiting(RateLimitPolicy);
 
         // playersOnline = assentos ocupados do tier (humanos + bots): 04 A2.1 não deixa revelar quem é bot.
         g.MapGet("/rooms", (EconomyConfig economy, TableRegistry tables) =>

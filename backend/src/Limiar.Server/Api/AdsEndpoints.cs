@@ -181,11 +181,13 @@ public static partial class AdsEndpoints
         if (!NonceFormat().IsMatch(cb.CustomData)) return Refuse("BAD_NONCE");
 
         // 2–5. Inédito, nonce do usuário e válido, slot livre, crédito pelo ledger (uma transação).
+        var wallet = services.GetService<PgWalletService>();
+        var start = wallet?.BeginBalanceChange() ?? 0;
         var r = await store.CreditAsync(new AdCreditClaim(cb.TransactionId, user, cb.CustomData), time.GetUtcNow(), Limits(economy), ct);
         switch (r.Status)
         {
             case AdCreditStatus.Credited:
-                services.GetService<PgWalletService>()?.NotifyBalance(user, r.Balance); // cache de exibição da mesa (SEC-M4L-08)
+                wallet?.NotifyBalance(user, r.Balance, start); // cache de exibição da mesa (SEC-M4L-08)
                 AdsLog.Credited(log, r.Amount, r.Slot, cb.TransactionId, user);
                 return Results.Ok();
             case AdCreditStatus.Duplicate:

@@ -68,4 +68,26 @@ public sealed class LobbyEndpointsTests
         var idle = await Client(host, "b").GetFromJsonAsync<JsonElement>("/api/wallet");
         Assert.Equal(0, idle.GetProperty("inPlay").GetInt64());
     }
+
+    /// <summary>SEC-M4L2-08, SEC-R141-03: as três rotas dividem um balde por usuário; o de um não afeta o do outro.</summary>
+    [Fact]
+    public async Task Lobby_routes_share_one_limit_per_user_and_answer_429_rate_limited()
+    {
+        await using var host = new AppHost();
+        var a = Client(host, "a");
+        var paths = new[] { "/api/rooms", "/api/me", "/api/wallet" };
+        for (var i = 0; i < 120; i++)
+            Assert.Equal(HttpStatusCode.OK, (await a.GetAsync(paths[i % 3])).StatusCode);
+
+        foreach (var path in paths)
+        {
+            var res = await a.GetAsync(path);
+            Assert.Equal(HttpStatusCode.TooManyRequests, res.StatusCode);
+            var body = await res.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal("RATE_LIMITED", body.GetProperty("error").GetProperty("code").GetString());
+            Assert.Equal(HttpStatusCode.OK, (await Client(host, "b").GetAsync(path)).StatusCode);
+            // Sem JWT é 401 e não consome balde (04 A4).
+            Assert.Equal(HttpStatusCode.Unauthorized, (await host.CreateClient().GetAsync(path)).StatusCode);
+        }
+    }
 }
