@@ -187,6 +187,8 @@ Os limites fazem o que `03` §3.3 diz: quem fica dentro não é barrado, e quem 
 
 A rajada **é** barrada pelo limite de produção quando todos saem do mesmo IP: passam 600 (mais os 10/s de reposição) e o resto volta em ondas do backoff de 10 s. Numa queda real da api **isso não custa fichas**: o boot já devolveu os escrows e não há assento a perder, só a espera para voltar à fila.
 
+**Repetição sobre a `main` em `a90d05c`** (entraram o #180, que mexe no buy-in que a carga usa, e o #179, o #181 e o #182): mesmo caos com o limite por IP folgado. **LED-05 verde**: 1.000 escrows com 745.400 fichas, boot de 6 s, 1.000 operações `crash`, 0 sobras; 1.000 reconexões em 0,7 s; p95 1,75 ms, RSS máx. 258 MB, 0 5xx, 0 recusas a quem joga; conservação exata. A suíte inteira (`dotnet test -c Release`, 1.374 testes) passou nessa árvore. A carga de 38 min e os demais cenários não foram repetidos nela.
+
 ### 5.2 Corte de rede com a api no ar (queda do proxy, NAT ou Wi-Fi compartilhado)
 
 `--drop-all-at-min 5`: as 1.000 conexões são cortadas de uma vez e os assentos continuam ocupados, com o turno de 10 s correndo. 2 estouros seguidos removem o jogador (`01` §7).
