@@ -1,11 +1,11 @@
 # Revisão de segurança: lote D-175 (P-119, P-152/P-156, P-90, P-09/P-26)
 
 **Agente:** Security & Anti-Cheat · **Modelo:** Opus 5.6 · high · **Data:** 2026-12-23 · **Decisão:** D-170
-**SHAs revisados:** #208 em `2a6e09c`. Os outros três ainda não chegaram.
+**SHAs revisados:** #208 em `2a6e09c` e em `ca0f050`. Os outros três ainda não chegaram.
 
 ## #208: limpeza (P-09 e P-26)
 
-**Veredito: aprovado** em `2a6e09c`. Nenhuma correção exigida.
+**Veredito: aprovado** em `ca0f050`. Nenhuma correção exigida. A revisão foi feita em `2a6e09c`; a diferença até `ca0f050` é só o comentário do `BotSeed.cs`, conferida.
 
 | Item | Conclusão | Como foi conferido |
 |---|---|---|
