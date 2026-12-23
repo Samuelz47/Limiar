@@ -83,6 +83,10 @@ public sealed class PgWalletService(LedgerService ledger) : IWalletService
                 ? Map(await _ledger.RevertBuyInAsync(buyIn.TableId, buyIn.Seat, PgMapping.Tier(buyIn.Tier), owner, buyIn.Amount,
                     buyIn.IdempotencyKey, ErrorCodes.ServerDraining, ct).ConfigureAwait(false))
                 : WalletResult.Fail(ErrorCodes.NotSeated, 0); // sem conta no banco: o buy-in nunca debitou
+        if (request.RefundsTo is { } orphanOwner)
+            return PgMapping.Owner(orphanOwner) is { } payee
+                ? Map(await _ledger.RefundOrphanEscrowAsync(request.TableId, request.Seat, payee, request.IdempotencyKey, ct).ConfigureAwait(false))
+                : WalletResult.Fail(ErrorCodes.NotSeated, 0);
         return Map(await _ledger.CashOutAsync(request.TableId, request.Seat, request.Amount, request.IdempotencyKey, ct).ConfigureAwait(false));
     }
 

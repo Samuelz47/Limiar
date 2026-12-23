@@ -301,10 +301,10 @@ public sealed class PgReview180SecurityTests(PgContainerFixture pg) : Review180S
 
     /// <summary>
     /// A mesma situação por outro caminho: o COMMIT em voo na queda é o do <b>fim de mão</b>. O crash recovery espera a linha, vê
-    /// outro <c>hand_number</c> e a pula; o escrow, com a mão gravada, ficava órfão do mesmo jeito.
+    /// outro <c>hand_number</c>, a relê e devolve o stack da mão gravada (P-418). Antes a pulava, e o escrow ficava órfão.
     /// </summary>
     [Fact]
-    public async Task SEC_R180_01_hand_commit_landing_during_the_crash_recovery_is_returned_on_the_next_join()
+    public async Task SEC_R180_01_hand_commit_landing_during_the_crash_recovery_is_returned_by_it()
     {
         await using var db = await pg.CreateAsync();
         await using var h = new MatchmakerHarness(pg: db) { HumansPlay = false };
@@ -320,7 +320,7 @@ public sealed class PgReview180SecurityTests(PgContainerFixture pg) : Review180S
         await ReleaseAsync(gate);
         await hand;
         var report = await recovery;
-        Assert.Equal((0, 2), (report.Refunded, report.Skipped));
+        Assert.Equal((2, 0), (report.Refunded, report.Skipped));
 
         await AssertReturnedOnceAsync(db, h, a, "r180z", 10_300);
         await AssertReturnedOnceAsync(db, h, b, "r180z", 9_700);
