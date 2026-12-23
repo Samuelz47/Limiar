@@ -586,7 +586,7 @@ public sealed class Matchmaker : IAsyncDisposable
         }
 
         var (sit, _) = await AskTableAsync(slot, "entrada",
-            claim => slot.Actor.SubmitAsync(new SitDown(seat, playerId, r.BuyIn), claim)).ConfigureAwait(false);
+            claim => slot.Actor.SitAsync(seat, playerId, r.BuyIn, claim)).ConfigureAwait(false);
         if (sit is not { Ok: true })
         {
             // A mesa recusou (não deveria: o Matchmaker é quem reserva), foi encerrada ou não respondeu (P-08: o SitDown está

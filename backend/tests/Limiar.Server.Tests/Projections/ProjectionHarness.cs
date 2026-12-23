@@ -167,7 +167,7 @@ internal sealed class ProjectionTable : IAsyncDisposable
     {
         var id = $"human-{seat}";
         var c = await JoinAsync(id, seat);
-        Assert.True((await Actor.SubmitAsync(new SitDown(seat, id, buyIn))).Ok);
+        Assert.True((await Actor.SitAsync(seat, id, buyIn)).Ok);
         return c;
     }
 
