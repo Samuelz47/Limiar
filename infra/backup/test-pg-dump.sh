@@ -64,7 +64,7 @@ remote_crypt() { printf '[%s]\ntype = crypt\nremote = base:%s\npassword = %s\npa
 reset() {
   rm -rf "$t/local" "$t/dest" "$t/dest-nomes" "$t/dest-explicito" "$t/dest-recusado" "$t/pings" "$t/compose.argv" "$t/rclone.argv" "$t/infra/.env" "$t/out"
 }
-run() { (cd "$t" && "$t/infra/backup/pg_dump.sh" >"$t/out" 2>&1); echo $?; }
+run() { (cd "$t" && env ${refused_env:+"$refused_env"} "$t/infra/backup/pg_dump.sh" >"$t/out" 2>&1); echo $?; }
 check() { # nome esperado obtido
   if [[ $2 == "$3" ]]; then echo "ok   $1"; else echo "FAIL $1: esperado '$2', obtido '$3'"; sed 's/^/     | /' "$t/out" 2>/dev/null; fails=$((fails + 1)); fi
 }
@@ -106,8 +106,16 @@ refused "crypt montado na linha" ":crypt,remote=$t/dest-recusado,password=$pw:du
 refused "s3 montado na linha" ":s3,secret_access_key=$s3_secret:dumps" "$line"
 refused "local montado na linha" ":local:$t/dest-recusado" "$line"
 refused "parâmetro na linha sobre um crypt" "limiar-crypt,no_data_encryption=true:dumps" "$line"
-RCLONE_CRYPT_NO_DATA_ENCRYPTION=true refused "variável do backend desliga a cifra" "limiar-crypt:dumps" "RCLONE_CRYPT_NO_DATA_ENCRYPTION"
-RCLONE_CONFIG_LIMIAR_CRYPT_NO_DATA_ENCRYPTION=true refused "variável do remoto desliga a cifra" "limiar-crypt:dumps" "RCLONE_CONFIG_LIMIAR_CRYPT_NO_DATA_ENCRYPTION"
+# env_refused <nome> <VAR=valor>: pelo `env`, porque o rclone mantém o hífen do nome do remoto e o bash não exporta nome assim.
+env_refused() {
+  refused_env=$2 refused "$1" "limiar-crypt:dumps" "${2%%=*}"
+}
+env_refused "variável do backend desliga a cifra" "RCLONE_CRYPT_NO_DATA_ENCRYPTION=true"
+env_refused "variável do backend troca a senha" "RCLONE_CRYPT_PASSWORD=$pw"
+env_refused "variável do backend troca o destino" "RCLONE_CRYPT_REMOTE=base:$t/dest-recusado"
+env_refused "variável do remoto (com hífen) desliga a cifra" "RCLONE_CONFIG_LIMIAR-CRYPT_NO_DATA_ENCRYPTION=true"
+env_refused "variável do remoto (com hífen) troca o tipo" "RCLONE_CONFIG_LIMIAR-CRYPT_TYPE=alias"
+env_refused "variável do remoto (com sublinhado)" "RCLONE_CONFIG_LIMIAR_CRYPT_NO_DATA_ENCRYPTION=true"
 # Remoto que só existe no ambiente: não há o que ler no arquivo.
 RCLONE_CONFIG_SOAMBIENTE_TYPE=crypt refused "remoto só em variável de ambiente" "soambiente:dumps" "RCLONE_CONFIG_SOAMBIENTE_TYPE"
 

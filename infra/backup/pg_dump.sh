@@ -51,17 +51,19 @@ refuse() {
 }
 require_crypt() {
   local name fields type="" plain="" line upper var
-  # Nome só com letras, números, `_` e `-` (outros geram variáveis que o bash não lista). `nome:caminho`, sem vírgula: `nome,no_data_encryption=true:` e `:crypt,…:` trocam a configuração na linha.
+  # Nome só com letras, números, `_` e `-`. `nome:caminho`, sem vírgula: `nome,no_data_encryption=true:` e `:crypt,…:` trocam a configuração na linha.
   [[ $remote =~ ^([A-Za-z0-9_][A-Za-z0-9_-]*): ]] || refuse "não é <remoto>:<pasta> de um remoto configurado (caminho local ou remoto montado na linha)"
   name=${BASH_REMATCH[1]}
-  # Variáveis de ambiente do rclone valem mais que o arquivo (ex.: RCLONE_CRYPT_NO_DATA_ENCRYPTION desliga a cifra).
+  # Variáveis de ambiente do rclone valem mais que o arquivo: desligam a cifra, trocam a senha ou o destino. Lidas com
+  # `env`, porque o rclone mantém o hífen do nome do remoto (RCLONE_CONFIG_LIMIAR-CRYPT_…) e o bash não lista nome assim.
   upper=${name^^}
-  for var in $(compgen -e); do
+  while IFS= read -r -d '' var; do
+    var=${var%%=*}
     case $var in
-      RCLONE_CRYPT_NO_DATA_ENCRYPTION | RCLONE_CONFIG_"${upper//-/_}"_* | RCLONE_CONFIG_"$upper"_*)
+      RCLONE_CRYPT_* | RCLONE_CONFIG_"${upper//-/_}"_* | RCLONE_CONFIG_"$upper"_*)
         refuse "a variável de ambiente $var muda o remoto por fora do arquivo de configuração" ;;
     esac
-  done
+  done < <(env -0)
   # `config show` traz as senhas: passam só pelo pipe, e o awk deixa sair apenas os dois campos usados.
   fields=$(rclone --ask-password=false config show "$name" 2>/dev/null |
     awk '$1 == "type" || $1 == "no_data_encryption" { print $1, $3 }') ||

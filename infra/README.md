@@ -142,7 +142,7 @@ destino configurado ele falha (backup só na própria VPS não conta). Guarda 7 
 histórico das mãos. Antes do dump, o script **recusa** (exit diferente de 0 e ping de falha) tudo que não for um remoto do
 tipo `crypt` com os dados cifrados: caminho local, remoto inexistente ou ilegível, remoto montado na linha (`:s3:…`,
 `:crypt,…:`, `nome,opção=…:`), `alias` (mesmo apontando para um `crypt`), `crypt` com `no_data_encryption = true` e variável
-de ambiente `RCLONE_CRYPT_NO_DATA_ENCRYPTION` ou `RCLONE_CONFIG_<NOME>_*`. Não há variável para pular a checagem.
+de ambiente `RCLONE_CRYPT_*` ou `RCLONE_CONFIG_<NOME>_*` (com o hífen do nome, como o rclone lê). Não há variável para pular a checagem.
 
 #### Criar o remoto crypt (PO, uma vez)
 O `rclone.conf` usado é o do usuário do cron (aqui, `root`; `rclone config file` mostra o caminho). Os nomes abaixo são exemplos (o do `crypt` só com
