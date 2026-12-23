@@ -86,6 +86,8 @@ jobs:
           cache: true
       # P-397: guarda as dependências e o wrapper do Gradle, para não baixar tudo de novo (429 do Maven Central).
       # Sem saída de build (build-cache, transforms): o APK continua sendo compilado de verdade.
+      # Cerca de 1,6 GB por chave no limite de 10 GB do repositório. O cache gravado num PR só vale
+      # para ele; o gravado na main vale para todos.
       - name: Cache do Gradle (dependências e wrapper)
         uses: actions/cache@v4
         with:
