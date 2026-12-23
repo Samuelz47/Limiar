@@ -23,6 +23,7 @@
 | 11 | Revisão das decisões automáticas e canal de contestação | advogado | 9 |
 | 12 | O registro de erro do servidor web guarda o endereço IP (4.5): decidir se o IP passa a ser mascarado; conferir se a configuração na VPS é igual à do repositório (não verificado). O caso da confirmação de vídeo foi visto só por leitura, sem teste | PO + Security | 4.5, 8 |
 | 13 | URL pública desta política e o link dela no app, nas lojas e na mensagem do AdMob | PO | 13 |
+| 14 | Cópias guardadas no servidor para apurar um caso (4.5): prazo máximo e regra para apagá-las (o roteiro do operador não define nenhum dos dois); prazo dos registros de ajuste manual e de revisão | PO + advogado | 4.2, 4.5, 8 |
 
 ---
 
@@ -65,6 +66,7 @@ Os Termos de Uso pedem **18 anos ou mais**, e o jogo não é dirigido a criança
 | Identificador do aparelho | O aplicativo cria um número **aleatório** (não é o número de série, IMEI nem ID de publicidade). O servidor recebe esse número e guarda só um **código embaralhado** (hash com chave secreta) dele. O mesmo código acompanha o registro do bônus de boas-vindas |
 | Endereço IP | O IP chega ao servidor em toda conexão. No banco, guardamos códigos embaralhados do IP e da faixa de rede **usados na criação da conta**. Durante o jogo, o IP é usado na memória do servidor, para limitar pedidos em excesso e não sentar na mesma mesa contas da mesma rede. Em caso de falha, ele também entra nos registros de erro (4.5) |
 | Sinais de abuso | Quando uma regra automática detecta padrão suspeito (várias contas, combinação de jogadas, falhas na confirmação de vídeos, abandono repetido), registramos as contas envolvidas, o tipo de sinal e referências às mãos |
+| Ajustes e revisões | Cada ajuste manual de fichas e cada decisão sobre um sinal de abuso ficam registrados no banco, com o motivo e quem operou |
 
 Um código embaralhado continua sendo um dado pessoal ligado à sua conta: ele não torna a informação anônima.
 
@@ -88,6 +90,7 @@ No Android, desinstalar o aplicativo ou limpar os dados apaga o que fica no apar
 - Não mantemos registro de acesso do servidor web. Mas, quando o servidor do jogo está fora do ar ou fecha a conexão antes de responder, o **registro de erro** do servidor web guarda, de quem tentou usar o aplicativo, o **endereço IP**, a identificação do programa usado (User-Agent), o endereço da função acessada e o horário. O token de sessão enviado pelo aplicativo no Android e no iOS não aparece nesse registro.
 - Se o servidor do jogo estiver fora quando o Google enviar a confirmação de um vídeo, esse registro de erro pode incluir também o identificador da conta e o código da sessão do vídeo.
 - Os registros de erro do servidor web ficam só no servidor.
+- Para apurar um caso (suspeita de abuso ou diferença nas fichas), quem opera o servidor pode guardar nele, fora do banco de dados, uma cópia de uma mão usada como prova (com cartas e contas), do registro (log) do servidor do jogo e do diagnóstico de um ajuste. Essas cópias **podem passar dos 30 dias das mãos**. Elas servem só para apurar o caso e devem ser apagadas quando a revisão terminar, com prazo máximo a definir **[PO]** **[REVISÃO JURÍDICA]**.
 - Fazemos cópia de segurança diária do banco de dados, que inclui os dados acima guardados no servidor. A cópia enviada para fora do servidor é **cifrada**.
 
 ### 4.6 O que não coletamos
@@ -158,13 +161,15 @@ As lojas de aplicativos (Google Play e App Store) distribuem o jogo e tratam dad
 
 | Dado | Prazo hoje |
 |---|---|
-| Mãos jogadas | **30 dias** no banco de dados e até mais **30 dias** nas cópias de segurança remotas |
+| Mãos jogadas | **30 dias** no banco de dados e até mais **30 dias** nas cópias de segurança remotas (salvo cópia guardada para apurar um caso, abaixo) |
 | Cópias de segurança | 7 dias no próprio servidor e 30 dias na cópia remota, em funcionamento normal. Um dado apagado do banco pode continuar nelas até esse prazo acabar |
 | Conta, nome, itens, saldo e movimentações de fichas, recompensas | **Sem prazo definido** **[PO]** **[REVISÃO JURÍDICA]** |
 | Códigos do aparelho, do IP e da rede | **Sem prazo definido** (o limite de criação de contas olha 24 horas; a detecção de várias contas, 7 dias) **[PO]** |
 | Sessões de acesso | Valem até 180 dias; o registro **não é apagado** depois, e não há prazo definido **[PO]** |
 | Sessões de anúncio | **Sem prazo definido** **[PO]** |
 | Sinais de abuso | **Sem prazo definido** **[PO]** |
+| Registros de ajuste manual e de revisão (motivo e operador) | **Sem prazo definido** **[PO]** |
+| Cópias guardadas para apurar um caso | Até a revisão terminar; **prazo máximo a definir** **[PO]** **[REVISÃO JURÍDICA]**. Podem passar dos 30 dias das mãos |
 | Registros técnicos (logs), inclusive os de erro do servidor web, que têm o IP | **Sem prazo em dias**: até 3 arquivos de 10 MB por serviço, só no servidor; o mais antigo é substituído quando o limite de tamanho é atingido **[PO]** |
 | Dados no seu aparelho | Até você apagar, desinstalar (ver 4.4 sobre iOS) ou o app substituí-los |
 | Dados do Google | Conforme a política do Google |
