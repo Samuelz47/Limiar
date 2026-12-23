@@ -1,7 +1,7 @@
 # Revisão de segurança: #196 (crash recovery espera o fim de mão em andamento) e #198 (testes da recompra)
 
 **Agente:** Security & Anti-Cheat · **Modelo:** Opus 5.6 · high · **Data:** 2026-12-23 · **Decisão:** D-160
-**SHAs revisados:** #196 em `6e9fe34` e #198 em `b7d1e64`. Commit novo em qualquer um pede nova conferência.
+**SHAs revisados:** #196 em `6e9fe34` e #198 em `b7d1e64`. O PO mergeou os dois em 2026-12-23, exatamente nesses SHAs.
 
 | PR | Entrega | O que foi lido |
 |---|---|---|
@@ -22,7 +22,7 @@
 | **#196** | **Aprovado.** Um fim de mão que o banco ainda executava entra inteiro ou fica inteiro de fora |
 | **#198** | **Aprovado.** Só testes, e nenhuma conferência de fichas foi afrouxada |
 
-**Veto:** nenhum. **Condição para o merge:** nenhuma. **Ordem:** #196 antes deste PR, porque os testes daqui só compilam com ele.
+**Veto:** nenhum. **Condição para o merge:** nenhuma. **Ordem:** #196 e #198 já estão na `main`; falta só este PR.
 
 **`AGENTS.md` §7.6:** o #198 (Sonnet 5.6 · high) não conta como ocorrência, porque não teve finding.
 
@@ -92,19 +92,20 @@ Nos dois, um assento sai pelo stack antigo e o outro pelo novo. O 4404 traz a di
 
 ## 7. Testes e evidência
 
-- **Combinação `main` (`e84a6ff`) + #196 + #198 + os testes daqui:** build sem avisos e 1.522 testes verdes localmente, nenhum pulado, com PostgreSQL 17 real.
-- **CI** verde nos dois SHAs.
+- **Antes do merge** (`main` em `e84a6ff` + #196 + #198 + os testes daqui): build sem avisos e 1.522 testes verdes localmente, nenhum pulado, com PostgreSQL 17 real.
+- **Depois do merge** (`main` em `be3b7a5`, com #195, #196 e #198, + os testes daqui): o mesmo resultado, 1.522 verdes e nenhum pulado.
+- **CI** verde nos dois SHAs revisados.
 - **Testes desta revisão:** `Review196SecurityTests` (11).
 
-**Não verificado:** nada rodou em VPS, staging nem produção. O #195 (app) não faz parte desta revisão nem da combinação.
+**Não verificado:** nada rodou em VPS, staging nem produção. O #195 (app) está na `main`, mas não faz parte desta revisão.
 
 ## 8. Pendências
 
 | # | O quê | Severidade | Dono | Situação |
 |---|---|---|---|---|
-| P-437 | SEC-R192-01: fim de mão ainda executando no boot | Baixo | BE | conferida; fecha no merge do #196 |
-| P-143 | recompra incerta de bot sem teste próprio | Baixo | QA | conferida; fecha no merge do #198 |
-| P-447 | `SEC_R176_random_stalls_…` instável por tempo real | Info | Security / QA | conferida; fecha no merge do #198 |
+| P-437 | SEC-R192-01: fim de mão ainda executando no boot | Baixo | BE | **fechada** no merge do #196 |
+| P-143 | recompra incerta de bot sem teste próprio | Baixo | QA | **fechada** no merge do #198 |
+| P-447 | `SEC_R176_random_stalls_…` instável por tempo real | Info | Security / QA | **fechada** no merge do #198 |
 
 P-472 a P-476 não foram usadas.
 
