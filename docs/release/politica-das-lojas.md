@@ -27,7 +27,7 @@ Nenhuma fonte lida diz que este app é proibido. Nenhuma diz, com todas as letra
 |---|---|---|---|
 | R1 | **Recompensa em fichas contestada pelo AdMob.** As fichas do anúncio entram na carteira, vão para a mesa e podem acabar com outro jogador | Alto | É a única fonte de receita prevista, e a política diz que ponto "que possa ser transferido a outra pessoa" não é permitido `[M1]` |
 | R2 | **Classificação 18 anos no Brasil** (e 18+ na Apple). A `ficha-da-loja.md` hoje prevê "12 anos" e "12+/17+", e isso está desatualizado | Alto | Menos público; bloqueio de não verificados; declarar faixa menor pode gerar reclassificação `[B1]` `[B2]` `[A2]` |
-| R3 | **Lei brasileira:** o jogo ser tratado como "jogo de azar ou equivalente" proibido para menores, o que exigiria verificação de idade sem autodeclaração. **[REVISÃO JURÍDICA]** | Médio | O texto do decreto é amplo e não cita jogo simulado `[B5]` |
+| R3 | **Lei brasileira:** o jogo ser tratado como "jogo de azar ou equivalente" proibido para menores, o que exigiria verificação de idade sem autodeclaração e **vedar contas de menores** (o app cria a conta convidada sozinho, no primeiro acesso). **[REVISÃO JURÍDICA]** | Médio | O decreto fala em "equivalentes" "nos termos" de artigos sobre casas de jogos, bilhetes lotéricos e apostas, e não cita jogo simulado: dá para ler estreito ou largo `[B5]` `[B8]` |
 | R4 | **AdMob não serve anúncio** sem site do desenvolvedor, `app-ads.txt` e aprovação na revisão de prontidão | Médio | Pré-requisito objetivo, que hoje não está no checklist `[M4]` `[M5]` |
 | R5 | **Ficha da loja e capturas** com linguagem de aposta, faixa errada e a frase sobre "apostas reais" | Médio | Revisão humana e clima regulatório: o Brasil proibiu apostas de quota fixa em 2026 `[B6]` |
 | R6 | **Login diário em sequência** pode pesar na classificação (recompensa por retorno) | Baixo | Critério D.6.5 da ClassInd (16 anos) e "pressure to play" do PEGI `[B1]` `[I2]`. Fica abaixo de R2 se o app já for 18 |
@@ -201,11 +201,28 @@ Só o que está no texto oficial; o enquadramento é do advogado.
 | # | Norma | Trecho | Pergunta |
 |---|---|---|---|
 | J1 | Lei das Contravenções, art. 50, §3º, a `[B7]` | Jogo de azar é "o jogo em que o ganho e a perda dependem exclusiva ou principalmente da sorte" | Sem valor apostado nem prêmio, há jogo de azar? Há sorte "principalmente", num jogo com blefe e decisão? |
-| J2 | ECA Digital (Lei 15.211/2025), arts. 6º IV e 9º `[B4]`; Decreto 12.880/2026, art. 15, §1º, VI `[B5]` | O decreto lista como proibidos a menores "jogos de azar, apostas, loterias e equivalentes", com verificação de idade sem autodeclaração | Jogo simulado sem dinheiro é "equivalente"? Se sim, o que o app precisa fazer além da faixa 18 nas lojas? |
+| J2 | ECA Digital (Lei 15.211/2025), arts. 6º IV e 9º `[B4]`; Decreto 12.880/2026, arts. 15 e 18 `[B5]` | Proibidos a menores: "jogos de azar, apostas, loterias e equivalentes, nos termos do disposto nos art. 80 e art. 81, caput, inciso VI, da Lei nº 8.069, de 13 de julho 1990, e no art. 26, caput, inciso I, da Lei nº 14.790, de 29 de dezembro de 2023" (detalhe abaixo) | A remissão limita "equivalentes" ao que esses artigos cobrem, ou um jogo simulado sem dinheiro cabe? Se couber, o que o app precisa fazer além da faixa 18 nas lojas? |
 | J3 | ECA Digital, arts. 20 e 22 `[B4]` | Veda caixa de recompensa e perfilamento para publicidade a menores | Confirmar que a loja de cosméticos não é caixa de recompensa e como tratar anúncios |
 | J4 | Guia da ClassInd, D.7.2 e D.6.5 `[B1]`; Portaria MJSP 1.048/2025, arts. 45, 48, 50 e 51 `[B2]` | App distribuído só em digital é autoclassificado pelo IARC; o MJSP pode revisar. O art. 50 manda exibir a faixa dentro do app nas categorias do art. 48 (entre elas, apps que "promovam a realização de apostas, conforme a Lei nº 14.790") | Qual a faixa correta? O art. 50 nos alcança? |
 | J5 | MP 1.394/2026 `[B6]` | Proíbe apostas de quota fixa, inclusive sobre "eventos virtuais de jogos on-line", e manda as lojas impedirem produtos vedados (art. 21). A definição de aposta exige "determinado valor em risco na expectativa de obtenção de prêmio cujo montante é definido por fator de multiplicação" | Confirmar que não nos alcança. A MP tramita no Congresso, com prazo até 2027-03-04, e o texto pode mudar |
 | J6 | LGPD | Já em aberto (P-64, P-206) | Incluir no mesmo parecer |
+
+### Detalhe de J2
+
+**O que cada artigo remetido cobre** `[B8]` `[B9]`:
+- ECA, art. 80: dever de quem explora comercialmente bilhar, sinuca ou "casas de jogos, assim entendidas as que realizem apostas, ainda que eventualmente" de não deixar entrar nem permanecer criança ou adolescente. O texto fala de estabelecimento e de "local".
+- ECA, art. 81, VI: proibição de **venda** a criança ou adolescente de "bilhetes lotéricos e equivalentes".
+- Lei 14.790, art. 26, I: vedava a participação, como apostador, de "menor de 18 (dezoito) anos de idade" (lei das apostas de quota fixa). O texto do Planalto o marca como **revogado pela MP 1.394/2026**, que segue em tramitação.
+
+**Leitura.** Os três tratam de casa de apostas, loteria e aposta paga, o que favorece a leitura estreita. O decreto não diz se a remissão limita ou só exemplifica.
+
+**Se o inciso VI nos alcançar:**
+- art. 15, I e II: verificação de idade eficaz e impedimento efetivo do acesso;
+- art. 15, §2º: para os incisos VI a X, o fornecedor deve "vedar a criação de contas e perfis por crianças e adolescentes" e "identificar e remover" as que existirem. O app hoje cria a conta convidada em silêncio no primeiro acesso, sem perguntar idade.
+
+**De onde vem a vedação à autodeclaração:**
+- art. 9º, §1º, da **Lei** 15.211: para o que for "impróprio, inadequado ou proibido para menores de 18", verificação "a cada acesso", "vedada a autodeclaração" `[B4]`;
+- art. 18, I, do **Decreto**: no cadastro, "vedado o desbloqueio por autodeclaração", mas para quem "oferte ou intermedeie a compra e a venda" dos produtos do art. 15, §1º, I a VII `[B5]`. O advogado avalia se isso alcança um app gratuito, sem venda. O art. 15 do decreto, sozinho, pede "mecanismos eficazes" e não fala em autodeclaração.
 
 ---
 
@@ -246,7 +263,7 @@ Só o que está no texto oficial; o enquadramento é do advogado.
 
 **Apple**
 - `[A1]` App Review Guidelines (atualizada em 2026-10-16): https://developer.apple.com/app-store/review/guidelines/
-- `[A2]` Age ratings values and definitions (sem data): https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions/
+- `[A2]` Age ratings values and definitions (sem data): https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions/ . As tabelas (13+, 18+, A12, A18, Austrália, Coreia e RCN) foram lidas no HTML completo da página, baixado direto, e não em resumo de busca. Parte das leituras automáticas não traz as seções recolhidas: conferir abrindo cada seção no navegador
 - `[A3]` Age requirements for apps distributed in Brazil, Australia, Singapore, Utah, and Louisiana (2026-02-24): https://developer.apple.com/news/?id=f5zj08ey
 
 **IARC e PEGI**
@@ -261,6 +278,8 @@ Só o que está no texto oficial; o enquadramento é do advogado.
 - `[B5]` Decreto nº 12.880, de 2026-03-18: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2026/decreto/d12880.htm
 - `[B6]` MP nº 1.394, de 2026-09-25: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2026/mpv/mpv1394.htm e tramitação: https://www.congressonacional.leg.br/materias/medidas-provisorias/-/mpv/175871
 - `[B7]` Decreto-Lei nº 3.688/1941: https://www.planalto.gov.br/ccivil_03/decreto-lei/del3688.htm
+- `[B8]` Lei nº 8.069/1990 (ECA), arts. 80 e 81: https://www.planalto.gov.br/ccivil_03/leis/l8069.htm
+- `[B9]` Lei nº 14.790/2023, art. 26: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2023/lei/l14790.htm
 
 ## Changelog
 | Data | ID | Resumo | Autor |
