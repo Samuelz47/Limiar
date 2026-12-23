@@ -23,7 +23,9 @@ public abstract class Review176Scenarios
     /// 60 pedidos sorteados (entrar, sair, recomprar, repetir uma recompra) de 5 jogadores. Em 2 de cada 3 uma mesa trava, antes
     /// do pedido ou no meio dele (dentro da chamada à carteira), e volta antes do prazo, no mesmo instante dele ou depois. Uma em
     /// 5 chamadas à carteira falha 1 a 3 vezes, antes ou depois do commit. Sempre: fichas conservadas, mesa = ledger, e cada
-    /// recompra aplicada no máximo uma vez, exatamente quando alguma resposta dela foi "ok".
+    /// recompra aplicada no máximo uma vez, exatamente quando alguma resposta dela foi "ok". Como os prazos do sorteio dependem
+    /// do tempo real, ele pode não aceitar recompra nenhuma (P-447): no fim, sem falhas nem travas, uma recompra repetida com
+    /// o mesmo <c>commandId</c> garante que a conferência de recompra única não passa vazia.
     /// </summary>
     [Theory]
     [InlineData(1)]
@@ -106,13 +108,29 @@ public abstract class Review176Scenarios
             if (h.Registry.TryGetSeat(u.UserId, out _)) await h.Matchmaker.LeaveAsync(u.UserId);
         await h.AdvanceUntilAsync(() => h.Registry.Tables.Count == 0);
 
+        // P-447: mesa nova, sem mão em curso (um humano só), carteira sem falhas: a recompra e a repetição dela respondem "ok",
+        // com um débito só no ledger.
+        var last = (User: users[0].UserId, Amount: 1L + rebuys.Count, Id: Guid.NewGuid(), Answers: new List<bool>());
+        rebuys.Add(last);
+        Assert.Equal(JoinStatus.Seated, (await h.JoinAsync(users[0], 400)).Status);
+        for (var i = 0; i < 2; i++)
+        {
+            await RebuyAsync(last);
+            await h.SettleAsync();
+        }
+        Assert.Equal([true, true], last.Answers);
+        var key = Matchmaker.RebuyKey(last.User, last.Id);
+        var ledger = db is null ? h.Wallet.Ledger : await db.TableLedgerAsync();
+        Assert.Equal(-last.Amount, Assert.Single(ledger, l => l.IdempotencyKey == key || l.IdempotencyKey == "revert:" + key).Delta);
+        Assert.True((await h.Matchmaker.LeaveAsync(last.User)).Ok);
+        await h.AdvanceUntilAsync(() => h.Registry.Tables.Count == 0);
+
         if (db is null) Assert.Equal(h.Granted, h.ChipsInSystem);
         else Assert.Equal(await db.GrantedAsync(), await db.ChipsInSystemAsync());
         Assert.Equal((0L, 0L), (h.Matchmaker.LedgerViolations, h.Matchmaker.ConservationViolations));
         Assert.True(h.Matchmaker.TableTimeouts > 0 && wallet.Failures > 0, "o sorteio não exercitou nada");
         var applied = h.Sink.Updates.SelectMany(u => u.Events).OfType<PlayerRebought>().ToList();
         Assert.All(rebuys, r => Assert.Equal(r.Answers.Contains(true) ? 1 : 0, applied.Count(e => e.Amount == r.Amount)));
-        Assert.Contains(rebuys, r => r.Answers.Contains(true));
 
         async Task RebuyAsync((string User, long Amount, Guid Id, List<bool> Answers) r) =>
             r.Answers.Add((await h.Matchmaker.RebuyAsync(r.User, r.Amount, r.Id)).Ok);

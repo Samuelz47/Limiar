@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Limiar.Contracts;
 using Limiar.Engine.Events;
 using Limiar.Engine.Table;
@@ -297,6 +298,7 @@ public sealed class RebuyUncertainTests
 internal sealed class FlakyRebuyWallet(IWalletService inner) : IWalletService
 {
     private string? _key;
+    private Func<string, bool>? _match;
     private bool _commitTopUp;
     private int _topUpThrows;
 
@@ -307,9 +309,27 @@ internal sealed class FlakyRebuyWallet(IWalletService inner) : IWalletService
     /// <summary>Roda antes do débito da chave sabotada (depois da pré-checagem da mesa).</summary>
     public Func<Task>? BeforeTopUp { get; set; }
 
+    /// <summary>Chave sabotada (<c>null</c> até a 1ª recompra que casar com o <see cref="SabotageFirst"/>).</summary>
+    public string? Key => _key;
+
+    /// <summary>Toda chamada de <c>TopUpAsync</c>, na ordem, inclusive as tentativas que lançaram.</summary>
+    public ConcurrentQueue<TopUpRequest> TopUps { get; } = new();
+
     public void Sabotage(string key, bool commitTopUp, int topUpThrows, int revertThrows)
     {
         _key = key;
+        _commitTopUp = commitTopUp;
+        _topUpThrows = topUpThrows;
+        RevertThrows = revertThrows;
+    }
+
+    /// <summary>
+    /// Como <see cref="Sabotage"/>, na 1ª chave que casar: a da recompra do bot leva o número da mão, que o teste não sabe
+    /// antes (P-143).
+    /// </summary>
+    public void SabotageFirst(Func<string, bool> match, bool commitTopUp, int topUpThrows, int revertThrows)
+    {
+        _match = match;
         _commitTopUp = commitTopUp;
         _topUpThrows = topUpThrows;
         RevertThrows = revertThrows;
@@ -325,6 +345,8 @@ internal sealed class FlakyRebuyWallet(IWalletService inner) : IWalletService
 
     public async ValueTask<WalletResult> TopUpAsync(TopUpRequest request, CancellationToken ct = default)
     {
+        TopUps.Enqueue(request);
+        if (_key is null && _match?.Invoke(request.IdempotencyKey) == true) _key = request.IdempotencyKey;
         if (request.IdempotencyKey != _key) return await inner.TopUpAsync(request, ct);
         if (BeforeTopUp is { } hook && TopUpCalls == 0) await hook();
         TopUpCalls++;
