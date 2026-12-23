@@ -21,7 +21,7 @@
 | 9 | Direitos do titular, prazos de resposta, como confirmar a identidade de quem pede sem e-mail de cadastro | advogado + PO | 11 |
 | 10 | Processo de exclusão de conta e dados: **hoje não existe** no aplicativo nem no servidor | PO + Backend | 11 |
 | 11 | Revisão das decisões automáticas e canal de contestação | advogado | 9 |
-| 12 | Conferir na VPS se algum registro de erro do servidor web guarda endereço IP ou o token de sessão | PO + Security | 4.5 |
+| 12 | O registro de erro do servidor web guarda o endereço IP (4.5): decidir se o IP passa a ser mascarado; conferir se a configuração na VPS é igual à do repositório (não verificado). O caso da confirmação de vídeo foi visto só por leitura, sem teste | PO + Security | 4.5, 8 |
 | 13 | URL pública desta política e o link dela no app, nas lojas e na mensagem do AdMob | PO | 13 |
 
 ---
@@ -63,7 +63,7 @@ Os Termos de Uso pedem **18 anos ou mais**, e o jogo não é dirigido a criança
 | Dado | Detalhe |
 |---|---|
 | Identificador do aparelho | O aplicativo cria um número **aleatório** (não é o número de série, IMEI nem ID de publicidade). O servidor recebe esse número e guarda só um **código embaralhado** (hash com chave secreta) dele. O mesmo código acompanha o registro do bônus de boas-vindas |
-| Endereço IP | O IP chega ao servidor em toda conexão. No banco, guardamos códigos embaralhados do IP e da faixa de rede **usados na criação da conta**. Durante o jogo, o IP fica só na memória do servidor, para limitar pedidos em excesso e não sentar na mesma mesa contas da mesma rede |
+| Endereço IP | O IP chega ao servidor em toda conexão. No banco, guardamos códigos embaralhados do IP e da faixa de rede **usados na criação da conta**. Durante o jogo, o IP é usado na memória do servidor, para limitar pedidos em excesso e não sentar na mesma mesa contas da mesma rede. Em caso de falha, ele também entra nos registros de erro (4.5) |
 | Sinais de abuso | Quando uma regra automática detecta padrão suspeito (várias contas, combinação de jogadas, falhas na confirmação de vídeos, abandono repetido), registramos as contas envolvidas, o tipo de sinal e referências às mãos |
 
 Um código embaralhado continua sendo um dado pessoal ligado à sua conta: ele não torna a informação anônima.
@@ -85,7 +85,9 @@ No Android, desinstalar o aplicativo ou limpar os dados apaga o que fica no apar
 ### 4.5 Registros técnicos e cópias de segurança
 
 - O servidor grava registros (logs) de funcionamento e segurança, que podem conter o **identificador da conta**, o código da mesa, códigos de conexão e de confirmação de vídeo.
-- Não mantemos registro de acesso do servidor web (ele guardaria o token de sessão no endereço). **[PO]**: conferir se registros de erro técnico guardam o IP.
+- Não mantemos registro de acesso do servidor web. Mas, quando o servidor do jogo está fora do ar ou fecha a conexão antes de responder, o **registro de erro** do servidor web guarda, de quem tentou usar o aplicativo, o **endereço IP**, a identificação do programa usado (User-Agent), o endereço da função acessada e o horário. O token de sessão enviado pelo aplicativo no Android e no iOS não aparece nesse registro.
+- Se o servidor do jogo estiver fora quando o Google enviar a confirmação de um vídeo, esse registro de erro pode incluir também o identificador da conta e o código da sessão do vídeo.
+- Os registros de erro do servidor web ficam só no servidor.
 - Fazemos cópia de segurança diária do banco de dados, que inclui os dados acima guardados no servidor. A cópia enviada para fora do servidor é **cifrada**.
 
 ### 4.6 O que não coletamos
@@ -163,7 +165,7 @@ As lojas de aplicativos (Google Play e App Store) distribuem o jogo e tratam dad
 | Sessões de acesso | Valem até 180 dias; o registro **não é apagado** depois, e não há prazo definido **[PO]** |
 | Sessões de anúncio | **Sem prazo definido** **[PO]** |
 | Sinais de abuso | **Sem prazo definido** **[PO]** |
-| Registros técnicos (logs) | Sem prazo em dias: os do jogo são substituídos quando atingem um tamanho máximo **[PO]** |
+| Registros técnicos (logs), inclusive os de erro do servidor web, que têm o IP | **Sem prazo em dias**: até 3 arquivos de 10 MB por serviço, só no servidor; o mais antigo é substituído quando o limite de tamanho é atingido **[PO]** |
 | Dados no seu aparelho | Até você apagar, desinstalar (ver 4.4 sobre iOS) ou o app substituí-los |
 | Dados do Google | Conforme a política do Google |
 

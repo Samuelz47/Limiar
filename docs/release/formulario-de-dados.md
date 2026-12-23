@@ -35,7 +35,7 @@ Tudo criptografado em trânsito (TLS). A coleta do Ad ID no Android é opcional 
 |---|---|---|---|---|
 | ID da conta | `users.id` (UUID gerado no servidor; conta guest, sem login) | Funcionamento do jogo | Sim, à conta | Só o `user_id` do SSV vai ao Google (§1) |
 | Identificador do aparelho (hash) | O app cria um id **aleatório** (não é o ID de hardware) e guarda no Keychain/Keystore; o servidor guarda só o **SHA-256 com sal** (`device_hash`, `02` §7) | Anti-abuso (bônus único por aparelho, contas repetidas) | Sim, à conta | Não |
-| Endereço IP | Usado no pedido; o servidor guarda **hashes** do IP (limite de contas por rede, colusão) | Anti-abuso e segurança | Sim, à conta | Não |
+| Endereço IP | Usado no pedido; o servidor guarda no banco **hashes** do IP (limite de contas por rede, colusão). O **log de erro do proxy** grava o IP em claro, com o User-Agent, a rota e o horário, quando a api está fora ou fecha a conexão antes de responder (até 3 arquivos de 10 MB, rotação por tamanho, sem prazo em dias; mascarar o IP é decisão pendente do PO) | Anti-abuso e segurança | Sim, à conta | Não |
 | Nome de exibição | Gerado pelo servidor (o jogador não digita nome real) | Funcionamento do jogo | Sim | Visível a outros jogadores da mesa |
 | Avatar e cosméticos escolhidos | Escolha dentro do app | Funcionamento do jogo | Sim | Visível a outros jogadores da mesa |
 | Saldo de fichas, ledger, histórico de mãos | Fichas **virtuais** sem valor (`02`) | Funcionamento do jogo e prevenção de fraude | Sim | Não |
