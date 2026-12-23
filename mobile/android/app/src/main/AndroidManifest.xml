@@ -4,7 +4,12 @@
          consentimento do UMP). O SDK a mescla de qualquer jeito; declarar deixa a decisão visível.
          Remover (tools:node="remove") só se o PO optar por só anúncio não personalizado, com o Security. -->
     <uses-permission android:name="com.google.android.gms.permission.AD_ID"/>
+    <!-- Sem backup nem transferência entre aparelhos dos dados do app (SEC-M4L2-09 b, P-119).
+         `allowBackup` cobre até o Android 11 e o backup na nuvem; no 12+, a transferência segue as
+         regras de `dataExtractionRules`. O build confere o manifest mesclado (app/build.gradle.kts). -->
     <application
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:label="Limiar"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">

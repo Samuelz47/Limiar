@@ -80,6 +80,7 @@ void main() {
               sku,
           onBack: () {},
           onShop: () {},
+          onSettings: () {},
         ),
       ),
     );
@@ -135,6 +136,7 @@ void main() {
             equipped: equipped,
             wallet: wallet,
             onShop: () {},
+            onSettings: () {},
             rewarded: withService ? service : null,
           ),
         ),

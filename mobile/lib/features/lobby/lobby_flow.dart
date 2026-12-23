@@ -36,6 +36,7 @@ import '../table/state/table_commands.dart';
 import '../table/state/table_state.dart';
 import '../table/state/sync_probe.dart';
 import '../table/state/table_store.dart';
+import '../table/widgets/settings_sheet.dart';
 import 'lobby_controller.dart';
 import 'lobby_screen.dart';
 import 'rooms.dart';
@@ -89,6 +90,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
   List<RoomConfig> _rooms = kRooms;
   String _displayName = '';
   LobbyPage _page = LobbyPage.lobby;
+  bool _wasInLobby = true;
 
   /// Sonda de sincronia do playtest (M3-T15): só com `--dart-define=SYNC_PROBE=true`, nunca em `prod`.
   SyncProbe? _probe;
@@ -131,6 +133,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
       _probeSub = _container.listen(tableStoreProvider, probe.onState);
     }
     _controller = LobbyController(hub: widget.hub)
+      ..addListener(_closeSettingsOnSeatChange)
       ..addListener(_forgetTable)
       ..addListener(_ensureTable);
     _statusSub = widget.hub.statusChanges.listen((s) {
@@ -187,6 +190,16 @@ class _LobbyFlowState extends State<LobbyFlow> {
     }
   }
 
+  /// O sheet de ajustes é um só para o Perfil e a mesa: não passa aberto de um para o outro.
+  void _closeSettingsOnSeatChange() {
+    if (_wasInLobby == _controller.inLobby) return;
+    _wasInLobby = _controller.inLobby;
+    _closeSettings();
+  }
+
+  void _closeSettings() =>
+      _container.read(settingsSheetOpenProvider.notifier).close();
+
   void _go(LobbyPage page) {
     if (_page == page) return;
     final leavingHome = _page == LobbyPage.lobby;
@@ -225,6 +238,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
   void dispose() {
     unawaited(_statusSub?.cancel());
     _controller
+      ..removeListener(_closeSettingsOnSeatChange)
       ..removeListener(_forgetTable)
       ..removeListener(_ensureTable)
       ..dispose();
@@ -275,6 +289,22 @@ class _LobbyFlowState extends State<LobbyFlow> {
 
   void _click() => _sfx.play(Sfx.ui);
 
+  /// [page] com o sheet de ajustes por cima (P-422). O voltar do sistema fecha primeiro o sheet.
+  Widget _withSettings(VoidCallback back, Widget page) => PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          _container.read(settingsSheetOpenProvider) ? _closeSettings() : back();
+        },
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            page,
+            SettingsSheetHost(onClick: _click),
+          ],
+        ),
+      );
+
   Widget _lobbyPage() {
     final shop = _shop;
     final rewards = _rewards;
@@ -301,22 +331,27 @@ class _LobbyFlowState extends State<LobbyFlow> {
       case LobbyPage.shop:
         return inner(ShopScreen(controller: shop, onBack: back));
       case LobbyPage.profile:
-        return inner(
+        return _withSettings(
+          back,
           ProfileScreen(
-          displayName: _displayName,
-          equipped: _equipped,
-          wallet: wallet,
-          nameOf: (sku) {
-            for (final i in shop.items) {
-              if (i.sku == sku) return i.name;
-            }
-            return sku;
-          },
-          onBack: back,
-          onShop: () => _go(LobbyPage.shop),
-          rewarded: widget.rewarded,
-          onLicenses: () => _go(LobbyPage.licenses),
-        ),
+            displayName: _displayName,
+            equipped: _equipped,
+            wallet: wallet,
+            nameOf: (sku) {
+              for (final i in shop.items) {
+                if (i.sku == sku) return i.name;
+              }
+              return sku;
+            },
+            onBack: back,
+            onShop: () => _go(LobbyPage.shop),
+            rewarded: widget.rewarded,
+            onLicenses: () => _go(LobbyPage.licenses),
+            onSettings: () {
+              _click();
+              _container.read(settingsSheetOpenProvider.notifier).open();
+            },
+          ),
         );
       case LobbyPage.licenses:
         // a própria tela trata o voltar do sistema (texto da licença → lista → Perfil)

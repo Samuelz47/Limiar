@@ -279,7 +279,7 @@ Posições dos oponentes por tamanho de mesa (o jogador local fica sempre embaix
 | Lobby | Saldo (`PixelDigits`) no canto superior · 3 cartões de sala (ante, buy-in, online; vêm do servidor) · seletor de buy-in · fileira `PRÊMIOS` / `LOJA` / `PERFIL` (3 atalhos, M4-T10) logo acima do `JOGAR` · `JOGAR` (primário, na zona do polegar) |
 | Recompensas | Calendário de 7 dias da sequência (cada dia é uma fase da lua, `rewards/moon_day_<d>`; resgatado = selo `stamp_claimed` sobre a lua em painel `felt800`; hoje = borda `gold500` piscando; futuro = sprite em tons de grafite por `ColorFilter` com cadeado, mas o halo dourado do dia 7 fica aceso) · `RESGATAR` · 3 slots de vídeo (`ASSISTIR +300`) · contagem regressiva até `nextResetUtc` |
 | Loja | Abas Mesa / Verso / Avatar · grade 2 colunas com prévia viva (a do verso é o `CardWidget` em idle) · preço numa linha (moeda + fichas) acima de `COMPRAR` / `EQUIPAR` |
-| Perfil | Avatar, nome gerado, saldo (`PixelDigits`), itens equipados (Mesa / Verso / Avatar) · aviso "conta convidada: vincular em breve" · `Privacidade dos anúncios` (só onde o UMP exige, §4.6) · fileira `LICENÇAS` (abre a tela de Licenças) / `IR PARA A LOJA` (atalho para a Loja) |
+| Perfil | Botão de ajustes (`icons/settings`, o mesmo da mesa) no canto do título: abre o sheet Som / Vibração / Reduzir movimento da mesa (`§5.5`); o voltar do sistema fecha o sheet antes de sair da tela. Rola só quando não cabe (360×640 com texto grande) · avatar, nome gerado, saldo (`PixelDigits`), itens equipados (Mesa / Verso / Avatar) · aviso "conta convidada: vincular em breve" · `Privacidade dos anúncios` (só onde o UMP exige, §4.6) · fileira `LICENÇAS` (abre a tela de Licenças) / `IR PARA A LOJA` (atalho para a Loja) |
 | Licenças | `VOLTAR` e título · "Fontes (SIL OFL 1.1)": um botão por família empacotada · "Bibliotecas": um botão por pacote, em ordem alfabética · o toque abre o texto completo da licença (`LicenseRegistry`); o voltar (botão ou sistema) vai do texto à lista e da lista ao Perfil |
 
 ### 4.3 Conexão encerrada pelo servidor e dessincronia (D-043)
@@ -489,7 +489,8 @@ Física: `SpringSimulation` + `AnimationController.animateWith` (sem pacote extr
 ### 5.5 Acessibilidade de movimento
 - O ajuste "Reduzir movimento" (padrão = `MediaQuery.disableAnimations`) desliga idle, shake, tilt e `uTime`. Molas viram transições de 150 ms.
 - Ajuste "Vibração" (padrão ligado) desliga todos os haptics.
-- "Som", "Vibração" e "Reduzir movimento" valem no app inteiro (mesa, lobby e telas internas) e ficam guardados no aparelho (`shared_preferences`, nada vai ao servidor). São lidos antes do 1º quadro (espera máxima de 2 s); falha de leitura ou de gravação vale o padrão, sem travar o app. "Reduzir movimento" nunca mudado segue o sistema.
+- "Som", "Vibração" e "Reduzir movimento" valem no app inteiro (mesa, lobby e telas internas) e ficam guardados no aparelho (`shared_preferences`, nada vai ao servidor; o backup e a transferência entre aparelhos do Android ficam desligados, então eles não são restaurados num aparelho novo).
+- O sheet de ajustes é um só: abre pela barra superior da mesa e, fora dela, pelo Perfil. Não passa aberto de uma tela para a outra. São lidos antes do 1º quadro (espera máxima de 2 s); falha de leitura ou de gravação vale o padrão, sem travar o app. "Reduzir movimento" nunca mudado segue o sistema.
 - Escala de texto limitada a 1,0–1,3 (`TextScaler.clamp`). O layout é testado nos dois extremos (MOB-03).
 
 ---
@@ -518,7 +519,7 @@ Formato: OGG Vorbis, mono, 44,1 kHz, pico −1 dBFS, normalizado por volume perc
 
 No lobby, `sfx_ui` toca uma vez por toque em cada botão habilitado (salas, buy-in, atalhos, `JOGAR`, `CANCELAR`).
 
-Ajustes: "Som" liga/desliga tudo (ícone na barra superior). Por padrão respeita o modo silencioso do iOS (`AVAudioSession` ambient).
+Ajustes: "Som" liga/desliga tudo (ícone na barra superior da mesa; fora dela, no sheet aberto pelo Perfil, onde cada toque toca `sfx_ui` se o Som estiver ligado). Por padrão respeita o modo silencioso do iOS (`AVAudioSession` ambient).
 
 ---
 
@@ -555,3 +556,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior). Por padrão respeit
 | 2026-12-22 | D-131 | §4, §4.4 e §5.1: cartas do oponente viram cartinhas só com o número (sombra no número, fundo de papel), com o verso equipado em cartinha do mesmo tamanho nas fechadas; até duas fileiras, e `+k` nas mãos grandes; abertura própria no showdown (M4-T26; P-144). Sem asset novo, sem mudança de contrato | Mobile & Game Feel Dev (escolha do PO) |
 | 2026-12-22 | D-137 | §2.3: os estilos de texto desligam a ligadura `liga` (P-212). Sem asset novo, sem mudança de contrato | Mobile & Game Feel Dev |
 | 2026-12-23 | D-148 | §4.2, §5.5 e §6: ajustes Som / Vibração / Reduzir movimento guardados no aparelho e valendo no app inteiro (P-45); `sfx_ui` nos botões do lobby (P-46); tela de Licenças aberta pelo Perfil (P-65). Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |
+| 2026-12-23 | D-153 | §4.2, §5.5 e §6: o sheet de ajustes da mesa também abre pelo Perfil (P-422); o Perfil rola quando não cabe; nota de que o backup do Android fica desligado (SEC-M4L2-09 b, P-119). Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |

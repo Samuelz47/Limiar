@@ -11,6 +11,8 @@ import '../lobby/lobby_screen.dart' show LobbyButton;
 import '../shop/shop_api.dart';
 import '../shop/shop_screen.dart' show ThemeSwatch;
 import '../table/widgets/card_sprite.dart';
+import '../table/widgets/settings_sheet.dart'
+    show IconSpriteButton, SettingsKeys;
 import 'equipped_store.dart';
 import 'wallet_store.dart';
 
@@ -28,6 +30,7 @@ class ProfileScreen extends StatelessWidget {
     this.onShop,
     this.rewarded,
     this.onLicenses,
+    this.onSettings,
   });
 
   /// Nome gerado da conta (`/api/me`); vazio mostra "Jogador".
@@ -47,6 +50,9 @@ class ProfileScreen extends StatelessWidget {
   /// Abre a tela de Licenças (P-65).
   final VoidCallback? onLicenses;
 
+  /// Abre os ajustes Som / Vibração / Reduzir movimento (P-422).
+  final VoidCallback? onSettings;
+
   @override
   Widget build(BuildContext context) {
     return ColoredBox(
@@ -63,114 +69,140 @@ class ProfileScreen extends StatelessWidget {
   Widget _body() {
     final avatar = equipped.skuOf(CosmeticType.avatar);
     final balance = wallet.balance;
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    const pad = 16.0;
+    final top = <Widget>[
+      Row(
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              if (onBack != null) ...<Widget>[
-                LobbyButton(label: 'VOLTAR', onTap: onBack),
-                const SizedBox(width: 12),
-              ],
-              Expanded(child: Text('Perfil', style: LimiarText.title)),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Center(
-            child: Image.asset(
-              'assets/sprites/avatars/$avatar.png',
-              key: const Key('profile-avatar'),
-              width: 96,
-              height: 96,
-              fit: BoxFit.fill,
-              filterQuality: FilterQuality.none,
-              isAntiAlias: false,
-              gaplessPlayback: true,
-              excludeFromSemantics: true,
-              errorBuilder: (context, error, stack) =>
-                  const SizedBox(width: 96, height: 96),
+          if (onBack != null) ...<Widget>[
+            LobbyButton(label: 'VOLTAR', onTap: onBack),
+            const SizedBox(width: 12),
+          ],
+          Expanded(child: Text('Perfil', style: LimiarText.title)),
+          if (onSettings != null)
+            IconSpriteButton(
+              key: SettingsKeys.open,
+              icon: 'settings',
+              label: 'Ajustes',
+              onTap: onSettings,
             ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            displayName.isEmpty ? 'Jogador' : displayName,
-            key: const Key('profile-name'),
-            textAlign: TextAlign.center,
-            style: LimiarText.title,
-          ),
-          if (balance != null) ...<Widget>[
-            const SizedBox(height: 4),
-            Center(child: PixelDigits.chips(balance, scale: 3, color: LimiarColors.gold300)),
-          ],
-          const SizedBox(height: 16),
-          Text('Equipados', style: LimiarText.label),
-          const SizedBox(height: 8),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Expanded(
-                child: _Slot(
-                  label: 'Mesa',
-                  name: _name(equipped.skuOf(CosmeticType.tableTheme)),
-                  child: ThemeSwatch(theme: equipped.theme),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _Slot(
-                  label: 'Verso',
-                  name: _name(equipped.skuOf(CosmeticType.cardBack)),
-                  child: CardSprite(
-                    key: const Key('profile-back'),
-                    size: CardSize.mini,
-                    backSku: equipped.skuOf(CosmeticType.cardBack),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _Slot(
-                  label: 'Avatar',
-                  name: _name(avatar),
-                  child: Image.asset(
-                    'assets/sprites/avatars/$avatar.png',
-                    width: 64,
-                    height: 64,
-                    fit: BoxFit.fill,
-                    filterQuality: FilterQuality.none,
-                    isAntiAlias: false,
-                    excludeFromSemantics: true,
-                    errorBuilder: (context, error, stack) =>
-                        const SizedBox(width: 64, height: 64),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const Spacer(),
-          Semantics(
-            liveRegion: false,
-            child: PixelPanel(
-              style: PixelPanelStyle.surface,
-              paddingAp: Spacing.s3,
-              child: Text(
-                kGuestNotice,
-                key: const Key('profile-guest'),
-                style: LimiarText.caption,
-              ),
-            ),
-          ),
-          if (rewarded != null) ...<Widget>[
-            const SizedBox(height: 8),
-            AdPrivacyButton(service: rewarded!),
-          ],
-          if (onShop != null || onLicenses != null) ...<Widget>[
-            const SizedBox(height: 8),
-            _footer(),
-          ],
         ],
+      ),
+      const SizedBox(height: 16),
+      Center(
+        child: Image.asset(
+          'assets/sprites/avatars/$avatar.png',
+          key: const Key('profile-avatar'),
+          width: 96,
+          height: 96,
+          fit: BoxFit.fill,
+          filterQuality: FilterQuality.none,
+          isAntiAlias: false,
+          gaplessPlayback: true,
+          excludeFromSemantics: true,
+          errorBuilder: (context, error, stack) =>
+              const SizedBox(width: 96, height: 96),
+        ),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        displayName.isEmpty ? 'Jogador' : displayName,
+        key: const Key('profile-name'),
+        textAlign: TextAlign.center,
+        style: LimiarText.title,
+      ),
+      if (balance != null) ...<Widget>[
+        const SizedBox(height: 4),
+        Center(child: PixelDigits.chips(balance, scale: 3, color: LimiarColors.gold300)),
+      ],
+      const SizedBox(height: 16),
+      Text('Equipados', style: LimiarText.label),
+      const SizedBox(height: 8),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Expanded(
+            child: _Slot(
+              label: 'Mesa',
+              name: _name(equipped.skuOf(CosmeticType.tableTheme)),
+              child: ThemeSwatch(theme: equipped.theme),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _Slot(
+              label: 'Verso',
+              name: _name(equipped.skuOf(CosmeticType.cardBack)),
+              child: CardSprite(
+                key: const Key('profile-back'),
+                size: CardSize.mini,
+                backSku: equipped.skuOf(CosmeticType.cardBack),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _Slot(
+              label: 'Avatar',
+              name: _name(avatar),
+              child: Image.asset(
+                'assets/sprites/avatars/$avatar.png',
+                width: 64,
+                height: 64,
+                fit: BoxFit.fill,
+                filterQuality: FilterQuality.none,
+                isAntiAlias: false,
+                excludeFromSemantics: true,
+                errorBuilder: (context, error, stack) =>
+                    const SizedBox(width: 64, height: 64),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ];
+    final bottom = <Widget>[
+      Semantics(
+        liveRegion: false,
+        child: PixelPanel(
+          style: PixelPanelStyle.surface,
+          paddingAp: Spacing.s3,
+          child: Text(
+            kGuestNotice,
+            key: const Key('profile-guest'),
+            style: LimiarText.caption,
+          ),
+        ),
+      ),
+      if (rewarded != null) ...<Widget>[
+        const SizedBox(height: 8),
+        AdPrivacyButton(service: rewarded!),
+      ],
+      if (onShop != null || onLicenses != null) ...<Widget>[
+        const SizedBox(height: 8),
+        _footer(),
+      ],
+    ];
+    // rola só quando não cabe (360×640 com texto grande); cabendo, o pé fica no fim da tela
+    return LayoutBuilder(
+      builder: (context, box) => SingleChildScrollView(
+        padding: const EdgeInsets.all(pad),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: box.maxHeight - 2 * pad),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: top,
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: bottom,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

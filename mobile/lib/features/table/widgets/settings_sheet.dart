@@ -1,6 +1,6 @@
 /// Ajustes da mesa (`docs/05` §5.5 e §6): "Som", "Vibração" e "Reduzir movimento", num sheet que
 /// sobe do pé da tela sobre um véu (mesmo padrão dos sheets de aposta). Abre pelo botão de ajustes
-/// da barra superior.
+/// da barra superior da mesa e, fora dela, pelo do Perfil (P-422): o mesmo sheet nos dois lugares.
 library;
 
 import 'package:flutter/widgets.dart';
@@ -41,7 +41,10 @@ class SettingsSheetOpen extends Notifier<bool> {
 
 /// O sheet (com véu) quando aberto; nada quando fechado.
 class SettingsSheetHost extends ConsumerWidget {
-  const SettingsSheetHost({super.key});
+  const SettingsSheetHost({super.key, this.onClick});
+
+  /// `sfx_ui` fora da mesa (na mesa quem toca é o [FxScope]).
+  final VoidCallback? onClick;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -63,7 +66,7 @@ class SettingsSheetHost extends ConsumerWidget {
           left: inset,
           right: inset,
           bottom: MediaQuery.paddingOf(context).bottom + inset,
-          child: const SettingsSheet(key: SettingsKeys.sheet),
+          child: SettingsSheet(key: SettingsKeys.sheet, onClick: onClick),
         ),
       ],
     );
@@ -71,7 +74,9 @@ class SettingsSheetHost extends ConsumerWidget {
 }
 
 class SettingsSheet extends ConsumerWidget {
-  const SettingsSheet({super.key});
+  const SettingsSheet({super.key, this.onClick});
+
+  final VoidCallback? onClick;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -84,7 +89,8 @@ class SettingsSheet extends ConsumerWidget {
     String onOff(bool v) => v ? 'LIGADO' : 'DESLIGADO';
     void tap(VoidCallback f) {
       f();
-      fx?.uiClick();
+      // depois de `f`: desligar o Som já silencia este toque, ligar já o toca
+      fx != null ? fx.uiClick() : onClick?.call();
     }
 
     return PixelPanel(
