@@ -165,7 +165,8 @@ public sealed class InMemoryWalletService(InMemoryEscrowStore escrow, InMemoryWa
             if (_escrow.Find(request.TableId, request.Seat) is not { } e || (reverts is not null && e.Owner != reverts.Owner))
                 return ValueTask.FromResult(WalletResult.Fail(ErrorCodes.NotSeated, 0));
             // A mesa só tira fichas do stack (fold/forfeit): cash-out acima do escrow criaria fichas (regra de ouro 6).
-            if (request.Amount < 0 || request.Amount > e.Stack) return Fail(ErrorCodes.InvalidAmount, e.Owner, e.Tier);
+            // O estorno devolve o buy-in inteiro: ninguém jogou com ele (P-137).
+            if (request.Amount < 0 || request.Amount > e.Stack || (reverts is not null && request.Amount != e.Stack)) return Fail(ErrorCodes.InvalidAmount, e.Owner, e.Tier);
 
             var after = e.Owner.Type == EscrowOwnerType.User
                 ? MoveUser(e.Owner.UserId!, request.Amount, LedgerReasons.TableCashOut, e.TableId, request.IdempotencyKey)

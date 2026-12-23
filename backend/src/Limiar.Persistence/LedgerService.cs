@@ -285,7 +285,7 @@ public sealed class LedgerService(NpgsqlDataSource dataSource, TimeSpan? operati
     /// <para>
     /// Se o buy-in não gravou nada, grava <paramref name="refusalCode"/> na chave original (<c>outcome</c>, saldo intacto) e
     /// volta <c>NotSeated</c>: um buy-in que ainda chegue com ela devolve essa recusa, sem débito nem escrow. Só paga o escrow
-    /// do dono deste buy-in; chave usada com outro conteúdo ou já recusada: <c>NotSeated</c>, sem efeito.
+    /// do dono deste buy-in, inteiro (stack diferente do buy-in: <c>InvalidAmount</c>, sem efeito); chave usada com outro conteúdo ou já recusada: <c>NotSeated</c>, sem efeito.
     /// </para>
     /// </summary>
     public Task<LedgerResult> RevertBuyInAsync(
@@ -312,7 +312,8 @@ public sealed class LedgerService(NpgsqlDataSource dataSource, TimeSpan? operati
             var e = await LockEscrowAsync(c, tx, tableId, seat, ct);
             if (e is null || e.Owner != owner) return Fail(LedgerStatus.NotSeated, 0); // já pago por outra chave
             var balance = await LockAccountAsync(c, tx, e.Owner, e.Tier, ct) ?? 0;
-            if (amount > e.Stack) return Fail(LedgerStatus.InvalidAmount, balance);
+            // Ninguém jogou com este escrow, então ele ainda é o buy-in inteiro. Diferente disso é bug: não paga pela metade.
+            if (amount != e.Stack) return Fail(LedgerStatus.InvalidAmount, balance);
             return await PayOutAsync(c, tx, e, amount, balance, revertKey, content, ct);
         }, ct);
     }

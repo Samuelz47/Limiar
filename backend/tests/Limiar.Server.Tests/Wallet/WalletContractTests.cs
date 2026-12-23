@@ -341,4 +341,98 @@ public abstract class WalletContractTests : IAsyncLifetime
         Assert.Equal(400, (await Escrow.GetAsync("t1", 0))!.Stack);
         Assert.Equal(2, (await LedgerAsync()).Count);
     }
+
+    // ------------------------------------------------ P-137 (SEC-FX-02): estorno do buy-in
+
+    private async Task AssertNothingAtTheTableAsync()
+    {
+        Assert.Empty(await Escrow.ListAsync());
+        Assert.Equal(new TableLedgerAudit(0, 0), await Wallet.AuditTableAsync("t1"));
+        Assert.Equal(Start, await Wallet.GetBalanceAsync(U("a")));
+    }
+
+    [Fact]
+    public async Task P_137_reverting_a_buy_in_pays_its_escrow_back_once_and_the_key_never_debits_again()
+    {
+        var buyIn = BuyIn("a", 2, 600, "k1");
+        var total = await TotalAsync();
+        Assert.True((await Wallet.BuyInAsync(buyIn)).Ok);
+
+        var first = await Wallet.CashOutAsync(CashOutRequest.RevertOf(buyIn));
+        var again = await Wallet.CashOutAsync(CashOutRequest.RevertOf(buyIn));
+
+        Assert.Equal(WalletResult.Success(Start), first);
+        Assert.Equal(first with { Replayed = true }, again);
+        Assert.True((await Wallet.BuyInAsync(buyIn)).Replayed); // repetição: marcada, sem débito
+        await AssertNothingAtTheTableAsync();
+        Assert.Equal([("k1", -600L), ("revert:k1", 600L)], (await LedgerAsync()).Select(e => (e.IdempotencyKey, e.Delta)));
+        Assert.Equal(total, await TotalAsync());
+    }
+
+    [Fact]
+    public async Task P_137_a_buy_in_arriving_after_its_revert_is_refused_without_debit_or_escrow()
+    {
+        var human = BuyIn("a", 2, 600, "k1");
+        var bot = new BuyInRequest("t1", 3, "mid", EscrowOwner.Bot, 700, "b1");
+        var total = await TotalAsync();
+        foreach (var buyIn in new[] { human, bot })
+        {
+            for (var i = 0; i < 2; i++) // a repetição da quarentena dá o mesmo desfecho
+                Assert.Equal(WalletResult.Fail(ErrorCodes.NotSeated, 0), await Wallet.CashOutAsync(CashOutRequest.RevertOf(buyIn)));
+
+            var late = await Wallet.BuyInAsync(buyIn);
+            Assert.Equal((false, ErrorCodes.ServerDraining, true), (late.Ok, late.Code, late.Replayed));
+            Assert.Equal(ErrorCodes.NotSeated, (await Wallet.CashOutAsync(CashOutRequest.RevertOf(buyIn))).Code);
+        }
+
+        await AssertNothingAtTheTableAsync();
+        Assert.Empty(await LedgerAsync());
+        Assert.Equal(0, await Wallet.GetHouseBalanceAsync("mid"));
+        Assert.Equal(total, await TotalAsync());
+        Assert.True((await Wallet.BuyInAsync(human with { IdempotencyKey = "k2" })).Ok); // só a chave estornada fica recusada
+    }
+
+    [Fact]
+    public async Task P_137_a_revert_never_pays_an_escrow_that_is_not_of_its_buy_in()
+    {
+        Assert.True((await Wallet.BuyInAsync(BuyIn("b", 2, 600, "kb"))).Ok);
+        // O buy-in de "a" não gravou nada; a chave de "b" com o conteúdo de "a"; e o de "a" já pago antes de "b" sentar.
+        Assert.Equal(ErrorCodes.NotSeated, (await Wallet.CashOutAsync(CashOutRequest.RevertOf(BuyIn("a", 2, 600, "ka")))).Code);
+        Assert.Equal(ErrorCodes.NotSeated, (await Wallet.CashOutAsync(CashOutRequest.RevertOf(BuyIn("a", 2, 600, "kb")))).Code);
+        Assert.True((await Wallet.BuyInAsync(BuyIn("a", 4, 600, "ka4"))).Ok);
+        Assert.True((await Wallet.CashOutAsync(new CashOutRequest("t1", 4, 600, "c4"))).Ok);
+        Assert.Equal(ErrorCodes.NotSeated, (await Wallet.CashOutAsync(CashOutRequest.RevertOf(BuyIn("a", 4, 600, "ka4")))).Code);
+
+        // Escrow com mais do que o buy-in (só por bug): recusa, em vez de pagar 600 e sumir com o resto.
+        Assert.True((await Wallet.TopUpAsync(new TopUpRequest("t1", 2, 100, "r1"))).Ok);
+        Assert.Equal(ErrorCodes.InvalidAmount, (await Wallet.CashOutAsync(CashOutRequest.RevertOf(BuyIn("b", 2, 600, "kb")))).Code);
+
+        Assert.Equal((700L, EscrowOwner.User(U("b"))), ((await Escrow.GetAsync("t1", 2))!.Stack, (await Escrow.GetAsync("t1", 2))!.Owner));
+        Assert.Equal((Start, Start - 700), (await Wallet.GetBalanceAsync(U("a")), await Wallet.GetBalanceAsync(U("b"))));
+    }
+
+    [Fact]
+    public async Task P_137_a_revert_that_does_not_match_its_buy_in_is_a_caller_error()
+    {
+        var revert = CashOutRequest.RevertOf(BuyIn("a", 2, 600, "k1"));
+        foreach (var wrong in new[] { revert with { Amount = 601 }, revert with { Seat = 3 }, revert with { IdempotencyKey = "revert:k2" } })
+            await Assert.ThrowsAsync<ArgumentException>(async () => await Wallet.CashOutAsync(wrong));
+    }
+
+    [Fact]
+    public async Task P_137_buy_in_racing_its_revert_ends_the_same_in_either_order()
+    {
+        for (var round = 0; round < 40; round++)
+        {
+            var buyIn = BuyIn("a", 2, 600, $"race{round}");
+            var debit = Task.Run(async () => await Wallet.BuyInAsync(buyIn));
+            var revert = Task.Run(async () => await Wallet.CashOutAsync(CashOutRequest.RevertOf(buyIn)));
+            await Task.WhenAll(debit, revert);
+
+            Assert.Equal((await debit).Ok, (await revert).Ok);
+            if (!(await debit).Ok)
+                Assert.Equal((ErrorCodes.ServerDraining, ErrorCodes.NotSeated), ((await debit).Code, (await revert).Code));
+            await AssertNothingAtTheTableAsync();
+        }
+    }
 }
