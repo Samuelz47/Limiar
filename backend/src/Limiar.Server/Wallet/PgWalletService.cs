@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Limiar.Contracts;
 using Limiar.Persistence;
 
@@ -16,7 +15,7 @@ namespace Limiar.Server.Wallet;
 public sealed class PgWalletService(LedgerService ledger) : IWalletService
 {
     private readonly LedgerService _ledger = ledger ?? throw new ArgumentNullException(nameof(ledger));
-    private readonly ConcurrentDictionary<Guid, long> _cache = new();
+    private readonly BalanceCache _cache = new(id => ledger.GetBalanceAsync(id));
 
     /// <summary>
     /// Último saldo conhecido da conta (de qualquer operação ou leitura feita por este serviço), sem I/O: a thread da
@@ -25,21 +24,30 @@ public sealed class PgWalletService(LedgerService ledger) : IWalletService
     public bool TryGetCachedBalance(string userId, out long balance)
     {
         balance = 0;
-        return Guid.TryParse(userId, out var id) && _cache.TryGetValue(id, out balance);
+        return Guid.TryParse(userId, out var id) && _cache.TryGet(id, out balance);
     }
 
     /// <summary>
-    /// Saldo novo de um crédito feito fora deste serviço (login diário, M4-T5; SEC-M4L-08): só atualiza o cache de
-    /// exibição, sem I/O. Aditivo; nunca decide débito.
+    /// Marca do início de uma movimentação feita fora deste serviço (compra, crédito de anúncio). Tirar antes de ir ao
+    /// banco e passar a <see cref="NotifyBalance"/>.
     /// </summary>
-    public void NotifyBalance(Guid userId, long balance) => _cache[userId] = balance;
+    public long BeginBalanceChange() => _cache.Begin();
+
+    /// <summary>
+    /// Saldo novo de uma movimentação feita fora deste serviço (login diário, anúncio, compra; SEC-M4L-08, SEC-M4L2-05),
+    /// só depois do COMMIT. Atualiza o cache de exibição sem esperar o banco; nunca decide débito. Se cruzou com outra
+    /// movimentação da conta, ou sem <paramref name="start"/> numa conta já conhecida, o saldo é relido em segundo plano
+    /// (<see cref="BalanceCache"/>).
+    /// </summary>
+    public void NotifyBalance(Guid userId, long balance, long start = 0) => _ = _cache.Changed(userId, start, balance);
 
     public async ValueTask<long> GetBalanceAsync(string userId, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
         if (!Guid.TryParse(userId, out var id)) return 0;
+        var start = _cache.Begin();
         var balance = await _ledger.GetBalanceAsync(id, ct).ConfigureAwait(false);
-        _cache[id] = balance;
+        _cache.Observed(id, start, balance);
         return balance;
     }
 
@@ -51,43 +59,48 @@ public sealed class PgWalletService(LedgerService ledger) : IWalletService
         ArgumentNullException.ThrowIfNull(request);
         if (PgMapping.Owner(request.Owner) is not { } owner)
             return WalletResult.Fail(ErrorCodes.InsufficientBalance, 0);
-        return Map(await _ledger.BuyInAsync(
+        var start = _cache.Begin();
+        return Map(start, await _ledger.BuyInAsync(
             request.TableId, request.Seat, PgMapping.Tier(request.Tier), owner, request.Amount, request.IdempotencyKey, ct).ConfigureAwait(false));
     }
 
     public async ValueTask<WalletResult> TopUpAsync(TopUpRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return Map(await _ledger.TopUpAsync(request.TableId, request.Seat, request.Amount, request.IdempotencyKey, ct).ConfigureAwait(false));
+        var start = _cache.Begin();
+        return Map(start, await _ledger.TopUpAsync(request.TableId, request.Seat, request.Amount, request.IdempotencyKey, ct).ConfigureAwait(false));
     }
 
     public async ValueTask<WalletResult?> FindTopUpAsync(TopUpRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        var start = _cache.Begin();
         return await _ledger.FindTopUpAsync(request.TableId, request.Seat, request.Amount, request.IdempotencyKey, ct).ConfigureAwait(false)
-            is { } r ? Map(r) : null;
+            is { } r ? Map(start, r) : null;
     }
 
     public async ValueTask<WalletResult> RevertTopUpAsync(TopUpRequest original, string refusalCode, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(original);
-        return Map(await _ledger.RevertTopUpAsync(
+        var start = _cache.Begin();
+        return Map(start, await _ledger.RevertTopUpAsync(
             original.TableId, original.Seat, original.Amount, original.IdempotencyKey, refusalCode, ct).ConfigureAwait(false));
     }
 
     public async ValueTask<WalletResult> CashOutAsync(CashOutRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        var start = _cache.Begin();
         if (request.CheckedReverts() is { } buyIn)
             return PgMapping.Owner(buyIn.Owner) is { } owner
-                ? Map(await _ledger.RevertBuyInAsync(buyIn.TableId, buyIn.Seat, PgMapping.Tier(buyIn.Tier), owner, buyIn.Amount,
+                ? Map(start, await _ledger.RevertBuyInAsync(buyIn.TableId, buyIn.Seat, PgMapping.Tier(buyIn.Tier), owner, buyIn.Amount,
                     buyIn.IdempotencyKey, ErrorCodes.ServerDraining, ct).ConfigureAwait(false))
                 : WalletResult.Fail(ErrorCodes.NotSeated, 0); // sem conta no banco: o buy-in nunca debitou
         if (request.RefundsTo is { } orphanOwner)
             return PgMapping.Owner(orphanOwner) is { } payee
-                ? Map(await _ledger.RefundOrphanEscrowAsync(request.TableId, request.Seat, payee, request.IdempotencyKey, ct).ConfigureAwait(false))
+                ? Map(start, await _ledger.RefundOrphanEscrowAsync(request.TableId, request.Seat, payee, request.IdempotencyKey, ct).ConfigureAwait(false))
                 : WalletResult.Fail(ErrorCodes.NotSeated, 0);
-        return Map(await _ledger.CashOutAsync(request.TableId, request.Seat, request.Amount, request.IdempotencyKey, ct).ConfigureAwait(false));
+        return Map(start, await _ledger.CashOutAsync(request.TableId, request.Seat, request.Amount, request.IdempotencyKey, ct).ConfigureAwait(false));
     }
 
     public async ValueTask<long> GetTableNetAsync(string tableId, CancellationToken ct = default)
@@ -103,9 +116,9 @@ public sealed class PgWalletService(LedgerService ledger) : IWalletService
         return new TableLedgerAudit(a.LedgerNet, a.EscrowTotal);
     }
 
-    private WalletResult Map(LedgerResult r)
+    private WalletResult Map(long start, LedgerResult r)
     {
-        if (r.Account is { } account) _cache[account] = r.Balance;
+        if (r.Account is { } account) _ = _cache.Changed(account, start, r.Balance);
         return Translate(r);
     }
 

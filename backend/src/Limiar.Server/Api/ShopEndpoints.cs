@@ -1,4 +1,5 @@
 using Limiar.Persistence;
+using Limiar.Server.Wallet;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -23,16 +24,26 @@ public static partial class ShopEndpoints
 {
     public const string UserRateLimitPolicy = "user-api";
 
-    /// <summary>04 A4: rewards, shop e cosméticos, 30/min por usuário (sub do JWT). Sempre registrada: Program.cs.</summary>
+    /// <summary>
+    /// 04 A4, por usuário (sub do JWT): rewards, shop e cosméticos, 30/min; lobby
+    /// (<see cref="LobbyEndpoints.RateLimitPolicy"/>) no próprio balde. Sempre registradas: Program.cs.
+    /// </summary>
     public static IServiceCollection AddUserRateLimit(this IServiceCollection services) =>
-        services.AddRateLimiter(o => o.AddPolicy(UserRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
+        services.AddRateLimiter(o =>
+        {
+            o.AddPolicy(UserRateLimitPolicy, http => PerUser(http, AdsEndpoints.RequestsPerMinutePerUser));
+            o.AddPolicy(LobbyEndpoints.RateLimitPolicy, http => PerUser(http, LobbyEndpoints.RequestsPerMinutePerUser));
+        });
+
+    private static RateLimitPartition<string> PerUser(HttpContext http, int permitsPerMinute) =>
+        RateLimitPartition.GetFixedWindowLimiter(
             http.User.FindFirst("sub")?.Value ?? "",
             _ => new FixedWindowRateLimiterOptions
             {
-                PermitLimit = AdsEndpoints.RequestsPerMinutePerUser,
+                PermitLimit = permitsPerMinute,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0,
-            })));
+            });
 
     public static IServiceCollection AddShop(this IServiceCollection services, IConfiguration configuration)
     {
@@ -61,12 +72,15 @@ public static partial class ShopEndpoints
             return Results.Ok(items.Select(i => new { sku = i.Sku, type = i.Type, name = i.Name, rarity = i.Rarity, price = i.Price, owned = i.Owned }));
         }).RequireAuthorization().RequireRateLimiting(UserRateLimitPolicy);
 
-        app.MapPost("/api/shop/purchase", async (HttpContext http, PurchaseRequest? req, PgShopStore shop, CancellationToken ct) =>
+        app.MapPost("/api/shop/purchase", async (HttpContext http, PurchaseRequest? req, PgShopStore shop, PgWalletService wallet, CancellationToken ct) =>
         {
             if (!TryUser(http, out var user)) return Error(401, "UNAUTHORIZED", "Conta não encontrada.");
             if (req is not { Sku: { } sku } || !IsSku(sku) || !Guid.TryParse(req.IdempotencyKey, out var key))
                 return Error(400, "INVALID_REQUEST", "Informe sku e idempotencyKey (uuid).");
+            var start = wallet.BeginBalanceChange();
             var r = await shop.PurchaseAsync(user, sku, key, ct);
+            // Já gravada: o saldo que a mesa mostra acompanha a compra (SEC-M4L2-05).
+            if (r.Status == PurchaseStatus.Purchased) wallet.NotifyBalance(user, r.Balance, start);
             return r.Status switch
             {
                 PurchaseStatus.Purchased => Results.Ok(new { balance = r.Balance }),
