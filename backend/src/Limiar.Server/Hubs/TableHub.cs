@@ -8,13 +8,6 @@ using Limiar.Server.Tables;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Options;
-using ContractBetAction = Limiar.Contracts.BetAction;
-using ContractHitDecision = Limiar.Contracts.HitDecision;
-using EngineBetAction = Limiar.Engine.Betting.BetAction;
-using EngineChooseReveal = Limiar.Engine.Hand.ChooseReveal;
-using EngineHitDecision = Limiar.Engine.Hand.HitDecision;
-using EngineHitOrStay = Limiar.Engine.Hand.HitOrStay;
-using EnginePlaceBet = Limiar.Engine.Betting.PlaceBet;
 using EngineLeaveTable = Limiar.Engine.Table.LeaveTable;
 using EngineRebuy = Limiar.Engine.Table.Rebuy;
 
@@ -22,7 +15,9 @@ namespace Limiar.Server.Hubs;
 
 /// <summary>
 /// Hub SignalR da mesa (03 §3). Só traduz mensagem ↔ comando (AGENTS.md regra 1): identidade vem do JWT, assento
-/// vem do <see cref="ITableGateway"/>, e toda decisão de jogo é da mesa. Cada comando passa, nesta ordem, por:
+/// vem do <see cref="ITableGateway"/>, e toda decisão de jogo é da mesa. Os comandos de jogo da mão são montados em
+/// <c>Tables/ClientHandCommands</c>: o hub não referencia <c>Limiar.Engine.Hand</c> (04 A2.2 item 3). Cada comando
+/// passa, nesta ordem, por:
 /// <list type="number">
 /// <item>validação estrita do JSON (no protocolo, <see cref="HubJson.Options"/>: campo extra, tipo errado ou campo
 /// obrigatório ausente → erro de invocação, sem ack e sem tocar a mesa);</item>
@@ -121,15 +116,17 @@ public sealed class TableHub(
 
     public Task<CommandAck> ChooseReveal(ChooseRevealCommand command) =>
         RunSeated(nameof(ChooseReveal), command?.CommandId, command?.TableId, command?.HandId,
-            seat => new PlayHand(new EngineChooseReveal(seat.Seat, command!.Slot)));
+            seat => ClientHandCommands.ChooseReveal(seat.Seat, command!.Slot));
 
     public Task<CommandAck> PlaceBet(PlaceBetCommand command) =>
         RunSeated(nameof(PlaceBet), command?.CommandId, command?.TableId, command?.HandId,
-            seat => new PlayHand(new EnginePlaceBet(seat.Seat, command!.TurnId, Map(command.Action), command.Amount)));
+            seat => ClientHandCommands.PlaceBet(seat.Seat, command!.TurnId, command.Action, command.Amount)
+                ?? throw UnknownEnumValue());
 
     public Task<CommandAck> HitOrStay(HitOrStayCommand command) =>
         RunSeated(nameof(HitOrStay), command?.CommandId, command?.TableId, command?.HandId,
-            seat => new PlayHand(new EngineHitOrStay(seat.Seat, command!.TurnId, Map(command.Decision))));
+            seat => ClientHandCommands.HitOrStay(seat.Seat, command!.TurnId, command.Decision)
+                ?? throw UnknownEnumValue());
 
     // ---- Sempre válidos (sem commandId: não são idempotentes, não mudam estado) ----
 
@@ -275,21 +272,6 @@ public sealed class TableHub(
         return new HubException("Comando inválido.");
     }
 
-    private static EngineBetAction Map(ContractBetAction action) => action switch
-    {
-        ContractBetAction.Check => EngineBetAction.Check,
-        ContractBetAction.Call => EngineBetAction.Call,
-        ContractBetAction.Bet => EngineBetAction.Bet,
-        ContractBetAction.Raise => EngineBetAction.Raise,
-        ContractBetAction.AllIn => EngineBetAction.AllIn,
-        ContractBetAction.Fold => EngineBetAction.Fold,
-        _ => throw new HubException("Comando inválido."),
-    };
-
-    private static EngineHitDecision Map(ContractHitDecision decision) => decision switch
-    {
-        ContractHitDecision.Hit => EngineHitDecision.Hit,
-        ContractHitDecision.Stay => EngineHitDecision.Stay,
-        _ => throw new HubException("Comando inválido."),
-    };
+    /// <summary>Enum fora do contrato. O JSON do hub só aceita nomes (<see cref="HubJson.Options"/>); defesa em profundidade.</summary>
+    private static HubException UnknownEnumValue() => new("Comando inválido.");
 }

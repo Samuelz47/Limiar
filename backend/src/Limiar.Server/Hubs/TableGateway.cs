@@ -123,7 +123,7 @@ public sealed class TableGateway(Matchmaker matchmaker, TableRegistry tables, Sn
         var state = actor.Current.State;
         if (state.Seats[seat.Seat] is not { } occupant || occupant.PlayerId != seat.PlayerId)
             return GatewayResult.Fail(ErrorCodes.NotSeated);
-        if (handId is null || state.Phase != TablePhase.InHand || state.Hand?.HandId != handId)
+        if (handId is null || state.Phase != TablePhase.InHand || ClientHandCommands.CurrentHandId(state) != handId)
             return GatewayResult.Fail(ErrorCodes.StaleTurn);
 
         try

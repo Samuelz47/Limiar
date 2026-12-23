@@ -28,7 +28,8 @@ public interface ITableGateway
     /// <summary>
     /// Envia um comando de jogador à mesa de <paramref name="seat"/> (<see cref="LeaveTable"/>, <see cref="Rebuy"/>
     /// ou <see cref="PlayHand"/> com <c>ChooseReveal</c>/<c>PlaceBet</c>/<c>HitOrStay</c>), com o assento já
-    /// preenchido pelo hub a partir de <paramref name="seat"/> (nunca do payload, 04 A1 regra 5).
+    /// preenchido pelo hub a partir de <paramref name="seat"/> (nunca do payload, 04 A1 regra 5). O <see cref="PlayHand"/>
+    /// vem montado de <c>Tables/ClientHandCommands</c> (o hub não vê o comando do motor, 04 A2.2 item 3).
     /// </summary>
     /// <param name="commandId">
     /// <c>commandId</c> do comando (já conferido pelo hub: não vazio). A recompra leva a chave dela até o ledger
