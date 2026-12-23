@@ -50,6 +50,17 @@ Map<String, dynamic> eventFrame(
       'payload': <String, dynamic>{'seat': v % 6},
     };
 
+/// `PlayerRemoved` do assento [seat] (o 0 é o do jogador na fixture 20).
+Map<String, dynamic> removedFrame(
+  int v, {
+  String reason = 'left',
+  int seat = 0,
+  String tableId = 'tbl_a',
+}) =>
+    eventFrame(v, tableId: tableId)
+      ..['type'] = 'PlayerRemoved'
+      ..['payload'] = <String, dynamic>{'seat': seat, 'reason': reason};
+
 /// Evento de conexão (`stateVersion` 0, sem mesa).
 Map<String, dynamic> noticeFrame(
   String type, {
