@@ -164,6 +164,75 @@ public abstract class OrphanEscrowScenarios
         await rig.AssertConservedAsync();
     }
 
+    /// <summary>
+    /// P-418 (SEC-R187-01): o stack muda depois da leitura <b>e</b> a resposta da devolução se perde com o pagamento gravado. A
+    /// repetição reconhece o próprio efeito, mesmo com o valor pago diferente do lido antes.
+    /// </summary>
+    [Fact]
+    public async Task P_418_changed_stack_with_the_reply_lost_is_paid_once()
+    {
+        await using var rig = await CreateAsync();
+        var a = rig.User();
+        await rig.OrphanAsync(a.UserId, 600);
+        var lost = false;
+        rig.Wallet.OnCashOut = async (request, inner) =>
+        {
+            if (lost) return await inner(request);
+            lost = true;
+            Assert.True((await rig.Wallet.TopUpAsync(new TopUpRequest(Dead, 0, 100, "rebuy:tarde"))).Ok);
+            Assert.True((await inner(request)).Ok);
+            throw new TimeoutException("devolução sem resposta (teste)");
+        };
+
+        Assert.Equal(JoinStatus.Seated, (await rig.H.JoinAsync(a, 400)).Status);
+        Assert.Equal((9_600L, 1, 0), (await rig.Wallet.GetBalanceAsync(a.UserId), await rig.CrashPaymentsAsync(), rig.Alerts("ALERTA")));
+        await rig.AssertConservedAsync();
+    }
+
+    // ------------------------------------------------ devolução pedida fora do matchmaking (P-417, sessão de anúncio)
+
+    [Fact]
+    public async Task P_417_orphan_escrow_is_returned_once_without_joining()
+    {
+        await using var rig = await CreateAsync();
+        var a = rig.User();
+        await rig.OrphanAsync(a.UserId, 600);
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Task.Run(() => rig.H.Matchmaker.ReturnOrphanEscrowAsync(a.UserId))));
+
+        Assert.Single(results, r => r);
+        Assert.Null(await rig.Escrow.FindByUserAsync(a.UserId));
+        Assert.Equal((10_000L, 1, 0), (await rig.Wallet.GetBalanceAsync(a.UserId), await rig.CrashPaymentsAsync(), rig.Alerts("ALERTA")));
+        await rig.AssertConservedAsync();
+    }
+
+    /// <summary>Quem está numa mesa deste processo (sentado, em quarentena com a mesa sã ou suspensa) não tem o escrow tocado.</summary>
+    [Theory]
+    [InlineData("sentado")]
+    [InlineData("quarentena")]
+    [InlineData("suspensa")]
+    public async Task P_417_escrow_of_a_table_of_this_process_is_not_returned(string state)
+    {
+        await using var rig = await CreateAsync();
+        var a = rig.User();
+        var seat = (await rig.H.JoinAsync(a, 600)).Seat!;
+        if (state != "sentado")
+        {
+            rig.Wallet.OnCashOut = (request, inner) => request.IdempotencyKey.StartsWith("crash:", StringComparison.Ordinal)
+                ? inner(request) // a carteira pagaria: só a guarda do Matchmaker impede
+                : state == "suspensa" && !request.IdempotencyKey.EndsWith(":e", StringComparison.Ordinal)
+                ? new(WalletResult.Fail(ErrorCodes.InvalidAmount, 0))
+                : throw new TimeoutException("carteira sem resposta (teste)");
+            Assert.True((await rig.H.Matchmaker.LeaveAsync(a.UserId)).Ok);
+            await rig.H.SettleAsync();
+            Assert.Equal((1, state == "suspensa" ? 1L : 0L), (rig.H.Matchmaker.QuarantinedSeats, rig.H.Matchmaker.SuspendedTables));
+        }
+
+        Assert.False(await rig.H.Matchmaker.ReturnOrphanEscrowAsync(a.UserId));
+        Assert.Equal(600, (await rig.Escrow.GetAsync(seat.TableId, seat.Seat))!.Stack);
+        Assert.Equal(0, await rig.CrashPaymentsAsync());
+    }
+
     // ------------------------------------------------ mesa deste processo: nunca
 
     /// <summary>Mesa viva: um escrow do jogador nela que o Matchmaker não conhece continua lá, nos dois caminhos.</summary>
@@ -249,7 +318,7 @@ public sealed class PgOrphanEscrowTests(PgContainerFixture pg) : OrphanEscrowSce
     private protected override async Task<PgDatabase?> DatabaseAsync() => await pg.CreateAsync();
 }
 
-/// <summary>Carteira com o cash-out trocável pelo teste.</summary>
+/// <summary>Carteira com o cash-out e o buy-in trocáveis pelo teste.</summary>
 internal sealed class FaultyCashOutWallet(IWalletService inner) : IWalletService
 {
     public Func<CashOutRequest, Func<CashOutRequest, ValueTask<WalletResult>>, ValueTask<WalletResult>>? OnCashOut { get; set; }
@@ -257,7 +326,10 @@ internal sealed class FaultyCashOutWallet(IWalletService inner) : IWalletService
     public ValueTask<WalletResult> CashOutAsync(CashOutRequest request, CancellationToken ct = default) =>
         OnCashOut is { } hook ? hook(request, r => inner.CashOutAsync(r, ct)) : inner.CashOutAsync(request, ct);
 
-    public ValueTask<WalletResult> BuyInAsync(BuyInRequest request, CancellationToken ct = default) => inner.BuyInAsync(request, ct);
+    public Func<BuyInRequest, Func<BuyInRequest, ValueTask<WalletResult>>, ValueTask<WalletResult>>? OnBuyIn { get; set; }
+
+    public ValueTask<WalletResult> BuyInAsync(BuyInRequest request, CancellationToken ct = default) =>
+        OnBuyIn is { } hook ? hook(request, r => inner.BuyInAsync(r, ct)) : inner.BuyInAsync(request, ct);
     public ValueTask<WalletResult> TopUpAsync(TopUpRequest request, CancellationToken ct = default) => inner.TopUpAsync(request, ct);
     public ValueTask<WalletResult> RevertTopUpAsync(TopUpRequest original, string refusalCode, CancellationToken ct = default) =>
         inner.RevertTopUpAsync(original, refusalCode, ct);

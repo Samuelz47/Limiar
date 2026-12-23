@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using System.Text.RegularExpressions;
 
 namespace Limiar.Persistence.Tests;
@@ -135,6 +137,25 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
     {
         using var db = pg.NewContext();
         Assert.False(db.Database.HasPendingModelChanges());
+    }
+
+    /// <summary>P-432: a migração do trigger do hand_history desce (sem deixar função órfã) e sobe de novo.</summary>
+    [Fact]
+    public async Task Hand_history_keep_recent_migration_goes_down_and_up()
+    {
+        const string objects = """
+            SELECT (SELECT count(*) FROM pg_trigger WHERE tgname = 'hand_history_keep_recent')
+                 + (SELECT count(*) FROM pg_proc WHERE proname = 'limiar_keep_recent_hands')
+            """;
+        async Task<long> Count() => Assert.Single(await pg.QueryAsync(objects, r => r.GetInt64(0)));
+
+        await using var db = pg.NewContext();
+        var migrator = db.GetService<IMigrator>();
+        Assert.Equal(2, await Count());
+        await migrator.MigrateAsync("20261216150000_ShopSeed");
+        Assert.Equal(0, await Count());
+        await migrator.MigrateAsync();
+        Assert.Equal(2, await Count());
     }
 
     [Fact]

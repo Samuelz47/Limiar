@@ -37,4 +37,8 @@ internal static partial class AdsLog
     [LoggerMessage(EventId = 4208, EventName = "AdMobAdUnitsNotConfigured", Level = LogLevel.Warning,
         Message = "Ads:AdMob:AdUnitIds vazio: o SSV aceita qualquer ad_unit assinado pelo Google (configure antes do release)")]
     public static partial void AdUnitsNotConfigured(ILogger logger);
+
+    [LoggerMessage(EventId = 4209, EventName = "AdSessionOrphanEscrow", Level = LogLevel.Warning,
+        Message = "Sessão de anúncio recusada com escrow de {UserId}: o Matchmaker não respondeu ({Error}); o próximo pedido tenta de novo (P-417)")]
+    public static partial void OrphanNotReturned(ILogger logger, Guid userId, string error);
 }

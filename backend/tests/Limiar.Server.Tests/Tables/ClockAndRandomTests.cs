@@ -8,18 +8,26 @@ public sealed class ClockAndRandomTests
     public async Task System_clock_fires_a_scheduled_callback_and_cancel_prevents_it()
     {
         var clock = new SystemClock(TimeProvider.System);
-        var fired = new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // Cancelado: vence em 1 s, folga para o Dispose chegar antes mesmo com a máquina carregada (P-433).
         var cancelled = 0;
-        var due = clock.NowMs + 30;
+        var cancelledDue = clock.NowMs + 1_000;
+        var handle = clock.Schedule(cancelledDue, () => Interlocked.Increment(ref cancelled));
+        handle.Dispose();
+        handle.Dispose(); // idempotente
 
-        using (clock.Schedule(due, () => fired.TrySetResult(clock.NowMs))) { }
-        clock.Schedule(due, () => Interlocked.Increment(ref cancelled)).Dispose();
-        using var keep = clock.Schedule(due, () => fired.TrySetResult(clock.NowMs));
+        var fired = new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var due = clock.NowMs + 200;
+        using var live = clock.Schedule(due, () => fired.TrySetResult(clock.NowMs));
+        var at = await fired.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        // Folga da granularidade do timer do runtime, que não é a do relógio de parede.
+        Assert.True(at >= due - 20, $"disparou {due - at} ms antes");
 
-        var at = await fired.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.True(at >= due - 1, $"disparou {due - at} ms antes");
-        await Task.Delay(50);
-        Assert.Equal(0, cancelled);
+        // Sentinela que vence depois do cancelado: quando ela disparar, ele já teria disparado.
+        var sentinel = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var after = clock.Schedule(cancelledDue + 250, () => sentinel.TrySetResult());
+        await sentinel.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(0, Volatile.Read(ref cancelled));
     }
 
     [Fact]

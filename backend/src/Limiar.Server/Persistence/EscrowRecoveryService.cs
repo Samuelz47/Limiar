@@ -16,7 +16,8 @@ namespace Limiar.Server.Persistence;
 /// <para>
 /// <b>Conferência do ledger de cada mesa recuperada</b> (P-186, M4-T29; P-256, D-119; como o encerramento da mesa suspensa,
 /// P-182): logo depois da última devolução de cada mesa, antes de começar a seguinte, o ledger dela (Σ débitos − estornos −
-/// cash-outs com <c>ref_id</c> = mesa) tem de ter voltado a 0. Diferente disso, a recuperação não acerta a diferença (ex.: a
+/// cash-outs com <c>ref_id</c> = mesa) tem de ser igual ao escrow que ainda resta nela, normalmente 0 (P-418: o que resta em
+/// escrow não se perdeu e volta depois, então nunca entra no alerta). Diferente disso, a recuperação não acerta a diferença (ex.: a
 /// contribuição ao pote de quem saiu no meio da mão anulada, LED-05/P-79; positivo = fichas debitadas que ninguém recebeu de
 /// volta) e sai o 4404 da mesa (<see cref="IntegrityLog"/>, 04 A7.3) com o valor, para o ajuste manual. Assim uma recuperação
 /// que cai no meio já alertou as mesas que esvaziou; a que ficou pela metade é conferida no boot que a terminar. Se a
@@ -90,17 +91,18 @@ public sealed class EscrowRecoveryService(
     }
 
     /// <summary>
-    /// P-186: o ledger da mesa recuperada voltou a 0? Diferente disso, 4404 da mesa com o valor. Sem resposta (<c>null</c>):
-    /// 4404 "ledger não conferido", sem valor (P-217). Devolve o ledger da mesa. Nunca lança.
+    /// P-186, P-418: o ledger da mesa recuperada é igual ao escrow que resta nela (os dois lidos na mesma consulta)? Diferente
+    /// disso, 4404 da mesa com <c>ledger − escrow</c>. Sem resposta (<c>null</c>): 4404 "ledger não conferido", sem valor
+    /// (P-217). Devolve a diferença. Nunca lança.
     /// Não segue o cancelamento da partida: a mesa já não tem escrow, então nenhum outro boot a conferiria.
     /// </summary>
     private async Task<long?> AuditTableAsync(string table)
     {
-        long net;
+        LedgerTableAudit audit;
         try
         {
             using var timeout = new CancellationTokenSource(ledger.OperationTimeout);
-            net = await ledger.GetTableNetAsync(table, timeout.Token).ConfigureAwait(false);
+            audit = await ledger.AuditTableAsync(table, timeout.Token).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -108,12 +110,15 @@ public sealed class EscrowRecoveryService(
                 "ficou sem resposta; o próximo boot não a confere", ex);
             return null;
         }
-        if (net == 0)
-            return net;
-        IntegrityLog.TableManualAdjust(log, table, net, "crash recovery: o ledger da mesa não voltou a 0 depois de devolver " +
-            "todo o escrow; positivo: fichas debitadas que ninguém recebeu de volta (ex.: contribuição ao pote de quem saiu " +
-            "no meio da mão anulada)");
-        return net;
+        if (audit.EscrowTotal != 0)
+            log.LogWarning("Crash recovery: a mesa {TableId} ainda tem {Escrow} fichas em escrow; não faltam e não se ajustam: voltam " +
+                "no próximo pedido do jogador ou, as de bot, no próximo boot (P-418)", table, audit.EscrowTotal);
+        var missing = audit.LedgerNet - audit.EscrowTotal;
+        if (missing != 0)
+            IntegrityLog.TableManualAdjust(log, table, missing, "crash recovery: o ledger da mesa não bate com o escrow que resta " +
+                "nela depois das devoluções; positivo: fichas debitadas que ninguém recebeu de volta (ex.: contribuição ao pote " +
+                "de quem saiu no meio da mão anulada)");
+        return missing;
     }
 
     /// <summary>

@@ -222,6 +222,17 @@ public sealed class Matchmaker : IAsyncDisposable
     /// </summary>
     public static string RebuyKey(string userId, Guid commandId) => $"rebuy:{userId}:{commandId:D}";
 
+    /// <summary>
+    /// Devolve o escrow que um processo morto deixou para este usuário (P-402), para quem é recusado por causa dele fora do
+    /// matchmaking (P-417: a sessão de anúncio). <c>true</c> se devolveu. Escrow de uma mesa <b>deste</b> processo (sentado, em
+    /// quarentena, mesa suspensa, buy-in em voo) nunca é tocado e dá <c>false</c>. Passa pelo laço, como o pedido de mesa.
+    /// </summary>
+    public Task<bool> ReturnOrphanEscrowAsync(string userId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+        return Ask<bool>(reply => new ReturnOrphanMessage(userId, reply));
+    }
+
     /// <summary>Servidor em drain (03 §9): sem novos assentos.</summary>
     public bool IsDraining => Volatile.Read(ref _drainingFlag);
 
@@ -379,6 +390,9 @@ public sealed class Matchmaker : IAsyncDisposable
                 break;
             case RebuyMessage m:
                 m.Reply.TrySetResult(await RebuyCoreAsync(m.UserId, m.Amount, m.Key).ConfigureAwait(false));
+                break;
+            case ReturnOrphanMessage m:
+                m.Reply.TrySetResult(await RefundOrphanEscrowAsync(m.UserId).ConfigureAwait(false));
                 break;
             case UpdateMessage m:
                 await OnTableUpdateAsync(m.Update).ConfigureAwait(false);
@@ -631,7 +645,7 @@ public sealed class Matchmaker : IAsyncDisposable
     /// <summary>
     /// Escrow órfão (P-402, SEC-R180-01; 03 §5 regra 4): a api caiu com o COMMIT de um buy-in (ou de um fim de mão) em voo, e o
     /// crash recovery do boot seguinte rodou sem ele. O escrow do jogador ficou numa mesa que não existe mais. Devolve-o como o
-    /// crash recovery: o stack persistido, com a chave dele (<c>crash:{mesa}:{assento}:{mão}:{usuário}</c>). Só paga apagando o
+    /// crash recovery: o stack persistido, lido sob a trava (SEC-R187-01), com a chave dele (<c>crash:{mesa}:{assento}:{mão}:{usuário}</c>). Só paga apagando o
     /// escrow, então repetir não paga duas vezes. Devolve se o escrow foi devolvido.
     /// <para>
     /// <b>Nunca</b> toca o escrow de uma mesa deste processo (<see cref="_ownTables"/>): viva, suspensa, em quarentena, com
@@ -652,8 +666,8 @@ public sealed class Matchmaker : IAsyncDisposable
             if (found is null || _ownTables.Contains(found.TableId))
                 return false;
             orphan = found;
-            var key = $"crash:{orphan.TableId}:{orphan.Seat}:{orphan.HandNumber}:{orphan.Owner.UserId}";
-            var request = new CashOutRequest(orphan.TableId, orphan.Seat, orphan.Stack, key);
+            var request = CashOutRequest.RefundOf(orphan);
+            var key = request.IdempotencyKey;
             var paid = await WalletAsync("devolução de escrow órfão", key, () => _s.Wallet.CashOutAsync(request)).ConfigureAwait(false);
             if (!paid.Ok || paid.Replayed)
             {
@@ -2399,6 +2413,7 @@ public sealed class Matchmaker : IAsyncDisposable
     private sealed record CancelMessage(string UserId, TaskCompletionSource<MatchmakingResult> Reply) : AskMessage<MatchmakingResult>(Reply);
     private sealed record LeaveMessage(string UserId, TaskCompletionSource<MatchmakingResult> Reply) : AskMessage<MatchmakingResult>(Reply);
     private sealed record RebuyMessage(string UserId, long Amount, string Key, TaskCompletionSource<MatchmakingResult> Reply) : AskMessage<MatchmakingResult>(Reply);
+    private sealed record ReturnOrphanMessage(string UserId, TaskCompletionSource<bool> Reply) : AskMessage<bool>(Reply);
     private sealed record DrainMessage(TaskCompletionSource<int> Reply) : AskMessage<int>(Reply);
     private sealed record SyncMessage(TaskCompletionSource<bool> Reply) : AskMessage<bool>(Reply);
     private sealed record UpdateMessage(TableUpdate Update) : Message;

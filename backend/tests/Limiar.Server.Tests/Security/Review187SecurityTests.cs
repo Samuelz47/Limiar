@@ -123,8 +123,9 @@ public abstract class Review187Scenarios
     }
 
     /// <summary>
-    /// SEC-R187-01: o valor é lido antes da trava do escrow. Se ele mudasse nesse intervalo, nenhuma ficha seria criada: a menos,
-    /// a carteira recusa e o pedido seguinte paga o valor novo; a mais, a diferença some do escrow e sai no 4404 da mesa.
+    /// SEC-R187-01, corrigido (P-418): o escrow muda entre a leitura e a trava, e o que volta é o stack lido sob a trava, já no
+    /// primeiro pedido. A mais (recompra): tudo volta e nada é alertado. A menos (fim de mão que grava 100 a menos do que entrou
+    /// na mesa): paga o que há, e as 100 que o escrow não tem saem no 4404.
     /// </summary>
     [Theory]
     [InlineData(100)]
@@ -145,16 +146,13 @@ public abstract class Review187Scenarios
             return await inner(r);
         };
 
-        var first = await h.JoinAsync(a, 400);
-        if (change > 0) Assert.Equal(JoinStatus.Seated, first.Status);
-        else
-        {
-            Assert.Equal(ErrorCodes.AlreadySeated, first.ErrorCode);
-            Assert.Equal(JoinStatus.Seated, (await h.JoinAsync(a, 400)).Status);
-        }
-        Assert.Single(h.Log.Entries, e => e.Message.Contains("mesa morta: 100 fichas para ajuste manual", StringComparison.Ordinal));
+        Assert.Equal(JoinStatus.Seated, (await h.JoinAsync(a, 400)).Status);
+        var lost = change > 0 ? 0 : 100;
+        Assert.Equal(10_000 - lost - 400, await wallet.GetBalanceAsync(a.UserId));
+        Assert.Equal(lost > 0 ? 1 : 0, h.Log.Entries.Count(e => e.Message.Contains("ALERTA", StringComparison.Ordinal)));
+        Assert.Equal(lost > 0 ? 1 : 0, h.Log.Entries.Count(e => e.Message.Contains("mesa morta: 100 fichas para ajuste manual", StringComparison.Ordinal)));
         var (granted, chips) = db is null ? (h.Granted, h.ChipsInSystem) : (await db.GrantedAsync(), await db.ChipsInSystemAsync());
-        Assert.Equal(granted - 100, chips);
+        Assert.Equal(granted - lost, chips);
     }
 }
 
@@ -212,12 +210,12 @@ public sealed class PgReview187SecurityTests(PgContainerFixture pg) : Review187S
     }
 
     /// <summary>
-    /// SEC-R187-02 (P-418, anterior ao #187), documenta o que resta: o COMMIT do fim de mão sai durante o crash recovery, que
-    /// pula as linhas e mesmo assim dá o 4404 com o ledger <b>inteiro</b> da mesa. As fichas não estão perdidas: voltam no pedido
-    /// seguinte de cada jogador. Ajustar à mão pelo valor do alerta pagaria em dobro. Na correção, inverter: nenhum 4404.
+    /// SEC-R187-02, corrigido (P-418): o COMMIT do fim de mão sai durante o crash recovery. Ele relê as linhas e devolve os stacks
+    /// da mão gravada no próprio boot, sem 4404. Antes pulava as duas e alertava o ledger inteiro da mesa (1.200), que voltaria
+    /// de novo no pedido de cada jogador.
     /// </summary>
     [Fact]
-    public async Task SEC_R187_02_boot_alert_of_a_skipped_table_counts_escrow_that_is_still_returned()
+    public async Task SEC_R187_02_hand_commit_landing_during_the_recovery_is_paid_at_the_boot_without_an_alert()
     {
         await using var db = await pg.CreateAsync();
         await using var h = new MatchmakerHarness(pg: db) { HumansPlay = false };
@@ -234,7 +232,9 @@ public sealed class PgReview187SecurityTests(PgContainerFixture pg) : Review187S
         await ReleaseAsync(gate);
         await Task.WhenAll(hand, boot);
 
-        Assert.Single(log.Entries, e => e.Message.Contains("mesa morta: 1200 fichas para ajuste manual", StringComparison.Ordinal));
+        Assert.DoesNotContain(log.Entries, e => e.Message.Contains("ALERTA", StringComparison.Ordinal));
+        Assert.Empty(await db.Escrow.ListAsync());
+        Assert.Equal((1_300L, 700L), (await db.Wallet.GetBalanceAsync(users[0].UserId), await db.Wallet.GetBalanceAsync(users[1].UserId)));
         foreach (var u in users) Assert.Equal(JoinStatus.Seated, (await h.JoinAsync(u, 400)).Status);
         Assert.Equal(new TableLedgerAudit(0, 0), await db.Wallet.AuditTableAsync("morta")); // não faltava nada
         Assert.Equal(await db.GrantedAsync(), await db.ChipsInSystemAsync());
