@@ -16,7 +16,8 @@ namespace Limiar.Server.Tests.Security;
 [Collection("pg")]
 public sealed class Review185SecurityTests(PgContainerFixture pg)
 {
-    private static readonly DateTimeOffset Now = new(2026, 12, 23, 12, 0, 0, TimeSpan.Zero);
+    // No passado: o trigger do banco (P-432) mede a idade pelo relógio real, e não pelo relógio falso do job.
+    private static readonly DateTimeOffset Now = new(2026, 6, 1, 12, 0, 0, TimeSpan.Zero);
 
     /// <summary>Com a menor retenção aceita (7 dias), apagar antes da rodada dos jobs não muda nenhuma flag.</summary>
     [Fact]
@@ -180,29 +181,97 @@ file static class Review185Queries
     }
 }
 
-/// <summary>SEC-R185-01 (P-432): o que o <c>DELETE</c> concedido permite a uma api comprometida, com os papéis reais.</summary>
+/// <summary>SEC-R185-01 (P-432), corrigido: com os papéis reais, o <c>DELETE</c> concedido não alcança mão recente.</summary>
 public sealed class Review185RoleTests(DbRolesFixture fx) : IClassFixture<DbRolesFixture>
 {
-    /// <summary>
-    /// Documenta o risco aceito: o banco não confere a idade da mão, então o <c>limiar_app</c> apaga também uma mão recente.
-    /// Na correção da P-432, inverter.
-    /// </summary>
-    [Fact]
-    public async Task SEC_R185_01_the_api_role_can_delete_a_recent_hand_but_not_rewrite_it()
+    private const string RestrictViolation = "23001";
+    private const string InsufficientPrivilege = "42501";
+
+    [Theory]
+    [InlineData("0 hours")]
+    [InlineData("167 hours 59 minutes")]
+    [InlineData("-1 hour")] // ended_at no futuro (relógio da api adiantado)
+    public async Task SEC_R185_01_the_api_role_cannot_delete_a_recent_hand(string age)
     {
         await using var app = NpgsqlDataSource.Create(fx.AppConnectionString);
-        async Task<int> Exec(string sql)
-        {
-            await using var cmd = app.CreateCommand(sql);
-            return await cmd.ExecuteNonQueryAsync();
-        }
+        var id = await InsertAsync(app, age);
+        var denied = await Assert.ThrowsAsync<PostgresException>(() => Exec(app, $"DELETE FROM hand_history WHERE hand_id = '{id}'"));
+        Assert.Equal(RestrictViolation, denied.SqlState);
+        Assert.Equal(1, await CountAsync(app, id));
+    }
 
-        await Exec("""
+    [Fact]
+    public async Task SEC_R185_01_the_api_role_deletes_an_expired_hand_and_a_mixed_delete_removes_nothing_recent()
+    {
+        await using var app = NpgsqlDataSource.Create(fx.AppConnectionString);
+        var expired = await InsertAsync(app, "168 hours 1 minute");
+        var old = await InsertAsync(app, "40 days");
+        var recent = await InsertAsync(app, "1 day");
+
+        var mixed = $"DELETE FROM hand_history WHERE hand_id IN ('{expired}', '{old}', '{recent}')";
+        var denied = await Assert.ThrowsAsync<PostgresException>(() => Exec(app, mixed));
+        Assert.Equal(RestrictViolation, denied.SqlState);
+        // O comando é uma transação só: nada sai, nem as vencidas.
+        Assert.Equal((1L, 1L, 1L), (await CountAsync(app, expired), await CountAsync(app, old), await CountAsync(app, recent)));
+
+        Assert.Equal(2, await Exec(app, $"DELETE FROM hand_history WHERE hand_id IN ('{expired}', '{old}')"));
+        Assert.Equal(1, await CountAsync(app, recent));
+    }
+
+    [Theory]
+    [InlineData("ALTER TABLE hand_history DISABLE TRIGGER hand_history_keep_recent")]
+    [InlineData("ALTER TABLE hand_history DISABLE TRIGGER ALL")]
+    [InlineData("ALTER TABLE hand_history DISABLE TRIGGER USER")]
+    [InlineData("DROP TRIGGER hand_history_keep_recent ON hand_history")]
+    [InlineData("CREATE OR REPLACE FUNCTION limiar_keep_recent_hands() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN OLD; END $$")]
+    [InlineData("SET session_replication_role = replica")]
+    [InlineData("TRUNCATE hand_history")]
+    [InlineData("UPDATE hand_history SET ended_at = now() - interval '30 days'")]
+    public async Task SEC_R185_01_the_api_role_cannot_get_around_the_trigger(string sql)
+    {
+        await using var app = NpgsqlDataSource.Create(fx.AppConnectionString);
+        var denied = await Assert.ThrowsAsync<PostgresException>(() => Exec(app, sql));
+        Assert.Equal(InsufficientPrivilege, denied.SqlState);
+    }
+
+    /// <summary>
+    /// Retenção no mínimo (7 dias) com o relógio da api adiantado em relação ao do banco: a rodada não falha, apaga o que o
+    /// banco já considera vencido e deixa o resto para depois.
+    /// </summary>
+    [Fact]
+    public async Task SEC_R185_01_the_shortest_retention_works_when_the_api_clock_is_ahead()
+    {
+        await using var app = NpgsqlDataSource.Create(fx.AppConnectionString);
+        var expired = new[] { await InsertAsync(app, "169 hours"), await InsertAsync(app, "200 hours") };
+        var protectedByDb = await InsertAsync(app, "167 hours 55 minutes"); // vencida só para a api (+10 min)
+
+        var job = new HandHistoryRetentionService(app,
+            new HandHistoryRetentionOptions { RetentionDays = HandHistoryRetentionOptions.MinRetentionDays, BatchSize = 2, BatchPause = TimeSpan.Zero },
+            new ManualTimeProvider(DateTimeOffset.UtcNow.AddMinutes(10)));
+        await job.RunOnceAsync(default);
+
+        Assert.Equal((0L, 0L, 1L), (await CountAsync(app, expired[0]), await CountAsync(app, expired[1]), await CountAsync(app, protectedByDb)));
+    }
+
+    private static async Task<int> Exec(NpgsqlDataSource ds, string sql)
+    {
+        await using var cmd = ds.CreateCommand(sql);
+        return await cmd.ExecuteNonQueryAsync();
+    }
+
+    private static async Task<long> CountAsync(NpgsqlDataSource ds, Guid id)
+    {
+        await using var cmd = ds.CreateCommand($"SELECT count(*) FROM hand_history WHERE hand_id = '{id}'");
+        return (long)(await cmd.ExecuteScalarAsync())!;
+    }
+
+    private static async Task<Guid> InsertAsync(NpgsqlDataSource ds, string age)
+    {
+        var id = Guid.NewGuid();
+        await Exec(ds, $$"""
             INSERT INTO hand_history (hand_id, table_id, tier, hand_number, limit_value, started_at, ended_at, summary)
-            VALUES (gen_random_uuid(), 'R185', 'rookie', 1, 9, now(), now(), '{"events":[]}')
+            VALUES ('{{id}}', 'R185', 'rookie', 1, 9, now() - interval '{{age}}', now() - interval '{{age}}', '{"events":[]}')
             """);
-        var denied = await Assert.ThrowsAsync<PostgresException>(() => Exec("UPDATE hand_history SET ended_at = now() WHERE table_id = 'R185'"));
-        Assert.Equal("42501", denied.SqlState);
-        Assert.Equal(1, await Exec("DELETE FROM hand_history WHERE table_id = 'R185'"));
+        return id;
     }
 }

@@ -58,9 +58,13 @@ public sealed partial class HandHistoryRetentionService(
     TimeProvider time,
     ILogger<HandHistoryRetentionService>? log = null) : BackgroundService
 {
+    // O corte usa o relógio da api, e o trigger do banco (P-432, D-154) recusa mão com menos de 168 horas pelo relógio dele.
+    // Sem o segundo limite, com a api adiantada e RetentionDays no mínimo, o lote pegaria uma mão protegida e falharia
+    // inteiro a cada rodada. now() é o mesmo na seleção e no trigger (um só comando).
     private const string DeleteBatch = """
         DELETE FROM hand_history WHERE hand_id = ANY(ARRAY(
-            SELECT hand_id FROM hand_history WHERE ended_at < $1 ORDER BY ended_at LIMIT $2))
+            SELECT hand_id FROM hand_history WHERE ended_at < LEAST($1, now() - interval '168 hours')
+            ORDER BY ended_at LIMIT $2))
         """;
 
     private readonly ILogger _log = (ILogger?)log ?? NullLogger.Instance;
