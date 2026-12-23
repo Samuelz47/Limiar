@@ -80,13 +80,37 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0 (tag v2)
+        id: flutter
         with:
           channel: stable
           cache: true
+      # P-397: guarda as dependências e o wrapper do Gradle, para não baixar tudo de novo (429 do Maven Central).
+      # Sem saída de build (build-cache, transforms): o APK continua sendo compilado de verdade.
+      - name: Cache do Gradle (dependências e wrapper)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: gradle-${{ runner.os }}-${{ steps.flutter.outputs.VERSION }}-${{ hashFiles('mobile/android/**/*.gradle.kts', 'mobile/android/**/gradle-wrapper.properties', 'mobile/android/gradle.properties', 'mobile/pubspec.lock') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-${{ steps.flutter.outputs.VERSION }}-
+            gradle-${{ runner.os }}-
       - run: flutter --version
       - run: flutter pub get
+      - name: Contar as dependências do Gradle restauradas
+        run: |
+          mkdir -p ~/.gradle/caches/modules-2/files-2.1
+          find ~/.gradle/caches/modules-2/files-2.1 -type f | wc -l > "$RUNNER_TEMP/gradle-antes"
       - name: APK de debug
         run: flutter build apk --debug
       # O ID é fictício: só compila (R8, AOT e a trava do AdMob, SEC-R121-02). Este APK não é publicado.
       - name: APK de release
         run: flutter build apk --release -PadmobAppId=ca-app-pub-0000000000000000~0000000000
+      # Prova do cache: 0 arquivos novos quer dizer que nenhuma dependência foi baixada.
+      - name: Dependências do Gradle baixadas nesta execução
+        run: |
+          antes=$(cat "$RUNNER_TEMP/gradle-antes")
+          depois=$(find ~/.gradle/caches/modules-2/files-2.1 -type f | wc -l)
+          echo "restauradas: $antes; baixadas agora: $((depois - antes))"
+          du -sh ~/.gradle/caches/modules-2 ~/.gradle/wrapper/dists
