@@ -51,6 +51,10 @@ public static class MintTokenCli
         + "Use a variável Jwt__Key ou --key-stdin. Se você digitou a chave real na linha de comando, considere-a "
         + "exposta e rotacione o JWT_KEY do staging (isso revoga todos os tokens).";
 
+    private const string PaddedKeyMessage =
+        "aviso: a chave começa ou termina com espaço, aspas ou BOM (o valor não é exibido). Ela é usada como chegou: "
+        + "se o servidor responder 401, mande a chave sem esses caracteres (no .env, o valor do JWT_KEY vai sem aspas).";
+
     public const string Usage =
         """
         Limiar.MintToken: token de tester para o staging (M3-T16).
@@ -76,6 +80,9 @@ public static class MintTokenCli
         string? name = null;
         string? ttlText = null;
         var keyStdin = false;
+
+        // 0) Chave digitada na linha de comando, em qualquer posição (inclusive junto do --help): avisa da rotação.
+        if (args.Any(LooksLikeKeyValue)) return Fail(io, ExitUsage, KeyInArgumentMessage);
 
         // 1) Estrutura da linha de comando. Nenhum valor de argumento é ecoado: pode ser a chave colada por engano.
         for (var i = 0; i < args.Count; i++)
@@ -137,6 +144,8 @@ public static class MintTokenCli
         {
             return Fail(io, ExitUsage, $"chave ausente: defina {KeyVariable} no ambiente do comando ou use --key-stdin. Use --help.");
         }
+
+        if (LooksPadded(key)) io.Stderr.WriteLine("Limiar.MintToken: " + PaddedKeyMessage);
 
         // Mesmo mínimo do servidor (JwtOptions.SigningKey): abaixo disso o JwtBearer nem sobe.
         if (Encoding.UTF8.GetByteCount(key) < JwtOptions.MinKeyBytes)
@@ -225,6 +234,23 @@ public static class MintTokenCli
         var o = option.ToLowerInvariant();
         return o is "-k" || o.Contains("key", StringComparison.Ordinal) || o.Contains("secret", StringComparison.Ordinal)
             || o.Contains("password", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Nenhum valor válido (nome: 24 caracteres; vida: 7) chega ao mínimo da chave: um argumento, ou o valor de
+    /// <c>--opção=valor</c>, desse tamanho é tratado como a chave colada na linha de comando.
+    /// </summary>
+    private static bool LooksLikeKeyValue(string arg)
+    {
+        var eq = arg.StartsWith("--", StringComparison.Ordinal) ? arg.IndexOf('=', StringComparison.Ordinal) : -1;
+        return Encoding.UTF8.GetByteCount(arg.AsSpan(eq + 1)) >= JwtOptions.MinKeyBytes;
+    }
+
+    /// <summary>Espaço, aspas ou BOM nas pontas: sinal de chave copiada com sujeira, que assina diferente.</summary>
+    private static bool LooksPadded(string key)
+    {
+        static bool Dirty(char c) => char.IsWhiteSpace(c) || c is '"' or '\'' or '\uFEFF';
+        return key.Length > 0 && (Dirty(key[0]) || Dirty(key[^1]));
     }
 
     private static string StripOneNewline(string s)

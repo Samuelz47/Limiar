@@ -284,6 +284,75 @@ public sealed class MintTokenTests
         }
     }
 
+    public static TheoryData<string[]> KeyTypedByMistake => new()
+    {
+        new[] { "{K}" },
+        new[] { "{K}", "--name", "ana" },
+        new[] { "--name", "ana", "{K}" },
+        new[] { "/key", "{K}" },
+        new[] { "{K}", "--help" },
+        new[] { "--help", "{K}" },
+        new[] { "-h", "--key={K}" },
+        new[] { "--bogus={K}", "--help" },
+        new[] { "--name={K}" },
+        new[] { "--ttl", "{K}", "--name", "ana" },
+    };
+
+    [Theory] // SEC-T16-06: chave como argumento posicional ou junto do --help pede rotação
+    [MemberData(nameof(KeyTypedByMistake))]
+    public void Key_typed_on_the_command_line_asks_for_rotation_without_echoing_it(string[] template)
+    {
+        foreach (var key in new[] { RandomKey(), Convert.ToHexString(RandomNumberGenerator.GetBytes(16)) }) // 64 e 32 bytes
+        {
+            var args = template.Select(a => a.Replace("{K}", key, StringComparison.Ordinal)).ToArray();
+            var result = Run(args, envKey: RandomKey());
+            Assert.Equal(MintTokenCli.ExitUsage, result.Exit);
+            Assert.Empty(result.Stdout);
+            Assert.Contains("rotacione", result.Stderr, StringComparison.Ordinal);
+            AssertKeyNotLeaked(result, key);
+        }
+    }
+
+    [Fact]
+    public void Ordinary_bad_argument_does_not_ask_for_rotation()
+    {
+        var result = Run(["--name", "ana", "--bogus"], envKey: RandomKey());
+        Assert.Equal(MintTokenCli.ExitUsage, result.Exit);
+        Assert.DoesNotContain("rotacione", result.Stderr, StringComparison.Ordinal);
+    }
+
+    [Theory] // SEC-T16-07: espaço, aspas ou BOM na chave geram aviso; a assinatura segue com os bytes recebidos
+    [InlineData("{K} ")]
+    [InlineData(" {K}")]
+    [InlineData("{K}\t")]
+    [InlineData("\"{K}\"")]
+    [InlineData("'{K}'")]
+    [InlineData("\uFEFF{K}")]
+    public void Padded_key_is_warned_about_without_echoing_it(string template)
+    {
+        var key = RandomKey();
+        var padded = template.Replace("{K}", key, StringComparison.Ordinal);
+        foreach (var result in new[]
+        {
+            Run(["--key-stdin", "--name", "ana"], stdin: padded + "\n"),
+            Run(["--name", "ana"], envKey: padded),
+        })
+        {
+            Assert.Equal(MintTokenCli.ExitOk, result.Exit);
+            Assert.Contains("espaço, aspas ou BOM", result.Stderr, StringComparison.Ordinal);
+            AssertKeyNotLeaked(result, key);
+            AssertSignedWith(result.Token, padded);
+        }
+    }
+
+    [Fact]
+    public void Clean_key_gets_no_padding_warning()
+    {
+        var key = RandomKey();
+        var result = Run(["--key-stdin", "--name", "ana"], stdin: key + "\r\n");
+        Assert.DoesNotContain("BOM", result.Stderr, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void DoD2_short_key_is_refused_with_the_servers_minimum_and_not_echoed()
     {

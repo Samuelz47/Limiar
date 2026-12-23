@@ -309,6 +309,10 @@ Ele roda **na sua máquina** (SDK .NET 10), não na VPS: o servidor não ganha r
 | Chave | Só pela variável `Jwt__Key` ou por `--key-stdin` (pipe). Opção com cara de chave na linha de comando é recusada. A chave não aparece na saída nem em mensagem de erro |
 | Saída | stdout recebe **só o JWT** (para `$(...)`); `sub`, `exp`, `iss` e `aud` vão para stderr |
 
+No `.env`, o valor do `JWT_KEY` vai **sem aspas** (`JWT_KEY=abc…`, como o passo 7 gera). O compose tira as aspas, o
+`grep | cut` abaixo não: a ferramenta assinaria com outra chave e o servidor responderia `401`. Ela avisa no stderr
+quando a chave começa ou termina com espaço, aspas ou BOM.
+
 ```bash
 # Na raiz do repositório, na sua máquina:
 dotnet build -c Release backend/tools/Limiar.MintToken
