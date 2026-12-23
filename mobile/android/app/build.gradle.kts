@@ -80,7 +80,7 @@ abstract class CheckBackupManifest : DefaultTask() {
                     "allowBackup='$allowBackup', dataExtractionRules='$rules'.",
             )
         }
-        logger.lifecycle("Backup desligado no manifest mesclado: allowBackup=$allowBackup, $rules")
+        logger.quiet("Backup desligado no manifest mesclado: allowBackup=$allowBackup, $rules")
     }
 }
 
