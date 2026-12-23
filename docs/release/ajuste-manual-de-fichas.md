@@ -37,7 +37,7 @@ Três regras valem para tudo:
 
 ## 2. Leia o alerta
 
-Guarde o log antes de tudo, porque ele some quando o container da api é trocado:
+Guarde o log antes de tudo, porque ele some quando o container da api é trocado (a cópia tem prazo: §10):
 
 ```bash
 docker compose logs api > /root/limiar-api-$(date -u +%Y%m%dT%H%M%SZ).log
@@ -177,7 +177,7 @@ Se o jogador já gastou o crédito errado, o comando recusa. Não force: o créd
 
 ## 8. Registrar e pedir a revisão
 
-1. Rode o diagnóstico da mesa mais uma vez e guarde a saída **fora do repositório**, junto do log do §2:
+1. Rode o diagnóstico da mesa mais uma vez e guarde a saída **fora do repositório**, junto do log do §2 (a cópia tem prazo: §10):
    ```bash
    lim ajuste-manual-diagnostico.sql -v mesa=<id> > /root/limiar-ajuste-<id>.txt
    ```
@@ -204,7 +204,7 @@ lim fila-anti-abuso.sql -v flag=<número>   # uma flag: detalhe, contas, mãos q
 | `guest_farm` | `device`: mesmo aparelho. `net`: mesma rede, que pode ser só uma casa ou uma escola |
 | `ssv_invalid` | Anúncio recusado. Poucos por hora é ruído; muitos da mesma conta é tentativa de fraude |
 
-Para guardar uma mão como prova antes de ela sumir (o arquivo tem cartas e contas: deixe-o fora do repositório):
+Para guardar uma mão como prova antes de ela sumir (o arquivo tem cartas e contas: deixe-o fora do repositório e apague-o conforme o §10):
 
 ```bash
 docker compose exec -T postgres psql -X -q -At -U limiar_app -d limiar \
@@ -226,3 +226,23 @@ lim fila-anti-abuso-decidir.sql -v flag=<número> -v decisao=improcedente -v rev
 A flag original nunca muda. Mudou de ideia? Registre outra decisão: a última vale, e as anteriores ficam no histórico.
 
 **`procedente` não suspende a conta nem tira ficha.** A v1.0 não tem procedimento aprovado para isso, então a medida é decidida caso a caso com o PO e o Security. Não use o ajuste de fichas como punição; ele só aceita valor que caiba no pendente de uma mesa.
+
+## 10. Apagar as cópias
+
+O log (§2), o diagnóstico (§8) e as mãos (§9) copiados para `/root` têm dados de jogadores e não somem sozinhos. A Política de Privacidade promete prazo para as mãos, e uma cópia esquecida passa dele.
+
+**Apague quando o caso terminar**, ou seja, quando as duas coisas forem verdade:
+
+- o Security terminou a revisão;
+- a decisão final está gravada no banco: o ajuste ou o encerramento (quadro D8), ou a decisão da flag (quadro F4). `acompanhar` não é decisão final.
+
+**Prazo máximo, mesmo com o caso aberto:** **[PO]** a definir.
+
+Veja o que há e apague **só os arquivos deste caso**. O `rm -i` pergunta antes de cada um; responda `y` para apagar:
+
+```bash
+ls -l /root/limiar-*
+rm -i /root/limiar-api-<data>.log /root/limiar-ajuste-<id>.txt /root/limiar-mao-<hand_id>.json
+```
+
+Copiou algum deles para outro lugar (seu computador, uma mensagem)? Apague lá também. O registro no banco continua: motivo, operador, valores e decisão não dependem dessas cópias.
