@@ -3,6 +3,7 @@ using Limiar.Bots;
 using Limiar.Engine.Rng;
 using Limiar.Server.Config;
 using Limiar.Server.Hubs;
+using Limiar.Server.Persistence;
 using Limiar.Server.Tables;
 using Limiar.Server.Wallet;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -74,7 +75,8 @@ public static class MatchmakingServiceCollectionExtensions
                 sp.GetRequiredService<TableActorServices>(),
                 new CryptoRandomSource(),
                 sp.GetRequiredService<IMatchmakingListener>(),
-                options));
+                options,
+                InstanceLease: sp.GetService<InstanceLock>())); // só com banco (SEC-M4L2-06)
         });
         return services;
     }

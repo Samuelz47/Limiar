@@ -199,6 +199,8 @@ public sealed class Review127128SecurityTests(ITestOutputHelper output)
     /// está jogando. A mão termina sem acusar (mascarada), o escrow de "b" volta ao stack da mesa, e quando a quarentena
     /// resolve, a mão seguinte acusa pelo lado do ledger: a devolução não paga o débito, que sai no 4404 da mesa (ajuste
     /// manual) em vez de voltar sozinho. Nenhuma ficha some sem alerta; o caminho é o ajuste manual, não a devolução.
+    /// <b>Desde a D-167 (SEC-M4L2-07)</b> o lado do escrow vale também com a quarentena em curso: a gravação que apaga o débito
+    /// deixa <c>escrow ≠ ledger</c> e é acusada <b>nessa mesma mão</b>, sem esperar a quarentena resolver.
     /// </summary>
     [Fact]
     public async Task SEC_R128_03_debit_masked_by_an_in_flight_sum_is_overwritten_in_an_in_hand_seat_and_comes_back_as_4404()
@@ -226,11 +228,11 @@ public sealed class Review127128SecurityTests(ITestOutputHelper output)
         h.HumansPlay = true;
         await h.AdvanceUntilAsync(() => h.Escrow.GetAsync(t, b.Seat).Result is { } e && e.HandNumber >= hand);
         await h.SettleAsync();
-        Assert.Equal(0, h.Matchmaker.LedgerViolations); // mascarado: ledger − livro = owed ∈ {0, owed}
+        Assert.Equal(1, h.Matchmaker.QuarantinedSeats); // ainda em voo
+        Assert.Equal(1, h.Matchmaker.LedgerViolations); // o lado do ledger é mascarado (owed ∈ {0, owed}); o do escrow acusa
         Assert.Equal(actor.Current.State.Seats[b.Seat]!.Stack, (await h.Escrow.GetAsync(t, b.Seat))!.Stack); // débito apagado do escrow
 
         wallet.CashOutCommitThenThrowFor = null; // a quarentena resolve (replay do que gravou)
-        await h.AdvanceUntilAsync(() => h.Matchmaker.LedgerViolations > 0);
         await h.AdvanceUntilAsync(() => !h.Registry.TryGetTable(t, out _));
         await h.SettleAsync();
         var adjusts = h.Log.Entries.Where(x => x.Level == LogLevel.Critical

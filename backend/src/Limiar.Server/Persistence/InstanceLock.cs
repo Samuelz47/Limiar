@@ -14,8 +14,27 @@ public sealed class InstanceLockOptions
     /// </summary>
     public int WaitSeconds { get; set; } = 10;
 
-    /// <summary>Intervalo da conferência da conexão que segura a trava. Padrão 10 s.</summary>
+    /// <summary>
+    /// Intervalo da conferência ativa da trava. A queda que o PostgreSQL ou o sistema avisam (processo da sessão encerrado,
+    /// conexão fechada) é vista na hora, sem esperar o intervalo; ele vale para a que ninguém avisa (rede muda). Padrão 10 s.
+    /// </summary>
     public int CheckIntervalSeconds { get; set; } = 10;
+}
+
+/// <summary>
+/// O que o Matchmaker precisa saber da trava de instância única (SEC-M4L2-06, D-167): só há débito novo com ela.
+/// </summary>
+public interface IInstanceLease
+{
+    /// <summary>Esta instância acha que segura a trava (em memória, sem I/O). Reversível: volta quando ela é retomada.</summary>
+    bool Held { get; }
+
+    /// <summary>
+    /// Pergunta ao PostgreSQL se a sessão que tomou a trava ainda a segura. Devolve o número dessa sessão (muda a cada
+    /// retomada), ou <c>null</c> se não segura ou se não deu para conferir. Não lança. O mesmo número em duas chamadas prova
+    /// que a trava foi desta instância durante todo o intervalo entre elas: é uma trava de sessão, tomada uma vez só.
+    /// </summary>
+    ValueTask<long?> ConfirmAsync();
 }
 
 /// <summary>
@@ -26,9 +45,13 @@ public sealed class InstanceLockOptions
 /// <item>No <see cref="StartingAsync"/>, antes de qualquer outro serviço (é registrada na frente de todos, então roda antes
 /// do crash recovery e do Kestrel), toma <c>pg_try_advisory_lock</c> de <b>sessão</b> numa conexão dedicada. Sem a trava
 /// em <see cref="InstanceLockOptions.WaitSeconds"/>, a partida falha.</item>
-/// <item>A conexão fica aberta enquanto o processo vive e é conferida a cada <see cref="InstanceLockOptions.CheckIntervalSeconds"/>.
-/// Se cair (o PostgreSQL reiniciou, rede), a trava some com ela: a instância tenta retomá-la; se outra instância a pegou
-/// nesse meio-tempo, esta para (<see cref="IHostApplicationLifetime.StopApplication"/>) com log crítico.</item>
+/// <item>A conexão fica aberta enquanto o processo vive, com uma leitura pendente que acusa a queda na hora, e é conferida a
+/// cada <see cref="InstanceLockOptions.CheckIntervalSeconds"/>. Se cair (o PostgreSQL reiniciou, rede), a trava some com ela:
+/// a instância tenta retomá-la; se ela segue ocupada por <see cref="TakenGraceSeconds"/> (ou <c>WaitSeconds</c>, se maior),
+/// outra instância a pegou e esta para (<see cref="IHostApplicationLifetime.StopApplication"/>) com log crítico. A espera
+/// existe porque a sessão antiga avisa a queda <b>antes</b> de soltar a trava.</item>
+/// <item>Sem a trava, o Matchmaker não faz débito novo (<see cref="IInstanceLease"/>, SEC-M4L2-06): ele confere no banco
+/// antes e depois de cada débito, sem depender de o monitor ter notado a queda.</item>
 /// </list>
 /// As travas consultivas são por banco; a de 2 inteiros não se sobrepõe às de 1 inteiro do ledger, e o espaço
 /// <see cref="LockSpace"/> é diferente dos do auth guest.
@@ -37,20 +60,83 @@ public sealed class InstanceLock(
     NpgsqlDataSource dataSource,
     InstanceLockOptions options,
     ILogger<InstanceLock> log,
-    IHostApplicationLifetime? lifetime = null) : IHostedLifecycleService, IAsyncDisposable
+    IHostApplicationLifetime? lifetime = null) : IHostedLifecycleService, IInstanceLease, IAsyncDisposable
 {
     /// <summary>Espaço da trava (<c>pg_advisory_lock(int, int)</c>): "LMi1".</summary>
     public const int LockSpace = 0x4C4D6931;
 
     public const int LockKey = 1;
 
+    /// <summary>Quanto a trava pode seguir ocupada, depois de perdida, antes de concluir que outra instância a tem.</summary>
+    public const int TakenGraceSeconds = 5;
+
+    /// <summary>Teto de uma conferência (<see cref="ConfirmAsync"/>): o laço do Matchmaker espera por ela.</summary>
+    private static readonly TimeSpan ConfirmTimeout = TimeSpan.FromSeconds(2);
+
+    /// <summary>Espera entre as tentativas de retomar a trava perdida (sem ela a api recusa entradas).</summary>
+    private static readonly TimeSpan RetakeDelay = TimeSpan.FromSeconds(1);
+
+    private const string HoldsSql = """
+        SELECT EXISTS (
+          SELECT 1 FROM pg_locks
+          WHERE locktype = 'advisory' AND granted AND objsubid = 2
+            AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+            AND classid::bigint = $1 AND objid::bigint = $2 AND pid = $3)
+        """;
+
     private readonly NpgsqlDataSource _ds = dataSource ?? throw new ArgumentNullException(nameof(dataSource));
     private readonly CancellationTokenSource _stop = new();
-    private NpgsqlConnection? _connection;
+    private Session? _session;
+    private long _sessions;
     private Task? _monitor;
 
-    /// <summary>Esta instância segura a trava agora.</summary>
-    public bool Held => Volatile.Read(ref _connection) is not null;
+    /// <summary>A sessão do PostgreSQL que tomou a trava. <c>Lost</c> dispara quando alguém descobre que ela caiu.</summary>
+    private sealed class Session(NpgsqlConnection connection, long number)
+    {
+        public NpgsqlConnection Connection { get; } = connection;
+        public int Pid { get; } = connection.ProcessID;
+        public long Number { get; } = number;
+        public CancellationTokenSource Lost { get; } = new();
+    }
+
+    /// <inheritdoc/>
+    public bool Held => Volatile.Read(ref _session) is { Lost.IsCancellationRequested: false };
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Usa outra conexão do pool e lê <c>pg_locks</c>: vale o que o servidor sabe, mesmo que esta ponta ainda ache a conexão
+    /// da trava viva. Resposta "não segura" derruba a sessão na hora (o monitor passa a retomar).
+    /// </remarks>
+    public async ValueTask<long?> ConfirmAsync()
+    {
+        if (Volatile.Read(ref _session) is not { Lost.IsCancellationRequested: false } session)
+            return null;
+        try
+        {
+            using var timeout = new CancellationTokenSource(ConfirmTimeout);
+            await using var c = await _ds.OpenConnectionAsync(timeout.Token).ConfigureAwait(false);
+            if (await HoldsAsync(c, session.Pid, timeout.Token).ConfigureAwait(false))
+                return session.Number;
+        }
+        catch (Exception ex)
+        {
+            log.LogWarning(ex, "Trava de instância: sem resposta à conferência; débito novo recusado (SEC-M4L2-06)");
+            return null;
+        }
+        log.LogCritical("Trava de instância: o PostgreSQL diz que esta instância não a segura mais; débito novo recusado até " +
+            "retomá-la (SEC-M4L2-06)");
+        await session.Lost.CancelAsync().ConfigureAwait(false);
+        return null;
+    }
+
+    private static async Task<bool> HoldsAsync(NpgsqlConnection c, int pid, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand(HoldsSql, c) { CommandTimeout = 5 };
+        cmd.Parameters.Add(new NpgsqlParameter<long> { TypedValue = LockSpace });
+        cmd.Parameters.Add(new NpgsqlParameter<long> { TypedValue = LockKey });
+        cmd.Parameters.Add(new NpgsqlParameter<int> { TypedValue = pid });
+        return await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) is true;
+    }
 
     public async Task StartingAsync(CancellationToken cancellationToken)
     {
@@ -60,7 +146,7 @@ public sealed class InstanceLock(
             var c = await TryAcquireAsync(_ds, cancellationToken).ConfigureAwait(false);
             if (c is not null)
             {
-                Volatile.Write(ref _connection, c);
+                Volatile.Write(ref _session, new Session(c, ++_sessions));
                 break;
             }
             if (DateTime.UtcNow >= deadline)
@@ -101,27 +187,26 @@ public sealed class InstanceLock(
 
     private async Task MonitorAsync()
     {
-        var interval = TimeSpan.FromSeconds(Math.Max(1, options.CheckIntervalSeconds));
+        DateTime? takenSince = null;
         while (!_stop.IsCancellationRequested)
         {
-            try { await Task.Delay(interval, _stop.Token).ConfigureAwait(false); }
-            catch (OperationCanceledException) { return; }
-
-            var c = Volatile.Read(ref _connection);
-            if (c is not null)
+            if (Volatile.Read(ref _session) is { } session)
             {
                 try
                 {
-                    await using var ping = new NpgsqlCommand("SELECT 1", c);
-                    await ping.ExecuteScalarAsync(_stop.Token).ConfigureAwait(false);
+                    await WatchAsync(session).ConfigureAwait(false);
                     continue;
                 }
                 catch (OperationCanceledException) when (_stop.IsCancellationRequested) { return; }
                 catch (Exception ex)
                 {
-                    log.LogCritical(ex, "Trava de instância: a conexão caiu e a trava foi junto; tentando retomar");
-                    Volatile.Write(ref _connection, null);
-                    await c.DisposeAsync().ConfigureAwait(false);
+                    log.LogCritical(ex, "Trava de instância: a conexão caiu e a trava foi junto; entradas e recompras recusadas " +
+                        "até retomá-la (SEC-M4L2-06)");
+                    await session.Lost.CancelAsync().ConfigureAwait(false);
+                    Volatile.Write(ref _session, null);
+                    // Fecha de verdade em vez de devolver ao pool: uma conexão ainda viva seguiria segurando a trava.
+                    NpgsqlConnection.ClearPool(session.Connection);
+                    await session.Connection.DisposeAsync().ConfigureAwait(false);
                 }
             }
 
@@ -130,20 +215,41 @@ public sealed class InstanceLock(
                 var again = await TryAcquireAsync(_ds, _stop.Token).ConfigureAwait(false);
                 if (again is not null)
                 {
-                    Volatile.Write(ref _connection, again);
+                    takenSince = null;
+                    Volatile.Write(ref _session, new Session(again, ++_sessions));
                     log.LogWarning("Trava de instância retomada");
                     continue;
                 }
-                log.LogCritical("Trava de instância tomada por outra api enquanto esta estava sem conexão: parando esta instância (SEC-M4L-03)");
-                lifetime?.StopApplication();
-                return;
+                takenSince ??= DateTime.UtcNow;
+                if (DateTime.UtcNow - takenSince >= TimeSpan.FromSeconds(Math.Max(TakenGraceSeconds, options.WaitSeconds)))
+                {
+                    log.LogCritical("Trava de instância tomada por outra api enquanto esta estava sem conexão: parando esta instância (SEC-M4L-03)");
+                    lifetime?.StopApplication();
+                    return;
+                }
             }
             catch (OperationCanceledException) when (_stop.IsCancellationRequested) { return; }
             catch (Exception ex)
             {
-                log.LogError(ex, "Trava de instância: banco sem resposta; tentando de novo em {Interval}", interval);
+                log.LogError(ex, "Trava de instância: banco sem resposta; tentando de novo em {Interval}", RetakeDelay);
             }
+
+            try { await Task.Delay(RetakeDelay, _stop.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) { return; }
         }
+    }
+
+    /// <summary>
+    /// Um intervalo de vigia: a leitura pendente lança assim que a conexão cai (ou que <see cref="ConfirmAsync"/> descobre a
+    /// perda); passado o intervalo sem queda, confere a trava na própria sessão. Lança se ela não a segura mais.
+    /// </summary>
+    private async Task WatchAsync(Session session)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, session.Lost.Token);
+        var interval = TimeSpan.FromSeconds(Math.Max(1, options.CheckIntervalSeconds));
+        await session.Connection.WaitAsync(interval, stop.Token).ConfigureAwait(false);
+        if (!await HoldsAsync(session.Connection, session.Pid, stop.Token).ConfigureAwait(false))
+            throw new InvalidOperationException("A sessão está viva, mas não segura mais a trava de instância.");
     }
 
     public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
@@ -164,8 +270,9 @@ public sealed class InstanceLock(
             try { await m.ConfigureAwait(false); }
             catch (Exception ex) { log.LogDebug(ex, "Trava de instância: monitor terminou com erro"); }
         }
-        if (Interlocked.Exchange(ref _connection, null) is { } c)
+        if (Interlocked.Exchange(ref _session, null) is { } session)
         {
+            var c = session.Connection;
             try
             {
                 await using var unlock = new NpgsqlCommand("SELECT pg_advisory_unlock($1, $2)", c);
@@ -173,7 +280,11 @@ public sealed class InstanceLock(
                 unlock.Parameters.Add(new NpgsqlParameter<int> { TypedValue = LockKey });
                 await unlock.ExecuteScalarAsync().ConfigureAwait(false);
             }
-            catch (Exception ex) { log.LogWarning(ex, "Trava de instância: unlock falhou (fechar a conexão solta a trava)"); }
+            catch (Exception ex)
+            {
+                log.LogWarning(ex, "Trava de instância: unlock falhou (fechar a conexão solta a trava)");
+                NpgsqlConnection.ClearPool(c);
+            }
             await c.DisposeAsync().ConfigureAwait(false);
             log.LogInformation("Trava de instância solta");
         }
