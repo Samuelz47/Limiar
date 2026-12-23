@@ -23,7 +23,7 @@
 | 11 | Revisão das decisões automáticas e canal de contestação | advogado | 9 |
 | 12 | O registro de erro do servidor web guarda o endereço IP (4.5): decidir se o IP passa a ser mascarado; conferir se a configuração na VPS é igual à do repositório (não verificado). O caso da confirmação de vídeo foi visto só por leitura, sem teste | PO + Security | 4.5, 8 |
 | 13 | URL pública desta política e o link dela no app, nas lojas e na mensagem do AdMob | PO | 13 |
-| 14 | Cópias guardadas no servidor para apurar um caso (4.5): prazo máximo e regra para apagá-las (o roteiro do operador não define nenhum dos dois); prazo dos registros de ajuste manual e de revisão | PO + advogado | 4.2, 4.5, 8 |
+| 14 | Prazo máximo das cópias guardadas no servidor para apurar um caso (o roteiro do operador já manda apagá-las quando o caso termina); prazo dos registros de ajuste manual e de revisão no banco | PO + advogado | 4.2, 4.5, 8 |
 
 ---
 
