@@ -553,18 +553,19 @@ public sealed class Matchmaker : IAsyncDisposable
 
         // P-136 (D-074, SEC-FX-03): a chave é só do servidor, com nonce novo a cada pedido; nada do cliente entra nela.
         var key = $"buyin:{slot.Id}:{seat}:{_s.BuyInNonceFactory?.Invoke() ?? Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16))}";
-        var revert = new CashOutRequest(slot.Id, seat, r.BuyIn, "revert:" + key);
+        var request = new BuyInRequest(slot.Id, seat, slot.Room.Tier, EscrowOwner.User(player.UserId), r.BuyIn, key);
+        var revert = CashOutRequest.RevertOf(request);
         WalletResult buyIn;
         bool uncertain;
         try
         {
-            (buyIn, uncertain) = await BuyInWalletAsync("buy-in",
-                new BuyInRequest(slot.Id, seat, slot.Room.Tier, EscrowOwner.User(player.UserId), r.BuyIn, key)).ConfigureAwait(false);
+            (buyIn, uncertain) = await BuyInWalletAsync("buy-in", request).ConfigureAwait(false);
         }
         catch (WalletUnavailableException)
         {
-            // Incerto: o débito pode ter sido gravado (commit sem resposta). O estorno vai para fora do laço; sem escrow,
-            // ele volta NOT_SEATED e o assento é liberado. O pedido falha como antes (erro genérico do hub).
+            // Incerto: o débito pode ter sido gravado (commit sem resposta) ou ainda estar em voo. O estorno vai para fora do
+            // laço e espera o commit em voo; sem débito, ele volta NOT_SEATED, a chave fica recusada (um buy-in atrasado não
+            // debita, P-137) e o assento é liberado. O pedido falha como antes (erro genérico do hub).
             Quarantine(slot, seat, revert, "estorno do buy-in incerto");
             throw;
         }
@@ -585,7 +586,7 @@ public sealed class Matchmaker : IAsyncDisposable
         }
 
         var (sit, _) = await AskTableAsync(slot, "entrada",
-            claim => slot.Actor.SubmitAsync(new SitDown(seat, playerId, r.BuyIn), claim)).ConfigureAwait(false);
+            claim => slot.Actor.SitAsync(seat, playerId, r.BuyIn, claim)).ConfigureAwait(false);
         if (sit is not { Ok: true })
         {
             // A mesa recusou (não deveria: o Matchmaker é quem reserva), foi encerrada ou não respondeu (P-08: o SitDown está
@@ -1289,7 +1290,7 @@ public sealed class Matchmaker : IAsyncDisposable
             if (job.AtEscrow)
             {
                 if (await _s.Escrow.GetAsync(job.TableId, job.Seat).ConfigureAwait(false) is { } entry)
-                    job = job with { Request = job.Request with { Amount = entry.Stack }, AtEscrow = false };
+                    job = job with { Request = job.Request with { Amount = entry.Stack, Reverts = null }, AtEscrow = false };
                 else
                     result = WalletResult.Fail(ErrorCodes.NotSeated, 0);
             }
@@ -1881,7 +1882,7 @@ public sealed class Matchmaker : IAsyncDisposable
             return 0;
         }
 
-        var refund = request with { Amount = entry.Stack };
+        var refund = request with { Amount = entry.Stack, Reverts = null }; // paga o que houver no escrow: cash-out comum
         WalletResult r;
         try
         {
@@ -1930,7 +1931,7 @@ public sealed class Matchmaker : IAsyncDisposable
             if (!removal) slot.Seats[seat] = null;
             return 0;
         }
-        return await RefundEscrowAsync(slot, seat, request with { IdempotencyKey = request.IdempotencyKey + ":e" }, removal)
+        return await RefundEscrowAsync(slot, seat, request with { IdempotencyKey = request.IdempotencyKey + ":e", Reverts = null }, removal)
             .ConfigureAwait(false);
     }
 
@@ -1977,13 +1978,13 @@ public sealed class Matchmaker : IAsyncDisposable
         slot.Seats[seat] = new Bot(playerId, buyIn, Left: false);
 
         var key = $"botbuyin:{slot.Id}:{seat}:{playerId}";
-        var revert = new CashOutRequest(slot.Id, seat, buyIn, "revert:" + key);
+        var request = new BuyInRequest(slot.Id, seat, room.Tier, EscrowOwner.Bot, buyIn, key);
+        var revert = CashOutRequest.RevertOf(request);
         WalletResult debit;
         bool uncertain;
         try
         {
-            (debit, uncertain) = await BuyInWalletAsync("buy-in do bot",
-                new BuyInRequest(slot.Id, seat, room.Tier, EscrowOwner.Bot, buyIn, key)).ConfigureAwait(false);
+            (debit, uncertain) = await BuyInWalletAsync("buy-in do bot", request).ConfigureAwait(false);
         }
         catch (WalletUnavailableException)
         {

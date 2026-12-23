@@ -88,7 +88,7 @@ internal sealed class TableHarness : IAsyncDisposable
     public async Task SeatHumansAsync(int count, long buyIn = 1000)
     {
         for (var seat = 0; seat < count; seat++)
-            Assert.True((await Actor.SubmitAsync(new SitDown(seat, $"human-{seat}", buyIn))).Ok);
+            Assert.True((await Actor.SitAsync(seat, $"human-{seat}", buyIn)).Ok);
     }
 
     public async Task SeatBotsAsync(int count, long buyIn = 1000)

@@ -72,18 +72,18 @@ public sealed partial class TableActor : IAsyncDisposable
     public Task Completion => _loop;
 
     /// <summary>
-    /// Envia um comando de jogador: <see cref="SitDown"/> (humano), <see cref="LeaveTable"/> ou <see cref="PlayHand"/>
+    /// Envia um comando de jogador: <see cref="LeaveTable"/> ou <see cref="PlayHand"/>
     /// com <see cref="ChooseReveal"/>, <see cref="PlaceBet"/> ou <see cref="HitOrStay"/>.
     /// Timeouts, cleanup e início de mão são decididos só pela mesa (regra de ouro 4) e são recusados aqui.
     /// <para>
-    /// <see cref="Rebuy"/> também é recusado (M4-T19): a recompra põe fichas na mesa e só pode entrar depois do débito na
-    /// carteira, pelo <see cref="RebuyAsync"/> que o Matchmaker chama (regras de ouro 5 e 6, INV-02). Por aqui ela
-    /// criaria fichas sem lançamento no ledger.
+    /// <see cref="Rebuy"/> (M4-T19) e <see cref="SitDown"/> (P-68) também são recusados: põem fichas na mesa e só podem entrar
+    /// depois do débito na carteira, pelo <see cref="RebuyAsync"/> e pelo <see cref="SitAsync"/> que o Matchmaker chama (regras
+    /// de ouro 5 e 6, INV-02). Por aqui criariam fichas sem lançamento no ledger.
     /// </para>
     /// </summary>
     /// <param name="command">O comando.</param>
     /// <param name="claim">Permite a quem envia desistir enquanto a mesa não pegou o comando (<see cref="TableClaim"/>).</param>
-    /// <exception cref="ArgumentException">Comando agendado pela mesa, bot sem perfil ou <see cref="Rebuy"/>.</exception>
+    /// <exception cref="ArgumentException">Comando agendado pela mesa, <see cref="SitDown"/> ou <see cref="Rebuy"/>.</exception>
     public Task<TableResult> SubmitAsync(TableCommand command, TableClaim? claim = null)
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -93,7 +93,9 @@ public sealed partial class TableActor : IAsyncDisposable
                 throw new ArgumentException("Bot senta por SeatBotAsync (a mesa precisa do perfil).", nameof(command));
             case Rebuy:
                 throw new ArgumentException(RebuyOnlyAfterDebit, nameof(command));
-            case SitDown or LeaveTable:
+            case SitDown:
+                throw new ArgumentException(SitOnlyAfterDebit, nameof(command));
+            case LeaveTable:
             case PlayHand { Command: ChooseReveal or PlaceBet or HitOrStay }:
                 return Enqueue(command, null, claim);
             default:
@@ -248,7 +250,13 @@ public sealed partial class TableActor : IAsyncDisposable
             _services.Log.LogCritical("Mesa {TableId}: Rebuy fora do RebuyAsync recusado (sem débito na carteira)", TableId);
             return new TableResult(_current.State, [], TableError.WrongPhase);
         }
-        if (c.Command is not SitDown { IsBot: true } sit)
+        if (c.Command is SitDown { IsBot: false })
+        {
+            // Mesma defesa (P-68): o humano só senta por SitAsync, depois do débito do buy-in.
+            _services.Log.LogCritical("Mesa {TableId}: SitDown de humano fora do SitAsync recusado (sem débito na carteira)", TableId);
+            return new TableResult(_current.State, [], TableError.WrongPhase);
+        }
+        if (c.Command is not SitDown sit)
             return Apply(c.Command, _services.Clock.NowMs);
 
         // O perfil precisa existir antes do Apply: sentar o 4º pode iniciar a mão e agendar o bot na hora.

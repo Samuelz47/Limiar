@@ -27,7 +27,7 @@ public sealed class TableActorBotSwapTests
         Assert.Equal(TablePhase.WaitingForPlayers, t.State.Phase); // 5 prontos, mas o início está segurado
         Assert.Contains(t.Events.OfType<PlayerRemoved>(), p => p.Seat == 0 && p.PlayerId == "bot-0");
 
-        Assert.True((await t.Actor.SubmitAsync(new SitDown(0, "h0", 1000))).Ok);
+        Assert.True((await t.Actor.SitAsync(0, "h0", 1000)).Ok);
         Assert.Equal(TablePhase.WaitingForPlayers, t.State.Phase);
         t.Actor.ResumeStart();
         await t.SyncAsync();
@@ -63,7 +63,7 @@ public sealed class TableActorBotSwapTests
         await t.SeatHumansAsync(3);
         Assert.False(await t.Actor.ReleaseBotAtCleanupAsync(0));
         Assert.False(await t.Actor.ReleaseBotAtCleanupAsync(5));
-        Assert.True((await t.Actor.SubmitAsync(new SitDown(3, "h3", 1000))).Ok);
+        Assert.True((await t.Actor.SitAsync(3, "h3", 1000)).Ok);
         Assert.Equal(TablePhase.InHand, t.State.Phase);
     }
 }

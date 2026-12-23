@@ -104,6 +104,22 @@ public sealed partial class TableActor
     internal Task<TableResult> LeaveAsync(int seat, string playerId, TableClaim? claim = null) =>
         OnTable(() => Owned(seat, playerId) ?? Apply(new LeaveTable(seat), _services.Clock.NowMs), claim);
 
+    /// <summary>Por que <see cref="SubmitAsync"/> recusa <see cref="SitDown"/> de humano (P-68).</summary>
+    internal const string SitOnlyAfterDebit =
+        "SitDown de humano só entra na mesa por SitAsync, chamado pelo Matchmaker depois do débito do buy-in (regras de ouro 5 e 6, INV-02).";
+
+    /// <summary>
+    /// Senta um humano (01 §7). Quem chama já debitou <paramref name="buyIn"/> da carteira para o escrow e estorna se o
+    /// resultado for recusa ou se desistir pelo <paramref name="claim"/> (P-08): a mesa nunca cria fichas sem débito.
+    /// <para>
+    /// É o <b>único</b> caminho que senta um humano (P-68): <see cref="SubmitAsync"/> recusa <see cref="SitDown"/> e o único
+    /// chamador no servidor é o <c>Matchmaker.SeatHumanAsync</c> (<c>SitOnlyThroughMatchmakerTests</c> lê o IL). Bot senta por
+    /// <see cref="SeatBotAsync"/>.
+    /// </para>
+    /// </summary>
+    internal Task<TableResult> SitAsync(int seat, string playerId, long buyIn, TableClaim? claim = null) =>
+        OnTable(() => Apply(new SitDown(seat, playerId, buyIn), _services.Clock.NowMs), claim);
+
     /// <summary>Por que <see cref="SubmitAsync"/> recusa <see cref="Rebuy"/> (M4-T19).</summary>
     internal const string RebuyOnlyAfterDebit =
         "Rebuy só entra na mesa por RebuyAsync, chamado pelo Matchmaker depois do débito na carteira (regras de ouro 5 e 6, INV-02).";

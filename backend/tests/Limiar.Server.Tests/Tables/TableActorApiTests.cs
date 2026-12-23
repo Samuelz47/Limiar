@@ -78,7 +78,7 @@ public sealed class TableActorApiTests
         await using var t = TableHarness.Create();
         // 6 assentos disputados por 60 chamadas paralelas: cada assento aceita exatamente 1.
         var tasks = Enumerable.Range(0, 60)
-            .Select(i => Task.Run(() => t.Actor.SubmitAsync(new SitDown(i % 6, $"p{i}", 1000))))
+            .Select(i => Task.Run(() => t.Actor.SitAsync(i % 6, $"p{i}", 1000)))
             .ToArray();
         var results = await Task.WhenAll(tasks);
         Assert.Equal(6, results.Count(r => r.Ok));

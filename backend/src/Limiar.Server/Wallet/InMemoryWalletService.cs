@@ -157,12 +157,16 @@ public sealed class InMemoryWalletService(InMemoryEscrowStore escrow, InMemoryWa
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.IdempotencyKey);
         var content = Content(request);
+        var reverts = request.CheckedReverts();
         lock (Gate)
         {
             if (Replay(request.IdempotencyKey, content) is { } done) return Done(done);
-            if (_escrow.Find(request.TableId, request.Seat) is not { } e) return ValueTask.FromResult(WalletResult.Fail(ErrorCodes.NotSeated, 0));
+            if (reverts is not null && !Revertible(reverts)) return ValueTask.FromResult(WalletResult.Fail(ErrorCodes.NotSeated, 0));
+            if (_escrow.Find(request.TableId, request.Seat) is not { } e || (reverts is not null && e.Owner != reverts.Owner))
+                return ValueTask.FromResult(WalletResult.Fail(ErrorCodes.NotSeated, 0));
             // A mesa só tira fichas do stack (fold/forfeit): cash-out acima do escrow criaria fichas (regra de ouro 6).
-            if (request.Amount < 0 || request.Amount > e.Stack) return Fail(ErrorCodes.InvalidAmount, e.Owner, e.Tier);
+            // O estorno devolve o buy-in inteiro: ninguém jogou com ele (P-137).
+            if (request.Amount < 0 || request.Amount > e.Stack || (reverts is not null && request.Amount != e.Stack)) return Fail(ErrorCodes.InvalidAmount, e.Owner, e.Tier);
 
             var after = e.Owner.Type == EscrowOwnerType.User
                 ? MoveUser(e.Owner.UserId!, request.Amount, LedgerReasons.TableCashOut, e.TableId, request.IdempotencyKey)
@@ -212,6 +216,20 @@ public sealed class InMemoryWalletService(InMemoryEscrowStore escrow, InMemoryWa
     }
 
     // ------------------------------------------------ internos (com Gate tomado)
+
+    /// <summary>
+    /// O estorno tem um débito deste buy-in para desfazer? Sem nada gravado na chave, grava a recusa nela: um buy-in que
+    /// chegue depois não debita (P-137, como o <c>RevertBuyInAsync</c> do PostgreSQL).
+    /// </summary>
+    private bool Revertible(BuyInRequest buyIn)
+    {
+        if (_applied.TryGetValue(buyIn.IdempotencyKey, out var debit))
+            return debit.Content == Content(buyIn) && debit.Result.Ok;
+        if (buyIn.Amount > 0)
+            _applied[buyIn.IdempotencyKey] = new Applied(Content(buyIn), WalletResult.Fail(ErrorCodes.ServerDraining,
+                buyIn.Owner.Type == EscrowOwnerType.User ? Balance(buyIn.Owner.UserId!) : _house.GetValueOrDefault(buyIn.Tier)));
+        return false;
+    }
 
     private long Balance(string userId)
     {
