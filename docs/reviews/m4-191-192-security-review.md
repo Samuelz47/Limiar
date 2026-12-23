@@ -59,8 +59,9 @@
 
 ### 3.1 SEC-R192-01 — Baixo (P-437, anterior ao #192): gravação do fim de mão ainda executando
 O PR apontou o caso por leitura; aqui ele foi **reproduzido**.
-- **Cenário:** a api cai e o banco ainda **executa** o `UPDATE` do fim de mão, com um assento já gravado e outro não. O boot paga o assento atrasado pelo stack antigo, e o outro sai pelo novo. No teste, o jogador que perdeu 300 as recebe de volta e o que ganhou também fica com elas: **300 fichas a mais**.
-- **O que limita:** a diferença é de no máximo a mão, e o 4404 sai com o valor certo, negativo.
+- **Cenário:** a api cai e o banco ainda **executa** o `UPDATE` do fim de mão, com um assento já gravado e outro não. O boot paga o assento atrasado pelo stack antigo, e o outro sai pelo novo. No teste, o jogador que perdeu 300 as recebe de volta e o que ganhou também fica com elas: **300 fichas a mais**. Com o ganhador no assento atrasado, é o contrário: **300 a menos**.
+- **O que limita:** a diferença é de no máximo o que a mão moveu, e o 4404 sai com o valor certo (negativo quando sobram fichas).
+- **O #192 não aumenta a chance nem o valor** (por leitura): antes, o assento gravado era pulado no boot e devolvido depois, com o mesmo stack novo.
 - **Por que Baixo:** o `UPDATE` leva milissegundos e a api, segundos para voltar. Precisa de o banco travar nesse meio, e ninguém de fora provoca isso.
 - **Correção sugerida, fora do release:** no começo do `RecoverEscrowAsync`, numa transação própria antes da listagem:
 
@@ -80,7 +81,8 @@ Ela espera toda escrita que já começou na tabela, e o `limiar_app` já pode ex
 | Corrida com o Matchmaker | não há: a devolução passa pelo mesmo laço dos pedidos de mesa | leitura; testes do PR |
 | Pedidos juntos | uma devolução, e todos abrem a sessão | teste do PR; sorteio novo |
 | De quem é o escrow | só do `sub` do JWT, e a carteira confere o dono de novo | leitura; teste novo; mutação |
-| Abuso da rota | 30 pedidos por minuto por usuário; quem está sentado nem chega ao laço. A espera tem teto de 10 s | leitura |
+| Abuso da rota | 30 pedidos por minuto por usuário; quem está sentado nem chega ao laço. A espera tem teto de 10 s | leitura; execução à mão |
+| Laço do Matchmaker preso (4405) | `409 SEATED` depois de 10 s, sem mexer no escrow. Os pedidos abandonados ficam na fila, no máximo 30 por minuto por usuário; quando o laço volta, o escrow é devolvido uma vez | execução à mão: 35 pedidos juntos deram 30 `409` e 5 `429`, e depois um pagamento só |
 | Crédito do anúncio | não muda: slot, intervalo e limite diário são conferidos no SSV | leitura |
 
 ## 5. Mutações
@@ -109,10 +111,15 @@ Ela espera toda escrita que já começou na tabela, e o `limiar_app` já pode ex
 ## 7. Testes e evidência
 
 - **Combinação `main` (`b0ea15c`) + #191 + #192:** build sem avisos e 1.477 testes verdes localmente, com PostgreSQL 17 real.
-- **CI** verde nos dois SHAs.
-- **Testes desta revisão:** `Review191SecurityTests` (14) e `Review192SecurityTests` (7). Só compilam com o #192 na `main`.
+- **CI** verde nos dois SHAs. O do #191 passou na segunda execução (P-447, §7.1).
+- **Testes desta revisão:** `Review191SecurityTests` (14) e `Review192SecurityTests` (8). Só compilam com o #192 na `main`.
 
 **Não verificado:** nada rodou em VPS, staging nem produção. A imagem do `migrate` não foi montada; o script que ela aplica foi.
+
+### 7.1 P-447: `SEC_R176_random_stalls_…` falhou uma vez no CI do #191
+- **Só a não-vacuidade falhou** (linha 115, semente 3: nenhuma recompra aceita). As conferências de fichas, do ledger e de recompra única vêm antes dela e passaram.
+- **A causa é o tempo real no teste:** ele espera em passos de 10 ms do relógio da máquina e só então solta a mesa. Em 4 rodadas, a mesma semente 3 aceitou de 1 a 6 recompras. O #191 não toca esse caminho.
+- **Correção sugerida:** no fim do sorteio, sem falhas nem travas, fazer uma recompra repetida com o mesmo `commandId` e contar uma aplicação só. A não-vacuidade deixa de depender do sorteio.
 
 ## 8. Pendências
 
@@ -123,6 +130,7 @@ Ela espera toda escrita que já começou na tabela, e o `limiar_app` já pode ex
 | P-418 | SEC-R187-01 e SEC-R187-02: linha pulada no crash recovery | Baixo | BE | conferida; fecha no merge do #192 |
 | P-417 | anúncio recusado a quem tem escrow órfão | Info | BE | conferida; fecha no merge do #192 |
 | P-437 | SEC-R192-01: fim de mão ainda executando no boot | **Baixo** | BE | aberta pelo #192; severidade definida aqui; não bloqueia o release |
+| P-447 | `SEC_R176_random_stalls_…` instável por tempo real | **Info** | Security / QA | causa confirmada aqui; só o teste, não bloqueia o release |
 
 P-452 a P-456 não foram usadas.
 
