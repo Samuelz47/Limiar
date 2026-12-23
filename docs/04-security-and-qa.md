@@ -349,7 +349,7 @@ dotnet run --project backend/tests/Limiar.Simulator -- \
 - Fichas de buy-in e recompra saem de um `VirtualHouse` contábil.
 - Reprodutível: mesma `--seed` → mesmo `sim-report.json` byte a byte.
 - `--seed random` sorteia a seed no CSPRNG e a imprime no log (mínimo por PR, B3.4). `--max-duration-ms N` faz o próprio simulador falhar se passar de N ms de parede. Saída: 0 ok, 1 violação/`delta ≠ 0`/tempo, 2 erro de uso.
-- Fluxos de aleatoriedade separados por mesa (motor e simulador) derivados da seed; as mesas jogam uma mão por vez em rodízio. Bots decidem com `BotSeed.Compute(handId, seat, turnId)`.
+- Fluxos de aleatoriedade separados por mesa (motor e simulador) derivados da seed; as mesas jogam uma mão por vez em rodízio. Bots decidem com `BotSeed.Compute(handId, seat, turnId, segredo)`, com segredo derivado da seed.
 
 ### B3.2 Invariantes verificadas após **cada** evento de domínio
 Na prática, depois de cada comando aplicado à mesa: o estado resultante é conferido inteiro, e cada evento do lote que carrega potes, pagamentos ou stacks (`BettingRoundEnded`, `PotsAwarded`, `BetPlaced`, `PlayerRemoved`…) é conferido um a um (D-018). Exceção lançada pelo motor também é violação (`ENGINE`).
