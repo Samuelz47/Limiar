@@ -72,6 +72,7 @@ class LobbyScreen extends StatefulWidget {
     this.onRewards,
     this.onShop,
     this.onProfile,
+    this.onClick,
   });
 
   final LobbyController controller;
@@ -82,6 +83,9 @@ class LobbyScreen extends StatefulWidget {
   final VoidCallback? onRewards;
   final VoidCallback? onShop;
   final VoidCallback? onProfile;
+
+  /// `sfx_ui` (`docs/05` §6), uma vez por toque num botão habilitado.
+  final VoidCallback? onClick;
 
   @override
   State<LobbyScreen> createState() => _LobbyScreenState();
@@ -106,6 +110,14 @@ class _LobbyScreenState extends State<LobbyScreen> {
     }
   }
 
+  /// [action] precedida do clique; `null` (botão desabilitado) continua `null`.
+  VoidCallback? _clicking(VoidCallback? action) => action == null
+      ? null
+      : () {
+          widget.onClick?.call();
+          action();
+        };
+
   void _pickRoom(RoomConfig r) {
     setState(() {
       _room = r;
@@ -116,7 +128,10 @@ class _LobbyScreenState extends State<LobbyScreen> {
   /// `RECOMPENSAS`, `LOJA` e `PERFIL` acima do `JOGAR`, na zona do polegar.
   Widget _shortcuts(bool busy) {
     Widget button(String label, VoidCallback? onTap) => Expanded(
-          child: LobbyButton(label: label, onTap: busy ? null : onTap),
+          child: LobbyButton(
+            label: label,
+            onTap: _clicking(busy ? null : onTap),
+          ),
         );
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -162,7 +177,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                     _RoomCard(
                       room: r,
                       selected: r.tier == _room.tier,
-                      onTap: busy ? null : () => _pickRoom(r),
+                      onTap: _clicking(busy ? null : () => _pickRoom(r)),
                     ),
                     const SizedBox(height: 8),
                   ],
@@ -172,6 +187,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                     value: _buyIn,
                     enabled: !busy,
                     onChanged: (v) => setState(() => _buyIn = v),
+                    clicking: _clicking,
                   ),
                   const Spacer(),
                   if (c.error != null) _ErrorBanner(text: c.error!),
@@ -185,14 +201,18 @@ class _LobbyScreenState extends State<LobbyScreen> {
                     const SizedBox(height: 8),
                     LobbyButton(
                       label: 'CANCELAR',
-                      onTap: c.phase == LobbyPhase.queued ? c.cancel : null,
+                      onTap: _clicking(
+                        c.phase == LobbyPhase.queued ? c.cancel : null,
+                      ),
                     ),
                   ] else ...<Widget>[
                     if (widget.onShop != null) _shortcuts(busy),
                     LobbyButton(
                       label: 'JOGAR',
                       style: PixelPanelStyle.primary,
-                      onTap: busy ? null : () => c.join(_room.tier, _buyIn),
+                      onTap: _clicking(
+                        busy ? null : () => c.join(_room.tier, _buyIn),
+                      ),
                     ),
                   ],
                 ],
@@ -319,12 +339,14 @@ class _BuyInSelector extends StatelessWidget {
     required this.value,
     required this.enabled,
     required this.onChanged,
+    required this.clicking,
   });
 
   final RoomConfig room;
   final int value;
   final bool enabled;
   final ValueChanged<int> onChanged;
+  final VoidCallback? Function(VoidCallback?) clicking;
 
   @override
   Widget build(BuildContext context) {
@@ -352,7 +374,9 @@ class _BuyInSelector extends StatelessWidget {
                   style: presets[i] == value
                       ? PixelPanelStyle.primary
                       : PixelPanelStyle.button,
-                  onTap: enabled ? () => onChanged(presets[i]) : null,
+                  onTap: clicking(
+                    enabled ? () => onChanged(presets[i]) : null,
+                  ),
                 ),
               ),
             ],

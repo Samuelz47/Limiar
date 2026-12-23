@@ -18,6 +18,7 @@ import '../../core/lifecycle/command_outbox.dart';
 import '../../core/net/hub_client.dart';
 import '../../core/pixel/pixel.dart';
 import '../profile/equipped_store.dart';
+import '../profile/licenses_screen.dart';
 import '../profile/profile_api.dart';
 import '../profile/profile_screen.dart';
 import '../profile/wallet_store.dart';
@@ -40,10 +41,17 @@ import 'lobby_screen.dart';
 import 'rooms.dart';
 
 /// Telas fora da mesa que o lobby abre (M4-T10, P-121).
-enum LobbyPage { lobby, rewards, shop, profile }
+enum LobbyPage { lobby, rewards, shop, profile, licenses }
 
 class LobbyFlow extends StatefulWidget {
-  const LobbyFlow({super.key, required this.hub, this.rest, this.rewarded});
+  const LobbyFlow({
+    super.key,
+    required this.hub,
+    this.rest,
+    this.rewarded,
+    this.settings,
+    this.sfxBackend,
+  });
 
   final HubClient hub;
 
@@ -53,6 +61,12 @@ class LobbyFlow extends StatefulWidget {
 
   /// Vídeo recompensado (M4-T8).
   final RewardedService? rewarded;
+
+  /// Ajustes guardados no aparelho (P-45).
+  final JuiceSettingsStore? settings;
+
+  /// Saída de som (testes). Padrão: a de [sfxBackendProvider].
+  final SfxBackend? sfxBackend;
 
   @override
   State<LobbyFlow> createState() => _LobbyFlowState();
@@ -66,6 +80,8 @@ class _LobbyFlowState extends State<LobbyFlow> {
   bool _syncing = false;
 
   final EquippedStore _equipped = EquippedStore();
+  late final SfxService _sfx;
+  late final Haptics _haptics;
   WalletStore? _wallet;
   ProfileApi? _profile;
   ShopController? _shop;
@@ -83,6 +99,9 @@ class _LobbyFlowState extends State<LobbyFlow> {
     super.initState();
     _container = ProviderContainer(
       overrides: [
+        juiceSettingsStoreProvider.overrideWithValue(widget.settings),
+        if (widget.sfxBackend != null)
+          sfxBackendProvider.overrideWithValue(widget.sfxBackend!),
         tableEventsProvider.overrideWithValue(widget.hub.events),
         serverClockProvider.overrideWithValue(widget.hub.clock),
         // comandos de mesa por `CommandOutbox`: o reenvio repete o mesmo `commandId` (M3-T12)
@@ -93,6 +112,17 @@ class _LobbyFlowState extends State<LobbyFlow> {
           ),
         ),
       ],
+    );
+    // Som e vibração do lobby, da Loja e das Recompensas seguem os ajustes.
+    _sfx = SfxService(backend: _container.read(sfxBackendProvider));
+    _haptics = Haptics(_container.read(hapticsSinkProvider));
+    _container.listen(
+      juiceSettingsProvider,
+      (_, s) {
+        _sfx.enabled = s.sound;
+        _haptics.enabled = s.vibration;
+      },
+      fireImmediately: true,
     );
     // `listen` mantém o store vivo e inscrito nos eventos mesmo antes da mesa ser mostrada.
     _store = _container.listen(tableStoreProvider, (previous, next) {});
@@ -118,20 +148,18 @@ class _LobbyFlowState extends State<LobbyFlow> {
     if (rest == null) return;
     final profile = _profile = ProfileApi(rest);
     final wallet = _wallet = WalletStore(api: profile);
-    final sfx = SfxService(backend: _container.read(sfxBackendProvider));
-    final haptics = Haptics(_container.read(hapticsSinkProvider));
     _shop = ShopController(
       api: ShopApi(rest),
       equipped: _equipped,
       wallet: wallet,
-      sfx: sfx,
-      haptics: haptics,
+      sfx: _sfx,
+      haptics: _haptics,
     );
     _rewards = RewardsController(
       api: RewardsApi(rest),
       clock: widget.hub.clock,
-      sfx: sfx,
-      haptics: haptics,
+      sfx: _sfx,
+      haptics: _haptics,
       rewarded: widget.rewarded,
     );
     unawaited(_loadHome());
@@ -204,6 +232,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
     _rewards?.dispose();
     _wallet?.dispose();
     _equipped.dispose();
+    _haptics.dispose();
     _probeSub?.close();
     _probe?.dispose();
     _store.close();
@@ -217,6 +246,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
       container: _container,
       child: TableThemeScope(
         store: _equipped,
+        child: _ReduceMotionScope(
         child: PixelGrid(
         child: ListenableBuilder(
           listenable: _controller,
@@ -239,15 +269,22 @@ class _LobbyFlowState extends State<LobbyFlow> {
         ),
       ),
       ),
+      ),
     );
   }
+
+  void _click() => _sfx.play(Sfx.ui);
 
   Widget _lobbyPage() {
     final shop = _shop;
     final rewards = _rewards;
     final wallet = _wallet;
     if (shop == null || rewards == null || wallet == null) {
-      return LobbyScreen(controller: _controller, rooms: _rooms);
+      return LobbyScreen(
+        controller: _controller,
+        rooms: _rooms,
+        onClick: _click,
+      );
     }
     void back() => _go(LobbyPage.lobby);
     // Voltar do sistema (Android) nas telas internas volta ao lobby em vez de sair do app.
@@ -278,8 +315,12 @@ class _LobbyFlowState extends State<LobbyFlow> {
           onBack: back,
           onShop: () => _go(LobbyPage.shop),
           rewarded: widget.rewarded,
+          onLicenses: () => _go(LobbyPage.licenses),
         ),
         );
+      case LobbyPage.licenses:
+        // a própria tela trata o voltar do sistema (texto da licença → lista → Perfil)
+        return LicensesScreen(onBack: () => _go(LobbyPage.profile));
       case LobbyPage.lobby:
         return LobbyScreen(
           controller: _controller,
@@ -288,8 +329,26 @@ class _LobbyFlowState extends State<LobbyFlow> {
           onRewards: () => _go(LobbyPage.rewards),
           onShop: () => _go(LobbyPage.shop),
           onProfile: () => _go(LobbyPage.profile),
+          onClick: _click,
         );
     }
+  }
+}
+
+/// "Reduzir movimento" (`docs/05` §5.5) também fora da mesa: o fundo do lobby e as telas internas
+/// leem `MediaQuery.disableAnimations`.
+class _ReduceMotionScope extends ConsumerWidget {
+  const _ReduceMotionScope({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final reduce = ref.watch(juiceSettingsProvider).reduceMotionIn(context);
+    return MediaQuery(
+      data: MediaQuery.of(context).copyWith(disableAnimations: reduce),
+      child: child,
+    );
   }
 }
 

@@ -27,6 +27,7 @@ class ProfileScreen extends StatelessWidget {
     this.onBack,
     this.onShop,
     this.rewarded,
+    this.onLicenses,
   });
 
   /// Nome gerado da conta (`/api/me`); vazio mostra "Jogador".
@@ -42,6 +43,9 @@ class ProfileScreen extends StatelessWidget {
   /// Serviço de anúncios (UMP): com ele, `Privacidade dos anúncios` aparece onde o Google exige
   /// (`05` §4.6, M4-T30). Sem ele (build sem anúncios), o botão não existe.
   final RewardedService? rewarded;
+
+  /// Abre a tela de Licenças (P-65).
+  final VoidCallback? onLicenses;
 
   @override
   Widget build(BuildContext context) {
@@ -162,16 +166,32 @@ class ProfileScreen extends StatelessWidget {
             const SizedBox(height: 8),
             AdPrivacyButton(service: rewarded!),
           ],
-          if (onShop != null) ...<Widget>[
+          if (onShop != null || onLicenses != null) ...<Widget>[
             const SizedBox(height: 8),
-            LobbyButton(
-              label: 'IR PARA A LOJA',
-              style: PixelPanelStyle.primary,
-              onTap: onShop,
-            ),
+            _footer(),
           ],
         ],
       ),
+    );
+  }
+
+  /// `LICENÇAS` e `IR PARA A LOJA` na mesma linha, para não roubar altura da tela.
+  Widget _footer() {
+    final licenses = onLicenses == null
+        ? null
+        : LobbyButton(label: 'LICENÇAS', onTap: onLicenses);
+    if (onShop == null) return licenses!;
+    return Row(
+      children: <Widget>[
+        if (licenses != null) ...<Widget>[licenses, const SizedBox(width: 8)],
+        Expanded(
+          child: LobbyButton(
+            label: 'IR PARA A LOJA',
+            style: PixelPanelStyle.primary,
+            onTap: onShop,
+          ),
+        ),
+      ],
     );
   }
 
