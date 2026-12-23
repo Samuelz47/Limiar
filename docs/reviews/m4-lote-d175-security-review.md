@@ -1,7 +1,7 @@
 # Revisão de segurança: lote D-175 (P-119, P-152/P-156, P-90, P-09/P-26)
 
 **Agente:** Security & Anti-Cheat · **Modelo:** Opus 5.6 · high · **Data:** 2026-12-23 · **Decisão:** D-170
-**SHAs revisados:** #208 em `2a6e09c` e em `ca0f050`. #210 em `93c7b5b` (falta conferir a correção do SEC-R210-01). #211 e #212 em revisão.
+**SHAs revisados:** #208 em `2a6e09c` e em `ca0f050`. #210 em `93c7b5b` (falta conferir a correção do SEC-R210-01). #211 em `b5675a3`. #212 em revisão.
 
 ## #208: limpeza (P-09 e P-26)
 
@@ -36,3 +36,26 @@
 | Token no log | nenhum: o `onUnauthorized` só compara em memória | leitura |
 
 Mutações na simulação: sem o descrédito do relógio e sem o `rejectAccess`, ela falha. O limite de 1 min é coberto pelo teste do PR.
+
+## #211: ajuste manual de fichas e fila do anti-abuso (P-152 e P-156)
+
+**Veredito: aprovado** em `b5675a3`. Nenhuma correção exigida.
+
+| Ponto | Conclusão | Como foi conferido |
+|---|---|---|
+| Repetir, desfazer, refazer | cada comando grava uma vez só; ajuste desfeito não volta com a mesma chave | testes do PR; teste novo |
+| Pagar o mesmo pendente duas vezes | não acontece: o total ajustado nunca passou do pendente nem trocou de sinal | teste novo: 72 operações sorteadas, 6 ao mesmo tempo, com o servidor movendo as mesmas carteiras; pendente positivo e negativo |
+| Conexão derrubada antes do COMMIT | nada gravado; repetir grava uma vez | teste novo |
+| Valor errado, saldo negativo, conta de fora, mesa com escrow | recusados, nada gravado | testes do PR |
+| Texto hostil nos parâmetros | é dado: não vira SQL nem comando do `psql` | teste novo |
+| Papel `limiar_app` para o operador | **preferível ao `limiar_owner`**: não altera, apaga nem trunca o ledger, não desliga a trava e não edita `security_flags` | teste novo, 8 tentativas |
+| Quem fez: servidor ou operador | dá para distinguir: o servidor nunca grava `admin_adjust` nem `manual_adjust`, e todo ajuste tem um registro com operador e motivo. O nome do operador é declarado, não provado | busca no código; teste novo |
+| INV-02 | o servidor não conta o `admin_adjust`: a diferença dele não muda, não suspende mesa e pode repetir o 4404 com o mesmo valor. Quem zera é o pendente | teste do PR; leitura |
+| `manual_adjust` e `flag_review` em `security_flags` (D-169) | **aceito.** Não entram nos jobs (a repetição é por `kind` e `subject`), na fila, em consulta existente nem em alerta | busca no código; teste novo |
+| P-79: contribuição de quem abandonou a mão anulada | o roteiro segue o voto do Security (não devolver). Falta o voto do Game Designer | leitura |
+| "Procedente" não suspende a conta | certo para a v1.0 (A5: sem ban automático); segue na P-509 | leitura |
+
+**Info, aceitos, sem ação:**
+- **SEC-R211-01:** os SQL não recusam outro papel; quem rodar como `limiar_owner` só fica registrado no campo `papel`. O roteiro manda usar `limiar_app`.
+- **SEC-R211-02:** o §3 do roteiro diz que o servidor sempre soma no banco. Compra, login diário e anúncio gravam o saldo calculado, mas com a carteira travada (`FOR UPDATE`), então a conclusão vale.
+- **Limite do desenho:** o pendente é da mesa. Um assento pago a mais e outro a menos no mesmo valor dão pendente 0, sem 4404. Registrado no `04` A7.3.

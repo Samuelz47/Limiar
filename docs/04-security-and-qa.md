@@ -116,7 +116,7 @@ static CardDtoBase ProjectCard(Card card, CardState st, int ownerSeat, int? reci
 
 Só conta ↔ conta: bots ficam fora de todas as regras (as fichas deles são da banca). Os limiares são `SecurityJobs:*` (os padrões são os desta tabela); a mesma flag (tipo e sujeito) não se repete dentro da janela da regra. O job roda dentro da api, de hora em hora (a 1ª rodada 5 min depois do boot), e só com PostgreSQL (`Security/Jobs/*`, M4-T13, D-081).
 
-Na v1.0, flags **não** aplicam ban automático: geram fila de revisão manual.
+Na v1.0, flags **não** aplicam ban automático: geram fila de revisão manual. A revisão segue o §9 do roteiro `docs/release/ajuste-manual-de-fichas.md` (P-156, D-169, #211): a decisão é uma linha nova de `security_flags` (`kind = flag_review`, com `flag_id`, decisão, revisor e motivo), a última vale e a flag original não muda. `flag_review` e `manual_adjust` (A7.3) são registros, não sinais: nenhum job, consulta de flags ou alerta os conta. "Procedente" não suspende a conta nem tira ficha (P-509).
 
 **Prazo da revisão** (D-150): a flag guarda só os ids de até 20 mãos, e as mãos saem do banco 30 dias depois de terminarem (`03` §5, P-80). Chip dumping e soft play têm cerca de 29 dias a partir da flag; AFK farming, cerca de 23, porque a janela dele é de 7 dias. Quem precisar da prova por mais tempo copia as mãos citadas antes disso. A retenção nunca fica abaixo de 7 dias, a maior janela desta tabela: a api recusa subir com menos, e desde o #191 o banco recusa apagar mão com menos de 168 horas (P-432, D-155).
 
@@ -211,7 +211,7 @@ O alerta é o log estruturado com `EventId` fixo (`Limiar.Server.Tables.Integrit
 
 **Leitura do escrow sem resposta depois de gravar a última mão** (P-322, **aceita**, D-129): se a mesa fecha sem ter sido suspensa, ninguém repete essa conferência e sai só um `Critical` sem EventId. Não precisa de 4404, porque o lado do ledger daquela mão já foi conferido antes de gravar e o cash-out paga o valor da mesa, não o do escrow. Escrow a mais some com a linha dele, sem pagar ninguém; escrow a menos faz a carteira recusar o cash-out, que é o gatilho 3 (4401, 4402 e o 4404 de encerramento). Se o processo cai antes de a mesa fechar, o crash recovery confere o ledger dela (`P_322_*`).
 
-Página o operador: qualquer 4401, 4402, 4404 ou 4405. No 4405, se não vier o 4406, guardar o log e reiniciar a api à mão (`infra/README.md`). O ajuste manual usa `admin_adjust` (`03` §5, P-152). Logs do alerta não levam carta nem token (A2.3).
+Página o operador: qualquer 4401, 4402, 4404 ou 4405. No 4405, se não vier o 4406, guardar o log e reiniciar a api à mão (`infra/README.md`). O ajuste manual usa `admin_adjust` (`03` §5) e segue **só** o roteiro `docs/release/ajuste-manual-de-fichas.md` (P-152, D-169, #211; conferido na D-170): os SQL de `docs/qa/ajuste-manual*.sql` rodam como `limiar_app`, que não altera nem apaga linha do ledger; recusam mesa que ainda tem escrow; e só aceitam conta que operou na mesa, com valor até o **pendente** dela (`ledger − escrow − Σ admin_adjust da mesa`) e no sinal dele. Motivo e operador ficam em `security_flags` (`kind = manual_adjust`), que não é flag de abuso e não entra na fila de A5. O pendente é da mesa inteira: se um assento recebeu a mais o que faltou a outro, ele dá 0 e o roteiro não acerta as contas; o sinal disso é o da regra 4 (mãos diferentes nas chaves `crash:`), e o caso vem ao Security. O Security revisa todo ajuste e todo encerramento sem ajuste. Logs do alerta não levam carta nem token (A2.3).
 
 ### A7.4 Contadores
 
