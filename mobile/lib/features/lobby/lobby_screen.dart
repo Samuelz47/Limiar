@@ -171,34 +171,34 @@ class _LobbyScreenState extends State<LobbyScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
-                        Row(
-                          children: <Widget>[
-                            Expanded(child: Text('Limiar', style: LimiarText.title)),
-                            if (widget.wallet != null)
-                              _Balance(wallet: widget.wallet!),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text('Escolha uma sala', style: LimiarText.caption),
-                        const SizedBox(height: 16),
-                        for (final r in widget.rooms) ...<Widget>[
-                          _RoomCard(
-                            room: r,
-                            selected: r.tier == _room.tier,
-                            onTap: _clicking(busy ? null : () => _pickRoom(r)),
+                          Row(
+                            children: <Widget>[
+                              Expanded(child: Text('Limiar', style: LimiarText.title)),
+                              if (widget.wallet != null)
+                                _Balance(wallet: widget.wallet!),
+                            ],
                           ),
-                          const SizedBox(height: 8),
-                        ],
-                        // folga só no texto 1,0: ampliado, ela faria a tela rolar (P-443)
-                        if (MediaQuery.textScalerOf(context).scale(1) <= 1)
-                          const SizedBox(height: 8),
-                        _BuyInSelector(
-                          room: _room,
-                          value: _buyIn,
-                          enabled: !busy,
-                          onChanged: (v) => setState(() => _buyIn = v),
-                          clicking: _clicking,
-                        ),
+                          const SizedBox(height: 4),
+                          Text('Escolha uma sala', style: LimiarText.caption),
+                          const SizedBox(height: 16),
+                          for (final r in widget.rooms) ...<Widget>[
+                            _RoomCard(
+                              room: r,
+                              selected: r.tier == _room.tier,
+                              onTap: _clicking(busy ? null : () => _pickRoom(r)),
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                          // folga só no texto 1,0: ampliado, ela faria a tela rolar (P-443)
+                          if (MediaQuery.textScalerOf(context).scale(1) <= 1)
+                            const SizedBox(height: 8),
+                          _BuyInSelector(
+                            room: _room,
+                            value: _buyIn,
+                            enabled: !busy,
+                            onChanged: (v) => setState(() => _buyIn = v),
+                            clicking: _clicking,
+                          ),
                         ],
                       ),
                     ),
