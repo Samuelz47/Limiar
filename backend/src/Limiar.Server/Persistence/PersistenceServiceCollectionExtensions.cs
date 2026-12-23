@@ -39,7 +39,7 @@ public static class PersistenceServiceCollectionExtensions
     /// valem os padrões em memória do <c>AddLimiarMatchmaking</c> (dev/testes). Chamar <b>depois</b> de registrar o
     /// <see cref="ITableEventSink"/> e o <see cref="IWalletBalanceReader"/> (que são decorado e trocado aqui) e
     /// <b>antes</b> do <c>AddLimiarMatchmaking</c> (que usa <c>TryAdd</c>). Registra também o crash recovery no boot e o
-    /// <see cref="PersistenceWorker"/> do <c>hand_history</c>.
+    /// <see cref="PersistenceWorker"/> do <c>hand_history</c> e a retenção dele (<see cref="HandHistoryRetentionService"/>).
     /// </summary>
     public static IServiceCollection AddLimiarPostgres(this IServiceCollection services, IConfiguration configuration)
     {
@@ -63,6 +63,7 @@ public static class PersistenceServiceCollectionExtensions
         services.AddHostedService(sp => sp.GetRequiredService<EscrowRecoveryService>());
         services.AddSingleton<PersistenceWorker>();
         services.AddHostedService(sp => sp.GetRequiredService<PersistenceWorker>());
+        services.AddHandHistoryRetention(configuration); // P-80: retenção de 30 dias (03 §5)
 
         // hand_history: o sink externo (Projector) passa a ser decorado pelo HandHistorySink.
         var sink = services.LastOrDefault(d => d.ServiceType == typeof(ITableEventSink))
@@ -75,6 +76,20 @@ public static class PersistenceServiceCollectionExtensions
             sp.GetService<ILoggerFactory>()?.CreateLogger<HandHistorySink>()));
         services.TryAddSingleton<TableRegistry>();
         return services;
+    }
+
+    private static void AddHandHistoryRetention(this IServiceCollection services, IConfiguration configuration)
+    {
+        var options = configuration.GetSection(HandHistoryRetentionOptions.Section).Get<HandHistoryRetentionOptions>()
+                      ?? new HandHistoryRetentionOptions();
+        options.Validate();
+        services.AddSingleton(options);
+        services.AddSingleton(sp => new HandHistoryRetentionService(
+            sp.GetRequiredService<NpgsqlDataSource>(),
+            options,
+            sp.GetService<TimeProvider>() ?? TimeProvider.System,
+            sp.GetService<ILogger<HandHistoryRetentionService>>()));
+        services.AddHostedService(sp => sp.GetRequiredService<HandHistoryRetentionService>());
     }
 
     private static T Resolve<T>(IServiceProvider sp, ServiceDescriptor d) where T : class =>
