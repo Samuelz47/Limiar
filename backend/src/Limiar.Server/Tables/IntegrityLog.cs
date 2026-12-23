@@ -5,6 +5,10 @@ namespace Limiar.Server.Tables;
 /// <summary>
 /// Alerta da reação à violação da INV-02 (04 A7.3, M4-T20, D-079): log estruturado com <c>EventId</c> fixo e mensagem
 /// começando por <c>ALERTA INV-02</c>. Página o operador: 4401, 4402 e 4404 (<c>Critical</c>). Nada aqui leva carta ou token.
+/// <para>
+/// Também o alerta da mesa travada (P-362): 4405 (<c>Critical</c>, página o operador pelo mesmo monitor) e 4406 quando ela
+/// volta. Não é violação da INV-02, então a mensagem começa por <c>ALERTA MESA TRAVADA</c>.
+/// </para>
 /// </summary>
 public static partial class IntegrityLog
 {
@@ -18,6 +22,8 @@ public static partial class IntegrityLog
     public static readonly EventId TableSuspendedId = new(4402, "IntegrityTableSuspended");
     public static readonly EventId EscrowRefundId = new(4403, "IntegrityEscrowRefund");
     public static readonly EventId ManualAdjustId = new(4404, "IntegrityManualAdjust");
+    public static readonly EventId TableStuckId = new(4405, "TableStuck");
+    public static readonly EventId TableUnstuckId = new(4406, "TableUnstuck");
 
     /// <summary>4401: um gatilho de 04 A7.1 disparou (<paramref name="details"/> leva os números).</summary>
     [LoggerMessage(EventId = 4401, EventName = "IntegrityViolation", Level = LogLevel.Critical,
@@ -56,4 +62,15 @@ public static partial class IntegrityLog
     public static void TableNotAudited(ILogger log, string tableId, string reason, Exception? exception = null) =>
         log.Log(LogLevel.Critical, ManualAdjustId, exception,
             "ALERTA INV-02 mesa {TableId}: ledger não conferido, diferença desconhecida; conferir a mesa à mão: {Reason}", tableId, reason);
+
+    /// <summary>4405: a mesa trava aplicando um comando do Matchmaker, que espera sem prazo (P-362). Uma vez por travamento.</summary>
+    [LoggerMessage(EventId = 4405, EventName = "TableStuck", Level = LogLevel.Critical,
+        Message = "ALERTA MESA TRAVADA mesa {TableId}: aplicando \"{What}\" há {WaitedMs} ms; o Matchmaker espera por ela e ninguém " +
+                  "entra, sai nem recompra em mesa nenhuma. Nenhuma ficha em risco; se não sair o 4406, reiniciar a api (P-362)")]
+    public static partial void TableStuck(ILogger log, string tableId, string what, long waitedMs);
+
+    /// <summary>4406: a mesa do 4405 respondeu e o Matchmaker voltou a atender.</summary>
+    [LoggerMessage(EventId = 4406, EventName = "TableUnstuck", Level = LogLevel.Warning,
+        Message = "ALERTA MESA TRAVADA mesa {TableId}: destravou depois de {WaitedMs} ms (\"{What}\"); o Matchmaker voltou a atender")]
+    public static partial void TableUnstuck(ILogger log, string tableId, string what, long waitedMs);
 }

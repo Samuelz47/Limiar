@@ -276,28 +276,67 @@ public sealed class PgReview180SecurityTests(PgContainerFixture pg) : Review180S
     }
 
     /// <summary>
-    /// <b>Documenta o que resta</b> (P-402, anterior ao #180): a api cai com o COMMIT do buy-in em voo e o próximo boot faz o crash
-    /// recovery antes de ele aparecer. O escrow fica órfão, o jogador recebe <c>ALREADY_SEATED</c>, e só o boot seguinte devolve.
-    /// Nenhuma ficha se perde.
+    /// SEC-R180-01 (P-402), corrigido: a api cai com o COMMIT do buy-in em voo e o próximo boot faz o crash recovery antes de ele
+    /// aparecer. O escrow fica órfão, e o pedido seguinte do jogador o devolve e senta, sem outro reinício. O boot seguinte não
+    /// paga de novo.
     /// </summary>
     [Fact]
-    public async Task SEC_R180_01_buy_in_commit_landing_after_the_crash_recovery_waits_for_the_next_boot()
+    public async Task SEC_R180_01_buy_in_commit_landing_after_the_crash_recovery_is_returned_on_the_next_join()
     {
         await using var db = await pg.CreateAsync();
-        var a = await db.NewUserAsync(10_000);
-        await using var gate = await HoldCommitsAsync(db, "INSERT", "true");
+        await using var h = new MatchmakerHarness(pg: db) { HumansPlay = false }; // o processo novo
+        var a = h.User(Guid.NewGuid().ToString(), balance: 10_000);
+        await using var gate = await HoldCommitsAsync(db, "INSERT", "NEW.table_id = 'r180z'");
         var old = new LedgerService(db.DataSource, TimeSpan.FromMilliseconds(400)); // a api que caiu
         await Assert.ThrowsAnyAsync<Exception>(() => new PgWalletService(old).BuyInAsync(
-            new BuyInRequest("r180z", 0, "rookie", EscrowOwner.User(a), 600, "buyin:r180z:0:1")).AsTask());
+            new BuyInRequest("r180z", 0, "rookie", EscrowOwner.User(a.UserId), 600, "buyin:r180z:0:1")).AsTask());
         Assert.Equal(1, await HeldAsync(db));
 
         Assert.Equal(0, (await db.Ledger.RecoverEscrowAsync()).Refunded);
         await ReleaseAsync(gate);
-        await WaitForAsync(async () => await db.Escrow.FindByUserAsync(a) is not null);
-        Assert.Equal(ErrorCodes.AlreadySeated, (await db.Wallet.BuyInAsync(new BuyInRequest("r180y", 0, "rookie", EscrowOwner.User(a), 600, "buyin:r180y:0:1"))).Code);
+        await WaitForAsync(async () => await db.Escrow.FindByUserAsync(a.UserId) is not null);
 
-        Assert.Equal((1, 600L), ((await db.Ledger.RecoverEscrowAsync()) is var r ? r.Refunded : 0, r.ToWallets));
-        Assert.Equal(10_000, await db.Wallet.GetBalanceAsync(a));
+        await AssertReturnedOnceAsync(db, h, a, "r180z", 10_000);
+    }
+
+    /// <summary>
+    /// A mesma situação por outro caminho: o COMMIT em voo na queda é o do <b>fim de mão</b>. O crash recovery espera a linha, vê
+    /// outro <c>hand_number</c> e a pula; o escrow, com a mão gravada, ficava órfão do mesmo jeito.
+    /// </summary>
+    [Fact]
+    public async Task SEC_R180_01_hand_commit_landing_during_the_crash_recovery_is_returned_on_the_next_join()
+    {
+        await using var db = await pg.CreateAsync();
+        await using var h = new MatchmakerHarness(pg: db) { HumansPlay = false };
+        var (a, b) = (h.User(Guid.NewGuid().ToString(), balance: 10_000), h.User(Guid.NewGuid().ToString(), balance: 10_000));
+        foreach (var (user, seat) in new[] { (a, 0), (b, 1) })
+            Assert.True((await db.Wallet.BuyInAsync(new BuyInRequest("r180z", seat, "rookie", EscrowOwner.User(user.UserId), 600, $"buyin:r180z:{seat}:1"))).Ok);
+        await using var gate = await HoldCommitsAsync(db, "UPDATE", "true");
+        var hand = db.Escrow.PersistHandAsync("r180z", 1, [new(0, 900), new(1, 300)]).AsTask();
+        await WaitForAsync(async () => await HeldAsync(db) == 1);
+
+        var recovery = db.Ledger.RecoverEscrowAsync();
+        await WaitForAsync(async () => await WaitingForRowAsync(db) == 1);
+        await ReleaseAsync(gate);
+        await hand;
+        var report = await recovery;
+        Assert.Equal((0, 2), (report.Refunded, report.Skipped));
+
+        await AssertReturnedOnceAsync(db, h, a, "r180z", 10_300);
+        await AssertReturnedOnceAsync(db, h, b, "r180z", 9_700);
+    }
+
+    /// <summary>O pedido senta o jogador com o escrow órfão devolvido; nada resta para o crash recovery pagar da mesa morta.</summary>
+    private static async Task AssertReturnedOnceAsync(PgDatabase db, MatchmakerHarness h, MatchmakingPlayer player, string deadTable, long balance)
+    {
+        var r = await h.JoinAsync(player, 400);
+        Assert.Equal(JoinStatus.Seated, r.Status);
+        Assert.Equal(balance - 400, await db.Wallet.GetBalanceAsync(player.UserId));
+        Assert.Equal((r.Seat!.TableId, 400L), ((await db.Escrow.FindByUserAsync(player.UserId))!.TableId, (await db.Escrow.FindByUserAsync(player.UserId))!.Stack));
+        var audit = await db.Wallet.AuditTableAsync(deadTable);
+        Assert.Equal(audit.EscrowTotal, audit.LedgerNet);
+        Assert.Equal(1, await db.ScalarAsync($"SELECT count(*) FROM chip_ledger WHERE user_id = '{player.UserId}' AND idempotency_key LIKE 'crash:%'"));
+        Assert.Equal(await db.GrantedAsync(), await db.ChipsInSystemAsync());
     }
 }
 

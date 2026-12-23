@@ -70,6 +70,13 @@ check "T3 webhook sem mesa nem chave" 0 "$(grep -cE 't1|cashout' "$t/sent")"
 check "T3 log local" 1 "$(grep -c 'ALERTA INV-02 \[teste\]' "$t/alerts")"
 check "T3 sem heartbeat no alerta" 0 "$(grep -c . "$t/pings" 2>/dev/null || echo 0)"
 
+# T3b (P-362): 4405 (mesa travada) página, sem mesa no texto, e o pendente o guarda; 4406 (destravou) não.
+reset; printf '%s\n' 'crit: Limiar.Tables[4405]' '      ALERTA MESA TRAVADA mesa t1: aplicando' > "$t/logs"; touch "$t/curl.fail"
+check "T3b mesa travada: sai 1" 1 "$(run)"; rm "$t/curl.fail"; : > "$t/logs"; : > "$t/sent"
+check "T3b pendente reenviado" 1 "$(run)"; check "T3b texto" 1 "$(grep -c '4405×1 (4405: mesa travada' "$t/sent")"
+check "T3b sem mesa" 0 "$(grep -c 't1' "$t/sent")"
+reset; printf '%s\n' 'warn: Limiar.Tables[4406]' '{"EventId":4406}' > "$t/logs"; check "T3b 4406 não alerta" 0 "$(run)"
+
 # T4: contador sobe sem log (rotação perdeu o log) → alerta uma vez; na rodada seguinte, sem novidade, silêncio.
 reset; echo "${zeros/\"suspendedTables\":0/\"suspendedTables\":1}" > "$t/counters"
 check "T4 contador sobe: alerta" 1 "$(run)"; check "T4 cita o contador" 1 "$(grep -c 'suspendedTables=1' "$t/sent")"
