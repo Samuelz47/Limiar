@@ -93,7 +93,7 @@ Nos dois, um assento sai pelo stack antigo e o outro pelo novo. O 4404 traz a di
 ## 7. Testes e evidência
 
 - **Combinação `main` (`e84a6ff`) + #196 + #198 + os testes daqui:** build sem avisos e 1.522 testes verdes localmente, nenhum pulado, com PostgreSQL 17 real.
-- **CI** verde no #196 (`6e9fe34`). O do #198 (`b7d1e64`) ainda rodava quando esta linha foi escrita; o resultado vai no #197.
+- **CI** verde nos dois SHAs.
 - **Testes desta revisão:** `Review196SecurityTests` (11).
 
 **Não verificado:** nada rodou em VPS, staging nem produção. O #195 (app) não faz parte desta revisão nem da combinação.
