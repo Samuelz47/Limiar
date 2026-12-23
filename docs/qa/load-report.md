@@ -65,6 +65,8 @@ cp $LOAD_WORK/load-report.json $LOAD_WORK/5-abuso.json
 
 Cada `load`/`chaos` sai com `0` quando os critérios passam **e** a conservação no banco fecha depois da carga. O relatório é sobrescrito a cada execução (por isso os `cp`); as conferências do banco ficam em `$LOAD_WORK/conservation-*.txt`. Anexar os JSON ao PR que fechar a P-128, com o `nproc` e a memória livre da VPS.
 
+**Conferido (2026-12-23, container do agente):** os passos 1–5 e o `down` rodaram em sequência, no mesmo banco, com 100 clientes e tempos curtos; todos saíram com 0, com o LED-05 verde. Os dois `docker build` do bloco rodaram com o CA do proxy do container (§4), então não foram conferidos na forma exata.
+
 **Requisitos:** docker compose, .NET 10 SDK, `openssl`, `curl`; ≈ 2 GB de RAM livres além do staging (api até 900 MB + postgres 512 MB + o gerador, ≈ 0,5 GB). O gerador de 1.000 clientes roda no mesmo host e disputa CPU com a api numa VPS de 2 vCPU. A porta `18080` precisa estar livre em `127.0.0.1`. O `$LOAD_WORK/.env` guarda as tags das imagens e a porta da 1ª execução: para trocá-las, apagar o `.env` depois do `down`.
 
 **O que o `Limiar.LoadTest` faz:** reaproveita o cliente headless da M2-T10 (`HeadlessRunner`/`HeadlessPlayer`, BotPolicy da produção, só a projeção recebida) com usuários reais do banco (JWT assinado com o `Jwt__Key` do projeto, `sub` = uuid do `users.txt`) e um atraso de "pensar" de 800–2.500 ms por ação, como uma pessoa. Mede:
