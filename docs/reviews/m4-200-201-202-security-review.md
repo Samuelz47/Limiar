@@ -111,6 +111,7 @@ Um `crypt` sem sal (`password2`) é aceito: os dados vão cifrados pela senha, e
 ## 7. Testes e evidência
 
 - **Antes do merge** (`main` em `f03fcaa` + os três SHAs + os testes daqui): build sem avisos e 1.550 testes verdes localmente, nenhum pulado, com PostgreSQL 17 real; `test-pg-dump.sh` e `test-integrity-watch.sh` verdes.
+- **Depois do merge** (`main` em `77d2ca6`, com os três, + os testes daqui): o mesmo resultado, 1.550 verdes e nenhum pulado.
 - **CI** verde em `c723938`, `9823883` e `293119b`.
 - **Testes desta revisão:** `Review201SecurityTests` (14) e `Review202SecurityTests` (2).
 
