@@ -137,7 +137,7 @@ Não achei caminho até lá: o crash recovery espera cada linha travada, então 
 
 - **#185 em `49beb87`:** 1.390 testes verdes localmente, com PostgreSQL real. Os 6 desta revisão, à parte, também.
 - **#187 em `b256cf0`:** 1.407 testes verdes localmente, com PostgreSQL real, e o `test-integrity-watch.sh` também. Os 15 desta revisão, à parte, também.
-- **Prévia do merge** (`main` em `0cbc72a` + #187 + esta branch): @@PREV@@
+- **Prévia do merge** (`main` em `0cbc72a` + #187 + esta branch): build sem avisos; 1.443 de 1.444 testes verdes. O que falhou, `System_clock_fires_a_scheduled_callback_and_cancel_prevents_it`, usa o relógio real e rodou com a máquina carregada; passou nas 5 repetições seguintes e não toca código destes PRs (P-433).
 - **CI** verde nos dois SHAs.
 - **Os testes `SEC_R187_*` só compilam com o #187 na `main`.** Até lá, o CI deste PR fica vermelho no build do backend.
 
@@ -157,8 +157,9 @@ Não achei caminho até lá: o crash recovery espera cada linha travada, então 
 | P-362 | alerta da mesa travada | Baixo | BE | conferida; fecha no merge do #187 |
 | P-418 | SEC-R187-02 e SEC-R187-01: linha pulada no crash recovery | **Baixo** | BE | do #187; severidade definida aqui; não bloqueia o release |
 | P-432 | SEC-R185-01: o banco não limita o `DELETE` pela idade da mão | Baixo | BE | **nova**; não bloqueia o release |
+| P-433 | teste do `SystemClock` com relógio real falhou uma vez sob carga | Info | BE / QA | **nova**; só o teste, não bloqueia o release |
 
-A P-114 (b), retenção do `ad_sessions`, continua aberta: não faz parte do #185. P-433 a P-436 não foram usadas.
+A P-114 (b), retenção do `ad_sessions`, continua aberta: não faz parte do #185. P-434 a P-436 não foram usadas.
 
 ## Changelog
 | Data | ID | Resumo | Autor |
