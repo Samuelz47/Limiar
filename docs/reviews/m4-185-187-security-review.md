@@ -81,6 +81,7 @@ Testei num PostgreSQL 17 com um papel sem posse da tabela: a mão recente é rec
 | Commit antigo ainda em voo **durante** o pedido | o buy-in novo vai para a quarentena, o estorno dele não toca o escrow da mesa morta, e o pedido seguinte devolve e senta | teste novo no PostgreSQL |
 | Ledger = escrow | conferido depois de cada devolução; diferença ou falta de resposta sai no 4404 | testes do PR; mutação |
 | `SEC_R180_01_*` | **invertido**, e ganhou o caso do commit de fim de mão | leitura e execução |
+| Motivo no ledger: `table_cashout`, não `crash_refund` | **aceito**: as somas da mesa, a conservação e as consultas de economia tratam os dois igual, e a chave `crash:` identifica a devolução | busca pelos dois motivos em código, scripts e consultas |
 | "A mesa do outro processo está morta" | vem da trava de instância única, a mesma garantia do crash recovery. Não há risco novo | leitura |
 
 ### 3.1 SEC-R187-02 — Baixo (P-418, anterior ao #187): 4404 do boot com valor errado
@@ -155,6 +156,7 @@ Não achei caminho até lá: o crash recovery espera cada linha travada, então 
 | P-99 | grants das tabelas novas | Info | BE | fecha com a P-80: não resta tabela sem decisão |
 | P-402 | SEC-R180-01: escrow órfão | Baixo | BE | conferida; fecha no merge do #187 |
 | P-362 | alerta da mesa travada | Baixo | BE | conferida; fecha no merge do #187 |
+| P-417 | anúncio responde `409 SEATED` a quem tem escrow órfão | **Info** | BE | do #187; severidade definida aqui: recusa sem perda de fichas, e pedir uma mesa destrava |
 | P-418 | SEC-R187-02 e SEC-R187-01: linha pulada no crash recovery | **Baixo** | BE | do #187; severidade definida aqui; não bloqueia o release |
 | P-432 | SEC-R185-01: o banco não limita o `DELETE` pela idade da mão | Baixo | BE | **nova**; não bloqueia o release |
 | P-433 | teste do `SystemClock` com relógio real falhou uma vez sob carga | Info | BE / QA | **nova**; só o teste, não bloqueia o release |
