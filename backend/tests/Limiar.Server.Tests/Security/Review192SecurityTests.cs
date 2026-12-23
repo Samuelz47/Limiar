@@ -125,15 +125,14 @@ public sealed class Review192SecurityTests(PgContainerFixture pg)
     }
 
     /// <summary>
-    /// SEC-R192-01 (P-437, anterior ao #192), documenta o risco: o <c>UPDATE</c> do fim de mão do processo morto ainda está
-    /// <b>executando</b>, com um assento já gravado e o outro não, quando o boot paga. Um assento sai pelo stack antigo e o outro
-    /// pelo novo. Se quem ganhou a mão é o segundo, sobram 300 fichas; se é o primeiro, faltam 300. O 4404 sai com o valor certo.
-    /// Na correção, inverter: cada um recebe o stack da mão gravada, sem 4404.
+    /// SEC-R192-01 (P-437), corrigido: o <c>UPDATE</c> do fim de mão do processo morto ainda está <b>executando</b>, com um assento
+    /// já gravado e o outro não, quando o boot começa. O boot espera ele terminar e cada um recebe o stack da mão gravada, sem 4404.
+    /// Antes, um assento saía pelo stack antigo e o outro pelo novo (300 fichas a mais ou a menos).
     /// </summary>
     [Theory]
     [InlineData(300, 900)]
     [InlineData(900, 300)]
-    public async Task SEC_R192_01_hand_update_still_running_during_the_boot_mixes_two_hands_and_is_alerted(long first, long second)
+    public async Task SEC_R192_01_hand_update_still_running_during_the_boot_is_waited_for_and_pays_a_single_hand(long first, long second)
     {
         await using var db = await pg.CreateAsync();
         var users = new[] { await db.NewUserAsync(1_000), await db.NewUserAsync(1_000) };
@@ -155,10 +154,10 @@ public sealed class Review192SecurityTests(PgContainerFixture pg)
         await ExecAsync(gate, $"SELECT pg_advisory_unlock({Gate}, 1)");
         await Task.WhenAll(hand, boot);
 
-        var lost = 600 - second; // o primeiro assento recebeu os 600 de antes da mão
-        Assert.Equal((1_000L, 400 + second), (await db.Wallet.GetBalanceAsync(users[0]), await db.Wallet.GetBalanceAsync(users[1])));
-        Assert.Equal([lost], Alerts(log.Entries, "morta"));
-        Assert.Equal(await db.GrantedAsync() - lost, await db.ChipsInSystemAsync());
+        Assert.Equal((400 + first, 400 + second), (await db.Wallet.GetBalanceAsync(users[0]), await db.Wallet.GetBalanceAsync(users[1])));
+        Assert.Empty(Alerts(log.Entries, "morta"));
+        Assert.Empty(await db.Escrow.ListAsync());
+        Assert.Equal(await db.GrantedAsync(), await db.ChipsInSystemAsync());
     }
 
     /// <summary>O assento da mesa morta mudou de dono entre a leitura e a trava: a devolução pedida para um não paga ninguém.</summary>
