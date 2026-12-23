@@ -10,6 +10,7 @@ import '../core/auth/auth_session.dart';
 import '../core/lifecycle/lifecycle_host.dart';
 import '../core/net/hub_client.dart';
 import '../features/lobby/lobby_flow.dart';
+import '../features/table/fx/juice_settings.dart';
 import 'flavor.dart';
 
 /// Orientacoes permitidas: somente retrato (docs/05 §4).
@@ -25,6 +26,7 @@ class LimiarApp extends StatelessWidget {
     this.auth,
     this.rest,
     this.rewarded,
+    this.settings,
   });
 
   final Flavor flavor;
@@ -41,6 +43,9 @@ class LimiarApp extends StatelessWidget {
   final AuthedRestClient? rest;
   final RewardedService? rewarded;
 
+  /// Ajustes já carregados do aparelho; `null` deixa os ajustes só em memória.
+  final JuiceSettingsStore? settings;
+
   @override
   Widget build(BuildContext context) {
     return WidgetsApp(
@@ -55,7 +60,17 @@ class LimiarApp extends StatelessWidget {
         );
       },
       home: hub != null
-          ? _withAuth(LifecycleHost(hub: hub!, child: LobbyFlow(hub: hub!, rest: rest, rewarded: rewarded)))
+          ? _withAuth(
+              LifecycleHost(
+                hub: hub!,
+                child: LobbyFlow(
+                  hub: hub!,
+                  rest: rest,
+                  rewarded: rewarded,
+                  settings: settings,
+                ),
+              ),
+            )
           : ColoredBox(
               color: const Color(0xFF000000),
               child: Center(

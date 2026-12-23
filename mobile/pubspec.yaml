@@ -16,6 +16,7 @@ dependencies:
   audioplayers: ^6.8.1
   flutter_secure_storage: ^11.2.0
   google_mobile_ads: ^9.3.0
+  shared_preferences: ^2.5.6
 
 dev_dependencies:
   flutter_test:
@@ -40,6 +41,9 @@ flutter:
           weight: 700
   # Sprites de carta e avatar (docs/05 §3.3, D-019). Fichas, ícones, fx, borda e marca entram na M3-T13; `sources.json` fica fora do bundle.
   assets:
+    # Texto das licenças das fontes (SIL OFL 1.1), mostrado em Perfil > Licenças (P-65).
+    - assets/fonts/OFL-PixelifySans.txt
+    - assets/fonts/OFL-Silkscreen.txt
     - assets/sprites/faces/
     - assets/sprites/backs/
     - assets/sprites/avatars/
