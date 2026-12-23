@@ -21,29 +21,52 @@ Duas rodadas de 30 min ou mais: a 1ª (§3.1) passou nos critérios de B4 e repr
 
 ## 2. Como rodar (roteiro do PO na VPS)
 
-Roda num **projeto compose isolado** (`-p limiar-load`): api + postgres com os **mesmos limites** do `infra/docker-compose.yml` (api 900 MB, heap 768 MB, `gcServer=0`, `GCConserveMemory=5`; postgres 512 MB, `max_connections=30`, pool 20), banco e rede próprios. Não toca no staging, no volume dele nem no proxy. O override `compose.loadtest.yml` muda só três coisas, todas para a medição:
+Roda num **projeto compose isolado** (`-p limiar-load`): api + postgres com os **mesmos limites** do `infra/docker-compose.yml` (api 900 MB, heap 768 MB, `gcServer=0`, `GCConserveMemory=5`; postgres 512 MB, `max_connections=30`, pool 20), banco e rede próprios. Não toca no staging, no volume dele nem no proxy. O override `compose.loadtest.yml` muda só quatro coisas, todas para a medição:
 
 - a api publica `127.0.0.1:18080` (o gerador roda no mesmo host, sem TLS nem proxy: mede o servidor, não a internet);
 - `Matchmaking:ExcludeSameNetwork=false`: as 1.000 conexões saem do mesmo IP, e a exclusão por rede /24 (`02` §7, `03` §4) não as deixaria sentar juntas;
+- `Hub:ConnectsPerMinutePerIp=100000` (produção: 600): pelo mesmo motivo. Na volta em massa, o limite por IP barraria o gerador, o que não acontece com jogadores em redes diferentes. `LOAD_CONNECTS_PER_IP=600` põe o valor de produção (passos 3 e 4);
 - a rede `edge` vira local do projeto.
+
+**Todos os outros limites do D-136 ficam com os valores de produção** (comandos por conexão e por usuário, `Rebuy`, conexões por usuário, idempotência, fila da mesa, mensagens fora do hub).
 
 ```bash
 # na VPS, na raiz do repositório, com a main que vai ser medida
-docker build -t limiar-api:local -f backend/Dockerfile backend                       # a mesma imagem do compose
-docker build -t limiar-migrate:local -f infra/postgres/migrate/Dockerfile \
-  --build-context infra=infra/postgres backend                                       # o `up` falha nele até a P-127
+docker build -t limiar-api:load -f backend/Dockerfile backend                       # tag própria: não troca a do staging
+docker build -t limiar-migrate:load -f infra/postgres/migrate/Dockerfile \
+  --build-context infra=infra/postgres backend
 cd backend/tests/Limiar.LoadTest
-export LOAD_WORK=$HOME/limiar-load                           # .env com segredos gerados, users.txt, relatórios
-./loadtest.sh up                                             # postgres → migrate → api; espera o /health
-./loadtest.sh seed 1000                                      # 1.000 usuários com 100.000 fichas (admin_adjust)
-./loadtest.sh load --clients 1000 --duration-min 38          # ≈ 2,5–5 min de rampa + ≥ 30 min de regime
-./loadtest.sh chaos --clients 1000                           # opcional: repete o LED-05 na VPS (§4)
-./loadtest.sh down                                           # apaga o projeto e o volume
+export LOAD_WORK=$HOME/limiar-load           # .env com segredos gerados (só na 1ª vez), users.txt, relatórios
+./loadtest.sh up                             # postgres → migrate → api; espera o /health
+./loadtest.sh seed 1000                      # 1.000 usuários com 100.000 fichas (admin_adjust)
+
+# 1) a medida de B4: ≈ 2,5–5 min de rampa + ≥ 30 min de regime
+./loadtest.sh load --clients 1000 --duration-min 38
+cp $LOAD_WORK/load-report.json $LOAD_WORK/1-carga.json
+
+# 2) LED-05: docker kill aos 10 min, mais 3 min de carga depois do boot
+./loadtest.sh chaos --clients 1000
+cp $LOAD_WORK/chaos-report.json $LOAD_WORK/2-caos.json; cp $LOAD_WORK/chaos-summary.json $LOAD_WORK/2-caos-led05.json
+
+# 3) opcional: a volta em massa depois do kill, todos no mesmo IP, com o limite de produção
+LOAD_CONNECTS_PER_IP=600 ./loadtest.sh chaos --clients 1000 --expect-429
+cp $LOAD_WORK/chaos-report.json $LOAD_WORK/3-caos-ip.json
+
+# 4) opcional: corte de rede aos 5 min com a api no ar (assentos ocupados, turno de 10 s correndo)
+LOAD_CONNECTS_PER_IP=600 ./loadtest.sh load --clients 1000 --duration-min 9 --drop-all-at-min 5 --expect-429
+cp $LOAD_WORK/load-report.json $LOAD_WORK/4-corte.json
+
+# 5) opcional: abuso (20 contas no limite de comandos e 10 acima dele, do min 6 ao 11)
+./loadtest.sh seed 1030
+./loadtest.sh load --clients 1000 --duration-min 14 --abusers 20 --flooders 10 --abuse-from-min 6 --abuse-to-min 11
+cp $LOAD_WORK/load-report.json $LOAD_WORK/5-abuso.json
+
+./loadtest.sh down                           # apaga o projeto e o volume
 ```
 
-Sai com `0` quando todos os critérios de B4 passam **e** a conservação no banco fecha depois da carga. O relatório vai para `$LOAD_WORK/load-report.json` (e `chaos-report.json`, `chaos-summary.json`, `conservation-*.txt`). Anexar os quatro ao PR que fechar a P-128.
+Cada `load`/`chaos` sai com `0` quando os critérios passam **e** a conservação no banco fecha depois da carga. O relatório é sobrescrito a cada execução (por isso os `cp`); as conferências do banco ficam em `$LOAD_WORK/conservation-*.txt`. Anexar os JSON ao PR que fechar a P-128, com o `nproc` e a memória livre da VPS.
 
-**Requisitos:** docker compose, .NET 10 SDK, `openssl`, `curl`; ~1,5 GB livres de RAM além do staging (api 900 MB + postgres 512 MB + o gerador). O gerador de 1.000 clientes usa ~1 núcleo; numa VPS de 2 vCPU ele disputa CPU com a api (registrar o `nproc` junto dos números).
+**Requisitos:** docker compose, .NET 10 SDK, `openssl`, `curl`; ≈ 2 GB de RAM livres além do staging (api até 900 MB + postgres 512 MB + o gerador, ≈ 0,5 GB). O gerador de 1.000 clientes roda no mesmo host e disputa CPU com a api numa VPS de 2 vCPU. A porta `18080` precisa estar livre em `127.0.0.1`. O `$LOAD_WORK/.env` guarda as tags das imagens e a porta da 1ª execução: para trocá-las, apagar o `.env` depois do `down`.
 
 **O que o `Limiar.LoadTest` faz:** reaproveita o cliente headless da M2-T10 (`HeadlessRunner`/`HeadlessPlayer`, BotPolicy da produção, só a projeção recebida) com usuários reais do banco (JWT assinado com o `Jwt__Key` do projeto, `sub` = uuid do `users.txt`) e um atraso de "pensar" de 800–2.500 ms por ação, como uma pessoa. Mede:
 

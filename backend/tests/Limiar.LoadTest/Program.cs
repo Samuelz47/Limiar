@@ -30,6 +30,12 @@ const string Usage = """
       --probe-rps R          GETs/s da sonda de 5xx (padrão 5; 0 = desliga)
       --chaos-window         a api vai cair durante a execução (docker kill): quedas de conexão e reconexões não
                              contam como problema; o resto dos critérios continua valendo
+      --drop-all-at-min M    no minuto M corta todas as conexões de uma vez (queda de rede/proxy com a api no ar)
+      --expect-429           429 na conexão não reprova (cenário com o limite por IP de produção, todos no mesmo IP)
+      --abusers N            N contas a mais insistindo no limite de comandos (uuids depois dos --clients do --users-file)
+      --flooders N           N contas a mais passando do limite: reabrem a conexão assim que ela é fechada
+      --abuse-from-min M     minuto em que o abuso começa (padrão 4)
+      --abuse-to-min M       minuto em que o abuso para (padrão: o fim)
       --out ARQ              relatório JSON
       --quiet                sem log de progresso
     """;
@@ -52,6 +58,11 @@ try
     var rssWindow = TimeSpan.FromMinutes(15);
     var probeRps = 5.0;
     var chaosWindow = false;
+    var expect429 = false;
+    TimeSpan? dropAllAt = null;
+    int abuserCount = 0, flooderCount = 0;
+    var abuseFrom = TimeSpan.FromMinutes(4);
+    TimeSpan? abuseTo = null;
     var quiet = false;
     var stagger = TimeSpan.FromMilliseconds(20);
     ulong seed = 42;
@@ -86,6 +97,12 @@ try
             case "--rss-window-min": rssWindow = TimeSpan.FromMinutes(Dbl()); break;
             case "--probe-rps": probeRps = Dbl(); break;
             case "--chaos-window": chaosWindow = true; break;
+            case "--drop-all-at-min": dropAllAt = TimeSpan.FromMinutes(Dbl()); break;
+            case "--expect-429": expect429 = true; break;
+            case "--abusers": abuserCount = Int(); break;
+            case "--flooders": flooderCount = Int(); break;
+            case "--abuse-from-min": abuseFrom = TimeSpan.FromMinutes(Dbl()); break;
+            case "--abuse-to-min": abuseTo = TimeSpan.FromMinutes(Dbl()); break;
             case "--out": outPath = Value(); break;
             case "--quiet": quiet = true; break;
             default: throw new ArgumentException($"Opção desconhecida: {key}");
@@ -97,13 +114,29 @@ try
     IReadOnlyList<string> users = usersFile is null
         ? []
         : [.. File.ReadAllLines(usersFile).Select(l => l.Trim()).Where(l => Guid.TryParse(l, out _))];
-    if (usersFile is not null && users.Count < clients)
-        throw new ArgumentException($"{usersFile} tem {users.Count} uuids; são precisos {clients}.");
+    var needed = clients + abuserCount + flooderCount;
+    if (usersFile is not null && users.Count < needed)
+        throw new ArgumentException($"{usersFile} tem {users.Count} uuids; são precisos {needed}.");
+    if (abuserCount + flooderCount > 0 && usersFile is null)
+        throw new ArgumentException("--abusers/--flooders exigem --users-file.");
+    var abuseOn = abuserCount + flooderCount > 0;
 
     var clock = Stopwatch.StartNew();
     var latency = new LatencyRecorder(() => clock.Elapsed.TotalSeconds);
     player = player with { OnLatency = latency.Record };
     var tokens = TokenSource.Signed(jwtKey!);
+    var refusals = new RefusalStats(() => clock.Elapsed.TotalSeconds);
+    var connector = new CountingConnector(url, tokens, refusals);
+    var atLimitGroup = new AbuseGroup(url, tokens, () => clock.Elapsed.TotalSeconds);
+    var floodGroup = new AbuseGroup(url, tokens, () => clock.Elapsed.TotalSeconds);
+    var abuse = new AbuseDriver(
+        atLimitGroup, [.. users.Skip(clients).Take(abuserCount)],
+        floodGroup, [.. users.Skip(clients + abuserCount).Take(flooderCount)], player);
+    using var stopAbuse = new CancellationTokenSource();
+    Task? abuseTask = null;
+    double abuseStartSec = 0, abuseStopSec = 0;
+    var connectionsDropped = 0;
+    var startedUtc = DateTime.UtcNow;
     var parameters = BotParameters.Load(Path.Combine(AppContext.BaseDirectory, "config", "bots.json"));
 
     var rssProbe = new RssProbe(rssDocker, rssPid);
@@ -116,8 +149,30 @@ try
 
     var minuteLog = new List<object>();
     var lastMinute = 0;
+    async Task StopAbuseAsync()
+    {
+        if (abuseTask is null || stopAbuse.IsCancellationRequested) return;
+        abuseStopSec = clock.Elapsed.TotalSeconds;
+        atLimitGroup.Connector.Closing();
+        floodGroup.Connector.Closing();
+        await stopAbuse.CancelAsync();
+    }
     async Task Tick(TimeSpan elapsed)
     {
+        // Fim da carga: daqui em diante o HeadlessRunner fecha as conexões, e isso não é queda.
+        if (elapsed >= duration - TimeSpan.FromSeconds(1)) connector.Closing();
+        if (abuseOn && abuseTask is null && elapsed >= abuseFrom)
+        {
+            abuseStartSec = clock.Elapsed.TotalSeconds;
+            abuseTask = Task.Run(() => abuse.RunAsync(stopAbuse.Token));
+            Console.WriteLine($"[load] abuso: {abuserCount} contas no limite e {flooderCount} acima dele");
+        }
+        if (abuseTo is { } to && elapsed >= to) await StopAbuseAsync();
+        if (dropAllAt is { } at && connectionsDropped == 0 && elapsed >= at)
+        {
+            connectionsDropped = connector.AbortAll();
+            Console.WriteLine($"[load] {connectionsDropped} conexões cortadas de uma vez (api no ar)");
+        }
         if (rssProbe.Enabled && elapsed >= nextRss)
         {
             nextRss = elapsed + rssEvery;
@@ -152,9 +207,13 @@ try
     Console.WriteLine($"[load] {clients} clientes → {url} por {duration.TotalMinutes:F1} min (think {player.ThinkMinMs}-{player.ThinkMaxMs} ms, " +
                       $"RSS {(rssProbe.Enabled ? rssDocker ?? $"pid {rssPid}" : "desligado")}, sonda {probeRps}/s{(chaosWindow ? ", janela de caos" : "")})");
 
-    var run = await HeadlessRunner.RunAsync(o, HeadlessRunner.UrlConnector(url, tokens), parameters);
+    var run = await HeadlessRunner.RunAsync(o, connector.ConnectAsync, parameters);
+    await StopAbuseAsync();
+    if (abuseTask is not null) await abuseTask;
     stopProbe.Cancel();
     await probeTask;
+    var serverLog = rssDocker is null ? null : await ServerLog.ReadAsync(rssDocker, startedUtc);
+    var endSec = clock.Elapsed.TotalSeconds;
 
     using var headless = JsonDocument.Parse(run.Json);
     var root = headless.RootElement;
@@ -165,15 +224,39 @@ try
 
     // Problemas do headless: sem caos, qualquer um reprova (erros de comando, BOT_FALLBACK, dessincronia, queda).
     // Na janela de caos, a queda da api é o próprio teste: quedas/reconexões e erros de envio no instante do kill não contam.
+    var tolerateDrops = chaosWindow || dropAllAt is not null;
     var headlessProblems = run.Problems
-        .Where(p => !chaosWindow || !(p.Contains("queda(s) de conexão", StringComparison.Ordinal) || p.Contains("erro: conexão caiu", StringComparison.Ordinal) || p.Contains("erro: envio:", StringComparison.Ordinal)
+        .Where(p => !tolerateDrops || !(p.Contains("queda(s) de conexão", StringComparison.Ordinal) || p.Contains("erro: conexão caiu", StringComparison.Ordinal) || p.Contains("erro: envio:", StringComparison.Ordinal)
                                       || p.Contains("erro: reconexão", StringComparison.Ordinal)))
         .ToList();
     // Na janela de caos, o comando que estava em voo para a mesa que morreu com o processo volta NOT_SEATED do
     // processo novo (a mesa não existe mais): resposta certa, contada em observations.
     var deadTable = chaosWindow ? headlessProblems.Where(p => p.Contains(": NOT_SEATED", StringComparison.Ordinal)).ToList() : [];
     headlessProblems.RemoveAll(deadTable.Contains);
-    var failures = new LoadCriteria().Check(events, rssVerdict, http.ServerErrors, checkRssGrowth: !chaosWindow).ToList();
+    // Na janela de caos e no cenário curto de abuso o crescimento do RSS não é critério (o processo está aquecendo).
+    var failures = new LoadCriteria().Check(events, rssVerdict, http.ServerErrors, checkRssGrowth: !chaosWindow && !abuseOn && dropAllAt is null).ToList();
+    // Jogando num ritmo normal, o esperado é nenhuma recusa (D-136). Um bot barrado é achado sobre o limite.
+    if (refusals.RateLimitedAcks > 0) failures.Add($"{refusals.RateLimitedAcks} ack(s) RATE_LIMITED para quem joga");
+    if (!expect429 && refusals.Connect429 > 0) failures.Add($"{refusals.Connect429} conexão(ões) recusada(s) com 429");
+    if (flooderCount == 0 && serverLog is { RateLimitDisconnects: > 0 } log)
+        failures.Add($"{log.RateLimitDisconnects} conexão(ões) fechada(s) por excesso (log 4102 da api)");
+
+    object? Window(double fromSec, double toSec)
+    {
+        if (toSec <= fromSec) return null;
+        var ev = LatencySummary.Of(latency.Values("event", fromSec, toSec));
+        var ack = LatencySummary.Of(latency.Values("ack", fromSec, toSec));
+        var mem = rss.Where(s => s.AtSec >= fromSec && s.AtSec < toSec).Select(s => s.Bytes / 1048576.0).ToList();
+        return new
+        {
+            fromSec = Math.Round(fromSec, 1),
+            toSec = Math.Round(toSec, 1),
+            commandToEvent = ev,
+            commandToAck = ack,
+            rssMeanMb = mem.Count == 0 ? 0 : Math.Round(mem.Average(), 1),
+            rssMaxMb = mem.Count == 0 ? 0 : Math.Round(mem.Max(), 1),
+        };
+    }
     if (headlessProblems.Count > 0) failures.Add($"{headlessProblems.Count} problema(s) do headless (ver headless.problems)");
     if (!rssProbe.Enabled) failures.Add("RSS não medido (--rss-docker ou --rss-pid)");
 
@@ -186,6 +269,24 @@ try
         chaosWindow,
         criteria = new { p95LimitMs = 150, rssLimitMb = 800, rssGrowthLimitPercent = 5, http5xx = 0 },
         failures,
+        refusals = new
+        {
+            rateLimitedAcks = refusals.RateLimitedAcks,
+            connect429 = refusals.Connect429,
+            droppedAfterRateLimited = refusals.DroppedAfterRateLimited,
+            connectionDrops = refusals.Drops.Count,
+            server = serverLog,
+        },
+        massReturn = refusals.MassReturn(),
+        connectionsDropped = dropAllAt is null ? (int?)null : connectionsDropped,
+        abuse = !abuseOn ? null : new
+        {
+            accounts = abuse.Summary(abuseStopSec - abuseStartSec),
+            // "before" ignora os 3 primeiros minutos (rampa de entrada).
+            before = Window(180, abuseStartSec),
+            during = Window(abuseStartSec, abuseStopSec),
+            after = Window(abuseStopSec + 5, endSec),
+        },
         observations = new { notSeatedAfterKill = deadTable.Count, samples = deadTable.Take(20) },
         latencyMs = new
         {
