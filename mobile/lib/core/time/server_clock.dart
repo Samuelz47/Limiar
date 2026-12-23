@@ -24,18 +24,27 @@ LocalClock monotonicLocalClock() {
 }
 
 class ServerClock {
-  ServerClock({LocalClock? localNow})
-      : _localNow = localNow ?? monotonicLocalClock();
+  ServerClock({LocalClock? localNow, LocalClock? wallNow})
+      : _localNow = localNow ?? monotonicLocalClock(),
+        _wallNow = wallNow ?? _deviceWallClock;
+
+  static int _deviceWallClock() => DateTime.now().millisecondsSinceEpoch;
 
   final LocalClock _localNow;
+  final LocalClock _wallNow;
   final ListQueue<int> _offsets = ListQueue<int>(kClockSamples);
   int _offset = 0;
+  int _wallLead = 0;
+  int _samplesSeen = 0;
 
   /// Já recebeu ao menos uma amostra. Antes disso [offsetMs] é 0 (relógio local puro).
   bool get isSynced => _offsets.isNotEmpty;
 
   /// Amostras na janela (no máximo [kClockSamples]).
   int get sampleCount => _offsets.length;
+
+  /// Total de amostras já recebidas (só cresce): diz se chegou alguma depois de um certo momento.
+  int get samplesSeen => _samplesSeen;
 
   /// `serverTime − localNow` estimado: mediana das últimas [kClockSamples] amostras.
   int get offsetMs => _offset;
@@ -45,6 +54,17 @@ class ServerClock {
 
   /// Agora no relógio do servidor (epoch ms UTC).
   int serverNowMs() => _localNow() + _offset;
+
+  /// [serverNowMs] mais o tempo em que o relógio monotônico pode ter ficado parado com o aparelho
+  /// suspenso: o quanto o relógio de parede andou **a mais** que ele desde a última amostra (P-90).
+  ///
+  /// Serve para prazos de minutos (validade do access JWT), não para o anel do timer: um ajuste do
+  /// relógio do aparelho para a frente também aparece aqui, até a próxima amostra. Um ajuste para
+  /// trás não muda nada.
+  int serverNowAcrossSuspendMs() {
+    final slept = _wallNow() - _localNow() - _wallLead;
+    return serverNowMs() + (isSynced && slept > 0 ? slept : 0);
+  }
 
   /// Amostra de um `serverTime` de evento recebido agora: `offset = serverTime − localNow`
   /// (docs/03 §3.2).
@@ -86,6 +106,8 @@ class ServerClock {
   void _add(int offset) {
     if (_offsets.length == kClockSamples) _offsets.removeFirst();
     _offsets.addLast(offset);
+    _samplesSeen++;
+    _wallLead = _wallNow() - _localNow();
     _offset = _median(_offsets);
   }
 

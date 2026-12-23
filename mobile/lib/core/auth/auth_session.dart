@@ -15,12 +15,26 @@
 /// O que sobra: um refresh cuja **resposta se perdeu na rede** (o servidor rotacionou, o app não viu)
 /// é reenviado depois e o servidor o trata como reuso. Isso só se resolve no servidor (janela de
 /// tolerância, P-74).
+///
+/// **Quando renovar, com o relógio do aparelho errado (P-90).** O relógio só antecipa a renovação;
+/// quem diz que o access venceu é o servidor, com `401`:
+/// - Com amostra do [ServerClock], a validade é medida no relógio do servidor. Sem amostra (abertura
+///   do app: o hub ainda não conectou), no do aparelho.
+/// - **Adiantado:** um par que acabou de ser emitido e já parece quase vencido prova que o relógio está
+///   errado. O relógio deixa de contar para esse par até chegar uma amostra nova do servidor. Custo: no
+///   máximo um refresh a mais por abertura ou por ajuste do relógio.
+/// - **Atrasado:** o servidor recusa o access com `401`, no hub ([AuthSession.rejectAccess]) ou no REST
+///   (`staleAccess`), e o próximo pedido renova. Rede fora, `5xx` e drain não são `401` e não renovam.
+/// - Um par recém-emitido que também leva `401` não é problema de relógio: um novo só depois de
+///   [AuthSession.minRejectedAge].
 library;
 
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import '../time/server_clock.dart';
 import 'auth_api.dart';
 import 'auth_tokens.dart';
 import 'token_store.dart';
@@ -62,16 +76,25 @@ class AuthSession extends ChangeNotifier {
     required TokenStore store,
     required this.platform,
     required this.appVersion,
+    ServerClock? clock,
     DateTime Function()? now,
     String Function()? newDeviceId,
     this.refreshMargin = const Duration(seconds: 60),
+    this.minFreshLifetime = const Duration(minutes: 5),
+    this.minRejectedAge = const Duration(minutes: 1),
   })  : _api = api,
         _store = store,
+        _clock = clock ?? ServerClock(),
         _now = now ?? DateTime.now,
         _newDeviceId = newDeviceId ?? generateDeviceId;
 
   final AuthApi _api;
   final TokenStore _store;
+
+  /// O mesmo do `HubClient`, que o alimenta.
+  final ServerClock _clock;
+
+  /// Relógio de parede do aparelho: pode estar errado e pode mudar com o app aberto.
   final DateTime Function() _now;
   final String Function() _newDeviceId;
 
@@ -79,15 +102,30 @@ class AuthSession extends ChangeNotifier {
   final String platform;
   final String appVersion;
 
-  /// Renova o access quando faltar menos que isso para vencer (o relógio do aparelho pode errar:
-  /// um 401 do REST força a renovação mesmo assim, [accessToken] com `staleAccess`).
+  /// Renova o access quando faltar menos que isso para vencer.
   final Duration refreshMargin;
+
+  /// Um par recém-emitido (o servidor dá 15 min, `03` §3.7) que pareça durar menos que isso mostra que
+  /// o relógio está errado.
+  final Duration minFreshLifetime;
+
+  /// Idade mínima de um par emitido nesta execução para um `401` render outro refresh.
+  final Duration minRejectedAge;
 
   AuthStatus _status = AuthStatus.starting;
   AuthBlock? _block;
   AuthTokens? _tokens;
   bool _loaded = false;
   Future<void>? _inFlight;
+
+  /// Access que o servidor recusou com `401`.
+  String? _rejectedAccess;
+
+  /// O relógio não vale para o par atual enquanto [ServerClock.samplesSeen] for este valor.
+  int? _clockWrongAtSample;
+
+  /// Quando o par atual foi emitido, nos dois relógios locais; `null` se veio do armazenamento.
+  ({int wall, int local})? _adoptedAt;
 
   AuthStatus get status => _status;
   AuthBlock? get block => _block;
@@ -98,23 +136,29 @@ class AuthSession extends ChangeNotifier {
   /// Access JWT válido. Cria a conta guest no 1º acesso e renova o access perto de vencer.
   ///
   /// [staleAccess] é o token que acabou de levar `401` num REST: se a sessão já tem outro, devolve
-  /// esse (alguém renovou); se é o mesmo, renova na hora.
+  /// esse (alguém renovou); se é o mesmo, renova na hora (salvo [minRejectedAge]).
   ///
   /// Lança [AuthException]: `network`/`server` (tentar de novo depois; os tokens ficam), e
   /// `invalidRefresh`/`accountBanned`/`guestLimit` quando [status] pede ação do jogador.
   Future<String> accessToken({String? staleAccess}) async {
     await _ensureLoaded();
     _throwIfHeld();
+    if (staleAccess != null) rejectAccess(staleAccess);
     final tokens = _tokens;
     if (tokens == null) {
       await _singleFlight(_createGuest);
-    } else if (staleAccess != null
-        ? tokens.accessToken == staleAccess
-        : _expiresSoon(tokens)) {
+    } else if (_rejected(tokens) ||
+        (staleAccess == null && _expiresSoon(tokens))) {
       await _singleFlight(() => _refresh(tokens));
     }
     _throwIfHeld();
     return _tokens!.accessToken;
+  }
+
+  /// O servidor recusou [access] com `401` (hub ou REST): o próximo [accessToken] renova. Só marca, não
+  /// chama o servidor. Sem efeito se a sessão já trocou de par.
+  void rejectAccess(String access) {
+    if (_tokens?.accessToken == access) _rejectedAccess = access;
   }
 
   /// O jogador viu o aviso de sessão perdida ([AuthStatus.sessionLost]): abre a conta nova.
@@ -173,9 +217,28 @@ class AuthSession extends ChangeNotifier {
     }
   }
 
+  /// Quanto falta para o access vencer, pelo melhor relógio que há agora.
+  int _remainingMs(AuthTokens tokens) =>
+      tokens.accessExpiresAt -
+      (_clock.isSynced ? _clock.serverNowAcrossSuspendMs() : _wallMs());
+
+  int _wallMs() => _now().millisecondsSinceEpoch;
+
   bool _expiresSoon(AuthTokens tokens) =>
-      tokens.accessExpiresAt - _now().millisecondsSinceEpoch <=
-      refreshMargin.inMilliseconds;
+      _clockWrongAtSample != _clock.samplesSeen &&
+      _remainingMs(tokens) <= refreshMargin.inMilliseconds;
+
+  bool _rejected(AuthTokens tokens) {
+    if (_rejectedAccess != tokens.accessToken) return false;
+    final adopted = _adoptedAt;
+    if (adopted == null) return true;
+    // O maior dos dois: o monotônico para com o aparelho suspenso e o de parede pode ser atrasado.
+    final age = max(
+      _wallMs() - adopted.wall,
+      _clock.localNowMs - adopted.local,
+    );
+    return age >= minRejectedAge.inMilliseconds;
+  }
 
   /// Todo mundo que precisa de um `guest`/`refresh` ao mesmo tempo espera o mesmo trabalho.
   Future<void> _singleFlight(Future<void> Function() job) {
@@ -229,6 +292,11 @@ class AuthSession extends ChangeNotifier {
   Future<void> _adopt(AuthTokens next) async {
     await _persist(next);
     _tokens = next;
+    _rejectedAccess = null;
+    _adoptedAt = (wall: _wallMs(), local: _clock.localNowMs);
+    _clockWrongAtSample = _remainingMs(next) < minFreshLifetime.inMilliseconds
+        ? _clock.samplesSeen
+        : null;
     _block = null;
     _setStatus(AuthStatus.signedIn);
   }
