@@ -5,6 +5,9 @@ on:
     paths: ["backend/**", "infra/monitor/**", "tools/check_coverage.py", ".github/workflows/ci-backend.yml"]
   pull_request:
     paths: ["backend/**", "infra/monitor/**", "tools/check_coverage.py", ".github/workflows/ci-backend.yml"]
+# SEC-R135-03: token só com leitura, sem depender do padrão do repositório.
+permissions:
+  contents: read
 jobs:
   # Alerta da reação à INV-02 (M4-T27/M4-T29, P-194): o teste do monitor do host roda só com bash e coreutils (compose e curl
   # falsos), sem Docker nem .NET; barato e independente do build.
