@@ -186,6 +186,10 @@ seguintes. Cada leitura (log e contadores) tem prazo de até 10 s, então uma ap
 Se é a leitura do **log** que falha ou passa do prazo, os contadores são lidos assim mesmo e o que subiu é avisado; a
 rodada sai 2 (também quando só reenvia um pendente), sem heartbeat, e o log sem ler é lido na rodada seguinte (a mesma violação pode então gerar um segundo aviso).
 O 4404 não tem contador: só chega quando o log volta.
+O **4405** (`TableStuck`, `Critical`; P-362) vai pelo mesmo canal e também não tem contador: uma mesa travou aplicando um comando e
+ninguém entra, sai nem recompra em mesa nenhuma. Não é violação da INV-02 e nenhuma ficha está em risco. Veja
+`docker compose logs api | grep 'ALERTA MESA TRAVADA'`: se não veio o 4406 (destravou), guarde o log e reinicie a api à mão; o
+crash recovery devolve os stacks do fim da última mão.
 Se o webhook não responde `2xx` (um `3xx` também não conta: use a URL final), o alerta fica **pendente** e vai de novo a cada minuto até o canal aceitar, sem
 heartbeat e com exit 1 enquanto isso (2 se o log não foi lido); os alertas novos somam no mesmo registro, então o canal que volta recebe **uma** mensagem.
 O alerta vai para `ALERT_LOG` (`/var/log/limiar-integrity.alerts`), para o syslog (`logger`, prioridade `user.crit`) e, se
