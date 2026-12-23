@@ -2,9 +2,9 @@ name: ci-backend
 on:
   push:
     branches: [main]
-    paths: ["backend/**", "infra/monitor/**", "tools/check_coverage.py", ".github/workflows/ci-backend.yml"]
+    paths: ["backend/**", "infra/monitor/**", "infra/backup/**", "tools/check_coverage.py", ".github/workflows/ci-backend.yml"]
   pull_request:
-    paths: ["backend/**", "infra/monitor/**", "tools/check_coverage.py", ".github/workflows/ci-backend.yml"]
+    paths: ["backend/**", "infra/monitor/**", "infra/backup/**", "tools/check_coverage.py", ".github/workflows/ci-backend.yml"]
 # SEC-R135-03: token só com leitura, sem depender do padrão do repositório.
 permissions:
   contents: read
@@ -17,6 +17,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: Teste do integrity-watch.sh (bash puro)
         run: bash infra/monitor/test-integrity-watch.sh
+  # Backup só para destino cifrado (P-118): rclone de verdade sobre um diretório local; compose e curl falsos.
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar o rclone
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq rclone
+      - name: Teste do pg_dump.sh
+        run: bash infra/backup/test-pg-dump.sh
   build-test:
     runs-on: ubuntu-latest
     defaults:

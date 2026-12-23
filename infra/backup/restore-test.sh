@@ -3,7 +3,8 @@
 # Limiar), recria os papéis (roles.sql), restaura o dump, reaplica os grants e confere o resultado. Não toca no banco real.
 #
 #   ./backup/restore-test.sh /var/backups/limiar/limiar-<data>.dump
-#   # ou baixe o dump do destino remoto (rclone copy ...) para qualquer máquina com Docker e rode o mesmo comando.
+#   # ou baixe o dump e o .sha256 PELO REMOTO CRYPT (rclone copy limiar-crypt:dumps/limiar-<data>.dump ...), que decifra,
+#   # para qualquer máquina com Docker e rode o mesmo comando. Baixado direto do bucket, o arquivo vem cifrado.
 #
 # Confere: tabelas e triggers append-only presentes, carteiras = Σ lançamentos do ledger (por conta e por banca),
 # e que o limiar_app restaurado continua sem poder desligar trigger nem TRUNCATE.
@@ -12,6 +13,11 @@ here=$(cd "$(dirname "$0")" && pwd)
 pgdir="$here/../postgres"
 dump=${1:?uso: $0 <arquivo.dump>}
 [[ -s $dump ]] || { echo "dump não encontrado ou vazio: $dump" >&2; exit 2; }
+# Os arquivos de um remoto crypt começam por "RCLONE\0\0": quem chega assim não passou pelo remoto que decifra.
+if [[ $(head -c 6 "$dump") == RCLONE ]]; then
+  echo "arquivo ainda cifrado: baixe o dump e o .sha256 pelo remoto crypt (rclone copy <remoto-crypt>:<pasta>/…), com o rclone.conf que tem a senha e o sal" >&2
+  exit 2
+fi
 if [[ -f $dump.sha256 ]]; then
   (cd "$(dirname "$dump")" && sha256sum -c "$(basename "$dump").sha256" >/dev/null) || { echo "sha256 NÃO confere: dump corrompido" >&2; exit 1; }
   echo "sha256 ok"

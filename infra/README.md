@@ -21,7 +21,7 @@ do IP fixo do proxy na `edge-limiar` (`10.89.10.2`, SEC-T12-06).
 | `monitor/integrity-watch.sh` | Alerta de produção da reação à INV-02 (`04` A7): log 4401/4402/4404 e contadores de `/admin/integrity`, pelo cron do host; teste em `monitor/test-integrity-watch.sh` |
 | `docker-compose.yml` | A api do Limiar e, nos perfis `db` e `migrate`, o `postgres` e o passo de migração: limites de memória (03 §7), healthcheck, rotação de logs, redes `internal` e `edge-limiar` |
 | `postgres/` | `roles.sql` (papéis `limiar_owner`/`limiar_app`), `grants.sql` (o que a api pode), `pg_hba.conf`, `init/` (cria os papéis no 1º boot), `migrate/` (imagem do passo de migração), `verify-roles.sh` |
-| `backup/` | `pg_dump.sh` (backup diário, cópia fora da VPS com `rclone`) e `restore-test.sh` (restaura em um postgres descartável e confere) |
+| `backup/` | `pg_dump.sh` (backup diário, cópia fora da VPS só para remoto `crypt` do `rclone`), `restore-test.sh` (restaura em um postgres descartável e confere) e `test-pg-dump.sh` |
 | `limiar.caddy` | O site do Limiar: TLS, hub **só WebSocket**, `/admin/*` fechado na borda. É modelo: `__LIMIAR_DOMAIN__` |
 | `install-site.sh` | Gera o site com o `LIMIAR_DOMAIN`, instala em `/srv/proxy/sites/`, valida e recarrega o Caddy |
 | `.env.example` | Variáveis do Limiar (`LIMIAR_DOMAIN`, `JWT_KEY`, `PLAYER_DIRECTORY_SECRET`, senhas do banco, backup). O `.env` nunca vai para o git |
@@ -135,28 +135,63 @@ para a api) e na matriz do `DbRolesTests`.
 
 ### Backup diário, fora da VPS
 `backup/pg_dump.sh` faz `pg_dump -Fc` do banco `limiar`, confere que o arquivo é legível e tem as tabelas do ledger, grava o
-SHA-256, **envia para fora da VPS com o `rclone`** e confere a cópia (`rclone check`). Sem destino configurado ele falha (backup
-só na própria VPS não conta). Guarda 7 dias no disco e 30 dias no destino.
-```bash
-apt-get install -y rclone                   # ou https://rclone.org/install/
-rclone config                               # crie um remoto (S3, B2, R2, Drive…); para cifrar no destino, um remoto do tipo `crypt` sobre ele
-echo 'BACKUP_RCLONE_REMOTE=meu-remoto:limiar-backups' >> /srv/limiar/infra/.env     # o monitor é opcional: BACKUP_PING_URL=<url do healthchecks.io>
-/srv/limiar/infra/backup/pg_dump.sh         # primeira rodada à mão: confira o arquivo no destino
-( crontab -l 2>/dev/null; echo '17 4 * * * /srv/limiar/infra/backup/pg_dump.sh >> /var/log/limiar-backup.log 2>&1' ) | crontab -
-```
-O dump é sem dono e sem ACL: a restauração recria os papéis (`roles.sql`) e reaplica o `grants.sql`. Nada de segredo vai no
-arquivo (o dump não leva senhas de papéis; os hashes de aparelho/IP já são com pepper), mas ele tem o ledger inteiro: cifre
-no destino.
+SHA-256, **envia para fora da VPS com o `rclone`** e confere a cópia baixando e decifrando (`rclone check --download`). Sem
+destino configurado ele falha (backup só na própria VPS não conta). Guarda 7 dias no disco e 30 dias no destino.
+
+**Só sai cifrado** (P-118, SEC-M4L2-04): o dump leva hashes de aparelho e de IP, hashes de refresh, o ledger inteiro e o
+histórico das mãos. Antes do dump, o script **recusa** (exit diferente de 0 e ping de falha) tudo que não for um remoto do
+tipo `crypt` com os dados cifrados: caminho local, remoto inexistente ou ilegível, remoto montado na linha (`:s3:…`,
+`:crypt,…:`, `nome,opção=…:`), `alias` (mesmo apontando para um `crypt`), `crypt` com `no_data_encryption = true` e variável
+de ambiente `RCLONE_CRYPT_NO_DATA_ENCRYPTION` ou `RCLONE_CONFIG_<NOME>_*`. Não há variável para pular a checagem.
+
+#### Criar o remoto crypt (PO, uma vez)
+O `rclone.conf` usado é o do usuário do cron (aqui, `root`; `rclone config file` mostra o caminho). Os nomes abaixo são exemplos (o do `crypt` só com
+letras, números, `_` e `-`).
+
+1. **Antes de tudo, gere e guarde no cofre, FORA da VPS, duas frases longas e diferentes: a senha e o sal** (gerador do
+   gerenciador de senhas, 32 caracteres ou mais). **Sem as duas o backup não se recupera**: nem o provedor, nem o projeto
+   conseguem abrir o arquivo. Se a VPS morrer e elas só estiverem no `rclone.conf` dela, os backups estão perdidos.
+2. `apt-get install -y rclone` (ou https://rclone.org/install/) e `rclone config`. Digite tudo no assistente, para nada
+   ficar no histórico do shell:
+   - `n` (novo), nome `limiar-nuvem`, o tipo do provedor (S3, B2, R2, Drive…) e as credenciais dele;
+   - `n` de novo, nome `limiar-crypt`, tipo `crypt`; `remote` = `limiar-nuvem:<bucket>/limiar`; nomes de arquivo
+     `standard` (cifrados); **senha** e **sal** (`password` e `password2`) = os do passo 1, na opção de digitar;
+   - **não** ligue `no_data_encryption` (opções avançadas): o script recusa.
+3. `chmod 600 "$(rclone config file | tail -1)"`. As senhas ficam no arquivo só ofuscadas (reversíveis): quem lê o
+   `rclone.conf` abre os backups. Não o copie para o bucket nem para o git.
+4. Configure e rode a primeira vez à mão:
+   ```bash
+   echo 'BACKUP_RCLONE_REMOTE=limiar-crypt:dumps' >> /srv/limiar/infra/.env     # o monitor é opcional: BACKUP_PING_URL=<url do healthchecks.io>
+   /srv/limiar/infra/backup/pg_dump.sh         # "cópia remota conferida"
+   rclone ls limiar-crypt:dumps                # limiar-<data>.dump e .sha256
+   rclone ls limiar-nuvem:<bucket>/limiar      # os mesmos, com nomes ilegíveis
+   ( crontab -l 2>/dev/null; echo '17 4 * * * /srv/limiar/infra/backup/pg_dump.sh >> /var/log/limiar-backup.log 2>&1' ) | crontab -
+   ```
+5. **Prove que o cofre basta:** faça o teste de restauração abaixo em outra máquina, criando os dois remotos do zero com a
+   senha e o sal tirados do cofre (sem copiar o `rclone.conf` da VPS).
+
+Se algum dump já tiver ido sem cifra para o destino, apague-o de lá (inclusive versões antigas, se o bucket versiona).
+
+O dump é sem dono e sem ACL: a restauração recria os papéis (`roles.sql`) e reaplica o `grants.sql`. Ele não leva senhas de
+papéis, mas leva dados pessoais pseudonimizados (os hashes de aparelho/IP são com pepper) e o ledger inteiro.
+
+Teste do script (rclone de verdade sobre um diretório local; `compose` e `curl` falsos, sem Docker nem VPS):
+`./backup/test-pg-dump.sh` (precisa do `rclone` instalado; roda no CI).
 
 ### Restaurar (roteiro, e teste em máquina limpa)
-**Teste (rode uma vez por mês e depois de mudar o backup)**, em qualquer máquina com Docker, sem tocar no banco real:
+**Teste (rode uma vez por mês e depois de mudar o backup)**, em qualquer máquina com Docker e `rclone` com o `limiar-crypt`
+configurado, sem tocar no banco real. Baixe **pelo remoto crypt**, que decifra (baixado direto do bucket, o arquivo vem
+cifrado e o `restore-test.sh` recusa):
 ```bash
-rclone copy meu-remoto:limiar-backups/limiar-<data>.dump  /tmp/restore/ && rclone copy meu-remoto:limiar-backups/limiar-<data>.dump.sha256 /tmp/restore/
+umask 077; mkdir -p /tmp/restore
+rclone copy limiar-crypt:dumps /tmp/restore/ --include 'limiar-<data>.dump*'      # o dump e o .sha256
 ./backup/restore-test.sh /tmp/restore/limiar-<data>.dump
 # sobe um postgres:17-alpine descartável, recria os papéis, pg_restore, grants.sql e confere: sha256, tabelas, 6 triggers
 # append-only, carteira = Σ chip_ledger por conta, banca = Σ house_ledger, nenhum saldo negativo, limiar_app recusado. Termina com "Restauração ok."
+rm -rf /tmp/restore                                                               # o arquivo baixado está decifrado
 ```
-**Desastre real (VPS nova ou volume perdido):** 1) siga "Subir o PostgreSQL" até o passo 2 (volume vazio, papéis criados);
+**Desastre real (VPS nova ou volume perdido):** 0) recrie o `limiar-crypt` com a senha e o sal do cofre e baixe o dump como
+acima; 1) siga "Subir o PostgreSQL" até o passo 2 (volume vazio, papéis criados);
 2) `docker compose exec -T postgres pg_restore -U postgres -d limiar --no-owner --no-acl --role=limiar_owner --exit-on-error < limiar-<data>.dump`;
 3) `docker compose run --rm migrate` (aplica o que faltar e reaplica os grants); 4) `docker compose up -d api`: o crash recovery
 devolve às carteiras o escrow das mesas que estavam abertas no backup (`crash_refund`). Ajuste feito depois do backup se perde:
