@@ -375,13 +375,43 @@ public sealed class LedgerService(NpgsqlDataSource dataSource, TimeSpan? operati
     }
 
     /// <summary>
-    /// Crash recovery (03 §5 regra 4, LED-05): cada escrow restante volta ao dono pelo <c>stack</c> persistido
+    /// Devolve o escrow que um processo morto deixou (P-402, 03 §5 regra 4): paga o <c>stack</c> <b>lido sob a trava</b> e apaga
+    /// o escrow (SEC-R187-01, P-418), então uma mudança depois da leitura de quem chama não perde nem cria fichas. Só o escrow de
+    /// <paramref name="owner"/>; outro dono ou nenhum escrow: <c>NotSeated</c>, sem efeito. Grava como cash-out comum. Repetir a
+    /// chave devolve o desfecho gravado, qualquer que seja o valor pago.
+    /// </summary>
+    public Task<LedgerResult> RefundOrphanEscrowAsync(string tableId, int seat, LedgerOwner owner, string key, CancellationToken ct = default)
+    {
+        CheckKey(key);
+        return RunAsync(key, async (c, tx, ct) =>
+        {
+            var e = await LockEscrowAsync(c, tx, tableId, seat, ct);
+            if (await FindOpAsync(c, tx, key, ct) is { } done)
+                return Replay(done, new OpContent("cashout", owner, default, tableId, seat, done.Amount), null);
+            if (e is null || e.Owner != owner) return Fail(LedgerStatus.NotSeated, 0);
+            var balance = await LockAccountAsync(c, tx, e.Owner, e.Tier, ct) ?? 0;
+            return await PayOutAsync(c, tx, e, e.Stack, balance, key, new OpContent("cashout", e.Owner, e.Tier, tableId, seat, e.Stack), ct);
+        }, ct);
+    }
+
+    /// <summary>
+    /// Vezes que o crash recovery tenta cada escrow que muda entre a leitura e a trava (P-418). Uma releitura basta para o
+    /// commit em voo na queda; o limite existe para uma linha que não para de mudar não prender o boot.
+    /// </summary>
+    public const int RecoveryAttemptsPerEscrow = 5;
+
+    /// <summary>
+    /// Crash recovery (03 §5 regra 4, LED-05): cada escrow restante volta ao dono pelo <c>stack</c> persistido, lido sob a trava
     /// (<c>crash_refund</c>), um por transação, com a chave <c>crash:{tableId}:{seat}:{handNumber}:{userId|bot}</c>.
     /// Rodar de novo não credita duas vezes. Só pode rodar com o servidor sem mesas (no boot).
     /// <para>
-    /// <paramref name="onTableDone"/> (P-256) é esperado logo depois do commit da última devolução de cada mesa e antes da
-    /// primeira da mesa seguinte: é onde o boot confere o ledger da mesa. Uma devolução que falha lança dali mesmo, sem
-    /// chamá-lo para a mesa dela.
+    /// O escrow que mudou de mão (ou de dono) entre a listagem e a trava, porque o commit de um fim de mão estava em voo na queda,
+    /// é tentado de novo com o que a trava leu (P-418), até <see cref="RecoveryAttemptsPerEscrow"/> vezes. <c>Skipped</c> conta o
+    /// que já não existia e o que esgotou as tentativas (este continua no banco).
+    /// </para>
+    /// <para>
+    /// <paramref name="onTableDone"/> (P-256) é esperado logo depois da última tentativa de cada mesa e antes da primeira da mesa
+    /// seguinte: é onde o boot confere o ledger da mesa. Uma devolução que falha lança dali mesmo, sem chamá-lo para a mesa dela.
     /// </para>
     /// </summary>
     public async Task<LedgerRecoveryReport> RecoverEscrowAsync(Func<string, Task>? onTableDone = null, CancellationToken ct = default)
@@ -391,29 +421,42 @@ public sealed class LedgerService(NpgsqlDataSource dataSource, TimeSpan? operati
         var rows = await ListEscrowAsync(ct); // por mesa e assento: os assentos de uma mesa vêm juntos
         for (var i = 0; i < rows.Count; i++)
         {
-            var row = rows[i];
-            var key = $"crash:{row.TableId}:{row.Seat}:{row.HandNumber}:{(row.Owner.IsBot ? "bot" : row.Owner.UserId!.Value.ToString("D"))}";
-            var r = await RunAsync(key, async (c, tx, ct) =>
-            {
-                var e = await LockEscrowAsync(c, tx, row.TableId, row.Seat, ct);
-                if (e is null || e.Owner != row.Owner || e.HandNumber != row.HandNumber) return null; // já recuperado ou mudou
-                if (await FindOpAsync(c, tx, key, ct) is not null) return null; // não acontece: chave e DELETE na mesma transação
-                var balance = await LockAccountAsync(c, tx, e.Owner, e.Tier, ct) ?? 0;
-                var after = e.Stack == 0 ? balance : await MoveAsync(c, tx, e.Owner, e.Tier, e.Stack, "crash_refund", e.TableId, key, ct);
-                await ExecAsync(c, tx, "DELETE FROM table_escrow WHERE table_id = $1 AND seat = $2", ct, Text(e.TableId), Small(e.Seat));
-                await InsertOpAsync(c, tx, key, new OpContent("crash", e.Owner, e.Tier, e.TableId, e.Seat, e.Stack), after, ct);
-                return e;
-            }, ct);
-            if (r is null) skipped++;
+            LedgerEscrow? row = rows[i];
+            LedgerEscrow? paid = null;
+            for (var attempt = 1; paid is null && row is not null && attempt <= RecoveryAttemptsPerEscrow; attempt++)
+                (paid, row) = await RecoverRowAsync(row, ct);
+            if (paid is null) skipped++;
             else
             {
                 refunded++;
-                if (r.Owner.IsBot) toHouse += r.Stack; else toWallets += r.Stack;
+                if (paid.Owner.IsBot) toHouse += paid.Stack; else toWallets += paid.Stack;
             }
-            if (onTableDone is not null && (i == rows.Count - 1 || rows[i + 1].TableId != row.TableId))
-                await onTableDone(row.TableId);
+            var table = rows[i].TableId;
+            if (onTableDone is not null && (i == rows.Count - 1 || rows[i + 1].TableId != table))
+                await onTableDone(table);
         }
         return new LedgerRecoveryReport(refunded, toWallets, toHouse, skipped);
+    }
+
+    /// <summary>
+    /// Uma tentativa de devolver <paramref name="row"/>: o que foi pago ou, se o escrow mudou, como ele está agora (para tentar de
+    /// novo com a chave certa). Os dois nulos: não há o que tentar.
+    /// </summary>
+    private Task<(LedgerEscrow? Paid, LedgerEscrow? Changed)> RecoverRowAsync(LedgerEscrow row, CancellationToken outer)
+    {
+        var key = $"crash:{row.TableId}:{row.Seat}:{row.HandNumber}:{(row.Owner.IsBot ? "bot" : row.Owner.UserId!.Value.ToString("D"))}";
+        return RunAsync<(LedgerEscrow?, LedgerEscrow?)>(key, async (c, tx, ct) =>
+        {
+            var e = await LockEscrowAsync(c, tx, row.TableId, row.Seat, ct); // espera o commit em voo que mexe na linha
+            if (e is null) return (null, null); // já recuperado
+            if (e.Owner != row.Owner || e.HandNumber != row.HandNumber) return (null, e);
+            if (await FindOpAsync(c, tx, key, ct) is not null) return (null, null); // não acontece: chave e DELETE na mesma transação
+            var balance = await LockAccountAsync(c, tx, e.Owner, e.Tier, ct) ?? 0;
+            var after = e.Stack == 0 ? balance : await MoveAsync(c, tx, e.Owner, e.Tier, e.Stack, "crash_refund", e.TableId, key, ct);
+            await ExecAsync(c, tx, "DELETE FROM table_escrow WHERE table_id = $1 AND seat = $2", ct, Text(e.TableId), Small(e.Seat));
+            await InsertOpAsync(c, tx, key, new OpContent("crash", e.Owner, e.Tier, e.TableId, e.Seat, e.Stack), after, ct);
+            return (e, null);
+        }, outer);
     }
 
     // ------------------------------------------------------------------ internos

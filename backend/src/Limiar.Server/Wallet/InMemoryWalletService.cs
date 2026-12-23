@@ -162,15 +162,18 @@ public sealed class InMemoryWalletService(InMemoryEscrowStore escrow, InMemoryWa
         {
             if (Replay(request.IdempotencyKey, content) is { } done) return Done(done);
             if (reverts is not null && !Revertible(reverts)) return ValueTask.FromResult(WalletResult.Fail(ErrorCodes.NotSeated, 0));
-            if (_escrow.Find(request.TableId, request.Seat) is not { } e || (reverts is not null && e.Owner != reverts.Owner))
+            if (_escrow.Find(request.TableId, request.Seat) is not { } e || (reverts is not null && e.Owner != reverts.Owner)
+                || (request.RefundsTo is { } payee && e.Owner != payee))
                 return ValueTask.FromResult(WalletResult.Fail(ErrorCodes.NotSeated, 0));
             // A mesa só tira fichas do stack (fold/forfeit): cash-out acima do escrow criaria fichas (regra de ouro 6).
             // O estorno devolve o buy-in inteiro: ninguém jogou com ele (P-137).
-            if (request.Amount < 0 || request.Amount > e.Stack || (reverts is not null && request.Amount != e.Stack)) return Fail(ErrorCodes.InvalidAmount, e.Owner, e.Tier);
+            // A devolução do escrow órfão paga o stack de agora, não o valor lido antes (SEC-R187-01).
+            var amount = request.RefundsTo is null ? request.Amount : e.Stack;
+            if (amount < 0 || amount > e.Stack || (reverts is not null && amount != e.Stack)) return Fail(ErrorCodes.InvalidAmount, e.Owner, e.Tier);
 
             var after = e.Owner.Type == EscrowOwnerType.User
-                ? MoveUser(e.Owner.UserId!, request.Amount, LedgerReasons.TableCashOut, e.TableId, request.IdempotencyKey)
-                : MoveHouse(e.Tier, request.Amount, LedgerReasons.BotCashOut, e.TableId, request.IdempotencyKey);
+                ? MoveUser(e.Owner.UserId!, amount, LedgerReasons.TableCashOut, e.TableId, request.IdempotencyKey)
+                : MoveHouse(e.Tier, amount, LedgerReasons.BotCashOut, e.TableId, request.IdempotencyKey);
             _escrow.Remove(e.TableId, e.Seat);
             return Commit(request.IdempotencyKey, content, after);
         }
@@ -288,7 +291,9 @@ public sealed class InMemoryWalletService(InMemoryEscrowStore escrow, InMemoryWa
 
     private static string Content(TopUpRequest r) => $"topup|{r.TableId}|{r.Seat}|{r.Amount}";
 
-    private static string Content(CashOutRequest r) => $"cashout|{r.TableId}|{r.Seat}|{r.Amount}";
+    /// <summary>A devolução do escrow órfão não prende a chave ao valor: repetir devolve o desfecho, qualquer que tenha sido o pago.</summary>
+    private static string Content(CashOutRequest r) =>
+        r.RefundsTo is null ? $"cashout|{r.TableId}|{r.Seat}|{r.Amount}" : $"cashout|{r.TableId}|{r.Seat}|refund";
 
     private static ValueTask<WalletResult> Done(WalletResult result) => ValueTask.FromResult(result);
 

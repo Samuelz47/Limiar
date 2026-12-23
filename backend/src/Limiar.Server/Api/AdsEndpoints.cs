@@ -4,6 +4,7 @@ using System.Threading.RateLimiting;
 using Limiar.Persistence;
 using Limiar.Server.Ads;
 using Limiar.Server.Config;
+using Limiar.Server.Matchmaking;
 using Limiar.Server.Security.Jobs;
 using Limiar.Server.Tables;
 using Limiar.Server.Wallet;
@@ -94,8 +95,12 @@ public static partial class AdsEndpoints
         return new AdLimits(economy.Ads.MaxPerDay, economy.Ads.RewardAmount, TimeSpan.FromSeconds(economy.Ads.MinIntervalSeconds), NonceTtl);
     }
 
+    /// <summary>Teto da espera pelo Matchmaker na devolução do escrow órfão (P-417); passou dele, a resposta é a de sentado.</summary>
+    private static readonly TimeSpan OrphanWait = TimeSpan.FromSeconds(10);
+
     private static async Task<IResult> CreateSessionAsync(
-        HttpContext http, PgAdsStore store, TableRegistry tables, EconomyConfig economy, TimeProvider time, CancellationToken ct)
+        HttpContext http, PgAdsStore store, TableRegistry tables, Matchmaker matchmaker, EconomyConfig economy, TimeProvider time,
+        ILoggerFactory loggers, CancellationToken ct)
     {
         var sub = http.User.FindFirst("sub")?.Value;
         if (!Guid.TryParse(sub, out var user)) return Error(401, "UNAUTHORIZED", "Conta não encontrada.");
@@ -104,6 +109,11 @@ public static partial class AdsEndpoints
 
         var now = time.GetUtcNow();
         var r = await store.CreateSessionAsync(user, now, Limits(economy), ct);
+        // P-417: o escrow pode ser de uma mesa de outro processo, que não existe mais. O Matchmaker o devolve (P-402) e a
+        // sessão é tentada uma vez mais, também quando outro pedido do mesmo usuário já o tinha devolvido. O escrow de uma mesa
+        // deste processo não é tocado, então a segunda tentativa recusa de novo.
+        if (r.Status == AdSessionStatus.Seated && await ReturnOrphanAsync(matchmaker, user, loggers, ct))
+            r = await store.CreateSessionAsync(user, now, Limits(economy), ct);
         switch (r.Status)
         {
             case AdSessionStatus.Created:
@@ -118,6 +128,21 @@ public static partial class AdsEndpoints
                 return Error(429, "COOLDOWN", "Aguarde um pouco antes do próximo anúncio.", r.NextAvailableAt);
             default:
                 return Error(401, "UNAUTHORIZED", "Conta não encontrada.");
+        }
+    }
+
+    /// <summary>Pede a devolução ao Matchmaker; <c>false</c> só se ele não respondeu.</summary>
+    private static async Task<bool> ReturnOrphanAsync(Matchmaker matchmaker, Guid user, ILoggerFactory loggers, CancellationToken ct)
+    {
+        try
+        {
+            await matchmaker.ReturnOrphanEscrowAsync(user.ToString("D")).WaitAsync(OrphanWait, ct);
+            return true;
+        }
+        catch (Exception ex) when (ex is TimeoutException or ObjectDisposedException)
+        {
+            AdsLog.OrphanNotReturned(loggers.CreateLogger(typeof(AdsEndpoints)), user, ex.GetType().Name);
+            return false;
         }
     }
 

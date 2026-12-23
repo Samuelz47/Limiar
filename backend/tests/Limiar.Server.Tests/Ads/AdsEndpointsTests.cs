@@ -3,9 +3,13 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Limiar.Persistence;
+using Limiar.Contracts;
 using Limiar.Server.Ads;
+using Limiar.Server.Matchmaking;
 using Limiar.Server.Tests.Api;
 using Limiar.Server.Tests.Hubs;
+using Limiar.Server.Tests.Matchmaking;
+using Limiar.Server.Wallet;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -20,6 +24,9 @@ namespace Limiar.Server.Tests.Ads;
 internal sealed class AdsApp(string connectionString, TimeProvider time, FakeAdMob google, string[]? adUnits = null,
     NpgsqlDataSource? storeDataSource = null) : WebApplicationFactory<Program>
 {
+    /// <summary>A carteira que o Matchmaker usa, com as falhas que o teste quiser (P-417).</summary>
+    public FaultyCashOutWallet Wallet { get; private set; } = null!;
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Staging");
@@ -35,6 +42,8 @@ internal sealed class AdsApp(string connectionString, TimeProvider time, FakeAdM
             s.AddSingleton(time);
             s.RemoveAll<IAdMobKeySource>();
             s.AddSingleton(google.Source());
+            s.RemoveAll<IWalletService>();
+            s.AddSingleton<IWalletService>(sp => Wallet = new FaultyCashOutWallet(sp.GetRequiredService<PgWalletService>()));
             if (storeDataSource is not null)
             {
                 s.RemoveAll<PgAdsStore>();
@@ -270,13 +279,113 @@ public sealed class AdsEndpointsTests(AuthDatabase db) : IClassFixture<AuthDatab
     {
         await using var app = App();
         var (http, user) = await LoginAsync(app);
-        await using (var cmd = db.DataSource.CreateCommand(
-            $"INSERT INTO table_escrow (table_id, seat, owner_type, user_id, tier, stack) VALUES ('T-ads-{user:N}'::varchar(16), 0, 'user', '{user}', 'rookie', 500)"))
-            await cmd.ExecuteNonQueryAsync();
+        await SitAsync(app, user);
+        await AssertSeatedAsync(http, user);
+    }
 
+    // ------------------------------------------------ escrow órfão (P-417, D-152)
+
+    private static Task<JoinResult> JoinAsync(AdsApp app, Guid user) => app.Services.GetRequiredService<Matchmaker>().JoinAsync(
+        new JoinRequest(new MatchmakingPlayer(user.ToString(), "Nome", $"dev-{user}", "10.1.1.1"), "rookie", 500));
+
+    private static async Task SitAsync(AdsApp app, Guid user) => Assert.Equal(JoinStatus.Seated, (await JoinAsync(app, user)).Status);
+
+    /// <summary><c>409 SEATED</c>, sem sessão, com o escrow de 500 intacto e nada devolvido.</summary>
+    private async Task AssertSeatedAsync(HttpClient http, Guid user)
+    {
         var res = await http.PostAsync("/api/ads/session", null);
         Assert.Equal((HttpStatusCode.Conflict, "SEATED"), (res.StatusCode, await Code(res)));
         Assert.Equal(0, await db.LongAsync($"SELECT count(*) FROM ad_sessions WHERE user_id = '{user}'"));
+        Assert.Equal(500, await db.LongAsync($"SELECT stack FROM table_escrow WHERE user_id = '{user}'"));
+        Assert.Equal(0, await CrashPayments(user));
+    }
+
+    private Task<long> CrashPayments(Guid u) => db.LongAsync($"SELECT count(*) FROM chip_ledger WHERE user_id = '{u}' AND idempotency_key LIKE 'crash:%'");
+
+    private static async Task UntilAsync(Func<bool> condition)
+    {
+        var limit = DateTime.UtcNow.AddSeconds(20);
+        while (!condition())
+        {
+            Assert.True(DateTime.UtcNow < limit, "não aconteceu em 20 s");
+            await Task.Delay(5);
+        }
+    }
+
+    /// <summary>O escrow ficou numa mesa de outro processo: volta à carteira, uma vez, e o anúncio abre no mesmo pedido, também com pedidos juntos.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public async Task P_417_orphan_escrow_is_returned_and_the_session_opens(int requests)
+    {
+        await using var app = App();
+        var (http, user) = await LoginAsync(app);
+        var table = "m" + user.ToString("N")[..12];
+        await using (var dead = LimiarDbContext.CreateDataSource(db.ConnectionString)) // o processo que caiu
+            Assert.True((await new PgWalletService(new LedgerService(dead)).BuyInAsync(
+                new BuyInRequest(table, 0, "rookie", EscrowOwner.User(user.ToString()), 500, $"buyin:{table}:0:x"))).Ok);
+
+        var answers = await Task.WhenAll(Enumerable.Range(0, requests).Select(_ => http.PostAsync("/api/ads/session", null)));
+        Assert.All(answers, a => Assert.Equal(HttpStatusCode.OK, a.StatusCode));
+
+        Assert.Equal((2_000L, 1L), (await Balance(user), await CrashPayments(user)));
+        Assert.Equal(0, await db.LongAsync($"SELECT count(*) FROM table_escrow WHERE user_id = '{user}'"));
+        Assert.Equal(0, await db.LongAsync($"SELECT COALESCE(SUM(delta), 0)::bigint FROM chip_ledger WHERE ref_id = '{table}'"));
+    }
+
+    /// <summary>Saiu, mas o cash-out não teve resposta: assento em quarentena, com a mesa sã ou suspensa (04 A7).</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task P_417_seat_in_quarantine_still_gets_409_SEATED(bool suspended)
+    {
+        await using var app = App();
+        var (http, user) = await LoginAsync(app);
+        await SitAsync(app, user);
+        var matchmaker = app.Services.GetRequiredService<Matchmaker>();
+        app.Wallet.OnCashOut = (request, inner) => request.IdempotencyKey.StartsWith("crash:", StringComparison.Ordinal)
+            ? inner(request) // a carteira pagaria: só a guarda do Matchmaker impede
+            : suspended && !request.IdempotencyKey.EndsWith(":e", StringComparison.Ordinal)
+                ? new(WalletResult.Fail(ErrorCodes.InvalidAmount, 0))
+                : throw new TimeoutException("carteira sem resposta (teste)");
+        Assert.True((await matchmaker.LeaveAsync(user.ToString())).Ok);
+        await UntilAsync(() => matchmaker.QuarantinedSeats == 1);
+        Assert.Equal(suspended ? 1 : 0, matchmaker.SuspendedTables);
+
+        await AssertSeatedAsync(http, user);
+    }
+
+    /// <summary>O buy-in gravou e a resposta ainda não chegou ao Matchmaker: o jogador não está no registro, mas vai sentar.</summary>
+    [Fact]
+    public async Task P_417_buy_in_in_flight_still_gets_409_SEATED()
+    {
+        await using var app = App();
+        var (http, user) = await LoginAsync(app);
+        _ = app.Services.GetRequiredService<Matchmaker>();
+        var committed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        app.Wallet.OnBuyIn = async (request, inner) =>
+        {
+            var result = await inner(request);
+            committed.TrySetResult();
+            await answer.Task;
+            return result;
+        };
+        var join = JoinAsync(app, user);
+        await committed.Task.WaitAsync(TimeSpan.FromSeconds(20));
+
+        var ad = AssertSeatedAsync(http, user);
+        bool waited;
+        try
+        {
+            await Task.Delay(200);
+            waited = !ad.IsCompleted; // espera o laço, que está no buy-in
+        }
+        finally { answer.SetResult(); } // solto antes de qualquer asserção: o laço preso seguraria o fim do teste
+
+        await ad;
+        Assert.True(waited);
+        Assert.Equal(JoinStatus.Seated, (await join).Status);
     }
 
     [Fact]

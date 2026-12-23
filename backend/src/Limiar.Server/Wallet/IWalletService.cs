@@ -24,6 +24,20 @@ public sealed record CashOutRequest(string TableId, int Seat, long Amount, strin
     /// </summary>
     public BuyInRequest? Reverts { get; init; }
 
+    /// <summary>
+    /// Preenchido, é a <b>devolução do escrow órfão</b> deste dono (P-402): a carteira paga o stack inteiro que ler sob a trava e
+    /// ignora <see cref="Amount"/>, que é só o valor visto antes dela (SEC-R187-01, P-418). Montado só por <see cref="RefundOf"/>.
+    /// </summary>
+    public EscrowOwner? RefundsTo { get; init; }
+
+    /// <summary>A devolução de <paramref name="orphan"/>, com a chave do crash recovery (03 §5 regra 4).</summary>
+    public static CashOutRequest RefundOf(EscrowEntry orphan)
+    {
+        ArgumentNullException.ThrowIfNull(orphan);
+        return new(orphan.TableId, orphan.Seat, orphan.Stack,
+            $"crash:{orphan.TableId}:{orphan.Seat}:{orphan.HandNumber}:{orphan.Owner.UserId ?? "bot"}") { RefundsTo = orphan.Owner };
+    }
+
     /// <summary>O estorno de <paramref name="buyIn"/>: mesmo assento e valor, chave <c>revert:{chave}</c>.</summary>
     public static CashOutRequest RevertOf(BuyInRequest buyIn)
     {
@@ -96,6 +110,7 @@ public interface IWalletService
     /// <summary>
     /// Cash-out (paga e apaga o escrow) ou, com <see cref="CashOutRequest.Reverts"/>, o estorno de um buy-in: espera o
     /// commit dele em voo; sem buy-in gravado, volta <c>NOT_SEATED</c> e a chave dele passa a guardar a recusa (P-137).
+    /// Com <see cref="CashOutRequest.RefundsTo"/>, a devolução de um escrow órfão: paga o stack lido sob a trava (P-418).
     /// </summary>
     ValueTask<WalletResult> CashOutAsync(CashOutRequest request, CancellationToken ct = default);
 
