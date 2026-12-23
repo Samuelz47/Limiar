@@ -89,7 +89,8 @@ static CardDtoBase ProjectCard(Card card, CardState st, int ownerSeat, int? reci
 - Produção: `CryptoRandomSource` sobre `RandomNumberGenerator.GetInt32`. Fisher-Yates com rejeição implícita (sem viés de módulo).
 - O baralho é gerado e embaralhado **por mão**, dentro do `TableActor`, e nunca é serializado para fora do processo, exceto em `hand_history` **após** o fim da mão.
 - `SeededRandomSource` (xoshiro256**) só existe nos assemblies de teste e simulador. Teste de arquitetura: `Limiar.Server` não referencia `SeededRandomSource`.
-- Semente dos bots (`01` §9.1): `handId`, `seat` e `turnId` são públicos, então a semente é `HMAC-SHA256(segredo, handId ‖ seat ‖ turnId)` com segredo do servidor de ≥ 32 bytes, lido da configuração, nunca logado e nunca enviado ao cliente. Sem o segredo, um cliente que conheça o gerador prevê o ruído e os blefes do bot e deduz a força da mão dele. O servidor recusa subir sem o segredo fora de `Development`.
+- Semente dos bots (`01` §9.1): `handId`, `seat` e `turnId` são públicos, então a semente é `HMAC-SHA256(segredo, handId ‖ seat ‖ turnId)`. Sem o segredo, um cliente que conheça o gerador prevê o ruído e os blefes do bot e deduz a força da mão dele.
+- O segredo dos bots tem ≥ 32 bytes, sai do CSPRNG e é **novo a cada processo** (SEC-T12-10). Ele não vem da configuração, não é gravado nem logado e nunca vai ao cliente, então ninguém o conhece, nem quem opera o servidor. O `TableActorServices` recusa segredo ausente ou com menos de 32 bytes, em qualquer ambiente. Consequência aceita: depois de um restart, as decisões de um bot não podem ser reproduzidas a partir do log. O simulador e os testes usam segredo próprio, para serem reprodutíveis.
 
 ## A4. Autenticação e sessão
 - Guest-first: `POST /api/auth/guest` cria `users` + `auth_identities(provider='guest')` + carteira com bônus de cadastro (se o `device_hash` for inédito).
