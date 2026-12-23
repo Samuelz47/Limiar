@@ -1,4 +1,5 @@
 using System.Data;
+using System.Globalization;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -395,6 +396,43 @@ public sealed class LedgerService(NpgsqlDataSource dataSource, TimeSpan? operati
     }
 
     /// <summary>
+    /// Espera as escritas no escrow que um processo morto deixou em andamento no banco (P-437, SEC-R192-01): o <c>LOCK</c> só é
+    /// concedido quando toda transação que já escreveu, ou está escrevendo, em <c>table_escrow</c> terminou. Sem isso, um fim de mão
+    /// ainda executando teria um assento pago pelo stack antigo e outro pelo novo. A transação é só dela e termina logo: a trava não
+    /// pode continuar durante as devoluções, que escrevem na mesma tabela por outras conexões.
+    /// <para>
+    /// <c>false</c>: uma escrita não terminou em <see cref="OperationTimeout"/>; nada mudou no banco. O <c>lock_timeout</c> vale só
+    /// nesta transação (<c>set_config</c> local = <c>SET LOCAL</c>). Só no boot, com o servidor sem mesas, e <b>antes</b> de
+    /// qualquer listagem do escrow.
+    /// </para>
+    /// </summary>
+    public async Task<bool> WaitForEscrowWritersAsync(CancellationToken ct = default)
+    {
+        // O prazo é do banco; este teto maior só cobre o banco que não responde nem ao lock_timeout.
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(OperationTimeout * 2);
+        try
+        {
+            await using var c = await _ds.OpenConnectionAsync(timeout.Token);
+            await using var tx = await c.BeginTransactionAsync(IsolationLevel.ReadCommitted, timeout.Token);
+            var ms = Math.Max(1, (long)OperationTimeout.TotalMilliseconds); // 0 desligaria o prazo
+            await ExecAsync(c, tx, "SELECT set_config('lock_timeout', $1, true)", timeout.Token,
+                Text(ms.ToString(CultureInfo.InvariantCulture)));
+            await ExecAsync(c, tx, "LOCK TABLE table_escrow IN SHARE ROW EXCLUSIVE MODE", timeout.Token);
+            await tx.RollbackAsync(timeout.Token); // nada a gravar: só solta a trava
+            return true;
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.LockNotAvailable)
+        {
+            return false;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Vezes que o crash recovery tenta cada escrow que muda entre a leitura e a trava (P-418). Uma releitura basta para o
     /// commit em voo na queda; o limite existe para uma linha que não para de mudar não prender o boot.
     /// </summary>
@@ -403,7 +441,8 @@ public sealed class LedgerService(NpgsqlDataSource dataSource, TimeSpan? operati
     /// <summary>
     /// Crash recovery (03 §5 regra 4, LED-05): cada escrow restante volta ao dono pelo <c>stack</c> persistido, lido sob a trava
     /// (<c>crash_refund</c>), um por transação, com a chave <c>crash:{tableId}:{seat}:{handNumber}:{userId|bot}</c>.
-    /// Rodar de novo não credita duas vezes. Só pode rodar com o servidor sem mesas (no boot).
+    /// Rodar de novo não credita duas vezes. Só pode rodar com o servidor sem mesas (no boot), depois de
+    /// <see cref="WaitForEscrowWritersAsync"/>.
     /// <para>
     /// O escrow que mudou de mão (ou de dono) entre a listagem e a trava, porque o commit de um fim de mão estava em voo na queda,
     /// é tentado de novo com o que a trava leu (P-418), até <see cref="RecoveryAttemptsPerEscrow"/> vezes. <c>Skipped</c> conta o

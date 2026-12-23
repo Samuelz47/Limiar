@@ -97,13 +97,15 @@ class TableScreen extends ConsumerWidget {
     );
     if (seating == null) {
       // Ainda sem snapshot: o servidor manda um ao sentar; o `Resync` cobre o resto.
-      return TableFx(
-        child: Stack(
-          children: <Widget>[
-            Positioned.fill(child: _loading(topBar)),
-            const Positioned.fill(child: SettingsSheetHost()),
-            Positioned.fill(child: LeaveConfirmHost(onLeave: onLeave)),
-          ],
+      return _SettingsBack(
+        child: TableFx(
+          child: Stack(
+            children: <Widget>[
+              Positioned.fill(child: _loading(topBar)),
+              const Positioned.fill(child: SettingsSheetHost()),
+              Positioned.fill(child: LeaveConfirmHost(onLeave: onLeave)),
+            ],
+          ),
         ),
       );
     }
@@ -146,15 +148,17 @@ class TableScreen extends ConsumerWidget {
       return null;
     }
 
-    return TableFx(
-      overlay: FxOverlay(anchorFor: anchorFor),
-      child: _table(
-        context,
-        topBar: topBar,
-        placements: placements,
-        seatHeight: seatHeight,
-        message: message,
-        grid: grid,
+    return _SettingsBack(
+      child: TableFx(
+        overlay: FxOverlay(anchorFor: anchorFor),
+        child: _table(
+          context,
+          topBar: topBar,
+          placements: placements,
+          seatHeight: seatHeight,
+          message: message,
+          grid: grid,
+        ),
       ),
     );
   }
@@ -229,6 +233,26 @@ class TableScreen extends ConsumerWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Voltar do sistema (Android) com o sheet de ajustes aberto fecha só o sheet (P-442), como no
+/// Perfil: não sai da mesa nem manda nada ao servidor. Fechado, o voltar segue o de sempre.
+class _SettingsBack extends ConsumerWidget {
+  const _SettingsBack({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final open = ref.watch(settingsSheetOpenProvider);
+    return PopScope(
+      canPop: !open,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) ref.read(settingsSheetOpenProvider.notifier).close();
+      },
+      child: child,
     );
   }
 }

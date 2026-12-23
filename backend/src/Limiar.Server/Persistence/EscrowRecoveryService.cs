@@ -14,6 +14,10 @@ namespace Limiar.Server.Persistence;
 /// Com <c>Persistence:MigrateOnStartup = true</c>, aplica as migrações antes. Falha aqui derruba a partida: subir com
 /// escrow de mesa morta deixaria fichas presas e o usuário em <c>ALREADY_SEATED</c>.
 /// <para>
+/// <b>Escrita ainda em andamento</b> (P-437, SEC-R192-01): antes de listar o escrow, espera terminar o que o processo morto
+/// deixou executando no banco, até <see cref="LedgerService.OperationTimeout"/>. Vencido o prazo, registra e segue sem esperar.
+/// </para>
+/// <para>
 /// <b>Conferência do ledger de cada mesa recuperada</b> (P-186, M4-T29; P-256, D-119; como o encerramento da mesa suspensa,
 /// P-182): logo depois da última devolução de cada mesa, antes de começar a seguinte, o ledger dela (Σ débitos − estornos −
 /// cash-outs com <c>ref_id</c> = mesa) tem de ser igual ao escrow que ainda resta nela, normalmente 0 (P-418: o que resta em
@@ -51,6 +55,12 @@ public sealed class EscrowRecoveryService(
             log.LogWarning("Crash recovery desligado (Persistence:RecoverEscrowOnStartup=false): só para testes");
             return;
         }
+
+        // P-437: antes de qualquer listagem, inclusive a de baixo, que decide a mesa a conferir se uma devolução falhar.
+        if (!await ledger.WaitForEscrowWritersAsync(cancellationToken).ConfigureAwait(false))
+            log.LogWarning("Crash recovery: uma escrita do processo anterior em table_escrow não terminou em {Seconds} s; a recuperação " +
+                "segue sem esperar por ela. Se for um fim de mão, um assento pode sair pelo stack de antes da mão e outro pelo de " +
+                "depois; nesse caso sai o 4404 da mesa com a diferença (P-437)", ledger.OperationTimeout.TotalSeconds);
 
         var tables = (await ledger.ListEscrowAsync(cancellationToken).ConfigureAwait(false))
             .Select(e => e.TableId).Distinct(StringComparer.Ordinal).ToList();
