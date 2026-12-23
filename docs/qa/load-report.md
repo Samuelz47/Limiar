@@ -51,7 +51,7 @@ cp $LOAD_WORK/chaos-report.json $LOAD_WORK/2-caos.json; cp $LOAD_WORK/chaos-summ
 LOAD_CONNECTS_PER_IP=600 ./loadtest.sh chaos --clients 1000 --expect-429
 cp $LOAD_WORK/chaos-report.json $LOAD_WORK/3-caos-ip.json
 
-# 4) opcional: corte de rede aos 5 min com a api no ar (assentos ocupados, turno de 10 s correndo)
+# 4) opcional: corte de rede aos 5 min com a api no ar (sem as duas opções de IP, é o controle)
 LOAD_CONNECTS_PER_IP=600 ./loadtest.sh load --clients 1000 --duration-min 9 --drop-all-at-min 5 --expect-429
 cp $LOAD_WORK/load-report.json $LOAD_WORK/4-corte.json
 
@@ -72,7 +72,8 @@ Cada `load`/`chaos` sai com `0` quando os critérios passam **e** a conservaçã
 - **comando→evento**: do envio de cada ação (`PlaceBet`, `HitOrStay`, `ChooseReveal`) até o evento público que a aplica no próprio assento (`BetPlaced`/`PlayerHit`/`PlayerStayed`/`PlayerReady`); também comando→ack;
 - **RSS**: `VmRSS` do processo da api (`docker exec <api> cat /proc/1/status`) a cada 5 s; estabilidade = maior leitura dos últimos 15 min sobre a média do 1º minuto dessa janela;
 - **5xx**: sonda de 5 GETs/s em `/health`, `/api/rooms`, `/api/wallet` e `/api/me` com o JWT de um usuário sorteado (só leitura e sem rate limit por usuário: a loja e as recompensas ficam de fora, P-116/P-117);
-- **headless**: erros de comando, `BOT_FALLBACK`, dessincronias e quedas não provocadas reprovam.
+- **headless**: erros de comando, `BOT_FALLBACK`, dessincronias e quedas não provocadas reprovam;
+- **recusas** (P-363): acks `RATE_LIMITED` de qualquer método, `429` na abertura do WebSocket e fechamentos por excesso (log 4102 da api) reprovam no regime normal (`--expect-429` libera o `429` nos cenários de um IP só).
 
 A **conservação no banco** (`sql/conservation.sql`) confere `Σ carteiras + Σ escrow + Σ bancas = Σ chip_ledger` de entrada e saída do sistema (`signup_grant`, `admin_adjust`, `daily_login`, `ad_reward` e `shop_purchase`, como pede a P-103), toda carteira = Σ do seu `chip_ledger`, toda banca = Σ do seu `house_ledger`, nenhuma carteira negativa. **Só vale em repouso**: durante uma mão, as fichas no pote de quem saiu no meio dela ficam só na memória da mesa até o fim da mão (o escrow é gravado por mão). Numa leitura no meio da carga, a diferença é transitória (ex.: 70 fichas com 45 escrows abertos), e some quando as mesas fecham. O script espera o escrow esvaziar antes da conferência final.
 
@@ -188,11 +189,41 @@ A rajada **é** barrada pelo limite de produção quando todos saem do mesmo IP:
 
 `--drop-all-at-min 5`: as 1.000 conexões são cortadas de uma vez e os assentos continuam ocupados, com o turno de 10 s correndo. 2 estouros seguidos removem o jogador (`01` §7).
 
-_Pendente: resultados do corte de rede (600/min e controle) entram no próximo commit._
+| | Limite por IP folgado (controle) | **600/min**, todos no mesmo IP |
+|---|---|---|
+| De volta em 1 s / 10 s / 20 s / 30 s / 60 s | 1.000 em 0,9 s | 603 / 685 / 786 / 886 / 1.000 |
+| Última conexão | 0,9 s | **49 s** |
+| `429` / usuários recusados / máximo por usuário | 0 | **1.806** / 397 / 7 |
+| Ações automáticas por estouro de turno (`AutoActionTaken`) | **0** | **350** |
+| Removidos por AFK | **0** | **84** |
+| Conservação no fim | ok | ok (banca −170: bots cobriram as vagas) |
+| 5xx / p95 comando→evento / RSS máx. | 0 / 1,59 ms / 287 MB | 0 / 1,68 ms / 286 MB |
+
+Com o limite por IP fora do caminho, o corte não custa nem um turno. Com 600/min e todos no mesmo IP, a espera passa dos 10 s do turno e 84 jogadores perdem o assento (as fichas voltam à carteira). As ações automáticas foram contadas no `hand_history`. O harness reprovou a rodada de 600/min por 1 `NOT_SEATED` de um jogador já removido por AFK, que é a resposta certa do servidor. O máximo de latência dessas duas rodadas (39 s e 1 s) é do harness: a ação enviada antes do corte é medida contra o 1º evento do assento depois da volta; p95 e p99 não mudam.
 
 ## 6. Achados
 
-_Pendente: entram no próximo commit._
+### 6.1 Ritmo normal não bate em nenhum limite
+
+Em todas as rodadas, quem joga teve **0** acks `RATE_LIMITED` e **0** fechamentos por excesso, inclusive com o abuso ao lado. Os `429` só apareceram no cenário de 600/min com todos no mesmo IP. O cliente headless se limita a ≈ 9 chamadas/s, e os bots pensam de 0,8 a 2,5 s por ação.
+
+### 6.2 Volta em massa atrás de um IP só (P-392)
+
+O limite de 600 conexões/min por IP (`03` §3.1) só aparece quando mais de 600 conexões do **mesmo IP** voltam juntas. Numa queda da api, custa até ≈ 40 s de espera. Numa queda de rede com a api no ar, custa turnos e assentos (§5.2). Com 1.000 jogadores em operadoras e redes diferentes não é o caso; é preciso um IP com centenas de jogadores. Decidir se a v1.0 aceita o risco.
+
+### 6.3 Se a api não enxergar o IP do cliente, o limite vira global (P-393)
+
+A api só aceita `X-Forwarded-For` do IP em `ForwardedHeaders:KnownProxies` (`10.89.10.2`). Se o Caddy ganhar outro IP (P-16, P-39), todos os jogadores passam a ter o IP do proxy, e os limites por IP valem para o servidor inteiro: os 600/min deste relatório e os 10/min do `/api/auth/*` (`03` §3.7). Conferir na VPS antes da medida e do release, por exemplo com `SELECT count(*), count(DISTINCT signup_ip_hash) FROM users;` depois de cadastros de redes diferentes.
+
+### 6.4 Roteiro (corrigido nesta task)
+
+- `./loadtest.sh chaos` sem variáveis matava a api aos 90 s, no meio da rampa de 1.000 (≈ 150 s), e a carga era abortada. Os padrões agora são 600 s e 180 s.
+- O roteiro construía `limiar-api:local`, a tag que o staging usa. As tags da carga agora são `limiar-api:load` e `limiar-migrate:load`.
+- A api só pegava um `LOAD_CONNECTS_PER_IP` novo no `up` de depois do kill; `load` e `chaos` agora fazem o `up` antes de medir.
+
+### 6.5 Observação sobre o log
+
+Cada fechamento por excesso gera uma linha 4102 sem limitação (as de `429`, 4109, são 1 por minuto e por chave). Com 10 contas abusando foram ≈ 240 linhas/min. Cabe na rotação do compose (3 × 10 MB) por algumas horas; só importaria com muitas contas ao mesmo tempo.
 
 ## 7. Caos e achados da medida de 2026-12-18
 
@@ -220,7 +251,7 @@ A leitura "na hora do kill" é a que importa para o LED-05 ("valor antes da 1ª 
 
 ### 7.2 Script de migração quebrado (P-127, corrigido no #110)
 
-`dotnet ef migrations script --idempotent` (o passo `migrate` do deploy, M4-T15) gera um `DO $EF$ … END $EF$` em que o `UPDATE refresh_tokens …` da migração `20261216130005_RefreshReuseWindow` fica **sem `;`**, e o `psql` para com `syntax error at or near "END"` (linha 535 do script). Num banco vazio ou já migrado, o `migrate` falha do mesmo jeito: **ligar o PostgreSQL no staging (P-88) ou em produção pelo roteiro do `infra/README.md` não funciona hoje.** Correção sugerida: `;` no fim da string de `migrationBuilder.Sql(…)` (não muda o esquema) e um teste que aplique o script idempotente com o `psql` num container (o `DbRolesTests` aplica as migrações pelo EF, não pelo script). Não corrigido aqui (código de produção).
+`dotnet ef migrations script --idempotent` (o passo `migrate` do deploy, M4-T15) gera um `DO $EF$ … END $EF$` em que o `UPDATE refresh_tokens …` da migração `20261216130005_RefreshReuseWindow` fica **sem `;`**, e o `psql` para com `syntax error at or near "END"` (linha 535 do script). Num banco vazio ou já migrado, o `migrate` falha do mesmo jeito: **ligar o PostgreSQL pelo roteiro do `infra/README.md` não funcionava.** Correção sugerida à época: `;` no fim da string de `migrationBuilder.Sql(…)` (não muda o esquema) e um teste que aplique o script idempotente com o `psql` num container (o `DbRolesTests` aplica as migrações pelo EF, não pelo script). Não corrigido aqui (código de produção).
 
 ### 7.3 250 mesas (P-129, Orquestrador + GD)
 
@@ -237,7 +268,10 @@ Rodei o teste (as duas seeds da `Theory`, 5 e 6) **40 vezes seguidas**, a maior 
 | `backend/tests/Limiar.LoadTest/Program.cs` | console: opções, amostragem, relatório JSON, critérios |
 | `backend/tests/Limiar.LoadTest/LoadMetrics.cs` | percentil, janela de RSS, critérios de B4 (testados em `Limiar.Server.Tests/Headless/LoadMetricsTests.cs`) |
 | `backend/tests/Limiar.LoadTest/Probes.cs` | RSS (`/proc/<pid>/status`) e sonda HTTP de 5xx |
+| `backend/tests/Limiar.LoadTest/Refusals.cs` | conexão que conta `RATE_LIMITED`, `429` e quedas; volta em massa; corte de todas as conexões |
+| `backend/tests/Limiar.LoadTest/Abuse.cs` | cenário de abuso (no limite e acima dele) |
+| `backend/tests/Limiar.LoadTest/ServerLog.cs` | contagem no log da api (4102, 4109, erros) |
 | `backend/tests/Limiar.LoadTest/loadtest.sh` | `up`, `seed`, `check`, `load`, `chaos`, `down` |
-| `backend/tests/Limiar.LoadTest/compose.loadtest.yml` | override do compose (porta local, `ExcludeSameNetwork=false`, rede própria) |
+| `backend/tests/Limiar.LoadTest/compose.loadtest.yml` | override do compose (porta local, `ExcludeSameNetwork=false`, limite de conexões por IP, rede própria) |
 | `backend/tests/Limiar.LoadTest/sql/*.sql` | seed dos usuários e conservação no banco |
 | `backend/tests/Limiar.HeadlessClient/*` | aditivo: gancho `OnLatency`, `Duration`/`UserIdFor`/`OnTick` no `RunOptions`, `BeginStop`, mão/turno/prazo na mensagem de erro de comando |
