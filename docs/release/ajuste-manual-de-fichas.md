@@ -236,7 +236,11 @@ O log (§2), o diagnóstico (§8) e as mãos (§9) copiados para `/root` têm da
 - o Security terminou a revisão;
 - a decisão final está gravada no banco: o ajuste ou o encerramento (quadro D8), ou a decisão da flag (quadro F4). `acompanhar` não é decisão final.
 
-**Prazo máximo, mesmo com o caso aberto:** **[PO]** a definir.
+**Prazo máximo:** 30 dias depois de copiadas, mesmo com o caso aberto (decisão do PO em 2026-12-23, provisória). Este comando só lista as que já chegaram a 30 dias; não apaga nada:
+
+```bash
+find /root -maxdepth 1 -name 'limiar-*' -type f -mtime +29 -print
+```
 
 Veja o que há e apague **só os arquivos deste caso**. O `rm -i` pergunta antes de cada um; responda `y` para apagar:
 
