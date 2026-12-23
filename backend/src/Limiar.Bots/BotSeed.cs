@@ -4,9 +4,9 @@ using System.Security.Cryptography;
 namespace Limiar.Bots;
 
 /// <summary>
-/// Semente reprodutível da decisão: <c>hash(handId, seat, turnId)</c> (01 §9.1). Estável entre
-/// processos e plataformas (não usa <c>GetHashCode</c>). É um HMAC-SHA256 com uma chave obrigatória de
-/// pelo menos <see cref="MinSecretBytes"/> bytes: como o <c>handId</c> é público (03 §3.5), sem chave um
+/// Semente reprodutível da decisão: HMAC-SHA256 de <c>(handId, seat, turnId)</c> (01 §9.1). Estável entre
+/// processos e plataformas (não usa <c>GetHashCode</c>). A chave do servidor é obrigatória, com
+/// pelo menos <see cref="MinSecretBytes"/> bytes: como o <c>handId</c> é público (03 §3.5), sem ela um
 /// cliente poderia prever os blefes (04 A3).
 /// </summary>
 public static class BotSeed
