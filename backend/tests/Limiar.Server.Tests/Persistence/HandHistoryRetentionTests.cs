@@ -13,7 +13,8 @@ namespace Limiar.Server.Tests.Persistence;
 [Collection("pg")]
 public sealed class HandHistoryRetentionTests(PgContainerFixture pg)
 {
-    private static readonly DateTimeOffset Now = new(2026, 12, 23, 12, 0, 0, TimeSpan.Zero);
+    // No passado: o trigger do banco (P-432) mede a idade pelo relógio real, e não pelo relógio falso do job.
+    private static readonly DateTimeOffset Now = new(2026, 6, 1, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
     public async Task Deletes_only_what_is_older_than_30_days_in_batches_and_touches_nothing_else()
