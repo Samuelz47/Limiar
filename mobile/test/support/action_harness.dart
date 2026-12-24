@@ -124,28 +124,38 @@ class _FixedStore extends TableStore {
 }
 
 /// Mesa completa (`TableScreen`) com [state] no store e [commands] ligados. [onLeave] é o
-/// `LeaveTable` da tela.
+/// `LeaveTable` da tela. Com [route], a tela vai numa rota (o voltar do sistema precisa dela).
 Widget actionHarness({
-  required TableState state,
+  required TableState? state,
   FakeCommands? commands,
   VoidCallback? onLeave,
   ServerClock? clock,
+  bool route = false,
 }) {
+  final screen = Builder(
+    builder: (context) => MediaQuery.fromView(
+      view: View.of(context),
+      child: PixelGrid(child: TableScreen(onLeave: onLeave)),
+    ),
+  );
   return ProviderScope(
     overrides: [
       tableStoreProvider.overrideWith(() => _FixedStore(state)),
-      serverClockProvider.overrideWithValue(clock ?? clockFor(state)),
+      serverClockProvider.overrideWithValue(
+        clock ?? (state == null ? ServerClock() : clockFor(state)),
+      ),
       tableCommandsProvider.overrideWithValue(commands),
     ],
-    child: Directionality(
-      textDirection: TextDirection.ltr,
-      child: Builder(
-        builder: (context) => MediaQuery.fromView(
-          view: View.of(context),
-          child: PixelGrid(child: TableScreen(onLeave: onLeave)),
-        ),
-      ),
-    ),
+    child: route
+        ? WidgetsApp(
+            color: const Color(0xFF000000),
+            pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
+              settings: settings,
+              pageBuilder: (context, a, b) => builder(context),
+            ),
+            home: screen,
+          )
+        : Directionality(textDirection: TextDirection.ltr, child: screen),
   );
 }
 
