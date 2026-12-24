@@ -301,7 +301,7 @@ Soma dos débitos: 1.000 + 3.500 + 300 + 200 = 5.000, igual ao pacote.
 | Comprar, gastar e pedir o dinheiro de volta em série | **3 reembolsos em 180 dias** na conta ou no aparelho → compra nova suspensa até revisão manual e flag `refund_abuse`. O jogo continua liberado. 1 ou 2 reembolsos não geram punição | Reembolsos em 02/01, 10/02 e 05/03 → compra suspensa em 05/03 (IAP-22) |
 | Comprar em A, perder de propósito para B e pedir reembolso em A | A fica com a dívida; e o sinal novo abaixo marca o par | A compra 35.000, entrega 30.000 a B e é reembolsada com 5.000 na carteira: debita 5.000, dívida de 30.000 |
 | Vender fichas por fora (B paga A em dinheiro) | Proibido nos Termos; mesmo sinal | — |
-| Conta nova para fugir da dívida | O bônus de cadastro é 1× por aparelho (§3.1), e a suspensão vale para o aparelho. Isso segura o jogador comum, **não** quem usa app adulterado (ver "O que resta") | No mesmo aparelho, a conta nova nasce com 0 |
+| Conta nova para fugir da dívida | O bônus de cadastro é 1× por aparelho (§3.1), e a suspensão vale para o aparelho. Isso segura o jogador comum, **não** quem usa app adulterado (ver "O que resta"). Excluir a conta e criar outra também não deve apagar a suspensão: o Security pediu à M4-T33 (#222) que a compra de conta excluída guarde o hash do aparelho por 180 dias | No mesmo aparelho, a conta nova nasce com 0 |
 
 **Sinal pedido ao Security (`04` A5): `purchase_transfer_suspect`.** Conta A comprou nos últimos 7 dias e, desde a compra, perdeu para **um mesmo humano B** um líquido ≥ 5.000 fichas **e** ≥ 50% do que comprou. Não depende de haver reembolso. O líquido do par é, em cada mão, a perda de A dividida entre os ganhadores na proporção do ganho de cada um, menos o caminho inverso. "Desde a compra" = desde a mais antiga dentro da janela. Bot entra na divisão dos ganhos, mas nunca é B. (IAP-23)
 - **Segundo gatilho:** quando A é reembolsada, a conta é refeita sobre todas as mãos de A desde a compra que ainda existam (até 30 dias). Sem ele, bastaria esperar o 8º dia. Ex.: A compra 15.000 no dia 1, entrega 12.000 a B no dia 10 e é reembolsada no dia 12: 80% → flag.
@@ -316,13 +316,16 @@ Soma dos débitos: 1.000 + 3.500 + 300 + 200 = 5.000, igual ao pacote.
 | 3 reembolsos em 180 dias | Impede **novas** compras na conta e no aparelho | Chega tarde: as dez compras são anteriores ao 1º reembolso |
 | `purchase_transfer_suspect` | Marca A e B na rodada seguinte do job (até 1 h) | Só avisa; as fichas de B dependem da revisão |
 | Pagar de verdade, a métrica de reembolso (§5) e a chave de desligar (§8.9) | Cada tentativa exige dinheiro real; reembolso acima de 5% chama atenção, e a venda pode parar na hora | Depende de alguém olhar |
+| Aviso de dívida grande (abaixo) | O PO sabe na hora, com o repasse ainda recente e B revisável | Não desfaz nada sozinho |
 | As lojas | Podem negar reembolso repetido | Não controlamos nem conhecemos o critério |
+
+**Aviso de dívida grande.** Quando um reembolso faz a dívida total da conta chegar a **35.000 fichas ou mais**, o servidor avisa o PO na hora, pelo canal do monitor, sem esperar a fila de revisão. Um aviso por vez que a dívida cruza o valor, sem nome nem dado pessoal. Ex.: saldo 0 e dez reembolsos de 80.000 → avisa no 1º (dívida 80.000) e não repete nos outros nove; um reembolso de 5.000 sem saldo não avisa. (IAP-28)
 
 **"Por aparelho" não é barreira contra fraude.** O `device_hash` vem de um identificador que o próprio app informa: um app adulterado troca de "aparelho" à vontade.
 
 **Conclusão:** as três regras bastam para **descobrir** o golpe e parar a repetição, **não para impedir a primeira vez**. O dano é de inflação e jogo justo: ficha não vira dinheiro pelo jogo, e o valor reembolsado volta para quem pagou. Mas fichas assim podem ser vendidas por fora.
 
-**Pergunta ao PO (não é regra; nada acima depende dela):** quer uma trava antifraude só para comprador novo? Proposta: nos **7 dias** depois da 1ª compra do aparelho, no máximo **3 compras a cada 24 h**. Não limita valor por compra nem quem já é cliente. O golpe do exemplo cairia de 800.000 para 240.000 fichas no primeiro dia. Quem quiser burlar ainda pode esperar os 7 dias, trocar de aparelho ou adulterar o app: a trava encarece o golpe comum, não o impede.
+**Pergunta ao PO (não é regra; nada acima depende dela):** quer uma trava antifraude só para comprador novo? Proposta: nos **7 dias** depois da 1ª compra do aparelho, no máximo **3 compras a cada 24 h**, contadas por conta **e** por aparelho (só por aparelho, trocar o identificador zeraria a conta). O Security aceita o risco sem a trava, mas também a recomenda. Não limita valor por compra nem quem já é cliente. O golpe do exemplo cairia de 800.000 para 240.000 fichas no primeiro dia. Quem quiser burlar ainda pode esperar os 7 dias, trocar de conta e de aparelho ou adulterar o app: a trava encarece o golpe comum, não o impede.
 
 ### 8.8 Textos obrigatórios
 
@@ -348,12 +351,13 @@ Na tela de compra, antes do botão: quantidade e preço da loja; "Fichas são vi
     { "sku": "chips_80k", "chips": 80000, "priceCentsBrl": 4990 }
   ],
   "refundAbuse": { "count": 3, "windowDays": 180 },
+  "largeDebtAlertChips": 35000,
   "sandboxReviewDailyChips": 200000
 }
 ```
 - **Chave de desligar:** a venda precisa poder ser desligada no servidor sem publicar app. Desligada, não abre compra nova, mas credita e reembolsa as que já existem.
 - **M4-T40:** a tela de §8.4 e §8.8; conferir se o aparelho do revisor da loja devolve o sinal de idade (sem ele, a compra não abre e a revisão pode falhar); arte nova (ícone dos 4 pacotes) só com decisão do PO (regra de ouro 13). Sem arte, texto e o ícone de ficha que já existe bastam.
-- **Security e QA:** o sinal de §8.7 no `04` A5; os `IAP-01` e `IAP-06..27` no `04` B2; as consultas de §5.
+- **Security e QA:** o sinal de §8.7 no `04` A5; os `IAP-01` e `IAP-06..28` no `04` B2; as consultas de §5.
 
 | ID | O que prova |
 |---|---|
@@ -366,10 +370,11 @@ Na tela de compra, antes do botão: quantidade e preço da loja; "Fichas são vi
 | IAP-22, IAP-23 | Abuso de reembolso e repasse (os dois gatilhos) |
 | IAP-24, IAP-25 | Reembolso desfeito, repetido e fora de ordem; aviso falso |
 | IAP-26, IAP-27 | Sandbox na revisão da loja; quantidade diferente de 1 |
+| IAP-28 | Aviso de dívida grande: uma vez ao cruzar o valor |
 
 ## Changelog
 | Data | ID | Resumo | Autor |
 |---|---|---|---|
 | 2026-12-03 | D-000 | Versão inicial | Game Designer & Economista |
 | 2026-12-19 | D-086 | M4-T12: nomes das salas alinhados ao app e à ficha da loja (Novato / Intermediária / Alta; P-67); §5 ganha as definições e o ponteiro para `docs/qa/economy-queries.sql`, com o shop como ralo na conservação (P-103). Nenhum número mudou; `economy.json` confirmado como final de v1.0 | Game Designer & Economista |
-| 2026-12-24 | D-190 | M4-T38, compra de fichas com dinheiro real (D-184): cabeçalho e §1 (quarta fonte, paga), §5 (métricas, conservação) e §8 nova (quatro pacotes aprovados pelo PO, sem teto de gasto, idade, entrega, conservação sem o ajuste de mesa (P-507), reembolso com dívida de fichas, repasse, textos, testes IAP-01 e IAP-06..IAP-27 propostos; correções da revisão do Security, SEC-R220-01 a 07 e pedidos à M4-T39). A dívida de fichas no reembolso aguarda o PO | Game Designer & Economista |
+| 2026-12-24 | D-190 | M4-T38, compra de fichas com dinheiro real (D-184): cabeçalho e §1 (quarta fonte, paga), §5 (métricas, conservação) e §8 nova (quatro pacotes aprovados pelo PO, sem teto de gasto, idade, entrega, conservação sem o ajuste de mesa (P-507), reembolso com dívida de fichas, repasse, textos, testes IAP-01 e IAP-06..IAP-28 propostos; correções da revisão do Security, SEC-R220-01 a 07 e pedidos à M4-T39). A dívida de fichas no reembolso aguarda o PO | Game Designer & Economista |
