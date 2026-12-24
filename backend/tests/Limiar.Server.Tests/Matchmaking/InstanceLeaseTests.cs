@@ -256,10 +256,10 @@ public sealed class PgInstanceLeaseTests(PgContainerFixture pg)
         public void StopApplication() => _stopping.Cancel();
     }
 
-    private static async Task<bool> WithinAsync(TimeSpan limit, Func<bool> condition)
+    private static async Task<bool> WithinAsync(TimeSpan limit, Func<Task<bool>> condition)
     {
         var end = DateTime.UtcNow + limit;
-        while (!condition())
+        while (!await condition())
         {
             if (DateTime.UtcNow >= end) return false;
             await Task.Delay(20);
@@ -280,7 +280,7 @@ public sealed class PgInstanceLeaseTests(PgContainerFixture pg)
 
         await db.ScalarAsync($"SELECT count(pg_terminate_backend(({Holder})))");
 
-        Assert.True(await WithinAsync(TimeSpan.FromSeconds(15), () => gate.ConfirmAsync().AsTask().GetAwaiter().GetResult() is { } n && n != first),
+        Assert.True(await WithinAsync(TimeSpan.FromSeconds(15), async () => await gate.ConfirmAsync() is { } n && n != first),
             "a trava não foi retomada sem esperar o intervalo do monitor");
         Assert.True(gate.Held);
         Assert.False(life.ApplicationStopping.IsCancellationRequested); // a sessão antiga ainda soltando a trava não é "outra api"
@@ -320,14 +320,14 @@ public sealed class PgInstanceLeaseTests(PgContainerFixture pg)
         await other.OpenAsync();
         await using var take = new NpgsqlCommand($"SELECT pg_advisory_lock({InstanceLock.LockSpace}, {InstanceLock.LockKey})", other);
         var taken = take.ExecuteNonQueryAsync();
-        Assert.True(await WithinAsync(TimeSpan.FromSeconds(10), () =>
-            db.ScalarAsync("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted").GetAwaiter().GetResult() > 0));
+        Assert.True(await WithinAsync(TimeSpan.FromSeconds(10), async () =>
+            await db.ScalarAsync("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted") > 0));
         await db.ScalarAsync($"SELECT count(pg_terminate_backend(({Holder})))");
         await taken;
 
         Assert.Equal(ErrorCodes.ServerDraining, (await h.JoinAsync(userB)).ErrorCode);
         Assert.Equal(0, await db.ScalarAsync($"SELECT count(*) FROM chip_ledger WHERE user_id = '{b}' AND reason = 'table_buyin'"));
-        Assert.True(await WithinAsync(TimeSpan.FromSeconds(InstanceLock.TakenGraceSeconds + 10), () => life.ApplicationStopping.IsCancellationRequested),
+        Assert.True(await WithinAsync(TimeSpan.FromSeconds(InstanceLock.TakenGraceSeconds + 10), () => Task.FromResult(life.ApplicationStopping.IsCancellationRequested)),
             "outra api com a trava e esta não parou");
         Assert.False(gate.Held);
         Assert.Equal(await db.GrantedAsync(), await db.ChipsInSystemAsync());

@@ -30,7 +30,9 @@ public sealed class Review127128SecurityTests(ITestOutputHelper output)
     /// a leitura do ledger pendurada, o laço — que é <b>global</b>, de todas as mesas — não atendia nem um <c>SyncAsync</c>.
     /// Agora a regravação é uma <b>rodada da mesa</b> (<c>Matchmaker.OnCatchUpDueAsync</c>): uma tentativa, com as leituras
     /// curtas (<see cref="Matchmaker.CatchUpRoundReadTimeoutMs"/>). A leitura pendurada passa do teto, a rodada falha e o laço
-    /// segue (asserção invertida).
+    /// segue (asserção invertida). A leitura só é solta depois, então sem o teto o laço nunca responderia; e a contagem de
+    /// leituras prova que foi <b>uma</b> tentativa. Nada aqui depende da velocidade da máquina (o prazo de 1 s de antes perdia
+    /// para o teto de 500 ms com a CPU disputada).
     /// </summary>
     [Fact]
     public async Task SEC_R128_01_catch_up_round_of_a_waiting_cash_out_does_not_block_the_global_loop()
@@ -51,12 +53,16 @@ public sealed class Review127128SecurityTests(ITestOutputHelper output)
         // A próxima repetição da quarentena roda a regravação; a leitura do ledger dela não responde.
         wallet!.BlockAudits();
         await StepClockUntilAsync(h, wallet.AuditEntered);
+        var reads = wallet.Audits.Count;
         var sync = h.Matchmaker.SyncAsync();
-        var first = await Task.WhenAny(sync, Task.Delay(1_000));
+        var first = await Task.WhenAny(sync, Task.Delay(20_000));
+        var readsAfter = wallet.Audits.Count;
+        wallet.ReleaseAudits(); // antes das asserções: sem o teto, o encerramento do harness ficaria preso na leitura
         output.WriteLine($"laço respondeu com a regravação pendurada? {first == sync}");
         Assert.Same(sync, first); // SEC-R128-01 corrigido (P-201): o laço responde com a leitura da regravação pendurada
+        Assert.Equal(reads, readsAfter); // uma tentativa por rodada: o laço não esperou por outra leitura
+        Assert.InRange(Matchmaker.CatchUpRoundReadTimeoutMs, 1, 500); // e o teto dela continua curto
 
-        wallet.ReleaseAudits();
         await sync;
         escrow!.Down = false;
         await h.AdvanceUntilAsync(() => !h.Registry.TryGetTable(t, out _));
