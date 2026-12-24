@@ -1,15 +1,17 @@
 # Política das lojas e do AdMob para o jogo (P-171)
 
-> **Para quem:** o PO, antes de investir na publicação. **Data das consultas:** 2026-12-23. **Autor:** Game Designer & Economista.
+> **Para quem:** o PO, antes de investir na publicação. **Data das consultas:** 2026-12-23 (§7, venda de fichas: 2026-12-24). **Autor:** Game Designer & Economista.
 > Não é parecer jurídico. Os pontos marcados **[REVISÃO JURÍDICA]** precisam de advogado.
 >
 > Cada afirmação é de um de três tipos: **Política** (o que a página oficial diz, com trecho), **Leitura** (interpretação nossa) e **Só a loja** (ninguém fora dela responde). As siglas `[G1]`, `[A1]` etc. apontam para a lista de fontes no fim.
 >
-> **Produto avaliado** (`01`, `02`, `ficha-da-loja.md`): cartas com rodadas de aposta em fichas virtuais, 4 a 6 assentos, bots, contas convidadas; sem compra no app, sem saque, sem prêmio; loja de cosméticos paga em fichas, sem item aleatório; login diário em sequência de 7 dias; vídeo premiado do AdMob que credita 300 fichas, até 3 por dia; público inicial no Brasil.
+> **Produto avaliado** (`01`, `02`, `ficha-da-loja.md`): cartas com rodadas de aposta em fichas virtuais, 4 a 6 assentos, bots, contas convidadas; **compra de fichas com dinheiro real** pela cobrança da loja (D-184; `02` §8), sem saque, sem prêmio; loja de cosméticos paga em fichas, sem item aleatório; login diário em sequência de 7 dias; vídeo premiado do AdMob que credita 300 fichas, até 3 por dia; público inicial no Brasil.
 
 ---
 
 ## Resumo para o PO
+
+> **Mudou em 2026-12-24 (D-184):** o jogo passa a vender fichas. O efeito nas lojas, no AdMob e na lei, mais o passo a passo do PO, está em **§7**. O resto do documento foi ajustado onde dependia de "ficha não se compra".
 
 ### Veredito
 
@@ -25,7 +27,8 @@ Nenhuma fonte lida diz que este app é proibido. Nenhuma diz, com todas as letra
 
 | # | Risco | Peso | Por quê |
 |---|---|---|---|
-| R1 | **Recompensa em fichas contestada pelo AdMob.** As fichas do anúncio entram na carteira, vão para a mesa e podem acabar com outro jogador | Alto | É a única fonte de receita prevista, e a política diz que ponto "que possa ser transferido a outra pessoa" não é permitido `[M1]` |
+| R0 | **Vender fichas de um jogo com aposta, no Brasil** (P-567). **[REVISÃO JURÍDICA]** | Alto | Com dinheiro na entrada, cai o argumento de que não há dinheiro nenhum; e o país acabou de proibir a aposta de quota fixa. Detalhe em §7.5 |
+| R1 | **Recompensa em fichas contestada pelo AdMob.** As fichas do anúncio entram na carteira, vão para a mesa e podem acabar com outro jogador | Alto | Era a única receita prevista (agora há também a venda de fichas), e a política diz que ponto "que possa ser transferido a outra pessoa" não é permitido `[M1]` |
 | R2 | **Classificação 18 anos no Brasil** (e 18+ na Apple). A `ficha-da-loja.md` hoje prevê "12 anos" e "12+/17+", e isso está desatualizado | Alto | Menos público; bloqueio de não verificados; declarar faixa menor pode gerar reclassificação `[B1]` `[B2]` `[A2]` |
 | R3 | **Lei brasileira:** o jogo ser tratado como "jogo de azar ou equivalente" proibido para menores, o que exigiria verificação de idade sem autodeclaração e **vedar contas de menores** (o app cria a conta convidada sozinho, no primeiro acesso). **[REVISÃO JURÍDICA]** | Médio | O decreto fala em "equivalentes" "nos termos" de artigos sobre casas de jogos, bilhetes lotéricos e apostas, e não cita jogo simulado: dá para ler estreito ou largo `[B5]` `[B8]` |
 | R4 | **AdMob não serve anúncio** sem site do desenvolvedor, `app-ads.txt` e aprovação na revisão de prontidão | Médio | Pré-requisito objetivo, que hoje não está no checklist `[M4]` `[M5]` |
@@ -39,7 +42,7 @@ Nenhuma fonte lida diz que este app é proibido. Nenhuma diz, com todas as letra
 | D1 | Qual faixa etária declarar | **Aceitar 18+.** Responder o questionário dizendo que há jogo de azar simulado e que ele é frequente; público-alvo só adulto. Os Termos e o FAQ já dizem 18 anos |
 | D2 | Em quais países publicar na v1.0 | **Só Brasil** no início. Deixar a Coreia de fora enquanto não houver número de classificação |
 | D3 | Manter o Rewarded pagando fichas apostáveis | **Manter, mas perguntar ao suporte do AdMob antes de publicar** (texto em §3.2). Se a resposta for não, as saídas são: (a) o vídeo paga algo que não vai à mesa (moeda só de cosméticos), ou (b) v1.0 sem anúncio. As duas mudam `02` |
-| D4 | Contratar parecer jurídico | **Sim**, um só, com a lista de §5 |
+| D4 | Contratar parecer jurídico | O PO decidiu lançar sem parecer (D-176). **Com a venda de fichas, recomendamos rever só isto:** uma consulta curta sobre §7.5 antes de ligar a venda (P-567) |
 | D5 | Configuração de anúncios | Manter bloqueada a categoria "Gambling & Betting (18+)", bloquear também "Social Casino Games" e as demais categorias adultas, e limitar o teto de classificação dos anúncios no app (task de código) |
 | D6 | Corrigir a `ficha-da-loja.md` | **Sim**, com os trechos de §4 |
 | D7 | Site do desenvolvedor para o `app-ads.txt` | Criar junto da página de Termos e Política (item 9 do `README.md` desta pasta) |
@@ -54,9 +57,9 @@ Nenhuma fonte lida diz que este app é proibido. Nenhuma diz, com todas as letra
 
 Jogo simulado aparece em outro ponto: um app que queira exibir **anúncios de jogo de dinheiro real** não pode ter "simulated gambling content (for example, social casino apps; apps with virtual slot machines)" `[G1]`.
 
-**Leitura.** O jogo não é de dinheiro real: não há dinheiro de entrada nem prêmio. É jogo de azar simulado (aposta, pote, blefe). Consequência prática: **não pode** exibir anúncio de casa de aposta.
+**Leitura.** O jogo não é de dinheiro real: a ficha pode ser comprada, mas não há prêmio nem volta para dinheiro. É jogo de azar simulado (aposta, pote, blefe). Consequência prática: **não pode** exibir anúncio de casa de aposta.
 
-**O que o transformaria em jogo de dinheiro real:** dinheiro (ou item comprado com dinheiro) posto na mesa **junto de** prêmio com valor real. No nosso caso, qualquer um destes abriria o problema: saque, troca de fichas por prêmio ou voucher, torneio com brinde, sorteio, ou venda de fichas somada a um jeito de transferir ou revender. Vender fichas sem saque não cai na definição do trecho acima, mas muda classificação e anúncios, e está fora do escopo da v1.0 (`AGENTS.md` regra 10).
+**O que o transformaria em jogo de dinheiro real:** dinheiro (ou item comprado com dinheiro) posto na mesa **junto de** prêmio com valor real. No nosso caso, qualquer um destes abriria o problema: saque, troca de fichas por prêmio ou voucher, torneio com brinde, sorteio, ou venda de fichas somada a um jeito de transferir ou revender. Vender fichas sem saque não cai na definição do trecho acima, mas pesa na classificação, nos anúncios e na lei: §7.
 
 **Só a loja.** Se o revisor aceita a apresentação do app.
 
@@ -66,7 +69,7 @@ Jogo simulado aparece em outro ponto: um app que queira exibir **anúncios de jo
 
 **Política (governo).** O Guia Prático da ClassInd, 5ª edição (2025), tem o eixo "Interatividade", aplicável "a todas obras ou produtos classificáveis", e nele, sob "não recomendado para menores de 18 anos", o item D.7.2, "Funcionalidade de aposta ou simulação de jogos de azar": "Promove, simula ou incentiva a realização de apostas com moeda real, **ou** apresenta probabilidades, rankings ou resultados que reproduzem a lógica e a dinâmica de jogos de azar." `[B1]` (negrito nosso). O parágrafo seguinte liga o risco a apostar, "potencialmente envolvendo transações com moeda real".
 
-**Leitura.** A primeira metade do texto não nos alcança (não há moeda real). A segunda, lida sozinha, alcança: a mesa reproduz a dinâmica de aposta. A redação é ambígua para jogo sem dinheiro; por isso tratamos **18 anos como cenário provável, não certo**. Outros critérios que já dão piso: publicidade no app, 12 anos (D.4.2); mecanismo de retorno frequente, 16 anos (D.6.5) `[B1]`. Anúncio de produto adulto dentro do app leva a 18 (D.7.6, e art. 51 da Portaria 1.048) `[B1]` `[B2]`.
+**Leitura.** A primeira metade do texto não nos alcança (aposta-se ficha, não moeda real; com a venda, a distância diminui: §7.4). A segunda, lida sozinha, alcança: a mesa reproduz a dinâmica de aposta. A redação é ambígua para jogo sem dinheiro; por isso tratamos **18 anos como cenário provável, não certo**. Outros critérios que já dão piso: publicidade no app, 12 anos (D.4.2); mecanismo de retorno frequente, 16 anos (D.6.5) `[B1]`. Anúncio de produto adulto dentro do app leva a 18 (D.7.6, e art. 51 da Portaria 1.048) `[B1]` `[B2]`.
 
 **Outros países** (páginas do IARC e do PEGI, não do questionário): Austrália, mínimo R 18+ para jogo com "simulated gambling" `[I1]`; PEGI, "Simulation of gambling, like games of chance that are normally carried out in casinos or gambling halls, will be classified with a PEGI 18." `[I2]`; ESRB cita "simulated gambling" na faixa Teen e a escala genérica do IARC, na faixa 12+ `[I1]`. As páginas do Google e do IARC ainda listam jogo simulado sob PEGI 12 `[G3]` `[I1]`: divergem do site do PEGI, que usamos.
 
@@ -86,7 +89,7 @@ Jogo simulado aparece em outro ponto: um app que queira exibir **anúncios de jo
 
 ### 1.5 Leis brasileiras que o Google cita
 
-O ECA Digital (Lei 15.211/2025), com duas obrigações destacadas: usar os dados de faixa etária das lojas quando o app for voltado a crianças e adolescentes ou de acesso provável por eles, e não ter caixas de recompensa nesses jogos `[G4]`. A página é traduzida por IA e o próprio Google avisa que pode conter erros. Não temos caixa de recompensa: a loja vende item escolhido, com preço fixo, por fichas que não se compram.
+O ECA Digital (Lei 15.211/2025), com duas obrigações destacadas: usar os dados de faixa etária das lojas quando o app for voltado a crianças e adolescentes ou de acesso provável por eles, e não ter caixas de recompensa nesses jogos `[G4]`. A página é traduzida por IA e o próprio Google avisa que pode conter erros. Não temos caixa de recompensa: a loja vende item escolhido, com preço fixo e conhecido antes. A compra de fichas também é de quantidade fixa.
 
 ---
 
@@ -102,7 +105,7 @@ O ECA Digital (Lei 15.211/2025), com duas obrigações destacadas: usar os dados
 
 A definição de jogo de azar **real** é apostar com dinheiro real "or in-game currency that may be exchanged for real money"; a de **simulado** é "Betting or wagering without using real money or in-game currency that can be exchanged for real money." `[A2]`
 
-**Leitura.** O jogo é "simulado" pela definição da própria Apple. As regras 5.3.3 e 5.3.4 não se aplicam. O vídeo premiado é permitido. Vira jogo real se as fichas puderem ser trocadas por dinheiro.
+**Leitura.** O jogo é "simulado" pela definição da própria Apple. As regras 5.3.3 e 5.3.4 não se aplicam, mesmo com a venda de fichas (§7.3). O vídeo premiado é permitido. Vira jogo real se as fichas puderem ser trocadas por dinheiro.
 
 **Só a loja.** A regra 5.1.1(ix) pede que apps de áreas muito reguladas, entre elas "gambling", sejam enviados por pessoa jurídica `[A1]`. Lemos como voltada a jogo real, mas se a conta da Apple for de pessoa física, o revisor pode questionar.
 
@@ -137,7 +140,7 @@ Para a loja do Brasil, a Apple usa os selos do Ministério da Justiça na autocl
 
 **Política.** A restrição de inventário sobre jogo é para quem "enables users to participate in online, real-money gambling or any internet-based game where money or other items of value are paid or wagered in exchange for the opportunity to win real money or prizes based on the outcome of the game." `[M2]`
 
-**Leitura.** Não há prêmio real, então o app não cai na restrição. Não achamos certificação nem pedido prévio para o **app que exibe** anúncios.
+**Leitura.** Não há prêmio real, então o app não cai na restrição. Com a venda de fichas, a primeira metade do trecho ("money (…) paid or wagered") passa a nos descrever, e só a falta de prêmio real nos deixa fora: por isso a pergunta de §3.2 também cobre este ponto. Não achamos certificação nem pedido prévio para o **app que exibe** anúncios.
 
 Dois pontos fáceis de confundir:
 - "Social Casino Games" na página de categorias sensíveis é categoria de **anúncio** (o anunciante), que o app pode bloquear; vem liberada. "Gambling & Betting (18+)" vem bloqueada `[M3]`.
@@ -151,11 +154,17 @@ Dois pontos fáceis de confundir:
 - Dinheiro, cripto e vale-presente nunca.
 - Antes de cada vídeo, dizer com clareza o que fazer e o que se ganha; o vídeo só toca se o jogador escolher, e dá para pular.
 
-**Leitura.** A favor: a ficha não vale dinheiro, não sai do app e não há envio entre contas (`02` §7). Contra: numa mesa com outros humanos, a ficha perdida numa aposta passa a ser do outro. A política não fala de aposta dentro do jogo. **Não dá para afirmar nem um nem outro.** A tela de Recompensas já mostra o valor no botão ("ASSISTIR +300") e é opcional.
+**Leitura.** A favor: a ficha não vale dinheiro, não sai do app e não há envio entre contas (`02` §7). Contra: numa mesa com outros humanos, a ficha perdida numa aposta passa a ser do outro; e a mesma ficha agora também é vendida no app. A política não fala de aposta dentro do jogo. **Não dá para afirmar nem um nem outro.** A tela de Recompensas já mostra o valor no botão ("ASSISTIR +300") e é opcional.
 
 **Só a loja.** Pergunta sugerida ao suporte do AdMob (o PO envia):
 
-> "Our free card game uses virtual chips with no real-world value: they cannot be bought, cashed out, gifted or exchanged for prizes. A rewarded ad grants a fixed number of chips. Players later wager chips against other players, so chips can move from one player's balance to another through gameplay. Does this reward comply with the 'non-transferable' requirement in your rewarded ads policy?"
+> "Our free-to-play card game (rated 18+) uses virtual chips. Chips can be obtained for free (daily login and rewarded ads) and can also be purchased with real money through Google Play Billing and Apple In-App Purchase. Chips can never be cashed out, exchanged for money, gifts or prizes, used outside the app, or sent directly to another user. A rewarded ad grants a fixed number of chips, shown before the ad. Players then wager chips against other players, so chips can move from one player's balance to another through gameplay.
+>
+> 1. Does this reward comply with the 'non-transferable' requirement in your rewarded ads policy?
+> 2. Does selling the same chips as an in-app purchase change your answer?
+> 3. Since no real money or prize can ever be won, is it correct that the app is not subject to the Online Gambling publisher restriction?"
+
+Se já foi enviada a versão antiga, que dizia "they cannot be bought", **mandar esta como correção**: uma resposta baseada na frase errada não vale para o app. Se a resposta for não, a saída (a) do D3 continua servindo: o vídeo paga algo que não vai à mesa.
 
 ### 3.3 Restrições de inventário, menores e certificação
 
@@ -200,7 +209,8 @@ Só o que está no texto oficial; o enquadramento é do advogado.
 
 | # | Norma | Trecho | Pergunta |
 |---|---|---|---|
-| J1 | Lei das Contravenções, art. 50, §3º, a `[B7]` | Jogo de azar é "o jogo em que o ganho e a perda dependem exclusiva ou principalmente da sorte" | Sem valor apostado nem prêmio, há jogo de azar? Há sorte "principalmente", num jogo com blefe e decisão? |
+| J0 | Venda de fichas (§7.5) | Art. 50 das Contravenções, art. 49 e 39 do CDC, Decreto 7.962 e Marco Legal | **A mais importante:** vender fichas sem saque, num jogo com aposta entre jogadores, é lícito a uma pessoa física no Brasil? |
+| J1 | Lei das Contravenções, art. 50, §3º, a `[B7]` | Jogo de azar é "o jogo em que o ganho e a perda dependem exclusiva ou principalmente da sorte" | Com fichas que podem ser compradas, mas sem prêmio nem saque, há jogo de azar? Há sorte "principalmente", num jogo com blefe e decisão? |
 | J2 | ECA Digital (Lei 15.211/2025), arts. 6º IV e 9º `[B4]`; Decreto 12.880/2026, arts. 15 e 18 `[B5]` | Proibidos a menores: "jogos de azar, apostas, loterias e equivalentes, nos termos do disposto nos art. 80 e art. 81, caput, inciso VI, da Lei nº 8.069, de 13 de julho 1990, e no art. 26, caput, inciso I, da Lei nº 14.790, de 29 de dezembro de 2023" (detalhe abaixo) | A remissão limita "equivalentes" ao que esses artigos cobrem, ou um jogo simulado sem dinheiro cabe? Se couber, o que o app precisa fazer além da faixa 18 nas lojas? |
 | J3 | ECA Digital, arts. 20 e 22 `[B4]` | Veda caixa de recompensa e perfilamento para publicidade a menores | Confirmar que a loja de cosméticos não é caixa de recompensa e como tratar anúncios |
 | J4 | Guia da ClassInd, D.7.2 e D.6.5 `[B1]`; Portaria MJSP 1.048/2025, arts. 45, 48, 50 e 51 `[B2]` | App distribuído só em digital é autoclassificado pelo IARC; o MJSP pode revisar. O art. 50 manda exibir a faixa dentro do app nas categorias do art. 48 (entre elas, apps que "promovam a realização de apostas, conforme a Lei nº 14.790") | Qual a faixa correta? O art. 50 nos alcança? |
@@ -222,7 +232,7 @@ Só o que está no texto oficial; o enquadramento é do advogado.
 
 **De onde vem a vedação à autodeclaração:**
 - art. 9º, §1º, da **Lei** 15.211: para o que for "impróprio, inadequado ou proibido para menores de 18", verificação "a cada acesso", "vedada a autodeclaração" `[B4]`;
-- art. 18, I, do **Decreto**: no cadastro, "vedado o desbloqueio por autodeclaração", mas para quem "oferte ou intermedeie a compra e a venda" dos produtos do art. 15, §1º, I a VII `[B5]`. O advogado avalia se isso alcança um app gratuito, sem venda. O art. 15 do decreto, sozinho, pede "mecanismos eficazes" e não fala em autodeclaração.
+- art. 18, I, do **Decreto**: no cadastro, "vedado o desbloqueio por autodeclaração", mas para quem "oferte ou intermedeie a compra e a venda" dos produtos do art. 15, §1º, I a VII `[B5]`. Com a venda de fichas, há compra e venda no app; falta saber se o jogo é um dos produtos do inciso VI (§7.4). O art. 15 do decreto, sozinho, pede "mecanismos eficazes" e não fala em autodeclaração.
 
 ---
 
@@ -234,12 +244,125 @@ Só o que está no texto oficial; o enquadramento é do advogado.
 | Se o Rewarded com fichas apostáveis é aceito | A política não trata; só o AdMob responde (§3.2) |
 | Se os revisores aceitam as capturas e os textos | Julgamento caso a caso |
 | Se existe norma do Ministério da Fazenda sobre jogo gratuito simulado | Busca em sites do governo não achou; isso não prova que não exista |
-| Regulamentos da ANPD sobre verificação de idade | Não lidos nesta pesquisa |
+| Se o sinal de idade da loja basta para um jogo com aposta simulada e venda de fichas | O guia da ANPD não cita o caso (§7.4) |
+| Se vender fichas sem saque é lícito, e quem é o "fornecedor" (loja ou PO) | A lei não trata do caso (§7.5); P-567 e P-569 |
+| Imposto da venda e o que cada loja recolhe no Brasil | Não achado nas páginas das lojas; contador |
+| Se só anúncio, sem venda, já torna público o endereço no Play | A página diz "monetize on Google Play", sem definir. Com a venda, a pergunta perde efeito |
 | Regras de outros países além do resumo de §1.2 e §2.2 | Fora do público inicial |
 
 ---
 
-## 7. Fontes (todas consultadas em 2026-12-23)
+## 7. Venda de fichas com dinheiro real (D-184, D-190)
+
+As regras do jogo estão em `02` §8. Aqui está o que as lojas, o AdMob e a lei pedem. Consultas em 2026-12-24.
+
+### 7.1 O que muda, em uma tela
+
+| Onde | Continua aceito? | O que muda |
+|---|---|---|
+| **Google Play** | **Sim, pela leitura.** Sem prêmio de valor real, segue fora da regra de dinheiro real | Cobrança do Play obrigatória; endereço completo do PO fica público |
+| **App Store** | **Sim, pela leitura.** A ficha comprada não volta a ser dinheiro, então segue "Simulated Gambling" | In-App Purchase, contrato de apps pagos; ficha comprada não pode vencer |
+| **AdMob** | **Sem resposta.** A dúvida do prêmio intransferível fica mais delicada, porque a mesma ficha agora também se vende | Pergunta nova em §3.2 |
+| **Lei brasileira** | **É o maior risco, e está aberto.** Há dinheiro pago para ter fichas que se apostam | §7.5; P-567 |
+
+**Recomendação:** desenvolver a compra, mas **só ligar a venda** com P-567 (lei), P-568 (idade) e P-569 (dados do vendedor) respondidas. O `02` §8.9 pede uma chave para o app ser publicado com a venda desligada.
+
+### 7.2 Google Play
+
+**Política.**
+- Moeda virtual vendida no app "must use Google Play's billing system", e "In-app virtual currencies must only be used within the app or game title for which they were purchased." `[G7]`
+- A cobrança do Play **não** pode ser usada em "content or services that facilitate online gambling" `[G7]`: vale para jogo de dinheiro real, cuja definição inclui apostar "in-app items purchased with money" **para ganhar** "a prize of real world monetary value" `[G1]`.
+- Preço e condições claros, e o preço mostrado no app igual ao da tela de cobrança `[G7]`.
+- Compra não confirmada pelo desenvolvedor em 3 dias é devolvida sozinha `[G8]`.
+- Reembolso: o Google pode devolver pelas regras dele; depois de 48 h da compra, manda o jogador falar com o desenvolvedor `[G9]`. O PO também pode devolver pelo Play Console, "in accordance with your policy" `[G10]`.
+- A lista de compras anuladas cobre pedido do jogador, contestação no cartão e devolução, só dos últimos 30 dias; devolução do desenvolvedor sem a opção de revogar não aparece. O Google pede regra igual para todos, gradual e avisada ao jogador `[G11]`.
+
+**Leitura.** Faltando saque e prêmio, a compra não transforma o jogo em dinheiro real. O que transformaria: saque, brinde, ou um mercado de fichas tolerado por nós. Por isso o `02` §8.7 vigia o repasse. A dívida de fichas do `02` §8.6 é a "revogação" que o Google descreve.
+
+**Só a loja.** Se a opção de revogar aparece no Play Console para compra avulsa, ou só pela API (a ajuda lida só a descreve para assinatura).
+
+### 7.3 App Store
+
+**Política** `[A1]`:
+- 3.1.1: moeda do jogo só por In-App Purchase; "Any credits or in-game currencies purchased via in-app purchase may not expire".
+- 5.3.3: In-App Purchase não pode comprar crédito "for use in conjunction with real money gaming of any kind".
+- 2.3.2: descrição e capturas têm de avisar o que exige compra à parte.
+- Reembolso: o jogador pede à Apple (reportaproblem.apple.com) `[A4]`. A Apple avisa o servidor, e orienta tratar o saldo do jogo e explicar ao jogador `[A5]`. Ela também pode **desfazer** um reembolso, e aí o conteúdo tem de voltar `[A6]`.
+
+**Leitura.** A definição de "Gambling" da Apple exige dinheiro real ou moeda do jogo "that may be exchanged for real money" `[A2]`. A nossa se compra, mas não se troca de volta: segue "Simulated Gambling", 18+. O questionário também passa a declarar compras no app.
+
+**Só a loja.** Vender crédito aumenta a chance de o revisor aplicar a 5.1.1(ix), que pede pessoa jurídica para "gambling" (§2.1). A conta do PO é de pessoa física.
+
+### 7.4 Classificação e idade
+
+**Política (governo).** No Guia da ClassInd, compra com moeda real que melhora o desempenho no jogo é critério de **14 anos** (D.5.1), e a compra aparece como aviso "Compras on-line" (F.2). O aviso F.3 cobre "mecanismos de aposta ou jogos de azar com valores monetários" `[B1]`.
+
+**Leitura.** A compra sozinha não passa de 14. Mas o D.7.2 (18 anos) fala do risco "potencialmente envolvendo transações com moeda real": com venda de fichas, **18 anos deixa de ser só provável e passa a ser o esperado**. Não há item aleatório, então o D.7.5 (caixa de recompensa) não nos alcança. O questionário do IARC tem de ser respondido de novo se a venda entrar depois da primeira publicação.
+
+**ECA Digital.**
+- Para produto proibido a menores: verificação de idade "a cada acesso", "vedada a autodeclaração" (Lei, art. 9º, §1º) `[B4]`. Quem **vende** produto proibido verifica no cadastro ou na compra, impedindo menores de concluir a operação (Decreto, art. 18) `[B5]`. Antes, esse art. 18 parecia não nos tocar, por não haver venda; **agora há venda**. Se alcança depende de o jogo ser "equivalente" a jogo de azar (J2).
+- A ANPD publicou o guia de aferição de idade em 2026-12-09. A adaptação vai até **2027-03-17**, e a fiscalização das soluções começa em 2027-03-18 `[B10]`.
+- O guia diz que o sinal de idade da loja pode bastar "em especial" em "situações de menor risco ou de fornecedores de menor porte", mas que produto **proibido** exige mecanismo próprio `[B11]`. As perguntas e respostas dizem que nem todo jogo precisa aferir idade e que a única vedação expressa a jogos é a caixa de recompensa `[B12]`.
+- As lojas já oferecem o sinal: Play Age Signals (beta; faixa `18+`; respostas para todos os usuários até 2026-12-11) `[G12]` e Declared Age Range, que no Brasil exige iOS 27.1 e o usuário aceitar compartilhar `[A7]`. A Apple ainda bloqueia o download de app 18+ por quem não provou ser adulto `[A3]`.
+
+**Leitura.** Exigir o sinal `18+` na compra (`02` §8.3) é barato e cobre o art. 18 na leitura estreita. Na leitura larga, faltariam verificação própria e a trava no app inteiro.
+
+### 7.5 Lei brasileira
+
+Só o que está no texto oficial. **[REVISÃO JURÍDICA]**
+
+| Norma | O que diz | O que a venda muda |
+|---|---|---|
+| Lei das Contravenções, art. 50 `[B7]` | Contravenção penal: "estabelecer ou explorar jogo de azar (…) mediante o pagamento de entrada **ou sem ele**"; jogo de azar é aquele em que ganho e perda dependem "exclusiva ou principalmente da sorte" | Antes, o argumento era "não há dinheiro nenhum". Agora há dinheiro na entrada das fichas. A favor: não há ganho em dinheiro, e a mão tem decisão e blefe. A lei não responde ao caso |
+| MP 1.394/2026, arts. 1º e 3º `[B6]` | Proíbe aposta de quota fixa, inclusive em jogo on-line. Aposta: pôr "determinado valor em risco na expectativa de obtenção de prêmio cujo montante é definido por fator de multiplicação" | Leitura: não alcança. O pote vem dos jogadores, sem multiplicador, e não é prêmio em dinheiro. A MP tramita e pode mudar |
+| Marco Legal dos Jogos, Lei 14.852/2024, art. 5º, p. único `[B13]` | Não é "jogo eletrônico" o jogo "que ofereça algum tipo de aposta, com prêmios em ativos reais **ou virtuais**, ou que envolva resultado aleatório" | Pela letra, o Limiar pode ficar **fora** do Marco Legal, com ou sem venda, e sem os benefícios dele. O art. 17 (compra por criança só com consentimento do responsável) é atendido por não vender a menor |
+| CDC, art. 49 `[B14]` | Quem contrata fora do estabelecimento pode desistir em **7 dias** e recebe tudo de volta | O texto não abre exceção para conteúdo digital já usado, e não diz que ela existe. Por isso o `02` §8.6 aceita sempre no prazo e recolhe as fichas. **Dúvida:** se a dívida de fichas pode ser vista como ônus ao consumidor |
+| CDC, art. 39, I e IX `[B14]` | Veda impor limite quantitativo "sem justa causa" e recusar venda a quem paga à vista | **Dúvida:** se proteger o jogador e conter abuso é justa causa para o teto de gasto e a suspensão por reembolsos. Mitigação: regra escrita nos Termos, igual para todos, com revisão manual |
+| Decreto 7.962/2013, arts. 2º, 4º e 5º `[B15]` | Quem vende por meio eletrônico mostra "em local de destaque" **nome, CPF ou CNPJ, endereço físico** e eletrônico; resumo antes da compra; confirmação imediata; resposta em até 5 dias; como exercer o arrependimento | **Dúvida:** se o fornecedor é a loja ou o PO. Se for o PO, CPF e endereço dele vão para dentro do app (P-569) |
+
+### 7.6 Quanto a loja fica
+
+| Loja | Hoje no Brasil | Depois |
+|---|---|---|
+| **App Store** | Com o Small Business Program: comissão de **10% + 5%** de processamento = 15%. Sem o programa: 21% + 5% = 26% `[A8]` | — |
+| **Google Play** | **15%** no primeiro US$ 1 milhão por ano, com inscrição; 30% acima `[G13]` | 10% + taxa de cobrança a partir de **2027-09-30** ("Rest of World"; o Brasil não é citado pelo nome). A taxa de cobrança fora dos mercados já lançados ainda não foi divulgada `[G14]` |
+
+Exemplo, antes de imposto: no pacote de R$ 4,90, ficam R$ 4,17 com os programas de 15%; na App Store sem o programa, R$ 3,63. Imposto do PO e o que cada loja recolhe no Brasil: **não respondido** nas páginas lidas; é pergunta para contador.
+
+### 7.7 Pessoa física: o que fica público (P-538, P-571)
+
+- **Google Play:** conta pessoal mostra nome legal, país e e-mail; "If you monetize on Google Play, Google displays your full address." `[G15]` **Vender fichas é monetizar no Play: o endereço completo do PO fica público.** O perfil de pagamentos não aceita caixa postal, e o nome dele aparece ao cliente e no recibo `[G16]`.
+- **App Store:** a conta individual mostra o **nome legal** como vendedor `[A9]`. Endereço público só achamos exigido para "trader" na União Europeia; como a v1.0 é só Brasil, não se publica, mas a declaração tem de ser feita `[A10]`.
+- **Como não expor a casa:** conta de organização, que mostra os dados da empresa. Exige pessoa jurídica e número D-U-N-S (grátis, até 30 dias) `[G15]`. Se um CNPJ com endereço comercial serve ao PO, e qual tipo, é pergunta para contador. **Melhor decidir antes de criar as contas.**
+
+### 7.8 Passo a passo do PO
+
+**Antes de tudo:** decidir pessoa física ou empresa (§7.7). Trocar depois dá trabalho nas duas lojas.
+
+**App Store** (App Store Connect, com a conta titular)
+1. Aceitar a versão atual do contrato do Apple Developer Program. Os termos do Brasil estão nela `[A8]`.
+2. **Business → Agreements → Paid Apps → View and Agree to Terms.** Sem isso não se vende. Não dá para desfazer `[A11]`.
+3. Na mesma tela, **Bank Accounts → Add Bank Account**. O titular da conta tem de ser quem está inscrito no programa `[A12]`.
+4. **Tax Forms → Add Tax Info.** Todo desenvolvedor preenche um formulário dos EUA; fora de lá, a tela faz perguntas e escolhe o certo (W-8BEN, W-8BEN-E ou W-8ECI) `[A13]`. Depois de enviado, correção só pelo suporte.
+5. Inscrever-se no **App Store Small Business Program** (10% em vez de 21%) `[A14]`.
+6. Declarar a situação de "trader", mesmo sem vender na Europa `[A10]`.
+7. Criar os 3 produtos **consumíveis**: `chips_5k`, `chips_15k`, `chips_35k`, com os preços do `02` §8.1, só no Brasil. Refazer o questionário de idade.
+8. Gerar a chave da API do servidor e cadastrar o endereço dos avisos de reembolso. A M4-T39 dirá o endereço e onde guardar a chave. **Nunca** colar a chave em conversa ou no repositório.
+
+**Google Play** (Play Console, com a conta proprietária)
+1. **Settings → Payments profile → Create payments profile**: nome legal, endereço físico, e-mail de atendimento e o nome que sai na fatura `[G16]`. O país não muda depois.
+2. Cadastrar a conta bancária, no **mesmo país** do perfil `[G16]`.
+3. Responder à verificação do Brasil quando o Google pedir (e-mail "Informações importantes sobre sua Conta do Google" e aviso no console): nome, endereço com comprovante, CPF e, para empresa, CNPJ `[G4]`.
+4. **Associated developer accounts:** criar o grupo de contas e aceitar a **taxa de 15%**. Sem inscrição, ela não vale `[G17]`.
+5. Criar os mesmos 3 produtos, com os mesmos preços, só no Brasil. Refazer a classificação de conteúdo e declarar compras no app.
+6. Criar a conta de serviço para o servidor, com permissão de ver dados financeiros (a lista de compras anuladas exige) `[G11]`. O passo exato sai na M4-T39.
+7. Ao devolver dinheiro, sempre com **revogar** a compra (§7.2).
+
+**Depois, nas duas:** uma compra de teste e um reembolso de teste com a M4-T40, antes de ligar a venda.
+
+---
+
+## 8. Fontes (consultadas em 2026-12-23; as de §7, em 2026-12-24)
 
 "Sem data" quer dizer que a página não mostra data de atualização.
 
@@ -250,6 +373,17 @@ Só o que está no texto oficial; o enquadramento é do advogado.
 - `[G4]` Requisitos para o Brasil, com ECA Digital (sem data; tradução por IA): https://support.google.com/googleplay/android-developer/answer/6223646?hl=pt-BR
 - `[G5]` Famílias (sem data): https://support.google.com/googleplay/android-developer/answer/9893335?hl=en
 - `[G6]` Metadata (sem data): https://support.google.com/googleplay/android-developer/answer/9898842?hl=en
+- `[G7]` Payments (sem data): https://support.google.com/googleplay/android-developer/answer/9858738?hl=en
+- `[G8]` One-time product purchase lifecycle: https://developer.android.com/google/play/billing/lifecycle/one-time
+- `[G9]` Request a refund on Google Play (sem data): https://support.google.com/googleplay/answer/15574897?hl=en
+- `[G10]` Manage your app's orders and issue refunds (sem data): https://support.google.com/googleplay/android-developer/answer/2741495?hl=en
+- `[G11]` Voided Purchases API: https://developers.google.com/android-publisher/voided-purchases
+- `[G12]` Play Age Signals (beta): https://developer.android.com/google/play/age-signals/overview e https://developer.android.com/google/play/age-signals/use-age-signals-api
+- `[G13]` Service fees (sem data): https://support.google.com/googleplay/android-developer/answer/112622?hl=en
+- `[G14]` Understanding Google Play's lower service fees (sem data; calendário por região): https://support.google.com/googleplay/android-developer/answer/16954621?hl=en
+- `[G15]` Required information to create a Play Console developer account (sem data): https://support.google.com/googleplay/android-developer/answer/13628312?hl=en
+- `[G16]` Create a payments profile (sem data): https://support.google.com/googleplay/android-developer/answer/7161426?hl=en
+- `[G17]` Taxa de 15%, inscrição (sem data): https://support.google.com/googleplay/android-developer/answer/10632485?hl=en
 
 **AdMob e Google Ads**
 - `[M1]` Policies for ad units that offer rewards (sem data): https://support.google.com/admob/answer/7313578?hl=en
@@ -265,6 +399,17 @@ Só o que está no texto oficial; o enquadramento é do advogado.
 - `[A1]` App Review Guidelines (atualizada em 2026-10-16): https://developer.apple.com/app-store/review/guidelines/
 - `[A2]` Age ratings values and definitions (sem data): https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions/ . As tabelas (13+, 18+, A12, A18, Austrália, Coreia e RCN) foram lidas no HTML completo da página, baixado direto, e não em resumo de busca. Parte das leituras automáticas não traz as seções recolhidas: conferir abrindo cada seção no navegador
 - `[A3]` Age requirements for apps distributed in Brazil, Australia, Singapore, Utah, and Louisiana (2026-02-24): https://developer.apple.com/news/?id=f5zj08ey
+- `[A4]` Solicitar reembolso (2026-09-18): https://support.apple.com/pt-br/118223
+- `[A5]` Handling refund notifications: https://developer.apple.com/documentation/storekit/handling-refund-notifications
+- `[A6]` notificationType (`REFUND`, `REFUND_REVERSED`): https://developer.apple.com/documentation/appstoreservernotifications/notificationtype
+- `[A7]` Age assurance (sem data): https://developer.apple.com/support/age-assurance/
+- `[A8]` Changes to iOS in Brazil, taxas (sem data): https://developer.apple.com/support/app-distribution-in-brazil/
+- `[A9]` Program enrollment (sem data): https://developer.apple.com/help/account/membership/program-enrollment/
+- `[A10]` DSA trader requirements (sem data): https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-trader-requirements/
+- `[A11]` Sign and update agreements (sem data): https://developer.apple.com/help/app-store-connect/manage-agreements/sign-and-update-agreements/
+- `[A12]` Enter banking information (sem data): https://developer.apple.com/help/app-store-connect/manage-banking-information/enter-banking-information/
+- `[A13]` Provide tax information (sem data): https://developer.apple.com/help/app-store-connect/manage-tax-information/provide-tax-information/
+- `[A14]` App Store Small Business Program (sem data): https://developer.apple.com/app-store/small-business-program/
 
 **IARC e PEGI**
 - `[I1]` IARC, Ratings definitions (sem data): https://globalratings.com/ratings-definitions/
@@ -280,8 +425,15 @@ Só o que está no texto oficial; o enquadramento é do advogado.
 - `[B7]` Decreto-Lei nº 3.688/1941: https://www.planalto.gov.br/ccivil_03/decreto-lei/del3688.htm
 - `[B8]` Lei nº 8.069/1990 (ECA), arts. 80 e 81: https://www.planalto.gov.br/ccivil_03/leis/l8069.htm
 - `[B9]` Lei nº 14.790/2023, art. 26: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2023/lei/l14790.htm
+- `[B10]` Secom, guia da ANPD e prazos (dezembro de 2026): https://www.gov.br/secom/pt-br/acompanhe-a-secom/noticias/2026/12/anpd-publica-guia-sobre-mecanismos-de-afericao-de-idade-e-estende-prazo-para-plataformas-se-adaptarem
+- `[B11]` ANPD, Guia Orientativo Mecanismos de Aferição de Idade (dezembro de 2026; p. 27, 28 e 35): https://www.gov.br/anpd/pt-br/centrais-de-conteudo/materiais-educativos-e-publicacoes/guia-mecanismos-de-afericao-de-idade.pdf/@@display-file/file
+- `[B12]` ANPD, Perguntas e respostas sobre o ECA Digital (2026-07-30): http://www.gov.br/anpd/pt-br/assuntos/eca-digital/perguntas_respostas_eca_digital_30072026.pdf/@@display-file/file
+- `[B13]` Lei nº 14.852/2024 (Marco Legal dos Jogos Eletrônicos): https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2024/lei/l14852.htm ; regulamento, Decreto nº 13.138/2026, que na proteção de menores remete ao Decreto 12.880: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2026/decreto/d13138.htm
+- `[B14]` Lei nº 8.078/1990 (CDC): https://www.planalto.gov.br/ccivil_03/leis/l8078compilado.htm
+- `[B15]` Decreto nº 7.962/2013 (comércio eletrônico): https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2013/decreto/d7962.htm
 
 ## Changelog
 | Data | ID | Resumo | Autor |
 |---|---|---|---|
 | 2026-12-23 | D-173 | Criação: política do Google Play, App Store e AdMob para o jogo, com riscos e decisões do PO (P-171) | Game Designer & Economista |
+| 2026-12-24 | D-190 | M4-T38 (D-184): venda de fichas. §7 nova (lojas, idade, lei, taxas, dados públicos e passo a passo do PO); pergunta ao AdMob de §3.2 reescrita; trechos que diziam que ficha não se compra corrigidos; R0, D4 e J0; as fontes viram §8 | Game Designer & Economista |
