@@ -24,11 +24,12 @@ Os textos para o público estão prontos (M4-T37, D-180). **Publicar no site e e
 | `…/contato` | Nome do estúdio e **mastsoftware.contato@gmail.com** | `termos.md`, abertura |
 | `…/app-ads.txt` | Arquivo do AdMob | M4-T31 |
 
-Regras para gerar as páginas: os comentários HTML (`<!-- … -->`) não aparecem; nada mais é cortado. Não há `[PO]` nos textos públicos. Há dois campos que se preenchem **na hora de publicar** (abaixo).
+Regras para gerar as páginas: os comentários HTML (`<!-- … -->`) não aparecem; nada mais é cortado. Há marcadores que **bloqueiam a publicação** com a venda ligada (abaixo) e dois campos que se preenchem **na hora de publicar**.
 
 ## Marcas dentro dos textos
 
 - **`{{DOCUMENTO_DO_VENDEDOR}}` e `{{ENDERECO_DO_VENDEDOR}}`** (Termos §5; saem se a venda ficar desligada): **o repositório é público**, então CPF, CNPJ e endereço **nunca** entram em arquivo, commit, PR ou mensagem. São preenchidos só na página publicada, fora do git, depois da decisão pessoa física ou empresa (P-569). A M4-T31 não publica a página enquanto sobrar `{{`, e o HTML já preenchido não volta para o repositório.
+- **`[REVISÃO JURÍDICA]`** (Termos §5.1 e FAQ) e **`[PO]`** (Termos §5.1, dívida de fichas): **não publicar com eles**. O primeiro sai com a resposta do advogado (P-567) e o segundo com o seu OK no #220. Saem também se a venda ficar desligada.
 - **⏳ Em construção** (`<!-- M4-Txx -->`): descreve função que o app ainda não tem (compra: M4-T39/T40; salvar e excluir conta: M4-T33/T34; prazos de limpeza automática). Quem entrega a task tira o ⏳. **Antes de enviar às lojas (M4-T16), procurar `⏳` e `Em construção`: não pode sobrar nada que o build não faça.**
 - **`<!-- venda:inicio -->` … `<!-- venda:fim -->`** e **`<!-- venda -->`**: trechos que **saem se o app for publicado com a venda desligada** (a M4-T38 recomenda isso até a consulta do P-567). Nesse caso, também: na ficha, seguir "Se o app for enviado antes da compra"; no formulário, "compras no app: não" e sem a linha de compras e de faixa de idade.
 - Se os blocos de venda saírem, renumerar as seções dos Termos (a §5 some).
@@ -55,7 +56,7 @@ Fontes citadas: [LGPD](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/
 | Ajuste de saldo, suspensão e contestação | Aviso, ajuste ou suspensão, sempre com pessoa e recurso respondido em 15 dias | CDC art. 51, IV (cláusula abusiva) | Sim: punição desproporcional é contestável. Procedimento na P-509 |
 | Limitação de responsabilidade | Só o que a lei permite (perda de conta não salva, falha externa), sem afastar direitos | CDC arts. 14, §3º, 25 e 51, I | Pequeno: cláusula que atenue indenização é nula |
 | Foro | Lei brasileira, domicílio do consumidor | CDC art. 101, I | Não |
-| Arrependimento e reembolso | 7 dias; regras da M4-T38 (`docs/02` §8.6) | CDC art. 49; Decreto 7.962, arts. 4º e 5º | Sim: R2 |
+| Arrependimento e reembolso | Regras da M4-T38 (`docs/02` §8.6): a loja decide os dela; o reembolso nosso, em 7 dias, só com as fichas não gastas (decisão do PO), marcado `[REVISÃO JURÍDICA]` nos Termos e no FAQ | CDC arts. 49 e 51, II; Decreto 7.962, arts. 4º e 5º | **Sim: R2.** Pergunta ao advogado (P-567) |
 | Fichas compradas não vencem e não têm saque | Termos §4 e §5 | Apple 3.1.1; Play Payments | Não |
 | Exclusão de conta | No app e por página; o que fica está escrito | Apple 5.1.1(v); Play; LGPD art. 16, I | Não |
 | Loja de cosméticos e pacotes são caixa de recompensa? | Não: preço e item/quantidade fixos, escolhidos antes | ECA Digital; `politica-das-lojas.md` §1.5 | Não |
@@ -69,7 +70,7 @@ Fontes citadas: [LGPD](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/
 | # | Risco | Gravidade | O que reduz |
 |---|---|---|---|
 | R1 | **Vender no Brasil como pessoa física publica dados seus.** O Decreto 7.962, art. 2º, pede nome, CPF ou CNPJ e **endereço físico** em quem vende por meio eletrônico. No Brasil, **o vendedor é o PO nas duas lojas** ([Google](https://support.google.com/googleplay/android-developer/answer/7645364?hl=en): o Brasil não está na lista em que o Google vende; [Apple](https://developer.apple.com/support/downloads/terms/exhibits/Exhibits-to-Schedule-2-and-3-Portuguese-Brazil.pdf): age como agente do desenvolvedor, conforme a M4-T38), e o Play mostra o endereço completo de quem monetiza (P-538, P-569) | Alta | CNPJ com endereço comercial antes de vender (perguntar a um contador qual tipo), ou publicar com a venda desligada. Com CNPJ, ver a linha do Marco Civil |
-| R2 | **Dívida de fichas** e a suspensão após 3 reembolsos podem ser vistas como ônus ou restrição ao consumidor (CDC arts. 39 e 49). Proposta da M4-T38, sem resposta na lei; a dívida ainda espera o seu OK | Média | Regra escrita, igual para todos, com revisão manual |
+| R2 | **Recusar reembolso nos 7 dias porque a ficha foi gasta pode não valer:** o CDC art. 49 não traz exceção para conteúdo usado, e o art. 51, II anula cláusula que tire o reembolso. A dívida de fichas (quando a loja devolve o dinheiro) pode ser vista como ônus ao consumidor | Alta | Consulta ao advogado antes de ligar a venda (P-567); se a resposta for não, aceitar todo pedido em 7 dias |
 | R3 | **ECA Digital e autodeclaração.** Se o jogo for "equivalente" a jogo de azar, a lei pede verificação de idade sem autodeclaração, e a conta convidada nasce sem perguntar idade. Só a compra usa o sinal de idade da loja | Alta | Sinal de idade da loja também na abertura (P-568); consulta curta com advogado antes de ligar a venda (P-567) |
 | R4 | **Venda de fichas apostáveis** pode ser discutida como jogo de azar (Contravenções, art. 50) | Alta | Publicar com a venda desligada até a consulta (P-567) |
 | R5 | Legítimo interesse para o contato com o Google e o anúncio não personalizado não foi confirmado pela ANPD para kits de anúncio | Baixa | Pedir consentimento também no Brasil (menos receita) se a ANPD orientar diferente |

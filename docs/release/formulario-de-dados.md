@@ -47,7 +47,7 @@ Tudo criptografado em trânsito (TLS). A coleta do Ad ID no Android é opcional 
 | Vínculo com o perfil de jogos ⏳ | Só um código embaralhado (HMAC) do identificador do jogador do Play Games ou do Game Center; sem nome, foto, e-mail ou token | Recuperar a conta | Sim | O Google/a Apple confirmam o perfil; não vendemos nem repassamos |
 | Localização precisa, contatos, fotos, microfone, câmera, saúde, mensagens, **dados de cartão** | **Não coleta** | — | — | — |
 
-Retenção: os prazos propostos estão na Política de Privacidade §10 (⏳ a limpeza automática da maioria ainda é uma task a criar; hoje só as mãos saem sozinhas, após 30 dias, e até mais 30 no backup). Exclusão de conta: ⏳ no app (imediata) e pelo site (agendada em 7 dias), M4-T33 e M4-T34; o que fica está na Política §11.
+Retenção: os prazos propostos estão na Política de Privacidade §10 (⏳ a limpeza automática da maioria ainda é uma task a criar; hoje só as mãos saem sozinhas, após 30 dias, e até mais 30 no backup). Exclusão de conta: ⏳ no app (imediata) e pelo site (em até 30 dias), M4-T33 e M4-T34; o que fica está na Política §11.
 
 ## 3. Google Play, seção "Segurança dos dados"
 

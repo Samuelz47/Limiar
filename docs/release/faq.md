@@ -34,10 +34,10 @@ Não. Nunca. Também não dá para vender ou passar fichas para outra conta.
 ⏳ **Em construção.**<!-- M4-T39, M4-T40 --> Em breve você poderá comprar pacotes com um número fixo de fichas, só pela cobrança da App Store ou do Google Play, dentro da Loja do jogo. É opcional: são as mesmas fichas que se ganham de graça, e não há sorteio nem caixa surpresa. Só maiores de 18 anos, e a compra só abre se a loja confirmar essa idade.
 
 **Comprei por engano ou quero desistir. E agora?**
-Pela lei brasileira, você tem **7 dias** para desistir de uma compra pela internet. No Google Play, peça ao Google ou escreva para nós (dentro dos 7 dias, aceitamos mesmo que as fichas já tenham sido usadas). Na App Store, o pedido é à Apple, em [reportaproblem.apple.com](https://reportaproblem.apple.com). Quando o dinheiro volta, as fichas do pacote são retiradas; o que já foi gasto é descontado das próximas fichas que você receber, sem cobrança em dinheiro.
+Na App Store, o pedido é à Apple, em [reportaproblem.apple.com](https://reportaproblem.apple.com). No Google Play, até 48 horas depois da compra, peça ao Google; depois disso, escreva para nós. **[REVISÃO JURÍDICA]** Sem prejuízo dos direitos previstos no Código de Defesa do Consumidor, devolvemos o dinheiro em pedidos feitos em até 7 dias quando as fichas daquele pacote não foram gastas. Quando o dinheiro volta, as fichas do pacote são retiradas. Os detalhes estão nos [Termos](https://limiar.mastsoft.tech/termos) (seção 5.1).
 
 **Paguei e as fichas não chegaram.**
-Um pagamento pendente só vira fichas quando a loja confirmar. Abra o jogo de novo com internet: a compra é retomada sozinha. Se não chegar, escreva para nós com o comprovante da loja.
+Um pagamento pendente só vira fichas quando a loja confirmar. Abra o jogo de novo com internet: a compra é retomada sozinha. Se não chegar, escreva para nós com o comprovante da loja. Se a falha for nossa, entregamos as fichas ou devolvemos o dinheiro.
 <!-- venda:fim -->
 
 **Como consigo fichas sem pagar?**
@@ -84,7 +84,7 @@ Em breve você poderá salvar a conta com o Google Play Games (Android) ou o Gam
 Não. Entrar em outro aparelho encerra a sessão do primeiro.
 
 **Como apago minha conta e meus dados?**
-No app, em `Perfil → Excluir conta`, ou pelo site, escrevendo para nós (com o código da conta que aparece no Perfil, a exclusão é agendada para 7 dias depois, para dar tempo de cancelar um pedido que não foi seu). ⏳ **Em construção.**<!-- M4-T33, M4-T34 --> Excluir apaga as fichas e os itens, inclusive os comprados, não é reembolso e não dá para desfazer. Detalhes em [Excluir conta](https://limiar.mastsoft.tech/excluir-conta).
+No app, em `Perfil → Excluir conta`, ou pelo site, escrevendo para nós (a exclusão acontece em até 30 dias, para dar tempo de cancelar um pedido que não foi seu; com o código da conta que aparece no Perfil, em 7 dias). ⏳ **Em construção.**<!-- M4-T33, M4-T34 --> Excluir apaga as fichas e os itens, inclusive os comprados, não é reembolso e não dá para desfazer. Detalhes em [Excluir conta](https://limiar.mastsoft.tech/excluir-conta).
 
 ## Regras de conduta
 

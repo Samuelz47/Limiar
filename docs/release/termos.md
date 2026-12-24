@@ -52,13 +52,17 @@ Ao instalar ou usar o Limiar ("o jogo"), você aceita estes Termos. Como tratamo
 
 ### 5.1 Desistência (7 dias) e reembolso
 
-- Pela lei brasileira (art. 49 do Código de Defesa do Consumidor), você pode desistir de uma compra feita pela internet em até **7 dias**, sem precisar dizer o motivo.
-- **Google Play:** peça ao Google ou escreva para **mastsoftware.contato@gmail.com**. Se o pedido chegar a nós dentro dos 7 dias, aceitamos sempre, mesmo que você já tenha usado as fichas. **App Store:** o pedido é feito à Apple, em [reportaproblem.apple.com](https://reportaproblem.apple.com), que decide.
-- Depois dos 7 dias, vale a regra de cada loja e os direitos que a lei do consumidor garante, por exemplo quando o que você comprou tem defeito. Respondemos às mensagens em até 5 dias. Não fazemos devolução parcial.
-- **Dinheiro devolvido, fichas devolvidas.** Quando o reembolso é confirmado, o número de fichas do pacote é retirado da sua carteira. Se você já gastou parte delas, a diferença fica como **fichas a devolver**, descontadas das próximas fichas que você receber (bônus, vídeos e o que sobrar ao sair da mesa). O saldo nunca fica negativo, não há juros, prazo nem cobrança em dinheiro, e as fichas que estão na mesa não mudam durante o jogo. Itens de aparência comprados com fichas continuam seus. Enquanto houver fichas a devolver, não é possível fazer nova compra.
+<!-- NÃO PUBLICAR com os marcadores desta seção: [REVISÃO JURÍDICA] (recusa dentro dos 7 dias com fichas gastas, P-567) e [PO] (dívida de fichas, ainda sem aprovação). Ver docs/release/README.md. -->
+
+- O Código de Defesa do Consumidor (art. 49) dá **7 dias** para desistir de uma compra feita pela internet.
+- **App Store:** o pedido é feito à Apple, em [reportaproblem.apple.com](https://reportaproblem.apple.com), e só ela decide.
+- **Google Play:** até **48 horas** depois da compra, peça ao Google. Depois disso, escreva para **mastsoftware.contato@gmail.com**.
+- **[REVISÃO JURÍDICA]** Sem prejuízo dos direitos previstos no Código de Defesa do Consumidor, a devolução feita por nós segue esta regra: pedido em até 7 dias da compra é aceito se **as fichas daquele pacote não foram gastas**. Isso quer dizer que você está fora da mesa e que, desde a compra, o seu saldo nunca ficou abaixo da quantidade do pacote (fichas levadas para uma mesa ainda em andamento contam como saldo). Consideramos gastas primeiro as fichas que você já tinha antes. Depois dos 7 dias, analisamos caso a caso, com a mesma condição.
+- **Fichas pagas e não entregues** por falha nossa: entregamos ou devolvemos o dinheiro, sempre, sem prazo.
+- **Dinheiro devolvido, fichas devolvidas.** Se a loja ou o cartão devolver o dinheiro, o número de fichas do pacote é retirado da sua carteira. **[PO]** Se parte delas já foi gasta, a diferença fica como **fichas a devolver**, descontadas das próximas fichas que você receber (bônus, vídeos e o que sobrar ao sair da mesa). O saldo nunca fica negativo, não há juros, prazo nem cobrança em dinheiro, e as fichas que estão na mesa não mudam durante o jogo. Itens de aparência comprados com fichas continuam seus. Enquanto houver fichas a devolver, não é possível fazer nova compra.
 - Se a loja desfizer o reembolso, as fichas voltam.
-- **Três reembolsos em 180 dias**, na mesma conta ou no mesmo aparelho, suspendem novas compras até uma pessoa analisar. Você continua podendo jogar.
-- Itens da loja de aparência, pagos com fichas, não são reembolsáveis.
+- **Três reembolsos em 180 dias**, na mesma conta ou no mesmo aparelho, suspendem novas compras até uma pessoa analisar. Os que fazemos com as fichas não gastas não entram nessa conta. Você continua podendo jogar.
+- Não fazemos devolução parcial. Respondemos às mensagens em até 5 dias. Itens da loja de aparência, pagos com fichas, não são reembolsáveis.
 <!-- venda:fim -->
 
 ## 6. Mesas, jogadores e bots
@@ -81,7 +85,7 @@ Você pode usar fichas para liberar itens de aparência (verso das cartas, avata
 - Só um aparelho joga por vez em cada conta.
 - Sem salvar a conta, se você trocar de aparelho ou apagar os dados do aplicativo, pode perder a conta, as fichas e os itens, sem como recuperar.
 - Você poderá **salvar a conta** com o Google Play Games (Android) ou o Game Center (iOS) para recuperá-la em outro aparelho, sem cadastro nem senha. ⏳ **Em construção.**<!-- M4-T33, M4-T34 --> Uma conta salva no Android não abre no iPhone por esse caminho, e vice-versa. Se o aparelho já tiver outra conta, você escolhe qual usar; elas **não são somadas**.
-- **Excluir a conta:** no app (`Perfil → Excluir conta`) ou pelo site, com um prazo de 7 dias para cancelar quando o pedido vem de fora do app. ⏳ **Em construção.**<!-- M4-T33, M4-T34 --> Veja [como excluir sua conta](https://limiar.mastsoft.tech/excluir-conta) e o que é apagado.
+- **Excluir a conta:** no app (`Perfil → Excluir conta`) ou pelo site. Quando o pedido vem pelo site, a exclusão acontece em até 30 dias e pode ser cancelada no app nesse meio-tempo. ⏳ **Em construção.**<!-- M4-T33, M4-T34 --> Veja [como excluir sua conta](https://limiar.mastsoft.tech/excluir-conta) e o que é apagado.
 - Excluir a conta apaga as fichas e os itens, **inclusive os comprados**, e isso não tem volta.
 
 ## 10. O que é proibido
