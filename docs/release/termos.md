@@ -94,6 +94,7 @@ Você pode usar fichas para liberar itens de aparência (verso das cartas, avata
 Para proteger o jogo, por exemplo, não sentamos na mesma mesa contas do mesmo aparelho ou da mesma rede e limitamos contas novas por rede.
 
 ## 11. O que acontece em caso de abuso
+<!-- PROVISÓRIO até a P-509 (procedimento da flag procedente): rever o último item. -->
 
 - Regras automáticas apenas **marcam** um caso suspeito: **uma pessoa analisa antes** de qualquer punição.
 - Conforme a gravidade, podemos avisar, ajustar o saldo, remover itens, suspender ou encerrar a conta.
