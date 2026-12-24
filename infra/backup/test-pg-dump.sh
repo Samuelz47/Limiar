@@ -167,7 +167,7 @@ check "cópia remota corrompida: não diz conferida" 0 "$(count 'cópia remota c
 
 # A lista de contas excluídas usa a mesma checagem de destino (P-541). Roda daqui para entrar no mesmo job do CI.
 echo "== test-deletions.sh"
-bash "$here/test-deletions.sh" || fails=$((fails + 1))
+PATH="${PATH#"$t/bin:"}" bash "$here/test-deletions.sh" || fails=$((fails + 1))
 
 if (( fails )); then echo "$fails falha(s)"; exit 1; fi
 echo "Todos os testes passaram."
