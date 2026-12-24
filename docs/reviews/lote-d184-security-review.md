@@ -7,11 +7,11 @@
 | PR | Entrega | Veredito | SHA |
 |---|---|---|---|
 | #222 | M4-T33, spec: conta salva na loja, recuperar e excluir | **Aprovado** | `6b83fb9` |
-| #221 | M4-T36: alerta no Telegram e IP mascarado | Correção pedida | `a6c2b5a` |
+| #221 | M4-T36: alerta no Telegram e IP mascarado | **Aprovado** | `7ee57a0` |
 | #220 | M4-T38, spec: compra de fichas | **Aprovado** | `3a271d5` |
 | #225 | P-507 e P-510: consultas de economia (pedido do Orquestrador) | **Aprovado** | `734915f` |
-| #223 | P-502 e P-173: voltar do Android e bloco de teste próprio | **Aprovado**, com o CI desse SHA verde | `652e757` |
-| #226 | M4-T35: nomes na mesa | Correção pedida | `0b62145` |
+| #223 | P-502 e P-173: voltar do Android e bloco de teste próprio | **Aprovado** | `652e757` |
+| #226 | M4-T35: nomes na mesa | **Aprovado** | `fda9dd4` |
 | — | P-509: flag procedente | Aguardando o PR | — |
 
 **Veto:** nenhum.
@@ -27,11 +27,11 @@
 | SEC-R220-01 | Médio | Aviso de reembolso repetido com saldo 0 dobraria a dívida | corrigido |
 | SEC-R220-02 | Médio | O aviso da loja não precisava ser autenticado nem reconsultado | corrigido |
 | SEC-R220-03 a 07 | Baixo | Aparelho declarado pelo app, tamanho da chave, ordem das travas, sandbox na revisão da Apple, janela do sinal de repasse | corrigidos |
-| SEC-R221-01 | Baixo | O passo de guardar o token podia jogá-lo no histórico do terminal | pedido |
+| SEC-R221-01 | Baixo | O passo de guardar o token podia jogá-lo no histórico do terminal | corrigido |
 | SEC-R221-02 | Info | O texto do erro do Caddy ainda pode levar um IP | aceito |
-| SEC-R221-03 | Info | `--chat-id` lista também estranhos que escreveram ao bot | pedido |
+| SEC-R221-03 | Info | `--chat-id` lista também estranhos que escreveram ao bot | corrigido (texto) |
 | SEC-R223-01 | Baixo | O staging aceitava um bloco de produção no experimento | corrigido |
-| SEC-R226-01 | Médio | Nome de bot nunca reaparecia, então reencontrar um nome provava que é humano | pedido |
+| SEC-R226-01 | Médio | Nome de bot nunca reaparecia, então reencontrar um nome provava que é humano | corrigido |
 | SEC-R226-02 | Info | O nome reserva sai sem log | aceito |
 
 **P-560, Alto para o release (disponibilidade), fora do lote:** achada pela sessão do #223 e confirmada aqui. O Google manda no SSV só o número final do bloco ([exemplo oficial](https://developers.google.com/admob/android/ssv): `2747237135`), e `AdsEndpoints.cs:178` compara o texto inteiro com `ca-app-pub-…/…`. Com a lista preenchida, como a produção exige, nenhum vídeo creditaria. Falha fechada: não cria ficha. As revisões anteriores do Security não viram, porque os testes usam o formato longo. Vai para `fix/p560`.
@@ -69,7 +69,9 @@ O ajuste de mesa fora das fichas novas **não esconde ficha criada**; antes, esc
 
 | Ponto | Conclusão | Como foi conferido |
 |---|---|---|
-| Token fora de argv, log, saída, erro e pendente | certo | teste do PR; 3 mutações, 2 pegas e 1 sem efeito visível |
+| Token fora de argv, log, saída, erro e pendente | certo | teste do PR; mutações: URL na linha de comando e token no log, pegas |
+| Os 13 testes do Security que usavam o canal antigo | adaptados sem perder asserção e sem `Skip` | comparação um a um; as mesmas mutações são pegas também por eles |
+| Guardar o token pelo README | certo depois da correção | colagem repetida no terminal que antes falhava |
 | Só `2xx` com `"ok":true` é entrega | certo | mutação |
 | Filtro do Caddy | nenhum `access_token` nem cabeçalho vazou; IP mascarado nos campos | `caddy:2.10-alpine` real, com erros de rede provocados |
 | SEC-R221-02 | no envio cortado pelo cliente, o texto do erro (`msg`) leva o IP inteiro. Exige queda no meio do corpo, e os nossos envios são mínimos | o mesmo teste |
@@ -80,7 +82,16 @@ O ajuste de mesa fora das fichas novas **não esconde ficha criada**; antes, esc
 
 ## #226: nomes na mesa
 
-Revisado em `0b62145`; 50 testes de nomes, projeção, vazamento e arquitetura verdes. A troca de número de quem chega com nome repetido não revela bot.
+Os bots passaram a usar um elenco fixo de 300 nomes, derivado do segredo do servidor: o nome de um bot também reaparece, e nunca está em duas mesas ao mesmo tempo.
+
+| Ponto | Conclusão | Como foi conferido |
+|---|---|---|
+| Nome repetido na mesa | quem chega muda de número, seja de quem for o nome em uso: não revela bot | leitura |
+| Nome fora do gerador (token de teste) | nunca vai para a mesa | teste do PR |
+| Entrar e sair | nome estável, sem repetição, e nada fica de quem saiu | teste novo (`Review226SecurityTests`), que falha sem a liberação do nome |
+| Projeção | 56 testes de nome, projeção, vazamento, captura e arquitetura verdes | execução |
+
+**Aceito:** a frequência com que os nomes reaparecem não é idêntica; e, com mais de umas 100 mesas com bots, o elenco esgota e os extras voltam a ter nome único (aumentar o `RosterSize`).
 
 **Não verificado:** nada rodou em VPS, staging, produção, aparelho nem nas lojas. Os comandos do Traefik (#221) só foram lidos.
 
