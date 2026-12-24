@@ -11,8 +11,8 @@ internal static partial class AdsLog
     public static partial void SsvRejected(ILogger logger, SsvVerdict verdict, long keyId);
 
     [LoggerMessage(EventId = 4202, EventName = "SecuritySsvRefused", Level = LogLevel.Warning,
-        Message = "SSV com assinatura válida sem crédito: {Outcome} (transaction_id {TransactionId}, user_id {UserId}, nonce {NoncePrefix}…)")]
-    public static partial void SsvRefused(ILogger logger, string outcome, string transactionId, string userId, string noncePrefix);
+        Message = "SSV com assinatura válida sem crédito: {Outcome} (transaction_id {TransactionId}, user_id {UserId}, nonce {NoncePrefix}…, ad_unit {AdUnit})")]
+    public static partial void SsvRefused(ILogger logger, string outcome, string transactionId, string userId, string noncePrefix, string adUnit);
 
     [LoggerMessage(EventId = 4203, EventName = "AdRewardCredited", Level = LogLevel.Information,
         Message = "Anúncio creditado: {Amount} fichas, slot {Slot} (transaction_id {TransactionId}, user_id {UserId})")]
@@ -35,10 +35,18 @@ internal static partial class AdsLog
     public static partial void KeysEmpty(ILogger logger);
 
     [LoggerMessage(EventId = 4208, EventName = "AdMobAdUnitsNotConfigured", Level = LogLevel.Warning,
-        Message = "Ads:AdMob:AdUnitIds vazio: o SSV aceita qualquer ad_unit assinado pelo Google (configure antes do release)")]
+        Message = "Ads:AdMob:AdUnitIds ausente: o SSV aceita qualquer ad_unit assinado pelo Google (configure antes do release)")]
     public static partial void AdUnitsNotConfigured(ILogger logger);
 
     [LoggerMessage(EventId = 4209, EventName = "AdSessionOrphanEscrow", Level = LogLevel.Warning,
         Message = "Sessão de anúncio recusada com escrow de {UserId}: o Matchmaker não respondeu ({Error}); o próximo pedido tenta de novo (P-417)")]
     public static partial void OrphanNotReturned(ILogger logger, Guid userId, string error);
+
+    [LoggerMessage(EventId = 4210, EventName = "AdMobAdUnitsInvalid", Level = LogLevel.Error,
+        Message = "Ads:AdMob:AdUnitIds com {Invalid} item(ns) vazio(s) ou fora do formato, ignorado(s); {Valid} válido(s). Sem nenhum válido, todo anúncio é recusado (use ca-app-pub-<16 dígitos>/<10 dígitos> ou só os 10 dígitos)")]
+    public static partial void AdUnitsInvalid(ILogger logger, int invalid, int valid);
+
+    [LoggerMessage(EventId = 4211, EventName = "AdMobAdUnitsMissing", Level = LogLevel.Error,
+        Message = "Ads:AdMob:AdUnitIds ausente fora de Staging/Development: todo anúncio é recusado (defina Ads__AdMob__AdUnitIds__0 e __1)")]
+    public static partial void AdUnitsMissing(ILogger logger);
 }
