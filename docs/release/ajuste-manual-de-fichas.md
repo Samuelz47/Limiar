@@ -339,7 +339,7 @@ O quadro S1 ajuda: `viu_o_aviso_em` vazio quer dizer que ele ainda não viu. No 
 
 ### Contestação
 
-- **Canal:** `mastsoftware.contato@gmail.com`, o contato público. **Prazo:** o jogador tem 30 dias depois de ver o aviso; você responde em até 10 dias.
+- **Canal:** `mastsoftware.contato@gmail.com`, o contato público. **Prazo:** o jogador tem 30 dias depois de ver o aviso. Você dá a **primeira resposta em até 5 dias** (recebi, estou revendo; ou já a decisão) e a **decisão final em até 10**, contados do e-mail dele. Os 5 dias vêm do Decreto 7.962/2013 (`politica-das-lojas.md` §7.5).
 - **De quem é a conta?** Vale a regra da exclusão pelo site (`docs/03` §3.8.6): o código da conta, ou o nome com dois fatos que a mesa não mostra. Sem isso, responda apenas que não foi possível localizar a conta.
 - **Quem revê:** você, com o Security, a partir do motivo gravado (quadro S4), da flag e das mãos que ainda existirem. Se a prova não se sustenta mais, reative.
 - **O que responder:** o tipo de conduta e a decisão. Nunca o nome de outro jogador, as mãos, os números que disparam a regra ou quem denunciou.
