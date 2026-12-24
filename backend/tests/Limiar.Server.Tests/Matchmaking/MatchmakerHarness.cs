@@ -6,6 +6,7 @@ using Limiar.Engine.Table;
 using Limiar.Engine.Testing;
 using Limiar.Server.Config;
 using Limiar.Server.Matchmaking;
+using Limiar.Server.Persistence;
 using Limiar.Server.Tables;
 using Limiar.Server.Tests.Persistence;
 using Limiar.Server.Tests.Projections;
@@ -49,6 +50,7 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
     /// <param name="tableIds">Troca o gerador de id de mesa (SEC-M4L-02: ids que o banco já conhece).</param>
     /// <param name="wrapEscrow">Troca o escrow que o Matchmaker vê (ex.: gravação do fim de mão que falha). A carteira
     /// continua usando o de verdade.</param>
+    /// <param name="lease">Trava de instância (SEC-M4L2-06); sem ela, como em memória/dev, nada é conferido.</param>
     public MatchmakerHarness(
         ulong seed = 1,
         MatchmakingOptions? options = null,
@@ -56,7 +58,8 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
         PgDatabase? pg = null,
         Func<ITableEventSink, TableRegistry, ITableEventSink>? historySink = null,
         Func<string>? tableIds = null,
-        Func<IEscrowStore, IEscrowStore>? wrapEscrow = null)
+        Func<IEscrowStore, IEscrowStore>? wrapEscrow = null,
+        IInstanceLease? lease = null)
     {
         Clock = new FakeClock(StartMs);
         Pg = pg;
@@ -85,7 +88,8 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
             Listener,
             options,
             tableIds ?? (() => $"{tablePrefix}{Interlocked.Increment(ref _tables)}"),
-            BuyInNonceFactory: () => Interlocked.Exchange(ref _nextBuyInNonce, null) ?? Guid.NewGuid().ToString("N")));
+            BuyInNonceFactory: () => Interlocked.Exchange(ref _nextBuyInNonce, null) ?? Guid.NewGuid().ToString("N"),
+            InstanceLease: lease));
     }
 
     private string? _nextBuyInNonce;

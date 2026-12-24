@@ -20,7 +20,7 @@ namespace Limiar.Server.Tests.Matchmaking;
 /// "aplicada".</item>
 /// </list>
 /// Agora: a repetição devolve a recusa, nunca debita de novo nem vai à mesa; o assento fica retido até o estorno responder
-/// (stack fora do escrow, cash-out adiado, <c>INV-02-LEDGER</c> adiada) e nenhuma ficha é criada nem perdida. O harness
+/// (stack fora do escrow, cash-out adiado, <c>INV-02-LEDGER</c> contando o que está em voo) e nenhuma ficha é criada nem perdida. O harness
 /// falha qualquer teste que deixe violação da <c>INV-02-LEDGER</c>.
 /// </summary>
 public sealed class RebuyUncertainTests
@@ -119,7 +119,7 @@ public sealed class RebuyUncertainTests
     /// <summary>
     /// Assento retido atravessando mãos e com saída no meio: o escrow do retido acompanha a mesa por delta e o stack do fim de
     /// mão não apaga o débito incerto dele (P-146); a
-    /// <c>INV-02-LEDGER</c> fica adiada (sem falso positivo); o jogador sai, recebe a saída na hora e o cash-out espera o
+    /// <c>INV-02-LEDGER</c> conta o débito como em voo (sem falso positivo); o jogador sai, recebe a saída na hora e o cash-out espera o
     /// estorno. Quando a carteira volta: estorno (tira o débito do escrow), cash-out, assento livre. Nenhuma ficha some.
     /// </summary>
     [Fact]
@@ -148,7 +148,9 @@ public sealed class RebuyUncertainTests
         Assert.Equal(h.Granted, h.ChipsInSystem);
         Assert.Equal(1, h.Matchmaker.RetainedSeats);
         Assert.Equal(0, h.Matchmaker.LedgerViolations);
-        Assert.Contains(h.Log.Entries, e => e.Message.Contains("retido(s) por recompra incerta", StringComparison.Ordinal));
+        // SEC-M4L2-07: a mesa é auditada nos dois lados com o assento retido; o débito incerto está no ledger e no escrow.
+        var audit = await h.Wallet.AuditTableAsync(seat.TableId);
+        Assert.Equal(audit.LedgerNet, audit.EscrowTotal);
 
         // Sai com o assento retido: a saída é avisada já; o cash-out espera.
         Assert.True((await h.Matchmaker.LeaveAsync("a")).Ok);
@@ -165,7 +167,7 @@ public sealed class RebuyUncertainTests
         Assert.Equal(2, KeyEntries(h, key));
         Assert.Equal(h.Granted, h.ChipsInSystem);
 
-        // A INV-02-LEDGER volta a valer na mesa (o harness falha se acusar).
+        // Com nada em voo, a INV-02-LEDGER segue valendo na mesa (o harness falha se acusar).
         var hand = (await h.Escrow.FindByUserAsync("b"))!.HandNumber;
         await h.AdvanceUntilAsync(() => h.Escrow.FindByUserAsync("b").Result is { } e && e.HandNumber > hand);
         Assert.Equal(0, h.Matchmaker.LedgerViolations);
