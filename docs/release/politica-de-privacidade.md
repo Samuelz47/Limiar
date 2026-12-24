@@ -154,7 +154,7 @@ Pela documentação do kit de anúncios do Google: endereço IP (que pode indica
 | Outros jogadores da mesa | Seu nome no jogo, avatar e itens visíveis, fichas na mesa, jogadas e as cartas que a regra revela. Nunca seu IP, identificador do aparelho ou cartas fechadas não reveladas |
 | Google (anúncios e consentimento) | Identificador da conta e código da sessão do vídeo, mais o que o kit coleta (seção 7) |
 | Empresa que hospeda o servidor | Os dados do servidor, para operá-lo, inclusive as cópias automáticas dele |
-| Empresa que guarda a nossa cópia de segurança externa | Só a cópia **cifrada** |
+| Google (Google Cloud), que guarda a nossa cópia de segurança externa | Só a cópia **cifrada** (seção 9) |
 | App Store e Google Play (e os serviços de jogos deles) | Distribuem o jogo, confirmam o perfil de jogos quando você o usa e, nas compras, cobram o pagamento, conforme as políticas deles |
 | Autoridades | Quando a lei ou uma ordem válida exigir |
 
@@ -164,9 +164,21 @@ Só trabalhamos com empresas que protegem os dados. Os avisos de operação envi
 
 **O servidor do jogo e as cópias automáticas que a empresa de hospedagem faz dele ficam no Brasil.**
 
-A nossa cópia de segurança externa (cifrada) fica em: **`[PO: país do provedor do backup]`**. Se for fora do Brasil, a transferência segue o art. 33 da LGPD e a [Resolução CD/ANPD nº 19/2024](https://www.gov.br/anpd/pt-br/acesso-a-informacao/institucional/atos-normativos/regulamentacoes_anpd/resolucao-cd-anpd-no-19-de-23-de-agosto-de-2024).
-
 O Google trata dados fora do Brasil: os de anúncios, usando as [cláusulas-padrão da LGPD](https://business.safety.google/controllerterms/) (art. 33 da LGPD), e os e-mails que você nos manda, no serviço de e-mail dele.
+
+### A nossa cópia de segurança vai para os Estados Unidos
+
+| O quê | Como é |
+|---|---|
+| O que acontece | Uma vez por dia, o nosso servidor **cifra** uma cópia do banco de dados do jogo (conta, fichas, itens, compras, mãos e os códigos da seção 4) e a envia pela internet ao **Google Cloud Storage**. A chave fica conosco: o Google não consegue abrir a cópia |
+| Para quê | Só para recuperar o jogo depois de um desastre |
+| Por quanto tempo | **30 dias**: o próprio armazenamento apaga sozinho. O Google pode levar até **180 dias** para remover de vez dos sistemas dele a cópia apagada, sempre cifrada |
+| País de destino | **Estados Unidos** |
+| Quem responde | Nós, o controlador: Samuel Gomes, **mastsoftware.contato@gmail.com**. O Google guarda a cópia em nosso nome, como operador: a Google Cloud Brasil, com a Google LLC, nos Estados Unidos |
+| Com quem mais | O Google usa a cópia só para prestar o serviço. Para isso, pode contar com empresas do grupo dele e com os [prestadores que ele lista](https://cloud.google.com/terms/subprocessors), para operar o serviço e dar suporte |
+| Segurança | Cifra antes do envio, conexão criptografada, armazenamento sem acesso público e uma credencial do nosso servidor que só envia e lê essa cópia: não apaga nem troca |
+| Garantia legal | As cláusulas-padrão da [Resolução CD/ANPD nº 19/2024](https://www.gov.br/anpd/pt-br/acesso-a-informacao/institucional/atos-normativos/regulamentacoes_anpd/resolucao-cd-anpd-no-19-de-23-de-agosto-de-2024) (art. 33 da LGPD), que fazem parte do [contrato de dados do Google Cloud](https://cloud.google.com/terms/data-processing-addendum) ([texto das cláusulas](https://cloud.google.com/sccs/br-p2p-intra-group?hl=pt-br)). Se você pedir uma cópia pelo nosso e-mail, enviamos em até **15 dias**, sem custo |
+| Seus direitos | Os da seção 11, pelo mesmo e-mail. Você também pode reclamar de nós à ANPD |
 
 ## 10. Por quanto tempo guardamos
 
@@ -183,8 +195,8 @@ O Google trata dados fora do Brasil: os de anúncios, usando as [cláusulas-padr
 | Códigos embaralhados do IP e da rede do cadastro | **8 dias** a contar do cadastro ⏳ |
 | Marca de "bônus já usado" de conta excluída (aparelho e perfil de jogos, embaralhados) | **12 meses** depois da exclusão ⏳ |
 | Marca do aparelho nas compras de conta excluída | **180 dias** depois da exclusão ⏳ |
-| Mãos jogadas | **30 dias** no banco e mais **30 dias** nas cópias de segurança remotas |
-| Nossas cópias de segurança | 7 dias no servidor e 30 dias na cópia remota |
+| Mãos jogadas | **30 dias** no banco e mais **30 dias** nas cópias de segurança remotas (mais o prazo do Google para remover a cópia apagada, seção 9) |
+| Nossas cópias de segurança | 7 dias no servidor e 30 dias na cópia remota; depois de apagada, o Google pode levar até 180 dias para removê-la de vez, sempre cifrada (seção 9) |
 | Cópias automáticas do servidor feitas pela hospedagem | Semanais; cada uma fica até ser substituída por mais novas (a hospedagem guarda algumas recentes) |
 | Lista de contas excluídas (para não voltarem numa restauração de cópia) | **40 dias** ⏳ |
 | Sinais de abuso | **180 dias** ⏳ |
@@ -230,7 +242,7 @@ Esta seção vale para o jogo **Limiar**, do **Mast Studio**.
 | Mãos em que você jogou | Apuração de trapaça e os outros jogadores da mesa | 30 dias depois de cada mão |
 | Sinais de abuso, ajustes e revisões | Combate a fraude | Prazos da seção 10 |
 | Registro das compras, **sem a sua conta** | Reembolso e obrigação fiscal | 5 anos |
-| Cópias de segurança | Não são editadas | Até 30 dias nas nossas; nas da hospedagem, até serem substituídas |
+| Cópias de segurança | Não são editadas | Até 30 dias nas nossas, mais até 180 dias para o Google remover de vez a cópia externa apagada, sempre cifrada (seção 9); nas da hospedagem, até serem substituídas |
 
 Veja também a página [Excluir conta](https://limiar.mastsoft.tech/excluir-conta).
 

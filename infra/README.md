@@ -161,7 +161,7 @@ letras, números, `_` e `-`).
    conseguem abrir o arquivo. Se a VPS morrer e elas só estiverem no `rclone.conf` dela, os backups estão perdidos.
 2. `apt-get install -y rclone` (ou https://rclone.org/install/) e `rclone config`. Digite tudo no assistente, para nada
    ficar no histórico do shell:
-   - `n` (novo), nome `limiar-nuvem`, o tipo do provedor (S3, B2, R2, Drive…) e as credenciais dele;
+   - `n` (novo), nome `limiar-nuvem`, o tipo do provedor e as credenciais dele (no projeto, Google Cloud Storage: ver abaixo);
    - `n` de novo, nome `limiar-crypt`, tipo `crypt`; `remote` = `limiar-nuvem:<bucket>/limiar`; nomes de arquivo
      `standard` (cifrados); **senha** e **sal** (`password` e `password2`) = os do passo 1, na opção de digitar;
    - **não** ligue `no_data_encryption` (opções avançadas): o script recusa.
@@ -169,7 +169,7 @@ letras, números, `_` e `-`).
    `rclone.conf` abre os backups. Não o copie para o bucket nem para o git.
 4. Configure e rode a primeira vez à mão:
    ```bash
-   echo 'BACKUP_RCLONE_REMOTE=limiar-crypt:dumps' >> /srv/limiar/infra/.env     # o monitor é opcional: BACKUP_PING_URL=<url do healthchecks.io>
+   echo 'BACKUP_RCLONE_REMOTE=limiar-crypt:dumps' >> /srv/limiar/infra/.env     # monitor BACKUP_PING_URL: obrigatório no Google Cloud (abaixo)
    /srv/limiar/infra/backup/pg_dump.sh         # "cópia remota conferida"
    rclone ls limiar-crypt:dumps                # limiar-<data>.dump e .sha256
    rclone ls limiar-nuvem:<bucket>/limiar      # os mesmos, com nomes ilegíveis
@@ -185,6 +185,82 @@ papéis, mas leva dados pessoais pseudonimizados (os hashes de aparelho/IP são 
 
 Teste do script (rclone de verdade sobre um diretório local; `compose` e `curl` falsos, sem Docker nem VPS):
 `./backup/test-pg-dump.sh` (precisa do `rclone` instalado; roda no CI).
+
+##### Google Cloud Storage como remoto de baixo (D-192)
+Decisão do PO: nível grátis, região `us-east1` (Estados Unidos), na conta Google do projeto, com verificação em duas etapas.
+A Política §9 descreve **exatamente** esta configuração: se mudar o provedor, a região ou o prazo, mude a Política junto.
+Os nomes das telas são os do [console](https://console.cloud.google.com) em português e podem variar um pouco.
+
+1. **Faturamento.** No cadastro, use **endereço de cobrança no Brasil**: é o que faz o contrato ser com a
+   [Google Cloud Brasil](https://cloud.google.com/terms/google-entity). Pede cartão. Se o cadastro começar no **teste grátis de 90
+   dias**, **ative a conta paga** antes de ele acabar, senão o Google [fecha a conta e para o
+   projeto](https://docs.cloud.google.com/free/docs/free-cloud-features#free-trial-ends), e o backup para. Na conta paga, o
+   [nível grátis](https://docs.cloud.google.com/free/docs/free-cloud-features#free-tier-usage-limits) continua e só se paga o
+   que passar dele: **5 GB por mês** de armazenamento em `us-east1` (o Google pode mudar o nível, avisando 30 dias antes).
+2. **Alerta de gasto** (Faturamento → Orçamentos e alertas → Criar): valor baixo (por exemplo, R$ 5 por mês), avisos por
+   e-mail em 50% e 100%. **O alerta [só avisa](https://docs.cloud.google.com/billing/docs/how-to/budgets); não bloqueia a
+   cobrança.**
+3. **Projeto:** crie um (por exemplo, `limiar-backup`) ligado a esse faturamento. O
+   [aditivo de dados](https://cloud.google.com/terms/data-processing-addendum) já faz parte dos termos; abra
+   [IAM e administrador → Privacidade e segurança](https://console.cloud.google.com/iam-admin/privacy) e, se aparecer
+   "Revisar e aceitar", aceite. Se a página pedir um e-mail para avisos, informe o do projeto (é para lá que vai aviso de
+   incidente).
+4. **Bucket** (Cloud Storage → Buckets → [Criar](https://docs.cloud.google.com/storage/docs/creating-buckets)):
+   - nome único, sem dado pessoal; tipo de local **Região**, `us-east1`; classe **Standard**;
+   - **ligue** a prevenção de acesso público; controle de acesso **Uniforme**;
+   - em proteção de dados, **desmarque a política de exclusão reversível** (*soft delete*) e **não ligue** controle de versões
+     nem retenção. Por padrão, o Google [guarda por 7 dias](https://docs.cloud.google.com/storage/docs/soft-delete) o que é
+     apagado, e a Política promete 30 dias, não 37. Depois de criar, confira na aba de proteção do bucket;
+   - depois de criar, em **Ciclo de vida → Adicionar regra**: ação **Excluir objeto**, condição **Idade: 29 dias**. É esta
+     regra que cumpre os 30 dias da Política, porque a VPS não consegue apagar. São 29 porque o Google aplica a regra com
+     algum atraso e [não garante a hora](https://docs.cloud.google.com/storage/docs/lifecycle). Com o backup parado por 29
+     dias, **não sobra nenhuma cópia externa**: por isso o monitor do passo 8 é obrigatório.
+5. **Conta de serviço** (IAM e administrador → Contas de serviço → Criar), nome `limiar-backup`. **Não dê papel no projeto**
+   (pule esse passo). Depois, no **bucket** → Permissões → Conceder acesso: o e-mail da conta de serviço, com os dois papéis
+   **Criador de objetos do Storage** (`roles/storage.objectCreator`) e **Leitor de objetos do Storage**
+   (`roles/storage.objectViewer`) ([o que cada um permite](https://docs.cloud.google.com/storage/docs/access-control/iam-roles)).
+   Assim a VPS envia e confere, mas não consegue apagar nem trocar cópia já enviada.
+6. **Chave:** na conta de serviço → Chaves → Adicionar chave → Criar → **JSON**
+   ([documentação](https://docs.cloud.google.com/iam/docs/keys-create-delete)). O arquivo baixado **é uma senha**: nunca no
+   chat, no e-mail nem no git. Envie para a VPS e apague a cópia do computador (e da lixeira):
+   ```bash
+   ssh root@<vps> 'mkdir -p -m 700 /root/.config/rclone'              # no seu computador
+   scp <arquivo-baixado>.json root@<vps>:/root/.config/rclone/limiar-gcs.json
+   ssh root@<vps> 'chmod 600 /root/.config/rclone/limiar-gcs.json'
+   ```
+   Se o console disser que a criação de chaves está bloqueada, pare e peça ajuda (não mude a política por conta própria).
+   **Se suspeitar que a VPS foi invadida, apague a chave no console.** Quem leu o `rclone.conf` também abre as cópias: crie
+   um `crypt` com senha e sal novos, e guarde os antigos no cofre até as cópias antigas saírem.
+7. **rclone** ([documentação](https://rclone.org/googlecloudstorage/)): no lugar do `n` (novo) `limiar-nuvem` do passo 2 da
+   lista acima, acrescente ao `rclone.conf` (o caminho sai de `rclone config file`):
+   ```ini
+   [limiar-nuvem]
+   type = google cloud storage
+   service_account_file = /root/.config/rclone/limiar-gcs.json
+   bucket_policy_only = true
+   no_check_bucket = true
+   ```
+   (`no_check_bucket`: a conta de serviço não pode consultar nem criar bucket.) Depois crie o `limiar-crypt` como no passo 2,
+   com `remote` = `limiar-nuvem:<nome-do-bucket>/limiar`, e siga os passos 3 a 5 (faça o passo 8, abaixo, antes do
+   passo 4).
+8. **No `.env`**, junto do `BACKUP_RCLONE_REMOTE` (passo 4 da lista acima):
+   ```bash
+   echo 'BACKUP_REMOTE_KEEP_DAYS=3650' >> /srv/limiar/infra/.env
+   echo 'BACKUP_PING_URL=<url do healthchecks.io>' >> /srv/limiar/infra/.env
+   ```
+   A limpeza é do bucket: sem o `3650`, o script tenta apagar, é recusado e deixa um aviso de erro por dia no log (o backup
+   não falha). No monitor, cadastre uma rodada por dia e o aviso por e-mail quando ela não chegar.
+9. **Prove que a VPS não apaga**, na primeira vez e quando mexer nos papéis. O segundo comando **tem de falhar com 403**:
+   ```bash
+   date > /tmp/prova && rclone copyto /tmp/prova limiar-crypt:teste/prova
+   rclone deletefile limiar-crypt:teste/prova          # 403; a regra do bucket apaga este arquivo depois
+   ```
+10. **Conferir o uso** (todo mês, junto do teste de restauração): `rclone size limiar-nuvem:<nome-do-bucket>` tem de ficar
+    **abaixo de 5 GB** (com 30 cópias, cada uma pode ter até uns 160 MB); `rclone lsl limiar-crypt:dumps` sem cópia com mais
+    de 30 dias; e Faturamento → Relatórios sem cobrança. Se o tamanho passar, avise antes de mexer no prazo de 30 dias, que
+    está na Política.
+11. **Teste em outra máquina:** crie uma segunda conta de serviço, `limiar-restauracao`, **só** com
+    `roles/storage.objectViewer` no bucket. A chave dela nasce para o teste e é **apagada no console** no fim.
 
 ### Restaurar (roteiro, e teste em máquina limpa)
 **Teste (rode uma vez por mês e depois de mudar o backup)**, em qualquer máquina com Docker e `rclone` com o `limiar-crypt`
