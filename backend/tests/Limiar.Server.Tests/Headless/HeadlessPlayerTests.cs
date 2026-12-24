@@ -71,7 +71,7 @@ public sealed class HeadlessPlayerTests
                     catch (ObjectDisposedException) { }
                 }
                 var count = _players.Sum(p => p.Received);
-                var busy = _players.Any(p => p.Busy) || SomeoneMustAct();
+                var busy = _players.Any(p => p.Busy) || SomeoneMustAct() || FrameInFlight();
                 stable = !busy && count == last ? stable + 1 : 0;
                 if (stable >= 3) return;
                 last = count;
@@ -92,6 +92,16 @@ public sealed class HeadlessPlayerTests
             }
             throw new InvalidOperationException($"Condição não atingida em {maxSteps} passos: {Describe()}");
         }
+
+        /// <summary>
+        /// A mesa já publicou uma versão que um cliente sentado ainda não recebeu. Sem isto, com a máquina lenta, o relógio
+        /// pulava para o prazo com o <c>TurnStarted</c> a caminho e o cliente agia atrasado (<c>NOT_YOUR_TURN</c>).
+        /// </summary>
+        private bool FrameInFlight() => Host.Tables.Tables.Any(t =>
+        {
+            var version = t.Actor.Current.StateVersion;
+            return _players.Any(p => p.Seated && p.TableId == t.Actor.TableId && p.LastArrived < version);
+        });
 
         private bool SomeoneMustAct()
         {

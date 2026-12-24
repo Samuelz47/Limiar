@@ -119,21 +119,22 @@ FROM m WHERE ledger <> escrow OR ajustado <> 0 ORDER BY mesa;
 
 \endif
 
--- Conservação do sistema inteiro. A A1 de economy-queries.sql soma o admin_adjust como ficha nova, então a diferença dela
--- continua depois do ajuste; aqui o ajuste de mesa é o que é: a devolução de uma ficha perdida (ou a retirada de uma paga a mais).
+-- Conservação do sistema inteiro. Aqui "esperado" conta todo admin_adjust como ficha nova, e "ajuste_de_mesa" mostra quanto dele é
+-- só devolução de ficha perdida (ou retirada de ficha paga a mais). A A1 de economy-queries.sql já tira o ajuste de mesa da conta
+-- (P-507): depois do ajuste ela volta a ok = t, e uma mesa encerrada sem ajuste a deixa em ok = f, com a diferença = −pendente.
 \echo '== D9 · conservacao: explicada = true se toda diferenca do sistema esta em alguma mesa =='
 WITH s AS (
   SELECT (SELECT COALESCE(sum(balance), 0) FROM wallets) + (SELECT COALESCE(sum(stack), 0) FROM table_escrow)
        + (SELECT COALESCE(sum(balance), 0) FROM house_accounts) AS sistema,
          (SELECT COALESCE(sum(delta), 0) FROM chip_ledger
-           WHERE reason IN ('signup_grant', 'daily_login', 'ad_reward', 'shop_purchase', 'admin_adjust')) AS esperado_a1,
+           WHERE reason IN ('signup_grant', 'daily_login', 'ad_reward', 'shop_purchase', 'admin_adjust')) AS esperado,
          (SELECT COALESCE(sum(l.delta), 0) FROM chip_ledger l WHERE l.reason = 'admin_adjust'
             AND EXISTS (SELECT 1 FROM wallet_operations o WHERE o.table_id = l.ref_id)) AS ajuste_de_mesa,
          (SELECT COALESCE(-sum(delta), 0) FROM chip_ledger WHERE reason IN ('table_buyin', 'table_cashout', 'crash_refund'))
        + (SELECT COALESCE(-sum(delta), 0) FROM house_ledger) - (SELECT COALESCE(sum(stack), 0) FROM table_escrow) AS diferenca_mesas
 )
-SELECT sistema, esperado_a1, sistema - esperado_a1 AS diferenca_a1, ajuste_de_mesa,
-       diferenca_mesas - ajuste_de_mesa AS pendente_mesas, sistema - esperado_a1 = -diferenca_mesas AS explicada
+SELECT sistema, esperado, sistema - esperado AS diferenca, ajuste_de_mesa,
+       diferenca_mesas - ajuste_de_mesa AS pendente_mesas, sistema - esperado = -diferenca_mesas AS explicada
 FROM s;
 
 COMMIT;
