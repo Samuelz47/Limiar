@@ -43,7 +43,7 @@ Tudo criptografado em trânsito (TLS). A coleta do Ad ID no Android é opcional 
 | Sinais de abuso | Contas envolvidas, tipo de sinal e referências às mãos (`04` A5) | Prevenção de fraude | Sim | Não |
 | Registros técnicos (logs) e backups | Logs com o ID da conta; backup diário do banco, cifrado na cópia remota | Segurança e recuperação | Sim | Só com os provedores de hospedagem e de backup (a definir pelo PO) |
 | Compras de fichas ⏳ | Conta, pacote, fichas, preço, loja, número da transação, situação, datas, reembolso e fichas a devolver; o cartão fica com a loja | Entregar e devolver fichas, prevenção de fraude, obrigações legais | Sim | Não (a loja já os tem; não vendemos nem repassamos) |
-| Faixa de idade informada pela loja ⏳ | Só "18 ou mais" ou não, para liberar a compra; sem data de nascimento | Cumprir a lei (menores) | Sim | Não |
+| Faixa de idade informada pela loja ⏳ | O servidor a usa na hora e guarda só "compra liberada ou não"; nem a faixa, nem a resposta da loja, nem data de nascimento | Cumprir a lei (menores) | Sim | Não |
 | Vínculo com o perfil de jogos ⏳ | Só um código embaralhado (HMAC) do identificador do jogador do Play Games ou do Game Center; sem nome, foto, e-mail ou token | Recuperar a conta | Sim | O Google/a Apple confirmam o perfil; não vendemos nem repassamos |
 | Localização precisa, contatos, fotos, microfone, câmera, saúde, mensagens, **dados de cartão** | **Não coleta** | — | — | — |
 

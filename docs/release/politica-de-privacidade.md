@@ -57,9 +57,9 @@ Um código embaralhado continua sendo um dado ligado à sua conta: ele não torn
 |---|---|
 | Compra | A conta, o pacote, o número de fichas, o preço, a loja, o número da transação, a situação e as datas |
 | Reembolso e fichas a devolver | Se a loja devolveu o dinheiro e quantas fichas ainda faltam descontar |
-| Faixa de idade | A loja informa ao app se você tem **18 anos ou mais**; usamos a resposta só para liberar ou recusar a compra. Não pedimos sua data de nascimento |
+| Liberação por idade | A loja informa ao app se você tem **18 anos ou mais**. O servidor usa a resposta na hora e guarda só se a compra está **liberada ou não**, nunca a faixa de idade nem a resposta da loja. Não pedimos sua data de nascimento |
 
-Para suspender compras depois de reembolsos repetidos, usamos o código embaralhado do aparelho (4.2). O padrão de repasse de fichas depois de uma compra e de reembolsos repetidos pode virar um sinal de abuso, que uma pessoa analisa.
+À loja enviamos um **código da compra**, e não o identificador da sua conta. Para suspender compras depois de reembolsos repetidos, usamos o código embaralhado do aparelho (4.2). O padrão de repasse de fichas depois de uma compra e de reembolsos repetidos pode virar um sinal de abuso, que uma pessoa analisa.
 <!-- venda:fim -->
 
 ### 4.4 Salvar a conta e excluir
@@ -113,7 +113,7 @@ As bases são as do art. 7º da [Lei Geral de Proteção de Dados (LGPD)](https:
 | Evitar contas múltiplas, combinação de jogadas, automação e fraude | Códigos do aparelho e do IP, mãos, sinais de abuso | Legítimo interesse: proteger o jogo e os jogadores (IX e art. 10) |
 | Auditoria, disputas e correção de saldo | Mãos, movimentações, registros técnicos | Execução do contrato (V), legítimo interesse (IX) e defesa em disputas (VI) |
 | Segurança, estabilidade e recuperação de desastres | Registros técnicos, cópias de segurança | Legítimo interesse (IX) e dever de segurança (art. 46) |
-| Saber se você tem 18 anos para comprar ⏳<!-- venda --> | Faixa de idade informada pela loja | Obrigação legal: proteger menores, ECA Digital (inciso II) |
+| Saber se você tem 18 anos para comprar ⏳<!-- venda --> | Resposta de idade da loja | Obrigação legal: proteger menores, ECA Digital (inciso II) |
 | Saber se a lei da sua região exige aviso de consentimento e o botão `Privacidade dos anúncios` | No mínimo o endereço IP | Legítimo interesse (IX). Não é consentimento, porque o contato acontece antes dele |
 | Mostrar anúncios **não personalizados** nos vídeos, medir e evitar fraude | Dados do kit do Google (seção 7) | Legítimo interesse (IX): é o que sustenta o jogo grátis |
 
