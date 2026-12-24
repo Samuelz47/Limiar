@@ -148,8 +148,8 @@ internal static class FrameFixtureRecorder
     private static readonly string[] Avatars = ["avatar_fox", "avatar_owl", "avatar_cat", "avatar_bear", "avatar_frog", "avatar_deer"];
 
     /// <summary>
-    /// O que o servidor sorteia sem passar pelo RNG semeado (tableId, playerId opaco = HMAC por mesa, nome e avatar de
-    /// placeholder) vira valor fixo, na ordem de aparição no arquivo; o resto do JSON fica como veio do fio. Sem isso o
+    /// O que o servidor sorteia sem passar pelo RNG semeado (tableId, playerId opaco = HMAC por mesa, nome sorteado e
+    /// avatar de placeholder) vira valor fixo, na ordem de aparição no arquivo; o resto do JSON fica como veio do fio. Sem isso o
     /// arquivo muda a cada gravação.
     /// </summary>
     private static string Canonical(JsonElement frame, Dictionary<string, int> ids)

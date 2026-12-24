@@ -139,7 +139,28 @@ public static class DisplayNames
     public const int MaxLength = 20;
 
     public static string Generate() =>
-        $"{Adjectives[RandomNumberGenerator.GetInt32(Adjectives.Length)]}_{Animals[RandomNumberGenerator.GetInt32(Animals.Length)]}_{RandomNumberGenerator.GetInt32(100, 1000)}";
+        Format(RandomNumberGenerator.GetInt32(Adjectives.Length), RandomNumberGenerator.GetInt32(Animals.Length), NewNumber());
+
+    /// <summary>
+    /// O nome saiu deste gerador (M4-T35)? Confere pelas listas: só acrescente palavras a elas. Tirar uma faria a mesa trocar
+    /// o nome das contas que já a usam (<c>SeatNames</c>).
+    /// </summary>
+    public static bool IsGenerated(string? name) =>
+        name?.Split('_') is [var adjective, var animal, [>= '1' and <= '9', >= '0' and <= '9', >= '0' and <= '9']]
+        && Adjectives.Contains(adjective) && Animals.Contains(animal);
+
+    /// <summary>Mesmo adjetivo e animal, número sorteado de novo (nome já em uso na mesa).</summary>
+    internal static string WithNewNumber(string generated) => $"{generated[..generated.LastIndexOf('_')]}_{NewNumber()}";
+
+    /// <summary>Nome deste formato derivado de um hash (≥ 6 bytes): determinístico.</summary>
+    internal static string FromHash(ReadOnlySpan<byte> hash) => Format(
+        BitConverter.ToUInt16(hash) % Adjectives.Length,
+        BitConverter.ToUInt16(hash[2..]) % Animals.Length,
+        100 + BitConverter.ToUInt16(hash[4..]) % 900);
+
+    private static string Format(int adjective, int animal, int number) => $"{Adjectives[adjective]}_{Animals[animal]}_{number}";
+
+    private static int NewNumber() => RandomNumberGenerator.GetInt32(100, 1000);
 
     internal static IEnumerable<string> AllAdjectives => Adjectives;
     internal static IEnumerable<string> AllAnimals => Animals;

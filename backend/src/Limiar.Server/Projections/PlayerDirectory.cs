@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Limiar.Server.Auth;
 
 namespace Limiar.Server.Projections;
 
@@ -29,9 +30,10 @@ public interface IWalletBalanceReader
 }
 
 /// <summary>
-/// Diretório padrão (M2, sem perfis persistidos): <c>PublicId</c> = HMAC-SHA256(segredo, mesa ‖ id) truncado, então é
-/// estável na mesa, diferente entre mesas e não reversível sem o segredo. Nome e cosméticos são placeholders iguais
-/// para bots e humanos; o perfil real (nome gerado, cosméticos equipados) entra quando houver persistência (M4).
+/// Diretório padrão: <c>PublicId</c> = HMAC-SHA256(segredo, mesa ‖ id) truncado, então é estável na mesa, diferente entre
+/// mesas e não reversível sem o segredo. O nome vem de <see cref="SeatNames"/>, preenchido pelo Matchmaker antes de o jogador
+/// sentar (M4-T35). Sem registro (mesa montada fora do Matchmaker: simulador e testes), sai um nome do mesmo formato derivado
+/// do HMAC. Os cosméticos ainda são placeholders iguais para bots e humanos.
 /// </summary>
 public sealed class OpaquePlayerDirectory : IPlayerDirectory
 {
@@ -40,12 +42,15 @@ public sealed class OpaquePlayerDirectory : IPlayerDirectory
 
     private readonly byte[] _secret;
 
-    public OpaquePlayerDirectory(byte[] secret)
+    private readonly SeatNames? _names;
+
+    public OpaquePlayerDirectory(byte[] secret, SeatNames? names = null)
     {
         ArgumentNullException.ThrowIfNull(secret);
         if (secret.Length < 32)
             throw new ArgumentException("O segredo do diretório precisa de ≥ 32 bytes.", nameof(secret));
         _secret = [.. secret];
+        _names = names;
     }
 
     public PlayerPublicProfile Describe(string tableId, string playerId)
@@ -55,8 +60,8 @@ public sealed class OpaquePlayerDirectory : IPlayerDirectory
 
         var mac = HMACSHA256.HashData(_secret, Encoding.UTF8.GetBytes($"{tableId.Length}:{tableId}|{playerId}"));
         var publicId = "p_" + Convert.ToHexStringLower(mac.AsSpan(0, 6));
-        var number = BitConverter.ToUInt16(mac, 6) % 1000;
+        var name = _names?.Find(tableId, playerId) ?? DisplayNames.FromHash(mac.AsSpan(10, 6));
         var avatar = FreeAvatars[mac[8] % FreeAvatars.Length];
-        return new PlayerPublicProfile(publicId, $"Jogador_{number:D3}", avatar, DefaultCardBack);
+        return new PlayerPublicProfile(publicId, name, avatar, DefaultCardBack);
     }
 }

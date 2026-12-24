@@ -57,7 +57,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(o => ProxyTrust.Configure(o,
 // ---- Mesas, projeção e conexões (D-023, M2-T6) ----
 // Segredo do playerId público opaco (HMAC por mesa, 03 §3.5): falha rápida se ausente/curto, como o JWT.
 var playerIdSecret = PlayerDirectorySecret.Read(builder.Configuration);
-builder.Services.AddSingleton<IPlayerDirectory>(new OpaquePlayerDirectory(playerIdSecret));
+builder.Services.AddSingleton<IPlayerDirectory>(sp => new OpaquePlayerDirectory(playerIdSecret, sp.GetRequiredService<SeatNames>()));
 builder.Services.AddSingleton<IWalletBalanceReader, RegistryWalletBalanceReader>();
 builder.Services.AddSingleton<Projector>();
 builder.Services.AddSingleton<SignalRFrameDispatcher>();

@@ -23,7 +23,7 @@ Regra de ouro 3: o arquivo é o que **aquele assento** pode ver. Carta fechada d
 
 ## Mesa de todas as fixtures
 
-4 humanos (`u0`..`u3`, nenhum bot), sala `rookie` (ante 10), assento = índice do usuário (o dono do arquivo `i` é o assento `i`), mão nº 1, relógio virtual (`serverTime` fixo 1796320800000: os prazos nos payloads são o que o servidor calculou, e o tempo não corre durante a gravação), `handId` determinístico. O que o servidor sorteia fora do RNG semeado (`tableId`, `playerId` opaco, `displayName` e `avatarSku` de placeholder) (e o `serverTime` do `SessionReplaced`, que o Hub carimba com o relógio real) é normalizado na gravação para valores fixos (`tf1xture00001`, `p_000000000001`…, `Jogador_101`…, na ordem de aparição no arquivo), para o arquivo ser reproduzível byte a byte. Buy-in 600 de todos, salvo onde a coluna diz outro.
+4 humanos (`u0`..`u3`, nenhum bot), sala `rookie` (ante 10), assento = índice do usuário (o dono do arquivo `i` é o assento `i`), mão nº 1, relógio virtual (`serverTime` fixo 1796320800000: os prazos nos payloads são o que o servidor calculou, e o tempo não corre durante a gravação), `handId` determinístico. O que o servidor sorteia fora do RNG semeado (`tableId`, `playerId` opaco, `displayName` sorteado (no fio, `Adjetivo_Animal_NNN`, M4-T35) e `avatarSku` de placeholder) (e o `serverTime` do `SessionReplaced`, que o Hub carimba com o relógio real) é normalizado na gravação para valores fixos (`tf1xture00001`, `p_000000000001`…, `Jogador_101`…, na ordem de aparição no arquivo), para o arquivo ser reproduzível byte a byte. Buy-in 600 de todos, salvo onde a coluna diz outro.
 
 ## Cenários
 

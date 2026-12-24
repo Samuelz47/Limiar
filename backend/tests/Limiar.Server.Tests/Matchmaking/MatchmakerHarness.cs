@@ -7,6 +7,7 @@ using Limiar.Engine.Testing;
 using Limiar.Server.Config;
 using Limiar.Server.Matchmaking;
 using Limiar.Server.Persistence;
+using Limiar.Server.Projections;
 using Limiar.Server.Tables;
 using Limiar.Server.Tests.Persistence;
 using Limiar.Server.Tests.Projections;
@@ -50,6 +51,7 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
     /// <param name="tableIds">Troca o gerador de id de mesa (SEC-M4L-02: ids que o banco já conhece).</param>
     /// <param name="wrapEscrow">Troca o escrow que o Matchmaker vê (ex.: gravação do fim de mão que falha). A carteira
     /// continua usando o de verdade.</param>
+    /// <param name="names">Troca o sorteio dos nomes da mesa (M4-T35).</param>
     /// <param name="lease">Trava de instância (SEC-M4L2-06); sem ela, como em memória/dev, nada é conferido.</param>
     public MatchmakerHarness(
         ulong seed = 1,
@@ -59,9 +61,11 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
         Func<ITableEventSink, TableRegistry, ITableEventSink>? historySink = null,
         Func<string>? tableIds = null,
         Func<IEscrowStore, IEscrowStore>? wrapEscrow = null,
-        IInstanceLease? lease = null)
+        IInstanceLease? lease = null,
+        SeatNames? names = null)
     {
         Clock = new FakeClock(StartMs);
+        Names = names ?? new SeatNames();
         Pg = pg;
         Wallet = new InMemoryWalletService(Escrow, new InMemoryWalletOptions { InitialBalance = 0 });
         IWalletService baseWallet = pg is null ? Wallet : pg.Wallet;
@@ -84,6 +88,7 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
             new CountingEscrow(wrapEscrow?.Invoke(pg?.Escrow ?? (IEscrowStore)Escrow) ?? pg?.Escrow ?? (IEscrowStore)Escrow, _inFlight),
             Registry,
             tableServices,
+            Names,
             new SeededRandomSource(seed * 31 + 7),
             Listener,
             options,
@@ -130,6 +135,7 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
     public InMemoryEscrowStore Escrow { get; } = new();
     public InMemoryWalletService Wallet { get; }
     public TableRegistry Registry { get; } = new();
+    public SeatNames Names { get; }
     public Matchmaker Matchmaker { get; }
     public bool HumansPlay { get; set; } = true;
 

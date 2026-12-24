@@ -4,6 +4,7 @@ using Limiar.Contracts;
 using Limiar.Contracts.Commands;
 using Limiar.Engine.Hand;
 using Limiar.Engine.Table;
+using Limiar.Server.Auth;
 using Limiar.Server.Projections;
 using Limiar.Server.Tests.Integration;
 using Limiar.Server.Tests.Projections;
@@ -33,7 +34,6 @@ public sealed class FrameCaptureTests
     private const long BuyIn = 600;
 
     private static readonly Regex PublicPlayerId = new("^p_[0-9a-f]{12}$", RegexOptions.CultureInvariant);
-    private static readonly Regex PlaceholderName = new("^Jogador_[0-9]{3}$", RegexOptions.CultureInvariant);
     private static readonly string[] SettlementKeys = ["total", "busted", "rank"];
 
     /// <summary>
@@ -429,7 +429,8 @@ public sealed class FrameCaptureTests
                 if (obj.TryGetProperty("playerId", out var pid))
                 {
                     Assert.Matches(PublicPlayerId, pid.GetString()!);
-                    Assert.Matches(PlaceholderName, obj.GetProperty("displayName").GetString()!);
+                    var shown = obj.GetProperty("displayName").GetString()!;
+                    Assert.True(DisplayNames.IsGenerated(shown), $"{where}: displayName {shown} fora do gerador");
                 }
                 if (type != EventTypes.ShowdownRevealed)
                     foreach (var key in SettlementKeys)
