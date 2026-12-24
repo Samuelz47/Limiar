@@ -284,7 +284,7 @@ Exemplos com o pacote de 5.000 (IAP-29):
 
 - **Prazo:** pedido em até 7 dias da compra, com as fichas não gastas: aceitar sempre. Depois de 7 dias, o PO decide caso a caso, com a mesma condição.
 - **Fichas pagas e não entregues** por falha nossa: devolver ou entregar sempre, sem prazo.
-- Aceito, o servidor debita `N` inteiros. Aqui nunca nasce dívida.
+- Aceito, o servidor debita `N` inteiros, sem dívida. Exceção: se o jogador gastar entre a conferência e a devolução, o dinheiro já saiu e o que faltar segue §8.6.2. Ex.: conferido com 5.000, perdeu 1.000 antes da devolução → debita 4.000 e faltam 1.000.
 
 > **Risco em aberto (P-567).** O art. 49 do CDC dá 7 dias para desistir e não traz exceção para conteúdo digital já usado; o art. 51, II anula cláusula que tire do consumidor a opção de reembolso nos casos do código. Recusar dentro dos 7 dias porque a ficha foi gasta é decisão do PO e **pode não valer**. O advogado precisa responder antes de ligar a venda.
 
