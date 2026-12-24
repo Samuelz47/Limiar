@@ -29,22 +29,20 @@ Não. São virtuais, sem valor em dinheiro.
 **Posso sacar ou trocar fichas por dinheiro ou prêmio?**
 Não. Nunca. Também não dá para vender ou passar fichas para outra conta.
 
-<!-- venda:inicio -->
 **Posso comprar fichas?**
-⏳ **Em construção.**<!-- M4-T39, M4-T40 --> A compra ainda não está disponível. Quando estiver, serão pacotes com um número fixo de fichas, só pela cobrança da App Store ou do Google Play, dentro da Loja do jogo. É opcional: são as mesmas fichas que se ganham de graça, e não há sorteio nem caixa surpresa. Só maiores de 18 anos, e a compra só abre se a loja confirmar essa idade.
+Sim. ⏳ **Em construção.**<!-- M4-T39, M4-T40 --> São pacotes com um número fixo de fichas, só pela cobrança da App Store ou do Google Play, dentro da Loja do jogo. É opcional: são as mesmas fichas que se ganham de graça, e não há sorteio nem caixa surpresa. Só maiores de 18 anos, e a compra só abre se a loja confirmar essa idade.
 
 **Comprei por engano ou quero desistir. E agora?**
 Pedido em até **7 dias** da entrega das fichas: devolvemos o dinheiro sempre, mesmo que você já tenha usado as fichas. Depois disso, só se as fichas do pacote não foram gastas. Escreva para nós; no Google Play, até 48 horas depois da compra o mais rápido é pedir ao Google, e na App Store o pedido é à Apple, em [reportaproblem.apple.com](https://reportaproblem.apple.com) (se ela negar nos 7 dias, fale com a gente). Quando o dinheiro volta, as fichas do pacote são retiradas; o que já foi gasto é descontado das próximas fichas que você receber, sem cobrança em dinheiro. Os detalhes estão nos [Termos](https://limiar.mastsoft.tech/termos) (seção 5.1).
 
 **Paguei e as fichas não chegaram.**
 Um pagamento pendente só vira fichas quando a loja confirmar. Abra o jogo de novo com internet: a compra é retomada sozinha. Se não chegar, escreva para nós com o comprovante da loja. Se a falha for nossa, entregamos as fichas ou devolvemos o dinheiro.
-<!-- venda:fim -->
 
 **Como consigo fichas sem pagar?**
 Pelo bônus de boas-vindas (2.000 fichas), pelo bônus de login diário (200, 250, 300, 400, 500, 650 e 1.000, numa sequência de 7 dias) e por vídeos premiados opcionais (3 por dia, 300 fichas cada).
 
 **Fiquei sem fichas. E agora?**
-Volte para resgatar o bônus do dia e assistir aos vídeos. A compra de fichas é sempre opcional.<!-- venda -->
+Volte para resgatar o bônus do dia e assistir aos vídeos. A compra de fichas é sempre opcional.
 
 **O Limiar é jogo de azar com dinheiro?**
 Não há prêmio nem saque: nada do que você ganha no jogo vira dinheiro. É um jogo de cartas para diversão, com apostas de fichas virtuais, só para maiores de 18 anos. Ele não serve para treinar apostas de verdade.

@@ -26,12 +26,11 @@ Ao instalar ou usar o Limiar ("o jogo"), você aceita estes Termos. Como tratamo
   - **boas-vindas:** 2.000 fichas, uma vez por aparelho (e, com a conta salva, uma vez por perfil de jogos);
   - **bônus de login diário:** 200, 250, 300, 400, 500, 650 e 1.000 fichas numa sequência de 7 dias (se pular um dia, volta ao primeiro);
   - **vídeos premiados opcionais:** até 3 por dia, 300 fichas cada;
-  - **compra** de pacotes de fichas pela loja do seu celular, quando a venda estiver disponível. ⏳ **Em construção.**<!-- M4-T39, M4-T40 --><!-- venda -->
+  - **compra** de pacotes de fichas pela loja do seu celular. ⏳ **Em construção.**<!-- M4-T39, M4-T40 -->
 - O "dia" do jogo vira à meia-noite em UTC (21h no horário de Brasília).
 - Podemos mudar os valores das fichas grátis para manter o jogo equilibrado; o valor novo aparece no jogo. Isso não tira fichas que você já tem.
 - Podemos corrigir saldos que venham de erro técnico, e explicamos o motivo se você perguntar.
 
-<!-- venda:inicio -->
 ## 5. Compra de fichas
 
 ⏳ **Em construção.**<!-- M4-T39, M4-T40 --> A compra ainda não está disponível. Quando estiver:
@@ -56,12 +55,11 @@ Ao instalar ou usar o Limiar ("o jogo"), você aceita estes Termos. Como tratamo
 - **Pedido em até 7 dias da entrega das fichas: devolvemos o dinheiro sempre, mesmo que você já tenha usado as fichas.** O dia da entrega não conta, e o prazo vai até as 23:59 do 7º dia, no horário de Brasília. Vale a data do pedido.
 - **Depois dos 7 dias:** devolvemos só se **as fichas daquele pacote não foram gastas**. Isso quer dizer que você está fora da mesa e que, desde a compra, o seu saldo nunca ficou abaixo da quantidade do pacote (fichas levadas para uma mesa ainda em andamento contam como saldo). Consideramos gastas primeiro as fichas que você já tinha antes.
 - **Fichas pagas e não entregues** por falha nossa: entregamos ou devolvemos o dinheiro, sempre, sem prazo.
-- **Onde pedir:** escreva para **mastsoftware.contato@gmail.com**. No **Google Play**, até 48 horas depois da compra o caminho mais rápido é pedir ao próprio Google. Na **App Store**, o pedido é feito à Apple, em [reportaproblem.apple.com](https://reportaproblem.apple.com); se ela negar um pedido feito nos 7 dias, fale com a gente.
+- **Onde pedir:** escreva para **mastsoftware.contato@gmail.com**. No **Google Play**, até 48 horas depois da compra o caminho mais rápido é pedir ao próprio Google. Na **App Store**, o pedido é feito à Apple, em [reportaproblem.apple.com](https://reportaproblem.apple.com); se ela negar um pedido feito nos 7 dias, fale com a gente: devolvemos por outro meio, como Pix.
 - **Dinheiro devolvido, fichas devolvidas**, seja o reembolso feito por nós, pela loja ou pelo cartão: o número de fichas do pacote é retirado da sua carteira. Se parte delas já foi gasta, a diferença fica como **fichas a devolver**, descontadas das próximas fichas que você receber (bônus, vídeos e o que sobrar ao sair da mesa). O saldo nunca fica negativo, não há juros, prazo nem cobrança em dinheiro, e você continua jogando. A devolução do seu dinheiro não espera você repor as fichas. Itens de aparência comprados com fichas continuam seus. Enquanto houver fichas a devolver, não é possível fazer nova compra.
 - Se a loja desfizer o reembolso, as fichas voltam.
 - **Três reembolsos em 180 dias**, na mesma conta ou no mesmo aparelho, suspendem novas compras até uma pessoa analisar. O reembolso em que o pacote inteiro é devolvido na hora não entra nessa conta. Você continua podendo jogar.
 - Não fazemos devolução parcial. Respondemos às mensagens em até 5 dias. Itens da loja de aparência, pagos com fichas, não são reembolsáveis. Nada aqui reduz os direitos previstos no Código de Defesa do Consumidor.
-<!-- venda:fim -->
 
 ## 6. Mesas, jogadores e bots
 
@@ -113,7 +111,7 @@ O jogo, o nome Limiar, os textos, a arte, os sons e o código pertencem ao Mast 
 
 ## 13. Disponibilidade, mudanças e encerramento
 
-O jogo pode ter manutenção, falhas e mudanças de regras, e versões antigas podem pedir atualização. Se um dia formos encerrar o Limiar, avisaremos no jogo ou nesta página com pelo menos **30 dias** de antecedência, se houver venda de fichas, ela para na data do aviso, e você poderá usar as suas até o fim. O encerramento não tira direitos que a lei garante sobre o que você pagou.
+O jogo pode ter manutenção, falhas e mudanças de regras, e versões antigas podem pedir atualização. Se um dia formos encerrar o Limiar, avisaremos no jogo ou nesta página com pelo menos **30 dias** de antecedência, vamos parar de vender fichas na data do aviso, e você poderá usar as suas até o fim. O encerramento não tira direitos que a lei garante sobre o que você pagou.
 
 ## 14. Responsabilidade
 

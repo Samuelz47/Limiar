@@ -48,7 +48,6 @@ O jogo é só para **maiores de 18 anos** e não é dirigido a crianças nem ado
 
 Um código embaralhado continua sendo um dado ligado à sua conta: ele não torna a informação anônima. O mesmo vale para o que fica depois da exclusão com um código aleatório.
 
-<!-- venda:inicio -->
 ### 4.3 Compra de fichas
 
 ⏳ **Em construção.**<!-- M4-T39, M4-T40 --> A compra ainda não está disponível. Quando estiver, o pagamento será feito **só pela App Store ou pelo Google Play**: **nós não recebemos o número do seu cartão nem outro dado de pagamento**.
@@ -59,8 +58,9 @@ Um código embaralhado continua sendo um dado ligado à sua conta: ele não torn
 | Reembolso e fichas a devolver | Se a loja devolveu o dinheiro e quantas fichas ainda faltam descontar |
 | Liberação por idade | A loja informa ao app se você tem **18 anos ou mais**. O servidor usa a resposta na hora e guarda só se a compra está **liberada ou não**, nunca a faixa de idade nem a resposta da loja. Não pedimos sua data de nascimento |
 
-À loja enviamos um **código da compra**, e não o identificador da sua conta. Para a proteção contra fraude (limite de compras de quem acabou de começar a comprar e suspensão depois de reembolsos repetidos), usamos o código embaralhado do aparelho (4.2). O padrão de repasse de fichas depois de uma compra e de reembolsos repetidos pode virar um sinal de abuso, que uma pessoa analisa.
-<!-- venda:fim -->
+À loja enviamos um **código da compra**, e não o identificador da sua conta. Se precisarmos devolver o dinheiro fora da loja, você nos informa uma chave Pix por e-mail, usada só para essa devolução; ela fica no e-mail e no comprovante, pelo prazo dos e-mails ligados a uma compra (seção 10).
+
+Para a proteção contra fraude (limite de compras de quem acabou de começar a comprar e suspensão depois de reembolsos repetidos), usamos o código embaralhado do aparelho (4.2). O padrão de repasse de fichas depois de uma compra e de reembolsos repetidos pode virar um sinal de abuso, que uma pessoa analisa.
 
 ### 4.4 Salvar a conta e excluir
 
@@ -110,11 +110,11 @@ As bases são as do art. 7º da [Lei Geral de Proteção de Dados (LGPD)](https:
 | Excluir a conta a seu pedido | Conta, fichas, identificadores | Obrigação legal (II) e execução do contrato (V) |
 | Criar a conta e fazer o jogo funcionar | Conta, fichas, itens, mãos, acesso | Execução do contrato com você (inciso V) |
 | Creditar a recompensa de um vídeo que você pediu | Identificador da conta, sessão de anúncio, confirmação do Google | Execução do contrato (inciso V) |
-| Vender fichas, atender reembolsos e conter abuso ⏳<!-- venda --> | Registro da compra, conta, código do aparelho | Execução do contrato (V), obrigação legal fiscal e do consumidor (II) e defesa em disputas (VI) |
+| Vender fichas, atender reembolsos e conter abuso ⏳ | Registro da compra, conta, código do aparelho | Execução do contrato (V), obrigação legal fiscal e do consumidor (II) e defesa em disputas (VI) |
 | Evitar contas múltiplas, combinação de jogadas, automação e fraude | Códigos do aparelho e do IP, mãos, sinais de abuso | Legítimo interesse: proteger o jogo e os jogadores (IX e art. 10) |
 | Auditoria, disputas e correção de saldo | Mãos, movimentações, registros técnicos | Execução do contrato (V), legítimo interesse (IX) e defesa em disputas (VI) |
 | Segurança, estabilidade e recuperação de desastres | Registros técnicos, cópias de segurança | Legítimo interesse (IX) e dever de segurança (art. 46) |
-| Saber se você tem 18 anos para comprar ⏳<!-- venda --> | Resposta de idade da loja | Obrigação legal: proteger menores, ECA Digital (inciso II) |
+| Saber se você tem 18 anos para comprar ⏳ | Resposta de idade da loja | Obrigação legal: proteger menores, ECA Digital (inciso II) |
 | Saber se a lei da sua região exige aviso de consentimento e o botão `Privacidade dos anúncios` | No mínimo o endereço IP | Legítimo interesse (IX). Não é consentimento, porque o contato acontece antes dele |
 | Mostrar anúncios **não personalizados** nos vídeos, medir e evitar fraude | Dados do kit do Google (seção 7) | Legítimo interesse (IX): é o que sustenta o jogo grátis |
 
@@ -122,7 +122,7 @@ Onde a base é o legítimo interesse, usamos só o necessário. Você pode se op
 
 ## 6. Regras automáticas
 
-Algumas decisões são automáticas: limitar a criação de contas por rede, dar o bônus de boas-vindas uma vez por aparelho e não sentar na mesma mesa contas do mesmo aparelho ou rede. ⏳ Com a compra de fichas, também limitar a 3 compras por dia quem está na primeira semana comprando e suspender compras novas depois de três reembolsos.<!-- venda --> Os sinais de abuso **não punem ninguém sozinhos**: uma pessoa analisa antes. Você pode pedir a **revisão** de qualquer decisão automática pelo nosso e-mail (art. 20 da LGPD).
+Algumas decisões são automáticas: limitar a criação de contas por rede, dar o bônus de boas-vindas uma vez por aparelho e não sentar na mesma mesa contas do mesmo aparelho ou rede. ⏳ Com a compra de fichas, também limitar a 3 compras por dia quem está na primeira semana comprando e suspender compras novas depois de três reembolsos. Os sinais de abuso **não punem ninguém sozinhos**: uma pessoa analisa antes. Você pode pedir a **revisão** de qualquer decisão automática pelo nosso e-mail (art. 20 da LGPD).
 
 ## 7. Anúncios do Google (AdMob)
 
@@ -177,12 +177,12 @@ O Google trata dados fora do Brasil: os de anúncios, usando as [cláusulas-padr
 | Conta, nome, itens e saldo | Enquanto a conta existir. Não apagamos contas por falta de uso |
 | Vínculo com o perfil de jogos, itens liberados, sessões e registro de bônus e vídeos | Enquanto a conta existir; apagados na exclusão |
 | Movimentações de fichas | Enquanto o jogo existir, porque são o registro contábil das mesas; depois da exclusão, ficam só com um código aleatório |
-| Registro das compras |<!-- venda --> **5 anos**, contados do 1º dia do ano seguinte à compra ⏳ |
+| Registro das compras | **5 anos**, contados do 1º dia do ano seguinte à compra ⏳ |
 | Sessões de anúncio | **7 dias** depois de vencerem ⏳ |
 | Código de acesso (para manter conectado) | Apagado quando vence, 180 dias depois de emitido ⏳ |
 | Códigos embaralhados do IP e da rede do cadastro | **8 dias** a contar do cadastro ⏳ |
 | Marca de "bônus já usado" de conta excluída (aparelho e perfil de jogos, embaralhados) | **12 meses** depois da exclusão ⏳ |
-| Marca do aparelho nas compras de conta excluída |<!-- venda --> **180 dias** depois da exclusão ⏳ |
+| Marca do aparelho nas compras de conta excluída | **180 dias** depois da exclusão ⏳ |
 | Mãos jogadas | **30 dias** no banco e mais **30 dias** nas cópias de segurança remotas |
 | Nossas cópias de segurança | 7 dias no servidor e 30 dias na cópia remota |
 | Cópias automáticas do servidor feitas pela hospedagem | Semanais; cada uma fica até ser substituída por mais novas (a hospedagem guarda algumas recentes) |
@@ -191,7 +191,7 @@ O Google trata dados fora do Brasil: os de anúncios, usando as [cláusulas-padr
 | Ajustes manuais de fichas e decisões de revisão | Sem prazo automático nesta versão: explicam lançamentos de fichas |
 | Cópias guardadas para apurar um caso | Até a apuração terminar e no máximo **30 dias** depois de copiadas |
 | Registros técnicos (logs), inclusive de erro | Trocados por tamanho (até 3 arquivos de 10 MB por serviço); o mais antigo é substituído |
-| E-mails de atendimento |<!-- venda --> **12 meses** depois de resolvido; ligados a uma compra, **5 anos** |
+| E-mails de atendimento | **12 meses** depois de resolvido; ligados a uma compra, **5 anos** |
 | Dados no seu aparelho | Até você apagar ou desinstalar (ver 4.6 sobre iOS) |
 | Dados com o Google | Conforme a política do Google |
 
@@ -226,10 +226,10 @@ Esta seção vale para o jogo **Limiar**, do **Mast Studio**.
 | Movimentações de fichas, só com o código aleatório | São a contabilidade das mesas e dos outros jogadores e não podem ser editadas | Enquanto o jogo existir |
 | Códigos embaralhados do IP e da rede do cadastro | Impedem burlar o limite de contas criando e apagando | Até 8 dias do cadastro |
 | Marca de "bônus já usado" (aparelho e perfil, embaralhados), sem ligação com a conta | Impede excluir e criar de novo para ganhar o bônus | 12 meses |
-| Marca embaralhada do aparelho junto do registro das compras, sem ligação com a conta<!-- venda --> | Impede excluir e recriar para escapar da suspensão de compras por reembolsos | 180 dias |
+| Marca embaralhada do aparelho junto do registro das compras, sem ligação com a conta | Impede excluir e recriar para escapar da suspensão de compras por reembolsos | 180 dias |
 | Mãos em que você jogou | Apuração de trapaça e os outros jogadores da mesa | 30 dias depois de cada mão |
 | Sinais de abuso, ajustes e revisões | Combate a fraude | Prazos da seção 10 |
-| Registro das compras, **sem a sua conta**<!-- venda --> | Reembolso e obrigação fiscal | 5 anos |
+| Registro das compras, **sem a sua conta** | Reembolso e obrigação fiscal | 5 anos |
 | Cópias de segurança | Não são editadas | Até 30 dias nas nossas; nas da hospedagem, até serem substituídas |
 
 Veja também a página [Excluir conta](https://limiar.mastsoft.tech/excluir-conta).

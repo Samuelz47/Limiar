@@ -4,8 +4,6 @@
 
 Kits de terceiros no app que tratam dado de jogador: hoje **só o `google_mobile_ads`** (AdMob, com o UMP). `flutter_riverpod`, `signalr_netcore`, `audioplayers` e `flutter_secure_storage` não enviam dado a terceiros. Não há kit de análise nem de relatório de falhas. ⏳ A compra (M4-T39/T40) e o vínculo de conta (M4-T33/T34) podem trazer kits novos: **atualizar esta linha e as tabelas no PR que os adicionar.**
 
-**Venda de fichas:** as linhas de compras e de faixa de idade, e a resposta "compras digitais: sim", valem **só se o build enviado tiver a venda ligada** (ainda não decidido). Com ela desligada, não declarar compras.
-
 ## 1. O SDK de anúncios: `google_mobile_ads` 9.3.0 (Google Mobile Ads SDK + User Messaging Platform)
 
 | Item | Valor |
@@ -117,7 +115,7 @@ Responda com a verdade; a faixa sai do questionário.
 |---|---|---|
 | Há jogo de azar simulado? | **Sim**, e **frequente** (há aposta em toda mão) | [Apple](https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions/): "Simulated Gambling" sem dinheiro que possa virar dinheiro |
 | É possível ganhar dinheiro ou prêmios reais? | **Não** | Sem saque, sem prêmio |
-| Há compras digitais? | **Sim**, só com a venda de fichas ligada no build ⏳ (pacotes; nada aleatório); senão, **não** | D-184 |
+| Há compras digitais? | **Sim** ⏳ (4 pacotes de fichas; nada aleatório) | D-184; `02` §8.1 |
 | Há itens de sorte ou "caixas"? | **Não** | A loja de itens tem preço fixo e item escolhido |
 | Os usuários interagem entre si? | **Sim** (jogam na mesma mesa; veem nome, avatar e jogadas) | Sem chat, sem texto livre, sem mensagens |
 | Há anúncios? | **Sim** (vídeo premiado opcional) | `02` §3.3 |
