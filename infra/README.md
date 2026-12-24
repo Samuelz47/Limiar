@@ -1,12 +1,20 @@
-# infra — staging e produção na VPS (M2-T13, proxy compartilhado D-033, PostgreSQL M4-T15)
+# infra — staging e produção na VPS (M2-T13, borda D-033 e D-181, PostgreSQL M4-T15)
 
-A borda é um **proxy compartilhado da VPS** (`proxy/`): um Caddy só, que publica 80/443 e serve todos os projetos
-da máquina. O Limiar sobe a `api` (`Limiar.Server`) e, com o perfil `db`, o `postgres` (seção "PostgreSQL", docs/03 §7).
+O Limiar sobe a `api` (`Limiar.Server`) e, com o perfil `db`, o `postgres` (seção "PostgreSQL", docs/03 §7), com
+`docker compose` em `/srv/limiar/infra`. A borda (TLS, 80/443) não é dele: é o proxy da VPS. Há dois casos (D-181):
+
+| Onde | Borda | Rotas do Limiar |
+|---|---|---|
+| **Staging** (VPS compartilhada, desde 2026-12) | **Traefik do Coolify** (container `coolify-proxy`), administrado no painel do Coolify | `traefik/limiar.yaml`, instalado à mão (seção "Staging: borda do Coolify") |
+| VPS sem Coolify | Caddy de `proxy/`, copiado para `/srv/proxy` | `limiar.caddy`, instalado pelo `install-site.sh` |
+
+> ⚠️ **No staging, não suba `/srv/proxy` nem `/opt/proxy` e não rode `install-site.sh`:** são sobras do Caddy antigo. Um
+> segundo proxy disputa as portas 80/443 com o Traefik e derruba todos os projetos da VPS.
 
 ```
-Internet ──► proxy (Caddy, /srv/proxy, 80/443)
+Internet ──► borda da VPS (80/443): coolify-proxy no staging
                ├─ rede edge-limiar ──► limiar-api:8080   (este compose, /srv/limiar/infra)
-               └─ rede edge-<outro> ──► <outro projeto>   (cada projeto na sua rede)
+               └─ outras redes     ──► outros projetos   (cada projeto na sua rede)
 ```
 
 Cada projeto fica numa rede própria com o proxy: a api do Limiar não enxerga os containers dos outros projetos, nem
@@ -15,15 +23,16 @@ do IP fixo do proxy na `edge-limiar` (`10.89.10.2`, SEC-T12-06).
 
 | Arquivo | Para quê |
 |---|---|
-| `proxy/docker-compose.yml` | O Caddy compartilhado, as redes `edge-<projeto>` (sub-rede e IP do proxy fixos) e o volume dos certificados |
+| `traefik/` | Borda do staging: `limiar.yaml` (as mesmas regras do `limiar.caddy`, modelo com `__LIMIAR_DOMAIN__`) e `edge-common.yaml` (referência) |
+| `proxy/docker-compose.yml` | Borda Caddy (VPS sem Coolify): o Caddy compartilhado, as redes `edge-<projeto>` (sub-rede e IP do proxy fixos) e o volume dos certificados |
 | `proxy/Caddyfile` | Opções globais (e-mail ACME, admin só no localhost do container, h1/h2) e `import` dos sites |
 | `proxy/.env.example` | `ACME_EMAIL` |
 | `monitor/integrity-watch.sh` | Alerta de produção da reação à INV-02 (`04` A7): log 4401/4402/4404 e contadores de `/admin/integrity`, pelo cron do host; teste em `monitor/test-integrity-watch.sh` |
 | `docker-compose.yml` | A api do Limiar e, nos perfis `db` e `migrate`, o `postgres` e o passo de migração: limites de memória (03 §7), healthcheck, rotação de logs, redes `internal` e `edge-limiar` |
 | `postgres/` | `roles.sql` (papéis `limiar_owner`/`limiar_app`), `grants.sql` (o que a api pode), `pg_hba.conf`, `init/` (cria os papéis no 1º boot), `migrate/` (imagem do passo de migração), `verify-roles.sh` |
 | `backup/` | `pg_dump.sh` (backup diário, cópia fora da VPS só para remoto `crypt` do `rclone`), `restore-test.sh` (restaura em um postgres descartável e confere) e `test-pg-dump.sh` |
-| `limiar.caddy` | O site do Limiar: TLS, hub **só WebSocket**, `/admin/*` fechado na borda. É modelo: `__LIMIAR_DOMAIN__` |
-| `install-site.sh` | Gera o site com o `LIMIAR_DOMAIN`, instala em `/srv/proxy/sites/`, valida e recarrega o Caddy |
+| `limiar.caddy` | O site do Limiar na borda Caddy: TLS, hub **só WebSocket**, `/admin/*` fechado na borda. É modelo: `__LIMIAR_DOMAIN__` |
+| `install-site.sh` | Só na borda Caddy. Gera o site com o `LIMIAR_DOMAIN`, instala em `/srv/proxy/sites/`, valida e recarrega o Caddy |
 | `.env.example` | Variáveis do Limiar (`LIMIAR_DOMAIN`, `JWT_KEY`, `PLAYER_DIRECTORY_SECRET`, senhas do banco, backup). O `.env` nunca vai para o git |
 | `smoke.sh` | Verifica TLS, redirecionamento, bloqueio de long polling/SSE, negotiate e Upgrade WebSocket |
 
@@ -39,7 +48,7 @@ do IP fixo do proxy na `edge-limiar` (`10.89.10.2`, SEC-T12-06).
    echo '/swapfile none swap sw 0 0' >> /etc/fstab
    ```
 5. **Código:** `git clone https://github.com/Samuelz47/Limiar.git /srv/limiar`
-6. **Proxy compartilhado** (uma vez por VPS):
+6. **Borda Caddy** (uma vez por VPS; **não** na VPS do staging, que já tem o Traefik do Coolify):
    ```bash
    cp -r /srv/limiar/infra/proxy /srv/proxy && cd /srv/proxy
    cp .env.example .env && chmod 600 .env    # edite ACME_EMAIL
@@ -53,7 +62,7 @@ do IP fixo do proxy na `edge-limiar` (`10.89.10.2`, SEC-T12-06).
    sed -i "s|^PLAYER_DIRECTORY_SECRET=.*|PLAYER_DIRECTORY_SECRET=$(openssl rand -base64 32)|" .env   # depois edite LIMIAR_DOMAIN
    chmod 600 .env
    docker compose up -d --build
-   ./install-site.sh      # o Caddy emite o certificado no primeiro acesso, o que leva alguns segundos
+   ./install-site.sh      # só na borda Caddy; ele emite o certificado no primeiro acesso, o que leva alguns segundos
    ```
 8. **Verificar:** `./smoke.sh`. Com um token válido, `ACCESS_TOKEN=<jwt> ./smoke.sh` exige `101 Switching Protocols`
    em `wss://staging.<dominio>/hubs/table` (o token vem do `Limiar.MintToken`, seção seguinte).
@@ -61,7 +70,7 @@ do IP fixo do proxy na `edge-limiar` (`10.89.10.2`, SEC-T12-06).
 ## PostgreSQL (M4-T15, P-76, P-86, P-88, D-058)
 
 O `postgres` (17-alpine) é um serviço do compose no perfil **`db`**: sem `COMPOSE_PROFILES=db` no `.env` ele não sobe, e
-a api sobe sem banco como hoje (sem `/api/auth/*`, carteira em memória). Só na rede `internal` (nenhuma porta publicada),
+a api sobe sem banco (sem `/api/auth/*`, carteira em memória). Só na rede `internal` (nenhuma porta publicada),
 limite de 512 MB (03 §7; perfil de 1 GB: `PG_MEM_LIMIT=300m` e `PG_SHARED_BUFFERS=64MB`), volume `pgdata`, logs rotacionados.
 
 | Papel | Quem usa | O que pode |
@@ -76,11 +85,10 @@ dona das tabelas ou puder criar objetos.
 
 ### Subir o PostgreSQL (staging ou produção)
 
-> ⚠️ **Staging da VPS: ligue o PostgreSQL só depois do merge da M4-T25** (P-84: trava de instância única; condição da
-> D-052). Sem ela, uma 2ª instância da api com a 1ª viva **cria fichas** no crash recovery. Até lá o staging segue sem
-> `COMPOSE_PROFILES=db`. Fora da VPS (sua máquina, CI), pode subir quando quiser.
+> **O staging está com o PostgreSQL ligado desde 2026-12-24** (P-88). Nunca rode duas apis no mesmo banco: a trava de
+> instância única (M4-T25) recusa a segunda.
 >
-> Ligar o banco também muda o staging: a carteira passa a ser a do PostgreSQL, e os tokens de tester (`sub` `tester_…`,
+> Ligar o banco muda o ambiente: a carteira passa a ser a do PostgreSQL, e os tokens de tester (`sub` `tester_…`,
 > que não é uuid) ficam **sem carteira** (saldo 0, buy-in recusado; P-81). Depois de ligar, o app `staging` entra pela conta
 > guest (`/api/auth/guest`, M4-T4); o `Limiar.MintToken` segue valendo só para o `smoke.sh` e o flavor `dev`.
 
@@ -270,34 +278,22 @@ injetada, e a api não tem rota para isso (de propósito). Duas formas, nenhuma 
 Depois do teste, confirme que a rodada seguinte volta ao silêncio (exit 0) e **apague a linha de teste do log** se o canal for público.
 `./smoke.sh` confere que `/admin/integrity` dá `404` com `X-Limiar-Edge: admin-blocked` pela borda.
 
-## Reaplicar o `ip_range` da `edge-limiar` (P-16, uma vez; só o PO, na VPS)
+## IPs fixos na `edge-limiar` (P-16)
 
-O `proxy/docker-compose.yml` agora fixa `ip_range: 10.89.10.128/25` na `edge-limiar`: IPs dinâmicos só de `.128` a `.255`,
-então a api nunca ganha o `.2` do Caddy. VPS que já subiu sem isso precisa reaplicar. Mudar o `ipam` de uma rede
-**existente** faz o Compose recriar a rede, e o Docker não remove rede com container conectado: por isso a sequência
-abaixo derruba api e Caddy antes. **Fora do horário de jogo**: as mesas em curso e os WebSockets caem por alguns minutos.
+| Container | IP | Por quê |
+|---|---|---|
+| Borda (Traefik ou Caddy) | `10.89.10.2` | A api só aceita `X-Forwarded-For` desse IP (`PROXY_IP`). Com outro, todos os jogadores ficam com o IP do proxy e os limites por IP valem para o servidor inteiro |
+| `api` | `10.89.10.10` (`API_EDGE_IP`) | Fora do `.2`: sem IP fixo, num reboot a api podia ganhar o `.2`, e a borda de todos os projetos não subiria |
 
+Não é preciso recriar a rede: a api pega o IP fixo na próxima troca do container ("Atualizar"). Conferir:
 ```bash
-cd /srv/limiar && git pull --ff-only
-cp infra/proxy/docker-compose.yml /srv/proxy/docker-compose.yml     # só este arquivo; .env e sites/ são da VPS
-cd /srv/limiar/infra && docker compose stop api                     # solta a api da edge-limiar
-cd /srv/proxy && docker compose down                                # remove o Caddy e a rede (volumes ficam)
-docker compose up -d                                                # recria a rede com o ip_range e o Caddy em .2
-cd /srv/limiar/infra && docker compose up -d --force-recreate api   # recria a api já na rede nova, com IP dinâmico (>= .128)
-```
-
-Conferir:
-```bash
-docker network inspect edge-limiar --format '{{json .IPAM.Config}}'   # Subnet 10.89.10.0/24 e IPRange 10.89.10.128/25
 docker network inspect edge-limiar --format '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}'
-# Caddy em 10.89.10.2/24; a api em 10.89.10.128 ou acima
-./smoke.sh                                                            # em /srv/limiar/infra; tudo ok
 ```
-`docker compose down` no proxy **não** apaga o volume `caddy_data` (sem `-v`): os certificados ficam. Não use `-v`.
+Na borda Caddy, o `proxy/docker-compose.yml` ainda reserva os IPs dinâmicos de `.128` para cima (`ip_range`).
 
 ## Token de tester (M3-T16)
 
-O staging não tem `/dev/token` (só existe em Development com `DevAuth:Enabled`, SEC-T12-08) e, enquanto o `postgres` não estiver ligado (seção "PostgreSQL"), não tem o auth guest (M4-T3).
+O staging não tem `/dev/token` (só existe em Development com `DevAuth:Enabled`, SEC-T12-08) e o auth guest (M4-T3) só existe com o `postgres` ligado (seção "PostgreSQL"; no staging, ligado).
 Para o app e o `smoke.sh` entrarem no hub, o `Limiar.MintToken` (`backend/tools/`) emite um JWT HS256 de tester
 assinado com o `JWT_KEY` do staging, pelo mesmo emissor do servidor (`DevTokenIssuer`: mesmos `iss`, `aud` e claims).
 Ele roda **na sua máquina** (SDK .NET 10), não na VPS: o servidor não ganha rota de emissão nenhuma.
@@ -351,7 +347,30 @@ Memória: o padrão do `.env` é o perfil de 2 GB do `03` §7 (api com 900 MB, h
 maior**. Não aumente: a meta de capacidade e o teste de carga (M4-T14) medem esse teto, e ele protege os outros
 projetos da máquina. Perfil de 1 GB: `API_HEAP_LIMIT=0x1C200000` e `API_MEM_LIMIT=600m`.
 
-## Outro projeto na mesma VPS
+## Staging: borda do Coolify (D-181)
+
+A VPS do staging é compartilhada, e quem publica 80/443 é o Traefik do Coolify. O Limiar **não** é um app do Coolify: o
+deploy é o `docker compose` de `/srv/limiar/infra`, como no resto deste arquivo. Do Coolify ele usa só a borda.
+
+| Na VPS | O que é |
+|---|---|
+| `/data/coolify/proxy/docker-compose.yml` | O Traefik, com a `edge-limiar` (`external`) e o IP fixo `10.89.10.2`. **Se alguém redefinir o proxy no painel, isso se perde** e o Limiar sai do ar |
+| `/data/coolify/proxy/dynamic/limiar.yaml` | As rotas do Limiar: cópia de `traefik/limiar.yaml` com o domínio. O Traefik relê a pasta sozinho, sem reiniciar |
+| `/data/coolify/proxy/dynamic/edge-common.yaml` | Regras de **todos** os projetos; `traefik/edge-common.yaml` é só referência |
+
+Mudou o `traefik/limiar.yaml`: gere, compare e só então grave (com cópia do anterior), e rode o `./smoke.sh`:
+```bash
+cd /srv/limiar/infra && D=/data/coolify/proxy/dynamic/limiar.yaml
+sed "s|__LIMIAR_DOMAIN__|$(grep -E '^LIMIAR_DOMAIN=' .env | cut -d= -f2-)|g" traefik/limiar.yaml > /root/limiar.yaml.novo
+diff "$D" /root/limiar.yaml.novo
+cp "$D" /root/limiar.yaml.antes && cp /root/limiar.yaml.novo "$D" && ./smoke.sh     # deu errado: cp /root/limiar.yaml.antes "$D"
+```
+
+- **Não ligue o access log do Traefik** (`--accesslog`): o JWT do jogador vai na URL do WebSocket.
+- O app `limiar` que restou no painel do Coolify está parado e sem deploy automático. **Não clique em Deploy nele:** seriam duas
+  apis com o alias `limiar-api`.
+
+## Outro projeto na mesma VPS (borda Caddy)
 
 1. No `/srv/proxy/docker-compose.yml`, acrescente a rede `edge-<projeto>` (em `networks:` e no serviço `caddy`, com
    sub-rede e IP fixos que não colidam: por exemplo `10.89.11.0/24` e `10.89.11.2`) e rode `docker compose up -d`.
@@ -393,20 +412,20 @@ build, drain, monitor e só então a troca.
 4. **Troca:**
    ```bash
    docker compose up -d api
-   ./install-site.sh      # só se o limiar.caddy mudou; recarrega o Caddy sem derrubar conexões
+   ./smoke.sh             # rotas da borda mudaram? Staging: "Staging: borda do Coolify"; Caddy: ./install-site.sh
    ```
 
-Vale para qualquer outra troca do container (senha de papel, `JWT_KEY`, `ip_range`, ligar o PostgreSQL): drain e monitor antes.
+Vale para qualquer outra troca do container (senha de papel, `JWT_KEY`, IP fixo, ligar o PostgreSQL): drain e monitor antes.
 
 ## Decisões de borda
 - **Só WebSocket:** a borda deixa passar só `POST /hubs/*/negotiate` e requisições com `Upgrade: websocket`. Long polling
   e Server-Sent Events recebem `403` com `X-Limiar-Edge: transport-blocked`. A api também precisa restringir o transporte
   (`HttpTransportType.WebSockets` no `MapHub`, M2-T5).
-- **Sem access log no Caddy:** o JWT vai na query string do WebSocket (`?access_token=`, 03 §3.1).
-- **Reload do Caddy** (`install-site.sh`, ou um site de outro projeto) mantém as conexões WebSocket abertas por até
+- **Sem access log na borda** (Caddy ou Traefik): o JWT vai na query string do WebSocket (`?access_token=`, 03 §3.1).
+- **Reload do Caddy** (só na borda Caddy; `install-site.sh`, ou um site de outro projeto) mantém as conexões WebSocket abertas por até
   5 min (`stream_close_delay`). Recriar o container do Caddy (mudar a lista de redes) derruba as conexões.
 - **IP real do cliente:** a api aceita `X-Forwarded-For`/`X-Forwarded-Proto` só do IP fixo do proxy
   (`ForwardedHeaders__KnownProxies__0`, `ProxyTrust` no `Program`). O `ASPNETCORE_FORWARDEDHEADERS_ENABLED`, que
   confiava em qualquer remetente, saiu (SEC-T12-06).
-- `caddy_data` (volume do proxy) guarda os certificados de todos os domínios: não apague (há limite de emissões no
+- `caddy_data` (volume da borda Caddy) guarda os certificados de todos os domínios: não apague (há limite de emissões no
   Let's Encrypt).

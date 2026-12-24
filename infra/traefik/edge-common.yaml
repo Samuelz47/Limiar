@@ -1,0 +1,24 @@
+# Cópia de referência das regras compartilhadas da borda Traefik (D-181): /data/coolify/proxy/dynamic/edge-common.yaml.
+# Vale para TODOS os projetos da VPS: não instale por cima sem comparar com o que está lá.
+http:
+  middlewares:
+    edge-redirect-https:
+      redirectScheme:
+        scheme: https
+        permanent: true
+    # "Respostas fixas" da borda: ninguém está na allowlist, então o Traefik responde direto com o status.
+    edge-deny-403:
+      ipAllowList:
+        sourceRange: ["127.0.0.1/32"]
+        rejectStatusCode: 403
+    edge-deny-404:
+      ipAllowList:
+        sourceRange: ["127.0.0.1/32"]
+        rejectStatusCode: 404
+  routers:
+    edge-http-to-https:
+      entryPoints: [http]
+      rule: "PathPrefix(`/`)"
+      priority: 1
+      middlewares: [edge-redirect-https]
+      service: noop@internal

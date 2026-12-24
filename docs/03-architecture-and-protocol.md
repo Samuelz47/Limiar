@@ -14,7 +14,7 @@
                │ wss://api.<dominio>/hubs/table?access_token=…&pv=1
                ▼
 ┌──────────────────────── 1 VPS (Docker) ─────────────────────────┐
-│ Caddy (TLS, proxy compartilhado da VPS, D-033)                   │
+│ Borda da VPS (TLS): Traefik do Coolify ou Caddy (D-181)          │
 │   └─ rede edge-limiar ──► Limiar.Server (ASP.NET Core, .NET 10)  │
 │                  ├─ TableHub (SignalR)  ── só traduz comando ↔ mensagem
 │                  ├─ Matchmaker (actor único)                    │
@@ -23,7 +23,7 @@
 │                  ├─ Projector (filtro de visibilidade por assento)│
 │                  ├─ PersistenceWorker (fila → PostgreSQL)        │
 │                  └─ REST: Auth, Wallet, Rewards, Ads SSV, Shop    │
-│                PostgreSQL 16                                     │
+│                PostgreSQL 17                                     │
 └──────────────────────────────────────────────────────────────────┘
 ```
 
@@ -716,9 +716,10 @@ CREATE TABLE security_flags (
 ├── tools/                               # gen_contracts.sh, check_sprites.py
 ├── infra/
 │   ├── docker-compose.yml               # api, postgres (sem porta publicada; redes internal e edge-limiar)
-│   ├── limiar.caddy                     # site do Limiar no proxy (modelo; install-site.sh instala e recarrega)
+│   ├── traefik/                         # borda do staging (Traefik do Coolify, D-181): rotas do Limiar, modelo
+│   ├── limiar.caddy                     # site do Limiar na borda Caddy (modelo; install-site.sh instala e recarrega)
 │   ├── install-site.sh
-│   ├── proxy/                           # proxy compartilhado da VPS (D-033): Caddy, 80/443, redes edge-<projeto>
+│   ├── proxy/                           # borda Caddy, para VPS sem Coolify (D-033): 80/443, redes edge-<projeto>
 │   │   ├── docker-compose.yml
 │   │   └── Caddyfile
 │   └── backup/pg_dump.sh                # diário, cópia fora da VPS
@@ -729,13 +730,13 @@ CREATE TABLE security_flags (
 
 ## 7. Deploy e capacidade (perfil de 2 GB)
 
-O Limiar cabe no perfil de uma VPS de 2 GB, definido pelos limites de memória do compose. A VPS real pode ser maior e compartilhada com outros projetos (D-033). Nesse caso os limites continuam os da tabela, e a borda é o **proxy compartilhado** (`infra/proxy`). Cada projeto fica numa rede própria com o proxy (`edge-<projeto>`), e o proxy tem IP fixo em cada uma. A api aceita `X-Forwarded-For` só desse IP (`ForwardedHeaders:KnownProxies`).
+O Limiar cabe no perfil de uma VPS de 2 GB, definido pelos limites de memória do compose. A VPS real pode ser maior e compartilhada com outros projetos (D-033). Nesse caso os limites continuam os da tabela, e a borda é o **proxy compartilhado** da VPS: no staging, o Traefik do Coolify (`infra/traefik`, D-181); numa VPS sem Coolify, o Caddy de `infra/proxy`. Cada projeto fica numa rede própria com o proxy (`edge-<projeto>`), e o proxy tem IP fixo em cada uma. A api aceita `X-Forwarded-For` só desse IP (`ForwardedHeaders:KnownProxies`).
 
 | Container | Limite de memória | Notas |
 |---|---|---|
 | `api` | 900 MB | `DOTNET_GCHeapHardLimit=0x30000000` (768 MB), `DOTNET_gcServer=0`, `DOTNET_GCConserveMemory=5` |
 | `postgres` | 512 MB | `shared_buffers=128MB`, `work_mem=4MB`, `max_connections=30` |
-| `caddy` | 128 MB | Proxy compartilhado da VPS (`infra/proxy`): TLS automático e proxy de WebSocket para todos os projetos. Numa VPS só do Limiar, entra nos 2 GB |
+| `caddy` | 128 MB | Só na borda Caddy (`infra/proxy`; no staging a borda é do Coolify e não conta aqui): TLS automático e proxy de WebSocket para todos os projetos. Numa VPS só do Limiar, entra nos 2 GB |
 
 Na VPS de 1 GB: `api` 600 MB (heap 450 MB), `postgres` 300 MB (`shared_buffers=64MB`).
 
@@ -749,7 +750,7 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 
 **Deploy sem perder fichas**: `POST /admin/drain` (só da rede local) → `ServerNotice DRAINING`, recusa novos assentos e encerra as mesas no próximo `HandCleanup` (cash-out de todos). Quando não houver mais mesas, ou após 5 min, o container é trocado; antes da troca o monitor da INV-02 roda uma vez à mão (abaixo), porque o log e os contadores somem com o container (`infra/README.md`, "Atualizar"; D-115). O que restar é tratado pelo crash recovery. A api nova só sobe depois que a antiga soltou a trava de instância única (§5 regra 4): deploy lado a lado ou réplica falha a partida de propósito.
 
-**Contadores da reação à INV-02 fora do processo** (M4-T27, P-150, D-091): `GET /admin/integrity` (mesma barreira do `POST /admin/drain`: só da rede interna, `404` com corpo vazio para origem externa ou desconhecida; o Caddy não publica `/admin`) devolve JSON só com números, sem mesa, usuário, carta nem token: `conservationViolationsActiveTables` (soma de `TableActor.ConservationViolations` das mesas ainda ativas; cai quando a mesa suspensa fecha, então é só observação), `conservationViolations` (gatilho 1 **acumulado desde o boot** no Matchmaker, somado a cada lote e no encerramento de cada mesa; não cai; P-192, D-100), `ledgerViolations`, `cashOutRefusals`, `suspendedTables`, `cashOutReplays`, `uncertainRebuys`, `uncertainBuyIns`, `quarantinedSeats`, `retainedSeats` (os de `04` A7.4), `longHeldSeats` (assentos que passaram 5 min em quarentena ou retidos, desde o boot; SEC-M4L2-07, D-167), `draining` e `bootedAtMs` (quando o processo subiu, epoch ms UTC do relógio do servidor: o nascimento do Matchmaker; muda a cada reinício; P-204). Os totais valem desde o boot do processo (voltam a 0 no reinício). O alerta de produção é `infra/monitor/integrity-watch.sh` (cron a cada minuto no host): lê o log da api atrás dos `EventId` 4401, 4402 e 4404 (`Critical`; e do 4405, mesa travada, P-362, §4) e compara **um a um** com a rodada anterior os contadores "sempre 0" (`ledgerViolations`, `cashOutRefusals`, `suspendedTables`, `cashOutReplays`, `conservationViolations`) e o `longHeldSeats` (o `conservationViolationsActiveTables` fica de fora): qualquer um que sobe alerta. `bootedAtMs` diferente do da rodada anterior é reinício e a base volta a 0 (numa api sem o campo, um contador que caiu faz o mesmo). As URLs do webhook e do heartbeat vão ao `curl` pelo stdin (`-K -`), fora da linha de comando (SEC-R127-02). `quarantinedSeats` ou `retainedSeats` > 0 por 5 rodadas seguidas viram uma linha de aviso no log do cron, sem webhook (SEC-R127-03). O teste do script (`infra/monitor/test-integrity-watch.sh`, só bash) roda no job `monitor` do `ci-backend.yml` (P-194). Notifica pelo canal configurado no `infra/.env` (`infra/README.md`, "Alerta da reação à INV-02"). Sem dependência nova (regra de ouro 11).
+**Contadores da reação à INV-02 fora do processo** (M4-T27, P-150, D-091): `GET /admin/integrity` (mesma barreira do `POST /admin/drain`: só da rede interna, `404` com corpo vazio para origem externa ou desconhecida; a borda não publica `/admin`) devolve JSON só com números, sem mesa, usuário, carta nem token: `conservationViolationsActiveTables` (soma de `TableActor.ConservationViolations` das mesas ainda ativas; cai quando a mesa suspensa fecha, então é só observação), `conservationViolations` (gatilho 1 **acumulado desde o boot** no Matchmaker, somado a cada lote e no encerramento de cada mesa; não cai; P-192, D-100), `ledgerViolations`, `cashOutRefusals`, `suspendedTables`, `cashOutReplays`, `uncertainRebuys`, `uncertainBuyIns`, `quarantinedSeats`, `retainedSeats` (os de `04` A7.4), `longHeldSeats` (assentos que passaram 5 min em quarentena ou retidos, desde o boot; SEC-M4L2-07, D-167), `draining` e `bootedAtMs` (quando o processo subiu, epoch ms UTC do relógio do servidor: o nascimento do Matchmaker; muda a cada reinício; P-204). Os totais valem desde o boot do processo (voltam a 0 no reinício). O alerta de produção é `infra/monitor/integrity-watch.sh` (cron a cada minuto no host): lê o log da api atrás dos `EventId` 4401, 4402 e 4404 (`Critical`; e do 4405, mesa travada, P-362, §4) e compara **um a um** com a rodada anterior os contadores "sempre 0" (`ledgerViolations`, `cashOutRefusals`, `suspendedTables`, `cashOutReplays`, `conservationViolations`) e o `longHeldSeats` (o `conservationViolationsActiveTables` fica de fora): qualquer um que sobe alerta. `bootedAtMs` diferente do da rodada anterior é reinício e a base volta a 0 (numa api sem o campo, um contador que caiu faz o mesmo). As URLs do webhook e do heartbeat vão ao `curl` pelo stdin (`-K -`), fora da linha de comando (SEC-R127-02). `quarantinedSeats` ou `retainedSeats` > 0 por 5 rodadas seguidas viram uma linha de aviso no log do cron, sem webhook (SEC-R127-03). O teste do script (`infra/monitor/test-integrity-watch.sh`, só bash) roda no job `monitor` do `ci-backend.yml` (P-194). Notifica pelo canal configurado no `infra/.env` (`infra/README.md`, "Alerta da reação à INV-02"). Sem dependência nova (regra de ouro 11).
 
 **Entrega do alerta** (P-257, D-115):
 - **Sem `/admin/integrity`** (api fora do ar, resposta sem os contadores): violação achada no log é avisada mesmo assim, com a indicação de que os contadores não foram lidos. A janela do log avança, para a mesma linha não voltar a cada minuto; a base dos contadores e o `bootedAtMs` guardado não. Sem violação no log, a rodada sai 2 e a janela do log fica parada.
@@ -802,3 +803,4 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 | 2026-12-23 | D-157 | §5 regra 4 (`fix/p437-recovery-fim-de-mao`, P-437 = SEC-R192-01; Security revisa, toca o ledger): o crash recovery espera, até 5 s, as escritas que o processo morto deixou em andamento em `table_escrow` antes de listar o escrow, então um fim de mão ainda executando não mistura mais duas mãos; vencido o prazo, registra e segue como antes. Sem migração, sem permissão nova e sem mudança no contrato SignalR (`protocolVersion` 1) | Backend & Engine Dev |
 | 2026-12-23 | D-163 | §3.7 e §5 regra 8 (`fix/p119-saldo-compra-limite-lobby`, P-119 em parte: SEC-M4L2-05 c, SEC-M4L2-08 e SEC-R141-03; Security revisa, toca saldo e limites): a compra na loja atualiza o cache de saldo depois do COMMIT, e movimentações cruzadas da mesma conta releem o saldo em vez de aceitar a ordem de chegada; `/api/me`, `/api/wallet` e `/api/rooms` com 120 req/min por usuário, em balde próprio. Sem migração, sem mudança no ledger e sem mudança no contrato SignalR (`protocolVersion` 1) | Backend & Engine Dev |
 | 2026-12-23 | D-167 | §3.4, §5 regras 4, 6 e 7 e §7 (`fix/p119-trava-quarentena`, resto de servidor da P-119: SEC-M4L2-06 e SEC-M4L2-07; Security revisa, toca o ledger): sem a trava de instância não há débito novo (conferida no banco antes e depois de cada um; recusa `SERVER_DRAINING`, reversível) nem devolução de escrow órfão, e a queda dela é vista na hora; a `INV-02-LEDGER` vale nos dois lados com assento em quarentena ou retido; assento parado por mais de 5 min vira alerta (`longHeldSeats` em `GET /admin/integrity`). Também, a pedido do Orquestrador: §3.7 com as releituras do saldo na volta da mesa (P-483, #207) e §5 regra 9 com o ajuste manual de fichas (P-152, D-169, #211). Sem migração e sem mudança no contrato SignalR (`protocolVersion` 1) | Backend & Engine Dev |
+| 2026-12-24 | D-181 | §1, §6 e §7 (`docs/borda-coolify-staging-fora-do-coolify`, P-39, P-16, P-113): a borda do staging é o Traefik do Coolify, com as rotas versionadas em `infra/traefik`; o Caddy de `infra/proxy` fica para VPS sem Coolify; a api tem IP fixo na `edge-limiar`; o compose repassa `Ads__AdMob__AdUnitIds__0/1`. Diagrama corrigido para PostgreSQL 17. Sem mudança no contrato SignalR (`protocolVersion` 1) | Backend & Engine Dev |

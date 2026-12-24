@@ -1,0 +1,63 @@
+# Rotas do Limiar na borda Traefik do Coolify (staging, D-181). Mesmas regras do infra/limiar.caddy; o infra/smoke.sh confere.
+# Modelo: troque __LIMIAR_DOMAIN__ e grave em /data/coolify/proxy/dynamic/limiar.yaml (infra/README.md, "Staging: borda do
+# Coolify"). O Traefik relê a pasta sozinho. Os middlewares edge-deny-403 e edge-deny-404 vêm do edge-common.yaml.
+# Upstream: alias limiar-api na rede edge-limiar, onde o Traefik tem o IP fixo 10.89.10.2 (KnownProxies da api).
+http:
+  middlewares:
+    limiar-headers:
+      headers:
+        stsSeconds: 31536000
+        contentTypeNosniff: true
+        customResponseHeaders:
+          Server: ""
+    limiar-mark-transport-blocked:
+      headers:
+        customResponseHeaders:
+          X-Limiar-Edge: transport-blocked
+    limiar-mark-admin-blocked:
+      headers:
+        customResponseHeaders:
+          X-Limiar-Edge: admin-blocked
+  routers:
+    # Hub SignalR: só negotiate (POST) e Upgrade para WebSocket. Long polling e SSE: 403 na borda.
+    limiar-negotiate:
+      entryPoints: [https]
+      rule: "Host(`__LIMIAR_DOMAIN__`) && Method(`POST`) && PathRegexp(`(?i)^/+hubs/.+/negotiate$`)"
+      priority: 900
+      middlewares: [limiar-headers]
+      service: limiar-api
+      tls: {certResolver: letsencrypt}
+    limiar-websocket:
+      entryPoints: [https]
+      rule: "Host(`__LIMIAR_DOMAIN__`) && PathRegexp(`(?i)^/+hubs/`) && HeaderRegexp(`Connection`, `(?i)\\bupgrade\\b`) && HeaderRegexp(`Upgrade`, `(?i)^websocket$`)"
+      priority: 800
+      middlewares: [limiar-headers]
+      service: limiar-api
+      tls: {certResolver: letsencrypt}
+    limiar-hubs-blocked:
+      entryPoints: [https]
+      rule: "Host(`__LIMIAR_DOMAIN__`) && PathRegexp(`(?i)^/+hubs/`)"
+      priority: 700
+      middlewares: [limiar-headers, limiar-mark-transport-blocked, edge-deny-403]
+      service: limiar-api
+      tls: {certResolver: letsencrypt}
+    # Drain e rotas administrativas: nunca pela borda.
+    limiar-admin-blocked:
+      entryPoints: [https]
+      rule: "Host(`__LIMIAR_DOMAIN__`) && PathRegexp(`(?i)^/+admin/`)"
+      priority: 700
+      middlewares: [limiar-headers, limiar-mark-admin-blocked, edge-deny-404]
+      service: limiar-api
+      tls: {certResolver: letsencrypt}
+    limiar:
+      entryPoints: [https]
+      rule: "Host(`__LIMIAR_DOMAIN__`)"
+      priority: 10
+      middlewares: [limiar-headers]
+      service: limiar-api
+      tls: {certResolver: letsencrypt}
+  services:
+    limiar-api:
+      loadBalancer:
+        servers:
+          - url: "http://limiar-api:8080"

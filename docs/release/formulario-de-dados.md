@@ -54,7 +54,7 @@ Tudo abaixo é **proposta**; o PO decide.
 | Pergunta do Play | Resposta proposta | Origem |
 |---|---|---|
 | O app coleta ou compartilha algum dado? | **Sim** | §1, §2 |
-| Os dados são criptografados em trânsito? | **Sim** (HTTPS pelo Caddy no servidor, `03` §3.7 e §7; TLS no SDK) | `03`; Google |
+| Os dados são criptografados em trânsito? | **Sim** (HTTPS na borda do servidor, `03` §3.7 e §7; TLS no SDK) | `03`; Google |
 | Os usuários podem pedir a exclusão dos dados? | **A definir**: depende do processo de exclusão (`README.md` item 13) | P-64 |
 | **Localização aproximada** | Coletada (IP → localização geral, pelo SDK); **compartilhada** com o Google; finalidade: publicidade, análise, prevenção de fraude | §1 |
 | **Informações pessoais: IDs de usuário** | Coletado (`users.id`, `device_hash`); compartilhado: **o `user_id` do SSV com o Google**; finalidade: funcionamento do app, prevenção de fraude | §1, §2 |
