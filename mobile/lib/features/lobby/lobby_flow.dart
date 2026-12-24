@@ -235,8 +235,9 @@ class _LobbyFlowState extends State<LobbyFlow> {
   }
 
   /// Sentou ou levantou. O sheet de ajustes é um só para o Perfil e a mesa: não passa aberto de um
-  /// para o outro, e a confirmação de sair não sobrevive à mesa em que foi aberta. Na volta (botão, fim da mesa, expulsão ou `NOT_SEATED` depois de uma queda), o
-  /// lobby é recarregado do servidor (P-483).
+  /// para o outro, e a confirmação de sair não sobrevive à mesa em que foi aberta. Na volta
+  /// (botão, fim da mesa, expulsão ou `NOT_SEATED` depois de uma queda), o lobby é recarregado
+  /// do servidor (P-483).
   void _onSeatChange() {
     if (_wasInLobby == _controller.inLobby) return;
     _wasInLobby = _controller.inLobby;
