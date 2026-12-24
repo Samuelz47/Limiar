@@ -75,7 +75,13 @@ Na extensão permitida pela lei, não respondemos por perdas indiretas, perda de
 
 ## 13. Privacidade
 
-O tratamento de dados está descrito na Política de Privacidade (`<URL da Política de Privacidade>`). **[PENDENTE]: a Política de Privacidade ainda não existe** (ver `README.md`). Em resumo, usamos dados da conta convidada, identificador do aparelho em formato de hash e endereço de rede para jogar e prevenir abuso, e o SDK de anúncios do Google trata dados de publicidade conforme sua política e o seu consentimento.
+O tratamento de dados está descrito na Política de Privacidade (`<URL da Política de Privacidade>`). **[PENDENTE]**: a política existe como **rascunho não publicado** (`politica-de-privacidade.md`); precisa ser revisada e publicada antes destes Termos. Em resumo:
+
+- Usamos os dados da conta convidada, um código gerado a partir de um identificador aleatório do aparelho e códigos gerados a partir do endereço de rede, para o jogo funcionar e para prevenir abuso.
+- Para os vídeos premiados, o aplicativo contata o Google (AdMob) quando você abre o Perfil e quando toca num vídeo. **Esse primeiro contato acontece antes de você responder a qualquer aviso de consentimento** e leva no mínimo o seu endereço IP. Tocar em `Privacidade dos anúncios` abre o formulário do Google.
+- Onde o aviso de consentimento é exigido, o anúncio segue a escolha que você fizer nele. Sem resposta, ou onde o aviso não é exigido, o aplicativo pede anúncio não personalizado. O Google trata os dados também conforme a política dele.
+
+**[REVISÃO JURÍDICA]**: base legal do contato feito antes da resposta.
 
 ## 14. Mudanças nos Termos
 
