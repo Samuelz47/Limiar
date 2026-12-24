@@ -36,11 +36,13 @@ public sealed class Review160SecurityTests
                 """);
             Script("curl", """
                 cat > /dev/null
-                while [[ $# -gt 0 ]]; do [[ $1 == --data-binary ]] && printf '%s\n' "$2" >> "$FAKE/sent"; shift; done
+                [[ " $* " == *" --data-urlencode "* ]] && printf '{"ok":true}\n'
+                while [[ $# -gt 0 ]]; do [[ $1 == --data-urlencode ]] && printf '%s\n' "${2#text=}" >> "$FAKE/sent"; shift; done
                 printf 200
                 """);
 
             const string counters = "{\"ledgerViolations\":0,\"cashOutRefusals\":0,\"suspendedTables\":%,\"cashOutReplays\":0,\"conservationViolations\":0,\"bootedAtMs\":1000}";
+            File.WriteAllText(P("env"), "TELEGRAM_BOT_TOKEN=123456789:token-de-teste\nTELEGRAM_CHAT_ID=-4242\n");
             File.WriteAllText(P("sent"), "");
             File.WriteAllText(P("logs"), "");
             File.WriteAllText(P("counters"), counters.Replace('%', '0'));
@@ -78,7 +80,7 @@ public sealed class Review160SecurityTests
                  {
                      ["FAKE"] = dir, ["COMPOSE_CMD"] = Path.Combine(dir, "compose"), ["CURL_CMD"] = Path.Combine(dir, "curl"),
                      ["ALERT_STATE_DIR"] = Path.Combine(dir, "state"), ["ALERT_LOG"] = Path.Combine(dir, "alerts"),
-                     ["ALERT_NAME"] = "teste", ["ALERT_WEBHOOK_URL"] = "https://hook.invalid/x", ["ALERT_HEARTBEAT_URL"] = "",
+                     ["ALERT_NAME"] = "teste", ["INTEGRITY_ENV_FILE"] = Path.Combine(dir, "env"), ["TELEGRAM_API_URL"] = "https://hook.invalid", ["ALERT_HEARTBEAT_URL"] = "",
                  })
             psi.Environment[k] = v;
         using var p = Process.Start(psi)!;
