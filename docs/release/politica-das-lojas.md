@@ -288,8 +288,9 @@ As regras do jogo estão em `02` §8. Aqui está o que as lojas, o AdMob e a lei
 - 5.3.3: In-App Purchase não pode comprar crédito "for use in conjunction with real money gaming of any kind".
 - 2.3.2: descrição e capturas têm de avisar o que exige compra à parte.
 - Reembolso: o jogador pede à Apple (reportaproblem.apple.com) `[A4]`. A Apple avisa o servidor, e orienta tratar o saldo do jogo e explicar ao jogador `[A5]`. Ela também pode **desfazer** um reembolso, e aí o conteúdo tem de voltar `[A6]`.
+- Na revisão, a Apple "evaluates your In-App Purchases in the same sandbox environment you use for testing", sem cobrança real. Só funciona com o contrato de apps pagos em vigor, e restrição de compra por loja ou aparelho tem de ser avisada nas notas da revisão `[A16]`.
 
-**Leitura.** A definição de "Gambling" da Apple exige dinheiro real ou moeda do jogo "that may be exchanged for real money" `[A2]`. A nossa se compra, mas não se troca de volta: segue "Simulated Gambling", 18+. O questionário também passa a declarar compras no app.
+**Leitura.** O servidor precisa aceitar o sandbox durante a revisão, sem virar ficha grátis para todos: a regra está no `02` §8.5. A definição de "Gambling" da Apple exige dinheiro real ou moeda do jogo "that may be exchanged for real money" `[A2]`. A nossa se compra, mas não se troca de volta: segue "Simulated Gambling", 18+. O questionário também passa a declarar compras no app.
 
 **Só a loja.** Vender crédito aumenta a chance de o revisor aplicar a 5.1.1(ix), que pede pessoa jurídica para "gambling" (§2.1). A conta do PO é de pessoa física.
 
@@ -365,7 +366,8 @@ Quais impostos são, quanto somam e se mudam entre CPF e CNPJ: pergunta para con
 5. Inscrever-se no **App Store Small Business Program** (10% em vez de 21%) `[A14]`.
 6. Declarar a situação de "trader", mesmo sem vender na Europa `[A10]`.
 7. Criar os 4 produtos **consumíveis**: `chips_5k`, `chips_15k`, `chips_35k`, `chips_80k`, com os preços do `02` §8.1, só no Brasil. Refazer o questionário de idade.
-8. Gerar a chave da API do servidor e cadastrar o endereço dos avisos de reembolso. A M4-T39 dirá o endereço e onde guardar a chave. **Nunca** colar a chave em conversa ou no repositório.
+8. No envio para revisão, escrever em **App Review Information → Notes** que a compra exige o sinal de idade 18+ e só abre fora da mesa `[A16]`. Pedir para ligar a chave de sandbox do servidor antes e **desligar** ao fim da revisão (`02` §8.5).
+9. Gerar a chave da API do servidor e cadastrar o endereço dos avisos de reembolso. A M4-T39 dirá o endereço e onde guardar a chave. **Nunca** colar a chave em conversa ou no repositório.
 
 **Google Play** (Play Console, com a conta proprietária)
 1. **Settings → Payments profile → Create payments profile**: nome legal, endereço físico, e-mail de atendimento e o nome que sai na fatura `[G16]`. O país não muda depois.
@@ -432,6 +434,7 @@ Quais impostos são, quanto somam e se mudam entre CPF e CNPJ: pergunta para con
 - `[A13]` Provide tax information (sem data): https://developer.apple.com/help/app-store-connect/manage-tax-information/provide-tax-information/
 - `[A14]` App Store Small Business Program (sem data): https://developer.apple.com/app-store/small-business-program/
 - `[A15]` Anexos aos Apensos 2 e 3 do contrato, em português (2026-11-18; Apêndice A item 1, Apêndice B item 2, Apêndice C item 2): https://developer.apple.com/support/downloads/terms/exhibits/Exhibits-to-Schedule-2-and-3-Portuguese-Brazil.pdf
+- `[A16]` Configure In-App Purchases for review in the sandbox (sem data): https://developer.apple.com/help/app-review/before-submitting-for-review/configure-in-app-purchases
 
 **IARC e PEGI**
 - `[I1]` IARC, Ratings definitions (sem data): https://globalratings.com/ratings-definitions/

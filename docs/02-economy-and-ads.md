@@ -244,7 +244,7 @@ Decisão do PO (2026-12-24): **não há teto de gasto** por dia nem por mês. O 
 | Pagamento pendente | 0 fichas até a loja confirmar; depois, 1 crédito, mesmo com o app fechado ou a compra já suspensa (§8.2) | IAP-13 |
 | Pagamento confirmado com o jogador já sentado | Credita na carteira; o stack da mesa não muda | IAP-14 |
 
-**Compra de teste na revisão da Apple.** O revisor testa a compra no sandbox, com o app de produção. Regra:
+**Compra de teste na revisão da Apple.** O revisor testa a compra no [mesmo sandbox dos testes](https://developer.apple.com/help/app-review/before-submitting-for-review/configure-in-app-purchases), com o app de produção (`politica-das-lojas.md` §7.3). Regra:
 - Por padrão, sandbox em produção credita 0.
 - Uma chave no servidor libera o sandbox, ligada **só durante a revisão** e desligada em seguida. Ligada, há um teto total de **200.000 fichas por dia UTC**, somando todas as contas. Cabe um de cada pacote (135.000) e sobra para repetir.
 - O crédito sai marcado como teste e não entra em receita nem nas métricas de compra de §5; na conservação ele entra, porque a ficha existe.
