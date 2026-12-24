@@ -1,7 +1,7 @@
 # Política das lojas e do AdMob para o jogo (P-171)
 
 > **Para quem:** o PO, antes de investir na publicação. **Data das consultas:** 2026-12-23 (§7, venda de fichas: 2026-12-24). **Autor:** Game Designer & Economista.
-> Não é parecer jurídico. Os pontos marcados **[REVISÃO JURÍDICA]** precisam de advogado.
+> Não é parecer jurídico. Os pontos marcados **[REVISÃO JURÍDICA]** pediriam um advogado; o PO não tem um (2026-12-24), então cada um traz o que a fonte diz e o risco que sobra. **É pesquisa, não parecer.**
 >
 > Cada afirmação é de um de três tipos: **Política** (o que a página oficial diz, com trecho), **Leitura** (interpretação nossa) e **Só a loja** (ninguém fora dela responde). As siglas `[G1]`, `[A1]` etc. apontam para a lista de fontes no fim.
 >
@@ -42,7 +42,7 @@ Nenhuma fonte lida diz que este app é proibido. Nenhuma diz, com todas as letra
 | D1 | Qual faixa etária declarar | **Aceitar 18+.** Responder o questionário dizendo que há jogo de azar simulado e que ele é frequente; público-alvo só adulto. Os Termos e o FAQ já dizem 18 anos |
 | D2 | Em quais países publicar na v1.0 | **Só Brasil** no início. Deixar a Coreia de fora enquanto não houver número de classificação |
 | D3 | Manter o Rewarded pagando fichas apostáveis | **Manter, mas perguntar ao suporte do AdMob antes de publicar** (texto em §3.2). Se a resposta for não, as saídas são: (a) o vídeo paga algo que não vai à mesa (moeda só de cosméticos), ou (b) v1.0 sem anúncio. As duas mudam `02` |
-| D4 | Contratar parecer jurídico | O PO decidiu lançar sem parecer (D-176). **Com a venda de fichas, recomendamos rever só isto:** uma consulta curta sobre §7.5 antes de ligar a venda (P-567) |
+| D4 | Contratar parecer jurídico | Sem advogado (D-176; o PO confirmou em 2026-12-24). O risco e a recomendação para a venda de fichas estão em §7.5: quem decide é o PO, antes de ligar a venda (P-567) |
 | D5 | Configuração de anúncios | Manter bloqueada a categoria "Gambling & Betting (18+)", bloquear também "Social Casino Games" e as demais categorias adultas, e limitar o teto de classificação dos anúncios no app (task de código) |
 | D6 | Corrigir a `ficha-da-loja.md` | **Sim**, com os trechos de §4 |
 | D7 | Site do desenvolvedor para o `app-ads.txt` | Criar junto da página de Termos e Política (item 9 do `README.md` desta pasta) |
@@ -203,9 +203,9 @@ O `faq.md` e o `termos.md` já dizem 18 anos, e devem continuar coerentes com a 
 
 ---
 
-## 5. Regras brasileiras para o advogado [REVISÃO JURÍDICA]
+## 5. Regras brasileiras em dúvida [REVISÃO JURÍDICA]
 
-Só o que está no texto oficial; o enquadramento é do advogado.
+Só o que está no texto oficial; o enquadramento seria de um advogado. Sem ele, a pergunta fica como risco aceito ou não pelo PO.
 
 | # | Norma | Trecho | Pergunta |
 |---|---|---|---|
@@ -245,7 +245,7 @@ Só o que está no texto oficial; o enquadramento é do advogado.
 | Se os revisores aceitam as capturas e os textos | Julgamento caso a caso |
 | Se existe norma do Ministério da Fazenda sobre jogo gratuito simulado | Busca em sites do governo não achou; isso não prova que não exista |
 | Se o sinal de idade da loja basta para um jogo com aposta simulada e venda de fichas | O guia da ANPD não cita o caso (§7.4) |
-| Se vender fichas sem saque é lícito | A lei não trata do caso (§7.5); P-567 |
+| Se vender fichas sem saque é lícito | A lei não trata do caso, e o STF ainda julga o Tema 924 (§7.5); P-567 |
 | Quais impostos o PO paga na venda e como declarar | Os contratos deixam a conta com ele (§7.6), sem dizer quais; contador |
 | Se só anúncio, sem venda, já torna público o endereço no Play | A página diz "monetize on Google Play", sem definir. Com a venda, a pergunta perde efeito |
 | Regras de outros países além do resumo de §1.2 e §2.2 | Fora do público inicial |
@@ -265,7 +265,7 @@ As regras do jogo estão em `02` §8. Aqui está o que as lojas, o AdMob e a lei
 | **AdMob** | **Sem resposta.** A dúvida do prêmio intransferível fica mais delicada, porque a mesma ficha agora também se vende | Pergunta nova em §3.2 |
 | **Lei brasileira** | **É o maior risco, e está aberto.** Há dinheiro pago para ter fichas que se apostam | §7.5; P-567 |
 
-**Recomendação:** desenvolver a compra, mas **só ligar a venda** com P-567 (lei), P-568 (idade) e P-569 (dados do vendedor) respondidas. O `02` §8.9 pede uma chave para o app ser publicado com a venda desligada.
+**Recomendação:** desenvolver a compra, mas **só ligar a venda** depois de o PO decidir P-567 (risco da lei, com a recomendação de §7.5), P-568 (idade) e P-569 (dados do vendedor). O `02` §8.9 pede uma chave para o app ser publicado com a venda desligada.
 
 ### 7.2 Google Play
 
@@ -311,16 +311,37 @@ As regras do jogo estão em `02` §8. Aqui está o que as lojas, o AdMob e a lei
 
 ### 7.5 Lei brasileira
 
-Só o que está no texto oficial. **[REVISÃO JURÍDICA]**
+O texto oficial e, onde ele não basta, decisões e notícias com a fonte. **Pesquisa, não parecer.**
 
 | Norma | O que diz | O que a venda muda |
 |---|---|---|
 | Lei das Contravenções, art. 50 `[B7]` | Contravenção penal: "estabelecer ou explorar jogo de azar (…) mediante o pagamento de entrada **ou sem ele**"; jogo de azar é aquele em que ganho e perda dependem "exclusiva ou principalmente da sorte" | Antes, o argumento era "não há dinheiro nenhum". Agora há dinheiro na entrada das fichas. A favor: não há ganho em dinheiro, e a mão tem decisão e blefe. A lei não responde ao caso |
 | MP 1.394/2026, arts. 1º e 3º `[B6]` | Proíbe aposta de quota fixa, inclusive em jogo on-line. Aposta: pôr "determinado valor em risco na expectativa de obtenção de prêmio cujo montante é definido por fator de multiplicação" | Leitura: não alcança. O pote vem dos jogadores, sem multiplicador, e não é prêmio em dinheiro. A MP tramita e pode mudar |
 | Marco Legal dos Jogos, Lei 14.852/2024, art. 5º, p. único `[B13]` | Não é "jogo eletrônico" o jogo "que ofereça algum tipo de aposta, com prêmios em ativos reais **ou virtuais**, ou que envolva resultado aleatório" | Pela letra, o Limiar pode ficar **fora** do Marco Legal, com ou sem venda, e sem os benefícios dele. O art. 17 (compra por criança só com consentimento do responsável) é atendido por não vender a menor |
-| CDC, art. 49 `[B14]` | Quem contrata fora do estabelecimento pode desistir em **7 dias** e recebe tudo de volta | O texto não abre exceção para conteúdo digital já usado, e não diz que ela existe. O art. 51, II anula cláusula que subtraia "a opção de reembolso da quantia já paga, nos casos previstos neste código". O PO decidiu só devolver com as fichas **não gastas** (`02` §8.6.1). **Pergunta expressa ao advogado, antes de ligar a venda (P-567):** dá para recusar dentro dos 7 dias porque a ficha foi usada? E a dívida de fichas, se aprovada, é ônus ao consumidor? |
-| CDC, art. 39, IX `[B14]` | Veda recusar venda a quem paga à vista | **Dúvida:** se proteger o jogador e conter abuso é justa causa para suspender a compra depois de 3 reembolsos (`02` §8.7). Mitigação: regra escrita nos Termos, igual para todos, com revisão manual |
+| CDC, art. 49 `[B14]` | Quem contrata fora do estabelecimento pode desistir em **7 dias** e recebe tudo de volta | O texto não abre exceção para conteúdo digital já usado, e não diz que ela existe. O art. 51, II anula cláusula que subtraia "a opção de reembolso da quantia já paga, nos casos previstos neste código". A pesquisa achou casos contra a empresa (abaixo). Por isso o `02` §8.6 **devolve sempre nos 7 dias**, mesmo com ficha gasta |
+| CDC, art. 39, IX `[B14]` | Veda recusar venda a quem paga à vista | **Dúvida:** se proteger o jogador e conter abuso é justa causa para suspender a compra depois de 3 reembolsos (`02` §8.7). O mesmo vale para a trava de 3 compras por dia do comprador novo. Mitigação: regra escrita nos Termos, igual para todos, com revisão manual |
 | Decreto 7.962/2013, arts. 2º, 4º e 5º `[B15]` | Quem vende por meio eletrônico mostra "em local de destaque" **nome, CPF ou CNPJ, endereço físico** e eletrônico; resumo antes da compra; confirmação imediata; resposta em até 5 dias; como exercer o arrependimento | Pelos contratos, no Brasil **quem vende é o desenvolvedor, nas duas lojas**: no Play, ele é o "merchant of record" fora dos países da lista do Google, e o Brasil não está nela `[G18]` `[G19]`; na Apple, ela age só como **agente** dele `[A15]`. **Leitura:** o fornecedor é o PO, e o app deve mostrar nome, CPF ou CNPJ e endereço. **Dúvida:** se a ficha pública da loja já cumpre isso (P-569) |
+
+**(b) Dá para recusar o reembolso nos 7 dias porque a ficha foi gasta? Não com segurança.** Fontes: dois textos do JOTA; as decisões em si não foram lidas.
+- Call of Duty Mobile, TJSP, processo 1016091-34.2022.8.26.0405: o jogador comprou moedas, trocou por itens e se arrependeu. A sentença negou; o acórdão reformou e aplicou o art. 49 `[K1]`.
+- Sniper 3D, TJRJ, processo 0052168-83.2019.8.19.0203: item comprado, pedido cinco dias depois, ação procedente contra a empresa e o Google `[K1]`.
+- MPSP contra a Sony, processo 4153952-14.2026.8.26.0100: ataca a cláusula que nega reembolso depois do download. Liminar negada; sem decisão final na notícia, de 2026-11-13 `[K2]`.
+- A favor da empresa: os autores do artigo criticam as duas decisões e citam a professora Cláudia Lima Marques, para quem o bem virtual incorporado na hora afasta o arrependimento `[K1]`. Não achamos decisão favorável com moeda de jogo já gasta; a busca foi curta.
+- **Resultado:** o jogo devolve sempre nos 7 dias. Risco resolvido na regra.
+
+**(a) É lícito vender fichas, sem saque, num jogo com aposta? Sem resposta, e o STF está julgando a lei agora.**
+- A lei pune explorar jogo em que ganho e perda dependem "exclusiva ou principalmente da sorte", com pena de prisão simples de três meses a um ano e multa, "mediante o pagamento de entrada ou sem ele" `[B7]`. A pena é da **pessoa** que explora: vendendo como pessoa física ou por empresa, o risco chega ao PO.
+- **STF, Tema 924 (RE 966.177):** decide se esse art. 50 continua valendo. Em agosto de 2026, dois ministros votaram que sim (Fux, relator, e Dino, que pediu vista) `[K3]`. O processo voltou da vista em 2026-11-12 e aguarda o Plenário; em 2026-12-24 o andamento não mostra resultado `[K4]`.
+- **A favor:** não há ganho em dinheiro; a mão tem aposta, blefe e decisão. Uma vara criminal de São Paulo rejeitou denúncia por entender que o pôquer não depende principalmente da sorte `[K5]`. É 1ª instância e outro jogo: ninguém avaliou o Limiar, que também tem compra de cartas até um limite.
+- **Contra:** a sorte pesa na compra de cartas; o clima é de aperto, com a MP 1.394; e não achamos norma do Ministério da Fazenda que diga que jogo com ficha sem saque está fora.
+- **Risco que sobra:** baixa chance, dano alto. Não dá para dar número a isso.
+
+**(c) A dívida de fichas é ônus ao consumidor? Risco baixo.** O CDC manda devolver o valor pago "de imediato" (art. 49, p. único) e anula obrigação que ponha o consumidor "em desvantagem exagerada" (art. 51, IV) `[B14]`. No `02` §8.6, o dinheiro volta sem esperar a dívida, ela só existe em ficha, não tem juros nem cobrança e não tira o acesso ao jogo. É a devolução do que foi recebido. O ponto fraco: quem gastou tudo fica dias sem poder jogar com ficha grátis.
+
+**Recomendação para o PO decidir antes de ligar a venda:**
+1. **Lançar com a venda desligada** e com os anúncios. O jogo funciona inteiro sem ela.
+2. **Ligar só depois** de o STF concluir o Tema 924 e de P-568 e P-569 estarem resolvidas. Se a tese do STF alcançar jogo sem prêmio em dinheiro, não ligar.
+3. Se o PO preferir ligar antes, que seja sabendo do risco de (a). Uma consulta única com um advogado, só sobre (a), continua sendo o dinheiro mais bem gasto deste item, mas não é condição.
 
 **Precedente (ajuda, mas não prova que é lícito).** Jogos de pôquer 18+, com fichas que se compram, estão à venda nas lojas do Brasil:
 
@@ -377,7 +398,7 @@ Quais impostos são, quanto somam e se mudam entre CPF e CNPJ: pergunta para con
 4. **Associated developer accounts:** criar o grupo de contas e aceitar a **taxa de 15%**. Sem inscrição, ela não vale `[G17]`.
 5. Criar os mesmos 4 produtos, com os mesmos preços, só no Brasil. Refazer a classificação de conteúdo e declarar compras no app.
 6. Criar a conta de serviço para o servidor, com permissão de ver dados financeiros (a lista de compras anuladas exige) `[G11]`. O passo exato sai na M4-T39.
-7. Ao devolver dinheiro: antes, conferir que as fichas não foram gastas (`02` §8.6.1); sempre com **revogar** a compra (§7.2).
+7. Ao devolver dinheiro: primeiro o comando do servidor, que confere a regra e retira as fichas (`02` §8.6.1); depois a devolução, sempre com **revogar** a compra (§7.2).
 
 **Depois, nas duas:** uma compra de teste e um reembolso de teste com a M4-T40, antes de ligar a venda.
 
@@ -459,6 +480,13 @@ Quais impostos são, quanto somam e se mudam entre CPF e CNPJ: pergunta para con
 - `[B13]` Lei nº 14.852/2024 (Marco Legal dos Jogos Eletrônicos): https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2024/lei/l14852.htm ; regulamento, Decreto nº 13.138/2026, que na proteção de menores remete ao Decreto 12.880: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2026/decreto/d13138.htm
 - `[B14]` Lei nº 8.078/1990 (CDC): https://www.planalto.gov.br/ccivil_03/leis/l8078compilado.htm
 - `[B15]` Decreto nº 7.962/2013 (comércio eletrônico): https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2013/decreto/d7962.htm
+
+**Decisões e notícias (§7.5; consultadas em 2026-12-24). Não são fonte oficial, salvo `[K4]`**
+- `[K1]` JOTA, artigo de opinião de dois advogados (2024-06-07): https://www.jota.info/opiniao-e-analise/artigos/bens-imateriais-direito-de-arrependimento-e-desconexao-regulatoria
+- `[K2]` JOTA, reportagem (2026-11-13): https://www.jota.info/justica/mpsp-processa-sony-por-nao-observar-direito-de-arrependimento-em-jogos-do-playstation
+- `[K3]` Migalhas (agosto de 2026): https://www.migalhas.com.br/quentes/461812/ao-vivo-stf-julga-exploracao-de-jogos-de-azar-como-contravencao-penal
+- `[K4]` STF, andamento do RE 966.177, Tema 924: https://portal.stf.jus.br/jurisprudenciaRepercussao/verAndamentoProcesso.asp?classeProcesso=RE&incidente=4970952&numeroProcesso=966177&numeroTema=924
+- `[K5]` Consultor Jurídico (2021-08-01): https://www.conjur.com.br/2021-ago-01/justica-entende-poquer-nao-depende-exclusivamente-sorte/
 
 **Precedentes (§7.5)**
 - `[X1]` PokerStars Play Money, App Store Brasil: https://apps.apple.com/br/app/pokerstars-play-money-poker/id606944207

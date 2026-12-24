@@ -206,8 +206,8 @@ Regras:
 
 Decisão do PO (2026-12-24): **não há teto de gasto** por dia nem por mês. O app é só para adultos, e jogos do mesmo tipo vendem no Brasil pacotes mais caros que o nosso maior (`politica-das-lojas.md` §7.5).
 
-- Ex.: quem compra `chips_80k` quatro vezes no mesmo dia (R$ 199,60) recebe 320.000 fichas, sem recusa.
-- O que ainda impede uma compra nova: estar sentado (§8.4), idade não confirmada (§8.3), dívida de fichas (§8.6), suspensão por reembolsos (§8.7) ou venda desligada (§8.9).
+- Ex.: quem é cliente há mais de 7 dias e compra `chips_80k` quatro vezes no mesmo dia (R$ 199,60) recebe 320.000 fichas, sem recusa.
+- O que ainda impede uma compra nova: estar sentado (§8.4), idade não confirmada (§8.3), dívida de fichas (§8.6), suspensão por reembolsos ou trava do comprador novo (§8.7), ou venda desligada (§8.9).
 - **Pago é entregue.** Pagamento válido que se completa depois de um desses impedimentos é creditado mesmo assim; o impedimento só vale para abrir compra nova. Ex.: a compra ficou pendente na segunda, a conta foi suspensa na terça e o pagamento caiu na quarta: credita. (IAP-13)
 
 ### 8.3 Idade
@@ -254,14 +254,20 @@ Decisão do PO (2026-12-24): **não há teto de gasto** por dia nem por mês. O 
 
 "Reembolso" aqui é qualquer devolução do dinheiro: pedido do jogador, decisão da loja, devolução feita pelo PO ou contestação no cartão. **Dinheiro devolvido = fichas devolvidas.** O saldo nunca fica negativo.
 
-Há dois casos, e só o primeiro depende de nós:
-
-| Quem decide | Regra | Situação |
+| Caso | Devolve o dinheiro? | Fichas |
 |---|---|---|
-| **Nós** (pedido que chega ao PO; devolução pelo Play Console) | Só se as fichas daquele pacote **não foram gastas** (§8.6.1) | Decidido pelo PO em 2026-12-24, **com risco jurídico em aberto** (P-567) |
-| **A loja ou o cartão** (Apple, Google, contestação) | Não dá para impedir. O servidor retira as fichas; o que faltar vira dívida (§8.6.2) | A dívida é **proposta: aguarda o PO** |
+| Pedido a nós **em até 7 dias** da compra | **Sempre**, mesmo com ficha gasta | Retiradas; o que faltar vira dívida (§8.6.2) |
+| Pedido a nós **depois de 7 dias** | Só se as fichas do pacote **não foram gastas** (§8.6.1) | Retiradas |
+| Ficha paga e **não entregue** por falha nossa | Entrega ou devolve, sempre, sem prazo | — |
+| Devolução decidida pela **loja ou pelo cartão** | Não depende de nós | Retiradas; o que faltar vira dívida |
 
-#### 8.6.1 Reembolso decidido por nós: fichas não gastas
+Decisão do PO em 2026-12-24, depois de a pesquisa não achar base segura para recusar nos 7 dias (`politica-das-lojas.md` §7.5).
+
+**Como contar os 7 dias:** o dia da entrega das fichas não conta, e o prazo vai até 23:59 do 7º dia seguinte, no horário de Brasília. Vale a data do pedido, não a da resposta. Ex.: fichas entregues em 01/03 às 10h → pedido aceito até 08/03 às 23:59; pedido feito em 08/03 e lido em 10/03 também vale. (IAP-30)
+
+**Ex. nos 7 dias (IAP-30):** compra de 5.000, gastou 3.800 e pede no 3º dia: recebe os R$ 4,90; debita 1.200 e ficam 3.800 de dívida. Sentado, também é aceito: a cobrança do que está na mesa espera o cash-out.
+
+#### 8.6.1 Depois de 7 dias: fichas não gastas
 
 Ficha comprada e ficha grátis se misturam na mesma carteira, então "não gastas" é uma conta, não uma marca na ficha. As fichas de um pacote de `N` estão **não gastas** quando valem as duas condições:
 
@@ -270,7 +276,7 @@ Ficha comprada e ficha grátis se misturam na mesma carteira, então "não gasta
 
 Consequências: gasta-se primeiro o que já havia antes; vale o resultado de cada passagem pela mesa, não o sobe e desce dentro dela; e ficha ganha depois não "desgasta" o pacote. A conta sai só do `chip_ledger`.
 
-Exemplos com o pacote de 5.000 (IAP-29):
+Exemplos com o pacote de 5.000, todos com pedido no 10º dia (IAP-29):
 
 | Antes | Depois da compra | O que houve | Menor saldo contado | Reembolso |
 |---|---|---|---|---|
@@ -282,15 +288,12 @@ Exemplos com o pacote de 5.000 (IAP-29):
 | 0 | 5.000 | Buy-in de 1.000, ainda sentado | — | **Espera** sair da mesa |
 | 0 | 10.000 (dois pacotes de 5.000) | Perdeu 3.000 | 7.000 | **Um** pacote sim (fica com 2.000); o outro, não |
 
-- **Prazo:** pedido em até 7 dias da compra, com as fichas não gastas: aceitar sempre. Depois de 7 dias, o PO decide caso a caso, com a mesma condição.
-- **Fichas pagas e não entregues** por falha nossa: devolver ou entregar sempre, sem prazo.
-- Aceito, o servidor debita `N` inteiros, sem dívida. Exceção: se o jogador gastar entre a conferência e a devolução, o dinheiro já saiu e o que faltar segue §8.6.2. Ex.: conferido com 5.000, perdeu 1.000 antes da devolução → debita 4.000 e faltam 1.000.
+- **Todo reembolso feito por nós começa no servidor** (nos 7 dias ou depois): um comando do PO confere a regra, retira as fichas, cria a dívida se houver e marca a compra "reembolso em curso". **Só então** o PO devolve o dinheiro. Assim ninguém gasta no intervalo. Outro comando desfaz, se a devolução falhar. Enquanto está "em curso", o aviso ou a consulta à loja que ainda diga "paga" não devolve as fichas, e o que diga "reembolsada" não debita de novo. (IAP-32)
+- Ex.: carteira 5.000 → comando → carteira 0 → o PO devolve R$ 4,90 → chega o aviso do Google → nada muda.
 
-> **Risco em aberto (P-567).** O art. 49 do CDC dá 7 dias para desistir e não traz exceção para conteúdo digital já usado; o art. 51, II anula cláusula que tire do consumidor a opção de reembolso nos casos do código. Recusar dentro dos 7 dias porque a ficha foi gasta é decisão do PO e **pode não valer**. O advogado precisa responder antes de ligar a venda.
+#### 8.6.2 Como as fichas são retiradas (dívida aprovada pelo PO em 2026-12-24)
 
-#### 8.6.2 Reembolso decidido pela loja ou pelo cartão (proposta)
-
-1. **O aviso da loja é só um gatilho.** Antes de mexer em ficha, o servidor confere se o aviso é autêntico (assinatura da Apple; identidade de quem envia, no Google) **e** consulta o estado da transação na loja. Vale o que a consulta diz. Sem resposta, nada muda e ele tenta de novo.
+1. **O aviso da loja é só um gatilho.** Antes de mexer em ficha, o servidor confere se o aviso é autêntico (assinatura da Apple; identidade de quem envia, no Google) **e** consulta o estado da transação na loja. Vale o que a consulta diz. Sem resposta, nada muda e ele tenta de novo. O comando do PO (§8.6.1) é a única outra porta.
 2. Confirmado o reembolso de `N` fichas, o servidor debita `min(N, saldo da carteira)` (`purchase_refund`). O que faltar vira **dívida de fichas** da conta, guardada à parte, fora da carteira.
 3. **Enquanto há dívida, todo crédito do servidor abate primeiro.** O crédito entra inteiro no ledger e, na mesma transação, sai `min(dívida, saldo)` como `purchase_refund`. Vale para login, vídeo, volta da mesa, devolução de buy-in e crash recovery.
 4. O stack na mesa **não é tocado** durante o jogo: a cobrança acontece no cash-out. Os adversários não perdem o que já ganharam.
@@ -323,23 +326,24 @@ Soma dos débitos: 1.000 + 3.500 + 300 + 200 = 5.000, igual ao pacote.
 | Dois reembolsos de compras diferentes, 5.000 e 15.000, com saldo 0 | Dívida 20.000; abate da mais antiga para a mais nova | IAP-20 |
 | Reembolso de conta excluída | Só registro; nada a debitar | IAP-21 |
 
-**Se o PO não aprovar a dívida:** o servidor debita só o que houver na carteira e perdoa o resto. É mais simples, mas quem gastou tudo recebe o dinheiro de volta e não devolve nada.
+**O dinheiro nunca espera a ficha.** A devolução não depende de quitar a dívida, e a dívida nunca vira cobrança em dinheiro.
 
 **Quanto dói:** quem gastou tudo e foi reembolsado em 5.000 leva uns 4 dias de fontes grátis para zerar; em 35.000, uns 26 dias; em 80.000, uns 58.
 
 **Política de reembolso** (texto para os Termos e o FAQ):
-- **App Store:** o pedido é à Apple, e só ela decide.
-- **Google Play:** até 48 h da compra, o pedido é ao Google. Depois, ele manda falar com o desenvolvedor, e vale §8.6.1.
-- Se a loja devolver o dinheiro, as fichas são retiradas (§8.6.2).
+- **App Store:** o pedido é à Apple, que decide e devolve; nós não conseguimos devolver por lá. Se a Apple negar um pedido feito nos 7 dias e o jogador nos procurar, vale a mesma regra, porque o vendedor é o PO: devolver por outro meio (Pix, por exemplo), sempre pelo comando do servidor.
+- **Google Play:** até 48 h da compra, o caminho mais rápido é o Google. Quem pedir a nós é atendido pelas regras acima.
+- Os Termos **não podem** dizer que ficha gasta perde o direito nos 7 dias.
 - O PO não faz reembolso parcial: não há regra de fichas para ele na v1.0. E devolve sempre com a opção de **revogar** a compra: sem ela, a lista de compras anuladas do Google não mostra a devolução, e as fichas ficariam com o jogador.
 
 ### 8.7 Abuso
 
 | Vetor | Regra | Exemplo |
 |---|---|---|
-| Comprar, gastar e pedir o dinheiro de volta em série | **3 reembolsos em 180 dias** na conta ou no aparelho → compra nova suspensa até revisão manual e flag `refund_abuse`. O jogo continua liberado. 1 ou 2 reembolsos não geram punição, e o decidido por nós com fichas não gastas (§8.6.1) não conta | Reembolsos em 02/01, 10/02 e 05/03 → compra suspensa em 05/03 (IAP-22) |
+| Comprar, gastar e pedir o dinheiro de volta em série | **3 reembolsos em 180 dias** na conta ou no aparelho → compra nova suspensa até revisão manual e flag `refund_abuse`. O jogo continua liberado. 1 ou 2 reembolsos não geram punição, e o reembolso com o pacote inteiro devolvido na hora, sem dívida, não conta | Reembolsos em 02/01, 10/02 e 05/03 → compra suspensa em 05/03 (IAP-22) |
 | Comprar em A, perder de propósito para B e pedir reembolso em A | A fica com a dívida; e o sinal novo abaixo marca o par | A compra 35.000, entrega 30.000 a B e é reembolsada com 5.000 na carteira: debita 5.000, dívida de 30.000 |
 | Vender fichas por fora (B paga A em dinheiro) | Proibido nos Termos; mesmo sinal | — |
+| Comprar muito logo na chegada, antes de qualquer sinal | **Trava do comprador novo** (abaixo) | — |
 | Conta nova para fugir da dívida | O bônus de cadastro é 1× por aparelho (§3.1), e a suspensão vale para o aparelho. Isso segura o jogador comum, **não** quem usa app adulterado (ver "O que resta"). Excluir a conta e criar outra também não deve apagar a suspensão: o Security pediu à M4-T33 (#222) que a compra de conta excluída guarde o hash do aparelho por 180 dias | No mesmo aparelho, a conta nova nasce com 0 |
 
 **Sinal pedido ao Security (`04` A5): `purchase_transfer_suspect`.** Conta A comprou nos últimos 7 dias e, desde a compra, perdeu para **um mesmo humano B** um líquido ≥ 5.000 fichas **e** ≥ 50% do que comprou. Não depende de haver reembolso. O líquido do par é, em cada mão, a perda de A dividida entre os ganhadores na proporção do ganho de cada um, menos o caminho inverso. "Desde a compra" = desde a mais antiga dentro da janela. Bot entra na divisão dos ganhos, mas nunca é B. (IAP-23)
@@ -364,7 +368,12 @@ Soma dos débitos: 1.000 + 3.500 + 300 + 200 = 5.000, igual ao pacote.
 
 **Conclusão:** as três regras bastam para **descobrir** o golpe e parar a repetição, **não para impedir a primeira vez**. O dano é de inflação e jogo justo: ficha não vira dinheiro pelo jogo, e o valor reembolsado volta para quem pagou. Mas fichas assim podem ser vendidas por fora.
 
-**Pergunta ao PO (não é regra; nada acima depende dela):** quer uma trava antifraude só para comprador novo? Proposta: nos **7 dias** depois da 1ª compra do aparelho, no máximo **3 compras a cada 24 h**, contadas por conta **e** por aparelho (só por aparelho, trocar o identificador zeraria a conta). O Security aceita o risco sem a trava, mas também a recomenda. Não limita valor por compra nem quem já é cliente. O golpe do exemplo cairia de 800.000 para 240.000 fichas no primeiro dia. Quem quiser burlar ainda pode esperar os 7 dias, trocar de conta e de aparelho ou adulterar o app: a trava encarece o golpe comum, não o impede.
+**Trava do comprador novo** (antifraude, não de gasto; aprovada pelo PO em 2026-12-24). Nos **7 dias (168 h) depois da 1ª compra creditada da conta**, no máximo **3 compras a cada 24 h**. (IAP-31)
+- Conta quem já foi creditado e quem está com a cobrança aberta ou pendente, somando a conta **e** as outras contas do mesmo aparelho. A cobrança aberta e não paga deixa de contar em 30 min.
+- A recusa vem antes da cobrança e diz a hora em que libera. Compra reembolsada continua contando.
+- Passados os 7 dias da conta, não há trava, mesmo em aparelho novo: cliente antigo não é afetado.
+- Ex.: 1ª compra na segunda às 10h, outras às 11h e às 12h. A 4ª, às 15h, é recusada e libera na terça às 10h. Na segunda seguinte, às 10h, a trava acaba. Se a conta B, nova e no mesmo aparelho, tentar comprar na segunda às 15h, também é recusada.
+- **O que ela faz com o golpe do exemplo:** cai de 800.000 para 240.000 fichas nas primeiras 24 h. Em 7 dias ainda caberiam 21 pacotes (1.680.000 fichas, R$ 1.047,90 pagos de verdade), mas os alertas já teriam disparado. Quem espera os 7 dias ou troca de conta e de aparelho escapa: a trava encarece o golpe comum, não o impede.
 
 ### 8.8 Textos obrigatórios
 
@@ -390,15 +399,17 @@ Na tela de compra, antes do botão: quantidade e preço da loja; "Fichas são vi
     { "sku": "chips_80k", "chips": 80000, "priceCentsBrl": 4990 }
   ],
   "refundAbuse": { "count": 3, "windowDays": 180 },
+  "newBuyerGuard": { "accountDays": 7, "maxPurchases": 3, "perHours": 24, "openIntentMinutes": 30 },
+  "refundNoQuestionsDays": 7,
   "largeDebtAlertChips": 35000,
   "sandboxReviewDailyChips": 200000
 }
 ```
-- **Conferir fichas não gastas (§8.6.1):** uma consulta que o PO roda com o id da compra e responde sim, não ou "sentado", com o menor saldo contado. Precisa valer no momento da devolução: conferir de novo logo antes de devolver.
+- **Comandos do PO para reembolso (§8.6.1):** iniciar (com o id da compra: diz se está nos 7 dias, ou o menor saldo contado depois disso, e recusa fora da regra), concluir e desfazer. Aceita devolução feita fora da loja. Só pela rede interna, com registro de quem e quando; quem define o acesso é o Security.
 - **Resposta à Apple no pedido de reembolso (`CONSUMPTION_REQUEST`): depois da v1.0.** O servidor poderia informar o consumo e pedir a recusa, mas isso exige consentimento livre e próprio do jogador, muda os rótulos de privacidade e é só um dos fatores da Apple. Para poucas vendas, não compensa. Na v1.0, o servidor registra o aviso e não responde, como a Apple manda fazer sem consentimento (`politica-das-lojas.md` §7.3).
 - **Chave de desligar:** a venda precisa poder ser desligada no servidor sem publicar app. Desligada, não abre compra nova, mas credita e reembolsa as que já existem.
 - **M4-T40:** a tela de §8.4 e §8.8; conferir se o aparelho do revisor da loja devolve o sinal de idade (sem ele, a compra não abre e a revisão pode falhar); arte nova (ícone dos 4 pacotes) só com decisão do PO (regra de ouro 13). Sem arte, texto e o ícone de ficha que já existe bastam.
-- **Security e QA:** o sinal de §8.7 no `04` A5; os `IAP-01` e `IAP-06..29` no `04` B2; as consultas de §5.
+- **Security e QA:** o sinal de §8.7 no `04` A5; os `IAP-01` e `IAP-06..32` no `04` B2; as consultas de §5.
 
 | ID | O que prova |
 |---|---|
@@ -412,11 +423,14 @@ Na tela de compra, antes do botão: quantidade e preço da loja; "Fichas são vi
 | IAP-24, IAP-25 | Reembolso desfeito, repetido e fora de ordem; aviso falso |
 | IAP-26, IAP-27 | Sandbox na revisão da loja; quantidade diferente de 1 |
 | IAP-28 | Aviso de dívida grande: uma vez ao cruzar o valor |
-| IAP-29 | Fichas não gastas: os sete casos de §8.6.1 |
+| IAP-29 | Fichas não gastas, depois de 7 dias: os sete casos de §8.6.1 |
+| IAP-30 | Pedido nos 7 dias: contagem do prazo, ficha gasta e jogador sentado |
+| IAP-31 | Trava do comprador novo: 3 por 24 h, simultâneas, por conta e por aparelho, fim em 168 h |
+| IAP-32 | Comando do PO: debita antes de devolver, não duplica com o aviso da loja, desfaz |
 
 ## Changelog
 | Data | ID | Resumo | Autor |
 |---|---|---|---|
 | 2026-12-03 | D-000 | Versão inicial | Game Designer & Economista |
 | 2026-12-19 | D-086 | M4-T12: nomes das salas alinhados ao app e à ficha da loja (Novato / Intermediária / Alta; P-67); §5 ganha as definições e o ponteiro para `docs/qa/economy-queries.sql`, com o shop como ralo na conservação (P-103). Nenhum número mudou; `economy.json` confirmado como final de v1.0 | Game Designer & Economista |
-| 2026-12-24 | D-190 | M4-T38, compra de fichas com dinheiro real (D-184): cabeçalho e §1 (quarta fonte, paga), §5 (métricas, conservação) e §8 nova (quatro pacotes aprovados pelo PO, sem teto de gasto, idade, entrega, conservação sem o ajuste de mesa (P-507), reembolso com dívida de fichas, repasse, textos, testes IAP-01 e IAP-06..IAP-29 propostos; correções da revisão do Security, SEC-R220-01 a 07 e pedidos à M4-T39). Reembolso nosso só com fichas não gastas (decisão do PO); a dívida no reembolso da loja aguarda o PO | Game Designer & Economista |
+| 2026-12-24 | D-190 | M4-T38, compra de fichas com dinheiro real (D-184): cabeçalho e §1 (quarta fonte, paga), §5 (métricas, conservação) e §8 nova (quatro pacotes aprovados pelo PO, sem teto de gasto, idade, entrega, conservação sem o ajuste de mesa (P-507), reembolso com dívida de fichas, repasse, textos, testes IAP-01 e IAP-06..IAP-32 propostos; correções da revisão do Security, SEC-R220-01 a 07 e pedidos à M4-T39). Decisões do PO: reembolso sempre nos 7 dias e, depois, só com fichas não gastas; dívida de fichas; trava do comprador novo | Game Designer & Economista |
