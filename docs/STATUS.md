@@ -137,6 +137,7 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 | M4-T38 | Compra de fichas: spec da economia | GD | em andamento | D-184; lote D-184 |
 | M4-T39 | Compra de fichas: servidor | BE | bloqueada | aguarda a spec da T33 (`03`) e a T38 |
 | M4-T40 | Compra de fichas: app | MOB | bloqueada | aguarda a T39 |
+| M4-T41 | Pôr o site no ar em `limiar.mastsoft.tech` | BE | bloqueada | aguarda a T31 (páginas) e o PO apontar o subdomínio no DNS; documento e endereço do vendedor (P-569) entram só na VPS, fora do git |
 
 ## 3. Pendências abertas
 
