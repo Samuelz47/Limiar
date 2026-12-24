@@ -5,6 +5,7 @@ import 'package:limiar/core/net/hub_client.dart';
 import 'package:limiar/core/pixel/pixel.dart';
 import 'package:limiar/core/time/server_clock.dart';
 import 'package:limiar/features/lobby/lobby_flow.dart';
+import 'package:limiar/features/lobby/lobby_screen.dart' show LobbyButton;
 import 'package:limiar/features/table/background/felt_background.dart';
 import 'package:limiar/features/table/layout/table_top_bar.dart';
 import 'package:limiar/features/table/widgets/leave_confirm.dart';
@@ -356,6 +357,58 @@ void main() {
     await tester.pump();
     final felt = tester.widget<FeltBackground>(find.byType(FeltBackground).first);
     expect(felt.theme.sku, TableThemeData.graphite.sku);
+  });
+
+  // P-462: 360×640 com as barras do sistema (status e 3 botões) e texto 1,3
+  testWidgets('tela baixa com texto 1,3: MÍN/MEIO/MÁX visíveis sem rolar',
+      (tester) async {
+    useScreen(
+      tester,
+      logical: const Size(360, 640),
+      dpr: 2,
+      safe: const EdgeInsets.only(top: 24, bottom: 48),
+      textScale: 1.3,
+    );
+    server.rooms = <Map<String, Object?>>[
+      for (final tier in <String>['rookie', 'mid', 'high'])
+        <String, Object?>{
+          'tier': tier,
+          'ante': 10,
+          'minBuyIn': 200,
+          'maxBuyIn': 1000,
+          'playersOnline': 37,
+        },
+    ];
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Builder(
+          builder: (context) => MediaQuery.fromView(
+            view: View.of(context),
+            child: LobbyFlow(hub: hub, rest: authedFor(server)),
+          ),
+        ),
+      ),
+    );
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Alta'), findsOneWidget);
+    final viewport = tester.getRect(find.byKey(const Key('lobby-scroll')));
+    for (final label in <String>['MÍN', 'MEIO', 'MÁX']) {
+      final button = find.ancestor(
+        of: find.text(label),
+        matching: find.byType(LobbyButton),
+      );
+      final rect = tester.getRect(button);
+      expect(rect.bottom, lessThanOrEqualTo(viewport.bottom + 0.5),
+          reason: label,);
+      expect(rect.height, greaterThanOrEqualTo(48));
+    }
+    await expectLater(
+      find.byType(LobbyFlow),
+      matchesGoldenFile('goldens/lobby_baixo_texto1_3.png'),
+    );
   });
 
   testWidgets('golden: lobby com saldo, jogadores e atalhos', (tester) async {

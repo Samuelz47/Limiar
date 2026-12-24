@@ -4,6 +4,7 @@ library;
 
 import 'package:flutter/widgets.dart';
 
+import '../../app/content_width.dart';
 import '../../app/theme/theme.dart';
 import '../../core/ads/rewarded_service.dart';
 import '../../core/pixel/pixel.dart';
@@ -60,7 +61,7 @@ class ProfileScreen extends StatelessWidget {
       child: SafeArea(
         child: ListenableBuilder(
           listenable: Listenable.merge(<Listenable>[equipped, wallet]),
-          builder: (context, _) => _body(),
+          builder: (context, _) => ContentWidth(child: _body()),
         ),
       ),
     );
@@ -112,7 +113,9 @@ class ProfileScreen extends StatelessWidget {
       ),
       if (balance != null) ...<Widget>[
         const SizedBox(height: 4),
-        Center(child: PixelDigits.chips(balance, scale: 3, color: LimiarColors.gold300)),
+        Center(
+            child: PixelDigits.chips(balance,
+                scale: 3, color: LimiarColors.gold300,),),
       ],
       const SizedBox(height: 16),
       Text('Equipados', style: LimiarText.label),
@@ -254,7 +257,9 @@ class _AdPrivacyButtonState extends State<AdPrivacyButton> {
   Future<void> _ask() async {
     try {
       final required = await widget.service.privacyOptionsRequired();
-      if (mounted && required != _required) setState(() => _required = required);
+      if (mounted && required != _required) {
+        setState(() => _required = required);
+      }
     } catch (_) {
       // sem resposta do UMP: sem botão
     }

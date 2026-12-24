@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../app/content_width.dart';
 import '../../app/licenses.dart';
 import '../../app/theme/theme.dart';
 import '../lobby/lobby_screen.dart' show LobbyButton;
@@ -71,23 +72,26 @@ class _LicensesScreenState extends State<LicensesScreen> {
       child: ColoredBox(
         color: LimiarColors.felt900,
         child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    LobbyButton(label: 'VOLTAR', onTap: _back),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(open ?? 'Licenças', style: LimiarText.title),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Expanded(child: open == null ? _list() : _text(open)),
-              ],
+          child: ContentWidth(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      LobbyButton(label: 'VOLTAR', onTap: _back),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child:
+                            Text(open ?? 'Licenças', style: LimiarText.title),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Expanded(child: open == null ? _list() : _text(open)),
+                ],
+              ),
             ),
           ),
         ),

@@ -5,6 +5,7 @@ library;
 
 import 'package:flutter/widgets.dart';
 
+import '../../app/content_width.dart';
 import '../../app/theme/theme.dart';
 import '../../core/pixel/pixel.dart';
 import '../table/background/felt_background.dart';
@@ -154,81 +155,92 @@ class _LobbyScreenState extends State<LobbyScreen> {
       builder: (context, _) {
         final c = widget.controller;
         final busy = c.phase != LobbyPhase.idle;
+        final enlarged = MediaQuery.textScalerOf(context).scale(1) > 1;
+        // tela baixa com texto ampliado: aperta o que não é toque, para o buy-in caber (P-462)
+        final compact = enlarged && MediaQuery.sizeOf(context).height < 700;
         return FeltBackground(
           intensity: FeltBackground.lobbyIntensity,
           fallbackColor: LimiarColors.abyss,
           child: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  // a parte de cima rola só quando não cabe (360×640 com texto grande, ou com
-                  // o aviso de erro); o pé, com o `JOGAR`, fica sempre na tela (P-443)
-                  Expanded(
-                    child: SingleChildScrollView(
-                      key: const Key('lobby-scroll'),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          Row(
-                            children: <Widget>[
-                              Expanded(child: Text('Limiar', style: LimiarText.title)),
-                              if (widget.wallet != null)
-                                _Balance(wallet: widget.wallet!),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Text('Escolha uma sala', style: LimiarText.caption),
-                          const SizedBox(height: 16),
-                          for (final r in widget.rooms) ...<Widget>[
-                            _RoomCard(
-                              room: r,
-                              selected: r.tier == _room.tier,
-                              onTap: _clicking(busy ? null : () => _pickRoom(r)),
+            child: ContentWidth(
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: compact ? 8 : 16,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    // a parte de cima rola só quando não cabe (360×640 com texto grande, ou com
+                    // o aviso de erro); o pé, com o `JOGAR`, fica sempre na tela (P-443)
+                    Expanded(
+                      child: SingleChildScrollView(
+                        key: const Key('lobby-scroll'),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            Row(
+                              children: <Widget>[
+                                Expanded(
+                                    child: Text('Limiar',
+                                        style: LimiarText.title,),),
+                                if (widget.wallet != null)
+                                  _Balance(wallet: widget.wallet!),
+                              ],
                             ),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: 4),
+                            Text('Escolha uma sala', style: LimiarText.caption),
+                            SizedBox(height: compact ? 8 : 16),
+                            for (final r in widget.rooms) ...<Widget>[
+                              _RoomCard(
+                                room: r,
+                                selected: r.tier == _room.tier,
+                                onTap:
+                                    _clicking(busy ? null : () => _pickRoom(r)),
+                              ),
+                              SizedBox(height: compact ? 4 : 8),
+                            ],
+                            // folga só no texto 1,0: ampliado, ela faria a tela rolar (P-443)
+                            if (!enlarged) const SizedBox(height: 8),
+                            _BuyInSelector(
+                              room: _room,
+                              value: _buyIn,
+                              enabled: !busy,
+                              compact: compact,
+                              onChanged: (v) => setState(() => _buyIn = v),
+                              clicking: _clicking,
+                            ),
                           ],
-                          // folga só no texto 1,0: ampliado, ela faria a tela rolar (P-443)
-                          if (MediaQuery.textScalerOf(context).scale(1) <= 1)
-                            const SizedBox(height: 8),
-                          _BuyInSelector(
-                            room: _room,
-                            value: _buyIn,
-                            enabled: !busy,
-                            onChanged: (v) => setState(() => _buyIn = v),
-                            clicking: _clicking,
-                          ),
-                        ],
+                        ),
                       ),
                     ),
-                  ),
-                  if (c.error != null) _ErrorBanner(text: c.error!),
-                  if (c.phase == LobbyPhase.queued ||
-                      c.phase == LobbyPhase.cancelling) ...<Widget>[
-                    Text(
-                      'Procurando mesa...',
-                      textAlign: TextAlign.center,
-                      style: LimiarText.body,
-                    ),
-                    const SizedBox(height: 8),
-                    LobbyButton(
-                      label: 'CANCELAR',
-                      onTap: _clicking(
-                        c.phase == LobbyPhase.queued ? c.cancel : null,
+                    if (c.error != null) _ErrorBanner(text: c.error!),
+                    if (c.phase == LobbyPhase.queued ||
+                        c.phase == LobbyPhase.cancelling) ...<Widget>[
+                      Text(
+                        'Procurando mesa...',
+                        textAlign: TextAlign.center,
+                        style: LimiarText.body,
                       ),
-                    ),
-                  ] else ...<Widget>[
-                    if (widget.onShop != null) _shortcuts(busy),
-                    LobbyButton(
-                      label: 'JOGAR',
-                      style: PixelPanelStyle.primary,
-                      onTap: _clicking(
-                        busy ? null : () => c.join(_room.tier, _buyIn),
+                      const SizedBox(height: 8),
+                      LobbyButton(
+                        label: 'CANCELAR',
+                        onTap: _clicking(
+                          c.phase == LobbyPhase.queued ? c.cancel : null,
+                        ),
                       ),
-                    ),
+                    ] else ...<Widget>[
+                      if (widget.onShop != null) _shortcuts(busy),
+                      LobbyButton(
+                        label: 'JOGAR',
+                        style: PixelPanelStyle.primary,
+                        onTap: _clicking(
+                          busy ? null : () => c.join(_room.tier, _buyIn),
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -279,9 +291,8 @@ class _RoomCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sideColor = selected
-        ? PixelPanelStyle.primary.onFill
-        : LimiarColors.text300;
+    final sideColor =
+        selected ? PixelPanelStyle.primary.onFill : LimiarColors.text300;
     final online = room.playersOnline == null
         ? null
         : Text(
@@ -292,16 +303,13 @@ class _RoomCard extends StatelessWidget {
     final ante = Text(
       'Ante ${formatChips(room.ante)}',
       style: LimiarText.label.copyWith(
-        color: selected
-            ? PixelPanelStyle.primary.onFill
-            : LimiarColors.gold300,
+        color: selected ? PixelPanelStyle.primary.onFill : LimiarColors.gold300,
       ),
     );
     return Semantics(
       button: true,
       selected: selected,
-      label:
-          'Sala ${room.name}, ante ${room.ante}, '
+      label: 'Sala ${room.name}, ante ${room.ante}, '
           'buy-in de ${room.minBuyIn} a ${room.maxBuyIn}',
       excludeSemantics: true,
       child: GestureDetector(
@@ -368,11 +376,15 @@ class _BuyInSelector extends StatelessWidget {
     required this.enabled,
     required this.onChanged,
     required this.clicking,
+    required this.compact,
   });
 
   final RoomConfig room;
   final int value;
   final bool enabled;
+
+  /// Rótulo e valor na mesma linha, com o valor menor (P-462).
+  final bool compact;
   final ValueChanged<int> onChanged;
   final VoidCallback? Function(VoidCallback?) clicking;
 
@@ -380,18 +392,27 @@ class _BuyInSelector extends StatelessWidget {
   Widget build(BuildContext context) {
     final presets = room.buyInPresets;
     const names = <String>['MÍN', 'MEIO', 'MÁX'];
+    final label = Text('Buy-in', style: LimiarText.caption);
+    final chosen = Semantics(
+      label: 'Buy-in escolhido ${formatChips(value)}',
+      child: ExcludeSemantics(
+        child: PixelDigits.chips(value, scale: compact ? 3 : 4),
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Text('Buy-in', style: LimiarText.caption),
-        const SizedBox(height: 4),
-        Center(
-          child: Semantics(
-            label: 'Buy-in escolhido ${formatChips(value)}',
-            child: ExcludeSemantics(child: PixelDigits.chips(value, scale: 4)),
-          ),
-        ),
-        const SizedBox(height: 8),
+        if (compact)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: <Widget>[label, chosen],
+          )
+        else ...<Widget>[
+          label,
+          const SizedBox(height: 4),
+          Center(child: chosen),
+        ],
+        SizedBox(height: compact ? 4 : 8),
         Row(
           children: <Widget>[
             for (var i = 0; i < presets.length; i++) ...<Widget>[
