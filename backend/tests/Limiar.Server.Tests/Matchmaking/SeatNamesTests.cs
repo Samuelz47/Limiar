@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.Json;
 using Limiar.Contracts;
 using Limiar.Engine.Events;
@@ -6,11 +7,12 @@ using Limiar.Server.Matchmaking;
 using Limiar.Server.Projections;
 using Limiar.Server.Tests.Integration;
 using Limiar.Server.Tests.Projections;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Limiar.Server.Tests.Matchmaking;
 
 /// <summary>
-/// M4-T35 (D-176, D-178): o humano aparece com o nome da conta e o bot com um nome do mesmo gerador; estável no assento, sem
+/// M4-T35 (D-176, D-178): o humano aparece com o nome da conta e o bot com um nome do elenco, do mesmo gerador; estável no assento, sem
 /// repetição na mesa e sem distinguir bot de humano (04 A2.1).
 /// </summary>
 public sealed class SeatNamesTests
@@ -47,7 +49,7 @@ public sealed class SeatNamesTests
     [Fact]
     public void Human_keeps_the_account_name_and_only_the_newcomer_changes()
     {
-        var names = new SeatNames(Draws(Name, OtherName));
+        var names = new SeatNames([], Draws(Name, OtherName));
         Assert.Equal(Name, names.Assign("t1", "h1", Name));
         Assert.Equal(OtherName, names.Assign("t1", "b1", null)); // o 1º sorteio repetiria o humano
         AssertRenamed(Name, names.Assign("t1", "h2", Name));      // igual a um humano
@@ -67,16 +69,62 @@ public sealed class SeatNamesTests
     [Fact]
     public void Account_name_outside_the_generator_never_reaches_the_table()
     {
-        var names = new SeatNames(Draws(Name));
+        var names = new SeatNames([], Draws(Name));
         Assert.Equal(Name, names.Assign("t", "h1", "dev-3f2a1b"));
         Assert.True(DisplayNames.IsGenerated(names.Assign("t", "h2", "Jogador")));
+    }
+
+    /// <summary>SEC-R226-01: o elenco é o mesmo depois de recriar o serviço, e outro segredo dá outro elenco.</summary>
+    [Fact]
+    public void Bot_roster_is_fixed_by_the_secret()
+    {
+        var secret = Enumerable.Range(1, 32).Select(i => (byte)i).ToArray();
+        var roster = SeatNames.BotRoster(secret);
+        Assert.True(roster.SequenceEqual(SeatNames.BotRoster([.. secret]))); // ImmutableArray compara referência, não itens
+        Assert.Equal(SeatNames.RosterSize, roster.Distinct().Count());
+        Assert.All(roster, n => Assert.True(DisplayNames.IsGenerated(n), n));
+        Assert.True(roster.Intersect(SeatNames.BotRoster(new byte[32])).Count() < 10);
+        Assert.Contains(new SeatNames(secret).Assign("t", "b", null), roster);
+        Assert.Throws<ArgumentException>(() => new SeatNames(new byte[31]));
+    }
+
+    /// <summary>SEC-R226-01: nome de bot reaparece em mesas sucessivas, nunca em duas mesas ao mesmo tempo.</summary>
+    [Fact]
+    public void Bot_names_come_back_later_but_are_never_at_two_tables_at_once()
+    {
+        ImmutableArray<string> roster = [.. SeatNames.BotRoster(new byte[32]).Take(6)];
+        var names = new SeatNames(roster, DisplayNames.Generate);
+        var seen = new Dictionary<string, int>();
+        for (var t = 0; t < 20; t++)
+        {
+            string[] tables = [$"a{t}", $"b{t}"];
+            var live = tables.SelectMany(id => Enumerable.Range(0, 3).Select(b => names.Assign(id, $"b{b}", null))).ToList();
+            Assert.Equal(6, live.Distinct().Count());
+            foreach (var n in live) seen[n] = seen.GetValueOrDefault(n) + 1;
+            foreach (var id in tables) names.RemoveTable(id);
+        }
+        Assert.Equal(roster.Order(), seen.Keys.Order());
+        Assert.All(seen.Values, n => Assert.Equal(20, n));
+    }
+
+    [Fact]
+    public void Bot_avoids_names_in_use_at_other_tables_and_an_exhausted_roster_still_names_bots()
+    {
+        var names = new SeatNames([Name, OtherName], Draws(Name, OtherName)); // os 2 primeiros sorteios repetem nomes em uso
+        names.Assign("t1", "h1", Name); // conta com um nome do elenco
+        Assert.Equal(OtherName, names.Assign("t2", "b1", null));
+        var extra = names.Assign("t3", "b2", null);
+        Assert.True(DisplayNames.IsGenerated(extra), extra);
+        Assert.DoesNotContain(extra, new[] { Name, OtherName });
+        names.Release("t2", "b1");
+        Assert.Equal(OtherName, names.Assign("t4", "b3", null));
     }
 
     [Fact]
     public async Task Matchmaker_names_everyone_before_they_sit_and_releases_when_the_seat_is_freed()
     {
         // O 1º bot sortearia o nome da ana; o 2º, o do 1º bot.
-        await using var h = new MatchmakerHarness(names: new SeatNames(Draws(Name, OtherName, OtherName)));
+        await using var h = new MatchmakerHarness(names: new SeatNames([], Draws(Name, OtherName, OtherName)));
         async Task<string> Join(string id, string name)
         {
             var r = await h.JoinAsync(h.User(id) with { DisplayName = name });
@@ -130,6 +178,9 @@ public sealed class SeatNamesTests
         }
         await host.RunUntilAsync(() => clients.All(c => c.CountApplied(EventTypes.HandEnded) >= 2));
         Assert.Equal(1, host.Table.Bots);
+        var bot = host.Table.Seats.Single(s => s is { IsBot: true })!;
+        Assert.Contains(host.Services.GetRequiredService<SeatNames>().Find(host.Table.TableId, bot.PlayerId)!,
+            SeatNames.BotRoster(System.Text.Encoding.UTF8.GetBytes(AppHost.DirectorySecret))); // o elenco do segredo configurado
 
         var byPlayer = new Dictionary<string, string>();
         foreach (var frame in clients.SelectMany(c => c.Received)) Collect(frame, byPlayer);

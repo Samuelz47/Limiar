@@ -65,7 +65,7 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
         SeatNames? names = null)
     {
         Clock = new FakeClock(StartMs);
-        Names = names ?? new SeatNames();
+        Names = names ?? new SeatNames(new byte[32]);
         Pg = pg;
         Wallet = new InMemoryWalletService(Escrow, new InMemoryWalletOptions { InitialBalance = 0 });
         IWalletService baseWallet = pg is null ? Wallet : pg.Wallet;

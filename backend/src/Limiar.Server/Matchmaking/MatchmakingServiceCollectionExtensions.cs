@@ -31,7 +31,7 @@ public static class MatchmakingServiceCollectionExtensions
 
         services.TryAddSingleton<IClock>(sp => new SystemClock(sp.GetService<TimeProvider>() ?? TimeProvider.System));
         services.TryAddSingleton<TableRegistry>();
-        services.TryAddSingleton<SeatNames>(); // o mesmo que o IPlayerDirectory lê (M4-T35)
+        services.TryAddSingleton(_ => new SeatNames(RandomNumberGenerator.GetBytes(32))); // o Program registra o do segredo (M4-T35)
         services.TryAddSingleton<ITableEventSink>(NullTableEventSink.Instance);
         services.TryAddSingleton<IMatchmakingListener>(NullMatchmakingListener.Instance);
 
