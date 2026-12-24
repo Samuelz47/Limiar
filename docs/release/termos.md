@@ -26,10 +26,10 @@ Ao instalar ou usar o Limiar ("o jogo"), você aceita estes Termos. Como tratamo
   - **boas-vindas:** 2.000 fichas, uma vez por aparelho (e, com a conta salva, uma vez por perfil de jogos);
   - **bônus de login diário:** 200, 250, 300, 400, 500, 650 e 1.000 fichas numa sequência de 7 dias (se pular um dia, volta ao primeiro);
   - **vídeos premiados opcionais:** até 3 por dia, 300 fichas cada;
-  - **compra** de pacotes de fichas pela loja do seu celular. ⏳ **Em construção.**<!-- M4-T39, M4-T40 --><!-- venda -->
+  - **compra** de pacotes de fichas pela loja do seu celular, quando a venda estiver disponível. ⏳ **Em construção.**<!-- M4-T39, M4-T40 --><!-- venda -->
 - O "dia" do jogo vira à meia-noite em UTC (21h no horário de Brasília).
 - Podemos mudar os valores das fichas grátis para manter o jogo equilibrado; o valor novo aparece no jogo. Isso não tira fichas que você já tem.
-- Podemos corrigir saldos que venham de erro técnico, fraude ou abuso, e explicamos o motivo se você perguntar.
+- Podemos corrigir saldos que venham de erro técnico, e explicamos o motivo se você perguntar.
 
 <!-- venda:inicio -->
 ## 5. Compra de fichas
@@ -46,23 +46,21 @@ Ao instalar ou usar o Limiar ("o jogo"), você aceita estes Termos. Como tratamo
 - Fichas compradas **não vencem** e não têm saque. Não é possível dá-las a outra pessoa.
 - **Só maiores de 18 anos:** a compra só abre se a sua loja (Google Play ou App Store) informar que você tem 18 anos ou mais. Se ela não informar, se você não autorizar ou se o recurso não existir no seu aparelho, a compra fica indisponível. Declarar a idade no jogo não substitui isso.
 - Tudo o que se compra com dinheiro também se consegue jogando de graça.
+- **Proteção contra fraude:** nos 7 dias depois da sua primeira compra, dá para fazer no máximo **3 compras a cada 24 horas** (vale também para contas novas no mesmo aparelho).
 - Você pode comprar numa conta convidada. Sem salvar a conta (seção 9), se perder a conta, perde também as fichas compradas: a loja não as recupera sozinha.
 - Ao pagar, você recebe as fichas na conta que fez o pedido. Um pagamento pendente só vira fichas quando a loja confirmar, e **o que foi pago é entregue**.
 - Podemos pausar ou encerrar a venda a qualquer momento. As fichas já compradas continuam suas.
 
 ### 5.1 Desistência (7 dias) e reembolso
 
-<!-- NÃO PUBLICAR com os marcadores desta seção: [REVISÃO JURÍDICA] (recusa dentro dos 7 dias com fichas gastas, P-567) e [PO] (dívida de fichas, ainda sem aprovação). Ver docs/release/README.md. -->
-
-- O Código de Defesa do Consumidor (art. 49) dá **7 dias** para desistir de uma compra feita pela internet.
-- **App Store:** o pedido é feito à Apple, em [reportaproblem.apple.com](https://reportaproblem.apple.com), e só ela decide.
-- **Google Play:** até **48 horas** depois da compra, peça ao Google. Depois disso, escreva para **mastsoftware.contato@gmail.com**.
-- **[REVISÃO JURÍDICA]** Sem prejuízo dos direitos previstos no Código de Defesa do Consumidor, a devolução feita por nós segue esta regra: pedido em até 7 dias da compra é aceito se **as fichas daquele pacote não foram gastas**. Isso quer dizer que você está fora da mesa e que, desde a compra, o seu saldo nunca ficou abaixo da quantidade do pacote (fichas levadas para uma mesa ainda em andamento contam como saldo). Consideramos gastas primeiro as fichas que você já tinha antes. Depois dos 7 dias, analisamos caso a caso, com a mesma condição.
+- **Pedido em até 7 dias da entrega das fichas: devolvemos o dinheiro sempre, mesmo que você já tenha usado as fichas.** O dia da entrega não conta, e o prazo vai até as 23:59 do 7º dia, no horário de Brasília. Vale a data do pedido.
+- **Depois dos 7 dias:** devolvemos só se **as fichas daquele pacote não foram gastas**. Isso quer dizer que você está fora da mesa e que, desde a compra, o seu saldo nunca ficou abaixo da quantidade do pacote (fichas levadas para uma mesa ainda em andamento contam como saldo). Consideramos gastas primeiro as fichas que você já tinha antes.
 - **Fichas pagas e não entregues** por falha nossa: entregamos ou devolvemos o dinheiro, sempre, sem prazo.
-- **Dinheiro devolvido, fichas devolvidas.** Se a loja ou o cartão devolver o dinheiro, o número de fichas do pacote é retirado da sua carteira. **[PO]** Se parte delas já foi gasta, a diferença fica como **fichas a devolver**, descontadas das próximas fichas que você receber (bônus, vídeos e o que sobrar ao sair da mesa). O saldo nunca fica negativo, não há juros, prazo nem cobrança em dinheiro, e as fichas que estão na mesa não mudam durante o jogo. Itens de aparência comprados com fichas continuam seus. Enquanto houver fichas a devolver, não é possível fazer nova compra.
+- **Onde pedir:** escreva para **mastsoftware.contato@gmail.com**. No **Google Play**, até 48 horas depois da compra o caminho mais rápido é pedir ao próprio Google. Na **App Store**, o pedido é feito à Apple, em [reportaproblem.apple.com](https://reportaproblem.apple.com); se ela negar um pedido feito nos 7 dias, fale com a gente.
+- **Dinheiro devolvido, fichas devolvidas**, seja o reembolso feito por nós, pela loja ou pelo cartão: o número de fichas do pacote é retirado da sua carteira. Se parte delas já foi gasta, a diferença fica como **fichas a devolver**, descontadas das próximas fichas que você receber (bônus, vídeos e o que sobrar ao sair da mesa). O saldo nunca fica negativo, não há juros, prazo nem cobrança em dinheiro, e você continua jogando. A devolução do seu dinheiro não espera você repor as fichas. Itens de aparência comprados com fichas continuam seus. Enquanto houver fichas a devolver, não é possível fazer nova compra.
 - Se a loja desfizer o reembolso, as fichas voltam.
-- **Três reembolsos em 180 dias**, na mesma conta ou no mesmo aparelho, suspendem novas compras até uma pessoa analisar. Os que fazemos com as fichas não gastas não entram nessa conta. Você continua podendo jogar.
-- Não fazemos devolução parcial. Respondemos às mensagens em até 5 dias. Itens da loja de aparência, pagos com fichas, não são reembolsáveis.
+- **Três reembolsos em 180 dias**, na mesma conta ou no mesmo aparelho, suspendem novas compras até uma pessoa analisar. O reembolso em que o pacote inteiro é devolvido na hora não entra nessa conta. Você continua podendo jogar.
+- Não fazemos devolução parcial. Respondemos às mensagens em até 5 dias. Itens da loja de aparência, pagos com fichas, não são reembolsáveis. Nada aqui reduz os direitos previstos no Código de Defesa do Consumidor.
 <!-- venda:fim -->
 
 ## 6. Mesas, jogadores e bots
@@ -99,12 +97,15 @@ Você pode usar fichas para liberar itens de aparência (verso das cartas, avata
 Para proteger o jogo, por exemplo, não sentamos na mesma mesa contas do mesmo aparelho ou da mesma rede e limitamos contas novas por rede.
 
 ## 11. O que acontece em caso de abuso
-<!-- PROVISÓRIO até a P-509 (procedimento da flag procedente): rever o último item. -->
 
-- Regras automáticas apenas **marcam** um caso suspeito: **uma pessoa analisa antes** de qualquer punição.
-- Conforme a gravidade, podemos avisar, ajustar o saldo, remover itens, suspender ou encerrar a conta.
-- Você pode **contestar** escrevendo para mastsoftware.contato@gmail.com, com o nome que aparece no jogo e a data do problema. Respondemos em até 15 dias.
-- Se a conta for encerrada por descumprimento destes Termos, as fichas obtidas por abuso são retiradas. Sobre o que foi pago e ainda não usado, valem os direitos do consumidor: fale com a gente.
+<!-- PROVISÓRIO até a P-509 (procedimento da flag procedente) ser aprovada pelo PO: prazos de 30 e 10 dias são propostos. -->
+
+- Regras automáticas apenas **marcam** um caso suspeito: **uma pessoa analisa antes** de qualquer medida.
+- Conforme o caso, podemos só acompanhar a conta ou **suspendê-la**. A suspensão não tem prazo definido e é desfeita se a sua contestação for aceita.
+- **Não tiramos nem zeramos fichas como punição.** As fichas e os itens, inclusive os comprados, ficam parados na conta suspensa.
+- A suspensão não tira nem cria direito a reembolso: vale a seção 5.1, e a loja decide o que é dela. Se houver reembolso, as fichas são retiradas mesmo com a conta suspensa.
+- Você pode **contestar** escrevendo para mastsoftware.contato@gmail.com até **30 dias** depois de ver o aviso "Conta suspensa", com o nome que aparece no jogo. Respondemos em até **10 dias**.
+- Numa conta convidada que não foi salva, o acesso pode se perder mesmo que a contestação seja aceita.
 
 ## 12. Propriedade do jogo
 
@@ -112,7 +113,7 @@ O jogo, o nome Limiar, os textos, a arte, os sons e o código pertencem ao Mast 
 
 ## 13. Disponibilidade, mudanças e encerramento
 
-O jogo pode ter manutenção, falhas e mudanças de regras, e versões antigas podem pedir atualização. Se um dia formos encerrar o Limiar, avisaremos no jogo ou nesta página com pelo menos **30 dias** de antecedência, vamos parar de vender fichas na data do aviso, e você poderá usar as suas até o fim. O encerramento não tira direitos que a lei garante sobre o que você pagou.
+O jogo pode ter manutenção, falhas e mudanças de regras, e versões antigas podem pedir atualização. Se um dia formos encerrar o Limiar, avisaremos no jogo ou nesta página com pelo menos **30 dias** de antecedência, se houver venda de fichas, ela para na data do aviso, e você poderá usar as suas até o fim. O encerramento não tira direitos que a lei garante sobre o que você pagou.
 
 ## 14. Responsabilidade
 

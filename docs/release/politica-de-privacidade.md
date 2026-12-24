@@ -59,7 +59,7 @@ Um código embaralhado continua sendo um dado ligado à sua conta: ele não torn
 | Reembolso e fichas a devolver | Se a loja devolveu o dinheiro e quantas fichas ainda faltam descontar |
 | Liberação por idade | A loja informa ao app se você tem **18 anos ou mais**. O servidor usa a resposta na hora e guarda só se a compra está **liberada ou não**, nunca a faixa de idade nem a resposta da loja. Não pedimos sua data de nascimento |
 
-À loja enviamos um **código da compra**, e não o identificador da sua conta. Para suspender compras depois de reembolsos repetidos, usamos o código embaralhado do aparelho (4.2). O padrão de repasse de fichas depois de uma compra e de reembolsos repetidos pode virar um sinal de abuso, que uma pessoa analisa.
+À loja enviamos um **código da compra**, e não o identificador da sua conta. Para a proteção contra fraude (limite de compras de quem acabou de começar a comprar e suspensão depois de reembolsos repetidos), usamos o código embaralhado do aparelho (4.2). O padrão de repasse de fichas depois de uma compra e de reembolsos repetidos pode virar um sinal de abuso, que uma pessoa analisa.
 <!-- venda:fim -->
 
 ### 4.4 Salvar a conta e excluir
@@ -122,7 +122,7 @@ Onde a base é o legítimo interesse, usamos só o necessário. Você pode se op
 
 ## 6. Regras automáticas
 
-Algumas decisões são automáticas: limitar a criação de contas por rede, dar o bônus de boas-vindas uma vez por aparelho e não sentar na mesma mesa contas do mesmo aparelho ou rede. Os sinais de abuso **não punem ninguém sozinhos**: uma pessoa analisa antes. Você pode pedir a **revisão** de qualquer decisão automática pelo nosso e-mail (art. 20 da LGPD).
+Algumas decisões são automáticas: limitar a criação de contas por rede, dar o bônus de boas-vindas uma vez por aparelho e não sentar na mesma mesa contas do mesmo aparelho ou rede. ⏳ Com a compra de fichas, também limitar a 3 compras por dia quem está na primeira semana comprando e suspender compras novas depois de três reembolsos.<!-- venda --> Os sinais de abuso **não punem ninguém sozinhos**: uma pessoa analisa antes. Você pode pedir a **revisão** de qualquer decisão automática pelo nosso e-mail (art. 20 da LGPD).
 
 ## 7. Anúncios do Google (AdMob)
 
@@ -162,12 +162,9 @@ Só trabalhamos com empresas que protegem os dados. Os avisos de operação envi
 
 ## 9. Onde os dados ficam e transferência para outros países
 
-**O servidor do jogo fica no Brasil.**
+**O servidor do jogo e as cópias automáticas que a empresa de hospedagem faz dele ficam no Brasil.**
 
-- Cópias automáticas do servidor, feitas pela hospedagem: ficam em **`[PO: local mostrado no painel da hospedagem]`**.
-- Nossa cópia de segurança externa (cifrada): fica em **`[PO: país do provedor do backup]`**.
-
-Se alguma ficar fora do Brasil, a transferência segue o art. 33 da LGPD e a [Resolução CD/ANPD nº 19/2024](https://www.gov.br/anpd/pt-br/acesso-a-informacao/institucional/atos-normativos/regulamentacoes_anpd/resolucao-cd-anpd-no-19-de-23-de-agosto-de-2024).
+A nossa cópia de segurança externa (cifrada) fica em: **`[PO: país do provedor do backup]`**. Se for fora do Brasil, a transferência segue o art. 33 da LGPD e a [Resolução CD/ANPD nº 19/2024](https://www.gov.br/anpd/pt-br/acesso-a-informacao/institucional/atos-normativos/regulamentacoes_anpd/resolucao-cd-anpd-no-19-de-23-de-agosto-de-2024).
 
 O Google trata dados fora do Brasil: os de anúncios, usando as [cláusulas-padrão da LGPD](https://business.safety.google/controllerterms/) (art. 33 da LGPD), e os e-mails que você nos manda, no serviço de e-mail dele.
 
