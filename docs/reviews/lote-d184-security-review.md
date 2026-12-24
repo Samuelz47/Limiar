@@ -13,7 +13,7 @@
 | #223 | P-502 e P-173: voltar do Android e bloco de teste próprio | **Aprovado** | `652e757` |
 | #226 | M4-T35: nomes na mesa | **Aprovado** | `f2e44ad` |
 | #227 | M4-T37: Política, Termos, FAQ e formulário de dados (pedido do Orquestrador) | **Aprovado** | `301937a` |
-| #229 | P-509: flag procedente | Correção pedida | `2906210` |
+| #229 | P-509: flag procedente | **Aprovado** | `25be083` |
 
 **Veto:** nenhum.
 
@@ -37,7 +37,7 @@
 | SEC-R226-01 | Médio | Nome de bot nunca reaparecia, então reencontrar um nome provava que é humano | corrigido |
 | SEC-R226-02 | Info | O nome reserva sai sem log | aceito |
 | SEC-R227-01 a 03 | Baixo | Reembolso depois de excluir a conta, reembolso desfeito e cópia da hospedagem mais velha que a lista de excluídos | corrigidos |
-| SEC-R229-01 | Baixo | O comando de suspender aceitaria uma flag de reembolso | pedido |
+| SEC-R229-01 | Baixo | O comando de suspender aceitaria uma flag de reembolso | corrigido |
 
 **P-560, Alto para o release (disponibilidade), fora do lote:** achada pela sessão do #223 e confirmada aqui. O Google manda no SSV só o número final do bloco ([exemplo oficial](https://developers.google.com/admob/android/ssv): `2747237135`), e `AdsEndpoints.cs:178` compara o texto inteiro com `ca-app-pub-…/…`. Com a lista preenchida, como a produção exige, nenhum vídeo creditaria. Falha fechada: não cria ficha. As revisões anteriores do Security não viram, porque os testes usam o formato longo. Vai para `fix/p560`.
 
