@@ -112,6 +112,42 @@ void main() {
       });
     }
 
+    test('SEC-R223-01: bloco igual a um de produção do mesmo build: público',
+        () {
+      for (final ios in <bool>[false, true]) {
+        for (final (android, apple) in <(String, String)>[
+          (_real, ''),
+          ('', _real),
+          (' $_real ', ''),
+        ]) {
+          expect(
+            rewardedAdUnitId(
+              flavor: Flavor.staging,
+              isIos: ios,
+              definedAndroid: android,
+              definedIos: apple,
+              stagingAndroid: _real,
+              stagingIos: _real,
+              testDevice: device,
+            ),
+            public(ios),
+          );
+          expect(
+            admobTestDeviceIds(
+              flavor: Flavor.staging,
+              isIos: ios,
+              definedAndroid: android,
+              definedIos: apple,
+              stagingAndroid: _real,
+              stagingIos: _real,
+              testDevice: device,
+            ),
+            isEmpty,
+          );
+        }
+      }
+    });
+
     test('o bloco do outro sistema não vale', () {
       expect(
         rewardedAdUnitId(

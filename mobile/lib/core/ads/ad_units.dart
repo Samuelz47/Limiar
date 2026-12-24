@@ -5,6 +5,8 @@
 /// inválido e pode suspender a conta AdMob. A única exceção é o **experimento da P-173** (só
 /// `staging`, `05` §4.6): bloco próprio em `ADMOB_STAGING_REWARDED_ANDROID`/`_IOS` **junto** do ID
 /// do aparelho de teste em `ADMOB_TEST_DEVICE`, que o app registra no SDK antes de pedir o anúncio.
+/// Esse bloco é **criado só para o experimento** (nunca um dos blocos de produção) e apagado ou
+/// desativado no fim (SEC-R223-01).
 /// **prod exige** os IDs reais por `--dart-define`; sem
 /// eles, ou com um bloco de teste, não há anúncio (o botão avisa que não há vídeo), em vez de cair
 /// num ID de teste (SEC-R121-02, P-196).
@@ -64,6 +66,7 @@ String? rewardedAdUnitId({
       flavor: flavor,
       defined: isIos ? stagingIos : stagingAndroid,
       testDevice: testDevice,
+      production: <String>[definedAndroid, definedIos],
     );
     return own ?? (isIos ? kAdMobTestRewardedIos : kAdMobTestRewardedAndroid);
   }
@@ -79,6 +82,8 @@ String? rewardedAdUnitId({
 List<String> admobTestDeviceIds({
   required Flavor flavor,
   required bool isIos,
+  String definedAndroid = _kDefinedAndroid,
+  String definedIos = _kDefinedIos,
   String stagingAndroid = _kStagingAndroid,
   String stagingIos = _kStagingIos,
   String testDevice = _kTestDevice,
@@ -87,22 +92,26 @@ List<String> admobTestDeviceIds({
     flavor: flavor,
     defined: isIos ? stagingIos : stagingAndroid,
     testDevice: testDevice,
+    production: <String>[definedAndroid, definedIos],
   );
   return own == null ? const <String>[] : <String>[testDevice.trim()];
 }
 
 /// O bloco próprio do experimento (P-173), ou `null` (usa o público): exige `staging`, um bloco
 /// bem formado que não seja de teste **e** um ID de aparelho de teste com o formato que o SDK
-/// mostra no log (32 dígitos hexadecimais).
+/// mostra no log (32 dígitos hexadecimais). Bloco igual a um dos `ADMOB_REWARDED_*` de [production]
+/// presentes no mesmo build é recusado: o `staging` nunca usa bloco de produção (SEC-R223-01).
 String? _stagingOwnUnit({
   required Flavor flavor,
   required String defined,
   required String testDevice,
+  required List<String> production,
 }) {
   if (flavor != Flavor.staging) return null;
   if (!RegExp(r'^[0-9A-Fa-f]{32}$').hasMatch(testDevice.trim())) return null;
   final id = defined.trim();
   if (!_looksLikeAdUnit(id) || isTestAdUnit(id)) return null;
+  if (production.any((p) => p.trim() == id)) return null;
   return id;
 }
 

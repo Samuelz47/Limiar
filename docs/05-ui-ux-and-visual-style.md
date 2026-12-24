@@ -433,12 +433,15 @@ Avisos (PT-BR, banner acima do botão `RESGATAR`; erro em `danger`, aviso em `su
 - um aparelho de teste recebe anúncios de produção em modo de teste com os blocos da própria conta: <https://support.google.com/admob/answer/9691433>, <https://developers.google.com/admob/android/test-ads>, <https://support.google.com/admob/answer/9388275>;
 - o AdMob chama a URL de SSV a cada anúncio recompensado assistido até o fim, sem falar de anúncio de teste: <https://support.google.com/admob/answer/9603226>, <https://developers.google.com/admob/android/ssv>.
 
+**O bloco do experimento é criado só para isto**, separado dos dois blocos de produção, com a URL de SSV apontando para o `staging`, e é **apagado ou desativado no fim** (SEC-R223-01). O APK é privado e do PO: **não vai para testadores nem para o repositório**.
+
 **Regra do build** (os três `--dart-define` só existem para isto):
 
 | Build | Bloco usado |
 |---|---|
 | `staging` com `ADMOB_STAGING_REWARDED_ANDROID` (ou `_IOS`) **e** `ADMOB_TEST_DEVICE` válidos | o próprio |
 | `staging` com um dos dois ausente, malformado ou sendo bloco de teste | o público do Google |
+| `staging` com o bloco próprio igual a `ADMOB_REWARDED_ANDROID` ou `_IOS` do mesmo build | o público do Google |
 | `dev` | sempre o público |
 | `prod` | nada muda: exige `ADMOB_REWARDED_*` reais e recusa bloco de teste; os três defines acima são ignorados |
 
