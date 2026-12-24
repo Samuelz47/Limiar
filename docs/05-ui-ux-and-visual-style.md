@@ -314,6 +314,18 @@ Vêm do playtest da M3-T15 (P-54, P-55, P-59, P-60, P-61). Tudo é desenhado em 
 | Sem `onLeave` | (já saindo) `SAIR` desabilitado |
 | Recompra | O sheet de recompra (§4.1) já tem `RECOMPRAR`/`SAIR` como escolha explícita de dois botões e não ganha confirmação |
 
+**Voltar do sistema na mesa (P-502, D-187; Android).** Com o jogador sentado, o voltar **nunca fecha o app** e não manda nada ao servidor. Ele age sobre o que está por cima, nesta ordem:
+
+| Na tela | O voltar |
+|---|---|
+| Confirmação de sair | fecha só a confirmação |
+| Sheet de ajustes | fecha só o sheet (§5.5) |
+| Sheet de recompra | nada: a oferta é do servidor e tem `RECOMPRAR`/`SAIR` próprios |
+| Sheet de aposta | fecha só o sheet |
+| Só a mesa (ou "Sincronizando a mesa...") | abre a **mesma** confirmação do `←`; se o `←` está desligado (já saindo), nada |
+
+Com uma tela cheia por cima da mesa (conexão encerrada pelo servidor, §4.3; sessão encerrada ou conta bloqueada, §4.5), o voltar fica com o sistema. A confirmação não sobrevive à mesa: se o jogador é removido com ela aberta, a próxima mesa abre sem ela.
+
 **Escolha da carta revelada (P-55).** A tira de status e a dica seguem a linha `ChoosingReveal` de §4.1; a dica mora sob o leque (e não numa segunda linha da tira) porque com texto 1,3 a tira já ocupa as duas linhas só com o título. A legenda reserva o espaço da dica enquanto a janela está aberta, então o leque não pula quando a carta é tocada. A decisão vem de `yourChoice` do servidor: `slot == null` = ainda não escolheu (mostrar a dica); `slot` preenchido = escolheu (esperar os outros). `yourChoice == null` = fora da mão ("AGUARDANDO A PRÓXIMA MÃO").
 
 **Cartas à mostra × cartas na mão (P-59).** O leque do jogador local tem **dois grupos**, separados por um vão de 5 ap e uma linha pontilhada vertical de 1 ap (`graphite400`):
@@ -562,3 +574,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior da mesa; fora dela, n
 | 2026-12-23 | D-153 | §4.2, §5.5 e §6: o sheet de ajustes da mesa também abre pelo Perfil (P-422); o Perfil rola quando não cabe; nota de que o backup do Android fica desligado (SEC-M4L2-09 b, P-119). Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |
 | 2026-12-23 | D-158 | §4.2: com texto ampliado o cartão de sala empilha ante e "N jogando", e o lobby rola a parte de cima quando não cabe, com o `JOGAR` e os atalhos fixos no pé (P-443); §5.5: o voltar do sistema fecha o sheet de ajustes também na mesa (P-442), e a frase sobre a leitura antes do 1º quadro volta para a linha dos ajustes guardados. Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |
 | 2026-12-23 | D-168 | §4: posições dos oponentes com menos de 4 sentados (P-37); §4.2: o lobby relê o saldo na volta da mesa (P-483); §5.4: haptic `medium` e `sfx_purchase` no resgate de recompensa (P-123). Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |
+| 2026-12-24 | D-187 | §4.4: o voltar do sistema na mesa abre a confirmação de sair em vez de fechar o app; com confirmação ou sheet aberto, fecha só ele (P-502). Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |

@@ -42,6 +42,27 @@ abstract final class SheetKeys {
 /// Arrastar o sheet para baixo por esta distância (dp) fecha.
 const double kSheetDismissDragDp = 40;
 
+/// O sheet de aposta na tela, ou `null`. Só existe se você o abriu e o turno e o `legal` do
+/// servidor ainda valem; com oferta de recompra, quem aparece é o de recompra.
+final betSheetProvider =
+    Provider<({int turnId, BettingLegalDto legal})?>((ref) {
+  if (ref.watch(rebuyOfferProvider) != null) return null;
+  final turn = ref.watch(turnProvider);
+  final you = ref.watch(yourSeatProvider);
+  final legal = ref.watch(yourLegalProvider);
+  final handId = ref.watch(tableStoreProvider.select((s) => s?.handId));
+  final opened = ref.watch(actionControllerProvider.select((u) => u.sheetTurn));
+  if (turn == null ||
+      turn.seat != you ||
+      handId == null ||
+      opened != (handId: handId, turnId: turn.turnId) ||
+      legal is! BettingLegalDto ||
+      !canOpenBetSheet(legal)) {
+    return null;
+  }
+  return (turnId: turn.turnId, legal: legal);
+});
+
 /// Camada de sheets da mesa: recompra (se o servidor ofereceu) ou aposta (se você abriu e o
 /// turno e o `legal` ainda valem). Fora disso não desenha nada.
 class TableSheets extends ConsumerWidget {
@@ -67,23 +88,13 @@ class TableSheets extends ConsumerWidget {
         ),
       );
     }
-    final turn = ref.watch(turnProvider);
-    final you = ref.watch(yourSeatProvider);
-    final legal = ref.watch(yourLegalProvider);
-    final handId = ref.watch(tableStoreProvider.select((s) => s?.handId));
-    if (turn == null ||
-        turn.seat != you ||
-        handId == null ||
-        ui.sheetTurn != (handId: handId, turnId: turn.turnId) ||
-        legal is! BettingLegalDto ||
-        !canOpenBetSheet(legal)) {
-      return const SizedBox.shrink();
-    }
+    final open = ref.watch(betSheetProvider);
+    if (open == null) return const SizedBox.shrink();
     return _Anchored(
       onScrimTap: ctl.closeBetSheet,
       child: BetSheet(
-        key: ValueKey<int>(turn.turnId),
-        legal: legal,
+        key: ValueKey<int>(open.turnId),
+        legal: open.legal,
         sending: ui.sending == ActionKeys.bet,
         header: SizedBox(
           height: turnStripHeightDp(context),

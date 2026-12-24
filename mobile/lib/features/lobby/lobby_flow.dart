@@ -13,6 +13,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/ads/rewarded_service.dart';
 import '../../core/audio/sfx_service.dart';
+import '../../core/auth/auth_gate.dart';
+import '../../core/auth/auth_session.dart';
 import '../../core/auth/authed_rest_client.dart';
 import '../../core/lifecycle/command_outbox.dart';
 import '../../core/net/hub_client.dart';
@@ -36,6 +38,7 @@ import '../table/state/table_commands.dart';
 import '../table/state/table_state.dart';
 import '../table/state/sync_probe.dart';
 import '../table/state/table_store.dart';
+import '../table/widgets/leave_confirm.dart';
 import '../table/widgets/settings_sheet.dart';
 import 'lobby_controller.dart';
 import 'lobby_screen.dart';
@@ -90,6 +93,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
   late final ProviderContainer _container;
   late final ProviderSubscription<TableState?> _store;
   StreamSubscription<HubStatus>? _statusSub;
+  AuthSession? _auth;
   bool _syncing = false;
 
   final EquippedStore _equipped = EquippedStore();
@@ -154,12 +158,34 @@ class _LobbyFlowState extends State<LobbyFlow> {
       ..addListener(_ensureTable);
     _statusSub = widget.hub.statusChanges.listen((s) {
       if (s == HubStatus.connected) _ensureTable();
+      // `closed` e a volta dele mudam quem atende o voltar do sistema na mesa.
+      _onCoverChange();
     });
     _initRest();
     // Snapshot que chegou antes de este fluxo existir (o hub sobe antes do app): o stream não
     // repete, mas o hub lembra a mesa. Pede o estado de novo (P-34).
     _ensureTable(widget.hub.tableId);
   }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final auth = context.findAncestorWidgetOfExactType<AuthGate>()?.session;
+    if (identical(auth, _auth)) return;
+    _auth?.removeListener(_onCoverChange);
+    _auth = auth?..addListener(_onCoverChange);
+  }
+
+  void _onCoverChange() {
+    if (mounted) setState(() {});
+  }
+
+  /// Há uma tela cheia por cima: a do estado terminal do hub (`docs/05` §4.3) ou o aviso da conta
+  /// (§4.5).
+  bool get _covered =>
+      widget.hub.status == HubStatus.closed ||
+      _auth?.status == AuthStatus.sessionLost ||
+      _auth?.status == AuthStatus.blocked;
 
   /// Liga o REST do lobby (M4-T10/T11): saldo, salas, perfil, loja e recompensas, tudo do servidor.
   void _initRest() {
@@ -209,12 +235,13 @@ class _LobbyFlowState extends State<LobbyFlow> {
   }
 
   /// Sentou ou levantou. O sheet de ajustes é um só para o Perfil e a mesa: não passa aberto de um
-  /// para o outro. Na volta (botão, fim da mesa, expulsão ou `NOT_SEATED` depois de uma queda), o
+  /// para o outro, e a confirmação de sair não sobrevive à mesa em que foi aberta. Na volta (botão, fim da mesa, expulsão ou `NOT_SEATED` depois de uma queda), o
   /// lobby é recarregado do servidor (P-483).
   void _onSeatChange() {
     if (_wasInLobby == _controller.inLobby) return;
     _wasInLobby = _controller.inLobby;
     _closeSettings();
+    _container.read(leaveConfirmOpenProvider.notifier).close();
     _recheck?.cancel();
     final visit = ++_tableVisit;
     if (!_wasInLobby) return;
@@ -286,6 +313,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
   @override
   void dispose() {
     unawaited(_statusSub?.cancel());
+    _auth?.removeListener(_onCoverChange);
     _recheck?.cancel();
     _controller
       ..removeListener(_onSeatChange)
@@ -319,6 +347,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
             _page = LobbyPage.lobby; // sentou: ao voltar, abre o lobby
             final table = TableScreen(
               error: _controller.error,
+              covered: _covered,
               onLeave: _controller.phase == LobbyPhase.leaving
                   ? null
                   : _controller.leave,
