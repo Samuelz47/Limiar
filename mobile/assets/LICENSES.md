@@ -9,9 +9,86 @@
 | `sprites/avatars/avatar_*.png` (8) | Gerados por IA e pós-processados |
 
 - Modelo: Stable Diffusion XL Base 1.0 (Stability AI, licença CreativeML Open RAIL++-M) + VAE `madebyollin/sdxl-vae-fp16-fix`.
-- LoRA: `nerijs/pixel-art-xl` (Hugging Face; licença no card do modelo).
+- LoRA: `nerijs/pixel-art-xl` (Hugging Face; o [card](https://huggingface.co/nerijs/pixel-art-xl) declara CreativeML Open RAIL-M). VAE: o [card](https://huggingface.co/madebyollin/sdxl-vae-fp16-fix) declara MIT. Texto e exigências das duas RAIL em "Licenças dos modelos de imagem", abaixo.
 - Prompts originais, sem nome de artista, marca ou personagem existente.
 - Pós-processamento (recorte, realce, redução, quantização para a paleta de `docs/05` §2.1, alpha 0/255, contorno `ink900`) feito pelo pipeline externo `cardgame_assets_pipeline` (`scripts/limiar_sprites.py`, `scripts/compose_faces.py`, `scripts/card_numerals.py`).
+
+## Licenças dos modelos de imagem (M4-T32, D-185; consultadas em 2026-12-24)
+
+Os pesos dos modelos rodam só na GPU do PO. O app leva **apenas as imagens geradas** (o "Output"), já pós-processadas. Os trechos abaixo são cópia literal, em inglês, das cláusulas que valem para esse uso; o texto completo está no link.
+
+### CreativeML Open RAIL-M (LoRA `nerijs/pixel-art-xl`)
+
+Texto oficial: https://huggingface.co/spaces/CompVis/stable-diffusion-license/raw/main/license.txt
+
+> 4. Distribution and Redistribution. You may host for Third Party remote access purposes (e.g. software-as-a-service), reproduce and distribute copies of the Model or Derivatives of the Model thereof in any medium, with or without modifications, provided that You meet the following conditions:
+> Use-based restrictions as referenced in paragraph 5 MUST be included as an enforceable provision by You in any type of legal agreement (e.g. a license) governing the use and/or distribution of the Model or Derivatives of the Model, and You shall give notice to subsequent users You Distribute to, that the Model or Derivatives of the Model are subject to paragraph 5. This provision does not apply to the use of Complementary Material.
+> You must give any Third Party recipients of the Model or Derivatives of the Model a copy of this License;
+> You must cause any modified files to carry prominent notices stating that You changed the files;
+> You must retain all copyright, patent, trademark, and attribution notices excluding those notices that do not pertain to any part of the Model, Derivatives of the Model.
+> You may add Your own copyright statement to Your modifications and may provide additional or different license terms and conditions - respecting paragraph 4.a. - for use, reproduction, or Distribution of Your modifications, or for any such Derivatives of the Model as a whole, provided Your use, reproduction, and Distribution of the Model otherwise complies with the conditions stated in this License.
+>
+> 5. Use-based restrictions. The restrictions set forth in Attachment A are considered Use-based restrictions. Therefore You cannot use the Model and the Derivatives of the Model for the specified restricted uses. You may use the Model subject to this License, including only for lawful purposes and in accordance with the License. Use may include creating any content with, finetuning, updating, running, training, evaluating and/or reparametrizing the Model. You shall require all of Your users who use the Model or a Derivative of the Model to comply with the terms of this paragraph (paragraph 5).
+>
+> 6. The Output You Generate. Except as set forth herein, Licensor claims no rights in the Output You generate using the Model. You are accountable for the Output you generate and its subsequent uses. No use of the output can contravene any provision as stated in the License.
+>
+> 7. Updates and Runtime Restrictions. To the maximum extent permitted by law, Licensor reserves the right to restrict (remotely or otherwise) usage of the Model in violation of this License, update the Model through electronic means, or modify the Output of the Model based on updates. You shall undertake reasonable efforts to use the latest version of the Model.
+
+Anexo A:
+
+> Use Restrictions
+> You agree not to use the Model or Derivatives of the Model:
+> - In any way that violates any applicable national, federal, state, local or international law or regulation;
+> - For the purpose of exploiting, harming or attempting to exploit or harm minors in any way;
+> - To generate or disseminate verifiably false information and/or content with the purpose of harming others;
+> - To generate or disseminate personal identifiable information that can be used to harm an individual;
+> - To defame, disparage or otherwise harass others;
+> - For fully automated decision making that adversely impacts an individual’s legal rights or otherwise creates or modifies a binding, enforceable obligation;
+> - For any use intended to or which has the effect of discriminating against or harming individuals or groups based on online or offline social behavior or known or predicted personal or personality characteristics;
+> - To exploit any of the vulnerabilities of a specific group of persons based on their age, social, physical or mental characteristics, in order to materially distort the behavior of a person pertaining to that group in a manner that causes or is likely to cause that person or another person physical or psychological harm;
+> - For any use intended to or which has the effect of discriminating against individuals or groups based on legally protected characteristics or categories;
+> - To provide medical advice and medical results interpretation;
+> - To generate or disseminate information for the purpose to be used for administration of justice, law enforcement, immigration or asylum processes, such as predicting an individual will commit fraud/crime commitment (e.g. by text profiling, drawing causal relationships between assertions made in documents, indiscriminate and arbitrarily-targeted use).
+
+### CreativeML Open RAIL++-M (Stable Diffusion XL Base 1.0)
+
+Texto oficial: https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/blob/main/LICENSE.md
+
+> The Output You Generate. Except as set forth herein, Licensor claims no rights in the Output You generate using the Model. You are accountable for the Output you generate and its subsequent uses. No use of the output can contravene any provision as stated in the License.
+>
+> Use-based restrictions. The restrictions set forth in Attachment A are considered Use-based restrictions. Therefore You cannot use the Model and the Derivatives of the Model for the specified restricted uses. You may use the Model subject to this License, including only for lawful purposes and in accordance with the License. Use may include creating any content with, finetuning, updating, running, training, evaluating and/or reparametrizing the Model. You shall require all of Your users who use the Model or a Derivative of the Model to comply with the terms of this paragraph (paragraph 5).
+>
+> Distribution and Redistribution. You may host for Third Party remote access purposes (e.g. software-as-a-service), reproduce and distribute copies of the Model or Derivatives of the Model thereof in any medium, with or without modifications, provided that You meet the following conditions: Use-based restrictions as referenced in paragraph 5 MUST be included as an enforceable provision by You in any type of legal agreement (e.g. a license) governing the use and/or distribution of the Model or Derivatives of the Model, and You shall give notice to subsequent users You Distribute to, that the Model or Derivatives of the Model are subject to paragraph 5. This provision does not apply to the use of Complementary Material. You must give any Third Party recipients of the Model or Derivatives of the Model a copy of this License; You must cause any modified files to carry prominent notices stating that You changed the files; You must retain all copyright, patent, trademark, and attribution notices excluding those notices that do not pertain to any part of the Model, Derivatives of the Model. You may add Your own copyright statement to Your modifications and may provide additional or different license terms and conditions - respecting paragraph 4.a. - for use, reproduction, or Distribution of Your modifications, or for any such Derivatives of the Model as a whole, provided Your use, reproduction, and Distribution of the Model otherwise complies with the conditions stated in this License.
+
+Anexo A:
+
+> Use Restrictions
+> You agree not to use the Model or Derivatives of the Model:
+> In any way that violates any applicable national, federal, state, local or international law or regulation;
+> For the purpose of exploiting, harming or attempting to exploit or harm minors in any way;
+> To generate or disseminate verifiably false information and/or content with the purpose of harming others;
+> To generate or disseminate personal identifiable information that can be used to harm an individual;
+> To defame, disparage or otherwise harass others;
+> For fully automated decision making that adversely impacts an individual’s legal rights or otherwise creates or modifies a binding, enforceable obligation;
+> For any use intended to or which has the effect of discriminating against or harming individuals or groups based on online or offline social behavior or known or predicted personal or personality characteristics;
+> To exploit any of the vulnerabilities of a specific group of persons based on their age, social, physical or mental characteristics, in order to materially distort the behavior of a person pertaining to that group in a manner that causes or is likely to cause that person or another person physical or psychological harm;
+> For any use intended to or which has the effect of discriminating against individuals or groups based on legally protected characteristics or categories;
+> To provide medical advice and medical results interpretation;
+> To generate or disseminate information for the purpose to be used for administration of justice, law enforcement, immigration or asylum processes, such as predicting an individual will commit fraud/crime commitment (e.g. by text profiling, drawing causal relationships between assertions made in documents, indiscriminate and arbitrarily-targeted use).
+
+### O que isso exige de um app comercial e fechado
+
+| Exigência | RAIL-M (LoRA) | RAIL++-M (SDXL) | Vale para o Limiar? |
+|---|---|---|---|
+| Uso comercial das imagens | Permitido; o licenciante não reivindica direitos sobre o Output | Idem | Sim, sem pagamento e sem registro |
+| Abrir o código do app | Não exige | Não exige | Não |
+| Atribuição ou texto da licença no app | Só ao distribuir o modelo ou um derivado | Idem | Não: nenhum peso vai no app |
+| Restrições de uso do Anexo A | Valem para o uso do modelo **e do que ele gerou** | Idem | **Sim:** as imagens não podem ser usadas em nada da lista |
+| Repassar as restrições em contrato, entregar cópia da licença, avisar arquivos modificados | Só ao distribuir o modelo ou um derivado (inclui oferecê-lo como serviço) | Idem | Não. Passa a valer se o LoRA ou o SDXL forem redistribuídos ou hospedados para terceiros |
+| Esforço razoável para usar a versão mais recente do modelo | Sim (§7) | Não tem essa cláusula | Ao gerar imagem nova com o LoRA, conferir se há versão nova |
+| Marcas do licenciante | A licença não dá direito de usá-las | Idem | Não citar Stability AI nem o autor do LoRA em loja ou marketing como se endossassem o jogo |
+
+As imagens também não devem servir de dado de treino para outro modelo que imite o SDXL ou o LoRA: a definição de "Derivatives of the Model" alcança esse caso, e aí as condições de distribuição passam a valer. Isto não é parecer jurídico.
 
 ## Sprites entregues pelo PO (M3-T13, PR #67)
 
@@ -33,6 +110,8 @@
 | `sfx/*.ogg` (15) | Gerados na GPU do PO com o pipeline `tools/sfx-pipeline/` e escolhidos por curadoria humana |
 
 - Modelo: Stable Audio 3 Small-SFX (`stabilityai/stable-audio-3-small-sfx`, Stability AI, **Stability AI Community License**). As saídas do modelo pertencem ao Limiar (§4.c.iii) e não são "Derivative Work" (§5): o app não redistribui o modelo, então não leva NOTICE nem "Powered by Stability AI". Uso comercial exige registro em stability.ai/community-license (P-18) e receita anual < US$ 1 milhão. Código de inferência: `Stability-AI/stable-audio-3`, commit fixado no `tools/sfx-pipeline/pyproject.toml`.
+- Licença oficial: https://stability.ai/community-license-agreement
+- **Passo do PO antes de publicar (P-18):** abrir https://stability.ai/community-license, registrar o uso comercial com a conta que responde pelo Mast Studio e guardar o e-mail de confirmação (fora do repositório). Nenhum agente faz esse registro.
 - Prompts originais (`tools/sfx-pipeline/sfx_manifest.json`), sem marca, jogo ou programa existente.
 - Origem por arquivo (seed, prompt, take, commit): `sfx/sources.json`, gravado por `process.py --install`.
 - Pós-processamento: ffmpeg (mono, 44,1 kHz, corte de silêncio, volume percebido BS.1770, pico −1 dBFS, OGG Vorbis).
