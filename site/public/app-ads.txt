@@ -1,0 +1,1 @@
+google.com, {{ID_DO_EDITOR_ADMOB}}, DIRECT, f08c47fec0942fa0
