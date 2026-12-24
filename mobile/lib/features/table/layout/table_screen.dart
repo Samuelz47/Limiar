@@ -63,6 +63,7 @@ class TableScreen extends ConsumerWidget {
     this.error,
     this.actionBar,
     this.onCardTap,
+    this.covered = false,
   });
 
   /// Sair da mesa (`LeaveTable`). `null` desabilita o botão (ex.: saindo).
@@ -76,6 +77,10 @@ class TableScreen extends ConsumerWidget {
 
   /// Troca o toque padrão numa carta sua (que seleciona a carta a mostrar, M3-T8).
   final ValueChanged<int>? onCardTap;
+
+  /// Há uma tela cheia por cima da mesa (conexão encerrada ou aviso da conta, `docs/05` §4.3 e
+  /// §4.5): o voltar do sistema fica com o sistema.
+  final bool covered;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -97,7 +102,9 @@ class TableScreen extends ConsumerWidget {
     );
     if (seating == null) {
       // Ainda sem snapshot: o servidor manda um ao sentar; o `Resync` cobre o resto.
-      return _SettingsBack(
+      return _SystemBack(
+        onLeave: onLeave,
+        covered: covered,
         child: TableFx(
           child: Stack(
             children: <Widget>[
@@ -148,7 +155,9 @@ class TableScreen extends ConsumerWidget {
       return null;
     }
 
-    return _SettingsBack(
+    return _SystemBack(
+      onLeave: onLeave,
+      covered: covered,
       child: TableFx(
         overlay: FxOverlay(anchorFor: anchorFor),
         child: _table(
@@ -237,23 +246,45 @@ class TableScreen extends ConsumerWidget {
   }
 }
 
-/// Voltar do sistema (Android) com o sheet de ajustes aberto fecha só o sheet (P-442), como no
-/// Perfil: não sai da mesa nem manda nada ao servidor. Fechado, o voltar segue o de sempre.
-class _SettingsBack extends ConsumerWidget {
-  const _SettingsBack({required this.child});
+/// Voltar do sistema (Android) na mesa (`docs/05` §4.4, P-502): nunca fecha o app com o jogador
+/// sentado. Fecha o que estiver por cima (confirmação, ajustes, sheet de aposta) e, sem nada
+/// aberto, abre a mesma confirmação do `←`. Não manda nada ao servidor.
+class _SystemBack extends ConsumerWidget {
+  const _SystemBack({
+    required this.child,
+    required this.onLeave,
+    required this.covered,
+  });
 
   final Widget child;
+  final VoidCallback? onLeave;
+  final bool covered;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final open = ref.watch(settingsSheetOpenProvider);
     return PopScope(
-      canPop: !open,
+      canPop: covered,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) ref.read(settingsSheetOpenProvider.notifier).close();
+        if (!didPop) _back(ref);
       },
       child: child,
     );
+  }
+
+  void _back(WidgetRef ref) {
+    if (ref.read(leaveConfirmOpenProvider)) {
+      ref.read(leaveConfirmOpenProvider.notifier).close();
+    } else if (ref.read(settingsSheetOpenProvider)) {
+      ref.read(settingsSheetOpenProvider.notifier).close();
+    } else if (ref.read(rebuyOfferProvider) != null) {
+      // A oferta é do servidor e não se dispensa: o sheet já tem `RECOMPRAR` / `SAIR`.
+      return;
+    } else if (ref.read(betSheetProvider) != null) {
+      ref.read(actionControllerProvider.notifier).closeBetSheet();
+    } else if (onLeave != null) {
+      // `null`: já está saindo (o `←` também fica desligado)
+      ref.read(leaveConfirmOpenProvider.notifier).open();
+    }
   }
 }
 
