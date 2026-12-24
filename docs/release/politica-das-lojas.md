@@ -274,7 +274,7 @@ As regras do jogo estão em `02` §8. Aqui está o que as lojas, o AdMob e a lei
 - A cobrança do Play **não** pode ser usada em "content or services that facilitate online gambling" `[G7]`: vale para jogo de dinheiro real, cuja definição inclui apostar "in-app items purchased with money" **para ganhar** "a prize of real world monetary value" `[G1]`.
 - Preço e condições claros, e o preço mostrado no app igual ao da tela de cobrança `[G7]`.
 - Compra não confirmada pelo desenvolvedor em 3 dias é devolvida sozinha `[G8]`.
-- Reembolso: o Google pode devolver pelas regras dele; depois de 48 h da compra, manda o jogador falar com o desenvolvedor `[G9]`. O PO também pode devolver pelo Play Console, "in accordance with your policy" `[G10]`.
+- Reembolso: o Google pode devolver pelas regras dele; depois de 48 h da compra, manda o jogador falar com o desenvolvedor, que resolve "de acordo com a legislação e as próprias políticas aplicáveis" `[G9]` `[G21]`. O PO também pode devolver pelo Play Console, "in accordance with your policy" `[G10]`.
 - A lista de compras anuladas cobre pedido do jogador, contestação no cartão e devolução, só dos últimos 30 dias; devolução do desenvolvedor sem a opção de revogar não aparece. O Google pede regra igual para todos, gradual e avisada ao jogador `[G11]`.
 
 **Leitura.** Faltando saque e prêmio, a compra não transforma o jogo em dinheiro real. O que transformaria: saque, brinde, ou um mercado de fichas tolerado por nós. Por isso o `02` §8.7 vigia o repasse. A dívida de fichas do `02` §8.6 é a "revogação" que o Google descreve.
@@ -288,6 +288,7 @@ As regras do jogo estão em `02` §8. Aqui está o que as lojas, o AdMob e a lei
 - 5.3.3: In-App Purchase não pode comprar crédito "for use in conjunction with real money gaming of any kind".
 - 2.3.2: descrição e capturas têm de avisar o que exige compra à parte.
 - Reembolso: o jogador pede à Apple (reportaproblem.apple.com) `[A4]`. A Apple avisa o servidor, e orienta tratar o saldo do jogo e explicar ao jogador `[A5]`. Ela também pode **desfazer** um reembolso, e aí o conteúdo tem de voltar `[A6]`.
+- No pedido de reembolso, a Apple pode perguntar ao servidor quanto foi consumido (`CONSUMPTION_REQUEST`). A resposta vai em até 12 h, pode pedir a recusa (`DECLINE`), e é **um** dos fatores da decisão. Só com consentimento válido do cliente; sem ele, "don't respond" `[A17]`. Fica para depois da v1.0 (`02` §8.9).
 - Na revisão, a Apple "evaluates your In-App Purchases in the same sandbox environment you use for testing", sem cobrança real. Só funciona com o contrato de apps pagos em vigor, e restrição de compra por loja ou aparelho tem de ser avisada nas notas da revisão `[A16]`.
 
 **Leitura.** O servidor precisa aceitar o sandbox durante a revisão, sem virar ficha grátis para todos: a regra está no `02` §8.5. A definição de "Gambling" da Apple exige dinheiro real ou moeda do jogo "that may be exchanged for real money" `[A2]`. A nossa se compra, mas não se troca de volta: segue "Simulated Gambling", 18+. O questionário também passa a declarar compras no app.
@@ -317,7 +318,7 @@ Só o que está no texto oficial. **[REVISÃO JURÍDICA]**
 | Lei das Contravenções, art. 50 `[B7]` | Contravenção penal: "estabelecer ou explorar jogo de azar (…) mediante o pagamento de entrada **ou sem ele**"; jogo de azar é aquele em que ganho e perda dependem "exclusiva ou principalmente da sorte" | Antes, o argumento era "não há dinheiro nenhum". Agora há dinheiro na entrada das fichas. A favor: não há ganho em dinheiro, e a mão tem decisão e blefe. A lei não responde ao caso |
 | MP 1.394/2026, arts. 1º e 3º `[B6]` | Proíbe aposta de quota fixa, inclusive em jogo on-line. Aposta: pôr "determinado valor em risco na expectativa de obtenção de prêmio cujo montante é definido por fator de multiplicação" | Leitura: não alcança. O pote vem dos jogadores, sem multiplicador, e não é prêmio em dinheiro. A MP tramita e pode mudar |
 | Marco Legal dos Jogos, Lei 14.852/2024, art. 5º, p. único `[B13]` | Não é "jogo eletrônico" o jogo "que ofereça algum tipo de aposta, com prêmios em ativos reais **ou virtuais**, ou que envolva resultado aleatório" | Pela letra, o Limiar pode ficar **fora** do Marco Legal, com ou sem venda, e sem os benefícios dele. O art. 17 (compra por criança só com consentimento do responsável) é atendido por não vender a menor |
-| CDC, art. 49 `[B14]` | Quem contrata fora do estabelecimento pode desistir em **7 dias** e recebe tudo de volta | O texto não abre exceção para conteúdo digital já usado, e não diz que ela existe. Por isso o `02` §8.6 aceita sempre no prazo e recolhe as fichas. **Dúvida:** se a dívida de fichas pode ser vista como ônus ao consumidor |
+| CDC, art. 49 `[B14]` | Quem contrata fora do estabelecimento pode desistir em **7 dias** e recebe tudo de volta | O texto não abre exceção para conteúdo digital já usado, e não diz que ela existe. O art. 51, II anula cláusula que subtraia "a opção de reembolso da quantia já paga, nos casos previstos neste código". O PO decidiu só devolver com as fichas **não gastas** (`02` §8.6.1). **Pergunta expressa ao advogado, antes de ligar a venda (P-567):** dá para recusar dentro dos 7 dias porque a ficha foi usada? E a dívida de fichas, se aprovada, é ônus ao consumidor? |
 | CDC, art. 39, IX `[B14]` | Veda recusar venda a quem paga à vista | **Dúvida:** se proteger o jogador e conter abuso é justa causa para suspender a compra depois de 3 reembolsos (`02` §8.7). Mitigação: regra escrita nos Termos, igual para todos, com revisão manual |
 | Decreto 7.962/2013, arts. 2º, 4º e 5º `[B15]` | Quem vende por meio eletrônico mostra "em local de destaque" **nome, CPF ou CNPJ, endereço físico** e eletrônico; resumo antes da compra; confirmação imediata; resposta em até 5 dias; como exercer o arrependimento | Pelos contratos, no Brasil **quem vende é o desenvolvedor, nas duas lojas**: no Play, ele é o "merchant of record" fora dos países da lista do Google, e o Brasil não está nela `[G18]` `[G19]`; na Apple, ela age só como **agente** dele `[A15]`. **Leitura:** o fornecedor é o PO, e o app deve mostrar nome, CPF ou CNPJ e endereço. **Dúvida:** se a ficha pública da loja já cumpre isso (P-569) |
 
@@ -376,7 +377,7 @@ Quais impostos são, quanto somam e se mudam entre CPF e CNPJ: pergunta para con
 4. **Associated developer accounts:** criar o grupo de contas e aceitar a **taxa de 15%**. Sem inscrição, ela não vale `[G17]`.
 5. Criar os mesmos 4 produtos, com os mesmos preços, só no Brasil. Refazer a classificação de conteúdo e declarar compras no app.
 6. Criar a conta de serviço para o servidor, com permissão de ver dados financeiros (a lista de compras anuladas exige) `[G11]`. O passo exato sai na M4-T39.
-7. Ao devolver dinheiro, sempre com **revogar** a compra (§7.2).
+7. Ao devolver dinheiro: antes, conferir que as fichas não foram gastas (`02` §8.6.1); sempre com **revogar** a compra (§7.2).
 
 **Depois, nas duas:** uma compra de teste e um reembolso de teste com a M4-T40, antes de ligar a venda.
 
@@ -407,6 +408,7 @@ Quais impostos são, quanto somam e se mudam entre CPF e CNPJ: pergunta para con
 - `[G18]` Merchant of Record (sem data; anuncia mudança na Europa em 2027-03-01, que não afeta o Brasil): https://support.google.com/googleplay/android-developer/answer/7645364?hl=en
 - `[G19]` Developer Distribution Agreement, itens 3.4 a 3.6: https://play.google/developer-distribution-agreement.html
 - `[G20]` Tax rates and VAT (sem data): https://support.google.com/googleplay/android-developer/answer/138000?hl=en
+- `[G21]` Políticas de reembolso de apps, jogos e compras no app (sem data; tradução por IA): https://support.google.com/googleplay/answer/15574908?hl=pt-BR
 
 **AdMob e Google Ads**
 - `[M1]` Policies for ad units that offer rewards (sem data): https://support.google.com/admob/answer/7313578?hl=en
@@ -435,6 +437,7 @@ Quais impostos são, quanto somam e se mudam entre CPF e CNPJ: pergunta para con
 - `[A14]` App Store Small Business Program (sem data): https://developer.apple.com/app-store/small-business-program/
 - `[A15]` Anexos aos Apensos 2 e 3 do contrato, em português (2026-11-18; Apêndice A item 1, Apêndice B item 2, Apêndice C item 2): https://developer.apple.com/support/downloads/terms/exhibits/Exhibits-to-Schedule-2-and-3-Portuguese-Brazil.pdf
 - `[A16]` Configure In-App Purchases for review in the sandbox (sem data): https://developer.apple.com/help/app-review/before-submitting-for-review/configure-in-app-purchases
+- `[A17]` Send Consumption Information e refundPreference: https://developer.apple.com/documentation/appstoreserverapi/send-consumption-information e https://developer.apple.com/documentation/appstoreserverapi/refundpreference
 
 **IARC e PEGI**
 - `[I1]` IARC, Ratings definitions (sem data): https://globalratings.com/ratings-definitions/
