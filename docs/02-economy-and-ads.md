@@ -278,7 +278,7 @@ Soma dos débitos: 1.000 + 3.500 + 300 + 200 = 5.000, igual ao pacote.
 |---|---|---|
 | Saldo cobre tudo: 7.000, reembolso de 5.000 | Carteira 2.000, dívida 0 | IAP-16 |
 | Mesmo aviso de reembolso 3× (loja repete, ou aviso + consulta), também com **saldo 0** | 1 efeito só. Ex.: saldo 0, reembolso de 5.000 avisado 3× → dívida 5.000, não 15.000 | IAP-17 |
-| Reembolso chega **antes** do crédito | A compra fica anulada e nunca credita | IAP-18 |
+| Reembolso chega **antes** do crédito | A compra fica anulada e não credita, salvo se a loja desfizer o reembolso | IAP-18 |
 | A Apple desfaz o reembolso (`REFUND_REVERSED`) | Zera a dívida restante daquela compra e devolve só o que já foi debitado. Ex.: debitou 1.000 + 500, dívida 3.500 → dívida 0 e crédito de 1.500 | IAP-19 |
 | Reembolso desfeito de compra que **nunca creditou** (IAP-18 e depois `REFUND_REVERSED`) | O jogador pagou: credita os 5.000 | IAP-24 |
 | Reembolso → desfeito → reembolso de novo | Cada volta vale uma vez. Ex.: carteira 5.000 → 0 → 5.000 → 0 | IAP-24 |
