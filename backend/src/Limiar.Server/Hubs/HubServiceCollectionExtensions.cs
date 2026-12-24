@@ -58,6 +58,7 @@ public static class HubServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<CommandIdempotencyCache>();
         services.TryAddSingleton<HubLimits>();
+        services.TryAddSingleton<Auth.AccountGate>();
         services.TryAddSingleton<ConnectionRegistry>();
         services.TryAddSingleton<ITableSubscriptions>(NoTableSubscriptions.Instance);
         services.AddSingleton<IUserIdProvider, SubClaimUserIdProvider>();

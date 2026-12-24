@@ -19,7 +19,8 @@ public sealed record AuthResult(AuthOutcome Outcome, AuthTokens? Tokens = null);
 
 /// <summary>
 /// Regras do auth guest (03 §3.7, 04 A4, 02 §7) por cima do <see cref="IAuthStore"/>: hashes com pepper, nome gerado,
-/// refresh do CSPRNG (só o SHA-256 vai ao banco) e o access JWT de 15 min com <c>device_hash</c>.
+/// refresh do CSPRNG (só o SHA-256 vai ao banco) e o access JWT de 15 min com <c>device_hash</c> (da sessão) e
+/// <c>signup_device_hash</c> (do cadastro).
 /// </summary>
 public sealed class GuestAuthService(
     IAuthStore store,
@@ -33,13 +34,20 @@ public sealed class GuestAuthService(
 
     public async Task<AuthResult> CreateGuestAsync(string deviceId, IPAddress? remoteIp, CancellationToken ct = default)
     {
-        ArgumentException.ThrowIfNullOrEmpty(deviceId);
-        var deviceHash = PepperedHash(deviceId);
-        var (ipKey, netKey) = IpKeys(remoteIp);
-        var refresh = NewRefreshToken();
+        var signup = NewSignup(deviceId, remoteIp, out var refresh);
+        var result = await store.CreateGuestAsync(signup, ct);
+        if (result.Status == GuestSignupStatus.IpLimitReached) return new AuthResult(AuthOutcome.GuestLimit);
+        return new AuthResult(AuthOutcome.Ok, Tokens(new AccountSession(result.UserId, result.DisplayName, signup.DeviceHash, signup.DeviceHash), refresh));
+    }
 
-        var result = await store.CreateGuestAsync(new GuestSignup(
-            deviceHash,
+    /// <summary>O cadastro deste aparelho e IP, com um refresh novo (em claro só em <paramref name="refresh"/>).</summary>
+    internal GuestSignup NewSignup(string deviceId, IPAddress? remoteIp, out string refresh)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(deviceId);
+        var (ipKey, netKey) = IpKeys(remoteIp);
+        refresh = NewRefreshToken();
+        return new GuestSignup(
+            PepperedHash(deviceId),
             PepperedHash(ipKey),
             netKey is null ? null : PepperedHash(netKey),
             DisplayNames.Generate(),
@@ -47,17 +55,23 @@ public sealed class GuestAuthService(
             _o.MaxGuestsPerIp,
             TimeSpan.FromHours(_o.GuestIpWindowHours),
             Sha256(refresh),
-            TimeSpan.FromDays(_o.RefreshDays)), ct);
-
-        if (result.Status == GuestSignupStatus.IpLimitReached) return new AuthResult(AuthOutcome.GuestLimit);
-        return new AuthResult(AuthOutcome.Ok, Tokens(result.UserId, result.DisplayName, deviceHash, refresh));
+            RefreshLifetime);
     }
+
+    internal TimeSpan RefreshLifetime => TimeSpan.FromDays(_o.RefreshDays);
+
+    /// <summary>03 §3.8, regra 5: do perfil da loja só fica <c>hex(HMAC-SHA256(pepper, provider ‖ ':' ‖ id))</c>.</summary>
+    internal StoreIdentity StoreIdentity(string provider, string playerId) =>
+        new(provider, Convert.ToHexStringLower(HMACSHA256.HashData(_pepper, Encoding.UTF8.GetBytes(provider + ":" + playerId))));
+
+    /// <summary>SHA-256 do refresh apresentado; <c>null</c> se nem o formato é o nosso.</summary>
+    internal static byte[]? HashOf(string? refreshToken) => TryDecodeRefresh(refreshToken, out var raw) ? SHA256.HashData(raw) : null;
 
     public async Task<AuthResult> RefreshAsync(string refreshToken, CancellationToken ct = default)
     {
-        if (!TryDecodeRefresh(refreshToken, out var raw)) return new AuthResult(AuthOutcome.InvalidRefresh);
+        if (HashOf(refreshToken) is not { } presented) return new AuthResult(AuthOutcome.InvalidRefresh);
         var next = NewRefreshToken();
-        var r = await store.RotateRefreshAsync(SHA256.HashData(raw), Sha256(next), TimeSpan.FromDays(_o.RefreshDays), ct);
+        var r = await store.RotateRefreshAsync(presented, Sha256(next), RefreshLifetime, ct);
         if (r.Status is RefreshStatus.ReuseDetected or RefreshStatus.Banned)
             // Sinal de segurança (roubo de refresh ou conta banida). Só o userId: token nunca vai para o log (04 A6).
             logger.LogWarning("auth: refresh {Status} para {UserId}; {Revoked} refresh revogados", r.Status, r.UserId, r.RevokedCount);
@@ -66,16 +80,16 @@ public sealed class GuestAuthService(
             logger.LogInformation("auth: refresh repetido na janela de tolerância para {UserId}; sucessor trocado", r.UserId);
         return r.Status switch
         {
-            RefreshStatus.Rotated => new AuthResult(AuthOutcome.Ok, Tokens(r.UserId, r.DisplayName!, r.DeviceHash!, next)),
+            RefreshStatus.Rotated => new AuthResult(AuthOutcome.Ok, Tokens(new AccountSession(r.UserId, r.DisplayName!, r.DeviceHash!, r.SignupDeviceHash!), next)),
             RefreshStatus.Banned => new AuthResult(AuthOutcome.Banned),
             _ => new AuthResult(AuthOutcome.InvalidRefresh), // desconhecido, vencido ou reuso (a família já caiu)
         };
     }
 
-    private AuthTokens Tokens(Guid userId, string displayName, byte[] deviceHash, string refresh)
+    internal AuthTokens Tokens(AccountSession session, string refresh)
     {
-        var id = userId.ToString();
-        var access = issuer.Issue(id, displayName, Convert.ToHexStringLower(deviceHash));
+        var id = session.UserId.ToString();
+        var access = issuer.Issue(id, session.DisplayName, Convert.ToHexStringLower(session.DeviceHash), Convert.ToHexStringLower(session.SignupDeviceHash));
         return new AuthTokens(id, access.AccessToken, access.AccessExpiresAtMs, refresh);
     }
 
@@ -104,9 +118,9 @@ public sealed class GuestAuthService(
             : ("v4:" + ip, network);
     }
 
-    private static string NewRefreshToken() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
+    internal static string NewRefreshToken() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
 
-    private static byte[] Sha256(string refreshToken) => SHA256.HashData(Base64Url.DecodeFromChars(refreshToken));
+    internal static byte[] Sha256(string refreshToken) => SHA256.HashData(Base64Url.DecodeFromChars(refreshToken));
 
     private static bool TryDecodeRefresh(string? token, out byte[] raw)
     {

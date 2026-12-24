@@ -14,7 +14,9 @@ SELECT u.id AS conta, u.display_name AS nome, u.status, u.created_at AS criada, 
        w.balance AS saldo, (SELECT e.stack FROM table_escrow e WHERE e.user_id = u.id) AS em_mesa,
        w.balance = COALESCE((SELECT sum(l.delta) FROM chip_ledger l WHERE l.user_id = u.id), 0) AS carteira_ok,
        (SELECT count(*) FROM refresh_tokens t WHERE t.user_id = u.id AND t.revoked_at IS NULL AND t.expires_at > now()) AS chaves_validas,
-       (SELECT max(t.revoked_at) FROM refresh_tokens t WHERE t.user_id = u.id AND t.revoked_reason = 'banned') AS viu_o_aviso_em
+       -- A recusa do refresh de conta suspensa atualiza last_seen_at: a última vez que o app dela recebeu o aviso.
+       (SELECT u.last_seen_at WHERE u.status = 'banned' AND u.last_seen_at > (SELECT max(f.created_at) FROM security_flags f
+          WHERE f.kind = 'flag_review' AND f.details->>'acao' = 'suspender' AND f.details->>'conta' = u.id::text)) AS viu_o_aviso_em
 FROM users u LEFT JOIN wallets w ON w.user_id = u.id WHERE u.id = :'conta'::uuid;
 
 \echo '== S2 · outras contas do mesmo aparelho ou da mesma rede (ate 20) =='

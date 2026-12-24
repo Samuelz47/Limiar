@@ -36,8 +36,14 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "wallet_operations", "wallet_operations_amount_check", "amount >= 0" },
         { "wallet_operations", "wallet_operations_owner_check", "(owner_type = 'user') = (user_id IS NOT NULL)" },
         // M4-T25 (D-053, D-057): motivo da revogação do refresh, presente se e só se revogado
-        { "refresh_tokens", "refresh_tokens_revoked_reason_check", "revoked_reason IS NULL OR revoked_reason = ANY (ARRAY['rotated','replaced','reuse','banned'])" },
+        { "refresh_tokens", "refresh_tokens_revoked_reason_check", "revoked_reason IS NULL OR revoked_reason = ANY (ARRAY['rotated','replaced','reuse','banned','ended'])" },
         { "refresh_tokens", "refresh_tokens_revoked_check", "(revoked_reason IS NULL) = (revoked_at IS NULL)" },
+        // M4-T33 (D-177): exclusão de conta e marcas de bônus
+        { "users", "ck_users_status", "status = ANY (ARRAY['active','banned','deleting','deleted'])" },
+        { "users", "ck_users_deleted", "(status = 'deleted') = (deleted_at IS NOT NULL)" },
+        { "users", "ck_users_device", "device_hash IS NOT NULL OR status = 'deleted'" },
+        { "users", "ck_users_deletion_source", "deletion_source = ANY (ARRAY['app','web'])" },
+        { "signup_marks", "signup_marks_subject_hash_check", "octet_length(subject_hash) = 32" },
     };
 
     [Theory]
@@ -101,6 +107,8 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "daily_rewards_log_ad_transaction_id_key", "CREATE UNIQUE INDEX daily_rewards_log_ad_transaction_id_key ON public.daily_rewards_log USING btree (ad_transaction_id)" },
         // 1 assento por usuário
         { "ux_escrow_user", "CREATE UNIQUE INDEX ux_escrow_user ON public.table_escrow USING btree (user_id) WHERE (user_id IS NOT NULL)" },
+        // M4-T33 (D-177): no máximo um perfil de cada loja por conta
+        { "ux_auth_identities_user_provider", "CREATE UNIQUE INDEX ux_auth_identities_user_provider ON public.auth_identities USING btree (user_id, provider)" },
     };
 
     [Theory]
@@ -169,6 +177,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
             "house_accounts", "refresh_tokens", "security_flags", "table_escrow", "user_cosmetics", "user_equipped",
             "users", "wallets",
             "house_ledger", "wallet_operations", // M4-T2 (D-051)
+            "signup_marks", // M4-T33 (D-177)
         }.Order(), tables.Order());
     }
 
@@ -181,7 +190,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         Assert.Equal(new[]
         {
             ("cosmetic_type", "table_theme,card_back,avatar"),
-            ("ledger_reason", "signup_grant,daily_login,ad_reward,table_buyin,table_cashout,shop_purchase,crash_refund,admin_adjust"),
+            ("ledger_reason", "signup_grant,daily_login,ad_reward,table_buyin,table_cashout,shop_purchase,crash_refund,admin_adjust,account_deleted"),
             ("reward_kind", "login,ad"),
             ("room_tier", "rookie,mid,high"),
         }, rows.ToArray());

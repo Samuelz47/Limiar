@@ -2,9 +2,9 @@
 --
 --   -v conta=<uuid>  -v revisor=<quem>  -v motivo='<10 a 500 caracteres, sem dado pessoal>'  -v confirmar=SIM (sem isto: ensaio)
 --
--- Papel: limiar_owner. Volta o status para active e devolve as chaves (refresh) que caíram só por causa da suspensão e não
--- venceram. Chave que caiu por outro motivo (rotação, reuso) continua morta. Não mexe em ficha.
--- Limite (P-565): se o app já trocou a chave guardada por uma conta nova, a conta fica ativa mas o jogador não entra nela.
+-- Papel: limiar_owner. Volta o status para active. A suspensão não derruba mais a chave (refresh) do jogador (P-565, D-197): ela
+-- só é recusada enquanto durar, então o app volta sozinho à mesma conta. As que uma versão antiga da api derrubou por causa da
+-- suspensão são devolvidas aqui. Chave que caiu por outro motivo (rotação, reuso) ou venceu continua morta. Não mexe em ficha.
 -- O registro repete a última decisão da flag: para mudá-la, use fila-anti-abuso-decidir.sql.
 \set ON_ERROR_STOP on
 \pset null '-'
@@ -57,11 +57,11 @@ BEGIN
   UPDATE users SET status = 'active' WHERE id = v_conta;
   UPDATE refresh_tokens SET revoked_at = NULL, revoked_reason = NULL
    WHERE user_id = v_conta AND revoked_reason = 'banned' AND expires_at > now();
-  GET DIAGNOSTICS v_chaves = ROW_COUNT;
+  SELECT count(*) INTO v_chaves FROM refresh_tokens WHERE user_id = v_conta AND revoked_at IS NULL AND expires_at > now();
   INSERT INTO security_flags (user_id, kind, details)
   VALUES (v_conta, 'flag_review', jsonb_build_object('subject', 'unsuspend:' || v_conta, 'acao', 'reativar', 'conta', v_conta,
     'flag_id', v_s->'flag_id', 'flag_kind', v_s->'flag_kind', 'decisao', v_decisao, 'chaves', v_chaves, 'revisor', v_revisor, 'motivo', v_motivo));
-  RAISE NOTICE 'REATIVADA: conta %, % chave(s) devolvida(s)', v_conta, v_chaves;
+  RAISE NOTICE 'REATIVADA: conta %, % chave(s) valida(s) (0 = o jogador nao entra mais nela sem o perfil da loja)', v_conta, v_chaves;
 END
 $reativar$;
 

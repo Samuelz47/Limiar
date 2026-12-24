@@ -6,7 +6,8 @@
 --
 -- Papel: limiar_owner. O limiar_app não muda users.status de propósito: uma api comprometida não suspende nem reativa ninguém.
 -- O registro é uma linha flag_review (acao = suspender) que repete a decisão "procedente", então a fila não muda.
--- Não revogue os refresh à mão: com a chave já revogada, o servidor responde 401 (o app abre conta nova) e não 403 ACCOUNT_BANNED.
+-- A chave do jogador continua guardada e recusada (403 ACCOUNT_BANNED) até a suspensão ser desfeita. Não a revogue à mão: com a
+-- chave revogada o servidor responde 401, o app abre conta nova e reativar não devolve mais o acesso.
 -- Recusa: flag sem decisão "procedente", conta que a flag não cita, flag ssv_invalid (qualquer um pode pôr a conta de outro nela)
 -- e qualquer tipo fora da lista abaixo (ex.: refund_abuse, que suspende só a compra).
 \set ON_ERROR_STOP on
@@ -77,8 +78,8 @@ BEGIN
   INSERT INTO security_flags (user_id, kind, details)
   VALUES (v_conta, 'flag_review', jsonb_build_object('subject', 'suspend:' || v_conta, 'acao', 'suspender', 'conta', v_conta,
     'flag_id', v_f.id, 'flag_kind', v_f.kind, 'decisao', v_decisao, 'revisor', v_revisor, 'motivo', v_motivo));
-  RAISE NOTICE 'SUSPENSA: conta %, flag %. O acesso ja aberto pode durar ate % (15 min e 30 s)',
-    v_conta, v_f.id, to_char(now() + interval '15 minutes 30 seconds', 'YYYY-MM-DD HH24:MI:SS TZ');
+  RAISE NOTICE 'SUSPENSA: conta %, flag %. A api corta o acesso aberto em ate 30 segundos',
+    v_conta, v_f.id;
 END
 $suspender$;
 

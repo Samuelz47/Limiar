@@ -11,7 +11,7 @@ public enum PurchaseStatus { Purchased, AlreadyOwned, InsufficientBalance, Unkno
 /// <param name="Replayed">A chave já tinha sido usada para este item: nada mudou agora.</param>
 public sealed record PurchaseResult(PurchaseStatus Status, long Balance = 0, bool Replayed = false);
 
-/// <summary><c>NoAccount</c>: sem linha em <c>users</c>. <c>Unavailable</c>: a conta não tem <c>user_equipped</c> e ele não pôde
+/// <summary><c>NoAccount</c>: sem conta ativa. <c>Unavailable</c>: a conta não tem <c>user_equipped</c> e ele não pôde
 /// ser criado (falta um item padrão no catálogo): nada foi equipado.</summary>
 public enum EquipStatus { Equipped, NotOwned, UnknownItem, WrongType, NoAccount, Unavailable }
 
@@ -83,12 +83,17 @@ public sealed class PgShopStore(NpgsqlDataSource dataSource)
         };
     }
 
-    /// <summary>O catálogo com a posse da conta; <c>null</c> = não há conta (sem linha em <c>users</c>).</summary>
+    /// <summary>O catálogo com a posse da conta; <c>null</c> = não há conta ativa.</summary>
     public async Task<IReadOnlyList<ShopItem>?> GetCatalogAsync(Guid userId, CancellationToken ct = default)
     {
         await using var conn = await _db.OpenConnectionAsync(ct);
-        if (!await AccountExistsAsync(conn, null, userId, ct)) return null; // antes do GrantDefaults: a FK daria 500
-        await GrantDefaultsAsync(conn, null, userId, ct);
+        await using (var tx = await conn.BeginTransactionAsync(ct))
+        {
+            // Antes do GrantDefaults, que grava: a conta pode estar sendo excluída (03 §3.8.6), e sem conta a FK daria 500.
+            if (!await PgSql.LockActiveAsync(conn, tx, userId, ct)) return null;
+            await GrantDefaultsAsync(conn, tx, userId, ct);
+            await tx.CommitAsync(ct);
+        }
         await using var cmd = new NpgsqlCommand(
             """
             SELECT c.sku, c.type::text, c.name, c.rarity, c.price, (uc.user_id IS NOT NULL)
@@ -109,6 +114,7 @@ public sealed class PgShopStore(NpgsqlDataSource dataSource)
         var key = PurchaseKey(userId, idempotencyKey);
         await using var conn = await _db.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
+        if (!await PgSql.LockActiveAsync(conn, tx, userId, ct)) return new PurchaseResult(PurchaseStatus.NoAccount);
 
         long balance;
         await using (var cmd = new NpgsqlCommand("SELECT balance FROM wallets WHERE user_id = @u FOR UPDATE", conn, tx))
@@ -193,7 +199,7 @@ public sealed class PgShopStore(NpgsqlDataSource dataSource)
     {
         await using var conn = await _db.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
-        if (!await AccountExistsAsync(conn, tx, userId, ct)) { await tx.RollbackAsync(ct); return EquipStatus.NoAccount; }
+        if (!await PgSql.LockActiveAsync(conn, tx, userId, ct)) return EquipStatus.NoAccount;
         await GrantDefaultsAsync(conn, tx, userId, ct);
 
         short id; string actualType; bool owned;
@@ -224,13 +230,6 @@ public sealed class PgShopStore(NpgsqlDataSource dataSource)
         if (updated != 1) { await tx.RollbackAsync(ct); return EquipStatus.Unavailable; }
         await tx.CommitAsync(ct);
         return EquipStatus.Equipped;
-    }
-
-    private static async Task<bool> AccountExistsAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid userId, CancellationToken ct)
-    {
-        await using var cmd = new NpgsqlCommand("SELECT 1 FROM users WHERE id = @u", conn, tx);
-        cmd.Parameters.Add(new NpgsqlParameter<Guid>("u", userId));
-        return await cmd.ExecuteScalarAsync(ct) is not null;
     }
 
     private static async Task<int> Exec(NpgsqlConnection conn, NpgsqlTransaction? tx, string sql, CancellationToken ct, params NpgsqlParameter[] ps)

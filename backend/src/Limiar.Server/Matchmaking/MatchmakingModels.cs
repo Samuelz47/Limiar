@@ -5,10 +5,20 @@ namespace Limiar.Server.Matchmaking;
 
 /// <summary>
 /// Quem pede para jogar (mesmos campos do <c>PlayerContext</c> da porta <c>ITableGateway</c> do hub, M2-T5).
-/// <c>DeviceHash</c> = <c>users.device_hash</c> (03 §5) e <c>RemoteIp</c> = IP remoto da conexão: usados só para
-/// não sentar contas do mesmo aparelho/rede juntas (03 §4 passo 2). Nunca saem do servidor.
+/// <c>DeviceHash</c> = aparelho da sessão, <c>SignupDeviceHash</c> = o do cadastro (03 §3.8.5) e <c>RemoteIp</c> = IP remoto da
+/// conexão: usados só para não sentar contas do mesmo aparelho/rede juntas (03 §4 passo 2). Nunca saem do servidor.
 /// </summary>
-public sealed record MatchmakingPlayer(string UserId, string DisplayName, string? DeviceHash, string? RemoteIp);
+public sealed record MatchmakingPlayer(string UserId, string DisplayName, string? DeviceHash, string? RemoteIp, string? SignupDeviceHash = null)
+{
+    /// <summary>Os conjuntos {cadastro, sessão} dos dois se cruzam (SEC-R222-03)?</summary>
+    public bool SharesDeviceWith(MatchmakingPlayer other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return Has(other.DeviceHash) || Has(other.SignupDeviceHash);
+        bool Has(string? device) => device is not null
+            && (string.Equals(device, DeviceHash, StringComparison.Ordinal) || string.Equals(device, SignupDeviceHash, StringComparison.Ordinal));
+    }
+}
 
 /// <summary>
 /// <c>JoinMatchmaking</c> (03 §3.3). Sem chave do cliente (P-136, D-074, SEC-FX-03): a chave do buy-in no ledger é só do

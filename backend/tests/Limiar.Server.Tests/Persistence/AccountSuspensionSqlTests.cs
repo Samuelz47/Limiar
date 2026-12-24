@@ -55,7 +55,7 @@ public sealed class AccountSuspensionSqlTests(ManualAdjustFixture fx, ITestOutpu
         string[] restore = [$"conta={user}", "revisor=po", "motivo=contestacao aceita pelo PO"];
         Assert.Contains("ENSAIO: nada foi gravado", await OkAsync(Restore, restore));
         Assert.Equal("banned", await StatusAsync(db, user));
-        Assert.Contains("1 chave(s) devolvida(s)", await OkAsync(Restore, [.. restore, "confirmar=SIM"]));
+        Assert.Contains("1 chave(s) valida(s)", await OkAsync(Restore, [.. restore, "confirmar=SIM"]));
         Assert.Contains("JA ATIVA", await OkAsync(Restore, [.. restore, "confirmar=SIM"]));
         Assert.Equal(2, await RecordsAsync(db, user));
         Assert.Equal(2_000, await db.Wallet.GetBalanceAsync(user));
@@ -63,11 +63,11 @@ public sealed class AccountSuspensionSqlTests(ManualAdjustFixture fx, ITestOutpu
     }
 
     /// <summary>
-    /// O que o servidor faz hoje (P-565, P-566): a 2ª vez que o app apresenta a chave já é reuso (401, e o app abre outra conta),
-    /// e o mesmo aparelho cria conta nova, sem bônus. Se este teste falhar porque isso foi corrigido, atualize o roteiro §11.
+    /// P-565: o app que fecha e abre depois do aviso continua recebendo a recusa de suspensão (antes, a 2ª vez já era reuso, 401), e
+    /// reativar o devolve à mesma conta. P-566 (b), que aguarda o PO: o mesmo aparelho ainda cria conta nova, sem bônus.
     /// </summary>
     [Fact]
-    public async Task Today_the_second_refresh_is_reuse_and_the_same_device_gets_a_new_account()
+    public async Task The_notice_repeats_the_account_comes_back_and_the_same_device_still_gets_a_new_account()
     {
         await using var db = new PgDatabase(fx.AppConnectionString);
         var auth = new PgAuthStore(db.DataSource);
@@ -76,11 +76,15 @@ public sealed class AccountSuspensionSqlTests(ManualAdjustFixture fx, ITestOutpu
         await DecideAsync(flag, "procedente");
         await OkAsync(Suspend, $"conta={user}", $"flag={flag}", "revisor=po", "motivo=entrega de fichas conferida", "confirmar=SIM");
 
-        Assert.Equal(RefreshStatus.Banned, (await auth.RotateRefreshAsync(token, Hash(), Life)).Status);
-        Assert.Equal(RefreshStatus.ReuseDetected, (await auth.RotateRefreshAsync(token, Hash(), Life)).Status);
+        for (var i = 0; i < 3; i++) Assert.Equal(RefreshStatus.Banned, (await auth.RotateRefreshAsync(token, Hash(), Life)).Status);
+        Assert.Matches(@"viu_o_aviso_em *\n[-+]+\n[^\n]*\| +1 \| 20", await QueryAsync(Status, $"conta={user}")); // uma chave, e quando viu o aviso
         var again = await auth.CreateGuestAsync(Signup(device, Hash()));
         Assert.Equal((GuestSignupStatus.Created, 0L), (again.Status, again.Balance));
         Assert.Matches($@"{again.UserId} \|[^\n]*\| t +\| f", await QueryAsync(Status, $"conta={user}")); // S2: mesmo aparelho
+
+        await OkAsync(Restore, $"conta={user}", "revisor=po", "motivo=contestacao aceita", "confirmar=SIM");
+        var back = await auth.RotateRefreshAsync(token, Hash(), Life);
+        Assert.Equal((RefreshStatus.Rotated, user), (back.Status, back.UserId.ToString()));
     }
 
     /// <summary>Reativar só devolve a chave que caiu pela suspensão; a que caiu por roubo (reuso) ou rotação continua morta.</summary>

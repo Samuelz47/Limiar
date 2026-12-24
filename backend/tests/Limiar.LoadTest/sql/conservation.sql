@@ -2,7 +2,7 @@
 -- todas as somas saem do mesmo snapshot. Saída: chave=valor, uma por linha.
 --   system    = Σ carteiras + Σ escrow + Σ bancas
 --   external  = entradas e saídas de fichas do sistema pelo chip_ledger: signup_grant, admin_adjust comum, daily_login,
---               ad_reward (faucets) e shop_purchase (sink, delta negativo). Mesa (buyin/cashout/crash_refund) é
+--               ad_reward (faucets), shop_purchase (sink, delta negativo) e account_deleted (saldo perdido na exclusão). Mesa (buyin/cashout/crash_refund) é
 --               movimento interno e fica de fora; a banca só tem lançamentos internos (bot_*, crash_refund).
 --               O admin_adjust de mesa (ref_id com operação em wallet_operations) não é ficha nova: fica de fora, como no
 --               quadro D9 de docs/qa/ajuste-manual-diagnostico.sql (e na A1 de docs/qa/economy-queries.sql).
@@ -17,7 +17,7 @@ WITH s AS (
     (SELECT count(*) FROM table_escrow)::bigint AS escrow_rows,
     (SELECT COALESCE(SUM(balance), 0) FROM house_accounts)::bigint AS house,
     (SELECT COALESCE(SUM(delta), 0) FROM chip_ledger l
-      WHERE reason IN ('signup_grant', 'daily_login', 'ad_reward', 'shop_purchase')
+      WHERE reason IN ('signup_grant', 'daily_login', 'ad_reward', 'shop_purchase', 'account_deleted')
          OR (reason = 'admin_adjust'
              AND NOT EXISTS (SELECT 1 FROM wallet_operations o WHERE o.table_id = l.ref_id)))::bigint AS external,
     (SELECT count(*) FROM wallets w

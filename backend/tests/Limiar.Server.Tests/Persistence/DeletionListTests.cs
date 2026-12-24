@@ -1,0 +1,195 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using Limiar.Persistence;
+using Limiar.Server.Persistence;
+using Limiar.Server.Tests.Projections;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using Testcontainers.PostgreSql;
+
+namespace Limiar.Server.Tests.Persistence;
+
+/// <summary>
+/// DEL-08 e P-541: um backup antigo é restaurado como manda o <c>infra/README.md</c> (<c>pg_dump -Fc</c>, <c>pg_restore</c> sem dono nem
+/// ACL, <c>grants.sql</c>) e a lista do <c>export-deletions.sh</c> é reaplicada pelo <c>reapply-deletions.sh</c>. Os dois scripts são os de
+/// verdade; só o <c>docker compose</c> é trocado por um que fala com o contêiner do teste.
+/// </summary>
+public sealed class DeletionListTests : IAsyncLifetime
+{
+    private const string OwnerPassword = "owner-test-0123456789", AppPassword = "app-test-0123456789";
+    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17-alpine").Build();
+    private readonly string _dir = Directory.CreateTempSubdirectory("limiar-exclusoes-").FullName;
+
+    public async Task InitializeAsync()
+    {
+        await _container.StartAsync();
+        foreach (var f in new[] { "roles.sql", "grants.sql" })
+            await _container.CopyAsync(await File.ReadAllBytesAsync(Path.Combine(Infra, "postgres", f)), "/tmp/" + f);
+        await PsqlAsync("postgres", "postgres", "-v", $"owner_pw={OwnerPassword}", "-v", $"app_pw={AppPassword}", "-f", "/tmp/roles.sql");
+        await using (var ds = LimiarDbContext.CreateDataSource(For("limiar_owner", OwnerPassword)))
+        await using (var db = new LimiarDbContext(LimiarDbContext.BuildOptions(ds)))
+            await db.Database.MigrateAsync();
+        await PsqlAsync("limiar_owner", "limiar", "-f", "/tmp/grants.sql");
+        var compose = Path.Combine(_dir, "compose");
+        await File.WriteAllTextAsync(compose, $"""
+            #!/usr/bin/env bash
+            [[ $1 == ps ]] && exit 0
+            shift 3 # exec -T postgres
+            exec docker exec -i {_container.Id} "$@"
+            """);
+    }
+
+    public async Task DisposeAsync()
+    {
+        await _container.DisposeAsync();
+        Directory.Delete(_dir, recursive: true);
+    }
+
+    [Fact]
+    public async Task DEL_08_restoring_an_old_backup_does_not_bring_deleted_accounts_back()
+    {
+        string gone, seated, stays, fake, after;
+        var key = Hash();
+        await using (var db = new PgDatabase(For("limiar_app", AppPassword)))
+        {
+            gone = await GuestAsync(db, key);
+            seated = await GuestAsync(db, Hash());
+            stays = await GuestAsync(db, Hash());
+            fake = await GuestAsync(db, Hash());
+            Assert.Equal(LedgerStatus.Ok, (await db.Ledger.BuyInAsync("mesa1", 0, RoomTier.Rookie, LedgerOwner.User(Guid.Parse(seated)), 600, "buyin:mesa1")).Status);
+            await ExecAsync("pg_dump", "-U", "postgres", "-d", "limiar", "-Fc", "--no-owner", "--no-acl", "-f", "/tmp/velho.dump");
+
+            // Depois do dump: três exclusões, uma delas de uma conta que o dump nem conhece.
+            await db.Ledger.CashOutAsync("mesa1", 0, 600, "cashout:mesa1");
+            after = await GuestAsync(db, Hash());
+            await Task.Delay(1_100); // a lista tem resolução de segundo
+            foreach (var user in new[] { gone, seated, after }) await DeleteAsync(db, user);
+        }
+
+        var list = await ExportAsync();
+        var lines = await File.ReadAllLinesAsync(list);
+        Assert.EndsWith("linhas=3", lines[0]);
+        Assert.Equal(new[] { gone, seated, after }.Order(), lines[1..].Select(l => l.Split(',')[0]).Order());
+        // Um id que ninguém pediu, com data anterior ao uso da conta: a conferência o mostra e não o aplica.
+        await File.WriteAllLinesAsync(list, [lines[0].Replace("linhas=3", "linhas=4"), .. lines[1..], $"{fake},2026-01-01T00:00:00Z"]);
+
+        await RestoreAsync();
+        await using (var db = new PgDatabase(For("limiar_app", AppPassword)))
+        {
+            Assert.Equal(4, await db.ScalarAsync("SELECT count(*) FROM users WHERE status = 'active'")); // ressuscitaram
+            var (exit, text) = await ScriptAsync("reapply-deletions.sh", list);
+            Assert.True(exit == 0, text);
+            Assert.Contains("CONFERENCIA: nada foi gravado", text);
+            Assert.Contains($"{gone}", text);
+            Assert.Matches($@"{fake} \|[^\n]*suspeita", text);
+            Assert.Equal(4, await db.ScalarAsync("SELECT count(*) FROM users WHERE status = 'active'"));
+
+            for (var again = 0; again < 2; again++) // repetir não muda nada
+            {
+                (exit, text) = await ScriptAsync("reapply-deletions.sh", list, "--confirmar");
+                Assert.True(exit == 0, text);
+                Assert.Contains("GRAVADO", text);
+            }
+            Assert.Equal(1, await StatusAsync(db, gone, "deleted"));
+            Assert.Equal(1, await StatusAsync(db, seated, "deleting")); // tinha ficha em mesa no backup: a api termina
+            Assert.Equal(1, await StatusAsync(db, after, "deleted"));   // linha vazia: segue nas próximas listas
+            Assert.Equal(1, await StatusAsync(db, stays, "active"));
+            Assert.Equal(1, await StatusAsync(db, fake, "active"));
+            Assert.Equal(RefreshStatus.Invalid, (await new PgAuthStore(db.DataSource).RotateRefreshAsync(key, Hash(), TimeSpan.FromDays(180))).Status);
+            Assert.Equal(0, await db.ScalarAsync($"SELECT count(*) FROM wallets WHERE user_id = '{gone}'"));
+
+            // A api abre: crash recovery e o passo 3.
+            await new EscrowRecoveryService(db.Ledger, db.DataSource, new PersistenceOptions(), new ListLogger<EscrowRecoveryService>()).StartingAsync(CancellationToken.None);
+            Assert.True(await new PgAccountStore(db.DataSource).FinalizeDeletionAsync(Guid.Parse(seated)));
+            Assert.Equal(0, await db.ScalarAsync("SELECT COALESCE(SUM(delta), 0) FROM chip_ledger WHERE user_id IN (SELECT id FROM users WHERE status = 'deleted')"));
+            Assert.Equal(await db.ChipsInSystemAsync(), await db.ScalarAsync("SELECT SUM(delta) FROM chip_ledger WHERE reason IN ('signup_grant', 'account_deleted')"));
+        }
+        // A lista seguinte continua com as três, e com as datas originais.
+        Assert.Equal(lines[1..].Order(), (await File.ReadAllLinesAsync(await ExportAsync()))[1..].Order());
+    }
+
+    [Fact]
+    public async Task A_copy_older_than_40_days_is_refused()
+    {
+        await using (var db = new PgDatabase(For("limiar_app", AppPassword))) await DeleteAsync(db, await GuestAsync(db, Hash()));
+        var list = await ExportAsync();
+        await using (var db = new PgDatabase(For("limiar_app", AppPassword))) await GuestAsync(db, Hash());
+        await PsqlAsync("postgres", "limiar", "-c",
+            "SET session_replication_role = replica; UPDATE users SET last_seen_at = now() - interval '41 days'; UPDATE chip_ledger SET created_at = now() - interval '41 days'");
+        var (exit, text) = await ScriptAsync("reapply-deletions.sh", list, "--confirmar");
+        Assert.NotEqual(0, exit);
+        Assert.Contains("ha mais de 40 dias", text);
+        Assert.DoesNotContain("GRAVADO", text);
+    }
+
+    // ------------------------------------------------------------------ apoio
+
+    private static byte[] Hash() => RandomNumberGenerator.GetBytes(32);
+
+    private static async Task<string> GuestAsync(PgDatabase db, byte[] refresh) => (await new PgAuthStore(db.DataSource).CreateGuestAsync(
+        new GuestSignup(Hash(), Hash(), Hash(), "Veloz_Lobo_123", 2_000, 3, TimeSpan.FromHours(24), refresh, TimeSpan.FromDays(180)))).UserId.ToString();
+
+    private static async Task DeleteAsync(PgDatabase db, string user)
+    {
+        await db.ExecAsync($"SELECT limiar_request_deletion('{user}', 'app', NULL, NULL)");
+        Assert.True(await new PgAccountStore(db.DataSource).FinalizeDeletionAsync(Guid.Parse(user)));
+    }
+
+    private static Task<long> StatusAsync(PgDatabase db, string user, string status) =>
+        db.ScalarAsync($"SELECT count(*) FROM users WHERE id = '{user}' AND status = '{status}'");
+
+    private async Task RestoreAsync()
+    {
+        NpgsqlConnection.ClearAllPools();
+        await PsqlAsync("postgres", "postgres", "-c", "DROP DATABASE limiar WITH (FORCE)");
+        await PsqlAsync("postgres", "postgres", "-c", "CREATE DATABASE limiar OWNER limiar_owner ENCODING 'UTF8'");
+        await PsqlAsync("postgres", "limiar", "-c", "GRANT ALL ON SCHEMA public TO limiar_owner; GRANT USAGE ON SCHEMA public TO limiar_app");
+        await ExecAsync("pg_restore", "-U", "postgres", "-d", "limiar", "--no-owner", "--no-acl", "--role=limiar_owner", "--exit-on-error", "/tmp/velho.dump");
+        await PsqlAsync("limiar_owner", "limiar", "-f", "/tmp/grants.sql");
+    }
+
+    private async Task<string> ExportAsync()
+    {
+        var dir = Path.Combine(_dir, Guid.NewGuid().ToString("N"));
+        var (exit, text) = await RunAsync("export-deletions.sh", [], new() { ["BACKUP_ALLOW_LOCAL_ONLY"] = "1", ["BACKUP_DIR"] = dir, ["BACKUP_RCLONE_REMOTE"] = "" });
+        Assert.True(exit == 0, text);
+        return Assert.Single(Directory.GetFiles(Path.Combine(dir, "exclusoes"), "exclusoes-*.csv"));
+    }
+
+    private Task<(int Exit, string Text)> ScriptAsync(string script, params string[] args) => RunAsync(script, args, []);
+
+    private async Task<(int Exit, string Text)> RunAsync(string script, string[] args, Dictionary<string, string> env)
+    {
+        var start = new ProcessStartInfo("bash") { RedirectStandardOutput = true, RedirectStandardError = true };
+        start.ArgumentList.Add(Path.Combine(Infra, "backup", script));
+        foreach (var a in args) start.ArgumentList.Add(a);
+        start.Environment["COMPOSE_CMD"] = "bash " + Path.Combine(_dir, "compose");
+        foreach (var (k, v) in env) start.Environment[k] = v;
+        using var p = Process.Start(start)!;
+        var (output, error) = (p.StandardOutput.ReadToEndAsync(), p.StandardError.ReadToEndAsync());
+        await p.WaitForExitAsync();
+        return (p.ExitCode, await output + await error);
+    }
+
+    private string For(string user, string password) =>
+        new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Database = "limiar", Username = user, Password = password }.ConnectionString;
+
+    private Task PsqlAsync(string user, string database, params string[] args) =>
+        ExecAsync(["psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-U", user, "-d", database, .. args]);
+
+    private async Task ExecAsync(params string[] command)
+    {
+        var r = await _container.ExecAsync(command);
+        Assert.True(r.ExitCode == 0, r.Stderr);
+    }
+
+    private static string Infra
+    {
+        get
+        {
+            for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null; d = d.Parent)
+                if (File.Exists(Path.Combine(d.FullName, "infra", "postgres", "roles.sql"))) return Path.Combine(d.FullName, "infra");
+            throw new DirectoryNotFoundException("infra/postgres/roles.sql não encontrado acima de " + AppContext.BaseDirectory);
+        }
+    }
+}

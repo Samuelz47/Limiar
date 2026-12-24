@@ -38,7 +38,7 @@ public sealed class AuthStoreTests(PostgresFixture pg) : IClassFixture<PostgresF
         Assert.Equal(1, await Long($"SELECT count(*) FROM users WHERE id = '{u}' AND status = 'active'"));
         Assert.Equal(1, await Long($"SELECT count(*) FROM auth_identities WHERE user_id = '{u}' AND provider = 'guest' AND provider_subject = '{u}'"));
         Assert.Equal(Bonus, await Long($"SELECT balance FROM wallets WHERE user_id = '{u}'"));
-        var key = PgAuthStore.SignupIdempotencyKey(device);
+        var key = PgAuthStore.SignupIdempotencyKey(u);
         Assert.Equal(Bonus, await Long(
             $"SELECT delta FROM chip_ledger WHERE user_id = '{u}' AND reason = 'signup_grant' AND balance_after = {Bonus} AND idempotency_key = '{key}'"));
         Assert.Equal(1, await Long(
@@ -59,7 +59,9 @@ public sealed class AuthStoreTests(PostgresFixture pg) : IClassFixture<PostgresF
         Assert.Equal(0, await Long($"SELECT balance FROM wallets WHERE user_id = '{second.UserId}'"));
         Assert.Equal(0, await Long($"SELECT count(*) FROM chip_ledger WHERE user_id = '{second.UserId}'"));
         Assert.Equal(1, await Long(
-            $"SELECT count(*) FROM chip_ledger WHERE idempotency_key = '{PgAuthStore.SignupIdempotencyKey(device)}'"));
+            $"SELECT count(*) FROM signup_marks WHERE subject_hash = '\\x{Convert.ToHexStringLower(PgAuthStore.DeviceMark(device))}' AND release_on IS NULL AND NOT blocked"));
+        // O hash do aparelho não vai para o ledger, que não se edita (03 §5.1).
+        Assert.Equal(0, await Long($"SELECT count(*) FROM chip_ledger WHERE idempotency_key LIKE '%{Convert.ToHexStringLower(device)}%'"));
     }
 
     [Fact]
@@ -286,7 +288,7 @@ public sealed class AuthStoreTests(PostgresFixture pg) : IClassFixture<PostgresF
     }
 
     [Fact]
-    public async Task Banned_account_inside_the_window_loses_every_token()
+    public async Task Banned_account_inside_the_window_is_refused_and_keeps_its_key()
     {
         var t0 = Hash();
         var u = (await Store.CreateGuestAsync(Signup(refresh: t0))).UserId;
@@ -294,7 +296,7 @@ public sealed class AuthStoreTests(PostgresFixture pg) : IClassFixture<PostgresF
         await pg.ExecAsync($"UPDATE users SET status = 'banned' WHERE id = '{u}'");
 
         Assert.Equal(RefreshStatus.Banned, (await Store.RotateRefreshAsync(t0, Hash(), RefreshLife)).Status);
-        Assert.Equal(0, await Valid(u));
+        Assert.Equal(1, await Valid(u));
         Assert.Equal(2, await Long($"SELECT count(*) FROM refresh_tokens WHERE user_id = '{u}'")); // nenhum novo
     }
 
@@ -311,16 +313,39 @@ public sealed class AuthStoreTests(PostgresFixture pg) : IClassFixture<PostgresF
         Assert.Equal(1, await Long($"SELECT count(*) FROM refresh_tokens WHERE user_id = '{u}' AND revoked_at IS NULL"));
     }
 
+    /// <summary>P-565: a suspensão recusa a chave quantas vezes o app tentar, e desfazê-la devolve a mesma conta com a mesma chave.</summary>
     [Fact]
-    public async Task Banned_user_cannot_refresh_and_loses_every_token()
+    public async Task P_565_banned_user_is_refused_every_time_and_the_same_key_works_after_the_ban_is_undone()
     {
         var t0 = Hash();
         var u = (await Store.CreateGuestAsync(Signup(refresh: t0))).UserId;
         await pg.ExecAsync($"UPDATE users SET status = 'banned' WHERE id = '{u}'");
 
-        var r = await Store.RotateRefreshAsync(t0, Hash(), RefreshLife);
-        Assert.Equal(RefreshStatus.Banned, r.Status);
-        Assert.Equal(0, await Long($"SELECT count(*) FROM refresh_tokens WHERE user_id = '{u}' AND revoked_at IS NULL"));
+        for (var i = 0; i < 3; i++)
+        {
+            var r = await Store.RotateRefreshAsync(t0, Hash(), RefreshLife);
+            Assert.Equal((RefreshStatus.Banned, 0), (r.Status, r.RevokedCount));
+        }
         Assert.Equal(1, await Long($"SELECT count(*) FROM refresh_tokens WHERE user_id = '{u}'")); // nenhum novo
+        Assert.Equal(1, await Valid(u));
+
+        await pg.ExecAsync($"UPDATE users SET status = 'active' WHERE id = '{u}'");
+        var back = await Store.RotateRefreshAsync(t0, Hash(), RefreshLife);
+        Assert.Equal((RefreshStatus.Rotated, u), (back.Status, back.UserId));
+    }
+
+    /// <summary>P-565: a suspensão não esconde roubo. Chave já rotacionada, fora da janela, continua derrubando a família.</summary>
+    [Fact]
+    public async Task Banned_account_still_detects_a_stolen_key()
+    {
+        var t0 = Hash();
+        var u = (await Store.CreateGuestAsync(Signup(refresh: t0))).UserId;
+        await Store.RotateRefreshAsync(t0, Hash(), RefreshLife);
+        await pg.ExecAsync($"""
+            UPDATE refresh_tokens SET revoked_at = now() - interval '2 minutes' WHERE user_id = '{u}' AND revoked_reason = 'rotated';
+            UPDATE users SET status = 'banned' WHERE id = '{u}';
+            """);
+        Assert.Equal(RefreshStatus.ReuseDetected, (await Store.RotateRefreshAsync(t0, Hash(), RefreshLife)).Status);
+        Assert.Equal(0, await Valid(u));
     }
 }

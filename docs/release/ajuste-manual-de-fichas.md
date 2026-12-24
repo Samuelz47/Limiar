@@ -262,7 +262,7 @@ Copiou algum deles para outro lugar (seu computador, uma mensagem)? Apague lá t
 Regras desta seção (D-189):
 
 - **Nada é automático.** Quem suspende é você, uma conta por vez, com o de acordo do Security.
-- **Na dúvida, acompanhe.** Hoje, suspender uma conta convidada pode ser **definitivo na prática** (veja "Desfazer"). Punir um inocente custa a conta dele; esperar custa pouco, porque ficha não vira dinheiro pelo jogo.
+- **Na dúvida, acompanhe.** A suspensão se desfaz e o jogador volta à mesma conta (veja "Desfazer"), mas, enquanto dura, um inocente fica sem jogar. Esperar custa pouco, porque ficha não vira dinheiro pelo jogo.
 - **Ninguém perde ficha como punição.** Elas ficam paradas na conta suspensa.
 
 ### O que serve de prova
@@ -287,14 +287,14 @@ Para suspender, junte **os três itens**:
 
 | Onde | O que acontece |
 |---|---|
-| Acesso já aberto | **Continua por até 15 minutos e 30 segundos.** Nesse tempo a conta ainda joga, senta, recebe bônus e compra item. O comando mostra a hora limite |
-| App aberto | Quando o app renova o acesso, recebe a recusa e mostra "Conta suspensa", sem botão |
-| App fechado e aberto **depois** desse aviso | O aviso não volta. O app mostra "Sessão encerrada" e, no `CONTINUAR`, abre **uma conta nova**. No mesmo aparelho ela nasce com 0 fichas, mas joga normalmente (P-565, P-566) |
-| Sentado numa mesa | O comando não tira ninguém da mesa. Quando o acesso vence, a conexão cai. O servidor joga por ele no fim do tempo e, na 2ª ação automática seguida, o remove. O que ele já pôs no pote fica no pote |
+| Acesso já aberto | **Cai em até 30 segundos.** A api lê as contas suspensas a cada 15 s, recusa o acesso e fecha a conexão. Nenhuma ficha entra nem sai por ação do jogador nesse tempo; o que está na mesa volta pelo caminho normal |
+| App aberto | O app tenta renovar o acesso, recebe a recusa e mostra "Conta suspensa", sem botão |
+| App fechado e aberto **depois** desse aviso | O aviso se repete. O app continua com a chave da conta e não abre outra sozinho. Quem apagar os dados do app consegue abrir uma conta nova, com 0 fichas no mesmo aparelho (P-566 b) |
+| Sentado numa mesa | O comando não tira ninguém da mesa; a conexão cai em até 30 segundos. O servidor joga por ele no fim do tempo e, na 2ª ação automática seguida, o remove. O que ele já pôs no pote fica no pote |
 | Fichas da mesa (escrow) | Voltam sozinhas para a carteira da conta suspensa, na saída ou no próximo boot. **Não ajuste nada** |
 | Carteira e itens | Não mudam |
 
-Não reinicie a api para cortar o acesso antes: derruba as mesas de todos, e o acesso antigo continua valendo depois.
+Não reinicie a api para cortar o acesso antes: derruba as mesas de todos e não adianta mais que alguns segundos.
 
 ### Suspender
 
@@ -316,11 +316,13 @@ limdono() { local f=$1; shift; case $f in conta-suspender.sql|conta-reativar.sql
    ```
    Confira no quadro: a conta é a certa, `status` é `banned`, `saldo` e `em_mesa` iguais aos do passo 2 (eles só mudam se a conta estiver jogando agora).
 5. **Confirme** com o mesmo comando mais `-v confirmar=SIM`.
-6. **Veja a conta depois** com o comando do passo 2. Passada a hora limite, repita: `em_mesa` tem de ficar vazio em alguns minutos. Se passar de 30 minutos, siga o §3.
+6. **Veja a conta depois** com o comando do passo 2. Depois de um minuto, repita: `em_mesa` tem de ficar vazio em alguns minutos. Se passar de 30 minutos, siga o §3.
+
+Guarde também **fora do banco** (junto da prova) o uuid da conta, o número da flag e a data: se um backup anterior for restaurado, a conta volta ativa e a suspensão tem de ser refeita (`infra/README.md`, "Restaurar").
 
 O motivo fica no banco para sempre e, depois de 30 dias, é o que resta para responder a uma contestação: escreva o que foi visto (quantas mãos, em quantos dias), sem dado pessoal.
 
-O comando recusa conta que a flag não cita, flag sem decisão `procedente`, `ssv_invalid` e qualquer tipo fora do quadro das provas, como `refund_abuse` (ela suspende só a compra). A única a mais que ele aceita é `purchase_transfer_suspect`, quando existir (fim desta seção). Em `soft_play_suspect` e `guest_farm` ele mostra um `AVISO`: só siga se houver outra flag das mesmas contas. Duas contas da mesma flag são dois comandos, cada um com a sua prova. **Não revogue as chaves de acesso à mão:** o jogador perderia o aviso de suspensão.
+O comando recusa conta que a flag não cita, flag sem decisão `procedente`, `ssv_invalid` e qualquer tipo fora do quadro das provas, como `refund_abuse` (ela suspende só a compra). A única a mais que ele aceita é `purchase_transfer_suspect`, quando existir (fim desta seção). Em `soft_play_suspect` e `guest_farm` ele mostra um `AVISO`: só siga se houver outra flag das mesmas contas. Duas contas da mesma flag são dois comandos, cada um com a sua prova. **Não revogue as chaves de acesso à mão:** o jogador perderia o aviso de suspensão e, se você reativar, o acesso à conta.
 
 ### Desfazer
 
@@ -328,20 +330,18 @@ O comando recusa conta que a flag não cita, flag sem decisão `procedente`, `ss
 limdono conta-reativar.sql -v conta=<uuid> -v revisor=po -v motivo='contestacao aceita: era queda de conexao'
 ```
 
-Confira (`status` = `active`) e **confirme** repetindo com `-v confirmar=SIM`. **Antes, olhe o quadro S3** de `conta-situacao.sql`: se outra flag `procedente` também pesa contra a conta, ela pode bastar para manter a suspensão, porque só a primeira fica ligada a ela. Se a flag estava errada, registre também `improcedente` (§9). Depois, o que o jogador consegue fazer depende do app dele:
+Confira (`status` = `active`) e **confirme** repetindo com `-v confirmar=SIM`. **Antes, olhe o quadro S3** de `conta-situacao.sql`: se outra flag `procedente` também pesa contra a conta, ela pode bastar para manter a suspensão, porque só a primeira fica ligada a ela. Se a flag estava errada, registre também `improcedente` (§9). O jogador **volta à mesma conta**, com as fichas e os itens. Se está parado no aviso, precisa fechar e abrir o app.
 
-| Situação do jogador | Resultado |
-|---|---|
-| Ainda não viu o aviso, ou viu e **não** fechou o app | Volta à mesma conta. Se está parado no aviso, precisa fechar e abrir o app |
-| Fechou e abriu o app depois do aviso | O app já descartou a chave: a conta fica ativa, com as fichas, mas ele **não entra mais nela** (P-565) |
+Exceção: se o comando disse `0 chave(s) valida(s)`, a chave dele venceu (180 dias) ou caiu por suspeita de roubo. Aí só o perfil do Google Play Games ou do Game Center devolve o acesso, se a conta estava salva nele. Não copie fichas para outra conta: guarde o caso e avise o Orquestrador.
 
-O quadro S1 ajuda: `viu_o_aviso_em` vazio quer dizer que ele ainda não viu. No segundo caso, não há conserto pelo banco: não copie fichas para a conta nova. Guarde o caso e avise o Orquestrador. A conta salva no Google Play Games ou no Game Center (M4-T33 e M4-T34) resolve isso, quando existir.
+No quadro S1, `viu_o_aviso_em` é a **última** vez que o app dele recebeu o aviso, enquanto a conta está suspensa; vazio quer dizer que ainda não recebeu.
 
 ### Contestação
 
 - **Canal:** `mastsoftware.contato@gmail.com`, o contato público. **Prazo:** o jogador tem 30 dias depois de ver o aviso. Você dá a **primeira resposta em até 5 dias** (recebi, estou revendo; ou já a decisão) e a **decisão final em até 10**, contados do e-mail dele. Os 5 dias vêm do Decreto 7.962/2013 (`politica-das-lojas.md` §7.5).
 - **De quem é a conta?** Vale a regra da exclusão pelo site (`docs/03` §3.8.6): o código da conta, ou o nome com dois fatos que a mesa não mostra. Sem isso, responda apenas que não foi possível localizar a conta.
 - **Quem revê:** você, com o Security, a partir do motivo gravado (quadro S4), da flag e das mãos que ainda existirem. Se a prova não se sustenta mais, reative.
+- **Pedido de exclusão pelo site no meio da contestação:** conta suspensa não abre o app para cancelar. Se o pedido veio **sem o código da conta**, não agende enquanto houver contestação aberta; se já estava agendado quando ela chegou, desfaça na hora: `lim conta-excluir-agendar.sql -v conta=<uuid> -v desfazer=SIM -v confirmar=SIM`.
 - **O que responder:** o tipo de conduta e a decisão. Nunca o nome de outro jogador, as mãos, os números que disparam a regra ou quem denunciou.
 - **Registro:** aceita → `conta-reativar.sql`. Negada → uma nova decisão `procedente` (§9), com o motivo "contestação negada em AAAA-MM-DD: …". Não guarde o e-mail do jogador no banco nem no repositório.
 - Avise o Orquestrador com a data, o número da flag e o resultado, **sem uuid**.

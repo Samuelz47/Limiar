@@ -71,7 +71,8 @@ public sealed record SeatLocation(string TableId, int Seat, string PlayerId);
 /// <param name="DisplayName">Do claim <c>name</c>, se houver.</param>
 /// <param name="DeviceHash">Do claim <see cref="HubClaims.DeviceHash"/>, se houver (auth guest, M4).</param>
 /// <param name="RemoteIp">IP remoto da conexão (atrás do proxy, depende de ForwardedHeaders no <c>Program</c>).</param>
-public sealed record PlayerContext(string UserId, string? DisplayName, string? DeviceHash, string? RemoteIp);
+/// <param name="SignupDeviceHash">Do claim <see cref="HubClaims.SignupDeviceHash"/>: o aparelho do cadastro (03 §3.8.5).</param>
+public sealed record PlayerContext(string UserId, string? DisplayName, string? DeviceHash, string? RemoteIp, string? SignupDeviceHash = null);
 
 /// <summary>Resultado de uma operação do gateway: sucesso (com <c>stateVersion</c> quando há mesa) ou código de erro.</summary>
 public sealed record GatewayResult(string? ErrorCode, long? StateVersion)
@@ -103,6 +104,8 @@ public static class HubClaims
     /// <summary>Identidade (04 A1, regra 1).</summary>
     public const string UserId = "sub";
     public const string DisplayName = "name";
-    /// <summary>Hash do dispositivo (auth guest, M4). Opcional até lá.</summary>
+    /// <summary>Hash do aparelho da sessão (auth guest). Ausente no token de tester e no <c>/dev/token</c>.</summary>
     public const string DeviceHash = "device_hash";
+    /// <summary>Hash do aparelho do cadastro (03 §3.8.5).</summary>
+    public const string SignupDeviceHash = "signup_device_hash";
 }

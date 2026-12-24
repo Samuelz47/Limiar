@@ -32,7 +32,7 @@ public sealed class LedgerSchemaTests(PostgresFixture pg) : IClassFixture<Postgr
         Assert.Equal(new[]
         {
             "chip_ledger_append_only", "chip_ledger_no_truncate", "hand_history_keep_recent", "house_ledger_append_only",
-            "house_ledger_no_truncate",
+            "house_ledger_no_truncate", "users_status_guard", // M4-T33 (D-177)
             "wallet_operations_guard", "wallet_operations_no_truncate",
         }, rows.ToArray());
     }
@@ -67,6 +67,37 @@ public sealed class LedgerSchemaTests(PostgresFixture pg) : IClassFixture<Postgr
         {
             await migrator.MigrateAsync(last);
         }
-        Assert.Equal(7, (await pg.QueryAsync("SELECT tgname FROM pg_trigger WHERE NOT tgisinternal", r => r.GetString(0))).Count);
+        Assert.Equal(8, (await pg.QueryAsync("SELECT tgname FROM pg_trigger WHERE NOT tgisinternal", r => r.GetString(0))).Count);
+    }
+
+    /// <summary>
+    /// M4-T33 (03 §5.1): a migração marca o aparelho de quem recebeu o bônus com a chave antiga (<c>signup:{hash do aparelho}</c>), sem
+    /// tocar no ledger; o mesmo aparelho não recebe outro.
+    /// </summary>
+    [Fact]
+    public async Task Account_migration_keeps_the_bonus_once_per_device_for_old_accounts()
+    {
+        await using var db = pg.NewContext();
+        var migrator = db.GetInfrastructure().GetRequiredService<IMigrator>();
+        var device = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
+        var hex = Convert.ToHexStringLower(device);
+        await migrator.MigrateAsync("20261223000000_HandHistoryKeepRecent");
+        try
+        {
+            await pg.ExecAsync($"""
+                INSERT INTO users (id, display_name, device_hash) VALUES ('00000000-0000-4000-8000-00000000c0de', 'Antiga', '\x{hex}');
+                INSERT INTO wallets (user_id, balance) VALUES ('00000000-0000-4000-8000-00000000c0de', 2000);
+                INSERT INTO chip_ledger (user_id, delta, balance_after, reason, idempotency_key)
+                VALUES ('00000000-0000-4000-8000-00000000c0de', 2000, 2000, 'signup_grant', 'signup:{hex}');
+                """);
+        }
+        finally
+        {
+            await migrator.MigrateAsync();
+        }
+        Assert.Equal([$"signup:{hex}"], await pg.QueryAsync("SELECT idempotency_key FROM chip_ledger WHERE user_id = '00000000-0000-4000-8000-00000000c0de'", r => r.GetString(0)));
+        static byte[] Hash() => System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
+        var again = await new PgAuthStore(pg.DataSource).CreateGuestAsync(new GuestSignup(device, Hash(), Hash(), "Nova", 2_000, 3, TimeSpan.FromHours(24), Hash(), TimeSpan.FromDays(1)));
+        Assert.Equal((GuestSignupStatus.Created, 0L), (again.Status, again.Balance));
     }
 }

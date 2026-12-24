@@ -262,7 +262,26 @@ Os nomes das telas são os do [console](https://console.cloud.google.com) em por
 11. **Teste em outra máquina:** crie uma segunda conta de serviço, `limiar-restauracao`, **só** com
     `roles/storage.objectViewer` no bucket. A chave dela nasce para o teste e é **apagada no console** no fim.
 
+### Lista de contas excluídas, de hora em hora (P-541)
+Um backup restaurado traria de volta quem excluiu a conta depois dele. `backup/export-deletions.sh` manda para fora da VPS a lista
+das exclusões dos últimos 40 dias (código aleatório da conta e data, nada mais), pelo mesmo remoto `crypt`, em
+`<remoto>/exclusoes/`. Cada envio é um arquivo novo e completo; quem apaga os antigos é o bucket, como nos dumps. Usa a
+configuração do `pg_dump.sh`; não há nada a criar no Google.
+
+**Ligar (uma vez, depois de o backup diário funcionar e de a migração da M4-T33 estar aplicada):**
+```bash
+/srv/limiar/infra/backup/export-deletions.sh                 # "ok: N conta(s), cópia remota conferida"
+rclone lsl limiar-crypt:dumps/exclusoes                      # exclusoes-<data>.csv
+echo 'BACKUP_DELETIONS_PING_URL=<url de OUTRO monitor, com aviso se passar 2 h sem chegar>' >> /srv/limiar/infra/.env
+( crontab -l 2>/dev/null; echo '41 * * * * /srv/limiar/infra/backup/export-deletions.sh >> /var/log/limiar-exclusoes.log 2>&1' ) | crontab -
+```
+São uns 720 envios por mês, dentro das 5.000 operações de gravação do nível grátis. O teste (`./backup/test-deletions.sh`) roda
+junto do `test-pg-dump.sh`.
+
 ### Restaurar (roteiro, e teste em máquina limpa)
+> **Nunca restaure uma cópia com mais de 40 dias**, nem do nosso backup nem da hospedagem: a lista de contas excluídas só cobre
+> 40, e a Política de Privacidade promete isso. **Nunca abra a api num banco restaurado antes de reaplicar a lista.**
+
 **Teste (rode uma vez por mês e depois de mudar o backup)**, em qualquer máquina com Docker e `rclone` com o `limiar-crypt`
 configurado, sem tocar no banco real. Baixe **pelo remoto crypt**, que decifra (baixado direto do bucket, o arquivo vem
 cifrado e o `restore-test.sh` recusa):
@@ -277,9 +296,56 @@ rm -rf /tmp/restore                                                             
 **Desastre real (VPS nova ou volume perdido):** 0) recrie o `limiar-crypt` com a senha e o sal do cofre e baixe o dump como
 acima; 1) siga "Subir o PostgreSQL" até o passo 2 (volume vazio, papéis criados);
 2) `docker compose exec -T postgres pg_restore -U postgres -d limiar --no-owner --no-acl --role=limiar_owner --exit-on-error < limiar-<data>.dump`;
-3) `docker compose run --rm migrate` (aplica o que faltar e reaplica os grants); 4) `docker compose up -d api`: o crash recovery
-devolve às carteiras o escrow das mesas que estavam abertas no backup (`crash_refund`). Ajuste feito depois do backup se perde:
-o RPO é de até 24 h.
+3) `docker compose run --rm migrate` (aplica o que faltar e reaplica os grants); 4) **reaplique as exclusões** (abaixo), com a api
+ainda parada, e **refaça as suspensões** (abaixo); 5) `docker compose up -d api`: o crash recovery devolve às carteiras o escrow das mesas que estavam abertas no
+backup (`crash_refund`). Ajuste feito depois do backup se perde: o RPO é de até 24 h.
+
+**Reaplicar as exclusões:**
+```bash
+umask 077; mkdir -p /tmp/restore
+rclone lsf limiar-crypt:dumps/exclusoes | sort | tail -3                         # a mais nova é a que vale
+rclone copy limiar-crypt:dumps/exclusoes/exclusoes-<data>.csv /tmp/restore/
+./backup/reapply-deletions.sh /tmp/restore/exclusoes-<data>.csv                  # confere: não grava nada
+./backup/reapply-deletions.sh /tmp/restore/exclusoes-<data>.csv --confirmar      # grava
+rm -rf /tmp/restore
+```
+1. **Leia o quadro antes de confirmar.** Muitas contas de uma vez, ou qualquer linha `suspeita`, pode ser uma lista adulterada por
+   quem invadiu a api: pare e chame o Security. A linha suspeita nunca é aplicada.
+2. Se saiu `em mesa, a api termina: N`, são contas com ficha em mesa no backup: a api as exclui sozinha minutos depois de abrir.
+3. Perde-se quem excluiu depois da hora da lista (até 1 h) e os pedidos feitos pelo site que ainda estavam na espera: confira os
+   e-mails de exclusão desde a data do backup e agende de novo.
+
+**Refazer as suspensões:** a conta suspensa **depois** do backup volta ativa, e o registro da suspensão some junto. Antes de abrir a
+api, repita `conta-suspender.sql` para cada uma (`docs/release/ajuste-manual-de-fichas.md` §11), com a conta e a flag que quem opera
+guardou fora do banco. Se a flag também não existe mais no backup, o comando recusa: chame o
+Security antes de abrir a api. Reativação feita depois do backup também se perde: repita `conta-reativar.sql`.
+
+**Cópia semanal da hospedagem (a VPS inteira):** ela sobe com a api ligada (`restart: unless-stopped`), antes de qualquer lista.
+Ao restaurá-la, a **primeira** coisa a fazer é `cd /srv/limiar/infra && docker compose stop api`; depois reaplique as exclusões
+e as suspensões, e só então `docker compose up -d api`. Se der, restaure com o domínio fora do ar. A regra dos 40 dias vale igual.
+
+### Excluir uma conta pedida pelo site (M4-T33, `03` §3.8.6)
+O pedido chega por e-mail. A resposta é **sempre a mesma**, ache ou não a conta: "Recebemos o pedido. Se os dados baterem, a
+exclusão sai em até 30 dias. Se quiser, mande o código da conta (Perfil do app) ou mais dados."
+```bash
+cd /srv/limiar/infra
+lim() { local f=$1; shift; docker compose exec -T postgres psql -X -q -U limiar_app -d limiar "$@" -f - < "../docs/qa/$f"; }
+lim conta-excluir-achar.sql -v conta=<código>                                             # com o código da conta
+lim conta-excluir-achar.sql -v nome=<nome> -v mes=2026-12 -v loja=google                  # sem o código: dois fatos (mes, tema, loja)
+lim conta-excluir-agendar.sql -v conta=<código> -v prova=<codigo|tema|recibo|mes-e-loja>  # ensaio; repita com -v confirmar=SIM
+lim conta-excluir-agendar.sql -v conta=<código> -v desfazer=SIM -v confirmar=SIM          # o dono desistiu por e-mail
+```
+Só agende com `UMA conta`. A espera é de 7 dias, ou 30 quando a prova é só o mês e a loja. A api exclui sozinha no vencimento; quem
+abrir o app nesse tempo pode cancelar, e um pedido sem o código cai se a conta for usada. Não guarde o e-mail no banco nem no git.
+
+**Conta suspensa e pedido sem o código** (o comando mostra um `AVISO`): ela não abre o app, então nada segura o pedido de outra
+pessoa. Com contestação aberta, **não agende**; se a contestação chegar depois, desfaça na hora com `-v desfazer=SIM`.
+
+### Conta salva na loja (M4-T33, `03` §3.8.10)
+No `.env`: `GOOGLE_GAMES_APPLICATION_ID`, `GOOGLE_WEB_CLIENT_ID` e `GOOGLE_WEB_CLIENT_SECRET` (os três ou nenhum: pela metade a api
+não sobe) e, **só depois da prova em iPhone** (P-540), `APPLE_BUNDLE_ID`. Vazios, a loja responde `501` e o resto funciona. A api passa
+a chamar `oauth2.googleapis.com`, `games.googleapis.com` e `static.gc.apple.com`. **Guarde o `DEVICE_PEPPER` fora da VPS:** sem
+ele, todo vínculo com a loja se perde.
 
 ### Trocar senha de papel
 ```bash

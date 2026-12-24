@@ -165,5 +165,9 @@ check "cópia remota corrompida: falha" 1 "$([[ $(FAKE_CORROMPE="$t/corrompido" 
 check "cópia remota corrompida: ping de falha" 1 "$(count '^http://ping.invalid/ok/fail$' "$t/pings")"
 check "cópia remota corrompida: não diz conferida" 0 "$(count 'cópia remota conferida' "$t/out")"
 
+# A lista de contas excluídas usa a mesma checagem de destino (P-541). Roda daqui para entrar no mesmo job do CI.
+echo "== test-deletions.sh"
+PATH="${PATH#"$t/bin:"}" bash "$here/test-deletions.sh" || fails=$((fails + 1))
+
 if (( fails )); then echo "$fails falha(s)"; exit 1; fi
 echo "Todos os testes passaram."

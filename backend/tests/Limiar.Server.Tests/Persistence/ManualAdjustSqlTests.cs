@@ -25,7 +25,7 @@ public sealed class ManualAdjustFixture : IAsyncLifetime
     [
         "ajuste-manual-diagnostico.sql", "ajuste-manual.sql", "ajuste-manual-desfazer.sql", "ajuste-manual-encerrar.sql",
         "fila-anti-abuso.sql", "fila-anti-abuso-decidir.sql",
-        "conta-situacao.sql", "conta-suspender.sql", "conta-reativar.sql",
+        "conta-situacao.sql", "conta-suspender.sql", "conta-reativar.sql", "conta-excluir-achar.sql", "conta-excluir-agendar.sql",
     ];
 
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17-alpine").Build();
