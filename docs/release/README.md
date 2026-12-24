@@ -29,7 +29,7 @@ Regras para gerar as páginas: os comentários HTML (`<!-- … -->`) não aparec
 ## Marcas dentro dos textos
 
 - **`{{DOCUMENTO_DO_VENDEDOR}}` e `{{ENDERECO_DO_VENDEDOR}}`** (Termos §5; **obrigatórios para o lançamento**): **o repositório é público**, então CPF, CNPJ e endereço **nunca** entram em arquivo, commit, PR ou mensagem. São preenchidos só na página publicada, fora do git, depois da decisão pessoa física ou empresa (P-569). A M4-T31 não publica a página enquanto sobrar `{{`, e o HTML já preenchido não volta para o repositório.
-- **Cópia externa no Google Cloud Storage** (D-192; Política §9): a seção diz região, prazo e proteções. **Só publicar com o bucket configurado como em `infra/README.md`** (região `us-east1`, sem exclusão reversível, sem acesso público). Se o destino mudar, a §9 muda junto.
+- **Cópia externa no Google Cloud Storage** (D-192; Política §9): a seção diz região, prazo e proteções. **Só publicar com o bucket configurado como em `infra/README.md`** (região `us-east1`, sem exclusão reversível, sem acesso público, regra de ciclo de vida aos 29 dias). Se o destino mudar, a §9 muda junto.
 - **⏳ Em construção** (`<!-- M4-Txx -->`): descreve função que o app ainda não tem (compra: M4-T39/T40; salvar e excluir conta: M4-T33/T34; prazos de limpeza automática). Quem entrega a task tira o ⏳. **Antes de enviar às lojas (M4-T16), procurar `⏳` e `Em construção`: não pode sobrar nada que o build não faça.**
 - **A venda de fichas é lançada ligada** (decisão do PO, 2026-12-24). Por isso os dois campos do vendedor, acima, são **obrigatórios para o lançamento**. Existe uma chave no servidor para desligar a venda (`02` §8.9); se ela for usada de forma duradoura, os textos precisam ser revistos.
 - **`politica-das-lojas.md` e `docs/02` §8 são da M4-T38** e os prazos e a exclusão, da M4-T33 (`03` §3.8). Se esses PRs mudarem antes do merge, os textos mudam junto.
@@ -94,7 +94,7 @@ São os mesmos da `03` §3.8.8 (M4-T33). Só **mãos**, **cópias de segurança*
 | Marca de bônus de conta excluída | 12 meses | Impede recriar para ganhar bônus |
 | Marca do aparelho nas compras de conta excluída | 180 dias | Impede recriar para escapar da suspensão por reembolsos (M4-T38) |
 | `hand_history` | 30 dias, mais 30 no backup remoto | Já implementado (D-150) |
-| Backups nossos | 7 dias na VPS, 30 na remota | Já implementado |
+| Backups nossos | 7 dias na VPS, 30 na remota | VPS: já implementado (script). Remota: regra de ciclo de vida do bucket, que o PO configura (item 7 da lista abaixo) |
 | Cópias automáticas da VPS (hospedagem) | Semanais, até serem substituídas por mais novas | [Padrão da Hostinger](https://docs.hostinger.com/vps/snapshots-and-backups); ela não publica o número de cópias guardadas. O PO confere no painel |
 | Lista de contas excluídas | 40 dias | Não ressuscitar conta ao restaurar backup |
 | Logs | Rotação por tamanho (3 × 10 MB) | Já implementado |

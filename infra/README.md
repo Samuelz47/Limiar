@@ -169,7 +169,7 @@ letras, números, `_` e `-`).
    `rclone.conf` abre os backups. Não o copie para o bucket nem para o git.
 4. Configure e rode a primeira vez à mão:
    ```bash
-   echo 'BACKUP_RCLONE_REMOTE=limiar-crypt:dumps' >> /srv/limiar/infra/.env     # o monitor é opcional: BACKUP_PING_URL=<url do healthchecks.io>
+   echo 'BACKUP_RCLONE_REMOTE=limiar-crypt:dumps' >> /srv/limiar/infra/.env     # monitor BACKUP_PING_URL: obrigatório no Google Cloud (abaixo)
    /srv/limiar/infra/backup/pg_dump.sh         # "cópia remota conferida"
    rclone ls limiar-crypt:dumps                # limiar-<data>.dump e .sha256
    rclone ls limiar-nuvem:<bucket>/limiar      # os mesmos, com nomes ilegíveis
@@ -210,10 +210,16 @@ Os nomes das telas são os do [console](https://console.cloud.google.com) em por
    - **ligue** a prevenção de acesso público; controle de acesso **Uniforme**;
    - em proteção de dados, **desmarque a política de exclusão reversível** (*soft delete*) e **não ligue** controle de versões
      nem retenção. Por padrão, o Google [guarda por 7 dias](https://docs.cloud.google.com/storage/docs/soft-delete) o que é
-     apagado, e a Política promete 30 dias, não 37. Depois de criar, confira na aba de proteção do bucket.
+     apagado, e a Política promete 30 dias, não 37. Depois de criar, confira na aba de proteção do bucket;
+   - depois de criar, em **Ciclo de vida → Adicionar regra**: ação **Excluir objeto**, condição **Idade: 29 dias**. É esta
+     regra que cumpre os 30 dias da Política, porque a VPS não consegue apagar. São 29 porque o Google aplica a regra com
+     algum atraso e [não garante a hora](https://docs.cloud.google.com/storage/docs/lifecycle). Com o backup parado por 29
+     dias, **não sobra nenhuma cópia externa**: por isso o monitor do passo 8 é obrigatório.
 5. **Conta de serviço** (IAM e administrador → Contas de serviço → Criar), nome `limiar-backup`. **Não dê papel no projeto**
-   (pule esse passo). Depois, no **bucket** → Permissões → Conceder acesso: o e-mail da conta de serviço, papel **Usuário de
-   objetos do Storage** (`roles/storage.objectUser`). Assim ela só mexe nos arquivos desse bucket.
+   (pule esse passo). Depois, no **bucket** → Permissões → Conceder acesso: o e-mail da conta de serviço, com os dois papéis
+   **Criador de objetos do Storage** (`roles/storage.objectCreator`) e **Leitor de objetos do Storage**
+   (`roles/storage.objectViewer`) ([o que cada um permite](https://docs.cloud.google.com/storage/docs/access-control/iam-roles)).
+   Assim a VPS envia e confere, mas não consegue apagar nem trocar cópia já enviada.
 6. **Chave:** na conta de serviço → Chaves → Adicionar chave → Criar → **JSON**
    ([documentação](https://docs.cloud.google.com/iam/docs/keys-create-delete)). O arquivo baixado **é uma senha**: nunca no
    chat, no e-mail nem no git. Envie para a VPS e apague a cópia do computador (e da lixeira):
@@ -223,6 +229,8 @@ Os nomes das telas são os do [console](https://console.cloud.google.com) em por
    ssh root@<vps> 'chmod 600 /root/.config/rclone/limiar-gcs.json'
    ```
    Se o console disser que a criação de chaves está bloqueada, pare e peça ajuda (não mude a política por conta própria).
+   **Se suspeitar que a VPS foi invadida, apague a chave no console.** Quem leu o `rclone.conf` também abre as cópias: crie
+   um `crypt` com senha e sal novos, e guarde os antigos no cofre até as cópias antigas saírem.
 7. **rclone** ([documentação](https://rclone.org/googlecloudstorage/)): no lugar do `n` (novo) `limiar-nuvem` do passo 2 da
    lista acima, acrescente ao `rclone.conf` (o caminho sai de `rclone config file`):
    ```ini
@@ -233,11 +241,26 @@ Os nomes das telas são os do [console](https://console.cloud.google.com) em por
    no_check_bucket = true
    ```
    (`no_check_bucket`: a conta de serviço não pode consultar nem criar bucket.) Depois crie o `limiar-crypt` como no passo 2,
-   com `remote` = `limiar-nuvem:<nome-do-bucket>/limiar`, e siga os passos 3 a 5.
-8. **Conferir o uso** (todo mês, junto do teste de restauração): `rclone size limiar-nuvem:<nome-do-bucket>` tem de ficar
-   **abaixo de 5 GB** (com 30 cópias, cada uma pode ter até uns 160 MB) e o faturamento → relatórios, sem cobrança. Se
-   passar, avise antes de mexer no prazo de 30 dias, que está na Política. Para o teste em outra máquina, crie uma chave
-   nova da mesma conta de serviço e **apague-a no console** quando terminar.
+   com `remote` = `limiar-nuvem:<nome-do-bucket>/limiar`, e siga os passos 3 a 5 (faça o passo 8, abaixo, antes do
+   passo 4).
+8. **No `.env`**, junto do `BACKUP_RCLONE_REMOTE` (passo 4 da lista acima):
+   ```bash
+   echo 'BACKUP_REMOTE_KEEP_DAYS=3650' >> /srv/limiar/infra/.env
+   echo 'BACKUP_PING_URL=<url do healthchecks.io>' >> /srv/limiar/infra/.env
+   ```
+   A limpeza é do bucket: sem o `3650`, o script tenta apagar, é recusado e deixa um aviso de erro por dia no log (o backup
+   não falha). No monitor, cadastre uma rodada por dia e o aviso por e-mail quando ela não chegar.
+9. **Prove que a VPS não apaga**, na primeira vez e quando mexer nos papéis. O segundo comando **tem de falhar com 403**:
+   ```bash
+   date > /tmp/prova && rclone copyto /tmp/prova limiar-crypt:teste/prova
+   rclone deletefile limiar-crypt:teste/prova          # 403; a regra do bucket apaga este arquivo depois
+   ```
+10. **Conferir o uso** (todo mês, junto do teste de restauração): `rclone size limiar-nuvem:<nome-do-bucket>` tem de ficar
+    **abaixo de 5 GB** (com 30 cópias, cada uma pode ter até uns 160 MB); `rclone lsl limiar-crypt:dumps` sem cópia com mais
+    de 30 dias; e Faturamento → Relatórios sem cobrança. Se o tamanho passar, avise antes de mexer no prazo de 30 dias, que
+    está na Política.
+11. **Teste em outra máquina:** crie uma segunda conta de serviço, `limiar-restauracao`, **só** com
+    `roles/storage.objectViewer` no bucket. A chave dela nasce para o teste e é **apagada no console** no fim.
 
 ### Restaurar (roteiro, e teste em máquina limpa)
 **Teste (rode uma vez por mês e depois de mudar o backup)**, em qualquer máquina com Docker e `rclone` com o `limiar-crypt`
