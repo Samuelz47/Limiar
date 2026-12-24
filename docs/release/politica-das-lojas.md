@@ -297,7 +297,7 @@ As regras do jogo estão em `02` §8. Aqui está o que as lojas, o AdMob e a lei
 
 ### 7.4 Classificação e idade
 
-Links de §7.4 consultados em 2026-12-24. **O que está em §7.4.3 e §7.4.4 é proposta (D-202): quem decide é o PO (P-568).**
+Links de §7.4 consultados em 2026-12-24. **O PO aprovou a opção B em 2026-12-24 (D-205; proposta na D-202).** O código é a M4-T43.
 
 #### 7.4.1 Classificação
 
@@ -582,3 +582,4 @@ Quais impostos são, quanto somam e se mudam entre CPF e CNPJ: pergunta para con
 | 2026-12-23 | D-173 | Criação: política do Google Play, App Store e AdMob para o jogo, com riscos e decisões do PO (P-171) | Game Designer & Economista |
 | 2026-12-24 | D-190 | M4-T38 (D-184): venda de fichas. §7 nova (lojas, idade, lei, taxas, dados públicos e passo a passo do PO); pergunta ao AdMob de §3.2 reescrita; trechos que diziam que ficha não se compra corrigidos; R0, D4 e J0; as fontes viram §8; decisão do PO de lançar com a venda ligada (P-567) | Game Designer & Economista |
 | 2026-12-24 | D-202 | P-568 (idade): §7.4 refeita com a lei (leituras estreita e larga), o sinal de cada loja no Brasil, quatro opções comparadas e a **proposta** de pedir o sinal na abertura do app e barrar só quem a loja disser que é menor. A decisão é do PO; nada muda em `02` nem no código até lá | Game Designer & Economista |
+| 2026-12-24 | D-205 | §7.4: opção B aprovada (sinal de idade na abertura); vira a M4-T43 | Orquestrador (decisão do PO) |
