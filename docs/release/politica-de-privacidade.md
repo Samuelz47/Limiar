@@ -1,204 +1,243 @@
+<!-- Documento público (site, lojas e app). Fontes, escolhas e riscos: docs/release/README.md. -->
+
 # Política de Privacidade do Limiar
 
-> **RASCUNHO, NÃO PUBLICADO.** Não vale como política até o **PO** e um advogado revisarem, preencherem os pontos abertos e publicarem. Ela descreve o que o aplicativo e o servidor fazem em 2026-12-23. Se o código mudar, este texto muda junto.
->
-> Versão: 0.1 (rascunho) · Vigência: `<data de publicação>` **[PO]**
+Versão 1.0 · Vale a partir da publicação desta página. Endereço: <https://limiar.mastsoft.tech/privacidade>
 
-## Pontos em aberto (apagar esta seção antes de publicar)
+## 1. Quem cuida dos seus dados
 
-**[PO]** = decisão ou dado do dono do projeto. **[REVISÃO JURÍDICA]** = precisa de advogado.
+O controlador dos dados do Limiar ("o jogo") é **Samuel Gomes**, pessoa física, com o nome de estúdio **Mast Studio**.
 
-| # | O que falta decidir ou conferir | Quem | Seção |
-|---|---|---|---|
-| 1 | Quem é o controlador (nome ou razão social, CNPJ/CPF, endereço) | PO + advogado | 1 |
-| 2 | Encarregado (quem é, ou se há dispensa) e e-mail de contato público | PO + advogado | 1, 12 |
-| 3 | Idade mínima: os Termos dizem 18 anos; a classificação das lojas está em aberto. E o que fazer com conta de menor | PO + advogado | 2 |
-| 4 | Base legal de cada finalidade, inclusive do contato com o Google **antes** do consentimento | advogado | 5, 6 |
-| 5 | LGPD e anúncio personalizado; mensagens configuradas no AdMob, inclusive a do IDFA (P-206) | PO + advogado | 6 |
-| 6 | O que os SDKs do Google enviam de fato, sobretudo o de consentimento e o que acontece na abertura do app: medir em aparelho (P-215) | PO + Mobile | 6 |
-| 7 | Provedores de hospedagem e de armazenamento do backup, em que país ficam e a regra de transferência internacional | PO + advogado | 7 |
-| 8 | Prazos que hoje **não existem**: conta, carteira e movimentações, códigos de IP e de rede (P-78), sessões de anúncio (P-114), tokens de sessão, sinais de abuso, registros técnicos | PO + advogado | 8 |
-| 9 | Direitos do titular, prazos de resposta, como confirmar a identidade de quem pede sem e-mail de cadastro | advogado + PO | 11 |
-| 10 | Processo de exclusão de conta e dados: **hoje não existe** no aplicativo nem no servidor | PO + Backend | 11 |
-| 11 | Revisão das decisões automáticas e canal de contestação | advogado | 9 |
-| 12 | O registro de erro do servidor web guarda o endereço IP (4.5): decidir se o IP passa a ser mascarado; conferir se a configuração na VPS é igual à do repositório (não verificado). O caso da confirmação de vídeo foi visto só por leitura, sem teste | PO + Security | 4.5, 8 |
-| 13 | URL pública desta política e o link dela no app, nas lojas e na mensagem do AdMob | PO | 13 |
-| 14 | Prazo dos registros de ajuste manual e de revisão no banco | PO + advogado | 4.2, 4.5, 8 |
-
----
-
-## 1. Quem é responsável pelos seus dados
-
-O controlador dos dados do Limiar ("o jogo") é `<nome ou razão social, CNPJ/CPF, endereço>` **[PO]** **[REVISÃO JURÍDICA]**.
-
-Contato para assuntos de privacidade: `<e-mail de contato>` **[PO]**. Encarregado pelo tratamento de dados: `<nome e contato>` **[PO]** **[REVISÃO JURÍDICA]**.
+**Canal de privacidade (dúvidas, pedidos e reclamações): mastsoftware.contato@gmail.com.** Como o Limiar é um projeto de pequeno porte, não há um encarregado (DPO) nomeado; esse e-mail faz esse papel.
 
 ## 2. Para quem é o jogo
 
-Os Termos de Uso pedem **18 anos ou mais**, e o jogo não é dirigido a crianças. **[PO]** **[REVISÃO JURÍDICA]**: confirmar a idade mínima junto com a classificação das lojas e definir o que fazer se soubermos que um menor criou conta.
+O jogo é só para **maiores de 18 anos** e não é dirigido a crianças nem adolescentes. Se soubermos que uma conta é de menor de 18 anos, apagamos a conta e os dados dela. Pai, mãe ou responsável pode pedir isso pelo nosso e-mail.
 
 ## 3. Resumo
 
-- Não pedimos nome real, e-mail, telefone, senha nem documento. Você joga com uma **conta convidada**, criada automaticamente.
+- Você pode **excluir a conta** no app ou pelo site (seção 11). ⏳ **Em construção.**<!-- M4-T33, M4-T34 -->
+- Você não precisa informar nome real, e-mail, telefone, senha nem documento para jogar.
 - Guardamos o necessário para o jogo funcionar (fichas, itens, mãos jogadas) e para evitar abuso (códigos gerados a partir de um identificador do aparelho e do endereço de rede).
-- O jogo tem **vídeos premiados opcionais** do Google (AdMob). O aplicativo fala com o Google **antes** de você responder a qualquer aviso de consentimento (seção 6).
-- Não vendemos fichas, não há compras no aplicativo e não usamos ferramentas de análise ou de relatório de falhas além do que vem no SDK de anúncios do Google.
+- Há **vídeos premiados opcionais** do Google (AdMob). O app fala com o Google **antes** de você responder a qualquer aviso de consentimento (seção 7).
+- **Não vendemos seus dados.** Não usamos ferramentas de análise nem de relatório de falhas além do que o kit de anúncios do Google traz.
 
 ## 4. Quais dados tratamos
 
 ### 4.1 Conta e jogo (no nosso servidor)
 
-| Dado | Detalhe |
+| Dado | O que é |
 |---|---|
-| Identificador da conta | Um código interno aleatório, criado pelo servidor |
-| Nome de exibição | Gerado pelo servidor (algo como "adjetivo_animal_número"). Você não digita nome |
-| Situação e datas da conta | Se está ativa ou bloqueada, quando foi criada e o último acesso |
-| Fichas | Saldo e cada movimentação (bônus, apostas, prêmios, compras de itens), com data e o código da mesa. Fichas são virtuais, sem valor em dinheiro |
+| Identificador da conta | Um código aleatório criado pelo servidor |
+| Nome no jogo | Gerado pelo servidor (algo como "adjetivo_animal_número"). Você não digita nome |
+| Datas e situação | Quando a conta foi criada, último acesso e se está ativa ou bloqueada |
+| Fichas | Saldo e cada movimentação (bônus, apostas, prêmios, compra de itens), com data e o código da mesa |
 | Recompensas | Quais bônus diários e vídeos você resgatou, quando e quanto |
-| Itens | Cosméticos desbloqueados e em uso |
-| Mãos jogadas | Quem estava em cada assento, as cartas (**inclusive as fechadas**), as apostas, as decisões e o resultado. Só o servidor acessa; serve para auditoria, disputas e combate a trapaça |
-| Sessão de acesso | Um código para manter você conectado; guardamos só uma versão embaralhada (hash) dele, com a validade |
+| Itens | Itens de aparência liberados e em uso |
+| Mãos jogadas | Quem estava em cada assento, as cartas (**inclusive as fechadas**), apostas, decisões e resultado. Só o servidor acessa; serve para auditoria, disputas e combate a trapaça |
+| Acesso | Um código para manter você conectado; guardamos só a versão embaralhada (hash), com a validade |
 
 ### 4.2 Segurança e combate a abuso
 
-| Dado | Detalhe |
+| Dado | O que é |
 |---|---|
-| Identificador do aparelho | O aplicativo cria um número **aleatório** (não é o número de série, IMEI nem ID de publicidade). O servidor recebe esse número e guarda só um **código embaralhado** (hash com chave secreta) dele. O mesmo código acompanha o registro do bônus de boas-vindas |
-| Endereço IP | O IP chega ao servidor em toda conexão. No banco, guardamos códigos embaralhados do IP e da faixa de rede **usados na criação da conta**. Durante o jogo, o IP é usado na memória do servidor, para limitar pedidos em excesso e não sentar na mesma mesa contas da mesma rede. Em caso de falha, ele também entra nos registros de erro (4.5) |
-| Sinais de abuso | Quando uma regra automática detecta padrão suspeito (várias contas, combinação de jogadas, falhas na confirmação de vídeos, abandono repetido), registramos as contas envolvidas, o tipo de sinal e referências às mãos |
-| Ajustes e revisões | Cada ajuste manual de fichas e cada decisão sobre um sinal de abuso ficam registrados no banco, com o motivo e quem operou |
+| Identificador do aparelho | O app cria um número **aleatório** (não é o número de série, IMEI nem o ID de publicidade). O servidor guarda só um **código embaralhado** dele (hash com chave secreta). É o que garante um bônus de boas-vindas por aparelho |
+| Endereço IP | Chega ao servidor em toda conexão. No banco, guardamos só códigos embaralhados do IP e da faixa de rede usados ao criar a conta. Durante o jogo, o IP fica na memória do servidor para limitar excesso de pedidos e não sentar na mesma mesa contas da mesma rede. Em alguns erros, ele também entra nos registros técnicos (4.7) |
+| Sinais de abuso | Quando uma regra automática vê um padrão suspeito (várias contas, combinação de jogadas, falhas ao confirmar vídeos, abandono repetido), registramos as contas envolvidas, o tipo de sinal e as mãos |
+| Ajustes e revisões | Cada ajuste manual de fichas e cada decisão sobre um sinal de abuso ficam registrados, com o motivo e quem operou |
 
-Um código embaralhado continua sendo um dado pessoal ligado à sua conta: ele não torna a informação anônima.
+Um código embaralhado continua sendo um dado ligado à sua conta: ele não torna a informação anônima. O mesmo vale para o que fica depois da exclusão com um código aleatório.
 
-### 4.3 Anúncios (vídeos premiados)
+### 4.3 Compra de fichas
 
-Quando você pede um vídeo, o servidor abre uma sessão de anúncio (um código de uso único ligado à sua conta, o número do vídeo do dia e a validade). O aplicativo envia ao Google o **identificador da conta** e esse código, sem nome, e-mail ou telefone. Depois, o Google confirma ao nosso servidor que o vídeo foi exibido; guardamos o identificador dessa confirmação junto com o crédito das fichas. O que o SDK do Google coleta por conta própria está na seção 6.
+⏳ **Em construção.**<!-- M4-T39, M4-T40 --> A compra ainda não está disponível. Quando estiver, o pagamento será feito **só pela App Store ou pelo Google Play**: **nós não recebemos o número do seu cartão nem outro dado de pagamento**.
 
-### 4.4 No seu aparelho
+| Dado | O que é |
+|---|---|
+| Compra | A conta, o pacote, o número de fichas, o preço, a loja, o número da transação, a situação e as datas |
+| Reembolso e fichas a devolver | Se a loja devolveu o dinheiro e quantas fichas ainda faltam descontar |
+| Liberação por idade | A loja informa ao app se você tem **18 anos ou mais**. O servidor usa a resposta na hora e guarda só se a compra está **liberada ou não**, nunca a faixa de idade nem a resposta da loja. Não pedimos sua data de nascimento |
+
+À loja enviamos um **código da compra**, e não o identificador da sua conta. Se precisarmos devolver o dinheiro fora da loja, você nos informa uma chave Pix por e-mail, usada só para essa devolução; ela fica no e-mail e no comprovante, pelo prazo dos e-mails ligados a uma compra (seção 10).
+
+Para a proteção contra fraude (limite de compras de quem acabou de começar a comprar e suspensão depois de reembolsos repetidos), usamos o código embaralhado do aparelho (4.2). O padrão de repasse de fichas depois de uma compra e de reembolsos repetidos pode virar um sinal de abuso, que uma pessoa analisa.
+
+### 4.4 Salvar a conta e excluir
+
+⏳ **Em construção.**<!-- M4-T33, M4-T34 -->
+
+Se o seu celular já estiver com o **Google Play Games** (Android) ou o **Game Center** (iOS), o app pode usar esse perfil para salvar a conta e recuperá-la em outro aparelho. Não há cadastro nem senha, e recusar não impede de jogar. O app pode pedir essa entrada ao sistema já na abertura.
+
+Do perfil, o nosso servidor guarda **somente um código embaralhado do identificador do jogador**. Não guardamos o nome, a foto, o e-mail nem os códigos de acesso da loja. O Google e a Apple tratam os dados do serviço de jogos deles conforme as políticas próprias; o kit do Google Play Games, por exemplo, [declara coletar](https://developer.android.com/games/pgs/data-collection) o nome de jogador e o avatar da conta de jogos e dados de uso do kit. Uma conta salva no Android não abre no iPhone pelo perfil de jogos, e vice-versa.
+
+### 4.5 Anúncios
+
+Quando você pede um vídeo, o servidor abre uma sessão de anúncio (um código de uso único ligado à sua conta, o número do vídeo do dia e a validade). O app envia ao Google o **identificador da conta** e esse código, sem nome, e-mail ou telefone. Depois o Google confirma ao nosso servidor que o vídeo foi exibido; guardamos o identificador dessa confirmação junto com o crédito das fichas. O que o kit do Google coleta por conta própria está na seção 7.
+
+### 4.6 No seu aparelho
 
 | O que fica | Onde |
 |---|---|
 | Dados de acesso, identificador da conta e identificador aleatório do aparelho | Armazenamento protegido do sistema (Keychain no iOS, Keystore no Android) |
-| Preferências de som, vibração e redução de movimento | Armazenamento local do aplicativo |
-| Sua resposta ao aviso de privacidade dos anúncios | Guardada pelo SDK do Google |
+| Preferências de som, vibração e redução de movimento | Armazenamento do app |
+| Sua resposta a um aviso de privacidade dos anúncios, se houver | Guardada pelo kit do Google |
 
-No Android, desinstalar o aplicativo ou limpar os dados apaga o que fica no aparelho, e o backup do sistema está desligado para o jogo. No iOS, os dados do Keychain **podem continuar no aparelho depois de desinstalar**, e a mesma conta volta ao reinstalar. Em nenhum dos dois casos desinstalar apaga os dados do servidor.
+No Android, desinstalar o app ou limpar os dados apaga o que fica no aparelho, e o backup do sistema está desligado para o jogo. No iOS, os dados do Keychain **podem continuar no aparelho depois de desinstalar**, e a mesma conta volta ao reinstalar. **Desinstalar não apaga nada do nosso servidor**: para isso, peça a exclusão (seção 11).
 
-### 4.5 Registros técnicos e cópias de segurança
+### 4.7 Registros técnicos e cópias de segurança
 
-- O servidor grava registros (logs) de funcionamento e segurança, que podem conter o **identificador da conta**, o código da mesa, códigos de conexão e de confirmação de vídeo.
-- Não mantemos registro de acesso do servidor web. Mas, quando o servidor do jogo está fora do ar ou fecha a conexão antes de responder, o **registro de erro** do servidor web guarda, de quem tentou usar o aplicativo, o **endereço IP**, a identificação do programa usado (User-Agent), o endereço da função acessada e o horário. O token de sessão enviado pelo aplicativo no Android e no iOS não aparece nesse registro.
-- Se o servidor do jogo estiver fora quando o Google enviar a confirmação de um vídeo, esse registro de erro pode incluir também o identificador da conta e o código da sessão do vídeo.
-- Os registros de erro do servidor web ficam só no servidor.
-- Para apurar um caso (suspeita de abuso ou diferença nas fichas), quem opera o servidor pode guardar nele, fora do banco de dados, uma cópia de uma mão usada como prova (com cartas e contas), do registro (log) do servidor do jogo e do diagnóstico de um ajuste. Essas cópias **podem passar dos 30 dias das mãos**. Elas servem só para apurar o caso e devem ser apagadas quando a revisão terminar e, em qualquer caso, no máximo 30 dias depois de copiadas **[REVISÃO JURÍDICA]**.
-- Fazemos cópia de segurança diária do banco de dados, que inclui os dados acima guardados no servidor. A cópia enviada para fora do servidor é **cifrada**.
+- O servidor grava registros (logs) de funcionamento e segurança, que podem ter o identificador da conta, o código da mesa e códigos de conexão e de confirmação de vídeo.
+- Não guardamos registro de acesso do servidor web. Mas, quando há uma falha (por exemplo, o servidor do jogo fora do ar ou um envio interrompido no meio), o **registro de erro** do servidor web pode guardar o **endereço IP** (mascarado ou, em alguns casos, inteiro), o programa usado (User-Agent), a função pedida e o horário, e, se for a confirmação de um vídeo, o identificador da conta e o código da sessão.
+- Para apurar um caso de abuso ou diferença de fichas, quem opera o servidor pode guardar, fora do banco, cópias da mão, do registro e do diagnóstico. Elas só servem para apurar o caso.
+- Fazemos cópia de segurança diária do banco. A nossa cópia que sai do servidor vai **cifrada**.
+- A empresa de hospedagem também faz, por conta dela, **cópias automáticas semanais do servidor inteiro**, guardadas separadas dele ([como funciona](https://docs.hostinger.com/vps/snapshots-and-backups)). Elas incluem os dados desta seção.
 
-### 4.6 O que não coletamos
+### 4.8 Quando você nos escreve
 
-O Limiar não coleta nome real, e-mail, telefone, senha, documento, localização precisa (GPS), contatos, fotos, câmera, microfone, mensagens, dados de saúde nem dados de pagamento. O jogo não tem chat nem compras. O SDK do Google pode estimar a **localização aproximada** pelo IP (seção 6). Se você nos escrever, receberemos seu e-mail e o conteúdo da mensagem **[PO]**: definir por quanto tempo ficam.
+Recebemos o seu e-mail e o que você contar na mensagem.
 
-A versão do aplicativo e o sistema (Android ou iOS) são enviados na criação da conta para conferência e não ficam guardados no banco.
+### 4.9 O que não coletamos
 
-## 5. Para que usamos os dados
+Nome real, documento, telefone, senha, localização precisa (GPS), contatos, fotos, câmera, microfone, mensagens dentro do jogo (não há chat) e dados de saúde. O Google pode estimar a **localização aproximada** pelo IP (seção 7).
 
-| Finalidade | Dados | Base legal |
+## 5. Para que usamos os dados e com que base legal
+
+As bases são as do art. 7º da [Lei Geral de Proteção de Dados (LGPD)](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm).
+
+| Para quê | Dados | Base legal |
 |---|---|---|
-| Criar a conta e fazer o jogo funcionar | Conta, fichas, itens, mãos, sessão de acesso | **[REVISÃO JURÍDICA]** |
-| Evitar contas múltiplas, combinação de jogadas, automação e fraude | Códigos do aparelho e do IP, mãos, sinais de abuso | **[REVISÃO JURÍDICA]** |
-| Auditoria, disputas e correção de saldo | Mãos, movimentações de fichas, registros técnicos | **[REVISÃO JURÍDICA]** |
-| Segurança, estabilidade e recuperação de desastres | Registros técnicos, cópias de segurança | **[REVISÃO JURÍDICA]** |
-| Mostrar vídeos premiados e confirmar a recompensa | Identificador da conta, sessão de anúncio, confirmação do Google | **[REVISÃO JURÍDICA]** |
-| Saber se a lei da sua região exige aviso de consentimento e o botão `Privacidade dos anúncios` | No mínimo o endereço IP (seção 6) | **[REVISÃO JURÍDICA]**: não pode ser o consentimento, porque o contato vem antes dele |
-| Anúncio personalizado, medição e prevenção de fraude pelo Google | Dados do SDK (seção 6) | **[REVISÃO JURÍDICA]** |
+| Salvar a conta e recuperá-la em outro aparelho, quando você usa o perfil de jogos | Código embaralhado do identificador de jogador | Execução do contrato (V) |
+| Excluir a conta a seu pedido | Conta, fichas, identificadores | Obrigação legal (II) e execução do contrato (V) |
+| Criar a conta e fazer o jogo funcionar | Conta, fichas, itens, mãos, acesso | Execução do contrato com você (inciso V) |
+| Creditar a recompensa de um vídeo que você pediu | Identificador da conta, sessão de anúncio, confirmação do Google | Execução do contrato (inciso V) |
+| Vender fichas, atender reembolsos e conter abuso ⏳ | Registro da compra, conta, código do aparelho | Execução do contrato (V), obrigação legal fiscal e do consumidor (II) e defesa em disputas (VI) |
+| Evitar contas múltiplas, combinação de jogadas, automação e fraude | Códigos do aparelho e do IP, mãos, sinais de abuso | Legítimo interesse: proteger o jogo e os jogadores (IX e art. 10) |
+| Auditoria, disputas e correção de saldo | Mãos, movimentações, registros técnicos | Execução do contrato (V), legítimo interesse (IX) e defesa em disputas (VI) |
+| Segurança, estabilidade e recuperação de desastres | Registros técnicos, cópias de segurança | Legítimo interesse (IX) e dever de segurança (art. 46) |
+| Saber se você tem 18 anos para comprar ⏳ | Resposta de idade da loja | Obrigação legal: proteger menores, ECA Digital (inciso II) |
+| Saber se a lei da sua região exige aviso de consentimento e o botão `Privacidade dos anúncios` | No mínimo o endereço IP | Legítimo interesse (IX). Não é consentimento, porque o contato acontece antes dele |
+| Mostrar anúncios **não personalizados** nos vídeos, medir e evitar fraude | Dados do kit do Google (seção 7) | Legítimo interesse (IX): é o que sustenta o jogo grátis |
 
-## 6. Anúncios do Google (AdMob) e consentimento
+Onde a base é o legítimo interesse, usamos só o necessário. Você pode se opor escrevendo para o nosso e-mail; respondemos se o dado for indispensável para proteger o jogo.
 
-O jogo usa o SDK do Google AdMob e a ferramenta de consentimento do Google (User Messaging Platform, "UMP"). Só há **vídeos premiados**: sem banners e sem anúncios entre telas.
+## 6. Regras automáticas
 
-### 6.1 Quando o aplicativo fala com o Google
+Algumas decisões são automáticas: limitar a criação de contas por rede, dar o bônus de boas-vindas uma vez por aparelho e não sentar na mesma mesa contas do mesmo aparelho ou rede. ⏳ Com a compra de fichas, também limitar a 3 compras por dia quem está na primeira semana comprando e suspender compras novas depois de três reembolsos. Os sinais de abuso **não punem ninguém sozinhos**: uma pessoa analisa antes. Você pode pedir a **revisão** de qualquer decisão automática pelo nosso e-mail (art. 20 da LGPD).
 
-1. **Ao abrir a tela de Perfil**: atualiza as informações de consentimento, sem mostrar aviso e sem pedir anúncio. Enquanto o app continua aberto na memória, não repete se a última atualização que deu certo tiver menos de 24 horas.
-2. **Ao tocar num vídeo**: atualiza o consentimento, mostra o aviso se for exigido e pede o anúncio.
-3. **Ao tocar em `Privacidade dos anúncios`**: abre o formulário de privacidade do Google.
+## 7. Anúncios do Google (AdMob)
 
-Os contatos 1 e 2 acontecem **antes de qualquer resposta sua ao consentimento**. Eles servem para saber se a lei da sua região exige o aviso e o botão `Privacidade dos anúncios`. Vai, no mínimo, o seu **endereço IP**; o restante do que o Google recebe nesse momento ainda não foi confirmado **[PO]** (ponto 6 da lista inicial). Também não está confirmado se o SDK faz algum contato só por o aplicativo ser aberto **[PO]**.
+O jogo usa o kit de anúncios do Google (AdMob) e a ferramenta de consentimento dele (UMP). Só há **vídeos premiados**: sem banners e sem anúncios entre telas. Ver vídeos é opcional.
 
-### 6.2 O que o Google declara coletar
+### 7.1 Quando o app fala com o Google
 
-Segundo a documentação do SDK de anúncios do Google (conferir no dia da publicação **[PO]**):
+1. **Ao abrir o Perfil:** atualiza as informações de consentimento, sem mostrar aviso nem pedir anúncio (com o app aberto, no máximo uma vez a cada 24 horas quando dá certo).
+2. **Ao tocar num vídeo:** atualiza o consentimento, mostra o aviso se for exigido e pede o anúncio.
+3. **Ao tocar em `Privacidade dos anúncios`:** abre o formulário de privacidade do Google.
 
-- endereço IP, que pode indicar a localização aproximada;
-- interações com o aplicativo e com o vídeo;
-- diagnóstico (falhas, tempo de abertura, travamentos, consumo de energia);
-- identificadores do aparelho: no Android, o ID de publicidade e o "app set ID"; no iOS, o IDFA, **somente** se você permitir o rastreamento.
+Os contatos 1 e 2 acontecem **antes de qualquer resposta sua**, para saber se a lei da sua região exige o aviso e o botão. Vai, no mínimo, o seu **endereço IP**.
 
-O Google usa esses dados para publicidade, análise e prevenção de fraude, e os trata conforme a política dele: <https://policies.google.com/privacy> **[PO]**: conferir o link.
+### 7.2 O que o Google declara coletar
 
-### 6.3 Sua escolha
+Pela documentação do kit de anúncios do Google: endereço IP (que pode indicar a localização aproximada), interações com o app e com o vídeo, diagnóstico (falhas, desempenho) e identificadores do aparelho (no Android, o ID de publicidade e o "app set ID"). O Google usa esses dados para publicidade, análise e prevenção de fraude, conforme a [política de privacidade dele](https://policies.google.com/privacy) e, para dados de anúncio, como controlador independente nos [termos entre controladores](https://business.safety.google/controllerterms/).
 
-- Onde o Google exige, um aviso de consentimento aparece antes do primeiro vídeo. O Google segue a escolha que você fizer nele, inclusive a recusa. Se o Google não liberar o pedido, não há vídeo (o jogo avisa que falta responder).
-- Enquanto você não responde, e onde o aviso não é exigido, o aplicativo pede **anúncio não personalizado**. **[PO]** **[REVISÃO JURÍDICA]**: decidir se no Brasil haverá aviso próprio (P-206).
-- Para rever a escolha: `Perfil → Privacidade dos anúncios`. O botão **só aparece onde o Google exige**. **[REVISÃO JURÍDICA]**: texto para as demais regiões.
-- No iOS, a permissão de rastreamento só é pedida se essa mensagem estiver configurada **[PO]**; você pode mudá-la nos Ajustes do sistema.
+### 7.3 Sua escolha
+
+- No Brasil, o app pede **anúncio não personalizado**.
+- Onde o Google exige um aviso de consentimento, ele aparece antes do primeiro vídeo e vale a sua escolha, inclusive a recusa. Para mudar, use `Perfil → Privacidade dos anúncios` (o botão só aparece onde o Google exige).
+- No iPhone, o app não pede permissão de rastreamento.
 - No Android, você pode apagar ou redefinir o ID de publicidade nas configurações do sistema.
-- Ver vídeos é opcional. Sem eles, o jogo continua funcionando.
 
-## 7. Com quem compartilhamos
+## 8. Com quem compartilhamos
 
 | Quem | O quê |
 |---|---|
-| Outros jogadores da mesa | Nome de exibição, avatar e itens visíveis, fichas na mesa, suas jogadas e as cartas que a regra revela. Nunca seu IP, identificador do aparelho ou cartas fechadas não reveladas |
-| Google (AdMob e UMP) | Identificador da conta e código da sessão do vídeo, mais o que o SDK coleta (seção 6) |
-| Provedor que hospeda o servidor | Os dados do servidor, para operá-lo. `<nome e país>` **[PO]** |
-| Provedor que guarda o backup | Somente a cópia **cifrada**. `<nome e país>` **[PO]** |
-| Autoridades | Quando a lei ou ordem válida exigir **[REVISÃO JURÍDICA]** |
+| Outros jogadores da mesa | Seu nome no jogo, avatar e itens visíveis, fichas na mesa, jogadas e as cartas que a regra revela. Nunca seu IP, identificador do aparelho ou cartas fechadas não reveladas |
+| Google (anúncios e consentimento) | Identificador da conta e código da sessão do vídeo, mais o que o kit coleta (seção 7) |
+| Empresa que hospeda o servidor | Os dados do servidor, para operá-lo, inclusive as cópias automáticas dele |
+| Empresa que guarda a nossa cópia de segurança externa | Só a cópia **cifrada** |
+| App Store e Google Play (e os serviços de jogos deles) | Distribuem o jogo, confirmam o perfil de jogos quando você o usa e, nas compras, cobram o pagamento, conforme as políticas deles |
+| Autoridades | Quando a lei ou uma ordem válida exigir |
 
-As lojas de aplicativos (Google Play e App Store) distribuem o jogo e tratam dados conforme as políticas delas. Os avisos de operação enviados ao administrador levam só códigos de evento e contagens, sem dados de jogadores.
+Só trabalhamos com empresas que protegem os dados. Os avisos de operação enviados ao administrador levam só códigos de evento e contagens, sem dados de jogadores.
 
-**Transferência para outros países:** o Google, e possivelmente os provedores acima, tratam dados fora do Brasil. **[PO]** **[REVISÃO JURÍDICA]**: países e mecanismo legal.
+## 9. Onde os dados ficam e transferência para outros países
 
-## 8. Por quanto tempo guardamos
+**O servidor do jogo e as cópias automáticas que a empresa de hospedagem faz dele ficam no Brasil.**
 
-| Dado | Prazo hoje |
+A nossa cópia de segurança externa (cifrada) fica em: **`[PO: país do provedor do backup]`**. Se for fora do Brasil, a transferência segue o art. 33 da LGPD e a [Resolução CD/ANPD nº 19/2024](https://www.gov.br/anpd/pt-br/acesso-a-informacao/institucional/atos-normativos/regulamentacoes_anpd/resolucao-cd-anpd-no-19-de-23-de-agosto-de-2024).
+
+O Google trata dados fora do Brasil: os de anúncios, usando as [cláusulas-padrão da LGPD](https://business.safety.google/controllerterms/) (art. 33 da LGPD), e os e-mails que você nos manda, no serviço de e-mail dele.
+
+## 10. Por quanto tempo guardamos
+
+"⏳" quer dizer que a limpeza automática desse prazo ainda está sendo construída.
+
+| Dado | Prazo |
 |---|---|
-| Mãos jogadas | **30 dias** no banco de dados e até mais **30 dias** nas cópias de segurança remotas (salvo cópia guardada para apurar um caso, abaixo) |
-| Cópias de segurança | 7 dias no próprio servidor e 30 dias na cópia remota, em funcionamento normal. Um dado apagado do banco pode continuar nelas até esse prazo acabar |
-| Conta, nome, itens, saldo e movimentações de fichas, recompensas | **Sem prazo definido** **[PO]** **[REVISÃO JURÍDICA]** |
-| Códigos do aparelho, do IP e da rede | **Sem prazo definido** (o limite de criação de contas olha 24 horas; a detecção de várias contas, 7 dias) **[PO]** |
-| Sessões de acesso | Valem até 180 dias; o registro **não é apagado** depois, e não há prazo definido **[PO]** |
-| Sessões de anúncio | **Sem prazo definido** **[PO]** |
-| Sinais de abuso | **Sem prazo definido** **[PO]** |
-| Registros de ajuste manual e de revisão (motivo e operador) | **Sem prazo definido** **[PO]** |
-| Cópias guardadas para apurar um caso | Até a revisão terminar, e no máximo 30 dias depois de copiadas **[REVISÃO JURÍDICA]**. Como a cópia pode ser feita perto do fim dos 30 dias da mão, o total pode passar de 30 dias |
-| Registros técnicos (logs), inclusive os de erro do servidor web, que têm o IP | **Sem prazo em dias**: até 3 arquivos de 10 MB por serviço, só no servidor; o mais antigo é substituído quando o limite de tamanho é atingido **[PO]** |
-| Dados no seu aparelho | Até você apagar, desinstalar (ver 4.4 sobre iOS) ou o app substituí-los |
-| Dados do Google | Conforme a política do Google |
+| Conta, nome, itens e saldo | Enquanto a conta existir. Não apagamos contas por falta de uso |
+| Vínculo com o perfil de jogos, itens liberados, sessões e registro de bônus e vídeos | Enquanto a conta existir; apagados na exclusão |
+| Movimentações de fichas | Enquanto o jogo existir, porque são o registro contábil das mesas; depois da exclusão, ficam só com um código aleatório |
+| Registro das compras | **5 anos**, contados do 1º dia do ano seguinte à compra ⏳ |
+| Sessões de anúncio | **7 dias** depois de vencerem ⏳ |
+| Código de acesso (para manter conectado) | Apagado quando vence, 180 dias depois de emitido ⏳ |
+| Códigos embaralhados do IP e da rede do cadastro | **8 dias** a contar do cadastro ⏳ |
+| Marca de "bônus já usado" de conta excluída (aparelho e perfil de jogos, embaralhados) | **12 meses** depois da exclusão ⏳ |
+| Marca do aparelho nas compras de conta excluída | **180 dias** depois da exclusão ⏳ |
+| Mãos jogadas | **30 dias** no banco e mais **30 dias** nas cópias de segurança remotas |
+| Nossas cópias de segurança | 7 dias no servidor e 30 dias na cópia remota |
+| Cópias automáticas do servidor feitas pela hospedagem | Semanais; cada uma fica até ser substituída por mais novas (a hospedagem guarda algumas recentes) |
+| Lista de contas excluídas (para não voltarem numa restauração de cópia) | **40 dias** ⏳ |
+| Sinais de abuso | **180 dias** ⏳ |
+| Ajustes manuais de fichas e decisões de revisão | Sem prazo automático nesta versão: explicam lançamentos de fichas |
+| Cópias guardadas para apurar um caso | Até a apuração terminar e no máximo **30 dias** depois de copiadas |
+| Registros técnicos (logs), inclusive de erro | Trocados por tamanho (até 3 arquivos de 10 MB por serviço); o mais antigo é substituído |
+| E-mails de atendimento | **12 meses** depois de resolvido; ligados a uma compra, **5 anos** |
+| Dados no seu aparelho | Até você apagar ou desinstalar (ver 4.6 sobre iOS) |
+| Dados com o Google | Conforme a política do Google |
 
-## 9. Regras automáticas
+Um dado já apagado do banco pode continuar nas cópias de segurança até o prazo delas acabar, inclusive nas da hospedagem, que não editamos. Se uma cópia for restaurada, voltamos a apagar o que já tinha sido excluído, usando a lista de contas excluídas. Como essa lista vale 40 dias, não restauramos cópia mais antiga que isso, inclusive as da hospedagem.
 
-Algumas decisões são automáticas: o jogo limita a criação de contas por rede e período, concede o bônus de boas-vindas uma vez por aparelho, não senta na mesma mesa contas do mesmo aparelho ou da mesma rede e marca padrões suspeitos para análise. Os sinais de abuso **não bloqueiam a conta sozinhos**: uma pessoa analisa antes. **[REVISÃO JURÍDICA]**: direito de pedir revisão, canal e prazos.
+Podemos guardar um dado por mais tempo só se a lei obrigar, se uma autoridade pedir ou para nos defender numa disputa que já começou.
 
-## 10. Segurança
+## 11. Seus direitos e como excluir a conta
 
-Usamos conexão criptografada (HTTPS), guardamos códigos de acesso e identificadores do aparelho e de rede só de forma embaralhada, restringimos o que o programa do servidor pode fazer no banco de dados e ciframos a cópia de segurança que sai do servidor. Nenhum sistema é totalmente seguro. **[REVISÃO JURÍDICA]**: comunicação de incidentes.
+Pela LGPD (art. 18), você pode pedir: confirmação de que tratamos seus dados, acesso, correção, anonimização, bloqueio ou eliminação do que for desnecessário, portabilidade, informação sobre com quem compartilhamos, informação sobre não consentir, revogação de consentimento e oposição. Escreva para **mastsoftware.contato@gmail.com** com o seu nome no jogo. Não cobramos nada e respondemos em até **15 dias**. Se não ficar satisfeito, você pode reclamar à [Autoridade Nacional de Proteção de Dados (ANPD)](https://www.gov.br/anpd/pt-br/canais_atendimento/cidadao-titular-de-dados).
 
-## 11. Seus direitos e exclusão de dados
+### Excluir a conta
 
-A Lei Geral de Proteção de Dados (LGPD) dá direitos a quem tem seus dados tratados. **[REVISÃO JURÍDICA]**: listar os direitos aplicáveis, como exercê-los e os prazos de resposta.
+Esta seção vale para o jogo **Limiar**, do **Mast Studio**.
 
-**Exclusão de conta e dados:** o jogo **ainda não tem** botão nem processo automático de exclusão. **[PO]**: definir o processo antes de publicar (as lojas exigem), inclusive:
+⏳ **Em construção.**<!-- M4-T33, M4-T34 --> Até a função entrar no app, escreva para **mastsoftware.contato@gmail.com**.
 
-- como pedir (no aplicativo e numa página na internet);
-- como confirmar que a conta é de quem pede, já que não há e-mail de cadastro;
-- o que é apagado, o que é anonimizado e o que precisa ser mantido (por exemplo, o registro de movimentação de fichas, que hoje não permite apagar linhas);
-- o prazo, lembrando das cópias de segurança (seção 8).
+**Como pedir**
+- **No app:** `Perfil → Excluir conta` e digitar `EXCLUIR`. A exclusão é na hora e **não tem volta**. Se você estiver numa mesa, você sai dela e a exclusão termina quando as fichas voltarem.
+- **Pelo site, sem o app:** escreva para o nosso e-mail com o **código da conta** (aparece no Perfil) ou com o nome que você usa no jogo e mais **duas** informações que os outros jogadores não veem: o mês do cadastro, um tema de mesa comprado, o número do recibo de uma compra na loja ou onde a conta está salva (Google, Apple ou nenhum). Nome, saldo aproximado, último dia de jogo, avatar e verso das cartas não servem para confirmar, porque aparecem na mesa. Não excluímos por palpite.
+- A exclusão pedida pelo site acontece **em até 30 dias** (7 quando o pedido traz o código da conta, um tema comprado ou um recibo). Nessa espera, quem abrir o app vê o aviso e pode **cancelar** (protege contra pedido de outra pessoa) ou excluir na hora. Se o pedido veio **sem o código da conta** e a conta foi usada durante a espera sem ninguém tocar em excluir, o pedido é descartado.
+- A resposta ao e-mail é sempre a mesma, exista ou não a conta, e você pode mandar o código da conta ou mais informações.
+- Conta suspensa também pode ser excluída, pelo site.
 
-Até lá, escreva para `<e-mail de contato>` **[PO]** informando o nome de exibição.
+**O que é apagado:** o vínculo com o perfil de jogos, os acessos, os itens, as sessões de anúncio, o registro de bônus e vídeos e a carteira. As **fichas que sobram, inclusive as compradas, são perdidas**. Excluir não é pedir reembolso. Se você quer reembolso, **peça antes de excluir** (Termos §5.1): depois da exclusão, a compra fica sem ligação com a conta e só o número do recibo a localiza.
 
-## 12. Contato
+**O que fica, e por quê:**
 
-`<e-mail de contato>` **[PO]** (não usar e-mail pessoal sem decisão do PO). Você também pode procurar a Autoridade Nacional de Proteção de Dados (ANPD) **[REVISÃO JURÍDICA]**.
+| Fica | Por quê | Por quanto tempo |
+|---|---|---|
+| Um registro vazio da conta ("Conta excluída"), só com um código aleatório | As movimentações e as mãos apontam para ele | Enquanto o jogo existir |
+| Movimentações de fichas, só com o código aleatório | São a contabilidade das mesas e dos outros jogadores e não podem ser editadas | Enquanto o jogo existir |
+| Códigos embaralhados do IP e da rede do cadastro | Impedem burlar o limite de contas criando e apagando | Até 8 dias do cadastro |
+| Marca de "bônus já usado" (aparelho e perfil, embaralhados), sem ligação com a conta | Impede excluir e criar de novo para ganhar o bônus | 12 meses |
+| Marca embaralhada do aparelho junto do registro das compras, sem ligação com a conta | Impede excluir e recriar para escapar da suspensão de compras por reembolsos | 180 dias |
+| Mãos em que você jogou | Apuração de trapaça e os outros jogadores da mesa | 30 dias depois de cada mão |
+| Sinais de abuso, ajustes e revisões | Combate a fraude | Prazos da seção 10 |
+| Registro das compras, **sem a sua conta** | Reembolso e obrigação fiscal | 5 anos |
+| Cópias de segurança | Não são editadas | Até 30 dias nas nossas; nas da hospedagem, até serem substituídas |
+
+Veja também a página [Excluir conta](https://limiar.mastsoft.tech/excluir-conta).
+
+## 12. Segurança
+
+Usamos conexão criptografada (HTTPS), no banco de dados, guardamos os códigos de acesso, do aparelho e da rede só embaralhados, limitamos o que o programa do servidor pode fazer no banco e ciframos a nossa cópia de segurança que sai do servidor. Nenhum sistema é 100% seguro. Se um incidente puder causar risco ou dano relevante a você, avisaremos você e a ANPD nos prazos da [Resolução CD/ANPD nº 15/2024](https://www.in.gov.br/en/web/dou/-/resolucao-cd/anpd-n-15-de-24-de-abril-de-2024-556243024).
 
 ## 13. Mudanças nesta política
 
-Podemos atualizar esta política. Mudanças importantes serão avisadas no aplicativo **[PO]**: o jogo ainda não tem tela de aviso nem link para a política. Endereço público: `<URL>` **[PO]**.
+Podemos atualizar esta política. Mudanças importantes serão avisadas no jogo ou nesta página.

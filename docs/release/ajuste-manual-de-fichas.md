@@ -1,9 +1,10 @@
 # Ajuste manual de fichas e fila do anti-abuso
 
-Roteiro do operador (o PO, na VPS) para dois casos:
+Roteiro do operador (o PO, na VPS) para três casos:
 
 - **§1 a §8:** chegou o alerta **4404** ou **4401** e há fichas que o servidor não vai acertar sozinho (P-152).
 - **§9:** revisar as flags do anti-abuso (P-156).
+- **§11:** suspender ou reativar uma conta depois de uma flag `procedente` (P-509, D-189).
 
 As regras por trás estão em `docs/04` A5 e A7 e em `docs/03` §5. Os SQL estão em `docs/qa/`:
 
@@ -15,12 +16,15 @@ As regras por trás estão em `docs/04` A5 e A7 e em `docs/03` §5. Os SQL estã
 | `ajuste-manual-encerrar.sql` | Registra que o pendente fica sem ajuste; não mexe em ficha | só com `confirmar=SIM` |
 | `fila-anti-abuso.sql` | Mostra a fila, ou uma flag por dentro | não |
 | `fila-anti-abuso-decidir.sql` | Registra a decisão sobre uma flag | só com `confirmar=SIM` |
+| `conta-situacao.sql` | Mostra uma conta: status, saldo, mesa, contas do mesmo aparelho ou rede, flags | não |
+| `conta-suspender.sql` | Suspende uma conta citada numa flag `procedente`; não mexe em ficha | só com `confirmar=SIM` |
+| `conta-reativar.sql` | Desfaz a suspensão | só com `confirmar=SIM` |
 
 ## 1. Antes de começar
 
 **Quem roda:** só o operador da VPS.
 
-**Papel do banco: `limiar_app`, sempre.** Ele tem tudo de que o roteiro precisa e não consegue apagar nem alterar linha do ledger, nem desligar a trava que impede isso. Não use `limiar_owner` nem `postgres`: eles conseguem.
+**Papel do banco: `limiar_app`.** Ele tem tudo de que os §2 a §10 precisam e não consegue apagar nem alterar linha do ledger, nem desligar a trava que impede isso. Não use `limiar_owner` nem `postgres`: eles conseguem. A única exceção são os dois comandos do §11 que suspendem e reativam uma conta.
 
 Na VPS, cole isto uma vez por sessão. O comando `lim` roda um dos arquivos acima:
 
@@ -152,7 +156,8 @@ Depois rode o diagnóstico da mesa outra vez: `situacao` tem de ser `limpa`.
 **O que continua diferente depois do ajuste, e é esperado:**
 
 - A coluna `diferenca` e a conferência do próprio servidor não mudam, porque ele não conta o `admin_adjust` como movimento da mesa. Se sair outro 4404 da mesma mesa, olhe o `pendente`: em 0, não há nada a fazer.
-- A consulta A1 de `economy-queries.sql` segue com `ok = f` e a mesma `diferenca`. Use o quadro D9: `explicada = t` diz que toda diferença do sistema está nas mesas listadas.
+
+**O que volta ao normal:** a consulta A1 de `economy-queries.sql` já desconta o ajuste de mesa (P-507). Com todas as mesas ajustadas, ela mostra `ok = t`. Se ainda der `ok = f`, compare a `diferenca` dela com `pendente_mesas`, na mesma linha: valores iguais com sinal trocado são mesa ainda por tratar, ou encerrada sem ajuste (§6). No quadro D9, `explicada = t` confirma que não há diferença fora das mesas.
 
 ## 6. Encerrar sem ajustar
 
@@ -222,11 +227,11 @@ lim fila-anti-abuso-decidir.sql -v flag=<número> -v decisao=improcedente -v rev
 |---|---|
 | `improcedente` | Sai da fila |
 | `acompanhar` | Continua na fila, com a marca |
-| `procedente` | Sai da fila. Avise o Orquestrador e o Security com o número da flag |
+| `procedente` | Sai da fila. Avise o Orquestrador e o Security com o número da flag e siga o §11 |
 
 A flag original nunca muda. Mudou de ideia? Registre outra decisão: a última vale, e as anteriores ficam no histórico.
 
-**`procedente` não suspende a conta nem tira ficha.** A v1.0 não tem procedimento aprovado para isso, então a medida é decidida caso a caso com o PO e o Security. Não use o ajuste de fichas como punição; ele só aceita valor que caiba no pendente de uma mesa.
+**`procedente` sozinho não suspende a conta nem tira ficha.** Suspender é outro passo, com regras próprias (§11). Não use o ajuste de fichas como punição; ele só aceita valor que caiba no pendente de uma mesa.
 
 ## 10. Apagar as cópias
 
@@ -251,3 +256,111 @@ rm -i /root/limiar-api-<data>.log /root/limiar-ajuste-<id>.txt /root/limiar-mao-
 ```
 
 Copiou algum deles para outro lugar (seu computador, uma mensagem)? Apague lá também. O registro no banco continua: motivo, operador, valores e decisão não dependem dessas cópias.
+
+## 11. Flag procedente: suspender ou só acompanhar
+
+Regras desta seção (D-189):
+
+- **Nada é automático.** Quem suspende é você, uma conta por vez, com o de acordo do Security.
+- **Na dúvida, acompanhe.** Hoje, suspender uma conta convidada pode ser **definitivo na prática** (veja "Desfazer"). Punir um inocente custa a conta dele; esperar custa pouco, porque ficha não vira dinheiro pelo jogo.
+- **Ninguém perde ficha como punição.** Elas ficam paradas na conta suspensa.
+
+### O que serve de prova
+
+Para suspender, junte **os três itens**:
+
+1. o sinal forte da tabela abaixo;
+2. **outro indício, independente do primeiro**: mesmo aparelho, contas criadas juntas, outra flag das mesmas contas ou o mesmo padrão em dias diferentes;
+3. **as mãos lidas pelo Security**, que confirma por escrito. Sem as mãos (elas somem em 30 dias), não suspenda.
+
+| Tipo | Sinal forte | Só acompanhe quando | Risco de punir inocente |
+|---|---|---|---|
+| `chip_dump_suspect` | A desistiu **por vontade própria** de mãos fortes, sempre para B (`autoFolds` menor que a metade de `folds`), em 2 dias ou mais, ou com A e B no mesmo aparelho | Um dia só, sem ligação entre as contas; ou quase tudo é `autoFolds` | Médio: jogador medroso ou sem conexão. B pode não saber de nada: suspenda B só se houver prova **contra B** |
+| `soft_play_suspect` | **Sozinha, nunca suspende.** Precisa de `chip_dump_suspect` do mesmo par | Não há outra flag do par | Alto: dois jogadores cautelosos dão o mesmo sinal |
+| `guest_farm` | **Sozinha, nunca suspende.** `device`, mais fichas passando entre as contas do grupo (`chip_dump_suspect`) | É `net`, ou as contas não passam fichas entre si | Alto em `net` (casa, escola, operadora). Em `device`, da 2ª conta em diante não há bônus, então o ganho é quase nenhum |
+| `afk_farm` | `beneficiary`, com as **mesmas** contas caindo por tempo para ela, em 2 semanas ou mais, e ligação entre as contas | É `removed`; ou quem cai muda a cada mão | Alto em `removed` (internet ruim). Médio em `beneficiary`: ganhar de quem caiu é normal |
+| `ssv_invalid` | **Nunca suspende**, e o comando recusa | Sempre. Muitos por hora: avise o Security, para olhar o servidor | Alto: quem manda o anúncio pode pôr nela a conta de **outra pessoa**. E o anúncio recusado não deu ficha |
+
+**E avisar o jogador?** O app não consegue mandar aviso a uma conta só (P-566). Onde caberia um aviso, registre `acompanhar` com o motivo. Se o caso voltar, as duas decisões contam juntas.
+
+### O que acontece de verdade quando você suspende
+
+| Onde | O que acontece |
+|---|---|
+| Acesso já aberto | **Continua por até 15 minutos e 30 segundos.** Nesse tempo a conta ainda joga, senta, recebe bônus e compra item. O comando mostra a hora limite |
+| App aberto | Quando o app renova o acesso, recebe a recusa e mostra "Conta suspensa", sem botão |
+| App fechado e aberto **depois** desse aviso | O aviso não volta. O app mostra "Sessão encerrada" e, no `CONTINUAR`, abre **uma conta nova**. No mesmo aparelho ela nasce com 0 fichas, mas joga normalmente (P-565, P-566) |
+| Sentado numa mesa | O comando não tira ninguém da mesa. Quando o acesso vence, a conexão cai. O servidor joga por ele no fim do tempo e, na 2ª ação automática seguida, o remove. O que ele já pôs no pote fica no pote |
+| Fichas da mesa (escrow) | Voltam sozinhas para a carteira da conta suspensa, na saída ou no próximo boot. **Não ajuste nada** |
+| Carteira e itens | Não mudam |
+
+Não reinicie a api para cortar o acesso antes: derruba as mesas de todos, e o acesso antigo continua valendo depois.
+
+### Suspender
+
+Na mesma sessão do §1, cole isto. O `limdono` usa o papel dono do banco, que pode tudo: rode com ele **só** `conta-suspender.sql` e `conta-reativar.sql`.
+
+```bash
+limdono() { local f=$1; shift; case $f in conta-suspender.sql|conta-reativar.sql) ;; *) echo "limdono: arquivo nao permitido"; return 1;; esac; docker compose exec -T postgres psql -X -q -U limiar_owner -d limiar "$@" -f - < "../docs/qa/$f"; }
+```
+
+1. **Guarde a prova** (§9) e peça a leitura ao Security.
+2. **Veja a conta antes.** Anote o `saldo` e o `em_mesa`. Confira o quadro S2: conta de mesmo aparelho é ligação forte; de mesma rede, fraca.
+   ```bash
+   lim conta-situacao.sql -v conta=<uuid>
+   ```
+3. **Registre a decisão** `procedente` (§9), se ainda não registrou.
+4. **Ensaio:**
+   ```bash
+   limdono conta-suspender.sql -v conta=<uuid> -v flag=<número> -v revisor=po -v motivo='entregou fichas a outra conta em 3 dias, maos conferidas pelo Security'
+   ```
+   Confira no quadro: a conta é a certa, `status` é `banned`, `saldo` e `em_mesa` iguais aos do passo 2 (eles só mudam se a conta estiver jogando agora).
+5. **Confirme** com o mesmo comando mais `-v confirmar=SIM`.
+6. **Veja a conta depois** com o comando do passo 2. Passada a hora limite, repita: `em_mesa` tem de ficar vazio em alguns minutos. Se passar de 30 minutos, siga o §3.
+
+O motivo fica no banco para sempre e, depois de 30 dias, é o que resta para responder a uma contestação: escreva o que foi visto (quantas mãos, em quantos dias), sem dado pessoal.
+
+O comando recusa conta que a flag não cita, flag sem decisão `procedente`, `ssv_invalid` e qualquer tipo fora do quadro das provas, como `refund_abuse` (ela suspende só a compra). A única a mais que ele aceita é `purchase_transfer_suspect`, quando existir (fim desta seção). Em `soft_play_suspect` e `guest_farm` ele mostra um `AVISO`: só siga se houver outra flag das mesmas contas. Duas contas da mesma flag são dois comandos, cada um com a sua prova. **Não revogue as chaves de acesso à mão:** o jogador perderia o aviso de suspensão.
+
+### Desfazer
+
+```bash
+limdono conta-reativar.sql -v conta=<uuid> -v revisor=po -v motivo='contestacao aceita: era queda de conexao'
+```
+
+Confira (`status` = `active`) e **confirme** repetindo com `-v confirmar=SIM`. **Antes, olhe o quadro S3** de `conta-situacao.sql`: se outra flag `procedente` também pesa contra a conta, ela pode bastar para manter a suspensão, porque só a primeira fica ligada a ela. Se a flag estava errada, registre também `improcedente` (§9). Depois, o que o jogador consegue fazer depende do app dele:
+
+| Situação do jogador | Resultado |
+|---|---|
+| Ainda não viu o aviso, ou viu e **não** fechou o app | Volta à mesma conta. Se está parado no aviso, precisa fechar e abrir o app |
+| Fechou e abriu o app depois do aviso | O app já descartou a chave: a conta fica ativa, com as fichas, mas ele **não entra mais nela** (P-565) |
+
+O quadro S1 ajuda: `viu_o_aviso_em` vazio quer dizer que ele ainda não viu. No segundo caso, não há conserto pelo banco: não copie fichas para a conta nova. Guarde o caso e avise o Orquestrador. A conta salva no Google Play Games ou no Game Center (M4-T33 e M4-T34) resolve isso, quando existir.
+
+### Contestação
+
+- **Canal:** `mastsoftware.contato@gmail.com`, o contato público. **Prazo:** o jogador tem 30 dias depois de ver o aviso. Você dá a **primeira resposta em até 5 dias** (recebi, estou revendo; ou já a decisão) e a **decisão final em até 10**, contados do e-mail dele. Os 5 dias vêm do Decreto 7.962/2013 (`politica-das-lojas.md` §7.5).
+- **De quem é a conta?** Vale a regra da exclusão pelo site (`docs/03` §3.8.6): o código da conta, ou o nome com dois fatos que a mesa não mostra. Sem isso, responda apenas que não foi possível localizar a conta.
+- **Quem revê:** você, com o Security, a partir do motivo gravado (quadro S4), da flag e das mãos que ainda existirem. Se a prova não se sustenta mais, reative.
+- **O que responder:** o tipo de conduta e a decisão. Nunca o nome de outro jogador, as mãos, os números que disparam a regra ou quem denunciou.
+- **Registro:** aceita → `conta-reativar.sql`. Negada → uma nova decisão `procedente` (§9), com o motivo "contestação negada em AAAA-MM-DD: …". Não guarde o e-mail do jogador no banco nem no repositório.
+- Avise o Orquestrador com a data, o número da flag e o resultado, **sem uuid**.
+
+### As fichas
+
+| Fichas | O que fazer |
+|---|---|
+| Da conta suspensa | Nada: ficam paradas na carteira, ninguém as usa, e tudo volta se a suspensão cair. Não há lançamento no ledger |
+| Que já passaram para outra conta com prova contra ela | Suspenda também essa conta: as fichas param lá |
+| Que passaram para uma conta **sem** prova contra ela | Ficam com ela. Não debite |
+
+### Conta suspensa que comprou fichas
+
+As regras de compra são as de `docs/02` §8 (M4-T38, PR #220); aqui só o que muda para a suspensão. Vale quando a venda existir (M4-T39).
+
+- **Ficha comprada também fica parada**, junto com as outras. Não é confiscada.
+- **Suspender não tira nem cria direito a reembolso.** Pedido feito à loja: quem decide é ela. Pedido feito a nós: a regra é a mesma de qualquer conta, com o mesmo prazo de 7 dias (`02` §8.6.1). Estar suspensa não é motivo de recusa.
+- **Pagamento que cai depois da suspensão** é creditado (`02` §8.2), e a ficha fica parada.
+- **Reembolso da loja** retira as fichas também da conta suspensa, e o que faltar vira dívida (`02` §8.6.2).
+- **Reembolso não é fraude por si só**, nem dever fichas. Pedidos repetidos suspendem só a **compra** (`02` §8.7). Para suspender a **conta**, é preciso prova de que as fichas foram passadas a outra conta e o dinheiro foi devolvido, com os três itens de "O que serve de prova".
+- **São duas decisões separadas.** O reembolso não espera a revisão da flag, e a suspensão não depende dele. Se as fichas de uma compra devolvida foram para outra conta, a flag dessa conta entra na revisão desta seção (`02` §8.7): suspenda-a só com prova contra ela.
