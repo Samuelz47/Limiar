@@ -14,7 +14,10 @@
 --   faucets de 02 §1: signup_grant, daily_login, ad_reward      (delta > 0)
 --   ralo de 02 §1/§4: shop_purchase                             (delta < 0)
 --   movimento interno de mesa: table_buyin, table_cashout, crash_refund (carteira <-> escrow; soma zero no sistema)
---   fora da economia: admin_adjust (ajuste manual; entra na auditoria de conservação, nunca nas métricas)
+--   fora da economia: admin_adjust (ajuste manual; nunca entra nas métricas). Na auditoria de conservação conta conforme o caso:
+--     de mesa (ref_id = mesa com operação em wallet_operations): devolve ficha perdida ou retira ficha paga a mais; não é
+--     ficha nova (quadro D9 de ajuste-manual-diagnostico.sql);
+--     comum (qualquer outro): cria ou destrói ficha, como um faucet.
 --
 -- Sinais que cada consulta imprime: coluna `na_meta` (true/false) conforme a tabela de alvos de 02 §5.
 -- Os alvos moram só em 02 §5. Mudou o alvo lá, mude o literal da coluna `na_meta` aqui.
@@ -115,8 +118,8 @@ FROM pat;
 -- + o stack que os bots ainda têm em mesa (escrow `owner_type = 'bot'`), porque dinheiro em mesa não voltou à banca.
 -- Aproximação declarada: o stack em mesa no INÍCIO da janela é ignorado. Com janela de 7 dias e mesas que rodam o tempo
 -- todo, o erro é de no máximo alguns buy-ins por sala; um ciclo de mesas fechadas dá exato.
--- Volume apostado pelos bots = Σ (antes + ChipsAdded de BetPlaced) dos assentos `isBot` em hand_history.summary
--- (formato de HandHistorySink: seats[{seat,userId,isBot}] + events[{type,data}]; AntesPosted.posted[], BetPlaced.chipsAdded).
+-- Volume apostado pelos bots = Σ (antes + ChipsAdded de BetPlaced) dos assentos de bot (`bot` = true) em
+-- hand_history.summary (formato de HandHistorySink: seats[{seat,userId,bot}] + events[{type,data}]; AntesPosted.posted[], BetPlaced.chipsAdded).
 -- Sinal: resultado > 0 = a casa ganha dos humanos (deflação); < 0 = a casa perde (inflação). Alvo bots.json.
 -- ---------------------------------------------------------------------------------------------------------------------
 \echo '== M4 · resultado da casa por sala (alvo -5% a +5% do volume dos bots) =='
@@ -137,13 +140,13 @@ WITH win AS (
                  LATERAL jsonb_array_elements(ev->'data'->'posted') a
            WHERE ev->>'type' = 'AntesPosted'
              AND EXISTS (SELECT 1 FROM jsonb_array_elements(m.summary->'seats') s
-                          WHERE (s->>'seat')::int = (a->>'seat')::int AND (s->>'isBot')::boolean))
+                          WHERE (s->>'seat')::int = (a->>'seat')::int AND (s->>'bot')::boolean))
          +
          (SELECT COALESCE(sum((ev->'data'->>'chipsAdded')::bigint), 0)
             FROM jsonb_array_elements(m.summary->'events') ev
            WHERE ev->>'type' = 'BetPlaced'
              AND EXISTS (SELECT 1 FROM jsonb_array_elements(m.summary->'seats') s
-                          WHERE (s->>'seat')::int = (ev->'data'->>'seat')::int AND (s->>'isBot')::boolean)) AS apostado
+                          WHERE (s->>'seat')::int = (ev->'data'->>'seat')::int AND (s->>'bot')::boolean)) AS apostado
   FROM mao m
 ), volume AS (
   SELECT tier, count(*) AS maos, sum(apostado) AS volume_bots FROM bots_mao GROUP BY tier
@@ -187,9 +190,12 @@ FROM saldo GROUP BY cadastro ORDER BY cadastro;
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- A1 · Auditoria de conservação em banco (INV-02 / P-103). Um SELECT só (um snapshot).
--- Fichas só entram no sistema por signup_grant, daily_login, ad_reward e admin_adjust (faucets) e só saem por
+-- Fichas só entram no sistema por signup_grant, daily_login, ad_reward e admin_adjust comum (faucets) e só saem por
 -- shop_purchase (ralo). Logo, em repouso:
 --   Σ carteiras + Σ escrow + Σ bancas  =  Σ delta dos motivos acima
+-- O admin_adjust DE MESA fica fora da soma (mesma conta do quadro D9 do ajuste manual): a ficha que ele devolve já entrou
+-- antes. Assim a diferença volta a 0 depois do ajuste. Diferença ≠ 0 = -pendente_mesas quando ela está toda nas mesas
+-- (rode o diagnóstico); mesa encerrada sem ajuste continua na diferença, porque a ficha segue faltando.
 -- Mesa (table_buyin/table_cashout/crash_refund) é movimento interno e fica de fora; a banca só tem lançamentos internos.
 -- Sem o shop_purchase na soma, toda compra aparece como "ficha perdida" (P-103). Em repouso = sem cash-out em voo; com
 -- mesas ativas o escrow já está contado em Σ escrow, então a igualdade vale a qualquer momento (um snapshot só).
@@ -205,7 +211,14 @@ WITH s AS (
     (SELECT COALESCE(sum(delta) FILTER (WHERE reason = 'signup_grant'), 0)
           + COALESCE(sum(delta) FILTER (WHERE reason = 'daily_login'), 0)
           + COALESCE(sum(delta) FILTER (WHERE reason = 'ad_reward'), 0)
-          + COALESCE(sum(delta) FILTER (WHERE reason = 'admin_adjust'), 0) FROM chip_ledger)::bigint AS faucets,
+          + COALESCE(sum(delta) FILTER (WHERE reason = 'admin_adjust'
+              AND NOT EXISTS (SELECT 1 FROM wallet_operations o WHERE o.table_id = chip_ledger.ref_id)), 0)
+       FROM chip_ledger)::bigint AS faucets,
+    (SELECT COALESCE(sum(l.delta), 0) FROM chip_ledger l WHERE l.reason = 'admin_adjust'
+       AND EXISTS (SELECT 1 FROM wallet_operations o WHERE o.table_id = l.ref_id))::bigint AS ajuste_de_mesa,
+    (SELECT COALESCE(-sum(delta), 0) FROM chip_ledger WHERE reason IN ('table_buyin', 'table_cashout', 'crash_refund'))::bigint
+  + (SELECT COALESCE(-sum(delta), 0) FROM house_ledger)::bigint
+  - (SELECT COALESCE(sum(stack), 0) FROM table_escrow)::bigint AS diferenca_mesas,
     (SELECT COALESCE(-sum(delta), 0) FROM chip_ledger WHERE reason = 'shop_purchase')::bigint AS ralo_loja,
     (SELECT count(*) FROM wallets w
        WHERE w.balance <> COALESCE((SELECT sum(l.delta) FROM chip_ledger l WHERE l.user_id = w.user_id), 0))::bigint AS carteira_divergente,
@@ -215,6 +228,7 @@ WITH s AS (
 SELECT carteiras, escrow, bancas, carteiras + escrow + bancas AS sistema,
        faucets, ralo_loja, faucets - ralo_loja AS esperado,
        (carteiras + escrow + bancas) - (faucets - ralo_loja) AS diferenca,
+       ajuste_de_mesa, diferenca_mesas - ajuste_de_mesa AS pendente_mesas,
        carteira_divergente, banca_divergente,
        (carteiras + escrow + bancas) = (faucets - ralo_loja) AND carteira_divergente = 0 AND banca_divergente = 0 AS ok
 FROM s;
