@@ -217,8 +217,10 @@ void main() {
       final session = signedIn(validForMs: 5000);
       await session.accessToken(); // refresh-100 → refresh-1
       clock = clock.add(const Duration(minutes: 20));
+      api.expiresAt = clock.millisecondsSinceEpoch + 10 * 60 * 1000;
       await session.accessToken(); // refresh-1 → refresh-2
       clock = clock.add(const Duration(minutes: 20));
+      api.expiresAt = clock.millisecondsSinceEpoch + 10 * 60 * 1000;
       await session.accessToken(); // refresh-2 → refresh-3
 
       expect(

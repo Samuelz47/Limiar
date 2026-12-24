@@ -169,7 +169,7 @@ key(p) = ( T ≤ L ? 0 : 1,          // válidas antes de estouradas
 
 ### 9.1 Arquitetura
 - Uma única função **stateless**: `BotPolicy.Decide(BotContext ctx) → PlayerIntent`.
-- `BotContext` = a **mesma projeção filtrada** que um humano naquele assento recebe + `profile` + `IRandomSource` semeado com `hash(handId, seat, turnId)` (reprodutível).
+- `BotContext` = a **mesma projeção filtrada** que um humano naquele assento recebe + `profile` + `IRandomSource` semeado com HMAC-SHA256 de `(handId, seat, turnId)` com um segredo do servidor (`04` A3): reprodutível por quem tem o segredo, imprevisível para quem só vê o `handId`.
 - O `TableActor` agenda a intenção com atraso uniforme de **2.000 a 4.000 ms** e a envia pela mesma validação dos humanos.
 - Perfil sorteado ao criar o bot: Conservador 40%, Agressivo 30%, Blefador 30% (configurável em `bots.json`).
 - Ruído `ε = 5%`: com essa probabilidade, troca a decisão pela ação **adjacente** (Fold↔Call, Call↔raise mínimo, Hit↔Stay). Nunca faz all-in aleatório.
@@ -330,3 +330,4 @@ Apostas 2: C aposta 300. D (stack 120) dá all-in de 120. Todos os outros desist
 | 2026-12-04 | D-016 | §10: saída fora da vez (sair/AFK) = fold com dinheiro morto; nível da maior contribuição viva no `BuildPots`; ordem liquidação → remoção (M1-T8). Aguarda aprovação do GD | Backend & Engine Dev |
 | 2026-12-05 | D-020 | §9.3: limiares dos 3 perfis recalibrados pelo simulador (M1-T14); média de `netPerHandInAntes` em 13 seeds × 10.000 mãos: −0,01 / +0,08 / −0,23 (antes: −7 / +9 / −3). Exemplo §9.4: Agressivo passa a apostar ¾ pote. `bots.json` e BOT-01 alinhados | Game Designer |
 | 2026-12-21 | D-103 | §9.2–9.4: bots menos agressivos (P-56, M4-T22). Peso de `Beat` 0,6 → 0,59 (desliga o all-in por força), bets menores, raise 2× com limiar 0,93/0,95, call com margem maior. Mãos com all-in no simulador: 83% → 21%. Vale para as três salas. `bots.json` e BOT-01 alinhados | Game Designer |
+| 2026-12-23 | D-174 | §9.1: a semente dos bots é HMAC-SHA256 com segredo do servidor (`04` A3), e não mais `hash(handId, seat, turnId)` (SEC-P09-02). Texto alinhado ao código; nenhuma regra muda | Backend & Engine Dev |

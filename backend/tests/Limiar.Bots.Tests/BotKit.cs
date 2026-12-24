@@ -84,12 +84,18 @@ internal static class BotKit
         return r.State;
     }
 
+    /// <summary>
+    /// Segredo fixo de teste. 32 zeros dão a mesma HMAC da chave vazia (preenchimento do HMAC), que os testes
+    /// usavam antes de o segredo ser obrigatório: as sementes e as decisões esperadas não mudam.
+    /// </summary>
+    public static readonly byte[] TestSecret = new byte[BotSeed.MinSecretBytes];
+
     /// <summary>O contexto que o servidor montaria para o bot no assento <paramref name="seat"/>.</summary>
     public static BotContext Context(HandState state, int seat, BotProfile profile, IRandomSource? rng = null) =>
         new(SeatViewProjector.Project(state, seat),
             BettingRules.Legal(state, seat),
             profile,
-            rng ?? new SeededRandomSource(BotSeed.Compute(state.HandId, seat, state.TurnId)));
+            rng ?? new SeededRandomSource(BotSeed.Compute(state.HandId, seat, state.TurnId, TestSecret)));
 
     public static BotDecision Decide(BotParameters p, HandState state, int seat, BotProfile profile, IRandomSource? rng = null) =>
         new BotPolicy(p).Decide(Context(state, seat, profile, rng))

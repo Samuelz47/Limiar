@@ -4,6 +4,8 @@
 /// transporte falso). A implementação real é [SignalRTransport].
 library;
 
+import 'dart:io' show HttpStatus, WebSocketException;
+
 import 'package:signalr_netcore/signalr_client.dart';
 
 /// Único método de cliente do hub (docs/03 §3.2).
@@ -29,15 +31,25 @@ abstract interface class HubTransport {
 /// O JWT vai pelo `accessTokenFactory`. No Android/iOS o `signalr_netcore` o manda em
 /// `Authorization: Bearer` (o servidor aceita esse header e também `?access_token=`; docs/03 §3.1).
 /// O log do pacote fica desligado (nenhum logger): nem token nem carta vão para log.
-/// A reconexão automática do pacote fica desligada: o `HubClient` cuida do backoff.
+/// A reconexão automática do pacote fica desligada: o `HubClient` cuida do backoff. Isso pede uma lista
+/// de esperas vazia: sem política nenhuma, o `HubConnection` usa a padrão dele e reconecta sozinho,
+/// sem `onclose` e sem ninguém ver o `401` (P-90, P-517).
 class SignalRTransport implements HubTransport {
-  SignalRTransport({required this.hubUri, required this.accessToken});
+  SignalRTransport({
+    required this.hubUri,
+    required this.accessToken,
+    this.onUnauthorized,
+  });
 
   /// `https://<host>/hubs/table?pv=1` (o SignalR troca para `wss`).
   final Uri hubUri;
 
   /// JWT da conexão; lido a cada conexão nova.
   final Future<String> Function() accessToken;
+
+  /// O servidor recusou a conexão com `401`; recebe o JWT que ela levou (P-90). Qualquer outra falha
+  /// (rede, TLS, `5xx`, drain) não chama. A tentativa seguinte é do backoff do `HubClient`.
+  final void Function(String token)? onUnauthorized;
 
   HubConnection? _connection;
 
@@ -47,15 +59,17 @@ class SignalRTransport implements HubTransport {
     required void Function(Object? error) onClosed,
   }) async {
     await disconnect();
+    String? sent;
     final connection = HubConnectionBuilder()
         .withUrl(
           hubUri.toString(),
           options: HttpConnectionOptions(
             transport: HttpTransportType.WebSockets,
             skipNegotiation: true,
-            accessTokenFactory: accessToken,
+            accessTokenFactory: () async => sent = await accessToken(),
           ),
         )
+        .withAutomaticReconnect(retryDelays: const <int>[])
         .build();
     connection.on(kHubEventMethod, (args) {
       if (!identical(_connection, connection)) return;
@@ -74,8 +88,14 @@ class SignalRTransport implements HubTransport {
     _connection = connection;
     try {
       await connection.start();
-    } catch (_) {
+    } catch (e) {
       if (identical(_connection, connection)) _connection = null;
+      final token = sent;
+      if (token != null &&
+          e is WebSocketException &&
+          e.httpStatusCode == HttpStatus.unauthorized) {
+        onUnauthorized?.call(token);
+      }
       rethrow;
     }
   }

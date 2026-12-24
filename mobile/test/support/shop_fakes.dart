@@ -54,6 +54,12 @@ class FakeShopServer implements RestClient {
   FakeShopServer({this.balance = 3150});
 
   int balance;
+
+  /// `inPlay` do `GET /api/wallet` (escrow do assento, `03` §3.7).
+  int inPlay = 0;
+
+  /// Quantas das próximas leituras do saldo caem na rede.
+  int failWallet = 0;
   final Set<String> owned = <String>{
     'theme_graphite',
     'back_plain',
@@ -141,9 +147,13 @@ class FakeShopServer implements RestClient {
         equipped[body['type'] as String] = sku;
         return const RestResponse(204, null);
       case 'GET /api/wallet':
+        if (failWallet > 0) {
+          failWallet--;
+          throw const RestNetworkException('timeout');
+        }
         return RestResponse(
           200,
-          <String, Object?>{'balance': balance, 'inPlay': 0},
+          <String, Object?>{'balance': balance, 'inPlay': inPlay},
         );
       case 'GET /api/me':
         return RestResponse(200, <String, Object?>{

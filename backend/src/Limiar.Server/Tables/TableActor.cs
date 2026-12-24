@@ -313,11 +313,18 @@ public sealed partial class TableActor : IAsyncDisposable
         if (decision is null)
             return; // nada a decidir (já escolheu a carta, não é a vez)
         if (decision.IsFallback)
-            _services.Log.LogWarning("Mesa {TableId}: BOT_FALLBACK no assento {Seat}: {Reason}", TableId, due.Seat, decision.FallbackReason);
+            LogBotFallback(_services.Log, TableId, due.Seat, decision);
 
         var result = Apply(new PlayHand(decision.Command), At(due.DueAtMs));
         if (!result.Ok)
             _services.Log.LogError("Mesa {TableId}: comando do bot no assento {Seat} recusado ({Code})", TableId, due.Seat, result.Code);
+    }
+
+    /// <summary>Warning só com o código; a intenção do bot fica em Debug (SEC-P09-03).</summary>
+    internal static void LogBotFallback(ILogger log, string tableId, int seat, BotDecision decision)
+    {
+        log.LogWarning("Mesa {TableId}: BOT_FALLBACK no assento {Seat} ({Code})", tableId, seat, decision.FallbackCode);
+        log.LogDebug("Mesa {TableId}: BOT_FALLBACK no assento {Seat}, detalhe: {Reason}", tableId, seat, decision.FallbackReason);
     }
 
     private void OnCleanup(HandCleanupDue due)

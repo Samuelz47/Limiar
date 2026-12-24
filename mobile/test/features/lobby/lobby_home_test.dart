@@ -2,9 +2,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:limiar/app/theme/table_themes.dart';
 import 'package:limiar/core/net/hub_client.dart';
+import 'package:limiar/core/pixel/pixel.dart';
 import 'package:limiar/core/time/server_clock.dart';
 import 'package:limiar/features/lobby/lobby_flow.dart';
 import 'package:limiar/features/table/background/felt_background.dart';
+import 'package:limiar/features/table/layout/table_top_bar.dart';
+import 'package:limiar/features/table/widgets/leave_confirm.dart';
 
 import '../../support/hub_fakes.dart';
 import '../../support/table_harness.dart' show loadAppFonts, useScreen;
@@ -135,6 +138,206 @@ void main() {
       server.requests.where((r) => r.path == '/api/wallet').length,
       greaterThan(before),
     );
+  });
+
+  group('P-483: volta da mesa', () {
+    String balanceShown(WidgetTester tester) => tester
+        .widget<PixelDigits>(find.byKey(const Key('lobby-balance')))
+        .text;
+
+    int walletCalls() =>
+        server.requests.where((r) => r.path == '/api/wallet').length;
+
+    Future<void> settle(WidgetTester tester) async {
+      await tester.pump();
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+    }
+
+    /// Lobby com 3150, senta (600 na mesa).
+    Future<void> openAndSit(WidgetTester tester) async {
+      await open(tester);
+      expect(balanceShown(tester), formatChips(3150));
+      server
+        ..balance = 2550
+        ..inPlay = 600;
+      transport.push(snapshotFrame(1));
+      await settle(tester);
+      expect(find.byKey(const Key('table-screen')), findsOneWidget);
+    }
+
+    Future<void> tapSair(WidgetTester tester) async {
+      transport.autoReply['LeaveTable'] = (_) => <String, dynamic>{
+            'ok': true,
+            'commandId': 'c',
+            'stateVersion': 2,
+            'error': null,
+          };
+      await tester.tap(find.byKey(LeaveConfirmKeys.leave));
+      await settle(tester);
+    }
+
+    Future<void> leaveByButton(WidgetTester tester) async {
+      await tester.tap(find.byKey(kTableBackKey));
+      await tester.pump();
+      await tapSair(tester);
+    }
+
+    void cashOut() => server
+      ..balance = 3400
+      ..inPlay = 0;
+
+    testWidgets('botão sair: o lobby mostra o saldo do servidor', (tester) async {
+      await openAndSit(tester);
+      cashOut();
+      await leaveByButton(tester);
+      expect(balanceShown(tester), formatChips(3400));
+    });
+
+    testWidgets('voltar do sistema na mesa não é volta ao lobby: nada é enviado',
+        (tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(540, 1000);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        WidgetsApp(
+          color: const Color(0xFF000000),
+          pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
+            settings: settings,
+            pageBuilder: (context, a, b) => builder(context),
+          ),
+          home: LobbyFlow(hub: hub, rest: authedFor(server)),
+        ),
+      );
+      await settle(tester);
+      transport.push(snapshotFrame(1));
+      await settle(tester);
+      final calls = walletCalls();
+      // rota raiz: o sistema fecha o app; ao reabrir, o `initState` lê o saldo
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(find.byKey(const Key('table-screen')), findsOneWidget);
+      expect(transport.calls('LeaveTable'), isEmpty);
+      expect(walletCalls(), calls);
+    });
+
+    testWidgets('expulsão (PlayerRemoved): saldo novo', (tester) async {
+      await openAndSit(tester);
+      cashOut();
+      transport.push(removedFrame(2, reason: 'afk'));
+      await settle(tester);
+      expect(find.text('JOGAR'), findsOneWidget);
+      expect(balanceShown(tester), formatChips(3400));
+    });
+
+    testWidgets('conexão caiu e o Resync diz NOT_SEATED: saldo novo',
+        (tester) async {
+      await openAndSit(tester);
+      cashOut();
+      transport.autoReply['Resync'] = (_) => <String, dynamic>{
+            'ok': false,
+            'commandId': 'c',
+            'error': <String, dynamic>{'code': 'NOT_SEATED', 'message': 'x'},
+          };
+      await tester.runAsync(
+        () => hub.resync('tbl_a').then<void>((_) {}, onError: (Object _) {}),
+      );
+      await settle(tester);
+      expect(find.text('JOGAR'), findsOneWidget);
+      expect(balanceShown(tester), formatChips(3400));
+    });
+
+    testWidgets('sair da fila: nada foi debitado e nada é relido', (tester) async {
+      transport.autoReply['JoinMatchmaking'] = (_) => <String, dynamic>{
+            'ok': true,
+            'commandId': 'c',
+            'stateVersion': 1,
+            'error': null,
+          };
+      transport.autoReply['CancelMatchmaking'] =
+          transport.autoReply['JoinMatchmaking']!;
+      await open(tester);
+      final calls = walletCalls();
+      await tapText(tester, 'JOGAR');
+      await tapText(tester, 'CANCELAR');
+      expect(find.text('JOGAR'), findsOneWidget);
+      expect(walletCalls(), calls);
+      expect(balanceShown(tester), formatChips(3150));
+    });
+
+    testWidgets('sem rede na volta: tenta de novo', (tester) async {
+      await openAndSit(tester);
+      cashOut();
+      server.failWallet = 2;
+      await leaveByButton(tester);
+      expect(balanceShown(tester), formatChips(3150));
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 2));
+      await settle(tester);
+      expect(balanceShown(tester), formatChips(3400));
+    });
+
+    testWidgets('cash-out atrasado: consulta de novo até o inPlay zerar',
+        (tester) async {
+      await openAndSit(tester);
+      await leaveByButton(tester); // o ack chega antes do cash-out
+      expect(balanceShown(tester), formatChips(2550));
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+      expect(balanceShown(tester), formatChips(2550));
+      cashOut();
+      await tester.pump(const Duration(seconds: 2));
+      await settle(tester);
+      expect(balanceShown(tester), formatChips(3400));
+      final calls = walletCalls();
+      await tester.pump(const Duration(seconds: 60));
+      await settle(tester);
+      expect(walletCalls(), calls, reason: 'inPlay 0: para de consultar');
+    });
+
+    testWidgets('inPlay 0 na 1ª resposta: confirma uma vez e para',
+        (tester) async {
+      await openAndSit(tester);
+      // o servidor lê o saldo antes do escrow: a 1ª resposta pode vir com o saldo velho
+      server.inPlay = 0;
+      final before = walletCalls();
+      await leaveByButton(tester);
+      server.balance = 3400;
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+      expect(balanceShown(tester), formatChips(3400));
+      await tester.pump(const Duration(seconds: 60));
+      await settle(tester);
+      expect(walletCalls() - before, 2);
+    });
+
+    testWidgets('cash-out preso (quarentena): desiste depois das tentativas',
+        (tester) async {
+      await openAndSit(tester);
+      final before = walletCalls();
+      await leaveByButton(tester);
+      for (final d in kCashOutRechecks) {
+        await tester.pump(d);
+        await settle(tester);
+      }
+      await tester.pump(const Duration(seconds: 120));
+      await settle(tester);
+      expect(walletCalls() - before, 1 + kCashOutRechecks.length);
+    });
+
+    testWidgets('sentou de novo: para de consultar o saldo da mesa anterior',
+        (tester) async {
+      await openAndSit(tester);
+      await leaveByButton(tester);
+      final calls = walletCalls();
+      transport.push(snapshotFrame(3, tableId: 'tbl_b'));
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 60));
+      await settle(tester);
+      expect(walletCalls(), calls);
+    });
   });
 
   testWidgets('tema equipado no servidor tinge o feltro da mesa', (tester) async {

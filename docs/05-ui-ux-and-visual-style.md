@@ -252,6 +252,8 @@ Posições dos oponentes por tamanho de mesa (o jogador local fica sempre embaix
 
 | Jogadores | Posições (sentido horário a partir do jogador local) |
 |---|---|
+| 2 (mesa esperando) | O3 topo centro |
+| 3 (mesa esperando) | O2 topo esquerda, O4 topo direita |
 | 4 | O1 lateral esquerda, O3 topo centro, O5 lateral direita |
 | 5 | O1 lateral esquerda, O2 topo esquerda, O4 topo direita, O5 lateral direita |
 | 6 | O1, O2, O3, O4, O5 (todas) |
@@ -276,7 +278,7 @@ Posições dos oponentes por tamanho de mesa (o jogador local fica sempre embaix
 
 | Tela | Estrutura (topo → polegar) |
 |---|---|
-| Lobby | Saldo (`PixelDigits`) no canto superior · 3 cartões de sala (ante, buy-in, online; vêm do servidor) · seletor de buy-in · fileira `PRÊMIOS` / `LOJA` / `PERFIL` (3 atalhos, M4-T10) logo acima do `JOGAR` · `JOGAR` (primário, na zona do polegar). Com texto ampliado, o "N jogando" vai para baixo do ante, e as 3 salas e o buy-in cabem em 360×640. Quando não cabe (aviso de erro, ou barras do sistema tirando altura), a parte de cima rola e os atalhos, o aviso e o `JOGAR` ficam fixos no pé |
+| Lobby | Saldo (`PixelDigits`) no canto superior · 3 cartões de sala (ante, buy-in, online; vêm do servidor) · seletor de buy-in · fileira `PRÊMIOS` / `LOJA` / `PERFIL` (3 atalhos, M4-T10) logo acima do `JOGAR` · `JOGAR` (primário, na zona do polegar). Com texto ampliado, o "N jogando" vai para baixo do ante, e as 3 salas e o buy-in cabem em 360×640. Quando não cabe (aviso de erro, ou barras do sistema tirando altura), a parte de cima rola e os atalhos, o aviso e o `JOGAR` ficam fixos no pé. Na volta da mesa (botão, fim da mesa, expulsão ou `NOT_SEATED`), relê `/api/me`, `/api/wallet` e `/api/rooms`; como o cash-out termina depois do ack, o `/api/wallet` é relido 1 s depois e, enquanto vier `inPlay` > 0 ou a rede falhar, mais vezes (2, 4, 8 e 16 s depois). O saldo na tela é sempre o que o servidor devolveu (P-483) |
 | Recompensas | Calendário de 7 dias da sequência (cada dia é uma fase da lua, `rewards/moon_day_<d>`; resgatado = selo `stamp_claimed` sobre a lua em painel `felt800`; hoje = borda `gold500` piscando; futuro = sprite em tons de grafite por `ColorFilter` com cadeado, mas o halo dourado do dia 7 fica aceso) · `RESGATAR` · 3 slots de vídeo (`ASSISTIR +300`) · contagem regressiva até `nextResetUtc` |
 | Loja | Abas Mesa / Verso / Avatar · grade 2 colunas com prévia viva (a do verso é o `CardWidget` em idle) · preço numa linha (moeda + fichas) acima de `COMPRAR` / `EQUIPAR` |
 | Perfil | Botão de ajustes (`icons/settings`, o mesmo da mesa) no canto do título: abre o sheet Som / Vibração / Reduzir movimento da mesa (`§5.5`); o voltar do sistema fecha o sheet antes de sair da tela. Rola só quando não cabe (360×640 com texto grande) · avatar, nome gerado, saldo (`PixelDigits`), itens equipados (Mesa / Verso / Avatar) · aviso "conta convidada: vincular em breve" · `Privacidade dos anúncios` (só onde o UMP exige, §4.6) · fileira `LICENÇAS` (abre a tela de Licenças) / `IR PARA A LOJA` (atalho para a Loja) |
@@ -484,6 +486,7 @@ Física: `SpringSimulation` + `AnimationController.animateWith` (sem pacote extr
 | Receber carta, ficha batendo | `lightImpact()` |
 | Começo do **seu** turno; cada segundo ≤ 3 s no seu turno | `mediumImpact()` |
 | All-in (seu), vitória | `heavyImpact()` |
+| Resgate de recompensa (login diário ou vídeo confirmado pelo servidor), com `sfx_purchase` (`§6`) | `mediumImpact()` |
 | Seu estouro | `heavyImpact()` + `heavyImpact()` com 90 ms de intervalo |
 
 ### 5.5 Acessibilidade de movimento
@@ -558,3 +561,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior da mesa; fora dela, n
 | 2026-12-23 | D-148 | §4.2, §5.5 e §6: ajustes Som / Vibração / Reduzir movimento guardados no aparelho e valendo no app inteiro (P-45); `sfx_ui` nos botões do lobby (P-46); tela de Licenças aberta pelo Perfil (P-65). Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |
 | 2026-12-23 | D-153 | §4.2, §5.5 e §6: o sheet de ajustes da mesa também abre pelo Perfil (P-422); o Perfil rola quando não cabe; nota de que o backup do Android fica desligado (SEC-M4L2-09 b, P-119). Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |
 | 2026-12-23 | D-158 | §4.2: com texto ampliado o cartão de sala empilha ante e "N jogando", e o lobby rola a parte de cima quando não cabe, com o `JOGAR` e os atalhos fixos no pé (P-443); §5.5: o voltar do sistema fecha o sheet de ajustes também na mesa (P-442), e a frase sobre a leitura antes do 1º quadro volta para a linha dos ajustes guardados. Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |
+| 2026-12-23 | D-168 | §4: posições dos oponentes com menos de 4 sentados (P-37); §4.2: o lobby relê o saldo na volta da mesa (P-483); §5.4: haptic `medium` e `sfx_purchase` no resgate de recompensa (P-123). Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |

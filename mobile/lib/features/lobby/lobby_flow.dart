@@ -41,6 +41,18 @@ import 'lobby_controller.dart';
 import 'lobby_screen.dart';
 import 'rooms.dart';
 
+/// Novas consultas do saldo depois da volta da mesa (P-483), enquanto o servidor ainda mostrar
+/// fichas em jogo (`inPlay` > 0): o ack do `LeaveTable` e o `PlayerRemoved` chegam antes do
+/// cash-out. Esgotadas (cash-out em quarentena no servidor), o saldo volta a ser lido na próxima
+/// abertura do lobby.
+const List<Duration> kCashOutRechecks = <Duration>[
+  Duration(seconds: 1),
+  Duration(seconds: 2),
+  Duration(seconds: 4),
+  Duration(seconds: 8),
+  Duration(seconds: 16),
+];
+
 /// Telas fora da mesa que o lobby abre (M4-T10, P-121).
 enum LobbyPage { lobby, rewards, shop, profile, licenses }
 
@@ -92,6 +104,10 @@ class _LobbyFlowState extends State<LobbyFlow> {
   LobbyPage _page = LobbyPage.lobby;
   bool _wasInLobby = true;
 
+  /// Próxima consulta do saldo depois da volta da mesa e a volta a que ela pertence.
+  Timer? _recheck;
+  int _tableVisit = 0;
+
   /// Sonda de sincronia do playtest (M3-T15): só com `--dart-define=SYNC_PROBE=true`, nunca em `prod`.
   SyncProbe? _probe;
   ProviderSubscription<TableState?>? _probeSub;
@@ -133,7 +149,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
       _probeSub = _container.listen(tableStoreProvider, probe.onState);
     }
     _controller = LobbyController(hub: widget.hub)
-      ..addListener(_closeSettingsOnSeatChange)
+      ..addListener(_onSeatChange)
       ..addListener(_forgetTable)
       ..addListener(_ensureTable);
     _statusSub = widget.hub.statusChanges.listen((s) {
@@ -170,10 +186,12 @@ class _LobbyFlowState extends State<LobbyFlow> {
 
   /// Saldo, salas e `equipped` ao abrir o lobby e ao voltar para ele. Falha de rede deixa o que já
   /// estava na tela (lista local de salas incluída).
-  Future<void> _loadHome() async {
+  ///
+  /// Sem [wallet], quem chama cuida do saldo.
+  Future<void> _loadHome({bool wallet = true}) async {
     final profile = _profile;
     if (profile == null) return;
-    unawaited(_wallet?.refresh());
+    if (wallet) unawaited(_wallet?.refresh());
     try {
       final me = await profile.me();
       if (!mounted) return;
@@ -190,11 +208,42 @@ class _LobbyFlowState extends State<LobbyFlow> {
     }
   }
 
-  /// O sheet de ajustes é um só para o Perfil e a mesa: não passa aberto de um para o outro.
-  void _closeSettingsOnSeatChange() {
+  /// Sentou ou levantou. O sheet de ajustes é um só para o Perfil e a mesa: não passa aberto de um
+  /// para o outro. Na volta (botão, fim da mesa, expulsão ou `NOT_SEATED` depois de uma queda), o
+  /// lobby é recarregado do servidor (P-483).
+  void _onSeatChange() {
     if (_wasInLobby == _controller.inLobby) return;
     _wasInLobby = _controller.inLobby;
     _closeSettings();
+    _recheck?.cancel();
+    final visit = ++_tableVisit;
+    if (!_wasInLobby) return;
+    unawaited(_loadHome(wallet: false));
+    unawaited(_settleWallet(visit, 0));
+  }
+
+  /// Saldo depois da mesa: o que o `GET /api/wallet` devolver, sem conta no app. Consulta de novo
+  /// enquanto houver `inPlay` (ou falha de rede). A primeira resposta sempre é confirmada: o
+  /// servidor lê o saldo antes do escrow, e o cash-out pode terminar entre as duas leituras.
+  Future<void> _settleWallet(int visit, int attempt) async {
+    final profile = _profile;
+    if (profile == null) return;
+    int? inPlay;
+    try {
+      final w = await profile.wallet();
+      if (!mounted || visit != _tableVisit) return;
+      _wallet?.set(w.balance);
+      inPlay = w.inPlay;
+    } on Object {
+      // sem rede: tenta de novo abaixo
+    }
+    if (!mounted || visit != _tableVisit) return;
+    if (attempt > 0 && inPlay == 0) return;
+    if (attempt >= kCashOutRechecks.length) return;
+    _recheck = Timer(
+      kCashOutRechecks[attempt],
+      () => unawaited(_settleWallet(visit, attempt + 1)),
+    );
   }
 
   void _closeSettings() =>
@@ -237,8 +286,9 @@ class _LobbyFlowState extends State<LobbyFlow> {
   @override
   void dispose() {
     unawaited(_statusSub?.cancel());
+    _recheck?.cancel();
     _controller
-      ..removeListener(_closeSettingsOnSeatChange)
+      ..removeListener(_onSeatChange)
       ..removeListener(_forgetTable)
       ..removeListener(_ensureTable)
       ..dispose();

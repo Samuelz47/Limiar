@@ -11,5 +11,5 @@ namespace Limiar.Bots;
 /// </summary>
 /// <param name="View">Projeção do assento do bot (<c>ViewerSeat</c> obrigatório).</param>
 /// <param name="Legal">Ações legais do turno de aposta (o mesmo <c>legal</c> do <c>TurnStarted</c>); <c>null</c> fora dele.</param>
-/// <param name="Random">Semeada com <see cref="BotSeed.Compute"/>(<c>handId</c>, <c>seat</c>, <c>turnId</c>) para ser reprodutível.</param>
+/// <param name="Random">Semeada com <see cref="BotSeed.Compute"/>(<c>handId</c>, <c>seat</c>, <c>turnId</c>, segredo) para ser reprodutível.</param>
 public sealed record BotContext(SeatView View, LegalActions? Legal, BotProfile Profile, IRandomSource Random);

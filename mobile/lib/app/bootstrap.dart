@@ -7,6 +7,8 @@ library;
 
 import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../contracts/protocol.dart' show kProtocolVersion;
 import '../core/ads/rewarded_factory.dart';
 import '../core/ads/rewarded_service.dart';
@@ -47,10 +49,13 @@ AppServices buildServices(
   String? fixedAccessToken,
   TokenStore? store,
   String? platform,
+  @visibleForTesting Uri? hubUri,
 }) {
-  final uri = flavor.hubUri(kProtocolVersion);
+  final uri = hubUri ?? flavor.hubUri(kProtocolVersion);
   if (uri == null) return const AppServices();
 
+  // O hub alimenta este relógio e a sessão o usa para saber quando o access vence (P-90).
+  final clock = ServerClock();
   final fixed = fixedAccessToken ?? flavor.accessToken;
   final AuthSession? auth;
   final AccessTokenSource tokens;
@@ -66,6 +71,7 @@ AppServices buildServices(
       store: store ?? SecureTokenStore(),
       platform: platform ?? (Platform.isIOS ? 'ios' : 'android'),
       appVersion: kAppVersion,
+      clock: clock,
     );
     auth = session;
     tokens = session.accessToken;
@@ -74,8 +80,12 @@ AppServices buildServices(
   }
 
   final hub = HubClient(
-    transport: SignalRTransport(hubUri: uri, accessToken: tokens),
-    clock: ServerClock(),
+    transport: SignalRTransport(
+      hubUri: uri,
+      accessToken: tokens,
+      onUnauthorized: auth?.rejectAccess,
+    ),
+    clock: clock,
   );
   return AppServices(hub: hub, auth: auth, rest: rest, rewarded: rewarded);
 }
