@@ -32,7 +32,7 @@
 > • Mesas de 4 a 6 jogadores, em salas para todo ritmo: Novato, Intermediária e Alta.
 > • Cartas com valor de −1 a 7: uma carta pode salvar uma mão estourada.
 > • Aposte, aumente, pague ou desista. Blefar também faz parte.
-> • Rodadas rápidas, para jogar com uma mão só.
+> • Rodadas rápidas.
 >
 > **Fichas virtuais**
 > As fichas não valem dinheiro, não podem ser sacadas e não se trocam por prêmios. Você começa com fichas de boas-vindas, ganha mais com o bônus diário e, se quiser, assistindo a vídeos. Há **compras opcionais no app** de pacotes com um número fixo de fichas; tudo o que se compra também se consegue de graça.
@@ -78,7 +78,7 @@ Os Termos pedem 18 anos em qualquer caso.
 | Imagem de destaque do Google Play | 1024×500, sem transparência (conferir no console) | 1 |
 | Capturas de celular (Play) | JPEG ou PNG de 24 bits sem transparência, cada lado entre 320 e 3840 px, de preferência 1080×1920; [regras](https://support.google.com/googleplay/android-developer/answer/9866151) | 4 a 8 (mínimo 2) |
 | Capturas de iPhone com Dynamic Island (App Store) | tamanhos da [tabela da Apple](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) | pelo menos 1; usar 5 |
-| Capturas de iPad de 13" (App Store) | **o app declara iPad** (`TARGETED_DEVICE_FAMILY = 1,2`): ou se produzem capturas de iPad, ou o app passa a ser só de iPhone (task do app) | pelo menos 1 |
+| Capturas de iPad de 13" (App Store) | O app sai também para iPad (PO): tiradas no **simulador de iPad de 13" do Xcode**, no Mac do PO. O layout no iPad **ainda não foi conferido** (task do app): tirar só depois dela | 5, as mesmas telas do iPhone (mínimo 1) |
 | Captura da tela de compra (revisão de cada produto na Apple) | 1 por produto de compra, do app real | 3 ⏳ |
 
 Telas a capturar, nesta ordem, com a legenda: (1) mesa em "Puxar ou Parar" — "Chegue ao limite, sem passar"; (2) showdown — "Revele e leve o pote"; (3) lobby e salas — "Três salas, seu ritmo"; (4) loja de itens — "Personalize sua mesa"; (5) recompensas — "Fichas grátis todo dia". Em 1 e 2, **evitar o seletor de valor de aposta aberto** (a Apple pede imagens que sirvam a todas as idades, regra 2.3.8). A Apple também pede que as imagens deixem claro o que é pago (2.3.2): a captura da loja de fichas, se usada, mostra "compra no app".

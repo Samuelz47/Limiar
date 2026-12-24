@@ -1,6 +1,6 @@
 # docs/release: textos da loja, documentos legais e o que falta para publicar
 
-Os textos para o público estão prontos (M4-T37, D-180). **Publicar no site e enviar às lojas é ação do PO.** Sem parecer de advogado na v1.0 (D-176): cada ponto jurídico foi respondido com fonte oficial ou virou um risco escrito (abaixo). Isto **não é parecer jurídico**.
+Os textos para o público estão prontos (M4-T37, D-180). **Publicar no site e enviar às lojas é ação do PO.** **Não houve revisão jurídica** (D-176; o PO não tem advogado): cada ponto foi respondido com fonte oficial ou virou um **risco conhecido, decisão do PO** (abaixo). Isto **não é parecer jurídico**.
 
 | Arquivo | O que é | Vai para o público? |
 |---|---|---|
@@ -29,10 +29,9 @@ Regras para gerar as páginas: os comentários HTML (`<!-- … -->`) não aparec
 ## Marcas dentro dos textos
 
 - **`{{DOCUMENTO_DO_VENDEDOR}}` e `{{ENDERECO_DO_VENDEDOR}}`** (Termos §5; saem se a venda ficar desligada): **o repositório é público**, então CPF, CNPJ e endereço **nunca** entram em arquivo, commit, PR ou mensagem. São preenchidos só na página publicada, fora do git, depois da decisão pessoa física ou empresa (P-569). A M4-T31 não publica a página enquanto sobrar `{{`, e o HTML já preenchido não volta para o repositório.
-- **`[REVISÃO JURÍDICA]`** (Termos §5.1 e FAQ) e **`[PO]`** (Termos §5.1, dívida de fichas): **não publicar com eles**. O primeiro sai com a resposta do advogado (P-567) e o segundo com o seu OK no #220. Saem também se a venda ficar desligada.
-- **`[PO]` na Política §9** (país do backup): **não publicar** sem preencher, com a venda ligada ou desligada.
+- **Dois `[PO]` na Política §9** (onde ficam as cópias automáticas da hospedagem e a cópia externa): **não publicar** sem preencher, com a venda ligada ou desligada.
 - **⏳ Em construção** (`<!-- M4-Txx -->`): descreve função que o app ainda não tem (compra: M4-T39/T40; salvar e excluir conta: M4-T33/T34; prazos de limpeza automática). Quem entrega a task tira o ⏳. **Antes de enviar às lojas (M4-T16), procurar `⏳` e `Em construção`: não pode sobrar nada que o build não faça.**
-- **`<!-- venda:inicio -->` … `<!-- venda:fim -->`** e **`<!-- venda -->`**: trechos que **saem se o app for publicado com a venda desligada** (a M4-T38 recomenda isso até a consulta do P-567). Nesse caso, também: na ficha, seguir "Se o app for enviado antes da compra"; no formulário, "compras no app: não" e sem a linha de compras e de faixa de idade.
+- **`<!-- venda:inicio -->` … `<!-- venda:fim -->`** e **`<!-- venda -->`**: trechos que **saem se o app for publicado com a venda desligada** (a M4-T38 recomenda isso por causa do risco P-567). Nesse caso, também: na ficha, seguir "Se o app for enviado antes da compra"; no formulário, "compras no app: não" e sem a linha de compras e de faixa de idade.
 - Se os blocos de venda saírem, renumerar as seções dos Termos (a §5 some).
 - **`politica-das-lojas.md` e `docs/02` §8 são da M4-T38** e os prazos e a exclusão, da M4-T33 (`03` §3.8). Se esses PRs mudarem antes do merge, os textos mudam junto.
 
@@ -52,7 +51,7 @@ Fontes citadas: [LGPD](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/
 | Direitos e prazo de resposta | Lista do art. 18; **15 dias** | LGPD arts. 18 e 19; agente de pequeno porte tem prazo em dobro, mas prometemos 15 | Não (promessa a cumprir) |
 | Decisões automáticas | Só marcam; uma pessoa decide; revisão por e-mail | LGPD art. 20; `04` A5 | Não |
 | Incidente de segurança | Comunicar ANPD e afetados | LGPD art. 48; Res. 15/2024 (3 dias úteis, em dobro para pequeno porte) | Não (o PO precisa saber o prazo) |
-| Transferência internacional | Servidor no Brasil (o bloco de IP dele é registrado no Brasil). Google fora: cláusulas-padrão da LGPD nos dados de anúncio. **Backup: país em aberto** | LGPD art. 33; Res. 19/2024 | Sim: o backup ainda não foi contratado (P-98). Fora do Brasil, é preciso cláusula de transferência com o provedor. O [Backblaze B2 não tem região no Brasil](https://www.backblaze.com/docs/cloud-storage-data-regions) |
+| Transferência internacional | Servidor no Brasil (o bloco de IP dele é registrado no Brasil; o PO confirma no painel). Google fora: cláusulas-padrão da LGPD nos dados de anúncio. **Cópias da hospedagem e backup externo: local em aberto** | LGPD art. 33; Res. 19/2024 | Sim: se alguma cópia ficar fora do Brasil, é preciso cláusula de transferência com o provedor. O backup externo ainda não foi contratado (P-98) e o [Backblaze B2 não tem região no Brasil](https://www.backblaze.com/docs/cloud-storage-data-regions) |
 | Aviso de bots | Nos Termos, FAQ e loja; sem selo na mesa | D-176; CDC art. 6º, III (informação) | Sim, pequeno: quem não lê a loja pode dizer que não sabia; uma linha na tela de salas resolveria |
 | Ajuste de saldo, suspensão e contestação | Aviso, ajuste ou suspensão, sempre com pessoa e recurso respondido em 15 dias | CDC art. 51, IV (cláusula abusiva) | Sim: punição desproporcional é contestável. Procedimento na P-509 |
 | Limitação de responsabilidade | Só o que a lei permite (perda de conta não salva, falha externa), sem afastar direitos | CDC arts. 14, §3º, 25 e 51, I | Pequeno: cláusula que atenue indenização é nula |
@@ -72,8 +71,8 @@ Fontes citadas: [LGPD](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/
 |---|---|---|---|
 | R1 | **Vender no Brasil como pessoa física publica dados seus.** O Decreto 7.962, art. 2º, pede nome, CPF ou CNPJ e **endereço físico** em quem vende por meio eletrônico. No Brasil, **o vendedor é o PO nas duas lojas** ([Google](https://support.google.com/googleplay/android-developer/answer/7645364?hl=en): o Brasil não está na lista em que o Google vende; [Apple](https://developer.apple.com/support/downloads/terms/exhibits/Exhibits-to-Schedule-2-and-3-Portuguese-Brazil.pdf): age como agente do desenvolvedor, conforme a M4-T38), e o Play mostra o endereço completo de quem monetiza (P-538, P-569) | Alta | CNPJ com endereço comercial antes de vender (perguntar a um contador qual tipo), ou publicar com a venda desligada. Com CNPJ, ver a linha do Marco Civil |
 | R2 | **Recusar reembolso nos 7 dias porque a ficha foi gasta pode não valer:** o CDC art. 49 não traz exceção para conteúdo usado, e o art. 51, II anula cláusula que tire o reembolso. A dívida de fichas (quando a loja devolve o dinheiro) pode ser vista como ônus ao consumidor | Alta | Consulta ao advogado antes de ligar a venda (P-567); se a resposta for não, aceitar todo pedido em 7 dias |
-| R3 | **ECA Digital e autodeclaração.** Se o jogo for "equivalente" a jogo de azar, a lei pede verificação de idade sem autodeclaração, e a conta convidada nasce sem perguntar idade. Só a compra usa o sinal de idade da loja | Alta | Sinal de idade da loja também na abertura (P-568); consulta curta com advogado antes de ligar a venda (P-567) |
-| R4 | **Venda de fichas apostáveis** pode ser discutida como jogo de azar (Contravenções, art. 50) | Alta | Publicar com a venda desligada até a consulta (P-567) |
+| R3 | **ECA Digital e autodeclaração.** Se o jogo for "equivalente" a jogo de azar, a lei pede verificação de idade sem autodeclaração, e a conta convidada nasce sem perguntar idade. Só a compra usa o sinal de idade da loja | Alta | Sinal de idade da loja também na abertura (P-568). Sem isso, risco conhecido, decisão do PO |
+| R4 | **Venda de fichas apostáveis** pode ser discutida como jogo de azar (Contravenções, art. 50) | Alta | Publicar com a venda desligada. Ligar é risco conhecido, decisão do PO (P-567) |
 | R5 | Legítimo interesse para o contato com o Google e o anúncio não personalizado não foi confirmado pela ANPD para kits de anúncio | Baixa | Pedir consentimento também no Brasil (menos receita) se a ANPD orientar diferente |
 | R6 | A Política promete prazos que **o código ainda não limpa** (marcados ⏳). Publicar com o ⏳ é honesto; tirar o ⏳ sem a limpeza, não | Média | Task de limpeza (`limiar_purge_personal_data`, `03` §5.1) antes do release |
 | R7 | Marca "Limiar" com conflito aberto (`busca-de-marca.md`) | Alta | P-11 |
@@ -95,7 +94,8 @@ São os mesmos da `03` §3.8.8 (M4-T33). Só **mãos**, **cópias de segurança*
 | Marca de bônus de conta excluída | 12 meses | Impede recriar para ganhar bônus |
 | Marca do aparelho nas compras de conta excluída | 180 dias | Impede recriar para escapar da suspensão por reembolsos (M4-T38) |
 | `hand_history` | 30 dias, mais 30 no backup remoto | Já implementado (D-150) |
-| Backups | 7 dias na VPS, 30 na remota | Já implementado |
+| Backups nossos | 7 dias na VPS, 30 na remota | Já implementado |
+| Cópias automáticas da VPS (hospedagem) | Semanais, até serem substituídas por mais novas | [Padrão da Hostinger](https://docs.hostinger.com/vps/snapshots-and-backups); ela não publica o número de cópias guardadas. O PO confere no painel |
 | Lista de contas excluídas | 40 dias | Não ressuscitar conta ao restaurar backup |
 | Logs | Rotação por tamanho (3 × 10 MB) | Já implementado |
 | E-mails de atendimento | 12 meses; 5 anos se ligados a compra | CDC art. 27 (5 anos para reparação) |
@@ -109,8 +109,8 @@ São os mesmos da `03` §3.8.8 (M4-T33). Só **mãos**, **cópias de segurança*
 | 3 | Depositar a marca no INPI (classes 9 e 41, e avaliar 28 e 42), se o nome for mantido | PO (+ agente de PI) | aberto |
 | 4 | **Registro comercial na Stability AI** (P-18): stability.ai/community-license | PO | aberto |
 | 5 | Licença do LoRA `nerijs/pixel-art-xl`: declarada como CreativeML Open RAIL-M, permite o uso das imagens (`originalidade.md` §3) | — | feito |
-| 6 | **Termos, Política e FAQ** prontos, sem pontos jurídicos em aberto (riscos R1 a R7) | GD | feito (M4-T37); **PO** aprova |
-| 7 | Escolher e contratar o backup (P-98) e preencher o `[PO]` do país na Política §9; na hora de publicar, preencher `{{DOCUMENTO_DO_VENDEDOR}}` e `{{ENDERECO_DO_VENDEDOR}}` fora do git (P-569) | PO | aberto |
+| 6 | **Termos, Política e FAQ** prontos (riscos R1 a R7; sem revisão jurídica) | GD | feito (M4-T37); **PO** aprova |
+| 7 | Preencher os dois `[PO]` da Política §9: local das cópias automáticas (painel da hospedagem) e país do backup externo (P-98). Na hora de publicar, preencher `{{DOCUMENTO_DO_VENDEDOR}}` e `{{ENDERECO_DO_VENDEDOR}}` fora do git (P-569) | PO | aberto |
 | 8 | **E-mail** (mastsoftware.contato@gmail.com) e **responsável** (Samuel Gomes, pessoa física) | PO | decidido (D-183) |
 | 9 | Publicar Termos, Política, FAQ, exclusão de conta e contato nos endereços acima e colocar os links nas lojas, no app (Perfil) e na mensagem do AdMob | M4-T31 + PO | aberto |
 | 10 | Preencher os questionários de classificação e os formulários de dados com `formulario-de-dados.md` | PO | aberto |
@@ -120,8 +120,9 @@ São os mesmos da `03` §3.8.8 (M4-T33). Só **mãos**, **cópias de segurança*
 | 14 | Tela de **Licenças** no app (fontes OFL e dependências): em Perfil → Licenças (P-65) | Mobile | feito |
 | 15 | **Guardas de anúncio no build de release** (M4-T30, P-196, P-209 b, P-258). Na **mesma máquina** do build: (1) `tools/check_release_defines.sh --self-test` e `tools/check_ads_formats.sh --self-test` (precisam de `python3`, `strings` e `unzip`); (2) da pasta `mobile/`, **antes** do build, `../tools/check_release_defines.sh <os mesmos argumentos do flutter build>`: exige `FLAVOR=prod`, `SERVER_URL=https://…`, sem `ACCESS_TOKEN`, e `ADMOB_REWARDED_ANDROID`/`ADMOB_REWARDED_IOS` reais, um de cada, recusando o publisher de teste `3940256099942544`. Formas de define aceitas: `--dart-define=CHAVE=valor`, `--dart-define CHAVE=valor` e `--dart-define-from-file` com **objeto JSON em UTF-8** (não `.env`); `-D`, `--dart-defines`, `--DartDefines`, `--extra-front-end-options` e `-P dart-defines=…` são recusados (`-PadmobAppId=…` é aceito). Gerar o release **só com `flutter build`**, nunca com `./gradlew` direto nem pelo Archive do Xcode: o guarda confere os argumentos do `flutter build`, e não os defines que essas duas formas usam; (3) build **sem `--obfuscate`** (com ele a guarda do binário não enxerga e falha); (4) **depois** do build, `tools/check_ads_formats.sh --binary <app.aab\|app.apk\|app.ipa> --release` (`RewardedAd` e `loadRewardedAd` visíveis no snapshot, sem formato fora do escopo e sem o ID de APP de teste no manifesto/`Info.plist`). Qualquer falha para o release; o CI já roda o `--self-test` dos dois e o `--source` de anúncios | PO (ou quem fizer o build) | roteiro pronto; falta rodar no 1º build real (P-209 c) |
 | 16 | Site do desenvolvedor com `app-ads.txt` e revisão de prontidão do app no AdMob: sem isso o AdMob não serve anúncio por inteiro (`politica-das-lojas.md` §3.3, P-531) | PO | aberto |
-| 17 | **Capturas de tela e imagem de destaque** (lista em `ficha-da-loja.md`); decidir iPad | PO + Mobile | aberto |
-| 18 | **Vender fichas:** contratos e dados de pagamento nas lojas (P-571), consulta sobre a lei (P-567) e dados do vendedor (P-569). Passo a passo em `politica-das-lojas.md` §7.8 | PO | aberto |
+| 17 | **Capturas de tela e imagem de destaque** (lista em `ficha-da-loja.md`). O app sai também para **iPad** (P-546): conferir o layout (task do app) e tirar as capturas de 13" no simulador do Xcode | PO + Mobile | aberto |
+| 18 | **Vender fichas:** contratos e dados de pagamento nas lojas (P-571), dados do vendedor (P-569) e decisão sobre o risco da lei (P-567, sem revisão jurídica). Passo a passo em `politica-das-lojas.md` §7.8 | PO | aberto |
+| 19 | **Cópias automáticas da hospedagem:** elas não passam pelo nosso apagamento. Depois de restaurar uma, reaplicar a lista de exclusões, que precisa estar **fora da VPS** (`03` §3.8.6) | Backend + PO | aberto |
 
 ## Changelog
 | Data | ID | Resumo | Autor |

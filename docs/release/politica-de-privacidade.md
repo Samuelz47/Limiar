@@ -42,7 +42,7 @@ O jogo é só para **maiores de 18 anos** e não é dirigido a crianças nem ado
 | Dado | O que é |
 |---|---|
 | Identificador do aparelho | O app cria um número **aleatório** (não é o número de série, IMEI nem o ID de publicidade). O servidor guarda só um **código embaralhado** dele (hash com chave secreta). É o que garante um bônus de boas-vindas por aparelho |
-| Endereço IP | Chega ao servidor em toda conexão. No banco, guardamos só códigos embaralhados do IP e da faixa de rede usados ao criar a conta. Durante o jogo, o IP fica na memória do servidor para limitar excesso de pedidos e não sentar na mesma mesa contas da mesma rede |
+| Endereço IP | Chega ao servidor em toda conexão. No banco, guardamos só códigos embaralhados do IP e da faixa de rede usados ao criar a conta. Durante o jogo, o IP fica na memória do servidor para limitar excesso de pedidos e não sentar na mesma mesa contas da mesma rede. Em alguns erros, ele também entra nos registros técnicos (4.7) |
 | Sinais de abuso | Quando uma regra automática vê um padrão suspeito (várias contas, combinação de jogadas, falhas ao confirmar vídeos, abandono repetido), registramos as contas envolvidas, o tipo de sinal e as mãos |
 | Ajustes e revisões | Cada ajuste manual de fichas e cada decisão sobre um sinal de abuso ficam registrados, com o motivo e quem operou |
 
@@ -87,9 +87,10 @@ No Android, desinstalar o app ou limpar os dados apaga o que fica no aparelho, e
 ### 4.7 Registros técnicos e cópias de segurança
 
 - O servidor grava registros (logs) de funcionamento e segurança, que podem ter o identificador da conta, o código da mesa e códigos de conexão e de confirmação de vídeo.
-- Não guardamos registro de acesso do servidor web. Mas, quando o servidor do jogo está fora do ar, o **registro de erro** do servidor web pode guardar o **endereço IP** (inteiro ou mascarado), o programa usado (User-Agent), a função pedida e o horário, e, se for a confirmação de um vídeo, o identificador da conta e o código da sessão.
+- Não guardamos registro de acesso do servidor web. Mas, quando há uma falha (por exemplo, o servidor do jogo fora do ar ou um envio interrompido no meio), o **registro de erro** do servidor web pode guardar o **endereço IP** (mascarado ou, em alguns casos, inteiro), o programa usado (User-Agent), a função pedida e o horário, e, se for a confirmação de um vídeo, o identificador da conta e o código da sessão.
 - Para apurar um caso de abuso ou diferença de fichas, quem opera o servidor pode guardar, fora do banco, cópias da mão, do registro e do diagnóstico. Elas só servem para apurar o caso.
-- Fazemos cópia de segurança diária do banco. A cópia que sai do servidor vai **cifrada**.
+- Fazemos cópia de segurança diária do banco. A nossa cópia que sai do servidor vai **cifrada**.
+- A empresa de hospedagem também faz, por conta dela, **cópias automáticas semanais do servidor inteiro**, guardadas separadas dele ([como funciona](https://docs.hostinger.com/vps/snapshots-and-backups)). Elas incluem os dados desta seção.
 
 ### 4.8 Quando você nos escreve
 
@@ -152,8 +153,8 @@ Pela documentação do kit de anúncios do Google: endereço IP (que pode indica
 |---|---|
 | Outros jogadores da mesa | Seu nome no jogo, avatar e itens visíveis, fichas na mesa, jogadas e as cartas que a regra revela. Nunca seu IP, identificador do aparelho ou cartas fechadas não reveladas |
 | Google (anúncios e consentimento) | Identificador da conta e código da sessão do vídeo, mais o que o kit coleta (seção 7) |
-| Empresa que hospeda o servidor | Os dados do servidor, para operá-lo |
-| Empresa que guarda a cópia de segurança | Só a cópia **cifrada** |
+| Empresa que hospeda o servidor | Os dados do servidor, para operá-lo, inclusive as cópias automáticas dele |
+| Empresa que guarda a nossa cópia de segurança externa | Só a cópia **cifrada** |
 | App Store e Google Play (e os serviços de jogos deles) | Distribuem o jogo, confirmam o perfil de jogos quando você o usa e, nas compras, cobram o pagamento, conforme as políticas deles |
 | Autoridades | Quando a lei ou uma ordem válida exigir |
 
@@ -161,7 +162,12 @@ Só trabalhamos com empresas que protegem os dados. Os avisos de operação envi
 
 ## 9. Onde os dados ficam e transferência para outros países
 
-**O servidor do jogo fica no Brasil.** A cópia de segurança fica em: **`[PO: país do provedor do backup]`**. Se for fora do Brasil, a transferência segue o art. 33 da LGPD e a [Resolução CD/ANPD nº 19/2024](https://www.gov.br/anpd/pt-br/acesso-a-informacao/institucional/atos-normativos/regulamentacoes_anpd/resolucao-cd-anpd-no-19-de-23-de-agosto-de-2024).
+**O servidor do jogo fica no Brasil.**
+
+- Cópias automáticas do servidor, feitas pela hospedagem: ficam em **`[PO: local mostrado no painel da hospedagem]`**.
+- Nossa cópia de segurança externa (cifrada): fica em **`[PO: país do provedor do backup]`**.
+
+Se alguma ficar fora do Brasil, a transferência segue o art. 33 da LGPD e a [Resolução CD/ANPD nº 19/2024](https://www.gov.br/anpd/pt-br/acesso-a-informacao/institucional/atos-normativos/regulamentacoes_anpd/resolucao-cd-anpd-no-19-de-23-de-agosto-de-2024).
 
 O Google trata dados fora do Brasil: os de anúncios, usando as [cláusulas-padrão da LGPD](https://business.safety.google/controllerterms/) (art. 33 da LGPD), e os e-mails que você nos manda, no serviço de e-mail dele.
 
@@ -181,7 +187,8 @@ O Google trata dados fora do Brasil: os de anúncios, usando as [cláusulas-padr
 | Marca de "bônus já usado" de conta excluída (aparelho e perfil de jogos, embaralhados) | **12 meses** depois da exclusão ⏳ |
 | Marca do aparelho nas compras de conta excluída |<!-- venda --> **180 dias** depois da exclusão ⏳ |
 | Mãos jogadas | **30 dias** no banco e mais **30 dias** nas cópias de segurança remotas |
-| Cópias de segurança | 7 dias no servidor e 30 dias na cópia remota |
+| Nossas cópias de segurança | 7 dias no servidor e 30 dias na cópia remota |
+| Cópias automáticas do servidor feitas pela hospedagem | Semanais; cada uma fica até ser substituída por mais novas (a hospedagem guarda algumas recentes) |
 | Lista de contas excluídas (para não voltarem numa restauração de cópia) | **40 dias** ⏳ |
 | Sinais de abuso | **180 dias** ⏳ |
 | Ajustes manuais de fichas e decisões de revisão | Sem prazo automático nesta versão: explicam lançamentos de fichas |
@@ -190,6 +197,8 @@ O Google trata dados fora do Brasil: os de anúncios, usando as [cláusulas-padr
 | E-mails de atendimento |<!-- venda --> **12 meses** depois de resolvido; ligados a uma compra, **5 anos** |
 | Dados no seu aparelho | Até você apagar ou desinstalar (ver 4.6 sobre iOS) |
 | Dados com o Google | Conforme a política do Google |
+
+Um dado já apagado do banco pode continuar nas cópias de segurança até o prazo delas acabar, inclusive nas da hospedagem, que não editamos. Se uma cópia for restaurada, voltamos a apagar o que já tinha sido excluído.
 
 Podemos guardar um dado por mais tempo só se a lei obrigar, se uma autoridade pedir ou para nos defender numa disputa que já começou.
 
@@ -224,13 +233,13 @@ Esta seção vale para o jogo **Limiar**, do **Mast Studio**.
 | Mãos em que você jogou | Apuração de trapaça e os outros jogadores da mesa | 30 dias depois de cada mão |
 | Sinais de abuso, ajustes e revisões | Combate a fraude | Prazos da seção 10 |
 | Registro das compras, **sem a sua conta**<!-- venda --> | Reembolso e obrigação fiscal | 5 anos |
-| Cópias de segurança | Não são editadas | Até 30 dias |
+| Cópias de segurança | Não são editadas | Até 30 dias nas nossas; nas da hospedagem, até serem substituídas |
 
 Veja também a página [Excluir conta](https://limiar.mastsoft.tech/excluir-conta).
 
 ## 12. Segurança
 
-Usamos conexão criptografada (HTTPS), guardamos códigos de acesso, do aparelho e da rede só embaralhados, limitamos o que o programa do servidor pode fazer no banco e ciframos a cópia de segurança que sai do servidor. Nenhum sistema é 100% seguro. Se um incidente puder causar risco ou dano relevante a você, avisaremos você e a ANPD nos prazos da [Resolução CD/ANPD nº 15/2024](https://www.in.gov.br/en/web/dou/-/resolucao-cd/anpd-n-15-de-24-de-abril-de-2024-556243024).
+Usamos conexão criptografada (HTTPS), no banco de dados, guardamos os códigos de acesso, do aparelho e da rede só embaralhados, limitamos o que o programa do servidor pode fazer no banco e ciframos a nossa cópia de segurança que sai do servidor. Nenhum sistema é 100% seguro. Se um incidente puder causar risco ou dano relevante a você, avisaremos você e a ANPD nos prazos da [Resolução CD/ANPD nº 15/2024](https://www.in.gov.br/en/web/dou/-/resolucao-cd/anpd-n-15-de-24-de-abril-de-2024-556243024).
 
 ## 13. Mudanças nesta política
 
