@@ -10,7 +10,7 @@
 #     acontece com jogadores em redes diferentes. LOAD_CONNECTS_PER_IP=600 mede exatamente esse caso;
 #   - TODOS os outros limites (D-136: comandos por conexão e por usuário, Rebuy, conexões por usuário, idempotência, fila
 #     da mesa, mensagens fora do hub) ficam com os valores de produção;
-#   - a rede `edge` vira uma rede local do projeto (o proxy compartilhado não participa).
+#   - a rede `edge` vira uma rede local do projeto (o proxy compartilhado não participa), sem o IP fixo da api (P-16).
 services:
   api:
     ports:
@@ -18,6 +18,9 @@ services:
     environment:
       Matchmaking__ExcludeSameNetwork: "false"
       Hub__ConnectsPerMinutePerIp: "${LOAD_CONNECTS_PER_IP:-100000}"
+    networks:
+      edge:
+        ipv4_address: !reset null
 
 networks:
   edge:

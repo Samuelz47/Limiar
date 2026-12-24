@@ -2,15 +2,15 @@
 #
 #   cp .env.example .env    # preencher LIMIAR_DOMAIN, JWT_KEY e PLAYER_DIRECTORY_SECRET
 #   docker compose up -d --build
-#   ./install-site.sh       # instala o site no proxy compartilhado (infra/proxy) e recarrega o Caddy
+#   ./install-site.sh       # só com a borda Caddy (infra/proxy); no staging a borda é o Traefik do Coolify (infra/traefik)
 #   ./smoke.sh              # TLS, roteamento do hub e bloqueio de long polling
 #
 # Com PostgreSQL (M4-T15; roteiro completo no infra/README.md): COMPOSE_PROFILES=db no .env + as 3 senhas do banco; depois
 #   docker compose up -d postgres && docker compose run --rm migrate && docker compose up -d --build api
-# O serviço `postgres` fica no perfil `db`: sem COMPOSE_PROFILES=db ele não sobe (o staging atual segue sem banco até o
-# merge da M4-T25, condição da D-052). O `migrate` (perfil `migrate`) aplica as migrações e os grants como limiar_owner.
+# O serviço `postgres` fica no perfil `db`: sem COMPOSE_PROFILES=db ele não sobe. O `migrate`
+# (perfil `migrate`) aplica as migrações e os grants como limiar_owner.
 #
-# A borda (TLS, 80/443) é o proxy COMPARTILHADO da VPS (D-033), que sobe antes e cria a rede edge-limiar.
+# A borda (TLS, 80/443) é o proxy COMPARTILHADO da VPS (D-033, D-181), que fica na rede edge-limiar com o IP 10.89.10.2.
 # Nenhum container daqui publica porta. A api fica na edge-limiar (só ela e o proxy) e na internal (com o postgres).
 name: limiar
 
@@ -47,9 +47,13 @@ services:
       # Auth guest (M4-T3, 03 §3.7): em Production a connection string e o pepper são obrigatórios (fail-fast).
       # Pepper: >= 32 bytes, só pelo .env.
       Auth__DevicePepper: ${DEVICE_PEPPER:-}
+      # Blocos Rewarded aceitos no SSV (P-113): 0 = Android, 1 = iOS. SEM valor aqui de propósito: o compose repassa a
+      # variável do .env e, se ela não existir, não a cria. Com `${...:-}` a lista teria um item vazio e recusaria todo anúncio.
+      Ads__AdMob__AdUnitIds__0:
+      Ads__AdMob__AdUnitIds__1:
     expose:
       - "8080"
-    # `required: false`: sem o perfil `db` o postgres não existe e a api sobe sem banco (staging atual).
+    # `required: false`: sem o perfil `db` o postgres não existe e a api sobe sem banco.
     depends_on:
       postgres:
         condition: service_healthy
@@ -57,7 +61,9 @@ services:
     networks:
       internal: {}
       edge:
-        aliases: [limiar-api]   # upstream do infra/limiar.caddy; nome único entre os projetos da VPS
+        aliases: [limiar-api]   # upstream da borda (infra/traefik/limiar.yaml, infra/limiar.caddy); nome único na VPS
+        # IP fixo, longe do .2 do proxy (P-16): sem ele a api podia ganhar o .2 num reboot e a borda da VPS não subiria.
+        ipv4_address: ${API_EDGE_IP:-10.89.10.10}
     read_only: true
     tmpfs:
       - /tmp

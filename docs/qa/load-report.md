@@ -217,7 +217,7 @@ O limite de 600 conexões/min por IP (`03` §3.1) só aparece quando mais de 600
 
 ### 6.3 Se a api não enxergar o IP do cliente, o limite vira global (P-393)
 
-A api só aceita `X-Forwarded-For` do IP em `ForwardedHeaders:KnownProxies` (`10.89.10.2`). Se o Caddy ganhar outro IP (P-16, P-39), todos os jogadores passam a ter o IP do proxy, e os limites por IP valem para o servidor inteiro: os 600/min deste relatório e os 10/min do `/api/auth/*` (`03` §3.7). Conferir na VPS antes da medida e do release, por exemplo com `SELECT count(*), count(DISTINCT signup_ip_hash) FROM users;` depois de cadastros de redes diferentes.
+A api só aceita `X-Forwarded-For` do IP em `ForwardedHeaders:KnownProxies` (`10.89.10.2`). Se a borda ganhar outro IP (P-16, P-39), todos os jogadores passam a ter o IP do proxy, e os limites por IP valem para o servidor inteiro: os 600/min deste relatório e os 10/min do `/api/auth/*` (`03` §3.7). Conferir na VPS antes da medida e do release, por exemplo com `SELECT count(*), count(DISTINCT signup_ip_hash) FROM users;` depois de cadastros de redes diferentes.
 
 ### 6.4 Roteiro (corrigido nesta task)
 
