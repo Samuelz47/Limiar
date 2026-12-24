@@ -416,7 +416,7 @@ Só **Rewarded** (`02` §3.3): nenhum banner, intersticial, rewarded interstitia
 
 Avisos (PT-BR, banner acima do botão `RESGATAR`; erro em `danger`, aviso em `surface`): vídeo confirmado `Vídeo confirmado: +300 fichas.` (SFX `purchase` + haptic médio, como o resgate, P-123); recusas `Saia da mesa para assistir a um vídeo.`, `Você já assistiu aos vídeos de hoje. Volte amanhã.`, `Aguarde um instante para o próximo vídeo.`, `Muitos pedidos. Tente de novo em instantes.`; falhas `Nenhum vídeo disponível agora. Tente mais tarde.`, `Vídeos indisponíveis nesta versão.` (prod sem ID real), `Assista ao vídeo até o fim para ganhar as fichas.` (fechou antes), `Sem conexão com o servidor. Tente de novo.`.
 
-**IDs do AdMob** (`core/ads/ad_units.dart`; P-113): **dev e staging só usam os IDs de teste públicos do Google** (clicar em anúncio de produção da própria conta é tráfego inválido); **prod exige os IDs reais** e, sem eles **ou com um bloco de teste do Google** no `--dart-define`, não mostra vídeo em vez de cair num ID de teste (SEC-R121-02, P-196; o servidor já recusa o `ad_unit` de teste quando `Ads__AdMob__AdUnitIds` está preenchida). Os IDs reais vêm da conta AdMob do PO e entram assim:
+**IDs do AdMob** (`core/ads/ad_units.dart`; P-113): **dev e staging só usam os IDs de teste públicos do Google** (clicar em anúncio de produção da própria conta é tráfego inválido), com a exceção do experimento da P-173 no `staging`, abaixo; **prod exige os IDs reais** e, sem eles **ou com um bloco de teste do Google** no `--dart-define`, não mostra vídeo em vez de cair num ID de teste (SEC-R121-02, P-196; o servidor já recusa o `ad_unit` de teste quando `Ads__AdMob__AdUnitIds` está preenchida). Os IDs reais vêm da conta AdMob do PO e entram assim:
 
 | ID | Onde entra |
 |---|---|
@@ -425,6 +425,26 @@ Avisos (PT-BR, banner acima do botão `RESGATAR`; erro em `danger`, aviso em `su
 | ID do **app** iOS | `ADMOB_APP_ID` num `ios/Flutter/AdMob.xcconfig` **fora do git** (como o `Signing.xcconfig`), incluído pelo `Release.xcconfig` (`Info.plist`, `GADApplicationIdentifier`). O padrão do repositório continua o de teste (build local); o release o troca e `tools/check_ads_formats.sh --binary <ipa> --release` recusa o de teste (rodar no release, M4-T16) |
 
 `tools/check_ads_formats.sh --source` e `test/core/ads/ad_formats_test.dart` barram qualquer formato fora do escopo no código (inclusive os caminhos que não escrevem o nome da classe: preloaders de intersticial e app open, banner fluido e o canal de plataforma do plugin; D-096) e só deixam `core/ads/admob_gateway.dart` e `core/ads/consent_gateway.dart` importarem `google_mobile_ads`; `--binary <apk|aab|ipa> [--release]` faz a busca de classes no snapshot Dart do build e, no release, recusa o ID de app de teste. SDK: `google_mobile_ads` 9.3.0 (Apache-2.0; traz `webview_flutter*`, BSD-3-Clause).
+
+#### Experimento: bloco próprio em anúncio de teste no `staging` (P-173, D-187)
+
+**É um experimento, autorizado pelo PO em 2026-12-24.** Os blocos públicos não são da conta do PO, então o SSV deles não aponta para o nosso servidor. **Nenhuma fonte oficial do Google que encontramos diz que o callback de SSV dispara para anúncio de teste de um bloco próprio**; só a prova em aparelho responde, e a P-173 continua aberta até ela. O que as fontes dizem (lidas em 2026-12-24):
+
+- um aparelho de teste recebe anúncios de produção em modo de teste com os blocos da própria conta: <https://support.google.com/admob/answer/9691433>, <https://developers.google.com/admob/android/test-ads>, <https://support.google.com/admob/answer/9388275>;
+- o AdMob chama a URL de SSV a cada anúncio recompensado assistido até o fim, sem falar de anúncio de teste: <https://support.google.com/admob/answer/9603226>, <https://developers.google.com/admob/android/ssv>.
+
+**Regra do build** (os três `--dart-define` só existem para isto):
+
+| Build | Bloco usado |
+|---|---|
+| `staging` com `ADMOB_STAGING_REWARDED_ANDROID` (ou `_IOS`) **e** `ADMOB_TEST_DEVICE` válidos | o próprio |
+| `staging` com um dos dois ausente, malformado ou sendo bloco de teste | o público do Google |
+| `dev` | sempre o público |
+| `prod` | nada muda: exige `ADMOB_REWARDED_*` reais e recusa bloco de teste; os três defines acima são ignorados |
+
+`ADMOB_TEST_DEVICE` é o ID que o SDK escreve no log do aparelho (32 dígitos hexadecimais). O app o registra com `RequestConfiguration(testDeviceIds:)` **antes** de pedir o anúncio; se o registro falhar, não pede anúncio. O ID do **app** AdMob continua vindo de `-PadmobAppId` (tabela abaixo). Nenhum ID real vai para o repositório.
+
+**Limite conhecido:** o app **não consegue conferir** que o ID informado é o do aparelho em que está rodando (o plugin não expõe essa consulta, e a guarda de anúncios proíbe chamar o SDK nativo). O mesmo APK em **outro** aparelho pediria anúncio de produção do bloco próprio. Por isso esse APK é só do aparelho do PO, e o PO liga também a proteção do console do AdMob (aparelho de teste e, para a versão do app, "app de teste"). Antes de tocar num anúncio, conferir o selo de teste nele; sem o selo, fechar sem tocar e desfazer o experimento.
 
 #### Consentimento e privacidade dos anúncios (M4-T28, D-096; P-170, P-198)
 
@@ -575,3 +595,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior da mesa; fora dela, n
 | 2026-12-23 | D-158 | §4.2: com texto ampliado o cartão de sala empilha ante e "N jogando", e o lobby rola a parte de cima quando não cabe, com o `JOGAR` e os atalhos fixos no pé (P-443); §5.5: o voltar do sistema fecha o sheet de ajustes também na mesa (P-442), e a frase sobre a leitura antes do 1º quadro volta para a linha dos ajustes guardados. Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |
 | 2026-12-23 | D-168 | §4: posições dos oponentes com menos de 4 sentados (P-37); §4.2: o lobby relê o saldo na volta da mesa (P-483); §5.4: haptic `medium` e `sfx_purchase` no resgate de recompensa (P-123). Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |
 | 2026-12-24 | D-187 | §4.4: o voltar do sistema na mesa abre a confirmação de sair em vez de fechar o app; com confirmação ou sheet aberto, fecha só ele (P-502). Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |
+| 2026-12-24 | D-187 | §4.6: experimento da P-173 (autorizado pelo PO): só no `staging`, bloco Rewarded próprio por `--dart-define` junto do ID do aparelho de teste; sem um dos dois, bloco público; `dev` e `prod` sem mudança. Sem confirmação oficial de que o SSV dispara em anúncio de teste. Sem asset novo, sem pacote novo e sem mudança de contrato | Mobile & Game Feel Dev |
