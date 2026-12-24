@@ -231,7 +231,7 @@ A recusa `RATE_LIMITED` não fica guardada na idempotência: o mesmo `commandId`
 
 // Seat
 {
-  "seat": 2, "playerId": "p_Q7x1", "displayName": "Sagaz_Corvo_221", "avatarSku": "avatar_owl",
+  "seat": 2, "playerId": "p_Q7x1", "displayName": "Corvo_221", "avatarSku": "avatar_owl",
   "cardBackSku": "back_waves", "stack": 540, "status": "active",
   "roundContrib": 20, "handContrib": 30, "afkStrikes": 0, "isYou": false,
   "cards": [ { "faceUp": false }, { "faceUp": false }, { "faceUp": true, "value": 5, "origin": "reveal" } ]
@@ -251,9 +251,7 @@ A recusa `RATE_LIMITED` não fica guardada na idempotência: o mesmo `commandId`
 { "canHit": true, "canStay": true }
 ```
 
-**`playerId`** (D-024): string opaca. O cliente não interpreta o conteúdo, só compara igualdade. É estável enquanto o jogador fica na mesma mesa, muda de uma mesa para outra e não permite chegar ao `userId` nem saber se o assento é bot (`04` A2.1). Implementação atual: `"p_"` + 12 hex de `HMAC-SHA256(segredo do servidor, tableId ‖ id interno do assento)`. `avatarSku` e `cardBackSku` ainda são placeholders derivados do mesmo HMAC, iguais para bots e humanos.
-
-**`displayName`** (D-178): nome do assento, sempre no formato do nome gerado da conta (`Adjetivo_Animal_NNN`, ≤ 20 caracteres, §5), igual para bots e humanos. O humano aparece com o nome da conta (claim `name` do JWT). O bot recebe um nome sorteado do mesmo gerador a cada vez que senta, sem relação com outra mesa. O nome é definido ao sentar, não muda enquanto o ocupante está no assento e não se repete na mesa: se o nome da conta já está em uso ali (por bot ou humano), quem chega aparece, só nessa mesa, com o mesmo adjetivo e animal e outro número. Nome de conta fora do formato (token de dev ou de tester) nunca vai para a mesa: entra um sorteado no lugar. O cliente só exibe o nome; para identificar um assento, usa `playerId`.
+**`playerId`** (D-024): string opaca. O cliente não interpreta o conteúdo, só compara igualdade. É estável enquanto o jogador fica na mesma mesa, muda de uma mesa para outra e não permite chegar ao `userId` nem saber se o assento é bot (`04` A2.1). Implementação atual: `"p_"` + 12 hex de `HMAC-SHA256(segredo do servidor, tableId ‖ id interno do assento)`. No M2, `displayName`/`avatarSku`/`cardBackSku` são placeholders derivados do mesmo HMAC (`Jogador_NNN`), iguais para bots e humanos. O perfil real entra no M4.
 
 **`Legal` de Betting** (D-024). Todos os campos estão sempre presentes. `null` quer dizer "essa ação não está disponível agora", e nunca é trocado por `0`. Valores com sufixo `To` e `minBet` são o **total** da aposta do jogador na rodada (como `PlaceBet.amount`). `callAmount` e `allInAmount` são fichas que saem do stack. Os valores dependem só de stacks e apostas, nunca de cartas (PROJ-05). Fonte: `BettingRules.Legal` → `LegalActions` (`01` §5.2).
 
@@ -317,16 +315,16 @@ A recusa `RATE_LIMITED` não fica guardada na idempotência: o mesmo `commandId`
     "buttonSeat": 4, "handNumber": 418, "limit": 9, "deckCount": 14,
     "yourSeat": 0,
     "seats": [
-      { "seat": 0, "playerId": "p_A1", "displayName": "Calmo_Lobo_482", "avatarSku": "avatar_fox", "cardBackSku": "back_plain",
+      { "seat": 0, "playerId": "p_A1", "displayName": "Você", "avatarSku": "avatar_fox", "cardBackSku": "back_plain",
         "stack": 380, "status": "active", "roundContrib": 0, "handContrib": 120, "afkStrikes": 0, "isYou": true,
         "cards": [ { "faceUp": false, "value": 2, "slot": 0 }, { "faceUp": true, "value": 5, "origin": "reveal", "slot": 1 },
                    { "faceUp": false, "value": 1, "slot": 2 } ] },
-      { "seat": 1, "playerId": "p_Q7", "displayName": "Sagaz_Corvo_221", "avatarSku": "avatar_owl", "cardBackSku": "back_waves",
+      { "seat": 1, "playerId": "p_Q7", "displayName": "Corvo_221", "avatarSku": "avatar_owl", "cardBackSku": "back_waves",
         "stack": 0, "status": "allIn", "roundContrib": 0, "handContrib": 120, "afkStrikes": 0, "isYou": false,
         "cards": [ { "faceUp": false }, { "faceUp": false }, { "faceUp": true, "value": 3, "origin": "reveal" },
                    { "faceUp": true, "value": -1, "origin": "hit" } ] },
       { "seat": 2, "status": "empty" },
-      { "seat": 3, "playerId": "p_Z9", "displayName": "Veloz_Lince_318", "avatarSku": "avatar_wolf", "cardBackSku": "back_plain",
+      { "seat": 3, "playerId": "p_Z9", "displayName": "Lince", "avatarSku": "avatar_wolf", "cardBackSku": "back_plain",
         "stack": 610, "status": "folded", "roundContrib": 0, "handContrib": 10, "afkStrikes": 1, "isYou": false,
         "cards": [ { "faceUp": false }, { "faceUp": false }, { "faceUp": true, "value": 6, "origin": "reveal" } ] }
     ],
@@ -616,6 +614,8 @@ Exigências: Apple [5.1.1(v)](https://developer.apple.com/help/app-review/guidel
 2. **Agendar:** quem opera roda um roteiro SQL próprio (ensaio por padrão, como o ajuste manual), que marca `deletion_source = 'web'` e `deletion_scheduled_at = agora + a espera`: **7 dias** com o código da conta, tema comprado ou recibo; **30 dias** se os dois fatos forem só o mês do cadastro e a loja, que são fáceis de chutar. A conta segue funcionando.
 3. **Proteção contra pedido de outra pessoa:** nessa espera, quem abrir o app vê "Pediram a exclusão desta conta pelo site", com **Cancelar** e **Excluir agora**. `POST /api/me/delete/cancel` (JWT, sem corpo) → `200 { "status": "active" }`, ou `409 NOTHING_SCHEDULED`. Abrir o app não cancela na hora. Mas, no pedido feito **sem o código da conta**, se ela foi usada durante a espera (`last_seen_at` depois do pedido) e ninguém tocou em **Excluir agora**, o pedido **cai** no vencimento. Com o código, ele segue.
 4. **Vencido o prazo:** o worker segue os passos 1 a 3 acima.
+
+> **Pendente do PO:** duas regras pedidas pelo Security (SEC-R222-02) depois da aprovação das outras decisões: o pedido sem o código **cai** se a conta for usada na espera, e a espera é de **30 dias** quando os dados são fáceis de chutar. O código desta parte espera a resposta.
 
 **`GET /api/me`** ganha dois campos (cliente antigo ignora):
 
@@ -1163,5 +1163,4 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 | 2026-12-23 | D-167 | §3.4, §5 regras 4, 6 e 7 e §7 (`fix/p119-trava-quarentena`, resto de servidor da P-119: SEC-M4L2-06 e SEC-M4L2-07; Security revisa, toca o ledger): sem a trava de instância não há débito novo (conferida no banco antes e depois de cada um; recusa `SERVER_DRAINING`, reversível) nem devolução de escrow órfão, e a queda dela é vista na hora; a `INV-02-LEDGER` vale nos dois lados com assento em quarentena ou retido; assento parado por mais de 5 min vira alerta (`longHeldSeats` em `GET /admin/integrity`). Também, a pedido do Orquestrador: §3.7 com as releituras do saldo na volta da mesa (P-483, #207) e §5 regra 9 com o ajuste manual de fichas (P-152, D-169, #211). Sem migração e sem mudança no contrato SignalR (`protocolVersion` 1) | Backend & Engine Dev |
 | 2026-12-24 | D-181 | §1, §6 e §7 (`docs/borda-coolify-staging-fora-do-coolify`, P-39, P-16, P-113): a borda do staging é o Traefik do Coolify, com as rotas versionadas em `infra/traefik`; o Caddy de `infra/proxy` fica para VPS sem Coolify; a api tem IP fixo na `edge-limiar`; o compose repassa `Ads__AdMob__AdUnitIds__0/1`. Diagrama corrigido para PostgreSQL 17. Sem mudança no contrato SignalR (`protocolVersion` 1) | Backend & Engine Dev |
 | 2026-12-24 | D-177 | §3.7, §3.8 e §5.1 novas (`docs/m4-t33-spec-conta`, M4-T33, P-522; Security revisa: auth, ledger e dados pessoais): vínculo da conta convidada ao Google Play Games e ao Game Center com prova validada no servidor, entrada em aparelho novo, conflito sem somar saldos, exclusão de conta pelo app e pela web, limites para a compra de fichas (M4-T39) e prazos de guarda (P-78, P-114 b, P-525). Só a spec: o código vem em outro PR. `protocolVersion` continua 1 | Backend & Engine Dev |
-| 2026-12-24 | D-178 | §3.5: `displayName` do assento deixa de ser placeholder (`Jogador_NNN`): humano com o nome da conta, bot com nome sorteado do mesmo gerador, estável no assento e sem repetição na mesa (M4-T35, D-176). Sem mudança de formato no fio; `protocolVersion` igual | Backend & Engine Dev |
 | 2026-12-24 | D-186 | §7 (M4-T36, P-190 e P-524; Security revisa): o alerta do monitor sai pelo `sendMessage` do Telegram no lugar do POST de texto puro; log de erro do proxy Caddy com IP mascarado e `access_token` coberto. Sem mudança no contrato SignalR nem em código do servidor | Backend & Engine Dev |
