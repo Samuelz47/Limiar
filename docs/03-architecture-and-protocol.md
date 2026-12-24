@@ -415,7 +415,7 @@ Tokens: access JWT (HS256 ou ES256), 15 min. Refresh opaco de 256 bits, guardado
 
 ### 3.8 Conta: salvar na loja, recuperar e excluir (M4-T33, D-177)
 
-> **Situação:** só a spec (regra de ouro 9). Até o PR de código da M4-T33, o servidor segue como em §3.7: `link` responde `501` e as outras rotas desta seção não existem.
+> **Situação:** desenho aprovado pelo PO em 2026-12-24 (recebido pelo Orquestrador), com a guarda de 5 anos da compra sujeita à P-542. Só a spec (regra de ouro 9): até o PR de código da M4-T33, o servidor segue como em §3.7: `link` responde `501` e as outras rotas desta seção não existem.
 
 **Em uma frase:** a conta continua sendo a convidada, criada pelo nosso servidor. O perfil do Google Play Games (Android) ou do Game Center (iOS) é só uma **chave a mais** para voltar a ela. Não há cadastro, senha nem e-mail, e recusar o perfil da loja não impede de jogar.
 
@@ -640,7 +640,7 @@ A tabela de compras é da M4-T39. A exclusão impõe:
 
 #### 3.8.8 Prazos de guarda (limpeza diária)
 
-Um serviço da api roda 1× por dia e vale para **todas** as contas, não só as excluídas. São os prazos propostos para P-78, P-114 (b) e parte da P-525. Ficam em `AccountRetention:*`, e a Política de Privacidade tem de dizer os mesmos números.
+Um serviço da api roda 1× por dia e vale para **todas** as contas, não só as excluídas. São os prazos para P-78, P-114 (b) e parte da P-525. Ficam em `AccountRetention:*`, e a Política de Privacidade tem de dizer os mesmos números.
 
 | Dado | Prazo | Por que esse |
 |---|---|---|
@@ -651,7 +651,7 @@ Um serviço da api roda 1× por dia e vale para **todas** as contas, não só as
 | `security_flags` `manual_adjust` e `flag_review` | Sem limpeza automática na v1.0 | Explicam lançamentos do ledger |
 | `signup_marks` de conta excluída | 12 meses da exclusão | Bônus repetido |
 | Marca do aparelho na compra de conta excluída | 180 dias da exclusão | Suspensão por reembolsos (M4-T39) |
-| Conta parada | Sem exclusão automática na v1.0 (decisão do PO em aberto) | — |
+| Conta parada | Sem exclusão automática na v1.0; rever depois do lançamento | Decisão do PO (D-177) |
 
 #### 3.8.9 Códigos de erro novos (REST)
 
@@ -1162,6 +1162,6 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 | 2026-12-23 | D-163 | §3.7 e §5 regra 8 (`fix/p119-saldo-compra-limite-lobby`, P-119 em parte: SEC-M4L2-05 c, SEC-M4L2-08 e SEC-R141-03; Security revisa, toca saldo e limites): a compra na loja atualiza o cache de saldo depois do COMMIT, e movimentações cruzadas da mesma conta releem o saldo em vez de aceitar a ordem de chegada; `/api/me`, `/api/wallet` e `/api/rooms` com 120 req/min por usuário, em balde próprio. Sem migração, sem mudança no ledger e sem mudança no contrato SignalR (`protocolVersion` 1) | Backend & Engine Dev |
 | 2026-12-23 | D-167 | §3.4, §5 regras 4, 6 e 7 e §7 (`fix/p119-trava-quarentena`, resto de servidor da P-119: SEC-M4L2-06 e SEC-M4L2-07; Security revisa, toca o ledger): sem a trava de instância não há débito novo (conferida no banco antes e depois de cada um; recusa `SERVER_DRAINING`, reversível) nem devolução de escrow órfão, e a queda dela é vista na hora; a `INV-02-LEDGER` vale nos dois lados com assento em quarentena ou retido; assento parado por mais de 5 min vira alerta (`longHeldSeats` em `GET /admin/integrity`). Também, a pedido do Orquestrador: §3.7 com as releituras do saldo na volta da mesa (P-483, #207) e §5 regra 9 com o ajuste manual de fichas (P-152, D-169, #211). Sem migração e sem mudança no contrato SignalR (`protocolVersion` 1) | Backend & Engine Dev |
 | 2026-12-24 | D-181 | §1, §6 e §7 (`docs/borda-coolify-staging-fora-do-coolify`, P-39, P-16, P-113): a borda do staging é o Traefik do Coolify, com as rotas versionadas em `infra/traefik`; o Caddy de `infra/proxy` fica para VPS sem Coolify; a api tem IP fixo na `edge-limiar`; o compose repassa `Ads__AdMob__AdUnitIds__0/1`. Diagrama corrigido para PostgreSQL 17. Sem mudança no contrato SignalR (`protocolVersion` 1) | Backend & Engine Dev |
-| 2026-12-24 | D-177 | §3.7, §3.8 e §5.1 novas (`docs/m4-t33-spec-conta`, M4-T33, P-522; Security revisa: auth, ledger e dados pessoais): vínculo da conta convidada ao Google Play Games e ao Game Center com prova validada no servidor, entrada em aparelho novo, conflito sem somar saldos, exclusão de conta pelo app e pela web, limites para a compra de fichas (M4-T39) e prazos de guarda propostos (P-78, P-114 b, P-525). Só a spec: o código vem em outro PR. `protocolVersion` continua 1 | Backend & Engine Dev |
+| 2026-12-24 | D-177 | §3.7, §3.8 e §5.1 novas (`docs/m4-t33-spec-conta`, M4-T33, P-522; Security revisa: auth, ledger e dados pessoais): vínculo da conta convidada ao Google Play Games e ao Game Center com prova validada no servidor, entrada em aparelho novo, conflito sem somar saldos, exclusão de conta pelo app e pela web, limites para a compra de fichas (M4-T39) e prazos de guarda (P-78, P-114 b, P-525). Só a spec: o código vem em outro PR. `protocolVersion` continua 1 | Backend & Engine Dev |
 | 2026-12-24 | D-178 | §3.5: `displayName` do assento deixa de ser placeholder (`Jogador_NNN`): humano com o nome da conta, bot com nome sorteado do mesmo gerador, estável no assento e sem repetição na mesa (M4-T35, D-176). Sem mudança de formato no fio; `protocolVersion` igual | Backend & Engine Dev |
 | 2026-12-24 | D-186 | §7 (M4-T36, P-190 e P-524; Security revisa): o alerta do monitor sai pelo `sendMessage` do Telegram no lugar do POST de texto puro; log de erro do proxy Caddy com IP mascarado e `access_token` coberto. Sem mudança no contrato SignalR nem em código do servidor | Backend & Engine Dev |
