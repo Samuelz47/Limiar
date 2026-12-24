@@ -12,6 +12,20 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'rewarded_service.dart';
 
 class AdMobRewardedGateway implements RewardedAdGateway {
+  AdMobRewardedGateway({
+    this.testDeviceIds = const <String>[],
+    Future<void> Function(List<String>)? applyTestDevices,
+  }) : _applyTestDevices = applyTestDevices ?? _registerTestDevices;
+
+  /// Aparelhos de teste do experimento da P-173 (`05` §4.6); vazio em todo o resto.
+  final List<String> testDeviceIds;
+  final Future<void> Function(List<String>) _applyTestDevices;
+
+  static Future<void> _registerTestDevices(List<String> ids) =>
+      MobileAds.instance.updateRequestConfiguration(
+        RequestConfiguration(testDeviceIds: ids),
+      );
+
   Future<void>? _init;
 
   /// Inicializa o SDK uma vez, na primeira necessidade (não na partida do app: quem nunca abre a
@@ -32,6 +46,14 @@ class AdMobRewardedGateway implements RewardedAdGateway {
   }) async {
     // O consentimento (UMP) já liberou `canRequestAds` antes de chegar aqui (`RewardedService`).
     await _ensureInitialized();
+    if (testDeviceIds.isNotEmpty) {
+      // Falha fechada: sem o modo de teste ligado, o bloco próprio não é pedido.
+      try {
+        await _applyTestDevices(testDeviceIds);
+      } on Object {
+        return const AdRunFailed(null);
+      }
+    }
     final loaded = Completer<({RewardedAd? ad, int? code})>();
     unawaited(
       RewardedAd.load(

@@ -1,8 +1,11 @@
 /// IDs do AdMob usados pelo app (M4-T8, D-085, P-113).
 ///
-/// **dev e staging só usam os IDs de teste públicos do Google**, mesmo que um `--dart-define` traga
-/// outro: clicar ou assistir a anúncio de produção da própria conta em aparelho de teste é tráfego
-/// inválido e pode suspender a conta AdMob. **prod exige** os IDs reais por `--dart-define`; sem
+/// **dev só usa os IDs de teste públicos do Google**, e o `staging` também, mesmo que um
+/// `--dart-define` traga outro: clicar ou assistir a anúncio de produção da própria conta é tráfego
+/// inválido e pode suspender a conta AdMob. A única exceção é o **experimento da P-173** (só
+/// `staging`, `05` §4.6): bloco próprio em `ADMOB_STAGING_REWARDED_ANDROID`/`_IOS` **junto** do ID
+/// do aparelho de teste em `ADMOB_TEST_DEVICE`, que o app registra no SDK antes de pedir o anúncio.
+/// **prod exige** os IDs reais por `--dart-define`; sem
 /// eles, ou com um bloco de teste, não há anúncio (o botão avisa que não há vídeo), em vez de cair
 /// num ID de teste (SEC-R121-02, P-196).
 ///
@@ -38,23 +41,68 @@ const String kAdMobTestAppIdIos = 'ca-app-pub-3940256099942544~1458002511';
 const String _kDefinedAndroid =
     String.fromEnvironment('ADMOB_REWARDED_ANDROID');
 const String _kDefinedIos = String.fromEnvironment('ADMOB_REWARDED_IOS');
+const String _kStagingAndroid =
+    String.fromEnvironment('ADMOB_STAGING_REWARDED_ANDROID');
+const String _kStagingIos =
+    String.fromEnvironment('ADMOB_STAGING_REWARDED_IOS');
+const String _kTestDevice = String.fromEnvironment('ADMOB_TEST_DEVICE');
 
 /// O ID do bloco Rewarded para [flavor] e plataforma, ou `null` se não há (prod sem ID real).
 ///
-/// [definedAndroid] e [definedIos] existem para teste; no app valem os `--dart-define`.
+/// Os parâmetros `String` existem para teste; no app valem os `--dart-define`.
 String? rewardedAdUnitId({
   required Flavor flavor,
   required bool isIos,
   String definedAndroid = _kDefinedAndroid,
   String definedIos = _kDefinedIos,
+  String stagingAndroid = _kStagingAndroid,
+  String stagingIos = _kStagingIos,
+  String testDevice = _kTestDevice,
 }) {
   if (flavor != Flavor.prod) {
-    return isIos ? kAdMobTestRewardedIos : kAdMobTestRewardedAndroid;
+    final own = _stagingOwnUnit(
+      flavor: flavor,
+      defined: isIos ? stagingIos : stagingAndroid,
+      testDevice: testDevice,
+    );
+    return own ?? (isIos ? kAdMobTestRewardedIos : kAdMobTestRewardedAndroid);
   }
   final id = (isIos ? definedIos : definedAndroid).trim();
   // prod nunca usa um bloco de teste do Google, nem se vier no `--dart-define` (SEC-R121-02, P-196):
   // falha fechada (sem vídeo) em vez de um release sem receita e com o crédito preso em "pendente".
   if (id.isEmpty || !_looksLikeAdUnit(id) || isTestAdUnit(id)) return null;
+  return id;
+}
+
+/// Os IDs de dispositivo de teste que o gateway registra no SDK antes do pedido: só quando o bloco
+/// escolhido é o próprio do `staging`; nos demais casos, vazio (o SDK fica como está).
+List<String> admobTestDeviceIds({
+  required Flavor flavor,
+  required bool isIos,
+  String stagingAndroid = _kStagingAndroid,
+  String stagingIos = _kStagingIos,
+  String testDevice = _kTestDevice,
+}) {
+  final own = _stagingOwnUnit(
+    flavor: flavor,
+    defined: isIos ? stagingIos : stagingAndroid,
+    testDevice: testDevice,
+  );
+  return own == null ? const <String>[] : <String>[testDevice.trim()];
+}
+
+/// O bloco próprio do experimento (P-173), ou `null` (usa o público): exige `staging`, um bloco
+/// bem formado que não seja de teste **e** um ID de aparelho de teste com o formato que o SDK
+/// mostra no log (32 dígitos hexadecimais).
+String? _stagingOwnUnit({
+  required Flavor flavor,
+  required String defined,
+  required String testDevice,
+}) {
+  if (flavor != Flavor.staging) return null;
+  if (!RegExp(r'^[0-9A-Fa-f]{32}$').hasMatch(testDevice.trim())) return null;
+  final id = defined.trim();
+  if (!_looksLikeAdUnit(id) || isTestAdUnit(id)) return null;
   return id;
 }
 
