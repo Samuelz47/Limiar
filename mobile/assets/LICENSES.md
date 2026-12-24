@@ -109,9 +109,9 @@ As imagens também não devem servir de dado de treino para outro modelo que imi
 |---|---|
 | `sfx/*.ogg` (15) | Gerados na GPU do PO com o pipeline `tools/sfx-pipeline/` e escolhidos por curadoria humana |
 
-- Modelo: Stable Audio 3 Small-SFX (`stabilityai/stable-audio-3-small-sfx`, Stability AI, **Stability AI Community License**). As saídas do modelo pertencem ao Limiar (§4.c.iii) e não são "Derivative Work" (§5): o app não redistribui o modelo, então não leva NOTICE nem "Powered by Stability AI". Uso comercial exige registro em stability.ai/community-license (P-18) e receita anual < US$ 1 milhão. Código de inferência: `Stability-AI/stable-audio-3`, commit fixado no `tools/sfx-pipeline/pyproject.toml`.
+- Modelo: Stable Audio 3 Small-SFX (`stabilityai/stable-audio-3-small-sfx`, Stability AI, **Stability AI Community License**). As saídas do modelo pertencem ao Limiar (§4.c.iii) e não são "Derivative Work" (§5): o app não redistribui o modelo, então não leva NOTICE nem "Powered by Stability AI". Uso comercial exige registro em stability.ai/community-license e receita anual < US$ 1 milhão. Código de inferência: `Stability-AI/stable-audio-3`, commit fixado no `tools/sfx-pipeline/pyproject.toml`.
 - Licença oficial: https://stability.ai/community-license-agreement
-- **Passo do PO antes de publicar (P-18):** abrir https://stability.ai/community-license, registrar o uso comercial com a conta que responde pelo Mast Studio e guardar o e-mail de confirmação (fora do repositório). Nenhum agente faz esse registro.
+- **Registro do uso comercial: feito pelo PO em 2026-12-24** (D-194; a página confirmou "Community License has been successfully activated"; o PO guarda o print, fora do repositório).
 - Prompts originais (`tools/sfx-pipeline/sfx_manifest.json`), sem marca, jogo ou programa existente.
 - Origem por arquivo (seed, prompt, take, commit): `sfx/sources.json`, gravado por `process.py --install`.
 - Pós-processamento: ffmpeg (mono, 44,1 kHz, corte de silêncio, volume percebido BS.1770, pico −1 dBFS, OGG Vorbis).
@@ -126,3 +126,19 @@ As imagens também não devem servir de dado de treino para outro modelo que imi
 - Licença: SIL Open Font License 1.1 (textos em `fonts/OFL-PixelifySans.txt` e `fonts/OFL-Silkscreen.txt`). Uso comercial e redistribuição no app permitidos; não vender a fonte isolada.
 - Baixadas do repositório `google/fonts` (pastas `ofl/pixelifysans` e `ofl/silkscreen`) em 2026-12-09. Nada gerado por IA.
 
+
+## Bibliotecas nativas (P-548; consultadas em 2026-12-24)
+
+O Flutter registra sozinho as licenças dos pacotes Dart. As das bibliotecas nativas entram por `lib/app/licenses.dart`, só na plataforma em que vão no binário (Perfil > Licenças). Os textos ficam em `lib/app/native_licenses.g.dart`, gerado por `tool/gen_native_licenses.py` (URLs, versões e SHA-256 no próprio script).
+
+| Na tela | Biblioteca (versão conferida) | Licença | Fonte do texto |
+|---|---|---|---|
+| AdMob e UMP (Android) | `play-services-ads` 25.5.0 e `play-services-ads-api` 25.5.0, `user-messaging-platform` 4.0.0 | Android SDK License (POM de cada um) | https://developer.android.com/studio/terms (versão de 2026-04-28) e o `third_party_licenses.{json,txt}` de dentro dos AARs (também de `play-services-basement`, `-tasks`, `-appset`, `-ads-identifier`, `-measurement-sdk-api` e `hsdp`) |
+| AndroidX | as usadas pelo app e pelos plugins (`core`, `constraintlayout`, `lifecycle`, `datastore`, `preference`, `annotation`, `webkit`) | Apache 2.0 | https://www.apache.org/licenses/LICENSE-2.0.txt |
+| Kotlin (Android) | `kotlin-stdlib` e `kotlinx-coroutines` (POMs) | Apache 2.0 | idem |
+| Tink (Android) | `tink-android` 1.23.0 (POM), do `flutter_secure_storage` | Apache 2.0; leva dentro o Protocol Buffers (BSD) | idem; o aviso do Protocol Buffers vem dos AARs do Google |
+| Error Prone (Android) | `error_prone_annotations` 2.50.0 (POM) | Apache 2.0 | idem |
+| AdMob (iOS) | pod `Google-Mobile-Ads-SDK` 13.13.0 | Copyright Google (podspec); avisos no `LICENSE` do pod | `LICENSE` dentro do pacote publicado pelo CocoaPods |
+| UMP (iOS) | pod `GoogleUserMessagingPlatform` 3.1.0 | Copyright Google (podspec) | o pacote não traz arquivo de licença |
+
+**O que não foi conferido (P-549, no 1º build de release):** o inventário transitivo completo do Gradle e dos pods e as versões que o build realmente resolve. A lista acima vem das dependências diretas declaradas pelo app e pelos plugins e dos avisos que os SDKs do Google publicam; não é garantia de que não falta nada. O SDK `ads-mobile-sdk` ("next gen") não vai no build padrão e não está listado.
