@@ -1,8 +1,8 @@
 # Formulário de dados das lojas (rascunho): Data safety (Google Play) e App Privacy (App Store)
 
-**Rascunho da M4-T28 (D-096, P-170, P-198), a revisar pelo PO e por um advogado antes de enviar.** Quem preenche o formulário e responde por ele é o **PO**: as lojas pedem que o desenvolvedor decida as respostas, e o Google diz o mesmo sobre o SDK. Este arquivo só reúne o que o app e o servidor fazem hoje, e o que o SDK do AdMob declara, para o PO não partir do zero. Complementa `ficha-da-loja.md` ("Segurança dos dados") e depende da **Política de Privacidade** (P-64): há um rascunho em `politica-de-privacidade.md` (D-172), não revisado nem publicado.
+**Para o PO preencher o Google Play Console e o App Store Connect.** Quem responde pelas respostas é o desenvolvedor (Samuel Gomes, Mast Studio), inclusive pelo que o kit do Google coleta. Este arquivo reúne o que o app e o servidor fazem (conferido na `main` em 2026-12-24) e propõe cada resposta. As linhas com ⏳ dependem de código que ainda vai ser construído; **envie os formulários com o app que está no build** (a loja compara). Fontes e riscos: `README.md`.
 
-Estado do código descrito aqui: `main` em 2026-12-23 (conferido na D-172). Dependências do app que tratam dado de jogador: **só o `google_mobile_ads`** (AdMob, com o UMP). As demais (`flutter_riverpod`, `signalr_netcore`, `audioplayers`, `flutter_secure_storage`) não enviam dado a terceiros. **Não há** SDK de analytics, de relatório de falhas, de login social nem de pagamento.
+Kits de terceiros no app que tratam dado de jogador: hoje **só o `google_mobile_ads`** (AdMob, com o UMP). `flutter_riverpod`, `signalr_netcore`, `audioplayers` e `flutter_secure_storage` não enviam dado a terceiros. Não há kit de análise nem de relatório de falhas. ⏳ A compra (M4-T39/T40) e o vínculo de conta (M4-T33/T34) podem trazer kits novos: **atualizar esta linha e as tabelas no PR que os adicionar.**
 
 ## 1. O SDK de anúncios: `google_mobile_ads` 9.3.0 (Google Mobile Ads SDK + User Messaging Platform)
 
@@ -35,55 +35,64 @@ Tudo criptografado em trânsito (TLS). A coleta do Ad ID no Android é opcional 
 |---|---|---|---|---|
 | ID da conta | `users.id` (UUID gerado no servidor; conta guest, sem login) | Funcionamento do jogo | Sim, à conta | Só o `user_id` do SSV vai ao Google (§1) |
 | Identificador do aparelho (hash) | O app cria um id **aleatório** (não é o ID de hardware) e guarda no Keychain/Keystore; o servidor guarda só o **SHA-256 com sal** (`device_hash`, `02` §7) | Anti-abuso (bônus único por aparelho, contas repetidas) | Sim, à conta | Não |
-| Endereço IP | Usado no pedido; o servidor guarda no banco **hashes** do IP (limite de contas por rede, colusão). O **log de erro do proxy** grava o IP em claro, com o User-Agent, a rota e o horário, quando a api está fora ou fecha a conexão antes de responder (até 3 arquivos de 10 MB, rotação por tamanho, sem prazo em dias; mascarar o IP é decisão pendente do PO) | Anti-abuso e segurança | Sim, à conta | Não |
+| Endereço IP | Usado no pedido; o servidor guarda no banco **hashes** do IP (limite de contas por rede, colusão). O **log de erro do proxy** pode gravar o IP (mascarado; inteiro em alguns erros, como um envio interrompido), com o programa usado, a rota e o horário (até 3 arquivos de 10 MB, rotação por tamanho, sem prazo em dias; no staging a borda é outro servidor web, sem registro de acesso) | Anti-abuso e segurança | Sim, à conta | Não |
 | Nome de exibição | Gerado pelo servidor (o jogador não digita nome real) | Funcionamento do jogo | Sim | Visível a outros jogadores da mesa |
 | Avatar e cosméticos escolhidos | Escolha dentro do app | Funcionamento do jogo | Sim | Visível a outros jogadores da mesa |
 | Saldo de fichas, ledger, histórico de mãos | Fichas **virtuais** sem valor (`02`) | Funcionamento do jogo e prevenção de fraude | Sim | Não |
 | Datas da conta, recompensas resgatadas e sessões de anúncio | Criação e último acesso; bônus e vídeos com data e valor; sessão do vídeo e o identificador da confirmação do Google | Funcionamento e prevenção de fraude | Sim | Não |
 | Sinais de abuso | Contas envolvidas, tipo de sinal e referências às mãos (`04` A5) | Prevenção de fraude | Sim | Não |
-| Registros técnicos (logs) e backups | Logs com o ID da conta; backup diário do banco, cifrado na cópia remota | Segurança e recuperação | Sim | Só com os provedores de hospedagem e de backup (a definir pelo PO) |
-| Compras | **Nenhuma** (sem IAP na v1.0) | — | — | — |
-| Localização precisa, contatos, fotos, microfone, câmera, saúde, finanças, mensagens | **Não coleta** | — | — | — |
+| Registros técnicos (logs) e backups | Logs com o ID da conta; backup diário do banco, cifrado na cópia remota; cópia semanal automática do servidor inteiro feita pela hospedagem | Segurança e recuperação | Sim | Só com os provedores de hospedagem e de backup (a definir pelo PO) |
+| Compras de fichas ⏳ | Conta, pacote, fichas, preço, loja, número da transação, situação, datas, reembolso e fichas a devolver; o cartão fica com a loja | Entregar e devolver fichas, prevenção de fraude, obrigações legais | Sim | Não (a loja já os tem; não vendemos nem repassamos) |
+| Faixa de idade informada pela loja ⏳ | O servidor a usa na hora e guarda só "compra liberada ou não"; nem a faixa, nem a resposta da loja, nem data de nascimento | Cumprir a lei (menores) | Sim | Não |
+| Vínculo com o perfil de jogos ⏳ | Só um código embaralhado (HMAC) do identificador do jogador do Play Games ou do Game Center; sem nome, foto, e-mail ou token | Recuperar a conta | Sim | O Google/a Apple confirmam o perfil; não vendemos nem repassamos |
+| Localização precisa, contatos, fotos, microfone, câmera, saúde, mensagens, **dados de cartão** | **Não coleta** | — | — | — |
 
-Retenção: as mãos ficam 30 dias no banco e até mais 30 no backup remoto (D-150); os demais dados **não têm prazo definido** (`politica-de-privacidade.md` §8). Exclusão de conta/dados: **não existe** (`README.md` item 13). As duas lojas exigem a resposta.
+Retenção: os prazos propostos estão na Política de Privacidade §10 (⏳ a limpeza automática da maioria ainda é uma task a criar; hoje só as mãos saem sozinhas, após 30 dias, e até mais 30 no backup). Exclusão de conta: ⏳ no app (imediata) e pelo site (em até 30 dias), M4-T33 e M4-T34; o que fica está na Política §11.
 
-## 3. Rascunho: Google Play, seção "Segurança dos dados"
+## 3. Google Play, seção "Segurança dos dados"
 
-Tudo abaixo é **proposta**; o PO decide.
+Respostas propostas.
 
 | Pergunta do Play | Resposta proposta | Origem |
 |---|---|---|
 | O app coleta ou compartilha algum dado? | **Sim** | §1, §2 |
 | Os dados são criptografados em trânsito? | **Sim** (HTTPS na borda do servidor, `03` §3.7 e §7; TLS no SDK) | `03`; Google |
-| Os usuários podem pedir a exclusão dos dados? | **A definir**: depende do processo de exclusão (`README.md` item 13) | P-64 |
+| O app permite criar conta? | **Sim** (conta convidada criada sozinha; ⏳ vínculo com a conta do sistema) | `03` §3.7; M4-T33 |
+| Há como excluir a conta no app e numa página da internet? | **Sim** ⏳: botão no app e `https://limiar.mastsoft.tech/excluir-conta` (M4-T33, M4-T34). Só marque "sim" quando existir | [regra do Play](https://support.google.com/googleplay/android-developer/answer/13327111) |
+| Os usuários podem pedir a exclusão dos dados? | **Sim** (app, página e e-mail) ⏳ | Política §11 |
 | **Localização aproximada** | Coletada (IP → localização geral, pelo SDK); **compartilhada** com o Google; finalidade: publicidade, análise, prevenção de fraude | §1 |
 | **Informações pessoais: IDs de usuário** | Coletado (`users.id`, `device_hash`); compartilhado: **o `user_id` do SSV com o Google**; finalidade: funcionamento do app, prevenção de fraude | §1, §2 |
 | **Dispositivo ou outros IDs** | Coletado e compartilhado (Ad ID e app set ID, pelo SDK); finalidade: publicidade, análise, prevenção de fraude | §1 |
 | **Atividade no app: interações no app** | Coletada e compartilhada (SDK: toques, abertura, vídeo); finalidade: publicidade, análise | §1 |
+| **Informações pessoais / atividade: kit do Play Games** ⏳ (nome de jogador, avatar da conta de jogos e dados de uso do kit, segundo o [Google](https://developer.android.com/games/pgs/data-collection)) | **Coletados** pelo kit; funcionamento do app (recuperar a conta) e análise; opcional (dá para jogar sem) | M4-T34; conferir a página no dia do envio |
+| **Informações financeiras: histórico de compras** ⏳ | **Coletado**, não compartilhado; funcionamento do app, prevenção de fraude e conformidade legal; só se o jogador comprar | M4-T39 |
+| **Informações pessoais: outras informações** ⏳ (faixa de idade da loja) | **Coletada**, não compartilhada; funcionamento do app e conformidade legal | M4-T39; conferir no console qual categoria a loja pede |
 | **Informações do app e desempenho: relatórios de falhas e diagnóstico** | Coletados e compartilhados (SDK); finalidade: análise, prevenção de fraude | §1 |
 | **Atividade no app: outro conteúdo gerado pelo usuário / histórico** | Histórico de mãos e saldo ficam no servidor; **não** compartilhados com terceiros | §2 |
-| Dados opcionais ou obrigatórios? | Os do SDK: **opcionais** só quanto ao Ad ID (o jogador pode zerá-lo). O restante **não é só do vídeo**: abrir o Perfil (num build com anúncio) já contata o Google, mesmo sem o jogador pedir vídeo. Se isso torna a coleta obrigatória na resposta do Play é decisão do PO e do advogado **[REVISÃO JURÍDICA]**; o que o UMP envia nesse contato não está confirmado (§1) | Google; §1 |
+| Dados opcionais ou obrigatórios? | Responder **obrigatória** para os dados do kit de anúncios: abrir o Perfil já contata o Google, sem o jogador pedir vídeo. Só o ID de publicidade é controlável (o jogador pode apagá-lo). Declarar a mais é o lado seguro | §1 |
 
 Pontos que o PO confere no Play Console:
 
 1. **Declaração do ID de publicidade** ("Conteúdo do app → ID de publicidade"): **Sim**, usado para **Publicidade ou marketing**. É a que casa com a permissão `com.google.android.gms.permission.AD_ID` (§5).
-2. A resposta "compartilhado com terceiros" para os dados do SDK é a que o Google orienta; os dados de anúncio não são "vendidos" no sentido da Apple, mas **não** afirme isso sem o advogado.
-3. As respostas têm de bater com o que a **Política de Privacidade** diz (P-64) e com a mensagem configurada no AdMob (Privacidade e mensagens).
+2. Marque os dados do kit de anúncios como **compartilhados**, como o Google orienta.
+3. As respostas têm de bater com a **Política de Privacidade** e com as mensagens configuradas no AdMob (Privacidade e mensagens).
 
-## 4. Rascunho: App Store, "App Privacy" (rótulos de privacidade) e ATT
+## 4. App Store, "App Privacy" (rótulos de privacidade) e ATT
 
 | Pergunta | Resposta proposta |
 |---|---|
 | Coleta dados? | **Sim** |
-| **Identificadores: ID do dispositivo** | Coletado (`device_hash` próprio; IDFA do SDK se o ATT for permitido). **Ligado à identidade do usuário: sim** (conta). **Usado para rastreamento: sim**, *se* houver anúncio personalizado com ATT permitido (a decisão final é do PO e do advogado, ver "Rastreamento" abaixo) |
-| **Identificadores: ID de usuário** | Coletado (`users.id`); funcionalidade do app e prevenção de fraude |
+| **Identificadores: ID do dispositivo** | Coletado (`device_hash` próprio; o kit de anúncios). **Ligado à identidade: sim** (conta). **Usado para rastreamento: não**, com a proposta abaixo |
+| **Identificadores: ID de usuário** | Coletado (`users.id` e, ⏳, o código embaralhado do identificador do Game Center); funcionalidade do app e prevenção de fraude. O `teamPlayerID` tem de ser declarado, como pede a Apple |
 | **Dados de uso: interação com o produto** | Coletado pelo SDK (anúncios e análise) |
 | **Diagnóstico: dados de falha e de desempenho** | Coletado pelo SDK |
 | **Localização: aproximada** | Coletada pelo SDK a partir do IP; publicidade |
 | **Dados de uso: dados de publicidade** | Coletados pelo SDK |
-| Compras, contatos, fotos, finanças, saúde, conteúdo do usuário | Não coleta |
+| **Compras: histórico de compras** ⏳ | Coletado, **ligado à identidade**, funcionalidade do app e prevenção de fraude; não usado para rastreamento |
+| **Outros dados** ⏳ (faixa de idade) | Coletada, ligada à conta, funcionalidade do app; não usada para rastreamento |
+| Contatos, fotos, dados de cartão, saúde, conteúdo do usuário | Não coleta |
 
-**Rastreamento (ATT).** O app declara `NSUserTrackingUsageDescription` e a lista `SKAdNetworkItems` do Google no `Info.plist` (M4-T28). O **prompt do ATT** não é chamado por código do app: o formulário do UMP o mostra **se** o PO configurar no AdMob (Privacidade e mensagens) a **mensagem de explicação do IDFA**. Sem a configuração, o prompt não aparece, o SDK não recebe o IDFA e o app **não rastreia**; com ela, "rastreamento" passa a ser **sim** no rótulo e o ATT passa a ser exigido pela Apple. A resposta do rótulo tem de acompanhar essa escolha (P-206).
+**Rastreamento (ATT): proposta = não rastrear.** O app só pede anúncio não personalizado no Brasil, então **não publique no AdMob a mensagem de explicação do IDFA** (ela está salva como rascunho, P-206). Sem ela o aviso de rastreamento não aparece, o kit não recebe o IDFA e o rótulo fica **"rastreamento: não"**. O `Info.plist` segue com `NSUserTrackingUsageDescription` e `SKAdNetworkItems` (M4-T28); se a revisão da Apple reclamar de o texto existir sem o aviso, a correção é remover a chave numa task do app. Se um dia o PO quiser anúncio personalizado, publica a mensagem, muda o rótulo para "sim" e atualiza a Política antes.
 
 Também confira a **privacy manifest** (`PrivacyInfo.xcprivacy`) que o SDK da Google traz no framework, e a do app, no primeiro build.
 
@@ -98,28 +107,37 @@ Também confira a **privacy manifest** (`PrivacyInfo.xcprivacy`) que o SDK da Go
 
 **Conferir no primeiro build real** (este ambiente não tem Android SDK): `bundletool dump manifest --bundle app.aab` (ou `apkanalyzer manifest print app.apk`) e comparar com a tabela. Qualquer permissão fora dela volta ao Security.
 
-## 6. O que falta (não é código do app)
+## 6. Questionário de classificação (IARC no Play; idade na Apple)
+
+Responda com a verdade; a faixa sai do questionário.
+
+| Pergunta (nomes aproximados) | Resposta | Por quê |
+|---|---|---|
+| Há jogo de azar simulado? | **Sim**, e **frequente** (há aposta em toda mão) | [Apple](https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions/): "Simulated Gambling" sem dinheiro que possa virar dinheiro |
+| É possível ganhar dinheiro ou prêmios reais? | **Não** | Sem saque, sem prêmio |
+| Há compras digitais? | **Sim** ⏳ (4 pacotes de fichas; nada aleatório) | D-184; `02` §8.1 |
+| Há itens de sorte ou "caixas"? | **Não** | A loja de itens tem preço fixo e item escolhido |
+| Os usuários interagem entre si? | **Sim** (jogam na mesma mesa; veem nome, avatar e jogadas) | Sem chat, sem texto livre, sem mensagens |
+| Há anúncios? | **Sim** (vídeo premiado opcional) | `02` §3.3 |
+| Violência, sexo, drogas, palavrão | **Não** | — |
+| Compartilha localização? | **Não** (o kit pode estimar a região pelo IP) | §1 |
+
+Na Apple, a resposta de jogo de azar frequente dá **18+**. No Play, a faixa é a que sair; o público-alvo declarado em "Público-alvo e conteúdo" é **somente 18+**, e os Termos pedem 18 anos em qualquer faixa. Com o questionário alterado, a Apple e o Google podem pedir nova resposta: reenviar ao mudar compra, anúncio ou chat.
+
+## 7. O que falta (não é código do app)
 
 | Item | Quem |
 |---|---|
-| Revisar, completar e publicar a **Política de Privacidade** (rascunho em `politica-de-privacidade.md`; os pontos em aberto estão no começo dela) | PO + advogado (P-64) |
-| Decidir a política da **LGPD** para anúncio: `notRequired` = não personalizado (proposta) ou configurar a mensagem do AdMob também para o Brasil | PO + advogado (P-206) |
-| Configurar no AdMob (Privacidade e mensagens): mensagem GDPR (EEA/Reino Unido/Suíça), mensagem de explicação do IDFA (ATT), idioma PT-BR | PO |
-| Preencher os dois formulários com base neste rascunho | PO |
-| Provar em aparelho: formulário do UMP (região forçada), prompt do ATT, manifesto mesclado, `nonPersonalizedAds` efetivo | PO + Mobile (P-207) |
-| Capturar o tráfego de uma abertura que vai direto ao Perfil, sem vídeo (destino e dados); conferir o que o toque em `Privacidade dos anúncios` envia | PO (aparelho) + Mobile (P-215) |
-
-**O que a Política de Privacidade precisa dizer sobre o contato com o Google** (SEC-R142-03) **[REVISÃO JURÍDICA]**. O rascunho já cobre os cinco itens (entre parênteses, a seção); o texto final é do PO e do advogado:
-
-1. O Google é contatado ao **abrir o Perfil** (com o app aberto, no máximo uma atualização bem-sucedida a cada 24 h) e ao tocar num vídeo, **antes de qualquer resposta de consentimento**, e ao tocar em `Privacidade dos anúncios`, que abre o formulário do Google (política §6.1).
-2. Para quê: saber se a lei da região exige o aviso de consentimento e o botão `Privacidade dos anúncios` (§6.1).
-3. Quais dados vão: no mínimo o **endereço IP**; o restante conforme o que a P-215 medir (§1) (política §6.1).
-4. A **base legal** desse contato, a definir pelo advogado. Não é o consentimento, porque o contato vem antes dele (política §5, em aberto).
-5. Como o jogador revê a escolha: pelo botão `Privacidade dos anúncios` no Perfil, que só existe onde o UMP exige; o texto para as demais regiões é do advogado (política §6.3).
+| Publicar a **Política de Privacidade** (`politica-de-privacidade.md`) em `https://limiar.mastsoft.tech/privacidade` | PO (site: M4-T31) |
+| Configurar no AdMob (Privacidade e mensagens): mensagem das leis europeias; **não** publicar a do IDFA | PO |
+| Preencher os dois formulários e o questionário com este arquivo, depois que compra e exclusão estiverem no build | PO |
+| Provar em aparelho: formulário do UMP (região forçada), aviso do ATT não aparece, manifesto mesclado, `nonPersonalizedAds` efetivo (P-207) | PO + Mobile |
+| Capturar o tráfego de uma abertura que vai direto ao Perfil, sem vídeo (P-215): o que o UMP envia; ajustar este arquivo e a Política §7.1 se o resultado for diferente | PO (aparelho) + Mobile |
 
 ## Changelog
 | Data | ID | Resumo | Autor |
 |---|---|---|---|
+| 2026-12-24 | D-180 | Compra de fichas (D-184), exclusão e vínculo de conta nas respostas; §6 novo (IARC/Apple); proposta de não rastrear (ATT); sem pontos pendentes de revisão jurídica (M4-T37) | Game Designer & Economista |
 | 2026-12-23 | D-172 | Política em rascunho (`politica-de-privacidade.md`); §1: as 24 h valem só no mesmo processo do app; §2: datas, recompensas, sessões de anúncio, sinais de abuso, logs, backups e retenção; §6: onde a política cobre cada item (P-64, P-250) | Orquestrador / Mobile & Game Feel Dev |
 | 2026-12-20 | D-096 | Primeira versão (M4-T28, P-170, P-198): dados do SDK segundo o Google, dados do Limiar, rascunho do Data safety e do App Privacy, permissões do manifesto | Mobile & Game Feel Dev |
 | 2026-12-22 | D-118 | §1 e §6: terceiro contato com o Google (o toque em `Privacidade dos anúncios` abre o formulário do Google); a atualização do Perfil vale 24 h e é uma só com a do vídeo (P-272, P-274) | Mobile & Game Feel Dev |
