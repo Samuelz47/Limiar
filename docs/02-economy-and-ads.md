@@ -415,9 +415,9 @@ Na tela de compra, antes do botão: quantidade e preço da loja; "Fichas são vi
   - **Acesso (decisão do Security):** linha de comando na VPS, com `docker compose exec`, conectada como `limiar_app`. **Não é rota HTTP**, nem em `/admin`, porque desfazer credita ficha. Ensaio por padrão; só grava com confirmação; e registra operador, motivo e id da compra na mesma transação, como o ajuste manual.
 - **Resposta à Apple no pedido de reembolso (`CONSUMPTION_REQUEST`): depois da v1.0.** O servidor poderia informar o consumo e pedir a recusa, mas isso exige consentimento livre e próprio do jogador, muda os rótulos de privacidade e é só um dos fatores da Apple. Para poucas vendas, não compensa. Na v1.0, o servidor registra o aviso e não responde, como a Apple manda fazer sem consentimento (`politica-das-lojas.md` §7.3).
 - **Status da conta:** o `03` §3.8 manda a compra recusar conta que não esteja `active`. Isso vale para **abrir** a compra; o crédito de um pagamento já feito só é recusado em conta excluída (§8.2). A M4-T39 ajusta a frase do `03`.
-- **Chave de desligar:** a venda precisa poder ser desligada no servidor sem publicar app. Desligada, não abre compra nova, mas credita e reembolsa as que já existem.
+- **Chave de desligar:** a venda precisa poder ser desligada no servidor sem publicar app. Desligada, não abre compra nova, mas credita e reembolsa as que já existem. No lançamento a venda sai **ligada** (decisão do PO, P-567), e a chave é testada antes: com ela desligada, a loja não abre compra, um pagamento pendente credita e um reembolso debita. (IAP-33)
 - **M4-T40:** a tela de §8.4 e §8.8; conferir se o aparelho do revisor da loja devolve o sinal de idade (sem ele, a compra não abre e a revisão pode falhar); arte nova (ícone dos 4 pacotes) só com decisão do PO (regra de ouro 13). Sem arte, texto e o ícone de ficha que já existe bastam.
-- **Security e QA:** o sinal de §8.7 no `04` A5; os `IAP-01` e `IAP-06..32` no `04` B2; as consultas de §5.
+- **Security e QA:** o sinal de §8.7 no `04` A5; os `IAP-01` e `IAP-06..33` no `04` B2; as consultas de §5.
 
 | ID | O que prova |
 |---|---|
@@ -435,10 +435,11 @@ Na tela de compra, antes do botão: quantidade e preço da loja; "Fichas são vi
 | IAP-30 | Pedido nos 7 dias: contagem do prazo, ficha gasta e jogador sentado |
 | IAP-31 | Trava do comprador novo: 3 por 24 h, simultâneas, por conta e por aparelho, fim em 168 h |
 | IAP-32 | Comando do PO: debita antes de devolver, não duplica com o aviso da loja, desfaz; devolução fora da loja é final e a segunda devolução avisa; aviso de "em curso" há mais de 48 h |
+| IAP-33 | Chave de desligar a venda: não abre compra; pendente credita; reembolso debita |
 
 ## Changelog
 | Data | ID | Resumo | Autor |
 |---|---|---|---|
 | 2026-12-03 | D-000 | Versão inicial | Game Designer & Economista |
 | 2026-12-19 | D-086 | M4-T12: nomes das salas alinhados ao app e à ficha da loja (Novato / Intermediária / Alta; P-67); §5 ganha as definições e o ponteiro para `docs/qa/economy-queries.sql`, com o shop como ralo na conservação (P-103). Nenhum número mudou; `economy.json` confirmado como final de v1.0 | Game Designer & Economista |
-| 2026-12-24 | D-190 | M4-T38, compra de fichas com dinheiro real (D-184): cabeçalho e §1 (quarta fonte, paga), §5 (métricas, conservação) e §8 nova (quatro pacotes aprovados pelo PO, sem teto de gasto, idade, entrega, conservação sem o ajuste de mesa (P-507), reembolso com dívida de fichas, repasse, textos, testes IAP-01 e IAP-06..IAP-32 propostos; correções da revisão do Security, SEC-R220-01 a 07 e pedidos à M4-T39). Decisões do PO: reembolso sempre nos 7 dias e, depois, só com fichas não gastas; dívida de fichas; trava do comprador novo | Game Designer & Economista |
+| 2026-12-24 | D-190 | M4-T38, compra de fichas com dinheiro real (D-184): cabeçalho e §1 (quarta fonte, paga), §5 (métricas, conservação) e §8 nova (quatro pacotes aprovados pelo PO, sem teto de gasto, idade, entrega, conservação sem o ajuste de mesa (P-507), reembolso com dívida de fichas, repasse, textos, testes IAP-01 e IAP-06..IAP-33 propostos; correções da revisão do Security, SEC-R220-01 a 07 e pedidos à M4-T39). Decisões do PO: reembolso sempre nos 7 dias e, depois, só com fichas não gastas; dívida de fichas; trava do comprador novo | Game Designer & Economista |

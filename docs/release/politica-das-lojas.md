@@ -42,7 +42,7 @@ Nenhuma fonte lida diz que este app é proibido. Nenhuma diz, com todas as letra
 | D1 | Qual faixa etária declarar | **Aceitar 18+.** Responder o questionário dizendo que há jogo de azar simulado e que ele é frequente; público-alvo só adulto. Os Termos e o FAQ já dizem 18 anos |
 | D2 | Em quais países publicar na v1.0 | **Só Brasil** no início. Deixar a Coreia de fora enquanto não houver número de classificação |
 | D3 | Manter o Rewarded pagando fichas apostáveis | **Manter, mas perguntar ao suporte do AdMob antes de publicar** (texto em §3.2). Se a resposta for não, as saídas são: (a) o vídeo paga algo que não vai à mesa (moeda só de cosméticos), ou (b) v1.0 sem anúncio. As duas mudam `02` |
-| D4 | Contratar parecer jurídico | Sem advogado (D-176; o PO confirmou em 2026-12-24). O risco e a recomendação para a venda de fichas estão em §7.5: quem decide é o PO, antes de ligar a venda (P-567) |
+| D4 | Contratar parecer jurídico | Sem advogado (D-176; o PO confirmou em 2026-12-24). O risco e a recomendação para a venda de fichas estão em §7.5: o PO decidiu lançar com a venda ligada (P-567) |
 | D5 | Configuração de anúncios | Manter bloqueada a categoria "Gambling & Betting (18+)", bloquear também "Social Casino Games" e as demais categorias adultas, e limitar o teto de classificação dos anúncios no app (task de código) |
 | D6 | Corrigir a `ficha-da-loja.md` | **Sim**, com os trechos de §4 |
 | D7 | Site do desenvolvedor para o `app-ads.txt` | Criar junto da página de Termos e Política (item 9 do `README.md` desta pasta) |
@@ -245,7 +245,7 @@ Só o que está no texto oficial; o enquadramento seria de um advogado. Sem ele,
 | Se os revisores aceitam as capturas e os textos | Julgamento caso a caso |
 | Se existe norma do Ministério da Fazenda sobre jogo gratuito simulado | Busca em sites do governo não achou; isso não prova que não exista |
 | Se o sinal de idade da loja basta para um jogo com aposta simulada e venda de fichas | O guia da ANPD não cita o caso (§7.4) |
-| Se vender fichas sem saque é lícito | A lei não trata do caso, e o STF ainda julga o Tema 924 (§7.5); P-567 |
+| Se vender fichas sem saque é lícito | A lei não trata do caso, e o STF ainda julga o Tema 924. Risco aceito pelo PO (§7.5, P-567) |
 | Quais impostos o PO paga na venda e como declarar | Os contratos deixam a conta com ele (§7.6), sem dizer quais; contador |
 | Se só anúncio, sem venda, já torna público o endereço no Play | A página diz "monetize on Google Play", sem definir. Com a venda, a pergunta perde efeito |
 | Regras de outros países além do resumo de §1.2 e §2.2 | Fora do público inicial |
@@ -265,7 +265,7 @@ As regras do jogo estão em `02` §8. Aqui está o que as lojas, o AdMob e a lei
 | **AdMob** | **Sem resposta.** A dúvida do prêmio intransferível fica mais delicada, porque a mesma ficha agora também se vende | Pergunta nova em §3.2 |
 | **Lei brasileira** | **É o maior risco, e está aberto.** Há dinheiro pago para ter fichas que se apostam | §7.5; P-567 |
 
-**Recomendação:** desenvolver a compra, mas **só ligar a venda** depois de o PO decidir P-567 (risco da lei, com a recomendação de §7.5), P-568 (idade) e P-569 (dados do vendedor). O `02` §8.9 pede uma chave para o app ser publicado com a venda desligada.
+**Decisão do PO:** lançar com a venda ligada (§7.5). Por isso, P-568 (idade) e P-569 (dados do vendedor) têm de estar resolvidas **antes do lançamento**. O `02` §8.9 pede uma chave para desligar a venda sem publicar o app de novo.
 
 ### 7.2 Google Play
 
@@ -338,10 +338,10 @@ O texto oficial e, onde ele não basta, decisões e notícias com a fonte. **Pes
 
 **(c) A dívida de fichas é ônus ao consumidor? Risco baixo.** O CDC manda devolver o valor pago "de imediato" (art. 49, p. único) e anula obrigação que ponha o consumidor "em desvantagem exagerada" (art. 51, IV) `[B14]`. No `02` §8.6, o dinheiro volta sem esperar a dívida, ela só existe em ficha, não tem juros nem cobrança e não tira o acesso ao jogo. É a devolução do que foi recebido. O ponto fraco: quem gastou tudo fica dias sem poder jogar com ficha grátis.
 
-**Recomendação para o PO decidir antes de ligar a venda:**
-1. **Lançar com a venda desligada** e com os anúncios. O jogo funciona inteiro sem ela.
-2. **Ligar só depois** de o STF concluir o Tema 924 e de P-568 e P-569 estarem resolvidas. Se a tese do STF alcançar jogo sem prêmio em dinheiro, não ligar.
-3. Se o PO preferir ligar antes, que seja sabendo do risco de (a). Uma consulta única com um advogado, só sobre (a), continua sendo o dinheiro mais bem gasto deste item, mas não é condição.
+**Decisão do PO (2026-12-24, P-567): lançar com a venda ligada.** O PO recebeu a pesquisa acima e a recomendação do Game Designer, que era lançar com a venda desligada até o STF concluir o Tema 924. Conhecendo o risco de (a), inclusive que a pena recai sobre quem explora, decidiu ligar a venda já no lançamento. Condições:
+1. A **chave de desligar a venda** (`02` §8.9) existe e é testada antes do lançamento.
+2. O **Tema 924 é acompanhado**. Quando o STF concluir, ou se a regra mudar antes, a decisão é reavaliada; se a tese alcançar jogo sem prêmio em dinheiro, a chave é a primeira medida.
+3. Como a venda sai junto, **P-568 (idade) e P-569 (vendedor, endereço, CPF ou CNPJ e imposto) bloqueiam o lançamento**, e não só a venda.
 
 **Precedente (ajuda, mas não prova que é lícito).** Jogos de pôquer 18+, com fichas que se compram, estão à venda nas lojas do Brasil:
 
@@ -400,7 +400,7 @@ Quais impostos são, quanto somam e se mudam entre CPF e CNPJ: pergunta para con
 6. Criar a conta de serviço para o servidor, com permissão de ver dados financeiros (a lista de compras anuladas exige) `[G11]`. O passo exato sai na M4-T39.
 7. Ao devolver dinheiro: primeiro o comando do servidor, que confere a regra e retira as fichas (`02` §8.6.1); depois a devolução, sempre com **revogar** a compra (§7.2).
 
-**Depois, nas duas:** uma compra de teste e um reembolso de teste com a M4-T40, antes de ligar a venda.
+**Depois, nas duas:** uma compra de teste e um reembolso de teste com a M4-T40, antes do lançamento. Testar também a chave que desliga a venda.
 
 ---
 
@@ -499,4 +499,4 @@ Quais impostos são, quanto somam e se mudam entre CPF e CNPJ: pergunta para con
 | Data | ID | Resumo | Autor |
 |---|---|---|---|
 | 2026-12-23 | D-173 | Criação: política do Google Play, App Store e AdMob para o jogo, com riscos e decisões do PO (P-171) | Game Designer & Economista |
-| 2026-12-24 | D-190 | M4-T38 (D-184): venda de fichas. §7 nova (lojas, idade, lei, taxas, dados públicos e passo a passo do PO); pergunta ao AdMob de §3.2 reescrita; trechos que diziam que ficha não se compra corrigidos; R0, D4 e J0; as fontes viram §8 | Game Designer & Economista |
+| 2026-12-24 | D-190 | M4-T38 (D-184): venda de fichas. §7 nova (lojas, idade, lei, taxas, dados públicos e passo a passo do PO); pergunta ao AdMob de §3.2 reescrita; trechos que diziam que ficha não se compra corrigidos; R0, D4 e J0; as fontes viram §8; decisão do PO de lançar com a venda ligada (P-567) | Game Designer & Economista |
