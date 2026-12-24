@@ -29,7 +29,7 @@ Regras para gerar as páginas: os comentários HTML (`<!-- … -->`) não aparec
 ## Marcas dentro dos textos
 
 - **`{{DOCUMENTO_DO_VENDEDOR}}` e `{{ENDERECO_DO_VENDEDOR}}`** (Termos §5; **obrigatórios para o lançamento**): **o repositório é público**, então CPF, CNPJ e endereço **nunca** entram em arquivo, commit, PR ou mensagem. São preenchidos só na página publicada, fora do git, depois da decisão pessoa física ou empresa (P-569). A M4-T31 não publica a página enquanto sobrar `{{`, e o HTML já preenchido não volta para o repositório.
-- **`[PO]` na Política §9** (país da cópia de segurança externa, P-98): **não publicar** sem preencher, com a venda ligada ou desligada.
+- **Cópia externa no Google Drive** (D-192; Política §9): o texto diz onde a cópia fica, mas **não cita base para a transferência internacional** (risco R8). Antes de publicar, o PO decide o R8.
 - **⏳ Em construção** (`<!-- M4-Txx -->`): descreve função que o app ainda não tem (compra: M4-T39/T40; salvar e excluir conta: M4-T33/T34; prazos de limpeza automática). Quem entrega a task tira o ⏳. **Antes de enviar às lojas (M4-T16), procurar `⏳` e `Em construção`: não pode sobrar nada que o build não faça.**
 - **A venda de fichas é lançada ligada** (decisão do PO, 2026-12-24). Por isso os dois campos do vendedor, acima, são **obrigatórios para o lançamento**. Existe uma chave no servidor para desligar a venda (`02` §8.9); se ela for usada de forma duradoura, os textos precisam ser revistos.
 - **`politica-das-lojas.md` e `docs/02` §8 são da M4-T38** e os prazos e a exclusão, da M4-T33 (`03` §3.8). Se esses PRs mudarem antes do merge, os textos mudam junto.
@@ -50,7 +50,7 @@ Fontes citadas: [LGPD](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/
 | Direitos e prazo de resposta | Lista do art. 18; **15 dias** | LGPD arts. 18 e 19; agente de pequeno porte tem prazo em dobro, mas prometemos 15 | Não (promessa a cumprir) |
 | Decisões automáticas | Só marcam; uma pessoa decide; revisão por e-mail | LGPD art. 20; `04` A5 | Não |
 | Incidente de segurança | Comunicar ANPD e afetados | LGPD art. 48; Res. 15/2024 (3 dias úteis, em dobro para pequeno porte) | Não (o PO precisa saber o prazo) |
-| Transferência internacional | Servidor e cópias automáticas da hospedagem no Brasil (painel visto pelo PO em 2026-12-24; o bloco de IP do servidor é registrado no Brasil). Google fora: cláusulas-padrão da LGPD nos dados de anúncio. **Cópia externa: país em aberto** | LGPD art. 33; Res. 19/2024 | Sim: a cópia externa ainda não foi contratada (P-98). Fora do Brasil, é preciso cláusula de transferência com o provedor. O [Backblaze B2 não tem região no Brasil](https://www.backblaze.com/docs/cloud-storage-data-regions) |
+| Transferência internacional | Servidor e cópias automáticas da hospedagem no Brasil (painel visto pelo PO em 2026-12-24; o bloco de IP do servidor é registrado no Brasil). Google fora: cláusulas-padrão da LGPD nos dados de anúncio. Cópia externa cifrada no Google Drive (PO, D-192): pode ficar fora do Brasil, sem escolha de país, e **sem base confirmada** | LGPD art. 33; Res. 19/2024, art. 9º; [Google: quem é o controlador no Brasil](https://policies.google.com/privacy?hl=pt-BR); [Google: marcos de transferência](https://policies.google.com/privacy/frameworks?hl=pt-BR) | **Sim: R8** |
 | Aviso de bots | Nos Termos, FAQ e loja; sem selo na mesa | D-176; CDC art. 6º, III (informação) | Sim, pequeno: quem não lê a loja pode dizer que não sabia; uma linha na tela de salas resolveria |
 | Suspensão e contestação | Só acompanhar ou suspender, sempre por uma pessoa; fichas não são tiradas como punição; contestar em 30 dias, primeira resposta em 5 e decisão em 10 (prazos aprovados pelo PO, P-509) | Procedimento da P-509 (#229); CDC art. 51, IV; Decreto 7.962, art. 4º (resposta em até 5 dias) | Sim: suspensão sem prazo é contestável, e em conta convidada o acesso pode se perder |
 | Limitação de responsabilidade | Só o que a lei permite (perda de conta não salva, falha externa), sem afastar direitos | CDC arts. 14, §3º, 25 e 51, I | Pequeno: cláusula que atenue indenização é nula |
@@ -75,6 +75,22 @@ Fontes citadas: [LGPD](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/
 | R5 | Legítimo interesse para o contato com o Google e o anúncio não personalizado não foi confirmado pela ANPD para kits de anúncio | Baixa | Pedir consentimento também no Brasil (menos receita) se a ANPD orientar diferente |
 | R6 | A Política promete prazos que **o código ainda não limpa** (marcados ⏳). Publicar com o ⏳ é honesto; tirar o ⏳ sem a limpeza, não | Média | Task de limpeza (`limiar_purge_personal_data`, `03` §5.1) antes do release |
 | R7 | Marca "Limiar" com conflito aberto (`busca-de-marca.md`) | Alta | P-11 |
+| R8 | **Cópia de segurança no Google Drive de uma conta comum, sem base de transferência confirmada.** Explicação abaixo | Alta | Guardar a cópia num serviço com contrato de tratamento de dados e, de preferência, região no Brasil (abaixo). Sem isso, risco conhecido, decisão do PO |
+
+### R8: por que o Google Drive comum não tem base confirmada
+
+A Resolução CD/ANPD nº 19/2024 (art. 9º) pede **duas coisas** para mandar dados pessoais para fora: uma base do art. 7º ou 11 da LGPD **e** um dos mecanismos do art. 33. A cifra protege os dados, mas eles continuam sendo dados pessoais para nós, que temos a chave. Nas fontes oficiais consultadas em 2026-12-24, nenhum mecanismo cobre com segurança uma conta Google comum e gratuita:
+
+| Mecanismo do art. 33 | Situação |
+|---|---|
+| Cláusulas-padrão (II, "b") | São um contrato entre quem envia e quem recebe. A conta comum não traz esse contrato. O Google diz que [pode incluir as cláusulas em contratos de **serviços comerciais**](https://policies.google.com/privacy/frameworks?hl=pt-BR) (Workspace, Cloud, Ads); as que a Política cita são as dos **anúncios** e não valem para o Drive |
+| País com grau adequado (I) | Quem responde pela conta no Brasil é o [Google LLC](https://policies.google.com/privacy?hl=pt-BR), dos Estados Unidos, que não têm reconhecimento de adequação pela ANPD |
+| Consentimento específico e destacado (VIII) | Não é pedido no app |
+| Necessário para cumprir lei ou contrato (IX) | Fraco: dá para guardar a cópia no Brasil, então é difícil dizer que mandar para fora é necessário |
+
+A mesma falta de contrato vale para os e-mails de atendimento, num Gmail comum.
+
+**Caminhos que reduzem o risco:** (a) Google Cloud Storage em São Paulo (`southamerica-east1`), que tem [contrato de tratamento de dados](https://cloud.google.com/terms/data-processing-addendum) com as cláusulas da LGPD e é pago (o custo de um dump pequeno é baixo); (b) outro armazenamento com região no Brasil e contrato de tratamento de dados. O roteiro do remoto `crypt` (`infra/README.md`) não muda: troca-se só o remoto de baixo.
 
 ## Prazos de guarda (o PO aprova no PR)
 
@@ -108,8 +124,8 @@ São os mesmos da `03` §3.8.8 (M4-T33). Só **mãos**, **cópias de segurança*
 | 3 | Depositar a marca no INPI (classes 9 e 41, e avaliar 28 e 42), se o nome for mantido | PO (+ agente de PI) | aberto |
 | 4 | **Registro comercial na Stability AI** (P-18): stability.ai/community-license | PO | aberto |
 | 5 | Licença do LoRA `nerijs/pixel-art-xl`: declarada como CreativeML Open RAIL-M, permite o uso das imagens (`originalidade.md` §3) | — | feito |
-| 6 | **Termos, Política e FAQ** prontos (riscos R1 a R7; sem revisão jurídica) | GD | feito (M4-T37); **PO** aprova |
-| 7 | Preencher o `[PO]` da Política §9 (país da cópia externa, P-98). Na hora de publicar, preencher `{{DOCUMENTO_DO_VENDEDOR}}` e `{{ENDERECO_DO_VENDEDOR}}` fora do git (P-569) | PO | aberto |
+| 6 | **Termos, Política e FAQ** prontos (riscos R1 a R8; sem revisão jurídica) | GD | feito (M4-T37); **PO** aprova |
+| 7 | Decidir o risco R8 (cópia externa no Google Drive, P-98) e configurar o remoto (`infra/README.md`). Na hora de publicar, preencher `{{DOCUMENTO_DO_VENDEDOR}}` e `{{ENDERECO_DO_VENDEDOR}}` fora do git (P-569) | PO | aberto |
 | 8 | **E-mail** (mastsoftware.contato@gmail.com) e **responsável** (Samuel Gomes, pessoa física) | PO | decidido (D-183) |
 | 9 | Publicar Termos, Política, FAQ, exclusão de conta e contato nos endereços acima e colocar os links nas lojas, no app (Perfil) e na mensagem do AdMob | M4-T31 + PO | aberto |
 | 10 | Preencher os questionários de classificação e os formulários de dados com `formulario-de-dados.md` | PO | aberto |
@@ -127,3 +143,4 @@ São os mesmos da `03` §3.8.8 (M4-T33). Só **mãos**, **cópias de segurança*
 | Data | ID | Resumo | Autor |
 |---|---|---|---|
 | 2026-12-24 | D-180 | M4-T37: ficha, FAQ, Termos, Política e formulário prontos, com compra de fichas e exclusão de conta; sem `[REVISÃO JURÍDICA]`; endereços do site; respostas com fonte, riscos R1 a R7 e prazos de guarda (P-529, P-523, P-528, P-64, P-78, P-206, P-525) | Game Designer & Economista |
+| 2026-12-24 | D-192 | Cópia de segurança externa no Google Drive, cifrada antes de sair do servidor (decisão do PO, P-98): Política §8 e §9, formulário e risco R8 (sem base de transferência confirmada) | Game Designer & Economista |

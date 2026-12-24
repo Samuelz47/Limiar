@@ -186,6 +186,30 @@ papéis, mas leva dados pessoais pseudonimizados (os hashes de aparelho/IP são 
 Teste do script (rclone de verdade sobre um diretório local; `compose` e `curl` falsos, sem Docker nem VPS):
 `./backup/test-pg-dump.sh` (precisa do `rclone` instalado; roda no CI).
 
+##### Google Drive como remoto de baixo (D-192)
+No passo 2, o `limiar-nuvem` é do tipo `drive` ([documentação](https://rclone.org/drive/)), na conta Google do projeto
+(com verificação em duas etapas), e o `limiar-crypt` aponta para `limiar-nuvem:limiar` (no Drive não há bucket: onde os
+comandos acima dizem `limiar-nuvem:<bucket>/limiar`, use `limiar-nuvem:limiar`).
+
+1. **Crie o seu `client_id`** no Google Cloud Console ([passo a passo](https://rclone.org/drive/#making-your-own-client-id)):
+   o compartilhado do rclone deixa de funcionar em 2026.
+2. **Publique o app OAuth** (status "Em produção"). Em "Testing", a autorização vence em uma semana e o backup para.
+3. No `rclone config`, informe `client_id` e `client_secret`, escolha o escopo **`drive.file`** (o rclone só enxerga o que
+   ele mesmo criou; [o Google o trata como não sensível](https://developers.google.com/workspace/drive/api/guides/api-specific-auth))
+   e, nas opções avançadas, **`use_trash` = `false`**.
+4. A VPS não tem navegador: responda `n` a "Use web browser to automatically authenticate?" e rode, **numa máquina com
+   navegador** (rclone da mesma versão), o comando `rclone authorize` que o assistente mostrar, inteiro. Cole o resultado na
+   VPS ([detalhes](https://rclone.org/remote_setup/)). Esse texto dá acesso aos arquivos: não o guarde nem o envie a ninguém.
+
+**Por que `use_trash = false`:** por padrão o rclone manda para a lixeira do Drive o que o `pg_dump.sh` apaga, e a lixeira
+guarda por [mais 30 dias](https://support.google.com/docs/answer/14933051). A cópia duraria cerca de 60 dias, e a Política
+promete 30. O script não muda. Para conferir um remoto já criado: `rclone config show limiar-nuvem | grep use_trash` (sem o
+`grep`, a saída mostra o token) deve responder `use_trash = false`; se não responder, acrescente essa linha na seção
+`[limiar-nuvem]` do `rclone.conf`. Não apague backups pelo site do Drive (vão para a lixeira).
+
+Com o escopo `drive.file`, outro `client_id` não enxerga os backups antigos (eles continuam no Drive): guarde `client_id` e
+`client_secret` no cofre, junto com a senha e o sal, e use os mesmos no teste do passo 5 e na restauração.
+
 ### Restaurar (roteiro, e teste em máquina limpa)
 **Teste (rode uma vez por mês e depois de mudar o backup)**, em qualquer máquina com Docker e `rclone` com o `limiar-crypt`
 configurado, sem tocar no banco real. Baixe **pelo remoto crypt**, que decifra (baixado direto do bucket, o arquivo vem
