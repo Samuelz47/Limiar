@@ -11,20 +11,34 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 import 'rewarded_service.dart';
 
+/// Teto de classificação dos anúncios (P-530, D-201; rótulos do AdMob:
+/// https://support.google.com/admob/answer/10478094). Segue a regra da D-176: as categorias adultas
+/// só ficam de fora onde o jogo sai abaixo de 18.
+///
+/// - iOS: `MA`, porque a Apple classifica o jogo como 18+ (D-176, D1).
+/// - Android: `T` até o questionário IARC do Play confirmar 18 anos; confirmado, passa a `MA`.
+///
+/// O valor do app **prevalece** sobre o do console do AdMob (https://support.google.com/admob/answer/10477886).
+/// O bloqueio de categorias (aposta, cassino social) continua no console.
+String maxAdContentRatingFor({required bool isIos}) =>
+    isIos ? MaxAdContentRating.ma : MaxAdContentRating.t;
+
 class AdMobRewardedGateway implements RewardedAdGateway {
   AdMobRewardedGateway({
+    required this.maxAdContentRating,
     this.testDeviceIds = const <String>[],
-    Future<void> Function(List<String>)? applyTestDevices,
-  }) : _applyTestDevices = applyTestDevices ?? _registerTestDevices;
+    Future<void> Function(RequestConfiguration)? applyConfiguration,
+  }) : _applyConfiguration = applyConfiguration ?? _updateConfiguration;
+
+  /// Ver [maxAdContentRatingFor].
+  final String maxAdContentRating;
 
   /// Aparelhos de teste do experimento da P-173 (`05` §4.6); vazio em todo o resto.
   final List<String> testDeviceIds;
-  final Future<void> Function(List<String>) _applyTestDevices;
+  final Future<void> Function(RequestConfiguration) _applyConfiguration;
 
-  static Future<void> _registerTestDevices(List<String> ids) =>
-      MobileAds.instance.updateRequestConfiguration(
-        RequestConfiguration(testDeviceIds: ids),
-      );
+  static Future<void> _updateConfiguration(RequestConfiguration configuration) =>
+      MobileAds.instance.updateRequestConfiguration(configuration);
 
   Future<void>? _init;
 
@@ -45,15 +59,20 @@ class AdMobRewardedGateway implements RewardedAdGateway {
     required bool personalized,
   }) async {
     // O consentimento (UMP) já liberou `canRequestAds` antes de chegar aqui (`RewardedService`).
-    await _ensureInitialized();
-    if (testDeviceIds.isNotEmpty) {
-      // Falha fechada: sem o modo de teste ligado, o bloco próprio não é pedido.
-      try {
-        await _applyTestDevices(testDeviceIds);
-      } on Object {
-        return const AdRunFailed(null);
-      }
+    // Antes do `initialize` e de todo pedido, como o Google manda
+    // (https://developers.google.com/admob/flutter/targeting). Falha fechada: sem o teto aplicado
+    // (nem o modo de teste, no experimento), nenhum anúncio é pedido.
+    try {
+      await _applyConfiguration(
+        RequestConfiguration(
+          maxAdContentRating: maxAdContentRating,
+          testDeviceIds: testDeviceIds.isEmpty ? null : testDeviceIds,
+        ),
+      );
+    } on Object {
+      return const AdRunFailed(null);
     }
+    await _ensureInitialized();
     final loaded = Completer<({RewardedAd? ad, int? code})>();
     unawaited(
       RewardedAd.load(

@@ -31,6 +31,7 @@ RewardedService createRewardedService({
     api: AdsApi(client),
     gateway: gateway ??
         AdMobRewardedGateway(
+          maxAdContentRating: maxAdContentRatingFor(isIos: ios),
           testDeviceIds: admobTestDeviceIds(flavor: f, isIos: ios),
         ),
     consent: consent ?? UmpConsentGateway(flavor: f),
