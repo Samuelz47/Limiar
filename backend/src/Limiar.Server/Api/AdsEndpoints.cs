@@ -14,19 +14,16 @@ using Npgsql;
 
 namespace Limiar.Server.Api;
 
-/// <summary>Configuração do AdMob (<c>Ads:AdMob</c>). Nada aqui é segredo: as chaves do SSV são públicas.</summary>
+/// <summary>
+/// Configuração do AdMob (<c>Ads:AdMob</c>). Nada aqui é segredo: as chaves do SSV são públicas. Os blocos aceitos
+/// (<c>AdUnitIds</c>) são lidos pela <see cref="AdUnitAllowlist"/>, que falha fechada.
+/// </summary>
 public sealed class AdMobOptions
 {
     public const string Section = "Ads:AdMob";
 
     /// <summary>De onde vêm as chaves públicas do SSV (padrão: o endereço do Google).</summary>
     public string KeysUrl { get; set; } = GoogleAdMobKeySource.DefaultUrl;
-
-    /// <summary>
-    /// Ad units Rewarded do app (<c>ca-app-pub-…/…</c>). Com a lista preenchida, callback de outro <c>ad_unit</c> (uma conta
-    /// AdMob de terceiro apontando o SSV para cá) não credita. Vazia: aceita qualquer um (aviso na partida).
-    /// </summary>
-    public string[] AdUnitIds { get; set; } = [];
 }
 
 /// <summary>Se as rotas <c>/api/ads/*</c> existem neste processo (há <c>ConnectionStrings:Limiar</c>).</summary>
@@ -58,6 +55,7 @@ public static partial class AdsEndpoints
 
         var options = configuration.GetSection(AdMobOptions.Section).Get<AdMobOptions>() ?? new AdMobOptions();
         services.AddSingleton(options);
+        services.AddSingleton(AdUnitAllowlist.From(configuration));
         services.TryAddSingleton(_ => LimiarDbContext.CreateDataSource(cs));
         services.AddSingleton(sp => new PgAdsStore(sp.GetRequiredService<NpgsqlDataSource>()));
         services.TryAddSingleton<IAdMobKeySource>(_ => new GoogleAdMobKeySource(GoogleAdMobKeySource.CreateClient(), new Uri(options.KeysUrl)));
@@ -81,8 +79,10 @@ public static partial class AdsEndpoints
     {
         ArgumentNullException.ThrowIfNull(app);
         if (!app.ServiceProvider.GetRequiredService<AdsState>().Enabled) return app;
-        if (app.ServiceProvider.GetRequiredService<AdMobOptions>().AdUnitIds.Length == 0)
-            AdsLog.AdUnitsNotConfigured(app.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(AdsEndpoints)));
+        var adUnits = app.ServiceProvider.GetRequiredService<AdUnitAllowlist>();
+        var log = app.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(AdsEndpoints));
+        if (!adUnits.Restricted) AdsLog.AdUnitsNotConfigured(log);
+        if (adUnits.Invalid > 0) AdsLog.AdUnitsInvalid(log, adUnits.Invalid, adUnits.Count);
 
         app.MapPost("/api/ads/session", CreateSessionAsync).RequireAuthorization().RequireRateLimiting(RateLimitPolicy);
         app.MapGet("/api/ads/admob/ssv", SsvAsync).AllowAnonymous();
@@ -147,7 +147,7 @@ public static partial class AdsEndpoints
     }
 
     private static async Task<IResult> SsvAsync(
-        HttpContext http, SsvVerifier verifier, PgAdsStore store, AdMobOptions options, EconomyConfig economy, TimeProvider time,
+        HttpContext http, SsvVerifier verifier, PgAdsStore store, AdUnitAllowlist adUnits, EconomyConfig economy, TimeProvider time,
         ILoggerFactory loggers, IServiceProvider services, CancellationToken ct)
     {
         var log = loggers.CreateLogger(typeof(AdsEndpoints));
@@ -170,12 +170,12 @@ public static partial class AdsEndpoints
         var prefix = cb.CustomData.Length > 6 ? cb.CustomData[..6] : cb.CustomData;
         IResult Refuse(string outcome)
         {
-            AdsLog.SsvRefused(log, outcome, Clip(cb.TransactionId), Clip(cb.UserId), Clip(prefix));
+            AdsLog.SsvRefused(log, outcome, Clip(cb.TransactionId), Clip(cb.UserId), Clip(prefix), Clip(cb.AdUnit));
             signals?.Refused(Clip(cb.UserId), outcome);
             return Results.Ok();
         }
 
-        if (options.AdUnitIds.Length > 0 && !options.AdUnitIds.Contains(cb.AdUnit, StringComparer.Ordinal)) return Refuse("AD_UNIT");
+        if (!adUnits.Allows(cb.AdUnit)) return Refuse("AD_UNIT");
         if (!TransactionIdFormat().IsMatch(cb.TransactionId)) return Refuse("BAD_TRANSACTION_ID");
         if (!Guid.TryParse(cb.UserId, out var user)) return Refuse("BAD_USER_ID");
         if (!NonceFormat().IsMatch(cb.CustomData)) return Refuse("BAD_NONCE");

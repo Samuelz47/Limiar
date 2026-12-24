@@ -108,7 +108,7 @@ public sealed class AdsEndpointsTests(AuthDatabase db) : IClassFixture<AuthDatab
         return await res.Content.ReadFromJsonAsync<JsonElement>();
     }
 
-    private string SignedSsv(Guid user, string nonce, string? transactionId = null, string adUnit = FakeAdMob.AdUnit) =>
+    private string SignedSsv(Guid user, string nonce, string? transactionId = null, string adUnit = FakeAdMob.AdUnitNumber) =>
         Ssv + _google.Query(FakeAdMob.Content(user.ToString(), nonce, transactionId ?? Guid.NewGuid().ToString("N"), adUnit));
 
     private Task<long> Balance(Guid u) => db.LongAsync($"SELECT balance FROM wallets WHERE user_id = '{u}'");
@@ -232,7 +232,7 @@ public sealed class AdsEndpointsTests(AuthDatabase db) : IClassFixture<AuthDatab
         using var forger = new FakeAdMob(_google.KeyId);
         Assert.Equal(HttpStatusCode.BadRequest, (await http.GetAsync(Ssv + forger.Query(FakeAdMob.Content(user.ToString(), nonce, "forged-9")))).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync(SignedSsv(user, "n_naoexiste000000000009"))).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync(SignedSsv(user, nonce, adUnit: "ca-app-pub-0000000000000000/9"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync(SignedSsv(user, nonce, adUnit: "9999999999"))).StatusCode);
 
         var w = signals.Drain();
         Assert.Equal(1, w.Rejected["BadSignature"]);
@@ -256,6 +256,41 @@ public sealed class AdsEndpointsTests(AuthDatabase db) : IClassFixture<AuthDatab
         Assert.Equal(0, await db.LongAsync($"SELECT count(*) FROM daily_rewards_log WHERE user_id = '{user}' AND kind = 'ad'")); // não gastou slot
     }
 
+    /// <summary>
+    /// P-560: o <c>ad_unit</c> do SSV é só o número. <c>2747237135</c> é o exemplo da tabela de parâmetros da documentação
+    /// oficial (https://developers.google.com/admob/android/ssv); o publisher é o de teste, público, do Google.
+    /// </summary>
+    [Theory]
+    [InlineData("ca-app-pub-3940256099942544/2747237135")]
+    [InlineData("2747237135")]
+    public async Task P_560_the_numeric_ad_unit_of_the_official_example_credits_once_in_both_config_forms(string configured)
+    {
+        await using var app = App(adUnits: [FakeAdMob.AdUnit, configured]);
+        var (http, user) = await LoginAsync(app);
+        var nonce = (await OpenSessionAsync(http)).GetProperty("nonce").GetString()!;
+
+        foreach (var refused in new[] { "", "2747237136", "27472371350", "2747237135 ", "/2747237135" })
+            Assert.Equal(HttpStatusCode.OK, (await http.GetAsync(SignedSsv(user, nonce, adUnit: refused))).StatusCode);
+        Assert.Equal((0L, 2_000L), (await AdCredits(user), await Balance(user)));
+
+        var url = SignedSsv(user, nonce, "18fa792de1bca816048293fc71035638" + configured.Length, adUnit: "2747237135");
+        for (var i = 0; i < 3; i++) Assert.Equal(HttpStatusCode.OK, (await http.GetAsync(url)).StatusCode);
+        Assert.Equal((1L, 2_300L), (await AdCredits(user), await Balance(user)));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("ca-app-pub-…/…")]
+    public async Task P_560_a_list_with_only_invalid_items_refuses_instead_of_accepting_everything(string configured)
+    {
+        await using var app = App(adUnits: [configured]);
+        var (http, user) = await LoginAsync(app);
+        var nonce = (await OpenSessionAsync(http)).GetProperty("nonce").GetString()!;
+        foreach (var adUnit in new[] { "2747237135", configured })
+            Assert.Equal(HttpStatusCode.OK, (await http.GetAsync(SignedSsv(user, nonce, adUnit: adUnit))).StatusCode);
+        Assert.Equal((0L, 2_000L), (await AdCredits(user), await Balance(user)));
+    }
+
     [Fact]
     public async Task Callback_for_another_users_nonce_or_an_unknown_ad_unit_credits_nothing()
     {
@@ -265,7 +300,7 @@ public sealed class AdsEndpointsTests(AuthDatabase db) : IClassFixture<AuthDatab
         var nonce = (await OpenSessionAsync(http)).GetProperty("nonce").GetString()!;
 
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync(SignedSsv(other, nonce))).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync(SignedSsv(user, nonce, adUnit: "ca-app-pub-0000000000000000/1"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync(SignedSsv(user, nonce, adUnit: "1111111111"))).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync(SignedSsv(user, nonce, transactionId: new string('x', 65)))).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync(SignedSsv(user, "n_naoexiste000000000000"))).StatusCode);
         Assert.Equal((0L, 0L), (await AdCredits(user), await AdCredits(other)));

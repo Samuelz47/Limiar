@@ -12,7 +12,11 @@ namespace Limiar.Server.Tests.Ads;
 /// </summary>
 internal sealed class FakeAdMob : IDisposable
 {
+    /// <summary>O bloco Rewarded de teste do Google como o painel o mostra (a forma da configuração).</summary>
     public const string AdUnit = "ca-app-pub-3940256099942544/5224354917";
+
+    /// <summary>O mesmo bloco como o Google o manda no SSV: só o número (P-560).</summary>
+    public const string AdUnitNumber = "5224354917";
 
     private readonly ECDsa _key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
 
@@ -27,7 +31,7 @@ internal sealed class FakeAdMob : IDisposable
     /// <summary>Fonte de chaves que conta as buscas (e pode falhar).</summary>
     public IAdMobKeySource Source(Func<int, bool>? fail = null) => new Src(this, fail);
 
-    public static string Content(string userId, string nonce, string transactionId, string adUnit = AdUnit, long timestamp = 1796320800000) =>
+    public static string Content(string userId, string nonce, string transactionId, string adUnit = AdUnitNumber, long timestamp = 1796320800000) =>
         $"ad_network=5450213213286189855&ad_unit={Uri.EscapeDataString(adUnit)}&custom_data={Uri.EscapeDataString(nonce)}" +
         $"&reward_amount=1&reward_item=Reward&timestamp={timestamp}&transaction_id={Uri.EscapeDataString(transactionId)}" +
         $"&user_id={Uri.EscapeDataString(userId)}";
@@ -75,7 +79,7 @@ public sealed class SsvVerifierTests : IDisposable
         var v = await Verifier().VerifyAsync("?" + _google.Query(content), default);
 
         Assert.Equal(SsvVerdict.Valid, v.Verdict);
-        Assert.Equal(new SsvCallback("5450213213286189855", FakeAdMob.AdUnit, "n_abcdefghijklmnopqrstuv", "1", "Reward",
+        Assert.Equal(new SsvCallback("5450213213286189855", FakeAdMob.AdUnitNumber, "n_abcdefghijklmnopqrstuv", "1", "Reward",
             1796320800000, "18fa792de1bca816048293fc71035638", user, _google.KeyId), v.Callback);
     }
 
