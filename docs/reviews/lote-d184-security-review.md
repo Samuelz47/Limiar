@@ -6,7 +6,7 @@
 
 | PR | Entrega | Veredito | SHA |
 |---|---|---|---|
-| #222 | M4-T33, spec: conta salva na loja, recuperar e excluir | **Aprovado**, menos o parágrafo do nome na mesa (`03` §3.5) | `fb48fe3` |
+| #222 | M4-T33, spec: conta salva na loja, recuperar e excluir | **Aprovado** | `6b83fb9` |
 | #221 | M4-T36: alerta no Telegram e IP mascarado | Correção pedida | `a6c2b5a` |
 | #220 | M4-T38, spec: compra de fichas | **Aprovado** | `3a271d5` |
 | #225 | P-507 e P-510: consultas de economia (pedido do Orquestrador) | **Aprovado** | `734915f` |
