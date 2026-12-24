@@ -301,7 +301,7 @@ Soma dos débitos: 1.000 + 3.500 + 300 + 200 = 5.000, igual ao pacote.
 
 ### 8.8 Textos obrigatórios
 
-Na tela de compra, antes do botão: quantidade e preço da loja; "Fichas são virtuais: não valem dinheiro, não podem ser sacadas nem trocadas por prêmio."; "Somente para maiores de 18 anos."; como pedir reembolso, e que as fichas são retiradas; links para os Termos e o suporte. Dados do vendedor: ver P-569. A redação final é da M4-T37 e da M4-T40.
+Na tela de compra, antes do botão: quantidade e preço da loja; "Fichas são virtuais: não valem dinheiro, não podem ser sacadas nem trocadas por prêmio."; "Somente para maiores de 18 anos."; como pedir reembolso, e que as fichas são retiradas; links para os Termos e o suporte. Também os dados do vendedor, que pelos contratos das lojas é o PO: nome, CPF ou CNPJ e endereço (Decreto 7.962 art. 2º; a forma final depende da P-569). A redação final é da M4-T37 e da M4-T40.
 
 ### 8.9 Pedidos à M4-T39 (servidor), M4-T40 (app) e ao Security
 

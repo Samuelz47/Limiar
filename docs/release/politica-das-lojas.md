@@ -245,8 +245,8 @@ Só o que está no texto oficial; o enquadramento é do advogado.
 | Se os revisores aceitam as capturas e os textos | Julgamento caso a caso |
 | Se existe norma do Ministério da Fazenda sobre jogo gratuito simulado | Busca em sites do governo não achou; isso não prova que não exista |
 | Se o sinal de idade da loja basta para um jogo com aposta simulada e venda de fichas | O guia da ANPD não cita o caso (§7.4) |
-| Se vender fichas sem saque é lícito, e quem é o "fornecedor" (loja ou PO) | A lei não trata do caso (§7.5); P-567 e P-569 |
-| Imposto da venda e o que cada loja recolhe no Brasil | Não achado nas páginas das lojas; contador |
+| Se vender fichas sem saque é lícito | A lei não trata do caso (§7.5); P-567 |
+| Quais impostos o PO paga na venda e como declarar | Os contratos deixam a conta com ele (§7.6), sem dizer quais; contador |
 | Se só anúncio, sem venda, já torna público o endereço no Play | A página diz "monetize on Google Play", sem definir. Com a venda, a pergunta perde efeito |
 | Regras de outros países além do resumo de §1.2 e §2.2 | Fora do público inicial |
 
@@ -318,7 +318,7 @@ Só o que está no texto oficial. **[REVISÃO JURÍDICA]**
 | Marco Legal dos Jogos, Lei 14.852/2024, art. 5º, p. único `[B13]` | Não é "jogo eletrônico" o jogo "que ofereça algum tipo de aposta, com prêmios em ativos reais **ou virtuais**, ou que envolva resultado aleatório" | Pela letra, o Limiar pode ficar **fora** do Marco Legal, com ou sem venda, e sem os benefícios dele. O art. 17 (compra por criança só com consentimento do responsável) é atendido por não vender a menor |
 | CDC, art. 49 `[B14]` | Quem contrata fora do estabelecimento pode desistir em **7 dias** e recebe tudo de volta | O texto não abre exceção para conteúdo digital já usado, e não diz que ela existe. Por isso o `02` §8.6 aceita sempre no prazo e recolhe as fichas. **Dúvida:** se a dívida de fichas pode ser vista como ônus ao consumidor |
 | CDC, art. 39, I e IX `[B14]` | Veda impor limite quantitativo "sem justa causa" e recusar venda a quem paga à vista | **Dúvida:** se proteger o jogador e conter abuso é justa causa para o teto de gasto e a suspensão por reembolsos. Mitigação: regra escrita nos Termos, igual para todos, com revisão manual |
-| Decreto 7.962/2013, arts. 2º, 4º e 5º `[B15]` | Quem vende por meio eletrônico mostra "em local de destaque" **nome, CPF ou CNPJ, endereço físico** e eletrônico; resumo antes da compra; confirmação imediata; resposta em até 5 dias; como exercer o arrependimento | **Dúvida:** se o fornecedor é a loja ou o PO. Se for o PO, CPF e endereço dele vão para dentro do app (P-569) |
+| Decreto 7.962/2013, arts. 2º, 4º e 5º `[B15]` | Quem vende por meio eletrônico mostra "em local de destaque" **nome, CPF ou CNPJ, endereço físico** e eletrônico; resumo antes da compra; confirmação imediata; resposta em até 5 dias; como exercer o arrependimento | Pelos contratos, no Brasil **quem vende é o desenvolvedor, nas duas lojas**: no Play, ele é o "merchant of record" fora dos países da lista do Google, e o Brasil não está nela `[G18]` `[G19]`; na Apple, ela age só como **agente** dele `[A15]`. **Leitura:** o fornecedor é o PO, e o app deve mostrar nome, CPF ou CNPJ e endereço. **Dúvida:** se a ficha pública da loja já cumpre isso (P-569) |
 
 ### 7.6 Quanto a loja fica
 
@@ -327,7 +327,13 @@ Só o que está no texto oficial. **[REVISÃO JURÍDICA]**
 | **App Store** | Com o Small Business Program: comissão de **10% + 5%** de processamento = 15%. Sem o programa: 21% + 5% = 26% `[A8]` | — |
 | **Google Play** | **15%** no primeiro US$ 1 milhão por ano, com inscrição; 30% acima `[G13]` | 10% + taxa de cobrança a partir de **2027-09-30** ("Rest of World"; o Brasil não é citado pelo nome). A taxa de cobrança fora dos mercados já lançados ainda não foi divulgada `[G14]` |
 
-Exemplo, antes de imposto: no pacote de R$ 4,90, ficam R$ 4,17 com os programas de 15%; na App Store sem o programa, R$ 3,63. Imposto do PO e o que cada loja recolhe no Brasil: **não respondido** nas páginas lidas; é pergunta para contador.
+Exemplo, antes de imposto: no pacote de R$ 4,90, ficam R$ 4,17 com os programas de 15%; na App Store sem o programa, R$ 3,63.
+
+**Imposto.** Pelos dois contratos, a conta é do desenvolvedor:
+- **Apple** (anexo de 2026-11-18): no Brasil ela não recolhe imposto sobre a venda; o desenvolvedor é "o único responsável" por apurar, declarar e pagar. Se houver imposto retido na remessa do dinheiro para fora, ele é descontado do que o PO recebe. Residente no Brasil tem de informar **CPF ou CNPJ**, sob pena de o app sair da loja brasileira `[A15]`.
+- **Google:** o desenvolvedor responde pelos impostos da transação, salvo em países à parte, e o Google pode descontar imposto retido `[G19]`. A página de impostos não traz seção sobre o Brasil além de exigir preço com imposto incluído `[G20]`.
+
+Quais impostos são, quanto somam e se mudam entre CPF e CNPJ: pergunta para contador. **Os valores líquidos acima podem cair.**
 
 ### 7.7 Pessoa física: o que fica público (P-538, P-571)
 
@@ -343,7 +349,7 @@ Exemplo, antes de imposto: no pacote de R$ 4,90, ficam R$ 4,17 com os programas 
 1. Aceitar a versão atual do contrato do Apple Developer Program. Os termos do Brasil estão nela `[A8]`.
 2. **Business → Agreements → Paid Apps → View and Agree to Terms.** Sem isso não se vende. Não dá para desfazer `[A11]`.
 3. Na mesma tela, **Bank Accounts → Add Bank Account**. O titular da conta tem de ser quem está inscrito no programa `[A12]`.
-4. **Tax Forms → Add Tax Info.** Todo desenvolvedor preenche um formulário dos EUA; fora de lá, a tela faz perguntas e escolhe o certo (W-8BEN, W-8BEN-E ou W-8ECI) `[A13]`. Depois de enviado, correção só pelo suporte.
+4. Informar o **CPF ou CNPJ** na conta `[A15]`. Depois, **Tax Forms → Add Tax Info.** Todo desenvolvedor preenche um formulário dos EUA; fora de lá, a tela faz perguntas e escolhe o certo (W-8BEN, W-8BEN-E ou W-8ECI) `[A13]`. Depois de enviado, correção só pelo suporte.
 5. Inscrever-se no **App Store Small Business Program** (10% em vez de 21%) `[A14]`.
 6. Declarar a situação de "trader", mesmo sem vender na Europa `[A10]`.
 7. Criar os 3 produtos **consumíveis**: `chips_5k`, `chips_15k`, `chips_35k`, com os preços do `02` §8.1, só no Brasil. Refazer o questionário de idade.
@@ -384,6 +390,9 @@ Exemplo, antes de imposto: no pacote de R$ 4,90, ficam R$ 4,17 com os programas 
 - `[G15]` Required information to create a Play Console developer account (sem data): https://support.google.com/googleplay/android-developer/answer/13628312?hl=en
 - `[G16]` Create a payments profile (sem data): https://support.google.com/googleplay/android-developer/answer/7161426?hl=en
 - `[G17]` Taxa de 15%, inscrição (sem data): https://support.google.com/googleplay/android-developer/answer/10632485?hl=en
+- `[G18]` Merchant of Record (sem data; anuncia mudança na Europa em 2027-03-01, que não afeta o Brasil): https://support.google.com/googleplay/android-developer/answer/7645364?hl=en
+- `[G19]` Developer Distribution Agreement, itens 3.4 a 3.6: https://play.google/developer-distribution-agreement.html
+- `[G20]` Tax rates and VAT (sem data): https://support.google.com/googleplay/android-developer/answer/138000?hl=en
 
 **AdMob e Google Ads**
 - `[M1]` Policies for ad units that offer rewards (sem data): https://support.google.com/admob/answer/7313578?hl=en
@@ -410,6 +419,7 @@ Exemplo, antes de imposto: no pacote de R$ 4,90, ficam R$ 4,17 com os programas 
 - `[A12]` Enter banking information (sem data): https://developer.apple.com/help/app-store-connect/manage-banking-information/enter-banking-information/
 - `[A13]` Provide tax information (sem data): https://developer.apple.com/help/app-store-connect/manage-tax-information/provide-tax-information/
 - `[A14]` App Store Small Business Program (sem data): https://developer.apple.com/app-store/small-business-program/
+- `[A15]` Anexos aos Apensos 2 e 3 do contrato, em português (2026-11-18; Apêndice A item 1, Apêndice B item 2, Apêndice C item 2): https://developer.apple.com/support/downloads/terms/exhibits/Exhibits-to-Schedule-2-and-3-Portuguese-Brazil.pdf
 
 **IARC e PEGI**
 - `[I1]` IARC, Ratings definitions (sem data): https://globalratings.com/ratings-definitions/
