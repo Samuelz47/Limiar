@@ -8,6 +8,7 @@ using Limiar.Engine.Rng;
 using Limiar.Engine.Table;
 using Limiar.Server.Config;
 using Limiar.Server.Persistence;
+using Limiar.Server.Projections;
 using Limiar.Server.Tables;
 using Limiar.Server.Wallet;
 using Microsoft.Extensions.Logging;
@@ -23,6 +24,7 @@ namespace Limiar.Server.Matchmaking;
 /// <param name="Registry">Índice público das mesas (lido pelo hub).</param>
 /// <param name="TableServices">Modelo das dependências de cada <see cref="TableActor"/>. O <c>Sink</c> dele é o destino
 /// externo dos eventos (Projector); o Matchmaker se pendura depois dele para cuidar de cash-out e assentos.</param>
+/// <param name="Names">Nome de cada ocupante na mesa, lido pelo <c>IPlayerDirectory</c> (M4-T35).</param>
 /// <param name="Rng">Sorteio de perfil e buy-in dos bots (CSPRNG em produção; semeado em testes).</param>
 /// <param name="Listener">Notificações para a camada de conexão (M2-T6).</param>
 /// <param name="Options">Opções (exclusão por rede).</param>
@@ -43,6 +45,7 @@ public sealed record MatchmakerServices(
     IEscrowStore Escrow,
     TableRegistry Registry,
     TableActorServices TableServices,
+    SeatNames Names,
     IRandomSource Rng,
     IMatchmakingListener? Listener = null,
     MatchmakingOptions? Options = null,
@@ -166,6 +169,7 @@ public sealed class Matchmaker : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(services.Escrow);
         ArgumentNullException.ThrowIfNull(services.Registry);
         ArgumentNullException.ThrowIfNull(services.TableServices);
+        ArgumentNullException.ThrowIfNull(services.Names);
         ArgumentNullException.ThrowIfNull(services.Rng);
 
         _s = services;
@@ -662,12 +666,14 @@ public sealed class Matchmaker : IAsyncDisposable
             return JoinResult.Rejected(ErrorCodes.ServerDraining);
         }
 
+        _s.Names.Assign(slot.Id, playerId, player.DisplayName); // antes de sentar: a mesa projeta o PlayerSeated na hora
         var (sit, _) = await AskTableAsync(slot, "entrada",
             claim => slot.Actor.SitAsync(seat, playerId, r.BuyIn, claim)).ConfigureAwait(false);
         if (sit is not { Ok: true })
         {
             // A mesa recusou (não deveria: o Matchmaker é quem reserva), foi encerrada ou não respondeu (P-08: o SitDown está
             // cancelado, ela nunca o aplica). Devolve o buy-in.
+            _s.Names.Release(slot.Id, playerId);
             await RefundAsync(slot, seat, revert, "estorno do buy-in").ConfigureAwait(false);
             return JoinResult.Rejected(sit?.Code ?? ErrorCodes.ServerDraining);
         }
@@ -1225,6 +1231,8 @@ public sealed class Matchmaker : IAsyncDisposable
 
     private void OnSeatFreed(Slot slot, int seat)
     {
+        if (_s.Registry.TryGetTable(slot.Id, out var table) && table.Seats[seat] is { } left)
+            _s.Names.Release(slot.Id, left.PlayerId);
         _s.Registry.ClearSeat(slot.Id, seat);
         slot.Owed.Remove(seat);
         // Cash-out em quarentena: o escrow ainda existe, então o assento só é liberado quando ele der certo (SEC-M4L-01).
@@ -2175,10 +2183,12 @@ public sealed class Matchmaker : IAsyncDisposable
             return false;
         }
 
+        _s.Names.Assign(slot.Id, playerId, accountName: null);
         var (sit, _) = await AskTableAsync(slot, "entrada do bot",
             claim => slot.Actor.SeatBotAsync(seat, playerId, buyIn, profile, claim)).ConfigureAwait(false);
         if (sit is not { Ok: true })
         {
+            _s.Names.Release(slot.Id, playerId);
             _log.LogError("Matchmaker: mesa {TableId} recusou bot no assento {Seat} ({Code})", slot.Id, seat, sit?.Code);
             await RefundAsync(slot, seat, revert, "estorno do buy-in do bot").ConfigureAwait(false);
             return false;
@@ -2228,6 +2238,7 @@ public sealed class Matchmaker : IAsyncDisposable
             return;
         slot.FillTimer?.Dispose();
         _s.Registry.RemoveTable(slot.Id);
+        _s.Names.RemoveTable(slot.Id);
         // A mesa está vazia, então encerrar não mexe em fichas; se ela não esvaziar a fila no prazo (P-08), termina fora do laço.
         var disposed = slot.Actor.DisposeAsync().AsTask();
         if (!slot.Stalled && await CompletesInTimeAsync(disposed).ConfigureAwait(false))
