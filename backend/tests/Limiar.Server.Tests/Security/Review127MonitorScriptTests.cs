@@ -7,7 +7,7 @@ namespace Limiar.Server.Tests.Security;
 /// Revisão do Security do #127 (P-200): <c>infra/monitor/integrity-watch.sh</c>, o alerta da reação à INV-02 que roda no
 /// cron do host (<c>docs/reviews/m4-t27-t128-security-review.md</c>). O script roda de verdade (<c>bash</c>), com um
 /// <c>docker compose</c> e um <c>curl</c> falsos, como no <c>infra/monitor/test-integrity-watch.sh</c>: o log e o JSON de
-/// <c>/admin/integrity</c> de cada rodada vêm de arquivos, e o que iria para o webhook fica gravado.
+/// <c>/admin/integrity</c> de cada rodada vêm de arquivos, e o que iria para o Telegram fica gravado.
 /// <para>
 /// Os <c>SEC_R127_*</c> provaram os achados como estavam na <c>main</c> (<c>b5a6977</c>); a correção da M4-T29 (P-204, D-100:
 /// estado por contador, <c>bootedAtMs</c> da rota, <c>curl -K -</c>) <b>inverteu</b> a asserção marcada. Rodar aqui também põe
@@ -98,22 +98,27 @@ public sealed class Review127MonitorScriptTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// <b>SEC-R127-02 (Info), corrigido (P-204).</b> O <c>ALERT_WEBHOOK_URL</c> (segredo: quem tem a URL de um tópico
-    /// ntfy/Telegram/Slack posta alertas falsos ou, no ntfy, lê os verdadeiros) ia na <b>linha de comando</b> do <c>curl</c>,
+    /// <b>SEC-R127-02 (Info), corrigido (P-204).</b> A URL do canal (segredo: desde a M4-T36 é a do Telegram, que contém o
+    /// token do bot) ia na <b>linha de comando</b> do <c>curl</c>,
     /// visível em <c>ps</c>/<c>/proc/*/cmdline</c> no host compartilhado (D-033). Agora vai num arquivo de config do curl lido
     /// do stdin (<c>curl -K -</c>): fora do argv, e o curl ainda recebe a URL.
     /// </summary>
     [Fact]
-    public void SEC_R127_02_webhook_url_is_not_on_the_curl_command_line()
+    public void SEC_R127_02_the_channel_url_is_not_on_the_curl_command_line()
     {
-        using var m = new Monitor(webhook: "https://ntfy.invalid/topico-secreto-abc123");
+        using var m = new Monitor(token: "123456789:topico-secreto-abc123");
         Assert.Equal(1, m.Round(Counters(), log: "crit: Limiar.Server.Tables.IntegrityLog[4402]"));
         Assert.DoesNotContain("topico-secreto-abc123", m.CurlArgs, StringComparison.Ordinal); // SEC-R127-02 corrigido
+        Assert.DoesNotContain("tg.invalid", m.CurlArgs, StringComparison.Ordinal);
+        Assert.DoesNotContain(ChatId, m.CurlArgs, StringComparison.Ordinal);
         Assert.Contains("-K -", m.CurlArgs, StringComparison.Ordinal);
-        Assert.Contains("url = \"https://ntfy.invalid/topico-secreto-abc123\"", m.CurlStdin, StringComparison.Ordinal);
+        Assert.Contains("url = \"https://tg.invalid/bot123456789:topico-secreto-abc123/sendMessage\"", m.CurlStdin,
+            StringComparison.Ordinal);
     }
 
     // ------------------------------------------------------------------ apoio
+
+    private const string ChatId = "-4242424242";
 
     /// <summary>JSON de <c>/admin/integrity</c>. <paramref name="cv"/>: acumulado do gatilho 1 (P-192); <paramref name="boot"/>: <c>bootedAtMs</c> (P-204), ausente se nulo.</summary>
     private static string Counters(long cvat = 0, long suspended = 0, long replays = 0, long refusals = 0, long ledger = 0,
@@ -155,8 +160,9 @@ public sealed class Review127MonitorScriptTests(ITestOutputHelper output)
         private readonly string _dir = Directory.CreateTempSubdirectory("limiar-monitor-").FullName;
         private readonly Dictionary<string, string> _env;
 
-        public Monitor(string webhook = "http://hook.invalid/x")
+        public Monitor(string token = "123456789:token-de-teste")
         {
+            File.WriteAllText(P("env"), $"TELEGRAM_BOT_TOKEN={token}\nTELEGRAM_CHAT_ID={ChatId}\n");
             File.WriteAllText(P("compose"), """
                 #!/usr/bin/env bash
                 case "$1" in
@@ -168,7 +174,8 @@ public sealed class Review127MonitorScriptTests(ITestOutputHelper output)
                 #!/usr/bin/env bash
                 printf '%s\n' "$*" >> "$FAKE_ARGS"
                 [[ " $* " == *" -K - "* ]] && cat >> "$FAKE_STDIN"
-                while [[ $# -gt 0 ]]; do [[ $1 == --data-binary ]] && printf '%s\n' "$2" >> "$FAKE_SENT"; shift; done
+                [[ " $* " == *" --data-urlencode "* ]] && printf '{"ok":true}\n'
+                while [[ $# -gt 0 ]]; do [[ $1 == --data-urlencode ]] && printf '%s\n' "${2#text=}" >> "$FAKE_SENT"; shift; done
                 printf 200
                 exit 0
                 """.Replace("\r", "", StringComparison.Ordinal));
@@ -186,7 +193,7 @@ public sealed class Review127MonitorScriptTests(ITestOutputHelper output)
                 ["COMPOSE_CMD"] = P("compose"), ["CURL_CMD"] = P("curl"),
                 ["FAKE_LOGS"] = P("logs"), ["FAKE_COUNTERS"] = P("counters"), ["FAKE_SENT"] = P("sent"), ["FAKE_ARGS"] = P("args"),
                 ["FAKE_STDIN"] = P("stdin"),
-                ["ALERT_STATE_DIR"] = P("state"), ["ALERT_LOG"] = P("alerts"), ["ALERT_WEBHOOK_URL"] = webhook,
+                ["ALERT_STATE_DIR"] = P("state"), ["ALERT_LOG"] = P("alerts"), ["INTEGRITY_ENV_FILE"] = P("env"), ["TELEGRAM_API_URL"] = "https://tg.invalid",
                 ["ALERT_NAME"] = "teste", ["ALERT_HEARTBEAT_URL"] = "",
             };
         }

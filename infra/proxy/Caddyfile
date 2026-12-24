@@ -10,6 +10,28 @@
 	servers {
 		protocols h1 h2
 	}
+	# Log padrão (erros de TODOS os sites; P-524, D-176): sem isto um 502 grava a URI inteira e o IP do jogador. Mascara o
+	# IP (IPv4 /24, IPv6 /48), cobre o ?access_token= e tira os cabeçalhos que repetem IP ou URL.
+	# Limite (SEC-R221-02): o filtro cobre os campos, não o `msg`. Um envio cortado no meio do corpo ainda escreve o IP
+	# inteiro no `msg` ("read tcp …->a.b.c.d:porta"), então não prometa que o IP nunca aparece.
+	log default {
+		format filter {
+			wrap json
+			fields {
+				request>remote_ip ip_mask 24 48
+				request>client_ip ip_mask 24 48
+				request>uri query {
+					replace access_token REDACTED
+				}
+				request>headers>X-Forwarded-For delete
+				request>headers>X-Real-Ip delete
+				request>headers>Forwarded delete
+				request>headers>Referer delete
+				# Erro de rede no meio da resposta cita o destino (o cliente): "write tcp a:443->b:porta".
+				error regexp "->\[?[0-9a-fA-F.:]+\]?:[0-9]+" "->REDACTED"
+			}
+		}
+	}
 }
 
 # Sem access log global: a URL do WebSocket do Limiar leva o JWT em ?access_token=. Log de acesso, se algum

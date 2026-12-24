@@ -233,50 +233,102 @@ O **4405** (`TableStuck`, `Critical`; P-362) vai pelo mesmo canal e também não
 ninguém entra, sai nem recompra em mesa nenhuma. Não é violação da INV-02 e nenhuma ficha está em risco. Veja
 `docker compose logs api | grep 'ALERTA MESA TRAVADA'`: se não veio o 4406 (destravou), guarde o log e reinicie a api à mão; o
 crash recovery devolve os stacks do fim da última mão.
-Se o webhook não responde `2xx` (um `3xx` também não conta: use a URL final), o alerta fica **pendente** e vai de novo a cada minuto até o canal aceitar, sem
-heartbeat e com exit 1 enquanto isso (2 se o log não foi lido); os alertas novos somam no mesmo registro, então o canal que volta recebe **uma** mensagem.
-O alerta vai para `ALERT_LOG` (`/var/log/limiar-integrity.alerts`), para o syslog (`logger`, prioridade `user.crit`) e, se
-`ALERT_WEBHOOK_URL` estiver no `.env`, para um POST de texto puro nessa URL. O texto que sai da VPS só leva EventId, contagens e
-contadores; mesa, chave e valores ficam no log local (`docker compose logs api | grep 'ALERTA INV-02'`).
+Se o Telegram não aceita (só `2xx` com `"ok":true` é entrega), o alerta fica **pendente** e vai de novo a cada minuto até o
+canal aceitar, sem heartbeat e com exit 1 enquanto isso (2 se o log não foi lido); os alertas novos somam no mesmo registro,
+então o canal que volta recebe **uma** mensagem.
+O alerta vai para `ALERT_LOG` (`/var/log/limiar-integrity.alerts`), para o syslog (`logger`, prioridade `user.crit`) e, com
+`TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID` no `.env`, para o Telegram (`sendMessage` do Bot API; M4-T36). O texto que sai da
+VPS só leva EventId, contagens e contadores; mesa, chave e valores ficam no log local
+(`docker compose logs api | grep 'ALERTA INV-02'`). Sem o Telegram configurado, **ninguém é acordado**.
+O teste do script roda sem a VPS e sem Docker: `./monitor/test-integrity-watch.sh` (usa um Telegram falso local; `python3`).
+
+### Ligar o alerta no Telegram (PO, uma vez)
+
+> **O token do bot é uma senha.** Quem o tiver manda e lê mensagens pelo bot. Não cole o token em chat, PR, e-mail ou
+> captura de tela, e não mande para nenhum agente. Vazou: no @BotFather, `/revoke`, e refaça o passo 3.
+
+**1. Criar o bot** (no celular ou computador com o Telegram instalado)
+1. Na busca do Telegram, abra **@BotFather** (o oficial tem o selo azul de verificado) e toque em **Iniciar**.
+2. Mande `/newbot`.
+3. Ele pede um nome: por exemplo, `Limiar Alertas`.
+4. Depois pede um nome de usuário, que precisa terminar em `bot` e não pode existir: por exemplo, `limiar_alertas_x7_bot`.
+5. A resposta traz o **token**, no formato `123456789:AA...`. Deixe essa conversa aberta para copiar no passo 3.
+
+**2. Falar com o bot.** Toque no link `t.me/<usuario_do_bot>` da resposta do BotFather, depois em **Iniciar** (ou mande
+`/start`). Sem isso o bot não pode escrever para você. O bot não responde nada: é esperado.
+
+**3. Guardar o token na VPS** (terminal da VPS, depois do merge desta mudança):
 ```bash
-# 1) uma vez, no host (o .env é o de infra/; a URL é segredo, não commite):
-echo 'ALERT_WEBHOOK_URL=<URL do canal escolhido pelo PO>' >> /srv/limiar/infra/.env     # P-190: canal = decisão do PO
-echo 'ALERT_HEARTBEAT_URL=<url do healthchecks.io>'     >> /srv/limiar/infra/.env     # opcional: o silêncio do cron vira alerta lá
-( crontab -l 2>/dev/null; echo '* * * * * /srv/limiar/infra/monitor/integrity-watch.sh >> /var/log/limiar-integrity.log 2>&1' ) | crontab -
-# 2) teste sem a VPS (compose e curl falsos; sem Docker):
-./monitor/test-integrity-watch.sh
+cd /srv/limiar/infra && git pull --ff-only
+sed -i '/^TELEGRAM_BOT_TOKEN=/d;/^TELEGRAM_CHAT_ID=/d' .env
 ```
-Sem `ALERT_WEBHOOK_URL` o alerta fica só no log local e no syslog: **ninguém é acordado**. O canal (e-mail, Telegram, ntfy, Slack…)
-é decisão do PO (P-190); qualquer um que receba um POST de texto serve (o `Title` vai no cabeçalho, como o ntfy lê).
+Agora cole **a linha abaixo sozinha** (junto com outra, o terminal pode engolir o comando e o token apareceria na tela), aperte
+Enter, cole o token quando ela pedir (ele não aparece na tela nem fica no histórico) e aperte Enter de novo:
+```bash
+read -rsp 'Cole o token e aperte Enter: ' T; echo; chmod 600 .env; printf '\nTELEGRAM_BOT_TOKEN=%s\n' "$T" >> .env; unset T
+```
+
+**4. Achar o chat id** (o número da sua conversa com o bot):
+```bash
+./monitor/integrity-watch.sh --chat-id
+```
+Sai uma linha como `TELEGRAM_CHAT_ID=123456789`. Grave-a, trocando o número pelo seu:
+```bash
+echo 'TELEGRAM_CHAT_ID=123456789' >> .env
+```
+Se sair mais de uma linha (um estranho que achou o bot também aparece), o número certo é o que fizer a mensagem do passo 5
+chegar no **seu** celular. Se disser `nenhuma conversa`, repita o passo 2 (o Telegram só guarda as mensagens por 24 h) e rode de novo. Para avisar um
+grupo: ponha o bot no grupo, mande `/start@<usuario_do_bot>` lá e use o número negativo que aparecer.
+
+**5. Testar o canal:**
+```bash
+./monitor/integrity-watch.sh --test; echo "saiu $?"
+```
+Esperado: a mensagem de teste no celular e `saiu 0`. Se sair `2`, a linha diz o que conferir (token, chat id ou `/start`).
+
+**6. Instalar o cron** (como `root`; rodar de novo não duplica):
+```bash
+( crontab -l 2>/dev/null | grep -v 'integrity-watch.sh'; echo '* * * * * /srv/limiar/infra/monitor/integrity-watch.sh >> /var/log/limiar-integrity.log 2>&1' ) | crontab -
+```
+Opcional, para o silêncio do cron também virar alerta: `echo 'ALERT_HEARTBEAT_URL=<url do healthchecks.io>' >> .env`.
+
+**7. Disparar o alerta de teste** (o caminho inteiro: log da api → cron → Telegram; não toca ficha nenhuma). Espere um
+minuto depois do passo 6 e escreva uma linha falsa no log da api:
+```bash
+docker compose exec -T api sh -c 'echo "crit: Teste[4402]" > /proc/1/fd/1'
+```
+Em até 1 minuto chega no celular `ALERTA INV-02 [...] log: 4402×1 ...`. No minuto seguinte não chega mais nada.
+
+**8. Evidência** (P-190, DoD da M4-T27 e item da reação em `04` A6). Cole no PR ou mande ao Orquestrador:
+```bash
+crontab -l | grep integrity-watch
+tail -3 /var/log/limiar-integrity.alerts
+tail -5 /var/log/limiar-integrity.log
+```
+mais uma captura da mensagem no celular e o resultado de "Conferir o log do Traefik" (seção da borda do Coolify).
+**Nunca cole o `.env`, o token nem o chat do BotFather.**
+
+A violação de verdade não tem rota que a provoque (fechada pela M4-T19); o `AdminIntegrityTests` do CI prova a rota e o
+contador depois da violação injetada (INV02-R1). `./smoke.sh` confere que `/admin/integrity` dá `404` com
+`X-Limiar-Edge: admin-blocked` pela borda.
 
 **Estado entre rodadas** (`ALERT_STATE_DIR`, padrão `/var/lib/limiar-monitor`):
 - `last_run`: de quando o log é lido na próxima rodada. Avança quando o log e os contadores foram lidos, ou quando o que o
   log mostrou já virou alerta. Não avança se a leitura do log falhou.
-- `pending`: o alerta que o webhook ainda não aceitou (contagem por `EventId`, quanto cada contador subiu; sem mesa, chave
-  nem URL; tamanho fixo). Entregue, vira `pending.sent` (só o último). Ilegível, o aviso sai dizendo isso. Sem
-  `ALERT_WEBHOOK_URL` não se cria pendente, mas o que já existe **fica** (a rodada sai 1, ou 2 sem o log, sem heartbeat) até o canal voltar:
-  dá para tirar a URL ruim e pôr a certa depois. **Não apague `pending` à mão** sem antes anotar o que está nele.
+- `pending`: o alerta que o Telegram ainda não aceitou (contagem por `EventId`, quanto cada contador subiu; sem mesa, chave
+  nem token; tamanho fixo). Entregue, vira `pending.sent` (só o último). Ilegível, o aviso sai dizendo isso. Sem
+  Telegram configurado não se cria pendente, mas o que já existe **fica** (a rodada sai 1, ou 2 sem o log, sem heartbeat) até o canal voltar:
+  dá para tirar o token ruim e pôr o certo depois. **Não apague `pending` à mão** sem antes anotar o que está nele.
 - Os contadores "sempre 0" (`ledgerViolations`, `cashOutRefusals`, `suspendedTables`, `cashOutReplays` e
   `conservationViolations`) e o `longHeldSeats` (assento há mais de 5 min em quarentena ou retido, SEC-M4L2-07) são guardados e comparados **um a um** (arquivo `counters`, uma linha `contador=valor`): qualquer
   um que sobe alerta, mesmo que outro tenha caído. A base só avança quando `/admin/integrity` responde.
 - A hora do boot da api (`bootedAtMs`, arquivo `boot`) detecta o reinício: se mudou desde a rodada anterior, a base dos
   contadores volta a 0. Numa api sem o campo, um contador que caiu faz o mesmo.
 - `quarantinedSeats` ou `retainedSeats` > 0 por **5 rodadas seguidas** (arquivo `observe`) viram uma linha de `AVISO` no log
-  do cron (`/var/log/limiar-integrity.log`), repetida quando a contagem chega a um múltiplo de 60 rodadas. Não vai ao webhook,
+  do cron (`/var/log/limiar-integrity.log`), repetida quando a contagem chega a um múltiplo de 60 rodadas. Não vai ao Telegram,
   ao `ALERT_LOG` nem ao syslog e não muda o exit: é carteira ou escrow instável (`04` A7.4); confira o log da api.
 - O estado no formato antigo (um número só, a soma dos contadores) é convertido na 1ª rodada: a leitura atual vira a base,
   sem alerta pelos contadores nessa rodada (o alerta pelo log continua valendo).
-
-**Roteiro para ver o alerta disparar no staging (PO, uma vez, depois de ligar o cron; DoD da M4-T27).** A violação precisa ser
-injetada, e a api não tem rota para isso (de propósito). Duas formas, nenhuma toca o dinheiro:
-1. **Fim a fim do canal** (cron + leitura do log + canal; não passa pelo motor): escreva uma linha no stdout da api, que é o que o
-   `docker logs` lê: `docker compose exec -T api sh -c 'echo "crit: Test[4402]" > /proc/1/fd/1'`. Em até 1 min a mensagem chega no
-   canal, em `/var/log/limiar-integrity.alerts` e em `journalctl -t limiar-integrity`.
-2. **Com a violação de verdade**: só em staging com `COMPOSE_PROFILES=db`, por um teste de integração fora do repositório; não há
-   caminho de produção que a provoque (fechados pela M4-T19). O `AdminIntegrityTests` do CI já prova a rota e o contador depois da
-   violação injetada (INV02-R1).
-Depois do teste, confirme que a rodada seguinte volta ao silêncio (exit 0) e **apague a linha de teste do log** se o canal for público.
-`./smoke.sh` confere que `/admin/integrity` dá `404` com `X-Limiar-Edge: admin-blocked` pela borda.
 
 ## IPs fixos na `edge-limiar` (P-16)
 
@@ -367,8 +419,37 @@ cp "$D" /root/limiar.yaml.antes && cp /root/limiar.yaml.novo "$D" && ./smoke.sh 
 ```
 
 - **Não ligue o access log do Traefik** (`--accesslog`): o JWT do jogador vai na URL do WebSocket.
+- O log de **erro** do Traefik também não pode gravar IP nem URL de jogador (P-524). O filtro do `proxy/Caddyfile` é só
+  da borda Caddy; no staging, confira (abaixo).
 - O app `limiar` que restou no painel do Coolify está parado e sem deploy automático. **Não clique em Deploy nele:** seriam duas
   apis com o alias `limiar-api`.
+
+### Conferir o log do Traefik (P-524)
+Só leitura, não muda nada. Rode ao ligar o monitor, depois de atualizar o Coolify e antes do release:
+```bash
+# 1) configuração: não pode haver accesslog, nem nível DEBUG/TRACE (o padrão, ERROR, serve)
+docker inspect coolify-proxy --format '{{range .Config.Cmd}}{{println .}}{{end}}{{range .Config.Env}}{{println .}}{{end}}' \
+  | grep -iE '^(--|TRAEFIK_)(accesslog|log[._])'
+# 2) o que já está no log: só contagens
+L=$(docker logs coolify-proxy 2>&1)
+echo "tokens:  $(grep -c 'access_token' <<<"$L")"
+echo "rotas:   $(grep -cE '/(hubs|api)/' <<<"$L")"
+echo "ipv4:    $(grep -oE '\b([0-9]{1,3}\.){3}[0-9]{1,3}\b' <<<"$L" | grep -vcE '^(10\.|127\.|0\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)')"
+echo "ipv6:    $(grep -cE '\b[23][0-9a-f]{3}:[0-9a-f]{0,4}:[0-9a-f:]+' <<<"$L")"
+unset L
+```
+Esperado: o passo 1 não lista `accesslog` nem `DEBUG`/`TRACE`, e as quatro contagens dão `0` (a VPS é compartilhada: um
+número acima de 0 pode ser de outro projeto; veja as linhas antes de concluir). Se o Limiar aparecer, avise o Orquestrador
+sem colar as linhas.
+
+Teste com erro provocado (opcional; **derruba as mesas**, então só sem ninguém jogando):
+```bash
+cd /srv/limiar/infra && D=$(grep -E '^LIMIAR_DOMAIN=' .env | cut -d= -f2-)
+docker compose stop api
+curl -s -o /dev/null -w '%{http_code}\n' -X POST "https://$D/hubs/table/negotiate?access_token=MARCA-P524"
+docker compose start api
+docker logs --since 5m coolify-proxy 2>&1 | grep -c 'MARCA-P524'     # esperado: 0
+```
 
 ## Outro projeto na mesma VPS (borda Caddy)
 
@@ -407,7 +488,7 @@ build, drain, monitor e só então a troca.
    | Saiu | O que fazer |
    |---|---|
    | `0` | Nada a alertar: siga para o passo 4 |
-   | `1` | Há alerta (novo ou pendente) e o log foi lido. Antes de trocar, guarde o log: `docker compose logs api > /root/limiar-api-$(date -u +%Y%m%dT%H%M%SZ).log`, e trate pela `04` A7. Se apareceu `o webhook recusou`, corrija o canal e rode de novo; o pendente fica no host e sobrevive à troca, mas o detalhe (mesa, valores) só está no log que você guardou. Com o log guardado, siga para o passo 4 |
+   | `1` | Há alerta (novo ou pendente) e o log foi lido. Antes de trocar, guarde o log: `docker compose logs api > /root/limiar-api-$(date -u +%Y%m%dT%H%M%SZ).log`, e trate pela `04` A7. Se apareceu `o Telegram não aceitou`, corrija o canal e rode de novo; o pendente fica no host e sobrevive à troca, mas o detalhe (mesa, valores) só está no log que você guardou. Com o log guardado, siga para o passo 4 |
    | `2` | A rodada falhou: **não troque ainda**. Veja a linha `FALHOU`, corrija e rode de novo. Se a falha foi do log, pode haver também um alerta (linha `ALERTA INV-02` pelos contadores, ou o reenvio de um pendente): trate-o como no `1`, mas só troque depois de ler o log. Se a api não voltar a responder, guarde o log (comando acima), procure nele `ALERTA INV-02` e só então troque |
 4. **Troca:**
    ```bash
