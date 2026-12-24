@@ -82,7 +82,7 @@ Em breve você poderá salvar a conta com o Google Play Games (Android) ou o Gam
 Não. Entrar em outro aparelho encerra a sessão do primeiro.
 
 **Como apago minha conta e meus dados?**
-No app, em `Perfil → Excluir conta`, ou pelo site, escrevendo para nós (a exclusão acontece em até 30 dias, para dar tempo de cancelar um pedido que não foi seu; com o código da conta que aparece no Perfil, em 7 dias). ⏳ **Em construção.**<!-- M4-T33, M4-T34 --> Excluir apaga as fichas e os itens, inclusive os comprados, não é reembolso e não dá para desfazer. Detalhes em [Excluir conta](https://limiar.mastsoft.tech/excluir-conta).
+No app, em `Perfil → Excluir conta`, ou pelo site, escrevendo para nós (a exclusão acontece em até 30 dias, para dar tempo de cancelar um pedido que não foi seu; com o código da conta que aparece no Perfil, em 7 dias). ⏳ **Em construção.**<!-- M4-T33, M4-T34 --> Excluir apaga as fichas e os itens, inclusive os comprados, e não dá para desfazer. Excluir não é reembolso: se você quer reembolso, **peça antes de excluir**, porque depois só o número do recibo localiza a compra. Detalhes em [Excluir conta](https://limiar.mastsoft.tech/excluir-conta).
 
 ## Regras de conduta
 

@@ -195,7 +195,7 @@ O Google trata dados fora do Brasil: os de anúncios, usando as [cláusulas-padr
 | Dados no seu aparelho | Até você apagar ou desinstalar (ver 4.6 sobre iOS) |
 | Dados com o Google | Conforme a política do Google |
 
-Um dado já apagado do banco pode continuar nas cópias de segurança até o prazo delas acabar, inclusive nas da hospedagem, que não editamos. Se uma cópia for restaurada, voltamos a apagar o que já tinha sido excluído.
+Um dado já apagado do banco pode continuar nas cópias de segurança até o prazo delas acabar, inclusive nas da hospedagem, que não editamos. Se uma cópia for restaurada, voltamos a apagar o que já tinha sido excluído, usando a lista de contas excluídas. Como essa lista vale 40 dias, não restauramos cópia mais antiga que isso, inclusive as da hospedagem.
 
 Podemos guardar um dado por mais tempo só se a lei obrigar, se uma autoridade pedir ou para nos defender numa disputa que já começou.
 
@@ -216,7 +216,7 @@ Esta seção vale para o jogo **Limiar**, do **Mast Studio**.
 - A resposta ao e-mail é sempre a mesma, exista ou não a conta, e você pode mandar o código da conta ou mais informações.
 - Conta suspensa também pode ser excluída, pelo site.
 
-**O que é apagado:** o vínculo com o perfil de jogos, os acessos, os itens, as sessões de anúncio, o registro de bônus e vídeos e a carteira. As **fichas que sobram, inclusive as compradas, são perdidas**. Excluir não é pedir reembolso: o reembolso é pedido à loja (Termos §5).
+**O que é apagado:** o vínculo com o perfil de jogos, os acessos, os itens, as sessões de anúncio, o registro de bônus e vídeos e a carteira. As **fichas que sobram, inclusive as compradas, são perdidas**. Excluir não é pedir reembolso. Se você quer reembolso, **peça antes de excluir** (Termos §5.1): depois da exclusão, a compra fica sem ligação com a conta e só o número do recibo a localiza.
 
 **O que fica, e por quê:**
 

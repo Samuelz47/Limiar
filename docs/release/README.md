@@ -121,7 +121,7 @@ São os mesmos da `03` §3.8.8 (M4-T33). Só **mãos**, **cópias de segurança*
 | 16 | Site do desenvolvedor com `app-ads.txt` e revisão de prontidão do app no AdMob: sem isso o AdMob não serve anúncio por inteiro (`politica-das-lojas.md` §3.3, P-531) | PO | aberto |
 | 17 | **Capturas de tela e imagem de destaque** (lista em `ficha-da-loja.md`). O app sai também para **iPad** (P-546): conferir o layout (task do app) e tirar as capturas de 13" no simulador do Xcode | PO + Mobile | aberto |
 | 18 | **Vender fichas** (ligada no lançamento): contratos e dados de pagamento nas lojas (P-571) e dados do vendedor (P-569), obrigatórios; cadastrar os 4 produtos (`ficha-da-loja.md`). Passo a passo em `politica-das-lojas.md` §7.8 | PO | aberto |
-| 19 | **Cópias automáticas da hospedagem:** elas não passam pelo nosso apagamento. Depois de restaurar uma, reaplicar a lista de exclusões, que precisa estar **fora da VPS** (`03` §3.8.6) | Backend + PO | aberto |
+| 19 | **Cópias automáticas da hospedagem:** elas não passam pelo nosso apagamento. Depois de restaurar uma, reaplicar a lista de exclusões, que precisa estar **fora da VPS** (`03` §3.8.6), e **nunca restaurar cópia com mais de 40 dias** (promessa da Política §10; a Hostinger não publica por quanto tempo guarda as cópias; regra no roteiro de restauração, P-541) | Backend + PO | aberto |
 
 ## Changelog
 | Data | ID | Resumo | Autor |
