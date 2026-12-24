@@ -12,7 +12,7 @@
 | #225 | P-507 e P-510: consultas de economia (pedido do Orquestrador) | **Aprovado** | `734915f` |
 | #223 | P-502 e P-173: voltar do Android e bloco de teste próprio | **Aprovado** | `652e757` |
 | #226 | M4-T35: nomes na mesa | **Aprovado** | `f2e44ad` |
-| #227 | M4-T37: Política, Termos, FAQ e formulário de dados (pedido do Orquestrador) | **Aprovado** | `301937a` |
+| #227 | M4-T37: Política, Termos, FAQ e formulário de dados (pedido do Orquestrador) | **Aprovado** | `e9b64c0` |
 | #229 | P-509: flag procedente | **Aprovado** | `590f6f4` |
 
 **Veto:** nenhum.
@@ -101,7 +101,7 @@ Os bots passaram a usar um elenco fixo de 300 nomes, derivado do segredo do serv
 
 ## #227: textos legais
 
-Conferidos contra o `03` §3.8 e o `02` §8: dados, prazos, exclusão, compra e IP nos logs. A parte jurídica está fora desta revisão. O §11 dos Termos (suspensão e contestação) bate com o roteiro da P-509; só pode ser publicado depois de o PO aprovar os prazos dela.
+Conferidos contra o `03` §3.8 e o `02` §8: dados, prazos, exclusão, compra e IP nos logs. A parte jurídica está fora desta revisão. O §11 dos Termos (suspensão e contestação) bate com o roteiro da P-509, cujas seis decisões o PO aprovou.
 
 ## #229: flag procedente
 
