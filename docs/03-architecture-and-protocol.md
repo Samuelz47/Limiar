@@ -467,12 +467,12 @@ O app só manda a prova com `isAuthenticated = true` e `scopedIDsArePersistent()
 | Passo | O servidor faz | Se falhar |
 |---|---|---|
 | 1. Formato | `teamPlayerId` com 8 a 255 caracteres ASCII visíveis e sem espaço, `signature` de 256 a 1.024 bytes, `salt` de 1 a 64 bytes, `timestamp` inteiro em ms | `400 INVALID_REQUEST` |
-| 2. Id utilizável | `teamPlayerId` fora da lista de ids genéricos (`UnknownID` e os que a prova em aparelho achar). Um id igual para vários jogadores daria a conta de um ao outro | `401 INVALID_PROOF` |
+| 2. Id utilizável | `teamPlayerId` fora da lista de ids genéricos (`UnknownID` e os que a prova em aparelho achar). Um id igual para vários jogadores daria a conta de um ao outro. Além da lista, vale um formato fechado, fixado com os ids vistos na prova em iPhone (P-540): o id e o bundle são concatenados sem separador, e o formato impede que parte do bundle de outro app passe por fim do id | `401 INVALID_PROOF` |
 | 3. Validade | `agora − 5 min ≤ timestamp ≤ agora + 1 min`, no relógio do servidor | `401 INVALID_PROOF` |
 | 4. Endereço da chave | `https`, host **igual** a `static.gc.apple.com`, porta padrão, caminho `/public-key/<nome>.cer` com `<nome>` em `[A-Za-z0-9-]{1,64}`, sem usuário, query nem fragmento. Conferido antes de qualquer acesso à rede; redirecionamento não é seguido; resposta de até 8 KB | `401 INVALID_PROOF` + log de aviso |
 | 5. Chave da Apple | Certificado dentro da validade, `O=Apple Inc.`, uso `Code Signing`, com cadeia até a **DigiCert Trusted Root G4**. A raiz e a intermediária (`DigiCert Trusted G4 Code Signing RSA4096 SHA384 2021 CA1`) vão no código, com confiança só nelas e sem baixar certificado extra | `401 INVALID_PROOF` + log de **erro** (pode ser troca de autoridade pela Apple) |
 | 6. Assinatura e app certo | RSASSA-PKCS1-v1_5 com SHA-256 sobre `teamPlayerId` (UTF-8) ‖ **`Auth:Apple:BundleId` da configuração** (UTF-8) ‖ `timestamp` (UInt64 big-endian) ‖ `salt`. O bundle id nunca vem do app: assinatura feita para outro app não confere | `401 INVALID_PROOF` |
-| 7. Repetição | SHA-256 da assinatura guardado em memória por 10 min; a mesma prova só tem efeito uma vez | `401 PROOF_USED` |
+| 7. Repetição | SHA-256 da assinatura guardado em memória por 10 min; a mesma prova só tem efeito uma vez. Ela é **reservada** durante o pedido (a simultânea é recusada) e só fica **usada** quando há efeito: vínculo gravado, sessão emitida ou ticket entregue. Falha, recusa ou `503` soltam a reserva | `401 PROOF_USED` |
 
 - **Cache do certificado:** em memória, pelo tempo do `Cache-Control` (visto: 300 s), no máximo 24 h e 8 endereços.
 - **Repetição depois de reiniciar a api:** a lista em memória some, e a janela é a do passo 3 (até 5 min). Reusar a prova ainda exigiria capturá-la dentro do HTTPS.
@@ -501,7 +501,9 @@ Todas sob o limite de `/api/auth/*` (10 req/min por IP), JSON estrito, corpo de 
 - **Resposta perdida:** repetir com prova nova encontra o vínculo e devolve a mesma conta.
 - Conta banida → `403 ACCOUNT_BANNED`, sem criar outra. Conta com a exclusão em andamento → `409 ACCOUNT_DELETING`.
 
-**`POST /api/auth/link/{provider}`** (JWT): salva a conta em uso no perfil da loja. Corpo `{ "proof": { … } }`.
+**`POST /api/auth/link/{provider}`** (JWT): salva a conta em uso no perfil da loja. Corpo `{ "refreshToken": "…", "proof": { … } }`.
+
+O `refreshToken` tem de ser válido e da conta do JWT, senão `401 INVALID_REFRESH`, sem consultar a loja. Só o JWT não basta (SEC-R222-01): ele vai na URL do WebSocket, e quem o copiasse vincularia o próprio perfil e ficaria com a conta para sempre. O refresh é só conferido, não rotaciona. Vale igual no `switch` e no `delete`.
 
 | Situação | Resposta |
 |---|---|
@@ -522,7 +524,7 @@ Pode ser usada sentado à mesa (não toca em ficha). Não dá bônus. Marca o pe
 
 `balance` é o da carteira, sem o que está em mesa. Os dois só aparecem para quem provou ser dono das duas contas. Se a conta salva está banida, a resposta é `403 ACCOUNT_BANNED`, sem dados dela.
 
-**`POST /api/auth/switch`** (JWT da conta em uso): `{ "ticket": "k_9fK…" }` → os mesmos campos de `/api/auth/refresh`, da conta salva.
+**`POST /api/auth/switch`** (JWT da conta em uso): `{ "ticket": "k_9fK…", "refreshToken": "…" }` (o refresh da conta em uso, como no `link`) → os mesmos campos de `/api/auth/refresh`, da conta salva.
 - O `ticket` (32 bytes do CSPRNG) vale 5 min e uma vez, fica só na memória e está preso às duas contas. O servidor confere de novo que o vínculo e o status não mudaram. Inválido, vencido ou perdido num reinício → `401 INVALID_TICKET`, e o app refaz o `link`.
 - `409 SEATED` se a conta em uso está numa mesa ou tem `table_escrow`.
 - Encerra a sessão deste aparelho na conta que foi deixada. A outra conta não é apagada, somada nem alterada.
@@ -551,7 +553,7 @@ Não há "juntar contas" nem "passar o vínculo para esta conta" na v1.0.
 
 - A mesma conta pode ter sessão em até **5** aparelhos. O 6º encerra a sessão usada há mais tempo. Entrar de novo no mesmo aparelho encerra a sessão anterior dele. Só um joga de cada vez (`SessionReplaced`, §3.1).
 - Sessão encerrada assim leva `revoked_reason = 'ended'`: usá-la responde `401 INVALID_REFRESH` e **não** conta como roubo (não derruba as outras). Reuso de refresh comum segue como em §3.7.
-- **Exclusão do matchmaking:** `refresh_tokens.device_hash` guarda o aparelho **da sessão**, e o claim `device_hash` do JWT passa a sair dele (sessão antiga sem o valor: `users.device_hash`). Sem isso, uma conta recuperada levaria o hash do celular velho, e duas contas do mesmo celular poderiam sentar juntas. `users.device_hash` continua sendo o aparelho do cadastro.
+- **Exclusão do matchmaking:** `refresh_tokens.device_hash` guarda o aparelho **da sessão**, e o do cadastro continua em `users.device_hash`. O JWT leva os dois: `device_hash` (sessão; sem valor, o do cadastro) e `signup_device_hash`. Duas contas **não dividem mesa** se o conjunto {cadastro, sessão} de uma cruza com o da outra (SEC-R222-03). Isso vale no passo 2 da §4, no lugar do `device_hash` único. Só com o da sessão, duas contas criadas no mesmo celular sentariam juntas depois de uma delas ser recuperada em outro.
 
 #### 3.8.6 Excluir a conta
 
@@ -577,7 +579,7 @@ Exigências: Apple [5.1.1(v)](https://developer.apple.com/help/app-review/guidel
 
 **Passo 1, marcar** (na hora, uma transação): `status = 'deleting'` e apaga todos os `refresh_tokens`. A partir daqui:
 - O servidor recusa com `401` todo JWT dessa conta que ainda não venceu, no REST e no hub, por uma lista em memória (refeita do banco no boot com as exclusões dos últimos 30 min), e fecha a conexão aberta.
-- **Nenhuma ficha entra nem sai por ação do jogador:** buy-in, recompra, loja, recompensas, sessão e crédito de anúncio, equipar, vincular e compra leem `users.status` com `FOR SHARE` no começo da própria transação e recusam se não for `active`. O `FOR SHARE` espera a marcação em andamento e vice-versa, então não há débito atrasado. Cash-out, estorno, `crash_refund` e ajuste manual **não** olham o status: devolver ficha sempre funciona.
+- **Nenhuma ficha entra nem sai por ação do jogador:** buy-in, recompra, loja, recompensas, sessão e crédito de anúncio, equipar, vincular e compra leem `users.status` com `FOR SHARE` no começo da própria transação e recusam se não for `active`. O `FOR SHARE` espera a marcação em andamento e vice-versa, então não há débito atrasado. Quem **emite sessão** (`refresh`, `store`, `switch`) também trava a linha de `users` e confere o status, com `FOR NO KEY UPDATE` (§5.1), para não gravar um refresh depois de eles serem apagados (SEC-R222-04). Cash-out, estorno, `crash_refund` e ajuste manual **não** olham o status: até o passo 3, devolver ficha sempre funciona. Depois dele não há carteira, e um pendente de mesa é encerrado sem ajuste (`ajuste-manual-de-fichas.md` §6).
 
 **Passo 2, sair da mesa:** o servidor tira a conta da fila e executa o `LeaveTable` por ela (`01` §8: desiste da mão, o que já apostou fica no pote, o resto volta à carteira). Vale o caminho normal de cash-out, com quarentena e recovery (§5 regras 3, 4 e 7).
 
@@ -598,7 +600,7 @@ Exigências: Apple [5.1.1(v)](https://developer.apple.com/help/app-review/guidel
 
 **Conta banida também pode ser excluída** (pelo pedido da web, já que ela não entra no app). No passo 1, a marca do perfil da loja dela recebe `blocked`, e entrar ou vincular com ele responde `403 ACCOUNT_BANNED` até a marca vencer.
 
-**Restaurar um backup não ressuscita conta excluída.** O banco restaurado traria de volta quem excluiu depois do dump. Por isso a lista de exclusões (`user_id`, data) é exportada **a cada hora** para um arquivo fora do banco, que acompanha a cópia remota e guarda os últimos 40 dias. O roteiro de restauração a reaplica **antes** de a api abrir. Janela que resta: exclusões da última hora antes do desastre (P-541).
+**Restaurar um backup não ressuscita conta excluída.** O banco restaurado traria de volta quem excluiu depois do dump. Por isso a lista de exclusões (`user_id`, data) é exportada **a cada hora** para um arquivo fora do banco, que acompanha a cópia remota e guarda os últimos 40 dias. O roteiro de restauração **mostra a lista para conferência** (uma api comprometida poderia ter posto exclusões falsas nela) e só então a reaplica, **antes** de a api abrir. Janela que resta: exclusões da última hora antes do desastre (P-541).
 
 **Exemplos:**
 
@@ -610,9 +612,9 @@ Exigências: Apple [5.1.1(v)](https://developer.apple.com/help/app-review/guidel
 | 8 | Excluiu com 3.150 e abre o app de novo no mesmo celular | nenhuma | Conta nova com **0** (a marca do aparelho vale 12 meses) |
 
 **Pedido pela web (site, M4-T31).** A página diz o que é apagado, o que fica e os prazos, e o pedido é por e-mail ao contato público. Quem ainda tem o app é levado ao botão, mas não é obrigado a reinstalar.
-1. **Achar a conta:** pelo **código da conta** (o `userId`, que o Perfil passa a mostrar com botão de copiar) ou pelo nome de exibição com mais **dois** fatos que batam (mês em que começou, último dia de jogo, saldo aproximado, item comprado). O nome sozinho não basta: aparece na mesa e pode repetir. Sem achar **uma** conta, a resposta pede mais dados; não se exclui por palpite.
+1. **Achar a conta:** pelo **código da conta** (o `userId`, que o Perfil passa a mostrar com botão de copiar) ou pelo nome de exibição com mais **dois** fatos **que a mesa não mostra** (SEC-R222-02): mês do cadastro, tema de mesa comprado, número do recibo da loja, loja em que a conta está salva (Google, Apple ou nenhuma). Nome, último dia de jogo, saldo aproximado, avatar e verso não contam: um adversário os vê. Sem achar **uma** conta, a resposta pede mais dados; não se exclui por palpite. A resposta ao e-mail nunca confirma que a conta existe nem traz dado dela: diz só que o pedido foi recebido e que, se os dados baterem, a exclusão sai em 7 dias.
 2. **Agendar:** quem opera roda um roteiro SQL próprio (ensaio por padrão, como o ajuste manual), que marca `deletion_scheduled_at = agora + 7 dias` e `deletion_source = 'web'`. A conta segue funcionando.
-3. **Proteção contra pedido de outra pessoa:** nesses 7 dias, quem abrir o app vê "Pediram a exclusão desta conta pelo site", com **Cancelar** e **Excluir agora**. `POST /api/me/delete/cancel` (JWT, sem corpo) → `200 { "status": "active" }`, ou `409 NOTHING_SCHEDULED`. Abrir o app não cancela sozinho.
+3. **Proteção contra pedido de outra pessoa:** nesses 7 dias, quem abrir o app vê "Pediram a exclusão desta conta pelo site", com **Cancelar** e **Excluir agora**. `POST /api/me/delete/cancel` (JWT, sem corpo) → `200 { "status": "active" }`, ou `409 NOTHING_SCHEDULED`. Abrir o app não cancela na hora. Mas, no pedido feito **sem o código da conta**, se ela foi usada durante a espera (`last_seen_at` depois do pedido) e ninguém tocou em **Excluir agora**, o pedido **cai** no vencimento. Com o código, ele segue.
 4. **Vencido o prazo:** o worker segue os passos 1 a 3 acima.
 
 **`GET /api/me`** ganha dois campos (cliente antigo ignora):
@@ -631,6 +633,8 @@ A tabela de compras é da M4-T39. A exclusão impõe:
 4. **Reembolso depois da exclusão:** muda só o estado da compra. Nenhum lançamento, porque não há carteira.
 5. **Compra que chega depois da exclusão** nunca é creditada em conta excluída nem em outra conta. A M4-T39 define como recusá-la na loja, para o dinheiro voltar.
 6. Trocar de conta não leva as compras junto: as fichas são da conta que comprou.
+7. **Suspensão por reembolsos** (regra da M4-T38, SEC-R222-05): a compra de conta excluída guarda por **180 dias** o hash da marca do aparelho (formato de `signup_marks`), sem ligação com a conta. Assim, excluir e recriar não zera a suspensão.
+8. A unicidade por loja e número da transação **sobrevive à exclusão**: a mesma transação não credita de novo em outra conta.
 
 **Exemplo 9:** pacote de 5.000 fichas creditado, 1.200 gastas, conta excluída com 3.800 → `account_deleted −3.800`. Uma semana depois a loja reembolsa: a compra passa a "reembolsada", 0 linhas no ledger, nenhum saldo negativo.
 
@@ -646,6 +650,7 @@ Um serviço da api roda 1× por dia e vale para **todas** as contas, não só as
 | `security_flags` de sinais | 180 dias | Revisão e reincidência |
 | `security_flags` `manual_adjust` e `flag_review` | Sem limpeza automática na v1.0 | Explicam lançamentos do ledger |
 | `signup_marks` de conta excluída | 12 meses da exclusão | Bônus repetido |
+| Marca do aparelho na compra de conta excluída | 180 dias da exclusão | Suspensão por reembolsos (M4-T39) |
 | Conta parada | Sem exclusão automática na v1.0 (decisão do PO em aberto) | — |
 
 #### 3.8.9 Códigos de erro novos (REST)
@@ -690,16 +695,18 @@ Faltando a chave de uma loja, a rota dela responde `501` e o resto funciona. Con
 | ACC-07 | Dois pedidos simultâneos com o mesmo perfil (`store` × `store`, `store` × `link`, `link` × `link`) → uma conta vinculada e no máximo um bônus |
 | ACC-08 | Conflito e troca (exemplos 2 e 3): saldos separados; ticket vencido, repetido ou de outra conta recusado; `SEATED` |
 | ACC-09 | Bônus: aparelho novo com perfil usado, e aparelho usado com perfil novo → 0 |
-| ACC-10 | Duas contas usadas no mesmo aparelho não sentam juntas, inclusive a recuperada |
+| ACC-10 | Não sentam juntas: duas contas usadas no mesmo aparelho, e duas criadas no mesmo aparelho com uma delas recuperada em outro |
 | ACC-11 | O 6º aparelho encerra a sessão mais antiga sem derrubar as outras |
 | ACC-12 | Id do jogador, código, token, segredo e assinatura não aparecem no banco nem nos logs |
+| ACC-13 | `link` e `switch` com JWT válido e sem refresh válido da mesma conta → `INVALID_REFRESH`, nada muda |
+| ACC-14 | Prova da Apple num pedido que terminou em `503` ou recusa pode ser usada de novo |
 | DEL-01 | Exemplos 5 e 7: Σ do ledger = 0, tabelas da matriz apagadas, linha de `users` vazia |
 | DEL-02 | Exemplo 6: exclusão no meio da mão; `INV-02` e `INV-02-LEDGER` verdes; os outros jogadores recebem o pote certo |
-| DEL-03 | Exclusão em corrida com buy-in, recompra, compra na loja, login diário e crédito de anúncio → nunca sobra carteira, escrow ou lançamento depois do `account_deleted` |
+| DEL-03 | Exclusão em corrida com buy-in, recompra, compra na loja, login diário, crédito de anúncio, `refresh`, `store` e `switch` → nunca sobra carteira, escrow, refresh válido ou lançamento depois do `account_deleted`, e sem deadlock |
 | DEL-04 | JWT ainda válido, refresh e hub recusados depois da marcação, inclusive após reiniciar a api |
 | DEL-05 | Queda da api entre os passos 1 e 3, e com escrow em quarentena → termina depois, uma vez só |
 | DEL-06 | Excluir e recriar no mesmo aparelho ou perfil → 0 fichas; limite de contas por IP continua contando |
-| DEL-07 | Pedido pela web: cancelar, excluir agora, vencer o prazo |
+| DEL-07 | Pedido pela web: cancelar, excluir agora, vencer o prazo; sem o código e com a conta usada na espera → cai |
 | DEL-08 | Restaurar backup antigo e reaplicar a lista: a conta excluída não volta |
 | DEL-09 | `limiar_app` não apaga carteira, não muda `status` direto e não tira ninguém de `deleted` |
 | DEL-10 | Limpeza diária respeita os prazos de 3.8.8 e não toca em conta ativa além deles |
@@ -939,6 +946,8 @@ ALTER TYPE ledger_reason ADD VALUE 'account_deleted';   -- só o passo 3 da excl
 ALTER TABLE users
   ALTER COLUMN device_hash DROP NOT NULL,                -- nulo só em conta excluída
   ADD COLUMN deletion_scheduled_at timestamptz,          -- pedido pela web: quando vence
+  ADD COLUMN deletion_opened_at timestamptz,             -- pedido pela web: quando foi registrado
+  ADD COLUMN deletion_by_code boolean,                   -- pedido pela web: trouxe o código da conta?
   ADD COLUMN deletion_source varchar(4) CHECK (deletion_source IN ('app','web')),
   ADD COLUMN deletion_requested_at timestamptz,          -- entrou em 'deleting'
   ADD COLUMN deleted_at timestamptz,
@@ -969,13 +978,13 @@ CREATE TABLE signup_marks (                              -- bônus de cadastro j
 
 **`release_on`:** na exclusão, cada marca da conta recebe a data de hoje + 12 meses, a menos que outra conta não excluída use o mesmo aparelho. Se a marca volta a ser usada por uma conta nova, `release_on` volta a nulo.
 
-**Ordem das travas.** Entrada e vínculo: (1) `pg_advisory_xact_lock` do perfil da loja; (2) no cadastro, IP e depois aparelho, como hoje; (3) a linha de `users`. Exclusão: a linha de `users` com `FOR NO KEY UPDATE` (não `FOR UPDATE`, que travaria as chaves estrangeiras de um cash-out em andamento e poderia fechar ciclo), depois `table_escrow` (só leitura) e a carteira. O `FOR SHARE` em `users` das operações do jogador vem **antes** de tudo da §5 regra 5.
+**Ordem das travas.** Entrada e vínculo: (1) `pg_advisory_xact_lock` do perfil da loja; (2) no cadastro, IP e depois aparelho, como hoje; (3) a linha de `users`. Exclusão: a linha de `users` com `FOR NO KEY UPDATE` (não `FOR UPDATE`, que travaria as chaves estrangeiras de um cash-out em andamento e poderia fechar ciclo), depois `table_escrow` (só leitura) e a carteira. O `FOR SHARE` em `users` das operações do jogador vem **antes** de tudo da §5 regra 5. Quem emite sessão atualiza `last_seen_at`, então toma `FOR NO KEY UPDATE` **direto** (`FOR SHARE` seguido de `UPDATE` fecharia ciclo entre dois pedidos) e trava `users` **antes** da linha de `refresh_tokens`: a rotação lê o dono do token sem trava, trava `users`, trava o token e confere de novo. Hoje ela trava o token primeiro, o que fecharia ciclo com a marcação da exclusão. O `switch` trava as duas contas na ordem do id.
 
-**Privilégios.** O `limiar_app` continua **sem** `DELETE` nas tabelas da conta e sem `UPDATE` de `users.status`. Quem apaga são funções do `limiar_owner`, `SECURITY DEFINER` com `search_path` fixo, sem SQL dinâmico e com `EXECUTE` só para o `limiar_app`:
+**Privilégios.** O `limiar_app` continua **sem** `DELETE` nas tabelas da conta e sem `UPDATE` de `users.status`. Quem apaga são funções do `limiar_owner`, `SECURITY DEFINER` com `search_path` fixo, sem SQL dinâmico e com `REVOKE EXECUTE … FROM PUBLIC` e `EXECUTE` só para o `limiar_app`:
 
 | Função | Faz | Recusa |
 |---|---|---|
-| `limiar_request_deletion(user, source, wait)` | `app`: marca `deleting` e apaga os refresh (o worker faz o mesmo quando o agendamento da web vence). `web`: agenda, com `wait` ≥ 7 dias. Conta `banned`: marca o perfil da loja com `blocked` antes de trocar o status | Conta já em `deleting` ou `deleted` |
+| `limiar_request_deletion(user, source, wait, by_code)` | `app`: marca `deleting` e apaga os refresh (o worker faz o mesmo quando o agendamento da web vence). `web`: agenda, com `wait` ≥ 7 dias, e registra se veio o código da conta; sem o código e com a conta usada na espera, o vencimento limpa o agendamento em vez de marcar. Conta `banned`: marca o perfil da loja com `blocked` antes de trocar o status | Conta já em `deleting` ou `deleted` |
 | `limiar_cancel_deletion(user)` | Limpa o agendamento | Sem agendamento, ou já em `deleting` |
 | `limiar_finalize_deletion(user)` | O passo 3 de §3.8.6, inteiro | `status` diferente de `deleting`, ou `table_escrow` existente |
 | `limiar_purge_personal_data()` | A limpeza de §3.8.8, em lotes | — |
