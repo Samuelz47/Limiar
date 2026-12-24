@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../../app/content_width.dart';
 import '../../app/theme/theme.dart';
 import '../../core/pixel/pixel.dart';
 import '../lobby/lobby_screen.dart' show LobbyButton;
@@ -62,7 +63,8 @@ class _ShopScreenState extends State<ShopScreen> {
       child: SafeArea(
         child: ListenableBuilder(
           listenable: widget.controller,
-          builder: (context, _) => _body(widget.controller),
+          builder: (context, _) =>
+              ContentWidth(child: _body(widget.controller)),
         ),
       ),
     );
@@ -254,18 +256,21 @@ class _Price extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: <Widget>[
-        const IconSprite('coin', sizeAp: 8),
-        const SizedBox(width: 4),
-        PixelDigits.chips(
-          price,
-          key: const Key('shop-price'),
-          scale: 2,
-          color: LimiarColors.gold300,
-        ),
-      ],
+    // no iPad a coluna mede menos ap que o preço de 4 dígitos pede: encolhe em vez de estourar
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        children: <Widget>[
+          const IconSprite('coin', sizeAp: 8),
+          const SizedBox(width: 4),
+          PixelDigits.chips(
+            price,
+            key: const Key('shop-price'),
+            scale: 2,
+            color: LimiarColors.gold300,
+          ),
+        ],
+      ),
     );
   }
 }
