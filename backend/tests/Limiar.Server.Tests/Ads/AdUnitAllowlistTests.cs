@@ -1,6 +1,8 @@
 using System.Text;
 using Limiar.Server.Ads;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Hosting.Internal;
 
 namespace Limiar.Server.Tests.Ads;
 
@@ -14,9 +16,13 @@ public sealed class AdUnitAllowlistTests
     private const string Number = "2747237135";
     private const string Full = "ca-app-pub-3940256099942544/2747237135";
 
+    private static HostingEnvironment Env(string name) => new() { EnvironmentName = name };
+
+    /// <summary>Em Staging, o ambiente mais permissivo: o que é recusado aqui é recusado em qualquer um.</summary>
     private static AdUnitAllowlist From(params (string Key, string? Value)[] settings) =>
         AdUnitAllowlist.From(new ConfigurationBuilder()
-            .AddInMemoryCollection(settings.Select(s => KeyValuePair.Create(AdUnitAllowlist.Key + s.Key, s.Value))).Build());
+            .AddInMemoryCollection(settings.Select(s => KeyValuePair.Create(AdUnitAllowlist.Key + s.Key, s.Value))).Build(),
+            Env(Environments.Staging));
 
     [Theory]
     [InlineData(Full, Number)]
@@ -84,16 +90,29 @@ public sealed class AdUnitAllowlistTests
     public void Nested_item_in_json_is_invalid_and_refuses_everything()
     {
         using var json = new MemoryStream(Encoding.UTF8.GetBytes("""{"Ads":{"AdMob":{"AdUnitIds":[{"id":"2747237135"}]}}}"""));
-        var list = AdUnitAllowlist.From(new ConfigurationBuilder().AddJsonStream(json).Build());
+        var list = AdUnitAllowlist.From(new ConfigurationBuilder().AddJsonStream(json).Build(), Env(Environments.Staging));
         Assert.Equal((true, 0, 1), (list.Restricted, list.Count, list.Invalid));
         Assert.False(list.Allows(Number));
     }
 
-    [Fact]
-    public void Only_a_missing_key_accepts_any_ad_unit()
+    [Theory]
+    [InlineData("Staging", true)]
+    [InlineData("Development", true)]
+    [InlineData("Production", false)]
+    [InlineData("Prod", false)] // nome de ambiente errado também falha fechado
+    public void SEC_R236_01_a_missing_key_accepts_any_ad_unit_only_in_staging_and_development(string environment, bool open)
     {
-        var list = From();
-        Assert.Equal((false, 0, 0), (list.Restricted, list.Count, list.Invalid));
+        var list = AdUnitAllowlist.From(new ConfigurationBuilder().Build(), Env(environment));
+        Assert.Equal((false, !open, 0, 0), (list.Configured, list.Restricted, list.Count, list.Invalid));
+        Assert.Equal(open, list.Allows(Number));
+    }
+
+    [Fact]
+    public void A_configured_list_works_in_production()
+    {
+        var list = AdUnitAllowlist.From(new ConfigurationBuilder()
+            .AddInMemoryCollection([KeyValuePair.Create(AdUnitAllowlist.Key + ":0", (string?)Full)]).Build(), Env(Environments.Production));
         Assert.True(list.Allows(Number));
+        Assert.False(list.Allows("2747237136"));
     }
 }

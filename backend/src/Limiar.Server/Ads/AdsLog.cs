@@ -45,4 +45,8 @@ internal static partial class AdsLog
     [LoggerMessage(EventId = 4210, EventName = "AdMobAdUnitsInvalid", Level = LogLevel.Error,
         Message = "Ads:AdMob:AdUnitIds com {Invalid} item(ns) vazio(s) ou fora do formato, ignorado(s); {Valid} válido(s). Sem nenhum válido, todo anúncio é recusado (use ca-app-pub-<16 dígitos>/<10 dígitos> ou só os 10 dígitos)")]
     public static partial void AdUnitsInvalid(ILogger logger, int invalid, int valid);
+
+    [LoggerMessage(EventId = 4211, EventName = "AdMobAdUnitsMissing", Level = LogLevel.Error,
+        Message = "Ads:AdMob:AdUnitIds ausente fora de Staging/Development: todo anúncio é recusado (defina Ads__AdMob__AdUnitIds__0 e __1)")]
+    public static partial void AdUnitsMissing(ILogger logger);
 }

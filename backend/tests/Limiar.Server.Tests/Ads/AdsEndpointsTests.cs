@@ -16,20 +16,22 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace Limiar.Server.Tests.Ads;
 
 /// <summary>App com o banco real, o relógio do teste e as chaves do <see cref="FakeAdMob"/> no lugar das do Google.</summary>
 internal sealed class AdsApp(string connectionString, TimeProvider time, FakeAdMob google, string[]? adUnits = null,
-    NpgsqlDataSource? storeDataSource = null) : WebApplicationFactory<Program>
+    NpgsqlDataSource? storeDataSource = null, string environment = "Staging", ILoggerProvider? logs = null) : WebApplicationFactory<Program>
 {
     /// <summary>A carteira que o Matchmaker usa, com as falhas que o teste quiser (P-417).</summary>
     public FaultyCashOutWallet Wallet { get; private set; } = null!;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Staging");
+        builder.UseEnvironment(environment);
+        if (logs is not null) builder.ConfigureLogging(l => l.AddProvider(logs));
         builder.UseSetting("Jwt:Key", AuthApp.JwtKey);
         builder.UseSetting("PlayerDirectory:Secret", "test-player-directory-secret-0123456789");
         builder.UseSetting("ConnectionStrings:Limiar", connectionString);
@@ -289,6 +291,64 @@ public sealed class AdsEndpointsTests(AuthDatabase db) : IClassFixture<AuthDatab
         foreach (var adUnit in new[] { "2747237135", configured })
             Assert.Equal(HttpStatusCode.OK, (await http.GetAsync(SignedSsv(user, nonce, adUnit: adUnit))).StatusCode);
         Assert.Equal((0L, 2_000L), (await AdCredits(user), await Balance(user)));
+    }
+
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 1)]
+    public async Task SEC_R236_01_production_without_the_list_answers_200_and_credits_nothing(bool configured, int credits)
+    {
+        using var logs = new AdsLogs();
+        await using var app = new AdsApp(db.ConnectionString, _clock, _google, configured ? [FakeAdMob.AdUnit] : null,
+            environment: "Production", logs: logs);
+        var (http, user) = await LoginAsync(app);
+        var nonce = (await OpenSessionAsync(http)).GetProperty("nonce").GetString()!;
+
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync(SignedSsv(user, nonce))).StatusCode);
+
+        Assert.Equal((credits, 2_000L + (300 * credits)), (await AdCredits(user), await Balance(user)));
+        Assert.Equal(configured ? 0 : 1, logs.Lines.Count(l => l.Id == 4211 && l.Level == LogLevel.Error));
+        Assert.DoesNotContain(logs.Lines, l => l.Id == 4208);
+    }
+
+    [Fact]
+    public async Task SEC_R236_02_callback_text_is_filtered_before_the_log_and_the_signal()
+    {
+        const string Bad = "[4401]\ncrit: x[4402]";
+        using var logs = new AdsLogs();
+        await using var app = new AdsApp(db.ConnectionString, _clock, _google, logs: logs);
+        var signals = app.Services.GetRequiredService<Limiar.Server.Security.Jobs.SsvSignalCollector>();
+        signals.Drain();
+
+        var content = FakeAdMob.Content(Bad, Bad, Bad, Bad);
+        Assert.Equal(HttpStatusCode.OK, (await app.CreateClient().GetAsync(Ssv + _google.Query(content))).StatusCode);
+        var valid = FakeAdMob.Content(Bad, Bad, "tx-sec-r236-02", Bad); // passa do transaction_id e para no user_id
+        Assert.Equal(HttpStatusCode.OK, (await app.CreateClient().GetAsync(Ssv + _google.Query(valid))).StatusCode);
+
+        var refused = logs.Lines.Where(l => l.Id == 4202).ToList();
+        Assert.Equal(2, refused.Count);
+        Assert.All(refused, l => Assert.Equal(-1, l.Text.IndexOfAny(['[', ']', '\n', '\r'])));
+        Assert.All(refused, l => Assert.Contains("user_id ?4401??crit??x?4402?", l.Text, StringComparison.Ordinal));
+        Assert.All(signals.Drain().Refused.Keys, k => Assert.Equal("?4401??crit??x?4402?", k.UserId));
+        Assert.Equal(0, await db.LongAsync("SELECT count(*) FROM chip_ledger WHERE ref_id = 'tx-sec-r236-02'"));
+    }
+
+    /// <summary>As linhas de log das rotas de anúncio, já formatadas.</summary>
+    private sealed class AdsLogs : ILoggerProvider, ILogger
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<(int Id, LogLevel Level, string Text)> Lines { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) =>
+            categoryName == typeof(Limiar.Server.Api.AdsEndpoints).FullName ? this : Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Lines.Enqueue((eventId.Id, logLevel, formatter(state, exception)));
+
+        public void Dispose() { }
     }
 
     [Fact]

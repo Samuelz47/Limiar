@@ -55,7 +55,7 @@ public static partial class AdsEndpoints
 
         var options = configuration.GetSection(AdMobOptions.Section).Get<AdMobOptions>() ?? new AdMobOptions();
         services.AddSingleton(options);
-        services.AddSingleton(AdUnitAllowlist.From(configuration));
+        services.AddSingleton(sp => AdUnitAllowlist.From(configuration, sp.GetRequiredService<IHostEnvironment>()));
         services.TryAddSingleton(_ => LimiarDbContext.CreateDataSource(cs));
         services.AddSingleton(sp => new PgAdsStore(sp.GetRequiredService<NpgsqlDataSource>()));
         services.TryAddSingleton<IAdMobKeySource>(_ => new GoogleAdMobKeySource(GoogleAdMobKeySource.CreateClient(), new Uri(options.KeysUrl)));
@@ -82,6 +82,7 @@ public static partial class AdsEndpoints
         var adUnits = app.ServiceProvider.GetRequiredService<AdUnitAllowlist>();
         var log = app.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(AdsEndpoints));
         if (!adUnits.Restricted) AdsLog.AdUnitsNotConfigured(log);
+        else if (!adUnits.Configured) AdsLog.AdUnitsMissing(log);
         if (adUnits.Invalid > 0) AdsLog.AdUnitsInvalid(log, adUnits.Invalid, adUnits.Count);
 
         app.MapPost("/api/ads/session", CreateSessionAsync).RequireAuthorization().RequireRateLimiting(RateLimitPolicy);
@@ -198,7 +199,11 @@ public static partial class AdsEndpoints
         }
     }
 
-    private static string Clip(string s) => s.Length > 64 ? s[..64] : s;
+    /// <summary>Texto do callback para log e sinal: até 64 caracteres, só do conjunto esperado (o resto vira <c>?</c>).</summary>
+    private static string Clip(string s) => UnexpectedChars().Replace(s.Length > 64 ? s[..64] : s, "?");
+
+    [GeneratedRegex("[^A-Za-z0-9._/~-]")]
+    private static partial Regex UnexpectedChars();
 
     /// <summary>O <c>transaction_id</c> vira chave do ledger (<c>ad:</c> + ≤ 64) e <c>ref_id</c> (64): formato fechado.</summary>
     [GeneratedRegex("^[A-Za-z0-9._-]{1,64}$")]

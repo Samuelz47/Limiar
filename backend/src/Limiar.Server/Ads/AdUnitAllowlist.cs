@@ -8,7 +8,8 @@ namespace Limiar.Server.Ads;
 /// (<c>ca-app-pub-&lt;16 dígitos&gt;/&lt;10 dígitos&gt;</c>). A configuração aceita as duas formas e a comparação é pelo número;
 /// se os dois lados trouxerem o publisher, ele também precisa bater.
 /// <para>
-/// Falha fechada: só a chave <b>ausente</b> aceita qualquer bloco. Chave presente com item vazio ou malformado restringe do mesmo
+/// Falha fechada: só a chave <b>ausente</b> em Staging ou Development aceita qualquer bloco; nos outros ambientes, sem a chave
+/// todo callback é recusado (SEC-R236-01). Chave presente com item vazio ou malformado restringe do mesmo
 /// jeito; o item inválido é ignorado e, se nenhum valer, todo callback é recusado. Por isso lê a seção crua: o binder devolve
 /// lista vazia, igual à de chave ausente, quando o valor vem sem o índice (<c>Ads__AdMob__AdUnitIds=…</c>).
 /// </para>
@@ -19,9 +20,12 @@ public sealed partial class AdUnitAllowlist
 
     private readonly List<(string? Publisher, string Unit)> _units = [];
 
-    private AdUnitAllowlist(bool restricted) => Restricted = restricted;
+    private AdUnitAllowlist(bool configured, bool restricted) => (Configured, Restricted) = (configured, restricted);
 
-    /// <summary><c>false</c> só sem a chave na configuração: aceita qualquer <c>ad_unit</c> assinado (aviso na partida).</summary>
+    /// <summary>Se a chave existe na configuração, com qualquer valor.</summary>
+    public bool Configured { get; }
+
+    /// <summary><c>false</c> só sem a chave em Staging/Development: aceita qualquer <c>ad_unit</c> assinado (aviso na partida).</summary>
     public bool Restricted { get; }
 
     /// <summary>Itens válidos.</summary>
@@ -30,12 +34,14 @@ public sealed partial class AdUnitAllowlist
     /// <summary>Itens vazios ou fora do formato, ignorados (erro na partida).</summary>
     public int Invalid { get; private set; }
 
-    public static AdUnitAllowlist From(IConfiguration configuration)
+    public static AdUnitAllowlist From(IConfiguration configuration, IHostEnvironment environment)
     {
         ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(environment);
         var section = configuration.GetSection(Key);
         var items = section.GetChildren().ToList();
-        var list = new AdUnitAllowlist(section.Value is not null || items.Count > 0);
+        var configured = section.Value is not null || items.Count > 0;
+        var list = new AdUnitAllowlist(configured, configured || !(environment.IsStaging() || environment.IsDevelopment()));
         if (section.Value is not null) list.Invalid++; // valor sem índice: não é uma lista
         foreach (var item in items)
         {
