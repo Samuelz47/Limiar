@@ -130,6 +130,24 @@ public sealed class AccountSuspensionSqlTests(ManualAdjustFixture fx, ITestOutpu
         await RefusedAsync(Suspend, "uuid", "conta=abc", $"flag={flag}", "revisor=po", "motivo=entrega de fichas", "confirmar=SIM");
         await RefusedAsync(Suspend, "uuid", "confirmar=SIM");
 
+        // SEC-R229-01: lista fechada de tipos. Pedir reembolso nunca suspende a conta (02 §8.7), nem um tipo que ainda não existe.
+        foreach (var kind in new[] { "refund_abuse", "tipo_novo" })
+        {
+            var id = await FlagAsync(db, kind, a, b);
+            await DecideAsync(id, "procedente");
+            await RefusedAsync(Suspend, $"flag do tipo {kind} nao suspende", Vars(a, id));
+        }
+
+        // Aceitas com aviso: sozinhas nunca suspendem (ensaio, nada gravado).
+        foreach (var (kind, warns) in new[] { ("soft_play_suspect", true), ("guest_farm", true), ("afk_farm", false), ("purchase_transfer_suspect", false) })
+        {
+            var id = await FlagAsync(db, kind, a, b);
+            await DecideAsync(id, "procedente");
+            var text = await OkAsync(Suspend, Vars(a, id)[..^1]);
+            Assert.Contains("ENSAIO: nada foi gravado", text);
+            Assert.Equal(warns, text.Contains("sozinha nunca suspende", StringComparison.Ordinal));
+        }
+
         // A api (limiar_app) não suspende nem reativa, nem por fora do script.
         var asApp = await fx.RunAsync(Suspend, Vars(a, flag));
         Assert.Equal(3, asApp.Exit);
@@ -158,11 +176,13 @@ public sealed class AccountSuspensionSqlTests(ManualAdjustFixture fx, ITestOutpu
         return ((await auth.CreateGuestAsync(Signup(device, token))).UserId.ToString(), token, device);
     }
 
-    private static async Task<long> DumpFlagAsync(PgDatabase db, string from, string to)
+    private static Task<long> DumpFlagAsync(PgDatabase db, string from, string to) => FlagAsync(db, "chip_dump_suspect", from, to);
+
+    private static async Task<long> FlagAsync(PgDatabase db, string kind, string from, string to)
     {
         await db.ExecAsync($$"""
             INSERT INTO security_flags (user_id, kind, details)
-            VALUES ('{{from}}', 'chip_dump_suspect', '{"subject":"x","from":"{{from}}","to":"{{to}}","folds":6}')
+            VALUES ('{{from}}', '{{kind}}', '{"subject":"x","from":"{{from}}","to":"{{to}}","folds":6}')
             """);
         return await db.ScalarAsync($"SELECT max(id) FROM security_flags WHERE user_id = '{from}'");
     }

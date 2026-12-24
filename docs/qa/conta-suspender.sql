@@ -7,7 +7,8 @@
 -- Papel: limiar_owner. O limiar_app não muda users.status de propósito: uma api comprometida não suspende nem reativa ninguém.
 -- O registro é uma linha flag_review (acao = suspender) que repete a decisão "procedente", então a fila não muda.
 -- Não revogue os refresh à mão: com a chave já revogada, o servidor responde 401 (o app abre conta nova) e não 403 ACCOUNT_BANNED.
--- Recusa: flag sem decisão "procedente", conta que a flag não cita, flag ssv_invalid (qualquer um pode pôr a conta de outro nela).
+-- Recusa: flag sem decisão "procedente", conta que a flag não cita, flag ssv_invalid (qualquer um pode pôr a conta de outro nela)
+-- e qualquer tipo fora da lista abaixo (ex.: refund_abuse, que suspende só a compra).
 \set ON_ERROR_STOP on
 \pset null '-'
 \pset footer off
@@ -47,6 +48,9 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'RECUSADO: nao ha flag de revisao com o numero %', v_flag; END IF;
   IF v_f.kind = 'ssv_invalid' THEN
     RAISE EXCEPTION 'RECUSADO: ssv_invalid sozinha nao suspende; quem manda o anuncio pode por nela a conta de outra pessoa'; END IF;
+  -- Lista fechada (SEC-R229-01): tipo novo só suspende depois de entrar aqui e no roteiro §11. refund_abuse suspende só a compra.
+  IF v_f.kind NOT IN ('chip_dump_suspect', 'afk_farm', 'soft_play_suspect', 'guest_farm', 'purchase_transfer_suspect') THEN
+    RAISE EXCEPTION 'RECUSADO: flag do tipo % nao suspende conta', v_f.kind; END IF;
   -- A mesma trava da decisão: ninguém muda a decisão desta flag no meio.
   PERFORM pg_advisory_xact_lock(hashtextextended('flag_review:' || v_f.id, 0));
   SELECT details->>'decisao' INTO v_decisao FROM security_flags
@@ -67,6 +71,8 @@ BEGIN
   END IF;
   IF v_status <> 'active' THEN RAISE EXCEPTION 'RECUSADO: a conta esta com status %', v_status; END IF;
 
+  IF v_f.kind IN ('soft_play_suspect', 'guest_farm') THEN
+    RAISE NOTICE 'AVISO: % sozinha nunca suspende. Ha outra flag das mesmas contas? Confira em conta-situacao.sql, quadro S3', v_f.kind; END IF;
   UPDATE users SET status = 'banned' WHERE id = v_conta;
   INSERT INTO security_flags (user_id, kind, details)
   VALUES (v_conta, 'flag_review', jsonb_build_object('subject', 'suspend:' || v_conta, 'acao', 'suspender', 'conta', v_conta,

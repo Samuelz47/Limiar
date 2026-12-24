@@ -320,7 +320,7 @@ limdono() { local f=$1; shift; case $f in conta-suspender.sql|conta-reativar.sql
 
 O motivo fica no banco para sempre e, depois de 30 dias, é o que resta para responder a uma contestação: escreva o que foi visto (quantas mãos, em quantos dias), sem dado pessoal.
 
-O comando recusa conta que a flag não cita, flag sem decisão `procedente` e `ssv_invalid`. Duas contas da mesma flag são dois comandos, cada um com a sua prova. **Não revogue as chaves de acesso à mão:** o jogador perderia o aviso de suspensão.
+O comando recusa conta que a flag não cita, flag sem decisão `procedente`, `ssv_invalid` e qualquer tipo fora do quadro das provas, como `refund_abuse` (ela suspende só a compra). A única a mais que ele aceita é `purchase_transfer_suspect`, quando existir (fim desta seção). Em `soft_play_suspect` e `guest_farm` ele mostra um `AVISO`: só siga se houver outra flag das mesmas contas. Duas contas da mesma flag são dois comandos, cada um com a sua prova. **Não revogue as chaves de acesso à mão:** o jogador perderia o aviso de suspensão.
 
 ### Desfazer
 
@@ -328,7 +328,7 @@ O comando recusa conta que a flag não cita, flag sem decisão `procedente` e `s
 limdono conta-reativar.sql -v conta=<uuid> -v revisor=po -v motivo='contestacao aceita: era queda de conexao'
 ```
 
-Confira (`status` = `active`) e **confirme** repetindo com `-v confirmar=SIM`. Se a flag estava errada, registre também `improcedente` (§9). Depois, o que o jogador consegue fazer depende do app dele:
+Confira (`status` = `active`) e **confirme** repetindo com `-v confirmar=SIM`. **Antes, olhe o quadro S3** de `conta-situacao.sql`: se outra flag `procedente` também pesa contra a conta, ela pode bastar para manter a suspensão, porque só a primeira fica ligada a ela. Se a flag estava errada, registre também `improcedente` (§9). Depois, o que o jogador consegue fazer depende do app dele:
 
 | Situação do jogador | Resultado |
 |---|---|
