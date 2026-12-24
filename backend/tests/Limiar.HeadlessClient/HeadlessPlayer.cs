@@ -123,7 +123,6 @@ public sealed class HeadlessPlayer : IAsyncDisposable
     private bool _chaosDrop;
     private bool _wantTable = true;
     private int _pending;
-    private long _arrived = -1;
     private int _decisions;
     private int _received;
     private int _verifyCounter;
@@ -177,9 +176,6 @@ public sealed class HeadlessPlayer : IAsyncDisposable
     public int? Seat { get { lock (_gate) return _model.YourSeat; } }
     public string? TableId { get { lock (_gate) return _model.TableId; } }
     public long LastVersion { get { lock (_gate) return _last; } }
-
-    /// <summary>Maior versão que chegou a este cliente, contando a "perdida" pelo teste (<see cref="DropVersion"/>).</summary>
-    public long LastArrived { get { lock (_gate) return Math.Max(_arrived, _last); } }
 
     /// <summary>Há trabalho em andamento (comando em voo, <c>Resync</c>, reconexão): o teste não deve avançar o relógio.</summary>
     public bool Busy => Volatile.Read(ref _pending) > 0;
@@ -413,7 +409,6 @@ public sealed class HeadlessPlayer : IAsyncDisposable
             }
 
             var v = e.GetProperty("stateVersion").GetInt64();
-            _arrived = Math.Max(_arrived, v);
             if (_drop.Remove(v)) return; // "perdido" na rede
             if (_resyncing)
             {
