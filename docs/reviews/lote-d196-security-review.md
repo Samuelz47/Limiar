@@ -6,21 +6,21 @@
 
 | PR | Entrega | Veredito | SHA |
 |---|---|---|---|
-| #236 | P-560: o SSV compara o `ad_unit` pelo número do bloco | **Aprovado** | `21561cd` |
-| #240 | M4-T33, código: conta salva na loja, recuperar e excluir; P-565, P-566 (a), P-541 | **Aprovado** | `102155d` |
+| #236 | P-560: o SSV compara o `ad_unit` pelo número do bloco | **Aprovado** | `e6320df` |
+| #240 | M4-T33, código: conta salva na loja, recuperar e excluir; P-565, P-566 (a), P-541 | **Aprovado** | `5a6f551` |
 | #237 | P-530 (teto de classificação dos anúncios) e P-548 (licenças) | **Aprovado** | `27b5396` |
 
-**Veto:** nenhum. A aprovação vale para o SHA da tabela; commit depois dele pede nova conferência.
+**Veto:** nenhum. A aprovação vale para o SHA da tabela; commit depois dele pede nova conferência. O #236 (`21561cd`) e o #240 (`102155d`) já estavam aprovados sem veto; os achados foram corrigidos na própria branch e conferidos de novo.
 
 | ID | Severidade | O que é | Situação |
 |---|---|---|---|
-| SEC-R236-01 | Baixo | Em produção, a chave `Ads:AdMob:AdUnitIds` ausente aceita qualquer bloco, e só um aviso no log mostra | aberto (P-602), anterior ao PR |
-| SEC-R236-02 | Baixo | Campos de fora vão para o log do SSV só cortados, sem filtro de caracteres. Não mexe em ficha | aberto (P-603), anterior ao PR; detalhe com o autor |
-| SEC-R240-01 | Baixo | Conta suspensa com pedido de exclusão pela web sem o código pode ser apagada antes de acabar o prazo de contestação | aberto (P-604) |
-| SEC-R240-02 | Baixo | Restaurar um backup devolve como ativa a conta suspensa depois dele, e o roteiro não avisa | aberto (P-605) |
-| SEC-R240-03 | Info | O `limiar_app` pode inserir em `signup_marks` já com `blocked`; basta `GRANT INSERT (subject_hash)` | aberto (P-606) |
-| SEC-R240-04 | Info | Um erro no vencimento de uma conta adia as outras exclusões daquela rodada | aberto (P-606) |
-| SEC-R240-05 | Info | O roteiro de suspensão ainda diz que suspender conta convidada pode ser definitivo | aberto (P-606) |
+| SEC-R236-01 | Baixo | Em produção, a chave `Ads:AdMob:AdUnitIds` ausente aceitava qualquer bloco, e só um aviso no log mostrava. Anterior ao PR | corrigido |
+| SEC-R236-02 | Baixo | Campos escolhidos por quem monta o anúncio iam para o log do SSV só cortados, e podiam provocar um alerta falso no monitor da INV-02. Não mexia em ficha. Anterior ao PR | corrigido |
+| SEC-R240-01 | Baixo | Conta suspensa com pedido de exclusão pela web sem o código podia ser apagada antes de acabar o prazo de contestação | corrigido (aviso no comando e roteiro) |
+| SEC-R240-02 | Baixo | Restaurar um backup devolve como ativa a conta suspensa depois dele, e o roteiro não avisava | corrigido (roteiro) |
+| SEC-R240-03 | Info | O `limiar_app` podia inserir em `signup_marks` já com `blocked` | corrigido (`INSERT` só de `subject_hash`) |
+| SEC-R240-04 | Info | Um erro no vencimento de uma conta adiava as outras exclusões daquela rodada | corrigido |
+| SEC-R240-05 | Info | O roteiro de suspensão ainda dizia que suspender conta convidada pode ser definitivo | corrigido |
 | SEC-R237-01 | Info | Com o teto `MA` no iOS, só o bloqueio de categorias no console do AdMob barra anúncio de aposta (P-530) | evidência pedida no `04` A6 |
 
 ## #236: `ad_unit` do SSV
@@ -29,10 +29,10 @@
 |---|---|
 | Comparação | Formato fechado, só dígitos ASCII; se os dois lados trazem o publisher, ele também tem de bater. O Google assina o campo, então o jogador não o altera |
 | Configuração errada | Item vazio, malformado, aninhado ou valor sem índice nunca abre a lista. Sem nenhum item válido, todo anúncio é recusado (log 4210) |
-| Chave ausente | Continua aceitando tudo, como antes. **Pode chegar à produção**: a linha vem comentada no `.env.example` (SEC-R236-01). O dano é limitado pelo nonce da nossa API e pelos limites do dia |
+| Chave ausente | Podia chegar à produção, porque a linha vem comentada no `.env.example` (SEC-R236-01). Agora só Staging e Development aceitam qualquer bloco; nos outros ambientes todo callback é recusado (log 4211) e a api sobe |
 | Crédito | A ordem assinatura → bloco → banco não mudou; o mesmo callback 3 vezes credita uma |
 
-87 testes de anúncio e SSV verdes com PostgreSQL real. Falta o que só a produção mostra: um vídeo real creditado (`04` A6).
+94 testes de anúncio e SSV verdes com PostgreSQL real. Falta o que só a produção mostra: um vídeo real creditado (`04` A6).
 
 ## #240: conta, no servidor
 
@@ -51,11 +51,11 @@ Lido o diff inteiro do servidor, da persistência, dos scripts e dos roteiros, c
 | Lista de exclusões (P-541) | Só id e data, por remoto `crypt`, arquivo novo por envio. A reaplicação recusa lista cortada ou com linha estranha, api no ar e banco parado há mais de 40 dias; não aplica linha suspeita |
 | Backup atual | `pg_dump.sh` idêntico ao da `main`; dump do esquema novo restaurado e conferido pelo `restore-test.sh` da `main` |
 
-**Provas próprias**, além das suítes (1277 testes do servidor e 96 da persistência, verdes, e os testes dos scripts com o `rclone` real):
+**Provas próprias**, feitas em `102155d`, além das suítes (1277 testes do servidor e 96 da persistência, verdes, e os testes dos scripts com o `rclone` real). Depois das correções, em `e97d769`, foram repetidos os 106 testes de conta, papéis, suspensão e lista de exclusões, e os dos scripts:
 - O certificado publicado hoje pela Apple (`gc-prod-12.cer`) passa na cadeia fixada; vencido ou alterado, não.
 - Assinatura feita para um app cujo bundle começa pelo nosso é recusada: os bytes a mais teriam de virar o `timestamp`, que cai fora da janela.
 - 60 rodadas de 23 operações simultâneas sobre duas contas (trocas cruzadas, vínculo, suspensão, exclusão, recompra, estornos, cash-out, loja, prêmios e limpeza): nenhum deadlock, carteira igual ao ledger e conservação fechada.
-- O script de migração do deploy, gerado deste SHA, aplicado duas vezes sobre um banco no esquema anterior com dados. O `limiar_app` é recusado em tudo o que a matriz proíbe, menos o SEC-R240-03.
+- O script de migração do deploy, gerado deste SHA, aplicado duas vezes sobre um banco no esquema anterior com dados. O `limiar_app` é recusado em tudo o que a matriz proíbe; a exceção achada, SEC-R240-03, foi corrigida.
 
 **Aceito:**
 - Cancelar a exclusão pede só o JWT: o dano é refazer o pedido.
