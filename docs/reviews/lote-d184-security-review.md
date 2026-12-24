@@ -1,0 +1,90 @@
+# Revisão de segurança: lote D-184
+
+**Agente:** Security & Anti-Cheat · **Modelo:** Opus 5.6 · high · **Data:** 2026-12-24 · **Decisão:** D-179
+
+## Resumo
+
+| PR | Entrega | Veredito | SHA |
+|---|---|---|---|
+| #222 | M4-T33, spec: conta salva na loja, recuperar e excluir | **Aprovado**, menos o parágrafo do nome na mesa (`03` §3.5) | `fb48fe3` |
+| #221 | M4-T36: alerta no Telegram e IP mascarado | Correção pedida | `a6c2b5a` |
+| #220 | M4-T38, spec: compra de fichas | **Aprovado** | `3a271d5` |
+| #225 | P-507 e P-510: consultas de economia (pedido do Orquestrador) | **Aprovado** | `734915f` |
+| #223 | P-502 e P-173: voltar do Android e bloco de teste próprio | **Aprovado**, com o CI desse SHA verde | `652e757` |
+| #226 | M4-T35: nomes na mesa | Correção pedida | `0b62145` |
+| — | P-509: flag procedente | Aguardando o PR | — |
+
+**Veto:** nenhum.
+
+| ID | Severidade | O que é | Situação |
+|---|---|---|---|
+| SEC-R222-01 | Médio | Vincular a loja só com o JWT dava acesso permanente à conta a quem copiasse o token | corrigido |
+| SEC-R222-02 | Médio | A exclusão pela web aceitava fatos que qualquer adversário de mesa vê | corrigido |
+| SEC-R222-03 | Baixo | Duas contas do mesmo celular voltavam a sentar juntas depois de uma ser recuperada em outro | corrigido |
+| SEC-R222-04 | Baixo | Refresh gravado depois da marcação da exclusão | corrigido |
+| SEC-R222-05 | Baixo | Excluir e recriar apagava a suspensão de compra | corrigido |
+| SEC-R222-06 a 08 | Info | Formato do id da Apple, prova presa depois de um `503`, permissão das funções e lista de exclusões | corrigidos |
+| SEC-R220-01 | Médio | Aviso de reembolso repetido com saldo 0 dobraria a dívida | corrigido |
+| SEC-R220-02 | Médio | O aviso da loja não precisava ser autenticado nem reconsultado | corrigido |
+| SEC-R220-03 a 07 | Baixo | Aparelho declarado pelo app, tamanho da chave, ordem das travas, sandbox na revisão da Apple, janela do sinal de repasse | corrigidos |
+| SEC-R221-01 | Baixo | O passo de guardar o token podia jogá-lo no histórico do terminal | pedido |
+| SEC-R221-02 | Info | O texto do erro do Caddy ainda pode levar um IP | aceito |
+| SEC-R221-03 | Info | `--chat-id` lista também estranhos que escreveram ao bot | pedido |
+| SEC-R223-01 | Baixo | O staging aceitava um bloco de produção no experimento | corrigido |
+| SEC-R226-01 | Médio | Nome de bot nunca reaparecia, então reencontrar um nome provava que é humano | pedido |
+| SEC-R226-02 | Info | O nome reserva sai sem log | aceito |
+
+**P-560, Alto para o release (disponibilidade), fora do lote:** achada pela sessão do #223 e confirmada aqui. O Google manda no SSV só o número final do bloco ([exemplo oficial](https://developers.google.com/admob/android/ssv): `2747237135`), e `AdsEndpoints.cs:178` compara o texto inteiro com `ca-app-pub-…/…`. Com a lista preenchida, como a produção exige, nenhum vídeo creditaria. Falha fechada: não cria ficha. As revisões anteriores do Security não viram, porque os testes usam o formato longo. Vai para `fix/p560`.
+
+## #222: conta (spec)
+
+Conferido por leitura contra o código atual (`AuthStore`, `grants.sql`, `03` §5):
+
+| Ponto | Conclusão |
+|---|---|
+| Prova do Google | certa: troca do código com a credencial do servidor e confirmação de que o token é deste jogo |
+| Prova da Apple | certa: endereço fixo conferido antes da rede, cadeia fixada, bundle da configuração. O hash da assinatura ainda depende da prova em iPhone (P-540) |
+| Repetição da prova em memória | basta: 10 min cobrem a janela de 6 min; sobra só o reinício |
+| Fichas | vincular, entrar e trocar não criam lançamento; a exclusão zera a conta por `account_deleted` |
+| Travas | sem ciclo. A sessão da task achou um que a revisão não tinha visto: o refresh de hoje trava o token antes da conta |
+| Funções do `limiar_owner` | aprovadas, em vez de dar `DELETE` ao `limiar_app` |
+| Bônus com chave `signup:{userId}` e `signup_marks` | aprovado: a unicidade passa para a chave primária da marca |
+
+O código vem noutro PR e precisa de revisão inteira.
+
+## #220: compra de fichas (spec)
+
+Conferido por leitura, com as contas dos exemplos refeitas.
+
+- **Conservação:** certa. A dívida fica fora da soma e o ajuste de mesa também.
+- **Reembolso nosso só de ficha não gasta** (decisão do PO): os sete exemplos fecham. Se o jogador gastar entre a conferência e a devolução, a perda é de no máximo um pacote.
+- **Risco aceito:** sem teto de gasto, "compra em A, passa para B, pede reembolso" não tem limite de tamanho. Ficha não vira dinheiro pelo jogo, e há dívida, sinal, aviso imediato e chave de desligar a venda. O Security recomendou ao PO a trava do comprador novo, por conta e por aparelho.
+- **Fora desta revisão:** a parte legal da `politica-das-lojas.md`.
+
+## #225: consultas de economia
+
+O ajuste de mesa fora das fichas novas **não esconde ficha criada**; antes, escondia. Provado no PostgreSQL (`Review225SecurityTests`): 500 fichas criadas com o id de uma mesa, e 200 pagas além do pendente, aparecem na diferença. Limite que já existia: a falta de uma mesa e o excesso igual em outra se anulam no total, e só o diagnóstico por mesa mostra.
+
+## #221: Telegram e IP no log
+
+| Ponto | Conclusão | Como foi conferido |
+|---|---|---|
+| Token fora de argv, log, saída, erro e pendente | certo | teste do PR; 3 mutações, 2 pegas e 1 sem efeito visível |
+| Só `2xx` com `"ok":true` é entrega | certo | mutação |
+| Filtro do Caddy | nenhum `access_token` nem cabeçalho vazou; IP mascarado nos campos | `caddy:2.10-alpine` real, com erros de rede provocados |
+| SEC-R221-02 | no envio cortado pelo cliente, o texto do erro (`msg`) leva o IP inteiro. Exige queda no meio do corpo, e os nossos envios são mínimos | o mesmo teste |
+
+## #223: voltar do Android e anúncio de teste
+
+`prod` e `dev` não mudaram. O bloco próprio só vale no staging, com aparelho de teste registrado antes do pedido, e se o registro falha não há anúncio. O teste novo falha sem a recusa do bloco de produção. **Limite aceito:** o app não sabe se roda no aparelho registrado; o APK é só do PO.
+
+## #226: nomes na mesa
+
+Revisado em `0b62145`; 50 testes de nomes, projeção, vazamento e arquitetura verdes. A troca de número de quem chega com nome repetido não revela bot.
+
+**Não verificado:** nada rodou em VPS, staging, produção, aparelho nem nas lojas. Os comandos do Traefik (#221) só foram lidos.
+
+## Changelog
+| Data | ID | Resumo | Autor |
+|---|---|---|---|
+| 2026-12-24 | D-179 | Revisão do lote D-184 | Security & Anti-Cheat |
