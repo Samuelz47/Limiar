@@ -297,17 +297,97 @@ As regras do jogo estão em `02` §8. Aqui está o que as lojas, o AdMob e a lei
 
 ### 7.4 Classificação e idade
 
-**Política (governo).** No Guia da ClassInd, compra com moeda real que melhora o desempenho no jogo é critério de **14 anos** (D.5.1), e a compra aparece como aviso "Compras on-line" (F.2). O aviso F.3 cobre "mecanismos de aposta ou jogos de azar com valores monetários" `[B1]`.
+Links de §7.4 consultados em 2026-12-24. **O que está em §7.4.3 e §7.4.4 é proposta (D-202): quem decide é o PO (P-568).**
 
-**Leitura.** A compra sozinha não passa de 14. Mas o D.7.2 (18 anos) fala do risco "potencialmente envolvendo transações com moeda real": com venda de fichas, **18 anos deixa de ser só provável e passa a ser o esperado**. Não há item aleatório, então o D.7.5 (caixa de recompensa) não nos alcança. O questionário do IARC tem de ser respondido de novo se a venda entrar depois da primeira publicação.
+#### 7.4.1 Classificação
 
-**ECA Digital.**
-- Para produto proibido a menores: verificação de idade "a cada acesso", "vedada a autodeclaração" (Lei, art. 9º, §1º) `[B4]`. Quem **vende** produto proibido verifica no cadastro ou na compra, impedindo menores de concluir a operação (Decreto, art. 18) `[B5]`. Antes, esse art. 18 parecia não nos tocar, por não haver venda; **agora há venda**. Se alcança depende de o jogo ser "equivalente" a jogo de azar (J2).
-- A ANPD publicou o guia de aferição de idade em 2026-12-09. A adaptação vai até **2027-03-17**, e a fiscalização das soluções começa em 2027-03-18 `[B10]`.
-- O guia diz que o sinal de idade da loja pode bastar "em especial" em "situações de menor risco ou de fornecedores de menor porte", mas que produto **proibido** exige mecanismo próprio `[B11]`. As perguntas e respostas dizem que nem todo jogo precisa aferir idade e que a única vedação expressa a jogos é a caixa de recompensa `[B12]`.
-- As lojas já oferecem o sinal: Play Age Signals (beta; faixa `18+`; respostas para todos os usuários até 2026-12-11) `[G12]` e Declared Age Range, que no Brasil exige iOS 27.1 e o usuário aceitar compartilhar `[A7]`. A Apple ainda bloqueia o download de app 18+ por quem não provou ser adulto `[A3]`.
+**Política (governo).** No [Guia da ClassInd](https://www.gov.br/mj/pt-br/assuntos/seus-direitos/classificacao-1/classind-audio-visual-2025-vs-10-nova-faixa.pdf), compra com moeda real que melhora o desempenho no jogo é critério de **14 anos** (D.5.1), e a compra aparece como aviso "Compras on-line" (F.2). O aviso F.3 cobre "mecanismos de aposta ou jogos de azar com valores monetários".
 
-**Leitura.** Exigir o sinal `18+` na compra (`02` §8.3) é barato e cobre o art. 18 na leitura estreita. Na leitura larga, faltariam verificação própria e a trava no app inteiro.
+**Leitura.** A compra sozinha não passa de 14. Mas o D.7.2 (18 anos) fala do risco "potencialmente envolvendo transações com moeda real": com venda de fichas, **18 anos deixa de ser só provável e passa a ser o esperado**. Não há item aleatório, então o D.7.5 (caixa de recompensa) não nos alcança. O questionário do IARC tem de ser respondido de novo se a venda entrar depois da primeira publicação. A ClassInd classifica; não achamos nela regra sobre **como** confirmar a idade num jogo como este.
+
+#### 7.4.2 O que a lei e as lojas pedem
+
+**A lei tem duas leituras para o Limiar** ([Lei 15.211](https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2025/lei/l15211.htm), o ECA Digital; [Decreto 12.880](https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2026/decreto/d12880.htm)). Qual vale depende de o jogo ser "equivalente" a jogo de azar (§5, J2), e isso não tem resposta oficial.
+
+| Leitura | O que se aplica |
+|---|---|
+| **Estreita:** não é jogo de azar, mas é impróprio para menor por ser 18+ (Decreto, art. 2º, I) | Art. 14: seguir a classificação, proteger por padrão e dar supervisão parental. **Art. 26:** quem é de "acesso provável" por menores tem de **receber o sinal de idade** e adaptar o serviço. O [guia de fornecedores da ANPD](https://www.gov.br/anpd/pt-br/centrais-de-conteudo/materiais-educativos-e-publicacoes/guia-fornecedores-de-produtos-ou-servicos-de-tecnologia-da-informacao.pdf/@@display-file/file) **presume** esse acesso para jogo eletrônico (a presunção pode ser afastada com justificativa) |
+| **Larga:** é "equivalente" (art. 15, §1º, VI) | Verificação de idade "a cada acesso", "vedada a autodeclaração" (Lei, art. 9º, §1º); impedir o acesso; **proibir conta de menor e remover as que existirem** (Decreto, art. 15, §2º); como vendemos fichas, checar no cadastro ou na compra (art. 18). O [guia de aferição da ANPD](https://www.gov.br/anpd/pt-br/centrais-de-conteudo/materiais-educativos-e-publicacoes/guia-mecanismos-de-afericao-de-idade.pdf/@@display-file/file) diz que, para produto proibido, a verificação é do fornecedor, **"independentemente do sinal de idade recebido"** |
+
+- O mesmo guia diz que o sinal da loja pode bastar "em especial" em "situações de menor risco ou de fornecedores de menor porte", e que o fornecedor deve ter contingência para falhas. Também admite conferir a idade só quando o jogador chega à **função de risco**. **Leitura:** no Limiar a função de risco é o próprio jogo de aposta, não só a compra.
+- As [perguntas e respostas da ANPD](http://www.gov.br/anpd/pt-br/assuntos/eca-digital/perguntas_respostas_eca_digital_30072026.pdf/@@display-file/file) dizem que nem todo jogo precisa aferir idade e que a única vedação expressa a jogo eletrônico é a caixa de recompensa; no mesmo documento, jogo de azar está na lista do que é proibido.
+- **Prazo:** adaptação até **2027-03-17**; fiscalização das soluções a partir de 2027-03-18 ([ANPD](https://www.gov.br/anpd/pt-br/assuntos/noticias/anpd-publica-guia-sobre-mecanismos-de-afericao-de-idade-e-estende-prazo-para-plataformas-se-adaptarem-a-implantacao-dessas-solucoes)). A lei já vale desde 2026-03-17.
+- **Se der errado** (Lei, art. 35): advertência com até 30 dias para corrigir; multa de até 10% do faturamento no Brasil ou, sem faturamento, de R$ 10 a R$ 1.000 por usuário cadastrado, até R$ 50 milhões por infração; suspensão ou proibição pela Justiça.
+
+**O que as lojas entregam.**
+
+| | Google Play (Play Age Signals) | Apple (Declared Age Range) |
+|---|---|---|
+| No Brasil | [A partir de janeiro de 2027](https://developer.android.com/distribute/age-appropriate-experiences/regional-protections), o sinal passa a ser enviado **obrigatoriamente**. Ainda em [beta](https://developer.android.com/google/play/age-signals/overview) | O usuário (ou responsável) [precisa concordar](https://developer.apple.com/support/age-assurance/) em compartilhar |
+| Versão do sistema | [Android 6.0 ou mais novo](https://developer.android.com/google/play/age-signals/use-age-signals-api), app instalado pelo Play | A API existe desde o [iOS 26](https://developer.apple.com/documentation/declaredagerange); a Apple diz que **no Brasil exige o [iOS 27.1](https://developer.apple.com/support/age-assurance/)** |
+| O que vem | Faixa (como `18+`) e [como a idade foi obtida](https://developer.android.com/google/play/age-signals/understand-age-signals-responses). No nível A, o Google "pode ou não" ter conferido | Faixa e [como foi declarada](https://developer.apple.com/documentation/declaredagerange/agerangeservice/agerangedeclaration), inclusive "autodeclarada" |
+| Quando não vem | [Não compartilhado, ou verificação pendente](https://developer.android.com/google/play/age-signals/request-age-signals); [erro](https://developer.android.com/google/play/age-signals/handle-errors): sem Play Store, Play antiga, sem rede, app instalado por fora | [Recusou compartilhar](https://developer.apple.com/documentation/declaredagerange/agerangeservice/response); [erro](https://developer.apple.com/documentation/declaredagerange/agerangeservice/error): indisponível, conta não elegível, sem rede; aparelho abaixo da versão |
+| Porta da própria loja (se o app for 18+) | [Bloqueia o download para quem for identificado como menor](https://support.google.com/googleplay/android-developer/answer/9859655?hl=en) | [Bloqueia o download para quem **não provou** ser adulto](https://developer.apple.com/news/?id=f5zj08ey) |
+
+- **Apple:** onde a lei exige, [é preciso conferir a idade de quem **usa o app**](https://developer.apple.com/support/age-assurance/) com a API, mesmo sendo 18+ (o Brasil está na lista de regiões da mesma página). A Apple também diz que o desenvolvedor pode ter obrigação própria.
+- **Google:** [cabe ao desenvolvedor](https://support.google.com/googleplay/android-developer/answer/6223646?hl=en) decidir como o ECA Digital se aplica. O dado [só pode ser usado para cumprir a lei](https://support.google.com/googleplay/android-developer/answer/16585319?hl=en): nada de anúncio, análise, perfil ou repasse.
+
+#### 7.4.3 Opções
+
+A compra continua exigindo o sinal `18+` em todas (`02` §8.3). Muda o que acontece **antes de jogar**.
+
+| | **A. Só na compra** (o `02` de hoje) | **B. Na abertura: barra quem for menor** | **C. Na abertura: só entra com `18+`** | **D. Verificação própria** (documento ou rosto, por empresa contratada) |
+|---|---|---|---|---|
+| Leitura estreita | **Não basta:** menor joga sem que o sinal seja pedido | Atende, pela nossa leitura | Atende, com folga | Atende, além do necessário |
+| Leitura larga | Não atende | Não atende (só o sinal não basta) | Não atende (idem) | É o caminho que atende, se feito a cada acesso e sem autodeclaração |
+| Lojas | Não cumpre o pedido da Apple de conferir quem usa | Cumpre | Cumpre | Cumpre, se também ler o sinal (o mais restritivo vence, Decreto art. 25, §4º) |
+| Sem sinal | Joga; não compra | Joga; não compra | **Não entra** | Depende da verificação |
+| Dados pessoais | Faixa lida no aparelho; o servidor guarda "liberada ou não" | O mesmo; a faixa não é guardada | O mesmo | Documento ou biometria (dado sensível), contrato e exclusão imediata da imagem (Decreto, art. 24, §3º) |
+| Desenvolvimento | A ponte com as lojas (já necessária para vender) | A mesma ponte, mais uma tela e a checagem na abertura: pouco a mais | Como B | Grande: fornecedor, servidor, telas, contestação |
+| Operação | Grátis (o sinal é gratuito, Decreto art. 25) | Grátis | Grátis, mais atendimento a adulto barrado | Paga por verificação; não achamos preço em fonte oficial |
+| Entrada do jogador | Igual à de hoje | Pode aparecer um pedido da loja na primeira abertura | **Perde** iPhone abaixo do iOS 27.1, quem recusa e quem dá erro | Alta desistência esperada (leitura nossa) |
+| Risco que sobra | Alto | Médio | Médio, com muito adulto de fora | Baixo na lei; novo risco com dado sensível |
+
+#### 7.4.4 Recomendação (proposta)
+
+**B: pedir o sinal de idade na abertura do app, barrar quem a loja disser que é menor, deixar jogar quando não vier sinal (sem vender) e continuar exigindo `18+` para comprar.**
+
+- Pela nossa leitura, é o mínimo que atende o art. 26 e o pedido da Apple. A opção A não atende.
+- Custa pouco a mais: a parte cara (falar com as duas lojas) a venda já exige.
+- C barra muito adulto e **não** ganha a leitura larga. Contra o menor sem sinal, a porta da própria loja já ajuda, sobretudo a da Apple.
+- D só se o PO quiser fechar a leitura larga, ou se uma autoridade disser que o jogo é "equivalente".
+
+**O que sobra com B (o PO aceita ao aprovar):**
+1. Na leitura larga, o app não cumpre a lei: falta verificação própria.
+2. Sem sinal, um menor joga (não compra).
+3. A idade informada pela loja pode ser autodeclarada, e um app adulterado ignora o bloqueio.
+4. No Brasil, iPhone abaixo do iOS 27.1 pode **não conseguir comprar** (vale também para A). A Apple publica a [fatia por versão](https://developer.apple.com/support/app-store/), mas o dado lido é anterior ao iOS 27.
+
+**Rever** antes de 2027-03-17, e sempre que a ANPD ou um tribunal falar de jogo com aposta simulada.
+
+#### 7.4.5 Se o PO aprovar B: o que muda no código
+
+**M4-T40 (app):**
+- Spec em `05` antes: a tela de bloqueio ("só para maiores de 18 anos"), com contestação pelo suporte (Decreto, art. 27).
+- Ponte nativa com as duas lojas: Kotlin com `com.google.android.play:age-signals` (pacote novo: pede `D-xxx`) e Swift com `DeclaredAgeRange`, com a [permissão própria no app](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.declared-age-range) e compilação com SDK iOS 26.2 ou mais novo. Não achamos plugin oficial do Flutter.
+- Checagem **a cada abertura**, **antes** de criar a conta convidada e antes de qualquer anúncio. A faixa fica só na memória.
+- Três resultados: menor → tela de bloqueio, sem criar conta; `18+` → entra e pode comprar; sem sinal, erro ou demora além do limite → entra e a compra fica fechada.
+- Testes dos três resultados e prova em aparelho das duas lojas.
+
+**M4-T39 (servidor):** **nada além do que a compra já pede** (`02` §8.3): receber só "liberada ou não". O bloqueio de entrada fica no app. Se o PO quiser também bloquear ou remover a conta no servidor (só a leitura larga pede), é rota e estado novos, com revisão do Security.
+
+Como o bloqueio não depende da compra, pode virar task própria e não esperar a T39.
+
+**Se B for aprovada, atualizar também:** `02` §8.3 e §8.9; `05`; `04` (checklist); `docs/release/README.md` (R3), política de privacidade, formulário de dados, FAQ e Termos; §5 e §6 deste arquivo.
+
+#### 7.4.6 O que não achamos em fonte oficial
+
+- Regra sobre o que fazer quando o sinal não vem (o guia só pede contingência).
+- Se o Limiar é "equivalente" a jogo de azar.
+- Se o Google vai conferir a idade dos brasileiros ou só repassar a declarada.
+- Quantos iPhones no Brasil têm o iOS 27.1 ou mais novo.
+- Se a Apple confirma a idade de quem baixa em todas as versões do iOS.
+- Solução pública de verificação de idade já disponível (o Decreto, art. 28, só diz que o governo "poderá" oferecer).
 
 ### 7.5 Lei brasileira
 
@@ -500,3 +580,4 @@ Quais impostos são, quanto somam e se mudam entre CPF e CNPJ: pergunta para con
 |---|---|---|---|
 | 2026-12-23 | D-173 | Criação: política do Google Play, App Store e AdMob para o jogo, com riscos e decisões do PO (P-171) | Game Designer & Economista |
 | 2026-12-24 | D-190 | M4-T38 (D-184): venda de fichas. §7 nova (lojas, idade, lei, taxas, dados públicos e passo a passo do PO); pergunta ao AdMob de §3.2 reescrita; trechos que diziam que ficha não se compra corrigidos; R0, D4 e J0; as fontes viram §8; decisão do PO de lançar com a venda ligada (P-567) | Game Designer & Economista |
+| 2026-12-24 | D-202 | P-568 (idade): §7.4 refeita com a lei (leituras estreita e larga), o sinal de cada loja no Brasil, quatro opções comparadas e a **proposta** de pedir o sinal na abertura do app e barrar só quem a loja disser que é menor. A decisão é do PO; nada muda em `02` nem no código até lá | Game Designer & Economista |
