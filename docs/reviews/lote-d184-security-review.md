@@ -11,8 +11,9 @@
 | #220 | M4-T38, spec: compra de fichas | **Aprovado** | `7de1a11` |
 | #225 | P-507 e P-510: consultas de economia (pedido do Orquestrador) | **Aprovado** | `734915f` |
 | #223 | P-502 e P-173: voltar do Android e bloco de teste próprio | **Aprovado** | `652e757` |
-| #226 | M4-T35: nomes na mesa | **Aprovado** | `fda9dd4` |
-| — | P-509: flag procedente | Aguardando o PR | — |
+| #226 | M4-T35: nomes na mesa | **Aprovado** | `f2e44ad` |
+| #227 | M4-T37: Política, Termos, FAQ e formulário de dados (pedido do Orquestrador) | **Aprovado**, menos o §11 dos Termos | `aaa0afa` |
+| #229 | P-509: flag procedente | Correção pedida | `2906210` |
 
 **Veto:** nenhum.
 
@@ -35,6 +36,8 @@
 | SEC-R223-01 | Baixo | O staging aceitava um bloco de produção no experimento | corrigido |
 | SEC-R226-01 | Médio | Nome de bot nunca reaparecia, então reencontrar um nome provava que é humano | corrigido |
 | SEC-R226-02 | Info | O nome reserva sai sem log | aceito |
+| SEC-R227-01 a 03 | Baixo | Reembolso depois de excluir a conta, reembolso desfeito e cópia da hospedagem mais velha que a lista de excluídos | corrigidos |
+| SEC-R229-01 | Baixo | O comando de suspender aceitaria uma flag de reembolso | pedido |
 
 **P-560, Alto para o release (disponibilidade), fora do lote:** achada pela sessão do #223 e confirmada aqui. O Google manda no SSV só o número final do bloco ([exemplo oficial](https://developers.google.com/admob/android/ssv): `2747237135`), e `AdsEndpoints.cs:178` compara o texto inteiro com `ca-app-pub-…/…`. Com a lista preenchida, como a produção exige, nenhum vídeo creditaria. Falha fechada: não cria ficha. As revisões anteriores do Security não viram, porque os testes usam o formato longo. Vai para `fix/p560`.
 
@@ -95,6 +98,21 @@ Os bots passaram a usar um elenco fixo de 300 nomes, derivado do segredo do serv
 | Projeção | 56 testes de nome, projeção, vazamento, captura e arquitetura verdes | execução |
 
 **Aceito:** a frequência com que os nomes reaparecem não é idêntica; e, com mais de umas 100 mesas com bots, o elenco esgota e os extras voltam a ter nome único (aumentar o `RosterSize`).
+
+## #227: textos legais
+
+Conferidos contra o `03` §3.8 e o `02` §8: dados, prazos, exclusão, compra e IP nos logs. A parte jurídica está fora desta revisão. O §11 dos Termos promete não tirar fichas como punição e só pode ser publicado com a P-509 fechada.
+
+## #229: flag procedente
+
+| Ponto | Conclusão | Como foi conferido |
+|---|---|---|
+| Papel `limiar_owner` | aceito: só dois arquivos, conferidos no roteiro e no SQL; a api continua sem poder suspender | teste do PR; leitura |
+| Suspender e reativar com o jogador renovando o acesso | sem trava, sem ficha mudada, no máximo uma chave viva | teste novo (`Review229SecurityTests`) |
+| Texto hostil nos parâmetros | é dado, não vira SQL | teste novo |
+| Reviver chave roubada | não acontece: chave morta por roubo ou rotação continua morta | teste do PR |
+
+**P-565, Médio, condição de release:** depois do primeiro aviso de suspensão, o app descarta a chave e abre outra conta, então reativar não devolve o acesso. Uma punição por engano pode ser definitiva. **P-566, Baixo:** o acesso aberto dura até 15 min 30 s, e o mesmo aparelho abre conta nova, sem fichas.
 
 ## Teste instável corrigido
 
