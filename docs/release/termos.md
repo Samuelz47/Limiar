@@ -44,10 +44,9 @@ Ao instalar ou usar o Limiar ("o jogo"), você aceita estes Termos. Como tratamo
 - As fichas entram na sua carteira depois que o nosso servidor confirma a compra com a loja. Se você pagou e as fichas não apareceram, escreva para o nosso contato com o comprovante.
 - Fichas compradas **não vencem** e não têm saque. Não é possível dá-las a outra pessoa.
 - **Só maiores de 18 anos:** a compra só abre se a sua loja (Google Play ou App Store) informar que você tem 18 anos ou mais. Se ela não informar, se você não autorizar ou se o recurso não existir no seu aparelho, a compra fica indisponível. Declarar a idade no jogo não substitui isso.
-- Há um **limite de gasto** por dia e a cada 30 dias, somando as contas do mesmo aparelho, mostrado na tela de compra. Se um pagamento válido passar do limite por atraso ou coincidência, as fichas são entregues mesmo assim.
 - Tudo o que se compra com dinheiro também se consegue jogando de graça.
 - Você pode comprar numa conta convidada. Sem salvar a conta (seção 9), se perder a conta, perde também as fichas compradas: a loja não as recupera sozinha.
-- Ao pagar, você recebe as fichas na conta que fez o pedido. Um pagamento pendente só vira fichas quando a loja confirmar.
+- Ao pagar, você recebe as fichas na conta que fez o pedido. Um pagamento pendente só vira fichas quando a loja confirmar, e **o que foi pago é entregue**.
 - Podemos pausar ou encerrar a venda a qualquer momento. As fichas já compradas continuam suas.
 
 ### 5.1 Desistência (7 dias) e reembolso
@@ -57,7 +56,7 @@ Ao instalar ou usar o Limiar ("o jogo"), você aceita estes Termos. Como tratamo
 - Depois dos 7 dias, vale a regra de cada loja e os direitos que a lei do consumidor garante, por exemplo quando o que você comprou tem defeito. Respondemos às mensagens em até 5 dias. Não fazemos devolução parcial.
 - **Dinheiro devolvido, fichas devolvidas.** Quando o reembolso é confirmado, o número de fichas do pacote é retirado da sua carteira. Se você já gastou parte delas, a diferença fica como **fichas a devolver**, descontadas das próximas fichas que você receber (bônus, vídeos e o que sobrar ao sair da mesa). O saldo nunca fica negativo, não há juros, prazo nem cobrança em dinheiro, e as fichas que estão na mesa não mudam durante o jogo. Itens de aparência comprados com fichas continuam seus. Enquanto houver fichas a devolver, não é possível fazer nova compra.
 - Se a loja desfizer o reembolso, as fichas voltam.
-- **Três reembolsos em 180 dias** suspendem novas compras até uma pessoa analisar. Você continua podendo jogar.
+- **Três reembolsos em 180 dias**, na mesma conta ou no mesmo aparelho, suspendem novas compras até uma pessoa analisar. Você continua podendo jogar.
 - Itens da loja de aparência, pagos com fichas, não são reembolsáveis.
 <!-- venda:fim -->
 

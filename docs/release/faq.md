@@ -31,7 +31,7 @@ Não. Nunca. Também não dá para vender ou passar fichas para outra conta.
 
 <!-- venda:inicio -->
 **Posso comprar fichas?**
-⏳ **Em construção.**<!-- M4-T39, M4-T40 --> Em breve você poderá comprar pacotes com um número fixo de fichas, só pela cobrança da App Store ou do Google Play, dentro da Loja do jogo. É opcional: são as mesmas fichas que se ganham de graça, e não há sorteio nem caixa surpresa. Só maiores de 18 anos, e a compra só abre se a loja confirmar essa idade. Há um limite de gasto por dia e a cada 30 dias.
+⏳ **Em construção.**<!-- M4-T39, M4-T40 --> Em breve você poderá comprar pacotes com um número fixo de fichas, só pela cobrança da App Store ou do Google Play, dentro da Loja do jogo. É opcional: são as mesmas fichas que se ganham de graça, e não há sorteio nem caixa surpresa. Só maiores de 18 anos, e a compra só abre se a loja confirmar essa idade.
 
 **Comprei por engano ou quero desistir. E agora?**
 Pela lei brasileira, você tem **7 dias** para desistir de uma compra pela internet. No Google Play, peça ao Google ou escreva para nós (dentro dos 7 dias, aceitamos mesmo que as fichas já tenham sido usadas). Na App Store, o pedido é à Apple, em [reportaproblem.apple.com](https://reportaproblem.apple.com). Quando o dinheiro volta, as fichas do pacote são retiradas; o que já foi gasto é descontado das próximas fichas que você receber, sem cobrança em dinheiro.

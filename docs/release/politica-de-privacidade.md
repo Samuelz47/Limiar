@@ -59,7 +59,7 @@ Um código embaralhado continua sendo um dado ligado à sua conta: ele não torn
 | Reembolso e fichas a devolver | Se a loja devolveu o dinheiro e quantas fichas ainda faltam descontar |
 | Faixa de idade | A loja informa ao app se você tem **18 anos ou mais**; usamos a resposta só para liberar ou recusar a compra. Não pedimos sua data de nascimento |
 
-Para somar o limite de gasto, usamos o código embaralhado do aparelho (4.2). O padrão de repasse de fichas depois de uma compra e de reembolsos repetidos pode virar um sinal de abuso, que uma pessoa analisa.
+Para suspender compras depois de reembolsos repetidos, usamos o código embaralhado do aparelho (4.2). O padrão de repasse de fichas depois de uma compra e de reembolsos repetidos pode virar um sinal de abuso, que uma pessoa analisa.
 <!-- venda:fim -->
 
 ### 4.4 Salvar a conta e excluir
@@ -109,7 +109,7 @@ As bases são as do art. 7º da [Lei Geral de Proteção de Dados (LGPD)](https:
 | Excluir a conta a seu pedido | Conta, fichas, identificadores | Obrigação legal (II) e execução do contrato (V) |
 | Criar a conta e fazer o jogo funcionar | Conta, fichas, itens, mãos, acesso | Execução do contrato com você (inciso V) |
 | Creditar a recompensa de um vídeo que você pediu | Identificador da conta, sessão de anúncio, confirmação do Google | Execução do contrato (inciso V) |
-| Vender fichas, aplicar limites de gasto e atender reembolsos ⏳<!-- venda --> | Registro da compra, conta, código do aparelho | Execução do contrato (V), obrigação legal fiscal e do consumidor (II) e defesa em disputas (VI) |
+| Vender fichas, atender reembolsos e conter abuso ⏳<!-- venda --> | Registro da compra, conta, código do aparelho | Execução do contrato (V), obrigação legal fiscal e do consumidor (II) e defesa em disputas (VI) |
 | Evitar contas múltiplas, combinação de jogadas, automação e fraude | Códigos do aparelho e do IP, mãos, sinais de abuso | Legítimo interesse: proteger o jogo e os jogadores (IX e art. 10) |
 | Auditoria, disputas e correção de saldo | Mãos, movimentações, registros técnicos | Execução do contrato (V), legítimo interesse (IX) e defesa em disputas (VI) |
 | Segurança, estabilidade e recuperação de desastres | Registros técnicos, cópias de segurança | Legítimo interesse (IX) e dever de segurança (art. 46) |
