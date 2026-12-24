@@ -120,4 +120,39 @@ void main() {
       lessThan(5000),
     );
   });
+
+  group('serverNowAcrossSuspendMs (P-90)', () {
+    late int mono;
+    late int wall;
+    late ServerClock clock;
+
+    setUp(() {
+      mono = 1000;
+      wall = 900000;
+      clock = ServerClock(localNow: () => mono, wallNow: () => wall);
+    });
+
+    test('sem amostra é igual a serverNowMs', () {
+      wall += 5000;
+      expect(clock.serverNowAcrossSuspendMs(), clock.serverNowMs());
+    });
+
+    test('soma o tempo em que o monotônico ficou parado, até a próxima amostra',
+        () {
+      clock.addServerTime(50000);
+      mono += 10;
+      wall += 60010;
+      expect(clock.serverNowMs(), 50010);
+      expect(clock.serverNowAcrossSuspendMs(), 110010);
+      clock.addServerTime(110010);
+      expect(clock.samplesSeen, 2);
+      expect(clock.serverNowAcrossSuspendMs(), clock.serverNowMs());
+    });
+
+    test('relógio de parede ajustado para trás não muda nada', () {
+      clock.addServerTime(50000);
+      wall -= 3600000;
+      expect(clock.serverNowAcrossSuspendMs(), 50000);
+    });
+  });
 }
