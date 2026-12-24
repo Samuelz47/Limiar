@@ -44,7 +44,7 @@ point() {
 }
 point
 
-zeros='{"conservationViolationsActiveTables":0,"ledgerViolations":0,"cashOutRefusals":0,"suspendedTables":0,"cashOutReplays":0,"uncertainRebuys":3,"uncertainBuyIns":2,"quarantinedSeats":1,"retainedSeats":1,"draining":false,"conservationViolations":0,"bootedAtMs":1000}'
+zeros='{"conservationViolationsActiveTables":0,"ledgerViolations":0,"cashOutRefusals":0,"suspendedTables":0,"cashOutReplays":0,"uncertainRebuys":3,"uncertainBuyIns":2,"quarantinedSeats":1,"retainedSeats":1,"draining":false,"conservationViolations":0,"bootedAtMs":1000,"longHeldSeats":0}'
 reset() { rm -rf "$t/state" "$t/sent" "$t/pings" "$t/alerts" "$t/argv" "$t/urls" "$t"/*.fail "$t"/*.kill "$t"/*.hang "$t/curl.code"; : > "$t/logs"; echo "$zeros" > "$t/counters"; }
 # set k v [k v…]: troca contadores no JSON de base (zeros).
 counters() { local j=$zeros; while [[ $# -gt 1 ]]; do j=$(sed -E "s/\"$1\":[0-9]+/\"$1\":$2/" <<<"$j"); shift 2; done; echo "$j" > "$t/counters"; }
@@ -126,6 +126,15 @@ check "T10 4 rodadas: sem aviso" 0 "$(grep -c 'AVISO: quarantinedSeats' "$t/out"
 check "T10 5ª rodada sai 0" 0 "$(run)"; check "T10 5ª rodada avisa" 1 "$(grep -c 'AVISO: quarantinedSeats=1 retainedSeats=1 há 5 rodadas' "$t/out")"
 check "T10 aviso sem webhook" 0 "$(grep -c . "$t/sent" 2>/dev/null || echo 0)"
 counters quarantinedSeats 0 retainedSeats 0; run >/dev/null; check "T10 zera a sequência" 0 "$(<"$t/state/observe")"
+
+# T10b (SEC-M4L2-07): o mesmo assento parado por mais de 5 min (longHeldSeats sobe) alerta pelo webhook, uma vez, e o
+# pendente o guarda. Uma api sem o contador não quebra a rodada.
+reset; run >/dev/null; counters longHeldSeats 1; touch "$t/curl.fail"
+check "T10b assento parado: sai 1" 1 "$(run)"; check "T10b fica pendente" 1 "$(grep -c '^longHeldSeats=1:1$' "$t/state/pending")"
+rm "$t/curl.fail"; : > "$t/sent"; check "T10b pendente reenviado" 1 "$(run)"
+check "T10b texto" 1 "$(grep -c 'longHeldSeats=1 (+1) (longHeldSeats: assento há mais de 5 min' "$t/sent")"
+check "T10b mesmo valor: silêncio" 0 "$(run)"
+reset; sed -i 's/,"longHeldSeats":0//' "$t/counters"; check "T10b api sem o contador: sai 0" 0 "$(run)"
 
 # T11: estado antigo (soma dos contadores) não vira alerta falso na 1ª rodada depois da atualização.
 reset; mkdir -p "$t/state"; echo 1 > "$t/state/counters"; counters suspendedTables 1

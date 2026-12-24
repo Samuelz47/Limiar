@@ -249,7 +249,7 @@ Sem `ALERT_WEBHOOK_URL` o alerta fica só no log local e no syslog: **ninguém �
   `ALERT_WEBHOOK_URL` não se cria pendente, mas o que já existe **fica** (a rodada sai 1, ou 2 sem o log, sem heartbeat) até o canal voltar:
   dá para tirar a URL ruim e pôr a certa depois. **Não apague `pending` à mão** sem antes anotar o que está nele.
 - Os contadores "sempre 0" (`ledgerViolations`, `cashOutRefusals`, `suspendedTables`, `cashOutReplays` e
-  `conservationViolations`) são guardados e comparados **um a um** (arquivo `counters`, uma linha `contador=valor`): qualquer
+  `conservationViolations`) e o `longHeldSeats` (assento há mais de 5 min em quarentena ou retido, SEC-M4L2-07) são guardados e comparados **um a um** (arquivo `counters`, uma linha `contador=valor`): qualquer
   um que sobe alerta, mesmo que outro tenha caído. A base só avança quando `/admin/integrity` responde.
 - A hora do boot da api (`bootedAtMs`, arquivo `boot`) detecta o reinício: se mudou desde a rodada anterior, a base dos
   contadores volta a 0. Numa api sem o campo, um contador que caiu faz o mesmo.

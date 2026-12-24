@@ -30,7 +30,9 @@ public sealed class Review127128SecurityTests(ITestOutputHelper output)
     /// a leitura do ledger pendurada, o laço — que é <b>global</b>, de todas as mesas — não atendia nem um <c>SyncAsync</c>.
     /// Agora a regravação é uma <b>rodada da mesa</b> (<c>Matchmaker.OnCatchUpDueAsync</c>): uma tentativa, com as leituras
     /// curtas (<see cref="Matchmaker.CatchUpRoundReadTimeoutMs"/>). A leitura pendurada passa do teto, a rodada falha e o laço
-    /// segue (asserção invertida).
+    /// segue (asserção invertida). A leitura só é solta depois, então sem o teto o laço nunca responderia; e a contagem de
+    /// leituras prova que foi <b>uma</b> tentativa. Nada aqui depende da velocidade da máquina (o prazo de 1 s de antes perdia
+    /// para o teto de 500 ms com a CPU disputada).
     /// </summary>
     [Fact]
     public async Task SEC_R128_01_catch_up_round_of_a_waiting_cash_out_does_not_block_the_global_loop()
@@ -51,12 +53,16 @@ public sealed class Review127128SecurityTests(ITestOutputHelper output)
         // A próxima repetição da quarentena roda a regravação; a leitura do ledger dela não responde.
         wallet!.BlockAudits();
         await StepClockUntilAsync(h, wallet.AuditEntered);
+        var reads = wallet.Audits.Count;
         var sync = h.Matchmaker.SyncAsync();
-        var first = await Task.WhenAny(sync, Task.Delay(1_000));
+        var first = await Task.WhenAny(sync, Task.Delay(20_000));
+        var readsAfter = wallet.Audits.Count;
+        wallet.ReleaseAudits(); // antes das asserções: sem o teto, o encerramento do harness ficaria preso na leitura
         output.WriteLine($"laço respondeu com a regravação pendurada? {first == sync}");
         Assert.Same(sync, first); // SEC-R128-01 corrigido (P-201): o laço responde com a leitura da regravação pendurada
+        Assert.Equal(reads, readsAfter); // uma tentativa por rodada: o laço não esperou por outra leitura
+        Assert.InRange(Matchmaker.CatchUpRoundReadTimeoutMs, 1, 500); // e o teto dela continua curto
 
-        wallet.ReleaseAudits();
         await sync;
         escrow!.Down = false;
         await h.AdvanceUntilAsync(() => !h.Registry.TryGetTable(t, out _));
@@ -199,6 +205,8 @@ public sealed class Review127128SecurityTests(ITestOutputHelper output)
     /// está jogando. A mão termina sem acusar (mascarada), o escrow de "b" volta ao stack da mesa, e quando a quarentena
     /// resolve, a mão seguinte acusa pelo lado do ledger: a devolução não paga o débito, que sai no 4404 da mesa (ajuste
     /// manual) em vez de voltar sozinho. Nenhuma ficha some sem alerta; o caminho é o ajuste manual, não a devolução.
+    /// <b>Desde a D-167 (SEC-M4L2-07)</b> o lado do escrow vale também com a quarentena em curso: a gravação que apaga o débito
+    /// deixa <c>escrow ≠ ledger</c> e é acusada <b>nessa mesma mão</b>, sem esperar a quarentena resolver.
     /// </summary>
     [Fact]
     public async Task SEC_R128_03_debit_masked_by_an_in_flight_sum_is_overwritten_in_an_in_hand_seat_and_comes_back_as_4404()
@@ -226,11 +234,11 @@ public sealed class Review127128SecurityTests(ITestOutputHelper output)
         h.HumansPlay = true;
         await h.AdvanceUntilAsync(() => h.Escrow.GetAsync(t, b.Seat).Result is { } e && e.HandNumber >= hand);
         await h.SettleAsync();
-        Assert.Equal(0, h.Matchmaker.LedgerViolations); // mascarado: ledger − livro = owed ∈ {0, owed}
+        Assert.Equal(1, h.Matchmaker.QuarantinedSeats); // ainda em voo
+        Assert.Equal(1, h.Matchmaker.LedgerViolations); // o lado do ledger é mascarado (owed ∈ {0, owed}); o do escrow acusa
         Assert.Equal(actor.Current.State.Seats[b.Seat]!.Stack, (await h.Escrow.GetAsync(t, b.Seat))!.Stack); // débito apagado do escrow
 
         wallet.CashOutCommitThenThrowFor = null; // a quarentena resolve (replay do que gravou)
-        await h.AdvanceUntilAsync(() => h.Matchmaker.LedgerViolations > 0);
         await h.AdvanceUntilAsync(() => !h.Registry.TryGetTable(t, out _));
         await h.SettleAsync();
         var adjusts = h.Log.Entries.Where(x => x.Level == LogLevel.Critical

@@ -11,10 +11,10 @@ namespace Limiar.Server.Tests.Security;
 public sealed class Review122SecurityTests(ITestOutputHelper output)
 {
     /// <summary>
-    /// SEC-R122-02 (invertido na P-181): com a <c>INV-02-LEDGER</c> adiada (aqui, um cash-out em quarentena), o fim da mão
+    /// SEC-R122-02 (invertido na P-181): com a <c>INV-02-LEDGER</c> adiada (na época; aqui, um cash-out em quarentena), o fim da mão
     /// gravava o escrow sem conferir o ledger, e fichas sem débito que entravam na mesa nessa janela (bug injetado, como no
-    /// INV02-R2) iam para o escrow e eram pagas pela devolução (Σ = concedido + 100, 4404 de −100). Agora só o lado do
-    /// escrow fica adiado: o lado do ledger é conferido contra o livro mais o que está em voo (o cash-out em quarentena pode
+    /// INV02-R2) iam para o escrow e eram pagas pela devolução (Σ = concedido + 100, 4404 de −100). Agora os
+    /// dois lados valem (o do escrow desde a D-167): o do ledger é conferido contra o livro mais o que está em voo (o cash-out em quarentena pode
     /// ou não ter sido pago: 0 ou o valor dele). As 100 sem débito deixam o ledger abaixo de qualquer soma possível: a mão
     /// não é gravada, a mesa é suspensa já nesse fim de mão, a devolução paga o escrow sem o excesso e Σ = concedido.
     /// </summary>
@@ -34,7 +34,7 @@ public sealed class Review122SecurityTests(ITestOutputHelper output)
         Assert.Equal(a.TableId, c.TableId);
         var t = a.TableId;
 
-        // "c" sai entre mãos com a carteira sem resposta no cash-out: quarentena, lado do escrow da INV-02-LEDGER adiado.
+        // "c" sai entre mãos com a carteira sem resposta no cash-out: quarentena.
         var release = false;
         wallet!.CashOut = r => !release && r.IdempotencyKey.StartsWith($"cashout:{t}:{c.Seat}:", StringComparison.Ordinal)
             ? throw new TimeoutException("carteira sem resposta (teste)")
@@ -49,7 +49,7 @@ public sealed class Review122SecurityTests(ITestOutputHelper output)
         Assert.True((await actor.RebuyAsync(a.Seat, a.PlayerId, 100)).Ok);
         await h.SettleAsync();
 
-        // A mão termina com a auditoria adiada: o lado do ledger acusa antes de gravar.
+        // A mão termina com o cash-out ainda em voo: o lado do ledger acusa antes de gravar.
         h.HumansPlay = true;
         await h.AdvanceUntilAsync(() => h.Matchmaker.LedgerViolations > 0);
         await h.SettleAsync();

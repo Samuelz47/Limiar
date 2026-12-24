@@ -51,7 +51,7 @@ public sealed class AdminIntegrityTests
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var snap = await res.Content.ReadFromJsonAsync<IntegritySnapshot>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.NotNull(snap);
-        Assert.Equal(new IntegritySnapshot(0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, host.Matchmaker.StartedAtMs), snap);
+        Assert.Equal(new IntegritySnapshot(0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, host.Matchmaker.StartedAtMs, 0), snap);
     }
 
     /// <summary>
@@ -70,7 +70,7 @@ public sealed class AdminIntegrityTests
         var names = doc.RootElement.EnumerateObject().Select(p => p.Name).Order().ToArray();
         Assert.Equal(
             new[] { "bootedAtMs", "cashOutRefusals", "cashOutReplays", "conservationViolations", "conservationViolationsActiveTables",
-                    "draining", "ledgerViolations", "quarantinedSeats", "retainedSeats", "suspendedTables", "uncertainBuyIns",
+                    "draining", "ledgerViolations", "longHeldSeats", "quarantinedSeats", "retainedSeats", "suspendedTables", "uncertainBuyIns",
                     "uncertainRebuys" },
             names);
         Assert.DoesNotContain("alice", raw, StringComparison.OrdinalIgnoreCase);

@@ -15,7 +15,8 @@
 #      conservationViolationsActiveTables fica fora da conta (cai sozinho quando a mesa suspensa fecha). Reinício da api:
 #      `bootedAtMs` mudou (ou, numa api sem ele, algum contador caiu) → a base volta a 0. Recompra e buy-in incertos são
 #      observação (A7.4), não página; assentos em quarentena ou retidos (quarantinedSeats, retainedSeats) > 0 por 5
-#      rodadas seguidas viram uma linha de AVISO no log do cron, sem webhook (SEC-R127-03).
+#      rodadas seguidas viram uma linha de AVISO no log do cron, sem webhook (SEC-R127-03). O MESMO assento parado por mais
+#      de 5 min é outra coisa: longHeldSeats sobe e alerta como os de cima, pelo webhook (SEC-M4L2-07, D-167).
 #
 # API fora do ar (SEC-R137-03): violação achada no log é avisada mesmo sem /admin/integrity, dizendo que os contadores não
 # foram lidos. A janela do log avança (a mesma linha não volta a cada minuto); a base dos contadores, não. Sem violação no
@@ -124,9 +125,10 @@ for id in 4401 4402 4404 4405; do
 done
 
 # --- 2. contadores ----------------------------------------------------------------------------------------------------
-# Os "sempre 0" comparados um a um (SEC-R127-01). conservationViolations (P-192) é opcional: api anterior à M4-T29 não o tem.
+# Os "sempre 0" comparados um a um (SEC-R127-01). conservationViolations (P-192) e
+# longHeldSeats (D-167) são opcionais: uma api anterior a eles não os tem.
 # Lidos também com o log falho (P-317, SEC-R160-01).
-watched=(ledgerViolations cashOutRefusals suspendedTables cashOutReplays conservationViolations)
+watched=(ledgerViolations cashOutRefusals suspendedTables cashOutReplays conservationViolations longHeldSeats)
 declare -A cur=() prev=() rose=()
 num() { grep -oE "\"$1\":[0-9]+" <<<"$body" | head -1 | cut -d: -f2; }
 counters_ok=0; body=""
@@ -135,7 +137,7 @@ if body=$(bounded "${compose[@]}" exec -T api wget -q -T 8 -O - http://127.0.0.1
   for c in "${watched[@]}"; do
     v=$(num "$c")
     if [[ -z $v ]]; then
-      [[ $c == conservationViolations ]] && continue
+      [[ $c == conservationViolations || $c == longHeldSeats ]] && continue
       broken "contador $c ausente na resposta: ${body:0:200}"; counters_ok=0; break
     fi
     cur[$c]=$v
@@ -193,6 +195,7 @@ compose_msg() {
   for id in 4401 4402 4404 4405; do [[ -n ${m_log[$id]:-} ]] && logs_part+="$id×${m_log[$id]} "; done
   for c in "${watched[@]}"; do [[ -n ${m_delta[$c]:-} ]] && counters_part+="$c=${m_val[$c]} (+${m_delta[$c]}) "; done
   [[ -n ${m_log[4405]:-} ]] && notes+="(4405: mesa travada, o Matchmaker está parado: grep 'ALERTA MESA TRAVADA') "
+  [[ -n ${m_delta[longHeldSeats]:-} ]] && notes+="(longHeldSeats: assento há mais de 5 min em quarentena ou retido, fichas do jogador esperando a carteira: grep 'SEC-M4L2-07') "
   (( m_unread )) && notes+="(contadores não lidos: /admin/integrity sem resposta) "
   (( m_corrupt )) && notes+="(havia alerta pendente ilegível: confira o log local de alertas) "
   (( m_late )) && notes+="(atrasado: envio anterior não confirmado) "
@@ -221,7 +224,7 @@ if [[ -e $pending ]]; then
     while IFS= read -r line || [[ -n $line ]]; do
       if [[ $line =~ ^(4401|4402|4404|4405)=([0-9]{1,12})$ ]]; then
         m_log[${BASH_REMATCH[1]}]=$(( ${m_log[${BASH_REMATCH[1]}]:-0} + 10#${BASH_REMATCH[2]} )); parsed=1
-      elif [[ $line =~ ^(ledgerViolations|cashOutRefusals|suspendedTables|cashOutReplays|conservationViolations)=([0-9]{1,18}):([0-9]{1,18})$ ]]; then
+      elif [[ $line =~ ^(ledgerViolations|cashOutRefusals|suspendedTables|cashOutReplays|conservationViolations|longHeldSeats)=([0-9]{1,18}):([0-9]{1,18})$ ]]; then
         m_val[${BASH_REMATCH[1]}]=$(( 10#${BASH_REMATCH[2]} )); m_delta[${BASH_REMATCH[1]}]=$(( 10#${BASH_REMATCH[3]} )); parsed=1
       elif [[ $line == unread=1 ]]; then m_unread=1
       elif [[ $line == corrupt=1 ]]; then m_corrupt=1; parsed=1

@@ -61,6 +61,9 @@ public static class AdminEndpoints
 /// Quando o processo da api subiu (epoch ms UTC, relógio do servidor; o nascimento do Matchmaker). Muda a cada reinício: o
 /// monitor zera a base dos contadores quando ela muda (SEC-R127-01, P-204).
 /// </param>
+/// <param name="LongHeldSeats">
+/// Assentos que passaram 5 min em quarentena ou retidos, desde o boot (SEC-M4L2-07). O monitor alerta quando sobe.
+/// </param>
 public sealed record IntegritySnapshot(
     long ConservationViolationsActiveTables,
     long LedgerViolations,
@@ -73,11 +76,12 @@ public sealed record IntegritySnapshot(
     int RetainedSeats,
     bool Draining,
     long ConservationViolations,
-    long BootedAtMs)
+    long BootedAtMs,
+    long LongHeldSeats)
 {
     public static IntegritySnapshot Read(Matchmaker m, TableRegistry tables) => new(
         tables.Tables.Sum(t => t.Actor.ConservationViolations),
         m.LedgerViolations, m.CashOutRefusals, m.SuspendedTables, m.CashOutReplays,
         m.UncertainRebuys, m.UncertainBuyIns, m.QuarantinedSeats, m.RetainedSeats, m.IsDraining,
-        m.ConservationViolations, m.StartedAtMs);
+        m.ConservationViolations, m.StartedAtMs, m.LongHeldSeats);
 }
