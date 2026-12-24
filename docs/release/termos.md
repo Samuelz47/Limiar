@@ -96,7 +96,6 @@ Para proteger o jogo, por exemplo, não sentamos na mesma mesa contas do mesmo a
 
 ## 11. O que acontece em caso de abuso
 
-<!-- PROVISÓRIO até a P-509 (procedimento da flag procedente) ser aprovada pelo PO: prazos de 30, 5 e 10 dias são propostos. -->
 
 - Regras automáticas apenas **marcam** um caso suspeito: **uma pessoa analisa antes** de qualquer medida.
 - Conforme o caso, podemos só acompanhar a conta ou **suspendê-la**. A suspensão não tem prazo definido e é desfeita se a sua contestação for aceita.
