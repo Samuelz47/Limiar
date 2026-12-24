@@ -378,7 +378,8 @@ Com `byForfeit: true`, nenhuma carta fechada é revelada e não há `ShowdownRev
 |---|---|---|
 | POST | `/api/auth/guest` (anônimo) | `{ "deviceId": "…", "platform": "android", "appVersion": "1.0.0" }` → `{ "userId", "accessToken", "accessExpiresAt", "refreshToken" }` |
 | POST | `/api/auth/refresh` (anônimo) | `{ "refreshToken" }` → mesmos campos (rotação: o token antigo é revogado) |
-| POST | `/api/auth/link/{google\|apple}` | **Reservado**: `501` na v1.0 |
+| POST | `/api/auth/link/{google\|apple}` | Salva a conta no Google Play Games ou no Game Center: §3.8 (`501` até o código da M4-T33) |
+| POST | `/api/auth/store/{google\|apple}` (anônimo), `/api/auth/switch`, `/api/me/delete`, `/api/me/delete/cancel` | Entrar pela loja, trocar de conta e excluir a conta: §3.8 (M4-T33) |
 | GET | `/api/me` | `{ "userId", "displayName", "equipped": { "table_theme": "theme_graphite", "card_back": "back_plain", "avatar": "avatar_fox" }, "seatedTableId": null }` |
 | | *Equipado (D-105)* | `equipped` é um objeto `type` → `sku`, com os tipos do catálogo (`table_theme`, `card_back`, `avatar`), lido de `user_equipped` da conta do `sub` (só leitura, não grava nada). Conta em `users`: vêm sempre os três; sem linha em `user_equipped` (anterior à loja), os padrões grátis (`theme_graphite`, `back_plain`, `avatar_fox`). `{}` quando não há o que ler: sem `ConnectionStrings:Limiar`, `sub` que não é uuid (token de tester ou `/dev/token`) ou sem linha em `users`; o cliente trata tipo ausente como o padrão. A rota responde `200` nesses casos |
 | GET | `/api/wallet` | `{ "balance": 3150, "inPlay": 600 }` |
@@ -402,13 +403,304 @@ Tokens: access JWT (HS256 ou ES256), 15 min. Refresh opaco de 256 bits, guardado
 |---|---|
 | `POST /api/auth/guest` | `deviceId`: 8–128 caracteres ASCII visíveis; `platform` ∈ `android`, `ios`; `appVersion`: 1–32 caracteres `[0-9A-Za-z.+-]`. Campo extra ou fora disso → `400 INVALID_REQUEST`. Cria `users` (`display_name` gerado, `device_hash`, hashes do IP), `auth_identities(guest, users.id)`, `wallets` e o 1º refresh numa transação só. Bônus de cadastro (`economy.json` `signupBonus`) só se o `device_hash` nunca recebeu bônus: `chip_ledger(signup_grant)` com `idempotency_key = 'signup:{hex(device_hash)}'` (o `UNIQUE` garante 1× por aparelho); senão a carteira nasce com 0. Mais de 3 contas guest do mesmo IP (IPv6: mesmo /64) em 24 h → `429 GUEST_LIMIT` |
 | `POST /api/auth/refresh` | Refresh desconhecido ou vencido → `401 INVALID_REFRESH`. Refresh **já revogado** (reuso) → revoga **todos** os refresh do usuário e responde `401 INVALID_REFRESH` (o app volta ao cadastro guest). Conta `banned` → revoga todos e `403 ACCOUNT_BANNED`. Sucesso: revoga o apresentado (`revoked_reason = 'rotated'`, `replaced_by` = o novo) e devolve um novo (rotação). **Janela de tolerância (D-053, 04 A4; D-057):** se o apresentado foi revogado **por rotação** há ≤ 60 s e o sucessor dele ainda não foi usado nem revogado, é a repetição da mesma rotação: o sucessor é revogado (`replaced`), um par novo é emitido (`200`) e o `replaced_by` do apresentado passa a apontar o novo (a janela continua contada da rotação original). Fora disso (> 60 s, sucessor usado ou revogado, ou o apresentado revogado por `reuse`/`banned`/`replaced`) → reuso, como acima |
-| `POST /api/auth/link/{google\|apple}` | Exige JWT. `501 NOT_IMPLEMENTED` na v1.0; outro provedor → `404` |
+| `POST /api/auth/link/{google\|apple}` | Exige JWT. Hoje `501 NOT_IMPLEMENTED`; a regra da v1.0 está em §3.8 (D-177). Outro provedor → `404` |
 | todas as `/api/auth/*` | 10 req/min por IP (IPv6: /64) → `429 RATE_LIMITED` |
 
 - `accessExpiresAt` em epoch ms UTC. O access JWT leva `sub` = `users.id`, `name` = `display_name` e `device_hash` (hex, usado na exclusão do matchmaking, §4). O refresh é base64url de 32 bytes do CSPRNG; o banco guarda só o SHA-256.
 - Corpo de erro REST: `{ "error": { "code": "INVALID_REFRESH", "message": "…" } }` (texto genérico, como no hub).
 - Validação do JWT no servidor (SEC-T16-01): `nbf` e `exp` obrigatórios e `exp − nbf ≤ 30 dias`; `sub` com prefixo `tester_` só é aceito com `Auth:TesterTokens:Enabled = true`, que a api recusa fora de Staging/Development (falha a partida).
 - Configuração: `ConnectionStrings:Limiar` e `Auth:DevicePepper` (≥ 32 bytes, só pelo ambiente). Em Production os dois são obrigatórios (falha a partida); em Staging/Development, sem a connection string as rotas de auth não existem (`404`) e o acesso é o token de tester (M3-T16) ou o `/dev/token` (só Development com `DevAuth:Enabled`).
+
+### 3.8 Conta: salvar na loja, recuperar e excluir (M4-T33, D-177)
+
+> **Situação:** só a spec (regra de ouro 9). Até o PR de código da M4-T33, o servidor segue como em §3.7: `link` responde `501` e as outras rotas desta seção não existem.
+
+**Em uma frase:** a conta continua sendo a convidada, criada pelo nosso servidor. O perfil do Google Play Games (Android) ou do Game Center (iOS) é só uma **chave a mais** para voltar a ela. Não há cadastro, senha nem e-mail, e recusar o perfil da loja não impede de jogar.
+
+**Vocabulário:** *perfil da loja* = jogador do Play Games ou do Game Center; *prova* = o que o app manda para o servidor confirmar esse perfil; *vínculo* = linha de `auth_identities` com `provider` `google` (Play Games) ou `apple` (Game Center).
+
+**Regras gerais**
+1. Vincular, entrar e trocar de conta **nunca** criam, somam nem movem fichas ou itens. A única ficha criada aqui é a do bônus de cadastro, na criação de uma conta (3.8.3).
+2. Um perfil da loja aponta para no máximo uma conta, e uma conta tem no máximo um perfil de cada loja (dois `UNIQUE` no banco).
+3. O Google e a Apple são mundos separados: a conta salva no Android não abre no iPhone pelo perfil da loja, e vice-versa. O app avisa (M4-T34).
+4. O servidor nunca aceita um id de jogador solto. Ele vem da resposta do Google ou está dentro da assinatura da Apple.
+5. Do perfil da loja só fica `HMAC-SHA256(pepper, "<provider>:" ‖ id do jogador)` em hex. Id em claro, nome, foto, e-mail, código, token e assinatura não são gravados nem vão para o log. O pepper é o `Auth:DevicePepper`: perdê-lo ou trocá-lo quebra todos os vínculos, então ele fica guardado fora da VPS junto dos outros segredos.
+6. Nada muda no SignalR: `protocolVersion` continua **1**. As mudanças no REST só acrescentam rotas, campos e códigos. O app publicado antes não usa o `link`.
+
+#### 3.8.1 Prova do Google Play Games (`provider = google`)
+
+Fontes: [acesso pelo servidor](https://developer.android.com/games/pgs/android/server-access), [`applications.verify`](https://developer.android.com/games/services/web/api/rest/v1/applications/verify), [ids de jogador](https://developer.android.com/games/pgs/next-gen-player-ids), [recuperação da conta](https://developer.android.com/games/pgs/seamless-restore).
+
+O app entra pelo SDK v2 (automático na abertura) e chama `requestServerSideAccess(<client id do servidor>, forceRefreshToken = false)`, **sem** escopos extras (e-mail, perfil e OpenID abririam tela de consentimento). Recebe um código de uso único e o manda:
+
+```json
+"proof": { "authCode": "4/0AbC…" }
+```
+
+| Passo | O servidor faz | Se falhar |
+|---|---|---|
+| 1. Formato | `authCode` com 1 a 512 caracteres ASCII visíveis | `400 INVALID_REQUEST` |
+| 2. Troca | `POST https://oauth2.googleapis.com/token` com o código, o client id e o segredo **do servidor**, `redirect_uri` vazio. É o Google que recusa código falso, vencido, já usado ou emitido para outro client id | `invalid_grant` → `401 INVALID_PROOF` |
+| 3. App certo | `GET https://games.googleapis.com/games/v1/applications/{Auth:Google:GamesApplicationId}/verify` com o token. O Google confirma que o token é **deste** jogo e devolve `player_id` | `401`, `403` ou `404` → `401 INVALID_PROOF` (`403` também gera log de erro: pode ser a nossa configuração) |
+| 4. Resultado | `player_id` com 1 a 255 caracteres ASCII visíveis | `401 INVALID_PROOF` |
+
+- **Repetição:** o código é de uso único no Google. Depois de resposta perdida, o app pede outro código, sem tela.
+- **Tokens do Google** ficam só na memória do pedido e são descartados. Não pedimos refresh token.
+- O `player_id` é o mesmo em qualquer aparelho para o mesmo projeto do Play Games. O Google pede para não usar o Play Games como identidade principal: aqui a principal é a conta do Limiar, e o `player_id` só a localiza.
+
+#### 3.8.2 Prova do Game Center (`provider = apple`)
+
+Fontes: [`fetchItems(forIdentityVerificationSignature:)`](https://developer.apple.com/documentation/gamekit/gklocalplayer/fetchitems(foridentityverificationsignature:)), [`teamPlayerID`](https://developer.apple.com/documentation/gamekit/gkplayer/teamplayerid), [ids com escopo](https://developer.apple.com/documentation/gamekit/protecting-the-player-s-privacy-using-scoped-identifiers).
+
+O app só manda a prova com `isAuthenticated = true` e `scopedIDsArePersistent() = true`. Sem isso o id é temporário, e o jogador segue como convidado.
+
+```json
+"proof": {
+  "teamPlayerId": "T:_a1b2…",
+  "publicKeyUrl": "https://static.gc.apple.com/public-key/gc-prod-12.cer",
+  "signature": "<base64>", "salt": "<base64>", "timestamp": 1798113600000
+}
+```
+
+| Passo | O servidor faz | Se falhar |
+|---|---|---|
+| 1. Formato | `teamPlayerId` com 8 a 255 caracteres ASCII visíveis e sem espaço, `signature` de 256 a 1.024 bytes, `salt` de 1 a 64 bytes, `timestamp` inteiro em ms | `400 INVALID_REQUEST` |
+| 2. Id utilizável | `teamPlayerId` fora da lista de ids genéricos (`UnknownID` e os que a prova em aparelho achar). Um id igual para vários jogadores daria a conta de um ao outro | `401 INVALID_PROOF` |
+| 3. Validade | `agora − 5 min ≤ timestamp ≤ agora + 1 min`, no relógio do servidor | `401 INVALID_PROOF` |
+| 4. Endereço da chave | `https`, host **igual** a `static.gc.apple.com`, porta padrão, caminho `/public-key/<nome>.cer` com `<nome>` em `[A-Za-z0-9-]{1,64}`, sem usuário, query nem fragmento. Conferido antes de qualquer acesso à rede; redirecionamento não é seguido; resposta de até 8 KB | `401 INVALID_PROOF` + log de aviso |
+| 5. Chave da Apple | Certificado dentro da validade, `O=Apple Inc.`, uso `Code Signing`, com cadeia até a **DigiCert Trusted Root G4**. A raiz e a intermediária (`DigiCert Trusted G4 Code Signing RSA4096 SHA384 2021 CA1`) vão no código, com confiança só nelas e sem baixar certificado extra | `401 INVALID_PROOF` + log de **erro** (pode ser troca de autoridade pela Apple) |
+| 6. Assinatura e app certo | RSASSA-PKCS1-v1_5 com SHA-256 sobre `teamPlayerId` (UTF-8) ‖ **`Auth:Apple:BundleId` da configuração** (UTF-8) ‖ `timestamp` (UInt64 big-endian) ‖ `salt`. O bundle id nunca vem do app: assinatura feita para outro app não confere | `401 INVALID_PROOF` |
+| 7. Repetição | SHA-256 da assinatura guardado em memória por 10 min; a mesma prova só tem efeito uma vez | `401 PROOF_USED` |
+
+- **Cache do certificado:** em memória, pelo tempo do `Cache-Control` (visto: 300 s), no máximo 24 h e 8 endereços.
+- **Repetição depois de reiniciar a api:** a lista em memória some, e a janela é a do passo 3 (até 5 min). Reusar a prova ainda exigiria capturá-la dentro do HTTPS.
+- **Conferido em 2026-12-24:** o `gc-prod-12.cer` publicado (válido até 2027-05-27) fecha a cadeia acima no `openssl verify`. **Ainda não provado:** a página da Apple não diz qual é o hash da assinatura (SHA-256 é a nossa premissa) nem se o GameKit devolve a mesma assinatura em duas chamadas seguidas. As duas coisas são conferidas em iPhone antes de fechar o código (P-540).
+- **Transferência do app:** o `teamPlayerID` muda se o app for transferido para outra conta de desenvolvedor, e todos os vínculos do iOS se perderiam. A conta Apple que publica tem de ser a definitiva.
+
+**Falha da loja (as duas provas):** tempo esgotado (5 s por chamada), erro de rede, `5xx`, `429` ou credencial **nossa** recusada (`invalid_client`) → `503 PROVIDER_UNAVAILABLE`, sem efeito. No máximo 16 verificações ao mesmo tempo; acima disso, o mesmo `503`. O jogo continua: a conta convidada não depende da loja. Toda verificação externa acontece **antes** de abrir transação no banco.
+
+#### 3.8.3 Rotas de entrada
+
+Todas sob o limite de `/api/auth/*` (10 req/min por IP), JSON estrito, corpo de até **4 KB** (a prova da Apple não cabe no 1 KB das outras) e `Cache-Control: no-store`. `{provider}` diferente de `google` e `apple` → `404`; loja sem configuração no servidor → `501 NOT_IMPLEMENTED`.
+
+**`POST /api/auth/store/{provider}`** (anônimo): entra na conta do perfil da loja e, se ela não existir, cria uma já vinculada. É a rota da **primeira abertura** e do **aparelho novo**.
+
+```json
+// pedido
+{ "deviceId": "…", "platform": "android", "appVersion": "1.0.0", "proof": { "authCode": "4/0AbC…" } }
+// 200
+{ "userId": "…", "accessToken": "…", "accessExpiresAt": 1798114500000, "refreshToken": "…", "created": false }
+```
+
+- `platform` tem de combinar com a loja (`google` ↔ `android`, `apple` ↔ `ios`), senão `400 INVALID_REQUEST`.
+- **Já existe vínculo:** sessão nova na mesma conta, com o saldo e os itens que ela tem. Nenhum lançamento. Não gasta o limite de contas novas por IP.
+- **Não existe:** o mesmo cadastro de `POST /api/auth/guest` (limite de 3 contas por IP em 24 h → `429 GUEST_LIMIT`) mais o vínculo, numa transação só.
+- **Bônus de cadastro:** só se **nem o aparelho nem o perfil da loja** já o usaram (`signup_marks`, §5.1). Reinstalar no Android gera outro `deviceId` (P-89), mas o perfil da loja devolve a conta antiga.
+- **Resposta perdida:** repetir com prova nova encontra o vínculo e devolve a mesma conta.
+- Conta banida → `403 ACCOUNT_BANNED`, sem criar outra. Conta com a exclusão em andamento → `409 ACCOUNT_DELETING`.
+
+**`POST /api/auth/link/{provider}`** (JWT): salva a conta em uso no perfil da loja. Corpo `{ "proof": { … } }`.
+
+| Situação | Resposta |
+|---|---|
+| Perfil sem conta e conta sem perfil dessa loja | `200 { "linked": true }` |
+| Já vinculados um ao outro | `200 { "linked": true }`, sem efeito |
+| Perfil já é de **outra** conta | `409 LINK_CONFLICT`, com o corpo abaixo; nada muda |
+| Conta já tem **outro** perfil dessa loja, e o apresentado está livre | `409 ALREADY_LINKED`; nada muda |
+
+Pode ser usada sentado à mesa (não toca em ficha). Não dá bônus. Marca o perfil da loja como "bônus já usado".
+
+```json
+// 409 LINK_CONFLICT
+{ "error": { "code": "LINK_CONFLICT", "message": "Este perfil já tem uma conta salva." },
+  "saved":   { "displayName": "Audaz_Corvo_221", "balance": 5400, "createdAt": 1796320800000 },
+  "current": { "displayName": "Feliz_Lobo_407",  "balance": 2000, "linked": false },
+  "ticket": "k_9fK…", "ticketExpiresAt": 1798113900000 }
+```
+
+`balance` é o da carteira, sem o que está em mesa. Os dois só aparecem para quem provou ser dono das duas contas. Se a conta salva está banida, a resposta é `403 ACCOUNT_BANNED`, sem dados dela.
+
+**`POST /api/auth/switch`** (JWT da conta em uso): `{ "ticket": "k_9fK…" }` → os mesmos campos de `/api/auth/refresh`, da conta salva.
+- O `ticket` (32 bytes do CSPRNG) vale 5 min e uma vez, fica só na memória e está preso às duas contas. O servidor confere de novo que o vínculo e o status não mudaram. Inválido, vencido ou perdido num reinício → `401 INVALID_TICKET`, e o app refaz o `link`.
+- `409 SEATED` se a conta em uso está numa mesa ou tem `table_escrow`.
+- Encerra a sessão deste aparelho na conta que foi deixada. A outra conta não é apagada, somada nem alterada.
+
+#### 3.8.4 Conflito: o aparelho já tem outra conta
+
+O app mostra as duas e o jogador escolhe. É o que o Google recomenda para este caso.
+
+| Escolha | O que acontece |
+|---|---|
+| **Usar a conta salva** | `switch`. A conta deste aparelho fica para trás com o que tinha. Se ela não estiver vinculada, não há como voltar a ela; o app diz isso com o saldo na tela |
+| **Continuar nesta** | Nada muda. A conta em uso segue **não salva**, e o app não pergunta de novo sozinho |
+
+Não há "juntar contas" nem "passar o vínculo para esta conta" na v1.0.
+
+**Exemplos** (bônus de cadastro = 2.000, `economy.json`):
+
+| # | Situação | Resultado |
+|---|---|---|
+| 1 | Conta com 3.150 fichas é vinculada; o jogador entra num celular novo pela loja | 3.150 nos dois; 0 linhas novas no ledger |
+| 2 | Celular novo com conta nova de 2.000 (bônus do aparelho); a salva tem 5.400; escolhe a salva | Joga com **5.400**, não 7.400. A nova fica com 2.000 na carteira dela |
+| 3 | Como no 2, mas escolhe continuar | Joga com 2.000; a salva continua com 5.400 |
+| 4 | Aparelho novo, perfil que já usou o bônus e cuja conta foi excluída há 1 mês | Conta nova com **0** fichas; login diário e anúncios continuam valendo |
+
+#### 3.8.5 Sessões e aparelho
+
+- A mesma conta pode ter sessão em até **5** aparelhos. O 6º encerra a sessão usada há mais tempo. Entrar de novo no mesmo aparelho encerra a sessão anterior dele. Só um joga de cada vez (`SessionReplaced`, §3.1).
+- Sessão encerrada assim leva `revoked_reason = 'ended'`: usá-la responde `401 INVALID_REFRESH` e **não** conta como roubo (não derruba as outras). Reuso de refresh comum segue como em §3.7.
+- **Exclusão do matchmaking:** `refresh_tokens.device_hash` guarda o aparelho **da sessão**, e o claim `device_hash` do JWT passa a sair dele (sessão antiga sem o valor: `users.device_hash`). Sem isso, uma conta recuperada levaria o hash do celular velho, e duas contas do mesmo celular poderiam sentar juntas. `users.device_hash` continua sendo o aparelho do cadastro.
+
+#### 3.8.6 Excluir a conta
+
+Exigências: Apple [5.1.1(v)](https://developer.apple.com/help/app-review/guideline-reference/5-1-1-account-deletion/) (excluir dentro do app, inclusive conta convidada; desativar não basta; sem obrigar e-mail ou atendimento) e [Google Play](https://support.google.com/googleplay/android-developer/answer/13327111) (dentro do app **e** por uma página na web, sem exigir reinstalar). As duas deixam guardar o que for necessário por lei ou contra fraude, desde que isso seja avisado.
+
+**`POST /api/me/delete`** (JWT, limite `user-api`)
+
+```json
+// pedido: o refresh prova que é a sessão viva, e não só um access copiado
+{ "refreshToken": "…", "confirm": "EXCLUIR" }
+// 200: excluída agora
+{ "status": "deleted", "backupUntil": 1800705600000 }
+// 202: estava em mesa; termina sozinha quando as fichas saírem da mesa
+{ "status": "deleting", "backupUntil": null }
+```
+
+| Erro | Quando |
+|---|---|
+| `400 INVALID_REQUEST` | `confirm` diferente de `EXCLUIR` ou corpo fora do formato |
+| `401 INVALID_REFRESH` | O refresh não é válido ou não é da conta do JWT |
+
+**Sem volta e sem espera** quando o pedido vem do app: a confirmação é na tela. O app avisa antes que fichas (**inclusive compradas**) e itens se perdem, que excluir não é pedir reembolso (isso é com a loja), e que quem está em mesa desiste da mão. Resposta perdida: a repetição recebe `401`, e o refresh também. Com um pedido de exclusão em aberto, o app trata isso como "conta excluída".
+
+**Passo 1, marcar** (na hora, uma transação): `status = 'deleting'` e apaga todos os `refresh_tokens`. A partir daqui:
+- O servidor recusa com `401` todo JWT dessa conta que ainda não venceu, no REST e no hub, por uma lista em memória (refeita do banco no boot com as exclusões dos últimos 30 min), e fecha a conexão aberta.
+- **Nenhuma ficha entra nem sai por ação do jogador:** buy-in, recompra, loja, recompensas, sessão e crédito de anúncio, equipar, vincular e compra leem `users.status` com `FOR SHARE` no começo da própria transação e recusam se não for `active`. O `FOR SHARE` espera a marcação em andamento e vice-versa, então não há débito atrasado. Cash-out, estorno, `crash_refund` e ajuste manual **não** olham o status: devolver ficha sempre funciona.
+
+**Passo 2, sair da mesa:** o servidor tira a conta da fila e executa o `LeaveTable` por ela (`01` §8: desiste da mão, o que já apostou fica no pote, o resto volta à carteira). Vale o caminho normal de cash-out, com quarentena e recovery (§5 regras 3, 4 e 7).
+
+**Passo 3, apagar** (uma transação), só quando não existe `table_escrow` da conta. Como todo crédito vindo de mesa precisa apagar o escrow, sem escrow não há crédito pendente. Um worker tenta logo após o passo 2, a cada 1 min e no boot depois do crash recovery. Conta em `deleting` há mais de 24 h → log `Critical`.
+
+| Dado | Na exclusão | Por quê |
+|---|---|---|
+| `users` | Fica uma linha vazia: `status = 'deleted'`, nome "Conta excluída", `device_hash` nulo. Os hashes de IP e rede ficam só até completar 8 dias do cadastro | Ledger e mãos apontam para o id, que é aleatório. Sem os 8 dias, criar e excluir contas furaria o limite de 3 por IP e o job de multi-conta |
+| `auth_identities`, `refresh_tokens`, `user_cosmetics`, `user_equipped`, `ad_sessions`, `daily_rewards_log` | **Apagados** | — |
+| `wallets` | Saldo > 0 vira um lançamento `account_deleted` de `−saldo` (chave `delete:{userId}`); depois a linha é **apagada** | Σ do ledger da conta fecha em 0, e sem carteira nenhum crédito atrasado tem onde cair |
+| `chip_ledger`, `wallet_operations` | **Ficam**, só com o id aleatório | São append-only e a contabilidade das mesas e dos outros jogadores depende deles. Não guardam nome, aparelho, IP nem perfil da loja |
+| `signup_marks` | Fica o hash do aparelho e do perfil da loja, **sem ligação com a conta**, por 12 meses | Impede excluir e recriar para ganhar o bônus de novo |
+| `hand_history` | O `userId` no JSON fica até a mão completar 30 dias | Serve à apuração de trapaça e aos outros da mesa. Depois do passo 3, o id não leva a mais ninguém |
+| `security_flags` | Seguem o prazo próprio (3.8.8) | Combate a fraude |
+| Compra de fichas (M4-T39) | Fica o registro da compra, **sem o `user_id`** (3.8.7) | Reembolso e obrigação fiscal |
+| Logs do servidor | Rotação por tamanho (§7); têm só o id | — |
+| Backups | Até 7 dias na VPS e **30 dias** na cópia remota, cifrada | O arquivo de backup não é editado |
+
+**Conta banida também pode ser excluída** (pelo pedido da web, já que ela não entra no app). No passo 1, a marca do perfil da loja dela recebe `blocked`, e entrar ou vincular com ele responde `403 ACCOUNT_BANNED` até a marca vencer.
+
+**Restaurar um backup não ressuscita conta excluída.** O banco restaurado traria de volta quem excluiu depois do dump. Por isso a lista de exclusões (`user_id`, data) é exportada **a cada hora** para um arquivo fora do banco, que acompanha a cópia remota e guarda os últimos 40 dias. O roteiro de restauração a reaplica **antes** de a api abrir. Janela que resta: exclusões da última hora antes do desastre (P-541).
+
+**Exemplos:**
+
+| # | Situação | Ledger | Resultado |
+|---|---|---|---|
+| 5 | Saldo 3.150, fora de mesa | `account_deleted −3.150` | Σ = 0; `200 deleted` |
+| 6 | Carteira 2.550 e 600 em mesa; apostou 60 na mão em andamento | `table_cashout +540`, depois `account_deleted −3.090` | Os 60 ficam no pote da mesa; `202 deleting` |
+| 7 | Saldo 0 | nenhuma linha (`delta` não pode ser 0) | `200 deleted` |
+| 8 | Excluiu com 3.150 e abre o app de novo no mesmo celular | nenhuma | Conta nova com **0** (a marca do aparelho vale 12 meses) |
+
+**Pedido pela web (site, M4-T31).** A página diz o que é apagado, o que fica e os prazos, e o pedido é por e-mail ao contato público. Quem ainda tem o app é levado ao botão, mas não é obrigado a reinstalar.
+1. **Achar a conta:** pelo **código da conta** (o `userId`, que o Perfil passa a mostrar com botão de copiar) ou pelo nome de exibição com mais **dois** fatos que batam (mês em que começou, último dia de jogo, saldo aproximado, item comprado). O nome sozinho não basta: aparece na mesa e pode repetir. Sem achar **uma** conta, a resposta pede mais dados; não se exclui por palpite.
+2. **Agendar:** quem opera roda um roteiro SQL próprio (ensaio por padrão, como o ajuste manual), que marca `deletion_scheduled_at = agora + 7 dias` e `deletion_source = 'web'`. A conta segue funcionando.
+3. **Proteção contra pedido de outra pessoa:** nesses 7 dias, quem abrir o app vê "Pediram a exclusão desta conta pelo site", com **Cancelar** e **Excluir agora**. `POST /api/me/delete/cancel` (JWT, sem corpo) → `200 { "status": "active" }`, ou `409 NOTHING_SCHEDULED`. Abrir o app não cancela sozinho.
+4. **Vencido o prazo:** o worker segue os passos 1 a 3 acima.
+
+**`GET /api/me`** ganha dois campos (cliente antigo ignora):
+
+```json
+"links": { "google": true, "apple": false },
+"deletion": { "source": "web", "scheduledFor": 1798718400000 }   // null no caso comum
+```
+
+#### 3.8.7 O que a compra de fichas (M4-T39) tem de respeitar
+
+A tabela de compras é da M4-T39. A exclusão impõe:
+1. O `chip_ledger` da compra leva em `ref_id` e na chave o **id interno** da compra, nunca o número da transação da loja. Assim o ledger não guarda dado da loja.
+2. `user_id` da compra é anulável. Na exclusão ele vira `NULL`, e são apagados o recibo bruto, o `purchaseToken` e o identificador de conta enviado à loja.
+3. **Fica:** loja, produto, número da transação, valor e moeda, fichas, datas e estado (creditada, reembolsada). **Por 5 anos**, contados do 1º dia do ano seguinte ao da compra, e depois é apagado. Motivo: o aviso de reembolso da loja chega pelo número da transação, e o prazo acompanha o fisco ([CTN, arts. 173 e 195](https://www.planalto.gov.br/ccivil_03/leis/l5172compilado.htm)), que é a hipótese de guarda por obrigação legal da [LGPD, art. 16, I](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm). **A confirmar:** se essa obrigação alcança uma pessoa física sem CNPJ, e por quanto tempo (P-542).
+4. **Reembolso depois da exclusão:** muda só o estado da compra. Nenhum lançamento, porque não há carteira.
+5. **Compra que chega depois da exclusão** nunca é creditada em conta excluída nem em outra conta. A M4-T39 define como recusá-la na loja, para o dinheiro voltar.
+6. Trocar de conta não leva as compras junto: as fichas são da conta que comprou.
+
+**Exemplo 9:** pacote de 5.000 fichas creditado, 1.200 gastas, conta excluída com 3.800 → `account_deleted −3.800`. Uma semana depois a loja reembolsa: a compra passa a "reembolsada", 0 linhas no ledger, nenhum saldo negativo.
+
+#### 3.8.8 Prazos de guarda (limpeza diária)
+
+Um serviço da api roda 1× por dia e vale para **todas** as contas, não só as excluídas. São os prazos propostos para P-78, P-114 (b) e parte da P-525. Ficam em `AccountRetention:*`, e a Política de Privacidade tem de dizer os mesmos números.
+
+| Dado | Prazo | Por que esse |
+|---|---|---|
+| `users.signup_ip_hash`, `signup_net_hash` | 8 dias do cadastro | O limite usa 24 h e o job de multi-conta usa 7 dias |
+| `refresh_tokens` | Até vencer (180 dias da emissão) | Antes disso a linha detecta reuso |
+| `ad_sessions` | 7 dias depois de vencer | O crédito já está no ledger |
+| `security_flags` de sinais | 180 dias | Revisão e reincidência |
+| `security_flags` `manual_adjust` e `flag_review` | Sem limpeza automática na v1.0 | Explicam lançamentos do ledger |
+| `signup_marks` de conta excluída | 12 meses da exclusão | Bônus repetido |
+| Conta parada | Sem exclusão automática na v1.0 (decisão do PO em aberto) | — |
+
+#### 3.8.9 Códigos de erro novos (REST)
+
+| HTTP | Código | Significado |
+|---|---|---|
+| 401 | `INVALID_PROOF` | Prova falsa, vencida, de outro app ou com id inutilizável. Texto único; o motivo vai só para o log, sem dado do jogador |
+| 401 | `PROOF_USED` | A mesma prova da Apple já teve efeito |
+| 401 | `INVALID_TICKET` | Troca de conta vencida ou já usada |
+| 409 | `LINK_CONFLICT` / `ALREADY_LINKED` | 3.8.3 |
+| 409 | `ACCOUNT_DELETING` | Exclusão em andamento |
+| 409 | `NOTHING_SCHEDULED` | Não há exclusão a cancelar |
+| 503 | `PROVIDER_UNAVAILABLE` | A loja não respondeu; sem efeito |
+
+#### 3.8.10 Configuração e o que o PO faz nos consoles
+
+| Chave (ambiente) | Valor | Segredo? |
+|---|---|---|
+| `Auth:Google:GamesApplicationId` | Id do projeto do Play Games | Não |
+| `Auth:Google:WebClientId` | Client id do tipo "Web", do servidor | Não |
+| `Auth:Google:WebClientSecret` | Segredo desse client | **Sim**: só no ambiente, nunca no repositório |
+| `Auth:Apple:BundleId` | `tech.mastsoft.limiar` | Não |
+
+Faltando a chave de uma loja, a rota dela responde `501` e o resto funciona. Configuração do Google pela metade derruba a partida.
+
+**Google** (depende da conta do Play, P-558): criar o jogo em *Play Games Services → Configuração*; conferir que os ids de jogador de nova geração estão ligados; criar a credencial **Android** (pacote `tech.mastsoft.limiar` e SHA-1 da assinatura do Play) e a credencial **Servidor do jogo** (client OAuth "Web"); cadastrar as contas de teste; **publicar** a configuração do Play Games; no formulário de segurança dos dados, informar o endereço da página de exclusão.
+**Apple** (idem): ligar *Game Center* no App ID e na versão do app no App Store Connect ([ajuda](https://developer.apple.com/help/app-store-connect/configure-game-center/overview-of-game-center/)); declarar o identificador do jogador na privacidade do app, porque o `teamPlayerID` exige.
+**VPS:** pôr as quatro chaves no `.env`. O servidor passa a chamar `oauth2.googleapis.com`, `games.googleapis.com` e `static.gc.apple.com`.
+
+**Dependências novas:** no servidor, **nenhuma** (`HttpClient` e `System.Security.Cryptography`). No app, proposta para a M4-T34 com `D-xxx` próprio: SDK oficial `play-services-games-v2` no Android e GameKit (do sistema) no iOS, por um canal nativo pequeno do próprio app.
+
+#### 3.8.11 Testes propostos (o Security leva ao `04`)
+
+| ID | Verifica |
+|---|---|
+| ACC-01 | Google: código falso, vencido, repetido, de outro client ou token de outro jogo → `INVALID_PROOF`, nada gravado |
+| ACC-02 | Apple: assinatura alterada, outro bundle id, `timestamp` fora da janela, cadeia errada, certificado vencido, id genérico → `INVALID_PROOF` |
+| ACC-03 | Apple: endereço da chave em outro host, com usuário, porta, query ou redirecionamento → recusado **sem** pedido de rede |
+| ACC-04 | A mesma prova da Apple duas vezes, inclusive em paralelo → um efeito só |
+| ACC-05 | Loja fora do ar ou lenta → `503`, sem transação aberta; o cadastro convidado continua |
+| ACC-06 | Vincular e entrar em outro aparelho: mesmo `userId`, saldo e itens; 0 linhas no ledger |
+| ACC-07 | Dois pedidos simultâneos com o mesmo perfil (`store` × `store`, `store` × `link`, `link` × `link`) → uma conta vinculada e no máximo um bônus |
+| ACC-08 | Conflito e troca (exemplos 2 e 3): saldos separados; ticket vencido, repetido ou de outra conta recusado; `SEATED` |
+| ACC-09 | Bônus: aparelho novo com perfil usado, e aparelho usado com perfil novo → 0 |
+| ACC-10 | Duas contas usadas no mesmo aparelho não sentam juntas, inclusive a recuperada |
+| ACC-11 | O 6º aparelho encerra a sessão mais antiga sem derrubar as outras |
+| ACC-12 | Id do jogador, código, token, segredo e assinatura não aparecem no banco nem nos logs |
+| DEL-01 | Exemplos 5 e 7: Σ do ledger = 0, tabelas da matriz apagadas, linha de `users` vazia |
+| DEL-02 | Exemplo 6: exclusão no meio da mão; `INV-02` e `INV-02-LEDGER` verdes; os outros jogadores recebem o pote certo |
+| DEL-03 | Exclusão em corrida com buy-in, recompra, compra na loja, login diário e crédito de anúncio → nunca sobra carteira, escrow ou lançamento depois do `account_deleted` |
+| DEL-04 | JWT ainda válido, refresh e hub recusados depois da marcação, inclusive após reiniciar a api |
+| DEL-05 | Queda da api entre os passos 1 e 3, e com escrow em quarentena → termina depois, uma vez só |
+| DEL-06 | Excluir e recriar no mesmo aparelho ou perfil → 0 fichas; limite de contas por IP continua contando |
+| DEL-07 | Pedido pela web: cancelar, excluir agora, vencer o prazo |
+| DEL-08 | Restaurar backup antigo e reaplicar a lista: a conta excluída não volta |
+| DEL-09 | `limiar_app` não apaga carteira, não muda `status` direto e não tira ninguém de `deleted` |
+| DEL-10 | Limpeza diária respeita os prazos de 3.8.8 e não toca em conta ativa além deles |
 
 ---
 
@@ -635,6 +927,61 @@ CREATE TABLE security_flags (
 8. **Cache de saldo** (SEC-M4L-08, SEC-M4L2-05; D-163): o `RebuyOffer.walletBalance` sai do último saldo conhecido em memória (`PgWalletService`), porque a thread da mesa não espera o banco. É só exibição: nenhum débito depende dele. Toda movimentação (buy-in, recompra, estorno, cash-out, compra, anúncio, login diário) o atualiza só depois do COMMIT. Se duas se cruzam na mesma conta, não dá para saber pela ordem de chegada qual saldo é o mais novo: o valor é descartado e o saldo é relido do banco em segundo plano, então um valor mais velho não fica por cima de um mais novo.
 9. **Ajuste manual** (P-152, D-169): o `admin_adjust` feito à mão segue só o roteiro `docs/release/ajuste-manual-de-fichas.md`: roda como `limiar_app`, só com a mesa sem escrow, com a chave `adjust:{mesa}:{conta}:{n}`, e grava na mesma transação o saldo, a linha do ledger e o registro com motivo e operador em `security_flags` (`kind = manual_adjust`). A decisão da revisão de uma flag é outra linha de `security_flags` (`kind = flag_review`); a flag original não muda.
 
+### 5.1 Migração da conta: vínculo, exclusão e prazos (M4-T33, D-177)
+
+Migração `AccountLinkAndDeletion`. Ainda não aplicada: entra no PR de código, que também junta o resultado ao DDL acima.
+
+```sql
+ALTER TYPE ledger_reason ADD VALUE 'account_deleted';   -- só o passo 3 da exclusão usa
+
+ALTER TABLE users
+  ALTER COLUMN device_hash DROP NOT NULL,                -- nulo só em conta excluída
+  ADD COLUMN deletion_scheduled_at timestamptz,          -- pedido pela web: quando vence
+  ADD COLUMN deletion_source varchar(4) CHECK (deletion_source IN ('app','web')),
+  ADD COLUMN deletion_requested_at timestamptz,          -- entrou em 'deleting'
+  ADD COLUMN deleted_at timestamptz,
+  ADD CONSTRAINT ck_users_status  CHECK (status IN ('active','banned','deleting','deleted')),
+  ADD CONSTRAINT ck_users_deleted CHECK ((status = 'deleted') = (deleted_at IS NOT NULL)),
+  ADD CONSTRAINT ck_users_device  CHECK (device_hash IS NOT NULL OR status = 'deleted');
+CREATE INDEX ix_users_deletion ON users (status, deletion_scheduled_at)
+  WHERE status = 'deleting' OR deletion_scheduled_at IS NOT NULL;
+
+-- provider: guest | google (Play Games) | apple (Game Center).
+-- provider_subject das lojas: hex(HMAC-SHA256(pepper, provider ‖ ':' ‖ id do jogador)); nunca o id em claro.
+CREATE UNIQUE INDEX ux_auth_identities_user_provider ON auth_identities (user_id, provider);
+
+ALTER TABLE refresh_tokens
+  ADD COLUMN device_hash bytea,                          -- aparelho da sessão; nulo = anterior à migração
+  ADD COLUMN created_at timestamptz NOT NULL DEFAULT now();
+-- revoked_reason ganha 'ended' (sessão encerrada: não é reuso). O CHECK é recriado com o valor novo.
+
+CREATE TABLE signup_marks (                              -- bônus de cadastro já usado; sem user_id de propósito
+  subject_hash bytea PRIMARY KEY CHECK (octet_length(subject_hash) = 32),
+  blocked      boolean NOT NULL DEFAULT false,           -- perfil da loja de conta banida e excluída
+  release_on   date                                      -- nulo = há conta viva; senão, dia em que a marca é apagada
+);
+-- aparelho: sha256('limiar:mark:device:' ‖ device_hash) · loja: sha256('limiar:mark:store:' ‖ provider_subject)
+```
+
+**Bônus 1× por aparelho: a chave do ledger muda.** Hoje ela é `signup:{hash do aparelho}`, e o ledger não se edita: excluir a conta deixaria o hash do aparelho lá para sempre. Cadastro novo passa a usar `signup:{userId}`, e quem garante o "1× por aparelho" é o `INSERT` em `signup_marks` na mesma transação (chave primária). A migração cria as marcas a partir das chaves antigas e **não toca** no ledger. As linhas antigas existem só no staging, com dados de teste; a produção nasce com a chave nova.
+
+**`release_on`:** na exclusão, cada marca da conta recebe a data de hoje + 12 meses, a menos que outra conta não excluída use o mesmo aparelho. Se a marca volta a ser usada por uma conta nova, `release_on` volta a nulo.
+
+**Ordem das travas.** Entrada e vínculo: (1) `pg_advisory_xact_lock` do perfil da loja; (2) no cadastro, IP e depois aparelho, como hoje; (3) a linha de `users`. Exclusão: a linha de `users` com `FOR NO KEY UPDATE` (não `FOR UPDATE`, que travaria as chaves estrangeiras de um cash-out em andamento e poderia fechar ciclo), depois `table_escrow` (só leitura) e a carteira. O `FOR SHARE` em `users` das operações do jogador vem **antes** de tudo da §5 regra 5.
+
+**Privilégios.** O `limiar_app` continua **sem** `DELETE` nas tabelas da conta e sem `UPDATE` de `users.status`. Quem apaga são funções do `limiar_owner`, `SECURITY DEFINER` com `search_path` fixo, sem SQL dinâmico e com `EXECUTE` só para o `limiar_app`:
+
+| Função | Faz | Recusa |
+|---|---|---|
+| `limiar_request_deletion(user, source, wait)` | `app`: marca `deleting` e apaga os refresh (o worker faz o mesmo quando o agendamento da web vence). `web`: agenda, com `wait` ≥ 7 dias. Conta `banned`: marca o perfil da loja com `blocked` antes de trocar o status | Conta já em `deleting` ou `deleted` |
+| `limiar_cancel_deletion(user)` | Limpa o agendamento | Sem agendamento, ou já em `deleting` |
+| `limiar_finalize_deletion(user)` | O passo 3 de §3.8.6, inteiro | `status` diferente de `deleting`, ou `table_escrow` existente |
+| `limiar_purge_personal_data()` | A limpeza de §3.8.8, em lotes | — |
+
+Um trigger em `users` recusa tirar uma conta de `deleted` e só deixa `deleting` virar `deleted`. A função da M4-T39 que limpa as compras é chamada por `limiar_finalize_deletion`, na mesma transação.
+
+**O que o PR de código também muda:** `infra/postgres/grants.sql` e a matriz de `DbRolesTests`; o motivo `account_deleted` como saída externa nas consultas de conservação (`Limiar.LoadTest/sql/conservation.sql`, `docs/qa/economy-queries.sql`); a exportação horária e a reaplicação da lista de exclusões (`infra/backup`, P-541); o roteiro SQL do pedido pela web (`docs/qa`). O cache de saldo (regra 8) descarta a conta na marcação.
+
 ---
 
 ## 6. Estrutura do monorepo
@@ -804,3 +1151,4 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 | 2026-12-23 | D-163 | §3.7 e §5 regra 8 (`fix/p119-saldo-compra-limite-lobby`, P-119 em parte: SEC-M4L2-05 c, SEC-M4L2-08 e SEC-R141-03; Security revisa, toca saldo e limites): a compra na loja atualiza o cache de saldo depois do COMMIT, e movimentações cruzadas da mesma conta releem o saldo em vez de aceitar a ordem de chegada; `/api/me`, `/api/wallet` e `/api/rooms` com 120 req/min por usuário, em balde próprio. Sem migração, sem mudança no ledger e sem mudança no contrato SignalR (`protocolVersion` 1) | Backend & Engine Dev |
 | 2026-12-23 | D-167 | §3.4, §5 regras 4, 6 e 7 e §7 (`fix/p119-trava-quarentena`, resto de servidor da P-119: SEC-M4L2-06 e SEC-M4L2-07; Security revisa, toca o ledger): sem a trava de instância não há débito novo (conferida no banco antes e depois de cada um; recusa `SERVER_DRAINING`, reversível) nem devolução de escrow órfão, e a queda dela é vista na hora; a `INV-02-LEDGER` vale nos dois lados com assento em quarentena ou retido; assento parado por mais de 5 min vira alerta (`longHeldSeats` em `GET /admin/integrity`). Também, a pedido do Orquestrador: §3.7 com as releituras do saldo na volta da mesa (P-483, #207) e §5 regra 9 com o ajuste manual de fichas (P-152, D-169, #211). Sem migração e sem mudança no contrato SignalR (`protocolVersion` 1) | Backend & Engine Dev |
 | 2026-12-24 | D-181 | §1, §6 e §7 (`docs/borda-coolify-staging-fora-do-coolify`, P-39, P-16, P-113): a borda do staging é o Traefik do Coolify, com as rotas versionadas em `infra/traefik`; o Caddy de `infra/proxy` fica para VPS sem Coolify; a api tem IP fixo na `edge-limiar`; o compose repassa `Ads__AdMob__AdUnitIds__0/1`. Diagrama corrigido para PostgreSQL 17. Sem mudança no contrato SignalR (`protocolVersion` 1) | Backend & Engine Dev |
+| 2026-12-24 | D-177 | §3.7, §3.8 e §5.1 novas (`docs/m4-t33-spec-conta`, M4-T33, P-522; Security revisa: auth, ledger e dados pessoais): vínculo da conta convidada ao Google Play Games e ao Game Center com prova validada no servidor, entrada em aparelho novo, conflito sem somar saldos, exclusão de conta pelo app e pela web, limites para a compra de fichas (M4-T39) e prazos de guarda propostos (P-78, P-114 b, P-525). Só a spec: o código vem em outro PR. `protocolVersion` continua 1 | Backend & Engine Dev |
