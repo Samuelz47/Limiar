@@ -47,6 +47,11 @@ services:
       # Auth guest (M4-T3, 03 §3.7): em Production a connection string e o pepper são obrigatórios (fail-fast).
       # Pepper: >= 32 bytes, só pelo .env.
       Auth__DevicePepper: ${DEVICE_PEPPER:-}
+      # Conta salva na loja (M4-T33, 03 §3.8.10). Vazio: a loja responde 501 e o resto funciona. Google pela metade: a api não sobe.
+      Auth__Google__GamesApplicationId: ${GOOGLE_GAMES_APPLICATION_ID:-}
+      Auth__Google__WebClientId: ${GOOGLE_WEB_CLIENT_ID:-}
+      Auth__Google__WebClientSecret: ${GOOGLE_WEB_CLIENT_SECRET:-}
+      Auth__Apple__BundleId: ${APPLE_BUNDLE_ID:-}
       # Blocos Rewarded aceitos no SSV (P-113): 0 = Android, 1 = iOS. SEM valor aqui de propósito: o compose repassa a
       # variável do .env e, se ela não existir, não a cria. Com `${...:-}` a lista teria um item vazio e recusaria todo anúncio.
       Ads__AdMob__AdUnitIds__0:
