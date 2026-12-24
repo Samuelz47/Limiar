@@ -317,8 +317,20 @@ Só o que está no texto oficial. **[REVISÃO JURÍDICA]**
 | MP 1.394/2026, arts. 1º e 3º `[B6]` | Proíbe aposta de quota fixa, inclusive em jogo on-line. Aposta: pôr "determinado valor em risco na expectativa de obtenção de prêmio cujo montante é definido por fator de multiplicação" | Leitura: não alcança. O pote vem dos jogadores, sem multiplicador, e não é prêmio em dinheiro. A MP tramita e pode mudar |
 | Marco Legal dos Jogos, Lei 14.852/2024, art. 5º, p. único `[B13]` | Não é "jogo eletrônico" o jogo "que ofereça algum tipo de aposta, com prêmios em ativos reais **ou virtuais**, ou que envolva resultado aleatório" | Pela letra, o Limiar pode ficar **fora** do Marco Legal, com ou sem venda, e sem os benefícios dele. O art. 17 (compra por criança só com consentimento do responsável) é atendido por não vender a menor |
 | CDC, art. 49 `[B14]` | Quem contrata fora do estabelecimento pode desistir em **7 dias** e recebe tudo de volta | O texto não abre exceção para conteúdo digital já usado, e não diz que ela existe. Por isso o `02` §8.6 aceita sempre no prazo e recolhe as fichas. **Dúvida:** se a dívida de fichas pode ser vista como ônus ao consumidor |
-| CDC, art. 39, I e IX `[B14]` | Veda impor limite quantitativo "sem justa causa" e recusar venda a quem paga à vista | **Dúvida:** se proteger o jogador e conter abuso é justa causa para o teto de gasto e a suspensão por reembolsos. Mitigação: regra escrita nos Termos, igual para todos, com revisão manual |
+| CDC, art. 39, IX `[B14]` | Veda recusar venda a quem paga à vista | **Dúvida:** se proteger o jogador e conter abuso é justa causa para suspender a compra depois de 3 reembolsos (`02` §8.7). Mitigação: regra escrita nos Termos, igual para todos, com revisão manual |
 | Decreto 7.962/2013, arts. 2º, 4º e 5º `[B15]` | Quem vende por meio eletrônico mostra "em local de destaque" **nome, CPF ou CNPJ, endereço físico** e eletrônico; resumo antes da compra; confirmação imediata; resposta em até 5 dias; como exercer o arrependimento | Pelos contratos, no Brasil **quem vende é o desenvolvedor, nas duas lojas**: no Play, ele é o "merchant of record" fora dos países da lista do Google, e o Brasil não está nela `[G18]` `[G19]`; na Apple, ela age só como **agente** dele `[A15]`. **Leitura:** o fornecedor é o PO, e o app deve mostrar nome, CPF ou CNPJ e endereço. **Dúvida:** se a ficha pública da loja já cumpre isso (P-569) |
+
+**Precedente (ajuda, mas não prova que é lícito).** Jogos de pôquer 18+, com fichas que se compram, estão à venda nas lojas do Brasil:
+
+| App | Onde | Preço por item |
+|---|---|---|
+| PokerStars Play Money (A18) `[X1]` | App Store | R$ 9,90 a R$ 329,00 |
+| Zynga Poker (A18) `[X2]` `[X3]` | App Store; Google Play | até R$ 599,90; R$ 1,59 a R$ 3.749,99 |
+| WSOP, da Playtika (18 anos) `[X4]` | Google Play | R$ 0,30 a R$ 4.549,99 |
+
+- Limite de gasto publicado por eles: **não encontrado**. Os termos de uso não foram lidos, então isso não quer dizer que não exista.
+- Estar na loja mostra que Apple e Google aceitam o formato. Não mostra que uma autoridade brasileira o examinou.
+- **Contra:** em 2026-02-03 a procuradoria do estado de Washington (EUA) processou, entre outras, a Playtika e a Aristocrat, por 16 apps com fichas compradas e **sem saque**, entre eles World Series of Poker e Governor of Poker 3. A base é a lei de lá, que define jogo de azar pela aposta de "thing of value", e uma decisão de 2018 que incluiu a ficha virtual nisso `[X5]`. A lei brasileira usa outra definição, mas o caso mostra que "sem saque" não encerra a discussão em todo lugar.
 
 ### 7.6 Quanto a loja fica
 
@@ -352,7 +364,7 @@ Quais impostos são, quanto somam e se mudam entre CPF e CNPJ: pergunta para con
 4. Informar o **CPF ou CNPJ** na conta `[A15]`. Depois, **Tax Forms → Add Tax Info.** Todo desenvolvedor preenche um formulário dos EUA; fora de lá, a tela faz perguntas e escolhe o certo (W-8BEN, W-8BEN-E ou W-8ECI) `[A13]`. Depois de enviado, correção só pelo suporte.
 5. Inscrever-se no **App Store Small Business Program** (10% em vez de 21%) `[A14]`.
 6. Declarar a situação de "trader", mesmo sem vender na Europa `[A10]`.
-7. Criar os 3 produtos **consumíveis**: `chips_5k`, `chips_15k`, `chips_35k`, com os preços do `02` §8.1, só no Brasil. Refazer o questionário de idade.
+7. Criar os 4 produtos **consumíveis**: `chips_5k`, `chips_15k`, `chips_35k`, `chips_80k`, com os preços do `02` §8.1, só no Brasil. Refazer o questionário de idade.
 8. Gerar a chave da API do servidor e cadastrar o endereço dos avisos de reembolso. A M4-T39 dirá o endereço e onde guardar a chave. **Nunca** colar a chave em conversa ou no repositório.
 
 **Google Play** (Play Console, com a conta proprietária)
@@ -360,7 +372,7 @@ Quais impostos são, quanto somam e se mudam entre CPF e CNPJ: pergunta para con
 2. Cadastrar a conta bancária, no **mesmo país** do perfil `[G16]`.
 3. Responder à verificação do Brasil quando o Google pedir (e-mail "Informações importantes sobre sua Conta do Google" e aviso no console): nome, endereço com comprovante, CPF e, para empresa, CNPJ `[G4]`.
 4. **Associated developer accounts:** criar o grupo de contas e aceitar a **taxa de 15%**. Sem inscrição, ela não vale `[G17]`.
-5. Criar os mesmos 3 produtos, com os mesmos preços, só no Brasil. Refazer a classificação de conteúdo e declarar compras no app.
+5. Criar os mesmos 4 produtos, com os mesmos preços, só no Brasil. Refazer a classificação de conteúdo e declarar compras no app.
 6. Criar a conta de serviço para o servidor, com permissão de ver dados financeiros (a lista de compras anuladas exige) `[G11]`. O passo exato sai na M4-T39.
 7. Ao devolver dinheiro, sempre com **revogar** a compra (§7.2).
 
@@ -441,6 +453,13 @@ Quais impostos são, quanto somam e se mudam entre CPF e CNPJ: pergunta para con
 - `[B13]` Lei nº 14.852/2024 (Marco Legal dos Jogos Eletrônicos): https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2024/lei/l14852.htm ; regulamento, Decreto nº 13.138/2026, que na proteção de menores remete ao Decreto 12.880: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2026/decreto/d13138.htm
 - `[B14]` Lei nº 8.078/1990 (CDC): https://www.planalto.gov.br/ccivil_03/leis/l8078compilado.htm
 - `[B15]` Decreto nº 7.962/2013 (comércio eletrônico): https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2013/decreto/d7962.htm
+
+**Precedentes (§7.5)**
+- `[X1]` PokerStars Play Money, App Store Brasil: https://apps.apple.com/br/app/pokerstars-play-money-poker/id606944207
+- `[X2]` Zynga Poker, App Store Brasil: https://apps.apple.com/br/app/zynga-poker-texas-holdem/id354902315
+- `[X3]` Zynga Poker, Google Play Brasil: https://play.google.com/store/apps/details?id=com.zynga.livepoker&hl=pt_BR&gl=BR
+- `[X4]` WSOP, Google Play Brasil: https://play.google.com/store/apps/details?id=com.playtika.wsop.gp&hl=pt_BR&gl=BR
+- `[X5]` Washington State Attorney General (2026-02-03): https://www.atg.wa.gov/news/news-releases/ag-s-office-sues-illegal-gambling-apps-have-taken-more-225-million
 
 ## Changelog
 | Data | ID | Resumo | Autor |
