@@ -13,7 +13,7 @@
 | #223 | P-502 e P-173: voltar do Android e bloco de teste próprio | **Aprovado** | `652e757` |
 | #226 | M4-T35: nomes na mesa | **Aprovado** | `f2e44ad` |
 | #227 | M4-T37: Política, Termos, FAQ e formulário de dados (pedido do Orquestrador) | **Aprovado** | `301937a` |
-| #229 | P-509: flag procedente | **Aprovado** | `786db38` |
+| #229 | P-509: flag procedente | **Aprovado** | `590f6f4` |
 
 **Veto:** nenhum.
 
