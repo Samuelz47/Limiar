@@ -12,6 +12,8 @@
 	}
 	# Log padrão (erros de TODOS os sites; P-524, D-176): sem isto um 502 grava a URI inteira e o IP do jogador. Mascara o
 	# IP (IPv4 /24, IPv6 /48), cobre o ?access_token= e tira os cabeçalhos que repetem IP ou URL.
+	# Limite (SEC-R221-02): o filtro cobre os campos, não o `msg`. Um envio cortado no meio do corpo ainda escreve o IP
+	# inteiro no `msg` ("read tcp …->a.b.c.d:porta"), então não prometa que o IP nunca aparece.
 	log default {
 		format filter {
 			wrap json

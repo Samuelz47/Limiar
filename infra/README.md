@@ -261,8 +261,11 @@ O teste do script roda sem a VPS e sem Docker: `./monitor/test-integrity-watch.s
 ```bash
 cd /srv/limiar/infra && git pull --ff-only
 sed -i '/^TELEGRAM_BOT_TOKEN=/d;/^TELEGRAM_CHAT_ID=/d' .env
-read -rsp 'Cole o token e aperte Enter: ' T; echo      # não aparece na tela nem fica no histórico
-printf '\nTELEGRAM_BOT_TOKEN=%s\n' "$T" >> .env; unset T; chmod 600 .env
+```
+Agora cole **a linha abaixo sozinha** (junto com outra, o terminal pode engolir o comando e o token apareceria na tela), aperte
+Enter, cole o token quando ela pedir (ele não aparece na tela nem fica no histórico) e aperte Enter de novo:
+```bash
+read -rsp 'Cole o token e aperte Enter: ' T; echo; chmod 600 .env; printf '\nTELEGRAM_BOT_TOKEN=%s\n' "$T" >> .env; unset T
 ```
 
 **4. Achar o chat id** (o número da sua conversa com o bot):
@@ -273,7 +276,8 @@ Sai uma linha como `TELEGRAM_CHAT_ID=123456789`. Grave-a, trocando o número pel
 ```bash
 echo 'TELEGRAM_CHAT_ID=123456789' >> .env
 ```
-Se disser `nenhuma conversa`, repita o passo 2 (o Telegram só guarda as mensagens por 24 h) e rode de novo. Para avisar um
+Se sair mais de uma linha (um estranho que achou o bot também aparece), o número certo é o que fizer a mensagem do passo 5
+chegar no **seu** celular. Se disser `nenhuma conversa`, repita o passo 2 (o Telegram só guarda as mensagens por 24 h) e rode de novo. Para avisar um
 grupo: ponha o bot no grupo, mande `/start@<usuario_do_bot>` lá e use o número negativo que aparecer.
 
 **5. Testar o canal:**
