@@ -1,6 +1,8 @@
-# Perguntas frequentes (FAQ) do Limiar
+<!-- Documento público (site e loja). Fontes e riscos: docs/release/README.md. -->
 
-> Rascunho em PT-BR para o site e a loja. Alinhado com `termos.md` e `docs/02`. Pontos **[A CONFIRMAR]** dependem de decisão do PO ou de revisão jurídica.
+# Perguntas frequentes do Limiar
+
+Contato: **mastsoftware.contato@gmail.com** · [Termos de Uso](https://limiar.mastsoft.tech/termos) · [Política de Privacidade](https://limiar.mastsoft.tech/privacidade)
 
 ## O jogo
 
@@ -8,95 +10,97 @@
 Cada mão sorteia um limite de 5 a 12. Você recebe 3 cartas, mostra 1 e todos apostam. Depois, em turnos, cada um decide **Puxar** (comprar mais uma carta aberta) ou **Parar**. Há uma segunda rodada de apostas e, no fim, vence quem chegar mais perto do limite sem passar. Se todos estourarem, vence a maior soma.
 
 **Uma carta pode ser negativa?**
-Sim. Existe a carta −1, que pode "salvar" uma mão que já estourou.
+Sim. A carta −1 pode salvar uma mão que já estourou.
 
 **Quantas pessoas jogam por mesa?**
-De 4 a 6 participantes, entre humanos e bots.
+De 4 a 6 participantes, entre pessoas e bots.
 
-**O que acontece se eu demorar para jogar?**
-Cada turno tem 10 segundos. Se o tempo acabar, o servidor faz a jogada padrão por você; com inatividade repetida você pode ser removido da mesa.
+**E se eu demorar para jogar?**
+Cada turno tem 10 segundos. Se o tempo acabar, o servidor faz a jogada padrão por você; com inatividade repetida, você pode ser retirado da mesa.
 
-**Posso jogar offline?**
+**Posso jogar sem internet?**
 Não. As mesas são online e o servidor controla tudo.
 
-## Fichas e dinheiro
+## Fichas, compras e dinheiro
 
 **As fichas valem dinheiro?**
-Não. São virtuais, **sem valor monetário**.
+Não. São virtuais, sem valor em dinheiro.
 
+**Posso sacar ou trocar fichas por dinheiro ou prêmio?**
+Não. Nunca. Também não dá para vender ou passar fichas para outra conta.
+
+<!-- venda:inicio -->
 **Posso comprar fichas?**
-Não. O Limiar não tem compras no aplicativo.
+⏳ **Em construção.**<!-- M4-T39, M4-T40 --> Em breve você poderá comprar pacotes com um número fixo de fichas, só pela cobrança da App Store ou do Google Play, dentro da Loja do jogo. É opcional: são as mesmas fichas que se ganham de graça, e não há sorteio nem caixa surpresa. Só maiores de 18 anos, e a compra só abre se a loja confirmar essa idade. Há um limite de gasto por dia e a cada 30 dias.
 
-**Posso trocar fichas por dinheiro, prêmios ou dar a outro jogador?**
-Não. Elas não são resgatáveis nem transferíveis.
+**Comprei por engano ou quero desistir. E agora?**
+Pela lei brasileira, você tem **7 dias** para desistir de uma compra pela internet. No Google Play, peça ao Google ou escreva para nós (dentro dos 7 dias, aceitamos mesmo que as fichas já tenham sido usadas). Na App Store, o pedido é à Apple, em [reportaproblem.apple.com](https://reportaproblem.apple.com). Quando o dinheiro volta, as fichas do pacote são retiradas; o que já foi gasto é descontado das próximas fichas que você receber, sem cobrança em dinheiro.
 
-**Como consigo mais fichas?**
-Pelo bônus de boas-vindas (2.000 fichas), pelo bônus de login diário (sequência de 7 dias: 200, 250, 300, 400, 500, 650 e 1.000) e por vídeos premiados opcionais (3 por dia, 300 fichas cada).
+**Paguei e as fichas não chegaram.**
+Um pagamento pendente só vira fichas quando a loja confirmar. Abra o jogo de novo com internet: a compra é retomada sozinha. Se não chegar, escreva para nós com o comprovante da loja.
+<!-- venda:fim -->
+
+**Como consigo fichas sem pagar?**
+Pelo bônus de boas-vindas (2.000 fichas), pelo bônus de login diário (200, 250, 300, 400, 500, 650 e 1.000, numa sequência de 7 dias) e por vídeos premiados opcionais (3 por dia, 300 fichas cada).
 
 **Fiquei sem fichas. E agora?**
-Você pode resgatar o bônus do dia e assistir aos vídeos premiados. Esses valores podem mudar. [A CONFIRMAR: texto sobre "piso" mínimo de fichas, se o PO adotar um.]
+Volte para resgatar o bônus do dia e assistir aos vídeos. A compra de fichas é sempre opcional.<!-- venda -->
 
 **O Limiar é jogo de azar com dinheiro?**
-Não. É um jogo de entretenimento com fichas de mentira; não há aposta com dinheiro de verdade nem prêmio real.
+Não há prêmio nem saque: nada do que você ganha no jogo vira dinheiro. É um jogo de cartas para diversão, com apostas de fichas virtuais, só para maiores de 18 anos. Ele não serve para treinar apostas de verdade.
 
 ## Bots e justiça
 
 **Eu jogo contra pessoas ou contra o computador?**
-Pode haver os dois. **Algumas cadeiras são ocupadas por jogadores controlados pelo sistema (bots)**. Eles seguem as mesmas regras e só veem o que um jogador humano veria naquele assento; não enxergam suas cartas ocultas nem o baralho. [A CONFIRMAR: se o aplicativo vai identificar os bots na mesa.]
+Os dois. **Algumas cadeiras são ocupadas por bots** do sistema. O jogo não marca na tela quem é bot. Eles seguem as mesmas regras e só veem o que um jogador naquele assento veria: nem suas cartas fechadas, nem o baralho.
 
 **Como sei que o jogo é justo?**
-O servidor embaralha com gerador de números aleatórios seguro, confere cada jogada e decide o resultado. O aplicativo só envia o que você quer fazer. Cartas ocultas nunca são enviadas a quem não pode vê-las.
+O servidor embaralha com um gerador de números aleatórios seguro, confere cada jogada e decide o resultado. O app só envia o que você quer fazer. Cartas ocultas nunca vão para quem não pode vê-las. Comprar fichas não muda as suas cartas nem as suas chances.
 
-## Anúncios
+## Vídeos
 
 **Por que há vídeos?**
-Para ganhar fichas extras, de forma **opcional**. Não há banners nem anúncios obrigatórios entre as mãos.
+Para ganhar fichas extras, se você quiser. Não há banners nem anúncios obrigatórios.
 
 **Assisti ao vídeo e não recebi as fichas.**
-A recompensa só é creditada depois que o servidor confirma a exibição. Aguarde alguns segundos; se não chegar, tente de novo mais tarde ou escreva para `<e-mail de contato>` com o horário aproximado.
+As fichas entram só depois que o servidor confirma a exibição. Aguarde um pouco; se não chegar, escreva para nós com o horário aproximado.
 
-**Posso assistir a vídeos durante uma partida?**
-Não. Só fora da mesa (lobby/recompensas).
+**Posso ver vídeos durante uma partida?**
+Não. Só fora da mesa.
 
-**Por que o limite diário reinicia em um horário estranho?**
-O "dia" do jogo é em UTC (meia-noite de Greenwich). No Brasil (UTC−3), vira às 21h.
+**Por que o limite diário vira num horário estranho?**
+O "dia" do jogo é em UTC. No Brasil (horário de Brasília), ele vira às 21h.
 
 ## Conta
 
 **Preciso criar conta?**
-Não. O jogo cria uma conta convidada automaticamente.
+Não. O jogo cria uma conta convidada sozinho.
 
-**Troquei de celular ou desinstalei o jogo. Perdi tudo?**
-Provavelmente sim. A conta convidada fica ligada ao aparelho, e a vinculação a um login (Google/Apple) **ainda não existe**. [A CONFIRMAR: previsão.]
+**Troquei de celular ou apaguei o jogo. Perdi tudo?**
+Se a conta não estiver salva, pode ter perdido. No iPhone, às vezes a conta volta ao reinstalar.
+Em breve você poderá salvar a conta com o Google Play Games (Android) ou o Game Center (iOS), sem cadastro nem senha. ⏳ **Em construção.**<!-- M4-T33, M4-T34 --> Uma conta salva no Android não abre no iPhone por esse caminho, e vice-versa.
 
 **Posso jogar em dois aparelhos ao mesmo tempo?**
-Não. Abrir a conta em outro aparelho encerra a sessão do primeiro.
+Não. Entrar em outro aparelho encerra a sessão do primeiro.
 
 **Como apago minha conta e meus dados?**
-`<A DEFINIR: processo de exclusão de dados, exigido pela LGPD e pelas lojas>`; enquanto não existir, escreva para `<e-mail de contato>`. [PENDÊNCIA: ver `README.md`.]
+No app, em `Perfil → Excluir conta`, ou pelo site, escrevendo para nós (com o código da conta que aparece no Perfil, a exclusão é agendada para 7 dias depois, para dar tempo de cancelar um pedido que não foi seu). ⏳ **Em construção.**<!-- M4-T33, M4-T34 --> Excluir apaga as fichas e os itens, inclusive os comprados, não é reembolso e não dá para desfazer. Detalhes em [Excluir conta](https://limiar.mastsoft.tech/excluir-conta).
 
 ## Regras de conduta
 
-**Posso ter mais de uma conta para ganhar mais bônus?**
-Não. O bônus de boas-vindas vale uma vez por aparelho, e contas múltiplas podem ser bloqueadas.
+**Posso ter várias contas para ganhar mais bônus?**
+Não. O bônus de boas-vindas vale uma vez por aparelho e por perfil de jogos.
 
-**Posso combinar jogadas com um amigo ou passar fichas de propósito?**
-Não. Isso é colusão/"chip dumping" e leva a ajuste de saldo e suspensão. O jogo também evita sentar na mesma mesa contas do mesmo aparelho ou rede.
-
-**Posso usar um programa para jogar por mim ou me ajudar?**
-Não.
+**Posso combinar jogadas ou passar fichas para um amigo?**
+Não. Isso é trapaça e pode levar a ajuste de saldo, suspensão ou encerramento. O jogo também não senta na mesma mesa contas do mesmo aparelho ou rede.
 
 **Fui punido por engano.**
-Escreva para `<e-mail de contato>` com o nome de exibição e o horário. [A CONFIRMAR: processo de recurso.]
+Escreva para nós com o nome que aparece no jogo e a data. Uma pessoa analisa e responde em até 15 dias.
 
 ## Idade e privacidade
 
 **Qual a idade mínima?**
-18 anos, no rascunho dos Termos. [A CONFIRMAR junto à classificação indicativa e à revisão jurídica.]
+18 anos.
 
 **Quais dados vocês coletam?**
-Dados da conta convidada, um identificador do aparelho em formato de hash, o endereço de rede (para evitar abuso) e dados de anúncios tratados pelo Google AdMob. Detalhes na Política de Privacidade `<URL>` [PENDENTE: não existe ainda].
-
-## Contato
-
-`<e-mail de contato>`
+Os da conta convidada, um código gerado de um identificador aleatório do aparelho, códigos gerados do endereço de rede, as mãos jogadas e os dados dos anúncios tratados pelo Google. Tudo está na [Política de Privacidade](https://limiar.mastsoft.tech/privacidade).

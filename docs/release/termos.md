@@ -1,96 +1,130 @@
+<!-- Documento público (site). Fontes, escolhas e riscos: docs/release/README.md. -->
+
 # Termos de Uso do Limiar
 
-> **RASCUNHO, não publicado.** Os trechos marcados com **[REVISÃO JURÍDICA]** precisam ser revistos por advogado antes de publicar. Valores e regras vêm de `docs/02-economy-and-ads.md` e `docs/01-game-design.md`; se mudarem, estes Termos mudam junto.
->
-> Versão: 0.1 (rascunho) · Última atualização: `<data de publicação>` · Responsável: `<nome da pessoa ou empresa responsável>` (**[REVISÃO JURÍDICA]**: definir a razão social e o CNPJ/CPF)
+Versão 1.0 · Vale a partir da publicação desta página.
+
+O Limiar é feito por **Samuel Gomes**, pessoa física, com o nome de estúdio **Mast Studio**. Contato: **mastsoftware.contato@gmail.com**.
 
 ## 1. Aceite
 
-Ao instalar ou usar o Limiar ("o jogo"), você concorda com estes Termos e com a Política de Privacidade (`<URL da Política de Privacidade>`). Se não concordar, não use o jogo.
+Ao instalar ou usar o Limiar ("o jogo"), você aceita estes Termos. Como tratamos seus dados está na [Política de Privacidade](https://limiar.mastsoft.tech/privacidade). Se não concordar, não use o jogo.
 
 ## 2. O que é o Limiar
 
-O Limiar é um jogo de cartas online, de entretenimento, para jogar em mesas de 4 a 6 participantes. As apostas são feitas **somente com fichas virtuais do próprio jogo**.
+É um jogo de cartas online, só para diversão, em mesas de 4 a 6 participantes. As apostas são feitas com **fichas virtuais** do próprio jogo. **Não há prêmio em dinheiro, saque nem troca de fichas por qualquer coisa de valor.**
 
 ## 3. Quem pode jogar
 
-- Você precisa ter **18 anos ou mais** (ou a idade mínima legal para aceitar estes Termos no seu país, se maior). **[REVISÃO JURÍDICA]**: a idade mínima deve acompanhar a classificação indicativa escolhida (ver `ficha-da-loja.md`) e a legislação aplicável (ECA Digital, LGPD, regulação de jogos); a regra de 18 anos é uma escolha conservadora.
-- Menores de idade só podem usar com autorização e supervisão de pai, mãe ou responsável legal, se a classificação final e a lei permitirem.
+- Só **maiores de 18 anos**. Essa é a regra do jogo, mesmo que a loja mostre uma faixa etária diferente.
+- Se soubermos que uma conta é de menor de 18 anos, vamos encerrá-la e apagar os dados dela. Se o menor tiver comprado fichas, o responsável pode pedir o reembolso à loja ou pelo nosso contato.
 
-## 4. Fichas virtuais: sem valor em dinheiro
+## 4. Fichas virtuais
 
-- As fichas **não têm valor monetário**, **não podem ser compradas** (o jogo não tem compras no aplicativo), **não podem ser trocadas, sacadas, vendidas ou transferidas** entre jogadores nem convertidas em dinheiro, prêmios ou vantagens fora do jogo.
-- Você não ganha nem perde dinheiro de verdade jogando. Resultados no Limiar não indicam nem garantem sucesso em jogos de azar com dinheiro.
-- As fichas só entram na sua carteira pelas formas que o jogo oferece: bônus de boas-vindas da conta, bônus de login diário e vídeos premiados opcionais (item 6). O jogo pode ajustar esses valores com aviso no aplicativo, para manter a economia equilibrada.
-- Fichas gastas em itens cosméticos (item 7) não são reembolsáveis.
-- Podemos corrigir saldos que resultem de erro técnico, fraude ou abuso, e podemos reiniciar ou limitar a economia do jogo se necessário. **[REVISÃO JURÍDICA]**: cláusula de ajuste de saldo e proporcionalidade.
+- **Fichas não são dinheiro.** Não têm valor em dinheiro, não podem ser sacadas, vendidas, trocadas por prêmios, produtos ou serviços, nem enviadas para outra conta. Dentro da mesa, elas passam de um jogador para outro pelas jogadas, como manda a regra do jogo.
+- Você recebe fichas assim:
+  - **boas-vindas:** 2.000 fichas, uma vez por aparelho (e, com a conta salva, uma vez por perfil de jogos);
+  - **bônus de login diário:** 200, 250, 300, 400, 500, 650 e 1.000 fichas numa sequência de 7 dias (se pular um dia, volta ao primeiro);
+  - **vídeos premiados opcionais:** até 3 por dia, 300 fichas cada;
+  - **compra** de pacotes de fichas pela loja do seu celular. ⏳ **Em construção.**<!-- M4-T39, M4-T40 --><!-- venda -->
+- O "dia" do jogo vira à meia-noite em UTC (21h no horário de Brasília).
+- Podemos mudar os valores das fichas grátis para manter o jogo equilibrado; o valor novo aparece no jogo. Isso não tira fichas que você já tem.
+- Podemos corrigir saldos que venham de erro técnico, fraude ou abuso, e explicamos o motivo se você perguntar.
 
-## 5. Mesas, jogadores e **jogadores controlados pelo sistema (bots)**
+<!-- venda:inicio -->
+## 5. Compra de fichas
 
-- **Algumas cadeiras nas mesas são ocupadas por jogadores controlados pelo sistema (bots).** Eles seguem as mesmas regras do jogo e recebem apenas as informações que um jogador humano naquele assento receberia. Os bots usam fichas da "banca da casa", não do saldo de nenhum usuário.
-- Não garantimos quantos adversários serão humanos nem a proporção de bots em cada mesa.
-- O servidor embaralha as cartas, controla o tempo dos turnos, confere cada jogada e decide o resultado. Se você deixar o tempo de um turno acabar, o jogo faz a ação padrão por você e, após inatividade repetida, pode removê-lo da mesa.
-- **[REVISÃO JURÍDICA / DECISÃO DO PO]**: confirmar se o aviso sobre bots também deve aparecer **dentro do aplicativo** (hoje, só os documentos descrevem; os `docs/` não preveem um selo "BOT" na mesa).
+⏳ **Em construção.**<!-- M4-T39, M4-T40 --> A compra ainda não está disponível. Quando estiver:
 
-## 6. Vídeos premiados (anúncios opcionais)
+**Quem vende:** Samuel Gomes (Mast Studio). CPF ou CNPJ: `[PO: P-569]`. Endereço: `[PO: P-569]`. E-mail: mastsoftware.contato@gmail.com. A loja do seu celular faz a cobrança.
 
-- O jogo pode oferecer vídeos premiados (rewarded ads), por meio do Google AdMob, em troca de fichas, **até 3 por dia** e **somente fora de uma mesa**. A recompensa é definida pelo servidor.
-- Assistir é sempre opcional. O jogo não tem banners nem anúncios intersticiais.
-- A recompensa só é creditada depois que o servidor confirma a exibição com o provedor de anúncios. Se a confirmação falhar, não há crédito.
-- O limite diário e a data são calculados em **UTC** (horário de Greenwich).
+- A compra é feita **somente pela cobrança da App Store ou do Google Play**, dentro da Loja do jogo, e nunca enquanto você está sentado numa mesa. O Limiar não recebe nem vê os dados do seu cartão.
+- O preço em reais aparece na tela da loja **antes** de você confirmar. Não há assinatura nem cobrança automática.
+- Você compra um pacote com um número certo de fichas. **Não há sorteio, caixa surpresa nem item de conteúdo desconhecido.**
+- As fichas entram na sua carteira depois que o nosso servidor confirma a compra com a loja. Se você pagou e as fichas não apareceram, escreva para o nosso contato com o comprovante.
+- Fichas compradas **não vencem** e não têm saque. Não é possível dá-las a outra pessoa.
+- **Só maiores de 18 anos:** a compra só abre se a sua loja (Google Play ou App Store) informar que você tem 18 anos ou mais. Se ela não informar, se você não autorizar ou se o recurso não existir no seu aparelho, a compra fica indisponível. Declarar a idade no jogo não substitui isso.
+- Há um **limite de gasto** por dia e a cada 30 dias, somando as contas do mesmo aparelho, mostrado na tela de compra. Se um pagamento válido passar do limite por atraso ou coincidência, as fichas são entregues mesmo assim.
+- Tudo o que se compra com dinheiro também se consegue jogando de graça.
+- Você pode comprar numa conta convidada. Sem salvar a conta (seção 9), se perder a conta, perde também as fichas compradas: a loja não as recupera sozinha.
+- Ao pagar, você recebe as fichas na conta que fez o pedido. Um pagamento pendente só vira fichas quando a loja confirmar.
+- Podemos pausar ou encerrar a venda a qualquer momento. As fichas já compradas continuam suas.
 
-## 7. Loja de cosméticos
+### 5.1 Desistência (7 dias) e reembolso
 
-Você pode usar fichas para desbloquear itens visuais (verso de cartas, avatares, temas de mesa). São itens de uso pessoal, sem valor fora do jogo, **não revendáveis nem reembolsáveis**, e o jogo pode alterar o catálogo ou os preços.
+- Pela lei brasileira (art. 49 do Código de Defesa do Consumidor), você pode desistir de uma compra feita pela internet em até **7 dias**, sem precisar dizer o motivo.
+- **Google Play:** peça ao Google ou escreva para **mastsoftware.contato@gmail.com**. Se o pedido chegar a nós dentro dos 7 dias, aceitamos sempre, mesmo que você já tenha usado as fichas. **App Store:** o pedido é feito à Apple, em [reportaproblem.apple.com](https://reportaproblem.apple.com), que decide.
+- Depois dos 7 dias, vale a regra de cada loja e os direitos que a lei do consumidor garante, por exemplo quando o que você comprou tem defeito. Respondemos às mensagens em até 5 dias. Não fazemos devolução parcial.
+- **Dinheiro devolvido, fichas devolvidas.** Quando o reembolso é confirmado, o número de fichas do pacote é retirado da sua carteira. Se você já gastou parte delas, a diferença fica como **fichas a devolver**, descontadas das próximas fichas que você receber (bônus, vídeos e o que sobrar ao sair da mesa). O saldo nunca fica negativo, não há juros, prazo nem cobrança em dinheiro, e as fichas que estão na mesa não mudam durante o jogo. Itens de aparência comprados com fichas continuam seus. Enquanto houver fichas a devolver, não é possível fazer nova compra.
+- Se a loja desfizer o reembolso, as fichas voltam.
+- **Três reembolsos em 180 dias** suspendem novas compras até uma pessoa analisar. Você continua podendo jogar.
+- Itens da loja de aparência, pagos com fichas, não são reembolsáveis.
+<!-- venda:fim -->
 
-## 8. Conta convidada e perda de conta
+## 6. Mesas, jogadores e bots
 
-- Você começa com uma **conta convidada (guest)**, criada automaticamente no seu aparelho, sem e-mail nem senha.
-- **Se você desinstalar o aplicativo, limpar os dados, trocar de aparelho ou perder o acesso, a conta convidada e seus saldos e itens podem ser perdidos de forma definitiva**, pois não há como recuperá-la sem um login vinculado. Um recurso para vincular a conta a um login (por exemplo Google ou Apple) está previsto, mas **ainda não está disponível**.
-- Só um aparelho joga por vez em cada conta; abrir a conta em outro aparelho encerra a sessão do primeiro.
-- Contas inativas por longo período podem ser removidas. **[REVISÃO JURÍDICA]**: prazo de inatividade e retenção (ligar à Política de Privacidade).
+- **Algumas cadeiras nas mesas são ocupadas por jogadores controlados pelo sistema (bots).** Eles seguem as mesmas regras e só recebem o que um jogador humano naquele assento receberia. Usam fichas da "banca da casa", nunca do saldo de um usuário. **O jogo não marca na tela quem é bot**, e não garantimos quantos adversários serão pessoas.
+- O servidor embaralha as cartas, controla o tempo dos turnos, confere cada jogada e decide o resultado. Se o tempo de um turno acabar, o jogo faz a ação padrão por você; com inatividade repetida você pode ser retirado da mesa.
 
-## 9. Condutas proibidas e anti-abuso
+## 7. Vídeos premiados
 
-É proibido, entre outras coisas:
-1. Criar várias contas para receber bônus repetidos (farm de contas), inclusive por emulador, aparelho adulterado ou automação.
-2. **Combinar jogadas** com outros jogadores (colusão), transferir fichas de propósito entre contas ("chip dumping") ou jogar contra si mesmo.
+- São **opcionais** e mostrados pelo Google (AdMob): até 3 por dia, só **fora** de uma mesa. Não há banners nem anúncios obrigatórios.
+- As fichas só entram depois que o servidor confirma que o vídeo foi exibido. Se a confirmação falhar, não há crédito.
+
+## 8. Loja de itens
+
+Você pode usar fichas para liberar itens de aparência (verso das cartas, avatares e temas de mesa). São para uso na sua conta, sem valor fora do jogo, e não podem ser vendidos, trocados ou devolvidos em fichas. Os itens não dão vantagem no jogo. Podemos mudar o catálogo e os preços em fichas.
+
+## 9. Sua conta
+
+- Você começa com uma **conta convidada**, criada no seu aparelho sem cadastro, e-mail ou senha.
+- Só um aparelho joga por vez em cada conta.
+- Sem salvar a conta, se você trocar de aparelho ou apagar os dados do aplicativo, pode perder a conta, as fichas e os itens, sem como recuperar.
+- Você poderá **salvar a conta** com o Google Play Games (Android) ou o Game Center (iOS) para recuperá-la em outro aparelho, sem cadastro nem senha. ⏳ **Em construção.**<!-- M4-T33, M4-T34 --> Uma conta salva no Android não abre no iPhone por esse caminho, e vice-versa. Se o aparelho já tiver outra conta, você escolhe qual usar; elas **não são somadas**.
+- **Excluir a conta:** no app (`Perfil → Excluir conta`) ou pelo site, com um prazo de 7 dias para cancelar quando o pedido vem de fora do app. ⏳ **Em construção.**<!-- M4-T33, M4-T34 --> Veja [como excluir sua conta](https://limiar.mastsoft.tech/excluir-conta) e o que é apagado.
+- Excluir a conta apaga as fichas e os itens, **inclusive os comprados**, e isso não tem volta.
+
+## 10. O que é proibido
+
+1. Criar várias contas para ganhar bônus repetidos, inclusive com emulador, aparelho alterado ou automação.
+2. Combinar jogadas com outros jogadores, passar fichas de propósito entre contas ou jogar contra si mesmo.
 3. Usar programas, scripts, bots seus, leitura de rede ou qualquer ajuda automática para decidir ou enviar jogadas.
-4. Explorar falhas, burlar limites de vídeos e do bônus diário, alterar data e hora do aparelho, forjar confirmações de anúncios ou tentar acessar informações de outros jogadores.
-5. Ofender, assediar ou usar nomes de exibição ilegais, discriminatórios ou que violem direitos de terceiros.
+4. Explorar falhas, burlar limites, mudar a data do aparelho, falsificar confirmações de anúncio ou de compra, ou tentar ver informações de outros jogadores.
+5. Vender ou negociar contas ou fichas, dentro ou fora do jogo.
 
-Para proteger o jogo, usamos medidas de segurança e detecção, por exemplo: o jogo **não senta** na mesma mesa contas que partilham o mesmo aparelho ou a mesma faixa de rede, e limita contas convidadas novas por rede e período. Em caso de abuso ou suspeita fundamentada, podemos **zerar ou ajustar saldos, remover itens, suspender ou encerrar a conta**, sem aviso prévio quando houver risco ao jogo. **[REVISÃO JURÍDICA]**: contraditório, canal de recurso e prazos.
+Para proteger o jogo, por exemplo, não sentamos na mesma mesa contas do mesmo aparelho ou da mesma rede e limitamos contas novas por rede.
 
-## 10. Propriedade intelectual
+## 11. O que acontece em caso de abuso
 
-O jogo, sua marca "Limiar", textos, arte, sons e código são de `<titular>` ou licenciados a ele, e você recebe apenas uma licença pessoal, limitada, revogável e não exclusiva para uso do aplicativo. Não é permitido copiar, descompilar (salvo quando a lei permitir) ou redistribuir o jogo. As licenças de componentes de terceiros (por exemplo, fontes abertas) estão na tela "Licenças" do aplicativo. **[REVISÃO JURÍDICA]**: titularidade e a marca (ver `busca-de-marca.md`).
+- Regras automáticas apenas **marcam** um caso suspeito: **uma pessoa analisa antes** de qualquer punição.
+- Conforme a gravidade, podemos avisar, ajustar o saldo, remover itens, suspender ou encerrar a conta.
+- Você pode **contestar** escrevendo para mastsoftware.contato@gmail.com, com o nome que aparece no jogo e a data do problema. Respondemos em até 15 dias.
+- Se a conta for encerrada por descumprimento destes Termos, as fichas obtidas por abuso são retiradas. Sobre o que foi pago e ainda não usado, valem os direitos do consumidor: fale com a gente.
 
-## 11. Disponibilidade e mudanças
+## 12. Propriedade do jogo
 
-O jogo é oferecido "no estado em que está". Pode ter manutenções, instabilidade, erros e mudanças de regras, e versões antigas podem deixar de funcionar (o aplicativo avisa para atualizar). Podemos alterar ou encerrar o jogo; havendo encerramento, avisaremos com antecedência razoável. Fichas e itens não geram direito a reembolso, pois não foram comprados com dinheiro.
+O jogo, o nome Limiar, os textos, a arte, os sons e o código pertencem ao Mast Studio ou são usados com licença. Você recebe uma licença pessoal, limitada e não transferível para usar o aplicativo. Não copie, altere nem redistribua o jogo, salvo quando a lei permitir. As licenças de componentes abertos aparecem em **Perfil → Licenças**.
 
-## 12. Limitação de responsabilidade
+## 13. Disponibilidade, mudanças e encerramento
 
-Na extensão permitida pela lei, não respondemos por perdas indiretas, perda de dados de conta convidada ou indisponibilidade. Isso **não afasta** direitos que a lei do consumidor não permite limitar. **[REVISÃO JURÍDICA]**.
+O jogo pode ter manutenção, falhas e mudanças de regras, e versões antigas podem pedir atualização. Se um dia formos encerrar o Limiar, avisaremos no jogo ou nesta página com pelo menos **30 dias** de antecedência, vamos parar de vender fichas na data do aviso, e você poderá usar as suas até o fim. O encerramento não tira direitos que a lei garante sobre o que você pagou.
 
-## 13. Privacidade
+## 14. Responsabilidade
 
-O tratamento de dados está descrito na Política de Privacidade (`<URL da Política de Privacidade>`). **[PENDENTE]**: a política existe como **rascunho não publicado** (`politica-de-privacidade.md`); precisa ser revisada e publicada antes destes Termos. Em resumo:
+Respondemos pelos problemas do serviço como manda o Código de Defesa do Consumidor. Não respondemos quando provarmos que o defeito não existe ou que a culpa foi só sua ou de terceiro (art. 14, § 3º), por exemplo a sua internet ou o seu aparelho. Uma conta convidada não salva não pode ser recuperada por nós. **Nada aqui afasta os direitos do consumidor.**
 
-- Usamos os dados da conta convidada, um código gerado a partir de um identificador aleatório do aparelho e códigos gerados a partir do endereço de rede, para o jogo funcionar e para prevenir abuso.
-- Para os vídeos premiados, o aplicativo contata o Google (AdMob) quando você abre o Perfil e quando toca num vídeo. **Esse primeiro contato acontece antes de você responder a qualquer aviso de consentimento** e leva no mínimo o seu endereço IP. Tocar em `Privacidade dos anúncios` abre o formulário do Google.
-- Onde o aviso de consentimento é exigido, o anúncio segue a escolha que você fizer nele. Sem resposta, ou onde o aviso não é exigido, o aplicativo pede anúncio não personalizado. O Google trata os dados também conforme a política dele.
+## 15. Privacidade
 
-**[REVISÃO JURÍDICA]**: base legal do contato feito antes da resposta.
+O tratamento dos seus dados está na [Política de Privacidade](https://limiar.mastsoft.tech/privacidade). Um ponto importante: para os vídeos premiados, o aplicativo contata o Google quando você **abre o Perfil** e quando **toca num vídeo**, **antes** de qualquer resposta a um aviso de consentimento, levando no mínimo o seu endereço IP. No Brasil, o anúncio pedido é **não personalizado**.
 
-## 14. Mudanças nos Termos
+## 16. Mudanças nestes Termos
 
-Podemos atualizar estes Termos. Mudanças relevantes serão avisadas no aplicativo; continuar jogando depois do aviso significa aceitar a nova versão.
+Podemos atualizar estes Termos. Se a mudança for importante, avisamos no jogo ou nesta página antes de ela valer. Mudanças não valem para trás nem reduzem o que você já pagou.
 
-## 15. Lei aplicável e foro
+## 17. Lei e onde resolver
 
-Lei brasileira. Foro: `<comarca>` ou, para consumidores, o foro do domicílio do consumidor. **[REVISÃO JURÍDICA]**.
+Vale a lei brasileira. Se houver disputa, o consumidor pode entrar com a ação na cidade onde mora.
 
-## 16. Contato
+## 18. Fale com a gente
 
-`<e-mail de contato>` (a definir pelo PO; **não** usar e-mail pessoal sem decisão do PO).
+**mastsoftware.contato@gmail.com** · [Perguntas frequentes](https://limiar.mastsoft.tech/faq)

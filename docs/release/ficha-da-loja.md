@@ -1,17 +1,26 @@
-# Ficha da loja: rascunho (M4-T17)
+# Ficha da loja do Limiar
 
-> Rascunho 100% original em PT-BR. **Sujeito ao nome final** (`busca-de-marca.md`). Não cita programa, série, emissora, marca ou jogo de terceiros, e **não** usa as palavras "poker", "blackjack" nem "cassino". Nenhuma imagem foi gerada nesta task: as capturas de tela e o ícone vêm de assets já aprovados (M3).
+> Textos para colar no Google Play Console e no App Store Connect. O nome **Limiar** e o estúdio **Mast Studio** foram decididos (D-176); a busca de marca está em `busca-de-marca.md`. Fontes e riscos: `README.md`.
+>
+> ⏳ As frases sobre **compra de fichas** e **salvar a conta** só valem quando essas funções estiverem no app enviado (M4-T33/T34/T39/T40): até lá, use a versão "antes da compra" da nota no fim.
 
 ## Identidade
 
 | Campo | Texto | Limite |
 |---|---|---|
-| Nome | **Limiar** (provisório, ver `busca-de-marca.md`) | 30 caracteres (Google Play e App Store) |
-| Subtítulo (App Store) | Cartas, blefe e fichas de mentira | 30 |
-| Descrição curta (Google Play) | Jogo de cartas online com fichas virtuais: arrisque, blefe e pare no limite. | 80 |
-| Categoria | Jogos > Cartas (Card) | — |
-| Preço | Grátis, sem compras no app | — |
-| Idioma principal | Português (Brasil) | — |
+| Nome | **Limiar** | 30 caracteres |
+| Desenvolvedor (nome de estúdio) | **Mast Studio** (na Apple e no Play, a conta pessoal mostra o nome legal, não o do estúdio: P-538) | — |
+| Subtítulo (App Store) | Pare no limite. Blefe na mesa. | 30 |
+| Descrição curta (Google Play) | Jogo de cartas online: arrisque, blefe e pare no limite. Só maiores de 18. | 80 |
+| Categoria | Jogos > Cartas | — |
+| Preço | Grátis, **com compras no app** | — |
+| Idioma | Português (Brasil) | — |
+| País | Só Brasil | — |
+| Site | `https://limiar.mastsoft.tech` | — |
+| E-mail de suporte | mastsoftware.contato@gmail.com | — |
+| Política de Privacidade | `https://limiar.mastsoft.tech/privacidade` | — |
+| Termos de Uso | `https://limiar.mastsoft.tech/termos` | — |
+| Exclusão de conta (Play) | `https://limiar.mastsoft.tech/excluir-conta` | — |
 
 ## Descrição longa
 
@@ -23,55 +32,57 @@
 > • Mesas de 4 a 6 jogadores, em salas para todo ritmo: Novato, Intermediária e Alta.
 > • Cartas com valor de −1 a 7: uma carta pode salvar uma mão estourada.
 > • Aposte, aumente, pague ou desista. Blefar também faz parte.
-> • Rodadas rápidas, pensadas para jogar com uma mão só.
+> • Rodadas rápidas, para jogar com uma mão só.
 >
-> **Fichas virtuais, sem dinheiro de verdade**
-> As fichas do Limiar não têm valor em dinheiro, não podem ser compradas nem trocadas por prêmios. Você começa com fichas de boas-vindas, ganha mais com o bônus diário e, se quiser, assistindo a vídeos opcionais.
+> **Fichas virtuais**
+> As fichas não valem dinheiro, não podem ser sacadas e não se trocam por prêmios. Você começa com fichas de boas-vindas, ganha mais com o bônus diário e, se quiser, assistindo a vídeos. Há **compras opcionais no app** de pacotes com um número fixo de fichas; tudo o que se compra também se consegue de graça.
 >
 > **Personalize sua mesa**
-> Troque o verso das cartas, o avatar e o tema da mesa na loja de cosméticos, usando apenas as fichas do jogo.
+> Troque o verso das cartas, o avatar e o tema da mesa na loja de itens, com as fichas do jogo.
 >
 > **Jogo justo**
-> O servidor embaralha, confere cada jogada e decide o resultado: o seu celular só envia o que você quer fazer. As cartas ocultas nunca saem do servidor.
+> O servidor embaralha, confere cada jogada e decide o resultado: o seu celular só envia o que você quer fazer. As cartas ocultas nunca saem do servidor. Comprar fichas não muda as suas cartas nem as suas chances.
 >
 > **Bom saber**
-> • Algumas cadeiras nas mesas são ocupadas por **jogadores controlados pelo sistema (bots)**. Eles seguem as mesmas regras que você.
-> • O Limiar é um jogo de entretenimento, não oferece apostas com dinheiro de verdade nem chance de ganhar dinheiro ou prêmios reais.
-> • Contém anúncios em vídeo opcionais (com recompensa).
-> • Jogar não garante sucesso em jogos de apostas reais.
+> • **Somente para maiores de 18 anos.**
+> • Algumas cadeiras nas mesas são ocupadas por **bots** do sistema, que seguem as mesmas regras que você.
+> • Jogo só para diversão: não há prêmio nem saque.
+> • Contém anúncios em vídeo opcionais, com recompensa.
 
 ## Palavras-chave (App Store, 100 caracteres)
 
-`cartas,jogo de cartas,multijogador,blefe,estratégia,mesa,fichas,pixel,casual,online` (84 caracteres; sem termos de marca)
+`cartas,jogo de cartas,multijogador,blefe,estratégia,mesa,fichas,pixel,casual,online` (84)
 
-Evitar: poker, blackjack, 21, cassino, bet, aposta de verdade, nomes de programas e de jogos de terceiros.
+Não usar nomes de outros jogos, programas ou marcas, nem termos que sugiram jogo com dinheiro (cassino, apostas reais, ganhar dinheiro).
 
-## Classificação etária sugerida
+## Novidades da primeira versão
 
-| Sistema | Sugestão | Motivo |
+> Primeira versão do Limiar: mesas online de 4 a 6 jogadores, três salas, bônus diário, vídeos premiados e itens para personalizar a mesa.
+
+## Classificação etária
+
+| Loja | Resposta | Faixa |
 |---|---|---|
-| Brasil (ClassInd / IARC no Google Play) | **12 anos** (provável, a confirmar no questionário) | Hipótese a confirmar: o questionário do IARC pergunta sobre jogos de azar simulados, e é comum que isso eleve a faixa mesmo sem dinheiro. Sem sexo, sem violência, sem compras. **Não verifiquei os guias oficiais da ClassInd/IARC nesta task.** |
-| Google Play (IARC) | Responder: "simulated gambling: sim"; "compras de dinheiro real: não"; "anúncios: sim" | Fichas virtuais, sem compra, sem resgate. |
-| App Store | **12+** ("Simulated Gambling: Infrequent/Mild") ou **17+** se escolher "Frequent/Intense" | A Apple pede a frequência de "Simulated Gambling"; como todas as mãos envolvem apostas simuladas, o mais seguro é responder "frequente" e aceitar 17+; a decisão exata é do PO ao preencher o questionário. |
-| PEGI/USK (se aplicável) | Não verificado; PEGI não é exigido nas lojas-alvo | Idem. |
+| App Store | Jogo de azar simulado **frequente**; anúncios; compras no app | **18+** ([valores da Apple](https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions/)) |
+| Google Play (IARC, no Brasil ClassInd) | Respostas verdadeiras (`formulario-de-dados.md` §6) | A que o questionário der; o esperado é **18** (`politica-das-lojas.md` §1.2). Público-alvo: **só 18+** |
 
-Por que essa faixa: o produto é uma **simulação de jogo de cartas com apostas em fichas virtuais sem valor, sem compra e sem prêmio real**; ainda assim, as lojas classificam "apostas simuladas" como tema de maior idade. **Pendência do PO:** responder os questionários oficiais e confirmar a faixa final (revisão jurídica sugerida, especialmente quanto à regulação brasileira de apostas e à política de "Real-Money Gambling" do Google e da Apple, que **não** se aplica a este app por não envolver dinheiro).
+Os Termos pedem 18 anos em qualquer caso.
 
-## Segurança dos dados (rascunho, a validar)
+## Capturas de tela e arte (falta produzir)
 
-| Item | Coleta | Observação |
+**Nenhuma imagem foi gerada nesta task.** Falta, e precisa da decisão do PO sobre quem produz (`AGENTS.md`, regra 13):
+
+| Item | Formato | Quantidade |
 |---|---|---|
-| Identificadores do dispositivo (hash) | Sim | Usado só para anti-abuso (bônus único por dispositivo); guardado como hash SHA-256 com sal (`docs/02` §7). |
-| Endereço IP | Sim | Anti-abuso (colusão, contas múltiplas). |
-| Nome de exibição, avatar, saldo de fichas, histórico de mãos | Sim | Necessários para jogar. |
-| Dados de anúncios (AdMob) | Sim | Identificador de publicidade e dados do SDK de anúncios. Consentimento (UMP) no app desde a M4-T28; a declaração dos dados do SDK está rascunhada em `formulario-de-dados.md`. **Pendente:** o PO preencher o formulário e configurar as mensagens no AdMob. |
-| Dados financeiros, localização precisa, contatos, fotos | Não | — |
+| Ícone do Google Play | PNG 512×512 (já há arte do ícone; só exportar) | 1 |
+| Imagem de destaque do Google Play | 1024×500, sem transparência (conferir no console) | 1 |
+| Capturas de celular (Play) | JPEG ou PNG de 24 bits sem transparência, cada lado entre 320 e 3840 px, de preferência 1080×1920; [regras](https://support.google.com/googleplay/android-developer/answer/9866151) | 4 a 8 (mínimo 2) |
+| Capturas de iPhone com Dynamic Island (App Store) | tamanhos da [tabela da Apple](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) | pelo menos 1; usar 5 |
+| Capturas de iPad de 13" (App Store) | **o app declara iPad** (`TARGETED_DEVICE_FAMILY = 1,2`): ou se produzem capturas de iPad, ou o app passa a ser só de iPhone (task do app) | pelo menos 1 |
+| Captura da tela de compra (revisão de cada produto na Apple) | 1 por produto de compra, do app real | 3 ⏳ |
 
-## Capturas e vídeo
+Telas a capturar, nesta ordem, com a legenda: (1) mesa em "Puxar ou Parar" — "Chegue ao limite, sem passar"; (2) showdown — "Revele e leve o pote"; (3) lobby e salas — "Três salas, seu ritmo"; (4) loja de itens — "Personalize sua mesa"; (5) recompensas — "Fichas grátis todo dia". Em 1 e 2, **evitar o seletor de valor de aposta aberto** (a Apple pede imagens que sirvam a todas as idades, regra 2.3.8). A Apple também pede que as imagens deixem claro o que é pago (2.3.2): a captura da loja de fichas, se usada, mostra "compra no app".
 
-Usar capturas reais da mesa, do lobby e da loja (M3), sem texto de terceiros. Legenda sugerida, nesta ordem: "Chegue ao limite, sem passar", "Puxar ou parar?", "Blefe e aposte", "Personalize sua mesa", "Fichas virtuais, zero dinheiro real".
+## Se o app for enviado antes da compra
 
-## Links exigidos pelas lojas (a publicar, ver `README.md`)
-
-- URL pública dos **Termos de Uso** (de `termos.md`) e da **Política de Privacidade** (ainda não existe).
-- E-mail de contato: `<e-mail de contato>`.
+Trocar: Preço → "Grátis"; em "Fichas virtuais", tirar a frase das compras opcionais e dizer "não podem ser compradas"; em "Jogo justo", tirar "Comprar fichas não muda…"; no questionário, "compras no app: não". Refazer os questionários quando a compra entrar.
