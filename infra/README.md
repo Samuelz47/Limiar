@@ -161,7 +161,7 @@ letras, números, `_` e `-`).
    conseguem abrir o arquivo. Se a VPS morrer e elas só estiverem no `rclone.conf` dela, os backups estão perdidos.
 2. `apt-get install -y rclone` (ou https://rclone.org/install/) e `rclone config`. Digite tudo no assistente, para nada
    ficar no histórico do shell:
-   - `n` (novo), nome `limiar-nuvem`, o tipo do provedor (S3, B2, R2, Drive…) e as credenciais dele;
+   - `n` (novo), nome `limiar-nuvem`, o tipo do provedor e as credenciais dele (no projeto, Google Cloud Storage: ver abaixo);
    - `n` de novo, nome `limiar-crypt`, tipo `crypt`; `remote` = `limiar-nuvem:<bucket>/limiar`; nomes de arquivo
      `standard` (cifrados); **senha** e **sal** (`password` e `password2`) = os do passo 1, na opção de digitar;
    - **não** ligue `no_data_encryption` (opções avançadas): o script recusa.
@@ -186,29 +186,58 @@ papéis, mas leva dados pessoais pseudonimizados (os hashes de aparelho/IP são 
 Teste do script (rclone de verdade sobre um diretório local; `compose` e `curl` falsos, sem Docker nem VPS):
 `./backup/test-pg-dump.sh` (precisa do `rclone` instalado; roda no CI).
 
-##### Google Drive como remoto de baixo (D-192)
-No passo 2, o `limiar-nuvem` é do tipo `drive` ([documentação](https://rclone.org/drive/)), na conta Google do projeto
-(com verificação em duas etapas), e o `limiar-crypt` aponta para `limiar-nuvem:limiar` (no Drive não há bucket: onde os
-comandos acima dizem `limiar-nuvem:<bucket>/limiar`, use `limiar-nuvem:limiar`).
+##### Google Cloud Storage como remoto de baixo (D-192)
+Decisão do PO: nível grátis, região `us-east1` (Estados Unidos), na conta Google do projeto, com verificação em duas etapas.
+A Política §9 descreve **exatamente** esta configuração: se mudar o provedor, a região ou o prazo, mude a Política junto.
+Os nomes das telas são os do [console](https://console.cloud.google.com) em português e podem variar um pouco.
 
-1. **Crie o seu `client_id`** no Google Cloud Console ([passo a passo](https://rclone.org/drive/#making-your-own-client-id)):
-   o compartilhado do rclone deixa de funcionar em 2026.
-2. **Publique o app OAuth** (status "Em produção"). Em "Testing", a autorização vence em uma semana e o backup para.
-3. No `rclone config`, informe `client_id` e `client_secret`, escolha o escopo **`drive.file`** (o rclone só enxerga o que
-   ele mesmo criou; [o Google o trata como não sensível](https://developers.google.com/workspace/drive/api/guides/api-specific-auth))
-   e, nas opções avançadas, **`use_trash` = `false`**.
-4. A VPS não tem navegador: responda `n` a "Use web browser to automatically authenticate?" e rode, **numa máquina com
-   navegador** (rclone da mesma versão), o comando `rclone authorize` que o assistente mostrar, inteiro. Cole o resultado na
-   VPS ([detalhes](https://rclone.org/remote_setup/)). Esse texto dá acesso aos arquivos: não o guarde nem o envie a ninguém.
-
-**Por que `use_trash = false`:** por padrão o rclone manda para a lixeira do Drive o que o `pg_dump.sh` apaga, e a lixeira
-guarda por [mais 30 dias](https://support.google.com/docs/answer/14933051). A cópia duraria cerca de 60 dias, e a Política
-promete 30. O script não muda. Para conferir um remoto já criado: `rclone config show limiar-nuvem | grep use_trash` (sem o
-`grep`, a saída mostra o token) deve responder `use_trash = false`; se não responder, acrescente essa linha na seção
-`[limiar-nuvem]` do `rclone.conf`. Não apague backups pelo site do Drive (vão para a lixeira).
-
-Com o escopo `drive.file`, outro `client_id` não enxerga os backups antigos (eles continuam no Drive): guarde `client_id` e
-`client_secret` no cofre, junto com a senha e o sal, e use os mesmos no teste do passo 5 e na restauração.
+1. **Faturamento.** No cadastro, use **endereço de cobrança no Brasil**: é o que faz o contrato ser com a
+   [Google Cloud Brasil](https://cloud.google.com/terms/google-entity). Pede cartão. Se o cadastro começar no **teste grátis de 90
+   dias**, **ative a conta paga** antes de ele acabar, senão o Google [fecha a conta e para o
+   projeto](https://docs.cloud.google.com/free/docs/free-cloud-features#free-trial-ends), e o backup para. Na conta paga, o
+   [nível grátis](https://docs.cloud.google.com/free/docs/free-cloud-features#free-tier-usage-limits) continua e só se paga o
+   que passar dele: **5 GB por mês** de armazenamento em `us-east1` (o Google pode mudar o nível, avisando 30 dias antes).
+2. **Alerta de gasto** (Faturamento → Orçamentos e alertas → Criar): valor baixo (por exemplo, R$ 5 por mês), avisos por
+   e-mail em 50% e 100%. **O alerta [só avisa](https://docs.cloud.google.com/billing/docs/how-to/budgets); não bloqueia a
+   cobrança.**
+3. **Projeto:** crie um (por exemplo, `limiar-backup`) ligado a esse faturamento. O
+   [aditivo de dados](https://cloud.google.com/terms/data-processing-addendum) já faz parte dos termos; abra
+   [IAM e administrador → Privacidade e segurança](https://console.cloud.google.com/iam-admin/privacy) e, se aparecer
+   "Revisar e aceitar", aceite. Se a página pedir um e-mail para avisos, informe o do projeto (é para lá que vai aviso de
+   incidente).
+4. **Bucket** (Cloud Storage → Buckets → [Criar](https://docs.cloud.google.com/storage/docs/creating-buckets)):
+   - nome único, sem dado pessoal; tipo de local **Região**, `us-east1`; classe **Standard**;
+   - **ligue** a prevenção de acesso público; controle de acesso **Uniforme**;
+   - em proteção de dados, **desmarque a política de exclusão reversível** (*soft delete*) e **não ligue** controle de versões
+     nem retenção. Por padrão, o Google [guarda por 7 dias](https://docs.cloud.google.com/storage/docs/soft-delete) o que é
+     apagado, e a Política promete 30 dias, não 37. Depois de criar, confira na aba de proteção do bucket.
+5. **Conta de serviço** (IAM e administrador → Contas de serviço → Criar), nome `limiar-backup`. **Não dê papel no projeto**
+   (pule esse passo). Depois, no **bucket** → Permissões → Conceder acesso: o e-mail da conta de serviço, papel **Usuário de
+   objetos do Storage** (`roles/storage.objectUser`). Assim ela só mexe nos arquivos desse bucket.
+6. **Chave:** na conta de serviço → Chaves → Adicionar chave → Criar → **JSON**
+   ([documentação](https://docs.cloud.google.com/iam/docs/keys-create-delete)). O arquivo baixado **é uma senha**: nunca no
+   chat, no e-mail nem no git. Envie para a VPS e apague a cópia do computador (e da lixeira):
+   ```bash
+   ssh root@<vps> 'mkdir -p -m 700 /root/.config/rclone'              # no seu computador
+   scp <arquivo-baixado>.json root@<vps>:/root/.config/rclone/limiar-gcs.json
+   ssh root@<vps> 'chmod 600 /root/.config/rclone/limiar-gcs.json'
+   ```
+   Se o console disser que a criação de chaves está bloqueada, pare e peça ajuda (não mude a política por conta própria).
+7. **rclone** ([documentação](https://rclone.org/googlecloudstorage/)): no lugar do `n` (novo) `limiar-nuvem` do passo 2 da
+   lista acima, acrescente ao `rclone.conf` (o caminho sai de `rclone config file`):
+   ```ini
+   [limiar-nuvem]
+   type = google cloud storage
+   service_account_file = /root/.config/rclone/limiar-gcs.json
+   bucket_policy_only = true
+   no_check_bucket = true
+   ```
+   (`no_check_bucket`: a conta de serviço não pode consultar nem criar bucket.) Depois crie o `limiar-crypt` como no passo 2,
+   com `remote` = `limiar-nuvem:<nome-do-bucket>/limiar`, e siga os passos 3 a 5.
+8. **Conferir o uso** (todo mês, junto do teste de restauração): `rclone size limiar-nuvem:<nome-do-bucket>` tem de ficar
+   **abaixo de 5 GB** (com 30 cópias, cada uma pode ter até uns 160 MB) e o faturamento → relatórios, sem cobrança. Se
+   passar, avise antes de mexer no prazo de 30 dias, que está na Política. Para o teste em outra máquina, crie uma chave
+   nova da mesma conta de serviço e **apague-a no console** quando terminar.
 
 ### Restaurar (roteiro, e teste em máquina limpa)
 **Teste (rode uma vez por mês e depois de mudar o backup)**, em qualquer máquina com Docker e `rclone` com o `limiar-crypt`

@@ -154,7 +154,7 @@ Pela documentação do kit de anúncios do Google: endereço IP (que pode indica
 | Outros jogadores da mesa | Seu nome no jogo, avatar e itens visíveis, fichas na mesa, jogadas e as cartas que a regra revela. Nunca seu IP, identificador do aparelho ou cartas fechadas não reveladas |
 | Google (anúncios e consentimento) | Identificador da conta e código da sessão do vídeo, mais o que o kit coleta (seção 7) |
 | Empresa que hospeda o servidor | Os dados do servidor, para operá-lo, inclusive as cópias automáticas dele |
-| Google (Google Drive), que guarda a nossa cópia de segurança externa | Só a cópia **cifrada** |
+| Google (Google Cloud), que guarda a nossa cópia de segurança externa | Só a cópia **cifrada** (seção 9) |
 | App Store e Google Play (e os serviços de jogos deles) | Distribuem o jogo, confirmam o perfil de jogos quando você o usa e, nas compras, cobram o pagamento, conforme as políticas deles |
 | Autoridades | Quando a lei ou uma ordem válida exigir |
 
@@ -164,9 +164,21 @@ Só trabalhamos com empresas que protegem os dados. Os avisos de operação envi
 
 **O servidor do jogo e as cópias automáticas que a empresa de hospedagem faz dele ficam no Brasil.**
 
-A nossa cópia de segurança externa fica no **Google Drive**. Ela é **cifrada antes de sair do nosso servidor**, e a chave não vai para o Google. O Google pode guardar essa cópia **fora do Brasil**, e **não escolhemos o país**. Ela serve só para recuperar o jogo depois de um desastre e fica lá por **30 dias**.
-
 O Google trata dados fora do Brasil: os de anúncios, usando as [cláusulas-padrão da LGPD](https://business.safety.google/controllerterms/) (art. 33 da LGPD), e os e-mails que você nos manda, no serviço de e-mail dele.
+
+### A nossa cópia de segurança vai para os Estados Unidos
+
+| O quê | Como é |
+|---|---|
+| O que acontece | Uma vez por dia, o nosso servidor **cifra** uma cópia do banco de dados do jogo (conta, fichas, itens, compras, mãos e os códigos da seção 4) e a envia pela internet ao **Google Cloud Storage**. A chave fica conosco: o Google não consegue abrir a cópia |
+| Para quê | Só para recuperar o jogo depois de um desastre |
+| Por quanto tempo | **30 dias**, e então apagamos. O Google pode levar até **180 dias** para remover de vez dos sistemas dele a cópia apagada, sempre cifrada |
+| País de destino | **Estados Unidos** |
+| Quem responde | Nós, o controlador: Samuel Gomes, **mastsoftware.contato@gmail.com**. O Google guarda a cópia em nosso nome, como operador: a Google Cloud Brasil, com a Google LLC, nos Estados Unidos |
+| Com quem mais | O Google usa a cópia só para prestar o serviço. Para isso, pode contar com empresas do grupo dele e com os [prestadores que ele lista](https://cloud.google.com/terms/subprocessors), para operar o serviço e dar suporte |
+| Segurança | Cifra antes do envio, conexão criptografada, armazenamento sem acesso público e uma credencial que só alcança essa cópia |
+| Garantia legal | As cláusulas-padrão da [Resolução CD/ANPD nº 19/2024](https://www.gov.br/anpd/pt-br/acesso-a-informacao/institucional/atos-normativos/regulamentacoes_anpd/resolucao-cd-anpd-no-19-de-23-de-agosto-de-2024) (art. 33 da LGPD), que fazem parte do [contrato de dados do Google Cloud](https://cloud.google.com/terms/data-processing-addendum) ([texto das cláusulas](https://cloud.google.com/sccs/br-p2p-intra-group?hl=pt-br)). Se você pedir uma cópia pelo nosso e-mail, enviamos em até **15 dias**, sem custo |
+| Seus direitos | Os da seção 11, pelo mesmo e-mail. Você também pode reclamar de nós à ANPD |
 
 ## 10. Por quanto tempo guardamos
 
