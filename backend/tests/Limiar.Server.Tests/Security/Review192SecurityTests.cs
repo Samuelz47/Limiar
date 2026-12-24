@@ -81,7 +81,9 @@ public sealed class Review192SecurityTests(PgContainerFixture pg)
                 _ => BuyInAsync(dead, table, 4, bot: false),
             });
         }
-        await UntilAsync(async () => await WaitingAsync(db) == flying.Count);
+        await UntilAsync(async () => flying.Any(f => f.IsCompleted) || await WaitingAsync(db) == flying.Count);
+        await Task.WhenAll(flying.Where(f => f.IsCompleted)); // operação que falhou antes de esperar: o erro dela, não "não aconteceu"
+        Assert.DoesNotContain(flying, f => f.IsCompleted);
 
         var log = new ListLogger<EscrowRecoveryService>();
         var recovery = new EscrowRecoveryService(db.Ledger, db.DataSource, new PersistenceOptions(), log);
@@ -117,8 +119,10 @@ public sealed class Review192SecurityTests(PgContainerFixture pg)
             var owner = EscrowOwner.Bot;
             if (!bot)
             {
-                players.Add(await db.NewUserAsync(1_000));
-                owner = EscrowOwner.User(players[^1]);
+                // O buy-in em voo cria o jogador enquanto o laço segue para a próxima mesa: `players[^1]` podia ser o do outro (D-179).
+                var user = await db.NewUserAsync(1_000);
+                lock (players) players.Add(user);
+                owner = EscrowOwner.User(user);
             }
             Assert.True((await wallet.BuyInAsync(new BuyInRequest(table, seat, "rookie", owner, 500, $"buyin:{table}:{seat}:x"))).Ok);
         }
