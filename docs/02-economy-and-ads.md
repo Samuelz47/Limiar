@@ -143,7 +143,7 @@ Regras:
 - **Faucet** = `signup_grant` + `daily_login` + `ad_reward` (a compra não entra: é fonte paga). **Compras líquidas** = `chip_purchase` + `purchase_refund_reversed` − o que `purchase_refund` debitou. **Sink** = `shop_purchase` (a compra é um **ralo**: sem ela a conservação em banco falha). `admin_adjust` não é faucet de §1: fica fora das métricas e entra só na auditoria.
 - **Patrimônio** (métrica 3) = `wallets.balance` + `table_escrow.stack` no momento da consulta; rodar no fechamento do dia UTC.
 - **Resultado da casa** (métrica 4) = Σ `house_ledger.delta` na janela + stack dos bots ainda em mesa; **volume** = antes + apostas dos assentos de bot em `hand_history.summary`.
-- **Conservação em banco**: `Σ carteiras + Σ escrow + Σ bancas = Σ(signup_grant, daily_login, ad_reward, admin_adjust comum, chip_purchase, purchase_refund_reversed) − Σ shop_purchase − Σ purchase_refund` (débitos em valor absoluto). A dívida de §8.6 fica **fora** da conta: só o que foi de fato debitado entra. O `admin_adjust` **de mesa** (`ref_id` = mesa com operação em `wallet_operations`) também fica fora: devolve ficha perdida ou retira ficha paga a mais, não cria ficha nova (quadro D9 do ajuste manual; P-507, #225). Diferença ≠ 0 é bug crítico (`AGENTS.md` regra 6).
+- **Conservação em banco**: `Σ carteiras + Σ escrow + Σ bancas = Σ(signup_grant, daily_login, ad_reward, admin_adjust comum, chip_purchase, purchase_refund_reversed) − Σ shop_purchase − Σ purchase_refund − Σ account_deleted` (débitos em valor absoluto). A dívida de §8.6 fica **fora** da conta: só o que foi de fato debitado entra. O `admin_adjust` **de mesa** (`ref_id` = mesa com operação em `wallet_operations`) também fica fora: devolve ficha perdida ou retira ficha paga a mais, não cria ficha nova (quadro D9 do ajuste manual; P-507, #225). Diferença ≠ 0 é bug crítico (`AGENTS.md` regra 6).
 - **Exemplo da compra nas métricas:** 100 DAU ganham 1.000 por dia: faucet de 700.000 na semana. Entram 20 pacotes de 5.000 e 5 de 35.000 (275.000), e um de 5.000 é reembolsado e debitado inteiro: compras líquidas de 270.000. Compras/faucet = 38,6% (dentro). Se a loja queimou 350.000, o ralo é 350.000 / 970.000 = 36,1% (dentro).
 - As consultas de `docs/qa/economy-queries.sql` e o quadro D9 de `docs/qa/ajuste-manual-diagnostico.sql` ainda não conhecem a compra: mudam junto da M4-T39, e até lá a conservação acusaria diferença falsa.
 
@@ -208,7 +208,7 @@ Decisão do PO (2026-12-24): **não há teto de gasto** por dia nem por mês. O 
 
 - Ex.: quem é cliente há mais de 7 dias e compra `chips_80k` quatro vezes no mesmo dia (R$ 199,60) recebe 320.000 fichas, sem recusa.
 - O que ainda impede uma compra nova: estar sentado (§8.4), idade não confirmada (§8.3), dívida de fichas (§8.6), suspensão por reembolsos ou trava do comprador novo (§8.7), ou venda desligada (§8.9).
-- **Pago é entregue.** Pagamento válido que se completa depois de um desses impedimentos é creditado mesmo assim; o impedimento só vale para abrir compra nova. Ex.: a compra ficou pendente na segunda, a conta foi suspensa na terça e o pagamento caiu na quarta: credita. (IAP-13)
+- **Pago é entregue.** Pagamento válido que se completa depois de um desses impedimentos é creditado mesmo assim; o impedimento só vale para abrir compra nova. Ex.: a compra ficou pendente na segunda, a conta foi suspensa na terça e o pagamento caiu na quarta: credita. Vale também para **conta suspensa** pelo anti-abuso: não abre compra nova, mas o que já pagou é creditado e fica parado na carteira. Só **conta excluída** nunca recebe: a compra é recusada na loja, para o dinheiro voltar. (IAP-13, IAP-12)
 
 ### 8.3 Idade
 
@@ -232,7 +232,7 @@ Decisão do PO (2026-12-24): **não há teto de gasto** por dia nem por mês. O 
 1. O app pede ao servidor para comprar o SKU; o servidor confere sessão, assento, idade, dívida, suspensão e chave de venda, e devolve um identificador da compra preso à **conta**.
 2. O app abre a cobrança da loja levando esse identificador, que é o da **compra**, nunca o `userId`.
 3. O servidor valida o recibo **com a Apple ou o Google**, nunca pela palavra do app: app certo, produto da tabela, pago (não pendente), quantidade 1, ambiente de produção, conta certa. "Conta certa" sai do campo assinado pela loja e tem de bater com a compra aberta no servidor.
-4. Crédito no ledger e registro da compra **na mesma transação**, com chave única por transação da loja. Só depois a compra é consumida/finalizada na loja.
+4. Crédito no ledger e registro da compra **na mesma transação**, com registro único por transação da loja. Só depois a compra é consumida/finalizada na loja.
 
 | Caso | Resultado | Teste |
 |---|---|---|
@@ -290,10 +290,14 @@ Exemplos com o pacote de 5.000, todos com pedido no 10º dia (IAP-29):
 
 - **Todo reembolso feito por nós começa no servidor** (nos 7 dias ou depois): um comando do PO confere a regra, retira as fichas, cria a dívida se houver e marca a compra "reembolso em curso". **Só então** o PO devolve o dinheiro. Assim ninguém gasta no intervalo. Outro comando desfaz, se a devolução falhar. Enquanto está "em curso", o aviso ou a consulta à loja que ainda diga "paga" não devolve as fichas, e o que diga "reembolsada" não debita de novo. (IAP-32)
 - Ex.: carteira 5.000 → comando → carteira 0 → o PO devolve R$ 4,90 → chega o aviso do Google → nada muda.
+- **Dinheiro devolvido fora da loja** (Pix, por exemplo): a loja vai dizer "paga" para sempre. Por isso a compra guarda **por onde o dinheiro voltou**. "Reembolsada por nós, fora da loja" é um estado **final**: nenhum aviso, consulta ou `REFUND_REVERSED` devolve as fichas; só o comando de desfazer. Se depois a loja também reembolsar, não há segundo débito, e o PO é avisado, porque pagou duas vezes. (IAP-32)
+- Ex.: a Apple negou; o PO devolveu R$ 4,90 por Pix e as 5.000 fichas saíram. A consulta do dia seguinte diz "paga" → carteira segue 0. Um mês depois, a Apple também reembolsa → carteira segue 0 e o PO recebe o aviso.
+- **"Em curso" há mais de 48 h:** avisa o PO uma vez, pelo canal do monitor e sem dado pessoal. Ou o dinheiro não foi devolvido, ou faltou concluir. (IAP-32)
+- **Vários pedidos juntos:** uma compra por vez, da mais antiga para a mais nova.
 
 #### 8.6.2 Como as fichas são retiradas (dívida aprovada pelo PO em 2026-12-24)
 
-1. **O aviso da loja é só um gatilho.** Antes de mexer em ficha, o servidor confere se o aviso é autêntico (assinatura da Apple; identidade de quem envia, no Google) **e** consulta o estado da transação na loja. Vale o que a consulta diz. Sem resposta, nada muda e ele tenta de novo. O comando do PO (§8.6.1) é a única outra porta.
+1. **O aviso da loja é só um gatilho.** Antes de mexer em ficha, o servidor confere se o aviso é autêntico (assinatura da Apple; identidade de quem envia, no Google) **e** consulta o estado da transação na loja. Vale o que a consulta diz, salvo compra em curso ou reembolsada por nós fora da loja (§8.6.1). Sem resposta, nada muda e ele tenta de novo. O comando do PO (§8.6.1) é a única outra porta.
 2. Confirmado o reembolso de `N` fichas, o servidor debita `min(N, saldo da carteira)` (`purchase_refund`). O que faltar vira **dívida de fichas** da conta, guardada à parte, fora da carteira.
 3. **Enquanto há dívida, todo crédito do servidor abate primeiro.** O crédito entra inteiro no ledger e, na mesma transação, sai `min(dívida, saldo)` como `purchase_refund`. Vale para login, vídeo, volta da mesa, devolução de buy-in e crash recovery.
 4. O stack na mesa **não é tocado** durante o jogo: a cobrança acontece no cash-out. Os adversários não perdem o que já ganharam.
@@ -324,7 +328,7 @@ Soma dos débitos: 1.000 + 3.500 + 300 + 200 = 5.000, igual ao pacote.
 | Avisos fora de ordem (o "desfeito" chega antes do reembolso) | Vale o estado consultado na loja: se ela diz "paga", nada é debitado | IAP-24 |
 | Aviso falso, de reembolso ou de reembolso desfeito | 0 fichas, dívida igual, registro do evento | IAP-25 |
 | Dois reembolsos de compras diferentes, 5.000 e 15.000, com saldo 0 | Dívida 20.000; abate da mais antiga para a mais nova | IAP-20 |
-| Reembolso de conta excluída | Só registro; nada a debitar | IAP-21 |
+| Reembolso de conta excluída | Só muda o estado da compra; nada a debitar. A dívida que a conta tinha acaba com ela; a suspensão de compra continua no aparelho | IAP-21 |
 
 **O dinheiro nunca espera a ficha.** A devolução não depende de quitar a dívida, e a dívida nunca vira cobrança em dinheiro.
 
@@ -344,10 +348,11 @@ Soma dos débitos: 1.000 + 3.500 + 300 + 200 = 5.000, igual ao pacote.
 | Comprar em A, perder de propósito para B e pedir reembolso em A | A fica com a dívida; e o sinal novo abaixo marca o par | A compra 35.000, entrega 30.000 a B e é reembolsada com 5.000 na carteira: debita 5.000, dívida de 30.000 |
 | Vender fichas por fora (B paga A em dinheiro) | Proibido nos Termos; mesmo sinal | — |
 | Comprar muito logo na chegada, antes de qualquer sinal | **Trava do comprador novo** (abaixo) | — |
-| Conta nova para fugir da dívida | O bônus de cadastro é 1× por aparelho (§3.1), e a suspensão vale para o aparelho. Isso segura o jogador comum, **não** quem usa app adulterado (ver "O que resta"). Excluir a conta e criar outra também não deve apagar a suspensão: o Security pediu à M4-T33 (#222) que a compra de conta excluída guarde o hash do aparelho por 180 dias | No mesmo aparelho, a conta nova nasce com 0 |
+| Conta nova para fugir da dívida | O bônus de cadastro é 1× por aparelho (§3.1), e a suspensão vale para o aparelho. Isso segura o jogador comum, **não** quem usa app adulterado (ver "O que resta"). Excluir a conta e criar outra não apaga a suspensão: a compra de conta excluída guarda a marca do aparelho por 180 dias (`03` §3.8.7) | No mesmo aparelho, a conta nova nasce com 0 |
 
 **Sinal pedido ao Security (`04` A5): `purchase_transfer_suspect`.** Conta A comprou nos últimos 7 dias e, desde a compra, perdeu para **um mesmo humano B** um líquido ≥ 5.000 fichas **e** ≥ 50% do que comprou. Não depende de haver reembolso. O líquido do par é, em cada mão, a perda de A dividida entre os ganhadores na proporção do ganho de cada um, menos o caminho inverso. "Desde a compra" = desde a mais antiga dentro da janela. Bot entra na divisão dos ganhos, mas nunca é B. (IAP-23)
 - **Segundo gatilho:** quando A é reembolsada, a conta é refeita sobre todas as mãos de A desde a compra que ainda existam (até 30 dias). Sem ele, bastaria esperar o 8º dia. Ex.: A compra 15.000 no dia 1, entrega 12.000 a B no dia 10 e é reembolsada no dia 12: 80% → flag.
+- **No reembolso, havendo B, a revisão é na hora:** a flag de B sai junto com um aviso ao PO, mesmo com dívida abaixo de 35.000, e segue o procedimento da P-509. As fichas repassadas são o que resta a proteger. A devolução do dinheiro a A **não espera** a revisão. No exemplo acima, o aviso sai no dia 12, no mesmo momento do reembolso.
 - Ex.: A comprou 15.000. Numa mão, A perde 6.000; B ganha 4.000 e C ganha 2.000 → 4.000 vão para o par A→B. Noutra, A perde 5.000 só para B, e em outra B perde 1.000 para A: líquido 8.000 ≥ 5.000 e 53% ≥ 50% → flag. Com 7.000 (47%) não marca.
 - Como toda flag da v1.0, só gera revisão manual: ninguém perde ficha nem conta automaticamente. As fichas que já estão com B ficam lá até a revisão.
 
@@ -382,8 +387,8 @@ Na tela de compra, antes do botão: quantidade e preço da loja; "Fichas são vi
 ### 8.9 Pedidos à M4-T39 (servidor), M4-T40 (app) e ao Security
 
 - **`03` §5:** motivos novos no `ledger_reason`: `chip_purchase`, `purchase_refund`, `purchase_refund_reversed`. Tabelas para a compra (conta, SKU, fichas, preço, loja, transação `UNIQUE`, estado, datas) e para a dívida **por compra**, com `CHECK (debt >= 0)`.
-- **Chaves propostas:** crédito `iap:{loja}:{transação}`; débito do reembolso `iapref:{loja}:{transação}:{n}`; reversão `iaprev:{loja}:{transação}:{n}` (`n` = número da ocorrência, para o caso de reembolsar, desfazer e reembolsar); abate `debt:{chave do crédito}:{compra}`, em que `{compra}` é o **id numérico curto** da linha (um crédito pode abater duas dívidas). Identificador longo da loja entra como hash. Nenhuma chave pode passar de `varchar(100)`: a de estorno já chega a 86 antes do `debt:`, e estourar derrubaria o cash-out inteiro.
-- **Unicidade:** vem do estado da compra (§8.6.2 regra 7), não só da chave do ledger.
+- **Chaves propostas,** sempre com o **id interno** da compra (número curto), nunca o número da transação da loja, que não pode ficar no ledger (`03` §3.8.7): crédito `iap:{compra}`; débito do reembolso `iapref:{compra}:{n}`; reversão `iaprev:{compra}:{n}` (`n` = número da ocorrência, para o caso de reembolsar, desfazer e reembolsar); abate `debt:{chave do crédito}:{compra}` (um crédito pode abater duas dívidas). O `ref_id` segue a mesma regra. Nenhuma chave pode passar de `varchar(100)`: a de estorno já chega a 86 antes do `debt:`, e estourar derrubaria o cash-out inteiro.
+- **Unicidade:** um registro por loja e número da transação (`UNIQUE`, que sobrevive à exclusão da conta, `03` §3.8.7) e o estado da compra (§8.6.2 regra 7), não só a chave do ledger.
 - **`ref_id` do abate nunca é o id da mesa.** A INV-02-LEDGER soma por `ref_id`; um abate de cash-out com o id da mesa acusaria violação falsa.
 - **Ordem das travas:** chave → escrow → carteira → linhas de dívida da conta, da mais antiga para a mais nova, sempre lidas **depois** de travar a carteira. O reembolso segue a mesma ordem. O `03` §5 regra 5 ganha a dívida no fim. Abate e reembolso invalidam o saldo em cache (regra 8).
 - Reembolso por **duas vias**: aviso da loja e consulta periódica. A lista do Google só mostra os últimos 30 dias: consultar ao menos 1× por dia. As duas passam pela regra 1 de §8.6.2.
@@ -405,8 +410,11 @@ Na tela de compra, antes do botão: quantidade e preço da loja; "Fichas são vi
   "sandboxReviewDailyChips": 200000
 }
 ```
-- **Comandos do PO para reembolso (§8.6.1):** iniciar (com o id da compra: diz se está nos 7 dias, ou o menor saldo contado depois disso, e recusa fora da regra), concluir e desfazer. Aceita devolução feita fora da loja. Só pela rede interna, com registro de quem e quando; quem define o acesso é o Security.
+- **Comandos do PO para reembolso (§8.6.1):** iniciar (com o id da compra), concluir (dizendo se o dinheiro voltou pela loja ou por fora) e desfazer.
+  - **Iniciar** recusa só o que está fora da regra: depois de 7 dias, com ficha gasta (mostra o menor saldo contado). Mostra também, **para informar e não para recusar**: quanto vai faltar (dívida), quantos reembolsos a conta e o aparelho têm em 180 dias, e se há `purchase_transfer_suspect` com um B.
+  - **Acesso (decisão do Security):** linha de comando na VPS, com `docker compose exec`, conectada como `limiar_app`. **Não é rota HTTP**, nem em `/admin`, porque desfazer credita ficha. Ensaio por padrão; só grava com confirmação; e registra operador, motivo e id da compra na mesma transação, como o ajuste manual.
 - **Resposta à Apple no pedido de reembolso (`CONSUMPTION_REQUEST`): depois da v1.0.** O servidor poderia informar o consumo e pedir a recusa, mas isso exige consentimento livre e próprio do jogador, muda os rótulos de privacidade e é só um dos fatores da Apple. Para poucas vendas, não compensa. Na v1.0, o servidor registra o aviso e não responde, como a Apple manda fazer sem consentimento (`politica-das-lojas.md` §7.3).
+- **Status da conta:** o `03` §3.8 manda a compra recusar conta que não esteja `active`. Isso vale para **abrir** a compra; o crédito de um pagamento já feito só é recusado em conta excluída (§8.2). A M4-T39 ajusta a frase do `03`.
 - **Chave de desligar:** a venda precisa poder ser desligada no servidor sem publicar app. Desligada, não abre compra nova, mas credita e reembolsa as que já existem.
 - **M4-T40:** a tela de §8.4 e §8.8; conferir se o aparelho do revisor da loja devolve o sinal de idade (sem ele, a compra não abre e a revisão pode falhar); arte nova (ícone dos 4 pacotes) só com decisão do PO (regra de ouro 13). Sem arte, texto e o ícone de ficha que já existe bastam.
 - **Security e QA:** o sinal de §8.7 no `04` A5; os `IAP-01` e `IAP-06..32` no `04` B2; as consultas de §5.
@@ -419,14 +427,14 @@ Na tela de compra, antes do botão: quantidade e preço da loja; "Fichas são vi
 | IAP-07, IAP-08 | Sentado não compra; sugestão do lobby não muda de regra |
 | IAP-09 a IAP-14 | Entrega (tabela de §8.5) |
 | IAP-15 a IAP-21 | Reembolso e dívida (§8.6), com a conservação de §5 verde em cada passo |
-| IAP-22, IAP-23 | Abuso de reembolso e repasse (os dois gatilhos) |
+| IAP-22, IAP-23 | Abuso de reembolso e repasse (os dois gatilhos; no reembolso, aviso na hora) |
 | IAP-24, IAP-25 | Reembolso desfeito, repetido e fora de ordem; aviso falso |
 | IAP-26, IAP-27 | Sandbox na revisão da loja; quantidade diferente de 1 |
 | IAP-28 | Aviso de dívida grande: uma vez ao cruzar o valor |
 | IAP-29 | Fichas não gastas, depois de 7 dias: os sete casos de §8.6.1 |
 | IAP-30 | Pedido nos 7 dias: contagem do prazo, ficha gasta e jogador sentado |
 | IAP-31 | Trava do comprador novo: 3 por 24 h, simultâneas, por conta e por aparelho, fim em 168 h |
-| IAP-32 | Comando do PO: debita antes de devolver, não duplica com o aviso da loja, desfaz |
+| IAP-32 | Comando do PO: debita antes de devolver, não duplica com o aviso da loja, desfaz; devolução fora da loja é final e a segunda devolução avisa; aviso de "em curso" há mais de 48 h |
 
 ## Changelog
 | Data | ID | Resumo | Autor |
