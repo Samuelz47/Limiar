@@ -13,6 +13,7 @@
 -- (02 §1.4). Fichas têm 4 origens em chip_ledger.reason:
 --   faucets de 02 §1: signup_grant, daily_login, ad_reward      (delta > 0)
 --   ralo de 02 §1/§4: shop_purchase                             (delta < 0)
+--   saída por exclusão de conta: account_deleted                (delta < 0; 03 §3.8.6; não é ralo e não entra nas métricas)
 --   movimento interno de mesa: table_buyin, table_cashout, crash_refund (carteira <-> escrow; soma zero no sistema)
 --   fora da economia: admin_adjust (ajuste manual; nunca entra nas métricas). Na auditoria de conservação conta conforme o caso:
 --     de mesa (ref_id = mesa com operação em wallet_operations): devolve ficha perdida ou retira ficha paga a mais; não é
@@ -30,7 +31,8 @@
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- M1 · Faucet médio por DAU/dia (alvo 800–1.400)
--- DAU do dia = contas com qualquer lançamento no chip_ledger naquele dia UTC (resgate, anúncio, compra, buy-in, cash-out).
+-- DAU do dia = contas com qualquer lançamento no chip_ledger naquele dia UTC (resgate, anúncio, compra, buy-in, cash-out; a
+-- exclusão da conta também lança, se havia saldo).
 -- Limitação: quem só abre o app, sem resgatar nem sentar, não aparece no ledger e fica fora do DAU, o que pode
 -- superestimar a métrica. Quando existir tabela de sessões, trocar a CTE `dau`.
 -- A última linha é o dia UTC em curso (parcial): fica abaixo da meta até o fim do dia, ignore-a no alerta.
@@ -191,7 +193,7 @@ FROM saldo GROUP BY cadastro ORDER BY cadastro;
 -- ---------------------------------------------------------------------------------------------------------------------
 -- A1 · Auditoria de conservação em banco (INV-02 / P-103). Um SELECT só (um snapshot).
 -- Fichas só entram no sistema por signup_grant, daily_login, ad_reward e admin_adjust comum (faucets) e só saem por
--- shop_purchase (ralo). Logo, em repouso:
+-- shop_purchase (ralo) e account_deleted (o saldo de uma conta excluída, 03 §3.8.6). Logo, em repouso:
 --   Σ carteiras + Σ escrow + Σ bancas  =  Σ delta dos motivos acima
 -- O admin_adjust DE MESA fica fora da soma (mesma conta do quadro D9 do ajuste manual): a ficha que ele devolve já entrou
 -- antes. Assim a diferença volta a 0 depois do ajuste. Diferença ≠ 0 = -pendente_mesas quando ela está toda nas mesas
@@ -220,17 +222,18 @@ WITH s AS (
   + (SELECT COALESCE(-sum(delta), 0) FROM house_ledger)::bigint
   - (SELECT COALESCE(sum(stack), 0) FROM table_escrow)::bigint AS diferenca_mesas,
     (SELECT COALESCE(-sum(delta), 0) FROM chip_ledger WHERE reason = 'shop_purchase')::bigint AS ralo_loja,
+    (SELECT COALESCE(-sum(delta), 0) FROM chip_ledger WHERE reason = 'account_deleted')::bigint AS contas_excluidas,
     (SELECT count(*) FROM wallets w
        WHERE w.balance <> COALESCE((SELECT sum(l.delta) FROM chip_ledger l WHERE l.user_id = w.user_id), 0))::bigint AS carteira_divergente,
     (SELECT count(*) FROM house_accounts h
        WHERE h.balance <> COALESCE((SELECT sum(l.delta) FROM house_ledger l WHERE l.tier = h.tier), 0))::bigint AS banca_divergente
 )
 SELECT carteiras, escrow, bancas, carteiras + escrow + bancas AS sistema,
-       faucets, ralo_loja, faucets - ralo_loja AS esperado,
-       (carteiras + escrow + bancas) - (faucets - ralo_loja) AS diferenca,
+       faucets, ralo_loja, contas_excluidas, faucets - ralo_loja - contas_excluidas AS esperado,
+       (carteiras + escrow + bancas) - (faucets - ralo_loja - contas_excluidas) AS diferenca,
        ajuste_de_mesa, diferenca_mesas - ajuste_de_mesa AS pendente_mesas,
        carteira_divergente, banca_divergente,
-       (carteiras + escrow + bancas) = (faucets - ralo_loja) AND carteira_divergente = 0 AND banca_divergente = 0 AS ok
+       (carteiras + escrow + bancas) = (faucets - ralo_loja - contas_excluidas) AND carteira_divergente = 0 AND banca_divergente = 0 AS ok
 FROM s;
 
 -- Quebra por motivo (quem alimenta e quem drena), para o painel e para investigar uma diferença.
@@ -238,6 +241,7 @@ SELECT reason AS motivo,
        CASE WHEN reason IN ('signup_grant', 'daily_login', 'ad_reward') THEN 'faucet (02 §1)'
             WHEN reason = 'shop_purchase' THEN 'ralo (02 §4)'
             WHEN reason = 'admin_adjust' THEN 'ajuste manual'
+            WHEN reason = 'account_deleted' THEN 'conta excluida (03 §3.8.6)'
             ELSE 'movimento interno de mesa' END AS classe,
        count(*) AS lancamentos, sum(delta) AS delta_total
 FROM chip_ledger GROUP BY reason ORDER BY reason;

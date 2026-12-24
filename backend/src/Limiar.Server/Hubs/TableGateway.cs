@@ -76,7 +76,7 @@ public sealed class TableGateway(Matchmaker matchmaker, TableRegistry tables, Sn
         ArgumentNullException.ThrowIfNull(player);
         var request = new JoinRequest(
             new MatchmakingPlayer(player.UserId, string.IsNullOrWhiteSpace(player.DisplayName) ? FallbackDisplayName : player.DisplayName,
-                player.DeviceHash, player.RemoteIp),
+                player.DeviceHash, player.RemoteIp, player.SignupDeviceHash),
             tier, buyIn);
         try
         {

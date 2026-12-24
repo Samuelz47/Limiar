@@ -50,7 +50,8 @@ public sealed record LedgerRecoveryReport(int Refunded, long ToWallets, long ToH
 /// <c>pg_advisory_xact_lock</c> da chave: carteira/banca, lançamento (<c>chip_ledger</c>/<c>house_ledger</c>,
 /// <c>UNIQUE</c> na chave), escrow e <c>wallet_operations</c> (conteúdo, conta e desfecho da chave) mudam juntos.
 /// Todas as checagens vêm antes da 1ª escrita: falha não grava nada e a mesma chave pode ser tentada de novo.
-/// Ordem de travas (03 §5 regra 5): chave da operação → chave <c>revert:</c> (só nos estornos) → escrow → carteira/banca.
+/// Ordem de travas (03 §5 regra 5): chave da operação → chave <c>revert:</c> (só nos estornos) → <c>users</c> do jogador
+/// (<c>FOR SHARE</c>, só no buy-in e na recompra: 03 §3.8.6) → escrow → carteira/banca.
 /// O estorno toma a chave <b>original</b> primeiro, como a operação que ele desfaz, então espera um commit dela em voo
 /// (P-137). O buy-in, que cria o escrow, trava a carteira e só lê o escrow.
 /// <para>
@@ -167,6 +168,8 @@ public sealed class LedgerService(NpgsqlDataSource dataSource, TimeSpan? operati
         return RunAsync(key, async (c, tx, ct) =>
         {
             if (await FindOpAsync(c, tx, key, ct) is { } done) return Replay(done, op, null);
+            // Conta suspensa, saindo ou excluída não tem débito novo (03 §3.8.6): como uma conta que não existe.
+            if (owner.UserId is { } payer && !await PgSql.LockActiveAsync(c, tx, payer, ct)) return Fail(LedgerStatus.InsufficientBalance, 0);
             var balance = await LockAccountAsync(c, tx, owner, tier, ct);
             if (amount <= 0) return Fail(LedgerStatus.InvalidAmount, balance ?? 0);
 
@@ -195,9 +198,13 @@ public sealed class LedgerService(NpgsqlDataSource dataSource, TimeSpan? operati
         CheckKey(key);
         return RunAsync(key, async (c, tx, ct) =>
         {
+            // users antes do escrow (03 §5.1): o dono sai de uma leitura sem trava e é conferido de novo depois dela.
+            var seated = (await ReadEscrowAsync(c, tx, "WHERE table_id = $1 AND seat = $2", ct, Text(tableId), Small(seat))).FirstOrDefault();
+            var active = seated?.Owner.UserId is not { } payer || await PgSql.LockActiveAsync(c, tx, payer, ct);
             var e = await LockEscrowAsync(c, tx, tableId, seat, ct);
             if (await FindOpAsync(c, tx, key, ct) is { } done) return Replay(done, TopUpContent(tableId, seat, amount), e);
-            if (e is null) return Fail(LedgerStatus.NotSeated, 0);
+            if (e is null || e.Owner != seated?.Owner) return Fail(LedgerStatus.NotSeated, 0);
+            if (!active) return Fail(LedgerStatus.InsufficientBalance, 0);
             var balance = await LockAccountAsync(c, tx, e.Owner, e.Tier, ct) ?? 0;
             if (amount <= 0) return Fail(LedgerStatus.InvalidAmount, balance);
             if (!e.Owner.IsBot && balance < amount) return new LedgerResult(LedgerStatus.InsufficientBalance, balance, Account: e.Owner.UserId);

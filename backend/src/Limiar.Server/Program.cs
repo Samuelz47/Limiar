@@ -72,6 +72,7 @@ builder.Services.AddSingleton<ITableSubscriptions>(sp => sp.GetRequiredService<T
 builder.Services.AddSingleton<IMatchmakingListener>(sp => sp.GetRequiredService<TableSubscriptions>());
 builder.Services.AddLimiarPostgres(builder.Configuration); // M4-T2: carteira/escrow/ledger no PostgreSQL com ConnectionStrings:Limiar
 builder.Services.AddLimiarInstanceLock(builder.Configuration); // SEC-M4L-03: uma api por banco; entra antes do crash recovery
+builder.Services.AddAccounts(builder.Configuration); // M4-T33: exclusão de conta e limpeza diária; a leitura da partida vem depois das migrações
 // Depois do sink e do listener: o AddLimiarMatchmaking usa TryAdd.
 var excludeSameNetwork = builder.Configuration.GetValue("Matchmaking:ExcludeSameNetwork", true);
 var tableWaitMs = builder.Configuration.GetValue("Matchmaking:TableWaitMs", new MatchmakingOptions().TableWaitMs); // P-08
@@ -96,6 +97,7 @@ app.MapAuthEndpoints();
 app.MapRewardsEndpoints(); app.MapShopEndpoints();
 app.MapAdsEndpoints();
 app.MapLobbyEndpoints();
+app.MapAccountEndpoints();
 app.MapAdminEndpoints();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));

@@ -199,6 +199,7 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
         ["users"] = ("SELECT,INSERT", ["last_seen_at"]),
         ["auth_identities"] = ("SELECT,INSERT", []),
         ["refresh_tokens"] = ("SELECT,INSERT", ["replaced_by", "revoked_at", "revoked_reason"]), // M4-T25 (D-053/D-057)
+        ["signup_marks"] = ("SELECT,INSERT", ["release_on"]), // M4-T33 (D-177)
         ["wallets"] = ("SELECT,INSERT", ["balance", "updated_at"]),
         ["chip_ledger"] = ("SELECT,INSERT", []),
         ["house_ledger"] = ("SELECT,INSERT", []),

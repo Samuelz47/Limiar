@@ -10,6 +10,7 @@ public sealed class LimiarDbContext(DbContextOptions<LimiarDbContext> options) :
     public DbSet<User> Users => Set<User>();
     public DbSet<AuthIdentity> AuthIdentities => Set<AuthIdentity>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<SignupMark> SignupMarks => Set<SignupMark>();
     public DbSet<Wallet> Wallets => Set<Wallet>();
     public DbSet<ChipLedgerEntry> ChipLedger => Set<ChipLedgerEntry>();
     public DbSet<HouseAccount> HouseAccounts => Set<HouseAccount>();
@@ -54,7 +55,13 @@ public sealed class LimiarDbContext(DbContextOptions<LimiarDbContext> options) :
 
         mb.Entity<User>(e =>
         {
-            e.ToTable("users");
+            e.ToTable("users", t =>
+            {
+                t.HasCheckConstraint("ck_users_status", "status IN ('active','banned','deleting','deleted')");
+                t.HasCheckConstraint("ck_users_deleted", "(status = 'deleted') = (deleted_at IS NOT NULL)");
+                t.HasCheckConstraint("ck_users_device", "device_hash IS NOT NULL OR status = 'deleted'");
+                t.HasCheckConstraint("ck_users_deletion_source", "deletion_source IN ('app','web')");
+            });
             e.HasKey(x => x.Id);
             e.Property(x => x.Id).HasDefaultValueSql("gen_random_uuid()");
             e.Property(x => x.DisplayName).HasMaxLength(20);
@@ -66,6 +73,9 @@ public sealed class LimiarDbContext(DbContextOptions<LimiarDbContext> options) :
             e.Property(x => x.SignupIpHash).HasColumnType("bytea");
             e.Property(x => x.SignupNetHash).HasColumnType("bytea");
             e.HasIndex(x => new { x.SignupIpHash, x.CreatedAt }).HasFilter("signup_ip_hash IS NOT NULL").HasDatabaseName("ix_users_signup_ip");
+            e.Property(x => x.DeletionSource).HasMaxLength(4);
+            e.HasIndex(x => new { x.Status, x.DeletionScheduledAt }).HasFilter("status <> 'active' OR deletion_scheduled_at IS NOT NULL")
+                .HasDatabaseName("ix_users_deletion");
         });
 
         mb.Entity<AuthIdentity>(e =>
@@ -77,6 +87,7 @@ public sealed class LimiarDbContext(DbContextOptions<LimiarDbContext> options) :
             e.Property(x => x.ProviderSubject).HasMaxLength(255);
             e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
             e.HasAlternateKey(x => new { x.Provider, x.ProviderSubject }).HasName("auth_identities_provider_provider_subject_key");
+            e.HasIndex(x => new { x.UserId, x.Provider }).IsUnique().HasDatabaseName("ux_auth_identities_user_provider");
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.NoAction);
         });
 
@@ -85,18 +96,28 @@ public sealed class LimiarDbContext(DbContextOptions<LimiarDbContext> options) :
             e.ToTable("refresh_tokens", t =>
             {
                 t.HasCheckConstraint("refresh_tokens_revoked_reason_check",
-                    "revoked_reason IS NULL OR revoked_reason IN ('rotated','replaced','reuse','banned')");
+                    "revoked_reason IS NULL OR revoked_reason IN ('rotated','replaced','reuse','banned','ended')");
                 t.HasCheckConstraint("refresh_tokens_revoked_check", "(revoked_reason IS NULL) = (revoked_at IS NULL)");
             });
             e.HasKey(x => x.Id);
             e.Property(x => x.Id).UseSerialColumn();
             e.Property(x => x.TokenHash).HasColumnType("bytea");
             e.Property(x => x.RevokedReason).HasMaxLength(8);
+            e.Property(x => x.DeviceHash).HasColumnType("bytea");
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
             e.HasAlternateKey(x => x.TokenHash).HasName("refresh_tokens_token_hash_key");
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.NoAction);
             e.HasOne<RefreshToken>().WithMany().HasForeignKey(x => x.ReplacedBy).OnDelete(DeleteBehavior.NoAction)
                 .HasConstraintName("refresh_tokens_replaced_by_fkey");
             e.HasIndex(x => x.ReplacedBy).HasDatabaseName("ix_refresh_tokens_replaced_by");
+        });
+
+        mb.Entity<SignupMark>(e =>
+        {
+            e.ToTable("signup_marks", t => t.HasCheckConstraint("signup_marks_subject_hash_check", "octet_length(subject_hash) = 32"));
+            e.HasKey(x => x.SubjectHash);
+            e.Property(x => x.SubjectHash).HasColumnType("bytea");
+            e.Property(x => x.Blocked).HasDefaultValue(false);
         });
 
         mb.Entity<Wallet>(e =>

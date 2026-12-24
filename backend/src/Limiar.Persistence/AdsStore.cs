@@ -251,8 +251,10 @@ public sealed class PgAdsStore(NpgsqlDataSource dataSource)
         return new AdsState((int)r.GetInt64(0), r.IsDBNull(1) ? null : r.GetFieldValue<DateTimeOffset>(1));
     }
 
+    /// <summary>Saldo com a carteira travada, ou <c>null</c> sem conta ativa (03 §3.8.6; <c>users</c> antes da carteira).</summary>
     private static async Task<long?> LockWalletAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid userId, CancellationToken ct)
     {
+        if (!await PgSql.LockActiveAsync(conn, tx, userId, ct)) return null;
         await using var cmd = new NpgsqlCommand("SELECT balance FROM wallets WHERE user_id = @u FOR UPDATE", conn, tx);
         cmd.Parameters.Add(new NpgsqlParameter<Guid>("u", userId));
         return await cmd.ExecuteScalarAsync(ct) is long b ? b : null;

@@ -58,7 +58,7 @@ public sealed record MatchmakerServices(
 /// debitar e sentar não têm corrida e o estado abaixo não tem locks (mesmo padrão do <see cref="TableActor"/>).
 /// <list type="number">
 /// <item>Valida buy-in e saldo; escolhe a mesa do tier por (humanos desc, assentos livres asc), sem outro jogador
-/// do mesmo <c>device_hash</c> ou da mesma rede (<see cref="NetworkPrefix"/>); cria a mesa se não achar.</item>
+/// do mesmo aparelho (cadastro ou sessão, 03 §3.8.5) ou da mesma rede (<see cref="NetworkPrefix"/>); cria a mesa se não achar.</item>
 /// <item>Reserva o assento, faz o buy-in (carteira → escrow, atômico) e senta; falha libera a reserva.</item>
 /// <item>10 s depois do 1º humano, mesa em <c>WaitingForPlayers</c> com menos de 4 recebe bots até 4 (nunca a 5ª/6ª vaga).</item>
 /// <item>Mesa cheia com bot e sem vaga para o humano do tier: o humano entra na fila e o bot sai no próximo
@@ -574,7 +574,7 @@ public sealed class Matchmaker : IAsyncDisposable
     }
 
     private bool SameOrigin(MatchmakingPlayer a, string? networkA, MatchmakingPlayer b, string? networkB) =>
-        (a.DeviceHash is not null && b.DeviceHash is not null && string.Equals(a.DeviceHash, b.DeviceHash, StringComparison.Ordinal))
+        a.SharesDeviceWith(b)
         || (_excludeNetwork && networkA is not null && networkA == networkB);
 
     private static string? Network(MatchmakingPlayer player) => NetworkPrefix.Of(player.RemoteIp);

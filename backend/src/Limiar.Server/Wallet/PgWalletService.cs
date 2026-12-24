@@ -41,6 +41,9 @@ public sealed class PgWalletService(LedgerService ledger) : IWalletService
     /// </summary>
     public void NotifyBalance(Guid userId, long balance, long start = 0) => _ = _cache.Changed(userId, start, balance);
 
+    /// <summary>Esquece o saldo de uma conta que está sendo excluída (03 §5.1).</summary>
+    public void Forget(Guid userId) => _cache.Forget(userId);
+
     public async ValueTask<long> GetBalanceAsync(string userId, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);

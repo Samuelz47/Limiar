@@ -13,6 +13,7 @@ namespace Limiar.Server.Auth;
 /// flag ligada fora de Staging/Development derruba a partida. Se a produção receber o <c>Jwt__Key</c> do staging por
 /// engano, os tokens de tester continuam sem valer lá.</item>
 /// </list>
+/// Barra também o JWT ainda válido de conta suspensa ou excluída (<see cref="AccountGate"/>).
 /// Os access tokens do guest (15 min) não são afetados.
 /// </summary>
 public static class JwtHardening
@@ -49,6 +50,9 @@ public static class JwtHardening
             if (previous is not null) await previous(ctx);
             if (!testerTokensEnabled && IsTesterSubject(ctx.Principal?.FindFirst("sub")?.Value))
                 ctx.Fail("tester token disabled");
+            // 03 §3.8.6 e P-566 (a): conta suspensa, saindo ou excluída; o JWT dela ainda não venceu.
+            if (ctx.HttpContext.RequestServices.GetService<AccountGate>()?.IsBlocked(ctx.Principal?.FindFirst("sub")?.Value) == true)
+                ctx.Fail("account blocked");
         };
     }
 

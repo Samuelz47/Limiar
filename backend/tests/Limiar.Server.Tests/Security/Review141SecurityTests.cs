@@ -154,7 +154,7 @@ public sealed class Review141SecurityTests(PgContainerFixture fx)
             var me = await b.GetFromJsonAsync<JsonElement>("/api/me" + query);
             Assert.Equal(bId, me.GetProperty("userId").GetString());
             Assert.Equal("avatar_fox", me.GetProperty("equipped").GetProperty("avatar").GetString());
-            Assert.Equal(["displayName", "equipped", "seatedTableId", "userId"], me.EnumerateObject().Select(p => p.Name).Order());
+            Assert.Equal(["deletion", "displayName", "equipped", "links", "seatedTableId", "userId"], me.EnumerateObject().Select(p => p.Name).Order());
         }
     }
 

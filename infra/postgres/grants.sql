@@ -15,6 +15,10 @@ GRANT SELECT, INSERT ON users TO limiar_app;
 GRANT UPDATE (last_seen_at) ON users TO limiar_app;
 GRANT SELECT, INSERT ON auth_identities TO limiar_app;
 GRANT SELECT, INSERT ON refresh_tokens TO limiar_app;
+-- Bônus já usado por aparelho ou perfil de loja (M4-T33, 03 §5.1): a api marca e tira a data de vencimento quando a marca volta a
+-- ser usada. Não apaga marca nem mexe em `blocked`.
+GRANT SELECT, INSERT ON signup_marks TO limiar_app;
+GRANT UPDATE (release_on) ON signup_marks TO limiar_app;
 -- Rotação com motivo e sucessor (janela de tolerância do reuso, D-053/D-057, M4-T25).
 GRANT UPDATE (revoked_at, revoked_reason, replaced_by) ON refresh_tokens TO limiar_app;
 
@@ -51,6 +55,16 @@ GRANT UPDATE (used_at) ON ad_sessions TO limiar_app;
 -- kind + details.subject). Só SELECT/INSERT: flag não se edita nem se apaga pela api (a revisão manual é fora dela), e
 -- nenhum job bane (users.status segue sem UPDATE). Os jobs leem hand_history, users e chip_ledger (concedidos acima).
 GRANT SELECT, INSERT ON security_flags TO limiar_app;
+
+-- Exclusão de conta e limpeza diária (M4-T33, 03 §5.1): a api não ganha DELETE nas tabelas da conta nem UPDATE de users.status. Só
+-- executa estas funções SECURITY DEFINER do limiar_owner, que conferem o estado da conta e têm os prazos dentro. O REVOKE do PUBLIC
+-- vai aqui também porque a restauração do backup é sem ACL. limiar_mark_deleting é interna: ninguém de fora a chama.
+REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC, limiar_app;
+GRANT EXECUTE ON FUNCTION limiar_request_deletion(uuid, text, interval, boolean) TO limiar_app;
+GRANT EXECUTE ON FUNCTION limiar_cancel_deletion(uuid) TO limiar_app;
+GRANT EXECUTE ON FUNCTION limiar_expire_deletion_wait(uuid) TO limiar_app;
+GRANT EXECUTE ON FUNCTION limiar_finalize_deletion(uuid) TO limiar_app;
+GRANT EXECUTE ON FUNCTION limiar_purge_personal_data(integer) TO limiar_app;
 
 -- Sem acesso da api (nenhum código usa): __EFMigrationsHistory (a api não migra). Tabela nova: quem criar o código concede aqui.
 

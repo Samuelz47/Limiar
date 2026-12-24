@@ -88,6 +88,12 @@ public sealed class ConnectionRegistry
         }
     }
 
+    /// <summary>Fecha a conexão da conta, se houver (conta suspensa, excluída ou trocada). O app reconecta e leva <c>401</c>.</summary>
+    public void Drop(string userId)
+    {
+        if (_byUser.TryGetValue(userId, out var current)) current.Abort();
+    }
+
     /// <summary>
     /// <c>ServerNotice</c> (03 §3.2) para todas as conexões abertas: evento de conexão, sem mesa e com
     /// <c>stateVersion</c> 0, como o <c>SessionReplaced</c>. Devolve quantas conexões aceitaram o envelope.

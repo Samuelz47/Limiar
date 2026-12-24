@@ -58,7 +58,7 @@ public sealed class PgSecurityJobStore(NpgsqlDataSource dataSource)
         await using var cmd = _ds.CreateCommand("""
             SELECT 'device', device_hash, array_agg(id ORDER BY created_at, id)
               FROM users
-             WHERE created_at > $1 AND created_at <= $2
+             WHERE created_at > $1 AND created_at <= $2 AND device_hash IS NOT NULL -- nulo: conta excluída (03 §3.8.6)
              GROUP BY device_hash
             HAVING count(*) > $3
             UNION ALL

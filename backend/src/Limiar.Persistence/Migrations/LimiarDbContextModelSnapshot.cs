@@ -21,7 +21,7 @@ namespace Limiar.Persistence.Migrations
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "cosmetic_type", new[] { "table_theme", "card_back", "avatar" });
-            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "ledger_reason", new[] { "signup_grant", "daily_login", "ad_reward", "table_buyin", "table_cashout", "shop_purchase", "crash_refund", "admin_adjust" });
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "ledger_reason", new[] { "signup_grant", "daily_login", "ad_reward", "table_buyin", "table_cashout", "shop_purchase", "crash_refund", "admin_adjust", "account_deleted" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "reward_kind", new[] { "login", "ad" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "room_tier", new[] { "rookie", "mid", "high" });
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -94,7 +94,9 @@ namespace Limiar.Persistence.Migrations
                     b.HasAlternateKey("Provider", "ProviderSubject")
                         .HasName("auth_identities_provider_provider_subject_key");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("UserId", "Provider")
+                        .IsUnique()
+                        .HasDatabaseName("ux_auth_identities_user_provider");
 
                     b.ToTable("auth_identities", (string)null);
                 });
@@ -413,6 +415,16 @@ namespace Limiar.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseSerialColumn(b.Property<long>("Id"));
 
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<byte[]>("DeviceHash")
+                        .HasColumnType("bytea")
+                        .HasColumnName("device_hash");
+
                     b.Property<DateTimeOffset>("ExpiresAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at");
@@ -454,7 +466,7 @@ namespace Limiar.Persistence.Migrations
                         {
                             t.HasCheckConstraint("refresh_tokens_revoked_check", "(revoked_reason IS NULL) = (revoked_at IS NULL)");
 
-                            t.HasCheckConstraint("refresh_tokens_revoked_reason_check", "revoked_reason IS NULL OR revoked_reason IN ('rotated','replaced','reuse','banned')");
+                            t.HasCheckConstraint("refresh_tokens_revoked_reason_check", "revoked_reason IS NULL OR revoked_reason IN ('rotated','replaced','reuse','banned','ended')");
                         });
                 });
 
@@ -494,6 +506,31 @@ namespace Limiar.Persistence.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("security_flags", (string)null);
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.SignupMark", b =>
+                {
+                    b.Property<byte[]>("SubjectHash")
+                        .HasColumnType("bytea")
+                        .HasColumnName("subject_hash");
+
+                    b.Property<bool>("Blocked")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("blocked");
+
+                    b.Property<DateOnly?>("ReleaseOn")
+                        .HasColumnType("date")
+                        .HasColumnName("release_on");
+
+                    b.HasKey("SubjectHash")
+                        .HasName("signup_marks_pkey");
+
+                    b.ToTable("signup_marks", null, t =>
+                        {
+                            t.HasCheckConstraint("signup_marks_subject_hash_check", "octet_length(subject_hash) = 32");
+                        });
                 });
 
             modelBuilder.Entity("Limiar.Persistence.TableEscrow", b =>
@@ -569,8 +606,32 @@ namespace Limiar.Persistence.Migrations
                         .HasColumnName("created_at")
                         .HasDefaultValueSql("now()");
 
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<bool?>("DeletionByCode")
+                        .HasColumnType("boolean")
+                        .HasColumnName("deletion_by_code");
+
+                    b.Property<DateTimeOffset?>("DeletionOpenedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deletion_opened_at");
+
+                    b.Property<DateTimeOffset?>("DeletionRequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deletion_requested_at");
+
+                    b.Property<DateTimeOffset?>("DeletionScheduledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deletion_scheduled_at");
+
+                    b.Property<string>("DeletionSource")
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)")
+                        .HasColumnName("deletion_source");
+
                     b.Property<byte[]>("DeviceHash")
-                        .IsRequired()
                         .HasColumnType("bytea")
                         .HasColumnName("device_hash");
 
@@ -612,7 +673,20 @@ namespace Limiar.Persistence.Migrations
                         .HasDatabaseName("ix_users_signup_ip")
                         .HasFilter("signup_ip_hash IS NOT NULL");
 
-                    b.ToTable("users", (string)null);
+                    b.HasIndex("Status", "DeletionScheduledAt")
+                        .HasDatabaseName("ix_users_deletion")
+                        .HasFilter("status <> 'active' OR deletion_scheduled_at IS NOT NULL");
+
+                    b.ToTable("users", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_users_deleted", "(status = 'deleted') = (deleted_at IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_users_deletion_source", "deletion_source IN ('app','web')");
+
+                            t.HasCheckConstraint("ck_users_device", "device_hash IS NOT NULL OR status = 'deleted'");
+
+                            t.HasCheckConstraint("ck_users_status", "status IN ('active','banned','deleting','deleted')");
+                        });
                 });
 
             modelBuilder.Entity("Limiar.Persistence.UserCosmetic", b =>

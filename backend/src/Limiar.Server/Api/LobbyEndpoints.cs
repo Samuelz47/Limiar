@@ -41,12 +41,16 @@ public static class LobbyEndpoints
             var equipped = shop is not null && Guid.TryParse(user, out var account)
                 ? await shop.GetEquippedAsync(account, ct)
                 : new Dictionary<string, string>();
+            var accounts = http.RequestServices.GetService<PgAccountStore>();
+            var info = accounts is not null && Guid.TryParse(user, out account) ? await accounts.GetInfoAsync(account, ct) : null;
             return Results.Ok(new
             {
                 userId = user,
                 displayName = http.User.FindFirst("name")?.Value ?? "",
                 equipped, // type → sku (03 §3.7)
                 seatedTableId = tables.TryGetSeat(user, out var seat) ? seat.TableId : null,
+                links = new { google = info?.Google ?? false, apple = info?.Apple ?? false }, // 03 §3.8.6
+                deletion = info?.DeletionScheduledFor is { } due ? new { source = "web", scheduledFor = due.ToUnixTimeMilliseconds() } : null,
             });
         });
 

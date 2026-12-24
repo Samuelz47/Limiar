@@ -28,6 +28,11 @@ internal sealed class BalanceCache(Func<Guid, Task<long>> read)
         return known;
     }
 
+    public void Forget(Guid account)
+    {
+        lock (_writes) _entries.TryRemove(account, out _);
+    }
+
     /// <summary>
     /// Saldo lido sem mudar nada. Se cruzou com outra escrita, é só descartado: quem mudou o saldo já avisa por
     /// <see cref="Changed"/>.

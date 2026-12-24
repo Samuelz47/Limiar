@@ -4,6 +4,7 @@ using Limiar.Contracts.Commands;
 using Limiar.Contracts.Private;
 using Limiar.Contracts.Public;
 using Limiar.Engine.Table;
+using Limiar.Server.Auth;
 using Limiar.Server.Tables;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
@@ -39,6 +40,7 @@ public sealed class TableHub(
     ConnectionRegistry connections,
     ITableSubscriptions subscriptions,
     HubLimits limits,
+    AccountGate gate,
     TimeProvider time,
     IOptions<LimiarHubOptions> options,
     ILogger<TableHub> logger) : Hub
@@ -76,6 +78,12 @@ public sealed class TableHub(
 
         // 03 §3.1: a conexão nova substitui a anterior e, se sentado, recebe o TableSnapshot (reconexão transparente).
         var connection = connections.Register(Context);
+        // A conta foi bloqueada entre a autenticação e o registro: quem bloqueia derruba o que já está registrado, e aqui cai o resto.
+        if (gate.IsBlocked(UserId))
+        {
+            connection.Abort();
+            return;
+        }
         await subscriptions.SubscribeAsync(connection);
         await base.OnConnectedAsync();
     }
@@ -246,7 +254,8 @@ public sealed class TableHub(
             UserId,
             user?.FindFirst(HubClaims.DisplayName)?.Value,
             user?.FindFirst(HubClaims.DeviceHash)?.Value,
-            Context.GetHttpContext()?.Connection.RemoteIpAddress?.ToString());
+            Context.GetHttpContext()?.Connection.RemoteIpAddress?.ToString(),
+            user?.FindFirst(HubClaims.SignupDeviceHash)?.Value);
     }
 
     /// <summary>Identidade: só o claim <c>sub</c> do JWT (04 A1, regra 1). Nunca o payload nem o ConnectionId.</summary>
