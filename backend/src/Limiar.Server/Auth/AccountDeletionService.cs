@@ -48,8 +48,12 @@ public sealed partial class AccountDeletionService(
     {
         foreach (var user in await store.ListDueDeletionsAsync(ct))
         {
-            if (await store.ExpireDeletionWaitAsync(user, ct)) OnMarked(user);
-            else RequestDropped(log, user);
+            try // por conta: o erro de uma não segura as outras nem o passo 3 desta rodada (SEC-R240-04)
+            {
+                if (await store.ExpireDeletionWaitAsync(user, ct)) OnMarked(user);
+                else RequestDropped(log, user);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested) { StepFailed(log, user, ex); }
         }
 
         var pending = 0;

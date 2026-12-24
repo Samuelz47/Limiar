@@ -466,6 +466,42 @@ public sealed class AccountDeletionTests(ManualAdjustFixture fx) : IClassFixture
         Assert.True(code != 0 && refused.Contains("RECUSADO", StringComparison.Ordinal), refused);
     }
 
+    /// <summary>SEC-R240-01: conta suspensa não tem quem cancele; sem o código, o roteiro avisa antes de agendar.</summary>
+    [Theory]
+    [InlineData(true, "mes-e-loja", true)]
+    [InlineData(true, "tema", true)]
+    [InlineData(true, "codigo", false)]
+    [InlineData(false, "mes-e-loja", false)]
+    public async Task SEC_R240_01_a_suspended_account_without_the_code_gets_a_warning(bool banned, string proof, bool warns)
+    {
+        var p = await _app.GuestAsync();
+        if (banned) await fx.SuperuserAsync($"UPDATE users SET status = 'banned' WHERE id = '{p.UserId}'");
+        var (exit, text) = await fx.RunAsync("conta-excluir-agendar.sql", $"conta={p.UserId}", $"prova={proof}");
+        Assert.True(exit == 0 && text.Contains("ENSAIO", StringComparison.Ordinal), text);
+        Assert.Equal(warns, text.Contains("AVISO: conta SUSPENSA", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task SEC_R240_04_one_account_that_fails_to_expire_does_not_hold_the_others()
+    {
+        var (bad, due, leaving) = (await _app.GuestAsync(), await _app.GuestAsync(), await _app.GuestAsync());
+        foreach (var p in new[] { bad, due }) await ScheduleAsync(p.UserId, "codigo");
+        await DueAsync(bad.UserId);
+        await DueAsync(due.UserId);
+        await fx.SuperuserAsync($"UPDATE users SET deletion_scheduled_at = deletion_scheduled_at - interval '1 day' WHERE id = '{bad.UserId}'"); // a 1ª da fila
+        await fx.SuperuserAsync($"CREATE FUNCTION falha_do_teste() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN RAISE EXCEPTION 'falha do teste'; END $f$; "
+            + $"CREATE TRIGGER falha_do_teste BEFORE UPDATE ON users FOR EACH ROW WHEN (OLD.id = '{bad.UserId}') EXECUTE FUNCTION falha_do_teste()");
+        try
+        {
+            await _db.ExecAsync($"SELECT limiar_request_deletion('{leaving.UserId}', 'app', NULL, NULL)");
+            await RunAsync();
+            Assert.Equal((1L, 1L, 1L), (await IsAsync(bad.UserId, "active"), await IsAsync(due.UserId, "deleted"), await IsAsync(leaving.UserId, "deleted")));
+        }
+        finally { await fx.SuperuserAsync("DROP TRIGGER falha_do_teste ON users; DROP FUNCTION falha_do_teste()"); }
+        await RunAsync();
+        Assert.Equal(1, await IsAsync(bad.UserId, "deleted")); // e a que falhou termina depois
+    }
+
     // ------------------------------------------------------------------ DEL-09
 
     [Fact]
@@ -478,7 +514,7 @@ public sealed class AccountDeletionTests(ManualAdjustFixture fx) : IClassFixture
         [
             $"DELETE FROM wallets WHERE user_id = '{live.UserId}'", $"UPDATE users SET status = 'deleted', deleted_at = now() WHERE id = '{live.UserId}'",
             $"UPDATE users SET deletion_scheduled_at = now() WHERE id = '{live.UserId}'", "DELETE FROM auth_identities", "DELETE FROM refresh_tokens",
-            "DELETE FROM signup_marks", "UPDATE signup_marks SET blocked = false", "DELETE FROM security_flags",
+            "DELETE FROM signup_marks", "INSERT INTO signup_marks (subject_hash, blocked) VALUES (sha256('intruso'), true)", "UPDATE signup_marks SET blocked = false", "DELETE FROM security_flags",
             $"SELECT limiar_mark_deleting('{live.UserId}', 'app')",
         ];
         foreach (var sql in denied)

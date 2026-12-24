@@ -6,6 +6,7 @@
 --
 -- Espera: 7 dias com o código, um tema comprado ou um recibo; 30 dias com só o mês e a loja, que são fáceis de chutar.
 -- Na espera, quem abre o app vê o aviso, com Cancelar e Excluir agora. Sem o código, o pedido CAI no vencimento se a conta foi usada.
+-- Conta suspensa não tem essas duas proteções: sem o código, sai um AVISO. Com contestação aberta, não agende (SEC-R240-01).
 \set ON_ERROR_STOP on
 \pset null '-'
 \pset footer off
@@ -33,6 +34,10 @@ BEGIN
   END IF;
   IF v_prova NOT IN ('codigo', 'tema', 'recibo', 'mes-e-loja') THEN
     RAISE EXCEPTION 'RECUSADO: -v prova e codigo, tema, recibo ou mes-e-loja'; END IF;
+  -- SEC-R240-01: conta suspensa não abre o app, então nada segura o pedido de um terceiro durante a contestação.
+  IF v_prova <> 'codigo' AND EXISTS (SELECT 1 FROM users WHERE id = v_conta AND status = 'banned') THEN
+    RAISE NOTICE 'AVISO: conta SUSPENSA e pedido sem o codigo. Com contestacao aberta, NAO agende: a exclusao apagaria a conta no meio dela. Se a contestacao chegar depois, desfaca com -v desfazer=SIM';
+  END IF;
   v_r := limiar_request_deletion(v_conta, 'web', CASE v_prova WHEN 'mes-e-loja' THEN interval '720 hours' ELSE interval '168 hours' END, v_prova = 'codigo');
   CASE v_r
     WHEN 'scheduled' THEN RAISE NOTICE 'AGENDADA: conta %', v_conta;

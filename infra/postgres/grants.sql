@@ -17,7 +17,7 @@ GRANT SELECT, INSERT ON auth_identities TO limiar_app;
 GRANT SELECT, INSERT ON refresh_tokens TO limiar_app;
 -- Bônus já usado por aparelho ou perfil de loja (M4-T33, 03 §5.1): a api marca e tira a data de vencimento quando a marca volta a
 -- ser usada. Não apaga marca nem mexe em `blocked`.
-GRANT SELECT, INSERT ON signup_marks TO limiar_app;
+GRANT SELECT, INSERT (subject_hash) ON signup_marks TO limiar_app;
 GRANT UPDATE (release_on) ON signup_marks TO limiar_app;
 -- Rotação com motivo e sucessor (janela de tolerância do reuso, D-053/D-057, M4-T25).
 GRANT UPDATE (revoked_at, revoked_reason, replaced_by) ON refresh_tokens TO limiar_app;

@@ -297,7 +297,7 @@ rm -rf /tmp/restore                                                             
 acima; 1) siga "Subir o PostgreSQL" até o passo 2 (volume vazio, papéis criados);
 2) `docker compose exec -T postgres pg_restore -U postgres -d limiar --no-owner --no-acl --role=limiar_owner --exit-on-error < limiar-<data>.dump`;
 3) `docker compose run --rm migrate` (aplica o que faltar e reaplica os grants); 4) **reaplique as exclusões** (abaixo), com a api
-ainda parada; 5) `docker compose up -d api`: o crash recovery devolve às carteiras o escrow das mesas que estavam abertas no
+ainda parada, e **refaça as suspensões** (abaixo); 5) `docker compose up -d api`: o crash recovery devolve às carteiras o escrow das mesas que estavam abertas no
 backup (`crash_refund`). Ajuste feito depois do backup se perde: o RPO é de até 24 h.
 
 **Reaplicar as exclusões:**
@@ -315,9 +315,14 @@ rm -rf /tmp/restore
 3. Perde-se quem excluiu depois da hora da lista (até 1 h) e os pedidos feitos pelo site que ainda estavam na espera: confira os
    e-mails de exclusão desde a data do backup e agende de novo.
 
+**Refazer as suspensões:** a conta suspensa **depois** do backup volta ativa, e o registro da suspensão some junto. Antes de abrir a
+api, repita `conta-suspender.sql` para cada uma (`docs/release/ajuste-manual-de-fichas.md` §11), com a conta e a flag que quem opera
+guardou fora do banco. Se a flag também não existe mais no backup, o comando recusa: não abra a api para essa conta e chame o
+Security. Reativação feita depois do backup também se perde: repita `conta-reativar.sql`.
+
 **Cópia semanal da hospedagem (a VPS inteira):** ela sobe com a api ligada (`restart: unless-stopped`), antes de qualquer lista.
 Ao restaurá-la, a **primeira** coisa a fazer é `cd /srv/limiar/infra && docker compose stop api`; depois reaplique as exclusões
-e só então `docker compose up -d api`. Se der, restaure com o domínio fora do ar. A regra dos 40 dias vale igual.
+e as suspensões, e só então `docker compose up -d api`. Se der, restaure com o domínio fora do ar. A regra dos 40 dias vale igual.
 
 ### Excluir uma conta pedida pelo site (M4-T33, `03` §3.8.6)
 O pedido chega por e-mail. A resposta é **sempre a mesma**, ache ou não a conta: "Recebemos o pedido. Se os dados baterem, a
@@ -332,6 +337,9 @@ lim conta-excluir-agendar.sql -v conta=<código> -v desfazer=SIM -v confirmar=SI
 ```
 Só agende com `UMA conta`. A espera é de 7 dias, ou 30 quando a prova é só o mês e a loja. A api exclui sozinha no vencimento; quem
 abrir o app nesse tempo pode cancelar, e um pedido sem o código cai se a conta for usada. Não guarde o e-mail no banco nem no git.
+
+**Conta suspensa e pedido sem o código** (o comando mostra um `AVISO`): ela não abre o app, então nada segura o pedido de outra
+pessoa. Com contestação aberta, **não agende**; se a contestação chegar depois, desfaça na hora com `-v desfazer=SIM`.
 
 ### Conta salva na loja (M4-T33, `03` §3.8.10)
 No `.env`: `GOOGLE_GAMES_APPLICATION_ID`, `GOOGLE_WEB_CLIENT_ID` e `GOOGLE_WEB_CLIENT_SECRET` (os três ou nenhum: pela metade a api

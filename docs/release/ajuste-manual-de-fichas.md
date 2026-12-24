@@ -262,7 +262,7 @@ Copiou algum deles para outro lugar (seu computador, uma mensagem)? Apague lá t
 Regras desta seção (D-189):
 
 - **Nada é automático.** Quem suspende é você, uma conta por vez, com o de acordo do Security.
-- **Na dúvida, acompanhe.** Hoje, suspender uma conta convidada pode ser **definitivo na prática** (veja "Desfazer"). Punir um inocente custa a conta dele; esperar custa pouco, porque ficha não vira dinheiro pelo jogo.
+- **Na dúvida, acompanhe.** A suspensão se desfaz e o jogador volta à mesma conta (veja "Desfazer"), mas, enquanto dura, um inocente fica sem jogar. Esperar custa pouco, porque ficha não vira dinheiro pelo jogo.
 - **Ninguém perde ficha como punição.** Elas ficam paradas na conta suspensa.
 
 ### O que serve de prova
@@ -318,6 +318,8 @@ limdono() { local f=$1; shift; case $f in conta-suspender.sql|conta-reativar.sql
 5. **Confirme** com o mesmo comando mais `-v confirmar=SIM`.
 6. **Veja a conta depois** com o comando do passo 2. Depois de um minuto, repita: `em_mesa` tem de ficar vazio em alguns minutos. Se passar de 30 minutos, siga o §3.
 
+Guarde também **fora do banco** (junto da prova) o uuid da conta, o número da flag e a data: se um backup anterior for restaurado, a conta volta ativa e a suspensão tem de ser refeita (`infra/README.md`, "Restaurar").
+
 O motivo fica no banco para sempre e, depois de 30 dias, é o que resta para responder a uma contestação: escreva o que foi visto (quantas mãos, em quantos dias), sem dado pessoal.
 
 O comando recusa conta que a flag não cita, flag sem decisão `procedente`, `ssv_invalid` e qualquer tipo fora do quadro das provas, como `refund_abuse` (ela suspende só a compra). A única a mais que ele aceita é `purchase_transfer_suspect`, quando existir (fim desta seção). Em `soft_play_suspect` e `guest_farm` ele mostra um `AVISO`: só siga se houver outra flag das mesmas contas. Duas contas da mesma flag são dois comandos, cada um com a sua prova. **Não revogue as chaves de acesso à mão:** o jogador perderia o aviso de suspensão e, se você reativar, o acesso à conta.
@@ -339,6 +341,7 @@ No quadro S1, `viu_o_aviso_em` é a **última** vez que o app dele recebeu o avi
 - **Canal:** `mastsoftware.contato@gmail.com`, o contato público. **Prazo:** o jogador tem 30 dias depois de ver o aviso. Você dá a **primeira resposta em até 5 dias** (recebi, estou revendo; ou já a decisão) e a **decisão final em até 10**, contados do e-mail dele. Os 5 dias vêm do Decreto 7.962/2013 (`politica-das-lojas.md` §7.5).
 - **De quem é a conta?** Vale a regra da exclusão pelo site (`docs/03` §3.8.6): o código da conta, ou o nome com dois fatos que a mesa não mostra. Sem isso, responda apenas que não foi possível localizar a conta.
 - **Quem revê:** você, com o Security, a partir do motivo gravado (quadro S4), da flag e das mãos que ainda existirem. Se a prova não se sustenta mais, reative.
+- **Pedido de exclusão pelo site no meio da contestação:** conta suspensa não abre o app para cancelar. Se o pedido veio **sem o código da conta**, não agende enquanto houver contestação aberta; se já estava agendado quando ela chegou, desfaça na hora: `lim conta-excluir-agendar.sql -v conta=<uuid> -v desfazer=SIM -v confirmar=SIM`.
 - **O que responder:** o tipo de conduta e a decisão. Nunca o nome de outro jogador, as mãos, os números que disparam a regra ou quem denunciou.
 - **Registro:** aceita → `conta-reativar.sql`. Negada → uma nova decisão `procedente` (§9), com o motivo "contestação negada em AAAA-MM-DD: …". Não guarde o e-mail do jogador no banco nem no repositório.
 - Avise o Orquestrador com a data, o número da flag e o resultado, **sem uuid**.
