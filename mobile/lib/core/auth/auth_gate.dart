@@ -7,6 +7,7 @@ library;
 
 import 'package:flutter/widgets.dart';
 
+import '../../app/content_width.dart';
 import '../../app/theme/theme.dart';
 import '../pixel/pixel.dart';
 import 'auth_session.dart';
@@ -138,34 +139,37 @@ class AuthNoticeScreen extends StatelessWidget {
           child: Center(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
-              child: Semantics(
-                liveRegion: true,
-                container: true,
-                label: '$title. $text',
-                excludeSemantics: !hasAction,
-                child: PixelPanel(
-                  style: PixelPanelStyle.sheet,
-                  paddingAp: Spacing.s4,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      Text(
-                        title,
-                        textAlign: TextAlign.center,
-                        style: LimiarText.title,
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        text,
-                        textAlign: TextAlign.center,
-                        style: LimiarText.body,
-                      ),
-                      if (hasAction) ...<Widget>[
-                        const SizedBox(height: 24),
-                        _ActionButton(label: action!, onTap: onAction!),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: kMaxContentWidthDp),
+                child: Semantics(
+                  liveRegion: true,
+                  container: true,
+                  label: '$title. $text',
+                  excludeSemantics: !hasAction,
+                  child: PixelPanel(
+                    style: PixelPanelStyle.sheet,
+                    paddingAp: Spacing.s4,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        Text(
+                          title,
+                          textAlign: TextAlign.center,
+                          style: LimiarText.title,
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          text,
+                          textAlign: TextAlign.center,
+                          style: LimiarText.body,
+                        ),
+                        if (hasAction) ...<Widget>[
+                          const SizedBox(height: 24),
+                          _ActionButton(label: action!, onTap: onAction!),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),

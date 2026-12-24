@@ -1,0 +1,18 @@
+name: ci-site
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", "docs/release/**", "mobile/assets/**", ".github/workflows/ci-site.yml"]
+  pull_request:
+    paths: ["site/**", "docs/release/**", "mobile/assets/**", ".github/workflows/ci-site.yml"]
+# SEC-R135-03: token só com leitura, sem depender do padrão do repositório.
+permissions:
+  contents: read
+jobs:
+  # M4-T31: o site é gerado de docs/release/; página desatualizada ou link quebrado falha aqui.
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 site/build.py --check
+      - run: python3 -m unittest discover -s site/tests

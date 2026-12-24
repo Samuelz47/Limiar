@@ -278,7 +278,7 @@ Posições dos oponentes por tamanho de mesa (o jogador local fica sempre embaix
 
 | Tela | Estrutura (topo → polegar) |
 |---|---|
-| Lobby | Saldo (`PixelDigits`) no canto superior · 3 cartões de sala (ante, buy-in, online; vêm do servidor) · seletor de buy-in · fileira `PRÊMIOS` / `LOJA` / `PERFIL` (3 atalhos, M4-T10) logo acima do `JOGAR` · `JOGAR` (primário, na zona do polegar). Com texto ampliado, o "N jogando" vai para baixo do ante, e as 3 salas e o buy-in cabem em 360×640. Quando não cabe (aviso de erro, ou barras do sistema tirando altura), a parte de cima rola e os atalhos, o aviso e o `JOGAR` ficam fixos no pé. Na volta da mesa (botão, fim da mesa, expulsão ou `NOT_SEATED`), relê `/api/me`, `/api/wallet` e `/api/rooms`; como o cash-out termina depois do ack, o `/api/wallet` é relido 1 s depois e, enquanto vier `inPlay` > 0 ou a rede falhar, mais vezes (2, 4, 8 e 16 s depois). O saldo na tela é sempre o que o servidor devolveu (P-483) |
+| Lobby | Saldo (`PixelDigits`) no canto superior · 3 cartões de sala (ante, buy-in, online; vêm do servidor) · seletor de buy-in · fileira `PRÊMIOS` / `LOJA` / `PERFIL` (3 atalhos, M4-T10) logo acima do `JOGAR` · `JOGAR` (primário, na zona do polegar). Com texto ampliado, o "N jogando" vai para baixo do ante, e as 3 salas e o buy-in cabem em 360×640. Com texto ampliado **e** tela com menos de 700 dp de altura (P-462), o lobby aperta o que não é toque: margem vertical de 8 dp, menos vão entre os blocos, e o rótulo `Buy-in` na mesma linha do valor (em `PixelDigits` escala 3 no lugar de 4), para `MÍN`/`MEIO`/`MÁX` ficarem visíveis sem rolar mesmo com as barras do sistema. Quando não cabe (aviso de erro, ou barras do sistema tirando altura), a parte de cima rola e os atalhos, o aviso e o `JOGAR` ficam fixos no pé. Na volta da mesa (botão, fim da mesa, expulsão ou `NOT_SEATED`), relê `/api/me`, `/api/wallet` e `/api/rooms`; como o cash-out termina depois do ack, o `/api/wallet` é relido 1 s depois e, enquanto vier `inPlay` > 0 ou a rede falhar, mais vezes (2, 4, 8 e 16 s depois). O saldo na tela é sempre o que o servidor devolveu (P-483) |
 | Recompensas | Calendário de 7 dias da sequência (cada dia é uma fase da lua, `rewards/moon_day_<d>`; resgatado = selo `stamp_claimed` sobre a lua em painel `felt800`; hoje = borda `gold500` piscando; futuro = sprite em tons de grafite por `ColorFilter` com cadeado, mas o halo dourado do dia 7 fica aceso) · `RESGATAR` · 3 slots de vídeo (`ASSISTIR +300`) · contagem regressiva até `nextResetUtc` |
 | Loja | Abas Mesa / Verso / Avatar · grade 2 colunas com prévia viva (a do verso é o `CardWidget` em idle) · preço numa linha (moeda + fichas) acima de `COMPRAR` / `EQUIPAR` |
 | Perfil | Botão de ajustes (`icons/settings`, o mesmo da mesa) no canto do título: abre o sheet Som / Vibração / Reduzir movimento da mesa (`§5.5`); o voltar do sistema fecha o sheet antes de sair da tela. Rola só quando não cabe (360×640 com texto grande) · avatar, nome gerado, saldo (`PixelDigits`), itens equipados (Mesa / Verso / Avatar) · aviso "conta convidada: vincular em breve" · `Privacidade dos anúncios` (só onde o UMP exige, §4.6) · fileira `LICENÇAS` (abre a tela de Licenças) / `IR PARA A LOJA` (atalho para a Loja) |
@@ -380,6 +380,7 @@ A "melhor mão" do showdown (§5.1) continua só nas cartas e só para quem cheg
 - Com duas fileiras, a de cima cobre 2 ap da base do anel do avatar, nunca o rosto.
 - Quando o servidor abre uma fechada (revelação e showdown), o verso se fecha (`scaleX` 1 → 0), as posições são refeitas e o número abre (0 → 1), com os tempos e o escalonamento de "Virar" (§5.1), sem o overshoot. "Reduzir movimento": 150 ms, sem escalonar.
 - O nome fica em 52 ap: o assento tem 70 ap + nome (≈ 79,5 ap com texto 1,3, dentro dos 80 ap mínimos do arco).
+- **Nome que não cabe (P-544, D-200).** O nome ocupa uma linha de 35 ap (0,5 ap além do assento de cada lado, 1 ap de vão entre vizinhos) e **nunca** corta o fim, onde está o número. Cabendo, aparece inteiro. Não cabendo, o nome gerado (`Adjetivo_Animal_NNN`, `03` §3.5) vira três letras de cada palavra e o número (`Valente_Morcego_227` → `Val_Mor_227`); três letras bastam para nenhuma das 400 combinações de palavras virar o mesmo rótulo (um teste lê as listas do servidor). Outro formato guarda o começo e os 4 últimos caracteres (`Inter…_999`). O que ainda sobrar (texto ampliado) encolhe a fonte, sem reticências. O leitor de tela lê o nome inteiro.
 - Leitor de tela: "N fechadas, M à mostra" (grupo vazio omitido), com M contando todas, inclusive as resumidas em `+k`.
 - Sem asset novo: papel, número e sombra em código; o verso é o sprite que já existe.
 
@@ -425,6 +426,8 @@ Avisos (PT-BR, banner acima do botão `RESGATAR`; erro em `danger`, aviso em `su
 | ID do **app** iOS | `ADMOB_APP_ID` num `ios/Flutter/AdMob.xcconfig` **fora do git** (como o `Signing.xcconfig`), incluído pelo `Release.xcconfig` (`Info.plist`, `GADApplicationIdentifier`). O padrão do repositório continua o de teste (build local); o release o troca e `tools/check_ads_formats.sh --binary <ipa> --release` recusa o de teste (rodar no release, M4-T16) |
 
 `tools/check_ads_formats.sh --source` e `test/core/ads/ad_formats_test.dart` barram qualquer formato fora do escopo no código (inclusive os caminhos que não escrevem o nome da classe: preloaders de intersticial e app open, banner fluido e o canal de plataforma do plugin; D-096) e só deixam `core/ads/admob_gateway.dart` e `core/ads/consent_gateway.dart` importarem `google_mobile_ads`; `--binary <apk|aab|ipa> [--release]` faz a busca de classes no snapshot Dart do build e, no release, recusa o ID de app de teste. SDK: `google_mobile_ads` 9.3.0 (Apache-2.0; traz `webview_flutter*`, BSD-3-Clause).
+
+**Teto de classificação dos anúncios (P-530, D-201).** `maxAdContentRating`: **iOS `MA`**, **Android `T`** até o IARC do Play confirmar 18 anos (depois, `MA`; D-176). O gateway aplica por `updateRequestConfiguration` antes do `initialize` e de todo pedido; se falhar, não pede anúncio. O valor do app prevalece sobre o do console.
 
 #### Experimento: bloco próprio em anúncio de teste no `staging` (P-173, D-187)
 
@@ -476,6 +479,20 @@ Atenção (SEC-R132-01, D-104): `obtained` só diz que o jogador **respondeu** a
 **Permissões do SDK no Android (P-198).** O manifesto do app declara `INTERNET` e, agora de forma **explícita**, `com.google.android.gms.permission.AD_ID` (o SDK a mescla de qualquer jeito; declarar deixa a decisão visível e coberta por teste). **Fica o `AD_ID`**: sem `npa`, o pedido pode ser personalizado e usar o ID de publicidade (conforme a escolha no UMP); removê-lo (`tools:node="remove"`) só faz sentido se o PO optar por **só** anúncio não personalizado, e passa pelo Security. As demais (`ACCESS_NETWORK_STATE`, `ACCESS_ADSERVICES_AD_ID`, `ACCESS_ADSERVICES_ATTRIBUTION`, `ACCESS_ADSERVICES_CUSTOM_AUDIENCE`, `ACCESS_ADSERVICES_TOPICS`) vêm do SDK no build e entram no formulário das lojas (`docs/release/formulario-de-dados.md`); conferir o manifesto mesclado do primeiro build (`bundletool dump manifest`). O `user_id` do SSV (`users.id`, UUID interno sem nome) também vai ao Google em todo anúncio, e a Política de Privacidade (P-64) tem de dizê-lo.
 
 **Teste em aparelho** (só dev/staging): `--dart-define=ADMOB_UMP_DEBUG_GEOGRAPHY=eea` (ou `other`) e `--dart-define=ADMOB_UMP_TEST_DEVICE=<hash do logcat/console>` forçam o formulário. Em **prod** os dois são ignorados.
+
+### 4.7 iPad (M4-T42, D-200)
+
+O app sai também para iPad, **só em retrato** e em tela cheia: `Info.plist` declara só `UIInterfaceOrientationPortrait` (iPhone e iPad) e `UIRequiresFullScreen`, sem o qual o iPadOS ignora a orientação escolhida e a loja exige as quatro. A Apple marcou essa chave como obsoleta (TN3192): num build com o SDK do iOS 27 ou mais novo ela deixa de valer, e o app vai precisar aceitar janela redimensionável (P-588).
+
+| Tela | No iPad |
+|---|---|
+| Lobby, Loja, Perfil, Recompensas, Licenças | Conteúdo com no máximo **600 dp** de largura, centrado; o fundo ocupa a tela toda |
+| Avisos de tela cheia (§4.3, §4.5) e confirmação de sair (§4.4) | Painel com no máximo 600 dp |
+| Mesa, barra de ações e sheets | Largura inteira: os percentuais de §4 e a grade de §2.4 valem (`artScale` 8 no 13", `ap` = 4 dp, 258 ap de largura) |
+
+No telefone nada muda (a largura nunca passa de 600 dp). O texto continua no tamanho do sistema (não cresce com o `ap`). Na grade da Loja, um preço que não caiba na coluna encolhe.
+
+Conferido por teste em 1032×1376 dp (iPad de 13"), 834×1210 dp (11") e 744×1133 dp (mini), texto 1,0 e 1,3. A conferência em simulador é a das capturas (`docs/release/ficha-da-loja.md`).
 
 ## 5. Game feel e movimento
 
@@ -599,3 +616,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior da mesa; fora dela, n
 | 2026-12-23 | D-168 | §4: posições dos oponentes com menos de 4 sentados (P-37); §4.2: o lobby relê o saldo na volta da mesa (P-483); §5.4: haptic `medium` e `sfx_purchase` no resgate de recompensa (P-123). Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |
 | 2026-12-24 | D-187 | §4.4: o voltar do sistema na mesa abre a confirmação de sair em vez de fechar o app; com confirmação ou sheet aberto, fecha só ele (P-502). Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |
 | 2026-12-24 | D-187 | §4.6: experimento da P-173 (autorizado pelo PO): só no `staging`, bloco Rewarded próprio por `--dart-define` junto do ID do aparelho de teste; sem um dos dois, bloco público; `dev` e `prod` sem mudança. Sem confirmação oficial de que o SSV dispara em anúncio de teste. Sem asset novo, sem pacote novo e sem mudança de contrato | Mobile & Game Feel Dev |
+| 2026-12-24 | D-200 | §4.7 (novo): iPad em retrato e tela cheia, menus e avisos com no máximo 600 dp (M4-T42, P-546); §4.4: o nome do oponente nunca perde o número, abrevia `Adj_Animal_NNN` (P-544); §4.2: lobby compacto em tela baixa com texto ampliado, buy-in sem rolar (P-462). Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |

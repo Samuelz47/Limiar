@@ -89,7 +89,27 @@ Os Termos pedem 18 anos em qualquer caso.
 | Imagem de destaque do Google Play | 1024×500, sem transparência (conferir no console) | 1 |
 | Capturas de celular (Play) | JPEG ou PNG de 24 bits sem transparência, cada lado entre 320 e 3840 px, de preferência 1080×1920; [regras](https://support.google.com/googleplay/android-developer/answer/9866151) | 4 a 8 (mínimo 2) |
 | Capturas de iPhone com Dynamic Island (App Store) | tamanhos da [tabela da Apple](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) | pelo menos 1; usar 5 |
-| Capturas de iPad de 13" (App Store) | O app sai também para iPad (PO): tiradas no **simulador de iPad de 13" do Xcode**, no Mac do PO. O layout no iPad **ainda não foi conferido** (task do app): tirar só depois dela | 5, as mesmas telas do iPhone (mínimo 1) |
+| Capturas de iPad de 13" (App Store) | O app sai também para iPad (PO): tiradas no **simulador de iPad de 13" do Xcode**, no Mac do PO (roteiro abaixo). O layout foi conferido por teste (M4-T42) | 5, as mesmas telas do iPhone (mínimo 1) ⏳ |
 | Captura da tela de compra (revisão de cada produto na Apple) | 1 por produto de compra, do app real | 4 ⏳ |
 
 Telas a capturar, nesta ordem, com a legenda: (1) mesa em "Puxar ou Parar" — "Chegue ao limite, sem passar"; (2) showdown — "Revele e leve o pote"; (3) lobby e salas — "Três salas, seu ritmo"; (4) loja de itens — "Personalize sua mesa"; (5) recompensas — "Fichas grátis todo dia". Em 1 e 2, **evitar o seletor de valor de aposta aberto** (a Apple pede imagens que sirvam a todas as idades, regra 2.3.8). A Apple também pede que as imagens deixem claro o que é pago (2.3.2): a captura da loja de fichas, se usada, mostra "compra no app".
+
+## Roteiro: capturas de 13" no simulador do Xcode
+
+Para o PO, no Mac, depois do merge da M4-T42.
+
+1. Atualizar o código: `git checkout main && git pull`, depois `cd mobile && flutter pub get`.
+2. Abrir o simulador: `open -a Simulator`, menu **File → Open Simulator → iPad Pro 13-inch** (M4 ou M5; se não existir, criar em Xcode → Window → Devices and Simulators). Deixar em retrato.
+3. `flutter devices` para ver o nome exato do simulador, depois `flutter run -d "<nome>" --dart-define=FLAVOR=staging` (conta convidada, criada sozinha no staging). **Sem** `SYNC_PROBE` (o selo apareceria na imagem).
+4. Limpar a barra de status (outro terminal): `xcrun simctl status_bar booted override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3`.
+5. Capturar, nesta ordem, com `xcrun simctl io booted screenshot ~/Desktop/ipad-1.png` (mudando o número; ou ⌘S no Simulator):
+   1. mesa na sua vez de **Puxar ou Parar**;
+   2. **showdown** (dura poucos segundos: capturar várias vezes e ficar com a melhor);
+   3. **lobby** com as salas;
+   4. **loja** de itens, aba Mesa ou Avatar;
+   5. **recompensas**.
+6. Conferir: 2064 × 2752 px, retrato, nada cortado, nenhum dado pessoal (o nome é o gerado), sem o seletor de valor de aposta aberto.
+7. A Apple não aceita transparência: converter para JPEG com `for f in ~/Desktop/ipad-*.png; do sips -s format jpeg -s formatOptions best "$f" --out "${f%.png}.jpg"; done`.
+8. No App Store Connect, enviar os `.jpg` em **iPad 13" Display**. Se algo sair cortado ou estranho, mandar a imagem ao Orquestrador em vez de publicar.
+
+Ao terminar: `xcrun simctl status_bar booted clear`.
