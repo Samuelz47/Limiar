@@ -317,8 +317,8 @@ rm -rf /tmp/restore
 
 **Refazer as suspensões:** a conta suspensa **depois** do backup volta ativa, e o registro da suspensão some junto. Antes de abrir a
 api, repita `conta-suspender.sql` para cada uma (`docs/release/ajuste-manual-de-fichas.md` §11), com a conta e a flag que quem opera
-guardou fora do banco. Se a flag também não existe mais no backup, o comando recusa: não abra a api para essa conta e chame o
-Security. Reativação feita depois do backup também se perde: repita `conta-reativar.sql`.
+guardou fora do banco. Se a flag também não existe mais no backup, o comando recusa: chame o
+Security antes de abrir a api. Reativação feita depois do backup também se perde: repita `conta-reativar.sql`.
 
 **Cópia semanal da hospedagem (a VPS inteira):** ela sobe com a api ligada (`restart: unless-stopped`), antes de qualquer lista.
 Ao restaurá-la, a **primeira** coisa a fazer é `cd /srv/limiar/infra && docker compose stop api`; depois reaplique as exclusões
