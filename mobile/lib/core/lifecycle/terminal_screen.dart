@@ -9,6 +9,7 @@ library;
 
 import 'package:flutter/widgets.dart';
 
+import '../../app/content_width.dart';
 import '../../app/theme/theme.dart';
 import '../net/hub_client.dart';
 import '../pixel/pixel.dart';
@@ -50,34 +51,37 @@ class TerminalScreen extends StatelessWidget {
           child: Center(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
-              child: Semantics(
-                liveRegion: true,
-                container: true,
-                label: '$title. $text',
-                excludeSemantics: !action,
-                child: PixelPanel(
-                  style: PixelPanelStyle.sheet,
-                  paddingAp: Spacing.s4,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      Text(
-                        title,
-                        textAlign: TextAlign.center,
-                        style: LimiarText.title,
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        text,
-                        textAlign: TextAlign.center,
-                        style: LimiarText.body,
-                      ),
-                      if (action) ...<Widget>[
-                        const SizedBox(height: 24),
-                        _ResumeButton(onTap: onResume!),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: kMaxContentWidthDp),
+                child: Semantics(
+                  liveRegion: true,
+                  container: true,
+                  label: '$title. $text',
+                  excludeSemantics: !action,
+                  child: PixelPanel(
+                    style: PixelPanelStyle.sheet,
+                    paddingAp: Spacing.s4,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        Text(
+                          title,
+                          textAlign: TextAlign.center,
+                          style: LimiarText.title,
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          text,
+                          textAlign: TextAlign.center,
+                          style: LimiarText.body,
+                        ),
+                        if (action) ...<Widget>[
+                          const SizedBox(height: 24),
+                          _ResumeButton(onTap: onResume!),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),

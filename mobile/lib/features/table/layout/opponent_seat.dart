@@ -22,6 +22,7 @@ import '../widgets/card_sprite.dart'
     show CardBackFallback, CardSize, CardSprites, dimColor;
 import '../widgets/settings_sheet.dart' show IconSprite;
 import 'avatar_sprite.dart';
+import 'seat_name.dart';
 import 'seat_tags.dart';
 import 'table_clock.dart';
 import 'table_geometry.dart';
@@ -38,6 +39,10 @@ abstract final class SeatMetrics {
   static const int cardsTopAp = 32;
   static const int cardsHeightAp = 2 * kSeatCardRowAp;
   static const int nameTopAp = cardsTopAp + cardsHeightAp;
+
+  /// Quanto o nome passa do assento de cada lado: a coluna do arco tem 36 ap, e sobra 1 ap de
+  /// vão entre dois nomes.
+  static const double nameBleedAp = 0.5;
 
   /// Dígitos do stack. `docs/05` §2.3 pede escala 2, mas 5 assentos em 180 ap deixam 34 ap por
   /// coluna e um stack de 3 dígitos em escala 2 já ocupa 34 ap (os vizinhos encostam): escala 1.
@@ -169,20 +174,13 @@ class _SeatView extends StatelessWidget {
                 bestHand: bestHand,
               ),
             ),
+            // o nome usa a coluna inteira do arco (36 ap), 1 ap além do assento de cada lado
             Positioned(
-              left: 0,
-              right: 0,
+              left: -grid.toDp(SeatMetrics.nameBleedAp),
+              right: -grid.toDp(SeatMetrics.nameBleedAp),
               top: grid.toDp(SeatMetrics.nameTopAp),
               height: nameH,
-              child: Text(
-                name,
-                key: Key('opponent-name-${dto.seat}'),
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: LimiarText.caption.copyWith(color: LimiarColors.text100),
-              ),
+              child: _SeatName(seat: dto.seat, name: name),
             ),
             Positioned(
               left: 0,
@@ -305,6 +303,47 @@ class _StatusChip extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Nome do oponente em uma linha, sem reticências no fim (P-544): [seatNameLabel] encurta, e o
+/// `FittedBox` reduz o que ainda sobrar (nomes abreviados com texto ampliado).
+class _SeatName extends StatelessWidget {
+  const _SeatName({required this.seat, required this.name});
+
+  final int seat;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = LimiarText.caption.copyWith(color: LimiarColors.text100);
+    final scaler = MediaQuery.textScalerOf(context);
+    return LayoutBuilder(
+      builder: (context, box) {
+        bool fits(String text) {
+          final painter = TextPainter(
+            text: TextSpan(text: text, style: style),
+            textDirection: TextDirection.ltr,
+            textScaler: scaler,
+            maxLines: 1,
+          )..layout();
+          final width = painter.width;
+          painter.dispose();
+          return width <= box.maxWidth;
+        }
+
+        return FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            seatNameLabel(name, fits),
+            key: Key('opponent-name-$seat'),
+            maxLines: 1,
+            softWrap: false,
+            style: style,
+          ),
+        );
+      },
     );
   }
 }

@@ -9,6 +9,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../../app/content_width.dart';
 import '../../app/theme/theme.dart';
 import '../../core/pixel/pixel.dart';
 import '../lobby/lobby_screen.dart' show LobbyButton;
@@ -64,7 +65,8 @@ class _RewardsScreenState extends State<RewardsScreen> {
       child: SafeArea(
         child: ListenableBuilder(
           listenable: widget.controller,
-          builder: (context, _) => _body(context, widget.controller),
+          builder: (context, _) =>
+              ContentWidth(child: _body(context, widget.controller)),
         ),
       ),
     );
@@ -487,7 +489,8 @@ class _CountdownState extends State<Countdown> {
       child: Column(
         children: <Widget>[
           Text('Próxima recompensa em', style: LimiarText.caption),
-          Text(text, key: const Key('rewards-countdown'), style: LimiarText.title),
+          Text(text,
+              key: const Key('rewards-countdown'), style: LimiarText.title,),
         ],
       ),
     );
@@ -534,8 +537,8 @@ class _ErrorBanner extends StatelessWidget {
           child: Text(
             text,
             key: const Key('rewards-error'),
-            style: LimiarText.body
-                .copyWith(color: PixelPanelStyle.danger.onFill),
+            style:
+                LimiarText.body.copyWith(color: PixelPanelStyle.danger.onFill),
           ),
         ),
       ),

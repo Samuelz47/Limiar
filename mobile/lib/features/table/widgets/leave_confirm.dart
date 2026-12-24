@@ -8,6 +8,7 @@ library;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/content_width.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../app/theme/typography.dart';
 import '../../../core/pixel/pixel.dart';
@@ -61,62 +62,65 @@ class LeaveConfirmHost extends ConsumerWidget {
           child: Center(
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: grid.toDp(Spacing.s4)),
-              child: Semantics(
-                container: true,
-                explicitChildNodes: true,
-                liveRegion: true,
-                label: 'Sair da mesa?',
-                child: PixelPanel(
-                  key: LeaveConfirmKeys.panel,
-                  style: PixelPanelStyle.sheet,
-                  paddingAp: Spacing.s2,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      Text(
-                        'SAIR DA MESA?',
-                        textAlign: TextAlign.center,
-                        style: LimiarText.title.copyWith(
-                          color: LimiarColors.text100,
-                        ),
-                      ),
-                      SizedBox(height: grid.toDp(Spacing.s2)),
-                      Text(
-                        'Você deixa a mesa e volta ao lobby.',
-                        textAlign: TextAlign.center,
-                        style: LimiarText.body.copyWith(
-                          color: LimiarColors.text300,
-                        ),
-                      ),
-                      SizedBox(height: grid.toDp(Spacing.s3)),
-                      Row(
-                        children: <Widget>[
-                          Expanded(
-                            child: ActionButton(
-                              key: LeaveConfirmKeys.stay,
-                              label: 'FICAR',
-                              style: PixelPanelStyle.primary,
-                              onTap: ctl.close,
-                            ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: kMaxContentWidthDp),
+                child: Semantics(
+                  container: true,
+                  explicitChildNodes: true,
+                  liveRegion: true,
+                  label: 'Sair da mesa?',
+                  child: PixelPanel(
+                    key: LeaveConfirmKeys.panel,
+                    style: PixelPanelStyle.sheet,
+                    paddingAp: Spacing.s2,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        Text(
+                          'SAIR DA MESA?',
+                          textAlign: TextAlign.center,
+                          style: LimiarText.title.copyWith(
+                            color: LimiarColors.text100,
                           ),
-                          SizedBox(width: grid.toDp(Spacing.s2)),
-                          Expanded(
-                            child: ActionButton(
-                              key: LeaveConfirmKeys.leave,
-                              label: 'SAIR',
-                              icon: 'leave',
-                              onTap: leave == null
-                                  ? null
-                                  : () {
-                                      ctl.close();
-                                      leave();
-                                    },
-                            ),
+                        ),
+                        SizedBox(height: grid.toDp(Spacing.s2)),
+                        Text(
+                          'Você deixa a mesa e volta ao lobby.',
+                          textAlign: TextAlign.center,
+                          style: LimiarText.body.copyWith(
+                            color: LimiarColors.text300,
                           ),
-                        ],
-                      ),
-                    ],
+                        ),
+                        SizedBox(height: grid.toDp(Spacing.s3)),
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: ActionButton(
+                                key: LeaveConfirmKeys.stay,
+                                label: 'FICAR',
+                                style: PixelPanelStyle.primary,
+                                onTap: ctl.close,
+                              ),
+                            ),
+                            SizedBox(width: grid.toDp(Spacing.s2)),
+                            Expanded(
+                              child: ActionButton(
+                                key: LeaveConfirmKeys.leave,
+                                label: 'SAIR',
+                                icon: 'leave',
+                                onTap: leave == null
+                                    ? null
+                                    : () {
+                                        ctl.close();
+                                        leave();
+                                      },
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
