@@ -159,9 +159,11 @@ Pela documentação do kit de anúncios do Google: endereço IP (que pode indica
 
 Só trabalhamos com empresas que protegem os dados. Os avisos de operação enviados ao administrador levam só códigos de evento e contagens, sem dados de jogadores.
 
-## 9. Transferência para outros países
+## 9. Onde os dados ficam e transferência para outros países
 
-O Google trata dados fora do Brasil e usa, para isso, as [cláusulas-padrão da LGPD](https://business.safety.google/controllerterms/). O servidor do jogo fica em: **`[PO: país do servidor]`**. A cópia de segurança fica em: **`[PO: país do provedor do backup]`**. Se for fora do Brasil, a transferência segue o art. 33 da LGPD e a [Resolução CD/ANPD nº 19/2024](https://www.gov.br/anpd/pt-br/acesso-a-informacao/institucional/atos-normativos/regulamentacoes_anpd/resolucao-cd-anpd-no-19-de-23-de-agosto-de-2024).
+**O servidor do jogo e as cópias de segurança ficam no Brasil.**
+
+O Google trata dados fora do Brasil: os de anúncios, usando as [cláusulas-padrão da LGPD](https://business.safety.google/controllerterms/) (art. 33 da LGPD), e os e-mails que você nos manda, no serviço de e-mail dele.
 
 ## 10. Por quanto tempo guardamos
 
@@ -177,6 +179,7 @@ O Google trata dados fora do Brasil e usa, para isso, as [cláusulas-padrão da 
 | Código de acesso (para manter conectado) | Apagado quando vence, 180 dias depois de emitido ⏳ |
 | Códigos embaralhados do IP e da rede do cadastro | **8 dias** a contar do cadastro ⏳ |
 | Marca de "bônus já usado" de conta excluída (aparelho e perfil de jogos, embaralhados) | **12 meses** depois da exclusão ⏳ |
+| Marca do aparelho nas compras de conta excluída |<!-- venda --> **180 dias** depois da exclusão ⏳ |
 | Mãos jogadas | **30 dias** no banco e mais **30 dias** nas cópias de segurança remotas |
 | Cópias de segurança | 7 dias no servidor e 30 dias na cópia remota |
 | Lista de contas excluídas (para não voltarem numa restauração de cópia) | **40 dias** ⏳ |
@@ -202,7 +205,8 @@ Esta seção vale para o jogo **Limiar**, do **Mast Studio**.
 
 **Como pedir**
 - **No app:** `Perfil → Excluir conta` e digitar `EXCLUIR`. A exclusão é na hora e **não tem volta**. Se você estiver numa mesa, você sai dela e a exclusão termina quando as fichas voltarem.
-- **Pelo site, sem o app:** escreva para o nosso e-mail com o **código da conta** (aparece no Perfil) ou com o nome que você usa no jogo e mais **duas** informações que batam (mês em que começou, último dia em que jogou, saldo aproximado, item comprado). O nome sozinho não basta, e não excluímos por palpite. A exclusão fica **agendada para 7 dias**: quem abrir o app nesse prazo vê o aviso e pode **cancelar** (protege contra pedido de outra pessoa) ou excluir na hora.
+- **Pelo site, sem o app:** escreva para o nosso e-mail com o **código da conta** (aparece no Perfil) ou com o nome que você usa no jogo e mais **duas** informações que os outros jogadores não veem: o mês do cadastro, um tema de mesa comprado, o número do recibo de uma compra na loja ou onde a conta está salva (Google, Apple ou nenhum). Nome, saldo aproximado, último dia de jogo, avatar e verso das cartas não servem para confirmar, porque aparecem na mesa. Não excluímos por palpite, e a resposta do e-mail não confirma se uma conta existe nem traz dados dela.
+- A exclusão pedida pelo site fica **agendada para 7 dias**: quem abrir o app nesse prazo vê o aviso e pode **cancelar** (protege contra pedido de outra pessoa) ou excluir na hora. Se o pedido veio **sem o código da conta** e a conta foi usada nesses 7 dias sem ninguém tocar em excluir, o pedido é descartado.
 - Conta suspensa também pode ser excluída, pelo site.
 
 **O que é apagado:** o vínculo com o perfil de jogos, os acessos, os itens, as sessões de anúncio, o registro de bônus e vídeos e a carteira. As **fichas que sobram, inclusive as compradas, são perdidas**. Excluir não é pedir reembolso: o reembolso é pedido à loja (Termos §5).
@@ -215,6 +219,7 @@ Esta seção vale para o jogo **Limiar**, do **Mast Studio**.
 | Movimentações de fichas, só com o código aleatório | São a contabilidade das mesas e dos outros jogadores e não podem ser editadas | Enquanto o jogo existir |
 | Códigos embaralhados do IP e da rede do cadastro | Impedem burlar o limite de contas criando e apagando | Até 8 dias do cadastro |
 | Marca de "bônus já usado" (aparelho e perfil, embaralhados), sem ligação com a conta | Impede excluir e criar de novo para ganhar o bônus | 12 meses |
+| Marca embaralhada do aparelho junto do registro das compras, sem ligação com a conta<!-- venda --> | Impede excluir e recriar para escapar da suspensão de compras por reembolsos | 180 dias |
 | Mãos em que você jogou | Apuração de trapaça e os outros jogadores da mesa | 30 dias depois de cada mão |
 | Sinais de abuso, ajustes e revisões | Combate a fraude | Prazos da seção 10 |
 | Registro das compras, **sem a sua conta**<!-- venda --> | Reembolso e obrigação fiscal | 5 anos |

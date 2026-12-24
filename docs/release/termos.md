@@ -36,7 +36,8 @@ Ao instalar ou usar o Limiar ("o jogo"), você aceita estes Termos. Como tratamo
 
 ⏳ **Em construção.**<!-- M4-T39, M4-T40 --> A compra ainda não está disponível. Quando estiver:
 
-**Quem vende:** Samuel Gomes (Mast Studio). CPF ou CNPJ: `[PO: P-569]`. Endereço: `[PO: P-569]`. E-mail: mastsoftware.contato@gmail.com. A loja do seu celular faz a cobrança.
+<!-- Os dois campos entre chaves duplas são preenchidos só na hora de publicar a página, fora do git (o repositório é público), depois da decisão pessoa física ou empresa (P-569). Nunca escrever CPF, CNPJ ou endereço neste arquivo. -->
+**Quem vende:** Samuel Gomes (Mast Studio). CPF ou CNPJ: {{DOCUMENTO_DO_VENDEDOR}}. Endereço: {{ENDERECO_DO_VENDEDOR}}. E-mail: mastsoftware.contato@gmail.com. A loja do seu celular faz a cobrança.
 
 - A compra é feita **somente pela cobrança da App Store ou do Google Play**, dentro da Loja do jogo, e nunca enquanto você está sentado numa mesa. O Limiar não recebe nem vê os dados do seu cartão.
 - O preço em reais aparece na tela da loja **antes** de você confirmar. Não há assinatura nem cobrança automática.
