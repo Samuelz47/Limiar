@@ -24,12 +24,13 @@ Os textos para o público estão prontos (M4-T37, D-180). **Publicar no site e e
 | `…/contato` | Nome do estúdio e **mastsoftware.contato@gmail.com** | `termos.md`, abertura |
 | `…/app-ads.txt` | Arquivo do AdMob | M4-T31 |
 
-Regras para gerar as páginas: os comentários HTML (`<!-- … -->`) não aparecem; nada mais é cortado. Há marcadores que **bloqueiam a publicação** com a venda ligada (abaixo) e dois campos que se preenchem **na hora de publicar**.
+Regras para gerar as páginas: os comentários HTML (`<!-- … -->`) não aparecem; nada mais é cortado. Há marcadores que **bloqueiam a publicação** (abaixo) e dois campos que se preenchem **na hora de publicar**.
 
 ## Marcas dentro dos textos
 
 - **`{{DOCUMENTO_DO_VENDEDOR}}` e `{{ENDERECO_DO_VENDEDOR}}`** (Termos §5; saem se a venda ficar desligada): **o repositório é público**, então CPF, CNPJ e endereço **nunca** entram em arquivo, commit, PR ou mensagem. São preenchidos só na página publicada, fora do git, depois da decisão pessoa física ou empresa (P-569). A M4-T31 não publica a página enquanto sobrar `{{`, e o HTML já preenchido não volta para o repositório.
 - **`[REVISÃO JURÍDICA]`** (Termos §5.1 e FAQ) e **`[PO]`** (Termos §5.1, dívida de fichas): **não publicar com eles**. O primeiro sai com a resposta do advogado (P-567) e o segundo com o seu OK no #220. Saem também se a venda ficar desligada.
+- **`[PO]` na Política §9** (país do backup): **não publicar** sem preencher, com a venda ligada ou desligada.
 - **⏳ Em construção** (`<!-- M4-Txx -->`): descreve função que o app ainda não tem (compra: M4-T39/T40; salvar e excluir conta: M4-T33/T34; prazos de limpeza automática). Quem entrega a task tira o ⏳. **Antes de enviar às lojas (M4-T16), procurar `⏳` e `Em construção`: não pode sobrar nada que o build não faça.**
 - **`<!-- venda:inicio -->` … `<!-- venda:fim -->`** e **`<!-- venda -->`**: trechos que **saem se o app for publicado com a venda desligada** (a M4-T38 recomenda isso até a consulta do P-567). Nesse caso, também: na ficha, seguir "Se o app for enviado antes da compra"; no formulário, "compras no app: não" e sem a linha de compras e de faixa de idade.
 - Se os blocos de venda saírem, renumerar as seções dos Termos (a §5 some).
@@ -51,7 +52,7 @@ Fontes citadas: [LGPD](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/
 | Direitos e prazo de resposta | Lista do art. 18; **15 dias** | LGPD arts. 18 e 19; agente de pequeno porte tem prazo em dobro, mas prometemos 15 | Não (promessa a cumprir) |
 | Decisões automáticas | Só marcam; uma pessoa decide; revisão por e-mail | LGPD art. 20; `04` A5 | Não |
 | Incidente de segurança | Comunicar ANPD e afetados | LGPD art. 48; Res. 15/2024 (3 dias úteis, em dobro para pequeno porte) | Não (o PO precisa saber o prazo) |
-| Transferência internacional | Servidor e backup no Brasil (PO, 2026-12-24; o bloco de IP do servidor é registrado no Brasil). Só o Google trata fora: cláusulas-padrão da LGPD nos dados de anúncio | LGPD art. 33; Res. 19/2024 | Sim, pequeno: o backup ainda não existe (P-98) e tem de ser **contratado em região do Brasil**, ou a Política muda antes. O [Backblaze B2 não tem região no Brasil](https://www.backblaze.com/docs/cloud-storage-data-regions) |
+| Transferência internacional | Servidor no Brasil (o bloco de IP dele é registrado no Brasil). Google fora: cláusulas-padrão da LGPD nos dados de anúncio. **Backup: país em aberto** | LGPD art. 33; Res. 19/2024 | Sim: o backup ainda não foi contratado (P-98). Fora do Brasil, é preciso cláusula de transferência com o provedor. O [Backblaze B2 não tem região no Brasil](https://www.backblaze.com/docs/cloud-storage-data-regions) |
 | Aviso de bots | Nos Termos, FAQ e loja; sem selo na mesa | D-176; CDC art. 6º, III (informação) | Sim, pequeno: quem não lê a loja pode dizer que não sabia; uma linha na tela de salas resolveria |
 | Ajuste de saldo, suspensão e contestação | Aviso, ajuste ou suspensão, sempre com pessoa e recurso respondido em 15 dias | CDC art. 51, IV (cláusula abusiva) | Sim: punição desproporcional é contestável. Procedimento na P-509 |
 | Limitação de responsabilidade | Só o que a lei permite (perda de conta não salva, falha externa), sem afastar direitos | CDC arts. 14, §3º, 25 e 51, I | Pequeno: cláusula que atenue indenização é nula |
@@ -109,7 +110,7 @@ São os mesmos da `03` §3.8.8 (M4-T33). Só **mãos**, **cópias de segurança*
 | 4 | **Registro comercial na Stability AI** (P-18): stability.ai/community-license | PO | aberto |
 | 5 | Licença do LoRA `nerijs/pixel-art-xl`: declarada como CreativeML Open RAIL-M, permite o uso das imagens (`originalidade.md` §3) | — | feito |
 | 6 | **Termos, Política e FAQ** prontos, sem pontos jurídicos em aberto (riscos R1 a R7) | GD | feito (M4-T37); **PO** aprova |
-| 7 | **Backup em região do Brasil** (P-98), como diz a Política §9; e, na hora de publicar, preencher `{{DOCUMENTO_DO_VENDEDOR}}` e `{{ENDERECO_DO_VENDEDOR}}` fora do git (P-569) | PO | aberto |
+| 7 | Escolher e contratar o backup (P-98) e preencher o `[PO]` do país na Política §9; na hora de publicar, preencher `{{DOCUMENTO_DO_VENDEDOR}}` e `{{ENDERECO_DO_VENDEDOR}}` fora do git (P-569) | PO | aberto |
 | 8 | **E-mail** (mastsoftware.contato@gmail.com) e **responsável** (Samuel Gomes, pessoa física) | PO | decidido (D-183) |
 | 9 | Publicar Termos, Política, FAQ, exclusão de conta e contato nos endereços acima e colocar os links nas lojas, no app (Perfil) e na mensagem do AdMob | M4-T31 + PO | aberto |
 | 10 | Preencher os questionários de classificação e os formulários de dados com `formulario-de-dados.md` | PO | aberto |

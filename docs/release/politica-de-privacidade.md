@@ -161,7 +161,7 @@ Só trabalhamos com empresas que protegem os dados. Os avisos de operação envi
 
 ## 9. Onde os dados ficam e transferência para outros países
 
-**O servidor do jogo e as cópias de segurança ficam no Brasil.**
+**O servidor do jogo fica no Brasil.** A cópia de segurança fica em: **`[PO: país do provedor do backup]`**. Se for fora do Brasil, a transferência segue o art. 33 da LGPD e a [Resolução CD/ANPD nº 19/2024](https://www.gov.br/anpd/pt-br/acesso-a-informacao/institucional/atos-normativos/regulamentacoes_anpd/resolucao-cd-anpd-no-19-de-23-de-agosto-de-2024).
 
 O Google trata dados fora do Brasil: os de anúncios, usando as [cláusulas-padrão da LGPD](https://business.safety.google/controllerterms/) (art. 33 da LGPD), e os e-mails que você nos manda, no serviço de e-mail dele.
 
