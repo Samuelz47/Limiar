@@ -214,8 +214,8 @@ void main() {
       transport.push(snapshotFrame(1));
       await settle(tester);
       final calls = walletCalls();
-      // rota raiz: o sistema fecha o app; ao reabrir, o `initState` lê o saldo
-      await tester.binding.handlePopRoute();
+      // o app trata o voltar (abre a confirmação, P-502): não sai da mesa nem fecha
+      expect(await tester.binding.handlePopRoute(), isTrue);
       await settle(tester);
       expect(find.byKey(const Key('table-screen')), findsOneWidget);
       expect(transport.calls('LeaveTable'), isEmpty);

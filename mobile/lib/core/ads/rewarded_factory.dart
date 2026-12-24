@@ -29,7 +29,10 @@ RewardedService createRewardedService({
   final ios = isIos ?? Platform.isIOS;
   return RewardedService(
     api: AdsApi(client),
-    gateway: gateway ?? AdMobRewardedGateway(),
+    gateway: gateway ??
+        AdMobRewardedGateway(
+          testDeviceIds: admobTestDeviceIds(flavor: f, isIos: ios),
+        ),
     consent: consent ?? UmpConsentGateway(flavor: f),
     // `userId` só existe depois que os tokens foram lidos do armazenamento: pedir o access os carrega
     // (e renova ou cria a conta, como qualquer chamada REST).

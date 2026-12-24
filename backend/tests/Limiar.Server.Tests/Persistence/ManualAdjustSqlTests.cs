@@ -40,6 +40,9 @@ public sealed class ManualAdjustFixture : IAsyncLifetime
             await _container.CopyAsync(await File.ReadAllBytesAsync(Path.Combine(root, "infra", "postgres", f)), "/tmp/" + f);
         foreach (var f in Scripts)
             await _container.CopyAsync(await File.ReadAllBytesAsync(Path.Combine(root, "docs", "qa", f)), "/tmp/" + f);
+        // P-507/P-510: as consultas do painel e a conservação do teste de carga (EconomyQueriesSqlTests).
+        foreach (var f in new[] { "docs/qa/economy-queries.sql", "backend/tests/Limiar.LoadTest/sql/conservation.sql" })
+            await _container.CopyAsync(await File.ReadAllBytesAsync(Path.Combine(root, f)), "/tmp/" + Path.GetFileName(f));
 
         await AdminAsync("-U", "postgres", "-d", "postgres", "-v", $"owner_pw={OwnerPassword}", "-v", $"app_pw={AppPassword}", "-f", "/tmp/roles.sql");
         string For(string user, string password) => new NpgsqlConnectionStringBuilder(_container.GetConnectionString())

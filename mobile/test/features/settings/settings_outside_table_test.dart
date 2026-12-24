@@ -227,17 +227,16 @@ void main() {
       expect(transport.invocations.length, sent);
     });
 
-    testWidgets('voltar com o sheet fechado: igual a antes (vai ao sistema)',
+    testWidgets('voltar com o sheet fechado: abre a confirmação (P-502)',
         (tester) async {
       await sit(tester);
       final sent = transport.invocations.length;
-      expect(await systemBack(tester), isFalse);
-      // depois de abrir e fechar também
+      // depois de abrir e fechar os ajustes
       await tap(tester, SettingsKeys.open);
       await tap(tester, SettingsKeys.close);
-      expect(await systemBack(tester), isFalse);
+      expect(await systemBack(tester), isTrue);
+      expect(find.byKey(LeaveConfirmKeys.panel), findsOneWidget);
       expect(find.byKey(const Key('table-screen')), findsOneWidget);
-      expect(find.byKey(LeaveConfirmKeys.panel), findsNothing);
       expect(transport.invocations.length, sent);
     });
   });
