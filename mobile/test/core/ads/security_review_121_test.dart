@@ -77,6 +77,8 @@ void main() {
         'ServerSideVerificationOptions',
         'AdWithoutView',
         'RewardItem',
+        // P-530 (D-201): teto de classificação; não pede nem mostra anúncio.
+        'MaxAdContentRating',
       };
       final src = File('lib/core/ads/admob_gateway.dart')
           .readAsLinesSync()

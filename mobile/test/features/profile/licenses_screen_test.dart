@@ -45,6 +45,93 @@ void main() {
     }
   });
 
+  Future<Map<String, String>> native(TargetPlatform platform) async {
+    debugDefaultTargetPlatformOverride = platform;
+    final byName = <String, StringBuffer>{};
+    try {
+      await for (final e in nativeLicenses()) {
+        (byName[e.packages.single] ??= StringBuffer())
+            .writeln(e.paragraphs.map((p) => p.text).join('\n'));
+      }
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+    return byName.map((k, v) => MapEntry(k, v.toString()));
+  }
+
+  test('P-548: os avisos das bibliotecas nativas do Android', () async {
+    final found = await native(TargetPlatform.android);
+    expect(found.keys, <String>[
+      'AdMob e UMP (Android)',
+      'AndroidX',
+      'Kotlin (Android)',
+      'Tink (Android)',
+      'Error Prone (Android)',
+    ]);
+    final admob = found['AdMob e UMP (Android)']!;
+    expect(admob, contains('Android Software Development Kit License'));
+    expect(admob, contains('April 28, 2026'));
+    for (final component in <String>['Gson', 'ExoPlayer', 'Volley', 'Dagger']) {
+      expect(admob, contains(component));
+    }
+    for (final name in found.keys.skip(1)) {
+      expect(found[name], contains('Apache License'), reason: name);
+      expect(found[name], contains('END OF TERMS AND CONDITIONS'), reason: name);
+    }
+    expect(found['Tink (Android)'], contains('Redistribution and use'));
+  });
+
+  test('P-548: os avisos das bibliotecas nativas do iOS', () async {
+    final found = await native(TargetPlatform.iOS);
+    expect(found.keys, <String>['AdMob (iOS)', 'UMP (iOS)']);
+    expect(found['AdMob (iOS)'], contains('Open Measurement (OM) License'));
+    expect(found['UMP (iOS)'], contains('Google LLC'));
+  });
+
+  test('fora de Android e iOS não há biblioteca nativa a avisar', () async {
+    expect(await native(TargetPlatform.linux), isEmpty);
+  });
+
+  testWidgets('P-548: os avisos nativos aparecem na tela e abrem o texto',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(540, 4000);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: MediaQuery.fromView(
+          view: tester.view,
+          child: const LicensesScreen(),
+        ),
+      ),
+    );
+    for (var i = 0;
+        i < 50 && find.byKey(const Key('licenses-list')).evaluate().isEmpty;
+        i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump();
+    }
+    for (final name in <String>[
+      'AdMob e UMP (Android)',
+      'AndroidX',
+      'Kotlin (Android)',
+      'Tink (Android)',
+      'Error Prone (Android)',
+    ]) {
+      expect(find.text(name), findsOneWidget);
+    }
+    await tester.tap(find.text('Tink (Android)'));
+    await tester.pump();
+    expect(find.textContaining('tink-android'), findsOneWidget);
+    // o binding confere que a troca de plataforma foi desfeita antes do fim do teste
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets('abre, lista as fontes OFL, mostra o texto e volta',
       (tester) async {
     var left = 0;
