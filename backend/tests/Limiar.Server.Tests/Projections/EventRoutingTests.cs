@@ -198,6 +198,7 @@ public sealed class EventRoutingTests
         Assert.NotEqual(a.PublicId, dir.Describe("tbl_1", "human-3").PublicId);
         Assert.DoesNotContain("bot", a.PublicId + a.DisplayName, StringComparison.OrdinalIgnoreCase);
         Assert.Matches("^p_[0-9a-f]{12}$", a.PublicId);
+        Assert.True(Limiar.Server.Auth.DisplayNames.IsGenerated(a.DisplayName), a.DisplayName);
         Assert.Throws<ArgumentException>(() => new OpaquePlayerDirectory(new byte[31]));
     }
 

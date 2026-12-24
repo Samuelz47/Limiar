@@ -15,8 +15,8 @@
 #      conservationViolationsActiveTables fica fora da conta (cai sozinho quando a mesa suspensa fecha). Reinício da api:
 #      `bootedAtMs` mudou (ou, numa api sem ele, algum contador caiu) → a base volta a 0. Recompra e buy-in incertos são
 #      observação (A7.4), não página; assentos em quarentena ou retidos (quarantinedSeats, retainedSeats) > 0 por 5
-#      rodadas seguidas viram uma linha de AVISO no log do cron, sem webhook (SEC-R127-03). O MESMO assento parado por mais
-#      de 5 min é outra coisa: longHeldSeats sobe e alerta como os de cima, pelo webhook (SEC-M4L2-07, D-167).
+#      rodadas seguidas viram uma linha de AVISO no log do cron, sem Telegram (SEC-R127-03). O MESMO assento parado por mais
+#      de 5 min é outra coisa: longHeldSeats sobe e alerta como os de cima, pelo Telegram (SEC-M4L2-07, D-167).
 #
 # API fora do ar (SEC-R137-03): violação achada no log é avisada mesmo sem /admin/integrity, dizendo que os contadores não
 # foram lidos. A janela do log avança (a mesma linha não volta a cada minuto); a base dos contadores, não. Sem violação no
@@ -30,42 +30,55 @@
 # Leituras com prazo (SEC-R151-01): `docker compose logs` e os contadores têm no máximo 10 s cada (`timeout`, e `wget -T` no
 # container). Estourou, vale o mesmo caminho da api fora do ar: o que já foi lido é avisado.
 #
-# Canal fora do ar (SEC-R137-02): o alerta que o webhook não aceitou fica em $ALERT_STATE_DIR/pending e vai de novo a cada
-# rodada até o canal aceitar (só resposta 2xx é entrega; 3xx não é seguido nem conta; SEC-R151-02); enquanto houver pendente
+# Canal fora do ar (SEC-R137-02): o alerta que o Telegram não aceitou fica em $ALERT_STATE_DIR/pending e vai de novo a cada
+# rodada até o canal aceitar (só resposta 2xx com "ok":true é entrega; 3xx não é seguido nem conta; SEC-R151-02); enquanto houver pendente
 # não há heartbeat e a rodada sai 1 (2 se o log não foi lido). O pendente é UM registro, que soma os alertas seguintes (contagem por EventId; valor e
 # quanto subiu por contador): o canal que volta recebe uma mensagem só e o arquivo não cresce. É gravado e relido antes de o
 # estado avançar (disco cheio: o estado não avança; SEC-R151-03). Entregue, vira pending.sent (só o último, para
-# conferência). Sem ALERT_WEBHOOK_URL não se cria pendente, mas o que já existe é MANTIDO (e soma os alertas novos),
+# conferência). Sem Telegram configurado não se cria pendente, mas o que já existe é MANTIDO (e soma os alertas novos),
 # registrado no log local uma vez, até o canal voltar (SEC-R151-04).
 #
-# Notificação (o CANAL é decisão do PO, P-190): sempre grava em $ALERT_LOG e no syslog (`logger`, se existir); se
-# ALERT_WEBHOOK_URL estiver no infra/.env, também faz um POST de texto puro nela (serve ntfy, Telegram sendMessage via
-# proxy próprio, Slack/Discord via adaptador…). O texto que SAI da VPS tem só EventId, contagens e contadores: mesa, chave
-# e valores ficam no log local (`docker compose logs api | grep 'ALERTA INV-02'`). As URLs (webhook e heartbeat) são
-# segredo e vão ao curl pelo stdin (`-K -`), nunca na linha de comando (visível em `ps` no host compartilhado; SEC-R127-02).
+# Notificação (M4-T36, P-190: Telegram): sempre grava em $ALERT_LOG e no syslog (`logger`, se existir); com TELEGRAM_BOT_TOKEN
+# e TELEGRAM_CHAT_ID no infra/.env, também manda pelo `sendMessage` do Bot API (form-urlencoded; só um dos dois definido
+# conta como canal quebrado: o alerta fica pendente). O texto que SAI da VPS tem só EventId, contagens e contadores: mesa,
+# chave e valores ficam no log local (`docker compose logs api | grep 'ALERTA INV-02'`). A URL do Telegram CONTÉM o token:
+# ela, o chat id e a URL do heartbeat vão ao curl pelo stdin (`-K -`), nunca na linha de comando (visível em `ps` no host
+# compartilhado; SEC-R127-02), e o token não entra em log nem em mensagem de erro.
 #
-# Configuração (env ou infra/.env, tudo opcional):
-#   ALERT_WEBHOOK_URL   POST do texto do alerta (sem isto só log local + syslog: ninguém é acordado)
+# Configuração (env ou infra/.env, tudo opcional; TELEGRAM_* são lidos SÓ do infra/.env):
+#   TELEGRAM_BOT_TOKEN  token do @BotFather (segredo)
+#   TELEGRAM_CHAT_ID    conversa que recebe o alerta (`--chat-id` descobre; sem os dois ninguém é acordado)
 #   ALERT_NAME          rótulo no texto (padrão: LIMIAR_DOMAIN do .env, senão o hostname)
 #   ALERT_LOG           padrão /var/log/limiar-integrity.alerts
 #   ALERT_STATE_DIR     padrão /var/lib/limiar-monitor (última rodada, contadores um a um, boot da api, rodadas com
 #                       assento em quarentena/retido, alerta pendente)
 #   ALERT_FIRST_WINDOW  janela da 1ª rodada, padrão 5m
 #   ALERT_HEARTBEAT_URL GET no fim de cada rodada OK (healthchecks.io etc.): o silêncio do cron também vira alerta lá
-# Uso: integrity-watch.sh [--wait]   (--wait: espera até 2 min a rodada do cron terminar; para o deploy, infra/README.md)
+# Uso: integrity-watch.sh [--wait | --test | --chat-id]
+#   --wait     espera até 2 min a rodada do cron terminar (para o deploy, infra/README.md)
+#   --test     só manda uma mensagem de teste ao Telegram (sai 0 se entregou, 2 se não)
+#   --chat-id  lista os ids das conversas que escreveram ao bot há menos de 24 h (getUpdates)
 # Saída: 0 = nada a alertar; 1 = alerta disparado ou ainda pendente, com o log lido; 2 = o log não foi lido (haja ou não
 # alerta, novo ou reenviado; P-317, P-338), OU a própria rodada falhou sem alerta (compose/contador ilegível ou fora do
 # prazo, trava que não abre, ou --wait sem a trava).
+set +x # nem um `bash -x` de diagnóstico pode escrever o token
 set -uo pipefail
 wait_lock=0; [[ ${1:-} == --wait ]] && wait_lock=1
+mode=${1:-}
 cd "$(dirname "$0")/.."
 
-env_get() { [[ -f .env ]] && grep -E "^$1=" .env | tail -1 | cut -d= -f2- || true; }
+env_file=${INTEGRITY_ENV_FILE:-.env} # outro arquivo: só nos testes
+env_get() { [[ -f $env_file ]] && grep -E "^$1=" "$env_file" | tail -1 | cut -d= -f2- || true; }
 cfg() { local v="${!1:-}"; [[ -n $v ]] || v=$(env_get "$1"); echo "${v:-${2:-}}"; }
 
 compose=(${COMPOSE_CMD:-docker compose})
 curl_cmd=${CURL_CMD:-curl}
-webhook=$(cfg ALERT_WEBHOOK_URL)
+# Só do arquivo, sem as aspas e o CR que um editor pode deixar.
+secret() { local v; v=$(env_get "$1"); v=${v%$'\r'}; v=${v#[\"\']}; echo "${v%[\"\']}"; }
+tg_token=$(secret TELEGRAM_BOT_TOKEN)
+tg_chat=$(secret TELEGRAM_CHAT_ID)
+tg_api=${TELEGRAM_API_URL:-https://api.telegram.org} # outro endereço: só nos testes (não é lido do .env)
+channel=""; [[ -z $tg_token$tg_chat ]] || channel=1
 name=$(cfg ALERT_NAME "$(cfg LIMIAR_DOMAIN "$(hostname)")")
 alert_log=$(cfg ALERT_LOG /var/log/limiar-integrity.alerts)
 state_dir=$(cfg ALERT_STATE_DIR /var/lib/limiar-monitor)
@@ -78,20 +91,61 @@ fail() { log "FALHOU: $*"; exit 2; }
 failed=0
 broken() { log "FALHOU: $*"; failed=1; }
 
-# curl com a URL pelo stdin (arquivo de config do curl, `-K -`): fora do argv (SEC-R127-02). Uso: curl_url URL [opções…]
+# curl com a URL pelo stdin (arquivo de config do curl, `-K -`): fora do argv (SEC-R127-02). `-q` ignora o ~/.curlrc (um
+# `trace` ali gravaria a URL). Uso: curl_url URL "linhas extras de config" [opções…]
 # O stderr é descartado: a mensagem de erro do curl pode citar a URL (ou o host dela), que é segredo.
 curl_url() {
-  local url=$1; shift
+  local url=$1 extra=$2; shift 2
   url=${url//\\/\\\\}; url=${url//\"/\\\"}
-  "$curl_cmd" -K - "$@" <<<"url = \"$url\"" 2>/dev/null
+  "$curl_cmd" -q -K - "$@" 2>/dev/null <<<"url = \"$url\"${extra:+$'\n'$extra}"
 }
 
 # Entregue é só resposta 2xx (SEC-R151-02): o `-f` sozinho deixa passar 3xx, que não chega a ninguém. Deixa o código em $code.
 code=""
 delivered() {
   local url=$1; shift
-  code=$(curl_url "$url" -fsS -o /dev/null -w '%{http_code}' "$@") && [[ $code == 2?? ]]
+  code=$(curl_url "$url" "" -fsS -o /dev/null -w '%{http_code}' "$@") && [[ $code == 2?? ]]
 }
+
+# Token e chat id com formato válido (um valor torto não vai à URL nem à config do curl).
+tg_check() {
+  [[ $tg_token =~ ^[0-9]+:[A-Za-z0-9_-]+$ ]] || { why="TELEGRAM_BOT_TOKEN ausente ou com formato inválido"; return 1; }
+  [[ $1 == token ]] || [[ $tg_chat =~ ^(-?[0-9]+|@[A-Za-z0-9_]+)$ ]] || { why="TELEGRAM_CHAT_ID ausente ou com formato inválido"; return 1; }
+}
+# `sendMessage` (https://core.telegram.org/bots/api). Entregue é 2xx E "ok":true. Deixa o motivo em $why, sem texto do
+# servidor nem a URL.
+why=""
+telegram() {
+  local out code body
+  tg_check chat || return 1
+  out=$(curl_url "$tg_api/bot$tg_token/sendMessage" "data-urlencode = \"chat_id=$tg_chat\"" -sS -m 15 -w '\n%{http_code}' \
+    --data-urlencode "text=$1")
+  code=${out##*$'\n'}; body=${out%$'\n'*}
+  [[ $code == 2?? && $body =~ \"ok\":[[:space:]]*true ]] && return 0
+  case $code in
+    400) why="HTTP 400: confira TELEGRAM_CHAT_ID e se você já mandou /start ao bot" ;;
+    401 | 404) why="HTTP $code: confira TELEGRAM_BOT_TOKEN" ;;
+    403) why="HTTP 403: o bot foi bloqueado ou removido da conversa" ;;
+    429) why="HTTP 429: o Telegram pediu para esperar" ;;
+    "" | 000) why="sem resposta" ;;
+    *) why="HTTP $code" ;;
+  esac
+  return 1
+}
+
+if [[ $mode == --test ]]; then
+  telegram "Limiar [$name]: mensagem de teste do monitor. Se você leu isto, o canal de alerta funciona." &&
+    { log "mensagem de teste entregue"; exit 0; }
+  fail "o Telegram não aceitou a mensagem de teste ($why)"
+fi
+if [[ $mode == --chat-id ]]; then
+  tg_check token || fail "$why"
+  body=$(curl_url "$tg_api/bot$tg_token/getUpdates" "" -fsS -m 15) || fail "o Telegram recusou o getUpdates: confira o token"
+  ids=$(grep -oE '"chat":\{"id":-?[0-9]+' <<<"$body" | grep -oE -- '-?[0-9]+$' | sort -u)
+  [[ -n $ids ]] || fail "nenhuma conversa: abra o bot no Telegram, mande /start e rode de novo"
+  printf 'TELEGRAM_CHAT_ID=%s\n' $ids
+  exit 0
+fi
 
 # Leitura com prazo de até 10 s (SEC-R151-01): 8 s e, se o processo ignorar o TERM, KILL 2 s depois. O stdin vem de
 # /dev/null porque o `timeout` roda o comando fora do grupo do terminal: ler do TTY (`--wait` à mão) o pararia.
@@ -241,7 +295,7 @@ msg=""; (( new || had_pending )) && msg=$(compose_msg)
 # O pendente é gravado (arquivo temporário + mv) ANTES de o estado avançar: queda no meio da rodada não perde o alerta. Se
 # não deu para gravar, o estado não avança e a próxima rodada acha tudo de novo.
 saved=1
-if (( new )) && [[ -n $webhook || $had_pending == 1 ]]; then
+if (( new )) && [[ -n $channel || $had_pending == 1 ]]; then
   content=""
   for id in "${!m_log[@]}"; do content+="$id=${m_log[$id]}"$'\n'; done
   for c in "${!m_delta[@]}"; do content+="$c=${m_val[$c]}:${m_delta[$c]}"$'\n'; done
@@ -252,11 +306,11 @@ if (( new )) && [[ -n $webhook || $had_pending == 1 ]]; then
     mv -fT "$pending.tmp" "$pending" || { broken "não gravou $pending: o estado não avança"; saved=0; }
 fi
 
-# Log local e syslog recebem o que é novo nesta rodada (o reenvio não repete). Sem webhook, o pendente (de quando havia um
+# Log local e syslog recebem o que é novo nesta rodada (o reenvio não repete). Sem canal, o pendente (de quando havia um
 # canal) é registrado inteiro uma vez, com a marca $held, e fica na fila (SEC-R151-04).
 held=$state_dir/pending.held
 log_msg=$new_msg; first_held=0
-if [[ -n $webhook ]]; then rm -f "$held"
+if [[ -n $channel ]]; then rm -f "$held"
 elif (( had_pending )) && [[ ! -e $held ]]; then log_msg=$msg; first_held=1
 fi
 if [[ -n $log_msg ]]; then
@@ -290,22 +344,22 @@ fi
 # Tira da fila sem apagar: fica a cópia do último registro.
 dequeue() { [[ ! -e $pending ]] || mv -fT "$pending" "$pending.sent" || log "aviso: não tirou $pending da fila: o alerta vai de novo"; }
 
-if [[ -n $webhook ]]; then
-  if delivered "$webhook" -m 15 --data-binary "$msg" -H 'Content-Type: text/plain; charset=utf-8' -H 'Title: Limiar INV-02'; then
+if [[ -n $channel ]]; then
+  if telegram "$msg"; then
     dequeue
     (( had_pending )) && log "alerta pendente entregue"
   else
     next="fica pendente e vai de novo na próxima rodada"
     (( saved )) || next="o pendente não foi gravado; a próxima rodada lê o alerta de novo"
-    log "ERRO: o webhook recusou o alerta (HTTP ${code:-sem resposta}; confira ALERT_WEBHOOK_URL); $next"
+    log "ERRO: o Telegram não aceitou o alerta ($why); $next"
   fi
 elif (( had_pending )); then
   if (( first_held )); then
     : > "$held"
-    log "AVISO: ALERT_WEBHOOK_URL não definido, o alerta pendente fica guardado até o canal voltar (P-190)"
+    log "AVISO: Telegram não configurado, o alerta pendente fica guardado até o canal voltar (P-190)"
   fi
 else
-  log "AVISO: ALERT_WEBHOOK_URL não definido, o alerta ficou só no log local (P-190: canal a escolher pelo PO)"
+  log "AVISO: Telegram não configurado, o alerta ficou só no log local (P-190: infra/README.md)"
 fi
 # Sem o log a rodada falhou, haja alerta novo (só dos contadores, P-317) ou só o pendente reenviado (P-338): sai 2.
 (( logs_ok )) || exit 2

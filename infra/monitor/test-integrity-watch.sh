@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Teste do integrity-watch.sh (M4-T27, M4-T29) sem Docker nem VPS: um `compose` falso devolve o log e os contadores que o
-# teste escreve em arquivos, e um `curl` falso grava o que iria para o webhook (o texto, a URL lida do stdin pelo `-K -` e
-# a linha de comando). Uso: ./test-integrity-watch.sh  (sai 0 se passar). Só bash e coreutils: roda no CI (P-194).
+# teste escreve em arquivos, e um `curl` falso grava o que iria para o Telegram (o texto, a URL lida do stdin pelo `-K -` e
+# a linha de comando). O T23 usa o `curl` de verdade contra um Telegram falso local (python3). Uso: ./test-integrity-watch.sh
+# (sai 0 se passar). Roda no CI (P-194).
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
@@ -22,19 +23,25 @@ cat > "$t/curl" <<'FAKE'
 #!/usr/bin/env bash
 echo "$*" >> "$FAKE_ARGV"
 [[ " $* " == *" -K - "* ]] && sed -nE 's/^url = "(.*)"$/\1/p' >> "$FAKE_URLS"
-if [[ " $* " == *" --data-binary "* ]]; then
-  while [[ $# -gt 0 ]]; do [[ $1 == --data-binary ]] && { printf '%s\n' "$2" >> "$FAKE_SENT"; }; shift; done
+code=200; [[ -f $FAKE_CURL_CODE ]] && code=$(<"$FAKE_CURL_CODE")
+if [[ " $* " == *" --data-urlencode "* ]]; then
+  while [[ $# -gt 0 ]]; do [[ $1 == --data-urlencode ]] && { printf '%s\n' "${2#text=}" >> "$FAKE_SENT"; }; shift; done
   [[ -f $FAKE_CURL_KILL ]] && { kill -9 "$PPID"; exit 1; }
-  [[ -f $FAKE_CURL_FAIL ]] && exit 22
-else echo "$*" >> "$FAKE_PINGS"; fi
+  [[ -f $FAKE_CURL_FAIL ]] && { printf '{"ok":false}\n400'; exit 0; }
+  printf '{"ok":true}\n%s' "$code" # como o `-w '\n%{http_code}'`
+  exit 0
+fi
+echo "$*" >> "$FAKE_PINGS"
 # `-w '%{http_code}'`: 200, ou o que o teste puser em $FAKE_CURL_CODE (um 3xx sai 0 no curl de verdade).
-if [[ -f $FAKE_CURL_CODE ]]; then cat "$FAKE_CURL_CODE"; else printf 200; fi
+printf '%s' "$code"
 exit 0
 FAKE
 chmod +x "$t/compose" "$t/curl"
 
-export COMPOSE_CMD="$t/compose" CURL_CMD="$t/curl" ALERT_WEBHOOK_URL="http://hook.invalid/x" ALERT_NAME=teste \
-  ALERT_HEARTBEAT_URL="http://ping.invalid/ok"
+token="123456789:AAfalso_token-de_teste_$RANDOM$RANDOM$RANDOM" # sorteado: não está em nenhuma linha de comando alheia
+printf 'TELEGRAM_BOT_TOKEN=%s\nTELEGRAM_CHAT_ID=-4242\n' "$token" > "$t/env"
+export COMPOSE_CMD="$t/compose" CURL_CMD="$t/curl" INTEGRITY_ENV_FILE="$t/env" TELEGRAM_API_URL="http://tg.invalid" \
+  ALERT_NAME=teste ALERT_HEARTBEAT_URL="http://ping.invalid/ok"
 # Arquivos de uma rodada (o que os falsos leem e escrevem, e o estado do monitor), todos dentro de $t.
 point() {
   export FAKE_LOGS="$t/logs" FAKE_COUNTERS="$t/counters" FAKE_SENT="$t/sent" FAKE_ARGV="$t/argv" FAKE_URLS="$t/urls" \
@@ -54,7 +61,7 @@ check() { # nome esperado obtido
 }
 
 # T1: log limpo e contadores em 0 (incertos/quarentena > 0 são observação): não alerta, pinga o heartbeat.
-reset; check "T1 limpo sai 0" 0 "$(run)"; check "T1 sem webhook" 0 "$(grep -c . "$t/sent" 2>/dev/null || echo 0)"
+reset; check "T1 limpo sai 0" 0 "$(run)"; check "T1 sem Telegram" 0 "$(grep -c . "$t/sent" 2>/dev/null || echo 0)"
 check "T1 heartbeat" 1 "$(grep -c . "$t/pings")"
 
 # T2: 4403 (Warning) não paga ninguém.
@@ -66,7 +73,7 @@ reset; printf '%s\n' 'crit: Limiar.Tables[4401]' '      ALERTA INV-02 [INV-02] m
   '{"EventId":4404,"LogLevel":"Critical","Message":"ALERTA INV-02 mesa t1"}' > "$t/logs"
 check "T3 alerta sai 1" 1 "$(run)"
 check "T3 resumo" 1 "$(grep -c '4401×1 4402×1 4404×1' "$t/sent")"
-check "T3 webhook sem mesa nem chave" 0 "$(grep -cE 't1|cashout' "$t/sent")"
+check "T3 Telegram sem mesa nem chave" 0 "$(grep -cE 't1|cashout' "$t/sent")"
 check "T3 log local" 1 "$(grep -c 'ALERTA INV-02 \[teste\]' "$t/alerts")"
 check "T3 sem heartbeat no alerta" 0 "$(grep -c . "$t/pings" 2>/dev/null || echo 0)"
 
@@ -85,24 +92,25 @@ echo "${zeros/\"suspendedTables\":0/\"suspendedTables\":2}" > "$t/counters"; che
 echo "$zeros" > "$t/counters"; check "T4 reinício (volta a 0): silêncio" 0 "$(run)"
 echo "${zeros/\"cashOutRefusals\":0/\"cashOutRefusals\":1}" > "$t/counters"; check "T4 depois do reinício, sobe: alerta" 1 "$(run)"
 
-# T5: webhook recusa → o alerta continua no log local e o script avisa.
+# T5: o Telegram recusa → o alerta continua no log local e o script avisa.
 reset; echo 'crit: Limiar.Tables[4401]' > "$t/logs"; touch "$t/curl.fail"
 check "T5 sai 1" 1 "$(run)"; check "T5 grava o log local" 1 "$(grep -c 'ALERTA INV-02' "$t/alerts")"
-check "T5 avisa do webhook" 1 "$(grep -c 'webhook recusou' "$t/out")"
+check "T5 avisa do Telegram" 1 "$(grep -c 'Telegram não aceitou o alerta' "$t/out")"
 
-# T6: sem ALERT_WEBHOOK_URL: log local e aviso do P-190.
+# T6: sem Telegram: log local e aviso do P-190.
 reset; echo 'crit: Limiar.Tables[4402]' > "$t/logs"
-check "T6 sem webhook sai 1" 1 "$(ALERT_WEBHOOK_URL= run)"; check "T6 avisa P-190" 1 "$(grep -c 'P-190' "$t/out")"
+check "T6 sem Telegram sai 1" 1 "$(INTEGRITY_ENV_FILE=/dev/null run)"; check "T6 avisa P-190" 1 "$(grep -c 'P-190' "$t/out")"
 
 # T7: falhas da própria rodada (log ou contador ilegível) saem 2 e NÃO avançam o estado.
 reset; touch "$t/logs.fail"; check "T7 log falha sai 2" 2 "$(run)"; check "T7 estado intacto" 0 "$([[ -e $t/state/last_run ]] && echo 1 || echo 0)"
 reset; touch "$t/counters.fail"; check "T7 contador falha sai 2" 2 "$(run)"
 reset; echo '{}' > "$t/counters"; check "T7 resposta sem contadores sai 2" 2 "$(run)"
 
-# T8 (SEC-R127-02): as URLs do webhook e do heartbeat vão pelo stdin (`-K -`), nunca na linha de comando.
+# T8 (SEC-R127-02): as URLs do Telegram (com o token) e do heartbeat vão pelo stdin (`-K -`), nunca na linha de comando.
 reset; echo 'crit: Limiar.Tables[4401]' > "$t/logs"; run >/dev/null
-check "T8 webhook pelo stdin" 1 "$(grep -cx 'http://hook.invalid/x' "$t/urls")"
-check "T8 webhook fora do argv" 0 "$(grep -c 'hook.invalid' "$t/argv")"
+check "T8 Telegram pelo stdin" 1 "$(grep -cx "http://tg.invalid/bot$token/sendMessage" "$t/urls")"
+check "T8 token fora do argv" 0 "$(grep -cF "$token" "$t/argv")"
+check "T8 chat id fora do argv" 0 "$(grep -c -- '-4242' "$t/argv")"
 reset; run >/dev/null
 check "T8 heartbeat pelo stdin" 1 "$(grep -cx 'http://ping.invalid/ok' "$t/urls")"
 check "T8 heartbeat fora do argv" 0 "$(grep -c 'ping.invalid' "$t/argv")"
@@ -120,14 +128,14 @@ counters conservationViolations 1 suspendedTables 2 ledgerViolations 1 bootedAtM
 check "T9 reinício com os mesmos números (boot novo): alerta" 1 "$(run)"; check "T9 log do reinício" 1 "$(grep -c 'api reiniciou' "$t/out")"
 check "T9 mesmo boot, mesmos números: silêncio" 0 "$(run)"
 
-# T10 (SEC-R127-03): quarentena/retido > 0 por 5 rodadas seguidas → aviso no log do cron, sem webhook.
+# T10 (SEC-R127-03): quarentena/retido > 0 por 5 rodadas seguidas → aviso no log do cron, sem Telegram.
 reset; for i in 1 2 3 4; do run >/dev/null; done
 check "T10 4 rodadas: sem aviso" 0 "$(grep -c 'AVISO: quarantinedSeats' "$t/out")"
 check "T10 5ª rodada sai 0" 0 "$(run)"; check "T10 5ª rodada avisa" 1 "$(grep -c 'AVISO: quarantinedSeats=1 retainedSeats=1 há 5 rodadas' "$t/out")"
-check "T10 aviso sem webhook" 0 "$(grep -c . "$t/sent" 2>/dev/null || echo 0)"
+check "T10 aviso sem Telegram" 0 "$(grep -c . "$t/sent" 2>/dev/null || echo 0)"
 counters quarantinedSeats 0 retainedSeats 0; run >/dev/null; check "T10 zera a sequência" 0 "$(<"$t/state/observe")"
 
-# T10b (SEC-M4L2-07): o mesmo assento parado por mais de 5 min (longHeldSeats sobe) alerta pelo webhook, uma vez, e o
+# T10b (SEC-M4L2-07): o mesmo assento parado por mais de 5 min (longHeldSeats sobe) alerta pelo Telegram, uma vez, e o
 # pendente o guarda. Uma api sem o contador não quebra a rodada.
 reset; run >/dev/null; counters longHeldSeats 1; touch "$t/curl.fail"
 check "T10b assento parado: sai 1" 1 "$(run)"; check "T10b fica pendente" 1 "$(grep -c '^longHeldSeats=1:1$' "$t/state/pending")"
@@ -149,7 +157,7 @@ stamped() { echo "$(date -u -d '10 seconds ago' +%FT%TZ) $*"; }
 # Uma rodada limpa, com a janela recuada 1 min para a linha datada da próxima caber nela.
 prime() { run >/dev/null; date -u -d '60 seconds ago' +%FT%TZ > "$t/state/last_run"; }
 
-# T12 (SEC-R137-02): webhook que falha e volta. Pendente reenviado até o canal aceitar; heartbeat só depois da entrega.
+# T12 (SEC-R137-02): Telegram que falha e volta. Pendente reenviado até o canal aceitar; heartbeat só depois da entrega.
 reset; prime; : > "$t/pings"; touch "$t/curl.fail"
 stamped 'crit: Limiar.Tables[4402]' > "$t/logs"; counters suspendedTables 1
 check "T12 canal fora: sai 1" 1 "$(run)"; check "T12 fica pendente" 1 "$(lines '^4402=1$' "$t/state/pending")"
@@ -204,17 +212,17 @@ touch "$t/logs.fail"; rm "$t/curl.fail"; : > "$t/sent"
 check "T15 reenvia mesmo sem o log" 2 "$(run)"; check "T15 entregue" 1 "$(lines '4401×1' "$t/sent")"
 check "T15 sem pendente, a falha volta a sair 2" 2 "$(run)"
 
-# T16: sem ALERT_WEBHOOK_URL nada fica pendente.
+# T16: sem Telegram nada fica pendente.
 reset; prime; stamped 'crit: Limiar.Tables[4402]' > "$t/logs"
-check "T16 sem webhook: sai 1" 1 "$(ALERT_WEBHOOK_URL= run)"; check "T16 nada pendente" 0 "$([[ -e $t/state/pending ]] && echo 1 || echo 0)"
-check "T16 rodada seguinte em silêncio" 0 "$(ALERT_WEBHOOK_URL= run)"
+check "T16 sem Telegram: sai 1" 1 "$(INTEGRITY_ENV_FILE=/dev/null run)"; check "T16 nada pendente" 0 "$([[ -e $t/state/pending ]] && echo 1 || echo 0)"
+check "T16 rodada seguinte em silêncio" 0 "$(INTEGRITY_ENV_FILE=/dev/null run)"
 # Webhook retirado com um pendente (SEC-R151-04): registra uma vez, mantém, soma o que chega e entrega na volta.
 reset; prime; touch "$t/curl.fail"; stamped 'crit: Limiar.Tables[4402]' > "$t/logs"; run >/dev/null; : > "$t/alerts"; : > "$t/logs"
-check "T16 webhook retirado: sai 1" 1 "$(ALERT_WEBHOOK_URL= run)"; check "T16 registra o pendente" 1 "$(lines '4402×1' "$t/alerts")"
+check "T16 Telegram retirado: sai 1" 1 "$(INTEGRITY_ENV_FILE=/dev/null run)"; check "T16 registra o pendente" 1 "$(lines '4402×1' "$t/alerts")"
 check "T16 pendente mantido" 1 "$(lines '^4402=1$' "$t/state/pending")"
-check "T16 2ª rodada sem canal: sai 1" 1 "$(ALERT_WEBHOOK_URL= run)"; check "T16 registrou uma vez só" 1 "$(lines . "$t/alerts")"
-check "T16 aviso uma vez só" 0 "$(lines 'AVISO: ALERT_WEBHOOK_URL' "$t/out")"
-echo 'crit: Limiar.Tables[4401]' > "$t/logs"; ALERT_WEBHOOK_URL= run >/dev/null; : > "$t/logs"
+check "T16 2ª rodada sem canal: sai 1" 1 "$(INTEGRITY_ENV_FILE=/dev/null run)"; check "T16 registrou uma vez só" 1 "$(lines . "$t/alerts")"
+check "T16 aviso uma vez só" 0 "$(lines 'AVISO: Telegram não configurado' "$t/out")"
+echo 'crit: Limiar.Tables[4401]' > "$t/logs"; INTEGRITY_ENV_FILE=/dev/null run >/dev/null; : > "$t/logs"
 check "T16 sem canal, o novo soma" 1 "$(lines '^4401=1$' "$t/state/pending")"
 rm "$t/curl.fail"; : > "$t/sent"; check "T16 canal volta: sai 1" 1 "$(run)"
 check "T16 entrega os dois" 1 "$(lines '4401×1 4402×1' "$t/sent")"; check "T16 depois: silêncio" 0 "$(run)"
@@ -240,7 +248,7 @@ exec 8>&-
 # T20 (SEC-R151-02): só 2xx é entrega.
 reset; prime; stamped 'crit: Limiar.Tables[4402]' > "$t/logs"; printf 302 > "$t/curl.code"
 check "T20 302: sai 1" 1 "$(run)"; check "T20 302 fica pendente" 1 "$(lines '^4402=1$' "$t/state/pending")"
-check "T20 diz o código" 1 "$(lines 'recusou o alerta \(HTTP 302' "$t/out")"
+check "T20 diz o código" 1 "$(lines 'não aceitou o alerta \(HTTP 302' "$t/out")"
 : > "$t/logs"; printf 204 > "$t/curl.code"; check "T20 204 entrega" 1 "$(run)"
 check "T20 saiu da fila" 0 "$([[ -e $t/state/pending ]] && echo 1 || echo 0)"
 reset; : > "$t/pings"; printf 301 > "$t/curl.code"; run >/dev/null
@@ -287,6 +295,74 @@ check "T22 log e canal fora: sai 2" 2 "$(run)"; check "T22 fica pendente" 1 "$(l
 check "T22 reenvio recusado sem o log: sai 2" 2 "$(run)"
 rm "$t/curl.fail"; : > "$t/sent"; check "T22 canal volta: entrega" 2 "$(run)"
 check "T22 entregue o contador" 1 "$(lines 'suspendedTables=1 \(\+1\)' "$t/sent")"
+# T23 (M4-T36): curl DE VERDADE contra um Telegram falso local: formato do sendMessage, recusa, fila pendente e o token
+# fora do argv (lido do /proc enquanto o curl roda), da saída e dos arquivos que o monitor grava.
+cat > "$t/telegram.py" <<'FAKE'
+import http.server, pathlib, subprocess, sys, urllib.parse
+d = pathlib.Path(sys.argv[1])
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def answer(self):
+        body = self.rfile.read(int(self.headers.get('Content-Length', 0))).decode()
+        ps = b''
+        for p in pathlib.Path('/proc').glob('[0-9]*/cmdline'):
+            try: ps += p.read_bytes().replace(b'\0', b' ') + b'\n'
+            except OSError: pass
+        (d / 'tg.ps').write_bytes(ps)
+        f = urllib.parse.parse_qs(body)
+        with open(d / 'tg.req', 'a') as r:
+            r.write(f"{self.command} {self.path} {self.headers.get('Content-Type')} chat={f.get('chat_id')} text={f.get('text')}\n")
+        mode = (d / 'tg.mode').read_text().strip() if (d / 'tg.mode').exists() else '200'
+        code = 200 if mode == 'notok' else int(mode)
+        if self.path.endswith('/getUpdates'):
+            out = '{"ok":true,"result":[{"message":{"chat":{"id":987654,"type":"private"}}}]}'
+        else:
+            # o servidor hostil devolve o token no erro: o monitor não pode repassar
+            out = '{"ok":true,"result":{}}' if mode == '200' else '{"ok":false,"description":"%s"}' % self.path
+        self.send_response(code)
+        self.end_headers()
+        self.wfile.write(out.encode())
+    do_GET = do_POST = answer
+s = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)
+(d / 'tg.port').write_text(str(s.server_port))
+s.serve_forever()
+FAKE
+python3 -I "$t/telegram.py" "$t" & server=$!
+for _ in $(seq 50); do [[ -s $t/tg.port ]] && break; sleep 0.1; done
+real() { env -u CURL_CMD -u ALERT_HEARTBEAT_URL NO_PROXY=127.0.0.1 no_proxy=127.0.0.1 \
+  TELEGRAM_API_URL="http://127.0.0.1:$(<"$t/tg.port")" "$here/integrity-watch.sh" "$@" >>"$t/real.out" 2>&1; echo $?; }
+reset; : > "$t/real.out"; prime; echo 'crit: Limiar.Tables[4402]' > "$t/logs"
+check "T23 envio: sai 1" 1 "$(real)"
+check "T23 sendMessage form-urlencoded" 1 "$(grep -cF "POST /bot$token/sendMessage application/x-www-form-urlencoded chat=['-4242']" "$t/tg.req")"
+check "T23 texto inteiro" 1 "$(grep -cF 'ALERTA INV-02 [teste] log: 4402×1' "$t/tg.req")"
+check "T23 entregue: nada pendente" 0 "$([[ -e $t/state/pending ]] && echo 1 || echo 0)"
+check "T23 curl visto no /proc" 1 "$(( $(grep -c -- 'curl -q -K -' "$t/tg.ps") >= 1 ))"
+check "T23 token fora do argv de qualquer processo" 0 "$(grep -cF "$token" "$t/tg.ps")"
+for mode in 400 401 403 429 500 302 notok; do
+  rm -rf "$t/state"; prime; echo "$mode" > "$t/tg.mode"
+  check "T23 recusa $mode: sai 1" 1 "$(real)"; check "T23 recusa $mode: fica pendente" 1 "$(lines '^4402=1$' "$t/state/pending")"
+done
+: > "$t/logs"; rm "$t/tg.mode"; : > "$t/tg.req"
+check "T23 canal volta: entrega o pendente" 1 "$(real)"; check "T23 pendente entregue" 1 "$(lines '4402×1 .*atrasado' "$t/tg.req")"
+check "T23 saiu da fila" 0 "$([[ -e $t/state/pending ]] && echo 1 || echo 0)"
+check "T23 --test entrega" 0 "$(real --test)"
+echo 401 > "$t/tg.mode"; check "T23 --test recusado sai 2" 2 "$(real --test)"; rm "$t/tg.mode"
+check "T23 --chat-id" 0 "$(real --chat-id)"; check "T23 mostra o id" 1 "$(lines '^TELEGRAM_CHAT_ID=987654$' "$t/real.out")"
+bash -x "$here/integrity-watch.sh" --test >>"$t/real.out" 2>&1 # o `set +x` vale mesmo num diagnóstico
+kill "$server"; wait "$server" 2>/dev/null
+# Servidor fora do ar: o erro do curl (que citaria a URL) não aparece.
+rm -rf "$t/state"; prime; echo 'crit: Limiar.Tables[4401]' > "$t/logs"
+check "T23 sem servidor: sai 1" 1 "$(real)"; check "T23 sem servidor: pendente" 1 "$(lines '^4401=1$' "$t/state/pending")"
+printf 'TELEGRAM_BOT_TOKEN=%s"; x\nTELEGRAM_CHAT_ID=1\n' "$token" > "$t/env.torto"
+check "T23 token torto" 2 "$(INTEGRITY_ENV_FILE="$t/env.torto" real --test)"
+check "T23 token fora da saída e dos arquivos" 0 "$(cat "$t/real.out" "$t/alerts" "$t/out" "$t"/state/* | grep -cF "${token#*:}")"
+# Só um dos dois no .env é canal quebrado (pendente), não "sem canal". Aspas e CR do editor saem.
+rm -rf "$t/state"; prime; echo "TELEGRAM_BOT_TOKEN=$token" > "$t/env.meio"; echo 'crit: Limiar.Tables[4401]' > "$t/logs"
+check "T23 falta o chat id: sai 1" 1 "$(INTEGRITY_ENV_FILE="$t/env.meio" run)"
+check "T23 falta o chat id: pendente" 1 "$(lines '^4401=1$' "$t/state/pending")"
+printf 'TELEGRAM_BOT_TOKEN="%s"\r\nTELEGRAM_CHAT_ID=-4242\r\n' "$token" > "$t/env.crlf"
+check "T23 aspas e CR: entrega" 0 "$(INTEGRITY_ENV_FILE="$t/env.crlf" run --test)"
+
 # T19 (SEC-R151-01): leitura pendurada tem prazo; o que já foi lido no log sai na mesma rodada. Os três casos só esperam o
 # prazo, então rodam em paralelo, cada um no seu diretório; o código de saída de cada um é o número de falhas dele.
 t19_counters_hang() {

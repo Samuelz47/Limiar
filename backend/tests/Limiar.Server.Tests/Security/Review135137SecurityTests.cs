@@ -414,7 +414,8 @@ public sealed class Review135137SecurityTests(ITestOutputHelper output)
             Script("curl", """
                 url=$(cat); echo "$url" >> "$FAKE/curl.log"
                 [[ -f $FAKE/hookfails && $url == *hook.invalid* ]] && exit 22
-                while [[ $# -gt 0 ]]; do [[ $1 == --data-binary ]] && printf '%s\n' "$2" >> "$FAKE/sent"; shift; done
+                [[ " $* " == *" --data-urlencode "* ]] && printf '{"ok":true}\n'
+                while [[ $# -gt 0 ]]; do [[ $1 == --data-urlencode ]] && printf '%s\n' "${2#text=}" >> "$FAKE/sent"; shift; done
                 printf 200
                 exit 0
                 """);
@@ -429,6 +430,7 @@ public sealed class Review135137SecurityTests(ITestOutputHelper output)
         public void ClearCurl()
         {
             File.WriteAllText(PathOf("curl.log"), "");
+            File.WriteAllText(PathOf("env"), "TELEGRAM_BOT_TOKEN=123456789:token-de-teste\nTELEGRAM_CHAT_ID=-4242\n");
             File.WriteAllText(PathOf("sent"), "");
         }
         public string PathOf(string name) => Path.Combine(_dir, name);
@@ -444,7 +446,7 @@ public sealed class Review135137SecurityTests(ITestOutputHelper output)
                      {
                          ["FAKE"] = _dir, ["COMPOSE_CMD"] = PathOf("compose"), ["CURL_CMD"] = PathOf("curl"),
                          ["ALERT_STATE_DIR"] = PathOf("state"), ["ALERT_LOG"] = PathOf("alerts"), ["ALERT_NAME"] = "teste",
-                         ["ALERT_WEBHOOK_URL"] = "https://hook.invalid/x", ["ALERT_HEARTBEAT_URL"] = "https://ping.invalid/ok",
+                         ["INTEGRITY_ENV_FILE"] = PathOf("env"), ["TELEGRAM_API_URL"] = "https://hook.invalid", ["ALERT_HEARTBEAT_URL"] = "https://ping.invalid/ok",
                      })
                 psi.Environment[k] = v;
             using var p = Process.Start(psi)!;

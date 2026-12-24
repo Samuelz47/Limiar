@@ -4,6 +4,7 @@ using Limiar.Engine.Rng;
 using Limiar.Server.Config;
 using Limiar.Server.Hubs;
 using Limiar.Server.Persistence;
+using Limiar.Server.Projections;
 using Limiar.Server.Tables;
 using Limiar.Server.Wallet;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -30,6 +31,7 @@ public static class MatchmakingServiceCollectionExtensions
 
         services.TryAddSingleton<IClock>(sp => new SystemClock(sp.GetService<TimeProvider>() ?? TimeProvider.System));
         services.TryAddSingleton<TableRegistry>();
+        services.TryAddSingleton(_ => new SeatNames(RandomNumberGenerator.GetBytes(32))); // o Program registra o do segredo (M4-T35)
         services.TryAddSingleton<ITableEventSink>(NullTableEventSink.Instance);
         services.TryAddSingleton<IMatchmakingListener>(NullMatchmakingListener.Instance);
 
@@ -73,6 +75,7 @@ public static class MatchmakingServiceCollectionExtensions
                 sp.GetRequiredService<IEscrowStore>(),
                 sp.GetRequiredService<TableRegistry>(),
                 sp.GetRequiredService<TableActorServices>(),
+                sp.GetRequiredService<SeatNames>(),
                 new CryptoRandomSource(),
                 sp.GetRequiredService<IMatchmakingListener>(),
                 options,

@@ -110,8 +110,11 @@ internal sealed class AppHost : WebApplicationFactory<Program>
         });
     }
 
+    /// <summary>Claim <c>name</c> de cada usuário. O padrão não é nome do gerador, como o dos tokens de dev e de tester.</summary>
+    public Func<string, string> NameOf { get; set; } = userId => $"e2e-{userId}";
+
     public string Token(string userId) =>
-        Services.GetRequiredService<ITokenIssuer>().Issue(userId, $"e2e-{userId}").AccessToken;
+        Services.GetRequiredService<ITokenIssuer>().Issue(userId, NameOf(userId)).AccessToken;
 
     /// <summary>Conexão real com <c>?access_token=…&amp;pv=1</c>, como o app (03 §3.1).</summary>
     public HubConnection BuildConnection(string userId, IReadOnlyDictionary<string, string>? headers = null)
