@@ -1,0 +1,78 @@
+/* Tokens de docs/05 §2.1 */
+:root {
+  --abyss: #0A0F0E; --felt900: #0E1B17; --felt800: #132822; --felt500: #2C5E4C;
+  --graphite800: #1B2023; --graphite400: #4B565B; --ink900: #08090A;
+  --text100: #ECE6D6; --text300: #A8A190; --gold300: #E3C47E; --gold500: #C69C45; --gold700: #87672A;
+}
+@font-face { font-family: "Pixelify Sans"; src: url("/assets/PixelifySans.ttf") format("truetype"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "Silkscreen"; src: url("/assets/Silkscreen-Bold.ttf") format("truetype"); font-weight: 700; font-display: swap; }
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--abyss); }
+body {
+  margin: 0; color: var(--text100); background: var(--felt900);
+  font: 400 1.0625rem/1.6 "Pixelify Sans", system-ui, sans-serif;
+  font-variant-ligatures: none; font-feature-settings: "liga" 0; /* docs/05 §2.3, P-212 */
+  overflow-wrap: break-word;
+}
+a { color: var(--gold300); text-underline-offset: 3px; }
+a:hover { color: var(--text100); }
+:focus-visible { outline: 3px solid var(--gold500); outline-offset: 2px; }
+.pular { position: absolute; left: -999rem; }
+.pular:focus { left: 8px; top: 8px; z-index: 1; padding: 8px 12px; background: var(--graphite800); }
+
+header, main, footer { max-width: 46rem; margin: 0 auto; padding: 0 16px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; padding-top: 16px; }
+.marca { display: inline-flex; min-height: 48px; align-items: center; }
+.marca img { width: 192px; height: 48px; image-rendering: pixelated; }
+header nav { width: 100%; border-block: 2px solid var(--felt500); }
+header ul { display: flex; flex-wrap: wrap; gap: 0 18px; margin: 0; padding: 0; list-style: none; }
+header nav a { display: inline-flex; align-items: center; min-height: 44px; }
+header nav a[aria-current="page"] { color: var(--text100); text-decoration-thickness: 3px; }
+
+main { padding-top: 24px; padding-bottom: 32px; }
+/* Texto longo (prazos, preços, artigos) na fonte do sistema (a Pixelify fica nos títulos, menu e rodapé): nela o 5 se confunde com o S. */
+main { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+h1, h2, h3, h4 { font-family: "Pixelify Sans", system-ui, sans-serif; }
+h1, h2, h3, h4 { line-height: 1.25; font-weight: 700; }
+h1 { font-size: 1.75rem; color: var(--gold500); margin: 0 0 16px; }
+h2 { font-size: 1.375rem; color: var(--gold300); margin: 40px 0 12px; }
+h3 { font-size: 1.15rem; margin: 28px 0 8px; }
+h4 { font-size: 1.0625rem; margin: 20px 0 4px; }
+h3 + p, h4 + p { margin-top: 0; }
+strong { font-weight: 700; color: var(--gold300); }
+h3 strong, h4 strong { color: inherit; }
+li { margin: 6px 0; }
+ul, ol { padding-left: 1.4rem; }
+code { font-family: inherit; padding: 1px 5px; background: var(--graphite800); border: 1px solid var(--graphite400); }
+
+.sumario { background: var(--graphite800); border: 2px solid var(--ink900); box-shadow: inset 1px 1px 0 var(--graphite400); padding: 4px 16px; margin: 24px 0; }
+.sumario ul { list-style: none; padding: 0; }
+.sumario a { display: inline-block; padding: 4px 0; }
+.nota { color: var(--text300); }
+
+.tabela { overflow-x: auto; margin: 16px 0; border: 2px solid var(--ink900); background: var(--graphite800); }
+table { width: 100%; border-collapse: collapse; font-size: 0.975rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--graphite400); }
+th { background: var(--felt800); color: var(--gold300); }
+.c3 table { min-width: 30rem; }
+
+.botao {
+  display: inline-flex; align-items: center; min-height: 48px; padding: 0 20px;
+  font: 700 1rem "Silkscreen", monospace; text-transform: uppercase; text-decoration: none;
+  color: var(--ink900); background: var(--gold500); border: 2px solid var(--gold700);
+  box-shadow: inset 2px 2px 0 var(--gold300);
+}
+.botao:hover { color: var(--ink900); background: var(--gold300); }
+
+.topo { text-align: center; }
+.topo h1 { font-size: 2rem; }
+.cartas { display: flex; justify-content: center; gap: 12px; margin: 24px 0; }
+.cartas img { width: 112px; height: auto; image-rendering: pixelated; }
+
+footer { padding-top: 16px; padding-bottom: 32px; border-top: 2px solid var(--felt500); color: var(--text300); font-size: 0.95rem; }
+
+@media (max-width: 30rem) {
+  .cartas img { width: 84px; }
+  th, td { padding: 6px 7px; }
+}

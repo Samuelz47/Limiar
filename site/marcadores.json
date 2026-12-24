@@ -1,0 +1,20 @@
+{
+  "DOCUMENTO_DO_VENDEDOR": {
+    "o_que_e": "CPF ou CNPJ de quem vende as fichas (P-569)",
+    "arquivos": ["termos/index.html"],
+    "formato": "[0-9A-Z./-]{11,18}",
+    "exemplo_do_formato": "000.000.000-00 (CPF) ou 00.000.000/0000-00 (CNPJ)"
+  },
+  "ENDERECO_DO_VENDEDOR": {
+    "o_que_e": "Endereço físico de quem vende as fichas (P-569)",
+    "arquivos": ["termos/index.html"],
+    "formato": "[^{}\\[\\]<>]{10,200}",
+    "exemplo_do_formato": "rua, número, bairro, cidade/UF, CEP"
+  },
+  "ID_DO_EDITOR_ADMOB": {
+    "o_que_e": "ID do editor no console do AdMob (Conta > Informações da conta)",
+    "arquivos": ["app-ads.txt"],
+    "formato": "pub-[0-9]{16}",
+    "exemplo_do_formato": "pub- seguido de 16 algarismos"
+  }
+}
