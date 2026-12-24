@@ -25,6 +25,7 @@ public sealed class ManualAdjustFixture : IAsyncLifetime
     [
         "ajuste-manual-diagnostico.sql", "ajuste-manual.sql", "ajuste-manual-desfazer.sql", "ajuste-manual-encerrar.sql",
         "fila-anti-abuso.sql", "fila-anti-abuso-decidir.sql",
+        "conta-situacao.sql", "conta-suspender.sql", "conta-reativar.sql",
     ];
 
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17-alpine").Build();
@@ -65,10 +66,15 @@ public sealed class ManualAdjustFixture : IAsyncLifetime
     public Task DisposeAsync() => _container.DisposeAsync().AsTask();
 
     /// <summary>O comando do roteiro: <c>psql -X -q -U limiar_app -d limiar -v … -f - &lt; arquivo</c>.</summary>
-    public async Task<(long Exit, string Text)> RunAsync(string script, params string[] vars)
+    public Task<(long Exit, string Text)> RunAsync(string script, params string[] vars) => RunAsRoleAsync("limiar_app", script, vars);
+
+    /// <summary>O <c>limdono</c> do roteiro (§11): só suspender e reativar conta.</summary>
+    public Task<(long Exit, string Text)> RunAsOwnerAsync(string script, params string[] vars) => RunAsRoleAsync("limiar_owner", script, vars);
+
+    private async Task<(long Exit, string Text)> RunAsRoleAsync(string role, string script, string[] vars)
     {
         var args = string.Concat(vars.Select(v => $" -v '{v}'"));
-        var r = await _container.ExecAsync(["sh", "-c", $"psql -X -q -U limiar_app -d limiar{args} -f - < /tmp/{script} 2>&1"]);
+        var r = await _container.ExecAsync(["sh", "-c", $"psql -X -q -U {role} -d limiar{args} -f - < /tmp/{script} 2>&1"]);
         return (r.ExitCode ?? -1, r.Stdout);
     }
 
