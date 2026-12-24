@@ -93,7 +93,7 @@ Não. O bônus de boas-vindas vale uma vez por aparelho e por perfil de jogos.
 Não. Isso é trapaça e pode levar à suspensão da conta. O jogo também não senta na mesma mesa contas do mesmo aparelho ou rede.
 
 **Fui punido por engano.**
-Escreva para nós, com o nome que aparece no jogo, até 30 dias depois de ver o aviso "Conta suspensa". Uma pessoa analisa e responde em até 10 dias.
+Escreva para nós até 30 dias depois de ver o aviso "Conta suspensa", com o código da conta ou, se não tiver, o nome que aparece no jogo e mais dois dados que os outros jogadores não veem (por exemplo, o mês em que começou a jogar, um tema de mesa comprado ou o número do recibo de uma compra). Uma pessoa analisa: a primeira resposta vem em até 5 dias e a decisão final em até 10.
 
 ## Idade e privacidade
 

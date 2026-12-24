@@ -96,13 +96,14 @@ Para proteger o jogo, por exemplo, não sentamos na mesma mesa contas do mesmo a
 
 ## 11. O que acontece em caso de abuso
 
-<!-- PROVISÓRIO até a P-509 (procedimento da flag procedente) ser aprovada pelo PO: prazos de 30 e 10 dias são propostos. -->
+<!-- PROVISÓRIO até a P-509 (procedimento da flag procedente) ser aprovada pelo PO: prazos de 30, 5 e 10 dias são propostos. -->
 
 - Regras automáticas apenas **marcam** um caso suspeito: **uma pessoa analisa antes** de qualquer medida.
 - Conforme o caso, podemos só acompanhar a conta ou **suspendê-la**. A suspensão não tem prazo definido e é desfeita se a sua contestação for aceita.
 - **Não tiramos nem zeramos fichas como punição.** As fichas e os itens, inclusive os comprados, ficam parados na conta suspensa.
 - A suspensão não tira nem cria direito a reembolso: vale a seção 5.1, e a loja decide o que é dela. Se houver reembolso, as fichas são retiradas mesmo com a conta suspensa.
-- Você pode **contestar** escrevendo para mastsoftware.contato@gmail.com até **30 dias** depois de ver o aviso "Conta suspensa", com o nome que aparece no jogo. Respondemos em até **10 dias**.
+- Você pode **contestar** escrevendo para mastsoftware.contato@gmail.com até **30 dias** depois de ver o aviso "Conta suspensa". Mande o código da conta ou, se não tiver, o nome que aparece no jogo e mais dois dados que os outros jogadores não veem (por exemplo, o mês em que começou a jogar, um tema de mesa comprado ou o número do recibo de uma compra).
+- Damos a primeira resposta em até **5 dias** e a decisão final em até **10 dias**, contados do seu e-mail.
 - Numa conta convidada que não foi salva, o acesso pode se perder mesmo que a contestação seja aceita.
 
 ## 12. Propriedade do jogo
