@@ -8,7 +8,7 @@
 |---|---|---|---|
 | #222 | M4-T33, spec: conta salva na loja, recuperar e excluir | **Aprovado** | `6b83fb9` |
 | #221 | M4-T36: alerta no Telegram e IP mascarado | **Aprovado** | `7ee57a0` |
-| #220 | M4-T38, spec: compra de fichas | **Aprovado** | `3a271d5` |
+| #220 | M4-T38, spec: compra de fichas | **Aprovado** | `7de1a11` |
 | #225 | P-507 e P-510: consultas de economia (pedido do Orquestrador) | **Aprovado** | `734915f` |
 | #223 | P-502 e P-173: voltar do Android e bloco de teste próprio | **Aprovado** | `652e757` |
 | #226 | M4-T35: nomes na mesa | **Aprovado** | `fda9dd4` |
@@ -27,6 +27,8 @@
 | SEC-R220-01 | Médio | Aviso de reembolso repetido com saldo 0 dobraria a dívida | corrigido |
 | SEC-R220-02 | Médio | O aviso da loja não precisava ser autenticado nem reconsultado | corrigido |
 | SEC-R220-03 a 07 | Baixo | Aparelho declarado pelo app, tamanho da chave, ordem das travas, sandbox na revisão da Apple, janela do sinal de repasse | corrigidos |
+| SEC-R220-08 | Médio | Reembolso pago por fora da loja: a consulta seguinte, que ainda diria "paga", devolveria as fichas | corrigido |
+| SEC-R220-09 | Baixo | A conta que recebeu as fichas repassadas não era revista na hora do reembolso | corrigido |
 | SEC-R221-01 | Baixo | O passo de guardar o token podia jogá-lo no histórico do terminal | corrigido |
 | SEC-R221-02 | Info | O texto do erro do Caddy ainda pode levar um IP | aceito |
 | SEC-R221-03 | Info | `--chat-id` lista também estranhos que escreveram ao bot | corrigido (texto) |
@@ -57,8 +59,9 @@ O código vem noutro PR e precisa de revisão inteira.
 Conferido por leitura, com as contas dos exemplos refeitas.
 
 - **Conservação:** certa. A dívida fica fora da soma e o ajuste de mesa também.
-- **Reembolso nosso só de ficha não gasta** (decisão do PO): os sete exemplos fecham. Se o jogador gastar entre a conferência e a devolução, a perda é de no máximo um pacote.
-- **Risco aceito:** sem teto de gasto, "compra em A, passa para B, pede reembolso" não tem limite de tamanho. Ficha não vira dinheiro pelo jogo, e há dívida, sinal, aviso imediato e chave de desligar a venda. O Security recomendou ao PO a trava do comprador novo, por conta e por aparelho.
+- **Reembolso** (decisão do PO): em até 7 dias, sempre, mesmo com ficha gasta; depois, só com fichas não gastas. Os sete exemplos fecham. O servidor retira as fichas antes de o PO devolver o dinheiro.
+- **Risco aceito:** "compra em A, passa para B, pede reembolso". Com a trava do comprador novo, aprovada pelo PO, cabem no máximo 240.000 fichas no 1º dia e 1.680.000 em 7 dias, por conta e por aparelho; app adulterado, que troca os dois, escapa. Ficha não vira dinheiro pelo jogo, e há dívida, sinal, aviso imediato e chave de desligar a venda.
+- **Acesso ao comando de reembolso** (decisão do Security): linha de comando na VPS, como `limiar_app`, nunca rota HTTP.
 - **Fora desta revisão:** a parte legal da `politica-das-lojas.md`.
 
 ## #225: consultas de economia
@@ -92,6 +95,10 @@ Os bots passaram a usar um elenco fixo de 300 nomes, derivado do segredo do serv
 | Projeção | 56 testes de nome, projeção, vazamento, captura e arquitetura verdes | execução |
 
 **Aceito:** a frequência com que os nomes reaparecem não é idêntica; e, com mais de umas 100 mesas com bots, o elenco esgota e os extras voltam a ter nome único (aumentar o `RosterSize`).
+
+## Teste instável corrigido
+
+`SEC_R192_dead_commits_…`, do Security, derrubou o CI do #226 sem relação com ele. Dois buy-ins simultâneos do teste liam o último jogador da mesma lista e podiam pegar o mesmo usuário; o segundo era recusado e o teste esperava por ele até estourar. Falhou 1 vez em 200 localmente; abrindo a janela de propósito, falha 2 de 4 sem a correção e 0 de 4 com ela. Nenhuma asserção mudou, e a falha de uma operação agora aparece com o erro dela.
 
 **Não verificado:** nada rodou em VPS, staging, produção, aparelho nem nas lojas. Os comandos do Traefik (#221) só foram lidos.
 
