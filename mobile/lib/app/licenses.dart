@@ -53,9 +53,10 @@ LicenseEntry _entry(String name, String text) =>
     LicenseEntryWithLineBreaks(<String>[name], text);
 
 /// Uma biblioteca sob a Apache 2.0: de quem é e o texto da licença.
-LicenseEntry _apache(String name, String components) =>
-    _entry(name, '$components\n\nLicenciado sob a Apache License 2.0.\n\n'
-        '$kApacheLicense');
+LicenseEntry _apache(String name, String components) => _entry(
+    name,
+    '$components\n\nLicenciado sob a Apache License 2.0.\n\n'
+    '$kApacheLicense');
 
 /// Avisos que os do AdMob não trazem; os repetidos vão só pelo nome.
 Iterable<LicenseEntry> _extraNotices(String name, String packed) sync* {
@@ -68,8 +69,7 @@ Iterable<LicenseEntry> _extraNotices(String name, String packed) sync* {
       'na entrada AdMob e UMP: ${repeated.join(', ')}.',
     );
   }
-  for (final item
-      in (notices['new']! as List<Object?>).cast<List<Object?>>()) {
+  for (final item in (notices['new']! as List<Object?>).cast<List<Object?>>()) {
     final components = (item[0]! as List<Object?>).cast<String>();
     yield _entry(
       name,
@@ -138,7 +138,7 @@ Iterable<LicenseEntry> _ios() sync* {
   yield _entry(
     'AdMob (iOS)',
     'Google Mobile Ads SDK. Copyright 2026 Google LLC.\n\n'
-    '${_unpack(kIosAdsNotices)}',
+        '${_unpack(kIosAdsNotices)}',
   );
   yield _entry(
     'UMP (iOS)',

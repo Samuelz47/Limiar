@@ -24,6 +24,7 @@ RewardedService createRewardedService({
   bool? isIos,
   RewardedAdGateway? gateway,
   AdConsentGateway? consent,
+  bool Function()? isOpen,
 }) {
   final f = flavor ?? Flavor.current;
   final ios = isIos ?? Platform.isIOS;
@@ -33,6 +34,7 @@ RewardedService createRewardedService({
         AdMobRewardedGateway(
           maxAdContentRating: maxAdContentRatingFor(isIos: ios),
           testDeviceIds: admobTestDeviceIds(flavor: f, isIos: ios),
+          isOpen: isOpen,
         ),
     consent: consent ?? UmpConsentGateway(flavor: f),
     // `userId` só existe depois que os tokens foram lidos do armazenamento: pedir o access os carrega
@@ -46,5 +48,6 @@ RewardedService createRewardedService({
       return session.userId;
     },
     adUnitId: () => rewardedAdUnitId(flavor: f, isIos: ios),
+    isOpen: isOpen,
   );
 }

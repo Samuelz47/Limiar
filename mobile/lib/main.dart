@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 
@@ -17,9 +15,7 @@ Future<void> main() async {
   final settings = JuiceSettingsStore();
   await settings.load();
   final services = buildServices(Flavor.current);
-  // O HubClient reconecta sozinho (e pede o token a cada tentativa: é aí que a conta guest nasce
-  // no 1º acesso); o lobby mostra o erro se um comando falhar.
-  unawaited(services.hub?.start());
+  // Nada fala com o servidor aqui: quem inicia o hub é a checagem de idade, quando libera.
   runApp(
     LimiarApp(
       flavor: Flavor.current,
@@ -29,6 +25,7 @@ Future<void> main() async {
       rewarded: services.rewarded,
       settings: settings,
       account: services.account,
+      age: services.age,
     ),
   );
 }

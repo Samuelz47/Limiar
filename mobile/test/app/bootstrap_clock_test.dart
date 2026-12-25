@@ -10,6 +10,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:limiar/app/bootstrap.dart';
 import 'package:limiar/app/flavor.dart';
+import 'package:limiar/core/age/age_signal.dart';
 
 import '../support/auth_fakes.dart';
 import '../support/hub_fakes.dart';
@@ -80,12 +81,13 @@ void main() {
       Flavor.staging,
       store: MemoryTokenStore(tokens: fakeTokens(1, expiresAt: soon)),
       platform: 'android',
+      ageSource: const FixedAgeSignalSource(AgeSignal.none),
       hubUri: Uri.parse('http://127.0.0.1:${server.port}/hubs/table?pv=1'),
     );
     final hub = services.hub!;
     addTearDown(hub.dispose);
 
-    await hub.start();
+    services.age!.start(); // libera e inicia o hub
     for (var i = 0; i < 400 && !hub.clock.isSynced; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 5));
     }

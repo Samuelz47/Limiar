@@ -15,6 +15,7 @@ import 'package:limiar/features/table/widgets/leave_confirm.dart';
 import 'package:limiar/features/table/widgets/settings_sheet.dart';
 
 import '../../support/action_harness.dart';
+import '../../support/age_fakes.dart';
 import '../../support/auth_fakes.dart';
 import '../../support/hub_fakes.dart';
 import '../../support/table_harness.dart';
@@ -51,7 +52,8 @@ void main() {
 
     Future<void> sit(WidgetTester tester, {AuthSession? auth}) async {
       useScreen(tester, logical: const Size(540, 1000), dpr: 1);
-      await tester.pumpWidget(LimiarApp(hub: hub, auth: auth));
+      await tester.pumpWidget(LimiarApp(hub: hub, auth: auth, age: openAge()));
+      await tester.pump(); // a checagem de idade libera o jogo
       transport.push(snapshotFrame(1));
       await tester.pump();
       expect(table, findsOneWidget);

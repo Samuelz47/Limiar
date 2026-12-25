@@ -13,6 +13,8 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../contracts/protocol.dart' show kProtocolVersion;
 import '../core/ads/rewarded_factory.dart';
 import '../core/ads/rewarded_service.dart';
+import '../core/age/age_controller.dart';
+import '../core/age/age_signal.dart';
 import '../core/auth/account_api.dart';
 import '../core/auth/account_controller.dart';
 import '../core/auth/auth_api.dart';
@@ -39,6 +41,7 @@ class AppServices {
     this.rest,
     this.rewarded,
     this.account,
+    this.age,
   });
 
   final HubClient? hub;
@@ -55,6 +58,9 @@ class AppServices {
 
   /// Vínculo, conflito e exclusão (M4-T34); `null` quando não há conta guest.
   final AccountController? account;
+
+  /// Idade na abertura (M4-T43): é ela que inicia o [hub]. `null` só sem servidor.
+  final AgeController? age;
 }
 
 AppServices buildServices(
@@ -63,6 +69,7 @@ AppServices buildServices(
   TokenStore? store,
   String? platform,
   StorePlatform? storePlatform,
+  AgeSignalSource? ageSource,
   @visibleForTesting Uri? hubUri,
 }) {
   final uri = hubUri ?? flavor.hubUri(kProtocolVersion);
@@ -77,9 +84,23 @@ AppServices buildServices(
   RewardedService? rewarded;
   AccountController? account;
   HubClient? hubClient;
+  // Idade antes de tudo (`docs/05` §4.9): o hub só começa com a liberação, e o sinal de menor que chega
+  // atrasado o para (`stop`, para poder voltar). O HubClient reconecta sozinho e pede o token a cada
+  // tentativa: é aí que a conta nasce no 1º acesso.
+  final fake = flavor.ageSignalFake;
+  final age = AgeController(
+    source: ageSource ??
+        (fake != null
+            ? FixedAgeSignalSource(AgeSignal.parse(fake))
+            : const ChannelAgeSignalSource()),
+    onEnter: () => unawaited(hubClient?.start()),
+    onBlock: () => unawaited(hubClient?.stop()),
+  );
+  bool isOpen() => age.entered;
   if (fixed != null) {
     auth = null;
-    tokens = () async => fixed;
+    tokens =
+        () async => isOpen() ? fixed : throw const SessionLockedException();
   } else {
     final http = IoRestClient(baseUrl: Uri.parse(flavor.serverUrl));
     final os = platform ?? (Platform.isIOS ? 'ios' : 'android');
@@ -96,6 +117,7 @@ AppServices buildServices(
       clock: clock,
       storePlatform: shop,
       accountApi: accountApi,
+      isOpen: isOpen,
     );
     auth = session;
     account = AccountController(
@@ -106,7 +128,11 @@ AppServices buildServices(
     );
     tokens = session.accessToken;
     rest = AuthedRestClient(rest: http, session: session);
-    rewarded = createRewardedService(client: rest, session: session);
+    rewarded = createRewardedService(
+      client: rest,
+      session: session,
+      isOpen: isOpen,
+    );
   }
 
   final hub = hubClient = HubClient(
@@ -123,5 +149,6 @@ AppServices buildServices(
     rest: rest,
     rewarded: rewarded,
     account: account,
+    age: age,
   );
 }

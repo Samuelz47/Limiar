@@ -115,17 +115,24 @@ class RewardedService {
     required AdConsentGateway consent,
     required Future<String?> Function() userId,
     required String? Function() adUnitId,
+    bool Function()? isOpen,
   })  : _api = api,
         _gateway = gateway,
         _consent = consent,
         _userId = userId,
-        _adUnitId = adUnitId;
+        _adUnitId = adUnitId,
+        _isOpen = isOpen ?? _alwaysOpen;
+
+  static bool _alwaysOpen() => true;
 
   final AdsApi _api;
   final RewardedAdGateway _gateway;
   final AdConsentGateway _consent;
   final Future<String?> Function() _userId;
   final String? Function() _adUnitId;
+
+  /// Trava da idade (`docs/05` §4.9.1): conferida antes do consentimento, da sessão e do anúncio.
+  final bool Function() _isOpen;
 
   bool _running = false;
 
@@ -135,12 +142,14 @@ class RewardedService {
   /// O Perfil mostra `Privacidade dos anúncios` só quando for `true` (`05` §4.6). Sem bloco de
   /// anúncio (a mesma guarda do [watch]), o UMP nem é chamado: não há o que consentir (P-249).
   Future<bool> privacyOptionsRequired() async {
-    if (_adUnitId() == null) return false;
+    if (!_isOpen() || _adUnitId() == null) return false;
     return _consent.privacyOptionsRequired();
   }
 
   /// Abre o formulário de opções de privacidade do UMP.
-  Future<void> showPrivacyOptions() => _consent.showPrivacyOptions();
+  Future<void> showPrivacyOptions() async {
+    if (_isOpen()) await _consent.showPrivacyOptions();
+  }
 
   /// O fluxo de consentimento. Falha fechada: se o gateway lançar, não há anúncio.
   Future<AdConsentState> _gatherConsent() async {
@@ -157,6 +166,7 @@ class RewardedService {
   /// deixar um nonce aberto no servidor por um anúncio que não vai carregar; nada fala com o SDK de
   /// anúncios antes de `canRequestAds`.
   Future<RewardedOutcome> watch() async {
+    const locked = RewardedUnavailable(RewardedBlock.notSignedIn);
     if (_running) return const RewardedBusy();
     _running = true;
     try {
@@ -168,10 +178,12 @@ class RewardedService {
       if (adUnit == null) {
         return const RewardedUnavailable(RewardedBlock.noAdUnit);
       }
+      if (!_isOpen()) return locked;
       final consent = await _gatherConsent();
       if (!consent.canRequestAds) {
         return const RewardedUnavailable(RewardedBlock.consentRequired);
       }
+      if (!_isOpen()) return locked;
       final session = await _api.openSession();
       switch (session) {
         case AdSessionRefused(:final reason, :final nextAvailableAt):
@@ -179,6 +191,7 @@ class RewardedService {
         case AdSessionFailed(:final networkError):
           return RewardedFailed(networkError: networkError);
         case AdSessionOpen(:final nonce):
+          if (!_isOpen()) return locked;
           final run = await _gateway.loadAndShow(
             adUnitId: adUnit,
             userId: userId,
