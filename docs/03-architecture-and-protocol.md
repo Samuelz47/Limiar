@@ -635,7 +635,8 @@ Exigências: Apple [5.1.1(v)](https://developer.apple.com/help/app-review/guidel
 
 **Limites:**
 - Cópia da VPS feita **antes** de este código estar no ar não tem a trava. Nela vale parar a api à mão (`infra/README.md`).
-- Desastre até 1 hora depois da cópia: a api abre sozinha, e as exclusões desse intervalo só voltam se a lista for reaplicada à mão. Restaurada dentro desse prazo, uma lista feita até 65 min depois da marca também não a denuncia no tipo `parada`.
+- Cópia restaurada menos de 1 hora depois de tirada: a api abre sozinha. As exclusões desse intervalo só voltam a valer se a lista for reaplicada à mão.
+- Desastre até 65 min depois da cópia, restaurada mais tarde: a api fica presa, mas a lista mais nova de fora cabe no prazo da marca, e `parada` não percebe a restauração. Quem sabe que restaurou usa `restaurado`.
 - VPS suspensa e retomada: a api atende por até 1 min, até a batida seguinte a parar.
 - A imagem anterior da api não bate: depois de uma volta de versão, a trava fecha em 1 hora, e a versão nova só abre com a liberação.
 
