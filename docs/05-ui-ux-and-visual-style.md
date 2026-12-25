@@ -499,6 +499,8 @@ Conferido por teste em 1032×1376 dp (iPad de 13"), 834×1210 dp (11") e 744×11
 
 O contrato é o `03` §3.8. O app só mostra o que o servidor diz e manda a intenção; quem decide saldo, bônus, dono do perfil e exclusão é o servidor. Perfil da loja = jogador do **Google Play Games** (Android) ou do **Game Center** (iOS). Sem asset novo: só `PixelPanel`, texto e tokens (sem logotipo nem botão oficial das lojas; a tela de entrada do Game Center é do sistema, e o Play Games não exige botão).
 
+**Nomes das lojas em texto** (conferido em 2026-12-25): o Google permite `Google Play`, `Google Play Games` e `Play Games` para se referir ao serviço ([marca do Play Games](https://developer.android.com/games/pgs/branding)); o ícone do controle é exigido só em botões que abrem as telas de conquistas, placar e jogos salvos, que o app não usa. A Apple não abrevia nem traduz marcas e não permite o logotipo sem licença ([uso de marcas](https://www.apple.com/legal/intellectual-property/guidelinesfor3rdparties.html)): escreve-se sempre `Game Center`, por extenso. A arte oficial da Apple é pedida para atalhos às telas do Game Center ([HIG](https://developer.apple.com/design/human-interface-guidelines/game-center)), que o app não tem.
+
 #### 4.8.1 Entrada na abertura
 
 A conta nasce num ponto só do app (`AuthSession`), que é onde entram passos futuros da abertura.
@@ -562,7 +564,15 @@ Nas telas `Conta excluída` e `Excluindo a conta`, os tokens já foram apagados 
 
 #### 4.8.5 Ponte com o sistema
 
-Canal próprio `tech.mastsoft.limiar/store_account`, sem pacote no `pubspec`: `signedIn` (a entrada automática já aconteceu?), `signIn` (pede a entrada) e `proof` (a prova do `03` §3.8.1 ou §3.8.2, repassada como veio). Sem a parte nativa, ou sem os IDs no build, o app trata a loja como **indisponível** e segue como convidado. Os ids dos consoles entram só na configuração do build, nunca no repositório.
+Canal próprio `tech.mastsoft.limiar/store_account`, sem pacote no `pubspec` (D-209): `signedIn` (a entrada automática já aconteceu?), `signIn` (pede a entrada) e `proof` (a prova do `03` §3.8.1 ou §3.8.2, repassada como veio). Só a prova atravessa o canal: nada de nome, foto, conquistas nem amigos, e o código, a assinatura e o id do jogador nunca vão para log. Toda chamada tem limite de tempo (§4.8.1).
+
+| | Android | iOS |
+|---|---|---|
+| Biblioteca | `com.google.android.gms:play-services-games-v2`, versão fixa (Android SDK License, `minSdk` 24) | GameKit, do sistema |
+| Escopo pedido | Só o `authCode` do servidor (`requestServerSideAccess` sem escopo extra) | Só com `isAuthenticated` e `scopedIDsArePersistent()` |
+| Configuração de build | `-PplayGamesAppId=<id do projeto do Play Games>` e `-PplayGamesServerClientId=<client id Web do servidor>`. Debug sem eles: loja indisponível. **Release sem eles falha**, e `tools/check_release_defines.sh` recusa os fictícios | Capability Game Center (`Runner.entitlements`); o id é o do app |
+
+Os ids dos consoles entram só na configuração do build, nunca no repositório. Sem a parte nativa, ou sem os IDs, o app trata a loja como **indisponível** e segue como convidado.
 
 ---
 
@@ -689,4 +699,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior da mesa; fora dela, n
 | 2026-12-24 | D-187 | §4.4: o voltar do sistema na mesa abre a confirmação de sair em vez de fechar o app; com confirmação ou sheet aberto, fecha só ele (P-502). Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |
 | 2026-12-24 | D-187 | §4.6: experimento da P-173 (autorizado pelo PO): só no `staging`, bloco Rewarded próprio por `--dart-define` junto do ID do aparelho de teste; sem um dos dois, bloco público; `dev` e `prod` sem mudança. Sem confirmação oficial de que o SSV dispara em anúncio de teste. Sem asset novo, sem pacote novo e sem mudança de contrato | Mobile & Game Feel Dev |
 | 2026-12-24 | D-200 | §4.7 (novo): iPad em retrato e tela cheia, menus e avisos com no máximo 600 dp (M4-T42, P-546); §4.4: o nome do oponente nunca perde o número, abrevia `Adj_Animal_NNN` (P-544); §4.2: lobby compacto em tela baixa com texto ampliado, buy-in sem rolar (P-462). Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |
-| 2026-12-25 | D-209 | §4.8 (novo): conta no app (M4-T34): entrada pelo Play Games/Game Center com queda para convidado, painel Conta no Perfil no lugar do aviso antigo, conflito entre contas, exclusão no app e a agendada pelo site; §4.2, §4.5 (texto da sessão perdida; suspensão repetida a cada abertura) e §4.7. Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |
+| 2026-12-25 | D-209 | Dependência nativa aprovada pelo Orquestrador: canal próprio do app, `play-services-games-v2` no Android (versão fixa; Android SDK License) e GameKit no iOS, sem pacote no `pubspec`; sem imagem nova (botões de texto). §4.8 (novo): conta no app (M4-T34): entrada pelo Play Games/Game Center com queda para convidado, painel Conta no Perfil no lugar do aviso antigo, conflito entre contas, exclusão no app e a agendada pelo site; §4.2, §4.5 (texto da sessão perdida; suspensão repetida a cada abertura) e §4.7. Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |
