@@ -3,6 +3,8 @@ using System.Security.Cryptography;
 using Limiar.Persistence;
 using Limiar.Server.Persistence;
 using Limiar.Server.Tests.Projections;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Testcontainers.PostgreSql;
@@ -122,7 +124,100 @@ public sealed class DeletionListTests : IAsyncLifetime
         Assert.DoesNotContain("GRAVADO", text);
     }
 
+    /// <summary>
+    /// P-572: o banco volta no tempo e a api sobe sozinha, como na cópia da hospedagem. O Program de verdade, como <c>limiar_app</c> e com o
+    /// perfil de produção, não abre nem mexe no banco até a lista ser reaplicada e o operador liberar.
+    /// </summary>
+    [Fact]
+    public async Task A_database_that_went_back_in_time_stays_closed_until_the_list_is_reapplied_and_the_operator_releases_it()
+    {
+        string gone, seated;
+        await using (var db = new PgDatabase(For("limiar_app", AppPassword)))
+        {
+            gone = await GuestAsync(db, Hash());
+            seated = await GuestAsync(db, Hash());
+            Assert.Equal(LedgerStatus.Ok, (await db.Ledger.BuyInAsync("mesa1", 0, RoomTier.Rookie, LedgerOwner.User(Guid.Parse(seated)), 600, "buyin:mesa1")).Status);
+            await ExecAsync("pg_dump", "-U", "postgres", "-d", "limiar", "-Fc", "--no-owner", "--no-acl", "-f", "/tmp/velho.dump");
+            await Task.Delay(1_100);
+            await DeleteAsync(db, gone);
+        }
+        var list = await ExportAsync();
+        await RestoreAsync();
+        await AgeAsync("5 days");
+
+        await using (var db = new PgDatabase(For("limiar_app", AppPassword)))
+        {
+            for (var again = 0; again < 2; again++) // o restart do compose tenta de novo
+            {
+                var refused = await Assert.ThrowsAsync<InvalidOperationException>(StartApiAsync);
+                Assert.Contains("release-restore-hold.sh", refused.Message);
+            }
+            Assert.Equal(1, await StatusAsync(db, gone, "active"));                     // ressuscitou, mas ninguém entra
+            Assert.Equal(1, await db.ScalarAsync("SELECT count(*) FROM table_escrow")); // nem o crash recovery rodou
+            Assert.Equal(1, await db.ScalarAsync("SELECT count(*) FROM server_heartbeat WHERE beat_at < now() - interval '4 days'"));
+
+            var dir = Path.Combine(_dir, "preso");
+            var (exit, text) = await RunAsync("export-deletions.sh", [], new() { ["BACKUP_ALLOW_LOCAL_ONLY"] = "1", ["BACKUP_DIR"] = dir, ["BACKUP_RCLONE_REMOTE"] = "" });
+            Assert.True(exit != 0 && text.Contains("trava de restauração fechada (old)"), text); // sairia velha, com a data de hoje
+            Assert.Empty(Directory.GetFiles(dir, "*.csv", SearchOption.AllDirectories));
+
+            string[] release = ["restaurado", "--operador", "po", "--motivo", "cópia d'água da hospedagem"];
+            (exit, text) = await ScriptAsync("release-restore-hold.sh", release);
+            Assert.True(exit != 0 && text.Contains("ainda nao foi reaplicada"), text);
+            (exit, text) = await ScriptAsync("reapply-deletions.sh", list); // só a conferência: não conta
+            Assert.True(exit == 0, text);
+            (exit, text) = await ScriptAsync("release-restore-hold.sh", release);
+            Assert.True(exit != 0 && text.Contains("ainda nao foi reaplicada"), text);
+
+            (exit, text) = await ScriptAsync("reapply-deletions.sh", list, "--confirmar");
+            Assert.True(exit == 0, text);
+            await Assert.ThrowsAsync<InvalidOperationException>(StartApiAsync); // reaplicar não é liberar
+            (exit, text) = await ScriptAsync("release-restore-hold.sh", release);
+            Assert.True(exit == 0 && text.Contains("LIBERADA"), text);
+
+            await StartApiAsync();
+            Assert.Equal(1, await StatusAsync(db, gone, "deleted"));
+            Assert.Equal(0, await db.ScalarAsync("SELECT count(*) FROM table_escrow"));
+            await using (var owner = new PgDatabase(For("limiar_owner", OwnerPassword)))
+                Assert.Equal(1, await owner.ScalarAsync(
+                    "SELECT count(*) FROM restore_releases WHERE kind = 'restaurado' AND operator = 'po' AND reason = 'cópia d''água da hospedagem' " +
+                    "AND previous_beat < now() - interval '4 days' AND reapplied_at IS NOT NULL"));
+
+            // A liberação valeu uma vez: outra volta no tempo prende de novo.
+            await AgeAsync("61 minutes");
+            await Assert.ThrowsAsync<InvalidOperationException>(StartApiAsync);
+            (exit, text) = await ScriptAsync("release-restore-hold.sh", release);
+            Assert.True(exit != 0 && text.Contains("ainda nao foi reaplicada"), text);
+            (exit, text) = await ScriptAsync("release-restore-hold.sh", "parada", "--operador", "po", "--motivo", "manutenção longa", "--sem-conferir");
+            Assert.True(exit == 0, text);
+            await StartApiAsync();
+        }
+    }
+
     // ------------------------------------------------------------------ apoio
+
+    /// <summary>Sobe e desce a api inteira, com o perfil de produção do compose.</summary>
+    private async Task StartApiAsync()
+    {
+        await using var api = new ProductionProfileFactory(For("limiar_app", AppPassword));
+        using var client = api.CreateClient();
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await client.GetAsync("/health")).StatusCode);
+    }
+
+    private sealed class ProductionProfileFactory(string connectionString) : WebApplicationFactory<Program>
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.UseEnvironment("Staging");
+            builder.UseSetting("Jwt:Key", "test-key-test-key-test-key-test-key-1234");
+            builder.UseSetting("PlayerDirectory:Secret", "test-player-directory-secret-0123456789");
+            builder.UseSetting("Auth:DevicePepper", ServerFactory.TestPepper);
+            builder.UseSetting("ConnectionStrings:Limiar", connectionString);
+            builder.UseSetting("Persistence:EnforceProductionProfile", "true");
+        }
+    }
+
+    private Task AgeAsync(string age) => PsqlAsync("limiar_owner", "limiar", "-c", $"UPDATE server_heartbeat SET beat_at = now() - interval '{age}'");
 
     private static byte[] Hash() => RandomNumberGenerator.GetBytes(32);
 

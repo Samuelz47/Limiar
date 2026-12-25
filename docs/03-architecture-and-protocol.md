@@ -618,7 +618,7 @@ Exigências: Apple [5.1.1(v)](https://developer.apple.com/help/app-review/guidel
 - O `pg_restore` de um dump cai na mesma trava: a marca vem dentro dele.
 - Vale com `Persistence:EnforceProductionProfile=true` (o compose liga). Não há opção no `.env` para desligar: ela voltaria junto com a imagem.
 
-**Liberar** (`infra/backup/release-restore-hold.sh`, com `--operador` e `--motivo`). A liberação acerta a marca para agora, vale por 1 hora e uma vez, e fica registrada em `security_flags` (`kind = restore_release`, com a marca antiga, por 180 dias, §3.8.8). Só o `limiar_owner` libera; o papel da api não consegue.
+**Liberar** (`infra/backup/release-restore-hold.sh`, com `--operador` e `--motivo`). A liberação acerta a marca para agora, vale por 1 hora e uma vez, e fica registrada em `restore_releases`, com a marca antiga. Só o `limiar_owner` libera; o papel da api não consegue.
 
 | Tipo | Quando | Recusa |
 |---|---|---|
@@ -692,7 +692,6 @@ Um serviço da api roda 1× por dia e vale para **todas** as contas, não só as
 | Registro da compra (M4-T39) | 5 anos, contados do 1º dia do ano seguinte; com dívida em aberto, espera quitar | 3.8.7 |
 | Abertura de compra (M4-T39) | 180 dias | Pagamento pendente ou aviso atrasado ainda acha a conta |
 | `security_flags` `purchase_admin` (M4-T39) | Sem limpeza automática na v1.0 | Explica reembolso feito pelo PO |
-| `security_flags` `restore_release` (P-572) | 180 dias | Registro de quem liberou a api depois de uma restauração |
 | Conta parada | Sem exclusão automática na v1.0; rever depois do lançamento | Decisão do PO (D-177) |
 
 #### 3.8.9 Códigos de erro novos (REST)
@@ -1388,6 +1387,16 @@ CREATE TABLE server_heartbeat (                -- uma linha só; trava de restau
   beat_at      timestamptz NOT NULL,           -- última batida da api
   reapplied_at timestamptz                     -- lista de exclusões reaplicada desde a última batida
 );
+CREATE TABLE restore_releases (                -- quem liberou a api, sem dado de jogador; não é a fila de security_flags
+  id            bigserial PRIMARY KEY,
+  released_at   timestamptz NOT NULL DEFAULT now(),
+  kind          varchar(10) NOT NULL CHECK (kind IN ('restaurado','parada')),
+  previous_beat timestamptz,
+  reapplied_at  timestamptz,
+  lists_checked boolean NOT NULL,              -- false: liberada com --sem-conferir
+  operator      varchar(40) NOT NULL,
+  reason        varchar(500) NOT NULL
+);
 ```
 
 **Trava do `hand_history`** (P-432, SEC-R185-01, D-154): um trigger do `limiar_owner` recusa o `DELETE` de mão com `ended_at` há menos de 7 dias, também para o `limiar_app`, que tem o `DELETE` da retenção de 30 dias.
@@ -1552,7 +1561,7 @@ Migração `RestoreHold`. O comportamento está em §3.8.6; aqui, o que fica no 
 | `limiar_restore_hold()` | `limiar_app` e os scripts | Só leitura. `NULL` = aberta; senão o motivo: `old` (mais de 1 h), `future` (mais de 5 min à frente) ou `missing` (sem marca) |
 | `limiar_heartbeat()` | `limiar_app` (`SECURITY DEFINER`) | Trava aberta: `beat_at = now()`, limpa `reapplied_at` e devolve `true`. Fechada: não grava e devolve `false` |
 
-O `limiar_app` tem só `SELECT` em `server_heartbeat`: a api não consegue abrir a própria trava.
+O `limiar_app` tem só `SELECT` em `server_heartbeat` e nada em `restore_releases`: a api não consegue abrir a própria trava.
 
 **Banco que já tinha contas quando a migração rodou:** a marca nasce com a última atividade gravada (`users.last_seen_at` ou `chip_ledger`), e não com a hora da migração. Assim, um dump anterior à migração, restaurado e migrado, também fica preso. O preço é uma liberação à mão no primeiro deploy, se ninguém jogou na última hora.
 
@@ -1736,4 +1745,4 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 | 2026-12-25 | D-211 | §3.9.6 e §5.2 (decisão do PO, P-638; Security revisa, toca ledger): no Google, o 2º pagamento da mesma abertura não credita nem é consumido, e gera alerta; índice único parcial e IAP-48. Junto: os três pontos do Security para a etapa 2 (SEC-R244-13 a 15) e a P-620 marcada como aprovada | Backend & Engine Dev (decisão do PO) |
 | 2026-12-25 | D-208 | M4-T39, etapa 2 (código; Security revisa: ledger, dados pessoais, entrada anônima): §3.9 e §5.2 passam a descrever o que está no código. Diferenças da spec: `limiar_purge_purchases` separada, consumo repetido a cada 10 min, `UNIQUE` violado relê e decide, alertas só pela api, logs `4813` e `4814`, ordem das travas com o assento da D-207 | Backend & Engine Dev |
 | 2026-12-25 | D-208 | M4-T39, revisão do Security no código (Security revisa): §3.9.6 a §3.9.8 e §3.9.12, com falha isolada na varredura, leitura do corpo dos avisos, pedido sem valor, janela da Apple, ordem do ledger nas fichas não gastas e pendente esquecida pela loja | Backend & Engine Dev |
-| 2026-12-25 | D-214 | P-572 (Security revisa: dados pessoais e partida da api): §3.8.6 e §5.3, trava de restauração: a api não abre num banco cuja última batida tem mais de 1 hora, e a liberação é explícita e registrada; banco preso não exporta a lista; tabela `server_heartbeat`. P-634: §3.8.3, o corpo do `switch` é de até 1 KB, como no código | Backend & Engine Dev |
+| 2026-12-25 | D-214 | P-572 (Security revisa: dados pessoais e partida da api): §3.8.6 e §5.3, trava de restauração: a api não abre num banco cuja última batida tem mais de 1 hora, e a liberação é explícita e registrada; banco preso não exporta a lista; tabelas `server_heartbeat` e `restore_releases`. P-634: §3.8.3, o corpo do `switch` é de até 1 KB, como no código | Backend & Engine Dev |

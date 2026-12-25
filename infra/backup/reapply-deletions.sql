@@ -35,6 +35,9 @@ SELECT id AS conta, pedida, acao, status, criada, vista, saldo, em_mesa FROM pla
 UPDATE purchase_settings SET sales_enabled = false, sandbox_until = NULL, updated_at = now();
 \echo '== venda de fichas DESLIGADA: refaca os comandos de compra, confira com as lojas e so entao religue (infra/README.md) =='
 
+-- Trava de restauração (P-572): só com isto o release-restore-hold.sh aceita `restaurado`. A batida seguinte da api limpa a marca.
+UPDATE server_heartbeat SET reapplied_at = now();
+
 DO $reaplicar$
 DECLARE v record; v_feitas int := 0; v_mesa int := 0; v_fora int := 0;
 BEGIN

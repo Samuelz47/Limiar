@@ -11,12 +11,14 @@ fails=0
 for v in $(compgen -e); do [[ $v == RCLONE_* || $v == BACKUP_* || $v == FAKE_* || $v == COMPOSE_CMD ]] && unset "$v"; done
 
 mkdir -p "$t/infra/backup" "$t/bin"
-cp "$here/export-deletions.sh" "$here/reapply-deletions.sh" "$here/reapply-deletions.sql" "$t/infra/backup/"
+cp "$here/export-deletions.sh" "$here"/reapply-deletions.* "$here"/release-restore-hold.* "$t/infra/backup/"
 cat > "$t/compose" <<'FAKE'
 #!/usr/bin/env bash
 echo "$*" >> "$FAKE_ARGV"
 case " $* " in
   *" ps "*) echo "${FAKE_API_RUNNING:-}" ;;
+  *server_heartbeat*) [[ -z ${FAKE_DB_DOWN:-} ]] || exit 2; echo "${FAKE_STATE:-old 0}" ;;
+  *limiar_restore_hold*) [[ -z ${FAKE_DB_DOWN:-} ]] || exit 2; echo "${FAKE_HOLD-aberta}" ;;
   *" -f - "*) cat > "$FAKE_SQL" ;;
   *purchase_admin*) [[ -z ${FAKE_COMPRAS:-} ]] || printf '%b\n' "$FAKE_COMPRAS" ;;
   *" psql "*) [[ -z ${FAKE_DB_DOWN:-} ]] || exit 2; [[ -z ${FAKE_ROWS:-} ]] || printf '%b\n' "$FAKE_ROWS" ;;
@@ -82,6 +84,14 @@ check "banco fora: ping de falha" "http://ping.invalid/ok/fail" "$(cat "$t/pings
 reset; check "cópia corrompida: falha" 1 "$(FAKE_CORROMPE=1 FAKE_ROWS=$rows BACKUP_RCLONE_REMOTE=limiar-crypt:dumps export_run)"
 reset; check "linha estranha do banco: falha" 1 "$(FAKE_ROWS="$a,ontem" BACKUP_RCLONE_REMOTE=limiar-crypt:dumps export_run)"
 
+# Trava de restauração (P-572): um banco que voltou no tempo não manda lista velha com a data de hoje.
+for hold in old future missing ""; do
+  reset
+  check "trava fechada (${hold:-sem resposta}): falha" 1 "$(FAKE_HOLD=$hold FAKE_ROWS=$rows BACKUP_RCLONE_REMOTE=limiar-crypt:dumps export_run)"
+  check "trava fechada (${hold:-sem resposta}): nada enviado" 0 "$(find "$t/dest" -type f 2>/dev/null | wc -l)"
+  check "trava fechada (${hold:-sem resposta}): ping de falha" "http://ping.invalid/ok/fail" "$(cat "$t/pings")"
+done
+
 # Comandos do PO sobre compras (P-622): arquivo próprio, no mesmo destino cifrado.
 compras="2026-12-20T10:00:00Z,reembolso-iniciar,google,GPA.1234-5678,7,-\n2026-12-21T10:00:00Z,revisar,-,-,-,$b\n2026-12-22T10:00:00Z,venda-desligar,-,-,-,-"
 reset
@@ -113,6 +123,36 @@ printf '%b\n' "$rows" > "$t/sem-cabecalho.csv"; refused_list "sem cabeçalho" "$
 printf 'RCLONE\0\0xx' > "$t/cifrada.csv"; refused_list "ainda cifrada" "$t/cifrada.csv"
 refused_list "arquivo que não existe" "$t/nada.csv"
 reset; check "opção desconhecida: recusa" 2 "$(reapply "$good" --confirma)"
+
+# ------------------------------------------------------------------ liberação da trava (P-572)
+release() { "$t/infra/backup/release-restore-hold.sh" "$@" >"$t/out" 2>&1; echo $?; }
+who=(--operador po --motivo "manutenção de 3 h")
+list_at() { # hora da lista mais nova no destino
+  mkdir -p "$t/lista"; rm -f "$t"/lista/*; echo x > "$t/lista/exclusoes-20261201T000000Z.csv"
+  echo x > "$t/lista/exclusoes-$(date -u -d "@$1" +%Y%m%dT%H%M%SZ).csv"
+  "$real_rclone" copy "$t/lista" limiar-crypt:dumps/exclusoes
+}
+refused() { check "$1: recusa" "$2" "$3"; check "$1: não libera" 0 "$(cat "$t/sql" 2>/dev/null | wc -l)"; }
+beat=1798200000; export FAKE_STATE="old $beat" BACKUP_RCLONE_REMOTE=limiar-crypt:dumps
+reset; list_at $((beat + 3600)); check "parada, lista até 1 h depois da batida: libera" 0 "$(release parada "${who[@]}")"
+check "parada: como limiar_owner, com o registro" 1 "$(grep -c -- '-U limiar_owner .*kind=parada .*checked=true .*operator=po .*reason=manutenção de 3 h' "$t/argv")"
+check "parada: termina em COMMIT" 1 "$(grep -c '^COMMIT;$' "$t/sql")"
+reset; list_at $((beat + 7200)); refused "parada, com lista mais nova que o banco" 3 "$(release parada "${who[@]}")"
+check "parada, com lista mais nova: manda reaplicar" 1 "$(grep -c "libere como 'restaurado'" "$t/out")"
+check "parada, --sem-conferir: libera" 0 "$(release parada "${who[@]}" --sem-conferir)"
+check "parada, --sem-conferir: fica registrado" 1 "$(grep -c 'checked=false' "$t/argv")"
+reset; mkdir -p "$t/dest"; refused "parada, sem lista nenhuma" 3 "$(release parada "${who[@]}")"
+reset; refused "parada, destino ilegível" 3 "$(BACKUP_RCLONE_REMOTE=nao-existe:x release parada "${who[@]}")"
+reset; refused "parada, sem destino" 3 "$(BACKUP_RCLONE_REMOTE="" release parada "${who[@]}")"
+reset; check "restaurado: libera sem ler o destino (o banco confere a reaplicação)" 0 "$(release restaurado "${who[@]}")"
+check "restaurado: não chama o rclone" 0 "$(cat "$t/rclone.argv" 2>/dev/null | wc -l)"
+reset; refused "restaurado com --sem-conferir" 2 "$(release restaurado "${who[@]}" --sem-conferir)"
+reset; refused "sem operador" 2 "$(release restaurado --motivo "manutenção de 3 h")"
+reset; refused "sem motivo" 2 "$(release restaurado --operador po)"
+reset; refused "motivo sem valor" 2 "$(release restaurado --operador po --motivo)"
+reset; refused "sem tipo" 2 "$(release)"
+reset; refused "banco fora" 2 "$(FAKE_DB_DOWN=1 release restaurado "${who[@]}")"
+reset; refused "trava aberta: nada a fazer" 0 "$(FAKE_STATE="aberta $beat" release parada "${who[@]}")"
 
 if (( fails )); then echo "$fails falha(s) em test-deletions.sh"; exit 1; fi
 echo "test-deletions.sh: todos os testes passaram."

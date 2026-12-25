@@ -79,6 +79,13 @@ require_crypt() {
 mkdir -p "$dir"; chmod 700 "$dir"
 exec 9>"$dir/.lock"; flock -n 9 || { log "outra exportação em andamento"; exit 0; }
 
+# Banco que voltou no tempo (P-572) não exporta: a lista sairia velha, com a data de hoje, e passaria por "a mais nova".
+hold=$("${compose[@]}" exec -T postgres psql -X -q -t -A -v ON_ERROR_STOP=1 -U postgres -d limiar -c "SELECT COALESCE(limiar_restore_hold(), 'aberta')")
+if [[ $hold != aberta ]]; then
+  log "trava de restauração fechada (${hold:-sem resposta}): a api está parada há mais de 1 h ou o banco voltou no tempo. Nada exportado (infra/README.md, \"A api não abre\")"
+  false
+fi
+
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 
 # publish <lista> <consulta> <formato da linha>: grava <lista>-<data>.csv, manda para <remoto>/<lista>/ e confere a cópia.
