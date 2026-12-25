@@ -1,0 +1,777 @@
+using Limiar.Persistence;
+using Limiar.Server.Config;
+using Limiar.Server.Purchases;
+using Limiar.Server.Tests.Persistence;
+using Npgsql;
+
+namespace Limiar.Server.Tests.Purchases;
+
+/// <summary>
+/// Entrega, reembolso, dívida e travas (03 §3.9.15) no PostgreSQL real, com o papel <c>limiar_app</c> e o relógio do teste. Cada passo
+/// confere a carteira contra o ledger e a compra contra os lançamentos dela.
+/// </summary>
+public sealed class PurchaseStoreTests(ManualAdjustFixture fx) : IClassFixture<ManualAdjustFixture>, IAsyncLifetime
+{
+    private static readonly PurchaseLimits Limits = PurchaseService.LimitsOf(EconomyConfig.Load(Path.Combine(AppContext.BaseDirectory, "config", "economy.json")));
+    private static readonly PurchaseOperator Po = new("po-teste", "pedido do jogador por e-mail");
+    private readonly PgDatabase _db = new(fx.AppConnectionString);
+    private PgPurchaseStore Store => new(_db.DataSource);
+    private DateTimeOffset _now = new(2026, 12, 7, 13, 0, 0, TimeSpan.Zero); // segunda, 10h em Brasília
+
+    public Task InitializeAsync() => Task.CompletedTask;
+    public async Task DisposeAsync() => await _db.DisposeAsync();
+
+    private sealed record Buyer(string Id, byte[] Device)
+    {
+        public Guid User => Guid.Parse(Id);
+    }
+
+    private async Task<Buyer> BuyerAsync(long balance = 0, byte[]? device = null)
+    {
+        var id = await _db.NewUserAsync(balance);
+        return new Buyer(id, device ?? Guid.Parse(id).ToByteArray());
+    }
+
+    private Task<OpenResult> OpenAsync(Buyer b, string store = "google", string sku = "chips_5k") => Store.OpenAsync(b.User, b.Device, b.Device, store, sku, _now, Limits);
+
+    private async Task<Guid> IntentAsync(Buyer b, string store = "google", string sku = "chips_5k")
+    {
+        var r = await OpenAsync(b, store, sku);
+        Assert.Equal(OpenStatus.Opened, r.Status);
+        return r.IntentId;
+    }
+
+    private StorePurchase Sale(Guid? intent, string store = "google", string sku = "chips_5k", StoreMoney money = StoreMoney.Paid, bool test = false)
+    {
+        var n = Guid.NewGuid().ToString("N");
+        return store == "google"
+            ? new StorePurchase(store, "GPA." + n, "tok" + n, sku, money, _now) { IntentId = intent, PaidAt = _now, IsTest = test }
+            : new StorePurchase(store, Random.Shared.NextInt64(1, long.MaxValue).ToString(), null, sku, money, _now) { IntentId = intent, PaidAt = _now, IsTest = test };
+    }
+
+    private Task<ChipPurchaseResult> ApplyAsync(StorePurchase p) => Store.ApplyAsync(p, _now, Limits);
+
+    private async Task<(StorePurchase Sale, long Id)> BuyAsync(Buyer b, string store = "google", string sku = "chips_5k")
+    {
+        var sale = Sale(await IntentAsync(b, store, sku), store, sku);
+        var r = await ApplyAsync(sale);
+        Assert.Equal(ChipPurchaseOutcome.Credited, r.Outcome);
+        return (sale, r.Id!.Value);
+    }
+
+    private Task<ChipPurchaseResult> RefundAsync(StorePurchase p) => ApplyAsync(p with { Money = StoreMoney.Refunded, CheckedAt = _now });
+    private Task<long> BalanceAsync(Buyer b) => _db.ScalarAsync($"SELECT balance FROM wallets WHERE user_id = '{b.Id}'");
+    private Task<long> DebtAsync(Buyer b) => Store.GetDebtAsync(b.User);
+    private Task<long> DueAsync(long id, PurchaseAlerts a) => _db.ScalarAsync($"SELECT (alerts_due & ~alerts_sent & {(int)a}) FROM purchases WHERE id = {id}");
+    private Task<long> FlagsAsync(Buyer b, string kind) => _db.ScalarAsync($"SELECT count(*) FROM security_flags WHERE user_id = '{b.Id}' AND kind = '{kind}'");
+    private Task<long> LoginAsync(Buyer b, DateOnly day) => new PgRewardsStore(_db.DataSource).ClaimAsync(b.User, day, [200, 250, 300]).ContinueWith(t => t.Result.Balance);
+
+    /// <summary>Carteira = Σ do ledger; cada compra com conta = os lançamentos com o ref dela; dívida &gt; 0 ⇒ saldo 0 (03 §3.9.15, auditoria).</summary>
+    private async Task AuditAsync(Buyer b, long balance, long debt)
+    {
+        Assert.Equal((balance, debt), (await BalanceAsync(b), await DebtAsync(b)));
+        Assert.Equal(balance, await _db.ScalarAsync($"SELECT COALESCE(sum(delta), 0) FROM chip_ledger WHERE user_id = '{b.Id}'"));
+        Assert.Equal(0, await _db.ScalarAsync($"""
+            SELECT count(*) FROM purchases p WHERE user_id = '{b.Id}' AND
+              (CASE WHEN credited_at IS NULL THEN 0 ELSE chips END) - refund_debited <>
+              (SELECT COALESCE(sum(delta), 0) FROM chip_ledger WHERE ref_id = 'iap:' || p.id)
+            """));
+        if (debt > 0) Assert.Equal(0, balance);
+    }
+
+    // ------------------------------------------------------------------ entrega
+
+    [Theory, InlineData("google"), InlineData("apple")]
+    public async Task IAP_09_five_simultaneous_confirmations_credit_once(string store)
+    {
+        var b = await BuyerAsync(100);
+        var sale = Sale(await IntentAsync(b, store), store);
+        var all = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => ApplyAsync(sale)));
+        Assert.Single(all, r => r.Outcome == ChipPurchaseOutcome.Credited);
+        Assert.Equal(4, all.Count(r => r.Outcome == ChipPurchaseOutcome.AlreadyCredited));
+        Assert.Equal(ChipPurchaseOutcome.AlreadyCredited, (await ApplyAsync(sale)).Outcome); // resposta perdida e repetida
+        await AuditAsync(b, 5_100, 0);
+    }
+
+    [Fact]
+    public async Task IAP_12_no_account_or_a_leaving_one_is_never_credited()
+    {
+        var orphan = await ApplyAsync(Sale(Guid.NewGuid()));
+        Assert.Equal((ChipPurchaseOutcome.Rejected, "no_account"), (orphan.Outcome, orphan.Reason));
+        Assert.Equal((int)PurchaseAlerts.NotCredited, await DueAsync(orphan.Id!.Value, PurchaseAlerts.NotCredited));
+        Assert.Equal(0, await _db.ScalarAsync($"SELECT count(*) FROM purchases WHERE id = {orphan.Id} AND (purchase_token IS NOT NULL OR country IS NOT NULL)"));
+
+        var b = await BuyerAsync(300);
+        var sale = Sale(await IntentAsync(b));
+        await _db.ExecAsync($"SELECT limiar_request_deletion('{b.Id}', 'app', NULL, NULL)");
+        var r = await ApplyAsync(sale);
+        Assert.Equal((ChipPurchaseOutcome.Rejected, "no_account"), (r.Outcome, r.Reason));
+        Assert.Equal(300, await BalanceAsync(b));
+    }
+
+    [Fact]
+    public async Task IAP_13_a_banned_account_receives_what_was_paid_and_a_pending_one_credits_once_when_it_settles()
+    {
+        var b = await BuyerAsync();
+        var sale = Sale(await IntentAsync(b), money: StoreMoney.Pending) with { TransactionId = null };
+        Assert.Equal(ChipPurchaseOutcome.Pending, (await ApplyAsync(sale)).Outcome);
+        await AuditAsync(b, 0, 0);
+        await fx.SuperuserAsync($"UPDATE users SET status = 'banned' WHERE id = '{b.Id}'");
+        _now += TimeSpan.FromDays(2);
+        var paid = sale with { Money = StoreMoney.Paid, TransactionId = "GPA.pendente-" + b.Id[..8], CheckedAt = _now, PaidAt = _now };
+        Assert.Equal(ChipPurchaseOutcome.Credited, (await ApplyAsync(paid)).Outcome);
+        Assert.Equal(ChipPurchaseOutcome.AlreadyCredited, (await ApplyAsync(paid)).Outcome);
+        await AuditAsync(b, 5_000, 0);
+    }
+
+    [Fact]
+    public async Task IAP_14_seated_credits_the_wallet_and_not_the_stack()
+    {
+        var b = await BuyerAsync(1_000);
+        var sale = Sale(await IntentAsync(b));
+        await _db.Ledger.BuyInAsync("I14", 0, RoomTier.Mid, LedgerOwner.User(b.User), 1_000, "buyin:I14:0:" + b.Id);
+        Assert.Equal(ChipPurchaseOutcome.Credited, (await ApplyAsync(sale)).Outcome);
+        await AuditAsync(b, 5_000, 0);
+        Assert.Equal(1_000, (await _db.Ledger.FindEscrowByUserAsync(b.User))!.Stack);
+        await _db.Ledger.CashOutAsync("I14", 0, 1_000, "cashout:I14:0:" + b.Id);
+    }
+
+    [Fact]
+    public async Task IAP_01_and_SEC_R244_13_the_table_matters_only_for_a_new_purchase()
+    {
+        var b = await BuyerAsync();
+        var intent = await IntentAsync(b);
+        Assert.Equal(ChipPurchaseOutcome.UnknownSku, (await ApplyAsync(Sale(intent, sku: "chips_999"))).Outcome);
+        Assert.Equal(0, await _db.ScalarAsync($"SELECT count(*) FROM purchases WHERE intent_id = '{intent}'"));
+        // Vale o SKU da loja, mesmo diferente do da abertura.
+        var other = Sale(intent, sku: "chips_15k");
+        var credited = await ApplyAsync(other);
+        await AuditAsync(b, 15_000, 0);
+        // O SKU sai da tabela: o reembolso da compra gravada continua funcionando.
+        var without = Limits with { Packs = new Dictionary<string, long> { ["chips_5k"] = 5_000 } };
+        Assert.Equal(ChipPurchaseOutcome.Refunded, (await Store.ApplyAsync(other with { Money = StoreMoney.Refunded }, _now, without)).Outcome);
+        await AuditAsync(b, 0, 0);
+        Assert.Equal(1, await _db.ScalarAsync($"SELECT refund_count FROM purchases WHERE id = {credited.Id}"));
+    }
+
+    [Fact]
+    public async Task IAP_27_quantity_and_unpaid_items_are_refused()
+    {
+        var b = await BuyerAsync();
+        var intent = await IntentAsync(b);
+        Assert.Equal("quantity", (await ApplyAsync(Sale(intent) with { Quantity = 2 })).Reason);
+        Assert.Equal("not_paid", (await ApplyAsync(Sale(intent) with { Free = true })).Reason);
+        Assert.Equal("not_paid", (await ApplyAsync(Sale(null) with { TransactionId = null, Free = true })).Reason); // sem número e sem conta: nem linha
+        await AuditAsync(b, 0, 0);
+    }
+
+    [Fact]
+    public async Task IAP_26_test_purchases_need_the_switch_and_respect_the_daily_cap()
+    {
+        var b = await BuyerAsync();
+        _now = new DateTimeOffset(DateTime.UtcNow.Date.AddDays(40).AddHours(12), TimeSpan.Zero); // um dia só deste teste
+        Assert.Equal("test", (await ApplyAsync(Sale(await IntentAsync(b), test: true))).Reason);
+        Assert.True(await Store.SetSandboxAsync(_now.AddDays(14), Po, true, _now));
+        // 190.000 já creditadas: cabe 5.000 e 15.000 não.
+        foreach (var sku in new[] { "chips_80k", "chips_80k", "chips_15k", "chips_15k" })
+            Assert.Equal(ChipPurchaseOutcome.Credited, (await ApplyAsync(Sale(await IntentAsync(await BuyerAsync(), sku: sku), sku: sku, test: true))).Outcome);
+        Assert.Equal("test_cap", (await ApplyAsync(Sale(await IntentAsync(b, sku: "chips_15k"), sku: "chips_15k", test: true))).Reason);
+        var ok = await ApplyAsync(Sale(await IntentAsync(b, "apple"), "apple", test: true));
+        Assert.Equal(ChipPurchaseOutcome.Credited, ok.Outcome);
+        await AuditAsync(b, 5_000, 0);
+        // Vence sozinha.
+        _now += TimeSpan.FromDays(15);
+        Assert.Equal("test", (await ApplyAsync(Sale(await IntentAsync(b, "apple"), "apple", test: true))).Reason);
+        await Assert.ThrowsAsync<PostgresException>(() => Store.SetSandboxAsync(_now.AddDays(15), Po, true, _now));
+        await Store.SetSandboxAsync(null, Po, true, _now);
+    }
+
+    // ------------------------------------------------------------------ reembolso e dívida
+
+    [Fact]
+    public async Task IAP_15_the_full_example_wallet_table_video_and_login()
+    {
+        var b = await BuyerAsync();
+        var (sale, id) = await BuyAsync(b);
+        await _db.SetBalanceAsync(b.Id, 4_000);
+        await _db.Ledger.BuyInAsync("I15", 0, RoomTier.Mid, LedgerOwner.User(b.User), 3_000, "buyin:I15:0:" + b.Id);
+        await RefundAsync(sale);
+        await AuditAsync(b, 0, 4_000);
+        // A mesa não é tocada; a cobrança é no cash-out (3.500: os outros 500 vieram de um bot).
+        await _db.ExecAsync("UPDATE table_escrow SET stack = 3500 WHERE table_id = 'I15'");
+        var cash = await _db.Ledger.CashOutAsync("I15", 0, 3_500, "cashout:I15:0:1");
+        Assert.Equal((LedgerStatus.Ok, 0L), (cash.Status, cash.Balance));
+        await AuditAsync(b, 0, 500);
+        Assert.Equal(3_500, -(await _db.Ledger.GetTableNetAsync("I15")) + 3_000); // o abate não leva o id da mesa: a INV-02-LEDGER só vê buy-in e cash-out
+
+        var ads = new PgAdsStore(_db.DataSource);
+        var limits = new AdLimits(3, 300, TimeSpan.Zero, TimeSpan.FromMinutes(30));
+        var session = await ads.CreateSessionAsync(b.User, _now, limits);
+        Assert.Equal(0, (await ads.CreditAsync(new AdCreditClaim("i15-" + b.Id, b.User, session.Nonce), _now, limits)).Balance);
+        await AuditAsync(b, 0, 200);
+        Assert.Equal(0, await LoginAsync(b, new DateOnly(2026, 12, 7)));       // dia 1: 200
+        await AuditAsync(b, 0, 0);
+        Assert.Equal(250, await LoginAsync(b, new DateOnly(2026, 12, 8)));
+        Assert.Equal(5_000, await _db.ScalarAsync($"SELECT refund_debited FROM purchases WHERE id = {id}"));
+    }
+
+    [Fact]
+    public async Task IAP_16_17_the_balance_covers_it_and_a_repeated_notice_has_one_effect_even_with_zero_balance()
+    {
+        var rich = await BuyerAsync(2_000);
+        var (sale, _) = await BuyAsync(rich);
+        await RefundAsync(sale);
+        await AuditAsync(rich, 2_000, 0);
+
+        var broke = await BuyerAsync();
+        (sale, var id) = await BuyAsync(broke);
+        await _db.SetBalanceAsync(broke.Id, 0);
+        await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => RefundAsync(sale)));
+        await AuditAsync(broke, 0, 5_000);
+        Assert.Equal(1, await _db.ScalarAsync($"SELECT refund_count FROM purchases WHERE id = {id}"));
+        Assert.Equal(OpenStatus.Debt, (await OpenAsync(broke)).Status);
+    }
+
+    [Fact]
+    public async Task IAP_18_24_a_refund_before_the_credit_voids_it_and_only_apple_can_bring_it_back()
+    {
+        foreach (var store in new[] { "google", "apple" })
+        {
+            var b = await BuyerAsync();
+            var sale = Sale(await IntentAsync(b, store), store);
+            Assert.Equal(ChipPurchaseOutcome.Refunded, (await RefundAsync(sale)).Outcome);
+            var again = await ApplyAsync(sale);
+            Assert.Equal(store == "apple" ? ChipPurchaseOutcome.Credited : ChipPurchaseOutcome.Refunded, again.Outcome);
+            await AuditAsync(b, store == "apple" ? 5_000 : 0, 0);
+        }
+    }
+
+    [Fact]
+    public async Task IAP_19_24_a_reversed_refund_gives_back_only_what_was_debited_and_each_turn_counts_once()
+    {
+        var b = await BuyerAsync();
+        var (sale, id) = await BuyAsync(b, "apple");
+        await _db.SetBalanceAsync(b.Id, 1_000);
+        await RefundAsync(sale);
+        await AuditAsync(b, 0, 4_000);
+        await _db.SetBalanceAsync(b.Id, 0);
+        await _db.ExecAsync($"UPDATE wallets SET balance = 500 WHERE user_id = '{b.Id}'; INSERT INTO chip_ledger (user_id, delta, balance_after, reason, idempotency_key) VALUES ('{b.Id}', 500, 500, 'admin_adjust', 'x:{b.Id}'); SELECT limiar_settle_chip_debt('{b.Id}', 'x:{b.Id}')");
+        await AuditAsync(b, 0, 3_500);
+        await ApplyAsync(sale); // REFUND_REVERSED, consultado: "paga"
+        await AuditAsync(b, 1_500, 0);
+        Assert.Equal(0, await _db.ScalarAsync($"SELECT refund_strike::int FROM purchases WHERE id = {id}"));
+
+        await _db.SetBalanceAsync(b.Id, 5_000);
+        foreach (var expected in new long[] { 0, 5_000, 0, 5_000 })
+        {
+            if (expected == 0) { await RefundAsync(sale); await RefundAsync(sale); } else { await ApplyAsync(sale); await ApplyAsync(sale); }
+            await AuditAsync(b, expected, 0);
+        }
+    }
+
+    [Fact]
+    public async Task IAP_24_45_an_older_answer_never_undoes_a_newer_one()
+    {
+        var b = await BuyerAsync();
+        var (sale, _) = await BuyAsync(b, "apple");
+        var older = sale with { Money = StoreMoney.Refunded, CheckedAt = _now.AddMinutes(1) };
+        await ApplyAsync(sale with { CheckedAt = _now.AddMinutes(2) });
+        Assert.Equal(ChipPurchaseOutcome.AlreadyCredited, (await ApplyAsync(older)).Outcome);
+        await AuditAsync(b, 5_000, 0);
+    }
+
+    [Fact]
+    public async Task IAP_20_two_refunds_pay_the_oldest_first()
+    {
+        var b = await BuyerAsync();
+        var (first, id1) = await BuyAsync(b);
+        var (second, id2) = await BuyAsync(b, sku: "chips_15k");
+        await _db.SetBalanceAsync(b.Id, 0);
+        await RefundAsync(second);
+        await RefundAsync(first);
+        await AuditAsync(b, 0, 20_000);
+        await _db.ExecAsync($"UPDATE wallets SET balance = 6000 WHERE user_id = '{b.Id}'; INSERT INTO chip_ledger (user_id, delta, balance_after, reason, idempotency_key) VALUES ('{b.Id}', 6000, 6000, 'admin_adjust', 'y:{b.Id}'); SELECT limiar_settle_chip_debt('{b.Id}', 'y:{b.Id}')");
+        await AuditAsync(b, 0, 14_000);
+        Assert.Equal((0L, 14_000L), (await _db.ScalarAsync($"SELECT debt FROM purchases WHERE id = {id1}"), await _db.ScalarAsync($"SELECT debt FROM purchases WHERE id = {id2}")));
+    }
+
+    [Fact]
+    public async Task IAP_44_a_partial_refund_moves_nothing_and_warns_once()
+    {
+        var b = await BuyerAsync();
+        var (sale, id) = await BuyAsync(b, "apple");
+        for (var i = 0; i < 2; i++) await ApplyAsync(sale with { PartialRefund = 40_000 });
+        await AuditAsync(b, 5_000, 0);
+        Assert.Equal((int)PurchaseAlerts.PartialRefund, await DueAsync(id, PurchaseAlerts.PartialRefund));
+    }
+
+    [Fact]
+    public async Task IAP_38_every_credit_of_a_user_settles_and_a_new_reason_needs_a_decision()
+    {
+        // Todo motivo do ledger está aqui. Motivo novo: decida se credita usuário e, se sim, chame o abate e ponha na 1ª lista.
+        string[] settles = ["DailyLogin", "AdReward", "TableCashout", "CrashRefund", "AdminAdjust", "ChipPurchase", "PurchaseRefundReversed"];
+        string[] doesNot = ["SignupGrant", "TableBuyin", "ShopPurchase", "AccountDeleted", "PurchaseRefund"];
+        Assert.Equal(Enum.GetNames<LedgerReason>().Order(), settles.Concat(doesNot).Order());
+
+        // Login, vídeo e cash-out: IAP-15. Aqui, estornos, crash recovery, compra e volta de reembolso.
+        async Task<Buyer> InDebtAsync()
+        {
+            var b = await BuyerAsync(3_000);
+            var (sale, _) = await BuyAsync(b);
+            await _db.Ledger.BuyInAsync("S" + b.Id[..8], 0, RoomTier.Mid, LedgerOwner.User(b.User), 1_000, "buyin:s:" + b.Id);
+            await _db.Ledger.TopUpAsync("S" + b.Id[..8], 0, 1_000, $"rebuy:{b.Id}:{b.Id}");
+            await _db.SetBalanceAsync(b.Id, 0);
+            await RefundAsync(sale);
+            await AuditAsync(b, 0, 5_000);
+            return b;
+        }
+        var revert = await InDebtAsync();
+        Assert.Equal(0, (await _db.Ledger.RevertTopUpAsync("S" + revert.Id[..8], 0, 1_000, $"rebuy:{revert.Id}:{revert.Id}", "TABLE_REFUSED")).Balance);
+        await AuditAsync(revert, 0, 4_000);
+        await _db.Ledger.CashOutAsync("S" + revert.Id[..8], 0, 1_000, "cashout:s:" + revert.Id);
+        await AuditAsync(revert, 0, 3_000);
+
+        var crash = await InDebtAsync();
+        await _db.Ledger.RecoverEscrowAsync();
+        await AuditAsync(crash, 0, 3_000);
+
+        // Pagamento antigo que cai com dívida: credita e abate.
+        var late = Sale(null) with { IntentId = await _db.DataSource.CreateCommand($"INSERT INTO purchase_intents (user_id, store, sku, device_mark, created_at) VALUES ('{crash.Id}', 'google', 'chips_5k', sha256('x'), '{_now:O}') RETURNING id").ExecuteScalarAsync() as Guid? };
+        var r = await ApplyAsync(late);
+        Assert.Equal((ChipPurchaseOutcome.Credited, 3_000L, 2_000L), (r.Outcome, r.DebtPaid, r.Balance!.Value));
+        await AuditAsync(crash, 2_000, 0);
+    }
+
+    [Fact]
+    public async Task IAP_38_the_longest_credit_key_still_fits_with_a_nine_digit_purchase()
+    {
+        var b = await BuyerAsync();
+        await fx.SuperuserAsync($"""
+            INSERT INTO purchases (id, user_id, store, store_transaction_id, sku, chips, state, refund_via, debt, credited_at, store_checked_at)
+            VALUES (999999999, '{b.Id}', 'google', 'GPA.grande', 'chips_5k', 5000, 'refunded', 'store', 5000, now(), now())
+            """);
+        var key = $"revert:rebuy:{b.Id}:{b.Id}";
+        Assert.Equal(86, key.Length);
+        foreach (var k in new[] { key, key[..^1] + "z" }) // dois créditos com o mesmo começo não colidem
+            await _db.ExecAsync($"UPDATE wallets SET balance = 100 WHERE user_id = '{b.Id}'; INSERT INTO chip_ledger (user_id, delta, balance_after, reason, idempotency_key) VALUES ('{b.Id}', 100, 100, 'admin_adjust', '{k}'); SELECT limiar_settle_chip_debt('{b.Id}', '{k}')");
+        Assert.Equal((0L, 4_800L), (await BalanceAsync(b), await DebtAsync(b)));
+        Assert.Equal(2, await _db.ScalarAsync($"SELECT count(*) FROM chip_ledger WHERE user_id = '{b.Id}' AND idempotency_key LIKE 'debt:h:%:999999999' AND length(idempotency_key) <= 100"));
+        await fx.SuperuserAsync("UPDATE purchases SET debt = 0, refund_debited = 5000 WHERE id = 999999999");
+    }
+
+    // ------------------------------------------------------------------ travas
+
+    [Fact]
+    public async Task IAP_31_new_buyers_get_three_in_24_hours_counting_the_device_until_168_hours()
+    {
+        var b = await BuyerAsync();
+        var monday10 = _now;
+        await BuyAsync(b);
+        _now = monday10.AddHours(1); await BuyAsync(b);
+        _now = monday10.AddHours(2); var (third, _) = await BuyAsync(b);
+        _now = monday10.AddHours(5);
+        await RefundAsync(third); // reembolsada continua contando
+        var r = await OpenAsync(b);
+        Assert.Equal((OpenStatus.Limit, monday10.AddHours(24)), (r.Status, r.NextAvailableAt!.Value));
+        var sibling = await BuyerAsync(device: b.Device);
+        Assert.Equal(OpenStatus.Limit, (await OpenAsync(sibling)).Status);
+        _now = monday10.AddHours(24);
+        Assert.Equal(OpenStatus.Opened, (await OpenAsync(b)).Status);
+        // Na segunda seguinte, às 10h, a trava da conta acaba, mesmo com 4 no dia.
+        _now = monday10.AddDays(7).AddMinutes(-1);
+        for (var i = 0; i < 3; i++) await BuyAsync(b);
+        Assert.Equal(OpenStatus.Limit, (await OpenAsync(b)).Status);
+        _now = monday10.AddDays(7);
+        await BuyAsync(b);
+    }
+
+    [Fact]
+    public async Task IAP_31_open_intents_count_for_30_minutes_are_reused_and_do_not_pass_together()
+    {
+        var a = await BuyerAsync();
+        var same = await IntentAsync(a);
+        _now += TimeSpan.FromMinutes(14);
+        Assert.Equal(same, await IntentAsync(a)); // cancelou e tentou de novo
+        _now += TimeSpan.FromMinutes(2);
+        Assert.NotEqual(same, await IntentAsync(a));
+
+        var device = Guid.NewGuid().ToByteArray();
+        var buyers = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => BuyerAsync(device: device)));
+        var opened = await Task.WhenAll(buyers.Select(x => OpenAsync(x)));
+        Assert.Equal(3, opened.Count(o => o.Status == OpenStatus.Opened));
+        Assert.All(opened.Where(o => o.Status == OpenStatus.Limit), o => Assert.Equal(_now.AddMinutes(30), o.NextAvailableAt));
+        _now += TimeSpan.FromMinutes(31);
+        Assert.Equal(OpenStatus.Opened, (await OpenAsync(buyers[0])).Status);
+    }
+
+    [Fact]
+    public async Task IAP_22_the_third_refund_with_debt_suspends_account_and_device_until_the_review()
+    {
+        var b = await BuyerAsync();
+        async Task RefundedAsync(DateTimeOffset when, bool spent)
+        {
+            _now = when;
+            var (sale, _) = await BuyAsync(b);
+            if (spent) await _db.SetBalanceAsync(b.Id, 0);
+            await RefundAsync(sale);
+            if (spent) await _db.ExecAsync($"UPDATE wallets SET balance = 5000 WHERE user_id = '{b.Id}'; INSERT INTO chip_ledger (user_id, delta, balance_after, reason, idempotency_key) VALUES ('{b.Id}', 5000, 5000, 'admin_adjust', 'q:{Guid.NewGuid():N}'); SELECT limiar_settle_chip_debt('{b.Id}', 'q:{Guid.NewGuid():N}')");
+        }
+        await RefundedAsync(new(2027, 1, 2, 12, 0, 0, TimeSpan.Zero), true);
+        await RefundedAsync(new(2027, 1, 20, 12, 0, 0, TimeSpan.Zero), false); // pacote inteiro na hora: não conta
+        await RefundedAsync(new(2027, 2, 10, 12, 0, 0, TimeSpan.Zero), true);
+        Assert.Equal(OpenStatus.Opened, (await OpenAsync(b)).Status);
+        await RefundedAsync(new(2027, 3, 5, 12, 0, 0, TimeSpan.Zero), true);
+        Assert.Equal(OpenStatus.Suspended, (await OpenAsync(b)).Status);
+        Assert.Equal(1, await FlagsAsync(b, "refund_abuse"));
+        Assert.Equal(OpenStatus.Suspended, (await OpenAsync(await BuyerAsync(device: b.Device))).Status);
+        _now += TimeSpan.FromDays(400); // o tempo não libera; só a revisão
+        Assert.Equal(OpenStatus.Suspended, (await OpenAsync(b)).Status);
+        Assert.Equal(3, await Store.ClearStrikesAsync(b.User, Po, false, _now)); // ensaio
+        Assert.Equal(OpenStatus.Suspended, (await OpenAsync(b)).Status);
+        Assert.Equal(3, await Store.ClearStrikesAsync(b.User, Po, true, _now));
+        Assert.Equal(OpenStatus.Opened, (await OpenAsync(b)).Status);
+        Assert.Equal(1, await FlagsAsync(b, "flag_review"));
+    }
+
+    [Fact]
+    public async Task IAP_28_the_large_debt_alert_fires_once_when_it_crosses_the_line()
+    {
+        var b = await BuyerAsync();
+        var small = await BuyAsync(b);
+        var big = new[] { await BuyAsync(b, sku: "chips_35k"), await BuyAsync(b, sku: "chips_80k") };
+        await _db.SetBalanceAsync(b.Id, 0);
+        await RefundAsync(small.Sale);
+        Assert.Equal(0, await DueAsync(small.Id, PurchaseAlerts.LargeDebt));
+        foreach (var x in big) await RefundAsync(x.Sale);
+        Assert.Equal((int)PurchaseAlerts.LargeDebt, await DueAsync(big[0].Id, PurchaseAlerts.LargeDebt));
+        Assert.Equal(0, await DueAsync(big[1].Id, PurchaseAlerts.LargeDebt));
+    }
+
+    [Fact]
+    public async Task IAP_46_paying_around_a_closed_gate_credits_and_accuses()
+    {
+        // Apple: a mesma abertura paga duas vezes, com a trava do comprador novo já fechada.
+        var a = await BuyerAsync();
+        var intent = await IntentAsync(a, "apple");
+        await BuyAsync(a); await BuyAsync(a);
+        Assert.Equal(ChipPurchaseOutcome.Credited, (await ApplyAsync(Sale(intent, "apple"))).Outcome);
+        Assert.Equal(0, await FlagsAsync(a, "purchase_guard_bypass"));
+        var again = await ApplyAsync(Sale(intent, "apple"));
+        Assert.Equal(ChipPurchaseOutcome.Credited, again.Outcome);
+        Assert.Equal(1, await FlagsAsync(a, "purchase_guard_bypass"));
+        Assert.Equal((int)PurchaseAlerts.GuardBypass, await DueAsync(again.Id!.Value, PurchaseAlerts.GuardBypass));
+
+        // Google: abriu antes da dívida e pagou muito depois. A pendência vista a tempo não acusa.
+        foreach (var pendingSeen in new[] { false, true })
+        {
+            var g = await BuyerAsync();
+            var early = Sale(await IntentAsync(g));
+            if (pendingSeen) await ApplyAsync(early with { Money = StoreMoney.Pending, TransactionId = null });
+            _now += TimeSpan.FromMinutes(20);
+            var (sale, _) = await BuyAsync(g, sku: "chips_15k");
+            await _db.SetBalanceAsync(g.Id, 0);
+            await RefundAsync(sale);
+            _now += TimeSpan.FromMinutes(20);
+            Assert.Equal(ChipPurchaseOutcome.Credited, (await ApplyAsync(early with { PaidAt = _now, CheckedAt = _now })).Outcome);
+            Assert.Equal(pendingSeen ? 0 : 1, await FlagsAsync(g, "purchase_guard_bypass"));
+        }
+
+        // Pagar tarde com as travas abertas não acusa ninguém.
+        var honest = await BuyerAsync();
+        var slow = Sale(await IntentAsync(honest));
+        _now += TimeSpan.FromHours(2);
+        await ApplyAsync(slow with { PaidAt = _now, CheckedAt = _now });
+        Assert.Equal(0, await FlagsAsync(honest, "purchase_guard_bypass"));
+    }
+
+    [Fact]
+    public async Task IAP_48_google_credits_one_payment_per_intent_and_never_refuses_the_good_one()
+    {
+        var b = await BuyerAsync();
+        var intent = await IntentAsync(b);
+        var sales = Enumerable.Range(0, 3).Select(_ => Sale(intent)).ToArray();
+        var r = await Task.WhenAll(sales.Select(ApplyAsync));
+        var winner = Assert.Single(r, x => x.Outcome == ChipPurchaseOutcome.Credited);
+        Assert.All(r.Where(x => x != winner), x => Assert.Equal((ChipPurchaseOutcome.Rejected, "intent_used", false), (x.Outcome, x.Reason, x.NeedsConsume)));
+        foreach (var x in r.Where(x => x != winner)) Assert.Equal((int)PurchaseAlerts.NotCredited, await DueAsync(x.Id!.Value, PurchaseAlerts.NotCredited));
+        await AuditAsync(b, 5_000, 0);
+        Assert.Equal(ChipPurchaseOutcome.AlreadyCredited, (await ApplyAsync(sales[Array.IndexOf(r, winner)])).Outcome); // o mesmo pagamento repetido
+
+        // Reembolsada a 1ª, a abertura continua gasta.
+        await RefundAsync(sales[Array.IndexOf(r, winner)]);
+        Assert.Equal("intent_used", (await ApplyAsync(Sale(intent))).Reason);
+
+        // Uma 1ª transação que nunca creditou não atrapalha.
+        foreach (var first in new Func<StorePurchase, StorePurchase>[]
+        {
+            s => s with { Money = StoreMoney.Pending, TransactionId = null }, s => s with { Money = StoreMoney.Refunded }, s => s with { Quantity = 2 },
+        })
+        {
+            var c = await BuyerAsync();
+            var i = await IntentAsync(c);
+            var one = Sale(i);
+            await ApplyAsync(first(one));
+            Assert.Equal(ChipPurchaseOutcome.Credited, (await ApplyAsync(Sale(i))).Outcome);
+            await AuditAsync(c, 5_000, 0);
+            var late = await ApplyAsync(one); // a pendente paga depois da 2ª é a recusada; as outras seguem como estavam
+            Assert.NotEqual(ChipPurchaseOutcome.Credited, late.Outcome);
+            await AuditAsync(c, 5_000, 0);
+        }
+        var canceled = await BuyerAsync();
+        var ci = await IntentAsync(canceled);
+        var p = Sale(ci) with { Money = StoreMoney.Pending, TransactionId = null };
+        await ApplyAsync(p);
+        await ApplyAsync(p with { Money = StoreMoney.Canceled });
+        Assert.Equal(ChipPurchaseOutcome.Credited, (await ApplyAsync(Sale(ci))).Outcome);
+    }
+
+    // ------------------------------------------------------------------ comandos do PO
+
+    [Fact]
+    public async Task IAP_29_unspent_chips_after_seven_days_the_seven_cases()
+    {
+        async Task<RefundResult> AskAsync(long id)
+        {
+            _now += TimeSpan.FromDays(10);
+            return await Store.StartRefundAsync(id, _now, Po, true, _now, Limits);
+        }
+        async Task ShopAsync(Buyer x, long price) => await _db.ExecAsync($"UPDATE wallets SET balance = balance - {price} WHERE user_id = '{x.Id}'; INSERT INTO chip_ledger (user_id, delta, balance_after, reason, idempotency_key) SELECT user_id, -{price}, balance, 'shop_purchase', 'shop:{Guid.NewGuid():N}' FROM wallets WHERE user_id = '{x.Id}'");
+        async Task TableAsync(Buyer x, long amount, long back, string table)
+        {
+            Assert.Equal(LedgerStatus.Ok, (await _db.Ledger.BuyInAsync(table, 0, RoomTier.Mid, LedgerOwner.User(x.User), amount, $"buyin:{table}:0:{x.Id}")).Status);
+            await _db.ExecAsync($"UPDATE table_escrow SET stack = {back} WHERE table_id = '{table}'");
+            Assert.Equal(LedgerStatus.Ok, (await _db.Ledger.CashOutAsync(table, 0, back, $"cashout:{table}:0:{x.Id}")).Status);
+        }
+
+        var nothing = await BuyerAsync();
+        Assert.Equal((RefundStatus.Ok, 0L), ((await AskAsync((await BuyAsync(nothing)).Id)).Status, await BalanceAsync(nothing)));
+
+        var item = await BuyerAsync(3_000);
+        var bought = await BuyAsync(item);
+        await ShopAsync(item, 2_500);
+        var r = await AskAsync(bought.Id);
+        Assert.Equal((RefundStatus.Ok, 5_500L, 500L), (r.Status, r.Lowest, await BalanceAsync(item)));
+
+        var spent = await BuyerAsync(2_000);
+        bought = await BuyAsync(spent);
+        await ShopAsync(spent, 2_500);
+        r = await AskAsync(bought.Id);
+        Assert.Equal((RefundStatus.Spent, 4_500L), (r.Status, r.Lowest));
+
+        var even = await BuyerAsync();
+        bought = await BuyAsync(even);
+        await TableAsync(even, 1_000, 1_000, "I29a");
+        Assert.Equal(RefundStatus.Ok, (await AskAsync(bought.Id)).Status);
+
+        var lost = await BuyerAsync();
+        bought = await BuyAsync(lost);
+        await TableAsync(lost, 1_000, 800, "I29b");
+        await LoginAsync(lost, new DateOnly(2026, 12, 7)); await LoginAsync(lost, new DateOnly(2026, 12, 8));
+        r = await AskAsync(bought.Id);
+        Assert.Equal((RefundStatus.Spent, 4_800L, 5_250L), (r.Status, r.Lowest, await BalanceAsync(lost)));
+
+        var bust = await BuyerAsync(); // saiu da mesa sem nada: não há lançamento, só a operação
+        bought = await BuyAsync(bust);
+        await TableAsync(bust, 1_000, 0, "I29c");
+        await LoginAsync(bust, new DateOnly(2026, 12, 7));
+        await _db.SetBalanceAsync(bust.Id, 9_000);
+        r = await AskAsync(bought.Id);
+        Assert.Equal((RefundStatus.Spent, 4_000L), (r.Status, r.Lowest));
+
+        var seated = await BuyerAsync();
+        bought = await BuyAsync(seated);
+        await _db.Ledger.BuyInAsync("I29d", 0, RoomTier.Mid, LedgerOwner.User(seated.User), 1_000, "buyin:I29d:" + seated.Id);
+        Assert.Equal(RefundStatus.Seated, (await AskAsync(bought.Id)).Status);
+        await _db.Ledger.CashOutAsync("I29d", 0, 1_000, "cashout:I29d:" + seated.Id);
+
+        var two = await BuyerAsync();
+        var first = await BuyAsync(two);
+        var second = await BuyAsync(two);
+        await _db.SetBalanceAsync(two.Id, 7_000);
+        Assert.Equal((RefundStatus.Ok, 2_000L), ((await AskAsync(first.Id)).Status, await BalanceAsync(two)));
+        Assert.Equal(RefundStatus.Spent, (await Store.StartRefundAsync(second.Id, _now, Po, true, _now, Limits)).Status);
+    }
+
+    [Fact]
+    public async Task IAP_30_the_seven_days_end_at_midnight_in_brasilia_and_ignore_spent_chips_and_the_table()
+    {
+        _now = new DateTimeOffset(2027, 3, 1, 10, 0, 0, TimeSpan.FromHours(-3)).ToUniversalTime();
+        var b = await BuyerAsync();
+        var (_, id) = await BuyAsync(b);
+        await _db.SetBalanceAsync(b.Id, 1_200);
+        var lastSecond = new DateTimeOffset(2027, 3, 8, 23, 59, 59, TimeSpan.FromHours(-3)).ToUniversalTime();
+        _now = new DateTimeOffset(2027, 3, 10, 9, 0, 0, TimeSpan.FromHours(-3)).ToUniversalTime(); // lido depois; vale a data do pedido
+        Assert.Equal(RefundStatus.Spent, (await Store.StartRefundAsync(id, lastSecond.AddSeconds(1), Po, true, _now, Limits)).Status);
+        await _db.Ledger.BuyInAsync("I30", 0, RoomTier.Rookie, LedgerOwner.User(b.User), 200, "buyin:I30:" + b.Id);
+        var rehearsal = await Store.StartRefundAsync(id, lastSecond, Po, false, _now, Limits);
+        Assert.Equal((RefundStatus.Ok, true, 4_000L), (rehearsal.Status, rehearsal.WithinNoQuestions, rehearsal.Purchase!.Debt));
+        await AuditAsync(b, 1_000, 0); // ensaio não grava
+        await Store.StartRefundAsync(id, lastSecond, Po, true, _now, Limits);
+        await AuditAsync(b, 0, 4_000);
+        await _db.Ledger.CashOutAsync("I30", 0, 200, "cashout:I30:" + b.Id);
+        await AuditAsync(b, 0, 3_800);
+    }
+
+    [Fact]
+    public async Task IAP_32_our_refund_debits_first_ignores_the_store_and_can_be_undone()
+    {
+        var b = await BuyerAsync();
+        var (sale, id) = await BuyAsync(b, "apple");
+        await Store.StartRefundAsync(id, _now, Po, true, _now, Limits);
+        await AuditAsync(b, 0, 0);
+        await ApplyAsync(sale);                      // "paga": não devolve
+        await AuditAsync(b, 0, 0);
+        _now += TimeSpan.FromHours(47); await Store.MarkOverdueAsync(_now);
+        Assert.Equal(0, await DueAsync(id, PurchaseAlerts.RefundStuck));
+        _now += TimeSpan.FromHours(1); await Store.MarkOverdueAsync(_now); await Store.MarkOverdueAsync(_now);
+        Assert.Equal((int)PurchaseAlerts.RefundStuck, await DueAsync(id, PurchaseAlerts.RefundStuck));
+        await RefundAsync(sale);                     // a loja confirma: sem 2º débito
+        await AuditAsync(b, 0, 0);
+        Assert.Equal(RefundStatus.StoreRefunded, (await Store.UndoRefundAsync(id, Po, true, _now)).Status);
+
+        var pix = await BuyerAsync();
+        (sale, id) = await BuyAsync(pix, "apple");
+        await Store.StartRefundAsync(id, _now, Po, true, _now, Limits);
+        Assert.Equal(RefundStatus.Ok, (await Store.ConcludeExternalAsync(id, Po, true, _now)).Status);
+        await ApplyAsync(sale);
+        await AuditAsync(pix, 0, 0);
+        await RefundAsync(sale); await RefundAsync(sale); // a loja também devolveu: avisa uma vez, não debita
+        await AuditAsync(pix, 0, 0);
+        Assert.Equal((int)PurchaseAlerts.RefundedTwice, await DueAsync(id, PurchaseAlerts.RefundedTwice));
+
+        var undo = await BuyerAsync();
+        (_, id) = await BuyAsync(undo, "apple");
+        await _db.SetBalanceAsync(undo.Id, 2_000);
+        await Store.StartRefundAsync(id, _now, Po, true, _now, Limits);
+        await AuditAsync(undo, 0, 3_000);
+        await Store.ConcludeExternalAsync(id, Po, true, _now);
+        Assert.Equal(RefundStatus.Ok, (await Store.UndoRefundAsync(id, Po, true, _now)).Status);
+        await AuditAsync(undo, 2_000, 0);
+        Assert.Equal(3, await FlagsAsync(undo, "purchase_admin"));
+    }
+
+    // ------------------------------------------------------------------ exclusão, papéis, prazos, corrida
+
+    [Fact]
+    public async Task IAP_21_35_deletion_keeps_the_fiscal_record_without_the_account_and_the_suspension_on_the_device()
+    {
+        var b = await BuyerAsync();
+        var (kept, id) = await BuyAsync(b);
+        var (debt, debtId) = await BuyAsync(b);
+        var pendingIntent = await IntentAsync(b, sku: "chips_15k");
+        var pending = Sale(pendingIntent, sku: "chips_15k", money: StoreMoney.Pending) with { TransactionId = null };
+        await ApplyAsync(pending);
+        await _db.SetBalanceAsync(b.Id, 0);
+        await RefundAsync(debt);
+        await _db.ExecAsync($"SELECT limiar_request_deletion('{b.Id}', 'app', NULL, NULL)");
+        await _db.ExecAsync($"SELECT limiar_finalize_deletion('{b.Id}')");
+        Assert.Equal(0, await _db.ScalarAsync($"SELECT count(*) FROM purchase_intents WHERE user_id = '{b.Id}'"));
+        Assert.Equal(2, await _db.ScalarAsync($"SELECT count(*) FROM purchases WHERE id IN ({id}, {debtId}) AND user_id IS NULL AND intent_id IS NULL AND purchase_token IS NULL AND token_hash IS NULL AND country IS NULL AND debt = 0 AND device_mark IS NOT NULL AND device_release_on = ((now() AT TIME ZONE 'UTC') + interval '180 days')::date AND chips = 5000 AND store_transaction_id IS NOT NULL"));
+
+        var rows = await _db.ScalarAsync("SELECT count(*) FROM chip_ledger");
+        // Reembolso depois da exclusão: só o estado, e conta para a suspensão do aparelho.
+        Assert.Equal(ChipPurchaseOutcome.Refunded, (await RefundAsync(kept)).Outcome);
+        Assert.Equal(1, await _db.ScalarAsync($"SELECT count(*) FROM purchases WHERE id = {id} AND state = 'refunded' AND refund_strike AND refund_debited = 0"));
+        // A mesma transação não credita em outra conta, e o pagamento que chega tarde não tem a quem creditar.
+        var other = await BuyerAsync();
+        Assert.NotEqual(ChipPurchaseOutcome.Credited, (await ApplyAsync(kept with { IntentId = await IntentAsync(other) })).Outcome);
+        Assert.Equal("no_account", (await ApplyAsync(pending with { Money = StoreMoney.Paid, TransactionId = "GPA.tarde-" + b.Id[..8] })).Reason);
+        Assert.Equal(rows, await _db.ScalarAsync("SELECT count(*) FROM chip_ledger"));
+        // O 3º, de uma conta nova no mesmo aparelho, suspende.
+        var again = await BuyerAsync(device: b.Device);
+        _now += TimeSpan.FromDays(2);
+        var (third, _) = await BuyAsync(again);
+        await _db.SetBalanceAsync(again.Id, 0);
+        await RefundAsync(third);
+        Assert.Equal(1, await FlagsAsync(again, "refund_abuse"));
+    }
+
+    [Fact]
+    public async Task IAP_35_36_racing_everything_on_one_account_never_deadlocks_or_breaks_the_ledger()
+    {
+        for (var round = 0; round < 4; round++)
+        {
+            var b = await BuyerAsync(20_000);
+            var sales = new List<StorePurchase>();
+            for (var i = 0; i < 3; i++) sales.Add((await BuyAsync(b, "apple")).Sale);
+            _now += TimeSpan.FromDays(1);
+            var fresh = Sale(await IntentAsync(b, "apple", "chips_15k"), "apple", "chips_15k");
+            var table = "R" + b.Id[..8];
+            await _db.Ledger.BuyInAsync(table, 0, RoomTier.Mid, LedgerOwner.User(b.User), 1_000, "buyin:r:" + b.Id);
+            Func<Task>[] work =
+            [
+                () => RefundAsync(sales[0]), () => RefundAsync(sales[1]), () => RefundAsync(sales[0]), () => RefundAsync(sales[2]), () => ApplyAsync(fresh), () => ApplyAsync(fresh),
+                () => ApplyAsync(sales[0]),
+                () => LoginAsync(b, new DateOnly(2026, 12, 7)),
+                () => _db.Ledger.TopUpAsync(table, 0, 500, "rebuy:r:" + b.Id),
+                () => _db.Ledger.PersistHandAsync(table, 1, [(0, 900)]),
+                () => _db.Ledger.CashOutAsync(table, 0, 900, "cashout:r:" + b.Id),
+                () => Store.ClearStrikesAsync(b.User, Po, true, _now),
+                () => _db.ExecAsync("SELECT * FROM limiar_purge_purchases(500)"),
+                () => round % 2 == 0 ? OpenAsync(b) : _db.ExecAsync($"SELECT limiar_request_deletion('{b.Id}', 'app', NULL, NULL)"),
+                () => round % 2 == 0 ? OpenAsync(b, "apple") : Task.Delay(5).ContinueWith(_ => _db.ExecAsync($"SELECT limiar_finalize_deletion('{b.Id}')")).Unwrap(),
+            ];
+            await Task.WhenAll(work.OrderBy(_ => Random.Shared.Next()).Select(w => Task.Run(w))); // deadlock lançaria 40P01 nos caminhos sem repetição
+            if (round % 2 == 0)
+            {
+                await AuditAsync(b, await BalanceAsync(b), await DebtAsync(b));
+                continue;
+            }
+            // Exclusão no meio: termina, e nada nasce depois dela.
+            await _db.Ledger.RecoverEscrowAsync();
+            await _db.ExecAsync($"SELECT limiar_finalize_deletion('{b.Id}')");
+            await ApplyAsync(fresh);
+            Assert.Equal(0, await _db.ScalarAsync($"SELECT count(*) FROM wallets WHERE user_id = '{b.Id}'"));
+            Assert.Equal(0, await _db.ScalarAsync($"SELECT COALESCE(sum(delta), 0) FROM chip_ledger WHERE user_id = '{b.Id}'"));
+            Assert.Equal(0, await _db.ScalarAsync($"SELECT count(*) FROM purchases WHERE user_id = '{b.Id}'"));
+        }
+    }
+
+    [Theory]
+    [InlineData("DELETE FROM purchases")]
+    [InlineData("UPDATE purchases SET user_id = NULL")]
+    [InlineData("UPDATE purchases SET sku = sku")]
+    [InlineData("UPDATE purchases SET chips = chips")]
+    [InlineData("UPDATE purchases SET store = store")]
+    [InlineData("UPDATE purchases SET device_mark = NULL")]
+    [InlineData("UPDATE purchases SET is_test = is_test")]
+    [InlineData("DELETE FROM purchase_intents")]
+    [InlineData("UPDATE purchase_intents SET user_id = user_id")]
+    [InlineData("INSERT INTO purchase_settings DEFAULT VALUES")]
+    [InlineData("DELETE FROM purchase_settings")]
+    [InlineData("ALTER TABLE purchases DISABLE TRIGGER purchases_guard")]
+    public async Task IAP_37_the_api_role_cannot_rewrite_what_a_purchase_is(string sql) =>
+        Assert.Equal("42501", (await Assert.ThrowsAsync<PostgresException>(() => _db.ExecAsync(sql))).SqlState);
+
+    [Fact]
+    public async Task IAP_37_the_trigger_keeps_number_and_first_credit()
+    {
+        var (_, id) = await BuyAsync(await BuyerAsync());
+        foreach (var set in new[] { "store_transaction_id = 'GPA.outro'", "store_transaction_id = NULL", "credited_at = NULL", "credited_at = now()" })
+            Assert.Equal("23001", (await Assert.ThrowsAsync<PostgresException>(() => _db.ExecAsync($"UPDATE purchases SET {set} WHERE id = {id}"))).SqlState);
+    }
+
+    [Fact]
+    public async Task IAP_39_the_daily_cleaning_respects_the_deadlines()
+    {
+        var b = await BuyerAsync();
+        async Task<long> RowAsync(string number, string extra, string values) => await _db.ScalarAsync($"SELECT 1") + await InsertAsync(number, extra, values);
+        async Task<long> InsertAsync(string number, string extra, string values)
+        {
+            await fx.SuperuserAsync($"INSERT INTO purchases (store, store_transaction_id, sku, chips, store_checked_at, {extra}) VALUES ('google', '{number}', 'chips_5k', 5000, now(), {values})");
+            return 0;
+        }
+        var year = DateTime.UtcNow.Year;
+        await RowAsync("P.velha", "state, credited_at, purchased_at", $"'credited', now(), '{year - 6}-12-31T23:59:59Z'");
+        await RowAsync("P.nova", "state, credited_at, purchased_at", $"'credited', now(), '{year - 5}-01-01T00:00:00Z'");
+        await RowAsync("P.divida", "user_id, state, refund_via, debt, credited_at, purchased_at", $"'{b.Id}', 'refunded', 'store', 5000, now(), '{year - 9}-05-05'");
+        await RowAsync("P.marca", "state, credited_at, purchased_at, device_mark, device_release_on", "'credited', now(), now(), sha256('a'), (now() AT TIME ZONE 'UTC')::date");
+        await RowAsync("P.marca2", "state, credited_at, purchased_at, device_mark, device_release_on", "'credited', now(), now(), sha256('b'), (now() AT TIME ZONE 'UTC')::date + 1");
+        await _db.ExecAsync($"INSERT INTO purchase_intents (user_id, store, sku, device_mark, created_at) VALUES ('{b.Id}', 'google', 'chips_5k', sha256('c'), now() - interval '181 days'), ('{b.Id}', 'google', 'chips_5k', sha256('c'), now() - interval '179 days')");
+        Assert.True((await new PgAccountStore(_db.DataSource).PurgeAsync(500)).Purchases >= 1);
+        Assert.Equal(0, await _db.ScalarAsync("SELECT count(*) FROM purchases WHERE store_transaction_id = 'P.velha'"));
+        Assert.Equal(4, await _db.ScalarAsync("SELECT count(*) FROM purchases WHERE store_transaction_id IN ('P.nova', 'P.divida', 'P.marca', 'P.marca2')"));
+        Assert.Equal(1, await _db.ScalarAsync("SELECT count(*) FROM purchases WHERE store_transaction_id IN ('P.marca', 'P.marca2') AND device_mark IS NULL"));
+        Assert.Equal(1, await _db.ScalarAsync($"SELECT count(*) FROM purchase_intents WHERE user_id = '{b.Id}'"));
+    }
+}

@@ -44,6 +44,22 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "users", "ck_users_device", "device_hash IS NOT NULL OR status = 'deleted'" },
         { "users", "ck_users_deletion_source", "deletion_source = ANY (ARRAY['app','web'])" },
         { "signup_marks", "signup_marks_subject_hash_check", "octet_length(subject_hash) = 32" },
+        // M4-T39 (D-208): compra de fichas. O que cada combinação aceita está em PurchaseStoreTests; aqui, o trecho que não pode sumir.
+        { "purchase_intents", "purchase_intents_store_check", "'google'" },
+        { "purchase_intents", "purchase_intents_device_mark_check", "octet_length(device_mark) = 32" },
+        { "purchases", "purchases_store_check", "'google'" },
+        { "purchases", "purchases_chips_check", "chips > 0" },
+        { "purchases", "purchases_refund_debited_check", "refund_debited >= 0" },
+        { "purchases", "purchases_debt_check", "debt >= 0" },
+        { "purchases", "ck_purchases_state", "'refunding'" },
+        { "purchases", "ck_purchases_transaction", "store_transaction_id IS NOT NULL" },
+        { "purchases", "ck_purchases_reject", "reject_reason IS NOT NULL" },
+        { "purchases", "ck_purchases_via", "refund_via IS NOT NULL" },
+        { "purchases", "ck_purchases_credited", "credited_at IS NOT NULL" },
+        { "purchases", "ck_purchases_orphan_debt", "user_id IS NOT NULL OR debt = 0" },
+        { "purchases", "ck_purchases_refund_sum", "refund_debited + debt" },
+        { "purchase_settings", "purchase_settings_id_check", "id" },
+        { "purchase_settings", "ck_purchase_settings_sandbox", "14 days" },
     };
 
     [Theory]
@@ -76,6 +92,8 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "cosmetics", "cosmetics_sku_key", "sku" },
         { "daily_rewards_log", "daily_rewards_log_user_id_reward_date_kind_slot_key", "user_id,reward_date,kind,slot" }, // 02 §7 login 2x / 4º anúncio
         { "house_ledger", "house_ledger_idempotency_key_key", "idempotency_key" },                       // M4-T2 (D-051)
+        { "purchases", "ux_purchases_transaction", "store,store_transaction_id" },                       // M4-T39: um crédito por transação da loja
+        { "purchases", "ux_purchases_token", "store,token_hash" },
     };
 
     [Theory]
@@ -109,6 +127,8 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "ux_escrow_user", "CREATE UNIQUE INDEX ux_escrow_user ON public.table_escrow USING btree (user_id) WHERE (user_id IS NOT NULL)" },
         // M4-T33 (D-177): no máximo um perfil de cada loja por conta
         { "ux_auth_identities_user_provider", "CREATE UNIQUE INDEX ux_auth_identities_user_provider ON public.auth_identities USING btree (user_id, provider)" },
+        // D-211: no Google, uma abertura credita uma compra só
+        { "ux_purchases_google_intent", "CREATE UNIQUE INDEX ux_purchases_google_intent ON public.purchases USING btree (intent_id) WHERE (((store)::text = 'google'::text) AND (credited_at IS NOT NULL))" },
     };
 
     [Theory]
@@ -178,6 +198,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
             "users", "wallets",
             "house_ledger", "wallet_operations", // M4-T2 (D-051)
             "signup_marks", // M4-T33 (D-177)
+            "purchase_intents", "purchases", "purchase_settings", // M4-T39 (D-208)
         }.Order(), tables.Order());
     }
 
@@ -190,7 +211,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         Assert.Equal(new[]
         {
             ("cosmetic_type", "table_theme,card_back,avatar"),
-            ("ledger_reason", "signup_grant,daily_login,ad_reward,table_buyin,table_cashout,shop_purchase,crash_refund,admin_adjust,account_deleted"),
+            ("ledger_reason", "signup_grant,daily_login,ad_reward,table_buyin,table_cashout,shop_purchase,crash_refund,admin_adjust,account_deleted,chip_purchase,purchase_refund,purchase_refund_reversed"),
             ("reward_kind", "login,ad"),
             ("room_tier", "rookie,mid,high"),
         }, rows.ToArray());
@@ -206,6 +227,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "user_equipped", "avatar_id", "cosmetics" }, { "daily_rewards_log", "user_id", "users" },
         { "ad_sessions", "user_id", "users" }, { "security_flags", "user_id", "users" },
         { "wallet_operations", "user_id", "users" }, // M4-T2 (D-051)
+        { "purchase_intents", "user_id", "users" }, { "purchases", "user_id", "users" }, // M4-T39; intent_id não tem FK (SEC-R244-04)
         { "refresh_tokens", "replaced_by", "refresh_tokens" }, // M4-T25 (D-053, D-057): sucessor da rotação
     };
 
