@@ -241,6 +241,16 @@ public sealed class DeletionListTests : IAsyncLifetime
         await AgeAsync("41 days");
         await RefusedAsync("ha mais de 40 dias", "parada", "--operador", "po", "--motivo", "manutenção longa", "--sem-conferir");
 
+        // SEC-R572-09: sem lista nenhuma, só com a saída explícita, dentro dos 40 dias, com ou sem a marca.
+        await RefusedAsync("ha mais de 40 dias", [.. release, "--sem-lista-mais-nova"]);
+        await AgeAsync("5 days");
+        await RefusedAsync("ainda não foi reaplicada", release);
+        await OkAsync("release-restore-hold.sh", [.. release, "--sem-lista-mais-nova"]);
+        await owner.ExecAsync("DELETE FROM server_heartbeat");
+        await OkAsync("release-restore-hold.sh", [.. release, "--sem-lista-mais-nova"]);
+        Assert.Equal(2, await owner.ScalarAsync("SELECT count(*) FROM restore_releases WHERE forced AND NOT lists_checked AND reapplied_at IS NULL AND reapplied_list_at IS NULL"));
+        await StartApiAsync();
+
         async Task OkAsync(string script, params string[] args)
         {
             var (exit, text) = await ScriptAsync(script, args);
@@ -251,6 +261,28 @@ public sealed class DeletionListTests : IAsyncLifetime
             var (exit, text) = await ScriptAsync("release-restore-hold.sh", args);
             Assert.True(exit != 0 && text.Contains("RECUSADO") && text.Contains(why) && !text.Contains("LIBERADA"), text);
         }
+    }
+
+    /// <summary>
+    /// SEC-R572-08: com o <c>psql</c> de verdade, uma linha <c>\!</c> numa lista de mais de 1 MB executaria um comando no contêiner, até na
+    /// conferência. A lista é recusada antes.
+    /// </summary>
+    [Fact]
+    public async Task A_big_list_with_a_shell_command_runs_nothing()
+    {
+        var hostile = Path.Combine(_dir, "hostil.csv");
+        await File.WriteAllLinesAsync(hostile,
+        [
+            "# limiar-exclusoes v1 gerada=2026-12-03T10:00:00Z linhas=40000", "\\! touch /tmp/executou",
+            .. Enumerable.Range(0, 40_000).Select(_ => $"{Guid.NewGuid()},2026-12-01T10:00:00Z"),
+        ]);
+        Assert.True(new FileInfo(hostile).Length > 1 << 20);
+        foreach (string[] args in new string[][] { [hostile], [hostile, "--confirmar"] })
+        {
+            var (exit, text) = await ScriptAsync("reapply-deletions.sh", args);
+            Assert.True(exit == 2 && text.Contains("fora do formato"), text);
+        }
+        Assert.NotEqual(0, (await _container.ExecAsync(["test", "-e", "/tmp/executou"])).ExitCode);
     }
 
     /// <summary>SEC-R572-03: banco sem nenhuma conta não manda para fora uma lista vazia com a data de hoje.</summary>

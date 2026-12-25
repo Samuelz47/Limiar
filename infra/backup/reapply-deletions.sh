@@ -24,9 +24,14 @@ header=$(head -1 "$list")
 [[ $header =~ ^#\ limiar-exclusoes\ v1\ gerada=([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z)\ linhas=([0-9]+)$ ]] || { echo "não é uma lista do export-deletions.sh" >&2; exit 2; }
 made=${BASH_REMATCH[1]}; expected=${BASH_REMATCH[2]}
 row='^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12},[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'
-# Só linhas no formato exato chegam ao psql.
-if tail -n +2 "$list" | grep -qvE "$row"; then echo "lista com linha fora do formato" >&2; exit 2; fi
-got=$(tail -n +2 "$list" | grep -cE "$row" || true)
+# Só linhas no formato exato chegam ao psql: uma linha com `\!` executaria um comando no container. O arquivo é lido uma vez, e o que
+# foi conferido é o que vai. Sem `| grep -q`: com pipefail, ele sai na 1ª linha ruim, o tail morre e a recusa é pulada (SEC-R572-08).
+body=$(tail -n +2 "$list" | tr -d '\0') || { echo "não deu para ler a lista inteira" >&2; exit 2; }
+got=0 bad=0
+if [[ -n $body ]]; then
+  bad=$(LC_ALL=C grep -acvE "$row" <<<"$body" || true); got=$(LC_ALL=C grep -acE "$row" <<<"$body" || true)
+fi
+[[ $bad == 0 ]] || { echo "lista com linha fora do formato (${bad:-leitura falhou}): não use este arquivo" >&2; exit 2; }
 [[ $got == "$expected" ]] || { echo "lista incompleta: $got linha(s), o cabeçalho diz $expected" >&2; exit 2; }
 
 # restarting: a api presa pela trava de restauração fica reiniciando.
@@ -41,7 +46,7 @@ echo "Lista gerada em $made, com $got conta(s). Exclusões feitas depois disso n
   echo 'BEGIN;'
   echo 'CREATE TEMP TABLE lista (id uuid PRIMARY KEY, pedida timestamptz NOT NULL) ON COMMIT DROP;'
   echo 'COPY lista FROM STDIN WITH (FORMAT csv);'
-  tail -n +2 "$list"
+  [[ -z $body ]] || printf '%s\n' "$body"
   echo '\.'
   cat "$here/reapply-deletions.sql"
   if [[ -n $save ]]; then echo 'COMMIT;'; echo "\\echo 'GRAVADO.'"

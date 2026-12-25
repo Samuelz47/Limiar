@@ -4,9 +4,10 @@
 
 | PR | Entrega | Veredito | SHA |
 |---|---|---|---|
-| #252 | P-572: a api não abre num banco que voltou no tempo; P-634: texto do `03` §3.8.3 | **Aprovado com condições**, sem veto | `f631a67` |
+| #252 | P-572: a api não abre num banco que voltou no tempo; P-634: texto do `03` §3.8.3 | Aprovado com condições, sem veto | `f631a67` |
+| #252 | Reconferência, com as correções de SEC-R572-01 a 07 | **Aprovado**; 01 a 07 fechados | `a5b85ca` |
 
-A aprovação vale para o SHA da tabela. Condições: SEC-R572-01 e SEC-R572-02. As correções abaixo foram escritas depois, pelo Backend & Engine Dev, na mesma branch; a coluna diz o que ele mudou e o teste que cobre, e não é uma nova conferência do Security.
+A aprovação vale para o SHA da tabela. As condições da primeira leitura eram SEC-R572-01 e SEC-R572-02. A reconferência achou SEC-R572-08 a 10, corrigidos depois na mesma branch pelo Backend & Engine Dev: **essas três correções não foram reconferidas pelo Security**.
 
 | ID | Severidade | O que é | Correção |
 |---|---|---|---|
@@ -17,5 +18,8 @@ A aprovação vale para o SHA da tabela. Condições: SEC-R572-01 e SEC-R572-02.
 | SEC-R572-05 | Baixo | A imagem anterior da api não bate: em 1 h a exportação recusa com a api no ar | Parágrafo no `infra/README.md` (a volta é temporária, o monitor avisa, como liberar depois) e limite no `03` |
 | SEC-R572-06 | Baixo | Banco com contas e sem a marca não tinha saída | A reaplicação recria a marca com data velha, e o caminho é `restaurado`; `parada` recusa. `DeletionListTests` |
 | SEC-R572-07 | Info | `lists_checked` ambíguo; `parada --sem-conferir` liberava batida de 60 dias; dois limites não escritos | Coluna `forced` separada; regra dos 40 dias também no `parada`, sem saída; limites no `03` §3.8.6. `DeletionListTests` |
+| SEC-R572-08 | Médio | Já estava na `main` (#240). Em lista grande, a checagem de formato do `reapply-deletions.sh` falhava aberta (`tail … \| grep -q` com `pipefail`): uma linha com `\!` executava comando no container do postgres, mesmo sem `--confirmar` | O arquivo é lido uma vez, conferido por contagem, e só o que foi conferido vai ao `psql`; erro de leitura recusa. A mesma checagem no `export-deletions.sh` também recusa em erro. Os outros scripts de `infra/backup` não têm o padrão. `test-deletions.sh`, com lista hostil de mais de 1 MB |
+| SEC-R572-09 | Baixo | Banco restaurado sem nenhuma lista não tinha saída honesta | `restaurado --sem-lista-mais-nova` dispensa a reaplicação só sem lista na VPS e no destino, com a regra dos 40 dias, o aviso da venda e o registro. `DeletionListTests` e `test-deletions.sh` |
+| SEC-R572-10 | Info | O `03` dizia menos do que as saídas explícitas dispensam; banco sem contas com listas anteriores dava sucesso ao monitor | Texto acertado; a lista mais nova é mostrada mesmo com a flag; o monitor recebe falha. `test-deletions.sh` |
 
 **Falta para o release:** o ensaio no staging descrito no item do `04` A6.

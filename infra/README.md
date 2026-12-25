@@ -270,7 +270,7 @@ configuração do `pg_dump.sh`; não há nada a criar no Google.
 
 **Ligar (uma vez, depois de o backup diário funcionar e de a migração da M4-T33 estar aplicada):**
 ```bash
-/srv/limiar/infra/backup/export-deletions.sh                 # "ok: exclusoes, N linha(s), cópia remota conferida"; sem nenhuma conta no banco, "nada a exportar"
+/srv/limiar/infra/backup/export-deletions.sh                 # "ok: exclusoes, N linha(s), cópia remota conferida"; sem nenhuma conta no banco, "nada a exportar" (e falha, se já houve listas)
 rclone lsl limiar-crypt:dumps/exclusoes                      # exclusoes-<data>.csv
 echo 'BACKUP_DELETIONS_PING_URL=<url de OUTRO monitor, com aviso se passar 2 h sem chegar>' >> /srv/limiar/infra/.env
 ( crontab -l 2>/dev/null; echo '41 * * * * /srv/limiar/infra/backup/export-deletions.sh >> /var/log/limiar-exclusoes.log 2>&1' ) | crontab -
@@ -402,7 +402,8 @@ Cada recusa diz o que fazer:
 | `parada`: há uma lista mais nova do que o banco poderia ter gerado | O banco voltou no tempo: siga o caminho `restaurado`. Exceções abaixo |
 | `parada`: lista bem anterior à batida, nenhuma lista, ou destino ilegível | Não há prova. Só com certeza de que nada foi restaurado, repita com `--sem-conferir`; na dúvida, `restaurado` |
 | `parada`: mais de 40 dias, ou banco sem a marca | Mais de 40 dias: pare e fale com o Security. Sem a marca: `restaurado` |
-| `restaurado`: não reaplicada, ou reaplicada há mais de 24 h | `reapply-deletions.sh` com `--confirmar` |
+| `restaurado`: não reaplicada, ou reaplicada há mais de 24 h | `reapply-deletions.sh` com `--confirmar`. Se **nunca** existiu lista (a P-541 não estava ligada), `--sem-lista-mais-nova`: leia os dois avisos, rode o comando que desliga a venda e procure os pedidos de exclusão nos e-mails |
+| `restaurado`: não deu para ler o destino, pode haver lista lá | Espere ele voltar. Só se ele se perdeu de vez, tire `BACKUP_RCLONE_REMOTE` do `.env` e repita |
 | `restaurado`: a lista reaplicada é anterior à batida, ou existe outra mais nova | Reaplique a mais nova. Se não existe nenhuma que sirva, `--sem-lista-mais-nova`: quem excluiu depois da lista reaplicada **volta à vida**, então procure os pedidos nos e-mails |
 
 Cada liberação vale uma vez e fica na tabela `restore_releases`, com quem liberou, por quê e se usou uma dessas saídas.

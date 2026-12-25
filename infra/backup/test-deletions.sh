@@ -97,6 +97,10 @@ done
 reset; check "sem contas: sai 0" 0 "$(FAKE_HOLD=vazio BACKUP_RCLONE_REMOTE=limiar-crypt:dumps export_run)"
 check "sem contas: nada enviado" 0 "$(find "$t/dest" "$t/local" -name '*.csv*' -o -name '*.bin' 2>/dev/null | wc -l)"
 check "sem contas: ping de sucesso" "http://ping.invalid/ok" "$(cat "$t/pings")"
+reset; mkdir -p "$t/local/exclusoes"; echo x > "$t/local/exclusoes/exclusoes-20261201T000000Z.csv"
+check "sem contas, mas já houve listas: falha" 1 "$(FAKE_HOLD=vazio BACKUP_RCLONE_REMOTE=limiar-crypt:dumps export_run)"
+check "sem contas, mas já houve listas: ping de falha" "http://ping.invalid/ok/fail" "$(cat "$t/pings")"
+check "sem contas, mas já houve listas: nada enviado" 0 "$(find "$t/dest" -type f 2>/dev/null | wc -l)"
 
 # Comandos do PO sobre compras (P-622): arquivo próprio, no mesmo destino cifrado.
 compras="2026-12-20T10:00:00Z,reembolso-iniciar,google,GPA.1234-5678,7,-\n2026-12-21T10:00:00Z,revisar,-,-,-,$b\n2026-12-22T10:00:00Z,venda-desligar,-,-,-,-"
@@ -126,6 +130,22 @@ FAKE_API_STATE=restarting refused_list "api reiniciando" "$good"
 sed '$d' "$good" > "$t/cortada.csv"; refused_list "lista cortada" "$t/cortada.csv"
 { echo "# limiar-exclusoes v1 gerada=2026-12-03T10:00:00Z linhas=1"; echo "$a,2026-12-01T10:00:00Z'; DROP TABLE users; --"; } > "$t/hostil.csv"
 refused_list "linha hostil" "$t/hostil.csv"
+# SEC-R572-08: numa lista grande o `| grep -q` com pipefail deixava passar. Aqui `sql` é o que chegaria ao psql, que executaria o `\!`.
+big() { # onde fica a linha hostil: começo ou fim
+  { echo "# limiar-exclusoes v1 gerada=2026-12-03T10:00:00Z linhas=40000"
+    [[ $1 == fim ]] || echo "\\! touch $t/executou"
+    yes "$a,2026-12-01T10:00:00Z" | head -n 40000 || true
+    [[ $1 == comeco ]] || echo "\\! touch $t/executou"; } > "$t/grande.csv"
+}
+for where in comeco fim; do
+  big $where; check "lista hostil de mais de 1 MB ($where): tamanho" 1 "$(( $(stat -c %s "$t/grande.csv") > 1048576 ))"
+  refused_list "lista hostil de mais de 1 MB ($where)" "$t/grande.csv"
+  reset; check "lista hostil de mais de 1 MB ($where), só conferência: recusa" 2 "$(reapply "$t/grande.csv")"
+  check "lista hostil de mais de 1 MB ($where), só conferência: nada chega ao banco" 0 "$(cat "$t/sql" "$t/argv" 2>/dev/null | wc -l)"
+done
+grep -v '^\\!' "$t/grande.csv" > "$t/grande-boa.csv"
+reset; check "lista boa de mais de 1 MB: passa" 0 "$(reapply "$t/grande-boa.csv")"
+check "lista boa de mais de 1 MB: vai inteira" 40000 "$(grep -cE '^[0-9a-f-]{36},' "$t/sql")"
 printf '%b\n' "$rows" > "$t/sem-cabecalho.csv"; refused_list "sem cabeçalho" "$t/sem-cabecalho.csv"
 printf 'RCLONE\0\0xx' > "$t/cifrada.csv"; refused_list "ainda cifrada" "$t/cifrada.csv"
 refused_list "arquivo que não existe" "$t/nada.csv"
@@ -150,6 +170,7 @@ check "parada: termina em COMMIT" 1 "$(grep -c '^COMMIT;$' "$t/sql")"
 reset; list_at $((beat + 7200)); refused "parada, com lista mais nova que o banco" 3 "$(release parada "${who[@]}")"
 says "parada, com lista mais nova: manda reaplicar" "O que fazer: reaplique essa lista"
 check "parada, --sem-conferir: libera" 0 "$(release parada "${who[@]}" --sem-conferir)"
+says "parada, --sem-conferir: mostra a lista mais nova" "mais nova fora da VPS: exclusoes-$(date -u -d "@$((beat + 7200))" +%Y%m%dT%H%M%SZ).csv"
 check "parada, --sem-conferir: fica registrado" 1 "$(grep -c 'checked=false .*forced=true' "$t/argv")"
 # SEC-R572-02: exportação parada havia dias. A falta de lista nova não prova que o banco não voltou.
 reset; list_at $((beat - 7 * 86400)); refused "parada, lista bem mais velha que a batida" 3 "$(release parada "${who[@]}")"
@@ -162,6 +183,17 @@ reset; refused "parada, banco sem a marca" 3 "$(FAKE_STATE="missing 0 0" release
 says "parada, banco sem a marca: manda tratar como restaurado" "O que fazer: trate como restaurado"
 reset; refused "restaurado, sem reaplicar" 3 "$(release restaurado "${who[@]}")"
 says "restaurado, sem reaplicar: diz o próximo passo" "O que fazer: reapply-deletions.sh"
+# SEC-R572-09: nunca houve lista. A saída existe, mas só sem lista aqui e no destino.
+none=(restaurado "${who[@]}" --sem-lista-mais-nova)
+reset; check "sem lista nenhuma: libera" 0 "$(release "${none[@]}")"
+check "sem lista nenhuma: registra" 1 "$(grep -c 'kind=restaurado .*checked=false .*forced=true' "$t/argv")"
+says "sem lista nenhuma: avisa que a venda segue ligada" "a venda de fichas NÃO foi desligada"
+reset; check "sem lista nenhuma, sem destino: libera" 0 "$(BACKUP_RCLONE_REMOTE="" release "${none[@]}")"
+reset; list_at $((beat - 86400)); refused "sem reaplicar, com lista no destino" 3 "$(release "${none[@]}")"
+says "sem reaplicar, com lista no destino: manda reaplicar" "O que fazer: reapply-deletions.sh"
+reset; mkdir -p "$t/local/exclusoes"; echo x > "$t/local/exclusoes/exclusoes-20261201T000000Z.csv"
+refused "sem reaplicar, com lista só na VPS" 3 "$(release "${none[@]}")"
+reset; refused "sem reaplicar, destino ilegível" 3 "$(BACKUP_RCLONE_REMOTE=nao-existe:x release "${none[@]}")"
 # SEC-R572-01: a lista reaplicada tem de ser a mais nova. As regras contra a batida ficam no SQL (DeletionListTests).
 made=$((beat + 5 * 86400)); export FAKE_STATE="old $beat $made"
 reset; list_at "$made"; check "restaurado, com a lista mais nova: libera" 0 "$(release restaurado "${who[@]}")"

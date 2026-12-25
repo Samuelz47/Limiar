@@ -83,8 +83,13 @@ exec 9>"$dir/.lock"; flock -n 9 || { log "outra exportação em andamento"; exit
 hold=$("${compose[@]}" exec -T postgres psql -X -q -t -A -v ON_ERROR_STOP=1 -U postgres -d limiar -c \
   "SELECT CASE WHEN EXISTS (SELECT 1 FROM users) THEN COALESCE(limiar_restore_hold(), 'aberta') ELSE 'vazio' END")
 # Banco sem nenhuma conta (produção nova, ou volume recriado antes de restaurar): uma lista vazia com a data de hoje passaria por "a mais
-# nova". Não é falha: o monitor recebe o ping de sucesso.
+# nova". Sem listas anteriores aqui, é produção nova: não é falha, e o monitor recebe o sucesso. Com elas, as contas sumiram: avisa.
 if [[ $hold == vazio ]]; then
+  old=$(find "$dir" -maxdepth 1 -name 'exclusoes-*.csv')
+  if [[ -n $old ]]; then
+    log "o banco está sem nenhuma conta, mas já houve listas em $dir: ele foi recriado ou trocado? Nada exportado (infra/README.md, \"Restaurar\")"
+    false
+  fi
   log "ok: banco sem nenhuma conta, nada a exportar"
   [[ -z $ping ]] || curl -fsS -m 10 -o /dev/null "$ping" || log "aviso: ping falhou"
   exit 0
@@ -106,7 +111,7 @@ publish() {
   rows=$("${compose[@]}" exec -T postgres psql -X -q -t -A -v ON_ERROR_STOP=1 -U postgres -d limiar -c "$query")
   [[ -z $rows ]] || count=$(wc -l <<<"$rows")
   { echo "# limiar-$list v1 gerada=$(date -u +%FT%TZ) linhas=$count"; [[ -z $rows ]] || printf '%s\n' "$rows"; } > "$tmp"
-  if grep -vE "^# limiar-$list v1 |$row" "$tmp" >/dev/null; then log "$list: o banco devolveu uma linha fora do formato"; false; fi
+  if [[ $(LC_ALL=C grep -acvE "^# limiar-$list v1 |$row" "$tmp" || true) != 0 ]]; then log "$list: o banco devolveu uma linha fora do formato"; false; fi
   mv "$tmp" "$file"
   if [[ -n $remote ]]; then
     rclone copyto --immutable "$file" "$remote/$list/$name"
