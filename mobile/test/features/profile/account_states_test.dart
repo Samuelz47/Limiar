@@ -485,6 +485,56 @@ void main() {
     });
   }
 
+  group('SEC-R243-06: renovação sem rede não vira sucesso calado', () {
+    /// O próximo pedido da conta precisa renovar, e a rede falha.
+    void dropRefresh(AccountHarness h, String access) {
+      h.session.rejectAccess(access);
+      h.authApi.script.add(const AuthException(AuthFailure.network));
+    }
+
+    testWidgets('na pergunta: continua aberta, com o recado e sem a nota',
+        (tester) async {
+      final h = await openProfile(tester, const Size(360, 640));
+      h.applyMe();
+      await settle(tester);
+      dropRefresh(h, 'access-1');
+      await tapKey(tester, kSavePromptSaveKey);
+      expect(h.api.calls, isEmpty);
+      expect(
+        find.descendant(
+          of: find.byKey(kSavePromptKey),
+          matching: find.text(storeFailedText(StoreProvider.google)),
+        ),
+        findsOneWidget,
+      );
+      expect(h.tokenStore.notes, isEmpty);
+    });
+
+    testWidgets('no botão do Perfil: aparece o recado', (tester) async {
+      final h = await openProfile(tester, const Size(360, 640));
+      h.applyMe();
+      await settle(tester);
+      await tapKey(tester, kSavePromptLaterKey);
+      dropRefresh(h, 'access-1');
+      await tapKey(tester, kAccountSaveKey);
+      expect(h.api.calls, isEmpty);
+      expect(find.text(storeFailedText(StoreProvider.google)), findsOneWidget);
+    });
+
+    testWidgets('no conflito: a escolha continua na tela', (tester) async {
+      final h = await openProfile(tester, const Size(360, 640));
+      h.api.linkScript.add(fakeConflict());
+      h.applyMe();
+      await settle(tester);
+      await tapKey(tester, kSavePromptSaveKey);
+      dropRefresh(h, 'access-1');
+      await tapKey(tester, kConflictUseKey);
+      expect(find.byKey(kConflictScreenKey), findsOneWidget);
+      expect(find.text(kConflictNetwork), findsOneWidget);
+      expect(h.api.calls.where((c) => c.startsWith('switch')), isEmpty);
+    });
+  });
+
   testWidgets('sentado à mesa, as telas de conta esperam a volta',
       (tester) async {
     final h = await openProfile(tester, const Size(360, 640));

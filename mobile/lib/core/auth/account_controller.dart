@@ -210,12 +210,8 @@ class AccountController extends ChangeNotifier {
     final owner = _askOwner;
     if (owner == null || _busy) return;
     _notice = LinkNotice.none;
-    await _link(owner);
-    if (_session.userId != owner) return; // outra conta: nada foi respondido
-    final failed = _notice != LinkNotice.none ||
-        _state == LinkState.bannedProfile ||
-        _state == LinkState.unavailable;
-    if (!failed) await _answered(owner);
+    // Só o sucesso responde a pergunta (SEC-R243-06): qualquer outra saída a deixa aberta.
+    if (await _link(owner)) await _answered(owner);
   }
 
   /// `AGORA NÃO`: não pergunta de novo para esta conta; o Perfil continua com o botão.
@@ -258,18 +254,19 @@ class AccountController extends ChangeNotifier {
     }
   }
 
-  /// Só por toque do jogador: [owner] é a conta que ele viu ao tocar.
-  Future<void> _link(String owner) async {
-    if (_busy) return;
+  /// Só por toque do jogador: [owner] é a conta que ele viu ao tocar. `true` quando o servidor
+  /// respondeu com o vínculo ou com o conflito.
+  Future<bool> _link(String owner) async {
+    if (_busy) return false;
     _busy = true;
     _notify();
     final generation = _generation;
     try {
       final proof = await _store.proof();
-      if (generation != _generation) return;
+      if (generation != _generation) return false;
       if (proof == null) {
         _notice = LinkNotice.storeFailed;
-        return;
+        return false;
       }
       final conflict = await _session.withSession(
         owner,
@@ -280,7 +277,7 @@ class AccountController extends ChangeNotifier {
           proof: proof,
         ),
       );
-      if (generation != _generation) return;
+      if (generation != _generation) return false;
       if (conflict == null) {
         if (provider == StoreProvider.google) {
           _google = true;
@@ -294,8 +291,9 @@ class AccountController extends ChangeNotifier {
         _conflictOwner = owner;
         _conflictNotice = ConflictNotice.none;
       }
+      return true;
     } on AccountException catch (e) {
-      if (generation != _generation) return;
+      if (generation != _generation) return false;
       switch (e.failure) {
         case AccountFailure.banned:
           // fala do perfil da loja, não da conta em uso (`docs/05` §4.5)
@@ -310,7 +308,10 @@ class AccountController extends ChangeNotifier {
           _notice = LinkNotice.storeFailed;
       }
     } on AuthException {
-      // a sessão já mostra o que houve
+      // Sessão perdida ou suspensa tem aviso próprio; rede ou `5xx` na renovação não tem nenhum.
+      if (_session.status == AuthStatus.signedIn) {
+        _notice = LinkNotice.storeFailed;
+      }
     } on Object {
       _notice = LinkNotice.storeFailed;
     } finally {
@@ -319,6 +320,7 @@ class AccountController extends ChangeNotifier {
         _notify();
       }
     }
+    return false;
   }
 
   // ---- conflito ------------------------------------------------------------------------------
@@ -357,7 +359,11 @@ class AccountController extends ChangeNotifier {
           _conflictNotice = ConflictNotice.network;
       }
     } on AuthException {
-      _conflict = null;
+      if (_session.status == AuthStatus.signedIn) {
+        _conflictNotice = ConflictNotice.network; // a renovação falhou: nada foi enviado
+      } else {
+        _conflict = null;
+      }
     } finally {
       _busy = false;
       _notify();
