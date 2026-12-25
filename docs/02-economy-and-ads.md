@@ -243,8 +243,8 @@ Decisão do PO (2026-12-24): **não há teto de gasto** por dia nem por mês. O 
 | Mesmo recibo enviado 5×, ou resposta perdida e repetida | 1 crédito de 5.000; as outras respostas dizem "já creditada" | IAP-09 |
 | Recibo falso, de outro app, ou de teste/sandbox em produção | 0 fichas e registro do evento (exceção só na revisão da loja, abaixo) | IAP-10 |
 | Recibo da conta A enviado pela conta B | As fichas vão para **A**, nunca para B. A resposta a B não revela a conta nem o saldo de A | IAP-11 |
-| Recibo válido sem conta reconhecível (ou conta excluída) | 0 fichas e a compra **não** é consumida: no Google, o reembolso é automático depois de 3 dias; na Apple, o jogador pede o reembolso | IAP-12 |
-| Quantidade diferente de 1 no recibo | 0 fichas, registro do evento, e a compra não é consumida | IAP-27 |
+| Recibo válido sem conta reconhecível (ou conta excluída) | 0 fichas. No Google, a compra **não** é consumida e o reembolso é automático depois de 3 dias; na Apple, o jogador pede o reembolso, e a compra pode ser finalizada para não prender o pacote (`03` §3.9.6) | IAP-12 |
+| Quantidade diferente de 1 no recibo | 0 fichas e registro do evento. No Google, a compra não é consumida; na Apple, é finalizada (`03` §3.9.6) | IAP-27 |
 | Pagamento pendente | 0 fichas até a loja confirmar; depois, 1 crédito, mesmo com o app fechado ou a compra já suspensa (§8.2) | IAP-13 |
 | Pagamento confirmado com o jogador já sentado | Credita na carteira; o stack da mesa não muda | IAP-14 |
 
@@ -449,3 +449,4 @@ Na tela de compra, antes do botão: quantidade e preço da loja; "Fichas são vi
 | 2026-12-19 | D-086 | M4-T12: nomes das salas alinhados ao app e à ficha da loja (Novato / Intermediária / Alta; P-67); §5 ganha as definições e o ponteiro para `docs/qa/economy-queries.sql`, com o shop como ralo na conservação (P-103). Nenhum número mudou; `economy.json` confirmado como final de v1.0 | Game Designer & Economista |
 | 2026-12-24 | D-190 | M4-T38, compra de fichas com dinheiro real (D-184): cabeçalho e §1 (quarta fonte, paga), §5 (métricas, conservação) e §8 nova (quatro pacotes aprovados pelo PO, sem teto de gasto, idade, entrega, conservação sem o ajuste de mesa (P-507), reembolso com dívida de fichas, repasse, textos, testes IAP-01 e IAP-06..IAP-33 propostos; correções da revisão do Security, SEC-R220-01 a 07 e pedidos à M4-T39). Decisões do PO: reembolso sempre nos 7 dias e, depois, só com fichas não gastas; dívida de fichas; trava do comprador novo | Game Designer & Economista |
 | 2026-12-25 | D-211 | §8.2: exceção ao "pago é entregue" no Google Play: o 2º pagamento do mesmo pedido de compra não credita e o Google devolve o dinheiro (IAP-48). Nenhum preço mudou | Backend & Engine Dev (decisão do PO) |
+| 2026-12-25 | D-216 | §8.5: compra recusada pode ser finalizada na Apple, para não prender o pacote (P-620); no Google nada muda | Game Designer & Economista |
