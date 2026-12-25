@@ -76,6 +76,32 @@ Iterable<LicenseEntry> _android() sync* {
     if (components.contains('Protocol Buffers')) protobuf = text;
     yield _entry(admob, 'Componentes: ${components.join(', ')}\n\n$text');
   }
+  const games = 'Google Play Games (Android)';
+  yield _entry(
+    games,
+    'Play Games Services (play-services-games-v2) e play-services-base, do '
+    'Google. Distribuídos sob a Android Software Development Kit License: '
+    'https://developer.android.com/studio/terms (os termos estão na entrada '
+    'AdMob e UMP).',
+  );
+  final gamesNotices =
+      jsonDecode(_unpack(kAndroidGamesNotices)) as Map<String, Object?>;
+  final repeated = (gamesNotices['repeated']! as List<Object?>).cast<String>();
+  if (repeated.isNotEmpty) {
+    yield _entry(
+      games,
+      'Também inclui os componentes abaixo, com os mesmos avisos já mostrados '
+      'na entrada AdMob e UMP: ${repeated.join(', ')}.',
+    );
+  }
+  for (final item in (gamesNotices['new']! as List<Object?>)
+      .cast<List<Object?>>()) {
+    final components = (item[0]! as List<Object?>).cast<String>();
+    yield _entry(
+      games,
+      'Componentes: ${components.join(', ')}\n\n${item[1]! as String}',
+    );
+  }
   yield _apache(
     'AndroidX',
     'Bibliotecas AndroidX (Jetpack), do The Android Open Source Project.',

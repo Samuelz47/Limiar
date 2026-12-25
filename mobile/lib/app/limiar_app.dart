@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../core/ads/rewarded_service.dart';
+import '../core/auth/account_controller.dart';
 import '../core/auth/auth_gate.dart';
 import '../core/auth/authed_rest_client.dart';
 import '../core/auth/auth_session.dart';
@@ -27,6 +28,7 @@ class LimiarApp extends StatelessWidget {
     this.rest,
     this.rewarded,
     this.settings,
+    this.account,
   });
 
   final Flavor flavor;
@@ -46,6 +48,9 @@ class LimiarApp extends StatelessWidget {
   /// Ajustes já carregados do aparelho; `null` deixa os ajustes só em memória.
   final JuiceSettingsStore? settings;
 
+  /// Vínculo, conflito e exclusão da conta (M4-T34).
+  final AccountController? account;
+
   @override
   Widget build(BuildContext context) {
     return WidgetsApp(
@@ -61,15 +66,7 @@ class LimiarApp extends StatelessWidget {
       },
       home: hub != null
           ? _withAuth(
-              LifecycleHost(
-                hub: hub!,
-                child: LobbyFlow(
-                  hub: hub!,
-                  rest: rest,
-                  rewarded: rewarded,
-                  settings: settings,
-                ),
-              ),
+              LifecycleHost(hub: hub!, child: _lobby()),
             )
           : ColoredBox(
               color: const Color(0xFF000000),
@@ -87,10 +84,30 @@ class LimiarApp extends StatelessWidget {
     );
   }
 
+  /// Outra conta (troca pela loja, conta nova depois de um aviso) recria o lobby: saldo, loja,
+  /// prêmios e itens equipados são da anterior.
+  Widget _lobby() {
+    Widget flow(Key? key) => LobbyFlow(
+          key: key,
+          hub: hub!,
+          rest: rest,
+          rewarded: rewarded,
+          settings: settings,
+          account: account,
+        );
+    final session = auth;
+    if (session == null) return flow(null);
+    return ListenableBuilder(
+      listenable: session,
+      builder: (context, _) => flow(ValueKey<int>(session.accountGeneration)),
+    );
+  }
+
   Widget _withAuth(Widget child) {
     final session = auth;
     if (session == null) return child;
     return AuthGate(
+      account: account,
       session: session,
       // Conta nova depois do aviso: reconecta já, sem esperar o backoff do hub.
       onSessionRenewed: () => unawaited(hub!.reconnectNow()),

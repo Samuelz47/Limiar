@@ -17,6 +17,12 @@ abstract interface class TokenStore {
 
   Future<void> clearTokens();
 
+  /// Lembrete local sobre a conta (M4-T34): pedido de exclusão sem resposta e conflito que o jogador
+  /// já resolveu com "continuar nesta". `value` nulo apaga.
+  Future<String?> readNote(String key);
+
+  Future<void> writeNote(String key, String? value);
+
   /// Identificador estável deste aparelho para `deviceId` do `POST /api/auth/guest`.
   Future<String?> readDeviceId();
 
@@ -50,6 +56,7 @@ class SecureTokenStore implements TokenStore {
 
   static const String tokensKey = 'limiar.auth.tokens';
   static const String deviceIdKey = 'limiar.auth.device_id';
+  static const String notePrefix = 'limiar.auth.note.';
 
   final FlutterSecureStorage _storage;
 
@@ -63,6 +70,15 @@ class SecureTokenStore implements TokenStore {
 
   @override
   Future<void> clearTokens() => _storage.delete(key: tokensKey);
+
+  @override
+  Future<String?> readNote(String key) =>
+      _storage.read(key: '$notePrefix$key');
+
+  @override
+  Future<void> writeNote(String key, String? value) => value == null
+      ? _storage.delete(key: '$notePrefix$key')
+      : _storage.write(key: '$notePrefix$key', value: value);
 
   @override
   Future<String?> readDeviceId() => _storage.read(key: deviceIdKey);

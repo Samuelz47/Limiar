@@ -109,7 +109,7 @@ jobs:
         run: flutter build apk --debug
       # O ID é fictício: só compila (R8, AOT e a trava do AdMob, SEC-R121-02). Este APK não é publicado.
       - name: APK de release
-        run: flutter build apk --release -PadmobAppId=ca-app-pub-0000000000000000~0000000000
+        run: flutter build apk --release -PadmobAppId=ca-app-pub-0000000000000000~0000000000 -PplayGamesAppId=000000000000 -PplayGamesServerClientId=000000000000-ficticio.apps.googleusercontent.com
       # Prova do cache: 0 arquivos novos quer dizer que nenhuma dependência foi baixada.
       - name: Dependências do Gradle baixadas nesta execução
         run: |

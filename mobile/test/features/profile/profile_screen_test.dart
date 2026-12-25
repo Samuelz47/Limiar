@@ -2,11 +2,14 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:limiar/app/theme/table_themes.dart';
 import 'package:limiar/core/ads/consent.dart';
+import 'package:limiar/core/auth/store_platform.dart';
+import 'package:limiar/features/profile/account_panel.dart';
 import 'package:limiar/features/profile/equipped_store.dart';
 import 'package:limiar/features/profile/profile_api.dart';
 import 'package:limiar/features/profile/profile_screen.dart';
 import 'package:limiar/features/profile/wallet_store.dart';
 
+import '../../support/account_fakes.dart';
 import '../../support/ads_fakes.dart';
 import '../../support/rewards_fakes.dart' show screenHarness;
 import '../../support/shop_fakes.dart';
@@ -63,6 +66,11 @@ void main() {
       equipped.dispose();
     });
     wallet.set(3150);
+    final harness = AccountHarness();
+    addTearDown(harness.account.dispose);
+    await harness.load();
+    harness.platform.entry = StoreEntry.declined;
+    harness.applyMe();
     useScreen(tester, logical: const Size(360, 640), dpr: 2);
     await tester.pumpWidget(
       screenHarness(
@@ -81,6 +89,7 @@ void main() {
           onBack: () {},
           onShop: () {},
           onSettings: () {},
+          account: harness.account,
         ),
       ),
     );
@@ -94,7 +103,11 @@ void main() {
     expect(find.text('Ondas'), findsOneWidget);
     expect(find.text('Néon Noturno'), findsOneWidget);
     expect(find.text('Coruja'), findsOneWidget);
-    expect(find.text(kGuestNotice), findsOneWidget);
+    expect(find.byKey(kAccountPanelKey), findsOneWidget);
+    expect(find.text('Google Play Games: não salva'), findsOneWidget);
+    expect(find.text('Game Center: não salva'), findsOneWidget);
+    // o aviso antigo saiu
+    expect(find.textContaining('vincular em breve'), findsNothing);
     expect(find.text('IR PARA A LOJA'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await expectLater(

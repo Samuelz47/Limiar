@@ -5,6 +5,7 @@
 /// - sem servidor: nada (o app mostra só o nome do flavor).
 library;
 
+import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -12,10 +13,13 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../contracts/protocol.dart' show kProtocolVersion;
 import '../core/ads/rewarded_factory.dart';
 import '../core/ads/rewarded_service.dart';
+import '../core/auth/account_api.dart';
+import '../core/auth/account_controller.dart';
 import '../core/auth/auth_api.dart';
 import '../core/auth/authed_rest_client.dart';
 import '../core/auth/auth_session.dart';
 import '../core/auth/rest_client.dart';
+import '../core/auth/store_platform.dart';
 import '../core/auth/token_store.dart';
 import '../core/net/hub_client.dart';
 import '../core/net/hub_transport.dart';
@@ -29,7 +33,13 @@ const String kAppVersion =
     String.fromEnvironment('APP_VERSION', defaultValue: '0.1.0+1');
 
 class AppServices {
-  const AppServices({this.hub, this.auth, this.rest, this.rewarded});
+  const AppServices({
+    this.hub,
+    this.auth,
+    this.rest,
+    this.rewarded,
+    this.account,
+  });
 
   final HubClient? hub;
 
@@ -42,6 +52,9 @@ class AppServices {
 
   /// Vídeo recompensado (M4-T8); `null` quando não há conta guest.
   final RewardedService? rewarded;
+
+  /// Vínculo, conflito e exclusão (M4-T34); `null` quando não há conta guest.
+  final AccountController? account;
 }
 
 AppServices buildServices(
@@ -49,6 +62,7 @@ AppServices buildServices(
   String? fixedAccessToken,
   TokenStore? store,
   String? platform,
+  StorePlatform? storePlatform,
   @visibleForTesting Uri? hubUri,
 }) {
   final uri = hubUri ?? flavor.hubUri(kProtocolVersion);
@@ -61,25 +75,41 @@ AppServices buildServices(
   final AccessTokenSource tokens;
   AuthedRestClient? rest;
   RewardedService? rewarded;
+  AccountController? account;
+  HubClient? hubClient;
   if (fixed != null) {
     auth = null;
     tokens = () async => fixed;
   } else {
     final http = IoRestClient(baseUrl: Uri.parse(flavor.serverUrl));
+    final os = platform ?? (Platform.isIOS ? 'ios' : 'android');
+    final shop = storePlatform ??
+        ChannelStorePlatform(
+          os == 'ios' ? StoreProvider.apple : StoreProvider.google,
+        );
+    final accountApi = HttpAccountApi(http);
     final session = AuthSession(
       api: HttpAuthApi(http),
       store: store ?? SecureTokenStore(),
-      platform: platform ?? (Platform.isIOS ? 'ios' : 'android'),
+      platform: os,
       appVersion: kAppVersion,
       clock: clock,
+      storePlatform: shop,
+      accountApi: accountApi,
     );
     auth = session;
+    account = AccountController(
+      session: session,
+      api: accountApi,
+      store: shop,
+      onAccountChanged: () => unawaited(hubClient?.reconnectNow()),
+    );
     tokens = session.accessToken;
     rest = AuthedRestClient(rest: http, session: session);
     rewarded = createRewardedService(client: rest, session: session);
   }
 
-  final hub = HubClient(
+  final hub = hubClient = HubClient(
     transport: SignalRTransport(
       hubUri: uri,
       accessToken: tokens,
@@ -87,5 +117,11 @@ AppServices buildServices(
     ),
     clock: clock,
   );
-  return AppServices(hub: hub, auth: auth, rest: rest, rewarded: rewarded);
+  return AppServices(
+    hub: hub,
+    auth: auth,
+    rest: rest,
+    rewarded: rewarded,
+    account: account,
+  );
 }

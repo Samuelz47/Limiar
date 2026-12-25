@@ -233,7 +233,19 @@ void main() {
         // (`tools:node="remove"`) só com a decisão do PO de ser sempre não personalizado e o Security.
         'com.google.android.gms.permission.AD_ID',
       ]);
-      expect(manifest, isNot(contains('tools:node="remove"')));
+      // Nada é removido do manifesto mesclado, salvo a activity exportada dos atalhos do Play Games,
+      // a pedido do Security (SEC-R243-04). Nenhuma permissão.
+      expect(
+        RegExp(r'<([\w-]+)\s+android:name="([^"]+)"\s+tools:node="remove"')
+            .allMatches(manifest)
+            .map((m) => '${m[1]} ${m[2]}')
+            .toList(),
+        <String>[
+          'activity com.google.android.gms.games.internal.v2.appshortcuts.PlayGamesAppShortcutsActivity',
+        ],
+      );
+      expect('tools:node='.allMatches(manifest), hasLength(1));
+      expect(manifest, isNot(contains('tools:remove')));
     });
 
     test(

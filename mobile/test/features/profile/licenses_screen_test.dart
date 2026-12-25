@@ -63,6 +63,7 @@ void main() {
     final found = await native(TargetPlatform.android);
     expect(found.keys, <String>[
       'AdMob e UMP (Android)',
+      'Google Play Games (Android)',
       'AndroidX',
       'Kotlin (Android)',
       'Tink (Android)',
@@ -74,7 +75,11 @@ void main() {
     for (final component in <String>['Gson', 'ExoPlayer', 'Volley', 'Dagger']) {
       expect(admob, contains(component));
     }
-    for (final name in found.keys.skip(1)) {
+    final games = found['Google Play Games (Android)']!;
+    expect(games, contains('play-services-games-v2'));
+    expect(games, contains('Android Software Development Kit License'));
+    expect(games, contains('SafeParcelable library'));
+    for (final name in found.keys.skip(2)) {
       expect(found[name], contains('Apache License'), reason: name);
       expect(found[name], contains('END OF TERMS AND CONDITIONS'), reason: name);
     }
@@ -118,6 +123,7 @@ void main() {
     }
     for (final name in <String>[
       'AdMob e UMP (Android)',
+      'Google Play Games (Android)',
       'AndroidX',
       'Kotlin (Android)',
       'Tink (Android)',

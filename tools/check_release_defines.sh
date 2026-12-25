@@ -6,7 +6,12 @@
 #   - ADMOB_REWARDED_ANDROID e ADMOB_REWARDED_IOS, cada um exatamente uma vez, no formato de bloco
 #     `ca-app-pub-<16 dígitos>/<10 dígitos>` e **fora** do publisher de teste do Google
 #     (3940256099942544): sem eles o prod fica sem vídeo; com um de teste, o anúncio credita sem
-#     receita e é tráfego inválido (SEC-R121-02, P-196, P-209 b; M4-T30).
+#     receita e é tráfego inválido (SEC-R121-02, P-196, P-209 b; M4-T30);
+#   - os ids do Google Play Games (`-PplayGamesAppId` e `-PplayGamesServerClientId`), **se** vierem
+#     na linha: no formato e sem o projeto só de zeros, que é o fictício do CI (M4-T34, D-209). Quem
+#     exige que existam no release Android é o `build.gradle.kts`; o guarda não sabe se o build é de
+#     iOS, que não usa nenhum dos dois. **No release, os dois vão na linha de comando**: o que vier de
+#     `gradle.properties` este guarda não vê.
 #
 # Formas aceitas (SEC-R135-01, P-258): `--dart-define=CHAVE=valor`, `--dart-define CHAVE=valor` e
 # `--dart-define-from-file` com um objeto JSON em UTF-8 (precisa de `python3`). As outras formas
@@ -88,8 +93,24 @@ check_project_args() {
     case "${item%%=*}" in
       dart-defines|extra-front-end-options)
         refuse "-P/--android-project-arg com ${item%%=*} passa por cima dos defines; use --dart-define."; return 1 ;;
+      playGamesAppId) check_play_app_id "${item#*=}" || return 1 ;;
+      playGamesServerClientId) check_play_client_id "${item#*=}" || return 1 ;;
     esac
   done
+}
+
+# Ids do Play Games (não são segredo; a mensagem de erro não os imprime). Projeto só de zeros é o
+# fictício do CI.
+check_play_app_id() {
+  local format='^[0-9]{8,20}$' zeros='^0+$'
+  [[ "$1" =~ $format ]] || { refuse "playGamesAppId fora do formato (id numérico do projeto do Play Games)."; return 1; }
+  [[ ! "$1" =~ $zeros ]] || { refuse "playGamesAppId é o fictício do CI; o release usa o id do Play Console."; return 1; }
+}
+
+check_play_client_id() {
+  local format='^([0-9]+)-[A-Za-z0-9_]+\.apps\.googleusercontent\.com$' zeros='^0+$'
+  [[ "$1" =~ $format ]] || { refuse "playGamesServerClientId fora do formato (client id OAuth Web)."; return 1; }
+  [[ ! "${BASH_REMATCH[1]}" =~ $zeros ]] || { refuse "playGamesServerClientId é o fictício do CI; o release usa o client id do Play Console."; return 1; }
 }
 
 check() {
@@ -198,6 +219,20 @@ self_test() {
   expect err "$S" "$A" "$I" -- "$F"
   expect ok  "${ok3[@]}" -PadmobAppId=ca-app-pub-1111111111111111~2222222222
   expect ok  "${ok3[@]}" --android-project-arg admobAppId=ca-app-pub-1111111111111111~2222222222
+  # Ids do Play Games (M4-T34): só conferidos se vierem; fictício do CI e formato errado são recusados.
+  local PA='-PplayGamesAppId=123456789012'
+  local PC='-PplayGamesServerClientId=123456789012-abcdef0123.apps.googleusercontent.com'
+  expect ok  "${ok3[@]}" "$PA" "$PC"
+  expect ok  "${ok3[@]}" -P playGamesAppId=123456789012
+  expect ok  "${ok3[@]}" --android-project-arg=playGamesAppId=123456789012
+  expect err "${ok3[@]}" -PplayGamesAppId=000000000000 "$PC"
+  expect err "${ok3[@]}" "$PA" -PplayGamesServerClientId=000000000000-ficticio.apps.googleusercontent.com
+  expect err "${ok3[@]}" -PplayGamesAppId= "$PC"
+  expect err "${ok3[@]}" -PplayGamesAppId=abc "$PC"
+  expect err "${ok3[@]}" "$PA" -PplayGamesServerClientId=123.example.com
+  expect err "${ok3[@]}" -P playGamesAppId=000000000000
+  expect err "${ok3[@]}" --android-project-args playGamesAppId=000000000000
+  expect err "${ok3[@]}" -PadmobAppId=x,playGamesAppId=000000000000
   # IDs do AdMob (P-196, P-209 b): falta, teste, formato, repetição.
   expect err "$F" "$S"
   expect err "$F" "$S" "$A"

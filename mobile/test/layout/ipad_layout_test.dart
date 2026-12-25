@@ -4,10 +4,12 @@ import 'package:limiar/app/content_width.dart';
 import 'package:limiar/contracts/contracts.dart';
 import 'package:limiar/core/audio/sfx_service.dart';
 import 'package:limiar/core/auth/auth_gate.dart';
+import 'package:limiar/core/auth/store_platform.dart';
 import 'package:limiar/core/lifecycle/terminal_screen.dart';
 import 'package:limiar/core/net/hub_client.dart';
 import 'package:limiar/core/time/server_clock.dart';
 import 'package:limiar/features/lobby/lobby_flow.dart';
+import 'package:limiar/features/profile/account_panel.dart';
 import 'package:limiar/features/profile/licenses_screen.dart';
 import 'package:limiar/features/rewards/rewards_controller.dart';
 import 'package:limiar/features/rewards/rewards_screen.dart';
@@ -17,6 +19,7 @@ import 'package:limiar/features/table/state/table_state.dart';
 import 'package:limiar/features/table/widgets/action_bar.dart';
 import 'package:limiar/features/table/widgets/leave_confirm.dart';
 
+import '../support/account_fakes.dart';
 import '../support/action_harness.dart';
 import '../support/fx_fakes.dart';
 import '../support/hub_fakes.dart';
@@ -84,13 +87,20 @@ void main() {
         await hub.start();
         addTearDown(hub.dispose);
         final server = FakeShopServer(balance: 3150);
+        final harness = AccountHarness(entry: StoreEntry.declined);
+        addTearDown(harness.account.dispose);
+        await harness.load();
         await tester.pumpWidget(
           Directionality(
             textDirection: TextDirection.ltr,
             child: Builder(
               builder: (context) => MediaQuery.fromView(
                 view: View.of(context),
-                child: LobbyFlow(hub: hub, rest: authedFor(server)),
+                child: LobbyFlow(
+                  hub: hub,
+                  rest: authedFor(server),
+                  account: harness.account,
+                ),
               ),
             ),
           ),
@@ -117,7 +127,7 @@ void main() {
         }
         await tap(find.text('VOLTAR'));
         await tap(find.text('PERFIL'));
-        expectCentered(tester, find.byKey(const Key('profile-guest')));
+        expectCentered(tester, find.byKey(kAccountPanelKey));
         await check(tester, golden: goldens ? 'perfil' : null);
         await tap(find.bySemanticsLabel('Ajustes'));
         await check(tester);

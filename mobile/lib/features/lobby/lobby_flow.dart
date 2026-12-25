@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/ads/rewarded_service.dart';
 import '../../core/audio/sfx_service.dart';
+import '../../core/auth/account_controller.dart';
 import '../../core/auth/auth_gate.dart';
 import '../../core/auth/auth_session.dart';
 import '../../core/auth/authed_rest_client.dart';
@@ -67,6 +68,7 @@ class LobbyFlow extends StatefulWidget {
     this.rewarded,
     this.settings,
     this.sfxBackend,
+    this.account,
   });
 
   final HubClient hub;
@@ -77,6 +79,9 @@ class LobbyFlow extends StatefulWidget {
 
   /// Vídeo recompensado (M4-T8).
   final RewardedService? rewarded;
+
+  /// Vínculo e exclusão da conta (M4-T34).
+  final AccountController? account;
 
   /// Ajustes guardados no aparelho (P-45).
   final JuiceSettingsStore? settings;
@@ -161,6 +166,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
       // `closed` e a volta dele mudam quem atende o voltar do sistema na mesa.
       _onCoverChange();
     });
+    widget.account?.addListener(_onCoverChange);
     _initRest();
     // Snapshot que chegou antes de este fluxo existir (o hub sobe antes do app): o stream não
     // repete, mas o hub lembra a mesa. Pede o estado de novo (P-34).
@@ -180,12 +186,16 @@ class _LobbyFlowState extends State<LobbyFlow> {
     if (mounted) setState(() {});
   }
 
-  /// Há uma tela cheia por cima: a do estado terminal do hub (`docs/05` §4.3) ou o aviso da conta
-  /// (§4.5).
+  /// Há uma tela cheia por cima: a do estado terminal do hub (`docs/05` §4.3) ou um aviso da conta
+  /// (§4.5 e §4.8).
   bool get _covered =>
       widget.hub.status == HubStatus.closed ||
       _auth?.status == AuthStatus.sessionLost ||
-      _auth?.status == AuthStatus.blocked;
+      _auth?.status == AuthStatus.blocked ||
+      _accountCovers;
+
+  bool get _accountCovers =>
+      _auth?.status == AuthStatus.deleted || (widget.account?.covers ?? false);
 
   /// Liga o REST do lobby (M4-T10/T11): saldo, salas, perfil, loja e recompensas, tudo do servidor.
   void _initRest() {
@@ -223,6 +233,12 @@ class _LobbyFlowState extends State<LobbyFlow> {
       if (!mounted) return;
       _equipped.applyFromServer(me.equipped);
       setState(() => _displayName = me.displayName);
+      widget.account?.applyMe(
+        google: me.linkedGoogle,
+        apple: me.linkedApple,
+        deletionScheduledFor: me.deletionScheduledFor,
+        seated: me.seatedTableId != null || !_controller.inLobby,
+      );
     } on Object {
       // sem rede: tenta de novo na próxima abertura do lobby
     }
@@ -241,6 +257,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
   void _onSeatChange() {
     if (_wasInLobby == _controller.inLobby) return;
     _wasInLobby = _controller.inLobby;
+    widget.account?.atTable = !_wasInLobby;
     _closeSettings();
     _container.read(leaveConfirmOpenProvider.notifier).close();
     _recheck?.cancel();
@@ -313,6 +330,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
 
   @override
   void dispose() {
+    widget.account?.removeListener(_onCoverChange);
     unawaited(_statusSub?.cancel());
     _auth?.removeListener(_onCoverChange);
     _recheck?.cancel();
@@ -373,7 +391,8 @@ class _LobbyFlowState extends State<LobbyFlow> {
   Widget _withSettings(VoidCallback back, Widget page) => PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {
-          if (didPop) return;
+          // a tela de conta por cima trata o voltar dela
+          if (didPop || _accountCovers) return;
           _container.read(settingsSheetOpenProvider) ? _closeSettings() : back();
         },
         child: Stack(
@@ -401,7 +420,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
     Widget inner(Widget page) => PopScope(
           canPop: false,
           onPopInvokedWithResult: (didPop, _) {
-            if (!didPop) back();
+            if (!didPop && !_accountCovers) back();
           },
           child: page,
         );
@@ -427,6 +446,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
             onShop: () => _go(LobbyPage.shop),
             rewarded: widget.rewarded,
             onLicenses: () => _go(LobbyPage.licenses),
+            account: widget.account,
             onSettings: () {
               _click();
               _container.read(settingsSheetOpenProvider.notifier).open();
