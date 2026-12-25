@@ -23,6 +23,9 @@ class MeInfo {
     required this.displayName,
     required this.equipped,
     this.seatedTableId,
+    this.linkedGoogle = false,
+    this.linkedApple = false,
+    this.deletionScheduledFor,
   });
 
   final String userId;
@@ -32,6 +35,13 @@ class MeInfo {
   /// servidor não devolve o que está equipado (P-211).
   final Map<String, String> equipped;
   final String? seatedTableId;
+
+  /// `links` (`03` §3.8.6): a conta está salva no Play Games e no Game Center.
+  final bool linkedGoogle;
+  final bool linkedApple;
+
+  /// `deletion.scheduledFor`, em epoch ms: exclusão pedida pelo site.
+  final int? deletionScheduledFor;
 }
 
 /// `GET /api/wallet`.
@@ -70,11 +80,17 @@ class ProfileApi {
       }
     }
     final seated = j['seatedTableId'];
+    final links = j['links'];
+    final deletion = j['deletion'];
+    final due = deletion is Map<String, dynamic> ? deletion['scheduledFor'] : null;
     return MeInfo(
       userId: _str(j, 'userId'),
       displayName: j['displayName'] is String ? j['displayName'] as String : '',
       equipped: equipped,
       seatedTableId: seated is String ? seated : null,
+      linkedGoogle: links is Map<String, dynamic> && links['google'] == true,
+      linkedApple: links is Map<String, dynamic> && links['apple'] == true,
+      deletionScheduledFor: due is int ? due : null,
     );
   }
 

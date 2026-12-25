@@ -1,6 +1,11 @@
 /// Sessão guest do app (M4-T4, docs/03 §3.7, docs/04 A4): conta criada em silêncio no 1º acesso,
 /// tokens no armazenamento seguro e refresh que nunca corre em paralelo.
 ///
+/// **Perfil da loja (M4-T34, `docs/05` §4.8):** sem tokens e com o perfil disponível, a conta nasce por
+/// `POST /api/auth/store/{loja}` (volta a conta salva, ou cria uma já salva); qualquer outra coisa cai na
+/// convidada. Toda criação passa por [_createAccount], o ponto único onde entram passos da abertura.
+/// Os pedidos que levam o refresh no corpo (`link`, `switch`, `delete`) passam por [withSession].
+///
 /// O cliente não decide nada de conta: guarda o que o servidor devolveu, entrega o access JWT a quem
 /// pedir e, quando o servidor diz que o refresh não vale mais, **avisa o jogador antes** de abrir uma
 /// conta nova (docs/05 §4.5).
@@ -35,8 +40,10 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../time/server_clock.dart';
+import 'account_api.dart';
 import 'auth_api.dart';
 import 'auth_tokens.dart';
+import 'store_platform.dart';
 import 'token_store.dart';
 
 /// Quem entrega o access JWT à conexão do hub e às chamadas REST.
@@ -60,7 +67,14 @@ enum AuthStatus {
 
   /// O servidor não deixa continuar: conta suspensa ou limite de contas novas na rede.
   blocked,
+
+  /// A conta foi excluída (ou está sendo, [AuthSession.deletionReceipt]). Os tokens já saíram e nada é
+  /// criado até [AuthSession.startOver].
+  deleted,
 }
+
+/// Nota local de um pedido de exclusão que ficou sem resposta (`03` §3.8.6).
+const String kPendingDeletionNote = 'delete_pending';
 
 enum AuthBlock {
   /// `403 ACCOUNT_BANNED`: sem saída no app.
@@ -82,14 +96,22 @@ class AuthSession extends ChangeNotifier {
     this.refreshMargin = const Duration(seconds: 60),
     this.minFreshLifetime = const Duration(minutes: 5),
     this.minRejectedAge = const Duration(minutes: 1),
+    StorePlatform? storePlatform,
+    AccountApi? accountApi,
   })  : _api = api,
         _store = store,
+        _storePlatform = storePlatform,
+        _accountApi = accountApi,
         _clock = clock ?? ServerClock(),
         _now = now ?? DateTime.now,
         _newDeviceId = newDeviceId ?? generateDeviceId;
 
   final AuthApi _api;
   final TokenStore _store;
+
+  /// Perfil da loja e rotas da conta; sem eles, a conta nasce só convidada.
+  final StorePlatform? _storePlatform;
+  final AccountApi? _accountApi;
 
   /// O mesmo do `HubClient`, que o alimenta.
   final ServerClock _clock;
@@ -127,11 +149,33 @@ class AuthSession extends ChangeNotifier {
   /// Quando o par atual foi emitido, nos dois relógios locais; `null` se veio do armazenamento.
   ({int wall, int local})? _adoptedAt;
 
+  String? _knownUserId;
+  int _generation = 0;
+  DeletionReceipt? _deletion;
+
   AuthStatus get status => _status;
   AuthBlock? get block => _block;
 
   /// Id da conta atual, ou `null` sem sessão.
   String? get userId => _tokens?.userId;
+
+  /// Muda quando a conta passa a ser outra (troca pela loja, conta nova depois de um aviso): o app
+  /// descarta o que leu da anterior.
+  int get accountGeneration => _generation;
+
+  /// Só em [AuthStatus.deleted].
+  DeletionReceipt? get deletionReceipt => _deletion;
+
+  /// Cofre das notas locais da conta (M4-T34).
+  Future<String?> readNote(String key) => _store.readNote(key);
+
+  Future<void> writeNote(String key, String? value) async {
+    try {
+      await _store.writeNote(key, value);
+    } on Object {
+      // nota perdida: no pior caso o app pergunta de novo
+    }
+  }
 
   /// Access JWT válido. Cria a conta guest no 1º acesso e renova o access perto de vencer.
   ///
@@ -146,13 +190,131 @@ class AuthSession extends ChangeNotifier {
     if (staleAccess != null) rejectAccess(staleAccess);
     final tokens = _tokens;
     if (tokens == null) {
-      await _singleFlight(_createGuest);
+      await _singleFlight(() => _exclusive(() async {
+            _throwIfHeld();
+            if (_tokens == null) await _createAccount();
+          }),);
     } else if (_rejected(tokens) ||
         (staleAccess == null && _expiresSoon(tokens))) {
-      await _singleFlight(() => _refresh(tokens));
+      // Dentro do cadeado, o par pode já ter sido trocado por um pedido da conta: nesse caso o refresh
+      // capturado aqui morreu e reenviá-lo seria reuso.
+      await _singleFlight(() => _exclusive(() async {
+            _throwIfHeld();
+            final current = _tokens;
+            if (current?.refreshToken == tokens.refreshToken) {
+              await _refresh(current!);
+            }
+          }),);
     }
     _throwIfHeld();
     return _tokens!.accessToken;
+  }
+
+  /// Faz um pedido que leva o refresh no corpo (`link`, `switch`, `delete`) sem que nada rotacione o
+  /// par no meio. Se o servidor recusar o access (`401` sem código), renova uma vez e repete.
+  Future<T> withSession<T>(
+    Future<T> Function(String access, String refreshToken) call,
+  ) async {
+    await accessToken();
+    return _exclusive(() async {
+      _throwIfHeld();
+      var tokens = _tokens;
+      if (tokens == null) {
+        throw const AuthException(AuthFailure.invalidRefresh);
+      }
+      try {
+        return await call(tokens.accessToken, tokens.refreshToken);
+      } on AccountException catch (e) {
+        if (e.failure != AccountFailure.accessRejected) rethrow;
+        await _refresh(tokens);
+        tokens = _tokens!;
+        return call(tokens.accessToken, tokens.refreshToken);
+      }
+    });
+  }
+
+  /// `POST /api/auth/switch` deu um par novo: passa a ser a sessão.
+  Future<void> switchTo(Future<AuthTokens> Function(String, String) call) async {
+    await withSession<void>((access, refreshToken) async {
+      await _adopt(await call(access, refreshToken));
+    });
+  }
+
+  /// Exclui a conta (`POST /api/me/delete`). Lança [AccountException] ou [AuthException] quando não há
+  /// resposta que valha; devolve o recibo (e passa a [AuthStatus.deleted]) quando a conta saiu.
+  Future<DeletionReceipt> deleteAccount() async {
+    final api = _accountApi!;
+    final hadPending = await _readPending();
+    // Primeiro um access válido: uma sessão já encerrada não pode parecer conta excluída.
+    await accessToken();
+    await writeNote(kPendingDeletionNote, '1');
+    try {
+      return await withSession((access, refreshToken) async {
+        final receipt = await api.deleteAccount(
+          access: access,
+          refreshToken: refreshToken,
+        );
+        // Ainda no cadeado: nada renova o par de uma conta que já saiu.
+        await _markDeleted(receipt);
+        return receipt;
+      });
+    } on AccountException catch (e) {
+      switch (e.failure) {
+        case AccountFailure.invalidRefresh when hadPending:
+          // A resposta do pedido anterior se perdeu e a conta já não existe (`03` §3.8.6).
+          const receipt = DeletionReceipt(finished: true);
+          await _markDeleted(receipt);
+          return receipt;
+        case AccountFailure.invalidRefresh:
+        case AccountFailure.invalidRequest:
+        case AccountFailure.rateLimited:
+          await writeNote(kPendingDeletionNote, null);
+        case _:
+          break; // sem resposta certa: a nota fica
+      }
+      rethrow;
+    } on AuthException {
+      final done = _deletion;
+      if (_status == AuthStatus.deleted && done != null) return done;
+      rethrow;
+    }
+  }
+
+  /// O servidor respondeu um pedido autenticado: a conta existe, o pedido de exclusão não passou.
+  Future<void> confirmAccountAlive() async {
+    if (await _readPending()) await writeNote(kPendingDeletionNote, null);
+  }
+
+  Future<bool> _readPending() async {
+    try {
+      return await _store.readNote(kPendingDeletionNote) != null;
+    } on Object {
+      return false;
+    }
+  }
+
+  Future<void> _markDeleted(DeletionReceipt receipt) async {
+    _deletion = receipt;
+    _tokens = null;
+    _setStatus(AuthStatus.deleted);
+    try {
+      await _store.clearTokens();
+    } on Object {
+      // o par morto é recusado pelo servidor na próxima abertura
+    }
+    await writeNote(kPendingDeletionNote, null);
+  }
+
+  /// O jogador viu o aviso de conta excluída e quer começar de novo.
+  Future<void> startOver() async {
+    if (_status != AuthStatus.deleted) return;
+    _deletion = null;
+    _setStatus(AuthStatus.signedOut);
+    try {
+      await accessToken();
+    } on AuthException {
+      // O estado já diz o que houve; o hub tenta de novo pelo backoff dele.
+    }
   }
 
   /// O servidor recusou [access] com `401` (hub ou REST): o próximo [accessToken] renova. Só marca, não
@@ -195,6 +357,7 @@ class AuthSession extends ChangeNotifier {
     final stored = await _store.readTokens();
     if (_loaded) return; // outra chamada concorrente terminou primeiro
     _tokens = stored;
+    _knownUserId = stored?.userId;
     _loaded = true;
     _status = stored == null ? AuthStatus.signedOut : AuthStatus.signedIn;
     notifyListeners();
@@ -203,6 +366,7 @@ class AuthSession extends ChangeNotifier {
   void _throwIfHeld() {
     switch (_status) {
       case AuthStatus.sessionLost:
+      case AuthStatus.deleted:
         throw const AuthException(AuthFailure.invalidRefresh);
       case AuthStatus.blocked:
         throw AuthException(
@@ -245,12 +409,28 @@ class AuthSession extends ChangeNotifier {
     return _inFlight ??= job().whenComplete(() => _inFlight = null);
   }
 
-  Future<void> _createGuest() async {
+  /// Cadeado dos pedidos que leem ou rotacionam o par; `null` = livre.
+  Future<void>? _tail;
+
+  Future<T> _exclusive<T>(Future<T> Function() job) {
+    final previous = _tail;
+    final run = previous == null ? job() : previous.then((_) => job());
+    late final Future<void> done;
+    done = run.then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
+      if (identical(_tail, done)) _tail = null;
+    });
+    _tail = done;
+    return run;
+  }
+
+  /// Conta nova ou salva. **Ponto único** onde a abertura cria conta (`docs/05` §4.8.1).
+  Future<void> _createAccount() async {
     var deviceId = await _store.readDeviceId();
     if (deviceId == null || deviceId.isEmpty) {
       deviceId = _newDeviceId();
       await _store.writeDeviceId(deviceId);
     }
+    if (await _enterByStore(deviceId)) return;
     final AuthTokens created;
     try {
       created = await _api.createGuest(
@@ -265,12 +445,50 @@ class AuthSession extends ChangeNotifier {
     await _adopt(created);
   }
 
+  /// `true` se a conta veio pelo perfil da loja. `false` = segue como convidado. Lança quando o
+  /// servidor mandou parar (suspensa, limite) ou a rede falhou (a próxima tentativa volta pela loja).
+  Future<bool> _enterByStore(String deviceId) async {
+    final store = _storePlatform;
+    final api = _accountApi;
+    if (store == null || api == null) return false;
+    if (await store.signedIn() != StoreEntry.signedIn) return false;
+    final proof = await store.proof();
+    if (proof == null) return false;
+    final StoreSession session;
+    try {
+      session = await api.storeSignIn(
+        provider: store.provider,
+        deviceId: deviceId,
+        platform: platform,
+        appVersion: appVersion,
+        proof: proof,
+      );
+    } on AccountException catch (e) {
+      final failure = switch (e.failure) {
+        AccountFailure.banned => AuthFailure.accountBanned,
+        AccountFailure.guestLimit => AuthFailure.guestLimit,
+        AccountFailure.rateLimited => AuthFailure.rateLimited,
+        AccountFailure.network => AuthFailure.network,
+        _ => null, // prova recusada, loja fora, exclusão em andamento: convidado
+      };
+      if (failure == null) return false;
+      final refused = AuthException(failure, status: e.status);
+      _blockOn(refused);
+      throw refused;
+    }
+    await _adopt(session.tokens);
+    return true;
+  }
+
   Future<void> _refresh(AuthTokens current) async {
     final AuthTokens next;
     try {
       next = await _api.refresh(current.refreshToken);
     } on AuthException catch (e) {
-      if (e.failure == AuthFailure.invalidRefresh) {
+      if (e.failure == AuthFailure.invalidRefresh && await _readPending()) {
+        // Pedido de exclusão sem resposta e o refresh morreu: a conta foi excluída (`03` §3.8.6).
+        await _markDeleted(const DeletionReceipt(finished: true));
+      } else if (e.failure == AuthFailure.invalidRefresh) {
         // O servidor não aceita mais esse refresh (e, se foi reuso, revogou os outros). Esquece o par
         // para nunca reenviá-lo, e segura a conta nova até o aviso.
         _tokens = null;
@@ -286,11 +504,15 @@ class AuthSession extends ChangeNotifier {
       rethrow;
     }
     await _adopt(next);
+    await confirmAccountAlive();
   }
 
   /// Grava o par novo e só depois o põe em uso (regra 2 do cabeçalho).
   Future<void> _adopt(AuthTokens next) async {
     await _persist(next);
+    final changed = _knownUserId != null && _knownUserId != next.userId;
+    _knownUserId = next.userId;
+    if (changed) _generation++;
     _tokens = next;
     _rejectedAccess = null;
     _adoptedAt = (wall: _wallMs(), local: _clock.localNowMs);
@@ -298,7 +520,9 @@ class AuthSession extends ChangeNotifier {
         ? _clock.samplesSeen
         : null;
     _block = null;
+    final announced = _status != AuthStatus.signedIn;
     _setStatus(AuthStatus.signedIn);
+    if (changed && !announced) notifyListeners();
   }
 
   /// Três tentativas. Se o armazenamento seguir falhando, a sessão continua só na memória: pior que

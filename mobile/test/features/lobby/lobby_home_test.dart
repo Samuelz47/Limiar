@@ -98,7 +98,8 @@ void main() {
     await tapText(tester, 'PERFIL');
     expect(find.byKey(const Key('profile-name')), findsOneWidget);
     expect(find.text('Jogador_482'), findsOneWidget);
-    expect(find.byKey(const Key('profile-guest')), findsOneWidget);
+    // sem conta (token fixo de teste), o painel não aparece; o aviso antigo saiu
+    expect(find.textContaining('vincular em breve'), findsNothing);
     await tapText(tester, 'VOLTAR');
     expect(find.text('JOGAR'), findsOneWidget);
   });

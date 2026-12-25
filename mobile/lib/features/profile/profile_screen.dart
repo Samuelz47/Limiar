@@ -1,11 +1,12 @@
-/// Tela de Perfil (`docs/05` §4.2, M4-T10): avatar, nome gerado, itens equipados e o aviso de
-/// conta convidada. Só leitura do que o servidor devolveu e do que ele aceitou equipar.
+/// Tela de Perfil (`docs/05` §4.2, M4-T10): avatar, nome gerado, itens equipados e o painel Conta
+/// (§4.8, M4-T34). Só leitura do que o servidor devolveu e do que ele aceitou equipar.
 library;
 
 import 'package:flutter/widgets.dart';
 
 import '../../app/content_width.dart';
 import '../../app/theme/theme.dart';
+import '../../core/auth/account_controller.dart';
 import '../../core/ads/rewarded_service.dart';
 import '../../core/pixel/pixel.dart';
 import '../lobby/lobby_screen.dart' show LobbyButton;
@@ -14,11 +15,9 @@ import '../shop/shop_screen.dart' show ThemeSwatch;
 import '../table/widgets/card_sprite.dart';
 import '../table/widgets/settings_sheet.dart'
     show IconSpriteButton, SettingsKeys;
+import 'account_panel.dart';
 import 'equipped_store.dart';
 import 'wallet_store.dart';
-
-const String kGuestNotice =
-    'Conta convidada: vincular em breve. Seu progresso fica neste aparelho.';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
@@ -32,6 +31,7 @@ class ProfileScreen extends StatelessWidget {
     this.rewarded,
     this.onLicenses,
     this.onSettings,
+    this.account,
   });
 
   /// Nome gerado da conta (`/api/me`); vazio mostra "Jogador".
@@ -53,6 +53,9 @@ class ProfileScreen extends StatelessWidget {
 
   /// Abre os ajustes Som / Vibração / Reduzir movimento (P-422).
   final VoidCallback? onSettings;
+
+  /// Vínculo, código e exclusão da conta; sem ele, o painel não aparece.
+  final AccountController? account;
 
   @override
   Widget build(BuildContext context) {
@@ -163,19 +166,10 @@ class ProfileScreen extends StatelessWidget {
         ],
       ),
     ];
+    final account = this.account;
     final bottom = <Widget>[
-      Semantics(
-        liveRegion: false,
-        child: PixelPanel(
-          style: PixelPanelStyle.surface,
-          paddingAp: Spacing.s3,
-          child: Text(
-            kGuestNotice,
-            key: const Key('profile-guest'),
-            style: LimiarText.caption,
-          ),
-        ),
-      ),
+      const SizedBox(height: 16),
+      if (account != null) AccountPanel(account: account),
       if (rewarded != null) ...<Widget>[
         const SizedBox(height: 8),
         AdPrivacyButton(service: rewarded!),

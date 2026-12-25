@@ -67,6 +67,20 @@ class MemoryTokenStore implements TokenStore {
     tokens = null;
   }
 
+  final Map<String, String> notes = <String, String>{};
+
+  @override
+  Future<String?> readNote(String key) async => notes[key];
+
+  @override
+  Future<void> writeNote(String key, String? value) async {
+    if (value == null) {
+      notes.remove(key);
+    } else {
+      notes[key] = value;
+    }
+  }
+
   @override
   Future<String?> readDeviceId() async => deviceId;
 

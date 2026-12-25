@@ -28,6 +28,7 @@ Future<void> main() async {
       rest: services.rest,
       rewarded: services.rewarded,
       settings: settings,
+      account: services.account,
     ),
   );
 }
