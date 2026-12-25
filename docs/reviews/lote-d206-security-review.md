@@ -9,7 +9,8 @@
 | PR | Entrega | Veredito | SHA |
 |---|---|---|---|
 | #244 | M4-T39, etapa 1: spec da compra de fichas no servidor (`03` §3.9 e §5.2) | **Aprovado** (só a spec; o código terá revisão própria) | `a800e94` |
-| #245 | P-581: ordem única das travas no ledger | Código certo, **sem veto**; a aprovação final sai no SHA com um caso de teste e a frase da P-616 | revisado em `8cb1272` |
+| #245 | P-581: ordem única das travas no ledger | **Aprovado**; código igual ao de `8cb1272`, onde os testes rodaram | `9e86949` |
+| #246 | M4-T39, etapa 2: por ora, só a spec da D-211 | Spec **aprovada**; aguarda o código | `b6bd1c1` (spec) |
 | #243 | M4-T34: conta no app, parte de auth | aguarda ficar pronto | — |
 
 A aprovação vale para o SHA da tabela; commit depois dele pede nova conferência.
@@ -28,7 +29,7 @@ A aprovação vale para o SHA da tabela; commit depois dele pede nova conferênc
 | SEC-R244-10 | Baixo | Conferência da cadeia da Apple incompleta, e aviso não separado da transação assinada que todo aparelho tem | corrigido (IAP-34) |
 | SEC-R244-11 | Baixo | Mudanças de estado sem conta e recusas dos comandos do PO não escritas | corrigido |
 | SEC-R244-12 | Baixo | Staging e produção dividiriam os avisos da loja | corrigido (`03` §3.9.13) |
-| SEC-R244-13 a 15 | Info | Reembolso de SKU retirado da tabela; alerta repetido na varredura; conferência da lista de comandos na restauração | para a etapa 2 |
+| SEC-R244-13 a 15 | Info | Reembolso de SKU retirado da tabela; alerta repetido na varredura; conferência da lista de comandos na restauração | escritos na spec (#246); conferir no código |
 | SEC-R245-01 | Baixo | Sem a ordenação dos assentos no fim de mão, os testes novos continuavam passando, porque o índice já lê em ordem | caso pedido ao autor |
 
 ## #244: spec da compra de fichas
@@ -49,9 +50,9 @@ Lida inteira contra `02` §8, `03` §3.8 e §5 e a documentação da Apple e do 
 
 **O que só a loja real prova** está em `03` §3.9.14 (P-621), exigido antes do release.
 
-**P-620 (decide o PO):** o Security apoia as três escolhas. (a) Reembolso parcial da loja só avisa. (b) A compra recusada no Google espera os 3 dias, porque servidor que não devolve dinheiro sozinho dá menos poder a uma chave roubada. (c) Conta saindo não recebe; o app avisa antes de excluir se há compra pendente (M4-T40), porque na Apple o dinheiro não volta sozinho.
+**P-620:** o PO aprovou as três escolhas, com o apoio do Security. (a) Reembolso parcial da loja só avisa. (b) A compra recusada no Google espera os 3 dias, porque servidor que não devolve dinheiro sozinho dá menos poder a uma chave roubada. (c) Conta saindo não recebe; o app avisa antes de excluir se há compra pendente (M4-T40), porque na Apple o dinheiro não volta sozinho.
 
-**P-638 (nova, decide o PO):** no Google, o 2º pagamento com a mesma abertura pode ser recusado, e o dinheiro volta em 3 dias, ou creditado com alerta. O Security recomenda recusar. Sem resposta, credita com alerta (`02` §8.2).
+**P-638, decidida pelo PO (D-211):** no Google, o 2º pagamento da mesma abertura é recusado e o dinheiro volta em 3 dias. Spec conferida no #246: a carteira travada serializa os dois pagamentos, e um índice único parcial é a última barreira. O app pede uma abertura nova a cada compra (M4-T40).
 
 ## #245: ordem das travas (P-581)
 
