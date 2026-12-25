@@ -11,7 +11,7 @@
 | #244 | M4-T39, etapa 1: spec da compra de fichas no servidor (`03` §3.9 e §5.2) | **Aprovado** (só a spec; o código terá revisão própria) | `a800e94` |
 | #245 | P-581: ordem única das travas no ledger | **Aprovado** | `4131e12` |
 | #246 | M4-T39, etapa 2: por ora, só a spec da D-211 | Spec **aprovada**; aguarda o código | `b6bd1c1` (spec) |
-| #243 | M4-T34: conta no app, parte de auth | aguarda ficar pronto | — |
+| #243 | M4-T34: conta no app, parte de auth | Correções pedidas ao autor (1 Médio, 4 Baixos); **ainda não aprovado** | revisado em `9a29fa2` |
 
 A aprovação vale para o SHA da tabela; commit depois dele pede nova conferência.
 
