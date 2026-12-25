@@ -379,6 +379,45 @@ void main() {
         expect(h.authApi.guestCalls, 1);
       });
 
+      testWidgets('excluir com compra não entregue avisa antes (M4-T40)',
+          (tester) async {
+        final h = await openProfile(
+          tester,
+          size,
+          textScale: 1.3,
+          harness: AccountHarness(hasUndeliveredPurchase: () async => true),
+        );
+        h.applyMe(google: true);
+        await settle(tester);
+        await tapKey(tester, kAccountDeleteKey);
+        expect(
+          find.byKey(const Key('delete-pending-purchase')),
+          findsOneWidget,
+        );
+        expect(find.text(kDeletePendingPurchase), findsOneWidget);
+        expectNotCutOff(tester, size);
+      });
+
+      testWidgets('excluir sem compra pendente não avisa', (tester) async {
+        var asked = 0;
+        final h = await openProfile(
+          tester,
+          size,
+          harness: AccountHarness(
+            hasUndeliveredPurchase: () async {
+              asked++;
+              return false;
+            },
+          ),
+        );
+        h.applyMe(google: true);
+        await settle(tester);
+        expect(asked, 0);
+        await tapKey(tester, kAccountDeleteKey);
+        expect(asked, 1);
+        expect(find.byKey(const Key('delete-pending-purchase')), findsNothing);
+      });
+
       testWidgets('excluir em mesa: "excluindo", termina sozinha',
           (tester) async {
         final h = await openProfile(tester, size);

@@ -161,6 +161,7 @@ class AccountHarness {
     StoreEntry entry = StoreEntry.signedIn,
     MemoryTokenStore? store,
     bool storedTokens = true,
+    Future<bool> Function()? hasUndeliveredPurchase,
   })  : platform = FakeStorePlatform(provider: provider, entry: entry),
         tokenStore = store ??
             MemoryTokenStore(
@@ -181,6 +182,7 @@ class AccountHarness {
       api: api,
       store: platform,
       onAccountChanged: () => accountChanges++,
+      hasUndeliveredPurchase: hasUndeliveredPurchase,
     );
   }
 
