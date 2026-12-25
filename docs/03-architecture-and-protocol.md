@@ -886,7 +886,7 @@ Toda outra combinação não muda nada. (IAP-17, IAP-32)
 
 **O crédito, numa transação** (ordem das travas em §5.2): trava a transação da loja; lê a abertura e acha a conta; trava `users` e recusa se não for `active` ou `banned`; trava a carteira; relê a compra; grava-a como `credited`; `+N` com o motivo `chip_purchase`; abate a dívida. O `UNIQUE` por loja e número da transação é a última barreira: cinco confirmações simultâneas dão 1 crédito. (IAP-09)
 
-- **Conta `banned` recebe** (`02` §8.2). **Conta `deleting` não:** ela já pediu para sair, a carteira será apagada em seguida, e recusar é o que faz o dinheiro voltar no Google.
+- **Conta `banned` recebe** (`02` §8.2). **Conta `deleting` não:** ela já pediu para sair, a carteira será apagada em seguida, e recusar é o que faz o dinheiro voltar no Google. **(P-620: aprovação do PO no merge)**
 - **Sentado:** credita na carteira; escrow e stack não mudam. (IAP-14)
 - **Dois pagamentos com a mesma abertura** (o app fechou e o jogador pagou de novo) são duas transações: as duas creditam a conta da abertura.
 - **SKU:** vale o da loja, mesmo que seja outro que o da abertura. A quantidade fica gravada na compra.
@@ -902,11 +902,11 @@ Toda outra combinação não muda nada. (IAP-17, IAP-32)
 | `test` | Compra de teste com o sandbox desligado | IAP-10 |
 | `test_cap` | Passaria do teto diário de teste | IAP-26 |
 
-Fora `test` e `test_cap`, a recusa gera o alerta 4802: alguém pagou e não recebeu. No Google o dinheiro volta sozinho em 3 dias; na Apple, o jogador pede.
+Fora `test` e `test_cap`, a recusa gera o alerta 4802: alguém pagou e não recebeu. No Google o dinheiro volta sozinho em 3 dias. O Google [recomenda](https://developer.android.com/google/play/billing/integrate) reembolsar na hora pela API; não fazemos, para o servidor nunca devolver dinheiro sozinho. **(P-620: aprovação do PO no merge)** Na Apple, o jogador pede; não finalizar a recusada pode atrapalhar comprar o mesmo pacote, o que a M4-T40 confere em aparelho.
 
 **Teste e sandbox.** `sandbox_until` (3.9.9) libera as compras de teste das duas lojas até a data dada, no máximo 14 dias à frente: se o PO esquecer ligada, ela se desliga sozinha. O teto de 200.000 fichas por dia UTC soma todas as contas sob uma trava do dia, e o reembolso de teste não devolve espaço. A compra fica com `is_test = true` e sai das métricas de receita, mas entra na conservação. Vale igual em staging.
 
-**Reembolso parcial feito pela loja.** O `02` não tem regra para ele (P-620). Até ter: nenhuma ficha muda, a compra guarda a porcentagem e sai o alerta 4810.
+**Reembolso parcial feito pela loja.** O `02` não tem regra para ele. Na v1.0, nenhuma ficha muda, a compra guarda a porcentagem e sai o alerta 4810. **(P-620: aprovação do PO no merge)**
 
 #### 3.9.7 Avisos das lojas e varredura
 
