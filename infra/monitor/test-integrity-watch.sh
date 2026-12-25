@@ -77,6 +77,10 @@ check "T3 Telegram sem mesa nem chave" 0 "$(grep -cE 't1|cashout' "$t/sent")"
 check "T3 log local" 1 "$(grep -c 'ALERTA INV-02 \[teste\]' "$t/alerts")"
 check "T3 sem heartbeat no alerta" 0 "$(grep -c . "$t/pings" 2>/dev/null || echo 0)"
 
+# T3c (M4-T39): alerta da compra de fichas; o Warning (4803) e o crédito comum (4801) não.
+reset; printf '%s\n' 'crit: Limiar.Purchases[4802]' '      ALERTA COMPRA: a compra 7 foi paga' 'crit: Limiar.Purchases[4812]' 'warn: Limiar.Purchases[4803]' 'info: Limiar.Purchases[4801]' > "$t/logs"
+check "T3c sai 1" 1 "$(run)"; check "T3c texto, sem o id da compra" 1 "$(grep -c '4802×1 4812×1 (48xx: compra de fichas' "$t/sent")"
+check "T3c nada do 4803 nem do 4801" 0 "$(grep -cE '4803|4801|compra 7' "$t/sent")"
 # T3b (P-362): 4405 (mesa travada) página, sem mesa no texto, e o pendente o guarda; 4406 (destravou) não.
 reset; printf '%s\n' 'crit: Limiar.Tables[4405]' '      ALERTA MESA TRAVADA mesa t1: aplicando' > "$t/logs"; touch "$t/curl.fail"
 check "T3b mesa travada: sai 1" 1 "$(run)"; rm "$t/curl.fail"; : > "$t/logs"; : > "$t/sent"

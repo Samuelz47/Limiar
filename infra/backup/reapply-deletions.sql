@@ -30,6 +30,11 @@ SELECT l.id, l.pedida, u.status, u.created_at AS criada, u.last_seen_at AS vista
 \echo '== contas que o backup trouxe de volta (acao: excluir) e as que pedem conferencia (suspeita) =='
 SELECT id AS conta, pedida, acao, status, criada, vista, saldo, em_mesa FROM plano WHERE acao IN ('excluir', 'suspeita') ORDER BY acao DESC, pedida;
 
+-- Compra de fichas (03 §5.2, P-622): o banco voltou no tempo e o dinheiro não. A venda só religa depois de o PO refazer os comandos dele
+-- (lista compras-<data>.csv, conferida com os comprovantes) e rodar `compra conferir --dias 90`.
+UPDATE purchase_settings SET sales_enabled = false, sandbox_until = NULL, updated_at = now();
+\echo '== venda de fichas DESLIGADA: refaca os comandos de compra, confira com as lojas e so entao religue (infra/README.md) =='
+
 DO $reaplicar$
 DECLARE v record; v_feitas int := 0; v_mesa int := 0; v_fora int := 0;
 BEGIN

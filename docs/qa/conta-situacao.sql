@@ -30,7 +30,7 @@ SELECT f.id AS flag, f.kind AS tipo, f.created_at,
        (SELECT r.details->>'decisao' FROM security_flags r WHERE r.kind = 'flag_review' AND r.details->>'flag_id' = f.id::text
         ORDER BY r.id DESC LIMIT 1) AS ultima_decisao
 FROM security_flags f
-WHERE f.kind NOT IN ('flag_review', 'manual_adjust')
+WHERE f.kind NOT IN ('flag_review', 'manual_adjust', 'purchase_admin')
   AND (f.user_id = :'conta'::uuid OR f.details->>'from' = lower(:'conta') OR f.details->>'to' = lower(:'conta')
        OR f.details->'pair' ? lower(:'conta') OR f.details->'accounts' ? lower(:'conta'))
 ORDER BY f.id;
