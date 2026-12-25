@@ -73,6 +73,7 @@ internal sealed class FakeSale
     public long Price = 4900;
     public string Bundle = PurchaseStores.App;
     public DateTimeOffset PaidAt = DateTimeOffset.UtcNow;
+    public Action<JsonObject>? Body;        // Apple: muda a transação antes de assinar
 }
 
 /// <summary>
@@ -202,6 +203,7 @@ internal sealed class PurchaseStores : HttpMessageHandler
         if (s.Intent is not null) body["appAccountToken"] = s.Intent;
         if (s.Refunded || s.Percent is not null) body["revocationDate"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         if (s.Percent is not null) (body["revocationType"], body["revocationPercentage"]) = ("REFUND_PRORATED", s.Percent);
+        s.Body?.Invoke(body);
         return body;
     }
 

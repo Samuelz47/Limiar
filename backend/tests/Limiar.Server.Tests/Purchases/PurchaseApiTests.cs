@@ -211,6 +211,120 @@ public sealed class PurchaseApiTests(ManualAdjustFixture fx) : IClassFixture<Man
         Assert.Equal(1, _app.Count(4802, await _db.ScalarAsync($"SELECT id FROM purchases WHERE store_transaction_id = '{orphan.Number}'")));
     }
 
+    private static string Raw((HttpStatusCode Status, JsonElement Body) r) => r.Body.GetRawText();
+    private const string Final = """{"status":"rejected","finish":true}""", Held = """{"status":"rejected","finish":false}""";
+    private static readonly DateTimeOffset BeforeAnyAccount = DateTimeOffset.UtcNow.AddDays(-1);
+
+    private Task<long> RecordedAsync(FakeSale s, string where) =>
+        _db.ScalarAsync($"SELECT count(*) FROM purchases WHERE store_transaction_id = '{s.Number}' AND credited_at IS NULL AND {where}");
+
+    [Fact]
+    public async Task IAP_12_49_apple_finishes_what_a_former_account_left_and_holds_what_may_be_our_mistake()
+    {
+        var p = await PlayerAsync();
+        foreach (var intent in new[] { null, Guid.NewGuid().ToString("D") })
+        {
+            var left = Stores.Sell("apple", intent, edit: s => s.PaidAt = BeforeAnyAccount);
+            var lost = Stores.Sell("apple", intent); // a conta já existia: a abertura pode ter se perdido do nosso lado
+            for (var i = 0; i < 2; i++) Assert.Equal((Final, Held), (Raw(await ConfirmAsync(p, left)), Raw(await ConfirmAsync(p, lost))));
+            foreach (var s in new[] { left, lost })
+            {
+                Assert.Equal(1, await RecordedAsync(s, "state = 'rejected' AND reject_reason = 'no_account' AND alerts_due & 1 = 1"));
+                Assert.Equal(1, _app.Count(4802, await _db.ScalarAsync($"SELECT id FROM purchases WHERE store_transaction_id = '{s.Number}'")));
+            }
+            var google = Stores.Sell("google", intent, edit: s => s.PaidAt = BeforeAnyAccount);
+            Assert.Equal((Held, 0), (Raw(await ConfirmAsync(p, google)), google.Consumed));
+        }
+        Assert.Equal(2_000, await BalanceAsync(p));
+    }
+
+    [Fact]
+    public async Task IAP_12_49_the_purchase_of_a_leaving_account_is_final_before_and_after_it_is_gone()
+    {
+        var (gone, other) = (await PlayerAsync(), await PlayerAsync());
+        var apple = Stores.Sell("apple", await IntentAsync(gone, "apple"));
+        var google = Stores.Sell("google", await IntentAsync(gone));
+        await _db.ExecAsync($"SELECT limiar_request_deletion('{gone.UserId}', 'app', NULL, NULL)");
+        Assert.Equal("""{"status":"other_account","finish":true}""", Raw(await ConfirmAsync(other, apple)));
+        Assert.Equal("""{"status":"other_account","finish":false}""", Raw(await ConfirmAsync(other, google)));
+        await _db.ExecAsync($"SELECT limiar_finalize_deletion('{gone.UserId}')");
+        Assert.Equal(1, await RecordedAsync(apple, "state = 'rejected' AND user_id IS NULL"));
+        Assert.Equal((Final, Held), (Raw(await ConfirmAsync(other, apple)), Raw(await ConfirmAsync(other, google))));
+    }
+
+    [Fact]
+    public async Task IAP_49_each_refusal_of_apple_finishes_only_when_nobody_may_have_lost_paid_chips()
+    {
+        var p = await PlayerAsync();
+        async Task CheckAsync(string expected, string reason, Action<FakeSale> edit)
+        {
+            var sale = Stores.Sell("apple", await IntentAsync(p, "apple"), edit: edit);
+            for (var i = 0; i < 2; i++) Assert.Equal(expected, Raw(await ConfirmAsync(p, sale)));
+            Assert.Equal(1, await RecordedAsync(sale, $"state = 'rejected' AND reject_reason = '{reason}' AND (is_test OR alerts_due & 1 = 1)"));
+        }
+        await CheckAsync(Final, "quantity", s => s.Quantity = 2);
+        await CheckAsync(Final, "not_paid", s => s.Price = 0);
+        await CheckAsync(Held, "not_paid", s => s.Body = b => b["offerType"] = 3);          // oferta paga
+        p = await PlayerAsync(); // 10 confirmações por minuto
+        await CheckAsync(Held, "not_paid", s => s.Body = b => b["type"] = "Non-Consumable"); // produto mal cadastrado
+        await CheckAsync(Held, "not_paid", s => s.Body = b => b.Remove("price"));           // campo que faltou
+
+        Assert.Equal(0, await CommandAsync("sandbox", "ligar", "--dias", "1", "--operador", "po", "--motivo", "revisão da loja em andamento", "--confirmar"));
+        p = await PlayerAsync();
+        for (var i = 0; i < 2; i++) await _db.ExecAsync($"INSERT INTO purchases (store, store_transaction_id, sku, chips, is_test, state, store_checked_at, credited_at) VALUES ('apple', '{9_000 + i}', 'chips_80k', 100000, true, 'credited', now(), now())");
+        try { await CheckAsync(Final, "test_cap", s => s.Test = true); }
+        finally { await fx.SuperuserAsync("DELETE FROM purchases WHERE store_transaction_id IN ('9000', '9001')"); } // o teto do dia é de todos os testes
+        Assert.Equal(2_000, await BalanceAsync(p));
+    }
+
+    [Fact]
+    public async Task IAP_49_a_purchase_voided_before_the_credit_finishes_also_for_another_account_and_what_was_not_recorded_does_not()
+    {
+        var (a, b) = (await PlayerAsync(), await PlayerAsync());
+        var voided = Stores.Sell("apple", await IntentAsync(a, "apple"), edit: s => s.Refunded = true);
+        Assert.Equal("""{"status":"other_account","finish":true}""", Raw(await ConfirmAsync(b, voided)));
+        Assert.Equal("""{"status":"refunded","finish":true}""", Raw(await ConfirmAsync(a, voided)));
+        Assert.Equal(1, await RecordedAsync(voided, "state = 'voided'"));
+        var unknown = Stores.Sell("apple", await IntentAsync(a, "apple"), "chips_1m", s => s.Refunded = true);
+        Assert.Equal("""{"status":"refunded","finish":false}""", Raw(await ConfirmAsync(a, unknown)));
+        Assert.Equal(0, await RecordedAsync(unknown, "true"));
+
+        // Finalizada no aparelho, a Apple desfaz o reembolso: o aviso credita sem o app.
+        voided.Refunded = false;
+        Assert.Equal(HttpStatusCode.NoContent, await AppleAsync(PurchaseStores.Notification("REFUND_REVERSED", voided)));
+        Assert.Equal(7_000, await BalanceAsync(a));
+        voided.Refunded = true;
+        Assert.Equal(HttpStatusCode.NoContent, await AppleAsync(PurchaseStores.Notification("REFUND", voided)));
+        Assert.Equal(2_000, await BalanceAsync(a));
+        // E o reembolso de uma recusada já finalizada não move ficha nem vira erro.
+        var refused = Stores.Sell("apple", await IntentAsync(a, "apple"), edit: s => s.Quantity = 2);
+        Assert.Equal(Final, Raw(await ConfirmAsync(a, refused)));
+        refused.Refunded = true;
+        Assert.Equal(HttpStatusCode.NoContent, await AppleAsync(PurchaseStores.Notification("REFUND", refused)));
+        Assert.Equal((Final, 2_000), (Raw(await ConfirmAsync(a, refused)), await BalanceAsync(a)));
+    }
+
+    [Fact]
+    public async Task IAP_49_a_refusal_that_the_database_did_not_keep_never_says_finish()
+    {
+        var p = await PlayerAsync();
+        var sale = Stores.Sell("apple", await IntentAsync(p, "apple"), edit: s => s.Quantity = 2);
+        await fx.SuperuserAsync($"""
+            CREATE FUNCTION no_commit() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''disco cheio''; END';
+            CREATE CONSTRAINT TRIGGER no_commit AFTER UPDATE ON purchases DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.store_transaction_id = '{sale.Number}') EXECUTE FUNCTION no_commit();
+            """);
+        try
+        {
+            string answer;
+            try { answer = Raw(await ConfirmAsync(p, sale)); }
+            catch (Exception ex) { answer = ex.GetType().Name; }
+            Assert.DoesNotContain("finish", answer, StringComparison.Ordinal);
+            Assert.Equal(0, await RecordedAsync(sale, "true"));
+        }
+        finally { await fx.SuperuserAsync("DROP TRIGGER no_commit ON purchases; DROP FUNCTION no_commit()"); }
+        Assert.Equal(Final, Raw(await ConfirmAsync(p, sale)));
+    }
+
     [Fact]
     public async Task IAP_13_a_pending_payment_credits_by_itself_with_the_app_closed()
     {
