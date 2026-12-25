@@ -9,7 +9,7 @@
 | PR | Entrega | Veredito | SHA |
 |---|---|---|---|
 | #244 | M4-T39, etapa 1: spec da compra de fichas no servidor (`03` §3.9 e §5.2) | **Aprovado** (só a spec; o código terá revisão própria) | `a800e94` |
-| #245 | P-581: ordem única das travas no ledger | **Aprovado**; código igual ao de `8cb1272`, onde os testes rodaram | `9e86949` |
+| #245 | P-581: ordem única das travas no ledger | **Aprovado** | `4131e12` |
 | #246 | M4-T39, etapa 2: por ora, só a spec da D-211 | Spec **aprovada**; aguarda o código | `b6bd1c1` (spec) |
 | #243 | M4-T34: conta no app, parte de auth | aguarda ficar pronto | — |
 
@@ -30,7 +30,7 @@ A aprovação vale para o SHA da tabela; commit depois dele pede nova conferênc
 | SEC-R244-11 | Baixo | Mudanças de estado sem conta e recusas dos comandos do PO não escritas | corrigido |
 | SEC-R244-12 | Baixo | Staging e produção dividiriam os avisos da loja | corrigido (`03` §3.9.13) |
 | SEC-R244-13 a 15 | Info | Reembolso de SKU retirado da tabela; alerta repetido na varredura; conferência da lista de comandos na restauração | escritos na spec (#246); conferir no código |
-| SEC-R245-01 | Baixo | Sem a ordenação dos assentos no fim de mão, os testes novos continuavam passando, porque o índice já lê em ordem | caso pedido ao autor |
+| SEC-R245-01 | Baixo | Sem a ordenação dos assentos no fim de mão, os testes novos continuavam passando, porque o índice já lê em ordem | corrigido (caso sem índice) |
 
 ## #244: spec da compra de fichas
 
