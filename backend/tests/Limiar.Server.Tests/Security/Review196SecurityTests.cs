@@ -18,6 +18,7 @@ public sealed class Review196SecurityTests(PgContainerFixture pg)
     private const string Dead = "morta";
     private const int Gate = 196;
     private const int DeleteGate = 1_000;
+    private const int StartGate = 1_001;
 
     /// <summary>
     /// Oito mesas mortas, algumas com fichas perdidas de verdade, e em cada uma no máximo uma escrita em andamento: fim de mão parado
@@ -138,9 +139,10 @@ public sealed class Review196SecurityTests(PgContainerFixture pg)
     }
 
     /// <summary>
-    /// O resíduo aceito na D-160: a mistura de duas mãos ainda acontece se o <c>UPDATE</c> passa do prazo (<paramref name="queued"/>
-    /// falso) ou se ele chegou durante a espera, entrou na fila atrás do <c>LOCK</c> e só começou quando o boot a soltou. Nos dois, o
-    /// 4404 sai com a diferença exata, positiva ou negativa, e nada além dela muda.
+    /// O resíduo aceito na D-160: a mistura de duas mãos ainda acontece se o <c>UPDATE</c> só começa depois que o boot soltou o
+    /// <c>LOCK</c> e já paga o assento 0, porque chegou nessa hora ou durante a espera, na fila atrás do <c>LOCK</c>
+    /// (<paramref name="queued"/>). Nos dois, o 4404 sai com a diferença exata, positiva ou negativa, e nada além dela muda. O
+    /// <c>UPDATE</c> que já executava não mistura mais (P-581): ver o teste seguinte.
     /// </summary>
     [Theory]
     [InlineData(false, 300, 900)]
@@ -152,30 +154,14 @@ public sealed class Review196SecurityTests(PgContainerFixture pg)
         await using var db = await pg.CreateAsync();
         var users = await SeatTwoAsync(db);
         await using var gate = await HoldHandAsync(db);
-        await ExecAsync(gate, $"SELECT pg_advisory_lock({Gate}, {DeleteGate})"); // segura a devolução do assento 0 até o UPDATE estar no 1
-        var deadLedger = new LedgerService(db.DataSource, TimeSpan.FromSeconds(60));
-        await using var writer = await db.DataSource.OpenConnectionAsync();
-
-        var hand = Task.FromResult(0);
-        if (queued) await ExecAsync(writer, "BEGIN; LOCK TABLE table_escrow IN ROW EXCLUSIVE MODE");
-        else await StartHandAsync(1);
-
         var log = new ListLogger<EscrowRecoveryService>();
-        var boot = Recovery(new LedgerService(db.DataSource, TimeSpan.FromSeconds(queued ? 5 : 3)), db, log).StartingAsync(CancellationToken.None);
-        if (queued)
-        {
-            await UntilAsync(async () => await WaitingAsync(db) == 1);
-            await StartHandAsync(2);
-            await ExecAsync(writer, "ROLLBACK");
-        }
-        await UntilAsync(async () => await WaitingAsync(db, "= 'advisory'") == 2); // o UPDATE no assento 1 e o boot pagando o 0
-        await ExecAsync(gate, $"SELECT pg_advisory_unlock({Gate}, {DeleteGate})");
+        var (hand, boot) = await MixAsync(db, gate, users, first, second, queued, TimeSpan.FromSeconds(5), log);
         await UntilAsync(async () => await WaitingAsync(db, "IN ('transactionid', 'tuple')") == 1); // o boot espera o assento 1
         await ExecAsync(gate, $"SELECT pg_advisory_unlock({Gate}, 1)");
         await Task.WhenAll(hand, boot);
 
         var lost = 600 - second; // o assento 0 saiu com os 600 de antes da mão
-        Assert.Equal(!queued, log.Entries.Any(e => e.Message.Contains("não terminou em", StringComparison.Ordinal)));
+        Assert.DoesNotContain(log.Entries, e => e.Message.Contains("não terminou em", StringComparison.Ordinal));
         Assert.Equal((1_000L, 400 + second), (await db.Wallet.GetBalanceAsync(users[0]), await db.Wallet.GetBalanceAsync(users[1])));
         Assert.Equal([lost], Alerts(log, Dead));
         // O sinal da mistura para quem confere à mão (04 A7.3, regra 4): as chaves da mesa levam mãos diferentes.
@@ -183,17 +169,42 @@ public sealed class Review196SecurityTests(PgContainerFixture pg)
             (await db.TableLedgerAsync()).Select(l => l.IdempotencyKey).Where(k => k.StartsWith("crash:", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
         Assert.Empty(await db.Escrow.ListAsync());
         Assert.Equal(await db.GrantedAsync() - lost, await db.ChipsInSystemAsync());
-
-        async Task StartHandAsync(int waiting)
-        {
-            hand = deadLedger.PersistHandAsync(Dead, 1, [(1, second), (0, first)]); // alcança o assento 1 primeiro
-            await UntilAsync(async () => await WaitingAsync(db) == waiting);
-        }
     }
 
     /// <summary>
-    /// Com o prazo vencido, a partida só segue enquanto não precisa da linha que o <c>UPDATE</c> prende: nela, a devolução também vence
-    /// e a partida cai, sem alerta. O boot seguinte termina a mesa e dá o 4404 com a diferença exata, uma vez.
+    /// O <c>UPDATE</c> que já executava e passa do prazo (P-581): ele trava os assentos do menor para o maior, a mesma ordem do boot,
+    /// então o boot nunca paga um assento pela mão velha com o outro já na nova. Ele cai na primeira linha sem pagar ninguém, e o
+    /// boot seguinte paga a mão inteira, sem 4404. Antes, com o assento 1 no começo da lista, as duas mãos se misturavam.
+    /// </summary>
+    [Theory]
+    [InlineData(300, 900)]
+    [InlineData(900, 300)]
+    public async Task SEC_R196_update_running_past_the_deadline_never_mixes_two_hands(long first, long second)
+    {
+        await using var db = await pg.CreateAsync();
+        var users = await SeatTwoAsync(db);
+        await using var gate = await HoldHandAsync(db);
+        var hand = new LedgerService(db.DataSource, TimeSpan.FromSeconds(60)).PersistHandAsync(Dead, 1, [(1, second), (0, first)]);
+        await UntilAsync(async () => await WaitingAsync(db) == 1); // parado no UPDATE do assento 1
+
+        var log = new ListLogger<EscrowRecoveryService>();
+        await Assert.ThrowsAnyAsync<Exception>(() =>
+            Recovery(new LedgerService(db.DataSource, TimeSpan.FromSeconds(1)), db, log).StartingAsync(CancellationToken.None));
+        Assert.Contains(log.Entries, e => e.Message.Contains("não terminou em", StringComparison.Ordinal));
+        Assert.Equal(2, (await db.Escrow.ListAsync()).Count);
+
+        await ExecAsync(gate, $"SELECT pg_advisory_unlock({Gate}, 1)");
+        Assert.Equal(2, await hand);
+        await Recovery(db.Ledger, db, log).StartingAsync(CancellationToken.None);
+        Assert.Empty(Alerts(log, Dead));
+        Assert.Equal((400 + first, 400 + second), (await db.Wallet.GetBalanceAsync(users[0]), await db.Wallet.GetBalanceAsync(users[1])));
+        Assert.Empty(await db.Escrow.ListAsync());
+        Assert.Equal(await db.GrantedAsync(), await db.ChipsInSystemAsync());
+    }
+
+    /// <summary>
+    /// A partida só segue enquanto não precisa da linha que o <c>UPDATE</c> prende: nela, a devolução também vence e a partida cai,
+    /// sem alerta. O boot seguinte termina a mesa e dá o 4404 com a diferença exata, uma vez.
     /// </summary>
     [Fact]
     public async Task SEC_R196_boot_that_falls_on_the_stuck_row_leaves_the_alert_to_the_next_one()
@@ -201,12 +212,9 @@ public sealed class Review196SecurityTests(PgContainerFixture pg)
         await using var db = await pg.CreateAsync();
         var users = await SeatTwoAsync(db);
         await using var gate = await HoldHandAsync(db);
-        var hand = new LedgerService(db.DataSource, TimeSpan.FromSeconds(60)).PersistHandAsync(Dead, 1, [(1, 900), (0, 300)]);
-        await UntilAsync(async () => await WaitingAsync(db) == 1);
-
         var log = new ListLogger<EscrowRecoveryService>();
-        await Assert.ThrowsAnyAsync<Exception>(() =>
-            Recovery(new LedgerService(db.DataSource, TimeSpan.FromSeconds(1)), db, log).StartingAsync(CancellationToken.None));
+        var (hand, boot) = await MixAsync(db, gate, users, 300, 900, queued: false, TimeSpan.FromSeconds(3), log);
+        await Assert.ThrowsAnyAsync<Exception>(() => boot);
         Assert.Empty(Alerts(log, Dead));
         Assert.Equal(1_000, await db.Wallet.GetBalanceAsync(users[0]));
         Assert.Single(await db.Escrow.ListAsync());
@@ -218,6 +226,44 @@ public sealed class Review196SecurityTests(PgContainerFixture pg)
         Assert.Equal([-300L], Alerts(log, Dead));
         Assert.Equal(1_300, await db.Wallet.GetBalanceAsync(users[1]));
         Assert.Equal(await db.GrantedAsync() + 300, await db.ChipsInSystemAsync());
+    }
+
+    /// <summary>
+    /// Força a mistura: o boot paga o assento 0 pela mão velha e, antes de ele chegar ao 1, o <c>UPDATE</c> da mão nova o trava e
+    /// para nele (<see cref="Gate"/>, 1). Volta com o boot solto para esperar essa linha.
+    /// </summary>
+    private static async Task<(Task<int> Hand, Task Boot)> MixAsync(
+        PgDatabase db, NpgsqlConnection gate, string[] users, long first, long second, bool queued, TimeSpan deadline, ListLogger<EscrowRecoveryService> log)
+    {
+        var seat1 = $"hashtextextended('crash:{Dead}:1:0:{users[1]}', 0)"; // a chave da devolução do assento 1 segura o boot antes dele
+        await ExecAsync(gate, $"SELECT pg_advisory_lock({Gate}, {DeleteGate}), pg_advisory_lock({Gate}, {StartGate}), pg_advisory_lock({seat1})");
+        await using var writer = await db.DataSource.OpenConnectionAsync();
+        var hand = Task.FromResult(0);
+        if (queued) await ExecAsync(writer, "BEGIN; LOCK TABLE table_escrow IN ROW EXCLUSIVE MODE");
+
+        var boot = Recovery(new LedgerService(db.DataSource, deadline), db, log).StartingAsync(CancellationToken.None);
+        if (queued)
+        {
+            await UntilAsync(async () => await WaitingAsync(db) == 1);
+            StartHand();
+            await UntilAsync(async () => await WaitingAsync(db, "= 'relation'") == 2); // na fila, atrás do LOCK
+            await ExecAsync(writer, "ROLLBACK");
+        }
+        else
+        {
+            await UntilAsync(async () => await WaitingAsync(db, "= 'advisory'") == 1); // o boot pagando o assento 0
+            StartHand();
+        }
+        await UntilAsync(async () => await WaitingAsync(db, "= 'advisory'") == 2); // e o UPDATE no começo, sem linha travada
+        await ExecAsync(gate, $"SELECT pg_advisory_unlock({Gate}, {StartGate})");
+        await UntilAsync(async () => await WaitingAsync(db, "IN ('transactionid', 'tuple')") == 1); // o UPDATE espera o assento 0
+        await ExecAsync(gate, $"SELECT pg_advisory_unlock({Gate}, {DeleteGate})");
+        await UntilAsync(async () => await WaitingAsync(db, "= 'advisory'") == 2); // o UPDATE no assento 1 e o boot antes dele
+        await ExecAsync(gate, $"SELECT pg_advisory_unlock({seat1})");
+        return (hand, boot);
+
+        void StartHand() =>
+            hand = new LedgerService(db.DataSource, TimeSpan.FromSeconds(60)).PersistHandAsync(Dead, 1, [(1, second), (0, first)]);
     }
 
     /// <summary>
@@ -263,16 +309,21 @@ public sealed class Review196SecurityTests(PgContainerFixture pg)
         return users;
     }
 
-    /// <summary>Prende o <c>UPDATE</c> do assento 1 (chave 1) e o <c>DELETE</c> do assento 0 (<see cref="DeleteGate"/>, se tomada).</summary>
+    /// <summary>
+    /// Prende o <c>UPDATE</c> do assento 1 (chave 1) e, se tomadas, o <c>DELETE</c> do assento 0 (<see cref="DeleteGate"/>) e o
+    /// começo do <c>UPDATE</c>, antes da primeira linha (<see cref="StartGate"/>).
+    /// </summary>
     private static async Task<NpgsqlConnection> HoldHandAsync(PgDatabase db)
     {
         await db.ExecAsync($"""
             CREATE FUNCTION r196_hold() RETURNS trigger LANGUAGE plpgsql AS $$
             BEGIN
               IF TG_OP = 'DELETE' THEN PERFORM pg_advisory_xact_lock_shared({Gate}, {DeleteGate}); RETURN OLD; END IF;
+              IF TG_LEVEL = 'STATEMENT' THEN PERFORM pg_advisory_xact_lock_shared({Gate}, {StartGate}); RETURN NULL; END IF;
               PERFORM pg_advisory_xact_lock_shared({Gate}, 1);
               RETURN NEW;
             END $$;
+            CREATE TRIGGER r196_start BEFORE UPDATE ON table_escrow FOR EACH STATEMENT EXECUTE FUNCTION r196_hold();
             CREATE TRIGGER r196_update BEFORE UPDATE ON table_escrow FOR EACH ROW WHEN (OLD.seat = 1) EXECUTE FUNCTION r196_hold();
             CREATE TRIGGER r196_delete BEFORE DELETE ON table_escrow FOR EACH ROW WHEN (OLD.seat = 0) EXECUTE FUNCTION r196_hold();
             """);

@@ -51,9 +51,10 @@ public sealed record LedgerRecoveryReport(int Refunded, long ToWallets, long ToH
 /// <c>UNIQUE</c> na chave), escrow e <c>wallet_operations</c> (conteúdo, conta e desfecho da chave) mudam juntos.
 /// Todas as checagens vêm antes da 1ª escrita: falha não grava nada e a mesma chave pode ser tentada de novo.
 /// Ordem de travas (03 §5 regra 5): chave da operação → chave <c>revert:</c> (só nos estornos) → <c>users</c> do jogador
-/// (<c>FOR SHARE</c>, só no buy-in e na recompra: 03 §3.8.6) → escrow → carteira/banca.
+/// (<c>FOR SHARE</c>, só no buy-in e na recompra: 03 §3.8.6) → assento → carteira/banca. Quem já tem a conta nunca espera um assento.
 /// O estorno toma a chave <b>original</b> primeiro, como a operação que ele desfaz, então espera um commit dela em voo
-/// (P-137). O buy-in, que cria o escrow, trava a carteira e só lê o escrow.
+/// (P-137). O assento é a linha do escrow; no buy-in, que ainda não a tem, é uma trava consultiva do assento
+/// (<see cref="LockSeatForBuyInAsync"/>, P-581). O fim de mão trava várias linhas, sempre do menor assento para o maior.
 /// <para>
 /// Timeout curto (SEC-M4L-01): cada operação com chave tem <see cref="OperationTimeout"/> no total (abrir a conexão,
 /// esperar a trava da chave, as instruções e o commit; padrão 5 s, contra os 30 s do Npgsql), e cada leitura avulsa
@@ -170,9 +171,12 @@ public sealed class LedgerService(NpgsqlDataSource dataSource, TimeSpan? operati
             if (await FindOpAsync(c, tx, key, ct) is { } done) return Replay(done, op, null);
             // Conta suspensa, saindo ou excluída não tem débito novo (03 §3.8.6): como uma conta que não existe.
             if (owner.UserId is { } payer && !await PgSql.LockActiveAsync(c, tx, payer, ct)) return Fail(LedgerStatus.InsufficientBalance, 0);
+            await LockSeatForBuyInAsync(c, tx, tableId, seat, ct); // antes da conta (P-581)
             var balance = await LockAccountAsync(c, tx, owner, tier, ct);
             if (amount <= 0) return Fail(LedgerStatus.InvalidAmount, balance ?? 0);
 
+            // Com o assento e a conta travados, nenhum outro buy-in grava este assento nem outro escrow deste usuário: o que esta
+            // leitura não vê não aparece até o INSERT, que por isso nunca espera a linha de outra transação.
             await using (var seated = Cmd(c, tx,
                 "SELECT 1 FROM table_escrow WHERE (table_id = $1 AND seat = $2) OR (user_id IS NOT NULL AND user_id = $3) LIMIT 1",
                 Text(tableId), Small(seat), Uuid(owner.UserId)))
@@ -357,6 +361,10 @@ public sealed class LedgerService(NpgsqlDataSource dataSource, TimeSpan? operati
     /// <c>hand_number = BaseHand</c> (assento retido: o débito incerto que o escrow pode ter continua lá e comuta com o
     /// estorno <c>stack − débito</c>). Tudo numa instrução: ou a mão inteira grava, ou nada (o <c>CHECK (stack &gt;= 0)</c>
     /// recusa um delta que deixaria o escrow negativo). Cada assento casa com no máximo uma linha.
+    /// <para>
+    /// As linhas são travadas do menor assento para o maior (P-581), seja qual for a ordem de <paramref name="stacks"/> ou o plano:
+    /// o <c>UPDATE</c> só alcança um assento depois que <c>locked</c> o devolve, e ela trava em ordem.
+    /// </para>
     /// </summary>
     public async Task<int> PersistHandAsync(
         string tableId, long handNumber, IReadOnlyList<(int Seat, long Stack, long? BaseHand)> stacks, CancellationToken ct = default)
@@ -366,10 +374,13 @@ public sealed class LedgerService(NpgsqlDataSource dataSource, TimeSpan? operati
         foreach (var s in stacks)
             if (s.BaseHand is null) ArgumentOutOfRangeException.ThrowIfNegative(s.Stack);
         await using var cmd = Read("""
+            WITH locked AS MATERIALIZED (
+              SELECT seat FROM table_escrow WHERE table_id = $1 AND seat = ANY ($3::smallint[]) ORDER BY seat FOR UPDATE)
             UPDATE table_escrow e
                SET stack = CASE WHEN v.base_hand IS NULL THEN v.stack ELSE e.stack + v.stack END,
                    hand_number = $2, updated_at = now()
             FROM unnest($3::smallint[], $4::bigint[], $5::bigint[]) AS v(seat, stack, base_hand)
+              JOIN locked ON locked.seat = v.seat
             WHERE e.table_id = $1 AND e.seat = v.seat
               AND CASE WHEN v.base_hand IS NULL THEN e.hand_number < $2
                        ELSE e.hand_number = v.base_hand AND v.base_hand < $2 END
@@ -622,6 +633,15 @@ public sealed class LedgerService(NpgsqlDataSource dataSource, TimeSpan? operati
             """, ct, Text(key), Text(op.Kind), Text(op.Owner.Type), Uuid(op.Owner.UserId), Tier(op.Tier),
             Text(op.TableId), Small(op.Seat), Big(op.Amount), Big(after),
             new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Varchar, Value = (object?)outcome ?? DBNull.Value });
+
+    /// <summary>
+    /// Trava do assento no buy-in (P-581), que ainda não tem a linha do escrow para travar: dois buy-ins no mesmo assento passam
+    /// um de cada vez, e o segundo espera <b>sem</b> a conta na mão. Só o buy-in a toma, uma por transação; as outras operações
+    /// travam a linha. Colisão do hash só serializa dois assentos à toa.
+    /// </summary>
+    private static async Task LockSeatForBuyInAsync(NpgsqlConnection c, NpgsqlTransaction tx, string tableId, int seat, CancellationToken ct) =>
+        await ExecAsync(c, tx, "SELECT pg_advisory_xact_lock($1, hashtext($2))", ct,
+            new NpgsqlParameter<int> { TypedValue = PgSql.SeatLockSpace }, Text($"{tableId}:{seat.ToString(CultureInfo.InvariantCulture)}"));
 
     private static async Task<LedgerEscrow?> LockEscrowAsync(NpgsqlConnection c, NpgsqlTransaction tx, string tableId, int seat, CancellationToken ct) =>
         (await ReadEscrowAsync(c, tx, "WHERE table_id = $1 AND seat = $2 FOR UPDATE", ct, Text(tableId), Small(seat))).FirstOrDefault();
