@@ -9,7 +9,7 @@
 | PR | Entrega | Veredito | SHA |
 |---|---|---|---|
 | #244 | M4-T39, etapa 1: spec da compra de fichas no servidor (`03` §3.9 e §5.2) | **Aprovado** (só a spec; o código terá revisão própria) | `a800e94` |
-| a abrir | P-581: ordem das travas no ledger | aguarda o PR | — |
+| #245 | P-581: ordem única das travas no ledger | Código certo, **sem veto**; a aprovação final sai no SHA com um caso de teste e a frase da P-616 | revisado em `8cb1272` |
 | #243 | M4-T34: conta no app, parte de auth | aguarda ficar pronto | — |
 
 A aprovação vale para o SHA da tabela; commit depois dele pede nova conferência.
@@ -29,6 +29,7 @@ A aprovação vale para o SHA da tabela; commit depois dele pede nova conferênc
 | SEC-R244-11 | Baixo | Mudanças de estado sem conta e recusas dos comandos do PO não escritas | corrigido |
 | SEC-R244-12 | Baixo | Staging e produção dividiriam os avisos da loja | corrigido (`03` §3.9.13) |
 | SEC-R244-13 a 15 | Info | Reembolso de SKU retirado da tabela; alerta repetido na varredura; conferência da lista de comandos na restauração | para a etapa 2 |
+| SEC-R245-01 | Baixo | Sem a ordenação dos assentos no fim de mão, os testes novos continuavam passando, porque o índice já lê em ordem | caso pedido ao autor |
 
 ## #244: spec da compra de fichas
 
@@ -51,6 +52,17 @@ Lida inteira contra `02` §8, `03` §3.8 e §5 e a documentação da Apple e do 
 **P-620 (decide o PO):** o Security apoia as três escolhas. (a) Reembolso parcial da loja só avisa. (b) A compra recusada no Google espera os 3 dias, porque servidor que não devolve dinheiro sozinho dá menos poder a uma chave roubada. (c) Conta saindo não recebe; o app avisa antes de excluir se há compra pendente (M4-T40), porque na Apple o dinheiro não volta sozinho.
 
 **P-638 (nova, decide o PO):** no Google, o 2º pagamento com a mesma abertura pode ser recusado, e o dinheiro volta em 3 dias, ou creditado com alerta. O Security recomenda recusar. Sem resposta, credita com alerta (`02` §8.2).
+
+## #245: ordem das travas (P-581)
+
+| Ponto | Conclusão |
+|---|---|
+| Causa | Confirmada: o buy-in esperava o assento com a conta na mão, e o fim de mão travava os assentos na ordem da lista ou do plano |
+| Ordem nova | Assento antes da conta no buy-in; assentos em ordem crescente no fim de mão. Lidas todas as operações do ledger, a exclusão, a loja, as recompensas, os anúncios, a limpeza e os SQL manuais: nenhuma espera um assento com a conta na mão |
+| Janela forçada | Os testes do autor falham no código antigo com `40P01` (o ciclo de três e dois dos três planos) e passam no novo. A repetição do `P_137` não prova nada, e o autor diz isso |
+| Carga do Security | 16 tarefas em 3 assentos, com a mesma chave 3 vezes ao mesmo tempo e uma exclusão no meio. Novo: 14.973 operações, 0 deadlocks, nenhum efeito duplo, ledger = carteiras = bancas. Antigo: 11.486 operações, 180 deadlocks |
+| `Review196SecurityTests` (D-160) | Nada afrouxado. O arquivo antigo falha no código novo porque a mistura de duas mãos que ele forçava não acontece mais; as asserções de carteira, 4404, chaves e conservação são as mesmas |
+| Compra de fichas (`03` §5.2 do #244) | Coerente: a compra entra depois da conta e nunca espera um assento. Conferir de novo no código |
 
 ## P-623: id interno da compra no ledger da conta excluída
 
