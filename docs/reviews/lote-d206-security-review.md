@@ -30,6 +30,12 @@ A aprovação vale para o SHA da tabela; commit depois dele pede nova conferênc
 | SEC-R244-11 | Baixo | Mudanças de estado sem conta e recusas dos comandos do PO não escritas | corrigido |
 | SEC-R244-12 | Baixo | Staging e produção dividiriam os avisos da loja | corrigido (`03` §3.9.13) |
 | SEC-R244-13 a 15 | Info | Reembolso de SKU retirado da tabela; alerta repetido na varredura; conferência da lista de comandos na restauração | escritos na spec (#246); conferir no código |
+| SEC-R243-01 | Médio | Conta que já existia era vinculada sem toque ao perfil de jogos do aparelho, e o vínculo não se desfaz: o dono do perfil passaria a abri-la | corrigido (pergunta antes; nunca sem toque) |
+| SEC-R243-02 | Baixo | Vincular, trocar ou excluir valia para a conta em uso quando o pedido saía da fila, não para a do toque | corrigido |
+| SEC-R243-03 | Baixo | A nota de exclusão sem resposta não dizia de qual conta era | corrigido |
+| SEC-R243-04 | Baixo | Activity do SDK do Play Games exportada, sem uso no app (P-633) | corrigido (removida; o build recusa outra) |
+| SEC-R243-05 | Baixo | O SDK oferecia criar perfil do Play Games na abertura, fora do que a Política diz | corrigido |
+| SEC-R243-06 | Baixo | Sem rede na renovação, o `SALVAR` sumia sem salvar nem avisar | pedido ao autor |
 | SEC-R245-01 | Baixo | Sem a ordenação dos assentos no fim de mão, os testes novos continuavam passando, porque o índice já lê em ordem | corrigido (caso sem índice) |
 
 ## #244: spec da compra de fichas
@@ -64,6 +70,23 @@ Lida inteira contra `02` §8, `03` §3.8 e §5 e a documentação da Apple e do 
 | Carga do Security | 16 tarefas em 3 assentos, com a mesma chave 3 vezes ao mesmo tempo e uma exclusão no meio. Novo: 14.973 operações, 0 deadlocks, nenhum efeito duplo, ledger = carteiras = bancas. Antigo: 11.486 operações, 180 deadlocks |
 | `Review196SecurityTests` (D-160) | Nada afrouxado. O arquivo antigo falha no código novo porque a mistura de duas mãos que ele forçava não acontece mais; as asserções de carteira, 4404, chaves e conservação são as mesmas |
 | Compra de fichas (`03` §5.2 do #244) | Coerente: a compra entra depois da conta e nunca espera um assento. Conferir de novo no código |
+
+## #243: conta no app, parte de auth
+
+Lidos a sessão, o controlador, as rotas, o canal nativo, os manifestos e o código da activity exportada no SDK 22.1.0. Testes do Security no Flutter 3.50.4. **O iOS foi revisado só por leitura: nunca compilou (P-631).** Nada rodou em aparelho (P-630).
+
+| Ponto | Conclusão |
+|---|---|
+| Refresh | Um pedido por vez, inclusive com vincular, trocar e excluir no meio; a resposta perdida da exclusão não vira conta nova |
+| Canal nativo | Só a prova sai: o código de uso único no Android; no iOS, a assinatura e o id persistente. Nada do jogador é lido nem vai para log |
+| Tokens e notas | No Keychain e no Keystore, sem backup; as notas locais só guardam o id da conta |
+| Conta suspensa | `403` mantém os tokens e não cria outra conta; o `403` do perfil não bloqueia a conta em uso |
+| Conflito | Os dois saldos vêm do servidor, com o aviso do que se perde; nada é somado |
+| Ids do build | O release sem ids falha, e o guarda recusa os fictícios do CI. No release, os dois vão na linha de comando |
+| **P-633** | **Decidida: remover.** A activity só reabre o app e encerra o processo; não expõe dado, mas qualquer app podia chamá-la |
+| Política × SDK | Não batiam: o kit coleta uso e diagnóstico na abertura, também de quem recusa. Textos com o Orquestrador (P-632) |
+
+**P-639 (nova, Baixo):** a v1.0 não desfaz um vínculo com o perfil errado. Decidir depois do lançamento se o atendimento faz isso à mão.
 
 ## P-623: id interno da compra no ledger da conta excluída
 
