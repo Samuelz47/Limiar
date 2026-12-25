@@ -14,6 +14,13 @@ O controlador dos dados do Limiar ("o jogo") é **Samuel Gomes**, pessoa física
 
 O jogo é só para **maiores de 18 anos** e não é dirigido a crianças nem adolescentes. Se soubermos que uma conta é de menor de 18 anos, apagamos a conta e os dados dela. Pai, mãe ou responsável pode pedir isso pelo nosso e-mail.
 
+⏳ **Em construção.**<!-- M4-T43 --> A cada abertura, o app pergunta à loja do seu aparelho (Google Play ou App Store) se você tem 18 anos ou mais; a loja pode pedir a sua autorização.
+
+- **Se ela informar que você é menor,** o jogo não abre. O bloqueio acontece só no aparelho: ele não nos avisa e não apaga sozinho uma conta que já exista. Peça a exclusão pelo nosso e-mail, com o código da conta que aparece na tela.
+- **Se a idade estiver errada,** corrija na conta da loja ou escreva para a gente.
+- **Se a loja não informar a idade,** você joga, mas não compra fichas.
+- **A resposta fica só na memória do app.** Não a gravamos nem a usamos em anúncios. Ao abrir uma compra, o servidor recebe apenas se ela está liberada ou não (4.3).
+
 ## 3. Resumo
 
 - Você pode **excluir a conta** no app ou pelo site (seção 11).
@@ -58,7 +65,7 @@ Um código embaralhado continua sendo um dado ligado à sua conta: ele não torn
 | Pedido de compra | Quando você toca em comprar, o servidor cria um código que liga a compra à sua conta, com a hora e o código embaralhado do aparelho (4.2), mesmo que você desista |
 | Reembolso e fichas a devolver | Se a loja devolveu o dinheiro e quantas fichas ainda faltam descontar |
 | Atendimento da compra | Cada reembolso ou revisão que fazemos à mão, com a data, o motivo e quem operou |
-| Liberação por idade | A loja informa ao app se você tem **18 anos ou mais**. O servidor usa a resposta na hora e guarda só se a compra está **liberada ou não**, nunca a faixa de idade nem a resposta da loja. Não pedimos sua data de nascimento |
+| Liberação por idade | A loja informa ao app se você tem **18 anos ou mais**. Ao abrir uma compra, o app manda ao servidor só se ela está **liberada ou não**, nunca a faixa de idade nem a resposta da loja. Não pedimos sua data de nascimento |
 
 À loja enviamos um **código da compra**, e não o identificador da sua conta. Se precisarmos devolver o dinheiro fora da loja, você nos informa uma chave Pix por e-mail, usada só para essa devolução; ela fica no e-mail e no comprovante, pelo prazo dos e-mails ligados a uma compra (seção 10).
 
@@ -121,7 +128,7 @@ As bases são as do art. 7º da [Lei Geral de Proteção de Dados (LGPD)](https:
 | Evitar contas múltiplas, combinação de jogadas, automação e fraude | Códigos do aparelho e do IP, mãos, sinais de abuso | Legítimo interesse: proteger o jogo e os jogadores (IX e art. 10) |
 | Auditoria, disputas e correção de saldo | Mãos, movimentações, registros técnicos | Execução do contrato (V), legítimo interesse (IX) e defesa em disputas (VI) |
 | Segurança, estabilidade e recuperação de desastres | Registros técnicos, cópias de segurança | Legítimo interesse (IX) e dever de segurança (art. 46) |
-| Saber se você tem 18 anos para comprar ⏳ | Resposta de idade da loja | Obrigação legal: proteger menores, ECA Digital (inciso II) |
+| Saber se você tem 18 anos, para jogar e para comprar ⏳ | Resposta de idade da loja, lida no aparelho | Obrigação legal: proteger menores, ECA Digital (inciso II) |
 | Saber se a lei da sua região exige aviso de consentimento e o botão `Privacidade dos anúncios` | No mínimo o endereço IP | Legítimo interesse (IX). Não é consentimento, porque o contato acontece antes dele |
 | Mostrar anúncios **não personalizados** nos vídeos, medir e evitar fraude | Dados do kit do Google (seção 7) | Legítimo interesse (IX): é o que sustenta o jogo grátis |
 
@@ -129,7 +136,7 @@ Onde a base é o legítimo interesse, usamos só o necessário. Você pode se op
 
 ## 6. Regras automáticas
 
-Algumas decisões são automáticas: limitar a criação de contas por rede, dar o bônus de boas-vindas uma vez por aparelho e não sentar na mesma mesa contas do mesmo aparelho ou rede. ⏳ Com a compra de fichas, também limitar a 3 compras por dia quem está na primeira semana comprando e suspender compras novas depois de três reembolsos. Os sinais de abuso **não punem ninguém sozinhos**: uma pessoa analisa antes. Você pode pedir a **revisão** de qualquer decisão automática pelo nosso e-mail (art. 20 da LGPD).
+⏳ O jogo não abre se a loja informar que você é menor de 18 anos (seção 2). Outras decisões também são automáticas: limitar a criação de contas por rede, dar o bônus de boas-vindas uma vez por aparelho e não sentar na mesma mesa contas do mesmo aparelho ou rede. ⏳ Com a compra de fichas, também limitar a 3 compras por dia quem está na primeira semana comprando e suspender compras novas depois de três reembolsos. Os sinais de abuso **não punem ninguém sozinhos**: uma pessoa analisa antes. Você pode pedir a **revisão** de qualquer decisão automática pelo nosso e-mail (art. 20 da LGPD).
 
 ## 7. Anúncios do Google (AdMob)
 

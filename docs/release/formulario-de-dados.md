@@ -43,7 +43,7 @@ Tudo criptografado em trânsito (TLS). A coleta do Ad ID no Android é opcional 
 | Sinais de abuso | Contas envolvidas, tipo de sinal e referências às mãos (`04` A5) | Prevenção de fraude | Sim | Não |
 | Registros técnicos (logs) e backups | Logs com o ID da conta; backup diário do banco, cifrado na cópia remota; cópia semanal automática do servidor inteiro feita pela hospedagem | Segurança e recuperação | Sim | Só com a hospedagem e com o Google Cloud, que recebe apenas a cópia cifrada |
 | Compras de fichas ⏳ | Conta, pacote, fichas, preço, loja, número da transação, situação, datas, reembolso e fichas a devolver; o cartão fica com a loja | Entregar e devolver fichas, prevenção de fraude, obrigações legais | Sim | Não (a loja já os tem; não vendemos nem repassamos) |
-| Faixa de idade informada pela loja ⏳ | O servidor a usa na hora e guarda só "compra liberada ou não"; nem a faixa, nem a resposta da loja, nem data de nascimento | Cumprir a lei (menores) | Sim | Não |
+| Faixa de idade informada pela loja ⏳ | Lida **no aparelho** a cada abertura (M4-T43) e mantida só na memória. O servidor recebe apenas "compra liberada ou não", ao abrir uma compra; nem a faixa, nem a resposta da loja, nem data de nascimento | Cumprir a lei (menores) | Só "liberada ou não" | Não |
 | Vínculo com o perfil de jogos | Só um código embaralhado (HMAC) do identificador do jogador do Play Games ou do Game Center; sem nome, foto, e-mail ou token | Recuperar a conta | Sim | O Google/a Apple confirmam o perfil; não vendemos nem repassamos |
 | Localização precisa, contatos, fotos, microfone, câmera, saúde, mensagens, **dados de cartão** | **Não coleta** | — | — | — |
 
@@ -67,7 +67,7 @@ Respostas propostas.
 | **Informações pessoais: kit do Play Games, nome de jogador e avatar** da conta de jogos (segundo o [Google](https://developer.android.com/games/pgs/data-collection)) | **Coletados** pelo kit; funcionamento do app (recuperar a conta); **opcional** (dá para jogar sem perfil de jogos) | M4-T34; conferir a página no dia do envio |
 | **Atividade no app e desempenho: kit do Play Games, uso e diagnóstico** | **Coletados** pelo kit sozinho, para estabilidade e melhoria do kit; finalidade: análise. **Obrigatória**: o kit liga na abertura do app, também para convidado, e a página do Google não oferece desligar. Criptografados em trânsito; o jogador apaga os dados da conta de jogos pelo perfil do Play Games ou pela conta Google | M4-T34; idem |
 | **Informações financeiras: histórico de compras** ⏳ | **Coletado**, não compartilhado; funcionamento do app, prevenção de fraude e conformidade legal; só se o jogador comprar | M4-T39 |
-| **Informações pessoais: outras informações** ⏳ (faixa de idade da loja) | **Coletada**, não compartilhada; funcionamento do app e conformidade legal | M4-T39; conferir no console qual categoria a loja pede |
+| **Informações pessoais: outras informações** ⏳ (compra liberada ou não por idade) | **Coletada**, não compartilhada; funcionamento do app e conformidade legal; só se o jogador comprar. A faixa não sai do aparelho, então não conta como coletada; declarar o "liberada ou não" é o lado seguro | M4-T39, M4-T43; conferir no console qual categoria a loja pede |
 | **Informações do app e desempenho: relatórios de falhas e diagnóstico** | Coletados e compartilhados pelo SDK de anúncios (análise, prevenção de fraude) e coletados pelo do Play Games (análise) | §1; linha do Play Games |
 | **Atividade no app: outro conteúdo gerado pelo usuário / histórico** | Histórico de mãos e saldo ficam no servidor; **não** compartilhados com terceiros | §2 |
 | Dados opcionais ou obrigatórios? | Responder **obrigatória** para os dados de uso e diagnóstico do Play Games (linha acima) e para os do kit de anúncios: abrir o Perfil já contata o Google, sem o jogador pedir vídeo. Só o ID de publicidade é controlável (o jogador pode apagá-lo). Declarar a mais é o lado seguro | §1 |
@@ -90,7 +90,7 @@ Pontos que o PO confere no Play Console:
 | **Localização: aproximada** | Coletada pelo SDK a partir do IP; publicidade |
 | **Dados de uso: dados de publicidade** | Coletados pelo SDK |
 | **Compras: histórico de compras** ⏳ | Coletado, **ligado à identidade**, funcionalidade do app e prevenção de fraude; não usado para rastreamento |
-| **Outros dados** ⏳ (faixa de idade) | Coletada, ligada à conta, funcionalidade do app; não usada para rastreamento |
+| **Outros dados** ⏳ (compra liberada ou não por idade) | Coletada, ligada à conta, funcionalidade do app; a faixa de idade não sai do aparelho; não usada para rastreamento |
 | Contatos, fotos, dados de cartão, saúde, conteúdo do usuário | Não coleta |
 
 **Rastreamento (ATT): proposta = não rastrear.** O app só pede anúncio não personalizado no Brasil, então **não publique no AdMob a mensagem de explicação do IDFA** (ela está salva como rascunho, P-206). Sem ela o aviso de rastreamento não aparece, o kit não recebe o IDFA e o rótulo fica **"rastreamento: não"**. O `Info.plist` segue com `NSUserTrackingUsageDescription` e `SKAdNetworkItems` (M4-T28); se a revisão da Apple reclamar de o texto existir sem o aviso, a correção é remover a chave numa task do app. Se um dia o PO quiser anúncio personalizado, publica a mensagem, muda o rótulo para "sim" e atualiza a Política antes.
@@ -138,6 +138,7 @@ Na Apple, a resposta de jogo de azar frequente dá **18+**. No Play, a faixa é 
 ## Changelog
 | Data | ID | Resumo | Autor |
 |---|---|---|---|
+| 2026-12-25 | D-213 | §2, §3 e §4: a faixa de idade é lida no aparelho e não sai dele; o servidor só recebe "compra liberada ou não" (M4-T43) | Game Designer & Economista |
 | 2026-12-24 | D-180 | Compra de fichas (D-184), exclusão e vínculo de conta nas respostas; §6 novo (IARC/Apple); proposta de não rastrear (ATT); sem pontos pendentes de revisão jurídica (M4-T37) | Game Designer & Economista |
 | 2026-12-23 | D-172 | Política em rascunho (`politica-de-privacidade.md`); §1: as 24 h valem só no mesmo processo do app; §2: datas, recompensas, sessões de anúncio, sinais de abuso, logs, backups e retenção; §6: onde a política cobre cada item (P-64, P-250) | Orquestrador / Mobile & Game Feel Dev |
 | 2026-12-20 | D-096 | Primeira versão (M4-T28, P-170, P-198): dados do SDK segundo o Google, dados do Limiar, rascunho do Data safety e do App Privacy, permissões do manifesto | Mobile & Game Feel Dev |

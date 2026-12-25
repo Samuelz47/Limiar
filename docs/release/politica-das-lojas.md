@@ -228,7 +228,7 @@ Só o que está no texto oficial; o enquadramento seria de um advogado. Sem ele,
 
 **Se o inciso VI nos alcançar:**
 - art. 15, I e II: verificação de idade eficaz e impedimento efetivo do acesso;
-- art. 15, §2º: para os incisos VI a X, o fornecedor deve "vedar a criação de contas e perfis por crianças e adolescentes" e "identificar e remover" as que existirem. O app hoje cria a conta convidada em silêncio no primeiro acesso, sem perguntar idade.
+- art. 15, §2º: para os incisos VI a X, o fornecedor deve "vedar a criação de contas e perfis por crianças e adolescentes" e "identificar e remover" as que existirem. Com a M4-T43, o app não cria conta quando a loja informa menor, mas cria sem sinal (opção B, §7.4).
 
 **De onde vem a vedação à autodeclaração:**
 - art. 9º, §1º, da **Lei** 15.211: para o que for "impróprio, inadequado ou proibido para menores de 18", verificação "a cada acesso", "vedada a autodeclaração" `[B4]`;
@@ -244,7 +244,7 @@ Só o que está no texto oficial; o enquadramento seria de um advogado. Sem ele,
 | Se o Rewarded com fichas apostáveis é aceito | A política não trata; só o AdMob responde (§3.2) |
 | Se os revisores aceitam as capturas e os textos | Julgamento caso a caso |
 | Se existe norma do Ministério da Fazenda sobre jogo gratuito simulado | Busca em sites do governo não achou; isso não prova que não exista |
-| Se o sinal de idade da loja basta para um jogo com aposta simulada e venda de fichas | O guia da ANPD não cita o caso (§7.4) |
+| Se o sinal de idade da loja basta para um jogo com aposta simulada e venda de fichas | O guia da ANPD não cita o caso. O PO aceitou o risco com a opção B (§7.4, D-205) |
 | Se vender fichas sem saque é lícito | A lei não trata do caso, e o STF ainda julga o Tema 924. Risco aceito pelo PO (§7.5, P-567) |
 | Quais impostos o PO paga na venda e como declarar | Os contratos deixam a conta com ele (§7.6), sem dizer quais; contador |
 | Se só anúncio, sem venda, já torna público o endereço no Play | A página diz "monetize on Google Play", sem definir. Com a venda, a pergunta perde efeito |
@@ -297,7 +297,7 @@ As regras do jogo estão em `02` §8. Aqui está o que as lojas, o AdMob e a lei
 
 ### 7.4 Classificação e idade
 
-Links de §7.4 consultados em 2026-12-24. **O PO aprovou a opção B em 2026-12-24 (D-205; proposta na D-202).** O código é a M4-T43.
+Links de §7.4 consultados em 2026-12-24. **O PO aprovou a opção B em 2026-12-24 (D-205; proposta na D-202).** O código é a M4-T43, com a spec em `02` §8.3 e `05` §4.9 (D-213), que valem sobre §7.4.5.
 
 #### 7.4.1 Classificação
 
@@ -583,3 +583,4 @@ Quais impostos são, quanto somam e se mudam entre CPF e CNPJ: pergunta para con
 | 2026-12-24 | D-190 | M4-T38 (D-184): venda de fichas. §7 nova (lojas, idade, lei, taxas, dados públicos e passo a passo do PO); pergunta ao AdMob de §3.2 reescrita; trechos que diziam que ficha não se compra corrigidos; R0, D4 e J0; as fontes viram §8; decisão do PO de lançar com a venda ligada (P-567) | Game Designer & Economista |
 | 2026-12-24 | D-202 | P-568 (idade): §7.4 refeita com a lei (leituras estreita e larga), o sinal de cada loja no Brasil, quatro opções comparadas e a **proposta** de pedir o sinal na abertura do app e barrar só quem a loja disser que é menor. A decisão é do PO; nada muda em `02` nem no código até lá | Game Designer & Economista |
 | 2026-12-24 | D-205 | §7.4: opção B aprovada (sinal de idade na abertura); vira a M4-T43 | Orquestrador (decisão do PO) |
+| 2026-12-25 | D-213 | M4-T43: §7.4 aponta para a spec em `02` §8.3 e `05` §4.9; §5 (J2) e §6 em dia com a opção B | Game Designer & Economista |

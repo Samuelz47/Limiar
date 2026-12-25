@@ -217,11 +217,19 @@ Decisão do PO (2026-12-24): **não há teto de gasto** por dia nem por mês. O 
 ### 8.3 Idade
 
 - O app é só para **maiores de 18 anos** (mesma faixa dos Termos e das lojas).
-- A compra exige o **sinal de idade da loja** (Play Age Signals no Android, Declared Age Range no iOS) dizendo **18 ou mais**. Sinal de menor, sem resposta, recusado pelo usuário ou API ausente: a compra não abre. Perguntar "você tem 18 anos?" não substitui o sinal. (IAP-06)
-- Ex.: sinal `18+` → abre; `16-17` → não abre; loja sem resposta → "Não foi possível confirmar sua idade pela loja. A compra fica indisponível."
-- O servidor guarda só **liberada ou não**; nunca a faixa de idade nem a resposta da loja.
+- **A cada abertura**, antes de criar conta e antes de qualquer anúncio, o app lê o **sinal de idade da loja** (Play Age Signals no Android, Declared Age Range no iOS). Regra aprovada pelo PO (P-568, D-205); telas, limite de tempo e leitura do sinal no `05` §4.9.
+
+| Sinal | Jogar | Comprar fichas | Ex. |
+|---|---|---|---|
+| **Menor de 18** | Não: tela de bloqueio, sem conta nova e sem anúncio | Não | `16-17` → bloqueio |
+| **18 ou mais** | Sim | Sim, se nada mais impedir (§8.2) | `18+` → joga e compra |
+| **Sem sinal** (não compartilhado, sem resposta, erro, API ausente) | Sim, com as fontes grátis | Não | Loja sem resposta → joga; na compra: "Não foi possível confirmar sua idade pela loja. A compra fica indisponível." |
+
+- Perguntar "você tem 18 anos?" não substitui o sinal. (IAP-06)
+- Um menor sem sinal joga: é o risco que o PO aceitou na opção B (`politica-das-lojas.md` §7.4.4).
+- **Conta que já existe num aparelho com sinal de menor:** fica parada, sem débito nem crédito. O app não avisa o servidor e não apaga nada sozinho, porque a loja pode estar errada; a tela mostra como contestar e como pedir a exclusão. Fichas em mesa seguem a regra de desconexão de sempre.
+- O app manda ao servidor só **liberada ou não**, e só ao abrir uma compra; nunca a faixa de idade nem a resposta da loja. No aparelho, a faixa fica só na memória.
 - O sinal chega pelo app e um app adulterado pode mentir: ele cumpre o dever de idade, não protege dinheiro. A proteção das fichas é o recibo (§8.5).
-- Quem não puder comprar continua com as fontes grátis. Se o sinal de menor deve fechar **o app inteiro** é decisão do PO (P-568).
 
 ### 8.4 Onde e como vender (sem pressão)
 
@@ -356,7 +364,7 @@ Soma dos débitos: 1.000 + 3.500 + 300 + 200 = 5.000, igual ao pacote.
 
 **Sinal pedido ao Security (`04` A5): `purchase_transfer_suspect`.** Conta A comprou nos últimos 7 dias e, desde a compra, perdeu para **um mesmo humano B** um líquido ≥ 5.000 fichas **e** ≥ 50% do que comprou. Não depende de haver reembolso. O líquido do par é, em cada mão, a perda de A dividida entre os ganhadores na proporção do ganho de cada um, menos o caminho inverso. "Desde a compra" = desde a mais antiga dentro da janela. Bot entra na divisão dos ganhos, mas nunca é B. (IAP-23)
 - **Segundo gatilho:** quando A é reembolsada, a conta é refeita sobre todas as mãos de A desde a compra que ainda existam (até 30 dias). Sem ele, bastaria esperar o 8º dia. Ex.: A compra 15.000 no dia 1, entrega 12.000 a B no dia 10 e é reembolsada no dia 12: 80% → flag.
-- **No reembolso, havendo B, a revisão é na hora:** a flag de B sai junto com um aviso ao PO, mesmo com dívida abaixo de 35.000, e segue o procedimento da P-509. As fichas repassadas são o que resta a proteger. A devolução do dinheiro a A **não espera** a revisão. No exemplo acima, o aviso sai no dia 12, no mesmo momento do reembolso.
+- **No reembolso, havendo B, a revisão não espera o job de 1 h:** a flag de B sai em até 10 min, junto com um aviso ao PO, mesmo com dívida abaixo de 35.000, e segue o procedimento da P-509. As fichas repassadas são o que resta a proteger. A devolução do dinheiro a A **não espera** a revisão. No exemplo acima, o aviso sai no dia 12, em até 10 min depois do reembolso.
 - Ex.: A comprou 15.000. Numa mão, A perde 6.000; B ganha 4.000 e C ganha 2.000 → 4.000 vão para o par A→B. Noutra, A perde 5.000 só para B, e em outra B perde 1.000 para A: líquido 8.000 ≥ 5.000 e 53% ≥ 50% → flag. Com 7.000 (47%) não marca.
 - Como toda flag da v1.0, só gera revisão manual: ninguém perde ficha nem conta automaticamente. As fichas que já estão com B ficam lá até a revisão.
 
@@ -427,7 +435,7 @@ Na tela de compra, antes do botão: quantidade e preço da loja; "Fichas são vi
 |---|---|
 | IAP-01 | SKU → quantidade fixa; SKU desconhecido não credita |
 | IAP-02 a IAP-05 | Não usados: eram do teto de gasto, retirado pelo PO antes do merge |
-| IAP-06 | Só o sinal `18+` abre a compra |
+| IAP-06 | Só o sinal `18+` abre a compra (a abertura do app: MOB-08 a MOB-12, `04` B5) |
 | IAP-07, IAP-08 | Sentado não compra; sugestão do lobby não muda de regra |
 | IAP-09 a IAP-14 | Entrega (tabela de §8.5) |
 | IAP-15 a IAP-21 | Reembolso e dívida (§8.6), com a conservação de §5 verde em cada passo |
@@ -449,3 +457,4 @@ Na tela de compra, antes do botão: quantidade e preço da loja; "Fichas são vi
 | 2026-12-19 | D-086 | M4-T12: nomes das salas alinhados ao app e à ficha da loja (Novato / Intermediária / Alta; P-67); §5 ganha as definições e o ponteiro para `docs/qa/economy-queries.sql`, com o shop como ralo na conservação (P-103). Nenhum número mudou; `economy.json` confirmado como final de v1.0 | Game Designer & Economista |
 | 2026-12-24 | D-190 | M4-T38, compra de fichas com dinheiro real (D-184): cabeçalho e §1 (quarta fonte, paga), §5 (métricas, conservação) e §8 nova (quatro pacotes aprovados pelo PO, sem teto de gasto, idade, entrega, conservação sem o ajuste de mesa (P-507), reembolso com dívida de fichas, repasse, textos, testes IAP-01 e IAP-06..IAP-33 propostos; correções da revisão do Security, SEC-R220-01 a 07 e pedidos à M4-T39). Decisões do PO: reembolso sempre nos 7 dias e, depois, só com fichas não gastas; dívida de fichas; trava do comprador novo | Game Designer & Economista |
 | 2026-12-25 | D-211 | §8.2: exceção ao "pago é entregue" no Google Play: o 2º pagamento do mesmo pedido de compra não credita e o Google devolve o dinheiro (IAP-48). Nenhum preço mudou | Backend & Engine Dev (decisão do PO) |
+| 2026-12-25 | D-213 | M4-T43 (P-568, P-596): §8.3 com a regra dos 18 anos na abertura (menor não entra; sem sinal joga e não compra) e o que acontece com conta que já existe; §8.7: o aviso de repasse no reembolso sai em até 10 min, como o código faz (D-210). Nenhum número da economia mudou | Game Designer & Economista |

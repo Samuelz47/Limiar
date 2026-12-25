@@ -17,6 +17,7 @@ Ao instalar ou usar o Limiar ("o jogo"), você aceita estes Termos. Como tratamo
 ## 3. Quem pode jogar
 
 - Só **maiores de 18 anos**. Essa é a regra do jogo, mesmo que a loja mostre uma faixa etária diferente.
+- ⏳ **Em construção.**<!-- M4-T43 --> A cada abertura, o app consulta a idade informada pela loja do seu aparelho. Se ela disser que você é menor de 18 anos, o jogo não abre. Se a idade estiver errada, corrija na conta da loja ou escreva para o nosso contato.
 - Se soubermos que uma conta é de menor de 18 anos, vamos encerrá-la e apagar os dados dela. Se o menor tiver comprado fichas, o responsável pode pedir o reembolso à loja ou pelo nosso contato.
 
 ## 4. Fichas virtuais
