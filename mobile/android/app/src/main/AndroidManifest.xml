@@ -35,6 +35,16 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- Play Games (M4-T34, D-209): o SDK se inicializa sozinho por este provider e já tenta a
+             entrada automática. Sem os ids no build (build.gradle.kts), ele fica desligado. -->
+        <provider
+            android:name="com.google.android.gms.games.provider.PlayGamesInitProvider"
+            android:authorities="${applicationId}.playgamesinitprovider"
+            android:enabled="${playGamesEnabled}"
+            android:exported="false" />
+        <meta-data
+            android:name="com.google.android.gms.games.APP_ID"
+            android:value="@string/play_games_app_id" />
         <!-- AdMob (M4-T8): ID do APP. Em dev/staging é o ID de teste do Google; no release vem de
              -PadmobAppId=ca-app-pub-...~... (build.gradle.kts). Só Rewarded: nenhum banner/intersticial. -->
         <meta-data

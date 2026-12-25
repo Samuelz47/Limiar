@@ -3146,6 +3146,15 @@ const String kAndroidAdsNotices =
     'mQzupGKKFIoBcBqL757kc6PrKb4JGLmrOZpIMAzkF5ef1CZZk9BM8uEJXQOLKdpG8DtCp9mwT2M+'
     '9/QApKMcCwZ24CD8NFvAQxvOxMjKZdsjcXskbo/E7ZG4PRK3R+L/7SPx1/8CvjhtNeaFCwA=';
 
+/// Avisos dos AARs do Play Games que os do AdMob não trazem, e os nomes dos repetidos.
+const String kAndroidGamesNotices =
+    'H4sIAAAAAAAC/11RTU8CMRD9K5M9eyAQYuINQQ3LQSIXE0PIUKbr7Hanm9mugMb/brtEEG/vq53p'
+    '61em1BAG2mV38JZNZKeed6+AIj5gYC9Ah4aUa5KADhxvFfWY3cAlGxQNS3HtcR3TK2FrSZOCTdVy'
+    'kdD0nUxFCo+KNe29VjA5D2tTYIZFcTr0oOoVluqFEi1aaxzHRRJ56vADIZ8txlfsNrF8+Lwtpz3C'
+    'CjUgzKUk058rY3CD1xPzdi6B1Df/V8lXDRm2xxN+geF48AtHg/EZjnp14YNjuSAwXn0XWKi/q+rF'
+    'wwaDr9nY7q/WxobR8Wc/ORnxzcEb7+C+Sw22YGMReVw9mSu0tEQ15HDr6Nz7OlpC+/SR6+8fxgaZ'
+    'm9kBAAA=';
+
 /// https://developer.android.com/studio/terms
 const String kAndroidSdkTerms =
     'H4sIAAAAAAAC/8VbW5caOZJ+n1+h45epOofGXZd2X+YJV2GbaQpqgbK3HgUIUDvJZPJSmP31+0WE'

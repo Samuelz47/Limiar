@@ -49,6 +49,15 @@ AARS = [
      "5e57065e411d985f4e4eb0cd028c617c3a5d3bf836d20fc524ec23a0df39af75"),
 ]
 
+# Play Games (M4-T34, D-209): o SDK e o `play-services-base`, que ele traz. Os AARs de cima já cobrem
+# `basement` e `tasks`.
+GAMES_AARS = [
+    ("com.google.android.gms", "play-services-games-v2", "22.1.0",
+     "da31b7a5a8682a0b00428999de1a26fc537b06db755c0d15e57e0eac1f000043"),
+    ("com.google.android.gms", "play-services-base", "18.5.0",
+     "59a5c0c2da12311d75d965ce1f419498536b1a167fb28ff7dfc2dfd9cefa4157"),
+]
+
 # O pod do AdMob publicado em https://cdn.cocoapods.org (Google-Mobile-Ads-SDK); o `LICENSE` dele
 # traz os avisos. O do UMP (GoogleUserMessagingPlatform) não traz arquivo de licença.
 IOS_ADS = (
@@ -112,10 +121,10 @@ def android_sdk_terms():
     return text
 
 
-def android_notices():
+def android_notices(aars):
     """[[componentes, texto]], um por texto distinto (compara ignorando espaços)."""
     seen = {}
-    for group, artifact, version, sha in AARS:
+    for group, artifact, version, sha in aars:
         url = f"{MAVEN}/{group.replace('.', '/')}/{artifact}/{version}/{artifact}-{version}.aar"
         aar = zipfile.ZipFile(io.BytesIO(checked(fetch(url), sha, artifact)))
         index = json.loads(aar.read("third_party_licenses.json"))
@@ -135,6 +144,18 @@ def ios_ads_notices():
     return archive.extractfile("./LICENSE").read().decode("utf-8", "replace")
 
 
+def games_notices(ads):
+    """Só os textos que os AARs do AdMob ainda não mostram; os repetidos vão só pelo nome."""
+    known = {" ".join(text.split()).lower() for _, text in ads}
+    games = android_notices(GAMES_AARS)
+    repeated = sorted(
+        {name for names, text in games if " ".join(text.split()).lower() in known for name in names},
+        key=str.lower,
+    )
+    new = [item for item in games if " ".join(item[1].split()).lower() not in known]
+    return {"repeated": repeated, "new": new}
+
+
 def packed(name, value):
     data = gzip.compress(value.encode("utf-8"), 9, mtime=0)
     lines = textwrap.wrap(base64.b64encode(data).decode(), 76)
@@ -146,12 +167,15 @@ def main():
     url, sha = APACHE
     apache = checked(fetch(url), sha, "Apache 2.0").decode("utf-8")
     assert "'''" not in apache
+    ads = android_notices(AARS)
     parts = [
         "// GERADO por mobile/tool/gen_native_licenses.py (P-548). Não editar à mão.\n"
         "// Os blocos em base64 são texto UTF-8 comprimido com gzip.\n",
         f"const String kApacheLicense = r'''\n{apache}''';\n",
         "/// `[[componentes, texto]]` em JSON: avisos dos AARs do AdMob e do UMP.\n"
-        + packed("kAndroidAdsNotices", json.dumps(android_notices(), ensure_ascii=False)),
+        + packed("kAndroidAdsNotices", json.dumps(ads, ensure_ascii=False)),
+        "/// Avisos dos AARs do Play Games que os do AdMob não trazem, e os nomes dos repetidos.\n"
+        + packed("kAndroidGamesNotices", json.dumps(games_notices(ads), ensure_ascii=False)),
         f"/// {ANDROID_SDK_TERMS_URL}\n" + packed("kAndroidSdkTerms", android_sdk_terms()),
         "/// `LICENSE` do pod Google-Mobile-Ads-SDK 13.13.0.\n"
         + packed("kIosAdsNotices", ios_ads_notices()),

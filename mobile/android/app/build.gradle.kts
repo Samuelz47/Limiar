@@ -15,6 +15,19 @@ val admobTestAppIdPrefix = "ca-app-pub-3940256099942544~"
 val admobAppId: String =
     (project.findProperty("admobAppId") as String?) ?: "${admobTestAppIdPrefix}3347511713"
 
+// Play Games (M4-T34, D-209): ids do console, só na configuração do build (nunca no repositório, que é
+// público):
+//   flutter build appbundle --release ... -PplayGamesAppId=<id do projeto do Play Games>
+//     -PplayGamesServerClientId=<client id OAuth "Web" do servidor>.apps.googleusercontent.com
+// (ou as duas propriedades em ~/.gradle/gradle.properties). Sem elas, debug e profile saem com a loja
+// "indisponível" (o provider que inicializa o SDK fica desligado) e o RELEASE falha. O CI passa ids
+// fictícios, que tools/check_release_defines.sh recusa.
+val playGamesAppId: String = (project.findProperty("playGamesAppId") as String?) ?: ""
+val playGamesServerClientId: String = (project.findProperty("playGamesServerClientId") as String?) ?: ""
+val playGamesReady: Boolean =
+    Regex("^[0-9]{8,20}$").matches(playGamesAppId) &&
+        Regex("^[0-9]+-[A-Za-z0-9_]+\\.apps\\.googleusercontent\\.com$").matches(playGamesServerClientId)
+
 // SEC-R121-02 (P-196): um build de RELEASE com o ID de app de teste **falha**: o release sairia sem
 // receita (e, com `Ads__AdMob__AdUnitIds` vazio no servidor, creditando anúncio de teste em prod).
 gradle.taskGraph.whenReady {
@@ -27,6 +40,13 @@ gradle.taskGraph.whenReady {
         throw GradleException(
             "Build de release com o ID de APP de teste do AdMob. " +
                 "Passe -PadmobAppId=ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY (conta AdMob do PO).",
+        )
+    }
+    if (release && !playGamesReady) {
+        throw GradleException(
+            "Build de release sem os ids do Google Play Games (ausentes ou fora do formato). " +
+                "Passe -PplayGamesAppId=<id do projeto> e " +
+                "-PplayGamesServerClientId=<client id Web>.apps.googleusercontent.com (docs/05 §4.8.5).",
         )
     }
 }
@@ -49,6 +69,13 @@ android {
         versionName = flutter.versionName
         // AdMob (M4-T8, P-113): ID do APP no manifesto (`admobAppId`, definido acima).
         manifestPlaceholders["admobAppId"] = admobAppId
+        manifestPlaceholders["playGamesEnabled"] = playGamesReady.toString()
+        resValue("string", "play_games_app_id", if (playGamesReady) playGamesAppId else "")
+        resValue("string", "play_games_server_client_id", if (playGamesReady) playGamesServerClientId else "")
+    }
+
+    buildFeatures {
+        resValues = true
     }
 
     buildTypes {
@@ -104,4 +131,10 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // Play Games Services v2 (M4-T34, D-209; Android SDK License): versão fixa. Ao subir, atualizar
+    // tool/gen_native_licenses.py e rodar de novo.
+    implementation("com.google.android.gms:play-services-games-v2:22.1.0")
 }

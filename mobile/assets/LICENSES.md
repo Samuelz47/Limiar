@@ -134,6 +134,7 @@ O Flutter registra sozinho as licenças dos pacotes Dart. As das bibliotecas nat
 | Na tela | Biblioteca (versão conferida) | Licença | Fonte do texto |
 |---|---|---|---|
 | AdMob e UMP (Android) | `play-services-ads` 25.5.0 e `play-services-ads-api` 25.5.0, `user-messaging-platform` 4.0.0 | Android SDK License (POM de cada um) | https://developer.android.com/studio/terms (versão de 2026-04-28) e o `third_party_licenses.{json,txt}` de dentro dos AARs (também de `play-services-basement`, `-tasks`, `-appset`, `-ads-identifier`, `-measurement-sdk-api` e `hsdp`) |
+| Google Play Games (Android) | `play-services-games-v2` 22.1.0 e `play-services-base` 18.5.0 (M4-T34, D-209; consultadas em 2026-12-25) | Android SDK License (POM de cada um) | os mesmos termos e o `third_party_licenses.{json,txt}` de dentro dos AARs. O Game Center (GameKit) é do sistema, sem aviso próprio |
 | AndroidX | as usadas pelo app e pelos plugins (`core`, `constraintlayout`, `lifecycle`, `datastore`, `preference`, `annotation`, `webkit`) | Apache 2.0 | https://www.apache.org/licenses/LICENSE-2.0.txt |
 | Kotlin (Android) | `kotlin-stdlib` e `kotlinx-coroutines` (POMs) | Apache 2.0 | idem |
 | Tink (Android) | `tink-android` 1.23.0 (POM), do `flutter_secure_storage` | Apache 2.0; leva dentro o Protocol Buffers (BSD) | idem; o aviso do Protocol Buffers vem dos AARs do Google |
