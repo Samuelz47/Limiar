@@ -1,0 +1,136 @@
+using System.Collections.Concurrent;
+using Limiar.Persistence;
+using Limiar.Server.Config;
+using Limiar.Server.Security.Jobs;
+using Limiar.Server.Wallet;
+
+namespace Limiar.Server.Purchases;
+
+/// <summary>O que o app fica sabendo. <c>Verdict</c> diferente de <c>Found</c>: nada foi gravado.</summary>
+public sealed record ConfirmResult(StoreVerdict Verdict, ChipPurchaseResult? Result = null);
+
+/// <summary>
+/// Compra de fichas (03 §3.9): consulta a loja <b>antes</b> de abrir transação, aplica o que ela disse e faz o que vem depois do COMMIT
+/// (consumo no Google, alertas, cálculo do repasse). App, aviso e varredura entram todos por <see cref="ProcessAsync"/>.
+/// </summary>
+public sealed class PurchaseService(
+    PgPurchaseStore store, IEnumerable<IStorePurchaseClient> clients, EconomyConfig economy, TransferSuspect transfers, PgSecurityJobStore flags,
+    TimeProvider time, ILogger<PurchaseService> log, PgWalletService? wallet = null)
+{
+    private static readonly TimeSpan ForgedLogEvery = TimeSpan.FromMinutes(1), UnknownSkuLogEvery = TimeSpan.FromHours(1);
+    private readonly Dictionary<string, IStorePurchaseClient> _clients = clients.ToDictionary(c => c.Store);
+    private readonly SemaphoreSlim _calls = new(16, 16);
+    private readonly SemaphoreSlim _alerts = new(1, 1);
+    private readonly ConcurrentDictionary<string, (int Count, DateTimeOffset Logged)> _forged = new();
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _unknownSku = new();
+
+    public PurchaseLimits Limits { get; } = LimitsOf(economy);
+
+    public static PurchaseLimits LimitsOf(EconomyConfig economy)
+    {
+        ArgumentNullException.ThrowIfNull(economy);
+        var s = economy.ChipStore;
+        return new PurchaseLimits(s.Packs.ToDictionary(p => p.Sku, p => (long)p.Chips), s.RefundAbuse.Count, TimeSpan.FromDays(s.RefundAbuse.WindowDays),
+            TimeSpan.FromDays(s.NewBuyerGuard.AccountDays), s.NewBuyerGuard.MaxPurchases, TimeSpan.FromHours(s.NewBuyerGuard.PerHours),
+            TimeSpan.FromMinutes(s.NewBuyerGuard.OpenIntentMinutes), s.RefundNoQuestionsDays, s.LargeDebtAlertChips, s.SandboxReviewDailyChips);
+    }
+
+    public bool IsConfigured(string name) => _clients.ContainsKey(name);
+    public IStorePurchaseClient? Client(string name) => _clients.GetValueOrDefault(name);
+
+    /// <summary>
+    /// Consulta e aplica. <paramref name="voided"/>: a transação veio da lista de anuladas do Google, que vale como reembolso mesmo que o
+    /// pedido ainda diga "pago" (contestação no cartão).
+    /// </summary>
+    public async Task<ConfirmResult> ProcessAsync(string name, string proof, bool voided, CancellationToken ct)
+    {
+        if (Client(name) is not { } client) return new ConfirmResult(StoreVerdict.Unavailable);
+        if (!client.IsProof(proof)) return new ConfirmResult(StoreVerdict.Invalid);
+        if (!await _calls.WaitAsync(0, ct)) return new ConfirmResult(StoreVerdict.Unavailable);
+        StoreAnswer answer;
+        try
+        {
+            var sandbox = name == StorePurchase.Apple && (await store.GetSettingsAsync(ct)).SandboxUntil > time.GetUtcNow();
+            answer = await client.QueryAsync(proof, sandbox, ct);
+        }
+        finally { _calls.Release(); }
+        if (answer.Purchase is not { } p) return new ConfirmResult(answer.Verdict);
+        if (voided && p is { Store: StorePurchase.Google, TransactionId: not null, Money: StoreMoney.Paid or StoreMoney.Unsettled }) p = p with { Money = StoreMoney.Refunded };
+
+        var start = wallet?.BeginBalanceChange() ?? 0;
+        var r = await store.ApplyAsync(p, time.GetUtcNow(), Limits, ct);
+        if (r is { UserId: { } user, Balance: { } balance }) wallet?.NotifyBalance(user, balance, start);
+        switch (r.Outcome)
+        {
+            case ChipPurchaseOutcome.Credited: PurchaseLog.Credited(log, r.Id!.Value, r.Chips, r.DebtPaid); break;
+            case ChipPurchaseOutcome.UnknownSku: LogUnknownSku(name); return new ConfirmResult(StoreVerdict.Unavailable, r);
+            case ChipPurchaseOutcome.Unsettled: return new ConfirmResult(StoreVerdict.Unavailable, r);
+            case ChipPurchaseOutcome.Refunded when r.Reason == "google_paid_after_refund": PurchaseLog.PaidAfterRefund(log, r.Id!.Value); break;
+        }
+        // O efeito já está gravado: o resto não falha a resposta, e a varredura o termina.
+        try
+        {
+            if (r.NeedsConsume) await ConsumeAsync(client, r.Id!.Value, p.Sku, proof, ct);
+            await FlushAlertsAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { PurchaseLog.SweepFailed(log, ex); }
+        return new ConfirmResult(StoreVerdict.Found, r);
+    }
+
+    public async Task ConsumeAsync(IStorePurchaseClient client, long id, string sku, string proof, CancellationToken ct)
+    {
+        if (await client.ConsumeAsync(sku, proof, ct)) await store.MarkConsumedAsync(id, time.GetUtcNow(), ct);
+    }
+
+    /// <summary>
+    /// Escreve os alertas que as transações deixaram devidos e faz o cálculo de repasse pendente. Uma vez por alerta neste processo; se ele
+    /// cair entre o log e a marca, repete: melhor avisar duas vezes do que nenhuma.
+    /// </summary>
+    public async Task FlushAlertsAsync(CancellationToken ct)
+    {
+        await _alerts.WaitAsync(ct);
+        try
+        {
+            foreach (var a in await store.ListAlertsAsync(ct))
+            {
+                var due = PurchaseAlerts.None;
+                if (a.Due.HasFlag(PurchaseAlerts.TransferCheck))
+                {
+                    var now = time.GetUtcNow();
+                    var found = await transfers.FindAsync(now, a.Id, ct);
+                    if (found.Count > 0)
+                    {
+                        await flags.InsertNewAsync(found, now, ct);
+                        due = PurchaseAlerts.TransferSuspect;
+                    }
+                }
+                PurchaseLog.Write(log, a);
+                await store.MarkAlertsAsync(a.Id, a.Due, due & ~a.Due, ct);
+                if ((due & ~a.Due) != 0)
+                {
+                    PurchaseLog.TransferSuspect(log, a.Id);
+                    await store.MarkAlertsAsync(a.Id, due, ct: ct);
+                }
+            }
+        }
+        finally { _alerts.Release(); }
+    }
+
+    /// <summary>Recibo ou aviso que não é da loja: contado em memória e registrado no máximo uma vez por minuto (SEC-R220-02).</summary>
+    public void CountForged(string name, string what)
+    {
+        var now = time.GetUtcNow();
+        var key = name + "/" + what;
+        var state = _forged.AddOrUpdate(key, _ => (1, DateTimeOffset.MinValue), (_, s) => (s.Count + 1, s.Logged));
+        if (now - state.Logged < ForgedLogEvery || !_forged.TryUpdate(key, (0, now), state)) return;
+        PurchaseLog.Forged(log, state.Count, what, name);
+    }
+
+    private void LogUnknownSku(string name)
+    {
+        var now = time.GetUtcNow();
+        if (_unknownSku.TryGetValue(name, out var last) && now - last < UnknownSkuLogEvery) return;
+        _unknownSku[name] = now;
+        PurchaseLog.UnknownSku(log, name);
+    }
+}

@@ -4,7 +4,8 @@ namespace Limiar.Persistence;
 
 public enum LedgerReason
 {
-    SignupGrant, DailyLogin, AdReward, TableBuyin, TableCashout, ShopPurchase, CrashRefund, AdminAdjust, AccountDeleted
+    SignupGrant, DailyLogin, AdReward, TableBuyin, TableCashout, ShopPurchase, CrashRefund, AdminAdjust, AccountDeleted,
+    ChipPurchase, PurchaseRefund, PurchaseRefundReversed
 }
 
 public enum RewardKind { Login, Ad }
