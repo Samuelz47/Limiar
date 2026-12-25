@@ -16,11 +16,11 @@ O jogo é só para **maiores de 18 anos** e não é dirigido a crianças nem ado
 
 ## 3. Resumo
 
-- Você pode **excluir a conta** no app ou pelo site (seção 11). ⏳ **Em construção.**<!-- M4-T33, M4-T34 -->
+- Você pode **excluir a conta** no app ou pelo site (seção 11).
 - Você não precisa informar nome real, e-mail, telefone, senha nem documento para jogar.
 - Guardamos o necessário para o jogo funcionar (fichas, itens, mãos jogadas) e para evitar abuso (códigos gerados a partir de um identificador do aparelho e do endereço de rede).
 - Há **vídeos premiados opcionais** do Google (AdMob). O app fala com o Google **antes** de você responder a qualquer aviso de consentimento (seção 7).
-- **Não vendemos seus dados.** Não usamos ferramentas de análise nem de relatório de falhas além do que o kit de anúncios do Google traz.
+- **Não vendemos seus dados.** Não usamos ferramentas de análise nem de relatório de falhas além do que os kits do Google trazem: o de anúncios (seção 7) e, no Android, o do Play Games (4.4).
 
 ## 4. Quais dados tratamos
 
@@ -55,7 +55,9 @@ Um código embaralhado continua sendo um dado ligado à sua conta: ele não torn
 | Dado | O que é |
 |---|---|
 | Compra | A conta, o pacote, o número de fichas, o preço, a loja, o número da transação, a situação e as datas |
+| Pedido de compra | Quando você toca em comprar, o servidor cria um código que liga a compra à sua conta, com a hora e o código embaralhado do aparelho (4.2), mesmo que você desista |
 | Reembolso e fichas a devolver | Se a loja devolveu o dinheiro e quantas fichas ainda faltam descontar |
+| Atendimento da compra | Cada reembolso ou revisão que fazemos à mão, com a data, o motivo e quem operou |
 | Liberação por idade | A loja informa ao app se você tem **18 anos ou mais**. O servidor usa a resposta na hora e guarda só se a compra está **liberada ou não**, nunca a faixa de idade nem a resposta da loja. Não pedimos sua data de nascimento |
 
 À loja enviamos um **código da compra**, e não o identificador da sua conta. Se precisarmos devolver o dinheiro fora da loja, você nos informa uma chave Pix por e-mail, usada só para essa devolução; ela fica no e-mail e no comprovante, pelo prazo dos e-mails ligados a uma compra (seção 10).
@@ -64,11 +66,15 @@ Para a proteção contra fraude (limite de compras de quem acabou de começar a 
 
 ### 4.4 Salvar a conta e excluir
 
-⏳ **Em construção.**<!-- M4-T33, M4-T34 -->
-
 Se o seu celular já estiver com o **Google Play Games** (Android) ou o **Game Center** (iOS), o app pode usar esse perfil para salvar a conta e recuperá-la em outro aparelho. Não há cadastro nem senha, e recusar não impede de jogar. O app pode pedir essa entrada ao sistema já na abertura.
 
-Do perfil, o nosso servidor guarda **somente um código embaralhado do identificador do jogador**. Não guardamos o nome, a foto, o e-mail nem os códigos de acesso da loja. O Google e a Apple tratam os dados do serviço de jogos deles conforme as políticas próprias; o kit do Google Play Games, por exemplo, [declara coletar](https://developer.android.com/games/pgs/data-collection) o nome de jogador e o avatar da conta de jogos e dados de uso do kit. Uma conta salva no Android não abre no iPhone pelo perfil de jogos, e vice-versa.
+Na primeira abertura, se o perfil estiver disponível, a conta já nasce salva nele. Uma conta que já existe só é salva com o seu toque. **Quem usar esse perfil abre a conta em outro aparelho**, e não dá para trocar de perfil depois.
+
+Do perfil, o nosso servidor guarda **somente um código embaralhado do identificador do jogador**. Não guardamos o nome, a foto, o e-mail nem os códigos de acesso da loja. O Google e a Apple tratam os dados do serviço de jogos deles conforme as políticas próprias.
+
+**No Android, o kit do Google Play Games liga toda vez que o app abre, também para quem joga como convidado ou recusa salvar a conta.** O Google [declara](https://developer.android.com/games/pgs/data-collection) que o kit coleta sozinho dados de **uso** e de **diagnóstico**, para melhorar o próprio kit, e o nome de jogador e o avatar de quem tem conta de jogos. O Google não oferece uma opção para o app desligar essa coleta. Os dados vão criptografados, e você pode apagar os da sua conta de jogos no perfil do Play Games ou na sua conta Google.
+
+Uma conta salva no Android não abre no iPhone pelo perfil de jogos, e vice-versa.
 
 ### 4.5 Anúncios
 
@@ -107,6 +113,7 @@ As bases são as do art. 7º da [Lei Geral de Proteção de Dados (LGPD)](https:
 | Para quê | Dados | Base legal |
 |---|---|---|
 | Salvar a conta e recuperá-la em outro aparelho, quando você usa o perfil de jogos | Código embaralhado do identificador de jogador | Execução do contrato (V) |
+| Oferecer o salvamento da conta pelo Google Play Games (Android) | Dados de uso e de diagnóstico que o kit do Google coleta (4.4) | Legítimo interesse (IX): sem o kit, não há como salvar nem recuperar a conta |
 | Excluir a conta a seu pedido | Conta, fichas, identificadores | Obrigação legal (II) e execução do contrato (V) |
 | Criar a conta e fazer o jogo funcionar | Conta, fichas, itens, mãos, acesso | Execução do contrato com você (inciso V) |
 | Creditar a recompensa de um vídeo que você pediu | Identificador da conta, sessão de anúncio, confirmação do Google | Execução do contrato (inciso V) |
@@ -155,7 +162,7 @@ Pela documentação do kit de anúncios do Google: endereço IP (que pode indica
 | Google (anúncios e consentimento) | Identificador da conta e código da sessão do vídeo, mais o que o kit coleta (seção 7) |
 | Empresa que hospeda o servidor | Os dados do servidor, para operá-lo, inclusive as cópias automáticas dele |
 | Google (Google Cloud), que guarda a nossa cópia de segurança externa | Só a cópia **cifrada** (seção 9) |
-| App Store e Google Play (e os serviços de jogos deles) | Distribuem o jogo, confirmam o perfil de jogos quando você o usa e, nas compras, cobram o pagamento, conforme as políticas deles |
+| App Store e Google Play (e os serviços de jogos deles) | Distribuem o jogo, confirmam o perfil de jogos quando você o usa, no Android recebem os dados do kit do Play Games (4.4) e, nas compras, cobram o pagamento, conforme as políticas deles |
 | Autoridades | Quando a lei ou uma ordem válida exigir |
 
 Só trabalhamos com empresas que protegem os dados. Os avisos de operação enviados ao administrador levam só códigos de evento e contagens, sem dados de jogadores.
@@ -164,7 +171,7 @@ Só trabalhamos com empresas que protegem os dados. Os avisos de operação envi
 
 **O servidor do jogo e as cópias automáticas que a empresa de hospedagem faz dele ficam no Brasil.**
 
-O Google trata dados fora do Brasil: os de anúncios, usando as [cláusulas-padrão da LGPD](https://business.safety.google/controllerterms/) (art. 33 da LGPD), e os e-mails que você nos manda, no serviço de e-mail dele.
+O Google trata dados fora do Brasil: os de anúncios, usando as [cláusulas-padrão da LGPD](https://business.safety.google/controllerterms/) (art. 33 da LGPD); os do kit do Play Games, conforme os termos e a política dele; e os e-mails que você nos manda, no serviço de e-mail dele.
 
 ### A nossa cópia de segurança vai para os Estados Unidos
 
@@ -189,17 +196,19 @@ O Google trata dados fora do Brasil: os de anúncios, usando as [cláusulas-padr
 | Conta, nome, itens e saldo | Enquanto a conta existir. Não apagamos contas por falta de uso |
 | Vínculo com o perfil de jogos, itens liberados, sessões e registro de bônus e vídeos | Enquanto a conta existir; apagados na exclusão |
 | Movimentações de fichas | Enquanto o jogo existir, porque são o registro contábil das mesas; depois da exclusão, ficam só com um código aleatório |
-| Registro das compras | **5 anos**, contados do 1º dia do ano seguinte à compra ⏳ |
-| Sessões de anúncio | **7 dias** depois de vencerem ⏳ |
-| Código de acesso (para manter conectado) | Apagado quando vence, 180 dias depois de emitido ⏳ |
-| Códigos embaralhados do IP e da rede do cadastro | **8 dias** a contar do cadastro ⏳ |
-| Marca de "bônus já usado" de conta excluída (aparelho e perfil de jogos, embaralhados) | **12 meses** depois da exclusão ⏳ |
+| Registro das compras | **5 anos**, contados do 1º dia do ano seguinte à compra; com fichas a devolver, até quitar ⏳ |
+| Pedido de compra (4.3) | **180 dias**; apagado antes se a conta for excluída ⏳ |
+| Reembolsos e revisões de compra feitos à mão | Sem prazo automático nesta versão: explicam movimentações de fichas. Uma lista **cifrada** deles também vai para a cópia externa (seção 9) e cobre os últimos 40 dias ⏳ |
+| Sessões de anúncio | **7 dias** depois de vencerem |
+| Código de acesso (para manter conectado) | Apagado quando vence, 180 dias depois de emitido |
+| Códigos embaralhados do IP e da rede do cadastro | **8 dias** a contar do cadastro |
+| Marca de "bônus já usado" de conta excluída (aparelho e perfil de jogos, embaralhados) | **12 meses** depois da exclusão |
 | Marca do aparelho nas compras de conta excluída | **180 dias** depois da exclusão ⏳ |
 | Mãos jogadas | **30 dias** no banco e mais **30 dias** nas cópias de segurança remotas (mais o prazo do Google para remover a cópia apagada, seção 9) |
 | Nossas cópias de segurança | 7 dias no servidor e 30 dias na cópia remota; depois de apagada, o Google pode levar até 180 dias para removê-la de vez, sempre cifrada (seção 9) |
 | Cópias automáticas do servidor feitas pela hospedagem | Semanais; cada uma fica até ser substituída por mais novas (a hospedagem guarda algumas recentes) |
 | Lista de contas excluídas (para não voltarem numa restauração de cópia) | **40 dias** ⏳ |
-| Sinais de abuso | **180 dias** ⏳ |
+| Sinais de abuso | **180 dias** |
 | Ajustes manuais de fichas e decisões de revisão | Sem prazo automático nesta versão: explicam lançamentos de fichas |
 | Cópias guardadas para apurar um caso | Até a apuração terminar e no máximo **30 dias** depois de copiadas |
 | Registros técnicos (logs), inclusive de erro | Trocados por tamanho (até 3 arquivos de 10 MB por serviço); o mais antigo é substituído |
@@ -219,16 +228,14 @@ Pela LGPD (art. 18), você pode pedir: confirmação de que tratamos seus dados,
 
 Esta seção vale para o jogo **Limiar**, do **Mast Studio**.
 
-⏳ **Em construção.**<!-- M4-T33, M4-T34 --> Até a função entrar no app, escreva para **mastsoftware.contato@gmail.com**.
-
 **Como pedir**
-- **No app:** `Perfil → Excluir conta` e digitar `EXCLUIR`. A exclusão é na hora e **não tem volta**. Se você estiver numa mesa, você sai dela e a exclusão termina quando as fichas voltarem.
+- **No app:** `Perfil → Excluir conta`, marcar `Entendi que não há volta.` e confirmar. A exclusão é na hora e **não tem volta**. Se você estiver numa mesa, você sai dela e a exclusão termina quando as fichas voltarem.
 - **Pelo site, sem o app:** escreva para o nosso e-mail com o **código da conta** (aparece no Perfil) ou com o nome que você usa no jogo e mais **duas** informações que os outros jogadores não veem: o mês do cadastro, um tema de mesa comprado, o número do recibo de uma compra na loja ou onde a conta está salva (Google, Apple ou nenhum). Nome, saldo aproximado, último dia de jogo, avatar e verso das cartas não servem para confirmar, porque aparecem na mesa. Não excluímos por palpite.
 - A exclusão pedida pelo site acontece **em até 30 dias** (7 quando o pedido traz o código da conta, um tema comprado ou um recibo). Nessa espera, quem abrir o app vê o aviso e pode **cancelar** (protege contra pedido de outra pessoa) ou excluir na hora. Se o pedido veio **sem o código da conta** e a conta foi usada durante a espera sem ninguém tocar em excluir, o pedido é descartado.
 - A resposta ao e-mail é sempre a mesma, exista ou não a conta, e você pode mandar o código da conta ou mais informações.
 - Conta suspensa também pode ser excluída, pelo site.
 
-**O que é apagado:** o vínculo com o perfil de jogos, os acessos, os itens, as sessões de anúncio, o registro de bônus e vídeos e a carteira. As **fichas que sobram, inclusive as compradas, são perdidas**. Excluir não é pedir reembolso. Se você quer reembolso, **peça antes de excluir** (Termos §5.1): depois da exclusão, a compra fica sem ligação com a conta e só o número do recibo a localiza.
+**O que é apagado:** o vínculo com o perfil de jogos, os acessos, os itens, as sessões de anúncio, o registro de bônus e vídeos e a carteira. As **fichas que sobram, inclusive as compradas, são perdidas**. Excluir não é pedir reembolso. Se você quer reembolso, **peça antes de excluir** (Termos §5.1): depois da exclusão, só o número do recibo localiza a compra.
 
 **O que fica, e por quê:**
 
@@ -241,8 +248,10 @@ Esta seção vale para o jogo **Limiar**, do **Mast Studio**.
 | Marca embaralhada do aparelho junto do registro das compras, sem ligação com a conta | Impede excluir e recriar para escapar da suspensão de compras por reembolsos | 180 dias |
 | Mãos em que você jogou | Apuração de trapaça e os outros jogadores da mesa | 30 dias depois de cada mão |
 | Sinais de abuso, ajustes e revisões | Combate a fraude | Prazos da seção 10 |
-| Registro das compras, **sem a sua conta** | Reembolso e obrigação fiscal | 5 anos |
+| Registro das compras, **sem o código da sua conta** | Reembolso e obrigação fiscal | 5 anos (seção 10) |
 | Cópias de segurança | Não são editadas | Até 30 dias nas nossas, mais até 180 dias para o Google remover de vez a cópia externa apagada, sempre cifrada (seção 9); nas da hospedagem, até serem substituídas |
+
+**O registro da compra não fica anônimo.** Tiramos dele o código da conta, mas a data e o valor ainda combinam com as movimentações de fichas que ficam, e o número da transação existe também na loja, que sabe quem comprou. Só usamos essa ligação para reembolso, disputa ou obrigação legal.
 
 Veja também a página [Excluir conta](https://limiar.mastsoft.tech/excluir-conta).
 
