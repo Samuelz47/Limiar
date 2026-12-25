@@ -21,6 +21,9 @@ public sealed record StoreAnswer(StoreVerdict Verdict, StorePurchase? Purchase =
     public static readonly StoreAnswer Invalid = new(StoreVerdict.Invalid);
     public static readonly StoreAnswer Unavailable = new(StoreVerdict.Unavailable);
     public static StoreAnswer Found(StorePurchase p) => new(StoreVerdict.Found, p);
+
+    /// <summary>Resposta que não dá para creditar, mas que identifica a compra: só serve se ela veio da lista de anuladas.</summary>
+    public static StoreAnswer Incomplete(StorePurchase p) => new(StoreVerdict.Unavailable, p);
 }
 
 /// <summary>Transações citadas por uma lista da loja; <c>Complete</c> = a janela inteira foi lida.</summary>
@@ -57,6 +60,12 @@ public interface IStorePurchaseClient
 internal static partial class StoreCalls
 {
     public const int MaxResponseBytes = 256 * 1024;
+
+    /// <summary>
+    /// Qualquer erro ao ler a resposta de uma loja é "sem resposta": o formato real só se prova com ela no ar (P-621), e um valor absurdo
+    /// não pode derrubar quem chamou (SEC-R246-01).
+    /// </summary>
+    public static bool IsBadAnswer(Exception ex) => ex is not OperationCanceledException;
 
     [GeneratedRegex(@"^[A-Za-z0-9._-]+\z")]
     private static partial Regex SegmentFormat();

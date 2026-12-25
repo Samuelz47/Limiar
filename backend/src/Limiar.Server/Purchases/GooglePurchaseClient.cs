@@ -17,6 +17,7 @@ public sealed class GooglePurchaseClient(StoreHttp http, GooglePurchaseOptions o
     private const string Api = "https://androidpublisher.googleapis.com";
     private const string Scope = "https://www.googleapis.com/auth/androidpublisher";
     private const int MaxPages = 50;
+    private const long MaxUnits = 1_000_000_000;
     private static readonly Uri TokenUrl = new("https://oauth2.googleapis.com/token");
     private readonly string _app = $"/androidpublisher/v3/applications/{options.PackageName}";
     private readonly Lazy<(string Email, RSA Key)> _account = new(options.ReadServiceAccount);
@@ -39,7 +40,7 @@ public sealed class GooglePurchaseClient(StoreHttp http, GooglePurchaseOptions o
             if (status != HttpStatusCode.OK) return Unexpected(status);
             return await ReadAsync(proof, body, started, ct);
         }
-        catch (Exception ex) when (ex is JsonException or InvalidDataException or FormatException)
+        catch (Exception ex) when (StoreCalls.IsBadAnswer(ex))
         {
             PurchaseLog.StoreUnexpected(log, Store, ex.GetType().Name);
             return StoreAnswer.Unavailable;
@@ -60,7 +61,7 @@ public sealed class GooglePurchaseClient(StoreHttp http, GooglePurchaseOptions o
 
         var purchase = new StorePurchase(Store, order, token, sku, StoreMoney.Pending, started)
         {
-            Quantity = items.Count == 1 ? (int)(offer.Number("quantity") ?? 1) : items.Count,
+            Quantity = items.Count == 1 ? (int)Math.Clamp(offer.Number("quantity") ?? 1, 0, int.MaxValue) : items.Count,
             IntentId = Guid.TryParseExact(body.Text("obfuscatedExternalAccountId"), "D", out var intent) ? intent : null,
             IsTest = body.TryGetProperty("testPurchaseContext", out var test) && test.ValueKind == JsonValueKind.Object,
             Country = Clip(body.Text("regionCode")),
@@ -80,7 +81,18 @@ public sealed class GooglePurchaseClient(StoreHttp http, GooglePurchaseOptions o
         if (status != HttpStatusCode.OK) return Unexpected(status);
         var total = o.Object("total");
         purchase = purchase with { Currency = total.Text("currencyCode") is { Length: 3 } cur ? cur : null, PriceMicros = Micros(total) };
-        return o.Text("state") switch
+        var orderState = o.Text("state");
+        if (orderState is "PROCESSED" or "PARTIALLY_REFUNDED")
+        {
+            // Sem o valor não se sabe se foi pago: não credita, mas uma anulada segue valendo (SEC-R246-03).
+            if (purchase.PriceMicros is not { } paid)
+            {
+                Unexpected("pedido sem valor");
+                return StoreAnswer.Incomplete(purchase with { Money = StoreMoney.Unsettled });
+            }
+            purchase = purchase with { Free = paid <= 0 };
+        }
+        return orderState switch
         {
             "PROCESSED" => StoreAnswer.Found(purchase with { Money = StoreMoney.Paid }),
             "PENDING" or "PENDING_REFUND" => StoreAnswer.Found(purchase with { Money = StoreMoney.Unsettled }),
@@ -101,7 +113,7 @@ public sealed class GooglePurchaseClient(StoreHttp http, GooglePurchaseOptions o
             if (response is { IsSuccessStatusCode: true }) return true;
             if (response is not null) PurchaseLog.StoreUnexpected(log, Store, "consumo " + (int)response.StatusCode);
         }
-        catch (InvalidDataException) { PurchaseLog.StoreUnexpected(log, Store, "consumo: resposta grande"); }
+        catch (Exception ex) when (StoreCalls.IsBadAnswer(ex)) { PurchaseLog.StoreUnexpected(log, Store, "consumo: " + ex.GetType().Name); }
         return false;
     }
 
@@ -122,7 +134,7 @@ public sealed class GooglePurchaseClient(StoreHttp http, GooglePurchaseOptions o
                 (var status, body) = await GetAsync($"{_app}/purchases/voidedpurchases", query, ct);
                 if (status != HttpStatusCode.OK) { Unexpected(status); return new StoreList(false, proofs); }
             }
-            catch (Exception ex) when (ex is JsonException or InvalidDataException)
+            catch (Exception ex) when (StoreCalls.IsBadAnswer(ex))
             {
                 PurchaseLog.StoreUnexpected(log, Store, ex.GetType().Name);
                 return new StoreList(false, proofs);
@@ -223,11 +235,13 @@ public sealed class GooglePurchaseClient(StoreHttp http, GooglePurchaseOptions o
         return errors.EnumerateArray().Any(e => e.Text("reason") is "invalid" or "invalidPurchaseToken" or "purchaseTokenDoesNotMatchPackageName");
     }
 
+    /// <summary><c>null</c>: sem valor, ou valor que não cabe numa compra.</summary>
     private static long? Micros(JsonElement money)
     {
         var units = money.Number("units");
         var nanos = money.Number("nanos");
-        return units is null && nanos is null ? null : checked((units ?? 0) * 1_000_000 + (nanos ?? 0) / 1_000);
+        if ((units is null && nanos is null) || units is > MaxUnits or < -MaxUnits || nanos is >= 1_000_000_000 or <= -1_000_000_000) return null;
+        return (units ?? 0) * 1_000_000 + (nanos ?? 0) / 1_000;
     }
 
     private static string? Clip(string? region) => region is { Length: 2 or 3 } ? region : null;

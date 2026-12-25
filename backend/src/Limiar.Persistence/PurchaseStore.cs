@@ -174,7 +174,9 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
         var row = await FindAsync(c, tx, p.Store, p.TransactionId, tokenHash, ct);
         long chips = 0;
         // A tabela só vale para compra nova: a gravada usa as fichas da linha (SEC-R244-13).
-        if (row is null && !limits.Packs.TryGetValue(p.Sku, out chips)) return new ChipPurchaseResult(ChipPurchaseOutcome.UnknownSku);
+        // Devolvida e nunca gravada não tem o que corrigir na tabela (SEC-R246-06).
+        if (row is null && !limits.Packs.TryGetValue(p.Sku, out chips))
+            return new ChipPurchaseResult(p.Money is StoreMoney.Refunded or StoreMoney.Canceled ? ChipPurchaseOutcome.Refunded : ChipPurchaseOutcome.UnknownSku);
         if (row is null && p.Money == StoreMoney.Canceled) return new ChipPurchaseResult(ChipPurchaseOutcome.Refunded);
         if (row is null && p.Money == StoreMoney.Unsettled) return new ChipPurchaseResult(ChipPurchaseOutcome.Unsettled);
 
@@ -498,37 +500,84 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
         return r with { Purchase = row.Info() };
     }, r => confirm && r.Status == RefundStatus.Ok, ct);
 
+    private sealed record LedgerRow(long Delta, long Balance, string Reason, string Key, string? Table);
+
     /// <summary>
-    /// Menor valor contado desde o crédito (02 §8.6.1): saldo depois de cada lançamento mais o que está em mesa. Sair da mesa sem fichas
-    /// não lança no ledger; só a <c>wallet_operations</c> sabe, então as saídas de valor 0 entram pela hora.
+    /// Menor valor contado desde o crédito (02 §8.6.1): saldo depois de cada lançamento mais o que está em mesa. A ordem é a do <c>id</c>:
+    /// <c>created_at</c> é o começo da transação, não a vez dela na carteira (SEC-R246-04).
     /// </summary>
     private static async Task<long> LowestCountedAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid user, Row row, long balance, CancellationToken ct)
     {
-        await using var cmd = Command(c, tx, """
-            SELECT created_at, id, delta, balance_after, reason::text, idempotency_key FROM chip_ledger WHERE user_id = @u
-            UNION ALL
-            SELECT created_at, 9223372036854775807, 0, NULL, 'left_empty', idempotency_key FROM wallet_operations
-             WHERE user_id = @u AND amount = 0 AND kind IN ('cashout', 'crash') AND outcome IS NULL
-            ORDER BY 1, 2
-            """, P("u", user));
-        await using var r = await cmd.ExecuteReaderAsync(ct);
-        long lowest = long.MaxValue, inPlay = 0, last = 0;
-        var counting = false;
-        while (await r.ReadAsync(ct))
-        {
-            var (delta, reason, key) = (r.GetInt64(2), r.GetString(4), r.GetString(5));
-            inPlay = reason switch
+        var rows = new List<LedgerRow>();
+        await using (var cmd = Command(c, tx, "SELECT delta, balance_after, reason::text, idempotency_key, ref_id FROM chip_ledger WHERE user_id = @u ORDER BY id", P("u", user)))
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+            while (await r.ReadAsync(ct)) rows.Add(new LedgerRow(r.GetInt64(0), r.GetInt64(1), r.GetString(2), r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4)));
+        // Sair da mesa sem fichas não lança no ledger; só a operação sabe. As da mesma conta não se sobrepõem, então a hora as ordena.
+        var empty = new Dictionary<string, Queue<long>>();
+        await using (var cmd = Command(c, tx, """
+            SELECT table_id, balance_after FROM wallet_operations
+             WHERE user_id = @u AND amount = 0 AND kind IN ('cashout', 'crash') AND outcome IS NULL ORDER BY created_at
+            """, P("u", user)))
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+            while (await r.ReadAsync(ct))
             {
-                "table_buyin" => inPlay - delta,
-                "table_cashout" when key.StartsWith("revert:rebuy:", StringComparison.Ordinal) => inPlay - delta, // estorno de recompra: segue em mesa
-                "table_cashout" or "crash_refund" or "left_empty" => 0,
+                if (!empty.TryGetValue(r.GetString(0), out var exits)) empty[r.GetString(0)] = exits = new Queue<long>();
+                exits.Enqueue(r.GetInt64(1));
+            }
+
+        var left = EmptyExits(rows, empty);
+        long lowest = long.MaxValue, inPlay = 0;
+        var counting = false;
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var e = rows[i];
+            inPlay = e.Reason switch
+            {
+                "table_buyin" => inPlay - e.Delta,
+                "table_cashout" when IsRebuyRevert(e) => inPlay - e.Delta, // segue em mesa
+                "table_cashout" or "crash_refund" => 0,
                 _ => inPlay,
             };
-            if (!r.IsDBNull(3)) last = r.GetInt64(3);
-            counting |= key == row.Ref;
-            if (counting) lowest = Math.Min(lowest, last + inPlay);
+            counting |= e.Key == row.Ref;
+            if (counting) lowest = Math.Min(lowest, e.Balance + inPlay);
+            if (!left.Contains(i)) continue;
+            inPlay = 0;
+            if (counting) lowest = Math.Min(lowest, e.Balance);
         }
         return counting ? lowest : balance;
+    }
+
+    private static bool IsRebuyRevert(LedgerRow e) => e.Key.StartsWith("revert:rebuy:", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Lançamentos logo depois dos quais a conta saiu da mesa sem nada. Uma conta ocupa um assento por vez, então a sessão que não termina
+    /// em crédito termina aí: no lançamento dela com o mesmo saldo que a saída gravou ou, sem ele, no último débito.
+    /// </summary>
+    private static HashSet<int> EmptyExits(List<LedgerRow> rows, Dictionary<string, Queue<long>> empty)
+    {
+        var exits = new HashSet<int>();
+        int? debit = null; // último débito da sessão aberta
+        void Close(int end, bool ended)
+        {
+            if (debit is not { } from) return;
+            debit = null;
+            long? balance = rows[from].Table is { } t && empty.TryGetValue(t, out var q) && q.TryDequeue(out var b) ? b : null;
+            if (balance is null && !ended) return; // ainda sentado
+            var at = rows.FindIndex(from, end - from, e => e.Balance == balance);
+            exits.Add(at < 0 ? from : at);
+        }
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var e = rows[i];
+            if (e.Reason == "table_buyin")
+            {
+                if (!e.Key.StartsWith("rebuy:", StringComparison.Ordinal)) Close(i, true);
+                debit = i;
+            }
+            else if (e.Reason == "crash_refund" || (e.Reason == "table_cashout" && !IsRebuyRevert(e))) debit = null;
+        }
+        Close(rows.Count, false);
+        return exits;
     }
 
     // ------------------------------------------------------------------ varredura e alertas
@@ -573,11 +622,22 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
         UPDATE purchases p SET alerts_due = p.alerts_due | a.bit FROM atrasadas a WHERE p.id = a.id
         """, ct, P("now", now)), _ => true, ct);
 
-    /// <summary>Alertas gravados com a transação e ainda não escritos no log.</summary>
-    public async Task<List<PurchaseAlert>> ListAlertsAsync(CancellationToken ct = default)
+    /// <summary>
+    /// Pendente que a loja deixou de conhecer: depois de uma semana vira <c>canceled</c> e solta a trava da primeira semana (02 §8.4). Se for
+    /// paga mais tarde, o aviso ou o app ainda a creditam.
+    /// </summary>
+    public Task<int> CancelLostPendingAsync(long id, DateTimeOffset now, CancellationToken ct = default) => RunAsync(async (c, tx) =>
+        await ExecAsync(c, tx, "UPDATE purchases SET state = 'canceled' WHERE id = @id AND state = 'pending' AND pending_seen_at <= @now - interval '7 days'",
+            ct, P("id", id), P("now", now)), _ => true, ct);
+
+    /// <summary>
+    /// Alertas gravados com a transação e ainda não escritos no log ou, com <paramref name="transferChecks"/>, os cálculos de repasse devidos.
+    /// </summary>
+    public async Task<List<PurchaseAlert>> ListAlertsAsync(bool transferChecks, CancellationToken ct = default)
     {
         await using var c = await _db.OpenConnectionAsync(ct);
-        await using var cmd = Command(c, null, "SELECT id, alerts_due & ~alerts_sent, reject_reason FROM purchases WHERE alerts_due <> alerts_sent AND alerts_due & ~alerts_sent <> 0 ORDER BY id LIMIT 500");
+        await using var cmd = Command(c, null, "SELECT id, alerts_due & ~alerts_sent & @mask, reject_reason FROM purchases WHERE alerts_due <> alerts_sent AND alerts_due & ~alerts_sent & @mask <> 0 ORDER BY id LIMIT 500",
+            P("mask", transferChecks ? (int)PurchaseAlerts.TransferCheck : ~(int)PurchaseAlerts.TransferCheck));
         await using var r = await cmd.ExecuteReaderAsync(ct);
         var list = new List<PurchaseAlert>();
         while (await r.ReadAsync(ct)) list.Add(new PurchaseAlert(r.GetInt64(0), (PurchaseAlerts)r.GetInt32(1), r.IsDBNull(2) ? null : r.GetString(2)));

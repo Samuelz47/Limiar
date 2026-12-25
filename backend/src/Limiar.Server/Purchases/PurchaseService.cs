@@ -11,7 +11,7 @@ public sealed record ConfirmResult(StoreVerdict Verdict, ChipPurchaseResult? Res
 
 /// <summary>
 /// Compra de fichas (03 §3.9): consulta a loja <b>antes</b> de abrir transação, aplica o que ela disse e faz o que vem depois do COMMIT
-/// (consumo no Google, alertas, cálculo do repasse). App, aviso e varredura entram todos por <see cref="ProcessAsync"/>.
+/// (consumo no Google, alertas). App, aviso e varredura entram todos por <see cref="ProcessAsync"/>.
 /// </summary>
 public sealed class PurchaseService(
     PgPurchaseStore store, IEnumerable<IStorePurchaseClient> clients, EconomyConfig economy, TransferSuspect transfers, PgSecurityJobStore flags,
@@ -19,7 +19,7 @@ public sealed class PurchaseService(
 {
     private static readonly TimeSpan ForgedLogEvery = TimeSpan.FromMinutes(1), UnknownSkuLogEvery = TimeSpan.FromHours(1);
     private readonly Dictionary<string, IStorePurchaseClient> _clients = clients.ToDictionary(c => c.Store);
-    private readonly SemaphoreSlim _calls = new(16, 16);
+    private readonly SemaphoreSlim _calls = new(24, 24);
     private readonly SemaphoreSlim _alerts = new(1, 1);
     private readonly ConcurrentDictionary<string, (int Count, DateTimeOffset Logged)> _forged = new();
     private readonly ConcurrentDictionary<string, DateTimeOffset> _unknownSku = new();
@@ -60,7 +60,7 @@ public sealed class PurchaseService(
             answer = await client.QueryAsync(proof, sandbox, ct);
         }
         finally { _calls.Release(); }
-        if (answer.Purchase is not { } p) return new ConfirmResult(answer.Verdict);
+        if (answer.Purchase is not { } p || (answer.Verdict != StoreVerdict.Found && !voided)) return new ConfirmResult(answer.Verdict);
         if (voided && p is { Store: StorePurchase.Google, TransactionId: not null, Money: StoreMoney.Paid or StoreMoney.Unsettled }) p = p with { Money = StoreMoney.Refunded };
 
         var start = wallet?.BeginBalanceChange() ?? 0;
@@ -89,38 +89,49 @@ public sealed class PurchaseService(
     }
 
     /// <summary>
-    /// Escreve os alertas que as transações deixaram devidos e faz o cálculo de repasse pendente. Uma vez por alerta neste processo; se ele
-    /// cair entre o log e a marca, repete: melhor avisar duas vezes do que nenhuma.
+    /// Escreve os alertas que as transações deixaram devidos. Uma vez por alerta neste processo; se ele cair entre o log e a marca, repete:
+    /// melhor avisar duas vezes do que nenhuma. Um que falha não segura os outros; <c>false</c> = algum falhou.
     /// </summary>
-    public async Task FlushAlertsAsync(CancellationToken ct)
+    public async Task<bool> FlushAlertsAsync(CancellationToken ct)
     {
-        if (!WritesAlerts) return;
+        if (!WritesAlerts) return true;
+        var ok = true;
         await _alerts.WaitAsync(ct);
         try
         {
-            foreach (var a in await store.ListAlertsAsync(ct))
+            foreach (var a in await store.ListAlertsAsync(transferChecks: false, ct))
             {
-                var due = PurchaseAlerts.None;
-                if (a.Due.HasFlag(PurchaseAlerts.TransferCheck))
+                try
                 {
-                    var now = time.GetUtcNow();
-                    var found = await transfers.FindAsync(now, a.Id, ct);
-                    if (found.Count > 0)
-                    {
-                        await flags.InsertNewAsync(found, now, ct);
-                        due = PurchaseAlerts.TransferSuspect;
-                    }
+                    PurchaseLog.Write(log, a);
+                    await store.MarkAlertsAsync(a.Id, a.Due, ct: ct);
                 }
-                PurchaseLog.Write(log, a);
-                await store.MarkAlertsAsync(a.Id, a.Due, due & ~a.Due, ct);
-                if ((due & ~a.Due) != 0)
-                {
-                    PurchaseLog.TransferSuspect(log, a.Id);
-                    await store.MarkAlertsAsync(a.Id, due, ct: ct);
-                }
+                catch (Exception ex) when (!ct.IsCancellationRequested) { PurchaseLog.SweepFailed(log, ex); ok = false; }
             }
         }
         finally { _alerts.Release(); }
+        return ok;
+    }
+
+    /// <summary>
+    /// Cálculo de repasse que os reembolsos deixaram devido (03 §3.9.8). Só a varredura o faz: numa base grande demora, e não pode ficar
+    /// dentro do pedido de um jogador nem segurar os alertas.
+    /// </summary>
+    public async Task<bool> CheckTransfersAsync(CancellationToken ct)
+    {
+        var ok = true;
+        foreach (var a in await store.ListAlertsAsync(transferChecks: true, ct))
+        {
+            try
+            {
+                var now = time.GetUtcNow();
+                var found = await transfers.FindAsync(now, a.Id, ct);
+                if (found.Count > 0) await flags.InsertNewAsync(found, now, ct);
+                await store.MarkAlertsAsync(a.Id, PurchaseAlerts.TransferCheck, found.Count > 0 ? PurchaseAlerts.TransferSuspect : PurchaseAlerts.None, ct);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested) { PurchaseLog.SweepFailed(log, ex); ok = false; }
+        }
+        return ok;
     }
 
     /// <summary>Recibo ou aviso que não é da loja: contado em memória e registrado no máximo uma vez por minuto (SEC-R220-02).</summary>

@@ -35,7 +35,7 @@ public sealed class ApplePurchaseClient(StoreHttp http, ApplePurchaseOptions opt
             var answer = await QueryAsync(Production, proof, ct);
             return answer.Verdict == StoreVerdict.Invalid && sandbox ? await QueryAsync(Sandbox, proof, ct) : answer;
         }
-        catch (Exception ex) when (ex is JsonException or InvalidDataException) { return Unexpected(ex.GetType().Name); }
+        catch (Exception ex) when (StoreCalls.IsBadAnswer(ex)) { return Unexpected(ex.GetType().Name); }
     }
 
     private async Task<StoreAnswer> QueryAsync(string origin, string proof, CancellationToken ct)
@@ -102,7 +102,7 @@ public sealed class ApplePurchaseClient(StoreHttp http, ApplePurchaseOptions opt
                 next = token;
             }
         }
-        catch (Exception ex) when (ex is JsonException or InvalidDataException) { Unexpected(ex.GetType().Name); }
+        catch (Exception ex) when (StoreCalls.IsBadAnswer(ex)) { Unexpected(ex.GetType().Name); }
         return new StoreList(false, proofs);
     }
 
@@ -133,7 +133,7 @@ public sealed class ApplePurchaseClient(StoreHttp http, ApplePurchaseOptions opt
             return [.. list.EnumerateArray().Select(s => jws.Read(s.ValueKind == JsonValueKind.String ? s.GetString() : null, time.GetUtcNow(), out _))
                 .Where(t => t?.Text("bundleId") == options.BundleId).Select(t => t!.Value.Text("transactionId")).OfType<string>().Where(IsProof)];
         }
-        catch (Exception ex) when (ex is JsonException or InvalidDataException) { Unexpected(ex.GetType().Name); return null; }
+        catch (Exception ex) when (StoreCalls.IsBadAnswer(ex)) { Unexpected(ex.GetType().Name); return null; }
     }
 
     // ------------------------------------------------------------------ internos

@@ -184,11 +184,13 @@ public static class PurchaseCommands
             foreach (var p in await _store.ListCreditedAsync(Now.AddDays(-days), ct))
             {
                 var proof = p.Store == StorePurchase.Google ? p.Token : p.TransactionId;
-                var r = proof is null ? new ConfirmResult(StoreVerdict.Unavailable) : await _purchases.ProcessAsync(p.Store, proof, false, ct);
+                var r = new ConfirmResult(StoreVerdict.Unavailable);
+                try { if (proof is not null) r = await _purchases.ProcessAsync(p.Store, proof, false, ct); }
+                catch (Exception ex) when (!ct.IsCancellationRequested) { await SayAsync($"Compra {p.Id}: falhou ({ex.GetType().Name})."); } // as outras seguem
                 if (r.Verdict == StoreVerdict.Found) ok++; else failed++;
                 if (r.Result?.Outcome == ChipPurchaseOutcome.Refunded) await SayAsync($"Compra {p.Id}: a loja diz reembolsada; fichas retiradas.");
             }
-            await SayAsync($"Conferidas: {ok}. Sem resposta da loja: {failed}{(failed > 0 ? " (rode de novo)" : "")}.");
+            await SayAsync($"Conferidas: {ok}. Sem resposta da loja ou com falha: {failed}{(failed > 0 ? " (rode de novo)" : "")}.");
             return failed > 0 ? 3 : 0;
         }
 

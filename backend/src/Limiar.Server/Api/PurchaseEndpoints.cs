@@ -28,7 +28,7 @@ public static partial class PurchaseEndpoints
     public const string ConfirmRateLimitPolicy = "purchase-confirm";
     public const int ConfirmsPerMinute = 10;
     private const int MaxBodyBytes = 4 * 1024, MaxNotificationBytes = 64 * 1024, MaxNotifications = 8;
-    private static readonly TimeSpan OrphanWait = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan OrphanWait = TimeSpan.FromSeconds(10), BodyTimeout = TimeSpan.FromSeconds(5);
 
     internal sealed record IntentRequest(string Store, string Sku, bool AgeCleared);
 
@@ -96,11 +96,11 @@ public static partial class PurchaseEndpoints
         g.MapPost("/intents", OpenAsync).RequireRateLimiting(ShopEndpoints.UserRateLimitPolicy);
         g.MapPost("/confirm", ConfirmAsync).RequireRateLimiting(ConfirmRateLimitPolicy);
 
-        var gate = new SemaphoreSlim(MaxNotifications, MaxNotifications);
+        var (google, apple) = (new SemaphoreSlim(MaxNotifications, MaxNotifications), new SemaphoreSlim(MaxNotifications, MaxNotifications));
         app.MapPost("/api/stores/google/notifications", (HttpContext http, PurchaseService purchases, CancellationToken ct) =>
-            GatedAsync(gate, () => GoogleAsync(http, purchases, ct))).AllowAnonymous();
+            NoticeAsync<GooglePushVerifier>(http, google, (verifier, body) => GoogleAsync(http, verifier, body, purchases, ct), ct)).AllowAnonymous();
         app.MapPost("/api/stores/apple/notifications", (HttpContext http, PurchaseService purchases, CancellationToken ct) =>
-            GatedAsync(gate, () => AppleAsync(http, purchases, ct))).AllowAnonymous();
+            NoticeAsync<ApplePurchaseClient>(http, apple, (client, body) => AppleAsync(client, body, purchases, ct), ct)).AllowAnonymous();
         return app;
     }
 
@@ -199,44 +199,49 @@ public static partial class PurchaseEndpoints
 
     // ------------------------------------------------------------------ avisos das lojas
 
-    private static async Task<IResult> GatedAsync(SemaphoreSlim gate, Func<Task<IResult>> body)
+    /// <summary>
+    /// O corpo é lido <b>antes</b> da vaga, com prazo: quem manda devagar gasta só a própria conexão, nunca a vaga de um aviso de verdade
+    /// (SEC-R246-02). Cada loja tem as suas vagas.
+    /// </summary>
+    private static async Task<IResult> NoticeAsync<TReader>(HttpContext http, SemaphoreSlim gate, Func<TReader, JsonDocument?, Task<IResult>> handle, CancellationToken ct) where TReader : class
     {
-        if (!await gate.WaitAsync(0)) return Results.StatusCode(503);
-        try { return await body(); }
-        finally { gate.Release(); }
+        if (http.RequestServices.GetService<TReader>() is not { } reader) return Results.NotFound();
+        JsonDocument? body;
+        try { body = await BodyAsync(http, ct); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return Results.StatusCode(503); }
+        using (body)
+        {
+            if (!await gate.WaitAsync(0, ct)) return Results.StatusCode(503);
+            try { return await handle(reader, body); }
+            finally { gate.Release(); }
+        }
     }
 
-    private static async Task<IResult> GoogleAsync(HttpContext http, PurchaseService purchases, CancellationToken ct)
+    private static async Task<IResult> GoogleAsync(HttpContext http, GooglePushVerifier verifier, JsonDocument? body, PurchaseService purchases, CancellationToken ct)
     {
-        if (http.RequestServices.GetService<GooglePushVerifier>() is not { } verifier) return Results.NotFound();
         switch (await verifier.VerifyAsync(http.Request.Headers.Authorization.ToString(), ct))
         {
             case StoreVerdict.Unavailable: return Results.StatusCode(503);
             case StoreVerdict.Invalid: return Forged(purchases, StorePurchase.Google);
         }
-        if (await BodyAsync(http, ct) is not { } body) return Results.NoContent(); // autêntico e ilegível: repetir não ajuda
-        using (body)
+        if (body is null) return Results.NoContent(); // autêntico e ilegível: repetir não ajuda
+        JsonDocument data;
+        try { data = JsonDocument.Parse(Convert.FromBase64String(body.RootElement.Object("message").Text("data") ?? "")); }
+        catch (Exception ex) when (ex is FormatException or JsonException) { return Results.NoContent(); }
+        using (data)
         {
-            JsonDocument data;
-            try { data = JsonDocument.Parse(Convert.FromBase64String(body.RootElement.Object("message").Text("data") ?? "")); }
-            catch (Exception ex) when (ex is FormatException or JsonException) { return Results.NoContent(); }
-            using (data)
-            {
-                var n = data.RootElement;
-                if (n.Text("packageName") != http.RequestServices.GetRequiredService<GooglePurchaseOptions>().PackageName) return Results.NoContent();
-                var product = n.Object("oneTimeProductNotification");
-                var voided = n.Object("voidedPurchaseNotification");
-                var token = product.Number("notificationType") is 1 or 2 ? product.Text("purchaseToken")
-                    : voided.Number("productType") is 2 ? voided.Text("purchaseToken") : null;
-                return token is null ? Results.NoContent() : await ApplyAsync(purchases, StorePurchase.Google, token, voided.ValueKind == JsonValueKind.Object, ct);
-            }
+            var n = data.RootElement;
+            if (n.Text("packageName") != http.RequestServices.GetRequiredService<GooglePurchaseOptions>().PackageName) return Results.NoContent();
+            var product = n.Object("oneTimeProductNotification");
+            var voided = n.Object("voidedPurchaseNotification");
+            var token = product.Number("notificationType") is 1 or 2 ? product.Text("purchaseToken")
+                : voided.Number("productType") is 2 ? voided.Text("purchaseToken") : null;
+            return token is null ? Results.NoContent() : await ApplyAsync(purchases, StorePurchase.Google, token, voided.ValueKind == JsonValueKind.Object, ct);
         }
     }
 
-    private static async Task<IResult> AppleAsync(HttpContext http, PurchaseService purchases, CancellationToken ct)
+    private static async Task<IResult> AppleAsync(ApplePurchaseClient apple, JsonDocument? body, PurchaseService purchases, CancellationToken ct)
     {
-        if (http.RequestServices.GetService<ApplePurchaseClient>() is not { } apple) return Results.NotFound();
-        using var body = await BodyAsync(http, ct);
         if (apple.ReadNotification(body?.RootElement.Text("signedPayload")) is not { } n) return Forged(purchases, StorePurchase.Apple);
         // CONSUMPTION_REQUEST não é respondido (02 §8.9). O que interessa manda consultar; o aviso em si não move ficha.
         return n is { Type: "ONE_TIME_CHARGE" or "REFUND" or "REFUND_REVERSED", TransactionId: { } id }
@@ -258,12 +263,24 @@ public static partial class PurchaseEndpoints
         return Results.StatusCode(401);
     }
 
+    /// <summary><c>null</c>: grande demais ou não é JSON. Estourou o prazo: <see cref="OperationCanceledException"/>.</summary>
     private static async Task<JsonDocument?> BodyAsync(HttpContext http, CancellationToken ct)
     {
         if (http.Request.ContentLength > MaxNotificationBytes) return null;
-        if (http.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = MaxNotificationBytes;
-        try { return await JsonDocument.ParseAsync(http.Request.Body, cancellationToken: ct); }
-        catch (Exception ex) when (ex is JsonException or BadHttpRequestException) { return null; }
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(BodyTimeout);
+        using var bytes = new MemoryStream();
+        var buffer = new byte[4096];
+        try
+        {
+            while (await http.Request.Body.ReadAsync(buffer, limit.Token) is > 0 and var n)
+            {
+                if (bytes.Length + n > MaxNotificationBytes) return null;
+                bytes.Write(buffer, 0, n);
+            }
+            return JsonDocument.Parse(bytes.GetBuffer().AsMemory(0, (int)bytes.Length).ToArray());
+        }
+        catch (Exception ex) when (ex is JsonException or IOException) { return null; }
     }
 
     // ------------------------------------------------------------------ internos

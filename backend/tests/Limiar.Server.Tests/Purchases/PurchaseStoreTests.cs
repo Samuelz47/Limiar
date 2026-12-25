@@ -592,6 +592,61 @@ public sealed class PurchaseStoreTests(ManualAdjustFixture fx) : IClassFixture<M
         Assert.Equal(RefundStatus.Spent, (await Store.StartRefundAsync(second.Id, _now, Po, true, _now, Limits)).Status);
     }
 
+    /// <summary>SEC-R246-04: vale a ordem do ledger, não a hora em que cada transação começou, e a saída zerada fica na sessão dela.</summary>
+    [Fact]
+    public async Task IAP_29_the_order_is_the_one_of_the_ledger_and_an_empty_exit_belongs_to_its_own_session()
+    {
+        async Task SitAsync(Buyer x, string table, int n) =>
+            Assert.Equal(LedgerStatus.Ok, (await _db.Ledger.BuyInAsync(table, 0, RoomTier.Mid, LedgerOwner.User(x.User), 1_000, $"buyin:{table}:{n}:{x.Id}")).Status);
+        async Task LeaveAsync(Buyer x, string table, long back, int n)
+        {
+            await _db.ExecAsync($"UPDATE table_escrow SET stack = {back} WHERE table_id = '{table}'");
+            Assert.Equal(LedgerStatus.Ok, (await _db.Ledger.CashOutAsync(table, 0, back, $"cashout:{table}:{n}:{x.Id}")).Status);
+        }
+        async Task<(RefundStatus, long)> AskAsync(long id)
+        {
+            var r = await Store.StartRefundAsync(id, _now.AddDays(10), Po, true, _now.AddDays(10), Limits);
+            return (r.Status, r.Lowest);
+        }
+
+        // O cash-out começa antes e espera uma trava; o login começa depois e grava primeiro.
+        var waited = await BuyerAsync();
+        var bought = await BuyAsync(waited);
+        await SitAsync(waited, "I29w", 1);
+        await using (var other = await _db.DataSource.OpenConnectionAsync())
+        await using (var tx = await other.BeginTransactionAsync())
+        {
+            await using (var hold = new NpgsqlCommand("SELECT 1 FROM table_escrow WHERE table_id = 'I29w' FOR UPDATE", other, tx)) await hold.ExecuteScalarAsync();
+            var leaving = _db.Ledger.CashOutAsync("I29w", 0, 1_000, "cashout:I29w:1");
+            for (var i = 0; i < 200 && await _db.ScalarAsync($"SELECT count(*) FROM pg_stat_activity WHERE {(int)other.ProcessID} = ANY(pg_blocking_pids(pid))") == 0; i++) await Task.Delay(20);
+            Assert.Equal(4_200, await LoginAsync(waited, new DateOnly(2026, 12, 7)));
+            await tx.CommitAsync();
+            Assert.Equal(LedgerStatus.Ok, (await leaving).Status);
+        }
+        Assert.Equal(1, await _db.ScalarAsync($"SELECT count(*) FROM chip_ledger a JOIN chip_ledger b ON b.user_id = a.user_id AND b.id > a.id AND b.created_at < a.created_at WHERE a.user_id = '{waited.Id}'"));
+        Assert.Equal((RefundStatus.Ok, 5_000L), await AskAsync(bought.Id));
+
+        // Login em mesa, saída sem nada e volta à mesma mesa: o menor valor é o da saída, 4.800 + 200.
+        var again = await BuyerAsync(800);
+        bought = await BuyAsync(again);
+        await SitAsync(again, "I29x", 1);
+        await LoginAsync(again, new DateOnly(2026, 12, 7));
+        await LeaveAsync(again, "I29x", 0, 1);
+        await SitAsync(again, "I29x", 2);
+        await LeaveAsync(again, "I29x", 1_000, 2);
+        Assert.Equal((RefundStatus.Ok, 5_000L), await AskAsync(bought.Id));
+
+        // Saiu sem nada antes de comprar: não conta contra a compra. E, zerado depois dela, o ganho seguinte não apaga a perda.
+        var before = await BuyerAsync(1_000);
+        await SitAsync(before, "I29y", 1);
+        await LeaveAsync(before, "I29y", 0, 1);
+        bought = await BuyAsync(before);
+        await SitAsync(before, "I29y", 2);
+        await LeaveAsync(before, "I29y", 0, 2);
+        await _db.SetBalanceAsync(before.Id, 9_000);
+        Assert.Equal((RefundStatus.Spent, 4_000L), await AskAsync(bought.Id));
+    }
+
     [Fact]
     public async Task IAP_30_the_seven_days_end_at_midnight_in_brasilia_and_ignore_spent_chips_and_the_table()
     {
