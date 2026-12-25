@@ -11,6 +11,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../app/content_width.dart';
 import '../../app/theme/theme.dart';
+import '../../features/profile/account_panel.dart' show linkErrorText;
 import '../pixel/pixel.dart';
 import 'account_controller.dart';
 import 'account_screens.dart';
@@ -113,6 +114,12 @@ class AuthGate extends StatelessWidget {
     final conflict = account.conflict;
     if (conflict != null) {
       return ConflictScreen(account: account, conflict: conflict);
+    }
+    if (account.savePrompt) {
+      return SavePromptScreen(
+        account: account,
+        error: linkErrorText(account),
+      );
     }
     return null;
   }

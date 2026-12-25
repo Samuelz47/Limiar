@@ -45,8 +45,24 @@ const Key kAccountCopyKey = Key('profile-account-copy');
 const Key kAccountDeleteKey = Key('profile-account-delete');
 
 String linkedStateText(StoreProvider p) =>
-    'Sua conta está salva no ${p.serviceName}. Em outro aparelho ${p.platform}, '
-    'entre com o mesmo perfil.';
+    'Sua conta está salva no ${p.serviceName}. Quem usa esse perfil abre a '
+    'conta em outro aparelho ${p.platform}, com as fichas e os itens.';
+
+/// Antes do botão de salvar: o vínculo não se desfaz (SEC-R243-01).
+String saveWarningText(StoreProvider p) =>
+    'Quem usar o perfil do ${p.shortName} poderá abrir a conta. Não dá para '
+    'trocar de perfil depois.';
+
+/// Por que o último `SALVAR` não deu certo, ou `null`.
+String? linkErrorText(AccountController account) => switch (account.state) {
+      LinkState.bannedProfile => kBannedProfileText,
+      LinkState.unavailable => kUnavailableStateText,
+      _ => switch (account.notice) {
+          LinkNotice.none => null,
+          LinkNotice.storeFailed => storeFailedText(account.provider),
+          LinkNotice.otherProfile => kOtherProfileText,
+        },
+    };
 
 String saveActionText(StoreProvider p) => 'SALVAR NO ${p.shortName}';
 
@@ -132,6 +148,10 @@ class _AccountPanelState extends State<AccountPanel> {
             ),
           ],
           if (button != null) ...<Widget>[
+            if (account.state != LinkState.keptOther) ...<Widget>[
+              const SizedBox(height: 8),
+              Text(saveWarningText(provider), style: LimiarText.caption),
+            ],
             const SizedBox(height: 8),
             LobbyButton(
               key: kAccountSaveKey,

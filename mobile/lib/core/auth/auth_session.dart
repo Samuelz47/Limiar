@@ -73,7 +73,8 @@ enum AuthStatus {
   deleted,
 }
 
-/// Nota local de um pedido de exclusão que ficou sem resposta (`03` §3.8.6).
+/// Nota local de um pedido de exclusão que ficou sem resposta (`03` §3.8.6). O valor é o `userId` da
+/// conta: a nota de uma conta não diz nada sobre outra (SEC-R243-03).
 const String kPendingDeletionNote = 'delete_pending';
 
 enum AuthBlock {
@@ -210,9 +211,12 @@ class AuthSession extends ChangeNotifier {
     return _tokens!.accessToken;
   }
 
-  /// Faz um pedido que leva o refresh no corpo (`link`, `switch`, `delete`) sem que nada rotacione o
-  /// par no meio. Se o servidor recusar o access (`401` sem código), renova uma vez e repete.
+  /// Faz um pedido da conta [owner] (`link`, `switch`, `delete`, cancelar a exclusão) sem que nada
+  /// rotacione o par no meio. Se o servidor recusar o access (`401` sem código), renova uma vez e
+  /// repete. [owner] é a conta do toque: se a sessão já é de outra quando o cadeado abre, nada é
+  /// enviado ([AccountFailure.accountChanged], SEC-R243-02).
   Future<T> withSession<T>(
+    String owner,
     Future<T> Function(String access, String refreshToken) call,
   ) async {
     await accessToken();
@@ -221,6 +225,9 @@ class AuthSession extends ChangeNotifier {
       var tokens = _tokens;
       if (tokens == null) {
         throw const AuthException(AuthFailure.invalidRefresh);
+      }
+      if (tokens.userId != owner) {
+        throw const AccountException(AccountFailure.accountChanged);
       }
       try {
         return await call(tokens.accessToken, tokens.refreshToken);
@@ -234,23 +241,29 @@ class AuthSession extends ChangeNotifier {
   }
 
   /// `POST /api/auth/switch` deu um par novo: passa a ser a sessão.
-  Future<void> switchTo(Future<AuthTokens> Function(String, String) call) async {
-    await withSession<void>((access, refreshToken) async {
+  Future<void> switchTo(
+    String owner,
+    Future<AuthTokens> Function(String, String) call,
+  ) async {
+    await withSession<void>(owner, (access, refreshToken) async {
       await _adopt(await call(access, refreshToken));
     });
   }
 
   /// Exclui a conta (`POST /api/me/delete`). Lança [AccountException] ou [AuthException] quando não há
   /// resposta que valha; devolve o recibo (e passa a [AuthStatus.deleted]) quando a conta saiu.
-  Future<DeletionReceipt> deleteAccount() async {
+  Future<DeletionReceipt> deleteAccount(String owner) async {
     final api = _accountApi!;
-    final hadPending = await _readPending();
+    final hadPending = await _pendingOwner() == owner;
     // Primeiro um access válido: uma sessão já encerrada não pode parecer conta excluída.
     await accessToken();
-    await writeNote(kPendingDeletionNote, '1');
+    if (userId != owner) {
+      throw const AccountException(AccountFailure.accountChanged);
+    }
+    await writeNote(kPendingDeletionNote, owner);
     _deletionInFlight = true;
     try {
-      return await withSession((access, refreshToken) async {
+      return await withSession(owner, (access, refreshToken) async {
         final receipt = await api.deleteAccount(
           access: access,
           refreshToken: refreshToken,
@@ -270,6 +283,8 @@ class AuthSession extends ChangeNotifier {
         case AccountFailure.invalidRequest:
         case AccountFailure.rateLimited:
           await writeNote(kPendingDeletionNote, null);
+        case AccountFailure.accountChanged when !hadPending:
+          await writeNote(kPendingDeletionNote, null); // nada foi enviado
         case _:
           break; // sem resposta certa: a nota fica
       }
@@ -289,14 +304,18 @@ class AuthSession extends ChangeNotifier {
   /// O servidor respondeu um pedido autenticado: a conta existe, o pedido de exclusão não passou.
   Future<void> confirmAccountAlive() async {
     if (_deletionInFlight) return;
-    if (await _readPending()) await writeNote(kPendingDeletionNote, null);
+    final current = userId;
+    if (current != null && await _pendingOwner() == current) {
+      await writeNote(kPendingDeletionNote, null);
+    }
   }
 
-  Future<bool> _readPending() async {
+  /// Conta do pedido de exclusão sem resposta, se houver.
+  Future<String?> _pendingOwner() async {
     try {
-      return await _store.readNote(kPendingDeletionNote) != null;
+      return await _store.readNote(kPendingDeletionNote);
     } on Object {
-      return false;
+      return null;
     }
   }
 
@@ -492,7 +511,8 @@ class AuthSession extends ChangeNotifier {
     try {
       next = await _api.refresh(current.refreshToken);
     } on AuthException catch (e) {
-      if (e.failure == AuthFailure.invalidRefresh && await _readPending()) {
+      if (e.failure == AuthFailure.invalidRefresh &&
+          await _pendingOwner() == current.userId) {
         // Pedido de exclusão sem resposta e o refresh morreu: a conta foi excluída (`03` §3.8.6).
         await _markDeleted(const DeletionReceipt(finished: true));
       } else if (e.failure == AuthFailure.invalidRefresh) {

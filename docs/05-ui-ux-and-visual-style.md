@@ -513,9 +513,13 @@ A conta nasce num ponto só do app (`AuthSession`), que é onde entram passos fu
 | `store` com `403 ACCOUNT_BANNED` | Aviso de conta suspensa; **não** cria convidada |
 | `store` sem rede ou `429 RATE_LIMITED` | Nada é criado; a próxima conexão tenta de novo, pela loja |
 | `store` com `429 GUEST_LIMIT` | Aviso de §4.5 |
-| Com tokens e conta **sem** vínculo da loja deste aparelho (`/api/me` → `links`), fora da mesa | **Uma vez por abertura**, com o perfil disponível, o app chama `POST /api/auth/link/{provider}` (vincula sozinho). Não chama se o jogador já escolheu `CONTINUAR NESTA` para esta conta, nem com exclusão pedida pelo site |
+| Com tokens e conta **sem** vínculo da loja deste aparelho (`/api/me` → `links`), fora da mesa, com o perfil disponível | O app **pergunta** (§4.8.1a) e só vincula com toque. Não pergunta de novo depois da resposta, nem se o jogador escolheu `CONTINUAR NESTA` para esta conta, nem com exclusão pedida pelo site |
 
-A entrada automática é a que a Política de Privacidade descreve: o sistema pode pedir o perfil já na abertura.
+A entrada automática é a que a Política de Privacidade descreve: o sistema pode pedir o perfil já na abertura. No Android, quem **não tem** perfil do Play Games não recebe o convite para criar um na abertura (`SUPPRESS_GAME_PROFILE_CREATION`); o botão `SALVAR` ainda pede a entrada.
+
+**4.8.1a Pergunta antes de vincular uma conta que já existe.** O vínculo não se desfaz, e quem é dono do perfil abre a conta em qualquer aparelho (um celular emprestado, um tablet da família): **uma conta existente nunca é vinculada sem toque** (SEC-R243-01). Tela cheia (desenho de §4.3): título `Salvar a conta?`, texto `Salvar esta conta no perfil do <loja> deste aparelho? Quem usar esse perfil poderá abrir a conta em outro aparelho, com as fichas e os itens. Não dá para trocar de perfil depois.`, botões `SALVAR` e `AGORA NÃO`. A resposta fica guardada por conta. Se o `SALVAR` não der certo, a tela continua com o recado; o conflito (§4.8.3) aparece depois do `SALVAR`. O `store` da 1ª abertura segue automático: a conta nasce ali, sem nada a perder.
+
+Todo pedido que leva a sessão (`link`, `switch`, excluir e cancelar a exclusão) vale só para a conta do toque: se a sessão já é de outra, nada é enviado.
 
 #### 4.8.2 Painel Conta no Perfil
 
@@ -529,14 +533,14 @@ Substitui o aviso "conta convidada: vincular em breve". De cima para baixo:
 
 | Estado | Quando | Texto | Botão |
 |---|---|---|---|
-| **Vinculada** | `links` da loja do aparelho = `true` | `Sua conta está salva no <loja>. Em outro aparelho <Android\|Apple>, entre com o mesmo perfil.` | — |
+| **Vinculada** | `links` da loja do aparelho = `true` | `Sua conta está salva no <loja>. Quem usa esse perfil abre a conta em outro aparelho <Android\|Apple>, com as fichas e os itens.` | — |
 | **Convidada** | sem vínculo, perfil disponível ou ainda não conferido | `Conta convidada: seu progresso fica neste aparelho.` | `SALVAR NO PLAY GAMES` / `SALVAR NO GAME CENTER` |
 | **Recusada** | a loja diz que o jogador não entrou | Android: `Você não entrou no Play Games. A conta segue como convidada, só neste aparelho.` iOS: `Você não entrou no Game Center. Para salvar, entre em Ajustes > Game Center e abra o Limiar de novo.` | o mesmo de **Convidada** (pede a entrada ao sistema) |
 | **Outra conta no perfil** | o jogador escolheu `CONTINUAR NESTA` | `Conta não salva: este perfil já guarda outra conta.` | `VER AS DUAS CONTAS` (refaz o `link` e abre §4.8.3) |
 | **Perfil suspenso** | `link`/`switch` com `403 ACCOUNT_BANNED` | `Este perfil está ligado a uma conta suspensa. Sua conta segue neste aparelho.` | — |
 | **Indisponível** | sem loja no build ou `501` | `Salvar a conta não está disponível agora. Seu progresso fica neste aparelho.` | — |
 
-Falha de rede, `503` ou prova recusada ao tocar em `SALVAR`: o estado fica e aparece `Não deu para falar com o <loja>. Tente de novo mais tarde.` (no vínculo automático, nada aparece). `409 ALREADY_LINKED`: `Esta conta já está salva em outro perfil desta loja.` O nome da loja no botão vai com a grafia dela (`Play Games`, `Game Center`); a fonte dos botões já desenha em caixa alta.
+Falha de rede, `503` ou prova recusada ao tocar em `SALVAR`: o estado fica e aparece `Não deu para falar com o <loja>. Tente de novo mais tarde.` (no vínculo automático, nada aparece). `409 ALREADY_LINKED`: `Esta conta já está salva em outro perfil desta loja.` O nome da loja no botão vai com a grafia dela (`Play Games`, `Game Center`); a fonte dos botões já desenha em caixa alta. Acima do botão de salvar: `Quem usar o perfil do <loja> poderá abrir a conta. Não dá para trocar de perfil depois.`
 
 #### 4.8.3 Conflito: o perfil já tem outra conta (`409 LINK_CONFLICT`)
 
@@ -556,7 +560,7 @@ Tela cheia (mesmo desenho de §4.3), título `Duas contas`, texto `Este perfil d
 | `200 deleted` | `Conta excluída` · `Sua conta foi excluída. Cópias de segurança podem guardar dados até dd/mm/aaaa.` (`backupUntil`) | `COMEÇAR DE NOVO` |
 | `202 deleting` | `Excluindo a conta` · `Você estava numa mesa. A exclusão termina sozinha quando as fichas saírem dela.` | `COMEÇAR DE NOVO` |
 | Sem resposta, `5xx` ou outra recusa | `Sem resposta do servidor. Se a exclusão já tiver sido feita, o app avisa.` | `TENTAR DE NOVO` / `CANCELAR` |
-| Depois de uma resposta perdida, `401 INVALID_REFRESH` | `Conta excluída` | `COMEÇAR DE NOVO` |
+| Depois de uma resposta perdida, `401 INVALID_REFRESH` (a nota do pedido guarda de qual conta é) | `Conta excluída` | `COMEÇAR DE NOVO` |
 
 Nas telas `Conta excluída` e `Excluindo a conta`, os tokens já foram apagados e **nada é criado** até o toque em `COMEÇAR DE NOVO` (que segue §4.8.1). Se o app for fechado antes, a próxima abertura cria a conta normalmente (`03` §3.8.6, exemplo 8).
 
@@ -570,6 +574,7 @@ Canal próprio `tech.mastsoft.limiar/store_account`, sem pacote no `pubspec` (D-
 |---|---|---|
 | Biblioteca | `com.google.android.gms:play-services-games-v2`, versão fixa (Android SDK License, `minSdk` 24) | GameKit, do sistema |
 | Escopo pedido | Só o `authCode` do servidor (`requestServerSideAccess` sem escopo extra) | Só com `isAuthenticated` e `scopedIDsArePersistent()` |
+| Manifesto | Sem a `PlayGamesAppShortcutsActivity` do SDK (exportada, para atalhos que o app não tem): o build recusa activity do Play Games exportada | — |
 | Configuração de build | `-PplayGamesAppId=<id do projeto do Play Games>` e `-PplayGamesServerClientId=<client id Web do servidor>`. Debug sem eles: loja indisponível. **Release sem eles falha**, e `tools/check_release_defines.sh` recusa os fictícios | Capability Game Center (`Runner.entitlements`); o id é o do app |
 
 Os ids dos consoles entram só na configuração do build, nunca no repositório. Sem a parte nativa, ou sem os IDs, o app trata a loja como **indisponível** e segue como convidado.

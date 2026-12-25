@@ -42,6 +42,9 @@ enum DeleteStage { closed, confirm, sending, failed }
 /// Nota local: o jogador escolheu "continuar nesta" para esta conta.
 String keptNoteKey(String userId) => 'kept.$userId';
 
+/// Nota local: o jogador já respondeu se salva esta conta no perfil do aparelho.
+String askedNoteKey(String userId) => 'asked.$userId';
+
 class AccountController extends ChangeNotifier {
   AccountController({
     required AuthSession session,
@@ -73,13 +76,19 @@ class AccountController extends ChangeNotifier {
   bool _autoTried = false;
   bool _atTable = false;
 
+  /// Conta a que a pergunta "salvar?" se refere; `null` = sem pergunta.
+  String? _askOwner;
+
   LinkConflict? _conflict;
+  String? _conflictOwner;
   ConflictNotice _conflictNotice = ConflictNotice.none;
 
   int? _scheduledFor;
+  String? _scheduledOwner;
   bool _cancelFailed = false;
 
   DeleteStage _delete = DeleteStage.closed;
+  String? _deleteOwner;
 
   StoreProvider get provider => _store.provider;
 
@@ -110,11 +119,15 @@ class AccountController extends ChangeNotifier {
 
   DeleteStage get deleteStage => _delete;
 
+  /// Pergunta, fora da mesa, se salva esta conta no perfil do aparelho (`docs/05` §4.8.1).
+  bool get savePrompt => !_atTable && _askOwner != null;
+
   /// Há uma tela de conta por cima do app.
   bool get covers =>
       _delete != DeleteStage.closed ||
       conflict != null ||
-      scheduledDeletion != null;
+      scheduledDeletion != null ||
+      savePrompt;
 
   /// O lobby diz quando o jogador está na mesa: as telas de conta esperam a volta.
   set atTable(bool value) {
@@ -123,8 +136,9 @@ class AccountController extends ChangeNotifier {
     _notify();
   }
 
-  /// Resposta do `GET /api/me`. Fora da mesa, tenta salvar a conta sozinho uma vez por abertura
-  /// (`docs/05` §4.8.1).
+  /// Resposta do `GET /api/me`. Fora da mesa, uma vez por abertura, confere o perfil do aparelho e,
+  /// se a conta ainda não está salva, pergunta ao jogador (`docs/05` §4.8.1). **Nunca vincula sem
+  /// toque** (SEC-R243-01): o vínculo não se desfaz e abre a conta para quem usa o perfil.
   void applyMe({
     required bool google,
     required bool apple,
@@ -135,21 +149,23 @@ class AccountController extends ChangeNotifier {
     _apple = apple;
     if (_scheduledFor != deletionScheduledFor) _cancelFailed = false;
     _scheduledFor = deletionScheduledFor;
+    _scheduledOwner = _session.userId;
     _atTable = seated;
     unawaited(_session.confirmAccountAlive());
     final here = _linkedHere ?? false;
     if (here) {
       _conflict = null;
+      _askOwner = null;
       _notice = LinkNotice.none;
     }
     _notify();
     if (!here && !seated && !_autoTried && deletionScheduledFor == null) {
       _autoTried = true;
-      unawaited(_autoLink());
+      unawaited(_checkProfile());
     }
   }
 
-  Future<void> _autoLink() async {
+  Future<void> _checkProfile() async {
     final userId = _session.userId;
     if (userId == null) return;
     final generation = _generation;
@@ -168,7 +184,16 @@ class AccountController extends ChangeNotifier {
     if (generation != _generation || _busy) return;
     switch (entry) {
       case StoreEntry.signedIn:
-        await _link(userAsked: false);
+        String? asked;
+        try {
+          asked = await _session.readNote(askedNoteKey(userId));
+        } on Object {
+          // sem a nota: pergunta de novo
+        }
+        if (generation != _generation || _busy || asked != null) return;
+        if (_linkedHere ?? false) return;
+        _askOwner = userId;
+        _notify();
       case StoreEntry.declined:
         _state = LinkState.declined;
         _notify();
@@ -178,9 +203,38 @@ class AccountController extends ChangeNotifier {
     }
   }
 
+  // ---- "salvar esta conta?" ------------------------------------------------------------------
+
+  /// `SALVAR` na pergunta. Se não der, a pergunta fica aberta com o recado.
+  Future<void> acceptSave() async {
+    final owner = _askOwner;
+    if (owner == null || _busy) return;
+    _notice = LinkNotice.none;
+    await _link(owner);
+    if (_session.userId != owner) return; // outra conta: nada foi respondido
+    final failed = _notice != LinkNotice.none ||
+        _state == LinkState.bannedProfile ||
+        _state == LinkState.unavailable;
+    if (!failed) await _answered(owner);
+  }
+
+  /// `AGORA NÃO`: não pergunta de novo para esta conta; o Perfil continua com o botão.
+  Future<void> declineSave() async {
+    final owner = _askOwner;
+    if (owner == null || _busy) return;
+    await _answered(owner);
+  }
+
+  Future<void> _answered(String owner) async {
+    if (_askOwner == owner) _askOwner = null;
+    _notify();
+    await _session.writeNote(askedNoteKey(owner), '1');
+  }
+
   /// `SALVAR` e `VER AS DUAS CONTAS`.
   Future<void> save() async {
-    if (_busy) return;
+    final owner = _session.userId; // a conta do toque
+    if (owner == null || _busy) return;
     _busy = true;
     _notice = LinkNotice.none;
     _notify();
@@ -192,7 +246,7 @@ class AccountController extends ChangeNotifier {
       switch (entry) {
         case StoreEntry.signedIn:
           _busy = false;
-          await _link(userAsked: true);
+          await _link(owner);
         case StoreEntry.declined:
           _state = LinkState.declined;
         case StoreEntry.unavailable:
@@ -204,7 +258,8 @@ class AccountController extends ChangeNotifier {
     }
   }
 
-  Future<void> _link({required bool userAsked}) async {
+  /// Só por toque do jogador: [owner] é a conta que ele viu ao tocar.
+  Future<void> _link(String owner) async {
     if (_busy) return;
     _busy = true;
     _notify();
@@ -213,10 +268,11 @@ class AccountController extends ChangeNotifier {
       final proof = await _store.proof();
       if (generation != _generation) return;
       if (proof == null) {
-        if (userAsked) _notice = LinkNotice.storeFailed;
+        _notice = LinkNotice.storeFailed;
         return;
       }
       final conflict = await _session.withSession(
+        owner,
         (access, refreshToken) => _api.link(
           access: access,
           refreshToken: refreshToken,
@@ -235,6 +291,7 @@ class AccountController extends ChangeNotifier {
         _conflict = null;
       } else {
         _conflict = conflict;
+        _conflictOwner = owner;
         _conflictNotice = ConflictNotice.none;
       }
     } on AccountException catch (e) {
@@ -246,14 +303,16 @@ class AccountController extends ChangeNotifier {
         case AccountFailure.notImplemented:
           _state = LinkState.unavailable;
         case AccountFailure.alreadyLinked:
-          if (userAsked) _notice = LinkNotice.otherProfile;
+          _notice = LinkNotice.otherProfile;
+        case AccountFailure.accountChanged:
+          _askOwner = null; // outra conta: nada foi enviado
         case _:
-          if (userAsked) _notice = LinkNotice.storeFailed;
+          _notice = LinkNotice.storeFailed;
       }
     } on AuthException {
       // a sessão já mostra o que houve
     } on Object {
-      if (userAsked) _notice = LinkNotice.storeFailed;
+      _notice = LinkNotice.storeFailed;
     } finally {
       if (generation == _generation) {
         _busy = false;
@@ -266,13 +325,15 @@ class AccountController extends ChangeNotifier {
 
   Future<void> useSavedAccount() async {
     final conflict = _conflict;
-    if (conflict == null || _busy) return;
+    final owner = _conflictOwner;
+    if (conflict == null || owner == null || _busy) return;
     _busy = true;
     _conflictNotice = ConflictNotice.none;
     _notify();
     var retryLink = false;
     try {
       await _session.switchTo(
+        owner,
         (access, refreshToken) => _api.switchAccount(
           access: access,
           refreshToken: refreshToken,
@@ -290,6 +351,8 @@ class AccountController extends ChangeNotifier {
         case AccountFailure.banned:
           _conflict = null;
           _state = LinkState.bannedProfile;
+        case AccountFailure.accountChanged:
+          _conflict = null;
         case _:
           _conflictNotice = ConflictNotice.network;
       }
@@ -301,7 +364,7 @@ class AccountController extends ChangeNotifier {
     }
     if (retryLink) {
       // o ticket venceu: refaz o `link` e mostra o conflito de novo
-      await _link(userAsked: true);
+      await _link(owner);
       if (_conflict != null) {
         _conflictNotice = ConflictNotice.expired;
         _notify();
@@ -310,18 +373,19 @@ class AccountController extends ChangeNotifier {
   }
 
   Future<void> keepCurrentAccount() async {
-    if (_conflict == null || _busy) return;
-    final userId = _session.userId;
+    final owner = _conflictOwner;
+    if (_conflict == null || owner == null || _busy) return;
     _conflict = null;
     _state = LinkState.keptOther;
     _notify();
-    if (userId != null) await _session.writeNote(keptNoteKey(userId), '1');
+    await _session.writeNote(keptNoteKey(owner), '1');
   }
 
   // ---- excluir -------------------------------------------------------------------------------
 
   void openDelete() {
     if (_delete != DeleteStage.closed) return;
+    _deleteOwner = _session.userId;
     _delete = DeleteStage.confirm;
     _notify();
   }
@@ -333,14 +397,22 @@ class AccountController extends ChangeNotifier {
   }
 
   Future<void> confirmDelete() async {
+    final owner = _deleteOwner;
+    if (owner == null) return;
     if (_delete != DeleteStage.confirm && _delete != DeleteStage.failed) return;
     _delete = DeleteStage.sending;
     _notify();
     try {
-      await _session.deleteAccount();
+      await _session.deleteAccount(owner);
       _delete = DeleteStage.closed;
       _scheduledFor = null;
       _conflict = null;
+      _askOwner = null;
+    } on AccountException catch (e) {
+      _delete = e.failure == AccountFailure.accountChanged ||
+              _session.status != AuthStatus.signedIn
+          ? DeleteStage.closed
+          : DeleteStage.failed;
     } on Object {
       // sem resposta que valha: o jogador tenta de novo (a nota local cobre a resposta perdida)
       _delete = _session.status == AuthStatus.signedIn
@@ -353,15 +425,20 @@ class AccountController extends ChangeNotifier {
   // ---- agendada pelo site --------------------------------------------------------------------
 
   Future<void> cancelScheduledDeletion() async {
-    if (_busy || _scheduledFor == null) return;
+    final owner = _scheduledOwner;
+    if (_busy || _scheduledFor == null || owner == null) return;
     _busy = true;
     _cancelFailed = false;
     _notify();
     try {
-      await _session.withSession((access, _) => _api.cancelDeletion(access));
+      await _session.withSession(
+        owner,
+        (access, _) => _api.cancelDeletion(access),
+      );
       _scheduledFor = null;
     } on AccountException catch (e) {
-      if (e.failure == AccountFailure.nothingScheduled) {
+      if (e.failure == AccountFailure.nothingScheduled ||
+          e.failure == AccountFailure.accountChanged) {
         _scheduledFor = null;
       } else {
         _cancelFailed = true;
@@ -391,6 +468,7 @@ class AccountController extends ChangeNotifier {
     _state = null;
     _notice = LinkNotice.none;
     _autoTried = false;
+    _askOwner = null;
     _conflict = null;
     _conflictNotice = ConflictNotice.none;
     _scheduledFor = null;

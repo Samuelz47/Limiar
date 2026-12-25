@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- AdMob (M4-T28, D-096, P-198): ID de publicidade, usado só no pedido personalizado (com
          consentimento do UMP). O SDK a mescla de qualquer jeito; declarar deixa a decisão visível.
@@ -45,6 +46,16 @@
         <meta-data
             android:name="com.google.android.gms.games.APP_ID"
             android:value="@string/play_games_app_id" />
+        <!-- SEC-R243-05: quem não tem perfil do Play Games não recebe convite na abertura; o botão
+             SALVAR ainda pede a entrada (e cria o perfil). -->
+        <meta-data
+            android:name="com.google.android.gms.games.SUPPRESS_GAME_PROFILE_CREATION"
+            android:value="true" />
+        <!-- SEC-R243-04 (P-633): o SDK traz uma activity exportada para atalhos, que o app não usa.
+             O build confere o manifest mesclado (app/build.gradle.kts). -->
+        <activity
+            android:name="com.google.android.gms.games.internal.v2.appshortcuts.PlayGamesAppShortcutsActivity"
+            tools:node="remove" />
         <!-- AdMob (M4-T8): ID do APP. Em dev/staging é o ID de teste do Google; no release vem de
              -PadmobAppId=ca-app-pub-...~... (build.gradle.kts). Só Rewarded: nenhum banner/intersticial. -->
         <meta-data

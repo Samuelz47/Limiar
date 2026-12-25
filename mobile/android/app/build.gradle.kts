@@ -19,9 +19,10 @@ val admobAppId: String =
 // público):
 //   flutter build appbundle --release ... -PplayGamesAppId=<id do projeto do Play Games>
 //     -PplayGamesServerClientId=<client id OAuth "Web" do servidor>.apps.googleusercontent.com
-// (ou as duas propriedades em ~/.gradle/gradle.properties). Sem elas, debug e profile saem com a loja
+// No release, passar as duas na linha de comando: é lá que tools/check_release_defines.sh as confere
+// (o que vier de gradle.properties ele não vê). Sem elas, debug e profile saem com a loja
 // "indisponível" (o provider que inicializa o SDK fica desligado) e o RELEASE falha. O CI passa ids
-// fictícios, que tools/check_release_defines.sh recusa.
+// fictícios, que o guarda recusa.
 val playGamesAppId: String = (project.findProperty("playGamesAppId") as String?) ?: ""
 val playGamesServerClientId: String = (project.findProperty("playGamesServerClientId") as String?) ?: ""
 val playGamesReady: Boolean =
@@ -108,6 +109,19 @@ abstract class CheckBackupManifest : DefaultTask() {
             )
         }
         logger.quiet("Backup desligado no manifest mesclado: allowBackup=$allowBackup, $rules")
+
+        // SEC-R243-04: nenhuma activity do Play Games exportada, para uma versão nova do SDK não
+        // trazer de volta a dos atalhos (ou outra) sem ninguém ver.
+        val activities = doc.getElementsByTagName("activity")
+        for (i in 0 until activities.length) {
+            val activity = activities.item(i) as org.w3c.dom.Element
+            val name = activity.getAttributeNS(ns, "name")
+            if (name.startsWith("com.google.android.gms.games.") &&
+                activity.getAttributeNS(ns, "exported") == "true"
+            ) {
+                throw GradleException("Activity do Play Games exportada no manifest mesclado (SEC-R243-04): $name")
+            }
+        }
     }
 }
 

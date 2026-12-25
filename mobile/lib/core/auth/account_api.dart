@@ -56,6 +56,9 @@ enum AccountFailure {
 
   /// Qualquer outra resposta (ou 2xx fora do formato).
   server,
+
+  /// Não é do servidor: a sessão já é de outra conta que a do toque, e nada foi enviado.
+  accountChanged,
 }
 
 class AccountException implements Exception {

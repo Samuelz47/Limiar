@@ -138,7 +138,7 @@ void main() {
         fakeTokens(2, expiresAt: 5000000000000, userId: 'user-9'),
       );
       final seen = <String>[];
-      final got = await h.session.withSession((access, refresh) async {
+      final got = await h.session.withSession('user-9', (access, refresh) async {
         seen.add('$access/$refresh');
         if (seen.length == 1) {
           throw const AccountException(AccountFailure.accessRejected);
@@ -155,7 +155,7 @@ void main() {
       final h = AccountHarness();
       await h.load();
       final gate = Completer<void>();
-      final request = h.session.withSession((access, refresh) async {
+      final request = h.session.withSession('user-9', (access, refresh) async {
         await gate.future;
         return refresh;
       });
@@ -175,7 +175,7 @@ void main() {
     test('200: apaga os tokens e nada é criado até começar de novo', () async {
       final h = AccountHarness();
       await h.load();
-      final receipt = await h.session.deleteAccount();
+      final receipt = await h.session.deleteAccount('user-9');
       expect(receipt.finished, isTrue);
       expect(h.api.calls, <String>['delete:access-1:refresh-1']);
       expect(h.session.status, AuthStatus.deleted);
@@ -196,12 +196,12 @@ void main() {
         ..add(const AccountException(AccountFailure.network))
         ..add(const AccountException(AccountFailure.invalidRefresh));
       await expectLater(
-        h.session.deleteAccount(),
+        h.session.deleteAccount('user-9'),
         throwsA(isA<AccountException>()),
       );
       expect(h.tokenStore.notes, contains(kPendingDeletionNote));
       expect(h.session.status, AuthStatus.signedIn);
-      final receipt = await h.session.deleteAccount();
+      final receipt = await h.session.deleteAccount('user-9');
       expect(receipt.finished, isTrue);
       expect(h.session.status, AuthStatus.deleted);
     });
@@ -210,7 +210,7 @@ void main() {
         () async {
       final store = MemoryTokenStore(
         tokens: fakeTokens(3, expiresAt: 0, userId: 'user-3'),
-      )..notes[kPendingDeletionNote] = '1';
+      )..notes[kPendingDeletionNote] = 'user-3';
       final h = AccountHarness(store: store);
       h.authApi.script.add(const AuthException(AuthFailure.invalidRefresh));
       await expectLater(h.session.accessToken(), throwsA(isA<AuthException>()));
@@ -228,7 +228,7 @@ void main() {
         ..add(const AccountException(AccountFailure.accessRejected))
         ..add(const AccountException(AccountFailure.network));
       await expectLater(
-        h.session.deleteAccount(),
+        h.session.deleteAccount('user-9'),
         throwsA(isA<AccountException>()),
       );
       expect(h.api.calls, <String>[
@@ -243,8 +243,11 @@ void main() {
       await h.load();
       h.api.deleteScript.add(const AccountException(AccountFailure.network));
       await expectLater(
-        h.session.deleteAccount(),
+        h.session.deleteAccount('user-9'),
         throwsA(isA<AccountException>()),
+      );
+      h.authApi.script.add(
+        fakeTokens(2, expiresAt: 5000000000000, userId: 'user-9'),
       );
       h.session.rejectAccess('access-1');
       await h.session.accessToken();
@@ -263,12 +266,75 @@ void main() {
         await h.load();
         h.api.deleteScript.add(AccountException(failure));
         await expectLater(
-          h.session.deleteAccount(),
+          h.session.deleteAccount('user-9'),
           throwsA(isA<AccountException>()),
         );
         expect(h.tokenStore.notes, isEmpty, reason: '$failure');
         expect(h.session.status, AuthStatus.signedIn, reason: '$failure');
       }
+    });
+  });
+
+  group('só a conta do toque (SEC-R243-02 e 03)', () {
+    Future<void> switching(AccountHarness h, Completer<void> gate) =>
+        h.session.switchTo('user-9', (access, refresh) async {
+          await gate.future;
+          return h.api.switchAccount(
+            access: access,
+            refreshToken: refresh,
+            ticket: 'k_x',
+          );
+        });
+
+    test('excluir na fila atrás de uma troca não manda nada', () async {
+      final h = AccountHarness();
+      await h.load();
+      final gate = Completer<void>();
+      final swap = switching(h, gate);
+      await pumpEventQueue();
+      final delete = h.session.deleteAccount('user-9');
+      final refused = expectLater(
+        delete,
+        throwsA(
+          isA<AccountException>()
+              .having((e) => e.failure, 'f', AccountFailure.accountChanged),
+        ),
+      );
+      await pumpEventQueue();
+      gate.complete();
+      await swap;
+      await refused;
+      expect(h.api.calls.where((c) => c.startsWith('delete')), isEmpty);
+      expect(h.session.userId, 'user-saved');
+      expect(h.session.status, AuthStatus.signedIn);
+      expect(h.tokenStore.notes, isEmpty);
+    });
+
+    test('link ou cancelamento na fila atrás de uma troca não saem', () async {
+      final h = AccountHarness();
+      await h.load();
+      final gate = Completer<void>();
+      final swap = switching(h, gate);
+      await pumpEventQueue();
+      var sent = false;
+      final link = h.session.withSession('user-9', (a, r) async => sent = true);
+      final refused =
+          expectLater(link, throwsA(isA<AccountException>()));
+      await pumpEventQueue();
+      gate.complete();
+      await swap;
+      await refused;
+      expect(sent, isFalse);
+    });
+
+    test('a nota de A não faz B parecer excluída', () async {
+      final store = MemoryTokenStore(
+        tokens: fakeTokens(3, expiresAt: 0, userId: 'user-b'),
+      )..notes[kPendingDeletionNote] = 'user-a';
+      final h = AccountHarness(store: store);
+      h.authApi.script.add(const AuthException(AuthFailure.invalidRefresh));
+      await expectLater(h.session.accessToken(), throwsA(isA<AuthException>()));
+      expect(h.session.status, AuthStatus.sessionLost);
     });
   });
 
@@ -285,6 +351,7 @@ void main() {
       var notified = 0;
       h.session.addListener(() => notified++);
       await h.session.switchTo(
+        'user-9',
         (access, refresh) => h.api.switchAccount(
           access: access,
           refreshToken: refresh,

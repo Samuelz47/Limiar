@@ -11,6 +11,15 @@ import 'account_api.dart';
 import 'account_controller.dart';
 import 'auth_gate.dart';
 
+const String kSavePromptTitle = 'Salvar a conta?';
+const String kSavePromptSave = 'SALVAR';
+const String kSavePromptLater = 'AGORA NÃO';
+
+String savePromptText(String serviceName) =>
+    'Salvar esta conta no perfil do $serviceName deste aparelho? Quem usar esse '
+    'perfil poderá abrir a conta em outro aparelho, com as fichas e os itens. '
+    'Não dá para trocar de perfil depois.';
+
 const String kConflictTitle = 'Duas contas';
 const String kConflictUseSaved = 'USAR A CONTA SALVA';
 const String kConflictKeep = 'CONTINUAR NESTA';
@@ -47,6 +56,9 @@ const String kScheduledNow = 'EXCLUIR AGORA';
 const String kScheduledCancelFailed =
     'Não deu para cancelar agora. Tente de novo.';
 
+const Key kSavePromptKey = Key('account-save-prompt');
+const Key kSavePromptSaveKey = Key('account-save-prompt-save');
+const Key kSavePromptLaterKey = Key('account-save-prompt-later');
 const Key kConflictScreenKey = Key('account-conflict');
 const Key kConflictUseKey = Key('account-conflict-use');
 const Key kConflictKeepKey = Key('account-conflict-keep');
@@ -75,6 +87,41 @@ String conflictLeftBehindText(int balance) =>
     'Se usar a conta salva, a deste aparelho fica para trás com '
     '${formatChips(balance)} fichas. Ela não está salva: não há como voltar a '
     'ela.';
+
+class SavePromptScreen extends StatelessWidget {
+  const SavePromptScreen({super.key, required this.account, this.error});
+
+  final AccountController account;
+
+  /// Por que o `SALVAR` não deu certo.
+  final String? error;
+
+  @override
+  Widget build(BuildContext context) {
+    final busy = account.busy;
+    return KeyedSubtree(
+      key: kSavePromptKey,
+      child: AuthNoticeScreen(
+        title: kSavePromptTitle,
+        text: savePromptText(account.provider.serviceName),
+        body: <Widget>[if (error != null) _ErrorText(error!)],
+        actions: <NoticeAction>[
+          NoticeAction(
+            kSavePromptSave,
+            busy ? null : account.acceptSave,
+            key: kSavePromptSaveKey,
+          ),
+          NoticeAction(
+            kSavePromptLater,
+            busy ? null : account.declineSave,
+            key: kSavePromptLaterKey,
+            style: PixelPanelStyle.button,
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class ConflictScreen extends StatelessWidget {
   const ConflictScreen({

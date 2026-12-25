@@ -41,6 +41,25 @@ void main() {
     expect(gradle, contains('release && !playGamesReady'));
   });
 
+  test('SEC-R243-04: a activity exportada dos atalhos sai do manifest', () {
+    expect(
+      RegExp(
+        r'PlayGamesAppShortcutsActivity"\s+tools:node="remove"',
+      ).hasMatch(manifest),
+      isTrue,
+    );
+    expect(gradle, contains('SEC-R243-04'));
+  });
+
+  test('SEC-R243-05: sem convite de perfil na abertura', () {
+    expect(
+      RegExp(
+        r'SUPPRESS_GAME_PROFILE_CREATION"\s+android:value="true"',
+      ).hasMatch(manifest),
+      isTrue,
+    );
+  });
+
   test('nenhum id de console no repositório', () {
     // ids reais entram só pelo build (`-PplayGames…`); no repositório só o nome das propriedades
     final ids = RegExp(r'\d{6,}-[a-z0-9]{8,}\.apps\.googleusercontent\.com');

@@ -10,7 +10,8 @@
 #   - os ids do Google Play Games (`-PplayGamesAppId` e `-PplayGamesServerClientId`), **se** vierem
 #     na linha: no formato e sem o projeto só de zeros, que é o fictício do CI (M4-T34, D-209). Quem
 #     exige que existam no release Android é o `build.gradle.kts`; o guarda não sabe se o build é de
-#     iOS, que não usa nenhum dos dois.
+#     iOS, que não usa nenhum dos dois. **No release, os dois vão na linha de comando**: o que vier de
+#     `gradle.properties` este guarda não vê.
 #
 # Formas aceitas (SEC-R135-01, P-258): `--dart-define=CHAVE=valor`, `--dart-define CHAVE=valor` e
 # `--dart-define-from-file` com um objeto JSON em UTF-8 (precisa de `python3`). As outras formas

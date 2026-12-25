@@ -135,21 +135,75 @@ void main() {
         expectNotCutOff(tester, size);
       });
 
-      testWidgets('convidada: falha no vínculo automático mantém o botão',
+      testWidgets('conta gravada e perfil disponível: nada é vinculado sem toque',
+          (tester) async {
+        final store = AccountHarness().tokenStore;
+        final h = await openProfile(
+          tester,
+          size,
+          harness: AccountHarness(store: store),
+        );
+        h.applyMe();
+        await settle(tester);
+        expect(find.byKey(kSavePromptKey), findsOneWidget);
+        expect(
+          find.text(savePromptText('Google Play Games')),
+          findsOneWidget,
+        );
+        expect(h.api.calls, isEmpty);
+        expectNotCutOff(tester, size);
+        await tapKey(tester, kSavePromptLaterKey);
+        expect(find.byKey(kSavePromptKey), findsNothing);
+        expect(h.api.calls, isEmpty);
+        expect(store.notes, contains('asked.user-9'));
+        expect(find.text(kGuestStateText), findsOneWidget);
+        expect(
+          find.text(saveWarningText(StoreProvider.google)),
+          findsOneWidget,
+        );
+
+        // próxima abertura: não pergunta de novo
+        final next = AccountHarness(store: store);
+        addTearDown(next.account.dispose);
+        await next.load();
+        next.applyMe();
+        await settle(tester);
+        expect(next.account.savePrompt, isFalse);
+        expect(next.api.calls, isEmpty);
+      });
+
+      testWidgets('SALVAR na pergunta vincula; falha mantém a pergunta',
           (tester) async {
         final h = await openProfile(tester, size);
         h.api.linkScript
             .add(const AccountException(AccountFailure.unavailable));
         h.applyMe();
         await settle(tester);
+        await tapKey(tester, kSavePromptSaveKey);
+        expect(find.byKey(kSavePromptKey), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(kSavePromptKey),
+            matching: find.text(storeFailedText(StoreProvider.google)),
+          ),
+          findsOneWidget,
+        );
+        expect(h.tokenStore.notes, isEmpty);
+        expectNotCutOff(tester, size);
+        await tapKey(tester, kSavePromptSaveKey);
+        expect(find.byKey(kSavePromptKey), findsNothing);
+        expect(find.text('Google Play Games: salva'), findsOneWidget);
+        expect(h.api.calls.where((c) => c.startsWith('link')), hasLength(2));
+      });
+
+      testWidgets('convidada: o botão do Perfil salva', (tester) async {
+        final h = await openProfile(tester, size);
+        h.applyMe();
+        await settle(tester);
+        await tapKey(tester, kSavePromptLaterKey);
         expect(find.text('Google Play Games: não salva'), findsOneWidget);
         expect(find.text(kGuestStateText), findsOneWidget);
         expect(find.text('SALVAR NO Play Games'), findsOneWidget);
-        // o automático não incomoda o jogador com erro
-        expect(
-          find.text(storeFailedText(StoreProvider.google)),
-          findsNothing,
-        );
         h.api.linkScript
             .add(const AccountException(AccountFailure.unavailable));
         await tapKey(tester, kAccountSaveKey);
@@ -230,6 +284,8 @@ void main() {
         h.api.linkScript.add(fakeConflict());
         h.applyMe();
         await settle(tester);
+        expect(find.byKey(kConflictScreenKey), findsNothing);
+        await tapKey(tester, kSavePromptSaveKey);
         expect(find.byKey(kConflictScreenKey), findsOneWidget);
         expect(find.text('Audaz_Corvo_221'), findsOneWidget);
         expect(find.text('Feliz_Lobo_407'), findsOneWidget);
@@ -256,6 +312,7 @@ void main() {
         h.api.linkScript.add(fakeConflict(currentLinked: true));
         h.applyMe();
         await settle(tester);
+        await tapKey(tester, kSavePromptSaveKey);
         expect(find.text(kConflictKeptOtherSaved), findsOneWidget);
         h.api.switchScript
             .add(const AccountException(AccountFailure.seated, status: 409));
@@ -277,6 +334,7 @@ void main() {
         );
         h.applyMe();
         await settle(tester);
+        await tapKey(tester, kSavePromptSaveKey);
         await tapKey(tester, kConflictUseKey);
         expect(find.text(kConflictExpired), findsOneWidget);
         expect(h.api.calls.where((c) => c.startsWith('link')), hasLength(2));
@@ -417,6 +475,8 @@ void main() {
         h.api.linkScript.add(fakeConflict());
         h.applyMe();
         await settle(tester);
+        expectNotCutOff(tester, size);
+        await tapKey(tester, kSavePromptSaveKey);
         expectNotCutOff(tester, size);
         await tapKey(tester, kConflictKeepKey);
         await tapKey(tester, kAccountDeleteKey);
