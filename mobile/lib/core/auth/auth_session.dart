@@ -248,6 +248,7 @@ class AuthSession extends ChangeNotifier {
     // Primeiro um access válido: uma sessão já encerrada não pode parecer conta excluída.
     await accessToken();
     await writeNote(kPendingDeletionNote, '1');
+    _deletionInFlight = true;
     try {
       return await withSession((access, refreshToken) async {
         final receipt = await api.deleteAccount(
@@ -277,11 +278,17 @@ class AuthSession extends ChangeNotifier {
       final done = _deletion;
       if (_status == AuthStatus.deleted && done != null) return done;
       rethrow;
+    } finally {
+      _deletionInFlight = false;
     }
   }
 
+  /// Um pedido de exclusão está no ar: nada apaga a nota dele agora.
+  bool _deletionInFlight = false;
+
   /// O servidor respondeu um pedido autenticado: a conta existe, o pedido de exclusão não passou.
   Future<void> confirmAccountAlive() async {
+    if (_deletionInFlight) return;
     if (await _readPending()) await writeNote(kPendingDeletionNote, null);
   }
 

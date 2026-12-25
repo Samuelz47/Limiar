@@ -218,6 +218,26 @@ void main() {
       expect(store.tokens, isNull);
     });
 
+    test('refresh no meio do pedido não apaga a nota', () async {
+      final h = AccountHarness();
+      await h.load();
+      h.authApi.script.add(
+        fakeTokens(2, expiresAt: 5000000000000, userId: 'user-9'),
+      );
+      h.api.deleteScript
+        ..add(const AccountException(AccountFailure.accessRejected))
+        ..add(const AccountException(AccountFailure.network));
+      await expectLater(
+        h.session.deleteAccount(),
+        throwsA(isA<AccountException>()),
+      );
+      expect(h.api.calls, <String>[
+        'delete:access-1:refresh-1',
+        'delete:access-2:refresh-2',
+      ]);
+      expect(h.tokenStore.notes, contains(kPendingDeletionNote));
+    });
+
     test('pedido que não passou: o próximo refresh limpa a nota', () async {
       final h = AccountHarness();
       await h.load();
