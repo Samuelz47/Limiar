@@ -17,7 +17,7 @@ O jogo é só para **maiores de 18 anos** e não é dirigido a crianças nem ado
 ⏳ **Em construção.**<!-- M4-T43 --> A cada abertura, o app pergunta à loja do seu aparelho (Google Play ou App Store) se você tem 18 anos ou mais; a loja pode pedir a sua autorização.
 
 - **Se ela informar que você é menor,** o jogo não abre. O bloqueio acontece só no aparelho: ele não nos avisa e não apaga sozinho uma conta que já exista. Peça a exclusão pelo nosso e-mail, com o código da conta que aparece na tela.
-- **Se a idade estiver errada,** corrija na conta da loja ou escreva para a gente.
+- **Se a idade estiver errada,** corrija na conta da loja: só ela muda essa informação. Por e-mail, ajudamos com a correção, a exclusão da conta e o reembolso, mas não conseguimos liberar o jogo daqui. Não mande documento.
 - **Se a loja não informar a idade,** você joga, mas não compra fichas.
 - **A resposta fica só na memória do app.** Não a gravamos nem a usamos em anúncios. Ao abrir uma compra, o servidor recebe apenas se ela está liberada ou não (4.3).
 
@@ -79,7 +79,7 @@ Na primeira abertura, se o perfil estiver disponível, a conta já nasce salva n
 
 Do perfil, o nosso servidor guarda **somente um código embaralhado do identificador do jogador**. Não guardamos o nome, a foto, o e-mail nem os códigos de acesso da loja. O Google e a Apple tratam os dados do serviço de jogos deles conforme as políticas próprias.
 
-**No Android, o kit do Google Play Games liga toda vez que o app abre, também para quem joga como convidado ou recusa salvar a conta.** O Google [declara](https://developer.android.com/games/pgs/data-collection) que o kit coleta sozinho dados de **uso** e de **diagnóstico**, para melhorar o próprio kit, e o nome de jogador e o avatar de quem tem conta de jogos. O Google não oferece uma opção para o app desligar essa coleta. Os dados vão criptografados, e você pode apagar os da sua conta de jogos no perfil do Play Games ou na sua conta Google.
+**No Android, o kit do Google Play Games liga toda vez que o app abre, também para quem joga como convidado, recusa salvar a conta ou tem o jogo bloqueado pela idade.** O Google [declara](https://developer.android.com/games/pgs/data-collection) que o kit coleta sozinho dados de **uso** e de **diagnóstico**, para melhorar o próprio kit, e o nome de jogador e o avatar de quem tem conta de jogos. O Google não oferece uma opção para o app desligar essa coleta. Os dados vão criptografados, e você pode apagar os da sua conta de jogos no perfil do Play Games ou na sua conta Google.
 
 Uma conta salva no Android não abre no iPhone pelo perfil de jogos, e vice-versa.
 
@@ -136,7 +136,7 @@ Onde a base é o legítimo interesse, usamos só o necessário. Você pode se op
 
 ## 6. Regras automáticas
 
-⏳ O jogo não abre se a loja informar que você é menor de 18 anos (seção 2). Outras decisões também são automáticas: limitar a criação de contas por rede, dar o bônus de boas-vindas uma vez por aparelho e não sentar na mesma mesa contas do mesmo aparelho ou rede. ⏳ Com a compra de fichas, também limitar a 3 compras por dia quem está na primeira semana comprando e suspender compras novas depois de três reembolsos. Os sinais de abuso **não punem ninguém sozinhos**: uma pessoa analisa antes. Você pode pedir a **revisão** de qualquer decisão automática pelo nosso e-mail (art. 20 da LGPD).
+⏳ O jogo não abre se a loja informar que você é menor de 18 anos (seção 2). Outras decisões também são automáticas: limitar a criação de contas por rede, dar o bônus de boas-vindas uma vez por aparelho e não sentar na mesma mesa contas do mesmo aparelho ou rede. ⏳ Com a compra de fichas, também limitar a 3 compras por dia quem está na primeira semana comprando e suspender compras novas depois de três reembolsos. Os sinais de abuso **não punem ninguém sozinhos**: uma pessoa analisa antes. Você pode pedir a **revisão** de qualquer decisão automática pelo nosso e-mail (art. 20 da LGPD). No caso da idade, a revisão explica a decisão; quem corrige a informação é a loja.
 
 ## 7. Anúncios do Google (AdMob)
 

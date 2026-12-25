@@ -101,7 +101,7 @@ Escreva para nós até 30 dias depois da data da suspensão (depois disso ainda 
 18 anos. ⏳ **Em construção.**<!-- M4-T43 --> A cada abertura, o app consulta a idade informada pela loja do seu aparelho e não abre para menores. Se a loja não informar a idade, você joga, mas não compra fichas.
 
 **O jogo diz que sou menor de 18 anos, mas não sou. E agora?**
-⏳ **Em construção.**<!-- M4-T43 --> A informação vem da sua conta Google ou Apple. Corrija a idade nela e toque em `CONFERIR DE NOVO`. Se não resolver, escreva para mastsoftware.contato@gmail.com.
+⏳ **Em construção.**<!-- M4-T43 --> A informação vem da sua conta Google ou Apple. Corrija a idade nela e toque em `CONFERIR DE NOVO`: só a loja muda essa informação. Para ajuda ou para excluir a conta, escreva para mastsoftware.contato@gmail.com. Não mande documento.
 
 **Quais dados vocês coletam?**
 Os da conta convidada, um código gerado de um identificador aleatório do aparelho, códigos gerados do endereço de rede, as mãos jogadas e os dados dos anúncios tratados pelo Google. Tudo está na [Política de Privacidade](https://limiar.mastsoft.tech/privacidade).
