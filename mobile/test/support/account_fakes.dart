@@ -208,3 +208,13 @@ class AccountHarness {
         seated: seated,
       );
 }
+
+extension ExpiredTokens on AuthTokens {
+  /// O mesmo par com o access já vencido: a próxima abertura precisa renovar.
+  AuthTokens copyExpired() => AuthTokens(
+        userId: userId,
+        accessToken: accessToken,
+        accessExpiresAt: 0,
+        refreshToken: refreshToken,
+      );
+}
