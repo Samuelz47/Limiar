@@ -618,18 +618,26 @@ Exigências: Apple [5.1.1(v)](https://developer.apple.com/help/app-review/guidel
 - O `pg_restore` de um dump cai na mesma trava: a marca vem dentro dele.
 - Vale com `Persistence:EnforceProductionProfile=true` (o compose liga). Não há opção no `.env` para desligar: ela voltaria junto com a imagem.
 
-**Liberar** (`infra/backup/release-restore-hold.sh`, com `--operador` e `--motivo`). A liberação acerta a marca para agora, vale por 1 hora e uma vez, e fica registrada em `restore_releases`, com a marca antiga. Só o `limiar_owner` libera; o papel da api não consegue.
+**Liberar** (`infra/backup/release-restore-hold.sh`, com `--operador` e `--motivo`, e a api **parada**). A liberação acerta a marca para agora, vale por 1 hora e uma vez, e fica registrada em `restore_releases`, com a marca antiga. Só o `limiar_owner` libera; o papel da api não consegue. Cada recusa diz o próximo passo.
 
-| Tipo | Quando | Recusa |
-|---|---|---|
-| `restaurado` | O banco voltou de uma cópia | Se o `reapply-deletions.sh --confirmar` não rodou neste banco desde a última batida |
-| `parada` | A api só ficou parada mais de 1 hora | Se fora da VPS há lista de exclusões gerada mais de 1 h 05 min depois da marca (prova de que o banco voltou no tempo), ou se não dá para ler as listas. `--sem-conferir` pula esta conferência e fica no registro |
+| Tipo | Quando | Recusa | Saída explícita |
+|---|---|---|---|
+| `restaurado` | O banco voltou de uma cópia | Lista não reaplicada desde a última batida, ou reaplicada há mais de 24 h (a reaplicação pode ter vindo dentro da cópia); lista reaplicada **anterior à última batida** (não traz ninguém que excluiu depois da cópia); lista mais nova fora da VPS que a reaplicada | `--sem-lista-mais-nova`, só para as duas últimas: não existe lista mais nova que sirva |
+| `parada` | A api só ficou parada mais de 1 hora | Lista fora da VPS gerada mais de 1 h 05 min **depois** da marca (o banco voltou no tempo); lista mais nova de mais de 2 h **antes** da marca (a exportação já estava parada e não prova nada); listas ilegíveis ou nenhuma | `--sem-conferir`, só para as duas últimas situações. A decisão é do operador |
 
-**Banco preso não exporta.** O `export-deletions.sh` falha (e avisa o monitor) enquanto a trava estiver fechada. Senão, a VPS restaurada mandaria para fora uma lista velha com a data de hoje, e "a lista mais nova" deixaria de ter quem excluiu depois da cópia. É também o que torna válida a prova do tipo `parada`.
+- As saídas explícitas ficam no registro (`forced`). `lists_checked` diz se a comparação com a lista mais nova de fora foi feita: no `restaurado`, destino fora do ar só gera aviso, porque o desastre pode ser lá.
+- `parada` também recusa, sem saída, marca de mais de **40 dias** (a lista não cobre) e banco com contas e **sem a marca**. Nesse último, o `reapply-deletions.sh` recria a marca com a data da última atividade, no mínimo 2 h atrás, e o caminho é o `restaurado`.
+- O `reapply-deletions.sh` e a liberação recusam com a api no ar **ou reiniciando**: solta no meio do loop, ela abriria antes de as suspensões serem refeitas.
+
+**Quando não se exporta.** O `export-deletions.sh` falha (e avisa o monitor) enquanto a trava estiver fechada. Senão, a VPS restaurada mandaria para fora uma lista velha com a data de hoje, e "a lista mais nova" deixaria de ter quem excluiu depois da cópia. É também o que torna válida a prova do tipo `parada`. Num banco **sem nenhuma conta** (produção nova, ou volume recriado antes de restaurar) ele também não manda nada, pela mesma razão, mas isso não é falha: o monitor recebe o sucesso.
 
 **Custo aceito:** api parada por mais de 1 hora (manutenção longa, queda da hospedagem, PostgreSQL fora do ar) só volta com o operador. A trava não consulta nada externo na partida: o serviço de backup fora do ar não impede a api de subir.
 
-**Fora do alcance:** cópia da VPS feita **antes** de este código estar no ar não tem a trava. Nela vale parar a api à mão (`infra/README.md`).
+**Limites:**
+- Cópia da VPS feita **antes** de este código estar no ar não tem a trava. Nela vale parar a api à mão (`infra/README.md`).
+- Desastre até 1 hora depois da cópia: a api abre sozinha, e as exclusões desse intervalo só voltam se a lista for reaplicada à mão. Restaurada dentro desse prazo, uma lista feita até 65 min depois da marca também não a denuncia no tipo `parada`.
+- VPS suspensa e retomada: a api atende por até 1 min, até a batida seguinte a parar.
+- A imagem anterior da api não bate: depois de uma volta de versão, a trava fecha em 1 hora, e a versão nova só abre com a liberação.
 
 | # | Situação | Marca | Resultado |
 |---|---|---|---|
@@ -639,6 +647,8 @@ Exigências: Apple [5.1.1(v)](https://developer.apple.com/help/app-review/guidel
 | 4 | Manutenção de 3 h, sem restauração | há 3 h; última lista até 1 h depois da marca | Não abre; `parada` libera |
 | 5 | Dump da madrugada restaurado à tarde | há 12 h | Não abre; como a 2 |
 | 6 | Produção nova, sem contas | qualquer | Abre |
+| 7 | Imagem de 5 dias; a lista reaplicada foi gerada 30 min antes da marca | há 5 dias | `restaurado` recusado: reaplicar uma lista mais nova |
+| 8 | Marca de 5 dias; a lista mais nova fora da VPS é de 12 dias | há 5 dias | `parada` recusada: a exportação já estava parada |
 
 **Exemplos:**
 
@@ -1385,7 +1395,8 @@ CREATE TABLE security_flags (
 CREATE TABLE server_heartbeat (                -- uma linha só; trava de restauração (§5.3, D-214)
   id           boolean PRIMARY KEY DEFAULT true CHECK (id),
   beat_at      timestamptz NOT NULL,           -- última batida da api
-  reapplied_at timestamptz                     -- lista de exclusões reaplicada desde a última batida
+  reapplied_at timestamptz,                    -- quando a lista de exclusões foi reaplicada, desde a última batida
+  reapplied_list_at timestamptz                -- quando essa lista foi gerada
 );
 CREATE TABLE restore_releases (                -- quem liberou a api, sem dado de jogador; não é a fila de security_flags
   id            bigserial PRIMARY KEY,
@@ -1393,7 +1404,9 @@ CREATE TABLE restore_releases (                -- quem liberou a api, sem dado d
   kind          varchar(10) NOT NULL CHECK (kind IN ('restaurado','parada')),
   previous_beat timestamptz,
   reapplied_at  timestamptz,
-  lists_checked boolean NOT NULL,              -- false: liberada com --sem-conferir
+  reapplied_list_at timestamptz,
+  lists_checked boolean NOT NULL,              -- comparada com a lista mais nova de fora da VPS
+  forced        boolean NOT NULL,              -- liberada com --sem-conferir ou --sem-lista-mais-nova
   operator      varchar(40) NOT NULL,
   reason        varchar(500) NOT NULL
 );
@@ -1559,7 +1572,7 @@ Migração `RestoreHold`. O comportamento está em §3.8.6; aqui, o que fica no 
 | Função | Quem executa | Faz |
 |---|---|---|
 | `limiar_restore_hold()` | `limiar_app` e os scripts | Só leitura. `NULL` = aberta; senão o motivo: `old` (mais de 1 h), `future` (mais de 5 min à frente) ou `missing` (sem marca) |
-| `limiar_heartbeat()` | `limiar_app` (`SECURITY DEFINER`) | Trava aberta: `beat_at = now()`, limpa `reapplied_at` e devolve `true`. Fechada: não grava e devolve `false` |
+| `limiar_heartbeat()` | `limiar_app` (`SECURITY DEFINER`) | Trava aberta: `beat_at = now()`, limpa `reapplied_at` e `reapplied_list_at` e devolve `true`. Fechada: não grava e devolve `false` |
 
 O `limiar_app` tem só `SELECT` em `server_heartbeat` e nada em `restore_releases`: a api não consegue abrir a própria trava.
 
@@ -1746,3 +1759,4 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 | 2026-12-25 | D-208 | M4-T39, etapa 2 (código; Security revisa: ledger, dados pessoais, entrada anônima): §3.9 e §5.2 passam a descrever o que está no código. Diferenças da spec: `limiar_purge_purchases` separada, consumo repetido a cada 10 min, `UNIQUE` violado relê e decide, alertas só pela api, logs `4813` e `4814`, ordem das travas com o assento da D-207 | Backend & Engine Dev |
 | 2026-12-25 | D-208 | M4-T39, revisão do Security no código (Security revisa): §3.9.6 a §3.9.8 e §3.9.12, com falha isolada na varredura, leitura do corpo dos avisos, pedido sem valor, janela da Apple, ordem do ledger nas fichas não gastas e pendente esquecida pela loja | Backend & Engine Dev |
 | 2026-12-25 | D-214 | P-572 (Security revisa: dados pessoais e partida da api): §3.8.6 e §5.3, trava de restauração: a api não abre num banco cuja última batida tem mais de 1 hora, e a liberação é explícita e registrada; banco preso não exporta a lista; tabelas `server_heartbeat` e `restore_releases`. P-634: §3.8.3, o corpo do `switch` é de até 1 KB, como no código | Backend & Engine Dev |
+| 2026-12-25 | D-214 | P-572, revisão do Security (`docs/reviews/p572-252-security-review.md`): §3.8.6 e §5: a liberação confere a data da lista reaplicada e a da mais nova, exige a api parada e registra as saídas explícitas; banco sem contas não exporta; limites escritos | Backend & Engine Dev |

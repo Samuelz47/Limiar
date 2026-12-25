@@ -270,7 +270,7 @@ configuração do `pg_dump.sh`; não há nada a criar no Google.
 
 **Ligar (uma vez, depois de o backup diário funcionar e de a migração da M4-T33 estar aplicada):**
 ```bash
-/srv/limiar/infra/backup/export-deletions.sh                 # "ok: N conta(s), cópia remota conferida"
+/srv/limiar/infra/backup/export-deletions.sh                 # "ok: exclusoes, N linha(s), cópia remota conferida"; sem nenhuma conta no banco, "nada a exportar"
 rclone lsl limiar-crypt:dumps/exclusoes                      # exclusoes-<data>.csv
 echo 'BACKUP_DELETIONS_PING_URL=<url de OUTRO monitor, com aviso se passar 2 h sem chegar>' >> /srv/limiar/infra/.env
 ( crontab -l 2>/dev/null; echo '41 * * * * /srv/limiar/infra/backup/export-deletions.sh >> /var/log/limiar-exclusoes.log 2>&1' ) | crontab -
@@ -334,16 +334,19 @@ backup (`crash_refund`). Ajuste feito depois do backup se perde: o RPO é de at�
 **Reaplicar as exclusões:**
 ```bash
 umask 077; mkdir -p /tmp/restore
-rclone lsf limiar-crypt:dumps/exclusoes | sort | tail -3                         # vale a mais nova gerada ANTES da restauração
+for f in $(rclone lsf limiar-crypt:dumps/exclusoes | sort | tail -5); do echo "$f $(rclone cat limiar-crypt:dumps/exclusoes/$f | head -1)"; done
+# vale a mais nova gerada ANTES da restauração. Compare o "linhas=" das cinco (item 1)
 rclone copy limiar-crypt:dumps/exclusoes/exclusoes-<data>.csv /tmp/restore/
 ./backup/reapply-deletions.sh /tmp/restore/exclusoes-<data>.csv                  # confere: não grava nada
 ./backup/reapply-deletions.sh /tmp/restore/exclusoes-<data>.csv --confirmar      # grava
 rm -rf /tmp/restore
 ```
-1. **Leia o quadro antes de confirmar.** Muitas contas de uma vez, ou qualquer linha `suspeita`, pode ser uma lista adulterada por
+1. **Desconfie de lista com muito menos linhas que as anteriores** (ex.: `linhas=0` depois de `linhas=30`): ela saiu de um banco errado ou
+   vazio. Use a última com a contagem normal, e na liberação, `--sem-lista-mais-nova`.
+2. **Leia o quadro antes de confirmar.** Muitas contas de uma vez, ou qualquer linha `suspeita`, pode ser uma lista adulterada por
    quem invadiu a api: pare e chame o Security. A linha suspeita nunca é aplicada.
-2. Se saiu `em mesa, a api termina: N`, são contas com ficha em mesa no backup: a api as exclui sozinha minutos depois de abrir.
-3. Perde-se quem excluiu depois da hora da lista (até 1 h) e os pedidos feitos pelo site que ainda estavam na espera: confira os
+3. Se saiu `em mesa, a api termina: N`, são contas com ficha em mesa no backup: a api as exclui sozinha minutos depois de abrir.
+4. Perde-se quem excluiu depois da hora da lista (até 1 h) e os pedidos feitos pelo site que ainda estavam na espera: confira os
    e-mails de exclusão desde a data do backup e agende de novo.
 
 **Religar a venda de fichas (P-622):** o `reapply-deletions.sh` deixa a venda e o sandbox **desligados** no banco restaurado, porque o
@@ -387,21 +390,39 @@ docker compose up -d api                                     # 2) em até 1 hora
 ```
 **Nada foi restaurado**, a api só ficou parada (manutenção longa, queda da hospedagem):
 ```bash
+cd /srv/limiar/infra && docker compose stop api              # presa, ela fica reiniciando
 ./backup/release-restore-hold.sh parada --operador po --motivo 'manutenção de 3 h na hospedagem'
 docker compose up -d api
 ```
-Se o comando responder `RECUSADO: há uma lista de exclusões mais nova…`, o banco voltou no tempo, sim: siga o caminho de cima.
-`--sem-conferir` pula essa conferência, para quando o destino do backup está fora do ar ou a lista (P-541) nunca foi ligada. Use só
-com certeza. Cada liberação vale uma vez e fica na tabela `restore_releases`, com quem liberou e por quê.
+Cada recusa diz o que fazer:
+
+| `RECUSADO` | Próximo passo |
+|---|---|
+| a api está no ar ou reiniciando | `docker compose stop api` e repita |
+| `parada`: há uma lista mais nova do que o banco poderia ter gerado | O banco voltou no tempo: siga o caminho `restaurado`. Exceções abaixo |
+| `parada`: lista bem anterior à batida, nenhuma lista, ou destino ilegível | Não há prova. Só com certeza de que nada foi restaurado, repita com `--sem-conferir`; na dúvida, `restaurado` |
+| `parada`: mais de 40 dias, ou banco sem a marca | Mais de 40 dias: pare e fale com o Security. Sem a marca: `restaurado` |
+| `restaurado`: não reaplicada, ou reaplicada há mais de 24 h | `reapply-deletions.sh` com `--confirmar` |
+| `restaurado`: a lista reaplicada é anterior à batida, ou existe outra mais nova | Reaplique a mais nova. Se não existe nenhuma que sirva, `--sem-lista-mais-nova`: quem excluiu depois da lista reaplicada **volta à vida**, então procure os pedidos nos e-mails |
+
+Cada liberação vale uma vez e fica na tabela `restore_releases`, com quem liberou, por quê e se usou uma dessas saídas.
 
 **Primeiro deploy da trava num banco que já tem contas (staging):** a marca nasce da última atividade dos jogadores. Se ninguém jogou na
-última hora, libere uma vez, depois do `migrate` e antes de trocar a api. É o único caso em que a recusa pela lista mais nova é normal:
+última hora, libere uma vez. Depois do drain e do monitor ("Atualizar"):
 ```bash
+docker compose build api && docker compose stop api
 docker compose run --rm --build migrate
 ./backup/release-restore-hold.sh parada --operador po --motivo 'primeiro deploy da trava' --sem-conferir
-docker compose up -d --build api
+docker compose up -d api
 ```
-Produção nova, sem contas, não precisa disso. **Manutenção planejada de mais de 1 hora:** conte com a liberação no fim.
+"A trava está aberta: nada a liberar" também serve. Produção nova, sem contas, não precisa disso. **Manutenção planejada de mais de
+1 hora:** conte com a liberação no fim.
+
+**Voltar para a imagem anterior da api** é só temporário: ela não bate. Depois de 1 hora a trava fecha com a api antiga **no ar**: ela
+segue atendendo, mas a lista de exclusões para de sair e o monitor avisa. Enquanto isso, quem excluir a conta não entra em lista nenhuma:
+volte para a versão nova o quanto antes. Na volta: `docker compose stop api`, `release-restore-hold.sh parada …` e
+`docker compose up -d api`. Se você voltou também os scripts (`git checkout`), eles seguiram exportando, e a recusa pela lista mais nova é
+esperada: nesse caso, e no primeiro deploy, use `--sem-conferir`.
 
 ### Excluir uma conta pedida pelo site (M4-T33, `03` §3.8.6)
 O pedido chega por e-mail. A resposta é **sempre a mesma**, ache ou não a conta: "Recebemos o pedido. Se os dados baterem, a
