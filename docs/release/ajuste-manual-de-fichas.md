@@ -338,7 +338,7 @@ No quadro S1, `viu_o_aviso_em` é a **última** vez que o app dele recebeu o avi
 
 ### Contestação
 
-- **Canal:** `mastsoftware.contato@gmail.com`, o contato público. **Prazo:** o jogador tem 30 dias depois de ver o aviso. Você dá a **primeira resposta em até 5 dias** (recebi, estou revendo; ou já a decisão) e a **decisão final em até 10**, contados do e-mail dele. Os 5 dias vêm do Decreto 7.962/2013 (`politica-das-lojas.md` §7.5).
+- **Canal:** `mastsoftware.contato@gmail.com`, o contato público. **Prazo:** o jogador tem 30 dias contados da **data da suspensão** (quadro S4), não do aviso (D-205). Contestação que chega depois **não é recusada só pelo prazo**: é revista com o que restar. Você dá a **primeira resposta em até 5 dias** (recebi, estou revendo; ou já a decisão) e a **decisão final em até 10**, contados do e-mail dele. Os 5 dias vêm do Decreto 7.962/2013 (`politica-das-lojas.md` §7.5).
 - **De quem é a conta?** Vale a regra da exclusão pelo site (`docs/03` §3.8.6): o código da conta, ou o nome com dois fatos que a mesa não mostra. Sem isso, responda apenas que não foi possível localizar a conta.
 - **Quem revê:** você, com o Security, a partir do motivo gravado (quadro S4), da flag e das mãos que ainda existirem. Se a prova não se sustenta mais, reative.
 - **Pedido de exclusão pelo site no meio da contestação:** conta suspensa não abre o app para cancelar. Se o pedido veio **sem o código da conta**, não agende enquanto houver contestação aberta; se já estava agendado quando ela chegou, desfaça na hora: `lim conta-excluir-agendar.sql -v conta=<uuid> -v desfazer=SIM -v confirmar=SIM`.
