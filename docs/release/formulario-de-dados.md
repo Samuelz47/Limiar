@@ -1,8 +1,8 @@
 # Formulário de dados das lojas (rascunho): Data safety (Google Play) e App Privacy (App Store)
 
-**Para o PO preencher o Google Play Console e o App Store Connect.** Quem responde pelas respostas é o desenvolvedor (Samuel Gomes, Mast Studio), inclusive pelo que o kit do Google coleta. Este arquivo reúne o que o app e o servidor fazem (conferido na `main` em 2026-12-24) e propõe cada resposta. As linhas com ⏳ dependem de código que ainda vai ser construído; **envie os formulários com o app que está no build** (a loja compara). Fontes e riscos: `README.md`.
+**Para o PO preencher o Google Play Console e o App Store Connect.** Quem responde pelas respostas é o desenvolvedor (Samuel Gomes, Mast Studio), inclusive pelo que o kit do Google coleta. Este arquivo reúne o que o app e o servidor fazem (conferido na `main` em 2026-12-24; conta e Play Games, em 2026-12-25) e propõe cada resposta. As linhas com ⏳ dependem de código que ainda vai ser construído; **envie os formulários com o app que está no build** (a loja compara). Fontes e riscos: `README.md`.
 
-Kits de terceiros no app que tratam dado de jogador: hoje **só o `google_mobile_ads`** (AdMob, com o UMP). `flutter_riverpod`, `signalr_netcore`, `audioplayers` e `flutter_secure_storage` não enviam dado a terceiros. Não há kit de análise nem de relatório de falhas. ⏳ A compra (M4-T39/T40) e o vínculo de conta (M4-T33/T34) podem trazer kits novos: **atualizar esta linha e as tabelas no PR que os adicionar.**
+Kits de terceiros no app que tratam dado de jogador: o **`google_mobile_ads`** (AdMob, com o UMP) e, no Android, o **`play-services-games-v2`** 22.1.0 (Google Play Games, M4-T34). No iOS, o Game Center (GameKit) é do sistema. `flutter_riverpod`, `signalr_netcore`, `audioplayers` e `flutter_secure_storage` não enviam dado a terceiros. Não há kit de análise nem de relatório de falhas. ⏳ A compra (M4-T39/T40) pode trazer kit novo: **atualizar esta linha e as tabelas no PR que os adicionar.**
 
 ## 1. O SDK de anúncios: `google_mobile_ads` 9.3.0 (Google Mobile Ads SDK + User Messaging Platform)
 
@@ -44,10 +44,10 @@ Tudo criptografado em trânsito (TLS). A coleta do Ad ID no Android é opcional 
 | Registros técnicos (logs) e backups | Logs com o ID da conta; backup diário do banco, cifrado na cópia remota; cópia semanal automática do servidor inteiro feita pela hospedagem | Segurança e recuperação | Sim | Só com a hospedagem e com o Google Cloud, que recebe apenas a cópia cifrada |
 | Compras de fichas ⏳ | Conta, pacote, fichas, preço, loja, número da transação, situação, datas, reembolso e fichas a devolver; o cartão fica com a loja | Entregar e devolver fichas, prevenção de fraude, obrigações legais | Sim | Não (a loja já os tem; não vendemos nem repassamos) |
 | Faixa de idade informada pela loja ⏳ | O servidor a usa na hora e guarda só "compra liberada ou não"; nem a faixa, nem a resposta da loja, nem data de nascimento | Cumprir a lei (menores) | Sim | Não |
-| Vínculo com o perfil de jogos ⏳ | Só um código embaralhado (HMAC) do identificador do jogador do Play Games ou do Game Center; sem nome, foto, e-mail ou token | Recuperar a conta | Sim | O Google/a Apple confirmam o perfil; não vendemos nem repassamos |
+| Vínculo com o perfil de jogos | Só um código embaralhado (HMAC) do identificador do jogador do Play Games ou do Game Center; sem nome, foto, e-mail ou token | Recuperar a conta | Sim | O Google/a Apple confirmam o perfil; não vendemos nem repassamos |
 | Localização precisa, contatos, fotos, microfone, câmera, saúde, mensagens, **dados de cartão** | **Não coleta** | — | — | — |
 
-Retenção: os prazos propostos estão na Política de Privacidade §10 (⏳ a limpeza automática da maioria ainda é uma task a criar; hoje só as mãos saem sozinhas, após 30 dias, e até mais 30 no backup). Exclusão de conta: ⏳ no app (imediata) e pelo site (em até 30 dias), M4-T33 e M4-T34; o que fica está na Política §11.
+Retenção: os prazos propostos estão na Política de Privacidade §10 (limpeza diária no servidor, M4-T33; o ⏳ da Política marca o que falta). Exclusão de conta: no app (imediata) e pelo site (em até 30 dias), M4-T33 e M4-T34; o que fica está na Política §11.
 
 ## 3. Google Play, seção "Segurança dos dados"
 
@@ -57,19 +57,20 @@ Respostas propostas.
 |---|---|---|
 | O app coleta ou compartilha algum dado? | **Sim** | §1, §2 |
 | Os dados são criptografados em trânsito? | **Sim** (HTTPS na borda do servidor, `03` §3.7 e §7; TLS no SDK) | `03`; Google |
-| O app permite criar conta? | **Sim** (conta convidada criada sozinha; ⏳ vínculo com a conta do sistema) | `03` §3.7; M4-T33 |
-| Há como excluir a conta no app e numa página da internet? | **Sim** ⏳: botão no app e `https://limiar.mastsoft.tech/excluir-conta` (M4-T33, M4-T34). Só marque "sim" quando existir | [regra do Play](https://support.google.com/googleplay/android-developer/answer/13327111) |
-| Os usuários podem pedir a exclusão dos dados? | **Sim** (app, página e e-mail) ⏳ | Política §11 |
+| O app permite criar conta? | **Sim** (conta convidada criada sozinha; pode ser salva no perfil do Google Play Games) | `03` §3.7; M4-T33 |
+| Há como excluir a conta no app e numa página da internet? | **Sim**: botão no app e `https://limiar.mastsoft.tech/excluir-conta`. Só marque "sim" com a página no ar (M4-T41) | [regra do Play](https://support.google.com/googleplay/android-developer/answer/13327111) |
+| Os usuários podem pedir a exclusão dos dados? | **Sim** (app, página e e-mail) | Política §11 |
 | **Localização aproximada** | Coletada (IP → localização geral, pelo SDK); **compartilhada** com o Google; finalidade: publicidade, análise, prevenção de fraude | §1 |
 | **Informações pessoais: IDs de usuário** | Coletado (`users.id`, `device_hash`); compartilhado: **o `user_id` do SSV com o Google**; finalidade: funcionamento do app, prevenção de fraude | §1, §2 |
 | **Dispositivo ou outros IDs** | Coletado e compartilhado (Ad ID e app set ID, pelo SDK); finalidade: publicidade, análise, prevenção de fraude | §1 |
 | **Atividade no app: interações no app** | Coletada e compartilhada (SDK: toques, abertura, vídeo); finalidade: publicidade, análise | §1 |
-| **Informações pessoais / atividade: kit do Play Games** ⏳ (nome de jogador, avatar da conta de jogos e dados de uso do kit, segundo o [Google](https://developer.android.com/games/pgs/data-collection)) | **Coletados** pelo kit; funcionamento do app (recuperar a conta) e análise; opcional (dá para jogar sem) | M4-T34; conferir a página no dia do envio |
+| **Informações pessoais: kit do Play Games, nome de jogador e avatar** da conta de jogos (segundo o [Google](https://developer.android.com/games/pgs/data-collection)) | **Coletados** pelo kit; funcionamento do app (recuperar a conta); **opcional** (dá para jogar sem perfil de jogos) | M4-T34; conferir a página no dia do envio |
+| **Atividade no app e desempenho: kit do Play Games, uso e diagnóstico** | **Coletados** pelo kit sozinho, para estabilidade e melhoria do kit; finalidade: análise. **Obrigatória**: o kit liga na abertura do app, também para convidado, e a página do Google não oferece desligar. Criptografados em trânsito; o jogador apaga os dados da conta de jogos pelo perfil do Play Games ou pela conta Google | M4-T34; idem |
 | **Informações financeiras: histórico de compras** ⏳ | **Coletado**, não compartilhado; funcionamento do app, prevenção de fraude e conformidade legal; só se o jogador comprar | M4-T39 |
 | **Informações pessoais: outras informações** ⏳ (faixa de idade da loja) | **Coletada**, não compartilhada; funcionamento do app e conformidade legal | M4-T39; conferir no console qual categoria a loja pede |
-| **Informações do app e desempenho: relatórios de falhas e diagnóstico** | Coletados e compartilhados (SDK); finalidade: análise, prevenção de fraude | §1 |
+| **Informações do app e desempenho: relatórios de falhas e diagnóstico** | Coletados e compartilhados pelo SDK de anúncios (análise, prevenção de fraude) e coletados pelo do Play Games (análise) | §1; linha do Play Games |
 | **Atividade no app: outro conteúdo gerado pelo usuário / histórico** | Histórico de mãos e saldo ficam no servidor; **não** compartilhados com terceiros | §2 |
-| Dados opcionais ou obrigatórios? | Responder **obrigatória** para os dados do kit de anúncios: abrir o Perfil já contata o Google, sem o jogador pedir vídeo. Só o ID de publicidade é controlável (o jogador pode apagá-lo). Declarar a mais é o lado seguro | §1 |
+| Dados opcionais ou obrigatórios? | Responder **obrigatória** para os dados de uso e diagnóstico do Play Games (linha acima) e para os do kit de anúncios: abrir o Perfil já contata o Google, sem o jogador pedir vídeo. Só o ID de publicidade é controlável (o jogador pode apagá-lo). Declarar a mais é o lado seguro | §1 |
 
 Pontos que o PO confere no Play Console:
 
@@ -83,7 +84,7 @@ Pontos que o PO confere no Play Console:
 |---|---|
 | Coleta dados? | **Sim** |
 | **Identificadores: ID do dispositivo** | Coletado (`device_hash` próprio; o kit de anúncios). **Ligado à identidade: sim** (conta). **Usado para rastreamento: não**, com a proposta abaixo |
-| **Identificadores: ID de usuário** | Coletado (`users.id` e, ⏳, o código embaralhado do identificador do Game Center); funcionalidade do app e prevenção de fraude. O `teamPlayerID` tem de ser declarado, como pede a Apple |
+| **Identificadores: ID de usuário** | Coletado (`users.id` e o código embaralhado do identificador do Game Center); funcionalidade do app e prevenção de fraude. O `teamPlayerID` tem de ser declarado, como pede a Apple |
 | **Dados de uso: interação com o produto** | Coletado pelo SDK (anúncios e análise) |
 | **Diagnóstico: dados de falha e de desempenho** | Coletado pelo SDK |
 | **Localização: aproximada** | Coletada pelo SDK a partir do IP; publicidade |

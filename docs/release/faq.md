@@ -76,13 +76,13 @@ Não. O jogo cria uma conta convidada sozinho.
 
 **Troquei de celular ou apaguei o jogo. Perdi tudo?**
 Se a conta não estiver salva, pode ter perdido. No iPhone, às vezes a conta volta ao reinstalar.
-Em breve você poderá salvar a conta com o Google Play Games (Android) ou o Game Center (iOS), sem cadastro nem senha. ⏳ **Em construção.**<!-- M4-T33, M4-T34 --> Uma conta salva no Android não abre no iPhone por esse caminho, e vice-versa.
+Para não perder, salve a conta em `Perfil`, com o Google Play Games (Android) ou o Game Center (iOS), sem cadastro nem senha. Quem usa esse perfil abre a conta, então não salve no perfil de outra pessoa: não dá para trocar depois. Uma conta salva no Android não abre no iPhone por esse caminho, e vice-versa.
 
 **Posso jogar em dois aparelhos ao mesmo tempo?**
 Não. Entrar em outro aparelho encerra a sessão do primeiro.
 
 **Como apago minha conta e meus dados?**
-No app, em `Perfil → Excluir conta`, ou pelo site, escrevendo para nós (a exclusão acontece em até 30 dias, para dar tempo de cancelar um pedido que não foi seu; com o código da conta que aparece no Perfil, em 7 dias). ⏳ **Em construção.**<!-- M4-T33, M4-T34 --> Excluir apaga as fichas e os itens, inclusive os comprados, e não dá para desfazer. Excluir não é reembolso: se você quer reembolso, **peça antes de excluir**, porque depois só o número do recibo localiza a compra. Detalhes em [Excluir conta](https://limiar.mastsoft.tech/excluir-conta).
+No app, em `Perfil → Excluir conta`, ou pelo site, escrevendo para nós (a exclusão acontece em até 30 dias, para dar tempo de cancelar um pedido que não foi seu; com o código da conta que aparece no Perfil, em 7 dias). Excluir apaga as fichas e os itens, inclusive os comprados, e não dá para desfazer. Excluir não é reembolso: se você quer reembolso, **peça antes de excluir**, porque depois só o número do recibo localiza a compra. Detalhes em [Excluir conta](https://limiar.mastsoft.tech/excluir-conta).
 
 ## Regras de conduta
 

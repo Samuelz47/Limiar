@@ -80,8 +80,8 @@ Você pode usar fichas para liberar itens de aparência (verso das cartas, avata
 - Você começa com uma **conta convidada**, criada no seu aparelho sem cadastro, e-mail ou senha.
 - Só um aparelho joga por vez em cada conta.
 - Sem salvar a conta, se você trocar de aparelho ou apagar os dados do aplicativo, pode perder a conta, as fichas e os itens, sem como recuperar.
-- Você poderá **salvar a conta** com o Google Play Games (Android) ou o Game Center (iOS) para recuperá-la em outro aparelho, sem cadastro nem senha. ⏳ **Em construção.**<!-- M4-T33, M4-T34 --> Uma conta salva no Android não abre no iPhone por esse caminho, e vice-versa. Se o aparelho já tiver outra conta, você escolhe qual usar; elas **não são somadas**.
-- **Excluir a conta:** no app (`Perfil → Excluir conta`) ou pelo site. Quando o pedido vem pelo site, a exclusão acontece em até 30 dias e pode ser cancelada no app nesse meio-tempo. ⏳ **Em construção.**<!-- M4-T33, M4-T34 --> Veja [como excluir sua conta](https://limiar.mastsoft.tech/excluir-conta) e o que é apagado.
+- Você pode **salvar a conta** com o Google Play Games (Android) ou o Game Center (iOS) para recuperá-la em outro aparelho, sem cadastro nem senha. Quem usa esse perfil abre a conta, com as fichas e os itens, e não dá para trocar de perfil depois. Uma conta salva no Android não abre no iPhone por esse caminho, e vice-versa. Se o aparelho já tiver outra conta, você escolhe qual usar; elas **não são somadas**.
+- **Excluir a conta:** no app (`Perfil → Excluir conta`) ou pelo site. Quando o pedido vem pelo site, a exclusão acontece em até 30 dias e pode ser cancelada no app nesse meio-tempo. Veja [como excluir sua conta](https://limiar.mastsoft.tech/excluir-conta) e o que é apagado.
 - Excluir a conta apaga as fichas e os itens, **inclusive os comprados**, e isso não tem volta.
 
 ## 10. O que é proibido
