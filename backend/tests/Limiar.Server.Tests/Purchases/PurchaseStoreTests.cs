@@ -689,7 +689,7 @@ public sealed class PurchaseStoreTests(ManualAdjustFixture fx) : IClassFixture<M
     [Fact]
     public async Task IAP_35_36_racing_everything_on_one_account_never_deadlocks_or_breaks_the_ledger()
     {
-        for (var round = 0; round < 4; round++)
+        for (var round = 0; round < 10; round++)
         {
             var b = await BuyerAsync(20_000);
             var sales = new List<StorePurchase>();
@@ -725,6 +725,49 @@ public sealed class PurchaseStoreTests(ManualAdjustFixture fx) : IClassFixture<M
             Assert.Equal(0, await _db.ScalarAsync($"SELECT COALESCE(sum(delta), 0) FROM chip_ledger WHERE user_id = '{b.Id}'"));
             Assert.Equal(0, await _db.ScalarAsync($"SELECT count(*) FROM purchases WHERE user_id = '{b.Id}'"));
         }
+        await AssertNoDeadlocksAsync();
+    }
+
+    /// <summary>
+    /// A volta de um reembolso abate a dívida de uma compra mais antiga. Enquanto espera por ela, não pode segurar a compra nova: quem trava
+    /// várias em ordem de id (prazos, <c>revisar</c>) fecharia o ciclo.
+    /// </summary>
+    [Fact]
+    public async Task IAP_36_giving_back_a_refund_waits_for_the_older_debt_without_holding_the_newer_purchase()
+    {
+        var b = await BuyerAsync();
+        var (older, olderId) = await BuyAsync(b, "apple");
+        var (_, id) = await BuyAsync(b, "apple");
+        Assert.Equal(RefundStatus.Ok, (await Store.StartRefundAsync(id, _now, Po, true, _now, Limits)).Status);
+        await _db.SetBalanceAsync(b.Id, 0);
+        await RefundAsync(older);
+        await AuditAsync(b, 0, 5_000);
+
+        await using var other = await _db.DataSource.OpenConnectionAsync();
+        await using var tx = await other.BeginTransactionAsync();
+        async Task<object?> InOtherAsync(string sql)
+        {
+            await using var cmd = new NpgsqlCommand(sql, other, tx);
+            return await cmd.ExecuteScalarAsync();
+        }
+        await InOtherAsync($"SELECT id FROM purchases WHERE id = {olderId} FOR UPDATE");
+        var undo = Store.UndoRefundAsync(id, Po, true, _now);
+        for (var i = 0; await _db.ScalarAsync($"SELECT count(*) FROM pg_stat_activity WHERE {(int)other.ProcessID} = ANY(pg_blocking_pids(pid))") == 0; i++)
+        {
+            Assert.True(i < 200, "a volta do reembolso não esperou pela dívida");
+            await Task.Delay(50);
+        }
+        Assert.Equal(id, await InOtherAsync($"SELECT id FROM purchases WHERE id = {id} FOR UPDATE SKIP LOCKED"));
+        await tx.CommitAsync();
+        Assert.Equal(RefundStatus.Ok, (await undo).Status);
+        await AuditAsync(b, 0, 0);
+    }
+
+    /// <summary>A repetição da transação esconderia um deadlock; o contador do banco, não.</summary>
+    private async Task AssertNoDeadlocksAsync()
+    {
+        await Task.Delay(1_200); // o PostgreSQL publica as estatísticas de uma sessão ociosa em até 1 s
+        Assert.Equal(0, await _db.ScalarAsync("SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()"));
     }
 
     [Theory]

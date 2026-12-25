@@ -189,7 +189,7 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
         if (balance is null) user = null; // excluída no meio
         if (row is not null)
         {
-            row = await ReadLockedAsync(c, tx, row.Id, ct) ?? throw new InvalidOperationException("Compra apagada no meio da operação.");
+            row = await LockWithDebtsAsync(c, tx, row.Id, user, ct) ?? throw new InvalidOperationException("Compra apagada no meio da operação.");
             user = row.UserId;
             if (p.CheckedAt < row.CheckedAt) return Current(row, balance); // resposta mais velha que a última aplicada
         }
@@ -490,7 +490,7 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
         if (seen is null) return new RefundResult(RefundStatus.NotFound);
         await LockKeyAsync(c, tx, LockName(seen.Store, seen.TransactionId, seen.Token is null ? null : TokenHash(seen.Token)), ct);
         var balance = seen.UserId is { } u ? await LockWalletAsync(c, tx, u, ct) : null;
-        var row = (await ReadLockedAsync(c, tx, id, ct))!;
+        var row = (await LockWithDebtsAsync(c, tx, id, seen.UserId, ct))!;
         var r = await body(c, tx, row, row.UserId is null ? null : balance);
         if (r.Status != RefundStatus.Ok) return r;
         row = (await ReadLockedAsync(c, tx, id, ct))!;
@@ -680,6 +680,16 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
 
     private static async Task<Row?> ReadLockedAsync(NpgsqlConnection c, NpgsqlTransaction tx, long id, CancellationToken ct) =>
         (await ReadAsync(c, tx, "id = @id FOR UPDATE", ct, P("id", id))).FirstOrDefault();
+
+    /// <summary>
+    /// A compra e as dívidas da conta, travadas juntas em ordem de id: o abate no fim da operação vai travar as dívidas, e pegá-las depois
+    /// da compra (mais nova) fecharia ciclo com quem trava várias em ordem (<c>revisar</c>, prazos).
+    /// </summary>
+    private static async Task<Row?> LockWithDebtsAsync(NpgsqlConnection c, NpgsqlTransaction tx, long id, Guid? user, CancellationToken ct)
+    {
+        await ExecAsync(c, tx, "SELECT 1 FROM purchases WHERE id = @id OR (user_id = @u AND debt > 0) ORDER BY id FOR UPDATE", ct, P("id", id), Nullable("u", user));
+        return await ReadLockedAsync(c, tx, id, ct);
+    }
 
     private async Task<List<PurchaseRef>> RefsAsync(string where, CancellationToken ct, params NpgsqlParameter[] ps)
     {
