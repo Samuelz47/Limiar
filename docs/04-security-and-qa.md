@@ -349,7 +349,7 @@ Framework: xUnit + FluentAssertions + FsCheck. Todo teste usa `SeededRandomSourc
 
 **Conta salva na loja e exclusão:** ACC-01..14 e DEL-01..10, definidos em `03` §3.8.11 (M4-T33, #240).
 
-**Compra de fichas:** IAP-01 e IAP-06..33 (`02` §8.9; 02 a 05 não são usados) e IAP-34..48 (`03` §3.9.15), no servidor (M4-T39, #246). O lado do app de IAP-06 e IAP-07 (sinal de idade e nunca vender sentado) é da M4-T40. Tudo com lojas falsas: a prova real é a P-621.
+**Compra de fichas:** IAP-01 e IAP-06..33 (`02` §8.9; 02 a 05 não são usados) e IAP-34..48 (`03` §3.9.15), no servidor (M4-T39, #246). A IAP-08 (a compra não muda a sugestão do lobby) não tem teste próprio: a regra é a do `/api/rooms` e do app, que a compra não toca. O lado do app de IAP-06 e IAP-07 (sinal de idade e nunca vender sentado) é da M4-T40. Tudo com lojas falsas: a prova real é a P-621.
 
 ## B3. Simulador bot-vs-bot (`Limiar.Simulator`)
 
