@@ -281,7 +281,7 @@ Posições dos oponentes por tamanho de mesa (o jogador local fica sempre embaix
 | Lobby | Saldo (`PixelDigits`) no canto superior · 3 cartões de sala (ante, buy-in, online; vêm do servidor) · seletor de buy-in · fileira `PRÊMIOS` / `LOJA` / `PERFIL` (3 atalhos, M4-T10) logo acima do `JOGAR` · `JOGAR` (primário, na zona do polegar). Com texto ampliado, o "N jogando" vai para baixo do ante, e as 3 salas e o buy-in cabem em 360×640. Com texto ampliado **e** tela com menos de 700 dp de altura (P-462), o lobby aperta o que não é toque: margem vertical de 8 dp, menos vão entre os blocos, e o rótulo `Buy-in` na mesma linha do valor (em `PixelDigits` escala 3 no lugar de 4), para `MÍN`/`MEIO`/`MÁX` ficarem visíveis sem rolar mesmo com as barras do sistema. Quando não cabe (aviso de erro, ou barras do sistema tirando altura), a parte de cima rola e os atalhos, o aviso e o `JOGAR` ficam fixos no pé. Na volta da mesa (botão, fim da mesa, expulsão ou `NOT_SEATED`), relê `/api/me`, `/api/wallet` e `/api/rooms`; como o cash-out termina depois do ack, o `/api/wallet` é relido 1 s depois e, enquanto vier `inPlay` > 0 ou a rede falhar, mais vezes (2, 4, 8 e 16 s depois). O saldo na tela é sempre o que o servidor devolveu (P-483) |
 | Recompensas | Calendário de 7 dias da sequência (cada dia é uma fase da lua, `rewards/moon_day_<d>`; resgatado = selo `stamp_claimed` sobre a lua em painel `felt800`; hoje = borda `gold500` piscando; futuro = sprite em tons de grafite por `ColorFilter` com cadeado, mas o halo dourado do dia 7 fica aceso) · `RESGATAR` · 3 slots de vídeo (`ASSISTIR +300`) · contagem regressiva até `nextResetUtc` |
 | Loja | Abas Mesa / Verso / Avatar · grade 2 colunas com prévia viva (a do verso é o `CardWidget` em idle) · preço numa linha (moeda + fichas) acima de `COMPRAR` / `EQUIPAR` |
-| Perfil | Botão de ajustes (`icons/settings`, o mesmo da mesa) no canto do título: abre o sheet Som / Vibração / Reduzir movimento da mesa (`§5.5`); o voltar do sistema fecha o sheet antes de sair da tela. Rola só quando não cabe (360×640 com texto grande) · avatar, nome gerado, saldo (`PixelDigits`), itens equipados (Mesa / Verso / Avatar) · aviso "conta convidada: vincular em breve" · `Privacidade dos anúncios` (só onde o UMP exige, §4.6) · fileira `LICENÇAS` (abre a tela de Licenças) / `IR PARA A LOJA` (atalho para a Loja) |
+| Perfil | Botão de ajustes (`icons/settings`, o mesmo da mesa) no canto do título: abre o sheet Som / Vibração / Reduzir movimento da mesa (`§5.5`); o voltar do sistema fecha o sheet antes de sair da tela. Rola só quando não cabe (360×640 com texto grande) · avatar, nome gerado, saldo (`PixelDigits`), itens equipados (Mesa / Verso / Avatar) · painel **Conta** (§4.8: os dois vínculos, estado, `SALVAR`, código da conta, `EXCLUIR CONTA`) · `Privacidade dos anúncios` (só onde o UMP exige, §4.6) · fileira `LICENÇAS` (abre a tela de Licenças) / `IR PARA A LOJA` (atalho para a Loja) |
 | Licenças | `VOLTAR` e título · "Fontes (SIL OFL 1.1)": um botão por família empacotada · "Bibliotecas": um botão por pacote, em ordem alfabética · o toque abre o texto completo da licença (`LicenseRegistry`); o voltar (botão ou sistema) vai do texto à lista e da lista ao Perfil |
 
 ### 4.3 Conexão encerrada pelo servidor e dessincronia (D-043)
@@ -388,16 +388,17 @@ A "melhor mão" do showdown (§5.1) continua só nas cartas e só para quem cheg
 
 ### 4.5 Conta guest: sessão perdida e bloqueios (D-054)
 
-A conta é criada **em silêncio** no 1º acesso (`03` §3.7, `POST /api/auth/guest`): não existe tela de login, cadastro nem pergunta. O jogador só vê algo quando o servidor diz que o app **não pode mais continuar com a conta que tinha**. O cliente não decide isso (`AGENTS.md` §4, regra 1): reage ao código de erro. Mesmo desenho dos estados terminais de `§4.3` (tela cheia, opaca, engole todo toque, região "viva" para leitor de tela, só `PixelPanel` e tokens, sem asset novo); o lobby e a mesa ficam montados por baixo.
+A conta é criada **em silêncio** no 1º acesso (`03` §3.7, `POST /api/auth/guest`; com o perfil da loja, §4.8.1): não existe tela de login, cadastro nem pergunta nossa. O jogador só vê algo quando o servidor diz que o app **não pode mais continuar com a conta que tinha**. O cliente não decide isso (`AGENTS.md` §4, regra 1): reage ao código de erro. Mesmo desenho dos estados terminais de `§4.3` (tela cheia, opaca, engole todo toque, região "viva" para leitor de tela, só `PixelPanel` e tokens, sem asset novo); o lobby e a mesa ficam montados por baixo.
 
 | Estado | Gatilho (`03` §3.7) | Título | Texto | Ação |
 |---|---|---|---|---|
-| Sessão perdida | `401 INVALID_REFRESH` ao renovar (refresh vencido, desconhecido ou reusado) | `Sessão encerrada` | `Não deu para manter sua conta neste aparelho. Vamos abrir uma conta nova. As fichas da conta anterior não passam para ela.` | Botão `CONTINUAR`: **só então** o app abre a conta nova. Sem o toque, nada é criado (a conta guest não tem outra credencial; criar uma nova sem avisar esconderia a perda das fichas) |
-| Conta suspensa | `403 ACCOUNT_BANNED` | `Conta suspensa` | `Esta conta está suspensa e não pode jogar.` | Sem botão |
+| Sessão perdida | `401 INVALID_REFRESH` ao renovar (refresh vencido, desconhecido, reusado ou encerrado pelo 6º aparelho) | `Sessão encerrada` | `Não deu para manter a sessão neste aparelho. Se a conta estiver salva no perfil da loja, ela volta. Senão, abrimos uma conta nova, sem as fichas da anterior.` | Botão `CONTINUAR`: **só então** o app entra de novo (§4.8.1: loja primeiro, convidado depois). Sem o toque, nada é criado: criar uma conta sem avisar esconderia a perda das fichas |
+| Conta suspensa | `403 ACCOUNT_BANNED` no `refresh` ou no `store` | `Conta suspensa` | `Esta conta está suspensa e não pode jogar.` | Sem botão. O `403` se repete a cada abertura (`03` §3.7): o app **mantém** os tokens, não cria outra conta e mostra o aviso de novo. Desfeita a suspensão, a mesma conta volta |
 | Muitas contas na rede | `429 GUEST_LIMIT` | `Muitas contas novas` | `Esta rede abriu contas novas demais hoje. Tente de novo mais tarde ou em outra rede.` | Botão `TENTAR DE NOVO` |
 
 - Falha de **rede** ou erro 5xx ao renovar **não** é sessão perdida: os tokens ficam como estão e o hub tenta de novo no backoff dele (`HubClient`). Só a recusa explícita do servidor apaga a conta do aparelho.
 - Depois de `CONTINUAR`, se a rede falhar ao abrir a conta nova, o app não repete o aviso: a próxima conexão cria a conta em silêncio.
+- `403 ACCOUNT_BANNED` vindo do `link` ou do `switch` fala **do perfil da loja ou da conta salva**, não da conta em uso: não bloqueia o app (§4.8.3).
 - Depois da conta nova, o app reconecta o hub na hora (sem esperar o backoff).
 - Os tokens ficam no Keychain/Keystore (`flutter_secure_storage`); o `deviceId` é um id aleatório gravado ali, na primeira abertura.
 
@@ -486,13 +487,84 @@ O app sai também para iPad, **só em retrato** e em tela cheia: `Info.plist` de
 
 | Tela | No iPad |
 |---|---|
-| Lobby, Loja, Perfil, Recompensas, Licenças | Conteúdo com no máximo **600 dp** de largura, centrado; o fundo ocupa a tela toda |
+| Lobby, Loja, Perfil, Recompensas, Licenças e telas de conta (§4.8) | Conteúdo com no máximo **600 dp** de largura, centrado; o fundo ocupa a tela toda |
 | Avisos de tela cheia (§4.3, §4.5) e confirmação de sair (§4.4) | Painel com no máximo 600 dp |
 | Mesa, barra de ações e sheets | Largura inteira: os percentuais de §4 e a grade de §2.4 valem (`artScale` 8 no 13", `ap` = 4 dp, 258 ap de largura) |
 
 No telefone nada muda (a largura nunca passa de 600 dp). O texto continua no tamanho do sistema (não cresce com o `ap`). Na grade da Loja, um preço que não caiba na coluna encolhe.
 
 Conferido por teste em 1032×1376 dp (iPad de 13"), 834×1210 dp (11") e 744×1133 dp (mini), texto 1,0 e 1,3. A conferência em simulador é a das capturas (`docs/release/ficha-da-loja.md`).
+
+### 4.8 Conta: salvar na loja, recuperar e excluir (M4-T34, D-209)
+
+O contrato é o `03` §3.8. O app só mostra o que o servidor diz e manda a intenção; quem decide saldo, bônus, dono do perfil e exclusão é o servidor. Perfil da loja = jogador do **Google Play Games** (Android) ou do **Game Center** (iOS). Sem asset novo: só `PixelPanel`, texto e tokens (sem logotipo nem botão oficial das lojas; a tela de entrada do Game Center é do sistema, e o Play Games não exige botão).
+
+#### 4.8.1 Entrada na abertura
+
+A conta nasce num ponto só do app (`AuthSession`), que é onde entram passos futuros da abertura.
+
+| Situação | O que o app faz |
+|---|---|
+| Sem tokens no aparelho (1ª abertura, aparelho novo, depois de `CONTINUAR`) e perfil da loja disponível | `POST /api/auth/store/{google\|apple}` com a prova: volta a conta salva ou cria uma já salva |
+| Sem tokens e sem perfil (recusado, desligado, build sem os IDs, demora de mais de 20 s) | `POST /api/auth/guest`, sem aviso. **Recusar não impede de jogar** |
+| `store` com prova recusada, `501`, `503`, `409 ACCOUNT_DELETING` ou outro erro do servidor | `POST /api/auth/guest` (a conta convidada não depende da loja) |
+| `store` com `403 ACCOUNT_BANNED` | Aviso de conta suspensa; **não** cria convidada |
+| `store` sem rede ou `429 RATE_LIMITED` | Nada é criado; a próxima conexão tenta de novo, pela loja |
+| `store` com `429 GUEST_LIMIT` | Aviso de §4.5 |
+| Com tokens e conta **sem** vínculo da loja deste aparelho (`/api/me` → `links`), fora da mesa | **Uma vez por abertura**, com o perfil disponível, o app chama `POST /api/auth/link/{provider}` (vincula sozinho). Não chama se o jogador já escolheu `CONTINUAR NESTA` para esta conta |
+
+A entrada automática é a que a Política de Privacidade descreve: o sistema pode pedir o perfil já na abertura.
+
+#### 4.8.2 Painel Conta no Perfil
+
+Substitui o aviso "conta convidada: vincular em breve". De cima para baixo:
+
+1. `Google Play Games: salva` ou `não salva`, e `Game Center: salva` ou `não salva` (os dois de `/api/me` → `links`).
+2. Estado da loja **deste** aparelho (abaixo), com o botão quando há.
+3. `Uma conta salva no Android não abre no iPhone por esse caminho, e vice-versa.`
+4. `Código da conta` (o `userId`, usado no pedido de exclusão pelo site) e botão `COPIAR` (vira `COPIADO`).
+5. Botão `EXCLUIR CONTA` (§4.8.4).
+
+| Estado | Quando | Texto | Botão |
+|---|---|---|---|
+| **Vinculada** | `links` da loja do aparelho = `true` | `Sua conta está salva no <loja>. Em outro aparelho <Android\|Apple>, entre com o mesmo perfil.` | — |
+| **Convidada** | sem vínculo, perfil disponível ou ainda não conferido | `Conta convidada: seu progresso fica neste aparelho.` | `SALVAR NO PLAY GAMES` / `SALVAR NO GAME CENTER` |
+| **Recusada** | a loja diz que o jogador não entrou | Android: `Você não entrou no Play Games. A conta segue como convidada, só neste aparelho.` iOS: `Você não entrou no Game Center. Para salvar, entre em Ajustes > Game Center e abra o Limiar de novo.` | o mesmo de **Convidada** (pede a entrada ao sistema) |
+| **Outra conta no perfil** | o jogador escolheu `CONTINUAR NESTA` | `Conta não salva: este perfil já guarda outra conta.` | `VER AS DUAS CONTAS` (refaz o `link` e abre §4.8.3) |
+| **Perfil suspenso** | `link`/`switch` com `403 ACCOUNT_BANNED` | `Este perfil está ligado a uma conta suspensa. Sua conta segue neste aparelho.` | — |
+| **Indisponível** | sem loja no build ou `501` | `Salvar a conta não está disponível agora. Seu progresso fica neste aparelho.` | — |
+
+Falha de rede, `503` ou prova recusada ao tocar em `SALVAR`: o estado fica e aparece `Não deu para falar com o <loja>. Tente de novo mais tarde.`
+
+#### 4.8.3 Conflito: o perfil já tem outra conta (`409 LINK_CONFLICT`)
+
+Tela cheia (mesmo desenho de §4.3), título `Duas contas`, texto `Este perfil do <loja> já tem uma conta salva. Escolha qual usar. Elas não são somadas.`
+
+- Dois painéis, **Conta salva** (nome, fichas, `desde dd/mm/aaaa`) e **Conta deste aparelho** (nome, fichas), com os valores que o servidor mandou.
+- Aviso: com `current.linked = false`, `Se usar a conta salva, a deste aparelho fica para trás com <fichas> fichas. Ela não está salva: não há como voltar a ela.`; com `true`, `A conta deste aparelho continua salva no outro perfil.`
+- `USAR A CONTA SALVA`: `POST /api/auth/switch` com o `ticket`. Deu certo: o app troca de sessão, recarrega o lobby e reconecta o hub. `409 SEATED`: `Saia da mesa antes de trocar de conta.` `401 INVALID_TICKET`: o app refaz o `link` e mostra o conflito de novo. Sem rede: `Sem resposta. Tente de novo.`
+- `CONTINUAR NESTA`: nada muda no servidor; o app guarda a escolha desta conta e **não pergunta de novo sozinho**.
+
+#### 4.8.4 Excluir a conta
+
+`EXCLUIR CONTA` abre uma tela cheia: título `Excluir conta`, texto `Suas fichas, inclusive as compradas, e seus itens são apagados para sempre. Excluir não é pedir reembolso: isso é com a loja. Se você estiver numa mesa, desiste da mão.`, uma caixa `Entendi que não há volta.` (o botão só liga depois dela), `EXCLUIR CONTA` e `CANCELAR` (o voltar do sistema cancela). Enquanto o pedido anda: `Excluindo a conta…`, sem botões. O app manda `POST /api/me/delete` com o refresh e `"EXCLUIR"`.
+
+| Resposta | Tela | Ação |
+|---|---|---|
+| `200 deleted` | `Conta excluída` · `Sua conta foi excluída. Cópias de segurança podem guardar dados até dd/mm/aaaa.` (`backupUntil`) | `COMEÇAR DE NOVO` |
+| `202 deleting` | `Excluindo a conta` · `Você estava numa mesa. A exclusão termina sozinha quando as fichas saírem dela.` | `COMEÇAR DE NOVO` |
+| Sem resposta ou `5xx` | `Sem resposta do servidor. Se a exclusão já tiver sido feita, o app avisa.` | `TENTAR DE NOVO` / `CANCELAR` |
+| Depois de uma resposta perdida, `401 INVALID_REFRESH` | `Conta excluída` | `COMEÇAR DE NOVO` |
+
+Nas telas `Conta excluída` e `Excluindo a conta`, os tokens já foram apagados e **nada é criado** até o toque em `COMEÇAR DE NOVO` (que segue §4.8.1). Se o app for fechado antes, a próxima abertura cria a conta normalmente (`03` §3.8.6, exemplo 8).
+
+**Exclusão agendada pelo site** (`/api/me` → `deletion`): ao abrir o app, fora da mesa, tela cheia `Exclusão pedida` · `Pediram a exclusão desta conta pelo site. Ela será excluída em dd/mm/aaaa.` (`scheduledFor`, no fuso do aparelho) com `CANCELAR A EXCLUSÃO` (`POST /api/me/delete/cancel`; `409 NOTHING_SCHEDULED` só fecha o aviso) e `EXCLUIR AGORA` (abre a confirmação acima). O app não decide o prazo: só mostra a data.
+
+#### 4.8.5 Ponte com o sistema
+
+Canal próprio `tech.mastsoft.limiar/store_account`, sem pacote no `pubspec`: `signedIn` (a entrada automática já aconteceu?), `signIn` (pede a entrada) e `proof` (a prova do `03` §3.8.1 ou §3.8.2, repassada como veio). Sem a parte nativa, ou sem os IDs no build, o app trata a loja como **indisponível** e segue como convidado. Os ids dos consoles entram só na configuração do build, nunca no repositório.
+
+---
 
 ## 5. Game feel e movimento
 
@@ -617,3 +689,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior da mesa; fora dela, n
 | 2026-12-24 | D-187 | §4.4: o voltar do sistema na mesa abre a confirmação de sair em vez de fechar o app; com confirmação ou sheet aberto, fecha só ele (P-502). Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |
 | 2026-12-24 | D-187 | §4.6: experimento da P-173 (autorizado pelo PO): só no `staging`, bloco Rewarded próprio por `--dart-define` junto do ID do aparelho de teste; sem um dos dois, bloco público; `dev` e `prod` sem mudança. Sem confirmação oficial de que o SSV dispara em anúncio de teste. Sem asset novo, sem pacote novo e sem mudança de contrato | Mobile & Game Feel Dev |
 | 2026-12-24 | D-200 | §4.7 (novo): iPad em retrato e tela cheia, menus e avisos com no máximo 600 dp (M4-T42, P-546); §4.4: o nome do oponente nunca perde o número, abrevia `Adj_Animal_NNN` (P-544); §4.2: lobby compacto em tela baixa com texto ampliado, buy-in sem rolar (P-462). Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |
+| 2026-12-25 | D-209 | §4.8 (novo): conta no app (M4-T34): entrada pelo Play Games/Game Center com queda para convidado, painel Conta no Perfil no lugar do aviso antigo, conflito entre contas, exclusão no app e a agendada pelo site; §4.2, §4.5 (texto da sessão perdida; suspensão repetida a cada abertura) e §4.7. Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |
