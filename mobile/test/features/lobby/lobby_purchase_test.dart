@@ -4,6 +4,7 @@ library;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:limiar/core/auth/rest_client.dart';
+import 'package:limiar/core/purchases/billing_gateway.dart';
 import 'package:limiar/core/audio/sfx_service.dart';
 import 'package:limiar/core/net/hub_client.dart';
 import 'package:limiar/core/pixel/pixel.dart';
@@ -11,6 +12,7 @@ import 'package:limiar/core/purchases/purchase_api.dart';
 import 'package:limiar/core/purchases/purchase_coordinator.dart';
 import 'package:limiar/core/time/server_clock.dart';
 import 'package:limiar/features/lobby/lobby_flow.dart';
+import 'package:limiar/features/shop/chips_texts.dart';
 import 'package:limiar/features/table/fx/juice_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -139,6 +141,26 @@ void main() {
     expect(balanceOf(tester, 'shop-balance'), formatChips(15100));
     expect(sounds.sounds, contains(Sfx.purchase));
     await tap(tester, find.text('VOLTAR'));
+  });
+
+  testWidgets('com a cobrança abrindo não se entra em sala (SEC-R253-03)',
+      (tester) async {
+    shop.onBuy = (sku, intent) async => BillingLaunch.opened;
+    await open(tester);
+    await tap(tester, find.text('LOJA'));
+    await tap(tester, find.byKey(const Key('shop-tab-chips')));
+    await tap(tester, find.byKey(const Key('chips-buy-chips_5k')));
+    await tap(tester, find.text('VOLTAR'));
+    await tap(tester, find.text('JOGAR'));
+    expect(find.text(kPurchaseOpeningNotice), findsOneWidget);
+    expect(coordinator.atTable(), isFalse);
+
+    // loja muda: o prazo solta o jogador, e o recado sai sozinho
+    await tester.pump(kLaunchHold);
+    await settle(tester);
+    expect(find.text(kPurchaseOpeningNotice), findsNothing);
+    await tap(tester, find.text('JOGAR'));
+    expect(coordinator.atTable(), isTrue);
   });
 
   testWidgets('procurando mesa conta como sentado', (tester) async {

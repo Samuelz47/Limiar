@@ -368,6 +368,101 @@ void main() {
     expect(rig.shop.launches, isEmpty);
   });
 
+  testWidgets('textos de reembolsada e de outra conta (SEC-R253-05)',
+      (tester) async {
+    final rig = Rig();
+    final p = rig.shop.charge('chips_5k');
+    rig.server.refunded.add(p.proof);
+    await show(tester, rig);
+    expectText('Essa compra foi cancelada ou reembolsada.');
+  });
+
+  testWidgets('outra conta sem crédito manda ao suporte', (tester) async {
+    final rig = Rig();
+    rig.server.intents['z'] = 'user-2';
+    rig.shop.charge('chips_5k', intentId: 'z');
+    await show(tester, rig);
+    expectText('Essa compra é de outra conta do Limiar. Fale com o suporte.');
+  });
+
+  testWidgets('recusada da Apple: ENTENDI finaliza e libera (SEC-R253-01)',
+      (tester) async {
+    final rig = Rig(store: PurchaseStoreKind.apple);
+    rig.server.appleFinishesRefusals = true;
+    final p = rig.shop.charge('chips_5k');
+    rig.server.rejected.add(p.proof);
+    await show(tester, rig, textScale: 1.3);
+    expectText(rejectedNotice(PurchaseStoreKind.apple));
+    expect(rig.shop.finished, isEmpty);
+    await tapKey(tester, 'chips-ack-rejected');
+    expect(rig.shop.finished, <String>[p.proof]);
+    expect(
+      find.text(rejectedNotice(PurchaseStoreKind.apple), skipOffstage: false),
+      findsNothing,
+    );
+    await tapKey(tester, 'chips-buy-chips_5k');
+    expect(rig.shop.launches, hasLength(1));
+  });
+
+  testWidgets('o recado da recusada aparece com a venda desligada',
+      (tester) async {
+    final rig = Rig(store: PurchaseStoreKind.apple)
+      ..server.reason = 'PURCHASES_DISABLED'
+      ..server.appleFinishesRefusals = true;
+    final p = rig.shop.charge('chips_5k');
+    rig.server.rejected.add(p.proof);
+    await show(tester, rig);
+    expect(find.byKey(const Key('chips-ack-rejected')), findsOneWidget);
+  });
+
+  testWidgets('INVALID_RECEIPT repetido mostra o suporte', (tester) async {
+    final rig = Rig();
+    rig.server.faults.addAll(<ServerFault>[
+      for (var i = 0; i < 9; i++) ServerFault.invalidReceipt,
+    ]);
+    rig.shop.charge('chips_5k');
+    await show(tester, rig);
+    expectText(kConfirmingNotice);
+    while (rig.server.confirms < kInvalidReceiptTries) {
+      expect(find.text(kConfirmingSupport, skipOffstage: false), findsNothing);
+      await tapKey(tester, 'chips-confirm-now');
+    }
+    expectText(kConfirmingSupport);
+  });
+
+  testWidgets('"Pedir para comprar" negado não fica pendente ao voltar à aba',
+      (tester) async {
+    final rig = Rig(store: PurchaseStoreKind.apple);
+    rig.shop.onBuy = (sku, intent) async {
+      rig.shop.emit(
+        StoreTransaction(sku: sku, state: TransactionState.pending),
+      );
+      return BillingLaunch.opened;
+    };
+    await show(tester, rig);
+    await tapKey(tester, 'chips-buy-chips_5k');
+    expectText('Pagamento pendente');
+    await tester.tap(find.text('MESA'));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('shop-tab-chips')));
+    await settle(tester);
+    expect(find.text('Pagamento pendente', skipOffstage: false), findsNothing);
+    expect(find.text(kPendingNotice, skipOffstage: false), findsNothing);
+  });
+
+  testWidgets('loja que não responde aos preços vira "sem loja"',
+      (tester) async {
+    final rig = Rig()..shop.holdProducts = Completer<void>();
+    await show(tester, rig);
+    expectText(kChipsLoading);
+    await tester.pump(kStoreCallLimit);
+    await settle(tester);
+    expectText(kChipsNoStore);
+    rig.shop.holdProducts!.complete();
+    await settle(tester);
+    expectText(kChipsNoStore);
+  });
+
   group('impedimentos', () {
     testWidgets('sem rede: tentar de novo', (tester) async {
       final rig = Rig()..server.offersDown = true;

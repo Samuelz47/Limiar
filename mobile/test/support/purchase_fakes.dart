@@ -68,6 +68,12 @@ class FakeStore implements BillingGateway {
   bool incompleteUnfinished = false;
   int failFinish = 0;
 
+  /// Segura a resposta até completar (loja que não responde).
+  Completer<void>? holdAvailable;
+  Completer<void>? holdProducts;
+  Completer<void>? holdUnfinished;
+  Completer<void>? holdFinish;
+
   /// O que o próximo [buy] faz: `null` = cobra e entrega (o padrão).
   Future<BillingLaunch> Function(String sku, String intentId)? onBuy;
 
@@ -125,10 +131,14 @@ class FakeStore implements BillingGateway {
   void vanish(String proof) => purchases.removeWhere((p) => p.proof == proof);
 
   @override
-  Future<bool> isAvailable() async => available;
+  Future<bool> isAvailable() async {
+    await holdAvailable?.future;
+    return available;
+  }
 
   @override
   Future<List<StoreProduct>> products(Set<String> skus) async {
+    await holdProducts?.future;
     if (failProducts) throw const BillingUnavailable();
     return <StoreProduct>[
       for (final e in prices.entries)
@@ -151,6 +161,7 @@ class FakeStore implements BillingGateway {
 
   @override
   Future<UnfinishedPurchases> unfinished() async {
+    await holdUnfinished?.future;
     if (failUnfinished) throw const BillingUnavailable();
     return UnfinishedPurchases(
       <StoreTransaction>[
@@ -163,6 +174,7 @@ class FakeStore implements BillingGateway {
 
   @override
   Future<void> finish(StoreTransaction transaction) async {
+    await holdFinish?.future;
     if (failFinish > 0) {
       failFinish--;
       throw StateError('finish');
@@ -173,6 +185,10 @@ class FakeStore implements BillingGateway {
     }
   }
 }
+
+/// O uuid que o servidor falso dá à [n]-ésima abertura.
+String intentIdOf(int n) =>
+    '00000000-0000-4000-8000-${n.toString().padLeft(12, '0')}';
 
 const Map<String, int> kPackChips = <String, int>{
   'chips_5k': 5000,
@@ -232,6 +248,12 @@ class FakePurchaseServer implements RestClient {
   Completer<void>? holdIntent;
   int _intent = 0;
 
+  /// O servidor do SEC-R253-01: na Apple, recusada e de outra conta vêm com `finish: true`.
+  bool appleFinishesRefusals = false;
+
+  /// Força o `intentId` da próxima abertura (para os malformados).
+  String? nextIntentId;
+
   int get confirms =>
       requests.where((r) => r.path == '/api/purchases/confirm').length;
   int get intentCalls =>
@@ -272,7 +294,7 @@ class FakePurchaseServer implements RestClient {
           });
         }
         final body = request.body! as Map<String, Object>;
-        final id = 'intent-${++_intent}';
+        final id = nextIntentId ?? intentIdOf(++_intent);
         intents[id] = account;
         final sku = body['sku']! as String;
         return RestResponse(200, <String, Object?>{
@@ -326,7 +348,11 @@ class FakePurchaseServer implements RestClient {
     if (p == null) return <String, Object?>{'status': 'rejected', 'finish': false};
     if (p.pending) return <String, Object?>{'status': 'pending', 'finish': false};
     if (rejected.contains(proof)) {
-      return <String, Object?>{'status': 'rejected', 'finish': false};
+      return <String, Object?>{
+        'status': 'rejected',
+        'finish': appleFinishesRefusals &&
+            shop.store == PurchaseStoreKind.apple,
+      };
     }
     if (refunded.contains(proof)) {
       _close(proof);
@@ -335,7 +361,8 @@ class FakePurchaseServer implements RestClient {
     final owner = intents[p.intentId] ?? account;
     final chips = kPackChips[p.sku]!;
     if (owner != account) {
-      final done = credited.containsKey(proof);
+      final done = credited.containsKey(proof) ||
+          (appleFinishesRefusals && shop.store == PurchaseStoreKind.apple);
       return <String, Object?>{'status': 'other_account', 'finish': done};
     }
     if (credited.containsKey(proof)) {

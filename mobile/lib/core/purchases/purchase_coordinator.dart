@@ -25,6 +25,13 @@ const List<Duration> kPurchaseRetries = <Duration>[
 /// botões.
 const Duration kBillingSheetGrace = Duration(seconds: 3);
 
+/// Quanto uma cobrança sem desfecho segura as salas, a conta e os botões (SEC-R253-03). Passado o
+/// prazo, só a tela é liberada: a cobrança não é dada como falha, e o que chegar depois vale.
+const Duration kLaunchHold = Duration(seconds: 60);
+
+/// Depois de quantos `INVALID_RECEIPT` o recado passa a indicar o suporte.
+const int kInvalidReceiptTries = 3;
+
 /// Em que pé está um pacote.
 enum SkuState {
   none,
@@ -54,6 +61,9 @@ enum PurchaseNoticeKind {
   failed,
   refunded,
   otherAccount,
+
+  /// De outra conta, e ela recebeu.
+  otherAccountDelivered,
   rejected,
   ageRequired,
   seated,
@@ -118,7 +128,11 @@ class PurchaseCoordinator extends ChangeNotifier {
     Listenable? session,
     PurchaseAgeGate ageGate = const ClosedPurchaseAgeGate(),
     List<Duration> retries = kPurchaseRetries,
+    Duration storeTimeout = kStoreCallLimit,
+    Duration launchHold = kLaunchHold,
   })  : _api = api,
+        _storeTimeout = storeTimeout,
+        _launchHold = launchHold,
         _createBilling = billing,
         _accountId = accountId,
         _session = session,
@@ -135,6 +149,8 @@ class PurchaseCoordinator extends ChangeNotifier {
   final String? Function() _accountId;
   final Listenable? _session;
   final List<Duration> _retries;
+  final Duration _storeTimeout;
+  final Duration _launchHold;
 
   PurchaseAgeGate _ageGate;
   BillingGateway? _billing;
@@ -152,6 +168,19 @@ class PurchaseCoordinator extends ChangeNotifier {
   /// Recusadas nesta abertura do app: não voltam ao servidor até a próxima.
   final Set<String> _rejected = <String>{};
 
+  /// Recusadas que o servidor mandou finalizar (Apple): esperam o jogador tocar em `ENTENDI`.
+  final Map<String, StoreTransaction> _awaitingAck =
+      <String, StoreTransaction>{};
+
+  /// Recusadas já lidas: se a loja ainda as listar, só se finaliza, sem perguntar de novo.
+  final Set<String> _acknowledged = <String>{};
+
+  /// Recibos cujo crédito já foi avisado nesta abertura do app.
+  final Set<String> _announced = <String>{};
+
+  /// Quantas vezes cada recibo voltou como `INVALID_RECEIPT`.
+  final Map<String, int> _invalid = <String, int>{};
+
   /// Servidor mandou finalizar e a loja não deixou: tenta de novo, sem perguntar ao servidor.
   final Set<String> _unfinished = <String>{};
 
@@ -161,7 +190,13 @@ class PurchaseCoordinator extends ChangeNotifier {
 
   String? _lastAccount;
   String? _launching;
+
+  /// Cobrança cuja espera venceu: o desfecho dela ainda é mostrado.
+  String? _expired;
+  int _launchSeq = 0;
   bool _sheetOpen = false;
+  Timer? _holdTimer;
+  final ValueNotifier<bool> _opening = ValueNotifier<bool>(false);
   PurchaseNotice? _notice;
   int _attached = 0;
   int _retry = 0;
@@ -173,7 +208,10 @@ class PurchaseCoordinator extends ChangeNotifier {
   BillingGateway get billing {
     final current = _billing;
     if (current != null) return current;
-    final created = _billing = _createBilling();
+    final created = _billing = TimedBillingGateway(
+      _createBilling(),
+      limit: _storeTimeout,
+    );
     _events = created.transactions.listen(
       (list) {
         for (final t in list) {
@@ -198,6 +236,49 @@ class PurchaseCoordinator extends ChangeNotifier {
 
   /// Pacote com cobrança em andamento; bloqueia os demais (sem toque duplo).
   String? get launchingSku => _launching;
+
+  /// Há cobrança abrindo: não entrar em sala nem trocar ou excluir a conta.
+  ValueListenable<bool> get opening => _opening;
+
+  /// Há recusada que já pode ser finalizada: falta o `ENTENDI`.
+  bool get canAcknowledgeRejected => _awaitingAck.isNotEmpty;
+
+  bool get hasRejected =>
+      _marks.values.any((m) => m.state == SkuState.rejected);
+
+  /// Algum recibo em conferência já voltou como inválido vezes demais.
+  bool get needsSupport => _marks.entries.any(
+        (e) =>
+            e.value.state == SkuState.confirming &&
+            (_invalid[e.key] ?? 0) >= kInvalidReceiptTries,
+      );
+
+  /// O jogador leu o recado da recusada: finaliza na loja e libera o pacote.
+  Future<void> acknowledgeRejected() {
+    final held = Map<String, StoreTransaction>.of(_awaitingAck);
+    if (held.isEmpty) return Future<void>.value();
+    _awaitingAck.clear();
+    _acknowledged.addAll(held.keys);
+    if (_notice?.kind == PurchaseNoticeKind.rejected) _notice = null;
+    _notify();
+    return _queue = _queue.then((_) async {
+      for (final e in held.entries) {
+        await _finish(e.value, e.key);
+      }
+    }).catchError((Object _) {});
+  }
+
+  /// Pendências sem recibo (Apple: "Pedir para comprar" ou verificação do banco). Se for negada, a
+  /// loja não avisa nada: reabrir a aba esquece, e a aprovação chega como compra normal.
+  void forgetUnproven() {
+    final before = _marks.length;
+    _marks.removeWhere(
+      (key, m) => key == m.sku && m.state == SkuState.pending,
+    );
+    if (_marks.length == before) return;
+    if (_notice?.kind == PurchaseNoticeKind.pending) _notice = null;
+    _notify();
+  }
 
   PurchaseNotice? get notice => _notice;
 
@@ -280,7 +361,7 @@ class PurchaseCoordinator extends ChangeNotifier {
     if (_launching != null && _sheetOpen) {
       _graceTimer?.cancel();
       _graceTimer = Timer(kBillingSheetGrace, () {
-        if (_launching != null && _sheetOpen) _endLaunch();
+        if (_launching != null && _sheetOpen) _release();
       });
     }
   }
@@ -337,6 +418,7 @@ class PurchaseCoordinator extends ChangeNotifier {
       _unfinished.removeWhere(
         (p) => heldBefore.contains(p) && !listed.contains(p),
       );
+      _awaitingAck.removeWhere((p, _) => !_marks.containsKey(p));
       _notify();
     } else {
       _scheduleRetry();
@@ -350,7 +432,9 @@ class PurchaseCoordinator extends ChangeNotifier {
     _marks.removeWhere((_, m) => m.state != SkuState.rejected);
     _notice = null;
     _launching = null;
+    _expired = null;
     _sheetOpen = false;
+    _holdTimer?.cancel();
     _notify();
     if (account != null && _attached > 0) unawaited(recover(manual: true));
   }
@@ -368,6 +452,8 @@ class PurchaseCoordinator extends ChangeNotifier {
     if (owner == null) return _refuse(PurchaseNoticeKind.failed);
 
     _launching = sku;
+    _expired = null;
+    final seq = ++_launchSeq;
     _sheetOpen = false;
     _notify();
 
@@ -375,7 +461,8 @@ class PurchaseCoordinator extends ChangeNotifier {
     try {
       reply = await _api.openIntent(store: store, sku: sku, ageCleared: true);
     } on PurchaseFormatException {
-      return _endLaunch(const PurchaseNotice(PurchaseNoticeKind.failed));
+      // nada foi cobrado: "não foi possível abrir"
+      return _endLaunch(const PurchaseNotice(PurchaseNoticeKind.refused));
     } on Object {
       return _endLaunch(const PurchaseNotice(PurchaseNoticeKind.network));
     }
@@ -405,12 +492,19 @@ class PurchaseCoordinator extends ChangeNotifier {
 
     var launch = BillingLaunch.failed;
     _sheetOpen = true;
+    _holdTimer?.cancel();
+    _holdTimer = Timer(_launchHold, () {
+      if (seq == _launchSeq && _launching != null) _release();
+    });
     try {
       launch = await billing.buy(sku, intentId: reply.intentId);
     } on Object {
       launch = BillingLaunch.failed;
     }
-    if (launch == BillingLaunch.failed && _launching == sku) {
+    if (launch == BillingLaunch.failed &&
+        seq == _launchSeq &&
+        (_launching == sku || _expired == sku)) {
+      _expired = null;
       _endLaunch(const PurchaseNotice(PurchaseNoticeKind.failed));
       // pode haver uma compra anterior segurando o pacote
       unawaited(recover(manual: true));
@@ -422,9 +516,16 @@ class PurchaseCoordinator extends ChangeNotifier {
     _notify();
   }
 
+  /// Libera a tela sem concluir nada sobre a cobrança.
+  void _release() {
+    _expired = _launching;
+    _endLaunch();
+  }
+
   void _endLaunch([PurchaseNotice? notice]) {
     _launching = null;
     _sheetOpen = false;
+    _holdTimer?.cancel();
     _graceTimer?.cancel();
     if (notice != null) _notice = notice;
     _notify();
@@ -448,8 +549,9 @@ class PurchaseCoordinator extends ChangeNotifier {
 
   /// O desfecho da cobrança aberta por este toque.
   void _onLaunchEvent(StoreTransaction t) {
-    final sku = _launching;
+    final sku = _launching ?? _expired;
     final mine = sku != null && (t.sku == sku || t.sku.isEmpty);
+    if (mine) _expired = null;
     switch (t.state) {
       case TransactionState.canceled:
         if (mine) {
@@ -484,8 +586,9 @@ class PurchaseCoordinator extends ChangeNotifier {
       return;
     }
     _marks.remove(t.sku); // a pendência sem recibo virou compra
-    if (_rejected.contains(proof)) return _mark(proof, t.sku, SkuState.rejected);
     if (_unfinished.contains(proof)) return _finish(t, proof);
+    if (_rejected.contains(proof)) return _mark(proof, t.sku, SkuState.rejected);
+    if (_acknowledged.contains(proof)) return _finish(t, proof);
     final owner = _accountId();
     if (owner == null) return _mark(proof, t.sku, SkuState.confirming);
 
@@ -499,19 +602,27 @@ class PurchaseCoordinator extends ChangeNotifier {
     }
     if (_disposed) return;
     final sameAccount = _accountId() == owner;
+    if (reply.invalidReceipt) {
+      _invalid[proof] = (_invalid[proof] ?? 0) + 1;
+    } else if (reply.status != ConfirmStatus.unresolved) {
+      _invalid.remove(proof);
+    }
     switch (reply.status) {
       case ConfirmStatus.credited:
       case ConfirmStatus.alreadyCredited:
         _marks.remove(proof);
         if (sameAccount) {
           final isNew = reply.status == ConfirmStatus.credited;
-          _notice = PurchaseNotice(
-            isNew
-                ? PurchaseNoticeKind.credited
-                : PurchaseNoticeKind.alreadyCredited,
-            chips: reply.chips,
-            debtPaid: reply.debtPaid,
-          );
+          // a retomada que reencontra o mesmo recibo não troca o aviso de creditada
+          if (_announced.add(proof) || isNew) {
+            _notice = PurchaseNotice(
+              isNew
+                  ? PurchaseNoticeKind.credited
+                  : PurchaseNoticeKind.alreadyCredited,
+              chips: reply.chips,
+              debtPaid: reply.debtPaid,
+            );
+          }
           _deliveries.add(
             PurchaseDelivery(
               accountId: owner,
@@ -530,7 +641,12 @@ class PurchaseCoordinator extends ChangeNotifier {
       case ConfirmStatus.otherAccount:
         _marks.remove(proof);
         if (sameAccount) {
-          _notice = const PurchaseNotice(PurchaseNoticeKind.otherAccount);
+          // no Google, `finish` diz que a dona recebeu; na Apple ele não diz
+          _notice = PurchaseNotice(
+            reply.finish && store == PurchaseStoreKind.google
+                ? PurchaseNoticeKind.otherAccountDelivered
+                : PurchaseNoticeKind.otherAccount,
+          );
           // ainda presa na loja: o pacote fica apagado para esta conta
           if (!reply.finish) _mark(proof, t.sku, SkuState.foreign);
         }
@@ -539,6 +655,8 @@ class PurchaseCoordinator extends ChangeNotifier {
       case ConfirmStatus.rejected:
         _rejected.add(proof);
         _mark(proof, t.sku, SkuState.rejected);
+        // só finaliza depois do `ENTENDI`; se o app fechar antes, o recado volta
+        if (reply.finish) _awaitingAck[proof] = t;
         if (sameAccount) {
           _notice = const PurchaseNotice(PurchaseNoticeKind.rejected);
         }
@@ -556,13 +674,19 @@ class PurchaseCoordinator extends ChangeNotifier {
         }
     }
     _notify();
-    if (reply.finish) await _finish(t, proof);
+    if (reply.finish && reply.status != ConfirmStatus.rejected) {
+      await _finish(t, proof);
+    }
   }
 
   Future<void> _finish(StoreTransaction t, String proof) async {
     try {
       await billing.finish(t);
       _unfinished.remove(proof);
+      if (_rejected.remove(proof)) {
+        _marks.remove(proof);
+        _notify();
+      }
     } on Object {
       _unfinished.add(proof);
       _scheduleRetry();
@@ -601,7 +725,9 @@ class PurchaseCoordinator extends ChangeNotifier {
   }
 
   void _notify() {
-    if (!_disposed) notifyListeners();
+    if (_disposed) return;
+    _opening.value = _launching != null;
+    notifyListeners();
   }
 
   @override
@@ -609,6 +735,7 @@ class PurchaseCoordinator extends ChangeNotifier {
     _disposed = true;
     _retryTimer?.cancel();
     _graceTimer?.cancel();
+    _holdTimer?.cancel();
     _unlistenGate();
     _session?.removeListener(_onSession);
     unawaited(_events?.cancel());

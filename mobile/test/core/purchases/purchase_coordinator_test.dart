@@ -28,6 +28,8 @@ class App {
     String? account = 'user-1',
     List<Duration> retries = const <Duration>[],
     bool attach = true,
+    Duration storeTimeout = kStoreCallLimit,
+    Duration launchHold = kLaunchHold,
   })  : gate = gate ?? FakeAgeGate(),
         accountId = account {
     coordinator = PurchaseCoordinator(
@@ -38,6 +40,8 @@ class App {
       session: session,
       ageGate: ageGate ?? this.gate,
       retries: retries,
+      storeTimeout: storeTimeout,
+      launchHold: launchHold,
     );
     coordinator.deliveries.listen(delivered.add);
     addTearDown(coordinator.dispose);
@@ -83,7 +87,7 @@ void main() {
       await app.coordinator.buy('chips_5k');
       await settle();
       expect(server.intentCalls, 1);
-      expect(shop.launches, <(String, String)>[('chips_5k', 'intent-1')]);
+      expect(shop.launches, <(String, String)>[('chips_5k', intentIdOf(1))]);
       expect(server.confirms, 1);
       expect(server.balances['user-1'], 5100);
       expect(app.delivered.single.balance, 5100);
@@ -101,7 +105,10 @@ void main() {
       await settle();
       await app.coordinator.buy('chips_5k');
       await settle();
-      expect(shop.launches.map((l) => l.$2), <String>['intent-1', 'intent-2']);
+      expect(
+        shop.launches.map((l) => l.$2),
+        <String>[intentIdOf(1), intentIdOf(2)],
+      );
       expect(server.balances['user-1'], 10100);
     });
 
@@ -544,7 +551,7 @@ void main() {
       // sem recibo, a retomada não sabe dela: continua pendente
       expect(app.coordinator.stateOf('chips_5k'), SkuState.pending);
 
-      final p = shop.charge('chips_5k', intentId: 'intent-1');
+      final p = shop.charge('chips_5k', intentId: intentIdOf(1));
       shop.emit(shop.tx(p));
       await settle();
       expect(server.balances['user-1'], 5100);
@@ -600,6 +607,347 @@ void main() {
       expect(shop.finished, <String>[p.proof]);
       expect(server.balances['user-1'], 100);
       expect(app.delivered, isEmpty);
+    });
+  });
+
+  group('SEC-R253-01: recusa que o servidor manda finalizar (Apple)', () {
+    late FakePurchase p;
+
+    setUp(() {
+      shop = FakeStore(store: PurchaseStoreKind.apple);
+      server = FakePurchaseServer(shop)..appleFinishesRefusals = true;
+      p = shop.charge('chips_5k');
+      server.rejected.add(p.proof);
+    });
+
+    test('só finaliza depois do ENTENDI, e o pacote volta', () async {
+      final app = App(shop, server);
+      await settle();
+      expect(shop.finished, isEmpty);
+      expect(app.coordinator.canAcknowledgeRejected, isTrue);
+      expect(app.coordinator.stateOf('chips_5k'), SkuState.rejected);
+      await app.coordinator.recover(manual: true);
+      await settle();
+      expect(shop.finished, isEmpty);
+      expect(server.confirms, 1);
+
+      await app.coordinator.acknowledgeRejected();
+      await settle();
+      expect(shop.finished, <String>[p.proof]);
+      expect(app.coordinator.stateOf('chips_5k'), SkuState.none);
+      expect(app.coordinator.canAcknowledgeRejected, isFalse);
+      expect(app.coordinator.notice, isNull);
+      await app.coordinator.buy('chips_5k');
+      expect(shop.launches, hasLength(1));
+    });
+
+    test('fechado antes do ENTENDI: o recado volta na próxima abertura',
+        () async {
+      App(shop, server);
+      await settle();
+      final again = App(shop, server);
+      await settle();
+      expect(server.confirms, 2);
+      expect(kind(again), PurchaseNoticeKind.rejected);
+      expect(again.coordinator.canAcknowledgeRejected, isTrue);
+      expect(shop.finished, isEmpty);
+    });
+
+    test('a retomada que lista enquanto o ENTENDI finaliza não repete o recado',
+        () async {
+      final app = App(shop, server);
+      await settle();
+      final hold = shop.holdFinish = Completer<void>();
+      final ack = app.coordinator.acknowledgeRejected();
+      final listing = app.coordinator.recover(manual: true);
+      await settle();
+      hold.complete();
+      shop.holdFinish = null;
+      await ack;
+      await listing;
+      await settle();
+      expect(server.confirms, 1);
+      expect(app.coordinator.canAcknowledgeRejected, isFalse);
+      expect(app.coordinator.notice, isNull);
+      expect(app.coordinator.stateOf('chips_5k'), SkuState.none);
+    });
+
+    test('a loja não deixa finalizar: tenta de novo sem perguntar', () async {
+      shop.failFinish = 1;
+      final app = App(shop, server);
+      await settle();
+      await app.coordinator.acknowledgeRejected();
+      await settle();
+      expect(shop.finished, isEmpty);
+      expect(app.coordinator.stateOf('chips_5k'), SkuState.rejected);
+      await app.coordinator.recover(manual: true);
+      await settle();
+      expect(server.confirms, 1);
+      expect(shop.finished, <String>[p.proof]);
+      expect(app.coordinator.stateOf('chips_5k'), SkuState.none);
+    });
+
+    test('com o servidor atual (finish false) nada muda', () async {
+      server.appleFinishesRefusals = false;
+      final app = App(shop, server);
+      await settle();
+      expect(app.coordinator.canAcknowledgeRejected, isFalse);
+      await app.coordinator.acknowledgeRejected();
+      expect(shop.finished, isEmpty);
+      expect(app.coordinator.stateOf('chips_5k'), SkuState.rejected);
+    });
+
+    test('de outra conta: finaliza na hora e libera o pacote', () async {
+      server
+        ..rejected.clear()
+        ..intents['z'] = 'user-2';
+      shop.vanish(p.proof);
+      final other = shop.charge('chips_5k', intentId: 'z');
+      final app = App(shop, server);
+      await settle();
+      expect(kind(app), PurchaseNoticeKind.otherAccount);
+      expect(shop.finished, <String>[other.proof]);
+      expect(app.coordinator.stateOf('chips_5k'), SkuState.none);
+      expect(server.creditsFor('user-1'), 0);
+    });
+  });
+
+  test('Google nunca finaliza numa recusa, diga o que disser o finish',
+      () async {
+    final p = shop.charge('chips_5k');
+    server.nextConfirm = <String, Object?>{
+      'status': 'rejected',
+      'finish': true,
+    };
+    final app = App(shop, server);
+    await settle();
+    expect(app.coordinator.canAcknowledgeRejected, isFalse);
+    expect(shop.finished, isEmpty);
+    expect(app.coordinator.stateOf(p.sku), SkuState.rejected);
+  });
+
+  group('SEC-R253-03: a cobrança abrindo segura, mas não prende', () {
+    test('loja que nunca responde: passado o prazo, libera sem dar falha',
+        () async {
+      shop.onBuy = (sku, intent) async => BillingLaunch.opened;
+      final app = App(
+        shop,
+        server,
+        launchHold: const Duration(milliseconds: 30),
+      );
+      await app.coordinator.buy('chips_5k');
+      expect(app.coordinator.opening.value, isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(app.coordinator.opening.value, isFalse);
+      expect(app.coordinator.launchingSku, isNull);
+      expect(app.coordinator.notice, isNull);
+
+      // o desfecho atrasado ainda vale
+      shop.emit(
+        const StoreTransaction(sku: '', state: TransactionState.canceled),
+      );
+      expect(kind(app), PurchaseNoticeKind.canceled);
+    });
+
+    test('a cobrança que paga depois do prazo é entregue', () async {
+      late String intent;
+      shop.onBuy = (sku, id) async {
+        intent = id;
+        return BillingLaunch.opened;
+      };
+      final app = App(
+        shop,
+        server,
+        launchHold: const Duration(milliseconds: 30),
+      );
+      await app.coordinator.buy('chips_5k');
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      shop.emit(shop.tx(shop.charge('chips_5k', intentId: intent)));
+      await settle();
+      expect(server.balances['user-1'], 5100);
+      expect(kind(app), PurchaseNoticeKind.credited);
+    });
+
+    test('a chamada da cobrança que nunca volta também é solta', () async {
+      final hang = Completer<BillingLaunch>();
+      shop.onBuy = (sku, intent) => hang.future;
+      final app = App(
+        shop,
+        server,
+        launchHold: const Duration(milliseconds: 30),
+      );
+      unawaited(app.coordinator.buy('chips_5k'));
+      await settle();
+      expect(app.coordinator.opening.value, isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(app.coordinator.opening.value, isFalse);
+      // falha que chega depois ainda é contada
+      hang.complete(BillingLaunch.failed);
+      await settle();
+      expect(kind(app), PurchaseNoticeKind.failed);
+    });
+
+    test('a falha velha não derruba a cobrança nova', () async {
+      final first = Completer<BillingLaunch>();
+      shop.onBuy = (sku, intent) => first.future;
+      final app = App(
+        shop,
+        server,
+        launchHold: const Duration(milliseconds: 30),
+      );
+      unawaited(app.coordinator.buy('chips_5k'));
+      await settle();
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      shop.onBuy = (sku, intent) async => BillingLaunch.opened;
+      await app.coordinator.buy('chips_5k');
+      first.complete(BillingLaunch.failed);
+      await settle();
+      expect(app.coordinator.launchingSku, 'chips_5k');
+      expect(app.coordinator.notice, isNull);
+    });
+  });
+
+  group('SEC-R253-04: loja que não responde', () {
+    const limit = Duration(milliseconds: 20);
+    Future<void> wait() async {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await settle();
+    }
+
+    test('a lista travada não trava a retomada; a resposta atrasada é ignorada',
+        () async {
+      shop.charge('chips_5k');
+      final hang = shop.holdUnfinished = Completer<void>();
+      final app = App(shop, server, storeTimeout: limit);
+      await wait();
+      expect(server.confirms, 0);
+      shop.holdUnfinished = null;
+      await app.coordinator.recover(manual: true);
+      await settle();
+      expect(server.balances['user-1'], 5100);
+      hang.complete();
+      await wait();
+      expect(server.confirms, 1);
+      expect(app.delivered, hasLength(1));
+      expect(app.coordinator.stateOf('chips_5k'), SkuState.none);
+    });
+
+    test('finalizar travado não trava a fila e é tentado de novo', () async {
+      shop = FakeStore(store: PurchaseStoreKind.apple);
+      server = FakePurchaseServer(shop);
+      shop.charge('chips_5k');
+      shop.charge('chips_15k');
+      shop.holdFinish = Completer<void>();
+      final app = App(shop, server, storeTimeout: limit);
+      await wait();
+      await wait();
+      expect(server.creditsFor('user-1'), 2);
+      expect(shop.finished, isEmpty);
+      shop.holdFinish = null;
+      await app.coordinator.recover(manual: true);
+      await wait();
+      expect(shop.finished, hasLength(2));
+      expect(server.creditsFor('user-1'), 2);
+    });
+
+    test('o aviso de exclusão não fica esperando a loja', () async {
+      shop.holdUnfinished = Completer<void>();
+      final app = App(shop, server, attach: false, storeTimeout: limit);
+      expect(await app.coordinator.hasUndelivered(), isFalse);
+    });
+
+    test('a cobrança aberta não tem prazo de falha', () async {
+      final hang = Completer<BillingLaunch>();
+      shop.onBuy = (sku, intent) => hang.future;
+      final app = App(shop, server, storeTimeout: limit);
+      unawaited(app.coordinator.buy('chips_5k'));
+      await wait();
+      expect(app.coordinator.launchingSku, 'chips_5k');
+      expect(app.coordinator.notice, isNull);
+    });
+  });
+
+  group('SEC-R253-05, 06 e 07', () {
+    test('Apple: "Pedir para comprar" negado é esquecido ao reabrir a aba',
+        () async {
+      shop = FakeStore(store: PurchaseStoreKind.apple);
+      server = FakePurchaseServer(shop);
+      shop.onBuy = (sku, intent) async {
+        shop.emit(StoreTransaction(sku: sku, state: TransactionState.pending));
+        return BillingLaunch.opened;
+      };
+      final app = App(shop, server);
+      await app.coordinator.buy('chips_5k');
+      await settle();
+      expect(app.coordinator.stateOf('chips_5k'), SkuState.pending);
+      app.coordinator.forgetUnproven();
+      expect(app.coordinator.stateOf('chips_5k'), SkuState.none);
+      expect(app.coordinator.hasPending, isFalse);
+      expect(app.coordinator.notice, isNull);
+    });
+
+    test('pendente com recibo (Google) não é esquecida', () async {
+      shop.charge('chips_5k', pending: true);
+      final app = App(shop, server);
+      await settle();
+      app.coordinator.forgetUnproven();
+      expect(app.coordinator.stateOf('chips_5k'), SkuState.pending);
+    });
+
+    test('INVALID_RECEIPT repetido passa a indicar o suporte', () async {
+      server.faults.addAll(<ServerFault>[
+        for (var i = 0; i < 3; i++) ServerFault.invalidReceipt,
+      ]);
+      shop.charge('chips_5k');
+      final app = App(shop, server);
+      await settle();
+      expect(app.coordinator.needsSupport, isFalse);
+      await app.coordinator.recover(manual: true);
+      await settle();
+      expect(app.coordinator.needsSupport, isFalse);
+      await app.coordinator.recover(manual: true);
+      await settle();
+      expect(app.coordinator.needsSupport, isTrue);
+      await app.coordinator.recover(manual: true);
+      await settle();
+      expect(app.coordinator.needsSupport, isFalse);
+      expect(server.balances['user-1'], 5100);
+    });
+
+    test('intentId malformado: a loja não é chamada', () async {
+      server.nextIntentId = 'nao-e-uuid';
+      final app = App(shop, server);
+      await app.coordinator.buy('chips_5k');
+      expect(shop.launches, isEmpty);
+      expect(kind(app), PurchaseNoticeKind.refused);
+      expect(app.coordinator.launchingSku, isNull);
+    });
+
+    test('a retomada do mesmo recibo não troca o aviso de creditada', () async {
+      shop = FakeStore(store: PurchaseStoreKind.apple);
+      server = FakePurchaseServer(shop);
+      final app = App(shop, server);
+      await app.coordinator.buy('chips_5k');
+      await settle();
+      expect(kind(app), PurchaseNoticeKind.credited);
+      // a loja entrega de novo a mesma transação
+      shop.purchases.single.closed = false;
+      await app.coordinator.recover(manual: true);
+      await settle();
+      expect(server.confirms, 2);
+      expect(kind(app), PurchaseNoticeKind.credited);
+      expect(app.coordinator.notice!.chips, 5000);
+      expect(app.delivered.last.isNew, isFalse);
+    });
+
+    test('de outra conta que recebeu (Google) diz onde as fichas entram',
+        () async {
+      server.intents['a'] = 'user-2';
+      final p = shop.charge('chips_5k', intentId: 'a');
+      server.credited[p.proof] = 'user-2';
+      final app = App(shop, server);
+      await settle();
+      expect(kind(app), PurchaseNoticeKind.otherAccountDelivered);
     });
   });
 

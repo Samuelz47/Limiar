@@ -74,6 +74,9 @@ class LobbyController extends ChangeNotifier {
 
   LobbyPhase get phase => _phase;
 
+  /// Motivo para não entrar em sala agora (compra abrindo), ou `null`.
+  String? Function()? joinBlocker;
+
   /// Última mensagem de erro (PT-BR), ou `null`.
   String? get error => _error;
 
@@ -95,6 +98,12 @@ class LobbyController extends ChangeNotifier {
   /// Entra na fila da sala [tier] com [buyIn]. O servidor valida saldo e limites.
   Future<void> join(String tier, int buyIn) async {
     if (_phase != LobbyPhase.idle) return;
+    final blocked = joinBlocker?.call();
+    if (blocked != null) {
+      _error = blocked;
+      _notify();
+      return;
+    }
     _error = null;
     _phase = LobbyPhase.joining;
     _notify();

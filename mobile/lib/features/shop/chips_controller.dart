@@ -113,6 +113,8 @@ class ChipsController extends ChangeNotifier {
       PurchaseNoticeKind.network,
     };
     if (stale.contains(coordinator.notice?.kind)) coordinator.clearNotice();
+    // reabrir a aba esquece a pendência sem recibo (negada, a loja não avisa)
+    coordinator.forgetUnproven();
     _notify();
     unawaited(coordinator.recover(manual: true));
     await refresh();

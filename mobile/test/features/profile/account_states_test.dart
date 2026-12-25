@@ -398,6 +398,55 @@ void main() {
         expectNotCutOff(tester, size);
       });
 
+      testWidgets('com a cobrança abrindo não se exclui (SEC-R253-03)',
+          (tester) async {
+        final opening = ValueNotifier<bool>(true);
+        final h = await openProfile(
+          tester,
+          size,
+          textScale: 1.3,
+          harness: AccountHarness(purchaseOpening: opening),
+        );
+        h.applyMe(google: true);
+        await settle(tester);
+        await tapKey(tester, kAccountDeleteKey);
+        expect(find.text(kAccountWaitPurchase), findsOneWidget);
+        await tapKey(tester, kDeleteAckKey);
+        await tapKey(tester, kDeleteConfirmKey);
+        await h.account.confirmDelete();
+        expect(h.api.calls, isEmpty);
+        expectNotCutOff(tester, size);
+
+        opening.value = false;
+        await settle(tester);
+        expect(find.text(kAccountWaitPurchase), findsNothing);
+        await tapKey(tester, kDeleteConfirmKey);
+        expect(h.api.calls, hasLength(1));
+      });
+
+      testWidgets('com a cobrança abrindo não se troca de conta',
+          (tester) async {
+        final opening = ValueNotifier<bool>(false);
+        final h = await openProfile(
+          tester,
+          size,
+          harness: AccountHarness(purchaseOpening: opening),
+        );
+        h.api.linkScript.add(fakeConflict());
+        h.applyMe();
+        await settle(tester);
+        await tapKey(tester, kSavePromptSaveKey);
+        expect(find.byKey(kConflictScreenKey), findsOneWidget);
+        opening.value = true;
+        await settle(tester);
+        expect(find.text(kAccountWaitPurchase), findsOneWidget);
+        final before = List<String>.of(h.api.calls);
+        await tapKey(tester, kConflictUseKey);
+        await h.account.useSavedAccount();
+        expect(h.api.calls, before);
+        expectNotCutOff(tester, size);
+      });
+
       testWidgets('excluir sem compra pendente não avisa', (tester) async {
         var asked = 0;
         final h = await openProfile(

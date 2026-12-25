@@ -32,6 +32,7 @@ import '../rewards/rewards_api.dart';
 import '../rewards/rewards_controller.dart';
 import '../rewards/rewards_screen.dart';
 import '../shop/chips_controller.dart';
+import '../shop/chips_texts.dart';
 import '../shop/shop_api.dart';
 import '../shop/shop_controller.dart';
 import '../shop/shop_screen.dart';
@@ -243,6 +244,10 @@ class _LobbyFlowState extends State<LobbyFlow> {
     final purchases = widget.purchases;
     if (purchases == null) return;
     purchases.atTable = () => _controller.phase != LobbyPhase.idle;
+    // a tela de pagamento não pode abrir por cima da mesa (SEC-R253-03)
+    _controller.joinBlocker = () =>
+        purchases.launchingSku != null ? kPurchaseOpeningNotice : null;
+    purchases.opening.addListener(_onPurchaseOpening);
     _chips = ChipsController(
       api: PurchaseApi(rest),
       coordinator: purchases,
@@ -253,6 +258,12 @@ class _LobbyFlowState extends State<LobbyFlow> {
     _deliveries = purchases.deliveries.listen(_onDelivery);
     _detachPurchases = purchases.attach();
     _lifecycle = AppLifecycleListener(onResume: purchases.onResume);
+  }
+
+  /// A cobrança deixou de estar abrindo: o recado de espera sai.
+  void _onPurchaseOpening() {
+    if (widget.purchases?.opening.value ?? false) return;
+    if (_controller.error == kPurchaseOpeningNotice) _controller.clearError();
   }
 
   /// Fichas compradas caíram: o saldo é o que o servidor devolveu.
@@ -386,6 +397,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
       ..dispose();
     _shop?.dispose();
     _lifecycle?.dispose();
+    widget.purchases?.opening.removeListener(_onPurchaseOpening);
     _detachPurchases?.call();
     unawaited(_deliveries?.cancel());
     _chips?.dispose();

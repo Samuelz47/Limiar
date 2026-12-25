@@ -87,9 +87,14 @@ class ConfirmReply {
     this.chips,
     this.debtPaid = 0,
     this.balance,
+    this.invalidReceipt = false,
   });
 
   final ConfirmStatus status;
+
+  /// O servidor não reconheceu o recibo (`400 INVALID_RECEIPT`): sem resposta definitiva, mas,
+  /// repetido, é caso de suporte.
+  final bool invalidReceipt;
 
   /// O servidor mandou finalizar na loja.
   final bool finish;
@@ -109,6 +114,10 @@ class PurchaseFormatException implements Exception {
 
 class PurchaseApi {
   PurchaseApi(this._client);
+
+  static final RegExp _uuid = RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+  );
 
   final AuthedRestClient _client;
 
@@ -173,7 +182,9 @@ class PurchaseApi {
     if (r.status == 200 && body is Map<String, dynamic>) {
       final id = body['intentId'];
       final got = body['sku'];
-      if (id is String && id.isNotEmpty && got == sku) {
+      // Só um uuid vai para a loja: no iOS o plugin descarta calado o que não for, e a cobrança
+      // sairia sem dono (SEC-R253-06).
+      if (id is String && _uuid.hasMatch(id) && got == sku) {
         return IntentOpened(intentId: id, sku: sku);
       }
       throw const PurchaseFormatException('intent');
@@ -215,7 +226,10 @@ class PurchaseApi {
     );
     final body = r.json;
     if (r.status != 200 || body is! Map<String, dynamic>) {
-      return const ConfirmReply(ConfirmStatus.unresolved);
+      return ConfirmReply(
+        ConfirmStatus.unresolved,
+        invalidReceipt: r.status == 400 && r.errorCode == 'INVALID_RECEIPT',
+      );
     }
     final status = switch (body['status']) {
       'credited' => ConfirmStatus.credited,
@@ -226,11 +240,13 @@ class PurchaseApi {
       'rejected' => ConfirmStatus.rejected,
       _ => ConfirmStatus.unresolved,
     };
-    // Pendente, recusada e resposta desconhecida nunca finalizam, diga o que disser o `finish`.
+    // Pendente e resposta desconhecida nunca finalizam, diga o que disser o `finish`. Recusada,
+    // só na Apple: no Google quem resolve a recusada é a loja, devolvendo o dinheiro.
     final mayFinish = status == ConfirmStatus.credited ||
         status == ConfirmStatus.alreadyCredited ||
         status == ConfirmStatus.refunded ||
-        status == ConfirmStatus.otherAccount;
+        status == ConfirmStatus.otherAccount ||
+        (status == ConfirmStatus.rejected && store == PurchaseStoreKind.apple);
     return ConfirmReply(
       status,
       finish: mayFinish && body['finish'] == true,

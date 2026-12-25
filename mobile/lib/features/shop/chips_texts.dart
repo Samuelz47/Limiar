@@ -78,10 +78,15 @@ const String kCanceledNotice = 'Compra cancelada. Nada foi cobrado.';
 const String kFailedNotice =
     'A compra não foi concluída. Se a loja cobrou, as fichas entram quando ela confirmar.';
 const String kAlreadyNotice = 'Essa compra já está na sua conta.';
-const String kRefundedNotice =
-    'Essa compra foi reembolsada: as fichas não entram.';
+const String kRefundedNotice = 'Essa compra foi cancelada ou reembolsada.';
 const String kOtherAccountNotice =
+    'Essa compra é de outra conta do Limiar. Fale com o suporte.';
+const String kOtherAccountDeliveredNotice =
     'Essa compra é de outra conta do Limiar. As fichas entram na conta que comprou.';
+const String kConfirmingSupport =
+    'Se continuar assim, fale com o suporte: $kSupportEmail.';
+const String kPurchaseOpeningNotice =
+    'Uma compra está abrindo. Aguarde um instante.';
 const String kRateNotice = 'Muitos pedidos. Tente de novo em instantes.';
 const String kOpenFailedNotice =
     'Não foi possível abrir a compra. Tente de novo.';
@@ -116,6 +121,7 @@ String noticeText(PurchaseNotice n, PurchaseStoreKind store) =>
       PurchaseNoticeKind.failed => kFailedNotice,
       PurchaseNoticeKind.refunded => kRefundedNotice,
       PurchaseNoticeKind.otherAccount => kOtherAccountNotice,
+      PurchaseNoticeKind.otherAccountDelivered => kOtherAccountDeliveredNotice,
       PurchaseNoticeKind.rejected => rejectedNotice(store),
       PurchaseNoticeKind.ageRequired => ageNotice(store),
       PurchaseNoticeKind.seated => kSeatedNotice,

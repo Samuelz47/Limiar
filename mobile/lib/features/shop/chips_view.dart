@@ -104,7 +104,7 @@ class _ChipsViewState extends State<ChipsView> {
     if (co.hasConfirming) {
       add(
         'confirming',
-        const <String>[kConfirmingNotice],
+        <String>[kConfirmingNotice, if (co.needsSupport) kConfirmingSupport],
         action: LobbyButton(
           key: const Key('chips-confirm-now'),
           label: 'CONFERIR AGORA',
@@ -118,11 +118,19 @@ class _ChipsViewState extends State<ChipsView> {
     final states = <SkuState>{
       for (final p in c.offers?.packs ?? const <ChipPack>[]) co.stateOf(p.sku),
     };
-    if (states.contains(SkuState.rejected)) {
+    // não depende dos pacotes: a venda pode estar desligada
+    if (co.hasRejected) {
       add(
         'rejected',
         <String>[rejectedNotice(c.store)],
         style: PixelPanelStyle.danger,
+        action: co.canAcknowledgeRejected
+            ? LobbyButton(
+                key: const Key('chips-ack-rejected'),
+                label: 'ENTENDI',
+                onTap: () => unawaited(co.acknowledgeRejected()),
+              )
+            : null,
       );
     }
     if (states.contains(SkuState.foreign)) {

@@ -2,6 +2,11 @@
 /// pacote; os testes usam uma loja falsa.
 library;
 
+import 'dart:async';
+
+/// Quanto esperar uma pergunta à loja. Não vale para a cobrança aberta, que não tem prazo.
+const Duration kStoreCallLimit = Duration(seconds: 15);
+
 /// Loja do aparelho. [wire] é o `store` do contrato (`docs/03` §3.9).
 enum PurchaseStoreKind {
   google('google'),
@@ -85,4 +90,42 @@ abstract interface class BillingGateway {
   /// Dá a compra por entregue na loja. **Só quando o servidor mandar.** No Google não faz nada:
   /// quem consome é o servidor.
   Future<void> finish(StoreTransaction transaction);
+}
+
+/// Põe prazo nas perguntas à loja (SEC-R253-04): sem resposta, é falha comum, e a resposta que
+/// chegar depois é descartada. [buy] passa direto: uma cobrança aberta nunca é dada como falha.
+class TimedBillingGateway implements BillingGateway {
+  TimedBillingGateway(this._inner, {this.limit = kStoreCallLimit});
+
+  final BillingGateway _inner;
+  final Duration limit;
+
+  @override
+  PurchaseStoreKind get store => _inner.store;
+
+  @override
+  Stream<List<StoreTransaction>> get transactions => _inner.transactions;
+
+  @override
+  Future<bool> isAvailable() =>
+      _inner.isAvailable().timeout(limit, onTimeout: () => false);
+
+  @override
+  Future<List<StoreProduct>> products(Set<String> skus) => _inner
+      .products(skus)
+      .timeout(limit, onTimeout: () => throw const BillingUnavailable());
+
+  @override
+  Future<BillingLaunch> buy(String sku, {required String intentId}) =>
+      _inner.buy(sku, intentId: intentId);
+
+  @override
+  Future<UnfinishedPurchases> unfinished() => _inner
+      .unfinished()
+      .timeout(limit, onTimeout: () => throw const BillingUnavailable());
+
+  @override
+  Future<void> finish(StoreTransaction transaction) => _inner
+      .finish(transaction)
+      .timeout(limit, onTimeout: () => throw const BillingUnavailable());
 }

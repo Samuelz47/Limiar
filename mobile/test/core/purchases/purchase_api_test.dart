@@ -35,7 +35,8 @@ void main() {
     ]);
   });
 
-  test('só finaliza com finish true e num estado definitivo', () async {
+  test('só finaliza com finish true e num estado definitivo (Google)',
+      () async {
     for (final (status, finish, expected) in <(String, Object?, bool)>[
       ('credited', true, true),
       ('credited', false, false),
@@ -54,8 +55,47 @@ void main() {
         'finish': finish,
       });
       final reply =
+          await api(s).confirm(store: PurchaseStoreKind.google, proof: 't');
+      expect(reply.finish, expected, reason: '$status $finish');
+    }
+  });
+
+  test('na Apple, todo estado definitivo aceita finish (SEC-R253-01)',
+      () async {
+    for (final (status, finish, expected) in <(String, Object?, bool)>[
+      ('credited', true, true),
+      ('already_credited', true, true),
+      ('refunded', true, true),
+      ('other_account', true, true),
+      ('other_account', false, false),
+      ('rejected', true, true),
+      ('rejected', false, false),
+      ('rejected', null, false),
+      ('pending', true, false),
+      ('estado_novo', true, false),
+    ]) {
+      final s = Scripted(200, <String, Object?>{
+        'status': status,
+        'finish': finish,
+      });
+      final reply =
           await api(s).confirm(store: PurchaseStoreKind.apple, proof: '1');
       expect(reply.finish, expected, reason: '$status $finish');
+    }
+  });
+
+  test('só o 400 INVALID_RECEIPT é marcado como recibo inválido', () async {
+    for (final (status, code, expected) in <(int, String, bool)>[
+      (400, 'INVALID_RECEIPT', true),
+      (400, 'INVALID_REQUEST', false),
+      (503, 'INVALID_RECEIPT', false),
+    ]) {
+      final s = Scripted(status, <String, Object?>{
+        'error': <String, Object?>{'code': code},
+      });
+      final reply =
+          await api(s).confirm(store: PurchaseStoreKind.apple, proof: '1');
+      expect(reply.invalidReceipt, expected, reason: '$status $code');
     }
   });
 
@@ -75,9 +115,35 @@ void main() {
     }
   });
 
+  test('intentId que não é uuid não serve (SEC-R253-06)', () async {
+    for (final id in <Object?>[
+      'i',
+      '',
+      7,
+      null,
+      '00000000-0000-4000-8000-00000000000',
+      '00000000000040008000000000000001',
+      '{00000000-0000-4000-8000-000000000001}',
+    ]) {
+      final s = Scripted(200, <String, Object?>{
+        'intentId': id,
+        'sku': 'chips_5k',
+      });
+      await expectLater(
+        api(s).openIntent(
+          store: PurchaseStoreKind.apple,
+          sku: 'chips_5k',
+          ageCleared: true,
+        ),
+        throwsA(isA<PurchaseFormatException>()),
+        reason: '$id',
+      );
+    }
+  });
+
   test('abrir manda a loja, o pacote e a liberação', () async {
     final s = Scripted(200, <String, Object?>{
-      'intentId': 'i',
+      'intentId': '7F0C1B2a-1111-4222-8333-abcdefABCDEF',
       'sku': 'chips_5k',
       'chips': 5000,
       'expiresAt': 1,
@@ -87,7 +153,10 @@ void main() {
       sku: 'chips_5k',
       ageCleared: true,
     );
-    expect((reply as IntentOpened).intentId, 'i');
+    expect(
+      (reply as IntentOpened).intentId,
+      '7F0C1B2a-1111-4222-8333-abcdefABCDEF',
+    );
     expect(s.requests.single.body, <String, Object>{
       'store': 'google',
       'sku': 'chips_5k',
@@ -96,7 +165,10 @@ void main() {
   });
 
   test('abertura de outro pacote não é aceita', () async {
-    final s = Scripted(200, <String, Object?>{'intentId': 'i', 'sku': 'x'});
+    final s = Scripted(200, <String, Object?>{
+      'intentId': '00000000-0000-4000-8000-000000000001',
+      'sku': 'x',
+    });
     await expectLater(
       api(s).openIntent(
         store: PurchaseStoreKind.google,

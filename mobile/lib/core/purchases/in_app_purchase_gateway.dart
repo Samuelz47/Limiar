@@ -105,8 +105,9 @@ class InAppPurchaseGateway implements BillingGateway {
     var details = _products[sku];
     if (details == null) {
       try {
-        await products(<String>{sku});
-      } on BillingUnavailable {
+        // antes da cobrança: pode ter prazo
+        await products(<String>{sku}).timeout(kStoreCallLimit);
+      } on Object {
         return BillingLaunch.failed;
       }
       details = _products[sku];

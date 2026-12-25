@@ -131,6 +131,7 @@ AppServices buildServices(
       store: shop,
       onAccountChanged: () => unawaited(hubClient?.reconnectNow()),
       hasUndeliveredPurchase: chips.hasUndelivered,
+      purchaseOpening: chips.opening,
     );
     rewarded = createRewardedService(client: rest, session: session);
   }
