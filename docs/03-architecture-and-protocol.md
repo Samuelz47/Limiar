@@ -789,7 +789,7 @@ Uma abertura da mesma conta, loja, SKU e aparelho, com menos de 15 min e sem pag
 | `other_account` | A transação é de outra conta. Se ainda não estava creditada, é creditada **a ela**. Vem só `status` e `finish` | 0 para quem pediu | Google: `true` se a outra recebeu. Apple: a regra abaixo |
 | `rejected` | Verdadeira, mas não creditável (3.9.6) | 0 | Google: `false`. Apple: a regra abaixo |
 
-**`finish` na Apple** (D-216, P-620). A App Store não vende de novo um pacote enquanto a transação anterior dele não é finalizada. Por isso, `finish: true` sempre que o servidor já gravou um **estado final**: creditada, reembolsada, anulada ou recusada, também em `other_account`. As recusas com dinheiro cobrado que podem ser **erro nosso** ficam com `false`; a tabela por caso está em 3.9.6. A linha com o número da transação e o alerta devido são confirmados no banco **antes** da resposta. Nada depois disso precisa do aparelho: reembolso e reembolso desfeito chegam pelo aviso e pela varredura (3.9.7), que perguntam à Apple pelo número. No Google nada muda: não consumir é o que devolve o dinheiro. O app obedece ao campo `finish`, nunca ao `status`; um app antigo que não finalize em `rejected` continua como hoje, e `protocolVersion` não muda. (IAP-12, IAP-49)
+**`finish` na Apple** (D-216, P-620). A App Store não vende de novo um pacote enquanto a transação anterior dele não é finalizada. Por isso, `finish: true` sempre que o servidor já gravou um **estado final**: creditada, reembolsada, anulada ou recusada, também em `other_account`. As recusas com dinheiro cobrado que podem ser **erro nosso** ficam com `false`; a tabela por caso está em 3.9.6. A linha com o número da transação e o alerta devido são confirmados no banco **antes** da resposta. Única exceção à regra de só finalizar o que foi gravado: a compra de SKU desconhecido que a Apple já dá por devolvida, em que não há dinheiro nem ficha em jogo (3.9.6). Nada depois disso precisa do aparelho: reembolso e reembolso desfeito chegam pelo aviso e pela varredura (3.9.7), que perguntam à Apple pelo número. No Google nada muda: não consumir é o que devolve o dinheiro. O app nunca finaliza sem `finish: true`; na recusada, só depois do `ENTENDI`. Um app antigo que não finalize em `rejected` continua como hoje, e `protocolVersion` não muda. (IAP-12, IAP-49)
 
 Recibo que a loja não reconhece → `400 INVALID_RECEIPT`, que **nunca** autoriza o app a finalizar ou consumir: a Apple avisa que a transação pode sumir por um tempo. Loja sem resposta → `503 PROVIDER_UNAVAILABLE`: **nada é gravado**, porque a prova ainda pode ser falsa. A compra não se perde: ela continua não entregue no aparelho, o app repete, e o aviso da loja e a varredura chegam por fora.
 
@@ -918,7 +918,7 @@ Toda outra combinação não muda nada. (IAP-17, IAP-32)
 | `no_account` | Sem abertura reconhecível, ou conta excluída ou saindo | IAP-12 |
 | `quantity` | Quantidade diferente de 1 | IAP-27 |
 | `intent_used` | Google: a abertura já creditou outra compra (D-211) | IAP-48 |
-| `not_paid` | Sem `orderId`, preço 0 ou oferta. Pedido do Google que vem **sem** o valor, ou com um absurdo, não é recusa: é resposta inesperada (`503`), sem crédito | IAP-10 |
+| `not_paid` | Sem `orderId`, preço 0 ou oferta. Resposta da loja que vem **sem** o valor, ou com um absurdo, não é recusa: é resposta inesperada (`503`), sem crédito | IAP-10 |
 | `test` | Compra de teste com o sandbox desligado | IAP-10 |
 | `test_cap` | Passaria do teto diário de teste | IAP-26 |
 
@@ -926,20 +926,23 @@ Toda outra combinação não muda nada. (IAP-17, IAP-32)
 
 Fora `test` e `test_cap`, a recusa gera o alerta 4802: alguém pagou e não recebeu. No Google o dinheiro volta sozinho em 3 dias. O Google [recomenda](https://developer.android.com/google/play/billing/integrate) reembolsar na hora pela API; não fazemos, para o servidor nunca devolver dinheiro sozinho. (P-620, aprovado pelo PO.) Na Apple, o jogador pede o reembolso, com a transação finalizada ou não.
 
-**Quando a Apple pode finalizar** (D-216). Finalizar não tira ficha de ninguém: `rejected` já é final no servidor. O que muda é o aparelho parar de reenviar a transação e a loja voltar a vender o pacote. Onde a recusa pode ser erro nosso e houve cobrança, a transação fica no aparelho até alguém olhar o alerta 4802.
+**Quando a Apple pode finalizar** (D-216). Finalizar não tira ficha de ninguém: `rejected` já é final no servidor. O que muda é o aparelho parar de reenviar a transação e a loja voltar a vender o pacote. Onde a recusa pode ser erro nosso e houve cobrança, a transação fica no aparelho até a Apple devolver o dinheiro: a compra segue `rejected`, sem mover ficha, guarda a devolução em `store_refunded_at` e passa a `finish: true`. Se a Apple desfizer a devolução, volta a `false`. O PO fica sabendo da recusa pelo alerta 4802. (SEC-R255-01)
 
 | Caso na Apple | Gravado? | Definitivo? | `finish` |
 |---|---|---|---|
 | Creditada agora ou antes, inclusive de conta depois excluída | Sim | Sim | `true` |
 | Reembolsada, em `refunding` ou anulada (`voided`) | Sim | Sim; se a Apple desfizer, o aviso devolve ou credita sem o aparelho | `true` |
+| Qualquer recusa cujo dinheiro a Apple já devolveu | Sim | Sim, enquanto a Apple não desfizer | `true` |
 | `no_account`, conta conhecida que está saindo ou já saiu | Sim | Sim: `deleting` não volta atrás | `true` |
 | `no_account`, abertura desconhecida ou ausente, paga **antes** de a conta que pede existir | Sim | Sim: sobrou de uma conta anterior do aparelho | `true` |
 | `no_account`, abertura desconhecida ou ausente, e a conta que pede **já existia** no pagamento | Sim | **Dúvida:** o app não mandou a abertura, um backup restaurado a perdeu, ou o app falou com o servidor errado | `false` |
 | `quantity` | Sim | Sim: regra do `02` §8.5; o nosso app só pede 1 | `true` |
 | `not_paid` com preço 0 | Sim | Sim: ninguém pagou | `true` |
-| `not_paid` com preço maior que 0 ou sem preço (oferta paga, tipo de produto errado, campo que faltou) | Sim | **Dúvida:** produto mal cadastrado por nós ou resposta incompleta | `false` |
+| `not_paid` com preço maior que 0 (oferta paga, tipo de produto errado) | Sim | **Dúvida:** produto mal cadastrado por nós | `false` |
+| Paga, mas a resposta veio sem o preço ou com um absurdo | Não | Não: resposta inesperada; tenta de novo, como no Google | `503` |
 | `test`, `test_cap` | Sim | Sim: não há dinheiro, e o revisor da Apple pode tentar de novo | `true` |
-| SKU fora da tabela | Não | Não: erro nosso; credita quando a tabela for corrigida | `503`; `false` se já devolvida |
+| SKU fora da tabela | Não | Não: erro nosso; credita quando a tabela for corrigida | `503` |
+| SKU fora da tabela, já devolvida pela Apple | Não | Sim: o dinheiro já voltou e não há ficha. É a exceção à regra de só finalizar o que foi gravado; sem ela, o app repetiria o recado para sempre (SEC-R255-02) | `true` |
 | Sandbox e produção trocados, outro app, número desconhecido | Não | Não: a Apple pode achar depois | `400` |
 | Credencial nossa recusada, loja fora do ar, assinatura que não fecha, relógio errado (`signedDate` no futuro) | Não | Não | `503` |
 | Abertura vencida (30 min), dívida, suspensão, trava do comprador novo, venda desligada, conta `banned` | Sim | Não recusam: credita | `true` |
@@ -1137,7 +1140,7 @@ IAP-01 e IAP-06 a IAP-33 são os do `02` §8.9, todos em PostgreSQL real com o p
 | IAP-46 | Fuga das travas: 2º pagamento da mesma abertura (Apple) e pagamento vencido (as duas lojas), com a trava 6, 7 ou 8 fechada → credita, flag e um alerta; pendente vista a tempo que cai depois → sem flag |
 | IAP-47 | Token, número, SKU e recibo com `/`, `?`, `#`, `%`, `:`, `.` ou `..` → recusados, 0 pedidos à loja |
 | IAP-48 | Google, D-211: 2º pagamento da mesma abertura, em série e simultâneo → 1 crédito, a outra `intent_used`, 0 consumos dela, um alerta; continuam creditando: repetição do 1º, 1ª pendente, cancelada, recusada ou reembolsada antes do crédito; 1ª pendente paga depois da 2ª → recusada a 1ª |
-| IAP-49 | Apple, D-216: `finish` de cada linha da tabela de 3.9.6, com a linha e o alerta gravados antes da resposta; repetir dá a mesma resposta; em `other_account` recusada e anulada → `true`; reembolso avisado depois de finalizar → retira as fichas, e o desfeito as devolve; no Google, as mesmas recusas seguem `false` |
+| IAP-49 | Apple, D-216: `finish` de cada linha da tabela de 3.9.6, com a linha e o alerta gravados antes da resposta; repetir dá a mesma resposta; recusa em dúvida → `true` quando a Apple devolve, `false` se ela desfaz, 0 fichas; sem preço → `503` e credita depois; em `other_account` recusada e anulada → `true`; reembolso avisado depois de finalizar → retira as fichas, e o desfeito as devolve; no Google, as mesmas recusas seguem `false` |
 
 **Auditoria** (em `economy-queries.sql`, junto da compra na conservação do `02` §5): para cada compra com conta, Σ do ledger com `ref_id = iap:{id}` = (fichas, se creditada alguma vez) − `refund_debited`; dívida > 0 ⇒ saldo 0. (P-570)
 
@@ -1708,4 +1711,4 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 | 2026-12-25 | D-211 | §3.9.6 e §5.2 (decisão do PO, P-638; Security revisa, toca ledger): no Google, o 2º pagamento da mesma abertura não credita nem é consumido, e gera alerta; índice único parcial e IAP-48. Junto: os três pontos do Security para a etapa 2 (SEC-R244-13 a 15) e a P-620 marcada como aprovada | Backend & Engine Dev (decisão do PO) |
 | 2026-12-25 | D-208 | M4-T39, etapa 2 (código; Security revisa: ledger, dados pessoais, entrada anônima): §3.9 e §5.2 passam a descrever o que está no código. Diferenças da spec: `limiar_purge_purchases` separada, consumo repetido a cada 10 min, `UNIQUE` violado relê e decide, alertas só pela api, logs `4813` e `4814`, ordem das travas com o assento da D-207 | Backend & Engine Dev |
 | 2026-12-25 | D-208 | M4-T39, revisão do Security no código (Security revisa): §3.9.6 a §3.9.8 e §3.9.12, com falha isolada na varredura, leitura do corpo dos avisos, pedido sem valor, janela da Apple, ordem do ledger nas fichas não gastas e pendente esquecida pela loja | Backend & Engine Dev |
-| 2026-12-25 | D-216 | §3.9.2, §3.9.6 e §3.9.15 (P-620; Security revisa): na Apple, `finish: true` em todo estado final gravado, inclusive recusada e `other_account`, porque a transação não finalizada impede comprar o mesmo pacote de novo; `false` nas recusas com cobrança que podem ser erro nosso, com a tabela por caso; IAP-12 e IAP-49. Google igual. Sem migração; `protocolVersion` igual | Backend & Engine Dev |
+| 2026-12-25 | D-216 | §3.9.2, §3.9.6 e §3.9.15 (P-620; Security revisa): na Apple, `finish: true` em todo estado final gravado, inclusive recusada e `other_account`, porque a transação não finalizada impede comprar o mesmo pacote de novo; `false` nas recusas com cobrança que podem ser erro nosso, com a tabela por caso, até a Apple devolver o dinheiro; resposta da Apple sem preço → `503` em vez de recusa; IAP-12 e IAP-49; correções da revisão do Security (SEC-R255-01 a 03). Google igual. Sem migração; `protocolVersion` igual | Backend & Engine Dev |

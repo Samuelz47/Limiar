@@ -198,13 +198,13 @@ public static partial class PurchaseEndpoints
     }
 
     /// <summary>
-    /// O app pode finalizar a transação? Google: só a entregue, porque não consumir é o que devolve o dinheiro. Apple: todo estado final já
-    /// gravado, porque a transação aberta impede comprar o mesmo pacote; a recusa que pode ser erro nosso fica de fora (03 §3.9.6, D-216).
+    /// O app pode finalizar a transação? Google: só a entregue, porque não consumir é o que devolve o dinheiro. Apple: todo estado final,
+    /// porque a transação aberta impede comprar o mesmo pacote; a recusa que pode ser erro nosso fica de fora (03 §3.9.6, D-216).
     /// </summary>
     private static async Task<bool> MayFinishAsync(PgPurchaseStore purchases, string store, ChipPurchaseResult p, Guid asker, CancellationToken ct) => p.Outcome switch
     {
         ChipPurchaseOutcome.Credited or ChipPurchaseOutcome.AlreadyCredited => true,
-        ChipPurchaseOutcome.Refunded => store == StorePurchase.Apple && p.Id is not null, // sem id, nada foi gravado
+        ChipPurchaseOutcome.Refunded => store == StorePurchase.Apple, // também a de SKU desconhecido, que não é gravada: o dinheiro já voltou
         ChipPurchaseOutcome.Rejected => store == StorePurchase.Apple && p.Id is { } id && await purchases.IsRefusalFinalAsync(id, asker, ct),
         _ => false,
     };

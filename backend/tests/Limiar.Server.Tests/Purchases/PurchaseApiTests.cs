@@ -267,7 +267,6 @@ public sealed class PurchaseApiTests(ManualAdjustFixture fx) : IClassFixture<Man
         await CheckAsync(Held, "not_paid", s => s.Body = b => b["offerType"] = 3);          // oferta paga
         p = await PlayerAsync(); // 10 confirmações por minuto
         await CheckAsync(Held, "not_paid", s => s.Body = b => b["type"] = "Non-Consumable"); // produto mal cadastrado
-        await CheckAsync(Held, "not_paid", s => s.Body = b => b.Remove("price"));           // campo que faltou
 
         Assert.Equal(0, await CommandAsync("sandbox", "ligar", "--dias", "1", "--operador", "po", "--motivo", "revisão da loja em andamento", "--confirmar"));
         p = await PlayerAsync();
@@ -278,7 +277,7 @@ public sealed class PurchaseApiTests(ManualAdjustFixture fx) : IClassFixture<Man
     }
 
     [Fact]
-    public async Task IAP_49_a_purchase_voided_before_the_credit_finishes_also_for_another_account_and_what_was_not_recorded_does_not()
+    public async Task IAP_49_a_purchase_voided_before_the_credit_finishes_also_for_another_account_and_also_an_unknown_sku_already_refunded()
     {
         var (a, b) = (await PlayerAsync(), await PlayerAsync());
         var voided = Stores.Sell("apple", await IntentAsync(a, "apple"), edit: s => s.Refunded = true);
@@ -286,7 +285,7 @@ public sealed class PurchaseApiTests(ManualAdjustFixture fx) : IClassFixture<Man
         Assert.Equal("""{"status":"refunded","finish":true}""", Raw(await ConfirmAsync(a, voided)));
         Assert.Equal(1, await RecordedAsync(voided, "state = 'voided'"));
         var unknown = Stores.Sell("apple", await IntentAsync(a, "apple"), "chips_1m", s => s.Refunded = true);
-        Assert.Equal("""{"status":"refunded","finish":false}""", Raw(await ConfirmAsync(a, unknown)));
+        Assert.Equal("""{"status":"refunded","finish":true}""", Raw(await ConfirmAsync(a, unknown)));
         Assert.Equal(0, await RecordedAsync(unknown, "true"));
 
         // Finalizada no aparelho, a Apple desfaz o reembolso: o aviso credita sem o app.
@@ -302,6 +301,43 @@ public sealed class PurchaseApiTests(ManualAdjustFixture fx) : IClassFixture<Man
         refused.Refunded = true;
         Assert.Equal(HttpStatusCode.NoContent, await AppleAsync(PurchaseStores.Notification("REFUND", refused)));
         Assert.Equal((Final, 2_000), (Raw(await ConfirmAsync(a, refused)), await BalanceAsync(a)));
+    }
+
+    [Theory, InlineData("no_account"), InlineData("not_paid")]
+    public async Task SEC_R255_01_a_doubtful_refusal_is_settled_when_apple_returns_the_money(string reason)
+    {
+        var p = await PlayerAsync();
+        var sale = reason == "no_account" ? Stores.Sell("apple", null)
+            : Stores.Sell("apple", await IntentAsync(p, "apple"), edit: s => s.Body = b => b["offerType"] = 3);
+        var rows = await _db.ScalarAsync("SELECT count(*) FROM chip_ledger");
+        Assert.Equal(Held, Raw(await ConfirmAsync(p, sale)));
+        for (var i = 0; i < 2; i++) // o desfeito volta à dúvida, e outro reembolso a encerra de novo
+        {
+            sale.Refunded = true;
+            Assert.Equal(HttpStatusCode.NoContent, await AppleAsync(PurchaseStores.Notification("REFUND", sale)));
+            Assert.Equal(1, await RecordedAsync(sale, $"state = 'rejected' AND reject_reason = '{reason}' AND store_refunded_at IS NOT NULL"));
+            Assert.Equal(Final, Raw(await ConfirmAsync(p, sale)));
+            sale.Refunded = false;
+            Assert.Equal(HttpStatusCode.NoContent, await AppleAsync(PurchaseStores.Notification("REFUND_REVERSED", sale)));
+            Assert.Equal(1, await RecordedAsync(sale, "state = 'rejected' AND store_refunded_at IS NULL"));
+            Assert.Equal(Held, Raw(await ConfirmAsync(p, sale)));
+        }
+        Assert.Equal((rows, 2_000), (await _db.ScalarAsync("SELECT count(*) FROM chip_ledger"), await BalanceAsync(p)));
+        Assert.Equal(1, _app.Count(4802, await _db.ScalarAsync($"SELECT id FROM purchases WHERE store_transaction_id = '{sale.Number}'")));
+    }
+
+    [Fact]
+    public async Task IAP_40_an_apple_transaction_without_its_price_is_not_refused_and_credits_when_it_comes()
+    {
+        var p = await PlayerAsync();
+        var sale = Stores.Sell("apple", await IntentAsync(p, "apple"), edit: s => s.Body = b => b.Remove("price"));
+        Assert.Equal("503 PROVIDER_UNAVAILABLE", (await ConfirmAsync(p, sale)).Code());
+        Assert.Equal(0, await RecordedAsync(sale, "true"));
+        sale.Body = null;
+        Assert.Equal("credited", Status(await ConfirmAsync(p, sale)));
+        (sale.Body, sale.Refunded) = (b => b.Remove("price"), true); // o reembolso vale mesmo sem o valor
+        Assert.Equal("refunded", Status(await ConfirmAsync(p, sale)));
+        Assert.Equal(2_000, await BalanceAsync(p));
     }
 
     [Fact]
