@@ -21,7 +21,7 @@ cd "$here/.."
 compose=(${COMPOSE_CMD:-docker compose})
 
 header=$(head -1 "$list")
-[[ $header =~ ^#\ limiar-exclusoes\ v1\ gerada=([0-9TZ:-]+)\ linhas=([0-9]+)$ ]] || { echo "não é uma lista do export-deletions.sh" >&2; exit 2; }
+[[ $header =~ ^#\ limiar-exclusoes\ v1\ gerada=([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z)\ linhas=([0-9]+)$ ]] || { echo "não é uma lista do export-deletions.sh" >&2; exit 2; }
 made=${BASH_REMATCH[1]}; expected=${BASH_REMATCH[2]}
 row='^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12},[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'
 # Só linhas no formato exato chegam ao psql.
@@ -29,13 +29,15 @@ if tail -n +2 "$list" | grep -qvE "$row"; then echo "lista com linha fora do for
 got=$(tail -n +2 "$list" | grep -cE "$row" || true)
 [[ $got == "$expected" ]] || { echo "lista incompleta: $got linha(s), o cabeçalho diz $expected" >&2; exit 2; }
 
-if [[ -n $("${compose[@]}" ps --status running -q api) ]]; then
-  echo "a api está no ar: pare-a antes (docker compose stop api). A lista é reaplicada antes de ela abrir" >&2; exit 2
+# restarting: a api presa pela trava de restauração fica reiniciando.
+if [[ -n $("${compose[@]}" ps --status running --status restarting -q api) ]]; then
+  echo "a api está no ar ou reiniciando: pare-a antes (docker compose stop api). A lista é reaplicada antes de ela abrir" >&2; exit 2
 fi
 
 echo "Lista gerada em $made, com $got conta(s). Exclusões feitas depois disso não estão nela."
 {
   echo '\set ON_ERROR_STOP on'
+  echo "\\set gerada '$made'"
   echo 'BEGIN;'
   echo 'CREATE TEMP TABLE lista (id uuid PRIMARY KEY, pedida timestamptz NOT NULL) ON COMMIT DROP;'
   echo 'COPY lista FROM STDIN WITH (FORMAT csv);'

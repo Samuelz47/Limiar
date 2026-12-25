@@ -16,8 +16,9 @@ cat > "$t/compose" <<'FAKE'
 #!/usr/bin/env bash
 echo "$*" >> "$FAKE_ARGV"
 case " $* " in
-  *" ps "*) echo "${FAKE_API_RUNNING:-}" ;;
-  *server_heartbeat*) [[ -z ${FAKE_DB_DOWN:-} ]] || exit 2; echo "${FAKE_STATE:-old 0}" ;;
+  *" ps "*"--status ${FAKE_API_STATE:-nenhum}"*) echo abc123 ;;
+  *" ps "*) ;;
+  *server_heartbeat*) [[ -z ${FAKE_DB_DOWN:-} ]] || exit 2; echo "${FAKE_STATE:-old 0 0}" ;;
   *limiar_restore_hold*) [[ -z ${FAKE_DB_DOWN:-} ]] || exit 2; echo "${FAKE_HOLD-aberta}" ;;
   *" -f - "*) cat > "$FAKE_SQL" ;;
   *purchase_admin*) [[ -z ${FAKE_COMPRAS:-} ]] || printf '%b\n' "$FAKE_COMPRAS" ;;
@@ -92,6 +93,11 @@ for hold in old future missing ""; do
   check "trava fechada (${hold:-sem resposta}): ping de falha" "http://ping.invalid/ok/fail" "$(cat "$t/pings")"
 done
 
+# Banco sem nenhuma conta: não sai lista vazia com a data de hoje, e o monitor não dá alarme falso.
+reset; check "sem contas: sai 0" 0 "$(FAKE_HOLD=vazio BACKUP_RCLONE_REMOTE=limiar-crypt:dumps export_run)"
+check "sem contas: nada enviado" 0 "$(find "$t/dest" "$t/local" -name '*.csv*' -o -name '*.bin' 2>/dev/null | wc -l)"
+check "sem contas: ping de sucesso" "http://ping.invalid/ok" "$(cat "$t/pings")"
+
 # Comandos do PO sobre compras (P-622): arquivo próprio, no mesmo destino cifrado.
 compras="2026-12-20T10:00:00Z,reembolso-iniciar,google,GPA.1234-5678,7,-\n2026-12-21T10:00:00Z,revisar,-,-,-,$b\n2026-12-22T10:00:00Z,venda-desligar,-,-,-,-"
 reset
@@ -115,7 +121,8 @@ check "confirmar: termina em COMMIT" "COMMIT;" "$(grep -E '^(COMMIT|ROLLBACK);$'
 refused_list() { # nome arquivo [variável de ambiente]
   reset; check "$1: recusa" 2 "$(reapply "$2" --confirmar)"; check "$1: nada chega ao banco" 0 "$(cat "$t/sql" 2>/dev/null | wc -l)"
 }
-FAKE_API_RUNNING=abc123 refused_list "api no ar" "$good"
+FAKE_API_STATE=running refused_list "api no ar" "$good"
+FAKE_API_STATE=restarting refused_list "api reiniciando" "$good"
 sed '$d' "$good" > "$t/cortada.csv"; refused_list "lista cortada" "$t/cortada.csv"
 { echo "# limiar-exclusoes v1 gerada=2026-12-03T10:00:00Z linhas=1"; echo "$a,2026-12-01T10:00:00Z'; DROP TABLE users; --"; } > "$t/hostil.csv"
 refused_list "linha hostil" "$t/hostil.csv"
@@ -133,26 +140,53 @@ list_at() { # hora da lista mais nova no destino
   "$real_rclone" copy "$t/lista" limiar-crypt:dumps/exclusoes
 }
 refused() { check "$1: recusa" "$2" "$3"; check "$1: não libera" 0 "$(cat "$t/sql" 2>/dev/null | wc -l)"; }
-beat=1798200000; export FAKE_STATE="old $beat" BACKUP_RCLONE_REMOTE=limiar-crypt:dumps
-reset; list_at $((beat + 3600)); check "parada, lista até 1 h depois da batida: libera" 0 "$(release parada "${who[@]}")"
-check "parada: como limiar_owner, com o registro" 1 "$(grep -c -- '-U limiar_owner .*kind=parada .*checked=true .*operator=po .*reason=manutenção de 3 h' "$t/argv")"
+says() { check "$1" 1 "$(grep -c -- "$2" "$t/out")"; }
+beat=1798200000; export FAKE_STATE="old $beat 0" BACKUP_RCLONE_REMOTE=limiar-crypt:dumps
+for off in 3600 0 -7200; do
+  reset; list_at $((beat + off)); check "parada, lista $off s da batida: libera" 0 "$(release parada "${who[@]}")"
+done
+check "parada: como limiar_owner, com o registro" 1 "$(grep -c -- '-U limiar_owner .*kind=parada .*checked=true .*forced=false .*operator=po .*reason=manutenção de 3 h' "$t/argv")"
 check "parada: termina em COMMIT" 1 "$(grep -c '^COMMIT;$' "$t/sql")"
 reset; list_at $((beat + 7200)); refused "parada, com lista mais nova que o banco" 3 "$(release parada "${who[@]}")"
-check "parada, com lista mais nova: manda reaplicar" 1 "$(grep -c "libere como 'restaurado'" "$t/out")"
+says "parada, com lista mais nova: manda reaplicar" "O que fazer: reaplique essa lista"
 check "parada, --sem-conferir: libera" 0 "$(release parada "${who[@]}" --sem-conferir)"
-check "parada, --sem-conferir: fica registrado" 1 "$(grep -c 'checked=false' "$t/argv")"
+check "parada, --sem-conferir: fica registrado" 1 "$(grep -c 'checked=false .*forced=true' "$t/argv")"
+# SEC-R572-02: exportação parada havia dias. A falta de lista nova não prova que o banco não voltou.
+reset; list_at $((beat - 7 * 86400)); refused "parada, lista bem mais velha que a batida" 3 "$(release parada "${who[@]}")"
+says "parada, lista bem mais velha: diz por quê" "já estava parada e não prova nada"
+reset; list_at $((beat - 7201)); refused "parada, lista 1 s além do limite" 3 "$(release parada "${who[@]}")"
 reset; mkdir -p "$t/dest"; refused "parada, sem lista nenhuma" 3 "$(release parada "${who[@]}")"
 reset; refused "parada, destino ilegível" 3 "$(BACKUP_RCLONE_REMOTE=nao-existe:x release parada "${who[@]}")"
 reset; refused "parada, sem destino" 3 "$(BACKUP_RCLONE_REMOTE="" release parada "${who[@]}")"
-reset; check "restaurado: libera sem ler o destino (o banco confere a reaplicação)" 0 "$(release restaurado "${who[@]}")"
-check "restaurado: não chama o rclone" 0 "$(cat "$t/rclone.argv" 2>/dev/null | wc -l)"
+reset; refused "parada, banco sem a marca" 3 "$(FAKE_STATE="missing 0 0" release parada "${who[@]}" --sem-conferir)"
+says "parada, banco sem a marca: manda tratar como restaurado" "O que fazer: trate como restaurado"
+reset; refused "restaurado, sem reaplicar" 3 "$(release restaurado "${who[@]}")"
+says "restaurado, sem reaplicar: diz o próximo passo" "O que fazer: reapply-deletions.sh"
+# SEC-R572-01: a lista reaplicada tem de ser a mais nova. As regras contra a batida ficam no SQL (DeletionListTests).
+made=$((beat + 5 * 86400)); export FAKE_STATE="old $beat $made"
+reset; list_at "$made"; check "restaurado, com a lista mais nova: libera" 0 "$(release restaurado "${who[@]}")"
+check "restaurado: registra que conferiu" 1 "$(grep -c 'kind=restaurado .*checked=true .*forced=false' "$t/argv")"
+check "restaurado: o aviso das suspensões vem antes de liberar" 1 "$(grep -nE 'ANTES de subir a api: refaça as suspensões|^LIBERADA' "$t/out" | head -1 | grep -c ANTES)"
+reset; list_at $((made + 3600)); refused "restaurado, com uma lista mais nova fora da VPS" 3 "$(release restaurado "${who[@]}")"
+check "restaurado, --sem-lista-mais-nova: libera" 0 "$(release restaurado "${who[@]}" --sem-lista-mais-nova)"
+check "restaurado, --sem-lista-mais-nova: fica registrado" 1 "$(grep -c 'checked=false .*forced=true' "$t/argv")"
+reset; check "restaurado, destino ilegível: libera (o desastre pode ser lá)" 0 "$(BACKUP_RCLONE_REMOTE=nao-existe:x release restaurado "${who[@]}")"
+says "restaurado, destino ilegível: avisa" "Confira você mesmo"
+check "restaurado, destino ilegível: registra que não conferiu" 1 "$(grep -c 'checked=false .*forced=false' "$t/argv")"
+for st in running restarting; do
+  for k in parada restaurado; do
+    reset; list_at "$beat"; refused "$k com a api $st" 3 "$(FAKE_API_STATE=$st release "$k" "${who[@]}")"
+    says "$k com a api $st: manda parar" "O que fazer: docker compose stop api"
+  done
+done
 reset; refused "restaurado com --sem-conferir" 2 "$(release restaurado "${who[@]}" --sem-conferir)"
+reset; refused "parada com --sem-lista-mais-nova" 2 "$(release parada "${who[@]}" --sem-lista-mais-nova)"
 reset; refused "sem operador" 2 "$(release restaurado --motivo "manutenção de 3 h")"
 reset; refused "sem motivo" 2 "$(release restaurado --operador po)"
 reset; refused "motivo sem valor" 2 "$(release restaurado --operador po --motivo)"
 reset; refused "sem tipo" 2 "$(release)"
 reset; refused "banco fora" 2 "$(FAKE_DB_DOWN=1 release restaurado "${who[@]}")"
-reset; refused "trava aberta: nada a fazer" 0 "$(FAKE_STATE="aberta $beat" release parada "${who[@]}")"
+reset; refused "trava aberta: nada a fazer, mesmo com a api no ar" 0 "$(FAKE_API_STATE=running FAKE_STATE="aberta $beat 0" release parada "${who[@]}")"
 
 if (( fails )); then echo "$fails falha(s) em test-deletions.sh"; exit 1; fi
 echo "test-deletions.sh: todos os testes passaram."

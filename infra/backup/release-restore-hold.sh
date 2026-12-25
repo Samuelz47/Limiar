@@ -1,23 +1,30 @@
 #!/usr/bin/env bash
 # Libera a api presa pela trava de restauração (P-572, 03 §3.8.6; roteiro em infra/README.md, "A api não abre"). Roda no host, em
-# infra/, com o postgres no ar. Vale por 1 hora e uma vez: suba a api logo depois. Fica registrado em restore_releases.
+# infra/, com o postgres no ar e a api PARADA. Vale por 1 hora e uma vez: suba a api logo depois. Fica em restore_releases.
 #
 #   ./backup/release-restore-hold.sh restaurado --operador po --motivo 'cópia da hospedagem de 20/12'   # depois do reapply-deletions.sh
 #   ./backup/release-restore-hold.sh parada     --operador po --motivo 'manutenção de 3 h'              # nada foi restaurado
 #
-# `parada` lê, no destino do backup, a data da lista de exclusões mais nova. Lista posterior à última batida prova que o banco voltou
-# no tempo, e a liberação é recusada. --sem-conferir pula essa leitura (destino fora do ar, ou lista nunca ligada) e fica registrado.
+# Os dois comparam com a lista de exclusões mais nova do destino do backup. Saídas explícitas, que ficam no registro (forced):
+#   restaurado --sem-lista-mais-nova   não existe lista mais nova que sirva: quem excluiu depois da reaplicada volta à vida
+#   parada     --sem-conferir          o destino está fora do ar, ou a lista nunca foi ligada: vale a sua palavra
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-usage() { echo "uso: $0 restaurado|parada --operador <quem> --motivo '<por quê, sem dado pessoal>' [--sem-conferir]" >&2; exit 2; }
+usage() {
+  echo "uso: $0 restaurado --operador <quem> --motivo '<por quê, sem dado pessoal>' [--sem-lista-mais-nova]" >&2
+  echo "     $0 parada     --operador <quem> --motivo '<por quê, sem dado pessoal>' [--sem-conferir]" >&2
+  exit 2
+}
+refuse() { echo "RECUSADO: $1" >&2; echo "O que fazer: $2" >&2; exit 3; }
 kind=${1:-}; [[ $kind == restaurado || $kind == parada ]] || usage; shift
-operator="" reason="" checked=true
+operator="" reason="" forced=false checked=false
 while (( $# )); do
   case $1 in
     --operador) operator=${2:-}; shift 2 || usage ;;
     --motivo) reason=${2:-}; shift 2 || usage ;;
-    --sem-conferir) [[ $kind == parada ]] || usage; checked=false; shift ;;
+    --sem-conferir) [[ $kind == parada ]] || usage; forced=true; shift ;;
+    --sem-lista-mais-nova) [[ $kind == restaurado ]] || usage; forced=true; shift ;;
     *) usage ;;
   esac
 done
@@ -27,30 +34,62 @@ done
 env_get() { [[ -f .env ]] && grep -E "^$1=" .env | tail -1 | cut -d= -f2- || true; }
 remote=${BACKUP_RCLONE_REMOTE:-$(env_get BACKUP_RCLONE_REMOTE)}
 compose=(${COMPOSE_CMD:-docker compose})
-sql() { "${compose[@]}" exec -T postgres psql -X -q -t -A -v ON_ERROR_STOP=1 -U limiar_owner -d limiar "$@"; }
+sql() { "${compose[@]}" exec -T postgres psql -X -q -t -A -v ON_ERROR_STOP=1 -v VERBOSITY=terse -U limiar_owner -d limiar "$@"; }
+utc() { date -u -d "@$1" +%FT%TZ; }
 
-state=$(sql -c "SELECT COALESCE(limiar_restore_hold(), 'aberta') || ' ' || COALESCE((SELECT floor(extract(epoch FROM beat_at))::bigint FROM server_heartbeat), 0)")
-[[ $state =~ ^([a-z]+)\ ([0-9]+)$ ]] || { echo "não deu para ler a trava no banco (a migração já rodou?)" >&2; exit 1; }
-hold=${BASH_REMATCH[1]}; beat=${BASH_REMATCH[2]}
+# Estado, última batida e data da lista reaplicada (0 = nenhuma).
+state=$(sql -c "SELECT COALESCE(limiar_restore_hold(), 'aberta') || ' ' || COALESCE((SELECT floor(extract(epoch FROM beat_at))::bigint || ' '
+  || COALESCE(floor(extract(epoch FROM reapplied_list_at))::bigint, 0) FROM server_heartbeat), '0 0')")
+[[ $state =~ ^([a-z]+)\ ([0-9]+)\ ([0-9]+)$ ]] || { echo "não deu para ler a trava no banco (a migração já rodou?)" >&2; exit 1; }
+hold=${BASH_REMATCH[1]}; beat=${BASH_REMATCH[2]}; applied=${BASH_REMATCH[3]}
 [[ $hold != aberta ]] || { echo "A trava está aberta: nada a liberar."; exit 0; }
-echo "Última batida da api neste banco: $(date -u -d "@$beat" +%FT%TZ). Agora: $(date -u +%FT%TZ)."
 
-if [[ $kind == parada && $checked == true ]]; then
-  cannot() { echo "RECUSADO: $1. Se tiver certeza de que nada foi restaurado, repita com --sem-conferir" >&2; exit 3; }
-  [[ -n $remote ]] || cannot "sem BACKUP_RCLONE_REMOTE não há como conferir se o banco voltou no tempo"
-  files=$(timeout 60 rclone lsf "$remote/exclusoes") || cannot "não deu para ler as listas em $remote/exclusoes"
-  newest=$(grep -E '^exclusoes-[0-9]{8}T[0-9]{6}Z\.csv$' <<<"$files" | sort | tail -1 || true)
-  [[ -n $newest ]] || cannot "nenhuma lista de exclusões em $remote/exclusoes"
-  s=${newest#exclusoes-}
-  made=$(date -u -d "${s:0:4}-${s:4:2}-${s:6:2}T${s:9:2}:${s:11:2}:${s:13:2}Z" +%s) || cannot "nome de lista ilegível: $newest"
-  # A lista para de sair 1 h depois da última batida (export-deletions.sh). 5 min de folga.
-  if (( made > beat + 3900 )); then
-    echo "RECUSADO: há uma lista de exclusões ($newest) mais nova do que este banco poderia ter gerado. Ele voltou no tempo:" >&2
-    echo "reaplique as exclusões (reapply-deletions.sh) e libere como 'restaurado'. Só no primeiro deploy da trava isto é normal: infra/README.md" >&2
-    exit 3
+# Em loop de reinício ela quase sempre aparece como restarting. Liberada assim, abriria antes de as suspensões serem refeitas.
+if [[ -n $("${compose[@]}" ps --status running --status restarting -q api) ]]; then
+  refuse "a api está no ar ou reiniciando, e abriria assim que a trava fosse liberada" "docker compose stop api, e repita este comando"
+fi
+[[ $hold != missing ]] || [[ $kind == restaurado ]] ||
+  refuse "este banco tem contas e está sem a marca da última batida: não dá para saber se ele voltou no tempo" \
+    "trate como restaurado: reapply-deletions.sh com --confirmar e depois '$0 restaurado …'"
+if [[ $hold == missing ]]; then echo "Este banco está sem a marca da última batida."
+else echo "Última batida da api neste banco: $(utc "$beat"). Agora: $(date -u +%FT%TZ)."; fi
+
+# Data (epoch) e nome da lista mais nova fora da VPS; sem leitura, `made` fica vazio e `why` diz por quê.
+made="" newest="" why=""
+if [[ $forced == false ]]; then
+  if [[ -z $remote ]]; then why="BACKUP_RCLONE_REMOTE não está definido"
+  elif ! files=$(timeout 60 rclone lsf "$remote/exclusoes"); then why="não deu para ler as listas em $remote/exclusoes"
+  else
+    newest=$(grep -E '^exclusoes-[0-9]{8}T[0-9]{6}Z\.csv$' <<<"$files" | sort | tail -1 || true)
+    s=${newest#exclusoes-}
+    if [[ -z $newest ]]; then why="nenhuma lista de exclusões em $remote/exclusoes"
+    elif ! made=$(date -u -d "${s:0:4}-${s:4:2}-${s:6:2}T${s:9:2}:${s:11:2}:${s:13:2}Z" +%s); then made=""; why="nome de lista ilegível: $newest"; fi
   fi
 fi
 
-sql -v kind="$kind" -v checked="$checked" -v operator="$operator" -v reason="$reason" -f - < backup/release-restore-hold.sql
+if [[ $kind == parada && $forced == false ]]; then
+  sure="se tiver certeza de que nada foi restaurado, repita com --sem-conferir; na dúvida, trate como restaurado"
+  [[ -n $made ]] || refuse "$why, então não há como conferir se o banco voltou no tempo" "$sure"
+  # A exportação para 1 h depois da última batida. 5 min de folga.
+  (( made <= beat + 3900 )) ||
+    refuse "o banco voltou no tempo: há uma lista de exclusões ($newest) mais nova do que ele poderia ter gerado" \
+      "reaplique essa lista (reapply-deletions.sh com --confirmar) e repita com 'restaurado'. Exceções no infra/README.md, \"A api não abre\""
+  # Lista bem mais velha que a batida: a exportação já estava parada, e a falta de lista nova não prova nada.
+  (( made >= beat - 7200 )) ||
+    refuse "a lista mais nova ($newest) é bem anterior à última batida: a exportação já estava parada e não prova nada" "$sure"
+  checked=true
+fi
+if [[ $kind == restaurado ]]; then
+  (( applied > 0 )) || refuse "a lista de exclusões ainda não foi reaplicada neste banco" \
+    "reapply-deletions.sh com a lista mais nova e --confirmar (infra/README.md, \"Restaurar\"), e repita este comando"
+  if [[ -n $made ]]; then
+    (( made <= applied )) ||
+      refuse "existe uma lista mais nova ($newest) que a reaplicada ($(utc "$applied"))" \
+        "reaplique $newest com --confirmar e repita. Se ela não serve (infra/README.md), repita com --sem-lista-mais-nova"
+    checked=true
+  elif [[ -n $why ]]; then echo "AVISO: $why. Confira você mesmo se reaplicou a lista mais nova."; fi
+  echo "ANTES de subir a api: refaça as suspensões feitas depois da cópia (infra/README.md, \"Refazer as suspensões\")."
+fi
+
+sql -v kind="$kind" -v checked="$checked" -v forced="$forced" -v operator="$operator" -v reason="$reason" -f - < backup/release-restore-hold.sql
 echo "LIBERADA ($kind). Suba a api em até 1 hora: docker compose up -d api"
-[[ $kind != restaurado ]] || echo "Antes, refaça as suspensões; depois, os comandos de compra (infra/README.md, \"Restaurar\")."

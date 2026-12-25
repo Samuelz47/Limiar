@@ -163,11 +163,11 @@ public sealed class DeletionListTests : IAsyncLifetime
 
             string[] release = ["restaurado", "--operador", "po", "--motivo", "cópia d'água da hospedagem"];
             (exit, text) = await ScriptAsync("release-restore-hold.sh", release);
-            Assert.True(exit != 0 && text.Contains("ainda nao foi reaplicada"), text);
+            Assert.True(exit != 0 && text.Contains("ainda não foi reaplicada"), text);
             (exit, text) = await ScriptAsync("reapply-deletions.sh", list); // só a conferência: não conta
             Assert.True(exit == 0, text);
             (exit, text) = await ScriptAsync("release-restore-hold.sh", release);
-            Assert.True(exit != 0 && text.Contains("ainda nao foi reaplicada"), text);
+            Assert.True(exit != 0 && text.Contains("ainda não foi reaplicada"), text);
 
             (exit, text) = await ScriptAsync("reapply-deletions.sh", list, "--confirmar");
             Assert.True(exit == 0, text);
@@ -181,17 +181,86 @@ public sealed class DeletionListTests : IAsyncLifetime
             await using (var owner = new PgDatabase(For("limiar_owner", OwnerPassword)))
                 Assert.Equal(1, await owner.ScalarAsync(
                     "SELECT count(*) FROM restore_releases WHERE kind = 'restaurado' AND operator = 'po' AND reason = 'cópia d''água da hospedagem' " +
-                    "AND previous_beat < now() - interval '4 days' AND reapplied_at IS NOT NULL"));
+                    "AND previous_beat < now() - interval '4 days' AND reapplied_at IS NOT NULL AND reapplied_list_at > previous_beat AND NOT lists_checked AND NOT forced"));
 
             // A liberação valeu uma vez: outra volta no tempo prende de novo.
             await AgeAsync("61 minutes");
             await Assert.ThrowsAsync<InvalidOperationException>(StartApiAsync);
             (exit, text) = await ScriptAsync("release-restore-hold.sh", release);
-            Assert.True(exit != 0 && text.Contains("ainda nao foi reaplicada"), text);
+            Assert.True(exit != 0 && text.Contains("ainda não foi reaplicada"), text);
             (exit, text) = await ScriptAsync("release-restore-hold.sh", "parada", "--operador", "po", "--motivo", "manutenção longa", "--sem-conferir");
             Assert.True(exit == 0, text);
             await StartApiAsync();
         }
+    }
+
+    /// <summary>
+    /// SEC-R572-01: a lista anterior à última batida não traz ninguém que excluiu a conta depois da cópia, e uma reaplicação antiga pode ter
+    /// vindo dentro da própria cópia. SEC-R572-06: sem a marca, a reaplicação a recria velha e o caminho segue.
+    /// </summary>
+    [Fact]
+    public async Task Releasing_a_restored_database_needs_a_recent_reapplication_of_a_list_newer_than_the_last_beat()
+    {
+        string[] release = ["restaurado", "--operador", "po", "--motivo", "cópia da hospedagem"];
+        await using var db = new PgDatabase(For("limiar_app", AppPassword));
+        await using var owner = new PgDatabase(For("limiar_owner", OwnerPassword));
+        await GuestAsync(db, Hash());
+        var fresh = await ExportAsync();
+        var stale = Path.Combine(_dir, "velha.csv");
+        await File.WriteAllTextAsync(stale, $"# limiar-exclusoes v1 gerada={DateTime.UtcNow.AddDays(-5).AddMinutes(-30):yyyy-MM-ddTHH:mm:ssZ} linhas=0\n");
+        await AgeAsync("5 days");
+
+        // Lista de 30 min antes da batida: recusa, e a saída explícita fica registrada.
+        await OkAsync("reapply-deletions.sh", stale, "--confirmar");
+        await RefusedAsync("anterior a ultima batida", release);
+        await RefusedAsync("--sem-lista-mais-nova", release);
+        await OkAsync("release-restore-hold.sh", [.. release, "--sem-lista-mais-nova"]);
+        Assert.Equal(1, await owner.ScalarAsync("SELECT count(*) FROM restore_releases WHERE forced AND reapplied_list_at < previous_beat"));
+
+        // A lista certa, mas reaplicada há mais de 24 h; reaplicar de novo resolve, e repetir a velha não piora.
+        await AgeAsync("5 days");
+        await OkAsync("reapply-deletions.sh", fresh, "--confirmar");
+        await owner.ExecAsync("UPDATE server_heartbeat SET reapplied_at = now() - interval '25 hours'");
+        await RefusedAsync("ha mais de 24 horas", release);
+        await RefusedAsync("ha mais de 24 horas", [.. release, "--sem-lista-mais-nova"]);
+        await OkAsync("reapply-deletions.sh", fresh, "--confirmar");
+        await OkAsync("reapply-deletions.sh", stale, "--confirmar");
+        await OkAsync("release-restore-hold.sh", release);
+
+        // Sem a marca: só pelo caminho da restauração.
+        await owner.ExecAsync("DELETE FROM server_heartbeat");
+        await Assert.ThrowsAsync<InvalidOperationException>(StartApiAsync);
+        await RefusedAsync("trate como restaurado", "parada", "--operador", "po", "--motivo", "manutenção longa", "--sem-conferir");
+        await RefusedAsync("ainda não foi reaplicada", release);
+        await OkAsync("reapply-deletions.sh", fresh, "--confirmar");
+        await Assert.ThrowsAsync<InvalidOperationException>(StartApiAsync); // recriada velha: segue presa
+        await OkAsync("release-restore-hold.sh", release);
+        await StartApiAsync();
+
+        // SEC-R572-07: a regra dos 40 dias vale também para a api que "só ficou parada".
+        await AgeAsync("41 days");
+        await RefusedAsync("ha mais de 40 dias", "parada", "--operador", "po", "--motivo", "manutenção longa", "--sem-conferir");
+
+        async Task OkAsync(string script, params string[] args)
+        {
+            var (exit, text) = await ScriptAsync(script, args);
+            Assert.True(exit == 0, text);
+        }
+        async Task RefusedAsync(string why, params string[] args)
+        {
+            var (exit, text) = await ScriptAsync("release-restore-hold.sh", args);
+            Assert.True(exit != 0 && text.Contains("RECUSADO") && text.Contains(why) && !text.Contains("LIBERADA"), text);
+        }
+    }
+
+    /// <summary>SEC-R572-03: banco sem nenhuma conta não manda para fora uma lista vazia com a data de hoje.</summary>
+    [Fact]
+    public async Task A_database_without_accounts_exports_no_list()
+    {
+        var dir = Path.Combine(_dir, "vazio");
+        var (exit, text) = await RunAsync("export-deletions.sh", [], new() { ["BACKUP_ALLOW_LOCAL_ONLY"] = "1", ["BACKUP_DIR"] = dir, ["BACKUP_RCLONE_REMOTE"] = "" });
+        Assert.True(exit == 0 && text.Contains("banco sem nenhuma conta"), text);
+        Assert.Empty(Directory.GetFiles(dir, "*.csv", SearchOption.AllDirectories));
     }
 
     // ------------------------------------------------------------------ apoio

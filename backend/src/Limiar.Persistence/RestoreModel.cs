@@ -8,9 +8,10 @@ internal static class RestoreModel
 {
     public const string Up = """
         CREATE TABLE server_heartbeat (
-          id           boolean PRIMARY KEY DEFAULT true CHECK (id),
-          beat_at      timestamptz NOT NULL,
-          reapplied_at timestamptz
+          id                boolean PRIMARY KEY DEFAULT true CHECK (id),
+          beat_at           timestamptz NOT NULL,
+          reapplied_at      timestamptz,
+          reapplied_list_at timestamptz
         );
         -- Banco que já tinha contas nasce com a última atividade gravada, e não com a hora da migração: um dump anterior a ela,
         -- restaurado e migrado, também fica preso.
@@ -18,14 +19,16 @@ internal static class RestoreModel
         SELECT COALESCE(greatest((SELECT max(last_seen_at) FROM users WHERE status <> 'deleted'), (SELECT max(created_at) FROM chip_ledger)), now());
 
         CREATE TABLE restore_releases (
-          id            bigserial PRIMARY KEY,
-          released_at   timestamptz NOT NULL DEFAULT now(),
-          kind          varchar(10) NOT NULL CHECK (kind IN ('restaurado','parada')),
-          previous_beat timestamptz,
-          reapplied_at  timestamptz,
-          lists_checked boolean NOT NULL,
-          operator      varchar(40) NOT NULL,
-          reason        varchar(500) NOT NULL
+          id                bigserial PRIMARY KEY,
+          released_at       timestamptz NOT NULL DEFAULT now(),
+          kind              varchar(10) NOT NULL CHECK (kind IN ('restaurado','parada')),
+          previous_beat     timestamptz,
+          reapplied_at      timestamptz,
+          reapplied_list_at timestamptz,
+          lists_checked     boolean NOT NULL,
+          forced            boolean NOT NULL,
+          operator          varchar(40) NOT NULL,
+          reason            varchar(500) NOT NULL
         );
 
         CREATE FUNCTION limiar_restore_hold() RETURNS text
@@ -42,7 +45,7 @@ internal static class RestoreModel
         BEGIN
           IF limiar_restore_hold() IS NOT NULL THEN RETURN false; END IF;
           INSERT INTO server_heartbeat (beat_at) VALUES (now())
-              ON CONFLICT (id) DO UPDATE SET beat_at = excluded.beat_at, reapplied_at = NULL;
+              ON CONFLICT (id) DO UPDATE SET beat_at = excluded.beat_at, reapplied_at = NULL, reapplied_list_at = NULL;
           RETURN true;
         END $$;
         REVOKE EXECUTE ON FUNCTION limiar_restore_hold(), limiar_heartbeat() FROM PUBLIC;

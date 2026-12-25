@@ -135,7 +135,7 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
     [InlineData("TRUNCATE security_flags")]
     [InlineData("UPDATE server_heartbeat SET beat_at = now()")]
     [InlineData("DELETE FROM server_heartbeat")]
-    [InlineData("INSERT INTO restore_releases (kind, lists_checked, operator, reason) VALUES ('parada', true, 'x', 'x')")]
+    [InlineData("INSERT INTO restore_releases (kind, lists_checked, forced, operator, reason) VALUES ('parada', true, false, 'x', 'x')")]
     [InlineData("SELECT 1 FROM \"__EFMigrationsHistory\"")]
     public async Task The_api_role_is_refused(string sql)
     {

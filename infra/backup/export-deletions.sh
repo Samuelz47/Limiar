@@ -80,7 +80,15 @@ mkdir -p "$dir"; chmod 700 "$dir"
 exec 9>"$dir/.lock"; flock -n 9 || { log "outra exportação em andamento"; exit 0; }
 
 # Banco que voltou no tempo (P-572) não exporta: a lista sairia velha, com a data de hoje, e passaria por "a mais nova".
-hold=$("${compose[@]}" exec -T postgres psql -X -q -t -A -v ON_ERROR_STOP=1 -U postgres -d limiar -c "SELECT COALESCE(limiar_restore_hold(), 'aberta')")
+hold=$("${compose[@]}" exec -T postgres psql -X -q -t -A -v ON_ERROR_STOP=1 -U postgres -d limiar -c \
+  "SELECT CASE WHEN EXISTS (SELECT 1 FROM users) THEN COALESCE(limiar_restore_hold(), 'aberta') ELSE 'vazio' END")
+# Banco sem nenhuma conta (produção nova, ou volume recriado antes de restaurar): uma lista vazia com a data de hoje passaria por "a mais
+# nova". Não é falha: o monitor recebe o ping de sucesso.
+if [[ $hold == vazio ]]; then
+  log "ok: banco sem nenhuma conta, nada a exportar"
+  [[ -z $ping ]] || curl -fsS -m 10 -o /dev/null "$ping" || log "aviso: ping falhou"
+  exit 0
+fi
 if [[ $hold != aberta ]]; then
   log "trava de restauração fechada (${hold:-sem resposta}): a api está parada há mais de 1 h ou o banco voltou no tempo. Nada exportado (infra/README.md, \"A api não abre\")"
   false
