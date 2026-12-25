@@ -508,12 +508,12 @@ A conta nasce num ponto só do app (`AuthSession`), que é onde entram passos fu
 | Situação | O que o app faz |
 |---|---|
 | Sem tokens no aparelho (1ª abertura, aparelho novo, depois de `CONTINUAR`) e perfil da loja disponível | `POST /api/auth/store/{google\|apple}` com a prova: volta a conta salva ou cria uma já salva |
-| Sem tokens e sem perfil (recusado, desligado, build sem os IDs, demora de mais de 20 s) | `POST /api/auth/guest`, sem aviso. **Recusar não impede de jogar** |
+| Sem tokens e sem perfil (recusado, desligado, build sem os IDs, mais de 10 s sem resposta) | `POST /api/auth/guest`, sem aviso. **Recusar não impede de jogar** |
 | `store` com prova recusada, `501`, `503`, `409 ACCOUNT_DELETING` ou outro erro do servidor | `POST /api/auth/guest` (a conta convidada não depende da loja) |
 | `store` com `403 ACCOUNT_BANNED` | Aviso de conta suspensa; **não** cria convidada |
 | `store` sem rede ou `429 RATE_LIMITED` | Nada é criado; a próxima conexão tenta de novo, pela loja |
 | `store` com `429 GUEST_LIMIT` | Aviso de §4.5 |
-| Com tokens e conta **sem** vínculo da loja deste aparelho (`/api/me` → `links`), fora da mesa | **Uma vez por abertura**, com o perfil disponível, o app chama `POST /api/auth/link/{provider}` (vincula sozinho). Não chama se o jogador já escolheu `CONTINUAR NESTA` para esta conta |
+| Com tokens e conta **sem** vínculo da loja deste aparelho (`/api/me` → `links`), fora da mesa | **Uma vez por abertura**, com o perfil disponível, o app chama `POST /api/auth/link/{provider}` (vincula sozinho). Não chama se o jogador já escolheu `CONTINUAR NESTA` para esta conta, nem com exclusão pedida pelo site |
 
 A entrada automática é a que a Política de Privacidade descreve: o sistema pode pedir o perfil já na abertura.
 
@@ -536,7 +536,7 @@ Substitui o aviso "conta convidada: vincular em breve". De cima para baixo:
 | **Perfil suspenso** | `link`/`switch` com `403 ACCOUNT_BANNED` | `Este perfil está ligado a uma conta suspensa. Sua conta segue neste aparelho.` | — |
 | **Indisponível** | sem loja no build ou `501` | `Salvar a conta não está disponível agora. Seu progresso fica neste aparelho.` | — |
 
-Falha de rede, `503` ou prova recusada ao tocar em `SALVAR`: o estado fica e aparece `Não deu para falar com o <loja>. Tente de novo mais tarde.`
+Falha de rede, `503` ou prova recusada ao tocar em `SALVAR`: o estado fica e aparece `Não deu para falar com o <loja>. Tente de novo mais tarde.` (no vínculo automático, nada aparece). `409 ALREADY_LINKED`: `Esta conta já está salva em outro perfil desta loja.` O nome da loja no botão vai com a grafia dela (`Play Games`, `Game Center`); a fonte dos botões já desenha em caixa alta.
 
 #### 4.8.3 Conflito: o perfil já tem outra conta (`409 LINK_CONFLICT`)
 
@@ -555,7 +555,7 @@ Tela cheia (mesmo desenho de §4.3), título `Duas contas`, texto `Este perfil d
 |---|---|---|
 | `200 deleted` | `Conta excluída` · `Sua conta foi excluída. Cópias de segurança podem guardar dados até dd/mm/aaaa.` (`backupUntil`) | `COMEÇAR DE NOVO` |
 | `202 deleting` | `Excluindo a conta` · `Você estava numa mesa. A exclusão termina sozinha quando as fichas saírem dela.` | `COMEÇAR DE NOVO` |
-| Sem resposta ou `5xx` | `Sem resposta do servidor. Se a exclusão já tiver sido feita, o app avisa.` | `TENTAR DE NOVO` / `CANCELAR` |
+| Sem resposta, `5xx` ou outra recusa | `Sem resposta do servidor. Se a exclusão já tiver sido feita, o app avisa.` | `TENTAR DE NOVO` / `CANCELAR` |
 | Depois de uma resposta perdida, `401 INVALID_REFRESH` | `Conta excluída` | `COMEÇAR DE NOVO` |
 
 Nas telas `Conta excluída` e `Excluindo a conta`, os tokens já foram apagados e **nada é criado** até o toque em `COMEÇAR DE NOVO` (que segue §4.8.1). Se o app for fechado antes, a próxima abertura cria a conta normalmente (`03` §3.8.6, exemplo 8).
@@ -564,7 +564,7 @@ Nas telas `Conta excluída` e `Excluindo a conta`, os tokens já foram apagados 
 
 #### 4.8.5 Ponte com o sistema
 
-Canal próprio `tech.mastsoft.limiar/store_account`, sem pacote no `pubspec` (D-209): `signedIn` (a entrada automática já aconteceu?), `signIn` (pede a entrada) e `proof` (a prova do `03` §3.8.1 ou §3.8.2, repassada como veio). Só a prova atravessa o canal: nada de nome, foto, conquistas nem amigos, e o código, a assinatura e o id do jogador nunca vão para log. Toda chamada tem limite de tempo (§4.8.1).
+Canal próprio `tech.mastsoft.limiar/store_account`, sem pacote no `pubspec` (D-209): `signedIn` (a entrada automática já aconteceu?), `signIn` (pede a entrada) e `proof` (a prova do `03` §3.8.1 ou §3.8.2, repassada como veio). Só a prova atravessa o canal: nada de nome, foto, conquistas nem amigos, e o código, a assinatura e o id do jogador nunca vão para log. Toda chamada tem limite de tempo: 10 s sem tela e 2 min no pedido de entrada, que abre tela do sistema.
 
 | | Android | iOS |
 |---|---|---|
