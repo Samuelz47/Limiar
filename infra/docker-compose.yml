@@ -11,7 +11,7 @@
 # (perfil `migrate`) aplica as migrações e os grants como limiar_owner.
 #
 # A borda (TLS, 80/443) é o proxy COMPARTILHADO da VPS (D-033, D-181), que fica na rede edge-limiar com o IP 10.89.10.2.
-# Nenhum container daqui publica porta. A api fica na edge-limiar (só ela e o proxy) e na internal (com o postgres).
+# Nenhum container daqui publica porta. A api fica na edge-limiar (com o proxy e o site público, infra/site) e na internal (com o postgres).
 name: limiar
 
 services:
