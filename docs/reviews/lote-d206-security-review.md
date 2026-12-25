@@ -8,9 +8,49 @@
 
 | PR | Entrega | Veredito | SHA |
 |---|---|---|---|
-| #244 | M4-T39, etapa 1: spec da compra de fichas no servidor (`03` §3.9 e §5.2) | Correções pedidas ao autor (3 Médios, 9 Baixos); **ainda não aprovado** | revisado em `5721b0b` |
+| #244 | M4-T39, etapa 1: spec da compra de fichas no servidor (`03` §3.9 e §5.2) | **Aprovado** (só a spec; o código terá revisão própria) | `a800e94` |
 | a abrir | P-581: ordem das travas no ledger | aguarda o PR | — |
 | #243 | M4-T34: conta no app, parte de auth | aguarda ficar pronto | — |
+
+A aprovação vale para o SHA da tabela; commit depois dele pede nova conferência.
+
+| ID | Severidade | O que é | Situação |
+|---|---|---|---|
+| SEC-R244-01 | Médio | A mesma abertura aceitava vários pagamentos, mesmo vencida: um app adulterado passaria pela dívida, pela suspensão e pela trava do comprador novo em silêncio | corrigido (credita, com flag e alerta; IAP-46) |
+| SEC-R244-02 | Médio | A spec não dizia que o número gravado é o da resposta da loja, nem fixava uma chave de trava por loja: cabia crédito em dobro | corrigido (IAP-09) |
+| SEC-R244-03 | Médio | O recibo do app entrava na URL da consulta sem limite de caracteres | corrigido (IAP-47) |
+| SEC-R244-04 | Baixo | Limpeza das aberturas e abate da dívida travavam as mesmas compras em ordens diferentes: deadlock reproduzido em PostgreSQL 16 | corrigido (sem chave estrangeira; ordem de `id`; IAP-36) |
+| SEC-R244-05 | Baixo | A marca que suspende compras era gravada depois do COMMIT e podia se perder | corrigido |
+| SEC-R244-06 | Baixo | Recusa da nossa credencial podia virar "recibo inválido" para quem pagou | corrigido (IAP-40) |
+| SEC-R244-07 | Baixo | Reavaliar SKU desconhecido contradizia as colunas imutáveis | corrigido (nada é gravado; `503` e alerta) |
+| SEC-R244-08 | Baixo | Restaurar um backup devolveria fichas de reembolso pago fora da loja e religaria chaves | corrigido (venda desligada; lista de comandos; `compra conferir`) |
+| SEC-R244-09 | Baixo | Loja que perdesse a configuração pararia de receber reembolsos sem aviso | corrigido (4809) |
+| SEC-R244-10 | Baixo | Conferência da cadeia da Apple incompleta, e aviso não separado da transação assinada que todo aparelho tem | corrigido (IAP-34) |
+| SEC-R244-11 | Baixo | Mudanças de estado sem conta e recusas dos comandos do PO não escritas | corrigido |
+| SEC-R244-12 | Baixo | Staging e produção dividiriam os avisos da loja | corrigido (`03` §3.9.13) |
+| SEC-R244-13 a 15 | Info | Reembolso de SKU retirado da tabela; alerta repetido na varredura; conferência da lista de comandos na restauração | para a etapa 2 |
+
+## #244: spec da compra de fichas
+
+Lida inteira contra `02` §8, `03` §3.8 e §5 e a documentação da Apple e do Google (consultada em 2026-12-25). O DDL proposto foi executado num PostgreSQL 16 local, antes e depois da correção.
+
+| Ponto | Conclusão |
+|---|---|
+| Crédito sem pagamento | Só a consulta à loja credita. Pendente, preço 0, oferta e teste fora da janela não creditam |
+| Crédito em dobro | Estado mudado na transação do lançamento, chave `iap:{id}` e `UNIQUE` por loja e número, que sobrevive à exclusão |
+| Conta errada | A conta sai do `intentId`, aleatório e preso no servidor. Quem envia recibo alheio só faz a compra ir para o dono, sem saber quem é |
+| Avisos | Autenticidade conferida antes do banco; o aviso nunca muda ficha por si. Aviso repetido, velho ou fora de ordem não tem efeito |
+| Reembolso e dívida | Débito, dívida e estado juntos; a carteira é travada antes das compras. No Google, reembolso é final |
+| Travas | A compra entra no fim da ordem da §5 regra 5. Conferir de novo no código, contra o que a P-581 deixar |
+| Privilégios | A api não apaga compra nem muda conta, SKU, fichas ou aparelho. A exclusão segue nas funções do dono |
+| Idade | Vem do app e pode mentir; cumpre o dever de idade, não protege ficha (aceito pelo PO) |
+| Cobertura | IAP-01 e IAP-06 a 33 têm desenho; IAP-34 a 47 são novos |
+
+**O que só a loja real prova** está em `03` §3.9.14 (P-621), exigido antes do release.
+
+**P-620 (decide o PO):** o Security apoia as três escolhas. (a) Reembolso parcial da loja só avisa. (b) A compra recusada no Google espera os 3 dias, porque servidor que não devolve dinheiro sozinho dá menos poder a uma chave roubada. (c) Conta saindo não recebe; o app avisa antes de excluir se há compra pendente (M4-T40), porque na Apple o dinheiro não volta sozinho.
+
+**P-638 (nova, decide o PO):** no Google, o 2º pagamento com a mesma abertura pode ser recusado, e o dinheiro volta em 3 dias, ou creditado com alerta. O Security recomenda recusar. Sem resposta, credita com alerta (`02` §8.2).
 
 ## P-623: id interno da compra no ledger da conta excluída
 
