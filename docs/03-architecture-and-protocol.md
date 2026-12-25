@@ -786,8 +786,10 @@ Uma abertura da mesma conta, loja, SKU e aparelho, com menos de 15 min e sem pag
 | `already_credited` | Repetição; `balance` é o saldo atual | 0 agora | `true` |
 | `pending` | A loja ainda não recebeu | 0 | `false` |
 | `refunded` | Reembolsada, antes ou depois do crédito, ou em `refunding` | 0 | `true` |
-| `other_account` | A transação é de outra conta. Se ainda não estava creditada, é creditada **a ela**. Vem só `status` e `finish` | 0 para quem pediu | `true` se a outra recebeu |
-| `rejected` | Verdadeira, mas não creditável (3.9.6) | 0 | `false` |
+| `other_account` | A transação é de outra conta. Se ainda não estava creditada, é creditada **a ela**. Vem só `status` e `finish` | 0 para quem pediu | Google: `true` se a outra recebeu. Apple: a regra abaixo |
+| `rejected` | Verdadeira, mas não creditável (3.9.6) | 0 | Google: `false`. Apple: a regra abaixo |
+
+**`finish` na Apple** (D-216, P-620). A App Store não vende de novo um pacote enquanto a transação anterior dele não é finalizada. Por isso, `finish: true` sempre que o servidor já gravou um **estado final**: creditada, reembolsada, anulada ou recusada, também em `other_account`. As recusas com dinheiro cobrado que podem ser **erro nosso** ficam com `false`; a tabela por caso está em 3.9.6. A linha com o número da transação e o alerta devido são confirmados no banco **antes** da resposta. Nada depois disso precisa do aparelho: reembolso e reembolso desfeito chegam pelo aviso e pela varredura (3.9.7), que perguntam à Apple pelo número. No Google nada muda: não consumir é o que devolve o dinheiro. O app obedece ao campo `finish`, nunca ao `status`; um app antigo que não finalize em `rejected` continua como hoje, e `protocolVersion` não muda. (IAP-12, IAP-49)
 
 Recibo que a loja não reconhece → `400 INVALID_RECEIPT`, que **nunca** autoriza o app a finalizar ou consumir: a Apple avisa que a transação pode sumir por um tempo. Loja sem resposta → `503 PROVIDER_UNAVAILABLE`: **nada é gravado**, porque a prova ainda pode ser falsa. A compra não se perde: ela continua não entregue no aparelho, o app repete, e o aviso da loja e a varredura chegam por fora.
 
@@ -909,7 +911,7 @@ Toda outra combinação não muda nada. (IAP-17, IAP-32)
 - **Quem foge das travas é acusado** (SEC-R244-01). Um app adulterado pode abrir uma vez e pagar várias (Apple), ou pagar muito depois. O pago é entregue, mas não em silêncio: na mesma transação, com a carteira travada, o servidor reavalia as travas 6, 7 e 8 sem contar a própria compra. Se alguma recusaria, **e** além disso (a) a abertura já tem outra compra (só na Apple; no Google a 2ª nem credita) ou (b) o pagamento é posterior ao `expiresAt`, grava a flag `purchase_guard_bypass` e o alerta 4812. A hora do pagamento é a da loja; para compra que já esteve em `pending`, vale a hora em que a pendência foi vista. Na Apple a pendência não é visível, então um "pedir para comprar" aprovado tarde pode acusar à toa: a flag só pede revisão. Compra de teste não entra. (IAP-46)
 - **SKU:** vale o da loja, mesmo que seja outro que o da abertura. A quantidade fica gravada na compra.
 
-**Recusadas** (`rejected`, 0 fichas, `finish: false`, nunca consumidas):
+**Recusadas** (`rejected`, 0 fichas, nunca consumidas no Google; na Apple, `finish` pela tabela mais abaixo):
 
 | `reject_reason` | Caso | Teste |
 |---|---|---|
@@ -922,7 +924,28 @@ Toda outra combinação não muda nada. (IAP-17, IAP-32)
 
 **SKU fora da tabela numa compra nova** não é recusa, é erro nosso de configuração: nada é gravado, a resposta é `503` e sai o alerta 4802, no máximo um por hora. A loja e o app repetem, e a compra credita quando a tabela for corrigida; no Google, em até 3 dias. Compra **já gravada** não olha mais a tabela: reembolso, pendência e reconsulta usam as fichas da linha, mesmo que o SKU tenha saído do `economy.json` (SEC-R244-13). Compra **nunca gravada** que a loja já dá por devolvida ou cancelada não tem o que corrigir: é ignorada, sem alerta. (IAP-01)
 
-Fora `test` e `test_cap`, a recusa gera o alerta 4802: alguém pagou e não recebeu. No Google o dinheiro volta sozinho em 3 dias. O Google [recomenda](https://developer.android.com/google/play/billing/integrate) reembolsar na hora pela API; não fazemos, para o servidor nunca devolver dinheiro sozinho. (P-620, aprovado pelo PO.) Na Apple, o jogador pede; não finalizar a recusada pode atrapalhar comprar o mesmo pacote, o que a M4-T40 confere em aparelho.
+Fora `test` e `test_cap`, a recusa gera o alerta 4802: alguém pagou e não recebeu. No Google o dinheiro volta sozinho em 3 dias. O Google [recomenda](https://developer.android.com/google/play/billing/integrate) reembolsar na hora pela API; não fazemos, para o servidor nunca devolver dinheiro sozinho. (P-620, aprovado pelo PO.) Na Apple, o jogador pede o reembolso, com a transação finalizada ou não.
+
+**Quando a Apple pode finalizar** (D-216). Finalizar não tira ficha de ninguém: `rejected` já é final no servidor. O que muda é o aparelho parar de reenviar a transação e a loja voltar a vender o pacote. Onde a recusa pode ser erro nosso e houve cobrança, a transação fica no aparelho até alguém olhar o alerta 4802.
+
+| Caso na Apple | Gravado? | Definitivo? | `finish` |
+|---|---|---|---|
+| Creditada agora ou antes, inclusive de conta depois excluída | Sim | Sim | `true` |
+| Reembolsada, em `refunding` ou anulada (`voided`) | Sim | Sim; se a Apple desfizer, o aviso devolve ou credita sem o aparelho | `true` |
+| `no_account`, conta conhecida que está saindo ou já saiu | Sim | Sim: `deleting` não volta atrás | `true` |
+| `no_account`, abertura desconhecida ou ausente, paga **antes** de a conta que pede existir | Sim | Sim: sobrou de uma conta anterior do aparelho | `true` |
+| `no_account`, abertura desconhecida ou ausente, e a conta que pede **já existia** no pagamento | Sim | **Dúvida:** o app não mandou a abertura, um backup restaurado a perdeu, ou o app falou com o servidor errado | `false` |
+| `quantity` | Sim | Sim: regra do `02` §8.5; o nosso app só pede 1 | `true` |
+| `not_paid` com preço 0 | Sim | Sim: ninguém pagou | `true` |
+| `not_paid` com preço maior que 0 ou sem preço (oferta paga, tipo de produto errado, campo que faltou) | Sim | **Dúvida:** produto mal cadastrado por nós ou resposta incompleta | `false` |
+| `test`, `test_cap` | Sim | Sim: não há dinheiro, e o revisor da Apple pode tentar de novo | `true` |
+| SKU fora da tabela | Não | Não: erro nosso; credita quando a tabela for corrigida | `503`; `false` se já devolvida |
+| Sandbox e produção trocados, outro app, número desconhecido | Não | Não: a Apple pode achar depois | `400` |
+| Credencial nossa recusada, loja fora do ar, assinatura que não fecha, relógio errado (`signedDate` no futuro) | Não | Não | `503` |
+| Abertura vencida (30 min), dívida, suspensão, trava do comprador novo, venda desligada, conta `banned` | Sim | Não recusam: credita | `true` |
+
+- **Limite conhecido:** "pedir para comprar" aprovado depois de excluir a conta **e** de criar outra cai na dúvida e fica `false`. O contrário também existe: se o backup perdeu a própria conta, a nova é mais recente que o pagamento e recebe `true`. Nos dois, a linha e o alerta 4802 ficam para o PO.
+- A abertura é apagada 180 dias depois de criada (§3.8.8); pagamento mais velho que isso cai na mesma regra.
 
 **Teste e sandbox.** `sandbox_until` (3.9.9) libera as compras de teste das duas lojas até a data dada, no máximo 14 dias à frente: se o PO esquecer ligada, ela se desliga sozinha. O teto de 200.000 fichas por dia UTC soma todas as contas sob uma trava do dia, e o reembolso de teste não devolve espaço. A compra fica com `is_test = true` e sai das métricas de receita, mas entra na conservação. Vale igual em staging.
 
@@ -1114,6 +1137,7 @@ IAP-01 e IAP-06 a IAP-33 são os do `02` §8.9, todos em PostgreSQL real com o p
 | IAP-46 | Fuga das travas: 2º pagamento da mesma abertura (Apple) e pagamento vencido (as duas lojas), com a trava 6, 7 ou 8 fechada → credita, flag e um alerta; pendente vista a tempo que cai depois → sem flag |
 | IAP-47 | Token, número, SKU e recibo com `/`, `?`, `#`, `%`, `:`, `.` ou `..` → recusados, 0 pedidos à loja |
 | IAP-48 | Google, D-211: 2º pagamento da mesma abertura, em série e simultâneo → 1 crédito, a outra `intent_used`, 0 consumos dela, um alerta; continuam creditando: repetição do 1º, 1ª pendente, cancelada, recusada ou reembolsada antes do crédito; 1ª pendente paga depois da 2ª → recusada a 1ª |
+| IAP-49 | Apple, D-216: `finish` de cada linha da tabela de 3.9.6, com a linha e o alerta gravados antes da resposta; repetir dá a mesma resposta; em `other_account` recusada e anulada → `true`; reembolso avisado depois de finalizar → retira as fichas, e o desfeito as devolve; no Google, as mesmas recusas seguem `false` |
 
 **Auditoria** (em `economy-queries.sql`, junto da compra na conservação do `02` §5): para cada compra com conta, Σ do ledger com `ref_id = iap:{id}` = (fichas, se creditada alguma vez) − `refund_debited`; dívida > 0 ⇒ saldo 0. (P-570)
 
@@ -1684,3 +1708,4 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 | 2026-12-25 | D-211 | §3.9.6 e §5.2 (decisão do PO, P-638; Security revisa, toca ledger): no Google, o 2º pagamento da mesma abertura não credita nem é consumido, e gera alerta; índice único parcial e IAP-48. Junto: os três pontos do Security para a etapa 2 (SEC-R244-13 a 15) e a P-620 marcada como aprovada | Backend & Engine Dev (decisão do PO) |
 | 2026-12-25 | D-208 | M4-T39, etapa 2 (código; Security revisa: ledger, dados pessoais, entrada anônima): §3.9 e §5.2 passam a descrever o que está no código. Diferenças da spec: `limiar_purge_purchases` separada, consumo repetido a cada 10 min, `UNIQUE` violado relê e decide, alertas só pela api, logs `4813` e `4814`, ordem das travas com o assento da D-207 | Backend & Engine Dev |
 | 2026-12-25 | D-208 | M4-T39, revisão do Security no código (Security revisa): §3.9.6 a §3.9.8 e §3.9.12, com falha isolada na varredura, leitura do corpo dos avisos, pedido sem valor, janela da Apple, ordem do ledger nas fichas não gastas e pendente esquecida pela loja | Backend & Engine Dev |
+| 2026-12-25 | D-216 | §3.9.2, §3.9.6 e §3.9.15 (P-620; Security revisa): na Apple, `finish: true` em todo estado final gravado, inclusive recusada e `other_account`, porque a transação não finalizada impede comprar o mesmo pacote de novo; `false` nas recusas com cobrança que podem ser erro nosso, com a tabela por caso; IAP-12 e IAP-49. Google igual. Sem migração; `protocolVersion` igual | Backend & Engine Dev |
