@@ -12,6 +12,9 @@ internal static class PgSql
     public const int DeviceLockSpace = 0x4C4D6132;
     public const int StoreLockSpace = 0x4C4D6133;
 
+    /// <summary>"LMs1": o assento no buy-in (03 §5 regra 5, P-581).</summary>
+    public const int SeatLockSpace = 0x4C4D7331;
+
     /// <summary>Trava consultiva da transação; a chave são os 4 primeiros bytes do hash (colisão só serializa à toa).</summary>
     public static Task<int> LockAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int space, byte[] hash, CancellationToken ct) =>
         ExecAsync(conn, tx, "SELECT pg_advisory_xact_lock(@space, @key)", ct,
