@@ -382,9 +382,10 @@ Com `byForfeit: true`, nenhuma carta fechada é revelada e não há `ShowdownRev
 | POST | `/api/auth/refresh` (anônimo) | `{ "refreshToken" }` → mesmos campos (rotação: o token antigo é revogado) |
 | POST | `/api/auth/link/{google\|apple}` | Salva a conta no Google Play Games ou no Game Center: §3.8 (`501` se a loja não estiver configurada no servidor) |
 | POST | `/api/auth/store/{google\|apple}` (anônimo), `/api/auth/switch`, `/api/me/delete`, `/api/me/delete/cancel` | Entrar pela loja, trocar de conta e excluir a conta: §3.8 (M4-T33) |
+| GET / POST | `/api/purchases/offers`, `/api/purchases/intents`, `/api/purchases/confirm`; `/api/stores/{google\|apple}/notifications` (anônimas, chamadas pelas lojas) | Compra de fichas com dinheiro real: §3.9 (M4-T39, proposta) |
 | GET | `/api/me` | `{ "userId", "displayName", "equipped": { "table_theme": "theme_graphite", "card_back": "back_plain", "avatar": "avatar_fox" }, "seatedTableId": null, "links": { "google": true, "apple": false }, "deletion": null }` (`links` e `deletion`: §3.8.6) |
 | | *Equipado (D-105)* | `equipped` é um objeto `type` → `sku`, com os tipos do catálogo (`table_theme`, `card_back`, `avatar`), lido de `user_equipped` da conta do `sub` (só leitura, não grava nada). Conta em `users`: vêm sempre os três; sem linha em `user_equipped` (anterior à loja), os padrões grátis (`theme_graphite`, `back_plain`, `avatar_fox`). `{}` quando não há o que ler: sem `ConnectionStrings:Limiar`, `sub` que não é uuid (token de tester ou `/dev/token`) ou sem linha em `users`; o cliente trata tipo ausente como o padrão. A rota responde `200` nesses casos |
-| GET | `/api/wallet` | `{ "balance": 3150, "inPlay": 600 }` |
+| GET | `/api/wallet` | `{ "balance": 3150, "inPlay": 600 }`; com a compra de fichas, também `"chipDebt": 0` (§3.9.2) |
 | GET | `/api/rooms` (`playersOnline` = assentos ocupados, humanos + bots; D-070) | `[{ "tier": "rookie", "ante": 10, "minBuyIn": 200, "maxBuyIn": 1000, "playersOnline": 37 }]` |
 | | *Limite do lobby (D-163)* | `/api/me`, `/api/wallet` e `/api/rooms` dividem um balde de **120 req/min por usuário** (`sub` do JWT; política `lobby-api`), separado do de recompensas, loja e cosméticos (`user-api`, 30/min) e do de `/api/ads/session`; excesso → `429 RATE_LIMITED`. Pedido sem JWT leva `401` e não consome o balde. O app faz 3 pedidos ao abrir o lobby ou voltar a ele de outra tela e 1 (`/api/wallet`) ao abrir a loja; na volta da mesa faz os 3 e relê só o `/api/wallet` de 1 a 5 vezes (P-483): uma sempre, 1 s depois da primeira resposta, e as outras enquanto vier `inPlay` > 0 ou a rede falhar, com esperas de 2, 4, 8 e 16 s, cada uma contada da resposta anterior; e no `429` mantém o que já estava na tela |
 | GET | `/api/rewards/status` | `{ "dailyLogin": { "claimedToday": false, "streakDay": 3, "nextAmount": 300 }, "ads": { "usedToday": 1, "max": 3, "amount": 300, "nextAvailableAt": 1796320830000 }, "nextResetUtc": "2026-12-04T00:00:00Z", "balance": 3150 }` |
@@ -580,7 +581,7 @@ Exigências: Apple [5.1.1(v)](https://developer.apple.com/help/app-review/guidel
 
 **Passo 1, marcar** (na hora, uma transação): `status = 'deleting'` e apaga todos os `refresh_tokens`. A partir daqui:
 - O servidor recusa com `401` todo JWT dessa conta que ainda não venceu, no REST e no hub, por uma lista em memória (refeita do banco no boot com as exclusões dos últimos 30 min; §3.7), e fecha a conexão aberta.
-- **Nenhuma ficha entra nem sai por ação do jogador:** buy-in, recompra, loja, recompensas, sessão e crédito de anúncio, equipar, vincular e compra leem `users.status` com `FOR SHARE` no começo da própria transação e recusam se não for `active`. O `FOR SHARE` espera a marcação em andamento e vice-versa, então não há débito atrasado. Quem **emite sessão** (`refresh`, `store`, `switch`) também trava a linha de `users` e confere o status, com `FOR NO KEY UPDATE` (§5.1), para não gravar um refresh depois de eles serem apagados (SEC-R222-04). Cash-out, estorno, `crash_refund` e ajuste manual **não** olham o status: até o passo 3, devolver ficha sempre funciona. Depois dele não há carteira, e um pendente de mesa é encerrado sem ajuste (`ajuste-manual-de-fichas.md` §6).
+- **Nenhuma ficha entra nem sai por ação do jogador:** buy-in, recompra, loja, recompensas, sessão e crédito de anúncio, equipar, vincular e **abrir** compra leem `users.status` com `FOR SHARE` no começo da própria transação e recusam se não for `active`. O `FOR SHARE` espera a marcação em andamento e vice-versa, então não há débito atrasado. O crédito de um pagamento já feito usa a mesma trava, mas aceita também conta `banned` (`02` §8.2); em `deleting` ou `deleted` ele é recusado, para o dinheiro voltar pela loja (§3.9.6). Quem **emite sessão** (`refresh`, `store`, `switch`) também trava a linha de `users` e confere o status, com `FOR NO KEY UPDATE` (§5.1), para não gravar um refresh depois de eles serem apagados (SEC-R222-04). Cash-out, estorno, `crash_refund` e ajuste manual **não** olham o status: até o passo 3, devolver ficha sempre funciona. Depois dele não há carteira, e um pendente de mesa é encerrado sem ajuste (`ajuste-manual-de-fichas.md` §6).
 
 **Passo 2, sair da mesa:** o servidor tira a conta da fila e executa o `LeaveTable` por ela (`01` §8: desiste da mão, o que já apostou fica no pote, o resto volta à carteira). Vale o caminho normal de cash-out, com quarentena e recovery (§5 regras 3, 4 e 7).
 
@@ -631,12 +632,12 @@ Exigências: Apple [5.1.1(v)](https://developer.apple.com/help/app-review/guidel
 
 #### 3.8.7 O que a compra de fichas (M4-T39) tem de respeitar
 
-A tabela de compras é da M4-T39. A exclusão impõe:
+A tabela de compras é da M4-T39 (desenho em §3.9.10 e §5.2). A exclusão impõe:
 1. O `chip_ledger` da compra leva em `ref_id` e na chave o **id interno** da compra, nunca o número da transação da loja. Assim o ledger não guarda dado da loja.
 2. `user_id` da compra é anulável. Na exclusão ele vira `NULL`, e são apagados o recibo bruto, o `purchaseToken` e o identificador de conta enviado à loja.
 3. **Fica:** loja, produto, número da transação, valor e moeda, fichas, datas e estado (creditada, reembolsada). **Por 5 anos**, contados do 1º dia do ano seguinte ao da compra, e depois é apagado. Motivo: o aviso de reembolso da loja chega pelo número da transação, e o prazo acompanha o fisco ([CTN, arts. 173 e 195](https://www.planalto.gov.br/ccivil_03/leis/l5172compilado.htm)), que é a hipótese de guarda por obrigação legal da [LGPD, art. 16, I](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm). **A confirmar:** se essa obrigação alcança uma pessoa física sem CNPJ, e por quanto tempo (P-542).
 4. **Reembolso depois da exclusão:** muda só o estado da compra. Nenhum lançamento, porque não há carteira.
-5. **Compra que chega depois da exclusão** nunca é creditada em conta excluída nem em outra conta. A M4-T39 define como recusá-la na loja, para o dinheiro voltar.
+5. **Compra que chega depois da exclusão** nunca é creditada em conta excluída nem em outra conta. Como ela é recusada: §3.9.6.
 6. Trocar de conta não leva as compras junto: as fichas são da conta que comprou.
 7. **Suspensão por reembolsos** (regra da M4-T38, SEC-R222-05): a compra de conta excluída guarda por **180 dias** o hash da marca do aparelho (formato de `signup_marks`), sem ligação com a conta. Assim, excluir e recriar não zera a suspensão.
 8. A unicidade por loja e número da transação **sobrevive à exclusão**: a mesma transação não credita de novo em outra conta.
@@ -656,6 +657,9 @@ Um serviço da api roda 1× por dia e vale para **todas** as contas, não só as
 | `security_flags` `manual_adjust` e `flag_review` | Sem limpeza automática na v1.0 | Explicam lançamentos do ledger |
 | `signup_marks` de conta excluída | 12 meses da exclusão | Bônus repetido |
 | Marca do aparelho na compra de conta excluída | 180 dias da exclusão | Suspensão por reembolsos (M4-T39) |
+| Registro da compra (M4-T39) | 5 anos, contados do 1º dia do ano seguinte; com dívida em aberto, espera quitar | 3.8.7 |
+| Abertura de compra (M4-T39) | 180 dias | Pagamento pendente ou aviso atrasado ainda acha a conta |
+| `security_flags` `purchase_admin` (M4-T39) | Sem limpeza automática na v1.0 | Explica reembolso feito pelo PO |
 | Conta parada | Sem exclusão automática na v1.0; rever depois do lançamento | Decisão do PO (D-177) |
 
 #### 3.8.9 Códigos de erro novos (REST)
@@ -718,6 +722,392 @@ Em `backend/tests/Limiar.Server.Tests`: ACC em `Auth/StoreProofTests` e `Api/Sto
 | DEL-09 | `limiar_app` não apaga carteira, não muda `status` direto e não tira ninguém de `deleted` |
 | DEL-10 | Limpeza diária respeita os prazos de 3.8.8 e não toca em conta ativa além deles |
 
+### 3.9 Compra de fichas (M4-T39, D-208)
+
+> **Situação:** proposta. O código (etapa 2) só começa depois da revisão do Security, da aprovação do PO e do merge do `fix/` da P-581. A economia (pacotes, reembolso, dívida, travas) é a do `02` §8; aqui está só como o servidor a cumpre. Nada foi provado numa loja real (3.9.14).
+
+**Em uma frase:** o app abre uma compra no servidor, a loja cobra, o servidor pergunta à loja se foi pago e só então credita, uma vez.
+
+**Vocabulário:** *abertura* = o pedido de compra feito antes da cobrança (`purchase_intents`); *compra* = um pagamento que a loja confirmou ou deixou pendente (`purchases`); *número da transação* = `orderId` no Google, `transactionId` na Apple; *consulta* = o servidor perguntar o estado da transação à API da loja.
+
+**Regras gerais**
+1. **Só a consulta move ficha.** O que o app ou o aviso da loja diz serve para saber *qual* transação consultar. Duas exceções, as do `02` §8.6: o comando do PO (3.9.8) e a compra em curso ou reembolsada por fora, em que a consulta não manda.
+2. **Número da transação**, SKU, quantidade, conta e valor vêm da consulta e das nossas tabelas, nunca do app.
+3. Toda chamada à loja acontece **antes** de abrir transação no banco: 5 s por chamada, no máximo 16 ao mesmo tempo, redirecionamento não seguido, resposta de até 256 KB. Sem resposta, nada muda.
+   **Tudo o que entra no caminho de uma URL da loja** (`purchaseToken`, `transactionId`, `orderId`, `productId`, `--recibo`) passa antes por `[A-Za-z0-9._-]`, a string inteira, e não pode ser `.` nem `..`; é escapado mesmo assim, e o servidor confere que o caminho final é o que montou. Sem isso, o jogador escolheria a que endereço a nossa credencial pergunta. (IAP-47)
+4. `purchaseToken`, JWS, chave e número da transação **não vão para o log**. O log leva o id interno da compra.
+5. Nada muda no SignalR: `protocolVersion` continua **1**. No REST só há rotas, campos e códigos novos.
+6. **Sem dependência nova:** `HttpClient`, `System.Security.Cryptography` e o JwtBearer que já existe.
+
+#### 3.9.1 Do toque ao crédito
+
+| Passo | Quem | O que acontece |
+|---|---|---|
+| 1 | App | Lê o sinal de idade e pede a abertura do SKU |
+| 2 | Servidor | Confere as travas (3.9.3) e devolve `intentId`, um uuid aleatório preso à conta |
+| 3 | App | Abre a cobrança com o `intentId`: [`obfuscatedAccountId`](https://developer.android.com/google/play/billing/integrate) no Google, [`appAccountToken`](https://developer.apple.com/documentation/appstoreserverapi/appaccounttoken) na Apple. Nunca o `userId` |
+| 4 | App | Manda ao servidor o `purchaseToken` (Google) ou o `transactionId` (Apple) |
+| 5 | Servidor | Consulta a loja, confere (3.9.4 e 3.9.5) e credita numa transação (3.9.6) |
+| 6 | Servidor ou app | Google: o **servidor** consome a compra. Apple: o **app** a finaliza, quando a resposta diz `finish: true` |
+
+Se o app fechar entre 3 e 4, o crédito sai pelo aviso da loja (3.9.7), que traz o mesmo `intentId`. O app também reenvia, ao abrir, tudo o que a loja ainda lista como não entregue ([`queryPurchasesAsync`](https://developer.android.com/google/play/billing/integrate), [`Transaction.unfinished`](https://developer.apple.com/documentation/storekit/transaction/unfinished)).
+
+#### 3.9.2 Rotas
+
+As do app exigem JWT e só existem com `ConnectionStrings:Limiar`; JSON estrito, corpo de até 4 KB, `Cache-Control: no-store`.
+
+**`GET /api/purchases/offers`** (limite `user-api`)
+```json
+{ "available": true, "reason": null, "nextAvailableAt": null, "chipDebt": 0,
+  "packs": [ { "sku": "chips_5k", "chips": 5000 } ], "pending": [ { "sku": "chips_15k", "chips": 15000 } ] }
+```
+`available` é uma prévia das travas de 3.9.3, sem a idade; `reason` traz o código da recusa. **Não há preço na resposta:** o app mostra o que a loja devolve (`02` §8.1).
+
+**`POST /api/purchases/intents`** (limite `user-api`)
+```json
+// pedido
+{ "store": "google", "sku": "chips_5k", "ageCleared": true }
+// 200
+{ "intentId": "7f0c…", "sku": "chips_5k", "chips": 5000, "expiresAt": 1798115400000 }
+```
+Uma abertura da mesma conta, loja, SKU e aparelho, com menos de 15 min e sem pagamento, é devolvida em vez de criar outra: cancelar e tentar de novo não gasta a trava do comprador novo. `expiresAt` (30 min) só diz até quando ela conta na trava: **pagamento que chega depois credita do mesmo jeito**, mas pode acusar quem fugiu das travas (3.9.6).
+
+**`POST /api/purchases/confirm`** (10 por minuto por conta)
+```json
+{ "store": "google", "purchaseToken": "…" }        // 1 a 1.500 caracteres [A-Za-z0-9._-]
+{ "store": "apple",  "transactionId": "2000000…" } // 1 a 64 dígitos, sem zero à esquerda
+// 200
+{ "status": "credited", "chips": 5000, "debtPaid": 0, "balance": 8150, "finish": true }
+```
+
+| `status` | Quando | Fichas | `finish` |
+|---|---|---|---|
+| `credited` | Creditada agora, para a conta do JWT. `debtPaid` = quanto abateu de dívida | `N` | `true` |
+| `already_credited` | Repetição; `balance` é o saldo atual | 0 agora | `true` |
+| `pending` | A loja ainda não recebeu | 0 | `false` |
+| `refunded` | Reembolsada, antes ou depois do crédito, ou em `refunding` | 0 | `true` |
+| `other_account` | A transação é de outra conta. Se ainda não estava creditada, é creditada **a ela**. Vem só `status` e `finish` | 0 para quem pediu | `true` se a outra recebeu |
+| `rejected` | Verdadeira, mas não creditável (3.9.6) | 0 | `false` |
+
+Recibo que a loja não reconhece → `400 INVALID_RECEIPT`, que **nunca** autoriza o app a finalizar ou consumir: a Apple avisa que a transação pode sumir por um tempo. Loja sem resposta → `503 PROVIDER_UNAVAILABLE`: **nada é gravado**, porque a prova ainda pode ser falsa. A compra não se perde: ela continua não entregue no aparelho, o app repete, e o aviso da loja e a varredura chegam por fora.
+
+**`GET /api/wallet`** ganha `"chipDebt": 0` (cliente antigo ignora). O app usa isso para dizer quanto falta.
+
+**`POST /api/stores/google/notifications`** e **`POST /api/stores/apple/notifications`** (anônimas, chamadas pelas lojas): 3.9.7.
+
+#### 3.9.3 Travas para abrir a compra
+
+Nesta ordem; a primeira que falhar responde.
+
+| # | Trava | Resposta |
+|---|---|---|
+| 1 | Formato; SKU fora da tabela | `400 INVALID_REQUEST`; `404 UNKNOWN_ITEM` |
+| 2 | Venda desligada, ou loja sem configuração no servidor | `409 PURCHASES_DISABLED` |
+| 3 | `ageCleared` diferente de `true` (IAP-06) | `403 AGE_NOT_CONFIRMED` |
+| 4 | Conta fora de `active` | `401 UNAUTHORIZED` |
+| 5 | `table_escrow` ou assento em memória; escrow órfão é devolvido antes, como no anúncio (P-417) | `409 SEATED` |
+| 6 | Dívida de fichas | `409 CHIP_DEBT`, com `chipDebt` |
+| 7 | Suspensão por reembolsos | `403 PURCHASES_SUSPENDED` |
+| 8 | Trava do comprador novo | `429 PURCHASE_LIMIT`, com `nextAvailableAt` (`null` se só a loja pode liberar) e `Retry-After` |
+
+- **Idade:** o app manda só `true` ou `false`. O servidor não grava nada além da existência da abertura, que é o "liberada ou não" do `02` §8.3. A faixa e a resposta da loja nunca chegam a ele.
+- **Aparelho:** é a marca `sha256('limiar:mark:device:' ‖ device_hash)` (formato de `signup_marks`), a do aparelho **da sessão**, gravada na abertura e copiada para a compra. As travas 7 e 8 olham a conta **e** os aparelhos {cadastro, sessão} do JWT.
+- **Trava 7:** conta reembolso com `refund_strike`. Suspende se houve 3 deles dentro de 180 dias e nenhum foi liberado numa revisão. Só a revisão do PO libera, não a passagem do tempo (`02` §8.7: "até revisão manual").
+- **Trava 8:** se a 1ª compra creditada da conta tem mais de 168 h, não há trava. Senão, soma: creditadas nas últimas 24 h (inclusive as reembolsadas), pendentes de qualquer data e aberturas sem pagamento de menos de 30 min. Três ou mais → recusa. `nextAvailableAt` é a hora em que a soma cai para 2.
+- **Simultâneas:** a abertura trava as marcas de aparelho (`pg_advisory_xact_lock`, em ordem) e a carteira. Duas ao mesmo tempo, na mesma conta ou em duas contas do aparelho, não passam juntas. A soma sai de **uma consulta só**, porque o crédito de outra conta do mesmo aparelho não espera pela nossa carteira. (IAP-31)
+- Compra de teste (3.9.6) não conta nas travas 7 e 8.
+
+#### 3.9.4 Consulta ao Google
+
+O servidor entra com a conta de serviço: assina um JWT RS256 e troca por um token de até 1 h ([OAuth para conta de serviço](https://developers.google.com/identity/protocols/oauth2/service-account)), escopo `androidpublisher`, guardado só em memória.
+
+| Passo | Chamada | O que se confere |
+|---|---|---|
+| 1 | [`purchases.productsv2.getproductpurchasev2`](https://developers.google.com/android-publisher/api-ref/rest/v3/purchases.productsv2/getproductpurchasev2), com o **nosso** pacote na URL | Token de outro app ou inventado (`400` de token inválido, `404` ou `410`) → `INVALID_RECEIPT` |
+| 2 | Campos de [`ProductPurchaseV2`](https://developers.google.com/android-publisher/api-ref/rest/v3/purchases.productsv2) | Um item só, `quantity` = 1, `productId` da tabela, `orderId` presente e no formato, `testPurchaseContext` (teste), `obfuscatedExternalAccountId` = uma abertura |
+| 3 | [`orders.get`](https://developers.google.com/android-publisher/api-ref/rest/v3/orders) | Estado do dinheiro e valor pago |
+
+**Recusa da nossa credencial não é recibo inválido.** Nas duas lojas, `401`, `403`, `429`, `5xx` e resposta fora do esperado → `503 PROVIDER_UNAVAILABLE`, com log de erro, e nada muda. (IAP-40)
+
+| `purchaseState` | Pedido (`orders.get`) | Leitura |
+|---|---|---|
+| `PENDING` | — | Pendente. O `orderId` pode não existir ainda |
+| `CANCELLED` | — | Cancelada; se já creditada, reembolsada |
+| `PURCHASED` | `PROCESSED` | Paga |
+| `PURCHASED` | `PENDING`, `PENDING_REFUND` | Nada muda; consulta de novo |
+| `PURCHASED` | `CANCELED`, `REFUNDED` | Reembolsada. Pega também a devolução feita sem "revogar", que a lista de anuladas não mostra, na reconsulta diária (3.9.7) |
+| `PURCHASED` | `PARTIALLY_REFUNDED` | Parcial (3.9.6) |
+
+- Estar em [`voidedpurchases.list`](https://developers.google.com/android-publisher/voided-purchases) também vale como reembolsada, mesmo se `orders.get` disser outra coisa: é ali que aparece a contestação no cartão.
+- **No Google o reembolso é final.** Não há aviso de "desfeito", então uma consulta posterior que diga "paga" não devolve fichas; gera só o alerta 4811.
+- **Sem `orderId`** (código promocional, recompensa do Play Games) não houve pagamento: recusada. Não criamos nenhum dos dois.
+- **Consumo:** depois do COMMIT, o servidor chama [`purchases.products.consume`](https://developers.google.com/android-publisher/api-ref/rest/v3/purchases.products/consume), que também confirma a compra. Falhou: um worker repete em 1, 5 e 30 min e depois a cada hora. O Google [devolve o dinheiro em 3 dias](https://developer.android.com/google/play/billing/integrate) de uma compra não confirmada; com 24 h sem conseguir, alerta 4808. Pendente e recusada nunca são consumidas.
+
+#### 3.9.5 Consulta à Apple
+
+[App Store Server API](https://developer.apple.com/documentation/appstoreserverapi) com um [JWT ES256](https://developer.apple.com/documentation/appstoreserverapi/generating-json-web-tokens-for-api-requests) por pedido (vida de 5 min). O app manda só o `transactionId`; o servidor pega a transação com a própria Apple, em [`Get Transaction Info`](https://developer.apple.com/documentation/appstoreserverapi/get-transaction-info).
+
+| Passo | O servidor confere | Se falhar |
+|---|---|---|
+| 1. Existe | A Apple achou a transação do nosso app em produção. `transactionId` da JWS **igual** ao pedido. `4040010` ([não achada](https://developer.apple.com/documentation/appstoreserverapi/transactionidnotfounderror)): só com o sandbox ligado (3.9.6) pergunta também ao endereço de sandbox. `4000006`: número inválido | `INVALID_RECEIPT` |
+| 2. Assinatura | A cadeia da Apple, abaixo | `503`, e log de **erro** (veio da própria Apple) |
+| 3. App certo | `bundleId` = `Purchases:Apple:BundleId`; `environment` = o do endereço consultado | `INVALID_RECEIPT` |
+| 4. Produto | `type` = `Consumable`, `inAppOwnershipType` = `PURCHASED`, `productId` da tabela, `quantity` = 1, `price` > 0 e sem `offerType` | Recusada (3.9.6) |
+| 5. Conta | `appAccountToken` = uma abertura | Recusada |
+| 6. Dinheiro | `revocationDate` ausente = paga; presente = reembolsada; [`revocationType`](https://developer.apple.com/documentation/appstoreserverapi/revocationtype) = `REFUND_PRORATED` com [`revocationPercentage`](https://developer.apple.com/documentation/appstoreserverapi/revocationpercentage) abaixo de 100000 = parcial | 3.9.6 |
+
+**Cadeia da Apple** (consulta e avisos). As conferências são as da [biblioteca oficial da Apple](https://github.com/apple/app-store-server-library-python/blob/main/appstoreserverlibrary/signed_data_verifier.py):
+1. `alg` = `ES256` e [**exatamente três** certificados](https://developer.apple.com/documentation/appstoreserverapi/jwsdecodedheader) em `x5c`.
+2. Folha com a extensão `1.2.840.113635.100.6.11.1`; intermediário com a `1.2.840.113635.100.6.2.1` e `CA = true`.
+3. Cadeia até a **Apple Root CA - G3**, que vai no código. Confiança só nela, sem baixar certificado extra.
+4. Folha e intermediário válidos **na data `signedDate`**, porque o histórico traz avisos antigos; `signedDate` mais de 5 min no futuro é recusado.
+5. A assinatura da JWS conferida com a chave **da folha**.
+
+Não consultamos revogação de certificado: a consulta vem por TLS da própria Apple, e o aviso é só gatilho.
+
+- **Ordem no tempo:** cada compra guarda o `signedDate` da última consulta aplicada (no Google, a hora em que a consulta começou). Resposta mais velha que essa é ignorada.
+- **Pendente** ("pedir para comprar"): a Apple não dá número até o pagamento. O servidor fica sabendo pelo aviso `ONE_TIME_CHARGE` ou pelo app.
+- Campo desconhecido é aceito, como a Apple pede. O `price` da Apple vem em milésimos e é gravado em milionésimos. A Apple também avisa que ele não serve para a contabilidade: a receita oficial é a do App Store Connect.
+
+#### 3.9.6 Estados da compra e crédito
+
+| Estado | Significa | Fichas do pacote |
+|---|---|---|
+| `pending` | A loja ainda não recebeu | Não creditadas |
+| `canceled` | Pendente que caiu; se a loja disser "paga" depois, credita | Não creditadas |
+| `credited` | Entregue | Com o jogador |
+| `voided` | Reembolsada antes do crédito | Nunca creditadas |
+| `refunding` | O PO iniciou a devolução | Retiradas ou em dívida |
+| `refunded` | Devolvida, com `refund_via` = `store` ou `external` | Retiradas ou em dívida |
+| `rejected` | A loja confirma, mas não creditamos; `reject_reason` diz por quê | Não creditadas |
+
+| De | Para | Quando | Efeito |
+|---|---|---|---|
+| (nova), `pending`, `canceled` | `credited` | Paga | Crédito `iap:{id}`, abate de dívida |
+| (nova), `pending` | `voided` | Reembolsada | Nenhum (IAP-18) |
+| `voided` | `credited` | Apple diz "paga" | 1º crédito, `iap:{id}` (IAP-24) |
+| `credited` | `refunded` / `store` | Reembolsada | Retirada (3.9.8) |
+| `refunded` / `store` | `credited` | Apple diz "paga" | Volta (3.9.8) |
+| `credited` | `refunding` | Comando do PO | Retirada |
+| `refunding` | `refunded` / `store` | A loja confirma | Nenhuma ficha |
+| `refunding` | `refunded` / `external` | O PO conclui por fora | Nenhuma ficha |
+| `refunding`, `refunded` / `external` | `credited` | Só o comando de desfazer | Volta |
+| `refunded` / `store`, **sem conta** | `credited` | Apple diz "paga" | Só o estado, nenhuma ficha |
+| `voided`, **sem conta** | igual | Apple diz "paga" | Nada: não há a quem creditar; alerta 4802 |
+| `refunded` / `external` | igual | A loja também reembolsa | Alerta 4806, uma vez |
+
+Toda outra combinação não muda nada. (IAP-17, IAP-32)
+
+**O crédito, numa transação** (ordem das travas em §5.2): trava a transação da loja; lê a abertura e acha a conta; trava `users` e recusa se não for `active` ou `banned`; trava a carteira; relê a compra; grava-a como `credited`; `+N` com o motivo `chip_purchase`; abate a dívida. O número gravado e travado é o **da resposta da loja**, nunca o do pedido. O `UNIQUE` por loja e número é a última barreira: violado, o servidor relê a linha e trata como repetição, sem erro `500`. Cinco confirmações simultâneas, ou app e aviso juntos, dão 1 crédito. (IAP-09)
+
+- **Conta `banned` recebe** (`02` §8.2). **Conta `deleting` não:** ela já pediu para sair, a carteira será apagada em seguida, e recusar é o que faz o dinheiro voltar no Google. **(P-620: aprovação do PO no merge)**
+- **Sentado:** credita na carteira; escrow e stack não mudam. (IAP-14)
+- **Dois pagamentos com a mesma abertura** (o app fechou e o jogador pagou de novo) são duas transações: as duas creditam a conta da abertura.
+- **Quem foge das travas é acusado** (SEC-R244-01). Um app adulterado pode abrir uma vez e pagar várias, ou pagar muito depois. O pago é entregue, mas não em silêncio: na mesma transação, com a carteira travada, o servidor reavalia as travas 6, 7 e 8 sem contar a própria compra. Se alguma recusaria, **e** além disso (a) a abertura já tem outra compra ou (b) o pagamento é posterior ao `expiresAt`, grava a flag `purchase_guard_bypass` e o alerta 4812. A hora do pagamento é a da loja; para compra que já esteve em `pending`, vale a hora em que a pendência foi vista. Na Apple a pendência não é visível, então um "pedir para comprar" aprovado tarde pode acusar à toa: a flag só pede revisão. Compra de teste não entra. (IAP-46)
+- **SKU:** vale o da loja, mesmo que seja outro que o da abertura. A quantidade fica gravada na compra.
+
+**Recusadas** (`rejected`, 0 fichas, `finish: false`, nunca consumidas):
+
+| `reject_reason` | Caso | Teste |
+|---|---|---|
+| `no_account` | Sem abertura reconhecível, ou conta excluída ou saindo | IAP-12 |
+| `quantity` | Quantidade diferente de 1 | IAP-27 |
+| `not_paid` | Sem `orderId`, preço 0 ou oferta | IAP-10 |
+| `test` | Compra de teste com o sandbox desligado | IAP-10 |
+| `test_cap` | Passaria do teto diário de teste | IAP-26 |
+
+**SKU fora da tabela** não é recusa, é erro nosso de configuração: nada é gravado, a resposta é `503` e sai o alerta 4802, no máximo um por hora. A loja e o app repetem, e a compra credita quando a tabela for corrigida; no Google, em até 3 dias. (IAP-01)
+
+Fora `test` e `test_cap`, a recusa gera o alerta 4802: alguém pagou e não recebeu. No Google o dinheiro volta sozinho em 3 dias. O Google [recomenda](https://developer.android.com/google/play/billing/integrate) reembolsar na hora pela API; não fazemos, para o servidor nunca devolver dinheiro sozinho. **(P-620: aprovação do PO no merge)** Na Apple, o jogador pede; não finalizar a recusada pode atrapalhar comprar o mesmo pacote, o que a M4-T40 confere em aparelho.
+
+**Teste e sandbox.** `sandbox_until` (3.9.9) libera as compras de teste das duas lojas até a data dada, no máximo 14 dias à frente: se o PO esquecer ligada, ela se desliga sozinha. O teto de 200.000 fichas por dia UTC soma todas as contas sob uma trava do dia, e o reembolso de teste não devolve espaço. A compra fica com `is_test = true` e sai das métricas de receita, mas entra na conservação. Vale igual em staging.
+
+**Reembolso parcial feito pela loja.** O `02` não tem regra para ele. Na v1.0, nenhuma ficha muda, a compra guarda a porcentagem e sai o alerta 4810. **(P-620: aprovação do PO no merge)**
+
+#### 3.9.7 Avisos das lojas e varredura
+
+O aviso é só um gatilho: autêntico, ele manda consultar; falso, não chega ao banco. (IAP-25)
+
+| | Google (RTDN) | Apple (Server Notifications V2) |
+|---|---|---|
+| Formato | [Mensagem do Pub/Sub por push](https://developer.android.com/google/play/billing/rtdn-reference) | [`signedPayload`](https://developer.apple.com/documentation/appstoreservernotifications/responsebodyv2decodedpayload), um JWS |
+| Autenticidade | [JWT do Google](https://cloud.google.com/pubsub/docs/authenticate-push-subscriptions) no `Authorization`: RS256 com as chaves de `https://www.googleapis.com/oauth2/v3/certs`, `iss` = `https://accounts.google.com`, `aud` e `email` iguais aos da configuração, `email_verified`, dentro da validade | A mesma cadeia de 3.9.5, e a **forma de aviso**: `data.bundleId`, `data.environment` e, em produção, `data.appAppleId`. A JWS de transação que todo aparelho tem fecha na mesma cadeia, com `bundleId` na raiz; ela não é aviso |
+| App certo | `packageName` | `data.bundleId` |
+| Avisos usados | `ONE_TIME_PRODUCT_PURCHASED`, `ONE_TIME_PRODUCT_CANCELED`, `voidedPurchaseNotification` | [`ONE_TIME_CHARGE`, `REFUND`, `REFUND_REVERSED`](https://developer.apple.com/documentation/appstoreservernotifications/notificationtype) |
+| Só registrados | os demais | `CONSUMPTION_REQUEST` (não respondemos, `02` §8.9), `REFUND_DECLINED`, `TEST` e os demais |
+| Se falharmos | O Pub/Sub repete até a mensagem vencer (7 dias, no padrão) | [5 repetições](https://developer.apple.com/documentation/appstoreservernotifications/responding-to-app-store-server-notifications), em 1, 12, 24, 48 e 72 h |
+
+Resposta: `204` quando tratado ou ignorado de propósito; `401` se não for autêntico; `503` se a loja ou o banco não responder, para ela repetir. Corpo de até 64 KB e 8 pedidos ao mesmo tempo (acima, `503`). Aviso não autêntico gera o log 4803, no máximo um por minuto, com o contador. `kid` desconhecido no push recarrega as chaves do Google no máximo 1× por minuto.
+
+**Aviso de reembolso que a consulta não confirma** (as APIs podem demorar a concordar): nada muda, resposta `503`, e a varredura resolve.
+
+**Varredura.** Um serviço da api, sem cursor gravado: relê a janela inteira e pula o que já está aplicado. Reiniciar ou ficar horas fora não perde nada dentro da janela.
+
+| Ritmo | O que | Janela |
+|---|---|---|
+| Cada hora e no boot | Google: `voidedpurchases.list` | 30 dias (o máximo da API) |
+| Cada hora e no boot | Apple: [`Get Notification History`](https://developer.apple.com/documentation/appstoreserverapi/get-notification-history), `REFUND` e `REFUND_REVERSED` | 30 dias (a Apple guarda 180) |
+| Cada hora e no boot | Apple: idem, `ONE_TIME_CHARGE` | 3 dias; no boot, 30 |
+| Cada 10 min | Pendentes do Google; pagas sem consumo | — |
+| Cada dia | Reconsulta das creditadas, nas duas lojas | 30 dias desde o crédito |
+| Cada hora | Em `refunding`: consulta, e avisa uma vez acima de 48 h (4805) | — |
+
+Cada achado passa pela mesma consulta e pelas mesmas transições do aviso. Mais de 24 h sem uma varredura completa → alerta 4809. **Loja que perdeu a configuração** não para em silêncio: se há compra dela no banco e faltam as chaves, o 4809 sai no boot e a cada 24 h.
+
+#### 3.9.8 Reembolso, dívida e abate
+
+**Retirada** (`credited` → `refunding` ou `refunded`), numa transação: `d = min(N, saldo)`; a compra passa a `refund_debited = d` e `debt = N − d`; `n = refund_count + 1`; se `d > 0`, lançamento `purchase_refund` de `−d` com a chave `iapref:{id}:{n}`. O estado muda **na mesma transação**, então o aviso repetido com saldo 0 não dobra a dívida (SEC-R220-01, IAP-17).
+
+**Abate.** Todo crédito de usuário chama, na própria transação a função `limiar_settle_chip_debt(user, chave do crédito)`. Ela trava a carteira (quem chama já a tem), percorre as compras com dívida, da mais antiga para a mais nova, e para cada uma tira `min(debt, saldo)`: `purchase_refund`, chave `debt:{chave do crédito}:{id}`. Devolve o saldo final, que é o que vai para o cache (§5 regra 8), para a resposta e para `wallet_operations.balance_after`.
+- **Quem chama:** login diário, anúncio, cash-out, estornos de buy-in e de recompra, `crash_refund`, crédito de compra, volta de reembolso e `ajuste-manual.sql` com valor positivo. Fica **no banco** para o C# e o roteiro SQL usarem o mesmo código. O bônus de cadastro não chama: a conta acabou de nascer.
+- **Tamanho da chave:** a maior chave de crédito tem 86 caracteres, então cabe id de até 8 dígitos em 100. Se passar, a chave vira `debt:h:{sha256 da chave do crédito, em hex}:{id}`. Um cash-out nunca cai por isso.
+- **`ref_id`** de todo lançamento de compra é `iap:{id}`, nunca a mesa: a `INV-02-LEDGER` não o vê.
+
+**Volta** (`refunded`/`store` na Apple, ou comando de desfazer): zera `debt`, devolve só `refund_debited` com `purchase_refund_reversed` e a chave `iaprev:{id}:{refund_count}`, abate outras dívidas, e tira o `refund_strike`. (IAP-19)
+
+**Exemplo com as linhas do ledger** (IAP-15; compra de id 7, 5.000 fichas, 1.000 na carteira e 3.000 na mesa):
+
+| Evento | Lançamentos (`chave`: valor) | Carteira | `refund_debited` | `debt` |
+|---|---|---|---|---|
+| Reembolso | `iapref:7:1`: −1.000 | 0 | 1.000 | 4.000 |
+| Sai com 3.500 | `cashout:…`: +3.500 · `debt:cashout:…:7`: −3.500 | 0 | 4.500 | 500 |
+| Vídeo | `ad:…`: +300 · `debt:ad:…:7`: −300 | 0 | 4.800 | 200 |
+| Login | `login:…`: +250 · `debt:login:…:7`: −200 | 50 | 5.000 | 0 |
+
+**Na mesma transação da retirada**, porque a repetição do aviso não refaz nada:
+- `refund_strike = true` se faltou ficha (`debt > 0`) ou se a conta já não existe; o pacote devolvido inteiro na hora não conta. No 3º em 180 dias: flag `refund_abuse`. O strike vale também quando só o estado muda, na conta excluída. (IAP-22)
+- Se a dívida total da conta **cruzou** 35.000 nesta retirada: marca o alerta 4804. (IAP-28)
+- Marca "cálculo de repasse devido".
+
+**Depois do COMMIT**, o servidor cumpre essa marca (a varredura a termina se o processo cair): recalcula o `purchase_transfer_suspect` da conta sobre as mãos que restam desde a compra (`02` §8.7, `04` A5). Achando um B: flag e alerta 4807. O job de hora em hora faz o cálculo dos últimos 7 dias. (IAP-23)
+
+**Fichas não gastas** (depois de 7 dias, IAP-29). Percorre o `chip_ledger` da conta, em ordem de `id`, a partir do crédito da compra. O valor contado em cada linha é `balance_after` + o que está em mesa: soma dos débitos menos os estornos desde o último cash-out, e zero depois do cash-out ou do `crash_refund`. Não gastas se o menor valor contado ≥ `N`, o saldo de agora ≥ `N` e não há `table_escrow`. O que já estava em mesa na hora do crédito também conta.
+
+**Prazo de 7 dias** (IAP-30): aceito até 23:59:59 do 7º dia depois do dia da entrega, em `America/Sao_Paulo`, pela data do pedido que o PO informa.
+
+#### 3.9.9 Comandos do PO
+
+Na VPS, com `docker compose exec api`, no mesmo programa da api em modo de comando: não abre porta, não toma a trava de instância, não roda recovery, e conecta como `limiar_app`. **Nenhum deles é rota HTTP.** Sem `--confirmar` é ensaio: faz tudo, mostra o depois e desfaz. Exige `--operador` e `--motivo` (10 a 500 caracteres, sem dado pessoal), gravados em `security_flags` com `kind = purchase_admin`, na mesma transação.
+
+| Comando | Faz | Recusa |
+|---|---|---|
+| `compra achar --loja --recibo` | Mostra id interno, estado, datas, fichas e conta; em compra de conta excluída, "conta excluída", nunca o id. Na Apple, o recibo do jogador traz o **número do pedido**, não o da transação: o comando o troca por [`Look Up Order ID`](https://developer.apple.com/documentation/appstoreserverapi/look-up-order-id) | Nenhuma ou várias |
+| `compra reembolso iniciar --id --pedido-em` | Aplica o `02` §8.6.1: retira as fichas e passa a `refunding`. Mostra a dívida que vai ficar, os reembolsos em 180 dias (conta e aparelho) e se há um B suspeito | Estado diferente de `credited`; sem conta; depois de 7 dias, com ficha gasta (mostra o menor valor contado) ou sentado. Pedidos juntos: um por vez, da compra mais antiga para a mais nova |
+| `compra reembolso concluir --id --por loja\|fora` | `loja`: consulta; só conclui se ela já confirma, senão segue `refunding` e a varredura conclui. `fora`: estado final | Estado diferente de `refunding` |
+| `compra reembolso desfazer --id` | Consulta a loja e volta | A loja já devolveu o dinheiro, ou **não respondeu** |
+| `compra conferir --dias N` | Reconsulta todas as creditadas do período; para depois de restaurar um backup (§5.2) | — |
+| `compra revisar --id-conta` | Libera a suspensão: apaga os `refund_strike` da conta e dos aparelhos dela, e grava `flag_review` | Nada a liberar |
+| `compra venda ligar\|desligar` | Chave de desligar a venda | — |
+| `compra sandbox ligar --dias 1..14`, `desligar` | Compras de teste | — |
+
+- `concluir --por loja` não aceita só a palavra do PO: se aceitasse, a consulta seguinte, ainda dizendo "paga", devolveria as fichas.
+- `iniciar` confere "sentado" e "não gastas" com a carteira **já travada**, na transação da retirada.
+- `revisar` alcança compras de outras contas do aparelho: trava as linhas em ordem de id (§5.2).
+- As duas chaves ficam em `purchase_settings`, uma linha lida em cada abertura e em cada crédito de teste: valem na hora, **sem reiniciar a api** nem interromper mesas. A venda nasce ligada (P-567); o sandbox, desligado. (IAP-33)
+- O comando é outro processo, então o saldo em cache da api pode ficar velho até a próxima movimentação da conta, como já ocorre no ajuste manual. É só exibição.
+
+#### 3.9.10 Exclusão da conta
+
+`limiar_finalize_deletion` ganha a limpeza, **na mesma transação**, depois de travar a carteira:
+
+| Linha | O que acontece |
+|---|---|
+| Aberturas da conta | Apagadas, e o `intent_id` das compras vira nulo. O `intentId` deixa de apontar para alguém, então pagamento que chega depois é `no_account` |
+| Compras sem número de transação (pendentes) | Apagadas |
+| Demais compras | `user_id`, `purchase_token`, `token_hash`, `country` e `partial_refund` viram nulos; `debt` vira 0; a marca do aparelho vence em 180 dias, contados do pedido de exclusão |
+
+Ficam loja, SKU, número da transação, valor, moeda, fichas, datas e estado, pelo prazo de 3.8.7. O `UNIQUE` do número impede creditar a mesma transação em outra conta. Reembolso depois da exclusão muda só o estado, com `refund_strike` pela marca do aparelho. (IAP-12, IAP-21)
+
+**O que ainda liga** (P-623, aceito pelo Security com condições). O `chip_ledger` guarda `iap:{id}` ao lado do id aleatório da conta vazia, e não se edita. Trocar o id da compra não cortaria a ligação: valor e hora do lançamento também casam. E o número da transação leva ao comprador **no console da loja**, a que o PO tem acesso. Então o registro é **pseudonimizado, não anônimo**, e a Política tem de dizer isso (P-624). A ligação acaba quando a compra é apagada, no prazo de 3.8.8.
+
+#### 3.9.11 Pedido de exclusão pela web: número do recibo (P-573)
+
+O recibo passa a valer como um dos dois fatos de 3.8.6. O `conta-excluir-achar.sql` ganha `-v recibo=<número da transação>`: casa se **a conta** tem compra não recusada e não de teste com esse número. Continua exigindo o nome e outro fato, e a resposta ao e-mail continua a mesma, ache ou não. A prova passa a ser `recibo`, com espera de 7 dias (`conta-excluir-agendar.sql` já a aceita).
+- **Google:** o número do recibo (`GPA.…`) é o próprio `orderId`.
+- **Apple:** o PO roda antes `compra achar --loja apple --recibo <número do pedido>`, que devolve o número da transação. (IAP-41)
+
+#### 3.9.12 Erros e alertas novos
+
+| HTTP | Código | Significado |
+|---|---|---|
+| 400 | `INVALID_RECEIPT` | A loja não reconhece, ou é de outro app. Texto único |
+| 403 | `AGE_NOT_CONFIRMED` / `PURCHASES_SUSPENDED` | 3.9.3 |
+| 409 | `PURCHASES_DISABLED` / `CHIP_DEBT` | 3.9.3 |
+| 429 | `PURCHASE_LIMIT` | 3.9.3 |
+
+`SEATED`, `UNKNOWN_ITEM` e `PROVIDER_UNAVAILABLE` já existem.
+
+| `EventId` | Nível | O quê |
+|---|---|---|
+| 4801 | `Information` | Creditada |
+| 4802 | `Critical` | Paga e não creditada, fora teste (3.9.6) |
+| 4803 | `Warning` | Aviso não autêntico, ou recibo inválido |
+| 4804 | `Critical` | Dívida da conta cruzou 35.000 |
+| 4805 | `Critical` | `refunding` há mais de 48 h |
+| 4806 | `Critical` | Devolvida por fora e também pela loja |
+| 4807 | `Critical` | Reembolso com repasse suspeito |
+| 4808 | `Critical` | Paga e não consumida há 24 h |
+| 4809 | `Critical` | Loja sem varredura completa há 24 h |
+| 4810 | `Critical` | Reembolso parcial da loja |
+| 4811 | `Warning` | Google diz "paga" depois de reembolsada |
+| 4812 | `Critical` | Compra que fugiu das travas (3.9.6) |
+
+Levam só o id interno e números. O `integrity-watch.sh` passa a ler os `Critical` da faixa e a mandá-los pelo mesmo canal (§7). Os de uma vez só (4804 a 4808, 4810 e 4812) deixam a marca no banco na mesma transação, e a varredura repete o log se o processo caiu antes de escrevê-lo. Alerta disparado por um comando aparece na tela de quem o rodou.
+
+#### 3.9.13 Configuração e passos do PO
+
+| Chave (ambiente) | Valor | Segredo? |
+|---|---|---|
+| `Purchases:Google:PackageName` | Pacote do app | Não |
+| `Purchases:Google:ServiceAccountJson` | JSON da conta de serviço, em base64 | **Sim** |
+| `Purchases:Google:PushServiceAccount`, `PushAudience` | E-mail que assina o push; endereço da rota | Não |
+| `Purchases:Apple:BundleId`, `AppAppleId` | App | Não |
+| `Purchases:Apple:IssuerId`, `KeyId` | Da chave de In-App Purchase | Não |
+| `Purchases:Apple:PrivateKey` | O `.p8`, em base64 | **Sim** |
+
+Loja sem nenhuma chave: a venda nela responde `PURCHASES_DISABLED` e o resto funciona. Configuração pela metade derruba a partida. Os segredos ficam só no `infra/.env` da VPS, nunca no repositório.
+
+- **Google:** ligar a *Google Play Android Developer API* num projeto do Google Cloud; criar a conta de serviço e convidá-la no Play Console com a [permissão de dados financeiros](https://developer.android.com/google/play/billing/getting-ready) e a de gerenciar pedidos; criar o tópico do Pub/Sub, com `google-play-developer-notifications@system.gserviceaccount.com` como *Publisher*, e a assinatura **push com autenticação** para `/api/stores/google/notifications`; no Play Console, em *Monetization setup*, apontar o tópico e escolher **assinaturas, compras anuladas e todos os produtos avulsos**.
+- **Apple:** em *Users and Access*, gerar a chave de **In-App Purchase**; em *App Information*, cadastrar `/api/stores/apple/notifications` para produção e sandbox, **versão 2**.
+- **VPS:** pôr as chaves no `.env`. O servidor passa a chamar `androidpublisher.googleapis.com`, `www.googleapis.com`, `api.storekit.apple.com` e `api.storekit-sandbox.apple.com`.
+- **Staging e produção usam o mesmo app nas lojas.** Um servidor com as chaves receberia as compras do outro como `no_account`. Depois do lançamento, o staging fica **sem** as chaves e **sem** a assinatura do Pub/Sub.
+- **Conta de serviço própria da compra**, que não é a do backup, com permissão só no app Limiar e sem poder publicar versões.
+- **Risco da chave do Google:** com a permissão de gerenciar pedidos, quem roubar a conta de serviço pode reembolsar compras. O servidor não chama essa função.
+
+#### 3.9.14 O que fica sem prova até as contas das lojas existirem
+
+O validador fica atrás de `IStorePurchaseClient`, com uma implementação por loja. Os testes usam lojas falsas no nível do HTTP, com certificados e chaves de teste, então o código que monta pedidos e confere assinaturas roda de verdade. **Não provado** (P-621):
+1. As duas APIs aceitarem as nossas credenciais e devolverem os campos como a documentação diz, em especial `orders.get` e `productsv2` **depois** de consumo, reembolso e contestação.
+2. Uma JWS real da Apple fechar na cadeia do código, inclusive as duas extensões e a validade em `signedDate`.
+3. A permissão exata do Play Console para o consumo pelo servidor.
+4. O push do Pub/Sub e o da Apple atravessarem a borda do staging.
+5. `ONE_TIME_CHARGE` chegar para todo consumível, inclusive o que foi "pedir para comprar".
+6. Os códigos com que cada loja recusa um recibo falso ou de outro app, que separam `400` de `503`.
+7. Uma compra e um reembolso reais, de ponta a ponta, em cada loja (exigência do `04` A6).
+
+#### 3.9.15 Testes (o Security leva ao `04`)
+
+IAP-01 e IAP-06 a IAP-33 são os do `02` §8.9, todos em PostgreSQL real com o papel `limiar_app`. O IAP-09 cobre também app, aviso e varredura ao mesmo tempo, e número da resposta diferente do pedido. (IAP-08, a sugestão do lobby, já é regra do `/api/rooms` e do app.) Mais os desta spec:
+
+| ID | Verifica |
+|---|---|
+| IAP-34 | Aviso do Google com assinatura, `aud`, `email` ou validade errados, e da Apple com cadeia, folha, validade ou app errados, com 2 ou 4 certificados, ou **uma JWS de transação no lugar do aviso** → `401`, 0 consultas à loja, 0 acessos ao banco |
+| IAP-35 | Exclusão: tabela de 3.9.10; corrida entre excluir e creditar, reembolsar ou abrir → nunca sobra carteira nem lançamento depois do `account_deleted` |
+| IAP-36 | Crédito, reembolso, cash-out, fim de mão, recompra, `crash_refund`, login, buy-in, exclusão, limpeza diária e `compra revisar` ao mesmo tempo → sem deadlock, `Σ ledger = carteira` |
+| IAP-37 | `limiar_app` não apaga compra, não muda conta, SKU, fichas nem número já gravado, e não desfaz `credited_at` |
+| IAP-38 | Cada caminho de crédito com dívida abate; a lista sai do `ledger_reason`, então um motivo novo sem decisão quebra o teste; chave de 86 caracteres com id de 9 dígitos |
+| IAP-39 | Limpeza diária: prazos de 3.8.8; compra com dívida não é apagada |
+| IAP-40 | Loja fora do ar, lenta, `401`, `403`, `429`, `5xx` ou resposta estranha → `503`, sem transação aberta e sem linha nova; depois credita uma vez |
+| IAP-41 | Recibo como fato (P-573): da conta certa, de outra, recusado, de teste |
+| IAP-42 | `purchaseToken`, JWS, chaves, `intentId` e número da transação não aparecem nos logs |
+| IAP-43 | Consumo que falha é repetido e não credita de novo; pendente e recusada nunca são consumidas |
+| IAP-44 | Reembolso parcial da loja: 0 fichas movidas, um alerta |
+| IAP-45 | Dois pagamentos com a mesma abertura → dois créditos; consulta mais velha que a última aplicada → ignorada |
+| IAP-46 | Fuga das travas: 2º pagamento da mesma abertura e pagamento vencido, com a trava 6, 7 ou 8 fechada → credita, flag e um alerta; pendente vista a tempo que cai depois → sem flag |
+| IAP-47 | Token, número, SKU e recibo com `/`, `?`, `#`, `%`, `:`, `.` ou `..` → recusados, 0 pedidos à loja |
+
+**Auditoria** (em `economy-queries.sql`, junto da compra na conservação do `02` §5): para cada compra com conta, Σ do ledger com `ref_id = iap:{id}` = (fichas, se creditada alguma vez) − `refund_debited`; dívida > 0 ⇒ saldo 0. (P-570)
+
 ---
 
 ## 4. Matchmaking
@@ -751,7 +1141,7 @@ JoinMatchmaking(tier, buyIn):
 ```sql
 CREATE TYPE ledger_reason AS ENUM (
   'signup_grant','daily_login','ad_reward','table_buyin','table_cashout',
-  'shop_purchase','crash_refund','admin_adjust','account_deleted');  -- account_deleted: só a exclusão (§3.8.6)
+  'shop_purchase','crash_refund','admin_adjust','account_deleted');  -- account_deleted: só a exclusão (§3.8.6); a compra acrescenta três (§5.2)
 CREATE TYPE reward_kind   AS ENUM ('login','ad');
 CREATE TYPE cosmetic_type AS ENUM ('table_theme','card_back','avatar');
 CREATE TYPE room_tier     AS ENUM ('rookie','mid','high');
@@ -958,7 +1348,7 @@ CREATE TABLE security_flags (
 1. Buy-in (assento já reservado em memória): na mesma transação, `UPDATE wallets … WHERE balance ≥ $x` + `INSERT chip_ledger(table_buyin)` + `INSERT table_escrow`. Só depois dele o humano entra na mesa, por um caminho só (P-68, D-141): `TableActor.SitAsync` (interno), chamado pelo `Matchmaker.SeatHumanAsync`; o `SubmitAsync` público recusa `SitDown`, como já recusava `Rebuy` (M4-T19), e um teste lê o IL e quebra se outro caminho sentar um humano.
 2. Payout: no `PotsAwarded`, o Matchmaker confere o lado do ledger da `INV-02-LEDGER` (regra 6), grava os stacks numa instrução só (`UPDATE table_escrow SET stack, hand_number WHERE hand_number < $n`, um assento por linha de `unnest`) e confere o lado do escrow, que precisa do escrow daquela mesma versão; por isso essa parte não passa pela fila. O assento **retido** por recompra incerta (regra 7) vai na mesma instrução **por delta**: `stack = stack + (stack da mesa − stack gravado)`, só onde `hand_number` é a mão-base do stack gravado (P-146, D-084). O escrow dele pode ter o débito incerto, e o delta o preserva; o estorno (`stack − débito`, outra transação) comuta com ele. Se a gravação de uma mão falha sem saber se aplicou, o Matchmaker guarda as duas mãos-base possíveis e manda uma linha delta para cada; o banco casa só a do `hand_number` dele. Quem saiu na mão (stack 0 na mão, forfeit) tem gravado no escrow o que a mesa deve a ele até o assento ficar livre, para o cash-out que ainda espera (quarentena, retenção) não passar do escrow (P-165). **Escrow atrasado** (P-162, D-090; `04` A7.1.1): se a gravação de um fim de mão (ou a leitura do ledger antes dela) fica sem resposta, o Matchmaker guarda a mão como mão-base possível de cada cadeira no espelho do escrow (por ocupante: o buy-in o recomeça e o assento solto o apaga) e o escrow da mesa fica atrasado até uma gravação dar certo: (a) a do fim de mão seguinte, que leva na mesma instrução as linhas atrasadas de quem **não** está na mão (saiu e espera o cash-out com a linha ainda no escrow), com o que a mesa deve a ele; ou (b) a **regravação** antes de um cash-out da mesa: numa instrução só, cada assento atrasado com o que a mesa diz que ele tem (a última mão liquidada mais as recompras depois dela; quem saiu: o que a mesa deve), na mão mais nova entre eles, então a mesa inteira fica na mesma mão. A regravação passa pelas duas conferências da regra 6. O `hand_history` vai pelo `PersistenceWorker` (fila limitada a 1.000 itens, fora do loop do Matchmaker, `INSERT … ON CONFLICT (hand_id) DO NOTHING`); fila cheia descarta a mão com log de erro e nunca segura a mesa. A banca **não** muda no payout: as fichas dos bots ficam no escrow e só entram ou saem da banca no buy-in, na recompra e no cash-out do bot (`house_ledger`, 02 §6). Atualizar a banca no payout contaria as fichas duas vezes.
 3. Cash-out: `DELETE table_escrow` + crédito na carteira + `INSERT chip_ledger(table_cashout, idempotency_key = 'cashout:{tableId}:{seat}:{stateVersion}')` (bot: banca + `house_ledger(bot_cashout)`). O `stateVersion` é o do `PlayerRemoved`, único na mesa; o `handNumber` repetiria a chave para dois jogadores que sentam e saem do mesmo assento sem mão entre eles (P-70). Como as chaves de cash-out e de bot levam o id da mesa, o Matchmaker só cria uma mesa com um id que o banco ainda não conhece (escrow, `wallet_operations` ou lançamento com `ref_id` = id; SEC-M4L-02). Cash-out que volta como **replay** já na 1ª tentativa é bug crítico (log `Critical`): o escrow do jogador é devolvido com a chave `{chave}:r`, que não paga duas vezes (o cash-out só credita apagando o escrow). Replay depois de uma tentativa que lançou é o efeito dela mesma (commit sem resposta) e vale como sucesso.
-4. **Crash recovery** (no boot, antes de o servidor aceitar conexões): todo `table_escrow` restante → cash-out com `reason = crash_refund` no `stack` persistido (a mão em andamento é anulada, porque o escrow reflete o fim da última mão persistida). O escrow de bots volta para `house_accounts` (`house_ledger(crash_refund)`). Um escrow por transação, chave `crash:{tableId}:{seat}:{handNumber}:{userId|bot}`: rodar de novo (outro boot no meio da recuperação) não credita duas vezes. **Escrita ainda em andamento** (P-437, SEC-R192-01, D-157): antes de listar o escrow, a api toma `LOCK TABLE table_escrow IN SHARE ROW EXCLUSIVE MODE` numa transação só dela, que não grava nada e termina logo. A trava só é concedida quando toda transação que já escreveu na tabela terminou, então o fim de mão que o banco ainda **executava** na queda fica inteiro antes da listagem (ou inteiro fora, se falhou), e o buy-in com o COMMIT em voo já é devolvido nesse boot. O `limiar_app` pode tomá-la pelo `DELETE` que já tem na tabela. O prazo é o teto do ledger (5 s), num `lock_timeout` que vale só nessa transação; vencido, sai um log `Warning` e a partida segue sem esperar. Só então valem as situações abaixo: linha que muda, buy-in que aparece depois e, se o `UPDATE` do fim de mão ainda executa, um assento pago pelo stack antigo e outro pelo novo, com a diferença no 4404 da mesa. Uma escrita do processo morto que só **começasse** depois de solta a trava teria o mesmo efeito. **Linha que muda durante o recovery** (P-418, SEC-R187-02, D-152): se o COMMIT de um fim de mão estava em voo na queda, a trava espera por ele e a linha volta com outro `hand_number`; o recovery a tenta de novo com o que a trava leu (chave da mão nova, stack dela), até 5 vezes por escrow. Assim jogador e bot recebem no próprio boot. Esgotadas as tentativas, o escrow fica no banco e a partida segue. **Conferência do ledger** (P-186, D-100; P-256, D-119; P-418): logo depois da última devolução de cada mesa, antes da primeira da mesa seguinte, o ledger da mesa (Σ débitos − estornos − cash-outs com `ref_id` = mesa, como na regra 6) tem de ser igual ao escrow que resta nela (0, no caso comum), os dois lidos na mesma consulta; diferente disso sai o 4404 da mesa com `ledger − escrow` (`04` A7.3; positivo = fichas debitadas que ninguém recebeu de volta, ex.: a contribuição ao pote de quem saiu no meio da mão anulada, LED-05/P-79). É só leitura e alerta: nada muda no banco e a leitura sem resposta (teto de 5 s por mesa) vira um 4404 da mesa "ledger não conferido", sem valor (P-217), sem derrubar a partida. Se a recuperação cai no meio, as mesas já esvaziadas já foram conferidas; a que ficou com escrow é conferida no boot que devolver o último assento dela, e nenhuma é alertada de novo. A exceção é a mesa conferida com escrow restante (tentativas esgotadas, ou buy-in que apareceu depois da listagem): sai um log `Warning` com o valor que ainda volta, e quem devolver esse escrow confere a mesa de novo e pode repetir a mesma diferença num segundo 4404. Quando uma devolução falha, a api ainda vê se a mesa dela ficou sem escrow (a última devolução gravou e só a resposta se perdeu) e, se ficou, confere a mesa antes de cair com o erro original; a conferência também não para com o cancelamento da partida. Se é essa leitura do escrow que fica sem resposta, sai o 4404 "ledger não conferido", sem valor (P-217); se a mesa ainda tinha escrow, o boot seguinte a termina e confere, e pode dar um segundo 4404 dela, este com o valor. **Janela que resta** (P-297): nada no banco registra que a conferência foi feita, então a mesa fica sem o 4404 com o valor se (a) o processo morre entre o commit da última devolução dela e o log, (b) a leitura do ledger fica sem resposta, ou a do escrow depois da falha fica sem resposta e a mesa já não tinha escrow (sai só o 4404 "ledger não conferido", sem valor; P-217), ou (c) um commit sem resposta só termina no banco depois dessa verificação. Nenhuma ficha é paga errado em nenhum dos casos. **Escrow órfão** (P-402, SEC-R180-01, D-147): se a api cai com um COMMIT em voo, o recovery do boot seguinte pode não devolver o escrow (o do buy-in ainda não aparece, ou as tentativas da linha que muda se esgotam). O Matchmaker o devolve no pedido seguinte do jogador, quando o buy-in volta `ALREADY_SEATED` ou o saldo não basta: se o escrow do jogador é de uma mesa que **este processo nunca criou**, paga o `stack` persistido, lido sob a trava do escrow e não antes dela (SEC-R187-01, P-418), com a mesma chave `crash:…` (gravado como cash-out comum, então o motivo no ledger é `table_cashout`), confere o ledger da mesa contra o escrow que resta nela (diferença ou leitura sem resposta: 4404 da mesa) e tenta o buy-in de novo. Só credita apagando o escrow, então repetir não paga duas vezes. O escrow de uma mesa deste processo nunca é tocado por aqui: viva, suspensa, em quarentena, com operação em andamento ou já encerrada (`04` A7). Que a mesa do outro processo está morta vem da mesma garantia do recovery, a instância única. A **sessão de anúncio** usa a mesma devolução (P-417, D-152): com `table_escrow` do usuário e sem assento na memória, `POST /api/ads/session` pede a devolução ao laço do Matchmaker e tenta a sessão uma vez mais; o escrow de mesa deste processo não é tocado, então a segunda tentativa volta `409 SEATED`, como o Matchmaker sem resposta em 10 s. O escrow órfão de um bot espera o boot seguinte. **Instância única** (SEC-M4L-03, condição da D-052; D-057): antes do recovery (e de qualquer outro serviço), a api toma `pg_try_advisory_lock(0x4C4D6931, 1)` de **sessão** numa conexão dedicada que fica aberta enquanto o processo vive; sem a trava em `InstanceLock:WaitSeconds` (padrão 10 s), a partida falha. Se a conexão cair, a trava some junto: a api vê a queda na hora (leitura pendente na conexão; o que ninguém avisa, como a rede muda, na conferência de `InstanceLock:CheckIntervalSeconds`, padrão 10 s), tenta retomá-la a cada 1 s e, se ela segue ocupada por 5 s (ou `WaitSeconds`, se maior), outra a tomou e esta para; a espera existe porque a sessão que cai avisa antes de soltar a trava. **Sem a trava não há débito novo** (SEC-M4L2-06, D-167): cada débito do Matchmaker (entrada direta ou pela fila, buy-in de bot, recompra do humano e do bot) pergunta ao PostgreSQL (`pg_locks`, teto de 2 s, por outra conexão) se a sessão da trava ainda a segura, **antes** de debitar e de novo **depois** do débito, antes de a mesa receber as fichas. Não segura, ou o banco não respondeu: antes, recusa `SERVER_DRAINING` sem gravar nada (a mesma chave de recompra vale depois); depois, o débito é estornado (`revert:{chave}`) e a recusa é a mesma. A segunda conferência exige a **mesma** sessão, então prova que a trava foi desta api durante o débito inteiro, commit incluído; perdida e retomada no meio não vale. A recusa é reversível e não é o modo drain (§7): mesas, fila e mãos seguem, cash-out, estorno, quarentena e gravação de fim de mão continuam, e o preenchimento com bots tenta de novo a cada 2 s. A devolução de escrow órfão também exige a trava, conferida a cada tentativa. **Janela que resta:** a trava que cai depois da segunda conferência encontra uma mesa viva comum; se outra api subir e devolver os escrows dela, o `crash_refund` baixa o ledger da mesa e o próximo fim de mão a suspende antes de gravar (regra 6), sem pagar o excesso. No escrow órfão, a janela é entre a conferência e o commit daquela devolução. Sem recovery (`Persistence:RecoverEscrowOnStartup = false`, só testes; o A6 exige ligado) não há trava.
+4. **Crash recovery** (no boot, antes de o servidor aceitar conexões): todo `table_escrow` restante → cash-out com `reason = crash_refund` no `stack` persistido (a mão em andamento é anulada, porque o escrow reflete o fim da última mão persistida). O escrow de bots volta para `house_accounts` (`house_ledger(crash_refund)`). Um escrow por transação, chave `crash:{tableId}:{seat}:{handNumber}:{userId|bot}`: rodar de novo (outro boot no meio da recuperação) não credita duas vezes. **Escrita ainda em andamento** (P-437, SEC-R192-01, D-157): antes de listar o escrow, a api toma `LOCK TABLE table_escrow IN SHARE ROW EXCLUSIVE MODE` numa transação só dela, que não grava nada e termina logo. A trava só é concedida quando toda transação que já escreveu na tabela terminou, então o fim de mão que o banco ainda **executava** na queda fica inteiro antes da listagem (ou inteiro fora, se falhou), e o buy-in com o COMMIT em voo já é devolvido nesse boot. O `limiar_app` pode tomá-la pelo `DELETE` que já tem na tabela. O prazo é o teto do ledger (5 s), num `lock_timeout` que vale só nessa transação; vencido, sai um log `Warning` e a partida segue sem esperar. Só então valem as situações abaixo: linha que muda e buy-in que aparece depois. O `UPDATE` do fim de mão que ainda executa e já segura as linhas não mistura duas mãos (P-581, D-207): ele as trava na mesma ordem de assentos do recovery (regra 5), que espera a primeira delas; sem resposta em 5 s, a partida cai sem pagar esses assentos, e o boot seguinte paga a mão inteira. Resta a escrita do processo morto que só **começasse** a travar linhas com o recovery já devolvendo a mesa: um assento sai pelo stack antigo e outro pelo novo, com a diferença no 4404 da mesa. **Linha que muda durante o recovery** (P-418, SEC-R187-02, D-152): se o COMMIT de um fim de mão estava em voo na queda, a trava espera por ele e a linha volta com outro `hand_number`; o recovery a tenta de novo com o que a trava leu (chave da mão nova, stack dela), até 5 vezes por escrow. Assim jogador e bot recebem no próprio boot. Esgotadas as tentativas, o escrow fica no banco e a partida segue. **Conferência do ledger** (P-186, D-100; P-256, D-119; P-418): logo depois da última devolução de cada mesa, antes da primeira da mesa seguinte, o ledger da mesa (Σ débitos − estornos − cash-outs com `ref_id` = mesa, como na regra 6) tem de ser igual ao escrow que resta nela (0, no caso comum), os dois lidos na mesma consulta; diferente disso sai o 4404 da mesa com `ledger − escrow` (`04` A7.3; positivo = fichas debitadas que ninguém recebeu de volta, ex.: a contribuição ao pote de quem saiu no meio da mão anulada, LED-05/P-79). É só leitura e alerta: nada muda no banco e a leitura sem resposta (teto de 5 s por mesa) vira um 4404 da mesa "ledger não conferido", sem valor (P-217), sem derrubar a partida. Se a recuperação cai no meio, as mesas já esvaziadas já foram conferidas; a que ficou com escrow é conferida no boot que devolver o último assento dela, e nenhuma é alertada de novo. A exceção é a mesa conferida com escrow restante (tentativas esgotadas, ou buy-in que apareceu depois da listagem): sai um log `Warning` com o valor que ainda volta, e quem devolver esse escrow confere a mesa de novo e pode repetir a mesma diferença num segundo 4404. Quando uma devolução falha, a api ainda vê se a mesa dela ficou sem escrow (a última devolução gravou e só a resposta se perdeu) e, se ficou, confere a mesa antes de cair com o erro original; a conferência também não para com o cancelamento da partida. Se é essa leitura do escrow que fica sem resposta, sai o 4404 "ledger não conferido", sem valor (P-217); se a mesa ainda tinha escrow, o boot seguinte a termina e confere, e pode dar um segundo 4404 dela, este com o valor. **Janela que resta** (P-297): nada no banco registra que a conferência foi feita, então a mesa fica sem o 4404 com o valor se (a) o processo morre entre o commit da última devolução dela e o log, (b) a leitura do ledger fica sem resposta, ou a do escrow depois da falha fica sem resposta e a mesa já não tinha escrow (sai só o 4404 "ledger não conferido", sem valor; P-217), ou (c) um commit sem resposta só termina no banco depois dessa verificação. Nenhuma ficha é paga errado em nenhum dos casos. **Escrow órfão** (P-402, SEC-R180-01, D-147): se a api cai com um COMMIT em voo, o recovery do boot seguinte pode não devolver o escrow (o do buy-in ainda não aparece, ou as tentativas da linha que muda se esgotam). O Matchmaker o devolve no pedido seguinte do jogador, quando o buy-in volta `ALREADY_SEATED` ou o saldo não basta: se o escrow do jogador é de uma mesa que **este processo nunca criou**, paga o `stack` persistido, lido sob a trava do escrow e não antes dela (SEC-R187-01, P-418), com a mesma chave `crash:…` (gravado como cash-out comum, então o motivo no ledger é `table_cashout`), confere o ledger da mesa contra o escrow que resta nela (diferença ou leitura sem resposta: 4404 da mesa) e tenta o buy-in de novo. Só credita apagando o escrow, então repetir não paga duas vezes. O escrow de uma mesa deste processo nunca é tocado por aqui: viva, suspensa, em quarentena, com operação em andamento ou já encerrada (`04` A7). Que a mesa do outro processo está morta vem da mesma garantia do recovery, a instância única. A **sessão de anúncio** usa a mesma devolução (P-417, D-152): com `table_escrow` do usuário e sem assento na memória, `POST /api/ads/session` pede a devolução ao laço do Matchmaker e tenta a sessão uma vez mais; o escrow de mesa deste processo não é tocado, então a segunda tentativa volta `409 SEATED`, como o Matchmaker sem resposta em 10 s. O escrow órfão de um bot espera o boot seguinte. **Instância única** (SEC-M4L-03, condição da D-052; D-057): antes do recovery (e de qualquer outro serviço), a api toma `pg_try_advisory_lock(0x4C4D6931, 1)` de **sessão** numa conexão dedicada que fica aberta enquanto o processo vive; sem a trava em `InstanceLock:WaitSeconds` (padrão 10 s), a partida falha. Se a conexão cair, a trava some junto: a api vê a queda na hora (leitura pendente na conexão; o que ninguém avisa, como a rede muda, na conferência de `InstanceLock:CheckIntervalSeconds`, padrão 10 s), tenta retomá-la a cada 1 s e, se ela segue ocupada por 5 s (ou `WaitSeconds`, se maior), outra a tomou e esta para; a espera existe porque a sessão que cai avisa antes de soltar a trava. **Sem a trava não há débito novo** (SEC-M4L2-06, D-167): cada débito do Matchmaker (entrada direta ou pela fila, buy-in de bot, recompra do humano e do bot) pergunta ao PostgreSQL (`pg_locks`, teto de 2 s, por outra conexão) se a sessão da trava ainda a segura, **antes** de debitar e de novo **depois** do débito, antes de a mesa receber as fichas. Não segura, ou o banco não respondeu: antes, recusa `SERVER_DRAINING` sem gravar nada (a mesma chave de recompra vale depois); depois, o débito é estornado (`revert:{chave}`) e a recusa é a mesma. A segunda conferência exige a **mesma** sessão, então prova que a trava foi desta api durante o débito inteiro, commit incluído; perdida e retomada no meio não vale. A recusa é reversível e não é o modo drain (§7): mesas, fila e mãos seguem, cash-out, estorno, quarentena e gravação de fim de mão continuam, e o preenchimento com bots tenta de novo a cada 2 s. A devolução de escrow órfão também exige a trava, conferida a cada tentativa. **Janela que resta:** a trava que cai depois da segunda conferência encontra uma mesa viva comum; se outra api subir e devolver os escrows dela, o `crash_refund` baixa o ledger da mesa e o próximo fim de mão a suspende antes de gravar (regra 6), sem pagar o excesso. No escrow órfão, a janela é entre a conferência e o commit daquela devolução. Sem recovery (`Persistence:RecoverEscrowOnStartup = false`, só testes; o A6 exige ligado) não há trava.
 5. **Idempotência da operação inteira** (SEC-T8-01): a `idempotency_key` fica presa ao conteúdo da 1ª operação (mesa, assento, valor; buy-in também dono e tier) e à **conta** (`wallet_operations.user_id`; recompra e estorno: o dono do escrow tem de ser a conta gravada, SEC-T8-08 a). Repetir a chave devolve o desfecho gravado, marcado como replay, sem lançamento; a mesma chave com outro conteúdo ou de outra conta dá `INVALID_AMOUNT`, sem saldo na resposta (SEC-T8-08 b). O lançamento único vem do `UNIQUE` de `chip_ledger`/`house_ledger`; o conteúdo e o desfecho, de `wallet_operations` (mesma chave, mesma transação; a operação toma `pg_advisory_xact_lock` da chave, então duas chamadas iguais ao mesmo tempo viram 1 efeito + 1 replay). **Ordem das travas** (P-137, D-141), a mesma em toda operação: (1) `pg_advisory_xact_lock` da chave da operação; (2) no estorno (de buy-in ou de recompra), a chave **original** é a (1) e a `revert:{chave}` vem depois dela; (3) no buy-in e na recompra, a linha de `users` do jogador com `FOR SHARE`, que recusa conta que não esteja `active` (§3.8.6); (4) o **assento**: a linha do `table_escrow` ou, no buy-in, que ainda não a tem, `pg_advisory_xact_lock(0x4C4D7331, hashtext('{tableId}:{seat}'))`; (5) a carteira ou a banca. **Quem já tem a conta nunca espera um assento** (P-581, D-207): com (4) e (5) na mão, o buy-in lê o escrow e recusa se o assento está ocupado ou se o jogador já tem escrow; o que essa leitura não vê não aparece até o `INSERT`, porque outro buy-in no assento espera em (4) e outro do mesmo jogador, em (5). Só o buy-in toma a trava consultiva do assento, uma por transação. O **fim de mão** é o único que trava várias linhas do escrow, e as trava do menor assento para o maior (`SELECT … ORDER BY seat FOR UPDATE` dentro da mesma instrução), qualquer que seja a ordem da lista; não toma conta nenhuma. A ordem vale no banco, sem depender da serialização do Matchmaker (antes dependia, SEC-R180-02: dois buy-ins no mesmo assento, com um fim de mão e a saída de outro bot, fechavam um ciclo). A repetição do `LedgerService` num deadlock fica só como defesa em profundidade. No crash recovery, que devolve na mesma ordem de assentos, um `UPDATE` de fim de mão que já executa não deixa mais um assento pago pela mão velha e outro pela nova (regra 4); a mistura só resta para a escrita que começa com o recovery já devolvendo a mesa. O crash recovery segue (1), (4), (5) com a chave `crash:`; o fim de mão só trava escrow; loja, recompensas e anúncios não tomam (1) a (3); a trava de instância (regra 4) é de sessão, tomada no boot com `pg_try_advisory_lock`, que não espera, noutro espaço de chaves. Quem chama **nunca** repete o efeito fora da carteira num replay: não manda `Rebuy` nem `SitDown` à mesa. Na recompra, a chave é `rebuy:{userId}:{commandId:D}`, montada no servidor a partir do `commandId` tipado (`Guid`) do hub, nunca de texto livre e nunca nula para recompra de cliente (C1, D-075; a recompra do bot usa `botrebuy:{tableId}:{seat}:{handNumber}`), e o estorno (mesa recusou depois do débito) grava a recusa na chave original (`outcome`) na **mesma transação** do crédito de volta, então repetir devolve essa recusa. O desfecho gravado é consultado antes da pré-checagem da mesa. Operação que falha (saldo, assento, valor) não grava nada: a mesma chave pode ser tentada de novo. A exceção é a chave de um buy-in estornado antes de gravar: fica recusada (regra 7). Chave com mais de 100 caracteres (ou que passe de 100 com o prefixo `revert:`) é erro de quem chama.
 6. **INV-02-LEDGER** (SEC-T8-02): a cada `PotsAwarded`, o Matchmaker confere a mesa contra o dinheiro de fora, com o livro da mesa (buy-ins + recompras − cash-outs) refeito com os eventos na ordem em que os processa: `ledger da mesa (Σ débitos − estornos − cash-outs com refId = tableId, em chip_ledger e house_ledger) == livro + pendentes` e `Σ table_escrow da mesa == livro + pendentes` ("pendente" = debitado e aceito pela mesa, com o `PlayerSeated`/`PlayerRebought` ainda na fila). No PostgreSQL, os dois lados vêm da mesma consulta (`ix_ledger_ref`, `ix_house_ledger_ref`, PK do escrow), lida **duas vezes** por fim de mão (P-160, D-084): **antes** de gravar o escrow, o lado do ledger (que não depende do escrow); divergiu → alerta `INV-02-LEDGER` e a mesa é **suspensa sem gravar a mão**, então a devolução paga o escrow do último fim de mão bom mais os débitos depois dele, todo com lastro; **depois** de gravar, o lado do escrow; divergiu → alerta e suspensão com o escrow da mão. Nos dois casos, se `ledger ≠ escrow` na leitura, a devolução pelo escrow não acerta a diferença: alerta 4404 da mesa com `ledger − escrow` (positivo inclui o que quem saiu no meio da mão anulada deixou no pote). Sem resposta na leitura de antes: a mão não é gravada (o escrow fica inteiro na anterior, atrasado: regra 2). **Com assento em quarentena ou retido** (regra 7) os dois lados continuam conferidos (SEC-M4L2-07, D-167). O lado do ledger, contra o livro **mais o que está em voo** (P-181, D-090): o desvio tem de ser uma soma de subconjunto das operações sem resposta (cash-out em quarentena e estorno de buy-in incerto: 0 ou o valor; recompra incerta de assento retido: 0 ou o débito; cash-out esperando a retenção: sempre o valor). O lado do escrow, depois de gravar: `Σ escrow == ledger` na mesma consulta, porque cada operação em voo mexe nos dois na mesma transação, tenha sido aplicada ou não. Fichas sem débito deixam o ledger abaixo de qualquer soma e não são gravadas; um débito sem mesa de valor igual a uma soma passa pelo lado do ledger: num assento na mão, a gravação o apaga do escrow e o lado do escrow acusa nessa mão (4404 da mesa); num assento fora dela, é acusado quando a operação em voo se resolve (`04` A7.2, gatilho 2, SEC-R128-03). A **regravação do escrow atrasado** (regra 2) faz as mesmas duas leituras: o lado do ledger antes de gravar, contra o livro daquele momento mais o cash-out que está saindo (o livro já o descontou e a carteira ainda não pagou), e o lado do escrow depois. **Recusa do escrow** (P-183): a gravação que o `CHECK (stack >= 0)` recusa (delta negativo: o espelho diverge do banco) não é repetida e é o gatilho 2, com a mesa suspensa sem gravar a mão. Reação em `04` A7 (D-079): sem mão nova nem dinheiro novo, escrow congelado e cash-out pago pelo escrow do assento. Mesa suspensa não confere mais a `INV-02-LEDGER`; quando ela é encerrada (todo assento pago ou devolvido), o Matchmaker lê o ledger dela uma vez, **sempre** (tenha ou não havido 4404 antes nela), e dá o 4404 da mesa com `ledger final − Σ 4404 já dados na mesa` quando isso não for 0 (P-182; P-202, SEC-R128-02, `04` A7.3); a leitura sem resposta dá o mesmo 4404 "ledger não conferido", sem valor (P-217). A soma conta só os 4404 medidos no ledger da mesa: o da mesa no gatilho 2 (`ledger − escrow`) e o da devolução pelo escrow recusada; o de assento sem escrow (fichas sem lastro, nunca debitadas) fica de fora.
 7. **Falha da carteira no laço do Matchmaker** (SEC-M4L-01; D-057): cada operação do ledger tem um teto de 5 s (conexão, trava da chave, instruções e commit). No laço, cada chamada tem até 3 tentativas curtas (50 e 200 ms entre elas) e cada evento de um `TableUpdate` é tratado à parte: um que falha não derruba os seguintes. Cash-out (ou estorno de um buy-in cuja resposta se perdeu) que esgota as tentativas põe o assento em **quarentena**: o jogador sai do registro e é avisado da saída na hora (como num cash-out comum), o assento fica bloqueado (o escrow ainda o ocupa) e o cash-out é repetido **fora do laço**, com a mesma chave, em 1, 2, 5, 10 e depois a cada 30 s, até pagar (ou `NOT_SEATED`: não havia escrow). A mesa só é destruída depois. Cash-out que a carteira **recusa** (no laço, ou na repetição com código ≠ `NOT_SEATED`) não deixa mais o escrow órfão: a mesa é suspensa e o escrow do assento volta com a chave `{chave}:e` (`04` A7, gatilho 3; SEC-T8-03). Com quarentena na mesa, a `INV-02-LEDGER` dela continua valendo nos dois lados, com o que está em voo (regra 6). Assento há mais de **5 min** em quarentena ou retido pela mesma operação: log `Critical` e contador `LongHeldSeats`, que vira alerta (§7; SEC-M4L2-07, D-167); a repetição continua. Gravar o escrow do fim de mão que falha deixa o da mão anterior inteiro, ou esta inteira se gravou sem resposta (uma instrução só; a próxima grava por cima; o crash recovery usa o que estiver lá); a falha que o `CHECK` recusa não é repetida (P-183, regra 6). O assento retido fica sempre na mesma mão das outras cadeiras (SEC-R117-04). **Cash-out com o escrow atrasado** (P-162, D-090; `04` A7.1.1): nenhum cash-out é pago contra o escrow atrasado (nem o de quem perdeu a mão, que caberia nele). Antes de pagar quem sai, o Matchmaker faz a regravação (regra 2) no laço, com as tentativas do laço; sem resposta, o cash-out vai para a quarentena **sem ir à carteira** e espera a **rodada da regravação da mesa** (P-201, SEC-R128-01, D-100): uma por mesa, no ritmo da quarentena (1, 2, 5, 10 e depois 30 s), com **uma** tentativa e as leituras com teto curto (500 ms; a gravação fica só com o teto do ledger, porque abandonada poderia gravar depois), por mais assentos que esperem; enquanto há rodada marcada, o cash-out seguinte da mesa só entra nela, sem tentar a regravação de novo. Rodada que dá certo (ou um fim de mão gravado no meio) devolve cada cash-out que esperava à repetição fora do laço, com a mesma chave e o valor da mesa; mesa suspensa no meio (inclusive pela conferência da regravação) devolve-o como devolução pelo escrow (a mão não gravada é anulada para todos). Um cash-out em quarentena que volta `INVALID_AMOUNT` com o escrow atrasado também espera a rodada e repete com a mesma chave (a recusa não gravou nada); não é o gatilho 3. **Buy-in incerto** (SEC-M4L2-01, D-068): no buy-in, humano e de bot, um replay que volta depois de uma tentativa que lançou é **incerto**, porque pode ser o commit da própria tentativa (resposta perdida) ou uma operação antiga com a mesma chave. A chave do humano é só do servidor, `buyin:{tableId}:{seat}:{nonce}`, com nonce aleatório novo a cada pedido (P-136, D-074, D-100): o `JoinMatchmaking` não leva chave e o `commandId` do cliente não entra nela (repassá-lo exige nova revisão do Security; os testes que repetem a chave usam a costura `MatchmakerServices.BuyInNonceFactory`, nula em produção), então o replay incerto é quase sempre o commit da própria tentativa; a regra continua como defesa em profundidade. Ninguém senta: o Matchmaker estorna com `revert:{chave}` pelo cash-out, que só credita apagando o escrow do assento (commit desta vez → as fichas voltam; operação antiga → `NOT_SEATED`, sem efeito), libera o assento (estorno sem resposta → quarentena) e recusa o pedido com `SERVER_DRAINING`; contador `UncertainBuyIns`. **Buy-in em voo** (P-137, SEC-FX-02, D-141): quando as tentativas esgotam, o débito pode ainda não ter aparecido. O estorno do buy-in toma primeiro a trava da chave original (regra 5), então um commit em voo termina antes e o estorno paga o escrow dele; sem resposta no teto de 5 s, o assento segue em quarentena. Se a chave original não tem nada gravado, o estorno grava nela, na mesma transação, o buy-in com `outcome = SERVER_DRAINING` (saldo intacto, sem lançamento) e volta `NOT_SEATED`: uma tentativa que chegue depois recebe essa recusa, sem débito nem escrow. O estorno só paga o escrow do dono daquele buy-in, e inteiro; stack diferente do buy-in é bug (`INVALID_AMOUNT`, gatilho 3 de `04` A7). Vale para humano e bot, igual em memória e no PostgreSQL. Replay sem tentativa que lançou continua recusado como na regra 5. Tratar o replay depois de uma tentativa que lançou como sucesso só vale para chaves geradas pelo servidor e conferidas como novas antes da 1ª tentativa: cash-out (regra 3), recompra (o desfecho gravado é consultado antes, regra 5) e os estornos e devoluções derivados delas. **Recompra incerta** (P-94, SEC-T8-07 / C3, D-075): a recompra (humano e bot) fica **incerta** quando o débito esgota as tentativas (pode ter sido gravado sem resposta) ou quando a mesa recusou e o estorno esgota as tentativas ou volta com erro. Nos três casos a mesa não recebe nada e o Matchmaker grava em memória o desfecho **"estorno pendente"** da chave: repetir a chave devolve a recusa (débito sem resposta: `SERVER_DRAINING`; mesa recusou: o código da mesa), nunca "aplicada", e nunca debita de novo nem vai à mesa (outro `amount` com a mesma chave: `INVALID_AMOUNT`). Débito ou estorno **sem resposta**: o assento fica **retido** até o estorno resolver: o stack dele vai ao escrow nos fins de mão **por delta** (regra 2; P-146, D-084), na mesma instrução e na mesma mão das outras cadeiras (o escrow guarda o débito incerto; gravar o stack da mesa por cima apagaria as fichas, e somar o débito ao stack criaria fichas no crash recovery se ele não foi gravado; o delta não faz nenhum dos dois), nova recompra no assento é recusada (`SERVER_DRAINING`), a `INV-02-LEDGER` da mesa conta o débito como em voo (regra 6) e, se o jogador sair, o cash-out espera (o assento fica bloqueado como na quarentena). Assim o crash recovery no meio da retenção (regra 4) paga o stack da mesa do retido, mais o débito se ele foi gravado e não estornado, e não cria nem perde fichas (SEC-R112-01, SEC-R112-04). O estorno `revert:{chave}` é repetido **fora do laço** (mesmo ritmo da quarentena) até responder: estornou → a chave passa a guardar a recusa no banco (regra 5, mesma transação); sem débito gravado (`FindTopUpAsync` sem a chave) → nada a desfazer, e a chave fica livre como em toda operação que falha (regra 5). Com a resposta, o Matchmaker faz o cash-out que esperava e solta o assento; o escrow não precisa de gravação à parte (acompanhou a mesa por delta, e o estorno, se houve, tirou o débito dele). Estorno que **volta com erro** (a carteira respondeu e recusou: só por bug) não é repetido: a chave fica "estorno pendente" em memória e a mesa é suspensa (`04` A7, gatilho 4): no laço, antes do próximo fim de mão, então o escrow guarda o débito e a devolução pelo escrow o paga de volta; na repetição fora do laço, o escrow do retido acompanhou a mesa por delta e ainda guarda o débito confirmado (`stack da mesa + débito`), então a devolução pelo escrow o paga de volta, sem 4404 (P-161, D-084). Depois que a suspensão tira o jogador, a repetição da chave volta `NOT_SEATED` (continua recusa, nunca "aplicada"). Contador `UncertainRebuys`. Depois de reiniciar, o jogador não está mais sentado (crash recovery), então a chave não alcança a mesa: `NOT_SEATED`, ou `INVALID_AMOUNT` noutra mesa.
@@ -988,6 +1378,116 @@ Migração `AccountLinkAndDeletion`; as tabelas e colunas estão no DDL acima. O
 Um trigger em `users` recusa tirar uma conta de `deleted` e só deixa `deleting` virar `deleted`. A função da M4-T39 que limpa as compras é chamada por `limiar_finalize_deletion`, na mesma transação.
 
 **Também mudou com a exclusão:** o motivo `account_deleted` entra como saída nas consultas de conservação (`Limiar.LoadTest/sql/conservation.sql`, `docs/qa/economy-queries.sql`, `docs/qa/ajuste-manual-diagnostico.sql`), sem ser ralo da economia; o cache de saldo (regra 8) descarta a conta na marcação; e o job de multi-conta por aparelho ignora a conta excluída, que não tem mais aparelho (a regra por rede continua valendo).
+
+### 5.2 Migração da compra de fichas (M4-T39, D-208)
+
+> Proposta, com a §3.9. A migração `ChipPurchases` só é escrita depois do merge do `fix/` da P-581.
+
+```sql
+-- ledger_reason ganha: 'chip_purchase', 'purchase_refund', 'purchase_refund_reversed'
+CREATE TABLE purchase_intents (               -- abertura: feita antes da cobrança (§3.9.2)
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),   -- vai à loja; nunca o userId
+  user_id      uuid NOT NULL REFERENCES users(id),
+  store        varchar(6)  NOT NULL CHECK (store IN ('google','apple')),
+  sku          varchar(40) NOT NULL,
+  device_mark  bytea NOT NULL CHECK (octet_length(device_mark) = 32),
+  created_at   timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX ix_purchase_intents_user   ON purchase_intents (user_id, created_at);
+CREATE INDEX ix_purchase_intents_device ON purchase_intents (device_mark, created_at);
+
+CREATE TABLE purchases (                      -- um pagamento da loja; nunca apagada pela api
+  id                   bigserial PRIMARY KEY,           -- id interno: é o que vai ao ledger e ao log
+  user_id              uuid REFERENCES users(id),       -- nulo: sem conta, ou conta excluída
+  intent_id            uuid,                            -- sem FK de propósito: ver as travas
+  store                varchar(6) NOT NULL CHECK (store IN ('google','apple')),
+  store_transaction_id varchar(64),                     -- orderId | transactionId; nulo só em pendente ou sem pedido
+  purchase_token       text,                            -- Google: consumir e consultar; apagado na exclusão
+  token_hash           bytea,                           -- SHA-256 do token; idem
+  sku                  varchar(40) NOT NULL,            -- o da loja; sempre um da tabela
+  chips                bigint NOT NULL CHECK (chips > 0),   -- fixado na 1ª gravação
+  price_micros         bigint,                          -- o que a loja informou
+  currency             char(3),
+  country              varchar(3),
+  is_test              boolean NOT NULL DEFAULT false,
+  state                varchar(10) NOT NULL
+                       CHECK (state IN ('pending','canceled','credited','voided','refunding','refunded','rejected')),
+  reject_reason        varchar(12),
+  refund_via           varchar(8) CHECK (refund_via IN ('store','external')),
+  refund_count         integer NOT NULL DEFAULT 0,      -- o n das chaves iapref e iaprev
+  refund_debited       bigint  NOT NULL DEFAULT 0 CHECK (refund_debited >= 0),
+  debt                 bigint  NOT NULL DEFAULT 0 CHECK (debt >= 0),
+  refund_strike        boolean NOT NULL DEFAULT false,  -- conta para a suspensão (§3.9.8)
+  partial_refund       integer,                         -- milésimos de %, se a loja devolveu só parte
+  device_mark          bytea,
+  device_release_on    date,                            -- só em conta excluída: dia em que a marca é apagada
+  store_checked_at     timestamptz NOT NULL,            -- signedDate (Apple) ou início da consulta (Google)
+  created_at           timestamptz NOT NULL DEFAULT now(),
+  purchased_at         timestamptz,                     -- data do pagamento na loja
+  pending_seen_at      timestamptz,                     -- 1ª vez vista pendente (§3.9.6)
+  credited_at          timestamptz,                     -- 1º crédito; nunca volta a nulo
+  consumed_at          timestamptz,
+  refund_requested_at  timestamptz,                     -- comando do PO
+  refunded_at          timestamptz,
+  store_refunded_at    timestamptz,                     -- a loja também devolveu
+  alerts_due           integer NOT NULL DEFAULT 0,      -- bits do que se faz uma vez só (alertas, cálculo de repasse): devidos...
+  alerts_sent          integer NOT NULL DEFAULT 0,      -- ...e já feitos
+  UNIQUE (store, store_transaction_id),
+  UNIQUE (store, token_hash),
+  CHECK (store_transaction_id IS NOT NULL OR state IN ('pending','canceled','rejected')),
+  CHECK ((state = 'rejected') = (reject_reason IS NOT NULL)),
+  CHECK ((state = 'refunded') = (refund_via IS NOT NULL)),
+  CHECK (state NOT IN ('credited','refunding') OR credited_at IS NOT NULL),
+  CHECK (user_id IS NOT NULL OR debt = 0),
+  CHECK (user_id IS NULL OR refund_debited + debt = CASE WHEN state IN ('refunding','refunded') THEN chips ELSE 0 END)
+);
+CREATE INDEX ix_purchases_user   ON purchases (user_id, id);
+CREATE INDEX ix_purchases_intent ON purchases (intent_id) WHERE intent_id IS NOT NULL;
+CREATE INDEX ix_purchases_device ON purchases (device_mark) WHERE device_mark IS NOT NULL;
+CREATE INDEX ix_purchases_debt   ON purchases (user_id, id) WHERE debt > 0;
+CREATE INDEX ix_purchases_work   ON purchases (state) WHERE state IN ('pending','refunding') OR consumed_at IS NULL;
+
+CREATE TABLE purchase_settings (              -- uma linha só (§3.9.9)
+  id             boolean PRIMARY KEY DEFAULT true CHECK (id),
+  sales_enabled  boolean NOT NULL DEFAULT true,
+  sandbox_until  timestamptz,
+  updated_at     timestamptz NOT NULL DEFAULT now(),
+  CHECK (sandbox_until <= updated_at + interval '14 days')
+);
+```
+
+A migração cria a linha única de `purchase_settings`. A conta, o SKU, as fichas, a loja e o número da transação não mudam depois de gravados. O número só passa de nulo a um valor, e `credited_at` também; um trigger do `limiar_owner` recusa o resto. Quem anula `user_id` é só a exclusão.
+
+**Ordem das travas.** A compra entra **no fim** da ordem da §5 regra 5, sem mudar o que já existe:
+1. a trava de quem chama. Na compra, **uma chave por loja**: `iaptx:google:{hash do token}` e `iaptx:apple:{número}`, a mesma para app, aviso, lista e comando; as marcas de aparelho, em ordem, na abertura; a chave de sempre no resto;
+2. no crédito de teste, a trava do dia, `iaptest:{data UTC}`;
+3. a linha de `users`, `FOR SHARE`, no crédito e na abertura;
+4. `table_escrow`, só em quem já o trava hoje;
+5. a carteira;
+6. as linhas de `purchases` da conta, com `FOR UPDATE`, em ordem de `id`, **sempre lidas depois da carteira**.
+
+**Toda instrução que toca mais de uma linha de `purchases` as trava antes, em ordem de `id`**: a limpeza de 5 anos (com `SKIP LOCKED`) e o `compra revisar`, inclusive. O `intent_id` não tem chave estrangeira porque o `ON DELETE SET NULL` atualizaria compras na ordem das aberturas e fecharia ciclo com o abate (SEC-R244-04).
+
+A linha é procurada pelo hash do token **ou** pelo número: depois da exclusão o hash é nulo, e basta a trava da linha.
+
+Quem precisa da conta antes de travar a carteira lê a compra sem trava e confere de novo no passo 6. Retirada em que a carteira sumiu: a conta foi excluída no meio; só o estado muda. A exclusão trava `users`, a carteira e então as compras, na mesma ordem. O `fix/` da P-581 mexe nos passos 3 a 5: na etapa 2, esta lista é conferida contra o que ele deixar na regra 5.
+
+**Funções**
+
+| Função | Quem executa | Faz |
+|---|---|---|
+| `limiar_settle_chip_debt(user, credit_key)` | `limiar_app`, com os próprios direitos (não é `SECURITY DEFINER`) | O abate de §3.9.8. Trava a carteira ela mesma; sem dívida, é uma leitura no índice parcial |
+| `limiar_finalize_deletion` | como hoje | Ganha §3.9.10 |
+| `limiar_purge_personal_data` | como hoje | Ganha os três prazos de compra de §3.8.8. Muda o tipo de retorno, então a migração a apaga e recria, com o `REVOKE` |
+
+**Privilégios do `limiar_app`:** `purchase_intents`: `SELECT, INSERT`. `purchases`: `SELECT, INSERT` e `UPDATE` só das colunas de estado, número, token, dinheiro da loja, dívida, datas e alertas; **sem** `UPDATE` de `user_id`, `sku`, `chips`, `store` e `device_mark`, e **sem** `DELETE`. `purchase_settings`: `SELECT` e `UPDATE` das duas chaves e de `updated_at`. `ledger_reason` novo não pede grant.
+
+**Roteiros que mudam junto:** `ajuste-manual.sql` (abate na mesma transação) e o desfazer dele, que só tira o que ainda houver de saldo e recusa o resto, como hoje; `ajuste-manual-diagnostico.sql` (D9), `economy-queries.sql` e `conservation.sql`, com os três motivos novos; `conta-excluir-achar.sql` (recibo); `integrity-watch.sh` (os `Critical` de 4802 a 4812).
+
+**Restaurar um backup** (P-622). O banco volta no tempo, e o dinheiro não. Antes de a api abrir, o passo que reaplica as exclusões (§3.8.6) também **desliga a venda e o sandbox**. O PO só religa depois de:
+1. **Refazer os comandos dele.** Um reembolso pago por fora (Pix) voltaria como `credited`, porque nenhuma loja o conhece. Por isso o `export-deletions.sh` passa a mandar para fora, de hora em hora e cifrado, a lista dos comandos `compra` dos últimos 40 dias: data, comando, loja, número da transação e id interno; em `revisar`, a conta. Sem operador nem motivo.
+2. **Rodar `compra conferir --dias 90`**, que reconsulta cada creditada. A lista do Google só tem 30 dias, e o backup pode ter 40.
+3. **Compras feitas depois do dump:** na Apple, a varredura do boot as relê (30 dias) e credita de novo se a abertura estiver no backup. No Google não há lista de compras pagas: com o aviso já aceito e a compra consumida, só o e-mail do jogador com o recibo a revela.
 
 ---
 
@@ -1031,7 +1531,8 @@ Um trigger em `users` recusa tirar uma conta de `deleted` e só deixa `deleting`
 │   │       ├── Wallet/                  # IWalletService/IEscrowStore: InMemory* (M2) → Pg* (M4)
 │   │       ├── Ads/  Security/Jobs/  Persistence/   # SsvVerifier, jobs anti-colusão, PersistenceWorker
 │   │       ├── Projections/             # Projector (DomainEvent → DTO por destinatário)
-│   │       ├── Api/                     # Auth, Wallet, Rewards, Ads (SSV), Shop
+│   │       ├── Purchases/               # M4-T39: lojas, avisos, varredura e comandos do PO (§3.9)
+│   │       ├── Api/                     # Auth, Wallet, Rewards, Ads (SSV), Shop, Purchases
 │   │       └── config/                  # economy.json, bots.json
 │   ├── tests/
 │   │   ├── Limiar.Engine.Testing/       # SeededRandomSource (xoshiro256**), RiggedDeckProvider, builders. Só testes/simulador
@@ -1163,4 +1664,5 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 | 2026-12-24 | D-186 | §7 (M4-T36, P-190 e P-524; Security revisa): o alerta do monitor sai pelo `sendMessage` do Telegram no lugar do POST de texto puro; log de erro do proxy Caddy com IP mascarado e `access_token` coberto. Sem mudança no contrato SignalR nem em código do servidor | Backend & Engine Dev |
 | 2026-12-24 | D-197 | Código da M4-T33 (Security revisa: auth, ledger, dados pessoais): §3.8 implementada, com as duas regras do pedido pela web aprovadas pelo PO; §3.7: conta suspensa é recusada **sem revogar a chave** (P-565) e o acesso em uso cai em até 15 s (P-566 a); §3.8.6: lista de exclusões de hora em hora e reaplicação na restauração (P-541), prazo do Google nos backups (D-192); §3.8.8: prazos dentro da função do banco; §4, §5 (DDL, regra 5) e §5.1 com o esquema final e `limiar_expire_deletion_wait`. `protocolVersion` igual | Backend & Engine Dev |
 | 2026-12-24 | D-198 | §3.7 (P-560, SEC-R236-01; Security revisa, toca SSV): o `ad_unit` do SSV é comparado pelo número do bloco, com as duas formas aceitas na configuração; lista inválida, ou ausente fora de Staging/Development, recusa em vez de aceitar tudo (logs `4208`, `4210` e `4211`). Sem mudança de contrato (`protocolVersion` 1) | Backend & Engine Dev |
-| 2026-12-25 | D-207 | §5 regra 5 (`fix/p581-deadlock-ledger`, P-581; Security revisa, toca o ledger e a concorrência): ordem única das travas garantida no banco: o buy-in toma a trava do assento antes da conta, e o fim de mão trava os assentos em ordem crescente. Sem migração e sem mudança no contrato SignalR (`protocolVersion` 1) | Backend & Engine Dev |
+| 2026-12-25 | D-207 | §5 regras 4 e 5 (`fix/p581-deadlock-ledger`, P-581; Security revisa, toca o ledger e a concorrência): ordem única das travas garantida no banco: o buy-in toma a trava do assento antes da conta, e o fim de mão trava os assentos em ordem crescente, então o que já executa não mistura mais duas mãos no crash recovery (P-616). Sem migração e sem mudança no contrato SignalR (`protocolVersion` 1) | Backend & Engine Dev |
+| 2026-12-25 | D-208 | M4-T39, etapa 1 (spec; Security revisa: ledger, dados pessoais, entrada anônima nova): §3.9 nova (rotas, travas, consulta ao Google e à Apple, estados da compra, avisos e varredura, reembolso com dívida, comandos do PO, exclusão, recibo como fato na exclusão pela web, P-573) e §5.2 nova (tabelas, travas, funções, grants); §3.7 (rotas e `chipDebt`), §3.8.6 (conta suspensa recebe o que já pagou; conta saindo não), §3.8.7, §3.8.8 (prazos) e §6. Testes IAP-34 a IAP-47. Correções da revisão do Security (SEC-R244-01 a 12). `protocolVersion` igual; sem dependência nova | Backend & Engine Dev |
