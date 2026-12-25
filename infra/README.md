@@ -729,20 +729,26 @@ grep -E '^ASPNETCORE_ENVIRONMENT=' .env                  # tem de ser Staging ou
 docker tag limiar-api:local limiar-api:antes             # guarda a api atual, para voltar
 ```
 Se aparecer `Production`, troque por `Staging` no `.env`: com `Production` a api recusa os anúncios de teste. Agora siga
-**"Atualizar"**, passos 1 a 4, e rode a migração entre o passo 1 e o 2, porque há tabelas novas (conta excluída e compra):
+**"Atualizar"**, passos 1 a 3 (build, drain e monitor). No lugar do passo 4, faça a troca assim, porque há tabelas novas e a trava de
+restauração estreia aqui:
 ```bash
-docker compose run --rm --build migrate; echo "saiu $?"  # lista as migrações, a última é a ChipPurchases, e "saiu 0"
+docker compose stop api
+docker compose run --rm --build migrate; echo "saiu $?"  # lista as migrações, a última é a RestoreHold, e "saiu 0"
+./backup/release-restore-hold.sh parada --operador po --motivo 'primeiro deploy da trava' --sem-conferir
+docker compose up -d api
 ```
-Depois do passo 4 de "Atualizar":
+A liberação responde `LIBERADA` ou "A trava está aberta: nada a liberar"; as duas servem. Conferir:
 ```bash
 docker compose ps api                                    # healthy
 docker compose logs api | grep "conectou como"           # limiar_app
 ./postgres/verify-roles.sh && ./smoke.sh                 # tudo "recusado"; "Tudo ok."
 ```
-- **A migração falhou:** não troque a api. A antiga continua no ar; mande a mensagem de erro ao Orquestrador.
+- **A migração falhou:** ponha a api antiga de volta com `LIMIAR_API_IMAGE=limiar-api:antes docker compose up -d api` e mande a
+  mensagem de erro ao Orquestrador.
 - **A api nova não ficou `healthy` ou o `smoke.sh` falhou:** guarde o log (`docker compose logs api > /root/limiar-api-falha.log`) e
   volte a imagem com `LIMIAR_API_IMAGE=limiar-api:antes docker compose up -d api && ./smoke.sh`. O banco fica como está: as
-  migrações só acrescentam. Não publique o site e chame o Orquestrador.
+  migrações só acrescentam. Não publique o site e chame o Orquestrador: com
+  a api antiga por mais de 1 hora, a lista de excluídas para de sair ("Voltar para a imagem anterior da api").
 
 **3. Ligar a lista de contas excluídas** (P-541): seção "Lista de contas excluídas, de hora em hora", com um monitor **só dela**.
 - **Certo:** o primeiro envio diz `cópia remota conferida`, `crontab -l | grep export-deletions` mostra **uma** linha e, depois do

@@ -388,7 +388,7 @@ A "melhor mão" do showdown (§5.1) continua só nas cartas e só para quem cheg
 
 ### 4.5 Conta guest: sessão perdida e bloqueios (D-054)
 
-A conta é criada **em silêncio** no 1º acesso (`03` §3.7, `POST /api/auth/guest`; com o perfil da loja, §4.8.1): não existe tela de login, cadastro nem pergunta nossa. O jogador só vê algo quando o servidor diz que o app **não pode mais continuar com a conta que tinha**. O cliente não decide isso (`AGENTS.md` §4, regra 1): reage ao código de erro. Mesmo desenho dos estados terminais de `§4.3` (tela cheia, opaca, engole todo toque, região "viva" para leitor de tela, só `PixelPanel` e tokens, sem asset novo); o lobby e a mesa ficam montados por baixo.
+A conta é criada **em silêncio** no 1º acesso (`03` §3.7, `POST /api/auth/guest`; com o perfil da loja, §4.8.1): não existe tela de login, cadastro nem pergunta nossa. Antes dela só vem a checagem de idade da loja (§4.9). O jogador só vê algo quando o servidor diz que o app **não pode mais continuar com a conta que tinha**. O cliente não decide isso (`AGENTS.md` §4, regra 1): reage ao código de erro. Mesmo desenho dos estados terminais de `§4.3` (tela cheia, opaca, engole todo toque, região "viva" para leitor de tela, só `PixelPanel` e tokens, sem asset novo); o lobby e a mesa ficam montados por baixo.
 
 | Estado | Gatilho (`03` §3.7) | Título | Texto | Ação |
 |---|---|---|---|---|
@@ -457,7 +457,7 @@ Avisos (PT-BR, banner acima do botão `RESGATAR`; erro em `danger`, aviso em `su
 
 O consentimento usa o **UMP** (User Messaging Platform) que já vem no `google_mobile_ads`: nenhuma dependência nova. A tela do consentimento é do SDK (a UI é do Google); o app não desenha nada e não tem asset novo.
 
-**Quando roda.** Dentro do `RewardedService.watch()`, no toque num slot de vídeo e **antes** do pedido da sessão ao servidor e de qualquer `MobileAds.initialize`/`RewardedAd.load`. O app não fala com o Google na abertura, e quem nunca toca num vídeo nunca vê o aviso de consentimento. A única outra chamada é a do **Perfil** (abaixo, D-104 e D-110): ao abrir, num build com bloco de anúncio, ele atualiza as informações de consentimento (`requestConsentInfoUpdate`), sem mostrar formulário e sem pedir anúncio, e não repete enquanto a última atualização bem-sucedida tiver menos de 24 h (P-272, D-118). A ordem do `watch()` é: conta → ID do bloco → **consentimento** → `POST /api/ads/session` → anúncio. O consentimento antes da sessão evita deixar um nonce aberto no servidor para um anúncio que não vai carregar.
+**Quando roda.** Dentro do `RewardedService.watch()`, no toque num slot de vídeo e **antes** do pedido da sessão ao servidor e de qualquer `MobileAds.initialize`/`RewardedAd.load`. O app não fala com o AdMob na abertura, e quem nunca toca num vídeo nunca vê o aviso de consentimento. A única outra chamada é a do **Perfil** (abaixo, D-104 e D-110): ao abrir, num build com bloco de anúncio, ele atualiza as informações de consentimento (`requestConsentInfoUpdate`), sem mostrar formulário e sem pedir anúncio, e não repete enquanto a última atualização bem-sucedida tiver menos de 24 h (P-272, D-118). A ordem do `watch()` é: conta → ID do bloco → **consentimento** → `POST /api/ads/session` → anúncio. O consentimento antes da sessão evita deixar um nonce aberto no servidor para um anúncio que não vai carregar.
 
 **O que o fluxo faz** (`core/ads/consent.dart` define o contrato e a regra; `core/ads/consent_gateway.dart` é o único que fala com o UMP): (1) `requestConsentInfoUpdate` (com `tagForUnderAgeOfConsent: false`: o app é 18+, ver `docs/release/termos.md`), (2) `loadAndShowConsentFormIfRequired` (só mostra se o Google exigir; o passo 1 nunca corre em dobro com o do Perfil, ver abaixo), (3) lê `canRequestAds` e o `ConsentStatus`. Uma falha de rede no passo 1 **não** bloqueia por si: vale o `canRequestAds` guardado da sessão anterior, como o Google recomenda. O app **não** guarda o resultado: o fluxo é refeito a cada vídeo (o formulário só aparece se o Google exigir); quem guarda a escolha entre sessões é o SDK (D-104).
 
@@ -503,7 +503,7 @@ O contrato é o `03` §3.8. O app só mostra o que o servidor diz e manda a inte
 
 #### 4.8.1 Entrada na abertura
 
-A conta nasce num ponto só do app (`AuthSession`), que é onde entram passos futuros da abertura.
+A conta nasce num ponto só do app (`AuthSession`), e só depois da checagem de idade (§4.9).
 
 | Situação | O que o app faz |
 |---|---|
@@ -578,6 +578,90 @@ Canal próprio `tech.mastsoft.limiar/store_account`, sem pacote no `pubspec` (D-
 | Configuração de build | `-PplayGamesAppId=<id do projeto do Play Games>` e `-PplayGamesServerClientId=<client id Web do servidor>`. Debug sem eles: loja indisponível. **Release sem eles falha**, e `tools/check_release_defines.sh` recusa os fictícios | Capability Game Center (`Runner.entitlements`); o id é o do app |
 
 Os ids dos consoles entram só na configuração do build, nunca no repositório. Sem a parte nativa, ou sem os IDs, o app trata a loja como **indisponível** e segue como convidado.
+
+### 4.9 Idade na abertura (M4-T43, D-205, D-213)
+
+Regra em `02` §8.3; o que a lei e as lojas pedem em `docs/release/politica-das-lojas.md` §7.4. **A cada abertura do app**, antes de criar ou retomar a conta e antes de qualquer contato com anúncio, o app pergunta à loja a faixa de idade. Não existe pergunta nossa de idade nem de data de nascimento. Sem asset novo.
+
+**Abertura** é cada vez que o app começa do zero (o `main` roda). Voltar do segundo plano não conta, mesmo dias depois: limite conhecido. O lado nativo não guarda resultado. O `hub.start()` só roda depois da liberação.
+
+#### 4.9.1 O que acontece
+
+| Sinal | O que o app faz |
+|---|---|
+| **18 ou mais** (`adult`) | Entra (§4.8.1). A compra de fichas pode abrir (M4-T40) |
+| **Menor de 18** (`minor`) | Tela de bloqueio (§4.9.2). Nenhuma conta é criada nem retomada, o hub não conecta, nenhum anúncio |
+| **Sem sinal** (`none`): não compartilhado, verificação pendente, erro, sem Play Store, sistema antigo, build sem a parte nativa, demora | Entra, sem aviso. A compra fica fechada, com o recado de `02` §8.3 quando o jogador tentar |
+
+**Espera.** A loja pode abrir uma tela do sistema pedindo autorização, então um limite curto cortaria a resposta de quem ainda está lendo:
+
+| Tempo desde o pedido | O que aparece |
+|---|---|
+| 0 a 1 s | Só o fundo (`felt900`): quem já autorizou não vê nada piscar |
+| 1 s | `Conferindo sua idade com a loja…` (região "viva") |
+| 10 s | O mesmo texto e o botão `ENTRAR SEM CONFIRMAR` (toque = sem sinal) |
+| 2 min | Entra sozinho, como sem sinal |
+
+**Resposta atrasada.** O pedido continua valendo depois de entrar. Chegou `adult`: só libera a compra, sem aviso. Chegou `minor`: o app para o hub (`stop()`, para poder voltar), desmonta o jogo e mostra o bloqueio; se havia mesa, o servidor trata como desconexão. Depois de um `minor`, **nesta abertura só um `adult` desbloqueia**.
+
+- **Pedido de conta já enviado** (criar, renovar, trocar, excluir) termina e o resultado é **gravado**, mas nenhum token é entregue: descartar um par novo perderia a conta.
+- **Vídeo em andamento:** o app confere a trava antes do consentimento, da sessão, de carregar e de mostrar. Anúncio já na tela não é interrompido; ao fechar, aparece o bloqueio.
+- **Um pedido por vez:** quem pedir com outro em voo espera o mesmo. Depois de 2 min sem resposta, um novo toque abre outro; do antigo, só um `minor` ainda vale.
+
+**Quem entrou sem sinal e quer comprar** não precisa reabrir o app: a tela de compra (M4-T40) pode refazer o pedido por um toque, com a mesma regra (um `minor` ali também bloqueia o app). Se o Google responder `VERIFICATION_REQUIRED`, é a Play Store que resolve: o recado manda abri-la.
+
+**Nada é guardado.** O resultado vive só na memória e é pedido de novo na próxima abertura. Nem a faixa nem o resultado vão para log, anúncio ou servidor. A única exceção é o "liberada ou não" ao abrir uma compra (`03` §3.9.3).
+
+#### 4.9.2 Tela de bloqueio
+
+Desenho de §4.3 (tela cheia, opaca, `PixelPanel`). O voltar do sistema fecha o app.
+
+- Título `Só para maiores de 18 anos`.
+- Texto `A loja deste aparelho informou que quem usa esta conta tem menos de 18 anos. Por isso o Limiar não abre aqui.`
+- Texto `Se a idade estiver errada, corrija na sua conta <Google|Apple> e toque em CONFERIR DE NOVO. Só a loja muda essa informação. Para ajuda ou para excluir a conta, escreva para mastsoftware.contato@gmail.com.`
+- No iPhone e no iPad, também o caminho: `Ajustes > seu nome > Informações Pessoais > Faixa etária para Apps` (nome em português a conferir em aparelho, P-598). A Apple guarda a resposta: quem fez 18 pode precisar atualizá-la ali.
+- Se há conta guardada no aparelho: `Código da conta`, o código, `Um responsável pode pedir a exclusão desta conta por esse e-mail.` e o botão `COPIAR CÓDIGO`. O código é lido do aparelho, sem falar com o servidor.
+- Botões `CONFERIR DE NOVO` (novo pedido, com a mesma espera; aos 10 s o botão é `VOLTAR`, e sem resposta a tela continua bloqueada) e `COPIAR E-MAIL` (vira `COPIADO`).
+
+O app não apaga a conta nem os tokens: se a loja estava errada, tudo volta. A contestação (art. 27 do Decreto 12.880; leitura nossa) é a correção na loja mais o atendimento por e-mail. O atendimento não libera o app: explica a correção, trata exclusão e reembolso e desfaz exclusão agendada, cujo aviso (§4.8.4) quem está bloqueado não vê. Nunca pede nem guarda documento.
+
+#### 4.9.3 Leitura do sinal
+
+A ponte nativa recebe da loja dois limites, inferior e superior, e devolve ao Dart só `adult`, `minor` ou `none`:
+
+1. inferior ≥ 18 → `adult`;
+2. senão, superior preenchido e **≤ 18** → `minor`;
+3. senão → `none`.
+
+| Loja | Inferior | Superior | Resultado |
+|---|---|---|---|
+| Google | 18 | — | `adult` |
+| Google | 16 | 17 | `minor` |
+| Google | — | — | `none` (não compartilhado) |
+| Google | 15 | — | `none` (só com faixa personalizada, que não usamos) |
+| Apple | 18 | — | `adult` |
+| Apple | — | 12 | `minor` (região com cortes próprios) |
+| Apple | 13 | 15 | `minor` (idem) |
+| Apple | 16 | 17 | `minor` (idem) |
+| Apple | — | **18** | `minor`: com um corte só, o superior é o próprio corte pedido, não a idade máxima ([documentação](https://developer.apple.com/documentation/declaredagerange/agerangeservice/agerange/upperbound)) |
+
+A forma de confirmação (autodeclarada, documento, cartão) não muda o resultado (`politica-das-lojas.md` §7.4.4). A regra fica numa função pura em cada linguagem, com a mesma tabela.
+
+#### 4.9.4 Ponte com o sistema
+
+Canal próprio `tech.mastsoft.limiar/age_signal`, com um método, `check`, sem pacote no `pubspec`. Se o canal falhar ou não existir, vale `none`.
+
+| | Android | iOS |
+|---|---|---|
+| Biblioteca | `com.google.android.play:age-signals:0.0.6`, versão fixa, **em beta** (Android SDK License). **Dependência nova, D-213** | `DeclaredAgeRange`, do sistema |
+| Pedido | `requestAgeSignalsAccess(Activity)`; só com `SHARED`, `checkAgeSignals()` ([Google](https://developer.android.com/google/play/age-signals/request-age-signals)) | `requestAgeRange(ageGates: 18, in:)` |
+| Sem sinal | `NOT_SHARED`, `VERIFICATION_REQUIRED` ou exceção | `declinedSharing`, qualquer erro ou iOS abaixo do 26 |
+| Configuração | Nada no manifesto. No Play Console, não criar faixa personalizada | Permissão `com.apple.developer.declared-age-range` no `Runner.entitlements` e no App ID; compilar com o Xcode 26.2 ou mais novo |
+
+- **iOS:** o código só confere iOS 26 e usa o que a API responder. No Brasil, a Apple informa o [iOS 27.1 como mínimo](https://developer.apple.com/support/age-assurance/); abaixo dele o esperado é erro ou nada, que vira sem sinal: joga e não compra.
+- **Game Center:** a entrada automática (§4.8.5) passa a começar **depois** da checagem, para a tela dele não cair em cima da tela de idade.
+- **Play Games:** o kit do Google continua se ligando sozinho na abertura, antes da checagem, como a Política já diz (§4.4 dela). O app só pede algo a ele depois.
+- **Teste sem loja** (só `dev` e `staging`): `--dart-define=AGE_SIGNAL_FAKE=adult|minor|none`. Em `prod` é ignorado, e resolvido em tempo de compilação, como o `ACCESS_TOKEN`, para o valor nem ir no binário. Um app instalado por fora do Play não recebe sinal, salvo em conta de teste de licença do Play Console, então o staging precisa disso para testar a compra.
 
 ---
 
@@ -705,3 +789,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior da mesa; fora dela, n
 | 2026-12-24 | D-187 | §4.6: experimento da P-173 (autorizado pelo PO): só no `staging`, bloco Rewarded próprio por `--dart-define` junto do ID do aparelho de teste; sem um dos dois, bloco público; `dev` e `prod` sem mudança. Sem confirmação oficial de que o SSV dispara em anúncio de teste. Sem asset novo, sem pacote novo e sem mudança de contrato | Mobile & Game Feel Dev |
 | 2026-12-24 | D-200 | §4.7 (novo): iPad em retrato e tela cheia, menus e avisos com no máximo 600 dp (M4-T42, P-546); §4.4: o nome do oponente nunca perde o número, abrevia `Adj_Animal_NNN` (P-544); §4.2: lobby compacto em tela baixa com texto ampliado, buy-in sem rolar (P-462). Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |
 | 2026-12-25 | D-209 | Dependência nativa aprovada pelo Orquestrador: canal próprio do app, `play-services-games-v2` no Android (versão fixa; Android SDK License) e GameKit no iOS, sem pacote no `pubspec`; sem imagem nova (botões de texto). §4.8 (novo): conta no app (M4-T34): entrada pelo Play Games/Game Center com queda para convidado, painel Conta no Perfil no lugar do aviso antigo, conflito entre contas, exclusão no app e a agendada pelo site; §4.2, §4.5 (texto da sessão perdida; suspensão repetida a cada abertura) e §4.7. Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |
+| 2026-12-25 | D-213 | §4.9 (novo): idade na abertura (M4-T43, D-205): três resultados, botão aos 10 s e teto de 2 min, resposta atrasada, tela de bloqueio com contestação, leitura dos limites de cada loja e ponte nativa; o Game Center só entra depois da checagem; §4.5 e §4.8.1 apontam para ela. **Dependência nativa nova:** `com.google.android.play:age-signals:0.0.6` (beta). Sem asset novo, sem pacote no `pubspec` e sem mudança de contrato | Mobile & Game Feel Dev |

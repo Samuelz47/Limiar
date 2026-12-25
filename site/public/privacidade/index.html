@@ -53,6 +53,16 @@
 <p><strong>Canal de privacidade (dúvidas, pedidos e reclamações): <a href="mailto:mastsoftware.contato@gmail.com">mastsoftware.contato@gmail.com</a>.</strong> Como o Limiar é um projeto de pequeno porte, não há um encarregado (DPO) nomeado; esse e-mail faz esse papel.</p>
 <h2 id="2-para-quem-e-o-jogo">2. Para quem é o jogo</h2>
 <p>O jogo é só para <strong>maiores de 18 anos</strong> e não é dirigido a crianças nem adolescentes. Se soubermos que uma conta é de menor de 18 anos, apagamos a conta e os dados dela. Pai, mãe ou responsável pode pedir isso pelo nosso e-mail.</p>
+<p>⏳ <strong>Em construção.</strong> A cada abertura, o app pergunta à loja do seu aparelho (Google Play ou App Store) se você tem 18 anos ou mais; a loja pode pedir a sua autorização.</p>
+<ul>
+<li><strong>Se ela informar que você é menor,</strong> o jogo não abre. O bloqueio acontece só no aparelho: ele não nos avisa e não apaga sozinho uma conta que já exista. Peça a exclusão pelo nosso e-mail, com o código da conta que aparece na tela.
+</li>
+<li><strong>Se a idade estiver errada,</strong> corrija na conta da loja: só ela muda essa informação. Por e-mail, ajudamos com a correção, a exclusão da conta e o reembolso, mas não conseguimos liberar o jogo daqui. Não mande documento.
+</li>
+<li><strong>Se a loja não informar a idade,</strong> você joga, mas não compra fichas.
+</li>
+<li><strong>A resposta fica só na memória do app.</strong> Não a gravamos nem a usamos em anúncios. Ao abrir uma compra, o servidor recebe apenas se ela está liberada ou não (4.3).
+</li></ul>
 <h2 id="3-resumo">3. Resumo</h2>
 <ul>
 <li>Você pode <strong>excluir a conta</strong> no app ou pelo site (seção 11).
@@ -100,7 +110,7 @@
 <tr><td>Pedido de compra</td><td>Quando você toca em comprar, o servidor cria um código que liga a compra à sua conta, com a hora e o código embaralhado do aparelho (4.2), mesmo que você desista</td></tr>
 <tr><td>Reembolso e fichas a devolver</td><td>Se a loja devolveu o dinheiro e quantas fichas ainda faltam descontar</td></tr>
 <tr><td>Atendimento da compra</td><td>Cada reembolso ou revisão que fazemos à mão, com a data, o motivo e quem operou</td></tr>
-<tr><td>Liberação por idade</td><td>A loja informa ao app se você tem <strong>18 anos ou mais</strong>. O servidor usa a resposta na hora e guarda só se a compra está <strong>liberada ou não</strong>, nunca a faixa de idade nem a resposta da loja. Não pedimos sua data de nascimento</td></tr>
+<tr><td>Liberação por idade</td><td>A loja informa ao app se você tem <strong>18 anos ou mais</strong>. Ao abrir uma compra, o app manda ao servidor só se ela está <strong>liberada ou não</strong>, nunca a faixa de idade nem a resposta da loja. Não pedimos sua data de nascimento</td></tr>
 </tbody>
 </table></div>
 <p>À loja enviamos um <strong>código da compra</strong>, e não o identificador da sua conta. Se precisarmos devolver o dinheiro fora da loja, você nos informa uma chave Pix por e-mail, usada só para essa devolução; ela fica no e-mail e no comprovante, pelo prazo dos e-mails ligados a uma compra (seção 10).</p>
@@ -109,7 +119,7 @@
 <p>Se o seu celular já estiver com o <strong>Google Play Games</strong> (Android) ou o <strong>Game Center</strong> (iOS), o app pode usar esse perfil para salvar a conta e recuperá-la em outro aparelho. Não há cadastro nem senha, e recusar não impede de jogar. O app pode pedir essa entrada ao sistema já na abertura.</p>
 <p>Na primeira abertura, se o perfil estiver disponível, a conta já nasce salva nele. Uma conta que já existe só é salva com o seu toque. <strong>Quem usar esse perfil abre a conta em outro aparelho</strong>, e não dá para trocar de perfil depois.</p>
 <p>Do perfil, o nosso servidor guarda <strong>somente um código embaralhado do identificador do jogador</strong>. Não guardamos o nome, a foto, o e-mail nem os códigos de acesso da loja. O Google e a Apple tratam os dados do serviço de jogos deles conforme as políticas próprias.</p>
-<p><strong>No Android, o kit do Google Play Games liga toda vez que o app abre, também para quem joga como convidado ou recusa salvar a conta.</strong> O Google <a href="https://developer.android.com/games/pgs/data-collection" rel="noopener noreferrer">declara</a> que o kit coleta sozinho dados de <strong>uso</strong> e de <strong>diagnóstico</strong>, para melhorar o próprio kit, e o nome de jogador e o avatar de quem tem conta de jogos. O Google não oferece uma opção para o app desligar essa coleta. Os dados vão criptografados, e você pode apagar os da sua conta de jogos no perfil do Play Games ou na sua conta Google.</p>
+<p><strong>No Android, o kit do Google Play Games liga toda vez que o app abre, também para quem joga como convidado, recusa salvar a conta ou tem o jogo bloqueado pela idade.</strong> O Google <a href="https://developer.android.com/games/pgs/data-collection" rel="noopener noreferrer">declara</a> que o kit coleta sozinho dados de <strong>uso</strong> e de <strong>diagnóstico</strong>, para melhorar o próprio kit, e o nome de jogador e o avatar de quem tem conta de jogos. O Google não oferece uma opção para o app desligar essa coleta. Os dados vão criptografados, e você pode apagar os da sua conta de jogos no perfil do Play Games ou na sua conta Google.</p>
 <p>Uma conta salva no Android não abre no iPhone pelo perfil de jogos, e vice-versa.</p>
 <h3 id="4-5-anuncios">4.5 Anúncios</h3>
 <p>Quando você pede um vídeo, o servidor abre uma sessão de anúncio (um código de uso único ligado à sua conta, o número do vídeo do dia e a validade). O app envia ao Google o <strong>identificador da conta</strong> e esse código, sem nome, e-mail ou telefone. Depois o Google confirma ao nosso servidor que o vídeo foi exibido; guardamos o identificador dessa confirmação junto com o crédito das fichas. O que o kit do Google coleta por conta própria está na seção 7.</p>
@@ -153,14 +163,14 @@
 <tr><td>Evitar contas múltiplas, combinação de jogadas, automação e fraude</td><td>Códigos do aparelho e do IP, mãos, sinais de abuso</td><td>Legítimo interesse: proteger o jogo e os jogadores (IX e art. 10)</td></tr>
 <tr><td>Auditoria, disputas e correção de saldo</td><td>Mãos, movimentações, registros técnicos</td><td>Execução do contrato (V), legítimo interesse (IX) e defesa em disputas (VI)</td></tr>
 <tr><td>Segurança, estabilidade e recuperação de desastres</td><td>Registros técnicos, cópias de segurança</td><td>Legítimo interesse (IX) e dever de segurança (art. 46)</td></tr>
-<tr><td>Saber se você tem 18 anos para comprar ⏳</td><td>Resposta de idade da loja</td><td>Obrigação legal: proteger menores, ECA Digital (inciso II)</td></tr>
+<tr><td>Saber se você tem 18 anos, para jogar e para comprar ⏳</td><td>Resposta de idade da loja, lida no aparelho</td><td>Obrigação legal: proteger menores, ECA Digital (inciso II)</td></tr>
 <tr><td>Saber se a lei da sua região exige aviso de consentimento e o botão <code>Privacidade dos anúncios</code></td><td>No mínimo o endereço IP</td><td>Legítimo interesse (IX). Não é consentimento, porque o contato acontece antes dele</td></tr>
 <tr><td>Mostrar anúncios <strong>não personalizados</strong> nos vídeos, medir e evitar fraude</td><td>Dados do kit do Google (seção 7)</td><td>Legítimo interesse (IX): é o que sustenta o jogo grátis</td></tr>
 </tbody>
 </table></div>
 <p>Onde a base é o legítimo interesse, usamos só o necessário. Você pode se opor escrevendo para o nosso e-mail; respondemos se o dado for indispensável para proteger o jogo.</p>
 <h2 id="6-regras-automaticas">6. Regras automáticas</h2>
-<p>Algumas decisões são automáticas: limitar a criação de contas por rede, dar o bônus de boas-vindas uma vez por aparelho e não sentar na mesma mesa contas do mesmo aparelho ou rede. ⏳ Com a compra de fichas, também limitar a 3 compras por dia quem está na primeira semana comprando e suspender compras novas depois de três reembolsos. Os sinais de abuso <strong>não punem ninguém sozinhos</strong>: uma pessoa analisa antes. Você pode pedir a <strong>revisão</strong> de qualquer decisão automática pelo nosso e-mail (art. 20 da LGPD).</p>
+<p>⏳ O jogo não abre se a loja informar que você é menor de 18 anos (seção 2). Outras decisões também são automáticas: limitar a criação de contas por rede, dar o bônus de boas-vindas uma vez por aparelho e não sentar na mesma mesa contas do mesmo aparelho ou rede. ⏳ Com a compra de fichas, também limitar a 3 compras por dia quem está na primeira semana comprando e suspender compras novas depois de três reembolsos. Os sinais de abuso <strong>não punem ninguém sozinhos</strong>: uma pessoa analisa antes. Você pode pedir a <strong>revisão</strong> de qualquer decisão automática pelo nosso e-mail (art. 20 da LGPD). No caso da idade, a revisão explica a decisão; quem corrige a informação é a loja.</p>
 <h2 id="7-anuncios-do-google-admob">7. Anúncios do Google (AdMob)</h2>
 <p>O jogo usa o kit de anúncios do Google (AdMob) e a ferramenta de consentimento dele (UMP). Só há <strong>vídeos premiados</strong>: sem banners e sem anúncios entre telas. Ver vídeos é opcional.</p>
 <h3 id="7-1-quando-o-app-fala-com-o-google">7.1 Quando o app fala com o Google</h3>
