@@ -485,7 +485,7 @@ O app só manda a prova com `isAuthenticated = true` e `scopedIDsArePersistent()
 
 #### 3.8.3 Rotas de entrada
 
-Todas sob o limite de `/api/auth/*` (10 req/min por IP), JSON estrito, corpo de até **4 KB** (a prova da Apple não cabe no 1 KB das outras) e `Cache-Control: no-store`. `{provider}` diferente de `google` e `apple` → `404`; loja sem configuração no servidor → `501 NOT_IMPLEMENTED`.
+Todas sob o limite de `/api/auth/*` (10 req/min por IP), JSON estrito, corpo de até **4 KB** nas rotas que levam a prova da loja (`store` e `link`: a da Apple não cabe em 1 KB) e de até **1 KB** no `switch`, como nas demais rotas de `/api/auth/*`, e `Cache-Control: no-store`. `{provider}` diferente de `google` e `apple` → `404`; loja sem configuração no servidor → `501 NOT_IMPLEMENTED`.
 
 **`POST /api/auth/store/{provider}`** (anônimo): entra na conta do perfil da loja e, se ela não existir, cria uma já vinculada. É a rota da **primeira abertura** e do **aparelho novo**.
 
@@ -607,6 +607,38 @@ Exigências: Apple [5.1.1(v)](https://developer.apple.com/help/app-review/guidel
 - **Antes de a api abrir**, `infra/backup/reapply-deletions.sh` mostra a lista para conferência (uma api comprometida poderia ter posto exclusões falsas nela) e só grava com `--confirmar`. Ele recusa com a api no ar, com lista cortada ou fora do formato, e não aplica a linha **suspeita**: a que diz que a conta foi excluída antes do último uso que o próprio backup mostra. Conta que tinha ficha em mesa no backup fica `deleting`, e a api a termina depois do crash recovery. Conta criada e excluída depois do dump ganha uma linha vazia, para continuar nas listas seguintes. A marca do bônus vence contando da data original.
 - **Nunca se restaura cópia com mais de 40 dias**, nem a da hospedagem: a lista não cobriria quem excluiu antes disso. O script recusa um banco sem atividade nos últimos 40 dias.
 - **Janela que resta:** exclusões da última hora antes do desastre, e pedidos pela web ainda na espera, que se refazem pelos e-mails.
+- **A api recusa abrir sozinha num banco que voltou no tempo** (P-572, abaixo).
+
+**Trava de restauração** (P-572, D-214). A cópia semanal da hospedagem traz a VPS inteira de volta (banco, `.env`, volumes e arquivos) e os containers sobem sozinhos. Uma marca guardada na VPS volta junto e parece coerente. O que não volta é o **relógio**, então a api compara com ele:
+- Com a api no ar, o banco guarda a hora da última batida dela (`server_heartbeat.beat_at`, uma escrita por minuto).
+- **Na partida**, depois da trava de instância e antes do crash recovery e de abrir a porta, a api lê a marca. Se ela tem **mais de 1 hora**, ou está mais de 5 min no futuro, a api **não abre** e não grava nada: registra `Critical` com o comando de liberação e sai. O `restart` do compose a faz tentar de novo, então ela abre sozinha depois de liberada.
+- **No ar**, a batida que encontra a marca velha demais (VPS suspensa e retomada, banco trocado por baixo) para a api, que então cai na regra da partida.
+- **Banco sem nenhuma conta** abre sempre: não há quem ressuscitar.
+- **1 hora** é a janela que a lista de exclusões já tem. Uma cópia de menos de 1 hora passa pela trava. Reinício da VPS e deploy levam minutos e também passam.
+- O `pg_restore` de um dump cai na mesma trava: a marca vem dentro dele.
+- Vale com `Persistence:EnforceProductionProfile=true` (o compose liga). Não há opção no `.env` para desligar: ela voltaria junto com a imagem.
+
+**Liberar** (`infra/backup/release-restore-hold.sh`, com `--operador` e `--motivo`). A liberação acerta a marca para agora, vale por 1 hora e uma vez, e fica registrada em `security_flags` (`kind = restore_release`, com a marca antiga, por 180 dias, §3.8.8). Só o `limiar_owner` libera; o papel da api não consegue.
+
+| Tipo | Quando | Recusa |
+|---|---|---|
+| `restaurado` | O banco voltou de uma cópia | Se o `reapply-deletions.sh --confirmar` não rodou neste banco desde a última batida |
+| `parada` | A api só ficou parada mais de 1 hora | Se fora da VPS há lista de exclusões gerada mais de 1 h 05 min depois da marca (prova de que o banco voltou no tempo), ou se não dá para ler as listas. `--sem-conferir` pula esta conferência e fica no registro |
+
+**Banco preso não exporta.** O `export-deletions.sh` falha (e avisa o monitor) enquanto a trava estiver fechada. Senão, a VPS restaurada mandaria para fora uma lista velha com a data de hoje, e "a lista mais nova" deixaria de ter quem excluiu depois da cópia. É também o que torna válida a prova do tipo `parada`.
+
+**Custo aceito:** api parada por mais de 1 hora (manutenção longa, queda da hospedagem, PostgreSQL fora do ar) só volta com o operador. A trava não consulta nada externo na partida: o serviço de backup fora do ar não impede a api de subir.
+
+**Fora do alcance:** cópia da VPS feita **antes** de este código estar no ar não tem a trava. Nela vale parar a api à mão (`infra/README.md`).
+
+| # | Situação | Marca | Resultado |
+|---|---|---|---|
+| 1 | Reinício da VPS, 4 min | há 4 min | Abre |
+| 2 | Imagem de 5 dias atrás | há 5 dias | Não abre; reaplicar a lista e liberar como `restaurado` |
+| 3 | Imagem de 5 dias, e o operador tenta `parada` | há 5 dias; lista de 1 h atrás fora da VPS | Liberação recusada |
+| 4 | Manutenção de 3 h, sem restauração | há 3 h; última lista até 1 h depois da marca | Não abre; `parada` libera |
+| 5 | Dump da madrugada restaurado à tarde | há 12 h | Não abre; como a 2 |
+| 6 | Produção nova, sem contas | qualquer | Abre |
 
 **Exemplos:**
 
@@ -660,6 +692,7 @@ Um serviço da api roda 1× por dia e vale para **todas** as contas, não só as
 | Registro da compra (M4-T39) | 5 anos, contados do 1º dia do ano seguinte; com dívida em aberto, espera quitar | 3.8.7 |
 | Abertura de compra (M4-T39) | 180 dias | Pagamento pendente ou aviso atrasado ainda acha a conta |
 | `security_flags` `purchase_admin` (M4-T39) | Sem limpeza automática na v1.0 | Explica reembolso feito pelo PO |
+| `security_flags` `restore_release` (P-572) | 180 dias | Registro de quem liberou a api depois de uma restauração |
 | Conta parada | Sem exclusão automática na v1.0; rever depois do lançamento | Decisão do PO (D-177) |
 
 #### 3.8.9 Códigos de erro novos (REST)
@@ -1349,6 +1382,12 @@ CREATE TABLE security_flags (
   details     jsonb NOT NULL,
   created_at  timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE TABLE server_heartbeat (                -- uma linha só; trava de restauração (§5.3, D-214)
+  id           boolean PRIMARY KEY DEFAULT true CHECK (id),
+  beat_at      timestamptz NOT NULL,           -- última batida da api
+  reapplied_at timestamptz                     -- lista de exclusões reaplicada desde a última batida
+);
 ```
 
 **Trava do `hand_history`** (P-432, SEC-R185-01, D-154): um trigger do `limiar_owner` recusa o `DELETE` de mão com `ended_at` há menos de 7 dias, também para o `limiar_app`, que tem o `DELETE` da retenção de 30 dias.
@@ -1504,6 +1543,19 @@ Quem precisa da conta antes de travar a carteira lê a compra sem trava e confer
 2. **Rodar `compra conferir --dias 90`**, que reconsulta cada creditada. A lista do Google só tem 30 dias, e o backup pode ter 40.
 3. **Compras feitas depois do dump:** na Apple, a varredura do boot as relê (30 dias) e credita de novo se a abertura estiver no backup. No Google não há lista de compras pagas: com o aviso já aceito e a compra consumida, só o e-mail do jogador com o recibo a revela.
 
+### 5.3 Trava de restauração (P-572, D-214)
+
+Migração `RestoreHold`. O comportamento está em §3.8.6; aqui, o que fica no banco. O prazo de 1 hora fica **dentro da função**, para a api e os scripts usarem o mesmo.
+
+| Função | Quem executa | Faz |
+|---|---|---|
+| `limiar_restore_hold()` | `limiar_app` e os scripts | Só leitura. `NULL` = aberta; senão o motivo: `old` (mais de 1 h), `future` (mais de 5 min à frente) ou `missing` (sem marca) |
+| `limiar_heartbeat()` | `limiar_app` (`SECURITY DEFINER`) | Trava aberta: `beat_at = now()`, limpa `reapplied_at` e devolve `true`. Fechada: não grava e devolve `false` |
+
+O `limiar_app` tem só `SELECT` em `server_heartbeat`: a api não consegue abrir a própria trava.
+
+**Banco que já tinha contas quando a migração rodou:** a marca nasce com a última atividade gravada (`users.last_seen_at` ou `chip_ledger`), e não com a hora da migração. Assim, um dump anterior à migração, restaurado e migrado, também fica preso. O preço é uma liberação à mão no primeiro deploy, se ninguém jogou na última hora.
+
 ---
 
 ## 6. Estrutura do monorepo
@@ -1614,7 +1666,7 @@ Na VPS de 1 GB: `api` 600 MB (heap 450 MB), `postgres` 300 MB (`shared_buffers=6
 
 **Papéis do banco** (SEC-M4L-05, condição da D-052): `limiar_owner` é dono do banco e das tabelas e só o passo de migração conecta com ele; `limiar_app` é o papel da api e **não é dono de nada**: sem `ALTER`/`DROP`/`TRUNCATE`/`CREATE`/`TRIGGER`, sem `DELETE` nos ledgers, `UPDATE` só nas colunas listadas em `infra/postgres/grants.sql` (hoje: `users.last_seen_at`, `refresh_tokens.revoked_at/revoked_reason/replaced_by`, `signup_marks.release_on`, `wallets.balance/updated_at`, `house_accounts.balance`, `table_escrow.stack/hand_number/updated_at`, `wallet_operations.outcome/balance_after/updated_at`). Como só o dono desliga um trigger (`ALTER TABLE … DISABLE TRIGGER`), a conta da api, mesmo comprometida, não desliga o append-only de `chip_ledger`/`house_ledger`. Tabela nova nasce **sem acesso** para a api: a task que cria o código concede no `grants.sql` e na matriz de `DbRolesTests`, que falha se existir tabela sem decisão.
 
-**Migrações em staging/produção** (P-76): a api não migra (`Persistence:MigrateOnStartup` desligado). O passo do deploy é o serviço `migrate` do compose: gera, das mesmas migrações do EF, o script SQL idempotente (`dotnet ef migrations script --idempotent`, no build da imagem) e o aplica com o `psql` como `limiar_owner`, sob `pg_advisory_lock`, seguido de `grants.sql`. Com `Persistence:EnforceProductionProfile=true` (ligado pelo compose), a api recusa subir se a migração estiver ligada, se o crash recovery estiver desligado ou se a conta conectada for superusuária/dona/puder criar objetos (`PersistenceProfileGuard`).
+**Migrações em staging/produção** (P-76): a api não migra (`Persistence:MigrateOnStartup` desligado). O passo do deploy é o serviço `migrate` do compose: gera, das mesmas migrações do EF, o script SQL idempotente (`dotnet ef migrations script --idempotent`, no build da imagem) e o aplica com o `psql` como `limiar_owner`, sob `pg_advisory_lock`, seguido de `grants.sql`. Com `Persistence:EnforceProductionProfile=true` (ligado pelo compose), a api recusa subir se a migração estiver ligada, se o crash recovery estiver desligado ou se a conta conectada for superusuária/dona/puder criar objetos (`PersistenceProfileGuard`), e também num banco que voltou no tempo (`RestoreHoldGuard`, §3.8.6).
 
 Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, conexão SignalR ≈ 40 KB. Meta da v1.0: **1.000 conexões simultâneas / 250 mesas** na VPS de 2 GB, com p95 de latência comando→evento < 150 ms.
 
@@ -1684,3 +1736,4 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 | 2026-12-25 | D-211 | §3.9.6 e §5.2 (decisão do PO, P-638; Security revisa, toca ledger): no Google, o 2º pagamento da mesma abertura não credita nem é consumido, e gera alerta; índice único parcial e IAP-48. Junto: os três pontos do Security para a etapa 2 (SEC-R244-13 a 15) e a P-620 marcada como aprovada | Backend & Engine Dev (decisão do PO) |
 | 2026-12-25 | D-208 | M4-T39, etapa 2 (código; Security revisa: ledger, dados pessoais, entrada anônima): §3.9 e §5.2 passam a descrever o que está no código. Diferenças da spec: `limiar_purge_purchases` separada, consumo repetido a cada 10 min, `UNIQUE` violado relê e decide, alertas só pela api, logs `4813` e `4814`, ordem das travas com o assento da D-207 | Backend & Engine Dev |
 | 2026-12-25 | D-208 | M4-T39, revisão do Security no código (Security revisa): §3.9.6 a §3.9.8 e §3.9.12, com falha isolada na varredura, leitura do corpo dos avisos, pedido sem valor, janela da Apple, ordem do ledger nas fichas não gastas e pendente esquecida pela loja | Backend & Engine Dev |
+| 2026-12-25 | D-214 | P-572 (Security revisa: dados pessoais e partida da api): §3.8.6 e §5.3, trava de restauração: a api não abre num banco cuja última batida tem mais de 1 hora, e a liberação é explícita e registrada; banco preso não exporta a lista; tabela `server_heartbeat`. P-634: §3.8.3, o corpo do `switch` é de até 1 KB, como no código | Backend & Engine Dev |
