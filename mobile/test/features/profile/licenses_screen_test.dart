@@ -64,11 +64,17 @@ void main() {
     expect(found.keys, <String>[
       'AdMob e UMP (Android)',
       'Google Play Games (Android)',
+      'Cobrança do Google Play (Android)',
+      'DataTransport (Android)',
       'AndroidX',
       'Kotlin (Android)',
       'Tink (Android)',
       'Error Prone (Android)',
     ]);
+    final billing = found['Cobrança do Google Play (Android)']!;
+    expect(billing, contains('Google Play Billing Library'));
+    expect(billing, contains('Android Software Development Kit License'));
+    expect(billing, contains('Componentes: '));
     final admob = found['AdMob e UMP (Android)']!;
     expect(admob, contains('Android Software Development Kit License'));
     expect(admob, contains('April 28, 2026'));
@@ -79,7 +85,7 @@ void main() {
     expect(games, contains('play-services-games-v2'));
     expect(games, contains('Android Software Development Kit License'));
     expect(games, contains('SafeParcelable library'));
-    for (final name in found.keys.skip(2)) {
+    for (final name in found.keys.skip(3)) {
       expect(found[name], contains('Apache License'), reason: name);
       expect(found[name], contains('END OF TERMS AND CONDITIONS'), reason: name);
     }
@@ -124,6 +130,8 @@ void main() {
     for (final name in <String>[
       'AdMob e UMP (Android)',
       'Google Play Games (Android)',
+      'Cobrança do Google Play (Android)',
+      'DataTransport (Android)',
       'AndroidX',
       'Kotlin (Android)',
       'Tink (Android)',

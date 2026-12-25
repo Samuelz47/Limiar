@@ -102,6 +102,7 @@ Iterable<LicenseEntry> _android() sync* {
       'Componentes: ${components.join(', ')}\n\n${item[1]! as String}',
     );
   }
+  yield* _billing();
   yield _apache(
     'AndroidX',
     'Bibliotecas AndroidX (Jetpack), do The Android Open Source Project.',
@@ -118,6 +119,42 @@ Iterable<LicenseEntry> _android() sync* {
     'Inclui o Protocol Buffers:\n\n${protobuf!}',
   );
   yield _apache('Error Prone (Android)', 'error_prone_annotations, do Google.');
+}
+
+/// Cobrança do Google Play (M4-T40): o `billing` e o que ele traz.
+Iterable<LicenseEntry> _billing() sync* {
+  const billing = 'Cobrança do Google Play (Android)';
+  yield _entry(
+    billing,
+    'Google Play Billing Library (billing), play-services-location e '
+    'play-services-places-placereport, do Google. Distribuídos sob a Android '
+    'Software Development Kit License: '
+    'https://developer.android.com/studio/terms (os termos estão na entrada '
+    'AdMob e UMP).',
+  );
+  final notices =
+      jsonDecode(_unpack(kAndroidBillingNotices)) as Map<String, Object?>;
+  final repeated = (notices['repeated']! as List<Object?>).cast<String>();
+  if (repeated.isNotEmpty) {
+    yield _entry(
+      billing,
+      'Também inclui os componentes abaixo, com os mesmos avisos já mostrados '
+      'nas entradas AdMob e UMP e Google Play Games: ${repeated.join(', ')}.',
+    );
+  }
+  for (final item in (notices['new']! as List<Object?>).cast<List<Object?>>()) {
+    final components = (item[0]! as List<Object?>).cast<String>();
+    yield _entry(
+      billing,
+      'Componentes: ${components.join(', ')}\n\n${item[1]! as String}',
+    );
+  }
+  yield _apache(
+    'DataTransport (Android)',
+    'transport-api, transport-backend-cct e transport-runtime (Google '
+        'DataTransport), firebase-encoders e javax.inject, do Google e dos '
+        'autores do JSR-330.',
+  );
 }
 
 Iterable<LicenseEntry> _ios() sync* {

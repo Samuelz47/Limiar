@@ -58,6 +58,23 @@ GAMES_AARS = [
      "59a5c0c2da12311d75d965ce1f419498536b1a167fb28ff7dfc2dfd9cefa4157"),
 ]
 
+# Cobrança do Google Play (M4-T40, D-215): o `billing` e o que ele traz além dos AARs de cima
+# (`basement`, `tasks` e `base` já estão neles).
+BILLING_AARS = [
+    ("com.android.billingclient", "billing", "9.1.0",
+     "d28286d4e4c18725510980de01211d9b72501e7146d96817fa0c9999af9b0d22"),
+    ("com.google.android.gms", "play-services-location", "19.0.0",
+     "6b205c43ba5df751eca8ce9dae7a58effafac7d637fb4fc708a7522d1b99cf80"),
+    ("com.google.android.gms", "play-services-places-placereport", "17.0.0",
+     "2c7fd63ad02f28150ae4ffe4615dac7d694d790e2c4667f777aedc8ee054e929"),
+    ("com.google.android.datatransport", "transport-api", "3.0.0",
+     "4e6983c0703b357df6f1c6ceacb1b5dfc2c5006a789c799fec2298b2b5337466"),
+    ("com.google.android.datatransport", "transport-backend-cct", "3.1.8",
+     "e17edd1ef7fd475c90baa4e39422332f27087d34bcb46cb48ce86af9a54a612e"),
+    ("com.google.android.datatransport", "transport-runtime", "3.1.8",
+     "cb9353ef1791ae17097d878ca711e25a9c32cec9042adc49b00cadfee1a7290b"),
+]
+
 # O pod do AdMob publicado em https://cdn.cocoapods.org (Google-Mobile-Ads-SDK); o `LICENSE` dele
 # traz os avisos. O do UMP (GoogleUserMessagingPlatform) não traz arquivo de licença.
 IOS_ADS = (
@@ -156,6 +173,19 @@ def games_notices(ads):
     return {"repeated": repeated, "new": new}
 
 
+def billing_notices(ads, games):
+    """Como [games_notices], contra o que o AdMob e o Play Games já mostram."""
+    shown = ads + games["new"]
+    known = {" ".join(text.split()).lower() for _, text in shown}
+    billing = android_notices(BILLING_AARS)
+    repeated = sorted(
+        {name for names, text in billing if " ".join(text.split()).lower() in known for name in names},
+        key=str.lower,
+    )
+    new = [item for item in billing if " ".join(item[1].split()).lower() not in known]
+    return {"repeated": repeated, "new": new}
+
+
 def packed(name, value):
     data = gzip.compress(value.encode("utf-8"), 9, mtime=0)
     lines = textwrap.wrap(base64.b64encode(data).decode(), 76)
@@ -176,6 +206,8 @@ def main():
         + packed("kAndroidAdsNotices", json.dumps(ads, ensure_ascii=False)),
         "/// Avisos dos AARs do Play Games que os do AdMob não trazem, e os nomes dos repetidos.\n"
         + packed("kAndroidGamesNotices", json.dumps(games_notices(ads), ensure_ascii=False)),
+        "/// Avisos dos AARs da cobrança do Google Play que os de cima não trazem, e os repetidos.\n"
+        + packed("kAndroidBillingNotices", json.dumps(billing_notices(ads, games_notices(ads)), ensure_ascii=False)),
         f"/// {ANDROID_SDK_TERMS_URL}\n" + packed("kAndroidSdkTerms", android_sdk_terms()),
         "/// `LICENSE` do pod Google-Mobile-Ads-SDK 13.13.0.\n"
         + packed("kIosAdsNotices", ios_ads_notices()),
