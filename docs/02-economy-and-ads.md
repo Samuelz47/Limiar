@@ -221,13 +221,13 @@ Decisão do PO (2026-12-24): **não há teto de gasto** por dia nem por mês. O 
 
 | Sinal | Jogar | Comprar fichas | Ex. |
 |---|---|---|---|
-| **Menor de 18** | Não: tela de bloqueio, sem conta nova e sem anúncio | Não | `16-17` → bloqueio |
+| **Menor de 18** | Não: tela de bloqueio, sem conta nova e sem anúncio (se a resposta chegar depois de entrar, o jogo fecha na hora) | Não | `16-17` → bloqueio |
 | **18 ou mais** | Sim | Sim, se nada mais impedir (§8.2) | `18+` → joga e compra |
 | **Sem sinal** (não compartilhado, sem resposta, erro, API ausente) | Sim, com as fontes grátis | Não | Loja sem resposta → joga; na compra: "Não foi possível confirmar sua idade pela loja. A compra fica indisponível." |
 
 - Perguntar "você tem 18 anos?" não substitui o sinal. (IAP-06)
 - Um menor sem sinal joga: é o risco que o PO aceitou na opção B (`politica-das-lojas.md` §7.4.4).
-- **Conta que já existe num aparelho com sinal de menor:** fica parada, sem débito nem crédito. O app não avisa o servidor e não apaga nada sozinho, porque a loja pode estar errada; a tela mostra como contestar e como pedir a exclusão. Fichas em mesa seguem a regra de desconexão de sempre.
+- **Conta que já existe num aparelho com sinal de menor:** fica parada: o bloqueio não gera débito nem crédito. Fichas em mesa seguem a regra de desconexão, e pagamento ou reembolso já em curso na loja termina no servidor (§8.5 e §8.6). O app não avisa o servidor e não apaga nada sozinho, porque a loja pode estar errada; a tela mostra como contestar e como pedir a exclusão.
 - O app manda ao servidor só **liberada ou não**, e só ao abrir uma compra; nunca a faixa de idade nem a resposta da loja. No aparelho, a faixa fica só na memória.
 - O sinal chega pelo app e um app adulterado pode mentir: ele cumpre o dever de idade, não protege dinheiro. A proteção das fichas é o recibo (§8.5).
 
@@ -439,7 +439,7 @@ Na tela de compra, antes do botão: quantidade e preço da loja; "Fichas são vi
 | IAP-07, IAP-08 | Sentado não compra; sugestão do lobby não muda de regra |
 | IAP-09 a IAP-14 | Entrega (tabela de §8.5) |
 | IAP-15 a IAP-21 | Reembolso e dívida (§8.6), com a conservação de §5 verde em cada passo |
-| IAP-22, IAP-23 | Abuso de reembolso e repasse (os dois gatilhos; no reembolso, aviso na hora) |
+| IAP-22, IAP-23 | Abuso de reembolso e repasse (os dois gatilhos; no reembolso, aviso em até 10 min) |
 | IAP-24, IAP-25 | Reembolso desfeito, repetido e fora de ordem; aviso falso |
 | IAP-26, IAP-27 | Sandbox na revisão da loja; quantidade diferente de 1 |
 | IAP-28 | Aviso de dívida grande: uma vez ao cruzar o valor |
