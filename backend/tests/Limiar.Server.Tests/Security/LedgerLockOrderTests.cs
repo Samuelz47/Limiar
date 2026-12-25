@@ -72,6 +72,7 @@ public sealed class LedgerLockOrderTests(PgContainerFixture pg)
     [InlineData("enable_nestloop=on")]
     [InlineData("enable_nestloop=off")]
     [InlineData("enable_hashjoin=off -c enable_nestloop=off")]
+    [InlineData("enable_indexscan=off -c enable_bitmapscan=off -c enable_indexonlyscan=off")] // sem índice, só o ORDER BY ordena (SEC-R245-01)
     public async Task P_581_hand_locks_the_seats_in_seat_order(string plan)
     {
         await using var db = await pg.CreateAsync();
