@@ -35,5 +35,18 @@
       { "sku": "avatar_astronaut", "type": "avatar", "rarity": "epic", "price": 15000 },
       { "sku": "avatar_phoenix", "type": "avatar", "rarity": "legendary", "price": 35000 }
     ]
+  },
+  "chipStore": {
+    "packs": [
+      { "sku": "chips_5k", "chips": 5000, "priceCentsBrl": 490 },
+      { "sku": "chips_15k", "chips": 15000, "priceCentsBrl": 1290 },
+      { "sku": "chips_35k", "chips": 35000, "priceCentsBrl": 2490 },
+      { "sku": "chips_80k", "chips": 80000, "priceCentsBrl": 4990 }
+    ],
+    "refundAbuse": { "count": 3, "windowDays": 180 },
+    "newBuyerGuard": { "accountDays": 7, "maxPurchases": 3, "perHours": 24, "openIntentMinutes": 30 },
+    "refundNoQuestionsDays": 7,
+    "largeDebtAlertChips": 35000,
+    "sandboxReviewDailyChips": 200000
   }
 }

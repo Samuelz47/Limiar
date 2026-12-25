@@ -14,6 +14,8 @@
 --   faucets de 02 §1: signup_grant, daily_login, ad_reward      (delta > 0)
 --   ralo de 02 §1/§4: shop_purchase                             (delta < 0)
 --   saída por exclusão de conta: account_deleted                (delta < 0; 03 §3.8.6; não é ralo e não entra nas métricas)
+--   compra com dinheiro real (02 §8): chip_purchase, purchase_refund_reversed (> 0) e purchase_refund (< 0); a soma dos três são as
+--     "compras líquidas". Fonte paga: não é faucet. A dívida de um reembolso não está no ledger: só o que foi debitado entra.
 --   movimento interno de mesa: table_buyin, table_cashout, crash_refund (carteira <-> escrow; soma zero no sistema)
 --   fora da economia: admin_adjust (ajuste manual; nunca entra nas métricas). Na auditoria de conservação conta conforme o caso:
 --     de mesa (ref_id = mesa com operação em wallet_operations): devolve ficha perdida ou retira ficha paga a mais; não é
@@ -76,17 +78,19 @@ SELECT :window_days AS janela_dias, COALESCE(sum(dau), 0) AS dau_dia, COALESCE(s
 FROM por_dia;
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- M2 · Sink (loja) / Faucet, janela de 7 dias (alvo >= 35%)
--- sink = -Σ delta de shop_purchase; faucet = signup_grant + daily_login + ad_reward (a mesma definição da M1).
+-- M2 · Sink (loja) / (Faucet + compras líquidas), janela de 7 dias (alvo >= 35%)
+-- sink = -Σ delta de shop_purchase; faucet = signup_grant + daily_login + ad_reward (a mesma definição da M1). As compras de teste entram
+-- aqui (a ficha existe); na M6 e na M7, não.
 -- ---------------------------------------------------------------------------------------------------------------------
-\echo '== M2 · sink / faucet na janela (alvo >= 35%) =='
+\echo '== M2 · sink / (faucet + compras) na janela (alvo >= 35%) =='
 SELECT :window_days AS janela_dias,
        COALESCE(-sum(delta) FILTER (WHERE reason = 'shop_purchase'), 0) AS sink,
        COALESCE(sum(delta) FILTER (WHERE reason IN ('signup_grant', 'daily_login', 'ad_reward')), 0) AS faucet,
+       COALESCE(sum(delta) FILTER (WHERE reason IN ('chip_purchase', 'purchase_refund_reversed', 'purchase_refund')), 0) AS compras_liquidas,
        round(100.0 * -sum(delta) FILTER (WHERE reason = 'shop_purchase')
-             / NULLIF(sum(delta) FILTER (WHERE reason IN ('signup_grant', 'daily_login', 'ad_reward')), 0), 1) AS sink_sobre_faucet_pct,
+             / NULLIF(sum(delta) FILTER (WHERE reason IN ('signup_grant', 'daily_login', 'ad_reward', 'chip_purchase', 'purchase_refund_reversed', 'purchase_refund')), 0), 1) AS sink_sobre_entradas_pct,
        COALESCE(-sum(delta) FILTER (WHERE reason = 'shop_purchase')::numeric
-                / NULLIF(sum(delta) FILTER (WHERE reason IN ('signup_grant', 'daily_login', 'ad_reward')), 0) >= 0.35, false) AS na_meta
+                / NULLIF(sum(delta) FILTER (WHERE reason IN ('signup_grant', 'daily_login', 'ad_reward', 'chip_purchase', 'purchase_refund_reversed', 'purchase_refund')), 0) >= 0.35, false) AS na_meta
 FROM chip_ledger
 WHERE created_at >= ((now() AT TIME ZONE 'UTC')::date - (:window_days - 1))::timestamp AT TIME ZONE 'UTC';
 
@@ -191,9 +195,48 @@ SELECT cadastro AS coorte, count(*) AS contas,
 FROM saldo GROUP BY cadastro ORDER BY cadastro;
 
 -- ---------------------------------------------------------------------------------------------------------------------
+-- M6 · Compras líquidas / Faucet, janela de 7 dias (alvo <= 50%). Sem compra de teste (sandbox).
+-- ---------------------------------------------------------------------------------------------------------------------
+\echo '== M6 · compras liquidas / faucet na janela (alvo <= 50%) =='
+WITH led AS (
+  SELECT l.reason, l.delta, COALESCE(p.is_test, false) AS teste
+  FROM chip_ledger l LEFT JOIN purchases p ON l.ref_id = 'iap:' || p.id
+  WHERE l.created_at >= ((now() AT TIME ZONE 'UTC')::date - (:window_days - 1))::timestamp AT TIME ZONE 'UTC'
+), s AS (
+  SELECT COALESCE(sum(delta) FILTER (WHERE NOT teste AND reason IN ('chip_purchase', 'purchase_refund_reversed', 'purchase_refund')), 0) AS compras,
+         COALESCE(sum(delta) FILTER (WHERE reason IN ('signup_grant', 'daily_login', 'ad_reward')), 0) AS faucet FROM led
+)
+SELECT :window_days AS janela_dias, compras AS compras_liquidas, faucet, round(100.0 * compras / NULLIF(faucet, 0), 1) AS compras_sobre_faucet_pct,
+       COALESCE(compras::numeric / NULLIF(faucet, 0) <= 0.50, compras <= 0) AS na_meta
+FROM s;
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- M7 · Compras reembolsadas / compras, 30 dias (alvo <= 5%), e a receita bruta. O valor é o que a loja informou à api: serve de
+-- acompanhamento; a contabilidade é o relatório da loja.
+-- ---------------------------------------------------------------------------------------------------------------------
+\echo '== M7 · compras reembolsadas em 30 dias (alvo <= 5%) =='
+SELECT count(*) AS compras, count(*) FILTER (WHERE state IN ('refunding', 'refunded')) AS reembolsadas,
+       round(100.0 * count(*) FILTER (WHERE state IN ('refunding', 'refunded')) / NULLIF(count(*), 0), 1) AS reembolsadas_pct,
+       round(COALESCE(sum(price_micros) FILTER (WHERE currency = 'BRL'), 0) / 1000000.0, 2) AS bruto_brl,
+       COALESCE(count(*) FILTER (WHERE state IN ('refunding', 'refunded'))::numeric / NULLIF(count(*), 0) <= 0.05, true) AS na_meta
+FROM purchases WHERE NOT is_test AND credited_at >= now() - interval '30 days';
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- M8 · Gasto do maior comprador e contas acima de R$ 500 em 30 dias (acompanhar; sem teto de gasto, 02 §8.2). Olhar a conta à mão.
+-- ---------------------------------------------------------------------------------------------------------------------
+\echo '== M8 · maiores compradores em 30 dias (acompanhar) =='
+WITH g AS (
+  SELECT user_id, sum(price_micros) / 1000000.0 AS brl FROM purchases
+   WHERE NOT is_test AND currency = 'BRL' AND user_id IS NOT NULL AND credited_at >= now() - interval '30 days' GROUP BY user_id
+)
+SELECT round(COALESCE(max(brl), 0), 2) AS maior_gasto_brl, (SELECT user_id FROM g ORDER BY brl DESC, user_id LIMIT 1) AS conta,
+       count(*) FILTER (WHERE brl > 500) AS contas_acima_de_500 FROM g;
+
+-- ---------------------------------------------------------------------------------------------------------------------
 -- A1 · Auditoria de conservação em banco (INV-02 / P-103). Um SELECT só (um snapshot).
 -- Fichas só entram no sistema por signup_grant, daily_login, ad_reward e admin_adjust comum (faucets) e só saem por
--- shop_purchase (ralo) e account_deleted (o saldo de uma conta excluída, 03 §3.8.6). Logo, em repouso:
+-- shop_purchase (ralo) e account_deleted (o saldo de uma conta excluída, 03 §3.8.6). A compra com dinheiro real entra por
+-- chip_purchase e purchase_refund_reversed e sai por purchase_refund. Logo, em repouso:
 --   Σ carteiras + Σ escrow + Σ bancas  =  Σ delta dos motivos acima
 -- O admin_adjust DE MESA fica fora da soma (mesma conta do quadro D9 do ajuste manual): a ficha que ele devolve já entrou
 -- antes. Assim a diferença volta a 0 depois do ajuste. Diferença ≠ 0 = -pendente_mesas quando ela está toda nas mesas
@@ -223,17 +266,18 @@ WITH s AS (
   - (SELECT COALESCE(sum(stack), 0) FROM table_escrow)::bigint AS diferenca_mesas,
     (SELECT COALESCE(-sum(delta), 0) FROM chip_ledger WHERE reason = 'shop_purchase')::bigint AS ralo_loja,
     (SELECT COALESCE(-sum(delta), 0) FROM chip_ledger WHERE reason = 'account_deleted')::bigint AS contas_excluidas,
+    (SELECT COALESCE(sum(delta), 0) FROM chip_ledger WHERE reason IN ('chip_purchase', 'purchase_refund_reversed', 'purchase_refund'))::bigint AS compras,
     (SELECT count(*) FROM wallets w
        WHERE w.balance <> COALESCE((SELECT sum(l.delta) FROM chip_ledger l WHERE l.user_id = w.user_id), 0))::bigint AS carteira_divergente,
     (SELECT count(*) FROM house_accounts h
        WHERE h.balance <> COALESCE((SELECT sum(l.delta) FROM house_ledger l WHERE l.tier = h.tier), 0))::bigint AS banca_divergente
 )
 SELECT carteiras, escrow, bancas, carteiras + escrow + bancas AS sistema,
-       faucets, ralo_loja, contas_excluidas, faucets - ralo_loja - contas_excluidas AS esperado,
-       (carteiras + escrow + bancas) - (faucets - ralo_loja - contas_excluidas) AS diferenca,
+       faucets, compras, ralo_loja, contas_excluidas, faucets + compras - ralo_loja - contas_excluidas AS esperado,
+       (carteiras + escrow + bancas) - (faucets + compras - ralo_loja - contas_excluidas) AS diferenca,
        ajuste_de_mesa, diferenca_mesas - ajuste_de_mesa AS pendente_mesas,
        carteira_divergente, banca_divergente,
-       (carteiras + escrow + bancas) = (faucets - ralo_loja - contas_excluidas) AND carteira_divergente = 0 AND banca_divergente = 0 AS ok
+       (carteiras + escrow + bancas) = (faucets + compras - ralo_loja - contas_excluidas) AND carteira_divergente = 0 AND banca_divergente = 0 AS ok
 FROM s;
 
 -- Quebra por motivo (quem alimenta e quem drena), para o painel e para investigar uma diferença.
@@ -242,6 +286,7 @@ SELECT reason AS motivo,
             WHEN reason = 'shop_purchase' THEN 'ralo (02 §4)'
             WHEN reason = 'admin_adjust' THEN 'ajuste manual'
             WHEN reason = 'account_deleted' THEN 'conta excluida (03 §3.8.6)'
+            WHEN reason IN ('chip_purchase', 'purchase_refund', 'purchase_refund_reversed') THEN 'compra com dinheiro (02 §8)'
             ELSE 'movimento interno de mesa' END AS classe,
        count(*) AS lancamentos, sum(delta) AS delta_total
 FROM chip_ledger GROUP BY reason ORDER BY reason;
@@ -249,12 +294,12 @@ FROM chip_ledger GROUP BY reason ORDER BY reason;
 -- ---------------------------------------------------------------------------------------------------------------------
 -- A2 · Fonte de fichas fora de 02 §1 (deve voltar vazio)
 -- Crédito em carteira só pode ter origem em faucet (signup_grant, daily_login, ad_reward) ou em devolução de mesa
--- (table_cashout, crash_refund). admin_adjust positivo é permitido, mas aparece aqui para revisão do Orquestrador/Security.
+-- (table_cashout, crash_refund) ou na compra (chip_purchase, purchase_refund_reversed). admin_adjust positivo é permitido, mas aparece aqui para revisão do Orquestrador/Security.
 -- ---------------------------------------------------------------------------------------------------------------------
 \echo '== A2 · creditos fora das fontes de 02 (esperado: nenhuma linha) =='
 SELECT reason AS motivo, count(*) AS lancamentos, sum(delta) AS total
 FROM chip_ledger
-WHERE delta > 0 AND reason NOT IN ('signup_grant', 'daily_login', 'ad_reward', 'table_cashout', 'crash_refund')
+WHERE delta > 0 AND reason NOT IN ('signup_grant', 'daily_login', 'ad_reward', 'table_cashout', 'crash_refund', 'chip_purchase', 'purchase_refund_reversed')
 GROUP BY reason;
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -272,3 +317,20 @@ GROUP BY user_id, (created_at AT TIME ZONE 'UTC')::date
 HAVING count(*) FILTER (WHERE reason = 'daily_login') > 1
     OR count(*) FILTER (WHERE reason = 'ad_reward') > 3
 ORDER BY dia DESC, user_id;
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- A4 · Compras x ledger (03 §3.9.15; deve voltar vazio)
+--   lancamentos: Σ do ledger com ref_id = iap:<id> tem de ser as fichas creditadas - o que já foi retirado
+--   divida:      conta com dívida de fichas não pode ter saldo
+-- Compra de conta excluída fica fora: a conta saiu dela, e o ledger não muda.
+-- ---------------------------------------------------------------------------------------------------------------------
+\echo '== A4 · compras que nao batem com o ledger, ou divida com saldo (esperado: nenhuma linha) =='
+SELECT 'lancamentos' AS problema, p.id AS compra, p.user_id,
+       (CASE WHEN p.credited_at IS NULL THEN 0 ELSE p.chips END) - p.refund_debited AS esperado,
+       (SELECT COALESCE(sum(l.delta), 0) FROM chip_ledger l WHERE l.ref_id = 'iap:' || p.id) AS no_ledger
+FROM purchases p
+WHERE p.user_id IS NOT NULL
+  AND (CASE WHEN p.credited_at IS NULL THEN 0 ELSE p.chips END) - p.refund_debited <> (SELECT COALESCE(sum(l.delta), 0) FROM chip_ledger l WHERE l.ref_id = 'iap:' || p.id)
+UNION ALL
+SELECT 'divida', NULL, w.user_id, 0, w.balance FROM wallets w
+WHERE w.balance > 0 AND EXISTS (SELECT 1 FROM purchases p WHERE p.user_id = w.user_id AND p.debt > 0);

@@ -52,6 +52,17 @@ services:
       Auth__Google__WebClientId: ${GOOGLE_WEB_CLIENT_ID:-}
       Auth__Google__WebClientSecret: ${GOOGLE_WEB_CLIENT_SECRET:-}
       Auth__Apple__BundleId: ${APPLE_BUNDLE_ID:-}
+      # Compra de fichas (M4-T39, 03 §3.9.13). Vazio: a venda nessa loja fica fechada. Pela metade: a api não sobe. SERVICE_ACCOUNT e
+      # PRIVATE_KEY são SEGREDO (base64), só pelo .env. Depois do lançamento, só a produção as tem: o staging fica sem.
+      Purchases__Google__PackageName: ${GOOGLE_PURCHASES_PACKAGE:-}
+      Purchases__Google__ServiceAccountJson: ${GOOGLE_PURCHASES_SERVICE_ACCOUNT:-}
+      Purchases__Google__PushServiceAccount: ${GOOGLE_PURCHASES_PUSH_ACCOUNT:-}
+      Purchases__Google__PushAudience: ${GOOGLE_PURCHASES_PUSH_AUDIENCE:-}
+      Purchases__Apple__BundleId: ${APPLE_PURCHASES_BUNDLE_ID:-}
+      Purchases__Apple__AppAppleId: ${APPLE_PURCHASES_APP_ID:-}
+      Purchases__Apple__IssuerId: ${APPLE_PURCHASES_ISSUER_ID:-}
+      Purchases__Apple__KeyId: ${APPLE_PURCHASES_KEY_ID:-}
+      Purchases__Apple__PrivateKey: ${APPLE_PURCHASES_PRIVATE_KEY:-}
       # Blocos Rewarded aceitos no SSV (P-113): 0 = Android, 1 = iOS. SEM valor aqui de propósito: o compose repassa a
       # variável do .env e, se ela não existir, não a cria. Com `${...:-}` a lista teria um item vazio e recusaria todo anúncio.
       Ads__AdMob__AdUnitIds__0:

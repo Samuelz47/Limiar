@@ -209,6 +209,10 @@ Decisão do PO (2026-12-24): **não há teto de gasto** por dia nem por mês. O 
 - Ex.: quem é cliente há mais de 7 dias e compra `chips_80k` quatro vezes no mesmo dia (R$ 199,60) recebe 320.000 fichas, sem recusa.
 - O que ainda impede uma compra nova: estar sentado (§8.4), idade não confirmada (§8.3), dívida de fichas (§8.6), suspensão por reembolsos ou trava do comprador novo (§8.7), ou venda desligada (§8.9).
 - **Pago é entregue.** Pagamento válido que se completa depois de um desses impedimentos é creditado mesmo assim; o impedimento só vale para abrir compra nova. Ex.: a compra ficou pendente na segunda, a conta foi suspensa na terça e o pagamento caiu na quarta: credita. Vale também para **conta suspensa** pelo anti-abuso: não abre compra nova, mas o que já pagou é creditado e fica parado na carteira. Só **conta excluída** nunca recebe: a compra é recusada na loja, para o dinheiro voltar. (IAP-13, IAP-12)
+- **Exceção no Google Play** (decisão do PO, 2026-12-25, D-211): cada pedido de compra feito no jogo credita **um** pagamento só. Um 2º pagamento com o mesmo pedido não credita, não é consumido, avisa o PO, e o Google devolve o dinheiro em até 3 dias. O app normal faz um pedido novo a cada compra; isto pega app adulterado, que faria um pedido e pagaria várias vezes para fugir das travas. (IAP-48)
+  - Ex.: um pedido de `chips_80k` pago 3 vezes (R$ 149,70) → 80.000 fichas, não 240.000; R$ 99,80 voltam pelo Google.
+  - Não é 2º pagamento: o mesmo recibo reenviado, nem um 1º pagamento que nunca creditou (pendente, cancelado). Ex.: o cartão falhou e o jogador pagou de novo os R$ 49,90 → 80.000 fichas.
+  - Na App Store nada muda: os dois pagamentos creditam, porque lá o dinheiro não volta sozinho.
 
 ### 8.3 Idade
 
@@ -436,6 +440,7 @@ Na tela de compra, antes do botão: quantidade e preço da loja; "Fichas são vi
 | IAP-31 | Trava do comprador novo: 3 por 24 h, simultâneas, por conta e por aparelho, fim em 168 h |
 | IAP-32 | Comando do PO: debita antes de devolver, não duplica com o aviso da loja, desfaz; devolução fora da loja é final e a segunda devolução avisa; aviso de "em curso" há mais de 48 h |
 | IAP-33 | Chave de desligar a venda: não abre compra; pendente credita; reembolso debita |
+| IAP-48 | Google: 2º pagamento do mesmo pedido não credita (§8.2, D-211). Os IAP-34 a IAP-47 são do servidor: `03` §3.9.15 |
 
 ## Changelog
 | Data | ID | Resumo | Autor |
@@ -443,3 +448,4 @@ Na tela de compra, antes do botão: quantidade e preço da loja; "Fichas são vi
 | 2026-12-03 | D-000 | Versão inicial | Game Designer & Economista |
 | 2026-12-19 | D-086 | M4-T12: nomes das salas alinhados ao app e à ficha da loja (Novato / Intermediária / Alta; P-67); §5 ganha as definições e o ponteiro para `docs/qa/economy-queries.sql`, com o shop como ralo na conservação (P-103). Nenhum número mudou; `economy.json` confirmado como final de v1.0 | Game Designer & Economista |
 | 2026-12-24 | D-190 | M4-T38, compra de fichas com dinheiro real (D-184): cabeçalho e §1 (quarta fonte, paga), §5 (métricas, conservação) e §8 nova (quatro pacotes aprovados pelo PO, sem teto de gasto, idade, entrega, conservação sem o ajuste de mesa (P-507), reembolso com dívida de fichas, repasse, textos, testes IAP-01 e IAP-06..IAP-33 propostos; correções da revisão do Security, SEC-R220-01 a 07 e pedidos à M4-T39). Decisões do PO: reembolso sempre nos 7 dias e, depois, só com fichas não gastas; dívida de fichas; trava do comprador novo | Game Designer & Economista |
+| 2026-12-25 | D-211 | §8.2: exceção ao "pago é entregue" no Google Play: o 2º pagamento do mesmo pedido de compra não credita e o Google devolve o dinheiro (IAP-48). Nenhum preço mudou | Backend & Engine Dev (decisão do PO) |

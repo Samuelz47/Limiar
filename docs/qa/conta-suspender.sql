@@ -45,7 +45,7 @@ BEGIN
   v_conta := current_setting('limiar.conta')::uuid;
   IF v_flag !~ '^[0-9]{1,18}$' THEN RAISE EXCEPTION 'RECUSADO: -v flag e o numero da flag'; END IF;
 
-  SELECT * INTO v_f FROM security_flags WHERE id = v_flag::bigint AND kind NOT IN ('flag_review', 'manual_adjust');
+  SELECT * INTO v_f FROM security_flags WHERE id = v_flag::bigint AND kind NOT IN ('flag_review', 'manual_adjust', 'purchase_admin');
   IF NOT FOUND THEN RAISE EXCEPTION 'RECUSADO: nao ha flag de revisao com o numero %', v_flag; END IF;
   IF v_f.kind = 'ssv_invalid' THEN
     RAISE EXCEPTION 'RECUSADO: ssv_invalid sozinha nao suspende; quem manda o anuncio pode por nela a conta de outra pessoa'; END IF;

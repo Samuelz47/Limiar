@@ -18,6 +18,7 @@ echo "$*" >> "$FAKE_ARGV"
 case " $* " in
   *" ps "*) echo "${FAKE_API_RUNNING:-}" ;;
   *" -f - "*) cat > "$FAKE_SQL" ;;
+  *purchase_admin*) [[ -z ${FAKE_COMPRAS:-} ]] || printf '%b\n' "$FAKE_COMPRAS" ;;
   *" psql "*) [[ -z ${FAKE_DB_DOWN:-} ]] || exit 2; [[ -z ${FAKE_ROWS:-} ]] || printf '%b\n' "$FAKE_ROWS" ;;
 esac
 FAKE
@@ -80,6 +81,16 @@ check "banco fora: nada enviado" 0 "$(find "$t/dest" -type f 2>/dev/null | wc -l
 check "banco fora: ping de falha" "http://ping.invalid/ok/fail" "$(cat "$t/pings")"
 reset; check "cópia corrompida: falha" 1 "$(FAKE_CORROMPE=1 FAKE_ROWS=$rows BACKUP_RCLONE_REMOTE=limiar-crypt:dumps export_run)"
 reset; check "linha estranha do banco: falha" 1 "$(FAKE_ROWS="$a,ontem" BACKUP_RCLONE_REMOTE=limiar-crypt:dumps export_run)"
+
+# Comandos do PO sobre compras (P-622): arquivo próprio, no mesmo destino cifrado.
+compras="2026-12-20T10:00:00Z,reembolso-iniciar,google,GPA.1234-5678,7,-\n2026-12-21T10:00:00Z,revisar,-,-,-,$b\n2026-12-22T10:00:00Z,venda-desligar,-,-,-,-"
+reset
+check "compras: sai 0" 0 "$(FAKE_COMPRAS=$compras BACKUP_RCLONE_REMOTE=limiar-crypt:dumps export_run)"
+file=$(find "$t/local/compras" -name 'compras-*.csv')
+check "compras: cabeçalho com a contagem" 1 "$(grep -cE '^# limiar-compras v1 gerada=[0-9TZ:-]+ linhas=3$' "$file")"
+check "compras: a cópia remota decifra igual" 0 "$("$real_rclone" cat "limiar-crypt:dumps/compras/$(basename "$file")" | cmp -s - "$file"; echo $?)"
+check "compras: o número não aparece no destino" 0 "$(grep -rla "GPA.1234" "$t/dest" | wc -l)"
+reset; check "compras: linha estranha falha" 1 "$(FAKE_COMPRAS="2026-12-20T10:00:00Z,revisar,-,-,-,motivo livre" BACKUP_RCLONE_REMOTE=limiar-crypt:dumps export_run)"
 
 # ------------------------------------------------------------------ casca da reaplicação
 reapply() { "$t/infra/backup/reapply-deletions.sh" "$@" >"$t/out" 2>&1; echo $?; }

@@ -59,7 +59,10 @@ public static class LobbyEndpoints
             if (UserId(http) is not { } user) return Unauthorized();
             var balance = await wallet.GetBalanceAsync(user, ct);
             var inPlay = (await escrow.FindByUserAsync(user, ct))?.Stack ?? 0;
-            return Results.Ok(new { balance, inPlay });
+            // Fichas a devolver de um reembolso (03 §3.9.2); 0 sem PostgreSQL ou sem conta.
+            var purchases = http.RequestServices.GetService<PgPurchaseStore>();
+            var chipDebt = purchases is not null && Guid.TryParse(user, out var account) ? await purchases.GetDebtAsync(account, ct) : 0;
+            return Results.Ok(new { balance, inPlay, chipDebt });
         });
 
         return app;

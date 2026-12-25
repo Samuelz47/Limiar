@@ -671,7 +671,7 @@ public sealed class LedgerService(NpgsqlDataSource dataSource, TimeSpan? operati
         return await cmd.ExecuteScalarAsync(ct) is long b ? b : owner.IsBot ? 0 : null;
     }
 
-    /// <summary>Move <paramref name="delta"/> na carteira (com <c>chip_ledger</c>) ou na banca (com <c>house_ledger</c>).</summary>
+    /// <summary>Move <paramref name="delta"/> na carteira (com <c>chip_ledger</c>) ou na banca (com <c>house_ledger</c>). Crédito de usuário abate a dívida.</summary>
     private static async Task<long> MoveAsync(
         NpgsqlConnection c, NpgsqlTransaction tx, LedgerOwner owner, RoomTier tier, long delta, string reason, string refId,
         string key, CancellationToken ct)
@@ -699,7 +699,7 @@ public sealed class LedgerService(NpgsqlDataSource dataSource, TimeSpan? operati
                 INSERT INTO chip_ledger (user_id, delta, balance_after, reason, ref_id, idempotency_key)
                 VALUES ($1, $2, $3, $4, $5, $6)
                 """, ct, Uuid(owner.UserId), Big(delta), Big(after), Reason(UserReason(reason)), Text(refId), Text(key));
-            return after;
+            return delta > 0 ? await PgSql.SettleDebtAsync(c, tx, owner.UserId!.Value, key, ct) : after; // 03 §3.9.8
         }
     }
 

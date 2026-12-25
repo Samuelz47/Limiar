@@ -534,7 +534,7 @@ public sealed class AccountDeletionTests(ManualAdjustFixture fx) : IClassFixture
             SELECT count(*) FROM pg_proc p WHERE pronamespace = 'public'::regnamespace AND prosecdef
               AND (proconfig IS NULL OR NOT proconfig::text LIKE '%search_path=pg_catalog, public, pg_temp%' OR has_function_privilege('public', p.oid, 'EXECUTE'))
             """));
-        Assert.Equal(6, await Scalar("SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND prosecdef"));
+        Assert.Equal(7, await Scalar("SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND prosecdef"));
     }
 
     // ------------------------------------------------------------------ DEL-10

@@ -109,6 +109,7 @@ public sealed class PgRewardsStore(NpgsqlDataSource dataSource)
                 new NpgsqlParameter<Guid>("u", userId), new NpgsqlParameter<long>("a", amount),
                 new NpgsqlParameter<long>("b", after), new NpgsqlParameter<string>("ref", $"login:{today:yyyy-MM-dd}"),
                 new NpgsqlParameter<string>("key", DailyLoginKey(userId, today)));
+            after = await PgSql.SettleDebtAsync(conn, tx, userId, DailyLoginKey(userId, today), ct);
         }
         await tx.CommitAsync(ct);
         return new DailyClaimResult(DailyClaimStatus.Claimed, amount, day, after);

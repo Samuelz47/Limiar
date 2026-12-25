@@ -56,6 +56,15 @@ GRANT UPDATE (used_at) ON ad_sessions TO limiar_app;
 -- nenhum job bane (users.status segue sem UPDATE). Os jobs leem hand_history, users e chip_ledger (concedidos acima).
 GRANT SELECT, INSERT ON security_flags TO limiar_app;
 
+-- Compra de fichas (M4-T39, docs/03 §5.2): conta, SKU, fichas, loja e aparelho não mudam, e a api não apaga compra
+GRANT SELECT, INSERT ON purchase_intents TO limiar_app;
+GRANT SELECT, INSERT ON purchases TO limiar_app;
+GRANT UPDATE (store_transaction_id, purchase_token, token_hash, price_micros, currency, country, state, reject_reason, refund_via,
+  refund_count, refund_debited, debt, refund_strike, partial_refund, store_checked_at, purchased_at, pending_seen_at, credited_at,
+  consumed_at, refund_requested_at, refunded_at, store_refunded_at, alerts_due, alerts_sent) ON purchases TO limiar_app;
+GRANT SELECT ON purchase_settings TO limiar_app;
+GRANT UPDATE (sales_enabled, sandbox_until, updated_at) ON purchase_settings TO limiar_app;
+
 -- Exclusão de conta e limpeza diária (M4-T33, 03 §5.1): a api não ganha DELETE nas tabelas da conta nem UPDATE de users.status. Só
 -- executa estas funções SECURITY DEFINER do limiar_owner, que conferem o estado da conta e têm os prazos dentro. O REVOKE do PUBLIC
 -- vai aqui também porque a restauração do backup é sem ACL. limiar_mark_deleting é interna: ninguém de fora a chama.
@@ -65,6 +74,8 @@ GRANT EXECUTE ON FUNCTION limiar_cancel_deletion(uuid) TO limiar_app;
 GRANT EXECUTE ON FUNCTION limiar_expire_deletion_wait(uuid) TO limiar_app;
 GRANT EXECUTE ON FUNCTION limiar_finalize_deletion(uuid) TO limiar_app;
 GRANT EXECUTE ON FUNCTION limiar_purge_personal_data(integer) TO limiar_app;
+GRANT EXECUTE ON FUNCTION limiar_purge_purchases(integer) TO limiar_app;
+GRANT EXECUTE ON FUNCTION limiar_settle_chip_debt(uuid, text) TO limiar_app;
 
 -- Sem acesso da api (nenhum código usa): __EFMigrationsHistory (a api não migra). Tabela nova: quem criar o código concede aqui.
 

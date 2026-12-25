@@ -7,12 +7,16 @@ using Limiar.Server.Hubs;
 using Limiar.Server.Matchmaking;
 using Limiar.Server.Persistence;
 using Limiar.Server.Projections;
+using Limiar.Server.Purchases;
 using Limiar.Server.Security.Jobs;
 using Limiar.Server.Tables;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+
+// Comandos do PO sobre compras (03 §3.9.9): o mesmo binário, sem subir o servidor.
+if (args is [PurchaseCommands.Name, ..]) return await PurchaseCommands.RunAsync(args[1..]);
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -81,6 +85,7 @@ builder.Services.AddSingleton<ITableGateway, TableGateway>();
 builder.Services.AddLimiarHub(builder.Configuration);
 builder.Services.AddUserRateLimit(); builder.Services.AddShop(builder.Configuration); builder.Services.AddRewards(builder.Configuration); // M4-T5: login diário (só com ConnectionStrings:Limiar)
 builder.Services.AddAds(builder.Configuration); // M4-T7: Rewarded + SSV (só com ConnectionStrings:Limiar)
+builder.Services.AddPurchases(builder.Configuration); // M4-T39: compra de fichas (só com ConnectionStrings:Limiar)
 builder.Services.AddSecurityJobs(builder.Configuration); // M4-T13: jobs de 04 A5 de hora em hora (só com ConnectionStrings:Limiar)
 
 var app = builder.Build();
@@ -96,6 +101,7 @@ app.MapLimiarHub();
 app.MapAuthEndpoints();
 app.MapRewardsEndpoints(); app.MapShopEndpoints();
 app.MapAdsEndpoints();
+app.MapPurchaseEndpoints();
 app.MapLobbyEndpoints();
 app.MapAccountEndpoints();
 app.MapAdminEndpoints();
@@ -114,6 +120,7 @@ if (app.Environment.IsDevelopment() && devAuthEnabled)
 }
 
 app.Run();
+return 0;
 
 internal sealed record DevTokenRequest(string? UserId, string? DisplayName);
 

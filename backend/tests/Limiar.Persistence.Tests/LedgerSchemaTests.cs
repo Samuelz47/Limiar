@@ -32,7 +32,7 @@ public sealed class LedgerSchemaTests(PostgresFixture pg) : IClassFixture<Postgr
         Assert.Equal(new[]
         {
             "chip_ledger_append_only", "chip_ledger_no_truncate", "hand_history_keep_recent", "house_ledger_append_only",
-            "house_ledger_no_truncate", "users_status_guard", // M4-T33 (D-177)
+            "house_ledger_no_truncate", "purchases_guard", "users_status_guard", // M4-T33 (D-177)
             "wallet_operations_guard", "wallet_operations_no_truncate",
         }, rows.ToArray());
     }
@@ -67,7 +67,7 @@ public sealed class LedgerSchemaTests(PostgresFixture pg) : IClassFixture<Postgr
         {
             await migrator.MigrateAsync(last);
         }
-        Assert.Equal(8, (await pg.QueryAsync("SELECT tgname FROM pg_trigger WHERE NOT tgisinternal", r => r.GetString(0))).Count);
+        Assert.Equal(9, (await pg.QueryAsync("SELECT tgname FROM pg_trigger WHERE NOT tgisinternal", r => r.GetString(0))).Count);
     }
 
     /// <summary>

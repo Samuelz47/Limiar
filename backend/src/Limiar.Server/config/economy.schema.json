@@ -3,7 +3,7 @@
   "title": "Limiar economy.json (docs/02)",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "rakePercent", "rooms", "lobbySuggestionBalanceMultiple", "signupBonus", "dailyLogin", "ads", "house", "shop"],
+  "required": ["version", "rakePercent", "rooms", "lobbySuggestionBalanceMultiple", "signupBonus", "dailyLogin", "ads", "house", "shop", "chipStore"],
   "properties": {
     "$schema": { "type": "string" },
     "source": { "type": "string" },
@@ -57,6 +57,36 @@
             }
           }
         }
+      }
+    },
+    "chipStore": {
+      "type": "object", "additionalProperties": false,
+      "required": ["packs", "refundAbuse", "newBuyerGuard", "refundNoQuestionsDays", "largeDebtAlertChips", "sandboxReviewDailyChips"],
+      "properties": {
+        "packs": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["sku", "chips", "priceCentsBrl"],
+            "properties": {
+              "sku": { "type": "string", "pattern": "^[a-z0-9_]{1,40}$" },
+              "chips": { "type": "integer", "minimum": 1 }, "priceCentsBrl": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        "refundAbuse": {
+          "type": "object", "additionalProperties": false, "required": ["count", "windowDays"],
+          "properties": { "count": { "type": "integer", "minimum": 2 }, "windowDays": { "type": "integer", "minimum": 1 } }
+        },
+        "newBuyerGuard": {
+          "type": "object", "additionalProperties": false, "required": ["accountDays", "maxPurchases", "perHours", "openIntentMinutes"],
+          "properties": {
+            "accountDays": { "type": "integer", "minimum": 0 }, "maxPurchases": { "type": "integer", "minimum": 1 },
+            "perHours": { "type": "integer", "minimum": 1 }, "openIntentMinutes": { "type": "integer", "minimum": 2 }
+          }
+        },
+        "refundNoQuestionsDays": { "type": "integer", "minimum": 7 },
+        "largeDebtAlertChips": { "type": "integer", "minimum": 1 },
+        "sandboxReviewDailyChips": { "type": "integer", "minimum": 0 }
       }
     }
   }

@@ -33,7 +33,7 @@ BEGIN
     RAISE EXCEPTION 'RECUSADO: -v decisao e improcedente, acompanhar ou procedente'; END IF;
   IF length(v_revisor) NOT BETWEEN 2 AND 40 THEN RAISE EXCEPTION 'RECUSADO: falta -v revisor (2 a 40 caracteres)'; END IF;
   IF length(v_motivo) NOT BETWEEN 10 AND 500 THEN RAISE EXCEPTION 'RECUSADO: -v motivo tem de ter de 10 a 500 caracteres'; END IF;
-  SELECT * INTO v_f FROM security_flags WHERE id = v_flag::bigint AND kind NOT IN ('flag_review', 'manual_adjust');
+  SELECT * INTO v_f FROM security_flags WHERE id = v_flag::bigint AND kind NOT IN ('flag_review', 'manual_adjust', 'purchase_admin');
   IF NOT FOUND THEN RAISE EXCEPTION 'RECUSADO: nao ha flag de revisao com o numero %', v_flag; END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('flag_review:' || v_f.id, 0));
   SELECT details INTO v_ultima FROM security_flags
