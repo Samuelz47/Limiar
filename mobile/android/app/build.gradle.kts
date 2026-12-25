@@ -151,4 +151,8 @@ dependencies {
     // Play Games Services v2 (M4-T34, D-209; Android SDK License): versão fixa. Ao subir, atualizar
     // tool/gen_native_licenses.py e rodar de novo.
     implementation("com.google.android.gms:play-services-games-v2:22.1.0")
+    // Idade na abertura (M4-T43, D-213; Android SDK License, em beta): versão fixa, mesmo cuidado.
+    implementation("com.google.android.play:age-signals:0.0.6")
+    // Só nos testes de unidade (MOB-08); não vai no APK.
+    testImplementation("junit:junit:4.13.2")
 }
