@@ -448,6 +448,28 @@ public sealed class PurchaseApiTests(ManualAdjustFixture fx) : IClassFixture<Man
         Assert.Equal(2_000, await BalanceAsync(p));
     }
 
+    /// <summary>O binário de verdade, com a api no ar: não pede a trava de instância, não abre porta e deixa o alerta para a api escrever.</summary>
+    [Fact]
+    public async Task The_command_runs_as_its_own_process_beside_the_api()
+    {
+        await PlayerAsync(); // a api está de pé e segura a trava
+        async Task<(int Exit, string Text)> ProcessAsync(params string[] args)
+        {
+            var start = new System.Diagnostics.ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (var arg in (string[])[typeof(PurchaseCommands).Assembly.Location, "compra", .. args]) start.ArgumentList.Add(arg);
+            start.Environment["ConnectionStrings__Limiar"] = fx.AppConnectionString;
+            using var p = System.Diagnostics.Process.Start(start)!;
+            var text = await p.StandardOutput.ReadToEndAsync() + await p.StandardError.ReadToEndAsync();
+            await p.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+            return (p.ExitCode, text);
+        }
+        var off = await ProcessAsync("venda", "desligar", "--operador", "po", "--motivo", "teste do processo separado", "--confirmar");
+        Assert.True(off.Exit == 0 && off.Text.Contains("DESLIGADA", StringComparison.Ordinal), off.Text);
+        Assert.Equal(0, await _db.ScalarAsync("SELECT sales_enabled::int FROM purchase_settings"));
+        Assert.Equal(2, (await ProcessAsync("venda", "desligar")).Exit);
+        Assert.Equal(1, (await ProcessAsync("achar", "--loja", "google", "--recibo", "GPA.nada")).Exit);
+    }
+
     [Fact]
     public async Task Recheck_after_a_restore_finds_what_the_store_refunded()
     {

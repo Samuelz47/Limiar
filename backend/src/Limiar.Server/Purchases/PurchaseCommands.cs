@@ -67,7 +67,7 @@ public static class PurchaseCommands
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(LimiarConfig.Load(configuration["Limiar:ConfigDir"] ?? Path.Combine(AppContext.BaseDirectory, "config")).Economy);
         services.AddSingleton(_ => LimiarDbContext.CreateDataSource(cs));
-        services.AddPurchaseCore(google, apple);
+        services.AddPurchaseCore(google, apple, writesAlerts: false);
         await using var provider = services.BuildServiceProvider();
         return await RunAsync(args, provider, Console.Out);
     }

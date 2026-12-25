@@ -59,7 +59,7 @@ public static partial class PurchaseEndpoints
     }
 
     /// <summary>O que a api e os comandos do PO usam igual.</summary>
-    internal static void AddPurchaseCore(this IServiceCollection services, GooglePurchaseOptions google, ApplePurchaseOptions apple)
+    internal static void AddPurchaseCore(this IServiceCollection services, GooglePurchaseOptions google, ApplePurchaseOptions apple, bool writesAlerts = true)
     {
         services.AddSingleton(google);
         services.AddSingleton(apple);
@@ -80,7 +80,7 @@ public static partial class PurchaseEndpoints
         }
         services.AddSingleton(sp => new PurchaseService(sp.GetRequiredService<PgPurchaseStore>(), sp.GetServices<IStorePurchaseClient>(),
             sp.GetRequiredService<EconomyConfig>(), sp.GetRequiredService<TransferSuspect>(), sp.GetRequiredService<PgSecurityJobStore>(),
-            sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<PurchaseService>>(), sp.GetService<PgWalletService>()));
+            sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<PurchaseService>>(), sp.GetService<PgWalletService>()) { WritesAlerts = writesAlerts });
     }
 
     public static IEndpointRouteBuilder MapPurchaseEndpoints(this IEndpointRouteBuilder app)

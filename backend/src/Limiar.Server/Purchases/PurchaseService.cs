@@ -26,6 +26,12 @@ public sealed class PurchaseService(
 
     public PurchaseLimits Limits { get; } = LimitsOf(economy);
 
+    /// <summary>
+    /// Só a api escreve os alertas: o monitor lê o log dela. Um comando do PO é outro processo, e o que ele deixa devido sai na próxima
+    /// varredura da api.
+    /// </summary>
+    public bool WritesAlerts { get; init; } = true;
+
     public static PurchaseLimits LimitsOf(EconomyConfig economy)
     {
         ArgumentNullException.ThrowIfNull(economy);
@@ -88,6 +94,7 @@ public sealed class PurchaseService(
     /// </summary>
     public async Task FlushAlertsAsync(CancellationToken ct)
     {
+        if (!WritesAlerts) return;
         await _alerts.WaitAsync(ct);
         try
         {
