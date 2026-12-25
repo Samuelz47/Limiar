@@ -60,6 +60,8 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "purchases", "ck_purchases_refund_sum", "refund_debited + debt" },
         { "purchase_settings", "purchase_settings_id_check", "id" },
         { "purchase_settings", "ck_purchase_settings_sandbox", "14 days" },
+        { "server_heartbeat", "server_heartbeat_id_check", "id" },                                       // P-572 (D-214)
+        { "restore_releases", "restore_releases_kind_check", "'restaurado'" },
     };
 
     [Theory]
@@ -195,6 +197,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         {
             "ad_sessions", "auth_identities", "chip_ledger", "cosmetics", "daily_rewards_log", "hand_history",
             "house_accounts", "refresh_tokens", "security_flags", "table_escrow", "user_cosmetics", "user_equipped",
+            "restore_releases", "server_heartbeat", // P-572 (D-214)
             "users", "wallets",
             "house_ledger", "wallet_operations", // M4-T2 (D-051)
             "signup_marks", // M4-T33 (D-177)

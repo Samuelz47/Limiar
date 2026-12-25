@@ -13,7 +13,8 @@ O Limiar sobe a `api` (`Limiar.Server`) e, com o perfil `db`, o `postgres` (seç
 
 ```
 Internet ──► borda da VPS (80/443): coolify-proxy no staging
-               ├─ rede edge-limiar ──► limiar-api:8080   (este compose, /srv/limiar/infra)
+               ├─ rede edge-limiar ─┬► limiar-api:8080   (este compose, /srv/limiar/infra)
+               │                    └► limiar-site:8080  (site público, infra/site)
                └─ outras redes     ──► outros projetos   (cada projeto na sua rede)
 ```
 
@@ -23,7 +24,8 @@ do IP fixo do proxy na `edge-limiar` (`10.89.10.2`, SEC-T12-06).
 
 | Arquivo | Para quê |
 |---|---|
-| `traefik/` | Borda do staging: `limiar.yaml` (as mesmas regras do `limiar.caddy`, modelo com `__LIMIAR_DOMAIN__`) e `edge-common.yaml` (referência) |
+| `traefik/` | Borda do staging: `limiar.yaml` (as mesmas regras do `limiar.caddy`, modelo com `__LIMIAR_DOMAIN__`) e `edge-common.yaml` (referência); `limiar-site.yaml` é a rota do site público |
+| `site/`, `smoke-site.sh` | O site público, `limiar.mastsoft.tech` (seção "Site público") |
 | `proxy/docker-compose.yml` | Borda Caddy (VPS sem Coolify): o Caddy compartilhado, as redes `edge-<projeto>` (sub-rede e IP do proxy fixos) e o volume dos certificados |
 | `proxy/Caddyfile` | Opções globais (e-mail ACME, admin só no localhost do container, h1/h2) e `import` dos sites |
 | `proxy/.env.example` | `ACME_EMAIL` |
@@ -270,7 +272,7 @@ configuração do `pg_dump.sh`; não há nada a criar no Google.
 
 **Ligar (uma vez, depois de o backup diário funcionar e de a migração da M4-T33 estar aplicada):**
 ```bash
-/srv/limiar/infra/backup/export-deletions.sh                 # "ok: N conta(s), cópia remota conferida"
+/srv/limiar/infra/backup/export-deletions.sh                 # "ok: exclusoes, N linha(s), cópia remota conferida"; sem nenhuma conta no banco, "nada a exportar" (e falha, se já houve listas)
 rclone lsl limiar-crypt:dumps/exclusoes                      # exclusoes-<data>.csv
 echo 'BACKUP_DELETIONS_PING_URL=<url de OUTRO monitor, com aviso se passar 2 h sem chegar>' >> /srv/limiar/infra/.env
 ( crontab -l 2>/dev/null; echo '41 * * * * /srv/limiar/infra/backup/export-deletions.sh >> /var/log/limiar-exclusoes.log 2>&1' ) | crontab -
@@ -309,7 +311,8 @@ Telegram estão explicados em `docs/03` §3.9.12; o detalhe fica em `docker comp
 
 ### Restaurar (roteiro, e teste em máquina limpa)
 > **Nunca restaure uma cópia com mais de 40 dias**, nem do nosso backup nem da hospedagem: a lista de contas excluídas só cobre
-> 40, e a Política de Privacidade promete isso. **Nunca abra a api num banco restaurado antes de reaplicar a lista.**
+> 40, e a Política de Privacidade promete isso. **Nunca abra a api num banco restaurado antes de reaplicar a lista.** A api também se
+> recusa a abrir sozinha nesse caso ("A api não abre: trava de restauração", abaixo).
 
 **Teste (rode uma vez por mês e depois de mudar o backup)**, em qualquer máquina com Docker e `rclone` com o `limiar-crypt`
 configurado, sem tocar no banco real. Baixe **pelo remoto crypt**, que decifra (baixado direto do bucket, o arquivo vem
@@ -326,22 +329,26 @@ rm -rf /tmp/restore                                                             
 acima; 1) siga "Subir o PostgreSQL" até o passo 2 (volume vazio, papéis criados);
 2) `docker compose exec -T postgres pg_restore -U postgres -d limiar --no-owner --no-acl --role=limiar_owner --exit-on-error < limiar-<data>.dump`;
 3) `docker compose run --rm migrate` (aplica o que faltar e reaplica os grants); 4) **reaplique as exclusões** (abaixo), com a api
-ainda parada (isso também desliga a venda de fichas: "Religar a venda", abaixo), e **refaça as suspensões** (abaixo); 5) `docker compose up -d api`: o crash recovery devolve às carteiras o escrow das mesas que estavam abertas no
+ainda parada (isso também desliga a venda de fichas: "Religar a venda", abaixo), e **refaça as suspensões** (abaixo); 5) **libere a trava**
+como `restaurado` (abaixo) e `docker compose up -d api`: o crash recovery devolve às carteiras o escrow das mesas que estavam abertas no
 backup (`crash_refund`). Ajuste feito depois do backup se perde: o RPO é de até 24 h.
 
 **Reaplicar as exclusões:**
 ```bash
 umask 077; mkdir -p /tmp/restore
-rclone lsf limiar-crypt:dumps/exclusoes | sort | tail -3                         # a mais nova é a que vale
+for f in $(rclone lsf limiar-crypt:dumps/exclusoes | sort | tail -5); do echo "$f $(rclone cat limiar-crypt:dumps/exclusoes/$f | head -1)"; done
+# vale a mais nova gerada ANTES da restauração. Compare o "linhas=" das cinco (item 1)
 rclone copy limiar-crypt:dumps/exclusoes/exclusoes-<data>.csv /tmp/restore/
 ./backup/reapply-deletions.sh /tmp/restore/exclusoes-<data>.csv                  # confere: não grava nada
 ./backup/reapply-deletions.sh /tmp/restore/exclusoes-<data>.csv --confirmar      # grava
 rm -rf /tmp/restore
 ```
-1. **Leia o quadro antes de confirmar.** Muitas contas de uma vez, ou qualquer linha `suspeita`, pode ser uma lista adulterada por
+1. **Desconfie de lista com muito menos linhas que as anteriores** (ex.: `linhas=0` depois de `linhas=30`): ela saiu de um banco errado ou
+   vazio. Use a última com a contagem normal, e na liberação, `--sem-lista-mais-nova`.
+2. **Leia o quadro antes de confirmar.** Muitas contas de uma vez, ou qualquer linha `suspeita`, pode ser uma lista adulterada por
    quem invadiu a api: pare e chame o Security. A linha suspeita nunca é aplicada.
-2. Se saiu `em mesa, a api termina: N`, são contas com ficha em mesa no backup: a api as exclui sozinha minutos depois de abrir.
-3. Perde-se quem excluiu depois da hora da lista (até 1 h) e os pedidos feitos pelo site que ainda estavam na espera: confira os
+3. Se saiu `em mesa, a api termina: N`, são contas com ficha em mesa no backup: a api as exclui sozinha minutos depois de abrir.
+4. Perde-se quem excluiu depois da hora da lista (até 1 h) e os pedidos feitos pelo site que ainda estavam na espera: confira os
    e-mails de exclusão desde a data do backup e agende de novo.
 
 **Religar a venda de fichas (P-622):** o `reapply-deletions.sh` deixa a venda e o sandbox **desligados** no banco restaurado, porque o
@@ -365,9 +372,60 @@ api, repita `conta-suspender.sql` para cada uma (`docs/release/ajuste-manual-de-
 guardou fora do banco. Se a flag também não existe mais no backup, o comando recusa: chame o
 Security antes de abrir a api. Reativação feita depois do backup também se perde: repita `conta-reativar.sql`.
 
-**Cópia semanal da hospedagem (a VPS inteira):** ela sobe com a api ligada (`restart: unless-stopped`), antes de qualquer lista.
-Ao restaurá-la, a **primeira** coisa a fazer é `cd /srv/limiar/infra && docker compose stop api`; depois reaplique as exclusões
-e as suspensões, e só então `docker compose up -d api`. Se der, restaure com o domínio fora do ar. A regra dos 40 dias vale igual.
+**Cópia semanal da hospedagem (a VPS inteira):** ela sobe os containers sozinha. A api percebe que o banco voltou no tempo e **não abre**
+(próxima seção). Mesmo assim, comece por `cd /srv/limiar/infra && docker compose stop api`, porque duas cópias escapam da trava: a
+de menos de 1 hora e a feita **antes** de a trava estar no ar. Nesta última, com a api parada, atualize o código e rode o `migrate`
+antes de reaplicar a lista: a trava passa a existir ali. Depois: exclusões, suspensões, liberar como `restaurado` e
+`docker compose up -d api`. A regra dos 40 dias vale igual.
+
+### A api não abre: trava de restauração (P-572, `docs/03` §3.8.6)
+O log (`docker compose logs --tail 20 api`) diz `TRAVA DE RESTAURAÇÃO`: a última batida da api neste banco tem mais de 1 hora. Ou o banco
+voltou de uma cópia, ou a api ficou parada esse tempo. Ela tenta de novo sozinha, sem mexer no banco, até você liberar. A lista de
+exclusões de hora em hora também para de sair, e o monitor dela avisa.
+
+**Alguém restaurou alguma coisa** (a VPS, o volume, um dump)? Na dúvida, trate como restaurado: reaplicar a lista não faz mal.
+```bash
+cd /srv/limiar/infra && docker compose stop api
+# 1) reaplique as exclusões, com --confirmar, e refaça as suspensões ("Restaurar", acima)
+./backup/release-restore-hold.sh restaurado --operador po --motivo 'cópia da hospedagem de 20/12'
+docker compose up -d api                                     # 2) em até 1 hora; depois, "Religar a venda de fichas"
+```
+**Nada foi restaurado**, a api só ficou parada (manutenção longa, queda da hospedagem):
+```bash
+cd /srv/limiar/infra && docker compose stop api              # presa, ela fica reiniciando
+./backup/release-restore-hold.sh parada --operador po --motivo 'manutenção de 3 h na hospedagem'
+docker compose up -d api
+```
+Cada recusa diz o que fazer:
+
+| `RECUSADO` | Próximo passo |
+|---|---|
+| a api está no ar ou reiniciando | `docker compose stop api` e repita |
+| `parada`: há uma lista mais nova do que o banco poderia ter gerado | O banco voltou no tempo: siga o caminho `restaurado`. Exceções abaixo |
+| `parada`: lista bem anterior à batida, nenhuma lista, ou destino ilegível | Não há prova. Só com certeza de que nada foi restaurado, repita com `--sem-conferir`; na dúvida, `restaurado` |
+| `parada`: mais de 40 dias, ou banco sem a marca | Mais de 40 dias: pare e fale com o Security. Sem a marca: `restaurado` |
+| `restaurado`: não reaplicada, ou reaplicada há mais de 24 h | `reapply-deletions.sh` com `--confirmar`. Se **nunca** existiu lista (a P-541 não estava ligada), `--sem-lista-mais-nova`: leia os dois avisos, rode o comando que desliga a venda e procure os pedidos de exclusão nos e-mails |
+| `restaurado`: não deu para ler o destino, pode haver lista lá | Espere ele voltar. Só se ele se perdeu de vez, tire `BACKUP_RCLONE_REMOTE` do `.env` e repita |
+| `restaurado`: a lista reaplicada é anterior à batida, ou existe outra mais nova | Reaplique a mais nova. Se não existe nenhuma que sirva, `--sem-lista-mais-nova`: quem excluiu depois da lista reaplicada **volta à vida**, então procure os pedidos nos e-mails |
+
+Cada liberação vale uma vez e fica na tabela `restore_releases`, com quem liberou, por quê e se usou uma dessas saídas.
+
+**Primeiro deploy da trava num banco que já tem contas (staging):** a marca nasce da última atividade dos jogadores. Se ninguém jogou na
+última hora, libere uma vez. Depois do drain e do monitor ("Atualizar"):
+```bash
+docker compose build api && docker compose stop api
+docker compose run --rm --build migrate
+./backup/release-restore-hold.sh parada --operador po --motivo 'primeiro deploy da trava' --sem-conferir
+docker compose up -d api
+```
+"A trava está aberta: nada a liberar" também serve. Produção nova, sem contas, não precisa disso. **Manutenção planejada de mais de
+1 hora:** conte com a liberação no fim.
+
+**Voltar para a imagem anterior da api** é só temporário: ela não bate. Depois de 1 hora a trava fecha com a api antiga **no ar**: ela
+segue atendendo, mas a lista de exclusões para de sair e o monitor avisa. Enquanto isso, quem excluir a conta não entra em lista nenhuma:
+volte para a versão nova o quanto antes. Na volta: `docker compose stop api`, `release-restore-hold.sh parada …` e
+`docker compose up -d api`. Se você voltou também os scripts (`git checkout`), eles seguiram exportando, e a recusa pela lista mais nova é
+esperada: nesse caso, e no primeiro deploy, use `--sem-conferir`.
 
 ### Excluir uma conta pedida pelo site (M4-T33, `03` §3.8.6)
 O pedido chega por e-mail. A resposta é **sempre a mesma**, ache ou não a conta: "Recebemos o pedido. Se os dados baterem, a
@@ -523,6 +581,7 @@ contador depois da violação injetada (INV02-R1). `./smoke.sh` confere que `/ad
 |---|---|---|
 | Borda (Traefik ou Caddy) | `10.89.10.2` | A api só aceita `X-Forwarded-For` desse IP (`PROXY_IP`). Com outro, todos os jogadores ficam com o IP do proxy e os limites por IP valem para o servidor inteiro |
 | `api` | `10.89.10.10` (`API_EDGE_IP`) | Fora do `.2`: sem IP fixo, num reboot a api podia ganhar o `.2`, e a borda de todos os projetos não subiria |
+| Site público | `10.89.10.11` (`SITE_EDGE_IP`) | O mesmo motivo |
 
 Não é preciso recriar a rede: a api pega o IP fixo na próxima troca do container ("Atualizar"). Conferir:
 ```bash
@@ -637,6 +696,112 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST "https://$D/hubs/table/negotiat
 docker compose start api
 docker logs --since 5m coolify-proxy 2>&1 | grep -c 'MARCA-P524'     # esperado: 0
 ```
+
+## Site público: `limiar.mastsoft.tech` (M4-T41)
+
+O site ([`site/README.md`](../site/README.md)) roda num serviço separado da api: projeto `limiar-site` do compose, com rota própria no
+Traefik. Subir, parar ou trocar o site não mexe no staging. O serviço só lê, sem root, com limite de 64 MB. **Só vale na VPS do
+Coolify.**
+
+| Arquivo | Para quê |
+|---|---|
+| `site/docker-compose.yml`, `site/Caddyfile` | O servidor de arquivos |
+| `site/publicar.sh` | Monta uma versão em `/srv/limiar-site/<versão>`, põe no ar e volta à anterior |
+| `traefik/limiar-site.yaml` | A rota: HTTPS e cabeçalhos de segurança |
+| `smoke-site.sh` | Confere o site no ar |
+| `site/test-site.sh` | Ensaio completo sem a VPS (Traefik e emissor de certificado locais); roda no CI |
+
+### Primeira publicação (PO, na VPS, como `root`)
+Faça na ordem e **só passe adiante com a conferência certa**: o servidor é atualizado antes do site, senão a Política promete o que o
+servidor ainda não faz (P-574). O passo 2 derruba as mesas: escolha uma hora sem ninguém jogando. **Nunca cole no chat o `.env`, o
+`limiar-site.env` nem a página dos Termos.**
+
+**1. Backup**
+```bash
+cd /srv/limiar/infra && ./backup/pg_dump.sh; echo "saiu $?"
+```
+- **Certo:** `cópia remota conferida` e `saiu 0`.
+- **Falhou:** pare aqui; nada mudou. Veja "Backup diário".
+
+**2. Atualizar o staging com a `main`**
+```bash
+grep -E '^ASPNETCORE_ENVIRONMENT=' .env                  # tem de ser Staging ou não aparecer nada
+docker tag limiar-api:local limiar-api:antes             # guarda a api atual, para voltar
+```
+Se aparecer `Production`, troque por `Staging` no `.env`: com `Production` a api recusa os anúncios de teste. Agora siga
+**"Atualizar"**, passos 1 a 3 (build, drain e monitor). No lugar do passo 4, faça a troca assim, porque há tabelas novas e a trava de
+restauração estreia aqui:
+```bash
+docker compose stop api
+docker compose run --rm --build migrate; echo "saiu $?"  # lista as migrações, a última é a RestoreHold, e "saiu 0"
+./backup/release-restore-hold.sh parada --operador po --motivo 'primeiro deploy da trava' --sem-conferir
+docker compose up -d api
+```
+A liberação responde `LIBERADA` ou "A trava está aberta: nada a liberar"; as duas servem. Conferir:
+```bash
+docker compose ps api                                    # healthy
+docker compose logs api | grep "conectou como"           # limiar_app
+./postgres/verify-roles.sh && ./smoke.sh                 # tudo "recusado"; "Tudo ok."
+```
+- **A migração falhou:** ponha a api antiga de volta com `LIMIAR_API_IMAGE=limiar-api:antes docker compose up -d api` e mande a
+  mensagem de erro ao Orquestrador.
+- **A api nova não ficou `healthy` ou o `smoke.sh` falhou:** guarde o log (`docker compose logs api > /root/limiar-api-falha.log`) e
+  volte a imagem com `LIMIAR_API_IMAGE=limiar-api:antes docker compose up -d api && ./smoke.sh`. O banco fica como está: as
+  migrações só acrescentam. Não publique o site e chame o Orquestrador: com
+  a api antiga por mais de 1 hora, a lista de excluídas para de sair ("Voltar para a imagem anterior da api").
+
+**3. Ligar a lista de contas excluídas** (P-541): seção "Lista de contas excluídas, de hora em hora", com um monitor **só dela**.
+- **Certo:** o primeiro envio diz `cópia remota conferida`, `crontab -l | grep export-deletions` mostra **uma** linha e, depois do
+  próximo minuto 41, o monitor recebeu o sinal.
+- **Falhou:** `tail /var/log/limiar-exclusoes.log`. Não impede o site (a Política ainda marca essa lista
+  com ⏳), mas resolva antes do release.
+
+**4. Preencher os dados e publicar**
+```bash
+[ -e ~/limiar-site.env ] || install -m 600 /dev/null ~/limiar-site.env
+nano ~/limiar-site.env
+```
+Três linhas, sem aspas, com o seu valor depois do `=` (formato em [`site/marcadores.json`](../site/marcadores.json)):
+```
+DOCUMENTO_DO_VENDEDOR=
+ENDERECO_DO_VENDEDOR=
+ID_DO_EDITOR_ADMOB=
+```
+```bash
+./site/publicar.sh                                       # "No ar: <versão>": o serviço responde, ainda sem endereço público
+D=/data/coolify/proxy/dynamic
+grep -lF '(`limiar.mastsoft.tech`)' $D/*                 # não pode aparecer nenhum arquivo
+cp traefik/limiar-site.yaml $D/limiar-site.yaml          # a partir daqui o site é público
+```
+- **O `publicar.sh` recusou:** ele diz o motivo sem mostrar o valor. Corrija e rode de novo; nada foi ao ar.
+- **`Address already in use`:** outro container pegou o IP `10.89.10.11`. Veja quem é em "IPs fixos na `edge-limiar`".
+
+**5. Conferir** (o certificado leva até 1 minuto)
+```bash
+./smoke-site.sh && ./smoke.sh                            # os dois com "Tudo ok."
+```
+Abra também `https://limiar.mastsoft.tech/termos/` no celular, **fora do Wi-Fi**, e leia os seus dados na página.
+- **`certificado inválido` depois de alguns minutos:** o emissor precisa chegar na porta 80 pelo nome. Confira `getent ahosts
+  limiar.mastsoft.tech` (só os IPs desta VPS) e `docker logs --since 15m coolify-proxy 2>&1 | grep -i acme`. Não reinicie o proxy (derruba
+  todos os projetos) nem fique tentando: o Let's Encrypt limita as tentativas.
+- **Outra `FALHA` do site:** passo 6. **`FALHA` no `smoke.sh`:** tire a rota do site (passo 6) e rode de novo.
+
+**6. Voltar atrás**
+```bash
+./site/publicar.sh voltar                                # versão anterior, na hora; `listar` mostra todas
+rm /data/coolify/proxy/dynamic/limiar-site.yaml          # tira o site do ar; o staging continua
+```
+Na primeira publicação ainda não há versão anterior: só o segundo comando serve. Confira com `./smoke-site.sh` (voltou de versão) ou
+`./smoke.sh` (tirou do ar). Para pôr o site de volta, repita o `cp` do passo 4.
+
+### Atualizar o site
+```bash
+cd /srv/limiar/infra && git pull --ff-only && ./site/publicar.sh && ./smoke-site.sh      # deu errado: ./site/publicar.sh voltar
+```
+- Texto que promete função nova do servidor: atualize o servidor antes.
+- Mudou o `traefik/limiar-site.yaml`: repita o `cp` do passo 4. Mudou o `site/Caddyfile`: `docker compose -f site/docker-compose.yml up -d
+  --force-recreate`.
+- Cada versão guarda documento e endereço do vendedor. Se eles mudarem, publique e apague as antigas (`rm -rf /srv/limiar-site/<versão>`).
 
 ## Outro projeto na mesma VPS (borda Caddy)
 

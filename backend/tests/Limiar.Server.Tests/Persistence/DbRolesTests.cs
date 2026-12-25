@@ -133,6 +133,9 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
     [InlineData("UPDATE security_flags SET kind = kind")]
     [InlineData("DELETE FROM security_flags")]
     [InlineData("TRUNCATE security_flags")]
+    [InlineData("UPDATE server_heartbeat SET beat_at = now()")]
+    [InlineData("DELETE FROM server_heartbeat")]
+    [InlineData("INSERT INTO restore_releases (kind, lists_checked, forced, operator, reason) VALUES ('parada', true, false, 'x', 'x')")]
     [InlineData("SELECT 1 FROM \"__EFMigrationsHistory\"")]
     public async Task The_api_role_is_refused(string sql)
     {
@@ -221,6 +224,8 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
             "reject_reason", "state", "store_checked_at", "store_refunded_at", "store_transaction_id", "token_hash",
         ]),
         ["purchase_settings"] = ("SELECT", ["sales_enabled", "sandbox_until", "updated_at"]),
+        ["server_heartbeat"] = ("SELECT", []), // P-572: a batida é pela limiar_heartbeat(); a api não abre a própria trava
+        ["restore_releases"] = ("", []),
         // Sem acesso (a api não migra). Tabela nova nasce aqui até a task que cria o código conceder em grants.sql.
         ["__EFMigrationsHistory"] = ("", []),
     };
