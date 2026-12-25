@@ -2,7 +2,7 @@
 
 **Agente:** Security & Anti-Cheat · **Modelo:** Opus 5.6 · high · **Início:** 2026-12-25 · **Decisão:** D-210
 
-> Em andamento. O detalhe de cada achado entra aqui depois da correção: o repositório é público.
+**Veto:** nenhum. Todos os achados Médios e Baixos foram corrigidos na própria branch e conferidos de novo. A revisão do código da M4-T39 (#246) vai num documento seguinte.
 
 ## Resumo
 
@@ -11,7 +11,7 @@
 | #244 | M4-T39, etapa 1: spec da compra de fichas no servidor (`03` §3.9 e §5.2) | **Aprovado** (só a spec; o código terá revisão própria) | `a800e94` |
 | #245 | P-581: ordem única das travas no ledger | **Aprovado** | `4131e12` |
 | #246 | M4-T39, etapa 2: por ora, só a spec da D-211 | Spec **aprovada**; aguarda o código | `b6bd1c1` (spec) |
-| #243 | M4-T34: conta no app, parte de auth | Correções pedidas ao autor (1 Médio, 4 Baixos); **ainda não aprovado** | revisado em `9a29fa2` |
+| #243 | M4-T34: conta no app, parte de auth | **Aprovado**; o iOS só por leitura | `f39c670` |
 
 A aprovação vale para o SHA da tabela; commit depois dele pede nova conferência.
 
@@ -35,7 +35,7 @@ A aprovação vale para o SHA da tabela; commit depois dele pede nova conferênc
 | SEC-R243-03 | Baixo | A nota de exclusão sem resposta não dizia de qual conta era | corrigido |
 | SEC-R243-04 | Baixo | Activity do SDK do Play Games exportada, sem uso no app (P-633) | corrigido (removida; o build recusa outra) |
 | SEC-R243-05 | Baixo | O SDK oferecia criar perfil do Play Games na abertura, fora do que a Política diz | corrigido |
-| SEC-R243-06 | Baixo | Sem rede na renovação, o `SALVAR` sumia sem salvar nem avisar | pedido ao autor |
+| SEC-R243-06 | Baixo | Sem rede na renovação, o `SALVAR` sumia sem salvar nem avisar | corrigido |
 | SEC-R245-01 | Baixo | Sem a ordenação dos assentos no fim de mão, os testes novos continuavam passando, porque o índice já lê em ordem | corrigido (caso sem índice) |
 
 ## #244: spec da compra de fichas
