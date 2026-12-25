@@ -36,6 +36,11 @@ const String kDeleteText =
     'Excluir não é pedir reembolso: isso é com a loja. Se você estiver numa '
     'mesa, desiste da mão.';
 const String kDeleteAcknowledge = 'Entendi que não há volta.';
+
+/// Há compra de fichas ainda não entregue (M4-T40, `docs/05` §4.10.5).
+const String kDeletePendingPurchase =
+    'Há uma compra ainda não entregue. Conta excluída não recebe fichas: espere a entrega antes '
+    'de excluir.';
 const String kDeleteAction = 'EXCLUIR CONTA';
 const String kCancelAction = 'CANCELAR';
 const String kRetryAction = 'TENTAR DE NOVO';
@@ -294,6 +299,13 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
           title: kDeleteTitle,
           text: kDeleteText,
           body: <Widget>[
+            if (account.undeliveredPurchase)
+              Text(
+                kDeletePendingPurchase,
+                key: const Key('delete-pending-purchase'),
+                textAlign: TextAlign.center,
+                style: LimiarText.body.copyWith(color: LimiarColors.gold300),
+              ),
             _Acknowledge(
               value: _acknowledged,
               onChanged: (v) => setState(() => _acknowledged = v),

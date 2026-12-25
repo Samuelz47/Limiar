@@ -10,6 +10,7 @@ import '../core/auth/authed_rest_client.dart';
 import '../core/auth/auth_session.dart';
 import '../core/lifecycle/lifecycle_host.dart';
 import '../core/net/hub_client.dart';
+import '../core/purchases/purchase_coordinator.dart';
 import '../features/lobby/lobby_flow.dart';
 import '../features/table/fx/juice_settings.dart';
 import 'flavor.dart';
@@ -29,6 +30,7 @@ class LimiarApp extends StatelessWidget {
     this.rewarded,
     this.settings,
     this.account,
+    this.purchases,
   });
 
   final Flavor flavor;
@@ -50,6 +52,9 @@ class LimiarApp extends StatelessWidget {
 
   /// Vínculo, conflito e exclusão da conta (M4-T34).
   final AccountController? account;
+
+  /// Compra de fichas (M4-T40).
+  final PurchaseCoordinator? purchases;
 
   @override
   Widget build(BuildContext context) {
@@ -94,6 +99,7 @@ class LimiarApp extends StatelessWidget {
           rewarded: rewarded,
           settings: settings,
           account: account,
+          purchases: purchases,
         );
     final session = auth;
     if (session == null) return flow(null);

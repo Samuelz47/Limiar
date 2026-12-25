@@ -23,6 +23,11 @@ import '../core/auth/store_platform.dart';
 import '../core/auth/token_store.dart';
 import '../core/net/hub_client.dart';
 import '../core/net/hub_transport.dart';
+import '../core/purchases/billing_gateway.dart';
+import '../core/purchases/in_app_purchase_gateway.dart';
+import '../core/purchases/purchase_age_gate.dart';
+import '../core/purchases/purchase_api.dart';
+import '../core/purchases/purchase_coordinator.dart';
 import '../core/time/server_clock.dart';
 import 'flavor.dart';
 
@@ -39,6 +44,7 @@ class AppServices {
     this.rest,
     this.rewarded,
     this.account,
+    this.purchases,
   });
 
   final HubClient? hub;
@@ -55,6 +61,10 @@ class AppServices {
 
   /// Vínculo, conflito e exclusão (M4-T34); `null` quando não há conta guest.
   final AccountController? account;
+
+  /// Compra de fichas (M4-T40); `null` quando não há conta guest. A liberação de idade vem em
+  /// [PurchaseCoordinator.ageGate]: sem ela a compra fica fechada.
+  final PurchaseCoordinator? purchases;
 }
 
 AppServices buildServices(
@@ -63,6 +73,7 @@ AppServices buildServices(
   TokenStore? store,
   String? platform,
   StorePlatform? storePlatform,
+  PurchaseAgeGate purchaseAgeGate = const ClosedPurchaseAgeGate(),
   @visibleForTesting Uri? hubUri,
 }) {
   final uri = hubUri ?? flavor.hubUri(kProtocolVersion);
@@ -76,6 +87,7 @@ AppServices buildServices(
   AuthedRestClient? rest;
   RewardedService? rewarded;
   AccountController? account;
+  PurchaseCoordinator? purchases;
   HubClient? hubClient;
   if (fixed != null) {
     auth = null;
@@ -98,14 +110,28 @@ AppServices buildServices(
       accountApi: accountApi,
     );
     auth = session;
+    tokens = session.accessToken;
+    rest = AuthedRestClient(rest: http, session: session);
+    final billingStore = os == 'ios'
+        ? PurchaseStoreKind.apple
+        : PurchaseStoreKind.google;
+    final chips = purchases = PurchaseCoordinator(
+      api: PurchaseApi(rest),
+      store: billingStore,
+      billing: () => InAppPurchaseGateway.forDevice(billingStore),
+      // só com sessão pronta: a retomada nunca cria conta
+      accountId: () =>
+          session.status == AuthStatus.signedIn ? session.userId : null,
+      session: session,
+      ageGate: purchaseAgeGate,
+    );
     account = AccountController(
       session: session,
       api: accountApi,
       store: shop,
       onAccountChanged: () => unawaited(hubClient?.reconnectNow()),
+      hasUndeliveredPurchase: chips.hasUndelivered,
     );
-    tokens = session.accessToken;
-    rest = AuthedRestClient(rest: http, session: session);
     rewarded = createRewardedService(client: rest, session: session);
   }
 
@@ -123,5 +149,6 @@ AppServices buildServices(
     rest: rest,
     rewarded: rewarded,
     account: account,
+    purchases: purchases,
   );
 }

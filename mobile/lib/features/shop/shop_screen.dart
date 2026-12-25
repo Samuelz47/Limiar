@@ -1,6 +1,7 @@
 /// Tela da Loja (`docs/05` §4.2, M4-T10): abas Mesa / Verso / Avatar, grade de 2 colunas com
 /// prévia, preço e `COMPRAR` / `EQUIPAR`. Só mostra o que o servidor devolveu (catálogo, posse,
-/// saldo); a compra e o equipar são **intenções** (`AGENTS.md` §4, regra 1).
+/// saldo); a compra e o equipar são **intenções** (`AGENTS.md` §4, regra 1). A aba Fichas, de
+/// compra com dinheiro real, é a de `chips_view.dart` (§4.10) e só abre por toque.
 library;
 
 import 'dart:async';
@@ -13,6 +14,9 @@ import '../../core/pixel/pixel.dart';
 import '../lobby/lobby_screen.dart' show LobbyButton;
 import '../table/widgets/card_widget.dart';
 import '../table/widgets/settings_sheet.dart' show IconSprite;
+import 'chips_controller.dart';
+import 'chips_texts.dart';
+import 'chips_view.dart';
 import 'shop_api.dart';
 import 'shop_controller.dart';
 
@@ -40,16 +44,27 @@ Color _rarityColor(String rarity) => switch (rarity) {
     };
 
 class ShopScreen extends StatefulWidget {
-  const ShopScreen({super.key, required this.controller, this.onBack});
+  const ShopScreen({
+    super.key,
+    required this.controller,
+    this.onBack,
+    this.chips,
+  });
 
   final ShopController controller;
   final VoidCallback? onBack;
+
+  /// Compra de fichas (M4-T40); `null` sem servidor ou sem loja: a aba não aparece.
+  final ChipsController? chips;
 
   @override
   State<ShopScreen> createState() => _ShopScreenState();
 }
 
 class _ShopScreenState extends State<ShopScreen> {
+  /// A Loja abre sempre na aba de mesa: a de fichas, só por toque (`02` §8.4).
+  bool _chipsTab = false;
+
   @override
   void initState() {
     super.initState();
@@ -99,13 +114,26 @@ class _ShopScreenState extends State<ShopScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          _Tabs(controller: c),
+          _Tabs(
+            controller: c,
+            chips: widget.chips != null,
+            chipsSelected: _chipsTab,
+            onType: (type) {
+              setState(() => _chipsTab = false);
+              c.selectTab(type);
+            },
+            onChips: () => setState(() => _chipsTab = true),
+          ),
           const SizedBox(height: 12),
-          Expanded(child: _content(c)),
-          if (c.notice != null) _Banner(text: c.notice!, positive: true),
-          if (c.error != null) _Banner(text: c.error!, positive: false),
-          if (c.phase == ShopPhase.failed)
-            LobbyButton(label: 'TENTAR DE NOVO', onTap: c.load),
+          if (_chipsTab)
+            Expanded(child: ChipsView(controller: widget.chips!))
+          else ...<Widget>[
+            Expanded(child: _content(c)),
+            if (c.notice != null) _Banner(text: c.notice!, positive: true),
+            if (c.error != null) _Banner(text: c.error!, positive: false),
+            if (c.phase == ShopPhase.failed)
+              LobbyButton(label: 'TENTAR DE NOVO', onTap: c.load),
+          ],
         ],
       ),
     );
@@ -148,8 +176,19 @@ class _ShopScreenState extends State<ShopScreen> {
 }
 
 class _Tabs extends StatelessWidget {
-  const _Tabs({required this.controller});
+  const _Tabs({
+    required this.controller,
+    required this.chips,
+    required this.chipsSelected,
+    required this.onType,
+    required this.onChips,
+  });
+
   final ShopController controller;
+  final bool chips;
+  final bool chipsSelected;
+  final ValueChanged<String> onType;
+  final VoidCallback onChips;
 
   @override
   Widget build(BuildContext context) {
@@ -160,10 +199,23 @@ class _Tabs extends StatelessWidget {
           Expanded(
             child: LobbyButton(
               label: kShopTabNames[type]!,
-              style: controller.tab == type
+              style: !chipsSelected && controller.tab == type
                   ? PixelPanelStyle.primary
                   : PixelPanelStyle.button,
-              onTap: () => controller.selectTab(type),
+              onTap: () => onType(type),
+            ),
+          ),
+        ],
+        if (chips) ...<Widget>[
+          const SizedBox(width: 8),
+          Expanded(
+            child: LobbyButton(
+              key: const Key('shop-tab-chips'),
+              label: kChipsTabName,
+              style: chipsSelected
+                  ? PixelPanelStyle.primary
+                  : PixelPanelStyle.button,
+              onTap: onChips,
             ),
           ),
         ],

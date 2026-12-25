@@ -51,6 +51,7 @@ class AccountController extends ChangeNotifier {
     required AccountApi api,
     required StorePlatform store,
     this.onAccountChanged,
+    this.hasUndeliveredPurchase,
   })  : _session = session,
         _api = api,
         _store = store,
@@ -64,6 +65,13 @@ class AccountController extends ChangeNotifier {
 
   /// A sessão passou para outra conta (troca): o app reconecta o hub.
   final VoidCallback? onAccountChanged;
+
+  /// Há compra de fichas ainda não entregue (M4-T40): o aviso aparece antes de excluir.
+  final Future<bool> Function()? hasUndeliveredPurchase;
+
+  bool _undelivered = false;
+
+  bool get undeliveredPurchase => _undelivered;
 
   int _generation;
   bool _disposed = false;
@@ -393,6 +401,22 @@ class AccountController extends ChangeNotifier {
     if (_delete != DeleteStage.closed) return;
     _deleteOwner = _session.userId;
     _delete = DeleteStage.confirm;
+    _undelivered = false;
+    _notify();
+    unawaited(_checkUndelivered(_deleteOwner));
+  }
+
+  Future<void> _checkUndelivered(String? owner) async {
+    final check = hasUndeliveredPurchase;
+    if (check == null) return;
+    var found = false;
+    try {
+      found = await check();
+    } on Object {
+      // sem como saber: sem aviso extra
+    }
+    if (!found || _delete == DeleteStage.closed || _deleteOwner != owner) return;
+    _undelivered = true;
     _notify();
   }
 
