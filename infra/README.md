@@ -13,7 +13,8 @@ O Limiar sobe a `api` (`Limiar.Server`) e, com o perfil `db`, o `postgres` (seç
 
 ```
 Internet ──► borda da VPS (80/443): coolify-proxy no staging
-               ├─ rede edge-limiar ──► limiar-api:8080   (este compose, /srv/limiar/infra)
+               ├─ rede edge-limiar ─┬► limiar-api:8080   (este compose, /srv/limiar/infra)
+               │                    └► limiar-site:8080  (site público, infra/site)
                └─ outras redes     ──► outros projetos   (cada projeto na sua rede)
 ```
 
@@ -23,7 +24,8 @@ do IP fixo do proxy na `edge-limiar` (`10.89.10.2`, SEC-T12-06).
 
 | Arquivo | Para quê |
 |---|---|
-| `traefik/` | Borda do staging: `limiar.yaml` (as mesmas regras do `limiar.caddy`, modelo com `__LIMIAR_DOMAIN__`) e `edge-common.yaml` (referência) |
+| `traefik/` | Borda do staging: `limiar.yaml` (as mesmas regras do `limiar.caddy`, modelo com `__LIMIAR_DOMAIN__`) e `edge-common.yaml` (referência); `limiar-site.yaml` é a rota do site público |
+| `site/`, `smoke-site.sh` | O site público, `limiar.mastsoft.tech` (seção "Site público") |
 | `proxy/docker-compose.yml` | Borda Caddy (VPS sem Coolify): o Caddy compartilhado, as redes `edge-<projeto>` (sub-rede e IP do proxy fixos) e o volume dos certificados |
 | `proxy/Caddyfile` | Opções globais (e-mail ACME, admin só no localhost do container, h1/h2) e `import` dos sites |
 | `proxy/.env.example` | `ACME_EMAIL` |
@@ -579,6 +581,7 @@ contador depois da violação injetada (INV02-R1). `./smoke.sh` confere que `/ad
 |---|---|---|
 | Borda (Traefik ou Caddy) | `10.89.10.2` | A api só aceita `X-Forwarded-For` desse IP (`PROXY_IP`). Com outro, todos os jogadores ficam com o IP do proxy e os limites por IP valem para o servidor inteiro |
 | `api` | `10.89.10.10` (`API_EDGE_IP`) | Fora do `.2`: sem IP fixo, num reboot a api podia ganhar o `.2`, e a borda de todos os projetos não subiria |
+| Site público | `10.89.10.11` (`SITE_EDGE_IP`) | O mesmo motivo |
 
 Não é preciso recriar a rede: a api pega o IP fixo na próxima troca do container ("Atualizar"). Conferir:
 ```bash
@@ -693,6 +696,106 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST "https://$D/hubs/table/negotiat
 docker compose start api
 docker logs --since 5m coolify-proxy 2>&1 | grep -c 'MARCA-P524'     # esperado: 0
 ```
+
+## Site público: `limiar.mastsoft.tech` (M4-T41)
+
+O site ([`site/README.md`](../site/README.md)) roda num serviço separado da api: projeto `limiar-site` do compose, com rota própria no
+Traefik. Subir, parar ou trocar o site não mexe no staging. O serviço só lê, sem root, com limite de 64 MB. **Só vale na VPS do
+Coolify.**
+
+| Arquivo | Para quê |
+|---|---|
+| `site/docker-compose.yml`, `site/Caddyfile` | O servidor de arquivos |
+| `site/publicar.sh` | Monta uma versão em `/srv/limiar-site/<versão>`, põe no ar e volta à anterior |
+| `traefik/limiar-site.yaml` | A rota: HTTPS e cabeçalhos de segurança |
+| `smoke-site.sh` | Confere o site no ar |
+| `site/test-site.sh` | Ensaio completo sem a VPS (Traefik e emissor de certificado locais); roda no CI |
+
+### Primeira publicação (PO, na VPS, como `root`)
+Faça na ordem e **só passe adiante com a conferência certa**: o servidor é atualizado antes do site, senão a Política promete o que o
+servidor ainda não faz (P-574). O passo 2 derruba as mesas: escolha uma hora sem ninguém jogando. **Nunca cole no chat o `.env`, o
+`limiar-site.env` nem a página dos Termos.**
+
+**1. Backup**
+```bash
+cd /srv/limiar/infra && ./backup/pg_dump.sh; echo "saiu $?"
+```
+- **Certo:** `cópia remota conferida` e `saiu 0`.
+- **Falhou:** pare aqui; nada mudou. Veja "Backup diário".
+
+**2. Atualizar o staging com a `main`**
+```bash
+grep -E '^ASPNETCORE_ENVIRONMENT=' .env                  # tem de ser Staging ou não aparecer nada
+docker tag limiar-api:local limiar-api:antes             # guarda a api atual, para voltar
+```
+Se aparecer `Production`, troque por `Staging` no `.env`: com `Production` a api recusa os anúncios de teste. Agora siga
+**"Atualizar"**, passos 1 a 4, e rode a migração entre o passo 1 e o 2, porque há tabelas novas (conta excluída e compra):
+```bash
+docker compose run --rm --build migrate; echo "saiu $?"  # lista as migrações, a última é a ChipPurchases, e "saiu 0"
+```
+Depois do passo 4 de "Atualizar":
+```bash
+docker compose ps api                                    # healthy
+docker compose logs api | grep "conectou como"           # limiar_app
+./postgres/verify-roles.sh && ./smoke.sh                 # tudo "recusado"; "Tudo ok."
+```
+- **A migração falhou:** não troque a api. A antiga continua no ar; mande a mensagem de erro ao Orquestrador.
+- **A api nova não ficou `healthy` ou o `smoke.sh` falhou:** guarde o log (`docker compose logs api > /root/limiar-api-falha.log`) e
+  volte a imagem com `LIMIAR_API_IMAGE=limiar-api:antes docker compose up -d api && ./smoke.sh`. O banco fica como está: as
+  migrações só acrescentam. Não publique o site e chame o Orquestrador.
+
+**3. Ligar a lista de contas excluídas** (P-541): seção "Lista de contas excluídas, de hora em hora", com um monitor **só dela**.
+- **Certo:** o primeiro envio diz `cópia remota conferida`, `crontab -l | grep export-deletions` mostra **uma** linha e, depois do
+  próximo minuto 41, o monitor recebeu o sinal.
+- **Falhou:** `tail /var/log/limiar-exclusoes.log`. Não impede o site (a Política ainda marca essa lista
+  com ⏳), mas resolva antes do release.
+
+**4. Preencher os dados e publicar**
+```bash
+[ -e ~/limiar-site.env ] || install -m 600 /dev/null ~/limiar-site.env
+nano ~/limiar-site.env
+```
+Três linhas, sem aspas, com o seu valor depois do `=` (formato em [`site/marcadores.json`](../site/marcadores.json)):
+```
+DOCUMENTO_DO_VENDEDOR=
+ENDERECO_DO_VENDEDOR=
+ID_DO_EDITOR_ADMOB=
+```
+```bash
+./site/publicar.sh                                       # "No ar: <versão>": o serviço responde, ainda sem endereço público
+D=/data/coolify/proxy/dynamic
+grep -lF '(`limiar.mastsoft.tech`)' $D/*                 # não pode aparecer nenhum arquivo
+cp traefik/limiar-site.yaml $D/limiar-site.yaml          # a partir daqui o site é público
+```
+- **O `publicar.sh` recusou:** ele diz o motivo sem mostrar o valor. Corrija e rode de novo; nada foi ao ar.
+- **`Address already in use`:** outro container pegou o IP `10.89.10.11`. Veja quem é em "IPs fixos na `edge-limiar`".
+
+**5. Conferir** (o certificado leva até 1 minuto)
+```bash
+./smoke-site.sh && ./smoke.sh                            # os dois com "Tudo ok."
+```
+Abra também `https://limiar.mastsoft.tech/termos/` no celular, **fora do Wi-Fi**, e leia os seus dados na página.
+- **`certificado inválido` depois de alguns minutos:** o emissor precisa chegar na porta 80 pelo nome. Confira `getent ahosts
+  limiar.mastsoft.tech` (só os IPs desta VPS) e `docker logs --since 15m coolify-proxy 2>&1 | grep -i acme`. Não reinicie o proxy (derruba
+  todos os projetos) nem fique tentando: o Let's Encrypt limita as tentativas.
+- **Outra `FALHA` do site:** passo 6. **`FALHA` no `smoke.sh`:** tire a rota do site (passo 6) e rode de novo.
+
+**6. Voltar atrás**
+```bash
+./site/publicar.sh voltar                                # versão anterior, na hora; `listar` mostra todas
+rm /data/coolify/proxy/dynamic/limiar-site.yaml          # tira o site do ar; o staging continua
+```
+Na primeira publicação ainda não há versão anterior: só o segundo comando serve. Confira com `./smoke-site.sh` (voltou de versão) ou
+`./smoke.sh` (tirou do ar). Para pôr o site de volta, repita o `cp` do passo 4.
+
+### Atualizar o site
+```bash
+cd /srv/limiar/infra && git pull --ff-only && ./site/publicar.sh && ./smoke-site.sh      # deu errado: ./site/publicar.sh voltar
+```
+- Texto que promete função nova do servidor: atualize o servidor antes.
+- Mudou o `traefik/limiar-site.yaml`: repita o `cp` do passo 4. Mudou o `site/Caddyfile`: `docker compose -f site/docker-compose.yml up -d
+  --force-recreate`.
+- Cada versão guarda documento e endereço do vendedor. Se eles mudarem, publique e apague as antigas (`rm -rf /srv/limiar-site/<versão>`).
 
 ## Outro projeto na mesma VPS (borda Caddy)
 

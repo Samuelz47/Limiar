@@ -26,19 +26,21 @@ Imagens e fontes são cópias das que o app já usa (`mobile/assets/`, licenças
 
 A lista, com o formato de cada um, está **num lugar só**: [`marcadores.json`](marcadores.json). O repositório é público: os valores **nunca** entram em arquivo dele, commit, PR ou mensagem.
 
-## Publicar (M4-T41)
+## Publicar
 
-1. Na VPS, fora da pasta do repositório, criar `~/limiar-site.env` (`chmod 600`) com uma linha `CHAVE=valor` por marcador.
-2. `python3 site/preencher.py --valores ~/limiar-site.env --saida /srv/limiar-site/<versão>`
-   Só cria a pasta se ela passar no verificador: nada de marcador ou `[PO]` sobrando, `app-ads.txt` no formato do Google, sem link quebrado. A pasta da versão anterior fica intacta, para voltar.
-3. Servir essa pasta. Para conferir uma pasta já pronta: `python3 site/verificar.py <pasta>`.
+O roteiro da VPS, passo a passo, está em [`infra/README.md`](../infra/README.md), "Site público": `infra/site/publicar.sh` põe uma
+versão no ar ou volta à anterior, e `infra/smoke-site.sh` confere. Por baixo:
+
+1. Os valores ficam na VPS, fora da pasta do repositório, em `~/limiar-site.env` (`chmod 600`), uma linha `CHAVE=valor` por marcador.
+2. `site/preencher.py` só cria a pasta da versão se ela passar no verificador: nada de marcador ou `[PO]` sobrando, `app-ads.txt` no
+   formato do Google, sem link quebrado. Para conferir uma pasta já pronta: `python3 site/verificar.py <pasta>`.
 
 **Nunca servir `site/public/` direto:** ele ainda tem os marcadores.
 
-O que o servidor precisa fazer:
-- `/termos` (sem barra) abrir `termos/index.html`, de preferência sem redirecionar (`try_files {path} {path}/index.html`); idem para as outras.
-- `404.html` para endereço desconhecido.
+O que o servidor faz (`infra/site/Caddyfile` e `infra/traefik/limiar-site.yaml`; o `smoke-site.sh` confere):
+- `/termos` (sem barra) abre `termos/index.html` sem redirecionar; idem para as outras.
+- `404.html`, com status 404, para endereço desconhecido.
 - `app-ads.txt` como `text/plain` na raiz.
-- Cabeçalhos de segurança: `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` e `Content-Security-Policy: default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`.
+- Cabeçalhos de segurança: `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` e `Content-Security-Policy: default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`. Página que passe a precisar de outro recurso muda a rota e o smoke junto.
 
 Antes de publicar, ler também o que `docs/release/README.md` pede (bucket da cópia externa, P-98; P-569).

@@ -1,0 +1,27 @@
+# Rota do site público (M4-T41) na borda Traefik do Coolify. Arquivo separado do limiar.yaml (api): pôr, trocar ou apagar
+# este não muda nenhuma rota do staging. Vai como está para /data/coolify/proxy/dynamic/limiar-site.yaml (infra/README.md,
+# "Site"). O redirecionamento de http para https é o edge-http-to-https do edge-common.yaml.
+# Upstream: alias limiar-site na rede edge-limiar (infra/site/docker-compose.yml).
+http:
+  middlewares:
+    limiar-site-headers:
+      headers:
+        stsSeconds: 31536000
+        contentTypeNosniff: true
+        referrerPolicy: no-referrer
+        contentSecurityPolicy: "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+        customResponseHeaders:
+          Server: ""
+  routers:
+    limiar-site:
+      entryPoints: [https]
+      rule: "Host(`limiar.mastsoft.tech`)"
+      priority: 10
+      middlewares: [limiar-site-headers]
+      service: limiar-site
+      tls: {certResolver: letsencrypt}
+  services:
+    limiar-site:
+      loadBalancer:
+        servers:
+          - url: "http://limiar-site:8080"

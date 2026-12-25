@@ -1,0 +1,49 @@
+# Site público do Limiar (limiar.mastsoft.tech, M4-T41): só arquivos estáticos, num Caddy sem TLS atrás da borda da VPS.
+# Projeto próprio do compose, separado da api: subir, parar ou trocar o site nunca mexe no staging.
+# Não suba à mão na primeira vez: o ./publicar.sh cria a pasta do site e sobe este serviço (roteiro no infra/README.md, "Site").
+name: limiar-site
+
+services:
+  site:
+    # A mesma imagem da borda Caddy (infra/proxy), com versão e digest fixos. Para atualizar, troque os dois juntos.
+    image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    restart: unless-stopped
+    user: "65534:65534"   # nobody: só lê
+    environment:
+      GOMEMLIMIT: 48MiB
+      XDG_DATA_HOME: /tmp   # o Caddy guarda estado aqui; o resto do container é somente leitura
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro   # mudou o arquivo: docker compose up -d --force-recreate
+      # A pasta inteira, não só a versão no ar: o link `atual` troca de versão sem reiniciar o container.
+      - ${SITE_DIR:-/srv/limiar-site}:/srv/site:ro
+    networks:
+      edge:
+        aliases: [limiar-site]   # upstream do infra/traefik/limiar-site.yaml; nome único na VPS
+        # IP fixo, longe do .2 da borda e do .10 da api (P-16).
+        ipv4_address: ${SITE_EDGE_IP:-10.89.10.11}
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]   # o binário da imagem traz esta capability no arquivo e não executa sem ela; a porta é a 8080
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits:
+          memory: 64m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    logging:
+      driver: json-file
+      options:
+        max-size: "1m"
+        max-file: "2"
+
+networks:
+  edge:
+    name: ${SITE_EDGE_NETWORK:-edge-limiar}
+    external: true

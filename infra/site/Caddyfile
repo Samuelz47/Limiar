@@ -1,0 +1,26 @@
+# Serve o site estático do Limiar (site/README.md). Sem TLS: o certificado e os cabeçalhos de segurança são da borda
+# (infra/traefik/limiar-site.yaml).
+{
+	admin off
+	auto_https off
+	persist_config off
+	# A Política não promete registro de acesso ao site: sem access log, e fora também o log de erro por requisição, que leva
+	# o IP de quem acessa (X-Forwarded-For).
+	log default {
+		level WARN
+		exclude http.log.error
+	}
+}
+
+:8080 {
+	root * /srv/site/atual
+	encode gzip
+	# Texto legal trocado ou versão anterior de volta: o navegador sempre pergunta se mudou (ETag).
+	header Cache-Control no-cache
+	try_files {path} {path}/index.html
+	file_server
+	handle_errors 404 {
+		rewrite * /404.html
+		file_server
+	}
+}
