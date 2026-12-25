@@ -382,7 +382,7 @@ Com `byForfeit: true`, nenhuma carta fechada é revelada e não há `ShowdownRev
 | POST | `/api/auth/refresh` (anônimo) | `{ "refreshToken" }` → mesmos campos (rotação: o token antigo é revogado) |
 | POST | `/api/auth/link/{google\|apple}` | Salva a conta no Google Play Games ou no Game Center: §3.8 (`501` se a loja não estiver configurada no servidor) |
 | POST | `/api/auth/store/{google\|apple}` (anônimo), `/api/auth/switch`, `/api/me/delete`, `/api/me/delete/cancel` | Entrar pela loja, trocar de conta e excluir a conta: §3.8 (M4-T33) |
-| GET / POST | `/api/purchases/offers`, `/api/purchases/intents`, `/api/purchases/confirm`; `/api/stores/{google\|apple}/notifications` (anônimas, chamadas pelas lojas) | Compra de fichas com dinheiro real: §3.9 (M4-T39, proposta) |
+| GET / POST | `/api/purchases/offers`, `/api/purchases/intents`, `/api/purchases/confirm`; `/api/stores/{google\|apple}/notifications` (anônimas, chamadas pelas lojas) | Compra de fichas com dinheiro real: §3.9 (M4-T39) |
 | GET | `/api/me` | `{ "userId", "displayName", "equipped": { "table_theme": "theme_graphite", "card_back": "back_plain", "avatar": "avatar_fox" }, "seatedTableId": null, "links": { "google": true, "apple": false }, "deletion": null }` (`links` e `deletion`: §3.8.6) |
 | | *Equipado (D-105)* | `equipped` é um objeto `type` → `sku`, com os tipos do catálogo (`table_theme`, `card_back`, `avatar`), lido de `user_equipped` da conta do `sub` (só leitura, não grava nada). Conta em `users`: vêm sempre os três; sem linha em `user_equipped` (anterior à loja), os padrões grátis (`theme_graphite`, `back_plain`, `avatar_fox`). `{}` quando não há o que ler: sem `ConnectionStrings:Limiar`, `sub` que não é uuid (token de tester ou `/dev/token`) ou sem linha em `users`; o cliente trata tipo ausente como o padrão. A rota responde `200` nesses casos |
 | GET | `/api/wallet` | `{ "balance": 3150, "inPlay": 600 }`; com a compra de fichas, também `"chipDebt": 0` (§3.9.2) |
@@ -724,7 +724,7 @@ Em `backend/tests/Limiar.Server.Tests`: ACC em `Auth/StoreProofTests` e `Api/Sto
 
 ### 3.9 Compra de fichas (M4-T39, D-208)
 
-> **Situação:** proposta. O código (etapa 2) só começa depois da revisão do Security, da aprovação do PO e do merge do `fix/` da P-581. A economia (pacotes, reembolso, dívida, travas) é a do `02` §8; aqui está só como o servidor a cumpre. Nada foi provado numa loja real (3.9.14).
+> **Situação:** spec aprovada pelo PO em 2026-12-25 (D-208, D-211) e implementada no servidor (M4-T39). A economia (pacotes, reembolso, dívida, travas) é a do `02` §8; aqui está só como o servidor a cumpre. Nada foi provado numa loja real (3.9.14).
 
 **Em uma frase:** o app abre uma compra no servidor, a loja cobra, o servidor pergunta à loja se foi pago e só então credita, uma vez.
 
@@ -841,7 +841,7 @@ O servidor entra com a conta de serviço: assina um JWT RS256 e troca por um tok
 - Estar em [`voidedpurchases.list`](https://developers.google.com/android-publisher/voided-purchases) também vale como reembolsada, mesmo se `orders.get` disser outra coisa: é ali que aparece a contestação no cartão.
 - **No Google o reembolso é final.** Não há aviso de "desfeito", então uma consulta posterior que diga "paga" não devolve fichas; gera só o alerta 4811.
 - **Sem `orderId`** (código promocional, recompensa do Play Games) não houve pagamento: recusada. Não criamos nenhum dos dois.
-- **Consumo:** depois do COMMIT, o servidor chama [`purchases.products.consume`](https://developers.google.com/android-publisher/api-ref/rest/v3/purchases.products/consume), que também confirma a compra. Falhou: um worker repete em 1, 5 e 30 min e depois a cada hora. O Google [devolve o dinheiro em 3 dias](https://developer.android.com/google/play/billing/integrate) de uma compra não confirmada; com 24 h sem conseguir, alerta 4808. Pendente e recusada nunca são consumidas.
+- **Consumo:** depois do COMMIT, o servidor chama [`purchases.products.consume`](https://developers.google.com/android-publisher/api-ref/rest/v3/purchases.products/consume), que também confirma a compra. Falhou: a varredura repete a cada 10 min. O Google [devolve o dinheiro em 3 dias](https://developer.android.com/google/play/billing/integrate) de uma compra não confirmada; com 24 h sem conseguir, alerta 4808. Pendente e recusada nunca são consumidas; enquanto o Google não devolve a recusada, ele não deixa comprar o mesmo pacote de novo, e o app avisa (M4-T40).
 
 #### 3.9.5 Consulta à Apple
 
@@ -893,17 +893,20 @@ Não consultamos revogação de certificado: a consulta vem por TLS da própria 
 | `refunding` | `refunded` / `external` | O PO conclui por fora | Nenhuma ficha |
 | `refunding`, `refunded` / `external` | `credited` | Só o comando de desfazer | Volta |
 | `refunded` / `store`, **sem conta** | `credited` | Apple diz "paga" | Só o estado, nenhuma ficha |
-| `voided`, **sem conta** | igual | Apple diz "paga" | Nada: não há a quem creditar; alerta 4802 |
+| `voided`, **sem conta** | igual | Apple diz "paga" | Nada: não há a quem creditar; alerta 4802, uma vez por compra |
 | `refunded` / `external` | igual | A loja também reembolsa | Alerta 4806, uma vez |
 
 Toda outra combinação não muda nada. (IAP-17, IAP-32)
 
-**O crédito, numa transação** (ordem das travas em §5.2): trava a transação da loja; lê a abertura e acha a conta; trava `users` e recusa se não for `active` ou `banned`; trava a carteira; relê a compra; grava-a como `credited`; `+N` com o motivo `chip_purchase`; abate a dívida. O número gravado e travado é o **da resposta da loja**, nunca o do pedido. O `UNIQUE` por loja e número é a última barreira: violado, o servidor relê a linha e trata como repetição, sem erro `500`. Cinco confirmações simultâneas, ou app e aviso juntos, dão 1 crédito. (IAP-09)
+**O crédito, numa transação** (ordem das travas em §5.2): trava a transação da loja; lê a abertura e acha a conta; trava `users` e recusa se não for `active` ou `banned`; trava a carteira; relê a compra; grava-a como `credited`; `+N` com o motivo `chip_purchase`; abate a dívida. O número gravado e travado é o **da resposta da loja**, nunca o do pedido. O `UNIQUE` por loja e número é a última barreira: violado, o servidor desfaz, relê a linha e decide de novo, sem erro `500`: vira repetição ou, no índice da D-211, `intent_used`. Cinco confirmações simultâneas, ou app e aviso juntos, dão 1 crédito. (IAP-09)
 
-- **Conta `banned` recebe** (`02` §8.2). **Conta `deleting` não:** ela já pediu para sair, a carteira será apagada em seguida, e recusar é o que faz o dinheiro voltar no Google. **(P-620: aprovação do PO no merge)**
+- **Conta `banned` recebe** (`02` §8.2). **Conta `deleting` não:** ela já pediu para sair, a carteira será apagada em seguida, e recusar é o que faz o dinheiro voltar no Google. (P-620, aprovado pelo PO.)
 - **Sentado:** credita na carteira; escrow e stack não mudam. (IAP-14)
-- **Dois pagamentos com a mesma abertura** (o app fechou e o jogador pagou de novo) são duas transações: as duas creditam a conta da abertura.
-- **Quem foge das travas é acusado** (SEC-R244-01). Um app adulterado pode abrir uma vez e pagar várias, ou pagar muito depois. O pago é entregue, mas não em silêncio: na mesma transação, com a carteira travada, o servidor reavalia as travas 6, 7 e 8 sem contar a própria compra. Se alguma recusaria, **e** além disso (a) a abertura já tem outra compra ou (b) o pagamento é posterior ao `expiresAt`, grava a flag `purchase_guard_bypass` e o alerta 4812. A hora do pagamento é a da loja; para compra que já esteve em `pending`, vale a hora em que a pendência foi vista. Na Apple a pendência não é visível, então um "pedir para comprar" aprovado tarde pode acusar à toa: a flag só pede revisão. Compra de teste não entra. (IAP-46)
+- **Dois pagamentos com a mesma abertura** são duas transações. Na **Apple**, as duas creditam a conta da abertura, porque lá o dinheiro não volta sozinho. No **Google**, só a primeira (D-211, abaixo).
+- **Google: uma abertura credita uma compra só** (D-211, decisão do PO). Com a carteira travada, se **outra** compra da mesma abertura já foi creditada alguma vez (`credited_at` preenchido, mesmo que depois reembolsada), a nova é `rejected` com `intent_used`: 0 fichas, não é consumida, o Google devolve o dinheiro em até 3 dias, e sai o alerta 4802. Um índice único parcial (§5.2) é a última barreira. **Não recusam a compra boa:** (IAP-48)
+  - o mesmo pagamento repetido: a linha é achada antes, pelo token ou pelo número, e responde `already_credited`;
+  - uma 1ª transação que nunca creditou: pendente, cancelada, recusada, ou reembolsada antes do crédito. Se a pendente for paga depois de a 2ª creditar, a recusada é ela.
+- **Quem foge das travas é acusado** (SEC-R244-01). Um app adulterado pode abrir uma vez e pagar várias (Apple), ou pagar muito depois. O pago é entregue, mas não em silêncio: na mesma transação, com a carteira travada, o servidor reavalia as travas 6, 7 e 8 sem contar a própria compra. Se alguma recusaria, **e** além disso (a) a abertura já tem outra compra (só na Apple; no Google a 2ª nem credita) ou (b) o pagamento é posterior ao `expiresAt`, grava a flag `purchase_guard_bypass` e o alerta 4812. A hora do pagamento é a da loja; para compra que já esteve em `pending`, vale a hora em que a pendência foi vista. Na Apple a pendência não é visível, então um "pedir para comprar" aprovado tarde pode acusar à toa: a flag só pede revisão. Compra de teste não entra. (IAP-46)
 - **SKU:** vale o da loja, mesmo que seja outro que o da abertura. A quantidade fica gravada na compra.
 
 **Recusadas** (`rejected`, 0 fichas, `finish: false`, nunca consumidas):
@@ -912,17 +915,18 @@ Toda outra combinação não muda nada. (IAP-17, IAP-32)
 |---|---|---|
 | `no_account` | Sem abertura reconhecível, ou conta excluída ou saindo | IAP-12 |
 | `quantity` | Quantidade diferente de 1 | IAP-27 |
-| `not_paid` | Sem `orderId`, preço 0 ou oferta | IAP-10 |
+| `intent_used` | Google: a abertura já creditou outra compra (D-211) | IAP-48 |
+| `not_paid` | Sem `orderId`, preço 0 ou oferta. Pedido do Google que vem **sem** o valor, ou com um absurdo, não é recusa: é resposta inesperada (`503`), sem crédito | IAP-10 |
 | `test` | Compra de teste com o sandbox desligado | IAP-10 |
 | `test_cap` | Passaria do teto diário de teste | IAP-26 |
 
-**SKU fora da tabela** não é recusa, é erro nosso de configuração: nada é gravado, a resposta é `503` e sai o alerta 4802, no máximo um por hora. A loja e o app repetem, e a compra credita quando a tabela for corrigida; no Google, em até 3 dias. (IAP-01)
+**SKU fora da tabela numa compra nova** não é recusa, é erro nosso de configuração: nada é gravado, a resposta é `503` e sai o alerta 4802, no máximo um por hora. A loja e o app repetem, e a compra credita quando a tabela for corrigida; no Google, em até 3 dias. Compra **já gravada** não olha mais a tabela: reembolso, pendência e reconsulta usam as fichas da linha, mesmo que o SKU tenha saído do `economy.json` (SEC-R244-13). Compra **nunca gravada** que a loja já dá por devolvida ou cancelada não tem o que corrigir: é ignorada, sem alerta. (IAP-01)
 
-Fora `test` e `test_cap`, a recusa gera o alerta 4802: alguém pagou e não recebeu. No Google o dinheiro volta sozinho em 3 dias. O Google [recomenda](https://developer.android.com/google/play/billing/integrate) reembolsar na hora pela API; não fazemos, para o servidor nunca devolver dinheiro sozinho. **(P-620: aprovação do PO no merge)** Na Apple, o jogador pede; não finalizar a recusada pode atrapalhar comprar o mesmo pacote, o que a M4-T40 confere em aparelho.
+Fora `test` e `test_cap`, a recusa gera o alerta 4802: alguém pagou e não recebeu. No Google o dinheiro volta sozinho em 3 dias. O Google [recomenda](https://developer.android.com/google/play/billing/integrate) reembolsar na hora pela API; não fazemos, para o servidor nunca devolver dinheiro sozinho. (P-620, aprovado pelo PO.) Na Apple, o jogador pede; não finalizar a recusada pode atrapalhar comprar o mesmo pacote, o que a M4-T40 confere em aparelho.
 
 **Teste e sandbox.** `sandbox_until` (3.9.9) libera as compras de teste das duas lojas até a data dada, no máximo 14 dias à frente: se o PO esquecer ligada, ela se desliga sozinha. O teto de 200.000 fichas por dia UTC soma todas as contas sob uma trava do dia, e o reembolso de teste não devolve espaço. A compra fica com `is_test = true` e sai das métricas de receita, mas entra na conservação. Vale igual em staging.
 
-**Reembolso parcial feito pela loja.** O `02` não tem regra para ele. Na v1.0, nenhuma ficha muda, a compra guarda a porcentagem e sai o alerta 4810. **(P-620: aprovação do PO no merge)**
+**Reembolso parcial feito pela loja.** O `02` não tem regra para ele. Na v1.0, nenhuma ficha muda, a compra guarda a porcentagem e sai o alerta 4810. (P-620, aprovado pelo PO.)
 
 #### 3.9.7 Avisos das lojas e varredura
 
@@ -937,7 +941,7 @@ O aviso é só um gatilho: autêntico, ele manda consultar; falso, não chega ao
 | Só registrados | os demais | `CONSUMPTION_REQUEST` (não respondemos, `02` §8.9), `REFUND_DECLINED`, `TEST` e os demais |
 | Se falharmos | O Pub/Sub repete até a mensagem vencer (7 dias, no padrão) | [5 repetições](https://developer.apple.com/documentation/appstoreservernotifications/responding-to-app-store-server-notifications), em 1, 12, 24, 48 e 72 h |
 
-Resposta: `204` quando tratado ou ignorado de propósito; `401` se não for autêntico; `503` se a loja ou o banco não responder, para ela repetir. Corpo de até 64 KB e 8 pedidos ao mesmo tempo (acima, `503`). Aviso não autêntico gera o log 4803, no máximo um por minuto, com o contador. `kid` desconhecido no push recarrega as chaves do Google no máximo 1× por minuto.
+Resposta: `204` quando tratado ou ignorado de propósito; `401` se não for autêntico; `503` se a loja ou o banco não responder, para ela repetir. Corpo de até 64 KB, lido em até 5 s **antes** de ocupar uma das 8 vagas de cada loja (acima do prazo ou das vagas, `503`): quem manda devagar gasta só a própria conexão. Aviso não autêntico gera o log 4803, no máximo um por minuto, com o contador. `kid` desconhecido no push recarrega as chaves do Google no máximo 1× por minuto.
 
 **Aviso de reembolso que a consulta não confirma** (as APIs podem demorar a concordar): nada muda, resposta `503`, e a varredura resolve.
 
@@ -947,12 +951,12 @@ Resposta: `204` quando tratado ou ignorado de propósito; `401` se não for aut�
 |---|---|---|
 | Cada hora e no boot | Google: `voidedpurchases.list` | 30 dias (o máximo da API) |
 | Cada hora e no boot | Apple: [`Get Notification History`](https://developer.apple.com/documentation/appstoreserverapi/get-notification-history), `REFUND` e `REFUND_REVERSED` | 30 dias (a Apple guarda 180) |
-| Cada hora e no boot | Apple: idem, `ONE_TIME_CHARGE` | 3 dias; no boot, 30 |
+| Cada hora e no boot | Apple: idem, `ONE_TIME_CHARGE` | 30 dias até a 1ª varredura completa; depois, 3 dias mais o tempo desde a última completa |
 | Cada 10 min | Pendentes do Google; pagas sem consumo | — |
 | Cada dia | Reconsulta das creditadas, nas duas lojas | 30 dias desde o crédito |
 | Cada hora | Em `refunding`: consulta, e avisa uma vez acima de 48 h (4805) | — |
 
-Cada achado passa pela mesma consulta e pelas mesmas transições do aviso. Mais de 24 h sem uma varredura completa → alerta 4809. **Loja que perdeu a configuração** não para em silêncio: se há compra dela no banco e faltam as chaves, o 4809 sai no boot e a cada 24 h.
+Cada achado passa pela mesma consulta e pelas mesmas transições do aviso. **Uma falha fica nela:** cada compra, lista, alerta e passo falha sozinho (log 4814), os outros seguem, e a varredura daquela loja conta como incompleta. Creditada cuja reconsulta falhou é repetida a cada hora. Mais de 24 h sem uma varredura completa → alerta 4809, que não depende de a rodada chegar ao fim nem do banco. **Pendente que o Google deixou de conhecer** vira `canceled` 7 dias depois de vista e deixa de contar na trava 8; paga mais tarde, ainda credita. **Loja que perdeu a configuração** não para em silêncio: se há compra dela no banco e faltam as chaves, o 4809 sai no boot e a cada 24 h.
 
 #### 3.9.8 Reembolso, dívida e abate
 
@@ -979,9 +983,9 @@ Cada achado passa pela mesma consulta e pelas mesmas transições do aviso. Mais
 - Se a dívida total da conta **cruzou** 35.000 nesta retirada: marca o alerta 4804. (IAP-28)
 - Marca "cálculo de repasse devido".
 
-**Depois do COMMIT**, o servidor cumpre essa marca (a varredura a termina se o processo cair): recalcula o `purchase_transfer_suspect` da conta sobre as mãos que restam desde a compra (`02` §8.7, `04` A5). Achando um B: flag e alerta 4807. O job de hora em hora faz o cálculo dos últimos 7 dias. (IAP-23)
+**A varredura cumpre essa marca**, em até 10 min, e nunca o pedido de um jogador: recalcula o `purchase_transfer_suspect` da conta sobre as mãos que restam desde a compra (`02` §8.7, `04` A5). Achando um B: flag e alerta 4807. O job de hora em hora faz o cálculo dos últimos 7 dias. (IAP-23)
 
-**Fichas não gastas** (depois de 7 dias, IAP-29). Percorre o `chip_ledger` da conta, em ordem de `id`, a partir do crédito da compra. O valor contado em cada linha é `balance_after` + o que está em mesa: soma dos débitos menos os estornos desde o último cash-out, e zero depois do cash-out ou do `crash_refund`. Não gastas se o menor valor contado ≥ `N`, o saldo de agora ≥ `N` e não há `table_escrow`. O que já estava em mesa na hora do crédito também conta.
+**Fichas não gastas** (depois de 7 dias, IAP-29). Percorre o `chip_ledger` da conta, em ordem de `id` (`created_at` é o começo da transação, não a vez dela), a partir do crédito da compra. O valor contado em cada linha é `balance_after` + o que está em mesa: soma dos débitos menos os estornos desde o último cash-out, e zero depois do cash-out ou do `crash_refund`. Não gastas se o menor valor contado ≥ `N`, o saldo de agora ≥ `N` e não há `table_escrow`. O que já estava em mesa na hora do crédito também conta. Sair da mesa sem fichas não lança no ledger: a saída vem de `wallet_operations`, na sessão daquela mesa, no lançamento que tem o saldo que ela gravou.
 
 **Prazo de 7 dias** (IAP-30): aceito até 23:59:59 do 7º dia depois do dia da entrega, em `America/Sao_Paulo`, pela data do pedido que o PO informa.
 
@@ -996,7 +1000,7 @@ Na VPS, com `docker compose exec api`, no mesmo programa da api em modo de coman
 | `compra reembolso concluir --id --por loja\|fora` | `loja`: consulta; só conclui se ela já confirma, senão segue `refunding` e a varredura conclui. `fora`: estado final | Estado diferente de `refunding` |
 | `compra reembolso desfazer --id` | Consulta a loja e volta | A loja já devolveu o dinheiro, ou **não respondeu** |
 | `compra conferir --dias N` | Reconsulta todas as creditadas do período; para depois de restaurar um backup (§5.2) | — |
-| `compra revisar --id-conta` | Libera a suspensão: apaga os `refund_strike` da conta e dos aparelhos dela, e grava `flag_review` | Nada a liberar |
+| `compra revisar --conta` | Libera a suspensão: apaga os `refund_strike` da conta e dos aparelhos dela, e grava `flag_review` | Nada a liberar |
 | `compra venda ligar\|desligar` | Chave de desligar a venda | — |
 | `compra sandbox ligar --dias 1..14`, `desligar` | Compras de teste | — |
 
@@ -1051,8 +1055,10 @@ O recibo passa a valer como um dos dois fatos de 3.8.6. O `conta-excluir-achar.s
 | 4810 | `Critical` | Reembolso parcial da loja |
 | 4811 | `Warning` | Google diz "paga" depois de reembolsada |
 | 4812 | `Critical` | Compra que fugiu das travas (3.9.6) |
+| 4813 | `Error` | A loja recusou a nossa credencial ou respondeu fora do esperado |
+| 4814 | `Error` | Uma compra ou um passo da varredura falhou; os outros seguiram |
 
-Levam só o id interno e números. O `integrity-watch.sh` passa a ler os `Critical` da faixa e a mandá-los pelo mesmo canal (§7). Os de uma vez só (4804 a 4808, 4810 e 4812) deixam a marca no banco na mesma transação, e a varredura repete o log se o processo caiu antes de escrevê-lo. Alerta disparado por um comando aparece na tela de quem o rodou.
+Levam só o id interno e números. O `integrity-watch.sh` passa a ler os `Critical` da faixa e a mandá-los pelo mesmo canal (§7). Os de uma vez só (4802 de compra gravada, 4804 a 4808, 4810 e 4812) deixam a marca no banco na mesma transação, e a varredura repete o log se o processo caiu antes de escrevê-lo. Só a api escreve esses logs: o que um comando do PO deixa devido sai na varredura seguinte, em até 10 min.
 
 #### 3.9.13 Configuração e passos do PO
 
@@ -1082,10 +1088,12 @@ O validador fica atrás de `IStorePurchaseClient`, com uma implementação por l
 3. A permissão exata do Play Console para o consumo pelo servidor.
 4. O push do Pub/Sub e o da Apple atravessarem a borda do staging.
 5. `ONE_TIME_CHARGE` chegar para todo consumível, inclusive o que foi "pedir para comprar".
-6. Os códigos com que cada loja recusa um recibo falso ou de outro app, que separam `400` de `503`.
+6. Os códigos com que cada loja recusa um recibo falso ou de outro app, que separam `400` de `503`. No Google, o texto do motivo do `400` é premissa: motivo desconhecido vira `503`, que não perde compra.
 7. Uma compra e um reembolso reais, de ponta a ponta, em cada loja (exigência do `04` A6).
 
 #### 3.9.15 Testes (o Security leva ao `04`)
+
+Em `backend/tests/Limiar.Server.Tests/Purchases`: `PurchaseStoreTests` (banco, com o relógio do teste), `PurchaseApiTests` (rotas, avisos, varredura e comandos, com as duas lojas falsas no HTTP), `PurchaseSweepTests` (falhas isoladas e corpos lentos), `TransferTests` e `PurchaseSqlTests` (roteiros de `docs/qa`). A idade (IAP-06) só prova o lado do servidor.
 
 IAP-01 e IAP-06 a IAP-33 são os do `02` §8.9, todos em PostgreSQL real com o papel `limiar_app`. O IAP-09 cobre também app, aviso e varredura ao mesmo tempo, e número da resposta diferente do pedido. (IAP-08, a sugestão do lobby, já é regra do `/api/rooms` e do app.) Mais os desta spec:
 
@@ -1102,9 +1110,10 @@ IAP-01 e IAP-06 a IAP-33 são os do `02` §8.9, todos em PostgreSQL real com o p
 | IAP-42 | `purchaseToken`, JWS, chaves, `intentId` e número da transação não aparecem nos logs |
 | IAP-43 | Consumo que falha é repetido e não credita de novo; pendente e recusada nunca são consumidas |
 | IAP-44 | Reembolso parcial da loja: 0 fichas movidas, um alerta |
-| IAP-45 | Dois pagamentos com a mesma abertura → dois créditos; consulta mais velha que a última aplicada → ignorada |
-| IAP-46 | Fuga das travas: 2º pagamento da mesma abertura e pagamento vencido, com a trava 6, 7 ou 8 fechada → credita, flag e um alerta; pendente vista a tempo que cai depois → sem flag |
+| IAP-45 | Apple: dois pagamentos com a mesma abertura → dois créditos; consulta mais velha que a última aplicada → ignorada |
+| IAP-46 | Fuga das travas: 2º pagamento da mesma abertura (Apple) e pagamento vencido (as duas lojas), com a trava 6, 7 ou 8 fechada → credita, flag e um alerta; pendente vista a tempo que cai depois → sem flag |
 | IAP-47 | Token, número, SKU e recibo com `/`, `?`, `#`, `%`, `:`, `.` ou `..` → recusados, 0 pedidos à loja |
+| IAP-48 | Google, D-211: 2º pagamento da mesma abertura, em série e simultâneo → 1 crédito, a outra `intent_used`, 0 consumos dela, um alerta; continuam creditando: repetição do 1º, 1ª pendente, cancelada, recusada ou reembolsada antes do crédito; 1ª pendente paga depois da 2ª → recusada a 1ª |
 
 **Auditoria** (em `economy-queries.sql`, junto da compra na conservação do `02` §5): para cada compra com conta, Σ do ledger com `ref_id = iap:{id}` = (fichas, se creditada alguma vez) − `refund_debited`; dívida > 0 ⇒ saldo 0. (P-570)
 
@@ -1381,7 +1390,7 @@ Um trigger em `users` recusa tirar uma conta de `deleted` e só deixa `deleting`
 
 ### 5.2 Migração da compra de fichas (M4-T39, D-208)
 
-> Proposta, com a §3.9. A migração `ChipPurchases` só é escrita depois do merge do `fix/` da P-581.
+> Migração `ChipPurchases`. O `Down` deixa os três rótulos no `ledger_reason`, como a da conta.
 
 ```sql
 -- ledger_reason ganha: 'chip_purchase', 'purchase_refund', 'purchase_refund_reversed'
@@ -1443,9 +1452,14 @@ CREATE TABLE purchases (                      -- um pagamento da loja; nunca apa
 );
 CREATE INDEX ix_purchases_user   ON purchases (user_id, id);
 CREATE INDEX ix_purchases_intent ON purchases (intent_id) WHERE intent_id IS NOT NULL;
+CREATE UNIQUE INDEX ux_purchases_google_intent ON purchases (intent_id)   -- D-211: uma abertura, um crédito
+  WHERE store = 'google' AND credited_at IS NOT NULL;
 CREATE INDEX ix_purchases_device ON purchases (device_mark) WHERE device_mark IS NOT NULL;
 CREATE INDEX ix_purchases_debt   ON purchases (user_id, id) WHERE debt > 0;
-CREATE INDEX ix_purchases_work   ON purchases (state) WHERE state IN ('pending','refunding') OR consumed_at IS NULL;
+CREATE INDEX ix_purchases_work   ON purchases (state, id) WHERE state IN ('pending','refunding')
+  OR (store = 'google' AND state = 'credited' AND consumed_at IS NULL);
+CREATE INDEX ix_purchases_alerts   ON purchases (id) WHERE alerts_due <> alerts_sent;
+CREATE INDEX ix_purchases_credited ON purchases (credited_at) WHERE credited_at IS NOT NULL;
 
 CREATE TABLE purchase_settings (              -- uma linha só (§3.9.9)
   id             boolean PRIMARY KEY DEFAULT true CHECK (id),
@@ -1456,13 +1470,13 @@ CREATE TABLE purchase_settings (              -- uma linha só (§3.9.9)
 );
 ```
 
-A migração cria a linha única de `purchase_settings`. A conta, o SKU, as fichas, a loja e o número da transação não mudam depois de gravados. O número só passa de nulo a um valor, e `credited_at` também; um trigger do `limiar_owner` recusa o resto. Quem anula `user_id` é só a exclusão.
+A migração cria a linha única de `purchase_settings`. A conta, o SKU, as fichas, a loja, o aparelho, a marca de teste e o número da transação não mudam depois de gravados. O número só passa de nulo a um valor, e `credited_at` também; um trigger do `limiar_owner` recusa o resto. Quem anula `user_id` é só a exclusão.
 
 **Ordem das travas.** A compra entra **no fim** da ordem da §5 regra 5, sem mudar o que já existe:
 1. a trava de quem chama. Na compra, **uma chave por loja**: `iaptx:google:{hash do token}` e `iaptx:apple:{número}`, a mesma para app, aviso, lista e comando; as marcas de aparelho, em ordem, na abertura; a chave de sempre no resto;
 2. no crédito de teste, a trava do dia, `iaptest:{data UTC}`;
 3. a linha de `users`, `FOR SHARE`, no crédito e na abertura;
-4. `table_escrow`, só em quem já o trava hoje;
+4. o **assento** (a linha do `table_escrow` ou, no buy-in, a trava consultiva dele; D-207), só em quem já o trava hoje;
 5. a carteira;
 6. as linhas de `purchases` da conta, com `FOR UPDATE`, em ordem de `id`, **sempre lidas depois da carteira**.
 
@@ -1470,7 +1484,7 @@ A migração cria a linha única de `purchase_settings`. A conta, o SKU, as fich
 
 A linha é procurada pelo hash do token **ou** pelo número: depois da exclusão o hash é nulo, e basta a trava da linha.
 
-Quem precisa da conta antes de travar a carteira lê a compra sem trava e confere de novo no passo 6. Retirada em que a carteira sumiu: a conta foi excluída no meio; só o estado muda. A exclusão trava `users`, a carteira e então as compras, na mesma ordem. O `fix/` da P-581 mexe nos passos 3 a 5: na etapa 2, esta lista é conferida contra o que ele deixar na regra 5.
+Quem precisa da conta antes de travar a carteira lê a compra sem trava e confere de novo no passo 6. Retirada em que a carteira sumiu: a conta foi excluída no meio; só o estado muda. A exclusão trava `users`, a carteira e então as compras, na mesma ordem. **Quem já tem a carteira nunca espera um assento** (D-207): a abertura e o `reembolso iniciar` leem o `table_escrow` **sem** trava. No crédito, as marcas de aparelho não são travadas: a reavaliação das travas (3.9.6) pode não ver o crédito simultâneo de **outra** conta do aparelho, e só deixa de acusar.
 
 **Funções**
 
@@ -1478,14 +1492,15 @@ Quem precisa da conta antes de travar a carteira lê a compra sem trava e confer
 |---|---|---|
 | `limiar_settle_chip_debt(user, credit_key)` | `limiar_app`, com os próprios direitos (não é `SECURITY DEFINER`) | O abate de §3.9.8. Trava a carteira ela mesma; sem dívida, é uma leitura no índice parcial |
 | `limiar_finalize_deletion` | como hoje | Ganha §3.9.10 |
-| `limiar_purge_personal_data` | como hoje | Ganha os três prazos de compra de §3.8.8. Muda o tipo de retorno, então a migração a apaga e recria, com o `REVOKE` |
+| `limiar_purge_purchases(batch)` | `limiar_app` (`SECURITY DEFINER`, como a outra limpeza) | Os três prazos de compra de §3.8.8, na mesma rodada diária |
+| `limiar_purge_personal_data` | como hoje | Deixa de apagar também as flags `purchase_admin` |
 
-**Privilégios do `limiar_app`:** `purchase_intents`: `SELECT, INSERT`. `purchases`: `SELECT, INSERT` e `UPDATE` só das colunas de estado, número, token, dinheiro da loja, dívida, datas e alertas; **sem** `UPDATE` de `user_id`, `sku`, `chips`, `store` e `device_mark`, e **sem** `DELETE`. `purchase_settings`: `SELECT` e `UPDATE` das duas chaves e de `updated_at`. `ledger_reason` novo não pede grant.
+**Privilégios do `limiar_app`:** `purchase_intents`: `SELECT, INSERT`. `purchases`: `SELECT, INSERT` e `UPDATE` só das colunas de estado, número, token, dinheiro da loja, dívida, datas e alertas; **sem** `UPDATE` de `user_id`, `intent_id`, `sku`, `chips`, `store`, `is_test` e `device_mark`, e **sem** `DELETE`. `purchase_settings`: `SELECT` e `UPDATE` das duas chaves e de `updated_at`. `ledger_reason` novo não pede grant.
 
-**Roteiros que mudam junto:** `ajuste-manual.sql` (abate na mesma transação) e o desfazer dele, que só tira o que ainda houver de saldo e recusa o resto, como hoje; `ajuste-manual-diagnostico.sql` (D9), `economy-queries.sql` e `conservation.sql`, com os três motivos novos; `conta-excluir-achar.sql` (recibo); `integrity-watch.sh` (os `Critical` de 4802 a 4812).
+**Roteiros que mudam junto:** `ajuste-manual.sql` (abate na mesma transação) e o desfazer dele, que só tira o que ainda houver de saldo e recusa o resto, como hoje (desfazer um débito credita, então também abate); `ajuste-manual-diagnostico.sql` (D9), `economy-queries.sql` e `conservation.sql`, com os três motivos novos; `conta-excluir-achar.sql` (recibo); `integrity-watch.sh` (os `Critical` de 4802 a 4812).
 
 **Restaurar um backup** (P-622). O banco volta no tempo, e o dinheiro não. Antes de a api abrir, o passo que reaplica as exclusões (§3.8.6) também **desliga a venda e o sandbox**. O PO só religa depois de:
-1. **Refazer os comandos dele.** Um reembolso pago por fora (Pix) voltaria como `credited`, porque nenhuma loja o conhece. Por isso o `export-deletions.sh` passa a mandar para fora, de hora em hora e cifrado, a lista dos comandos `compra` dos últimos 40 dias: data, comando, loja, número da transação e id interno; em `revisar`, a conta. Sem operador nem motivo.
+1. **Refazer os comandos dele.** Um reembolso pago por fora (Pix) voltaria como `credited`, porque nenhuma loja o conhece. Por isso o `export-deletions.sh` passa a mandar para fora, de hora em hora e cifrado, a lista dos comandos `compra` dos últimos 40 dias: data, comando, loja, número da transação e id interno; em `revisar`, a conta. Sem operador nem motivo. A lista é **mostrada para conferência**: uma api comprometida poderia ter posto linhas nela, então o PO a compara com os comprovantes dele antes de refazer. Ela não tem a última hora antes do desastre (SEC-R244-15).
 2. **Rodar `compra conferir --dias 90`**, que reconsulta cada creditada. A lista do Google só tem 30 dias, e o backup pode ter 40.
 3. **Compras feitas depois do dump:** na Apple, a varredura do boot as relê (30 dias) e credita de novo se a abertura estiver no backup. No Google não há lista de compras pagas: com o aviso já aceito e a compra consumida, só o e-mail do jogador com o recibo a revela.
 
@@ -1666,3 +1681,6 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 | 2026-12-24 | D-198 | §3.7 (P-560, SEC-R236-01; Security revisa, toca SSV): o `ad_unit` do SSV é comparado pelo número do bloco, com as duas formas aceitas na configuração; lista inválida, ou ausente fora de Staging/Development, recusa em vez de aceitar tudo (logs `4208`, `4210` e `4211`). Sem mudança de contrato (`protocolVersion` 1) | Backend & Engine Dev |
 | 2026-12-25 | D-207 | §5 regras 4 e 5 (`fix/p581-deadlock-ledger`, P-581; Security revisa, toca o ledger e a concorrência): ordem única das travas garantida no banco: o buy-in toma a trava do assento antes da conta, e o fim de mão trava os assentos em ordem crescente, então o que já executa não mistura mais duas mãos no crash recovery (P-616). Sem migração e sem mudança no contrato SignalR (`protocolVersion` 1) | Backend & Engine Dev |
 | 2026-12-25 | D-208 | M4-T39, etapa 1 (spec; Security revisa: ledger, dados pessoais, entrada anônima nova): §3.9 nova (rotas, travas, consulta ao Google e à Apple, estados da compra, avisos e varredura, reembolso com dívida, comandos do PO, exclusão, recibo como fato na exclusão pela web, P-573) e §5.2 nova (tabelas, travas, funções, grants); §3.7 (rotas e `chipDebt`), §3.8.6 (conta suspensa recebe o que já pagou; conta saindo não), §3.8.7, §3.8.8 (prazos) e §6. Testes IAP-34 a IAP-47. Correções da revisão do Security (SEC-R244-01 a 12). `protocolVersion` igual; sem dependência nova | Backend & Engine Dev |
+| 2026-12-25 | D-211 | §3.9.6 e §5.2 (decisão do PO, P-638; Security revisa, toca ledger): no Google, o 2º pagamento da mesma abertura não credita nem é consumido, e gera alerta; índice único parcial e IAP-48. Junto: os três pontos do Security para a etapa 2 (SEC-R244-13 a 15) e a P-620 marcada como aprovada | Backend & Engine Dev (decisão do PO) |
+| 2026-12-25 | D-208 | M4-T39, etapa 2 (código; Security revisa: ledger, dados pessoais, entrada anônima): §3.9 e §5.2 passam a descrever o que está no código. Diferenças da spec: `limiar_purge_purchases` separada, consumo repetido a cada 10 min, `UNIQUE` violado relê e decide, alertas só pela api, logs `4813` e `4814`, ordem das travas com o assento da D-207 | Backend & Engine Dev |
+| 2026-12-25 | D-208 | M4-T39, revisão do Security no código (Security revisa): §3.9.6 a §3.9.8 e §3.9.12, com falha isolada na varredura, leitura do corpo dos avisos, pedido sem valor, janela da Apple, ordem do ledger nas fichas não gastas e pendente esquecida pela loja | Backend & Engine Dev |

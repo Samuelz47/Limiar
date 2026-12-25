@@ -2,6 +2,7 @@ using Limiar.Bots;
 using Limiar.Persistence;
 using Limiar.Server.Api;
 using Limiar.Server.Config;
+using Limiar.Server.Purchases;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
@@ -24,7 +25,8 @@ public sealed partial class SecurityJobsService(
     SecurityJobsOptions options,
     StrengthWeights weights,
     TimeProvider time,
-    ILogger<SecurityJobsService>? log = null) : BackgroundService
+    ILogger<SecurityJobsService>? log = null,
+    TransferSuspect? transfers = null) : BackgroundService
 {
     private readonly ILogger _log = (ILogger?)log ?? NullLogger.Instance;
     private DateTimeOffset _ssvWindowStart = time.GetUtcNow();
@@ -62,6 +64,8 @@ public sealed partial class SecurityJobsService(
         candidates.AddRange(AntiAbuseRules.SoftPlay(hands, now, options));
         candidates.AddRange(AntiAbuseRules.AfkFarming(hands, now, options));
         candidates.AddRange(AntiAbuseRules.GuestFarm(groups, options));
+
+        if (transfers is not null) candidates.AddRange(await transfers.FindAsync(now, null, ct)); // repasse de ficha comprada (M4-T39)
 
         var window = ssv.Drain();
         var ssvFlags = SsvSignalCollector.ToFlags(window, _ssvWindowStart, now).ToList();
@@ -111,14 +115,15 @@ public static class SecurityJobsServiceCollectionExtensions
 
         services.AddSingleton(options);
         services.TryAddSingleton(_ => LimiarDbContext.CreateDataSource(cs));
-        services.AddSingleton(sp => new PgSecurityJobStore(sp.GetRequiredService<NpgsqlDataSource>()));
+        services.TryAddSingleton(sp => new PgSecurityJobStore(sp.GetRequiredService<NpgsqlDataSource>()));
         services.AddSingleton(sp => new SecurityJobsService(
             sp.GetRequiredService<PgSecurityJobStore>(),
             sp.GetRequiredService<SsvSignalCollector>(),
             options,
             sp.GetRequiredService<LimiarConfig>().Bots.Strength,
             sp.GetRequiredService<TimeProvider>(),
-            sp.GetService<ILogger<SecurityJobsService>>()));
+            sp.GetService<ILogger<SecurityJobsService>>(),
+            sp.GetService<TransferSuspect>()));
         services.AddHostedService(sp => sp.GetRequiredService<SecurityJobsService>());
         return services;
     }

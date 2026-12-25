@@ -7,6 +7,8 @@
 #      e 4404 (IntegrityManualAdjust), todas `Critical`. O 4403 (devolução pelo escrow, `Warning`) NÃO paga ninguém.
 #      O 4405 (TableStuck, `Critical`; P-362) também: mesa travada segurando o Matchmaker, sem violação da INV-02 nem ficha
 #      em risco, e sem contador. O 4406 (destravou, `Warning`) não.
+#      Os 48xx `Critical` são da compra de fichas (03 §3.9.12: paga e não creditada, dívida grande, reembolso parado, repasse
+#      suspeito, loja sem varredura…): não são violação da INV-02.
 #      Cobre o formato padrão do console (`crit: Categoria[4401]`) e o JSON (`"EventId":4401`).
 #   2. CONTADORES (`GET /admin/integrity`, só da rede interna, chamado de dentro do container da api): os "sempre 0" de
 #      04 A7.4 (ledgerViolations, cashOutRefusals, suspendedTables, cashOutReplays e conservationViolations, o acumulado
@@ -170,10 +172,11 @@ since=$first
 logs_ok=1
 logs=$(bounded "${compose[@]}" logs --no-color --since "$since" api 2>&1) || {
   rc=$?; broken "docker compose logs: $(late $rc)${logs:0:200}"; logs_ok=0; logs=""; }
-pattern='\[(4401|4402|4404|4405)\]|"EventId":[[:space:]]*\{?[^,}]*\b(4401|4402|4404|4405)\b'
+ids=(4401 4402 4404 4405 4802 4804 4805 4806 4807 4808 4809 4810 4812)
+pattern='\[(4401|4402|4404|4405|4802|4804|4805|4806|4807|4808|4809|4810|4812)\]|"EventId":[[:space:]]*\{?[^,}]*\b(4401|4402|4404|4405|4802|4804|4805|4806|4807|4808|4809|4810|4812)\b'
 hits=$(grep -E "$pattern" <<<"$logs" || true)
 declare -A found=()
-for id in 4401 4402 4404 4405; do
+for id in "${ids[@]}"; do
   n=$(grep -cE "\[$id\]|\"EventId\":[[:space:]]*\{?[^,}]*\b$id\b" <<<"$hits" || true)
   [[ ${n:-0} -gt 0 ]] && found[$id]=$n
 done
@@ -246,9 +249,10 @@ m_unread=0; m_corrupt=0; m_late=0
 
 compose_msg() {
   local id c logs_part="" counters_part="" notes=""
-  for id in 4401 4402 4404 4405; do [[ -n ${m_log[$id]:-} ]] && logs_part+="$id×${m_log[$id]} "; done
+  for id in "${ids[@]}"; do [[ -n ${m_log[$id]:-} ]] && logs_part+="$id×${m_log[$id]} "; done
   for c in "${watched[@]}"; do [[ -n ${m_delta[$c]:-} ]] && counters_part+="$c=${m_val[$c]} (+${m_delta[$c]}) "; done
   [[ -n ${m_log[4405]:-} ]] && notes+="(4405: mesa travada, o Matchmaker está parado: grep 'ALERTA MESA TRAVADA') "
+  [[ $logs_part == *48[01][0-9]×* ]] && notes+="(48xx: compra de fichas, docs/03 §3.9.12: grep 'ALERTA COMPRA') "
   [[ -n ${m_delta[longHeldSeats]:-} ]] && notes+="(longHeldSeats: assento há mais de 5 min em quarentena ou retido, fichas do jogador esperando a carteira: grep 'SEC-M4L2-07') "
   (( m_unread )) && notes+="(contadores não lidos: /admin/integrity sem resposta) "
   (( m_corrupt )) && notes+="(havia alerta pendente ilegível: confira o log local de alertas) "
@@ -276,7 +280,7 @@ if [[ -e $pending ]]; then
   had_pending=1; m_late=1; parsed=0
   if [[ -f $pending && -r $pending ]]; then
     while IFS= read -r line || [[ -n $line ]]; do
-      if [[ $line =~ ^(4401|4402|4404|4405)=([0-9]{1,12})$ ]]; then
+      if [[ $line =~ ^(4401|4402|4404|4405|4802|4804|4805|4806|4807|4808|4809|4810|4812)=([0-9]{1,12})$ ]]; then
         m_log[${BASH_REMATCH[1]}]=$(( ${m_log[${BASH_REMATCH[1]}]:-0} + 10#${BASH_REMATCH[2]} )); parsed=1
       elif [[ $line =~ ^(ledgerViolations|cashOutRefusals|suspendedTables|cashOutReplays|conservationViolations|longHeldSeats)=([0-9]{1,18}):([0-9]{1,18})$ ]]; then
         m_val[${BASH_REMATCH[1]}]=$(( 10#${BASH_REMATCH[2]} )); m_delta[${BASH_REMATCH[1]}]=$(( 10#${BASH_REMATCH[3]} )); parsed=1

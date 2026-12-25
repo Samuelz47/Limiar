@@ -45,12 +45,13 @@ public sealed record SwitchResult(AccountStatus Status, AccountSession? Session 
 public sealed record AccountInfo(bool Google, bool Apple, DateTimeOffset? DeletionScheduledFor);
 
 /// <summary>Uma linha por tipo de dado apagado (03 §3.8.8).</summary>
-public sealed record PurgeResult(int SignupHashes, int RefreshKeys, int AdSessions, int Flags, int Marks)
+public sealed record PurgeResult(int SignupHashes, int RefreshKeys, int AdSessions, int Flags, int Marks, int Purchases = 0)
 {
-    public int Total => SignupHashes + RefreshKeys + AdSessions + Flags + Marks;
-    public int Largest => new[] { SignupHashes, RefreshKeys, AdSessions, Flags, Marks }.Max();
+    public int Total => SignupHashes + RefreshKeys + AdSessions + Flags + Marks + Purchases;
+    public int Largest => new[] { SignupHashes, RefreshKeys, AdSessions, Flags, Marks, Purchases }.Max();
     public static PurgeResult operator +(PurgeResult a, PurgeResult b) => new(
-        a.SignupHashes + b.SignupHashes, a.RefreshKeys + b.RefreshKeys, a.AdSessions + b.AdSessions, a.Flags + b.Flags, a.Marks + b.Marks);
+        a.SignupHashes + b.SignupHashes, a.RefreshKeys + b.RefreshKeys, a.AdSessions + b.AdSessions, a.Flags + b.Flags, a.Marks + b.Marks,
+        a.Purchases + b.Purchases);
 }
 
 /// <summary>
@@ -239,9 +240,18 @@ public sealed class PgAccountStore(NpgsqlDataSource dataSource)
         await using var conn = await _db.OpenConnectionAsync(ct);
         await using var cmd = Command(conn, null,
             "SELECT signup_hashes, refresh_keys, ad_sessions_gone, flags, marks FROM limiar_purge_personal_data(@b)", P("b", batch));
-        await using var r = await cmd.ExecuteReaderAsync(ct);
-        await r.ReadAsync(ct);
-        return new PurgeResult(r.GetInt32(0), r.GetInt32(1), r.GetInt32(2), r.GetInt32(3), r.GetInt32(4));
+        PurgeResult result;
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        {
+            await r.ReadAsync(ct);
+            result = new PurgeResult(r.GetInt32(0), r.GetInt32(1), r.GetInt32(2), r.GetInt32(3), r.GetInt32(4));
+        }
+        // Compra (03 §3.8.8): registro de 5 anos, abertura e marca do aparelho de 180 dias. O maior dos três diz se há outro lote.
+        return result with
+        {
+            Purchases = await ScalarAsync<int>(conn, null,
+                "SELECT greatest(purchases_gone, intents_gone, devices_gone) FROM limiar_purge_purchases(@b)", ct, P("b", batch)),
+        };
     }
 
     // ------------------------------------------------------------------ internos

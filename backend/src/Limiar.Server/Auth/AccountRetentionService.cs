@@ -58,13 +58,13 @@ public sealed partial class AccountRetentionService(
             if (batch.Largest < options.BatchSize) break;
             await Task.Delay(options.BatchPause, time, ct);
         }
-        if (total.Total > 0) Purged(log, total.SignupHashes, total.RefreshKeys, total.AdSessions, total.Flags, total.Marks);
+        if (total.Total > 0) Purged(log, total.SignupHashes, total.RefreshKeys, total.AdSessions, total.Flags, total.Marks, total.Purchases);
         return total;
     }
 
     [LoggerMessage(EventId = 4741, EventName = "PersonalDataPurged", Level = LogLevel.Information,
-        Message = "Limpeza diária: {SignupHashes} contas sem os hashes de IP, {RefreshKeys} chaves vencidas, {AdSessions} sessões de anúncio, {Flags} flags e {Marks} marcas de bônus apagadas")]
-    private static partial void Purged(ILogger logger, int signupHashes, int refreshKeys, int adSessions, int flags, int marks);
+        Message = "Limpeza diária: {SignupHashes} contas sem os hashes de IP, {RefreshKeys} chaves vencidas, {AdSessions} sessões de anúncio, {Flags} flags e {Marks} marcas de bônus apagadas; {Purchases} linhas de compra")]
+    private static partial void Purged(ILogger logger, int signupHashes, int refreshKeys, int adSessions, int flags, int marks, int purchases);
 
     [LoggerMessage(EventId = 4742, EventName = "PersonalDataPurgeFailed", Level = LogLevel.Error,
         Message = "Limpeza diária: rodada falhou; a próxima tenta de novo")]

@@ -16,6 +16,14 @@ public sealed record ShopItemConfig(string Sku, string Type, string Rarity, int 
 
 public sealed record ShopConfig(IReadOnlyDictionary<string, int> RarityBasePrices, IReadOnlyList<ShopItemConfig> Items);
 
+public sealed record ChipPackConfig(string Sku, int Chips, int PriceCentsBrl);
+public sealed record RefundAbuseConfig(int Count, int WindowDays);
+public sealed record NewBuyerGuardConfig(int AccountDays, int MaxPurchases, int PerHours, int OpenIntentMinutes);
+
+/// <summary>Compra de fichas com dinheiro real (docs/02 §8.9). O preço é só referência: quem cobra e mostra é a loja.</summary>
+public sealed record ChipStoreConfig(IReadOnlyList<ChipPackConfig> Packs, RefundAbuseConfig RefundAbuse, NewBuyerGuardConfig NewBuyerGuard,
+    int RefundNoQuestionsDays, int LargeDebtAlertChips, int SandboxReviewDailyChips);
+
 /// <summary>
 /// 1:1 com <c>config/economy.json</c> (valores do Game Designer, docs/02). Aqui só se lê e valida.
 /// </summary>
@@ -28,7 +36,8 @@ public sealed record EconomyConfig(
     DailyLoginConfig DailyLogin,
     AdsConfig Ads,
     HouseConfig House,
-    ShopConfig Shop)
+    ShopConfig Shop,
+    ChipStoreConfig ChipStore)
 {
     public const int SupportedVersion = 1;
 
@@ -107,5 +116,11 @@ public sealed record EconomyConfig(
         Req(Shop.RarityBasePrices.Values.All(p => p >= 0), "preço base negativo.");
         Req(Shop.Items.Select(i => i.Sku).Distinct().Count() == Shop.Items.Count, "sku duplicado.");
         Req(Shop.Items.All(i => i.Price >= 0 && Shop.RarityBasePrices.ContainsKey(i.Rarity)), "item de loja inválido (preço ou raridade).");
+        Req(ChipStore.Packs.Count > 0 && ChipStore.Packs.All(p => p.Chips > 0 && p.PriceCentsBrl > 0
+            && p.Sku.Length is > 0 and <= 40 && p.Sku.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '_')), "chipStore.packs inválido.");
+        Req(ChipStore.Packs.Select(p => p.Sku).Distinct().Count() == ChipStore.Packs.Count, "chipStore: sku duplicado.");
+        Req(ChipStore.RefundAbuse is { Count: >= 2, WindowDays: >= 1 }, "chipStore.refundAbuse inválido.");
+        Req(ChipStore.NewBuyerGuard is { AccountDays: >= 0, MaxPurchases: >= 1, PerHours: >= 1, OpenIntentMinutes: >= 2 }, "chipStore.newBuyerGuard inválido.");
+        Req(ChipStore is { RefundNoQuestionsDays: >= 7, LargeDebtAlertChips: >= 1, SandboxReviewDailyChips: >= 0 }, "chipStore: prazo menor que 7 dias (CDC, art. 49) ou valor negativo.");
     }
 }

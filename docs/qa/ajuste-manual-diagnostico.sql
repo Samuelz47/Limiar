@@ -127,7 +127,8 @@ WITH s AS (
   SELECT (SELECT COALESCE(sum(balance), 0) FROM wallets) + (SELECT COALESCE(sum(stack), 0) FROM table_escrow)
        + (SELECT COALESCE(sum(balance), 0) FROM house_accounts) AS sistema,
          (SELECT COALESCE(sum(delta), 0) FROM chip_ledger
-           WHERE reason IN ('signup_grant', 'daily_login', 'ad_reward', 'shop_purchase', 'admin_adjust', 'account_deleted')) AS esperado,
+           WHERE reason IN ('signup_grant', 'daily_login', 'ad_reward', 'shop_purchase', 'admin_adjust', 'account_deleted',
+                          'chip_purchase', 'purchase_refund', 'purchase_refund_reversed')) AS esperado,
          (SELECT COALESCE(sum(l.delta), 0) FROM chip_ledger l WHERE l.reason = 'admin_adjust'
             AND EXISTS (SELECT 1 FROM wallet_operations o WHERE o.table_id = l.ref_id)) AS ajuste_de_mesa,
          (SELECT COALESCE(-sum(delta), 0) FROM chip_ledger WHERE reason IN ('table_buyin', 'table_cashout', 'crash_refund'))

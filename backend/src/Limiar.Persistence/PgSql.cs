@@ -31,6 +31,16 @@ internal static class PgSql
         return await cmd.ExecuteScalarAsync(ct) is true;
     }
 
+    /// <summary>
+    /// Abate a dívida de fichas (03 §3.9.8) logo depois de um crédito, na mesma transação: devolve o saldo final. Todo caminho que
+    /// credita usuário passa por aqui (IAP-38), com a chave do lançamento que creditou.
+    /// </summary>
+    public static async Task<long> SettleDebtAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid userId, string creditKey, CancellationToken ct)
+    {
+        await using var cmd = Command(conn, tx, "SELECT limiar_settle_chip_debt(@u, @k)", P("u", userId), P("k", creditKey));
+        return await cmd.ExecuteScalarAsync(ct) is long b ? b : throw new InvalidOperationException($"Carteira inexistente para {userId}.");
+    }
+
     public static NpgsqlParameter P<T>(string name, T value) => new NpgsqlParameter<T>(name, value);
 
     public static NpgsqlCommand Command(NpgsqlConnection conn, NpgsqlTransaction? tx, string sql, params NpgsqlParameter[] ps)

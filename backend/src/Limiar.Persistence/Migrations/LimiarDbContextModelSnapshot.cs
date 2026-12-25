@@ -21,7 +21,7 @@ namespace Limiar.Persistence.Migrations
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "cosmetic_type", new[] { "table_theme", "card_back", "avatar" });
-            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "ledger_reason", new[] { "signup_grant", "daily_login", "ad_reward", "table_buyin", "table_cashout", "shop_purchase", "crash_refund", "admin_adjust", "account_deleted" });
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "ledger_reason", new[] { "signup_grant", "daily_login", "ad_reward", "table_buyin", "table_cashout", "shop_purchase", "crash_refund", "admin_adjust", "account_deleted", "chip_purchase", "purchase_refund", "purchase_refund_reversed" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "reward_kind", new[] { "login", "ad" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "room_tier", new[] { "rookie", "mid", "high" });
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);

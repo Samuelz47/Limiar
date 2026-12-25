@@ -213,6 +213,14 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
         ["user_equipped"] = ("SELECT,INSERT", ["avatar_id", "card_back_id", "table_theme_id"]),
         ["ad_sessions"] = ("SELECT,INSERT", ["used_at"]), // M4-T7 (P-99)
         ["security_flags"] = ("SELECT,INSERT", []), // M4-T13 (P-99)
+        ["purchase_intents"] = ("SELECT,INSERT", []), // M4-T39 (D-208)
+        ["purchases"] = ("SELECT,INSERT",
+        [
+            "alerts_due", "alerts_sent", "consumed_at", "country", "credited_at", "currency", "debt", "partial_refund", "pending_seen_at", "price_micros",
+            "purchase_token", "purchased_at", "refund_count", "refund_debited", "refund_requested_at", "refund_strike", "refund_via", "refunded_at",
+            "reject_reason", "state", "store_checked_at", "store_refunded_at", "store_transaction_id", "token_hash",
+        ]),
+        ["purchase_settings"] = ("SELECT", ["sales_enabled", "sandbox_until", "updated_at"]),
         // Sem acesso (a api não migra). Tabela nova nasce aqui até a task que cria o código conceder em grants.sql.
         ["__EFMigrationsHistory"] = ("", []),
     };

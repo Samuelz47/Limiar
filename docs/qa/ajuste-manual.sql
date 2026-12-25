@@ -45,6 +45,7 @@ DECLARE
   v_antes    bigint;  -- pendente da mesa antes
   v_saldo    bigint;
   v_soma     numeric;
+  v_abate    bigint := 0;  -- quanto do crédito foi para a dívida de um reembolso
 BEGIN
   IF v_mesa = '' THEN RAISE EXCEPTION 'RECUSADO: falta -v mesa=<id>'; END IF;
   IF current_setting('limiar.conta') !~ '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$' THEN
@@ -102,12 +103,19 @@ BEGIN
   UPDATE wallets SET balance = balance + v_valor, updated_at = now() WHERE user_id = v_conta RETURNING balance INTO v_saldo;
   INSERT INTO chip_ledger (user_id, delta, balance_after, reason, ref_id, idempotency_key)
   VALUES (v_conta, v_valor, v_saldo, 'admin_adjust', v_mesa, v_chave);
+  -- Conta com fichas a devolver de um reembolso (02 §8.6.2): o crédito abate a dívida primeiro, como todo crédito.
+  IF v_valor > 0 THEN
+    v_abate := v_saldo;
+    v_saldo := limiar_settle_chip_debt(v_conta, v_chave);
+    v_abate := v_abate - v_saldo;
+  END IF;
   INSERT INTO security_flags (user_id, kind, details)
   VALUES (v_conta, 'manual_adjust', jsonb_build_object('subject', v_chave, 'acao', 'ajustar', 'chave', v_chave, 'mesa', v_mesa,
     'valor', v_valor, 'pendente_antes', v_antes, 'pendente_depois', v_antes - v_valor, 'alerta', v_alerta,
     'operador', v_operador, 'motivo', v_motivo, 'papel', current_user));
   RAISE NOTICE 'AJUSTE %: conta %, valor %, saldo % -> %; pendente da mesa % -> %',
-    v_chave, v_conta, v_valor, v_saldo - v_valor, v_saldo, v_antes, v_antes - v_valor;
+    v_chave, v_conta, v_valor, v_saldo + v_abate - v_valor, v_saldo, v_antes, v_antes - v_valor;
+  IF v_abate > 0 THEN RAISE NOTICE 'DIVIDA: % fichas do credito abateram um reembolso de compra', v_abate; END IF;
 END
 $ajuste$;
 

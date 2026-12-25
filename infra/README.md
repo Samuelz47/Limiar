@@ -278,6 +278,35 @@ echo 'BACKUP_DELETIONS_PING_URL=<url de OUTRO monitor, com aviso se passar 2 h s
 São uns 720 envios por mês, dentro das 5.000 operações de gravação do nível grátis. O teste (`./backup/test-deletions.sh`) roda
 junto do `test-pg-dump.sh`.
 
+### Compra de fichas (M4-T39, `docs/03` §3.9)
+**Consoles e `.env`** (nada disso existe ainda; a prova real é a P-621). Os valores entram no `.env` da VPS, nunca no git; a lista está no
+`.env.example`.
+- **Google:** 1) num projeto do Google Cloud, ligue a *Google Play Android Developer API* e o *Pub/Sub*; 2) crie uma conta de serviço
+  **só para a compra** e convide-a no Play Console, **só no app Limiar**, com ver dados financeiros e gerenciar pedidos, sem publicar
+  versões; 3) crie o tópico, com `google-play-developer-notifications@system.gserviceaccount.com` como *Pub/Sub Publisher*, e a assinatura
+  **push com autenticação** para `https://<domínio>/api/stores/google/notifications`, com o mesmo endereço como *audience*; 4) no Play
+  Console, *Monetization setup*, aponte o tópico e escolha assinaturas, compras anuladas **e** todos os produtos avulsos.
+- **Apple:** 1) *Users and Access → Integrations*: gere a chave de **In-App Purchase** (o `.p8` só baixa uma vez: guarde no cofre); 2) *App
+  Information*: `https://<domínio>/api/stores/apple/notifications` em produção e em sandbox, **versão 2**.
+- Depois do lançamento, o staging fica **sem** essas chaves e **sem** a assinatura do Pub/Sub: as lojas têm um app só, e ele receberia as
+  compras da produção.
+
+**Comandos** (na VPS, em `infra/`). Sem `--confirmar` é ensaio: mostra o que faria e não grava. Todo comando que muda algo pede
+`--operador` e `--motivo` (sem dado pessoal).
+```bash
+lc() { docker compose exec api dotnet Limiar.Server.dll compra "$@"; }
+lc achar --loja google --recibo GPA.0000-0000-0000-00000              # Apple: o número do pedido que está no recibo do jogador
+lc reembolso iniciar  --id 7 --pedido-em 2027-03-08 --operador po --motivo 'pedido por e-mail'   # retira as fichas
+#   … devolva o dinheiro: na loja, sempre com a opção de REVOGAR; ou por fora (Pix) …
+lc reembolso concluir --id 7 --por loja --operador po --motivo 'devolvido no console'            # ou --por fora
+lc reembolso desfazer --id 7 --operador po --motivo 'a devolução falhou'                          # as fichas voltam
+lc revisar --conta <uuid> --operador po --motivo 'revisado, uso normal'                           # libera a suspensão
+lc venda desligar --operador po --motivo 'motivo da pausa'                                        # vale na hora, sem reiniciar
+lc sandbox ligar --dias 7 --operador po --motivo 'revisão da Apple'                               # desliga sozinho; no máximo 14 dias
+```
+Sempre `iniciar` **antes** de devolver o dinheiro, um por vez, da compra mais antiga para a mais nova. Os alertas `48xx` que chegam no
+Telegram estão explicados em `docs/03` §3.9.12; o detalhe fica em `docker compose logs api | grep 'ALERTA COMPRA'`.
+
 ### Restaurar (roteiro, e teste em máquina limpa)
 > **Nunca restaure uma cópia com mais de 40 dias**, nem do nosso backup nem da hospedagem: a lista de contas excluídas só cobre
 > 40, e a Política de Privacidade promete isso. **Nunca abra a api num banco restaurado antes de reaplicar a lista.**
@@ -297,7 +326,7 @@ rm -rf /tmp/restore                                                             
 acima; 1) siga "Subir o PostgreSQL" até o passo 2 (volume vazio, papéis criados);
 2) `docker compose exec -T postgres pg_restore -U postgres -d limiar --no-owner --no-acl --role=limiar_owner --exit-on-error < limiar-<data>.dump`;
 3) `docker compose run --rm migrate` (aplica o que faltar e reaplica os grants); 4) **reaplique as exclusões** (abaixo), com a api
-ainda parada, e **refaça as suspensões** (abaixo); 5) `docker compose up -d api`: o crash recovery devolve às carteiras o escrow das mesas que estavam abertas no
+ainda parada (isso também desliga a venda de fichas: "Religar a venda", abaixo), e **refaça as suspensões** (abaixo); 5) `docker compose up -d api`: o crash recovery devolve às carteiras o escrow das mesas que estavam abertas no
 backup (`crash_refund`). Ajuste feito depois do backup se perde: o RPO é de até 24 h.
 
 **Reaplicar as exclusões:**
@@ -314,6 +343,22 @@ rm -rf /tmp/restore
 2. Se saiu `em mesa, a api termina: N`, são contas com ficha em mesa no backup: a api as exclui sozinha minutos depois de abrir.
 3. Perde-se quem excluiu depois da hora da lista (até 1 h) e os pedidos feitos pelo site que ainda estavam na espera: confira os
    e-mails de exclusão desde a data do backup e agende de novo.
+
+**Religar a venda de fichas (P-622):** o `reapply-deletions.sh` deixa a venda e o sandbox **desligados** no banco restaurado, porque o
+banco voltou no tempo e o dinheiro não. Suba a api e, antes de religar:
+```bash
+rclone copy limiar-crypt:dumps/compras/compras-<data>.csv /tmp/restore/          # os seus comandos dos últimos 40 dias
+```
+1. **Leia a lista e compare com os seus comprovantes** (Pix, consoles, e-mails). Uma api invadida poderia ter posto linhas nela: não
+   refaça o que você não reconhece, e chame o Security. Ela não tem a última hora antes do desastre.
+2. Refaça, na ordem, cada `reembolso-iniciar` e `reembolso-concluir` posterior ao backup (seção "Compra de fichas"). Um reembolso pago por
+   fora é o caso que ninguém mais conhece: sem refazer, o jogador fica com o dinheiro e as fichas. Ache a compra pelo número da
+   transação (`compra achar`): o id interno pode ter mudado. Refaça também cada `revisar`.
+3. `docker compose exec api dotnet Limiar.Server.dll compra conferir --dias 90`: pergunta às lojas sobre cada compra creditada. Repita se
+   sair "sem resposta".
+4. Compra feita **depois** do backup: na Apple a varredura a credita de novo sozinha, se a abertura estava no backup. No Google não há
+   lista de compras pagas: ela só aparece pelo e-mail do jogador com o recibo. Confira no Play Console e devolva o dinheiro por lá.
+5. `compra venda ligar`. O sandbox só se liga de novo se uma revisão da Apple estiver em andamento.
 
 **Refazer as suspensões:** a conta suspensa **depois** do backup volta ativa, e o registro da suspensão some junto. Antes de abrir a
 api, repita `conta-suspender.sql` para cada uma (`docs/release/ajuste-manual-de-fichas.md` §11), com a conta e a flag que quem opera

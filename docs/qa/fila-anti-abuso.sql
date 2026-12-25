@@ -16,10 +16,10 @@ BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;
 
 \echo '== F1 · a flag =='
 SELECT id, kind AS tipo, user_id AS conta, created_at, jsonb_pretty(details) AS detalhe
-FROM security_flags WHERE id = :'flag'::bigint AND kind NOT IN ('flag_review', 'manual_adjust');
+FROM security_flags WHERE id = :'flag'::bigint AND kind NOT IN ('flag_review', 'manual_adjust', 'purchase_admin');
 
 \echo '== F2 · contas envolvidas =='
-WITH f AS (SELECT * FROM security_flags WHERE id = :'flag'::bigint AND kind NOT IN ('flag_review', 'manual_adjust')
+WITH f AS (SELECT * FROM security_flags WHERE id = :'flag'::bigint AND kind NOT IN ('flag_review', 'manual_adjust', 'purchase_admin')
 ), contas AS (
   SELECT user_id::text AS conta FROM f
   UNION SELECT details->>'from' FROM f UNION SELECT details->>'to' FROM f UNION SELECT details->>'callbackUserId' FROM f
@@ -27,7 +27,7 @@ WITH f AS (SELECT * FROM security_flags WHERE id = :'flag'::bigint AND kind NOT 
   UNION SELECT jsonb_array_elements_text(details->'accounts') FROM f WHERE jsonb_typeof(details->'accounts') = 'array'
 )
 SELECT u.id AS conta, u.display_name AS nome, u.status, u.created_at AS criada, u.last_seen_at AS vista, w.balance AS saldo,
-       (SELECT count(*) FROM security_flags x WHERE x.user_id = u.id AND x.kind NOT IN ('flag_review', 'manual_adjust')) AS flags_da_conta
+       (SELECT count(*) FROM security_flags x WHERE x.user_id = u.id AND x.kind NOT IN ('flag_review', 'manual_adjust', 'purchase_admin')) AS flags_da_conta
 FROM contas c JOIN users u ON u.id::text = c.conta LEFT JOIN wallets w ON w.user_id = u.id ORDER BY u.created_at;
 
 \echo '== F3 · maos citadas que ainda existem (copie as que importam antes de apaga_em) =='
@@ -47,12 +47,13 @@ FROM security_flags WHERE kind = 'flag_review' AND details->>'flag_id' = :'flag'
 SELECT f.id AS flag, f.kind AS tipo, f.user_id AS conta, f.created_at,
        CASE f.kind WHEN 'chip_dump_suspect' THEN f.created_at + interval '29 days'
                    WHEN 'soft_play_suspect' THEN f.created_at + interval '29 days'
+                   WHEN 'purchase_transfer_suspect' THEN f.created_at + interval '23 days'
                    WHEN 'afk_farm' THEN f.created_at + interval '23 days' END AS prova_ate,
        r.details->>'decisao' AS ultima_decisao
 FROM security_flags f
 LEFT JOIN LATERAL (SELECT x.details FROM security_flags x WHERE x.kind = 'flag_review' AND x.details->>'flag_id' = f.id::text
                    ORDER BY x.id DESC LIMIT 1) r ON true
-WHERE f.kind NOT IN ('flag_review', 'manual_adjust') AND COALESCE(r.details->>'decisao', 'acompanhar') = 'acompanhar'
+WHERE f.kind NOT IN ('flag_review', 'manual_adjust', 'purchase_admin') AND COALESCE(r.details->>'decisao', 'acompanhar') = 'acompanhar'
 ORDER BY prova_ate NULLS LAST, f.id;
 
 \endif

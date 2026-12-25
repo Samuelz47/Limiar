@@ -177,6 +177,14 @@ internal static class AccountModel
           limiar_purge_personal_data(integer) FROM PUBLIC;
         """;
 
+    /// <summary>O texto original de uma função deste arquivo, para o <c>Down</c> de uma migração que a trocou.</summary>
+    public static string Original(string function)
+    {
+        var start = Up.IndexOf($"CREATE FUNCTION {function}(", StringComparison.Ordinal);
+        var end = Up.IndexOf("END $$;", start, StringComparison.Ordinal);
+        return Up[start..(end + "END $$;".Length)];
+    }
+
     public const string Down = """
         DROP FUNCTION limiar_purge_personal_data(integer);
         DROP FUNCTION limiar_finalize_deletion(uuid);

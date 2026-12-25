@@ -222,6 +222,7 @@ public sealed class PgAdsStore(NpgsqlDataSource dataSource)
                     new NpgsqlParameter<Guid>("u", claim.UserId), new NpgsqlParameter<long>("a", amount),
                     new NpgsqlParameter<long>("b", after), new NpgsqlParameter<string>("ref", claim.TransactionId),
                     new NpgsqlParameter<string>("key", LedgerKey(claim.TransactionId)));
+                after = await PgSql.SettleDebtAsync(conn, tx, claim.UserId, LedgerKey(claim.TransactionId), ct);
             }
             await Exec(conn, tx, "UPDATE ad_sessions SET used_at = @now WHERE nonce = @n", ct,
                 new NpgsqlParameter<DateTimeOffset>("now", now), new NpgsqlParameter<string>("n", claim.Nonce));
