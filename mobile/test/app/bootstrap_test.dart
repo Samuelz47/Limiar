@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:limiar/app/bootstrap.dart';
 import 'package:limiar/app/flavor.dart';
+import 'package:limiar/core/purchases/billing_gateway.dart';
 
 import '../support/auth_fakes.dart';
 
@@ -34,6 +35,30 @@ void main() {
     );
     expect(services.hub, isNotNull);
     expect(services.auth, isNull);
+  });
+
+  test('compra de fichas: só com conta guest e fechada sem a idade (M4-T40)',
+      () {
+    final services = buildServices(
+      Flavor.staging,
+      store: MemoryTokenStore(),
+      platform: 'ios',
+    );
+    expect(services.purchases, isNotNull);
+    expect(services.purchases!.store, PurchaseStoreKind.apple);
+    expect(services.purchases!.ageGate.cleared, isFalse);
+    expect(
+      buildServices(
+        Flavor.staging,
+        fixedAccessToken: 'jwt-de-tester',
+        store: MemoryTokenStore(),
+      ).purchases,
+      isNull,
+    );
+    expect(
+      buildServices(Flavor.prod, store: MemoryTokenStore()).purchases,
+      isNull,
+    );
   });
 
   test(

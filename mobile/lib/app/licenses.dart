@@ -58,15 +58,20 @@ LicenseEntry _apache(String name, String components) => _entry(
     '$components\n\nLicenciado sob a Apache License 2.0.\n\n'
     '$kApacheLicense');
 
-/// Avisos que os do AdMob não trazem; os repetidos vão só pelo nome.
-Iterable<LicenseEntry> _extraNotices(String name, String packed) sync* {
+/// Avisos que as entradas anteriores não trazem; os repetidos vão só pelo nome, com o lugar em que
+/// o texto já está ([shownIn]).
+Iterable<LicenseEntry> _extraNotices(
+  String name,
+  String packed, {
+  String shownIn = 'na entrada AdMob e UMP',
+}) sync* {
   final notices = jsonDecode(_unpack(packed)) as Map<String, Object?>;
   final repeated = (notices['repeated']! as List<Object?>).cast<String>();
   if (repeated.isNotEmpty) {
     yield _entry(
       name,
       'Também inclui os componentes abaixo, com os mesmos avisos já mostrados '
-      'na entrada AdMob e UMP: ${repeated.join(', ')}.',
+      '$shownIn: ${repeated.join(', ')}.',
     );
   }
   for (final item in (notices['new']! as List<Object?>).cast<List<Object?>>()) {
@@ -116,6 +121,7 @@ Iterable<LicenseEntry> _android() sync* {
     'https://developer.android.com/guide/playcore/license',
   );
   yield* _extraNotices(age, kAndroidAgeNotices);
+  yield* _billing();
   yield _apache(
     'AndroidX',
     'Bibliotecas AndroidX (Jetpack), do The Android Open Source Project.',
@@ -132,6 +138,30 @@ Iterable<LicenseEntry> _android() sync* {
     'Inclui o Protocol Buffers:\n\n${protobuf!}',
   );
   yield _apache('Error Prone (Android)', 'error_prone_annotations, do Google.');
+}
+
+/// Cobrança do Google Play (M4-T40): o `billing` e o que ele traz.
+Iterable<LicenseEntry> _billing() sync* {
+  const billing = 'Cobrança do Google Play (Android)';
+  yield _entry(
+    billing,
+    'Google Play Billing Library (billing), play-services-location e '
+    'play-services-places-placereport, do Google. Distribuídos sob a Android '
+    'Software Development Kit License: '
+    'https://developer.android.com/studio/terms (os termos estão na entrada '
+    'AdMob e UMP).',
+  );
+  yield* _extraNotices(
+    billing,
+    kAndroidBillingNotices,
+    shownIn: 'nas entradas AdMob e UMP e Google Play Games',
+  );
+  yield _apache(
+    'DataTransport (Android)',
+    'transport-api, transport-backend-cct e transport-runtime (Google '
+        'DataTransport), firebase-encoders e javax.inject, do Google e dos '
+        'autores do JSR-330.',
+  );
 }
 
 Iterable<LicenseEntry> _ios() sync* {

@@ -25,6 +25,7 @@ Future<void> main() async {
       rewarded: services.rewarded,
       settings: settings,
       account: services.account,
+      purchases: services.purchases,
       age: services.age,
     ),
   );

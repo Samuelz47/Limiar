@@ -1,6 +1,6 @@
 # Revisão do Security: código da M4-T43, idade na abertura (#254)
 
-**Data:** 2026-12-25 · **Commit revisto:** `a4faf3f` · **Veredito:** aprovado com condição, sem veto. Nenhum achado Médio ou maior. A condição (01) e os achados 02 e 03 foram corrigidos depois, na mesma branch; as correções **não passaram por segunda revisão**. A spec foi revista em `m4-t43-250-security-review.md`.
+**Data:** 2026-12-25 · **Commit revisto:** `a4faf3f` · **Veredito:** aprovado com condição, sem veto. Nenhum achado Médio ou maior. A condição (01) e os achados 02 e 03 foram corrigidos depois, na mesma branch; as correções foram **conferidas e aprovadas** em `d72df2d`. A spec foi revista em `m4-t43-250-security-review.md`.
 
 | ID | Sev. | Achado | Correção |
 |---|---|---|---|

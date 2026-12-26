@@ -280,7 +280,7 @@ Posições dos oponentes por tamanho de mesa (o jogador local fica sempre embaix
 |---|---|
 | Lobby | Saldo (`PixelDigits`) no canto superior · 3 cartões de sala (ante, buy-in, online; vêm do servidor) · seletor de buy-in · fileira `PRÊMIOS` / `LOJA` / `PERFIL` (3 atalhos, M4-T10) logo acima do `JOGAR` · `JOGAR` (primário, na zona do polegar). Com texto ampliado, o "N jogando" vai para baixo do ante, e as 3 salas e o buy-in cabem em 360×640. Com texto ampliado **e** tela com menos de 700 dp de altura (P-462), o lobby aperta o que não é toque: margem vertical de 8 dp, menos vão entre os blocos, e o rótulo `Buy-in` na mesma linha do valor (em `PixelDigits` escala 3 no lugar de 4), para `MÍN`/`MEIO`/`MÁX` ficarem visíveis sem rolar mesmo com as barras do sistema. Quando não cabe (aviso de erro, ou barras do sistema tirando altura), a parte de cima rola e os atalhos, o aviso e o `JOGAR` ficam fixos no pé. Na volta da mesa (botão, fim da mesa, expulsão ou `NOT_SEATED`), relê `/api/me`, `/api/wallet` e `/api/rooms`; como o cash-out termina depois do ack, o `/api/wallet` é relido 1 s depois e, enquanto vier `inPlay` > 0 ou a rede falhar, mais vezes (2, 4, 8 e 16 s depois). O saldo na tela é sempre o que o servidor devolveu (P-483) |
 | Recompensas | Calendário de 7 dias da sequência (cada dia é uma fase da lua, `rewards/moon_day_<d>`; resgatado = selo `stamp_claimed` sobre a lua em painel `felt800`; hoje = borda `gold500` piscando; futuro = sprite em tons de grafite por `ColorFilter` com cadeado, mas o halo dourado do dia 7 fica aceso) · `RESGATAR` · 3 slots de vídeo (`ASSISTIR +300`) · contagem regressiva até `nextResetUtc` |
-| Loja | Abas Mesa / Verso / Avatar · grade 2 colunas com prévia viva (a do verso é o `CardWidget` em idle) · preço numa linha (moeda + fichas) acima de `COMPRAR` / `EQUIPAR` |
+| Loja | Abas Mesa / Verso / Avatar / Fichas (a compra com dinheiro real, §4.10) · grade 2 colunas com prévia viva (a do verso é o `CardWidget` em idle) · preço numa linha (moeda + fichas) acima de `COMPRAR` / `EQUIPAR` |
 | Perfil | Botão de ajustes (`icons/settings`, o mesmo da mesa) no canto do título: abre o sheet Som / Vibração / Reduzir movimento da mesa (`§5.5`); o voltar do sistema fecha o sheet antes de sair da tela. Rola só quando não cabe (360×640 com texto grande) · avatar, nome gerado, saldo (`PixelDigits`), itens equipados (Mesa / Verso / Avatar) · painel **Conta** (§4.8: os dois vínculos, estado, `SALVAR`, código da conta, `EXCLUIR CONTA`) · `Privacidade dos anúncios` (só onde o UMP exige, §4.6) · fileira `LICENÇAS` (abre a tela de Licenças) / `IR PARA A LOJA` (atalho para a Loja) |
 | Licenças | `VOLTAR` e título · "Fontes (SIL OFL 1.1)": um botão por família empacotada · "Bibliotecas": um botão por pacote, em ordem alfabética · o toque abre o texto completo da licença (`LicenseRegistry`); o voltar (botão ou sistema) vai do texto à lista e da lista ao Perfil |
 
@@ -404,7 +404,7 @@ A conta é criada **em silêncio** no 1º acesso (`03` §3.7, `POST /api/auth/gu
 
 ### 4.6 Vídeos recompensados (M4-T8, D-085)
 
-Só **Rewarded** (`02` §3.3): nenhum banner, intersticial, rewarded interstitial, app open ou nativo, nem IAP. O vídeo só é pedido na tela de Recompensas (o servidor recusa com `409 SEATED` a quem está numa mesa).
+Só **Rewarded** (`02` §3.3): nenhum banner, intersticial, rewarded interstitial, app open ou nativo. A compra de fichas com dinheiro real (`02` §8) não é anúncio: tem tela própria (§4.10) e não se mistura com o vídeo. O vídeo só é pedido na tela de Recompensas (o servidor recusa com `409 SEATED` a quem está numa mesa).
 
 **Fluxo** (`02` §3.4; o app nunca credita): toque no slot → `POST /api/ads/session` (`nonce`) → `RewardedAd.load` do bloco do build → SSV com `userId` = `users.id` da conta e `customData` = `nonce` → `show()`. O callback `onUserEarnedReward` **não muda o saldo**: só marca que o anúncio foi até o fim. Com o anúncio fechado, o app consulta `GET /api/rewards/status` a cada 1 s, até 10 vezes, esperando `ads.usedToday` subir; o saldo mostrado é o do status (MOB-06). Se o servidor não confirmar em 10 s, o aviso é "Vídeo concluído. As fichas entram quando o servidor confirmar." e a próxima abertura da tela consulta de novo (o SSV do Google pode atrasar). Anúncio fechado antes do fim não consulta nada.
 
@@ -665,6 +665,87 @@ Canal próprio `tech.mastsoft.limiar/age_signal`, com um método, `check`, sem p
 
 ---
 
+### 4.10 Compra de fichas (M4-T40, D-215)
+
+Regra em `02` §8; contrato em `03` §3.9. Sem asset novo: texto e o ícone de ficha que já existe. O app **não calcula nada**: o preço é o que a loja devolve, a quantidade e a permissão vêm do servidor, e o saldo só muda pelo que o servidor responde.
+
+**Dependência nova, D-215.** `in_app_purchase` 3.3.2 (flutter.dev, BSD-3-Clause), com `in_app_purchase_android` 0.5.5, `in_app_purchase_storekit` 0.4.17+1 e `in_app_purchase_platform_interface` 1.4.1, versões fixas. No Android traz `com.android.billingclient:billing:9.1.0` (Android SDK License), que acrescenta a permissão `com.android.vending.BILLING` e puxa bibliotecas do Google Play services (entre elas `play-services-location` 19.0.0, que **não** pede permissão de localização nem `AD_ID`) e o DataTransport (envio de métricas do próprio Google; o manifesto dele pede `INTERNET` e `ACCESS_NETWORK_STATE`). No iOS usa o StoreKit 2 do sistema. Só `core/purchases/in_app_purchase_gateway.dart` importa esses pacotes.
+
+#### 4.10.1 Onde fica
+
+- Aba **`FICHAS`**, a quarta da Loja. A Loja abre sempre em `MESA`: a aba de fichas só abre por toque do jogador.
+- **Nada fora da Loja oferece compra.** Sem janela automática (inclusive ao zerar na mesa), notificação, contagem regressiva, oferta relâmpago, "primeira compra em dobro", preço riscado, selo "mais vendido" nem texto que sugira ganhar dinheiro ou recuperar perda (`02` §8.4).
+- **Nunca sentado.** Sentado, na fila ou entrando numa sala, o botão fica apagado e o app não abre compra; o servidor também recusa (`409 SEATED`). (IAP-07)
+- **Cobrança abrindo segura o resto** (SEC-R253-03): entre o toque e o desfecho da loja, não se entra em sala, não se troca de conta e não se exclui a conta (`Uma compra está abrindo. Aguarde um instante.`), para a tela de pagamento não abrir por cima da mesa. A espera acaba com o desfecho da loja, 3 s depois de voltar ao app ou, se a loja nunca responder, **60 s** depois de pedir a cobrança. Passado o prazo só a tela é liberada: a cobrança não é dada como falha, e o desfecho que chegar depois ainda vale. Se chegar um cancelamento ou erro que pode ser de mais de uma cobrança (a aberta agora, uma vencida sem resposta ou uma deixada por troca de conta), não se sabe de qual é: a tela é liberada **sem** dizer que nada foi cobrado (SEC-R253-09 e 14).
+
+#### 4.10.2 O que a tela mostra
+
+Coluna rolável (no iPad, no máximo 600 dp, §4.7). Os textos obrigatórios de `02` §8.8 vêm **antes** dos botões de compra, nesta ordem:
+
+1. Aviso do estado atual (compra em andamento, pendente, recusa do servidor e afins).
+2. `Fichas são virtuais: não valem dinheiro, não podem ser sacadas nem trocadas por prêmio.` e `Somente para maiores de 18 anos.`
+3. Só para conta sem vínculo (convidada): `Esta conta não está salva. A compra fica só nela: sem salvar no <Google Play Games|Game Center>, perder a conta perde as fichas, e a loja não as devolve.`
+4. **Reembolso:** `Você pode pedir o reembolso. Em até 7 dias da compra, é sempre aceito; depois, só se as fichas do pacote não foram gastas. As fichas são retiradas da conta, e o que já foi gasto vira dívida de fichas.` e a linha da loja: Android `No Google Play, até 48 horas depois da compra o caminho mais rápido é o Google. Depois, escreva para o suporte.`; iOS `Na App Store, o pedido é à Apple, em reportaproblem.apple.com. Se ela negar um pedido feito nos 7 dias, escreva para o suporte.`
+5. **Termos e suporte:** os endereços `https://limiar.mastsoft.tech/termos` e `mastsoftware.contato@gmail.com` por extenso, cada um com `COPIAR` (vira `COPIADO`). O app não abre o navegador (evita uma dependência).
+6. **Vendedor:** nome, CPF e endereço (Decreto 7.962 art. 2º; P-569). O CPF e o endereço **nunca vão para o repositório**: entram no build por `--dart-define=SELLER_DOCUMENT=…` e `SELLER_ADDRESS=…` (`SELLER_NAME` opcional; o padrão é o dos Termos). Em `prod`, sem os dois, a aba não vende (`A compra de fichas está indisponível nesta versão.`); em `dev` e `staging` aparece `(definido no build de produção)`.
+7. Os pacotes, um por cartão: ícone de ficha, `<N> fichas`, o **preço que a loja devolveu** e `COMPRAR` (alvo ≥ 48 dp). Sem destaque, ordem do servidor. Um pacote que a loja não conhece mostra `Indisponível na loja` e não tem botão ativo.
+
+#### 4.10.3 Estados
+
+| Estado | Quando | Texto | O que se pode fazer |
+|---|---|---|---|
+| Carregando | servidor e loja ainda não responderam | `Abrindo a loja de fichas...` | nada |
+| Falha ao abrir | `GET /api/purchases/offers` falhou | `Sem conexão com o servidor. Tente de novo.` | `TENTAR DE NOVO` |
+| Venda desligada | `reason = PURCHASES_DISABLED` | `A compra de fichas está indisponível no momento.` | sem pacotes |
+| Sem loja | cobrança da loja indisponível no aparelho | `Não foi possível acessar a loja deste aparelho.` | `TENTAR DE NOVO` |
+| Idade não confirmada | a liberação de idade está fechada (§4.9) | ver abaixo | `CONFERIR DE NOVO` |
+| Sentado | sentado, na fila ou `reason = SEATED` | `Saia da mesa para comprar fichas.` | nada |
+| Dívida | `reason = CHIP_DEBT` | `Há fichas a devolver de um reembolso.` e `Faltam <N> fichas. Até quitar, toda ficha que entrar abate a dívida.` | nada |
+| Suspensa | `reason = PURCHASES_SUSPENDED` | `Compras novas suspensas depois de reembolsos repetidos. Fale com o suporte.` | nada |
+| Limite | `reason = PURCHASE_LIMIT` | `Limite de compras da primeira semana.` e `Libera em <dd/mm> às <hh:mm>.` (hora do aparelho; sem contagem regressiva) ou, sem hora, `Libera quando uma compra pendente terminar.` | nada |
+| Abrindo | entre o toque e a resposta da loja (no máximo 60 s depois de pedir a cobrança, §4.10.1) | botão `ABRINDO...` | nada (sem toque duplo, sala, troca ou exclusão de conta) |
+| Cancelada | a loja devolveu cancelamento | `Compra cancelada. Nada foi cobrado.` | comprar de novo |
+| Falhou | a loja devolveu erro ou não abriu | `A compra não foi concluída. Se a loja cobrou, as fichas entram quando ela confirmar.` | comprar de novo |
+| Pendente | loja ou servidor dizem pendente | `Pagamento pendente. As fichas entram quando a loja confirmar, mesmo com o app fechado.` | o mesmo pacote fica apagado. Na Apple, a pendência sem recibo ("Pedir para comprar" ou verificação do banco) é esquecida ao reabrir a aba: negada, a loja não avisa; aprovada, chega como compra. O app ainda a lembra, até ser entregue ou fechar o app, só para o aviso de excluir a conta (SEC-R253-10) |
+| Em conferência | compra feita, sem resposta definitiva (rede, `503`, `429`, `INVALID_RECEIPT`) | `Compra em conferência. Ela não se perde: o app confere de novo.` Depois de 3 `INVALID_RECEIPT` do mesmo recibo, mais `Se continuar assim, fale com o suporte: mastsoftware.contato@gmail.com.` | `CONFERIR AGORA`; o mesmo pacote fica apagado |
+| Creditada | `status = credited` | `Compra confirmada: +<N> fichas.` e, com `debtPaid > 0`, `<N> fichas abateram a dívida de um reembolso.` (SFX `purchase` + haptic médio) | comprar de novo |
+| Já entregue | `status = already_credited` | `Essa compra já está na sua conta.` | comprar de novo |
+| Reembolsada | `status = refunded` | `Essa compra foi cancelada ou reembolsada.` | comprar de novo |
+| Outra conta | `status = other_account` | `Essa compra é de outra conta do Limiar. Fale com o suporte.` No Google, com `finish: true` (a outra recebeu): `Essa compra é de outra conta do Limiar. As fichas entram na conta que comprou.` Na Apple `finish` não diz se houve crédito, então vale o primeiro texto | na Apple com `finish: true`, o app finaliza e o pacote volta; sem `finish`, o pacote fica apagado |
+| Recusada | `status = rejected` | Android: `A compra não foi entregue e nada foi creditado. O Google devolve o dinheiro em até 3 dias; até lá, este pacote fica indisponível.` iOS: `A compra não foi entregue e nada foi creditado. Peça o reembolso à Apple (reportaproblem.apple.com) ou escreva para o suporte.` (P-620) | o mesmo pacote fica apagado. Na Apple com `finish: true`, o recado traz `ENTENDI`: só o toque finaliza e libera o pacote (SEC-R253-01). O recado aparece mesmo com a venda desligada |
+
+**Recado de idade.** `Não foi possível confirmar sua idade pela loja. A compra fica indisponível.` No Android, o mesmo recado acrescenta `Se a Play Store pedir uma verificação, abra a Play Store, conclua e toque em CONFERIR DE NOVO.` `CONFERIR DE NOVO` refaz o pedido de idade (§4.9.1), com `Conferindo sua idade com a loja…` enquanto espera. Se a resposta for menor de 18, o app inteiro é bloqueado (§4.9.2) e a compra não segue. A tela só sabe "liberada ou não". **Sem sinal de idade, uma compra já paga continua sendo entregue.**
+
+#### 4.10.4 O caminho de uma compra
+
+1. Toque em `COMPRAR`. O app confere a liberação de idade e se o jogador está fora da mesa.
+2. `POST /api/purchases/intents` com `ageCleared: true`, **uma abertura nova logo antes de cada cobrança**. Um `intentId` que não seja uuid não vai para a loja (no iOS o plugin o descartaria calado e cobraria sem dono; SEC-R253-06): `Não foi possível abrir a compra. Tente de novo.` Recusas na tabela abaixo.
+3. Antes de abrir a tela de pagamento, o app confere **de novo** a liberação, a mesa e se a conta ainda é a do toque. Se algo mudou, para aqui e nada é cobrado.
+4. A loja cobra, levando o identificador da abertura (`obfuscatedAccountId` no Google, `appAccountToken` na Apple), nunca o `userId`.
+5. O recibo vai para `POST /api/purchases/confirm` (Google: `purchaseToken`; Apple: número da transação). **O app nunca finaliza sem `finish: true`; na recusada, só depois do `ENTENDI`** (`03` §3.9), e no Google **nunca** consome nem reconhece a compra: é o servidor que consome (`03` §3.9.6).
+
+| Recusa ao abrir (`error.code`) | O que o app mostra |
+|---|---|
+| `PURCHASES_DISABLED`, `AGE_NOT_CONFIRMED`, `SEATED`, `CHIP_DEBT`, `PURCHASES_SUSPENDED`, `PURCHASE_LIMIT` | a `message` do servidor; `CHIP_DEBT` e `PURCHASE_LIMIT` com os dados do estado correspondente |
+| `RATE_LIMITED` | `Muitos pedidos. Tente de novo em instantes.` |
+| `UNAUTHORIZED`, `UNKNOWN_ITEM`, `INVALID_REQUEST` e outros | `Não foi possível abrir a compra. Tente de novo.` |
+| sem resposta | `Sem conexão com o servidor. Tente de novo.` |
+
+#### 4.10.5 Retomada (compra paga e não entregue)
+
+- O app lista as compras não finalizadas da loja (Google: compras não consumidas, inclusive pendentes; Apple: transações não finalizadas) e manda cada uma ao servidor: **ao chegar ao lobby** com a conta pronta, **ao voltar do segundo plano**, ao abrir a aba `FICHAS`, ao tocar em `CONFERIR AGORA`, e de tempo em tempo enquanto houver algo em conferência (5 s, 15 s, 60 s e 5 min; depois, só nos gatilhos anteriores). O app nunca cria conta só para retomar uma compra, nem antes da checagem de idade.
+- Eventos da loja em tempo real (inclusive aprovação tardia de compra pendente) seguem o mesmo caminho, mesmo com a Loja fechada.
+- A mesma compra nunca vai ao servidor em dobro ao mesmo tempo. Resposta perdida e repetida credita uma vez: o servidor responde `already_credited`.
+- **Só a resposta definitiva finaliza** (`finish: true`): creditada, já creditada, reembolsada ou de outra conta e, **só na Apple**, recusada, depois do `ENTENDI` (se o app fechar antes, o recado volta na próxima abertura). Pendente nunca. Erro, queda, app fechado ou bloqueio de idade no meio deixam a compra aberta na loja, e ela volta na próxima retomada. Falha ao finalizar tenta de novo na retomada seguinte.
+- **Loja que não responde** (SEC-R253-04): listar, finalizar, perguntar se a loja existe e pedir preços esperam no máximo **15 s** e depois contam como falha comum; a resposta atrasada é descartada. A cobrança aberta não tem prazo de falha.
+- A retomada que reencontra um recibo já avisado nesta abertura não troca `Compra confirmada` por `Essa compra já está na sua conta.` (SEC-R253-07).
+- Recusada não é reenviada na mesma abertura do app; na abertura seguinte, o app pergunta de novo.
+- **Conta trocada:** a compra é da conta que abriu. O saldo devolvido só vale para a tela se a conta ainda for a mesma do pedido; `other_account` não traz saldo.
+- **Excluir a conta** com compra não entregue: a tela de exclusão avisa antes (`Há uma compra ainda não entregue. Conta excluída não recebe fichas: espere a entrega antes de excluir.`).
+- Nada de recibo, token ou número de transação em log, nem em mensagem de erro.
+
+---
+
 ## 5. Game feel e movimento
 
 Física: `SpringSimulation` + `AnimationController.animateWith` (sem pacote extra). Um único `Ticker` por mesa (`TableAnimator`) movimenta idle e partículas.
@@ -790,3 +871,5 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior da mesa; fora dela, n
 | 2026-12-24 | D-200 | §4.7 (novo): iPad em retrato e tela cheia, menus e avisos com no máximo 600 dp (M4-T42, P-546); §4.4: o nome do oponente nunca perde o número, abrevia `Adj_Animal_NNN` (P-544); §4.2: lobby compacto em tela baixa com texto ampliado, buy-in sem rolar (P-462). Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |
 | 2026-12-25 | D-209 | Dependência nativa aprovada pelo Orquestrador: canal próprio do app, `play-services-games-v2` no Android (versão fixa; Android SDK License) e GameKit no iOS, sem pacote no `pubspec`; sem imagem nova (botões de texto). §4.8 (novo): conta no app (M4-T34): entrada pelo Play Games/Game Center com queda para convidado, painel Conta no Perfil no lugar do aviso antigo, conflito entre contas, exclusão no app e a agendada pelo site; §4.2, §4.5 (texto da sessão perdida; suspensão repetida a cada abertura) e §4.7. Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |
 | 2026-12-25 | D-213 | §4.9 (novo): idade na abertura (M4-T43, D-205): três resultados, botão aos 10 s e teto de 2 min, resposta atrasada, tela de bloqueio com contestação, leitura dos limites de cada loja e ponte nativa; o Game Center só entra depois da checagem; §4.5 e §4.8.1 apontam para ela. **Dependência nativa nova:** `com.google.android.play:age-signals:0.0.6` (beta), que traz também o `com.google.android.play:core-common` 2.0.4, sob os Play Core SDK Terms of Service (P-658). Sem asset novo, sem pacote no `pubspec` e sem mudança de contrato | Mobile & Game Feel Dev |
+| 2026-12-25 | D-215 | §4.10 (novo): compra de fichas no app (M4-T40): aba Fichas na Loja, textos obrigatórios, estados, recusas por código do servidor, retomada, recado de idade; §4.6 deixa de dizer "nem IAP" e §4.2 cita a aba. **Dependência nova:** `in_app_purchase` 3.3.2 (+ `_android` 0.5.5, `_storekit` 0.4.17+1, `_platform_interface` 1.4.1), com `billing` 9.1.0 no Android. Sem asset novo | Mobile & Game Feel Dev |
+| 2026-12-25 | D-215 | §4.10: ajustes da revisão do Security (#253): na Apple a recusada com `finish: true` é finalizada depois do `ENTENDI`; cobrança abrindo segura sala, troca e exclusão de conta (até 60 s); prazo de 15 s nas perguntas à loja; textos de outra conta, reembolsada e `INVALID_RECEIPT` repetido; pendência sem recibo esquecida ao reabrir a aba; `intentId` que não é uuid não cobra | Mobile & Game Feel Dev |

@@ -57,7 +57,10 @@ class ShopController extends ChangeNotifier {
         _wallet = wallet,
         _sfx = sfx,
         _haptics = haptics,
-        _newKey = newKey ?? newCommandId;
+        _newKey = newKey ?? newCommandId {
+    // o saldo também muda por fora da Loja (compra de fichas)
+    _wallet.addListener(_notify);
+  }
 
   final ShopApi _api;
   final EquippedStore _equipped;
@@ -224,6 +227,7 @@ class ShopController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _wallet.removeListener(_notify);
     super.dispose();
   }
 }

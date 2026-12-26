@@ -65,6 +65,8 @@ void main() {
       'AdMob e UMP (Android)',
       'Google Play Games (Android)',
       'Play Age Signals (Android)',
+      'Cobrança do Google Play (Android)',
+      'DataTransport (Android)',
       'AndroidX',
       'Kotlin (Android)',
       'Tink (Android)',
@@ -84,7 +86,11 @@ void main() {
     expect(age, contains('Android Software Development Kit License'));
     expect(age, contains('Play Core Software Development Kit Terms of Service'));
     expect(age, contains('Redistributable Code'));
-    for (final name in found.keys.skip(3)) {
+    final billing = found['Cobrança do Google Play (Android)']!;
+    expect(billing, contains('Google Play Billing Library'));
+    expect(billing, contains('Android Software Development Kit License'));
+    expect(billing, contains('Componentes: '));
+    for (final name in found.keys.skip(4)) {
       expect(found[name], contains('Apache License'), reason: name);
       expect(found[name], contains('END OF TERMS AND CONDITIONS'), reason: name);
     }
@@ -129,6 +135,9 @@ void main() {
     for (final name in <String>[
       'AdMob e UMP (Android)',
       'Google Play Games (Android)',
+      'Play Age Signals (Android)',
+      'Cobrança do Google Play (Android)',
+      'DataTransport (Android)',
       'AndroidX',
       'Kotlin (Android)',
       'Tink (Android)',
@@ -148,7 +157,8 @@ void main() {
     var left = 0;
     tester.view
       ..devicePixelRatio = 1
-      ..physicalSize = const Size(540, 1000);
+      // a lista é preguiçosa: a tela alta monta até o último pacote
+      ..physicalSize = const Size(540, 1600);
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       Directionality(

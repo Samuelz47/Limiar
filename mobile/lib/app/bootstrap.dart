@@ -25,6 +25,11 @@ import '../core/auth/store_platform.dart';
 import '../core/auth/token_store.dart';
 import '../core/net/hub_client.dart';
 import '../core/net/hub_transport.dart';
+import '../core/purchases/age_purchase_gate.dart';
+import '../core/purchases/billing_gateway.dart';
+import '../core/purchases/in_app_purchase_gateway.dart';
+import '../core/purchases/purchase_api.dart';
+import '../core/purchases/purchase_coordinator.dart';
 import '../core/time/server_clock.dart';
 import 'flavor.dart';
 
@@ -41,6 +46,7 @@ class AppServices {
     this.rest,
     this.rewarded,
     this.account,
+    this.purchases,
     this.age,
   });
 
@@ -59,6 +65,9 @@ class AppServices {
   /// Vínculo, conflito e exclusão (M4-T34); `null` quando não há conta guest.
   final AccountController? account;
 
+  /// Compra de fichas (M4-T40); `null` quando não há conta guest. A liberação de idade é a de
+  /// [age].
+  final PurchaseCoordinator? purchases;
   /// Idade na abertura (M4-T43): é ela que inicia o [hub]. `null` só sem servidor.
   final AgeController? age;
 }
@@ -70,6 +79,7 @@ AppServices buildServices(
   String? platform,
   StorePlatform? storePlatform,
   AgeSignalSource? ageSource,
+  @visibleForTesting BillingGateway Function()? billingGateway,
   @visibleForTesting Uri? hubUri,
 }) {
   final uri = hubUri ?? flavor.hubUri(kProtocolVersion);
@@ -83,6 +93,7 @@ AppServices buildServices(
   AuthedRestClient? rest;
   RewardedService? rewarded;
   AccountController? account;
+  PurchaseCoordinator? purchases;
   HubClient? hubClient;
   // Idade antes de tudo (`docs/05` §4.9): o hub só começa com a liberação, e o sinal de menor que chega
   // atrasado o para (`stop`, para poder voltar). O HubClient reconecta sozinho e pede o token a cada
@@ -120,14 +131,31 @@ AppServices buildServices(
       isOpen: isOpen,
     );
     auth = session;
+    tokens = session.accessToken;
+    rest = AuthedRestClient(rest: http, session: session);
+    final billingStore = os == 'ios'
+        ? PurchaseStoreKind.apple
+        : PurchaseStoreKind.google;
+    final chips = purchases = PurchaseCoordinator(
+      api: PurchaseApi(rest),
+      store: billingStore,
+      billing: billingGateway ??
+          () => InAppPurchaseGateway.forDevice(billingStore),
+      // só com sessão pronta: a retomada nunca cria conta
+      accountId: () =>
+          session.status == AuthStatus.signedIn ? session.userId : null,
+      session: session,
+      // sem sinal de 18 ou mais nesta abertura, nada é aberto (`docs/02` §8.3)
+      ageGate: AgePurchaseGate(age),
+    );
     account = AccountController(
       session: session,
       api: accountApi,
       store: shop,
       onAccountChanged: () => unawaited(hubClient?.reconnectNow()),
+      hasUndeliveredPurchase: chips.hasUndelivered,
+      purchaseOpening: chips.opening,
     );
-    tokens = session.accessToken;
-    rest = AuthedRestClient(rest: http, session: session);
     rewarded = createRewardedService(
       client: rest,
       session: session,
@@ -149,6 +177,7 @@ AppServices buildServices(
     rest: rest,
     rewarded: rewarded,
     account: account,
+    purchases: purchases,
     age: age,
   );
 }

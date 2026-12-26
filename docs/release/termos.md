@@ -27,14 +27,12 @@ Ao instalar ou usar o Limiar ("o jogo"), você aceita estes Termos. Como tratamo
   - **boas-vindas:** 2.000 fichas, uma vez por aparelho (e, com a conta salva, uma vez por perfil de jogos);
   - **bônus de login diário:** 200, 250, 300, 400, 500, 650 e 1.000 fichas numa sequência de 7 dias (se pular um dia, volta ao primeiro);
   - **vídeos premiados opcionais:** até 3 por dia, 300 fichas cada;
-  - **compra** de pacotes de fichas pela loja do seu celular. ⏳ **Em construção.**<!-- M4-T39, M4-T40 -->
+  - **compra** de pacotes de fichas pela loja do seu celular.
 - O "dia" do jogo vira à meia-noite em UTC (21h no horário de Brasília).
 - Podemos mudar os valores das fichas grátis para manter o jogo equilibrado; o valor novo aparece no jogo. Isso não tira fichas que você já tem.
 - Podemos corrigir saldos que venham de erro técnico, e explicamos o motivo se você perguntar.
 
 ## 5. Compra de fichas
-
-⏳ **Em construção.**<!-- M4-T39, M4-T40 --> A compra ainda não está disponível. Quando estiver:
 
 <!-- Os dois campos entre chaves duplas são preenchidos só na hora de publicar a página, fora do git (o repositório é público), depois da decisão pessoa física ou empresa (P-569). Nunca escrever CPF, CNPJ ou endereço neste arquivo. -->
 **Quem vende:** Samuel Gomes (Mast Studio). CPF ou CNPJ: {{DOCUMENTO_DO_VENDEDOR}}. Endereço: {{ENDERECO_DO_VENDEDOR}}. E-mail: mastsoftware.contato@gmail.com. A loja do seu celular faz a cobrança.
@@ -48,7 +46,7 @@ Ao instalar ou usar o Limiar ("o jogo"), você aceita estes Termos. Como tratamo
 - Tudo o que se compra com dinheiro também se consegue jogando de graça.
 - **Proteção contra fraude:** nos 7 dias depois da sua primeira compra, dá para fazer no máximo **3 compras a cada 24 horas** (vale também para contas novas no mesmo aparelho).
 - Você pode comprar numa conta convidada. Sem salvar a conta (seção 9), se perder a conta, perde também as fichas compradas: a loja não as recupera sozinha.
-- Ao pagar, você recebe as fichas na conta que fez o pedido. Um pagamento pendente só vira fichas quando a loja confirmar, e **o que foi pago é entregue**.
+- Ao pagar, você recebe as fichas na conta que fez o pedido. Um pagamento pendente só vira fichas quando a loja confirmar, e **o que foi pago é entregue**. Há duas exceções: se a conta foi excluída antes de o pagamento ser confirmado, ou se o Google receber dois pagamentos do mesmo pedido. Nelas não há fichas: o Google devolve o dinheiro sozinho, e na App Store você pede o reembolso à Apple.
 - Podemos pausar ou encerrar a venda a qualquer momento. As fichas já compradas continuam suas.
 
 ### 5.1 Desistência (7 dias) e reembolso

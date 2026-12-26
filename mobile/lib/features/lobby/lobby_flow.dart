@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/flavor.dart';
 import '../../core/ads/rewarded_service.dart';
 import '../../core/audio/sfx_service.dart';
 import '../../core/auth/account_controller.dart';
@@ -20,6 +21,8 @@ import '../../core/auth/authed_rest_client.dart';
 import '../../core/lifecycle/command_outbox.dart';
 import '../../core/net/hub_client.dart';
 import '../../core/pixel/pixel.dart';
+import '../../core/purchases/purchase_api.dart';
+import '../../core/purchases/purchase_coordinator.dart';
 import '../profile/equipped_store.dart';
 import '../profile/licenses_screen.dart';
 import '../profile/profile_api.dart';
@@ -28,6 +31,8 @@ import '../profile/wallet_store.dart';
 import '../rewards/rewards_api.dart';
 import '../rewards/rewards_controller.dart';
 import '../rewards/rewards_screen.dart';
+import '../shop/chips_controller.dart';
+import '../shop/chips_texts.dart';
 import '../shop/shop_api.dart';
 import '../shop/shop_controller.dart';
 import '../shop/shop_screen.dart';
@@ -69,6 +74,8 @@ class LobbyFlow extends StatefulWidget {
     this.settings,
     this.sfxBackend,
     this.account,
+    this.purchases,
+    this.flavor,
   });
 
   final HubClient hub;
@@ -82,6 +89,12 @@ class LobbyFlow extends StatefulWidget {
 
   /// Vínculo e exclusão da conta (M4-T34).
   final AccountController? account;
+
+  /// Compra de fichas (M4-T40).
+  final PurchaseCoordinator? purchases;
+
+  /// Só para a regra do vendedor em `prod`; padrão: o do build.
+  final Flavor? flavor;
 
   /// Ajustes guardados no aparelho (P-45).
   final JuiceSettingsStore? settings;
@@ -107,6 +120,10 @@ class _LobbyFlowState extends State<LobbyFlow> {
   WalletStore? _wallet;
   ProfileApi? _profile;
   ShopController? _shop;
+  ChipsController? _chips;
+  VoidCallback? _detachPurchases;
+  StreamSubscription<PurchaseDelivery>? _deliveries;
+  AppLifecycleListener? _lifecycle;
   RewardsController? _rewards;
   List<RoomConfig> _rooms = kRooms;
   String _displayName = '';
@@ -217,7 +234,46 @@ class _LobbyFlowState extends State<LobbyFlow> {
       haptics: _haptics,
       rewarded: widget.rewarded,
     );
+    _initPurchases(rest);
     unawaited(_loadHome());
+  }
+
+  /// Compra de fichas (M4-T40): este é o ponto em que o app está no lobby, com a conta e a
+  /// checagem de idade prontas, então a retomada pode começar.
+  void _initPurchases(AuthedRestClient rest) {
+    final purchases = widget.purchases;
+    if (purchases == null) return;
+    purchases.atTable = () => _controller.phase != LobbyPhase.idle;
+    // a tela de pagamento não pode abrir por cima da mesa (SEC-R253-03)
+    _controller.joinBlocker = () =>
+        purchases.launchingSku != null ? kPurchaseOpeningNotice : null;
+    purchases.opening.addListener(_onPurchaseOpening);
+    _chips = ChipsController(
+      api: PurchaseApi(rest),
+      coordinator: purchases,
+      isGuest: () => widget.account?.state != LinkState.linked,
+      guestSource: widget.account,
+      flavor: widget.flavor ?? Flavor.current,
+    );
+    _deliveries = purchases.deliveries.listen(_onDelivery);
+    _detachPurchases = purchases.attach();
+    _lifecycle = AppLifecycleListener(onResume: purchases.onResume);
+  }
+
+  /// A cobrança deixou de estar abrindo: o recado de espera sai.
+  void _onPurchaseOpening() {
+    if (widget.purchases?.opening.value ?? false) return;
+    if (_controller.error == kPurchaseOpeningNotice) _controller.clearError();
+  }
+
+  /// Fichas compradas caíram: o saldo é o que o servidor devolveu.
+  void _onDelivery(PurchaseDelivery d) {
+    final balance = d.balance;
+    if (balance != null) _wallet?.set(balance);
+    if (d.isNew && _controller.inLobby) {
+      _sfx.play(Sfx.purchase);
+      _haptics.play(HapticKind.medium);
+    }
   }
 
   /// Saldo, salas e `equipped` ao abrir o lobby e ao voltar para ele. Falha de rede deixa o que já
@@ -340,6 +396,11 @@ class _LobbyFlowState extends State<LobbyFlow> {
       ..removeListener(_ensureTable)
       ..dispose();
     _shop?.dispose();
+    _lifecycle?.dispose();
+    widget.purchases?.opening.removeListener(_onPurchaseOpening);
+    _detachPurchases?.call();
+    unawaited(_deliveries?.cancel());
+    _chips?.dispose();
     _rewards?.dispose();
     _wallet?.dispose();
     _equipped.dispose();
@@ -428,7 +489,9 @@ class _LobbyFlowState extends State<LobbyFlow> {
       case LobbyPage.rewards:
         return inner(RewardsScreen(controller: rewards, onBack: back));
       case LobbyPage.shop:
-        return inner(ShopScreen(controller: shop, onBack: back));
+        return inner(
+          ShopScreen(controller: shop, onBack: back, chips: _chips),
+        );
       case LobbyPage.profile:
         return _withSettings(
           back,

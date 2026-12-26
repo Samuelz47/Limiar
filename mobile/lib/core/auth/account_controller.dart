@@ -51,12 +51,21 @@ class AccountController extends ChangeNotifier {
     required AccountApi api,
     required StorePlatform store,
     this.onAccountChanged,
-  })  : _session = session,
+    this.hasUndeliveredPurchase,
+    ValueListenable<bool>? purchaseOpening,
+  })  : _purchaseOpening = purchaseOpening,
+        _session = session,
         _api = api,
         _store = store,
         _generation = session.accountGeneration {
     _session.addListener(_onSession);
+    _purchaseOpening?.addListener(_notify);
   }
+
+  final ValueListenable<bool>? _purchaseOpening;
+
+  /// Há cobrança abrindo (M4-T40): trocar e excluir a conta esperam (SEC-R253-03).
+  bool get purchaseOpening => _purchaseOpening?.value ?? false;
 
   final AuthSession _session;
   final AccountApi _api;
@@ -64,6 +73,13 @@ class AccountController extends ChangeNotifier {
 
   /// A sessão passou para outra conta (troca): o app reconecta o hub.
   final VoidCallback? onAccountChanged;
+
+  /// Há compra de fichas ainda não entregue (M4-T40): o aviso aparece antes de excluir.
+  final Future<bool> Function()? hasUndeliveredPurchase;
+
+  bool _undelivered = false;
+
+  bool get undeliveredPurchase => _undelivered;
 
   int _generation;
   bool _disposed = false;
@@ -328,7 +344,7 @@ class AccountController extends ChangeNotifier {
   Future<void> useSavedAccount() async {
     final conflict = _conflict;
     final owner = _conflictOwner;
-    if (conflict == null || owner == null || _busy) return;
+    if (conflict == null || owner == null || _busy || purchaseOpening) return;
     _busy = true;
     _conflictNotice = ConflictNotice.none;
     _notify();
@@ -393,6 +409,22 @@ class AccountController extends ChangeNotifier {
     if (_delete != DeleteStage.closed) return;
     _deleteOwner = _session.userId;
     _delete = DeleteStage.confirm;
+    _undelivered = false;
+    _notify();
+    unawaited(_checkUndelivered(_deleteOwner));
+  }
+
+  Future<void> _checkUndelivered(String? owner) async {
+    final check = hasUndeliveredPurchase;
+    if (check == null) return;
+    var found = false;
+    try {
+      found = await check();
+    } on Object {
+      // sem como saber: sem aviso extra
+    }
+    if (!found || _delete == DeleteStage.closed || _deleteOwner != owner) return;
+    _undelivered = true;
     _notify();
   }
 
@@ -404,7 +436,7 @@ class AccountController extends ChangeNotifier {
 
   Future<void> confirmDelete() async {
     final owner = _deleteOwner;
-    if (owner == null) return;
+    if (owner == null || purchaseOpening) return;
     if (_delete != DeleteStage.confirm && _delete != DeleteStage.failed) return;
     _delete = DeleteStage.sending;
     _notify();
@@ -492,6 +524,7 @@ class AccountController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _session.removeListener(_onSession);
+    _purchaseOpening?.removeListener(_notify);
     super.dispose();
   }
 }

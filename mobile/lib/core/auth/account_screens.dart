@@ -36,6 +36,14 @@ const String kDeleteText =
     'Excluir não é pedir reembolso: isso é com a loja. Se você estiver numa '
     'mesa, desiste da mão.';
 const String kDeleteAcknowledge = 'Entendi que não há volta.';
+
+/// Há compra de fichas ainda não entregue (M4-T40, `docs/05` §4.10.5).
+const String kDeletePendingPurchase =
+    'Há uma compra ainda não entregue. Conta excluída não recebe fichas: espere a entrega antes '
+    'de excluir.';
+/// Trocar e excluir esperam a cobrança abrir (M4-T40, SEC-R253-03).
+const String kAccountWaitPurchase =
+    'Uma compra está abrindo. Aguarde um instante.';
 const String kDeleteAction = 'EXCLUIR CONTA';
 const String kCancelAction = 'CANCELAR';
 const String kRetryAction = 'TENTAR DE NOVO';
@@ -172,11 +180,15 @@ class ConflictScreen extends StatelessWidget {
             const SizedBox(height: 12),
             _ErrorText(error),
           ],
+          if (account.purchaseOpening) ...<Widget>[
+            const SizedBox(height: 12),
+            const _ErrorText(kAccountWaitPurchase),
+          ],
         ],
         actions: <NoticeAction>[
           NoticeAction(
             kConflictUseSaved,
-            busy ? null : account.useSavedAccount,
+            busy || account.purchaseOpening ? null : account.useSavedAccount,
             key: kConflictUseKey,
           ),
           NoticeAction(
@@ -275,10 +287,14 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
       DeleteStage.failed => AuthNoticeScreen(
           title: kDeleteTitle,
           text: kDeleteFailedText,
+          body: <Widget>[
+            if (account.purchaseOpening)
+              const _ErrorText(kAccountWaitPurchase),
+          ],
           actions: <NoticeAction>[
             NoticeAction(
               kRetryAction,
-              account.confirmDelete,
+              account.purchaseOpening ? null : account.confirmDelete,
               key: kDeleteConfirmKey,
               style: PixelPanelStyle.danger,
             ),
@@ -294,6 +310,15 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
           title: kDeleteTitle,
           text: kDeleteText,
           body: <Widget>[
+            if (account.undeliveredPurchase)
+              Text(
+                kDeletePendingPurchase,
+                key: const Key('delete-pending-purchase'),
+                textAlign: TextAlign.center,
+                style: LimiarText.body.copyWith(color: LimiarColors.gold300),
+              ),
+            if (account.purchaseOpening)
+              const _ErrorText(kAccountWaitPurchase),
             _Acknowledge(
               value: _acknowledged,
               onChanged: (v) => setState(() => _acknowledged = v),
@@ -302,7 +327,9 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
           actions: <NoticeAction>[
             NoticeAction(
               kDeleteAction,
-              _acknowledged ? account.confirmDelete : null,
+              _acknowledged && !account.purchaseOpening
+                  ? account.confirmDelete
+                  : null,
               key: kDeleteConfirmKey,
               style: PixelPanelStyle.danger,
             ),

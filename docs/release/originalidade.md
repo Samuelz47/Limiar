@@ -98,6 +98,9 @@ Declaradas pelos plugins na versão travada, com a licença lida no POM (Maven) 
 | `org.jetbrains.kotlinx:kotlinx-coroutines-core` e `-android` | 1.6.4 | Apache-2.0 | idem | `audioplayers_android` |
 | `com.google.errorprone:error_prone_annotations` | 2.50.0 | Apache-2.0 | idem | `google_mobile_ads` |
 | `com.google.crypto.tink:tink-android` | 1.23.0 | Apache-2.0 | idem | `flutter_secure_storage` |
+| `com.android.billingclient:billing` | 9.1.0 | Android SDK License (proprietária) | https://developer.android.com/studio/terms | `in_app_purchase_android` |
+| `com.google.android.gms:play-services-location` e `play-services-places-placereport` | 19.0.0 e 17.0.0 | Android SDK License (proprietária) | idem | via `billing` |
+| `com.google.android.datatransport:transport-*` e `com.google.firebase:firebase-encoders*` | 3.0.0 / 3.1.8 e 16.0.0 a 18.0.0 | Apache-2.0 | https://www.apache.org/licenses/LICENSE-2.0 | via `billing` |
 
 A licença do Kotlin e das coroutines foi conferida no POM de uma versão mais nova que a declarada (2.4.20 e 1.10.2).
 
@@ -196,7 +199,9 @@ for k, t in enumerate([".NET publicados com o servidor", ".NET de build (projeto
 ### 6.5 Relatório (2026-12-24)
 
 Licença lida do `LICENSE` de cada pacote Dart e do campo `license` do `.nuspec` de cada pacote NuGet (`xunit.abstractions` só tem `licenseUrl`; o [texto](https://raw.githubusercontent.com/xunit/xunit/master/license.txt) é Apache-2.0). "No app" é o que as dependências de execução alcançam, sem passar por `flutter_test` e `test_api`; inclui pacotes usados só por build hooks, por cautela.
-##### Flutter/Dart no app (91)
+##### Flutter/Dart no app (96)
+
+Cinco linhas (`in_app_purchase*` e `json_annotation`) entraram em 2026-12-25 com a M4-T40.
 
 | Pacote | Versão | Licença | Na tela do app | Link |
 |---|---|---|---|---|
@@ -233,10 +238,15 @@ Licença lida do `LICENSE` de cada pacote Dart e do campo `license` do `.nuspec`
 | hooks | 2.2.0 | BSD-3-Clause | sim | https://pub.dev/packages/hooks/versions/2.2.0 |
 | http | 1.6.0 | BSD-3-Clause | sim | https://pub.dev/packages/http/versions/1.6.0 |
 | http_parser | 4.1.2 | BSD-3-Clause | sim | https://pub.dev/packages/http_parser/versions/4.1.2 |
+| in_app_purchase | 3.3.2 | BSD-3-Clause | sim | https://pub.dev/packages/in_app_purchase/versions/3.3.2 |
+| in_app_purchase_android | 0.5.5 | BSD-3-Clause | sim | https://pub.dev/packages/in_app_purchase_android/versions/0.5.5 |
+| in_app_purchase_platform_interface | 1.4.1 | BSD-3-Clause | sim | https://pub.dev/packages/in_app_purchase_platform_interface/versions/1.4.1 |
+| in_app_purchase_storekit | 0.4.17+1 | BSD-3-Clause | sim | https://pub.dev/packages/in_app_purchase_storekit/versions/0.4.17+1 |
 | intl | 0.20.3 | BSD-3-Clause | sim | https://pub.dev/packages/intl/versions/0.20.3 |
 | jni | 1.2.1 | BSD-3-Clause | sim | https://pub.dev/packages/jni/versions/1.2.1 |
 | jni_flutter | 1.1.0 | BSD-3-Clause | sim | https://pub.dev/packages/jni_flutter/versions/1.1.0 |
 | jni_util | 1.0.0 | BSD-3-Clause | sim | https://pub.dev/packages/jni_util/versions/1.0.0 |
+| json_annotation | 4.12.0 | BSD-3-Clause | sim | https://pub.dev/packages/json_annotation/versions/4.12.0 |
 | listen | 1.0.1 | BSD-3-Clause | sim | https://pub.dev/packages/listen/versions/1.0.1 |
 | logging | 1.3.0 | BSD-3-Clause | sim | https://pub.dev/packages/logging/versions/1.3.0 |
 | material_color_utilities | 0.13.0 | Apache-2.0 | sim | https://pub.dev/packages/material_color_utilities/versions/0.13.0 |

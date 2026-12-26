@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:limiar/core/auth/account_api.dart';
 import 'package:limiar/core/auth/account_controller.dart';
 import 'package:limiar/core/auth/auth_session.dart';
@@ -161,6 +162,8 @@ class AccountHarness {
     StoreEntry entry = StoreEntry.signedIn,
     MemoryTokenStore? store,
     bool storedTokens = true,
+    Future<bool> Function()? hasUndeliveredPurchase,
+    ValueListenable<bool>? purchaseOpening,
   })  : platform = FakeStorePlatform(provider: provider, entry: entry),
         tokenStore = store ??
             MemoryTokenStore(
@@ -181,6 +184,8 @@ class AccountHarness {
       api: api,
       store: platform,
       onAccountChanged: () => accountChanges++,
+      hasUndeliveredPurchase: hasUndeliveredPurchase,
+      purchaseOpening: purchaseOpening,
     );
   }
 

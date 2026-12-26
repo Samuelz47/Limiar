@@ -27,7 +27,7 @@ A cada abertura, o app pergunta à loja do seu aparelho (Google Play ou App Stor
 - Você não precisa informar nome real, e-mail, telefone, senha nem documento para jogar.
 - Guardamos o necessário para o jogo funcionar (fichas, itens, mãos jogadas) e para evitar abuso (códigos gerados a partir de um identificador do aparelho e do endereço de rede).
 - Há **vídeos premiados opcionais** do Google (AdMob). O app fala com o Google **antes** de você responder a qualquer aviso de consentimento (seção 7).
-- **Não vendemos seus dados.** Não usamos ferramentas de análise nem de relatório de falhas além do que os kits do Google trazem: o de anúncios (seção 7) e, no Android, o do Play Games (4.4).
+- **Não vendemos seus dados.** Não usamos ferramentas de análise nem de relatório de falhas além do que os kits do Google trazem: o de anúncios (seção 7) e, no Android, o do Play Games (4.4) e o de cobrança (4.3).
 
 ## 4. Quais dados tratamos
 
@@ -57,11 +57,11 @@ Um código embaralhado continua sendo um dado ligado à sua conta: ele não torn
 
 ### 4.3 Compra de fichas
 
-⏳ **Em construção.**<!-- M4-T39, M4-T40 --> A compra ainda não está disponível. Quando estiver, o pagamento será feito **só pela App Store ou pelo Google Play**: **nós não recebemos o número do seu cartão nem outro dado de pagamento**.
+O pagamento é feito **só pela App Store ou pelo Google Play**: **nós não recebemos o número do seu cartão nem outro dado de pagamento**.
 
 | Dado | O que é |
 |---|---|
-| Compra | A conta, o pacote, o número de fichas, o preço, a loja, o número da transação, a situação e as datas |
+| Compra | A conta, o pacote, o número de fichas, o preço, a moeda e o país da loja, a loja, o número e o comprovante da transação (um código da loja, sem dado do cartão), a situação e as datas |
 | Pedido de compra | Quando você toca em comprar, o servidor cria um código que liga a compra à sua conta, com a hora e o código embaralhado do aparelho (4.2), mesmo que você desista |
 | Reembolso e fichas a devolver | Se a loja devolveu o dinheiro e quantas fichas ainda faltam descontar |
 | Atendimento da compra | Cada reembolso ou revisão que fazemos à mão, com a data, o motivo e quem operou |
@@ -70,6 +70,8 @@ Um código embaralhado continua sendo um dado ligado à sua conta: ele não torn
 À loja enviamos um **código da compra**, e não o identificador da sua conta. Se precisarmos devolver o dinheiro fora da loja, você nos informa uma chave Pix por e-mail, usada só para essa devolução; ela fica no e-mail e no comprovante, pelo prazo dos e-mails ligados a uma compra (seção 10).
 
 Para a proteção contra fraude (limite de compras de quem acabou de começar a comprar e suspensão depois de reembolsos repetidos), usamos o código embaralhado do aparelho (4.2). O padrão de repasse de fichas depois de uma compra e de reembolsos repetidos pode virar um sinal de abuso, que uma pessoa analisa.
+
+**No Android, o kit de cobrança do Google (Google Play Billing) liga quando você entra no lobby, mesmo que você nunca compre nada, e pode enviar diagnóstico ao Google.** O app não tem uma opção para desligar isso. Os dados que o kit envia são tratados conforme a [política de privacidade do Google](https://policies.google.com/privacy).
 
 ### 4.4 Salvar a conta e excluir
 
@@ -124,10 +126,11 @@ As bases são as do art. 7º da [Lei Geral de Proteção de Dados (LGPD)](https:
 | Excluir a conta a seu pedido | Conta, fichas, identificadores | Obrigação legal (II) e execução do contrato (V) |
 | Criar a conta e fazer o jogo funcionar | Conta, fichas, itens, mãos, acesso | Execução do contrato com você (inciso V) |
 | Creditar a recompensa de um vídeo que você pediu | Identificador da conta, sessão de anúncio, confirmação do Google | Execução do contrato (inciso V) |
-| Vender fichas, atender reembolsos e conter abuso ⏳ | Registro da compra, conta, código do aparelho | Execução do contrato (V), obrigação legal fiscal e do consumidor (II) e defesa em disputas (VI) |
+| Vender fichas, atender reembolsos e conter abuso | Registro da compra, conta, código do aparelho | Execução do contrato (V), obrigação legal fiscal e do consumidor (II) e defesa em disputas (VI) |
 | Evitar contas múltiplas, combinação de jogadas, automação e fraude | Códigos do aparelho e do IP, mãos, sinais de abuso | Legítimo interesse: proteger o jogo e os jogadores (IX e art. 10) |
 | Auditoria, disputas e correção de saldo | Mãos, movimentações, registros técnicos | Execução do contrato (V), legítimo interesse (IX) e defesa em disputas (VI) |
 | Segurança, estabilidade e recuperação de desastres | Registros técnicos, cópias de segurança | Legítimo interesse (IX) e dever de segurança (art. 46) |
+| Manter a cobrança do Google Play pronta e retomar compras não entregues (Android) | Diagnóstico que o kit de cobrança pode enviar (4.3) | Legítimo interesse (IX): sem o kit, não há compra nem entrega retomada |
 | Saber se você tem 18 anos, para jogar e para comprar | Resposta de idade da loja, lida no aparelho | Obrigação legal: proteger menores, ECA Digital (inciso II) |
 | Saber se a lei da sua região exige aviso de consentimento e o botão `Privacidade dos anúncios` | No mínimo o endereço IP | Legítimo interesse (IX). Não é consentimento, porque o contato acontece antes dele |
 | Mostrar anúncios **não personalizados** nos vídeos, medir e evitar fraude | Dados do kit do Google (seção 7) | Legítimo interesse (IX): é o que sustenta o jogo grátis |
@@ -136,7 +139,7 @@ Onde a base é o legítimo interesse, usamos só o necessário. Você pode se op
 
 ## 6. Regras automáticas
 
-O jogo não abre se a loja informar que você é menor de 18 anos (seção 2). Outras decisões também são automáticas: limitar a criação de contas por rede, dar o bônus de boas-vindas uma vez por aparelho e não sentar na mesma mesa contas do mesmo aparelho ou rede. ⏳ Com a compra de fichas, também limitar a 3 compras por dia quem está na primeira semana comprando e suspender compras novas depois de três reembolsos. Os sinais de abuso **não punem ninguém sozinhos**: uma pessoa analisa antes. Você pode pedir a **revisão** de qualquer decisão automática pelo nosso e-mail (art. 20 da LGPD). No caso da idade, a revisão explica a decisão; quem corrige a informação é a loja.
+O jogo não abre se a loja informar que você é menor de 18 anos (seção 2). Outras decisões também são automáticas: limitar a criação de contas por rede, dar o bônus de boas-vindas uma vez por aparelho e não sentar na mesma mesa contas do mesmo aparelho ou rede. Com a compra de fichas, também limitar a 3 compras a cada 24 horas quem está na primeira semana comprando e suspender compras novas depois de três reembolsos em 180 dias. Os sinais de abuso **não punem ninguém sozinhos**: uma pessoa analisa antes. Você pode pedir a **revisão** de qualquer decisão automática pelo nosso e-mail (art. 20 da LGPD). No caso da idade, a revisão explica a decisão; quem corrige a informação é a loja.
 
 ## 7. Anúncios do Google (AdMob)
 
@@ -169,7 +172,7 @@ Pela documentação do kit de anúncios do Google: endereço IP (que pode indica
 | Google (anúncios e consentimento) | Identificador da conta e código da sessão do vídeo, mais o que o kit coleta (seção 7) |
 | Empresa que hospeda o servidor | Os dados do servidor, para operá-lo, inclusive as cópias automáticas dele |
 | Google (Google Cloud), que guarda a nossa cópia de segurança externa | Só a cópia **cifrada** (seção 9) |
-| App Store e Google Play (e os serviços de jogos deles) | Distribuem o jogo, confirmam o perfil de jogos quando você o usa, no Android recebem os dados do kit do Play Games (4.4) e, nas compras, cobram o pagamento, conforme as políticas deles |
+| App Store e Google Play (e os serviços de jogos deles) | Distribuem o jogo, confirmam o perfil de jogos quando você o usa, no Android recebem os dados do kit do Play Games (4.4) e podem receber diagnóstico do kit de cobrança (4.3) e, nas compras, cobram o pagamento, conforme as políticas deles |
 | Autoridades | Quando a lei ou uma ordem válida exigir |
 
 Só trabalhamos com empresas que protegem os dados. Os avisos de operação enviados ao administrador levam só códigos de evento e contagens, sem dados de jogadores.
@@ -178,7 +181,7 @@ Só trabalhamos com empresas que protegem os dados. Os avisos de operação envi
 
 **O servidor do jogo e as cópias automáticas que a empresa de hospedagem faz dele ficam no Brasil.**
 
-O Google trata dados fora do Brasil: os de anúncios, usando as [cláusulas-padrão da LGPD](https://business.safety.google/controllerterms/) (art. 33 da LGPD); os do kit do Play Games, conforme os termos e a política dele; e os e-mails que você nos manda, no serviço de e-mail dele.
+O Google trata dados fora do Brasil: os de anúncios, usando as [cláusulas-padrão da LGPD](https://business.safety.google/controllerterms/) (art. 33 da LGPD); os do kit do Play Games e do de cobrança, conforme os termos e a política dele; e os e-mails que você nos manda, no serviço de e-mail dele.
 
 ### A nossa cópia de segurança vai para os Estados Unidos
 
@@ -203,14 +206,14 @@ O Google trata dados fora do Brasil: os de anúncios, usando as [cláusulas-padr
 | Conta, nome, itens e saldo | Enquanto a conta existir. Não apagamos contas por falta de uso |
 | Vínculo com o perfil de jogos, itens liberados, sessões e registro de bônus e vídeos | Enquanto a conta existir; apagados na exclusão |
 | Movimentações de fichas | Enquanto o jogo existir, porque são o registro contábil das mesas; depois da exclusão, ficam só com um código aleatório |
-| Registro das compras | **5 anos**, contados do 1º dia do ano seguinte à compra; com fichas a devolver, até quitar ⏳ |
-| Pedido de compra (4.3) | **180 dias**; apagado antes se a conta for excluída ⏳ |
+| Registro das compras | **5 anos**, contados do 1º dia do ano seguinte à compra; com fichas a devolver, até quitar |
+| Pedido de compra (4.3) | **180 dias**; apagado antes se a conta for excluída |
 | Reembolsos e revisões de compra feitos à mão | Sem prazo automático nesta versão: explicam movimentações de fichas. Uma lista **cifrada** deles também vai para a cópia externa (seção 9) e cobre os últimos 40 dias ⏳ |
 | Sessões de anúncio | **7 dias** depois de vencerem |
 | Código de acesso (para manter conectado) | Apagado quando vence, 180 dias depois de emitido |
 | Códigos embaralhados do IP e da rede do cadastro | **8 dias** a contar do cadastro |
 | Marca de "bônus já usado" de conta excluída (aparelho e perfil de jogos, embaralhados) | **12 meses** depois da exclusão |
-| Marca do aparelho nas compras de conta excluída | **180 dias** depois da exclusão ⏳ |
+| Marca do aparelho nas compras de conta excluída | **180 dias** depois da exclusão |
 | Mãos jogadas | **30 dias** no banco e mais **30 dias** nas cópias de segurança remotas (mais o prazo do Google para remover a cópia apagada, seção 9) |
 | Nossas cópias de segurança | 7 dias no servidor e 30 dias na cópia remota; depois de apagada, o Google pode levar até 180 dias para removê-la de vez, sempre cifrada (seção 9) |
 | Cópias automáticas do servidor feitas pela hospedagem | Semanais; cada uma fica até ser substituída por mais novas (a hospedagem guarda algumas recentes) |
@@ -242,7 +245,7 @@ Esta seção vale para o jogo **Limiar**, do **Mast Studio**.
 - A resposta ao e-mail é sempre a mesma, exista ou não a conta, e você pode mandar o código da conta ou mais informações.
 - Conta suspensa também pode ser excluída, pelo site.
 
-**O que é apagado:** o vínculo com o perfil de jogos, os acessos, os itens, as sessões de anúncio, o registro de bônus e vídeos e a carteira. As **fichas que sobram, inclusive as compradas, são perdidas**. Excluir não é pedir reembolso. Se você quer reembolso, **peça antes de excluir** (Termos §5.1): depois da exclusão, só o número do recibo localiza a compra.
+**O que é apagado:** o vínculo com o perfil de jogos, os acessos, os itens, as sessões de anúncio, o registro de bônus e vídeos, a carteira e o comprovante e o país guardados com as compras. As **fichas que sobram, inclusive as compradas, são perdidas**. Excluir não é pedir reembolso. Se você quer reembolso, **peça antes de excluir** (Termos §5.1): depois da exclusão, só o número do recibo localiza a compra.
 
 **O que fica, e por quê:**
 
