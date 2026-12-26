@@ -90,7 +90,8 @@ trocar() {
   "${docker[@]}" tag "$atual" limiar-api:antes || falhar "não guardou a imagem atual; a api antiga segue no ar"
 
   diz "imagens"
-  "${compose[@]}" --profile migrate build api migrate || falhar "a imagem não montou; a api antiga segue no ar"
+  # Sem `--profile`: ele desligaria o COMPOSE_PROFILES=db do .env, e o migrate depende do postgres.
+  "${compose[@]}" build api migrate || falhar "a imagem não montou; a api antiga segue no ar"
 
   diz "drain: sem assento novo, e as mesas fecham no fim da mão (até 5 min)"
   for (( i = 0; i < ${DEPLOY_DRAIN_TRIES:-15}; i++ )); do
@@ -112,7 +113,7 @@ trocar() {
 
   diz "troca"
   "${compose[@]}" stop api || voltar "a api não parou"
-  "${compose[@]}" --profile migrate run --rm -T migrate </dev/null || voltar "a migração"
+  "${compose[@]}" run --rm -T migrate </dev/null || voltar "a migração"
   "${compose[@]}" up -d api || voltar "a api nova não subiu"
   saudavel || voltar "a api nova não ficou saudável"
   ./postgres/verify-roles.sh || voltar "os papéis do banco"
