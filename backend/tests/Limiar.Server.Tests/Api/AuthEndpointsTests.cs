@@ -6,6 +6,7 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using Limiar.Persistence;
+using Limiar.Server.Tests.Persistence;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -22,9 +23,13 @@ namespace Limiar.Server.Tests.Api;
 /// <summary>Um PostgreSQL 17 descartável por classe, com as migrações do <c>Limiar.Persistence</c> aplicadas.</summary>
 public sealed class AuthDatabase : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17-alpine").Build();
+    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17-alpine").WithDatabase(Database).Build();
+    private const string Database = "auth";
 
     public string ConnectionString => _container.GetConnectionString();
+
+    /// <summary>O mesmo banco com o papel da api: para subir o <c>Program</c> em <c>Production</c> (P-97).</summary>
+    public string AppConnectionString => AppRole.ConnectionString(ConnectionString);
 
     public NpgsqlDataSource DataSource { get; private set; } = null!;
 
@@ -34,6 +39,7 @@ public sealed class AuthDatabase : IAsyncLifetime
         DataSource = LimiarDbContext.CreateDataSource(ConnectionString);
         await using var db = new LimiarDbContext(LimiarDbContext.BuildOptions(DataSource));
         await db.Database.MigrateAsync();
+        await AppRole.CreateAsync(_container, Database);
     }
 
     public async Task DisposeAsync()
@@ -366,7 +372,7 @@ public sealed class AuthEndpointsTests(AuthDatabase db) : IClassFixture<AuthData
     [Fact]
     public async Task Production_with_database_and_pepper_serves_guest_auth()
     {
-        await using var app = new AuthApp(db.ConnectionString, environment: "Production");
+        await using var app = new AuthApp(db.AppConnectionString, environment: "Production");
         Assert.Equal(HttpStatusCode.OK, (await Guest(app.CreateClient(), NewDevice(), NewIp())).StatusCode);
     }
 }

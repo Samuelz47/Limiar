@@ -26,10 +26,18 @@ public sealed class PersistenceOptions
     /// <summary>
     /// Perfil de produção do banco (M4-T15, P-86, SEC-M4L-05/07): a api recusa subir com <see cref="MigrateOnStartup"/> ligado,
     /// com o crash recovery desligado, ou conectada como superusuário/dona das tabelas (<see cref="PersistenceProfileGuard"/>).
-    /// Padrão: desligado, para os testes que sobem o <c>Program</c> com o superusuário do contêiner; o compose de
-    /// <c>infra/</c> liga em staging e produção (<c>Persistence__EnforceProductionProfile=true</c>; item do 04 A6).
+    /// Liga também a trava de restauração (<see cref="RestoreHoldGuard"/>). Sem valor (ou vazio), vale <c>true</c> em
+    /// <c>Production</c> e <c>false</c> nos outros ambientes (P-97, <see cref="Resolve"/>); o compose de <c>infra/</c> liga em
+    /// staging e produção. Desligar em <c>Production</c> exige <c>false</c> explícito e deixa aviso no log a cada partida.
     /// </summary>
-    public bool EnforceProductionProfile { get; set; }
+    public bool? EnforceProductionProfile { get; set; }
+
+    /// <summary>Preenche o padrão que depende do ambiente.</summary>
+    internal PersistenceOptions Resolve(IHostEnvironment environment)
+    {
+        EnforceProductionProfile ??= environment.IsProduction();
+        return this;
+    }
 }
 
 public static class PersistenceServiceCollectionExtensions
@@ -49,7 +57,7 @@ public static class PersistenceServiceCollectionExtensions
         if (string.IsNullOrWhiteSpace(cs)) return services;
 
         var options = configuration.GetSection(PersistenceOptions.Section).Get<PersistenceOptions>() ?? new PersistenceOptions();
-        services.AddSingleton(options);
+        services.AddSingleton(sp => options.Resolve(sp.GetRequiredService<IHostEnvironment>()));
         services.TryAddSingleton(_ => LimiarDbContext.CreateDataSource(cs)); // o mesmo do auth guest (M4-T3)
         // Antes do crash recovery (que pode migrar): o guard confere o perfil de produção e a conta conectada (M4-T15).
         services.AddHostedService<PersistenceProfileGuard>();

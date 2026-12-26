@@ -262,11 +262,11 @@ public sealed class LedgerPgSecurityVerificationTests(PgContainerFixture pg)
         var a = await db.NewUserAsync(1_000);
         var granted = await db.GrantedAsync();
 
-        var live = Api(db.ConnectionString);
+        var live = Api(db.AppConnectionString);
         live.CreateClient(); // sobe: trava + recovery (nada a recuperar)
         Assert.True((await db.Wallet.BuyInAsync(UserBuyIn("t1", 0, a, 500, "buyin:t1:0:x1"))).Ok);
 
-        await using (var second = Api(db.ConnectionString))
+        await using (var second = Api(db.AppConnectionString))
         {
             var ex = Assert.ThrowsAny<Exception>(() => second.CreateClient());
             Assert.Contains("SEC-M4L-03", ex.ToString());
@@ -275,7 +275,7 @@ public sealed class LedgerPgSecurityVerificationTests(PgContainerFixture pg)
         Assert.Equal(1_000 - 500, await db.ScalarAsync($"SELECT balance FROM wallets WHERE user_id = '{a}'"));
 
         await live.DisposeAsync(); // solta a trava
-        await using (var next = Api(db.ConnectionString))
+        await using (var next = Api(db.AppConnectionString))
         {
             next.CreateClient(); // sobe e recupera o escrow da mesa que morreu com a 1ª
             Assert.Null(await db.Escrow.GetAsync("t1", 0));

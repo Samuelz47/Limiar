@@ -24,6 +24,7 @@ public sealed class PgContainerFixture : IAsyncLifetime
         await using (var ds = LimiarDbContext.CreateDataSource(ConnectionString(Template)))
         await using (var db = new LimiarDbContext(LimiarDbContext.BuildOptions(ds)))
             await db.Database.MigrateAsync();
+        await AppRole.CreateAsync(_container, Template); // os grants vão junto na cópia do modelo
         NpgsqlConnection.ClearAllPools(); // o modelo não pode ter conexões abertas na cópia
     }
 
@@ -66,6 +67,8 @@ public sealed class PgCollection : ICollectionFixture<PgContainerFixture>;
 public sealed class PgDatabase(string connectionString) : IAsyncDisposable
 {
     public string ConnectionString { get; } = connectionString;
+    /// <summary>O mesmo banco com o papel da api: para subir o <c>Program</c> em <c>Production</c> (P-97).</summary>
+    public string AppConnectionString => AppRole.ConnectionString(ConnectionString);
     public NpgsqlDataSource DataSource { get; } = LimiarDbContext.CreateDataSource(connectionString);
     public LedgerService Ledger => _ledger ??= new LedgerService(DataSource);
     public PgWalletService Wallet => _wallet ??= new PgWalletService(Ledger);

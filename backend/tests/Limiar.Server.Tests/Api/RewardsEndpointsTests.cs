@@ -51,6 +51,23 @@ public sealed class RewardsEndpointsTests(AuthDatabase db) : IClassFixture<AuthD
         Assert.Equal(HttpStatusCode.Unauthorized, (await http.PostAsync("/api/rewards/daily-login/claim", null)).StatusCode);
     }
 
+    /// <summary>SEC-M4L-06: o crédito vai à conta pelo uuid, não pelo texto do <c>sub</c>; outro formato não perde ficha.</summary>
+    [Fact]
+    public async Task SEC_M4L_06_the_daily_credit_reaches_the_account_whatever_the_format_of_the_sub()
+    {
+        await using var app = new RewardsApp(db.ConnectionString, TimeProvider.System);
+        var (http, _) = await LoginAsync(app);
+        var id = (await http.GetFromJsonAsync<JsonElement>("/api/me")).GetProperty("userId").GetString()!;
+        var jwt = Microsoft.Extensions.Options.Options.Create(new Limiar.Server.Auth.JwtOptions { Key = AuthApp.JwtKey });
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
+            new Limiar.Server.Auth.DevTokenIssuer(jwt, TimeProvider.System).Issue(Guid.Parse(id).ToString("B").ToUpperInvariant(), "x").AccessToken);
+
+        Assert.Equal(HttpStatusCode.OK, (await http.PostAsync("/api/rewards/daily-login/claim", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await http.PostAsync("/api/rewards/daily-login/claim", null)).StatusCode);
+        Assert.Equal(2_200, await db.LongAsync($"SELECT balance FROM wallets WHERE user_id = '{id}'"));
+        Assert.Equal(2_200, await db.LongAsync($"SELECT sum(delta) FROM chip_ledger WHERE user_id = '{id}'"));
+    }
+
     [Fact]
     public async Task Claim_streak_409_and_midnight_rollover_follow_the_server_clock()
     {

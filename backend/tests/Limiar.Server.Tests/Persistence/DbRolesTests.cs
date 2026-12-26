@@ -5,6 +5,7 @@ using Limiar.Server.Ads;
 using Limiar.Server.Persistence;
 using Limiar.Server.Security.Jobs;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting.Internal;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Testcontainers.PostgreSql;
@@ -384,7 +385,7 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
         var cs = who switch { "app" => fx.AppConnectionString, "owner" => fx.OwnerConnectionString, _ => fx.SuperuserConnectionString };
         await using var ds = LimiarDbContext.CreateDataSource(cs);
         var guard = new PersistenceProfileGuard(
-            new PersistenceOptions { EnforceProductionProfile = true }, ds, NullLogger<PersistenceProfileGuard>.Instance);
+            new PersistenceOptions { EnforceProductionProfile = true }, ds, new HostingEnvironment { EnvironmentName = "Staging" }, NullLogger<PersistenceProfileGuard>.Instance);
         if (ok) { await guard.StartingAsync(CancellationToken.None); return; }
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => guard.StartingAsync(CancellationToken.None));
         Assert.Contains(messagePart!, ex.Message);
@@ -400,7 +401,7 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
         await using var ds = LimiarDbContext.CreateDataSource(fx.AppConnectionString);
         var guard = new PersistenceProfileGuard(
             new PersistenceOptions { EnforceProductionProfile = true, MigrateOnStartup = migrate, RecoverEscrowOnStartup = recover },
-            ds, NullLogger<PersistenceProfileGuard>.Instance);
+            ds, new HostingEnvironment { EnvironmentName = "Staging" }, NullLogger<PersistenceProfileGuard>.Instance);
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => guard.StartingAsync(CancellationToken.None));
         Assert.Contains(messagePart, ex.Message);
     }
@@ -410,7 +411,7 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
     {
         await using var ds = LimiarDbContext.CreateDataSource(fx.SuperuserConnectionString);
         var guard = new PersistenceProfileGuard(
-            new PersistenceOptions { MigrateOnStartup = true, RecoverEscrowOnStartup = false }, ds, NullLogger<PersistenceProfileGuard>.Instance);
+            new PersistenceOptions { MigrateOnStartup = true, RecoverEscrowOnStartup = false }, ds, new HostingEnvironment { EnvironmentName = "Staging" }, NullLogger<PersistenceProfileGuard>.Instance);
         await guard.StartingAsync(CancellationToken.None); // dev/testes: nada a verificar
     }
 
