@@ -439,7 +439,7 @@ Cada recusa diz o que fazer:
 | `parada`: lista bem anterior à batida, nenhuma lista, ou destino ilegível | Não há prova. Só com certeza de que nada foi restaurado, repita com `--sem-conferir`; na dúvida, `restaurado` |
 | `parada`: mais de 40 dias, ou banco sem a marca | Mais de 40 dias: pare e fale com o Security. Sem a marca: `restaurado` |
 | `restaurado`: não reaplicada, ou reaplicada há mais de 24 h | `reapply-deletions.sh` com `--confirmar`. Se **nunca** existiu lista (a P-541 não estava ligada), `--sem-lista-mais-nova`: leia os dois avisos, rode o comando que desliga a venda e procure os pedidos de exclusão nos e-mails |
-| `restaurado`: não deu para ler o destino, pode haver lista lá | Espere ele voltar. Só se ele se perdeu de vez, tire `BACKUP_RCLONE_REMOTE` do `.env` e repita |
+| `restaurado`: não deu para ler o destino, ou há arquivos que não abrem, e pode haver lista lá | Confira o `BACKUP_RCLONE_REMOTE` e a senha e o sal do `limiar-crypt` com os do cofre: com a senha errada, o rclone diz que a pasta não existe. Fora do ar, espere voltar. Só se ele se perdeu de vez, tire `BACKUP_RCLONE_REMOTE` do `.env` e repita |
 | `restaurado`: a lista reaplicada é anterior à batida, ou existe outra mais nova | Reaplique a mais nova. Se não existe nenhuma que sirva, `--sem-lista-mais-nova`: quem excluiu depois da lista reaplicada **volta à vida**, então procure os pedidos nos e-mails |
 
 Cada liberação vale uma vez e fica na tabela `restore_releases`, com quem liberou, por quê e se usou uma dessas saídas.
