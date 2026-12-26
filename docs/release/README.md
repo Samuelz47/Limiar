@@ -98,7 +98,7 @@ São os mesmos da `03` §3.8.8. A limpeza diária existe desde a M4-T33 e cobre 
 | Marca de bônus de conta excluída | 12 meses | Impede recriar para ganhar bônus |
 | Marca do aparelho nas compras de conta excluída | 180 dias | Impede recriar para escapar da suspensão por reembolsos (M4-T38) |
 | `hand_history` | 30 dias, mais 30 no backup remoto | Já implementado (D-150) |
-| Backups nossos | 7 dias na VPS, 30 na remota | VPS: já implementado (script). Remota: regra de ciclo de vida do bucket, que o PO configura (item 7 da lista abaixo) |
+| Backups nossos | 7 dias na VPS (mais, enquanto a trava de restauração estiver fechada: P-654), 30 na remota | VPS: já implementado (script). Remota: regra de ciclo de vida do bucket, que o PO configura (item 7 da lista abaixo) |
 | Cópias automáticas da VPS (hospedagem) | Semanais, até serem substituídas por mais novas | [Padrão da Hostinger](https://docs.hostinger.com/vps/snapshots-and-backups); ela não publica o número de cópias guardadas. O PO confere no painel |
 | Lista de contas excluídas | 40 dias | Não ressuscitar conta ao restaurar backup |
 | Logs | Rotação por tamanho (3 × 10 MB) | Já implementado |

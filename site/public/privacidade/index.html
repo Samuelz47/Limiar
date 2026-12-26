@@ -131,8 +131,10 @@
 <tr><td>Dados de acesso, identificador da conta e identificador aleatório do aparelho</td><td>Armazenamento protegido do sistema (Keychain no iOS, Keystore no Android)</td></tr>
 <tr><td>Preferências de som, vibração e redução de movimento</td><td>Armazenamento do app</td></tr>
 <tr><td>Sua resposta a um aviso de privacidade dos anúncios, se houver</td><td>Guardada pelo kit do Google</td></tr>
+<tr><td>Lembrete de pagamento que espera aprovação (só iPhone e iPad): código da conta, pacote e hora, por até 24 horas</td><td>Armazenamento protegido do sistema (Keychain)</td></tr>
 </tbody>
 </table></div>
+<p>O lembrete é apagado quando a compra tem resposta, quando você exclui a conta pelo app ou, vencido o prazo, na abertura seguinte do app. Ele não é enviado a nós.</p>
 <p>No Android, desinstalar o app ou limpar os dados apaga o que fica no aparelho, e o backup do sistema está desligado para o jogo. No iOS, os dados do Keychain <strong>podem continuar no aparelho depois de desinstalar</strong>, e a mesma conta volta ao reinstalar. <strong>Desinstalar não apaga nada do nosso servidor</strong>: para isso, peça a exclusão (seção 11).</p>
 <h3 id="4-7-registros-tecnicos-e-copias-de-seguranca">4.7 Registros técnicos e cópias de segurança</h3>
 <ul>
@@ -244,7 +246,7 @@
 <tr><td>Marca de "bônus já usado" de conta excluída (aparelho e perfil de jogos, embaralhados)</td><td><strong>12 meses</strong> depois da exclusão</td></tr>
 <tr><td>Marca do aparelho nas compras de conta excluída</td><td><strong>180 dias</strong> depois da exclusão</td></tr>
 <tr><td>Mãos jogadas</td><td><strong>30 dias</strong> no banco e mais <strong>30 dias</strong> nas cópias de segurança remotas (mais o prazo do Google para remover a cópia apagada, seção 9)</td></tr>
-<tr><td>Nossas cópias de segurança</td><td>7 dias no servidor e 30 dias na cópia remota; depois de apagada, o Google pode levar até 180 dias para removê-la de vez, sempre cifrada (seção 9)</td></tr>
+<tr><td>Nossas cópias de segurança</td><td>7 dias no servidor e 30 dias na cópia remota; depois de apagada, o Google pode levar até 180 dias para removê-la de vez, sempre cifrada (seção 9). Exceção: se restaurarmos o banco a partir de uma cópia, ou se ele ficar travado para conferência, as cópias antigas do servidor não são apagadas até ele ser conferido e liberado. A cópia remota segue o prazo normal</td></tr>
 <tr><td>Cópias automáticas do servidor feitas pela hospedagem</td><td>Semanais; cada uma fica até ser substituída por mais novas (a hospedagem guarda algumas recentes)</td></tr>
 <tr><td>Lista de contas excluídas (para não voltarem numa restauração de cópia)</td><td><strong>40 dias</strong> ⏳</td></tr>
 <tr><td>Sinais de abuso</td><td><strong>180 dias</strong></td></tr>
@@ -287,7 +289,7 @@
 <tr><td>Mãos em que você jogou</td><td>Apuração de trapaça e os outros jogadores da mesa</td><td>30 dias depois de cada mão</td></tr>
 <tr><td>Sinais de abuso, ajustes e revisões</td><td>Combate a fraude</td><td>Prazos da seção 10</td></tr>
 <tr><td>Registro das compras, <strong>sem o código da sua conta</strong></td><td>Reembolso e obrigação fiscal</td><td>5 anos (seção 10)</td></tr>
-<tr><td>Cópias de segurança</td><td>Não são editadas</td><td>Até 30 dias nas nossas, mais até 180 dias para o Google remover de vez a cópia externa apagada, sempre cifrada (seção 9); nas da hospedagem, até serem substituídas</td></tr>
+<tr><td>Cópias de segurança</td><td>Não são editadas</td><td>Até 30 dias nas nossas, mais até 180 dias para o Google remover de vez a cópia externa apagada, sempre cifrada (seção 9); nas da hospedagem, até serem substituídas. As do servidor podem ficar mais tempo enquanto o banco, restaurado ou travado, não for conferido e liberado</td></tr>
 </tbody>
 </table></div>
 <p><strong>O registro da compra não fica anônimo.</strong> Tiramos dele o código da conta, mas a data e o valor ainda combinam com as movimentações de fichas que ficam, e o número da transação existe também na loja, que sabe quem comprou. Só usamos essa ligação para reembolso, disputa ou obrigação legal.</p>

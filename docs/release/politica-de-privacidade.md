@@ -96,6 +96,9 @@ Quando você pede um vídeo, o servidor abre uma sessão de anúncio (um código
 | Dados de acesso, identificador da conta e identificador aleatório do aparelho | Armazenamento protegido do sistema (Keychain no iOS, Keystore no Android) |
 | Preferências de som, vibração e redução de movimento | Armazenamento do app |
 | Sua resposta a um aviso de privacidade dos anúncios, se houver | Guardada pelo kit do Google |
+| Lembrete de pagamento que espera aprovação (só iPhone e iPad): código da conta, pacote e hora, por até 24 horas | Armazenamento protegido do sistema (Keychain) |
+
+O lembrete é apagado quando a compra tem resposta, quando você exclui a conta pelo app ou, vencido o prazo, na abertura seguinte do app. Ele não é enviado a nós.
 
 No Android, desinstalar o app ou limpar os dados apaga o que fica no aparelho, e o backup do sistema está desligado para o jogo. No iOS, os dados do Keychain **podem continuar no aparelho depois de desinstalar**, e a mesma conta volta ao reinstalar. **Desinstalar não apaga nada do nosso servidor**: para isso, peça a exclusão (seção 11).
 
@@ -215,7 +218,7 @@ O Google trata dados fora do Brasil: os de anúncios, usando as [cláusulas-padr
 | Marca de "bônus já usado" de conta excluída (aparelho e perfil de jogos, embaralhados) | **12 meses** depois da exclusão |
 | Marca do aparelho nas compras de conta excluída | **180 dias** depois da exclusão |
 | Mãos jogadas | **30 dias** no banco e mais **30 dias** nas cópias de segurança remotas (mais o prazo do Google para remover a cópia apagada, seção 9) |
-| Nossas cópias de segurança | 7 dias no servidor e 30 dias na cópia remota; depois de apagada, o Google pode levar até 180 dias para removê-la de vez, sempre cifrada (seção 9) |
+| Nossas cópias de segurança | 7 dias no servidor e 30 dias na cópia remota; depois de apagada, o Google pode levar até 180 dias para removê-la de vez, sempre cifrada (seção 9). Exceção: se restaurarmos o banco a partir de uma cópia, ou se ele ficar travado para conferência, as cópias antigas do servidor não são apagadas até ele ser conferido e liberado. A cópia remota segue o prazo normal |
 | Cópias automáticas do servidor feitas pela hospedagem | Semanais; cada uma fica até ser substituída por mais novas (a hospedagem guarda algumas recentes) |
 | Lista de contas excluídas (para não voltarem numa restauração de cópia) | **40 dias** ⏳ |
 | Sinais de abuso | **180 dias** |
@@ -259,7 +262,7 @@ Esta seção vale para o jogo **Limiar**, do **Mast Studio**.
 | Mãos em que você jogou | Apuração de trapaça e os outros jogadores da mesa | 30 dias depois de cada mão |
 | Sinais de abuso, ajustes e revisões | Combate a fraude | Prazos da seção 10 |
 | Registro das compras, **sem o código da sua conta** | Reembolso e obrigação fiscal | 5 anos (seção 10) |
-| Cópias de segurança | Não são editadas | Até 30 dias nas nossas, mais até 180 dias para o Google remover de vez a cópia externa apagada, sempre cifrada (seção 9); nas da hospedagem, até serem substituídas |
+| Cópias de segurança | Não são editadas | Até 30 dias nas nossas, mais até 180 dias para o Google remover de vez a cópia externa apagada, sempre cifrada (seção 9); nas da hospedagem, até serem substituídas. As do servidor podem ficar mais tempo enquanto o banco, restaurado ou travado, não for conferido e liberado |
 
 **O registro da compra não fica anônimo.** Tiramos dele o código da conta, mas a data e o valor ainda combinam com as movimentações de fichas que ficam, e o número da transação existe também na loja, que sabe quem comprou. Só usamos essa ligação para reembolso, disputa ou obrigação legal.
 
