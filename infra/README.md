@@ -19,8 +19,12 @@ Internet ──► borda da VPS (80/443): coolify-proxy no staging
 ```
 
 Cada projeto fica numa rede própria com o proxy: a api do Limiar não enxerga os containers dos outros projetos, nem
-eles a enxergam. Por isso `/admin/*` (drain) continua alcançável só por dentro, e a api aceita `X-Forwarded-For` só
-do IP fixo do proxy na `edge-limiar` (`10.89.10.2`, SEC-T12-06).
+eles a enxergam. Na `edge-limiar` ficam três: o proxy, a api e o site público. A api aceita `X-Forwarded-For` só do IP fixo
+do proxy (`10.89.10.2`, SEC-T12-06).
+
+`/admin/*` (drain e contadores) só responde a quem chama de **dentro do container da api**, por `127.0.0.1` ou `::1` (P-690):
+`docker compose exec -T api wget … http://127.0.0.1:8080/admin/…`. Para o resto, inclusive outro container e o host da VPS, é
+`404`. A borda também recusa.
 
 | Arquivo | Para quê |
 |---|---|
@@ -505,7 +509,7 @@ docker compose up -d api                                                        
 A api conta e loga a violação da INV-02 (`04` A7): `EventId` **4401**, **4402** e **4404** (`Critical`) página o operador. Sem
 monitor, o `docker logs` ninguém lê; por isso o `monitor/integrity-watch.sh` roda no **host**, pelo cron, sem Prometheus, Grafana
 nem agente (regra de ouro 11). A cada rodada ele (1) lê o log da api desde a rodada anterior atrás dos três `EventId` (o 4403 é
-`Warning` e não paga) e (2) lê `GET /admin/integrity` por dentro do container (só rede interna; `03` §7) e vê se algum contador
+`Warning` e não paga) e (2) lê `GET /admin/integrity` por dentro do container (só `127.0.0.1`; `03` §7) e vê se algum contador
 "sempre 0" **subiu**. Qualquer um dos dois dispara o alerta (exit 1); falha da própria rodada sai com 2 e aparece no log do cron. Sem o log lido sai **sempre** 2,
 mesmo que um alerta tenha saído pelos contadores ou que um pendente tenha sido reenviado.
 Se `/admin/integrity` não responde (api fora do ar ou em laço de reinício), a violação
@@ -870,7 +874,7 @@ build, drain, monitor e só então a troca.
    git pull --ff-only
    docker compose build api   # com o banco, a migração vem aqui ("Atualizar com o banco no ar")
    ```
-2. **Drain** (só pela rede interna): sem assento novo, e as mesas fecham no fim da mão. Espere elas fecharem (máx. 5 min; o que
+2. **Drain** (só de dentro do container da api): sem assento novo, e as mesas fecham no fim da mão. Espere elas fecharem (máx. 5 min; o que
    restar é do crash recovery; `03` §7):
    ```bash
    docker compose exec -T api wget -qO- --post-data= http://127.0.0.1:8080/admin/drain

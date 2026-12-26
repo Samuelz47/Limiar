@@ -1,6 +1,6 @@
 # Site do Limiar no proxy compartilhado da VPS (D-033, infra/proxy). Modelo: o infra/install-site.sh troca
 # __LIMIAR_DOMAIN__ pelo LIMIAR_DOMAIN do .env, grava em /srv/proxy/sites/limiar.caddy e recarrega o Caddy.
-# O upstream é o alias da api na rede edge-limiar (só o proxy e a api do Limiar estão nela).
+# O upstream é o alias da api na rede edge-limiar (nela estão o proxy, a api e o site público, infra/site).
 
 __LIMIAR_DOMAIN__ {
 	header {
@@ -38,7 +38,7 @@ __LIMIAR_DOMAIN__ {
 		}
 	}
 
-	# Drain e rotas administrativas só da rede interna (03 §7, M2-T9): nunca pela borda.
+	# Drain e rotas administrativas: nunca pela borda. A api também só as atende por 127.0.0.1, de dentro do container (03 §7, P-690).
 	handle /admin/* {
 		header X-Limiar-Edge admin-blocked
 		respond 404

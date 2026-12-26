@@ -10,7 +10,7 @@
 #      Os 48xx `Critical` são da compra de fichas (03 §3.9.12: paga e não creditada, dívida grande, reembolso parado, repasse
 #      suspeito, loja sem varredura…): não são violação da INV-02.
 #      Cobre o formato padrão do console (`crit: Categoria[4401]`) e o JSON (`"EventId":4401`).
-#   2. CONTADORES (`GET /admin/integrity`, só da rede interna, chamado de dentro do container da api): os "sempre 0" de
+#   2. CONTADORES (`GET /admin/integrity`, só por 127.0.0.1, de dentro do container da api): os "sempre 0" de
 #      04 A7.4 (ledgerViolations, cashOutRefusals, suspendedTables, cashOutReplays e conservationViolations, o acumulado
 #      do gatilho 1 desde o boot, P-192) comparados UM A UM com a rodada anterior: qualquer um que SOBE alerta (M4-T29,
 #      SEC-R127-01). Cobre log perdido (rotação do json-file) e o log desligado por engano. O

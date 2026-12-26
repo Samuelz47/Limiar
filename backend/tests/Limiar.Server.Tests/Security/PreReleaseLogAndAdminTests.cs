@@ -116,18 +116,23 @@ public sealed class PreReleaseLogAndAdminTests(PgContainerFixture pg)
     }
 
     /// <summary>
-    /// P-652, como está hoje: um container vizinho na rede da borda (o do site, 10.89.10.11) passa pela barreira do <c>/admin</c>, porque ela
-    /// aceita toda a faixa privada. Todo uso legítimo (drain do deploy e monitor) vem de dentro do container da api, por 127.0.0.1. Quando a
-    /// barreira virar "só loopback", inverta para 404.
+    /// P-690 (SEC-PRE-03): um container vizinho na rede da borda (o do site, 10.89.10.11) não alcança o <c>/admin</c>, nem dizendo no
+    /// <c>X-Forwarded-For</c> que é local: só o proxy conhecido é ouvido. O próprio proxy, sem o cabeçalho, também fica de fora.
     /// </summary>
-    [Fact]
-    public async Task P_652_a_neighbour_container_on_the_edge_network_reaches_admin_today()
+    [Theory]
+    [InlineData("10.89.10.11", null)]
+    [InlineData("10.89.10.11", "127.0.0.1")]
+    [InlineData("10.89.10.11", "::1")]
+    [InlineData("10.89.10.2", null)]
+    public async Task P_690_a_neighbour_container_on_the_edge_network_does_not_reach_admin(string ip, string? forwarded)
     {
-        await using var host = new AppHost(remoteIp: IPAddress.Parse("10.89.10.11"));
+        await using var host = new AppHost(
+            settings: new Dictionary<string, string?> { ["ForwardedHeaders:KnownProxies:0"] = "10.89.10.2" }, remoteIp: IPAddress.Parse(ip));
         using var http = host.CreateClient();
-        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/admin/integrity")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await http.PostAsync("/admin/drain", null)).StatusCode);
-        Assert.True(host.Matchmaker.IsDraining); // o pior efeito: recusa entradas e encerra as mesas no fim da mão, com cash-out
+        if (forwarded is not null) http.DefaultRequestHeaders.Add("X-Forwarded-For", forwarded);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync("/admin/integrity")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.PostAsync("/admin/drain", null)).StatusCode);
+        Assert.False(host.Matchmaker.IsDraining);
     }
 
     /// <summary>
