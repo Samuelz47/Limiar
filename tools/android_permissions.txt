@@ -1,0 +1,17 @@
+# Permissões aprovadas do manifesto mesclado do APK de release (P-198, P-656; D-221).
+# Conferido por `tools/check_apk.py permissions`: permissão nova ou faltando reprova o CI.
+# `com.android.vending.BILLING` é exigida e localização é proibida pelo próprio script.
+# Mudou a lista? Atualize também `docs/release/formulario-de-dados.md` §5 e peça a revisão do Security.
+#
+# tipo | permissão | quem declara (manifest-merger-release-report.txt) | para quê
+uses | android.permission.INTERNET | app, google_mobile_ads, play-services-ads-api 25.5.0, play-services-measurement-sdk-api 20.1.2, transport-backend-cct 3.1.8 | falar com o servidor e com o Google
+uses | com.google.android.gms.permission.AD_ID | app, play-services-ads-api 25.5.0, play-services-ads-identifier 18.0.0, play-services-measurement-sdk-api 20.1.2 | ID de publicidade (05 §4.6)
+uses | com.android.vending.BILLING | billing 9.1.0 | cobrar pela Play Store (M4-T40)
+uses | android.permission.ACCESS_NETWORK_STATE | play-services-ads-api 25.5.0, play-services-measurement-sdk-api 20.1.2, work-runtime 2.7.0, transport-backend-cct e transport-runtime 3.1.8 | saber se há rede
+uses | android.permission.ACCESS_ADSERVICES_AD_ID | play-services-ads-api 25.5.0 | Privacy Sandbox: ID de publicidade
+uses | android.permission.ACCESS_ADSERVICES_ATTRIBUTION | play-services-ads-api 25.5.0 | Privacy Sandbox: atribuição de anúncio
+uses | android.permission.ACCESS_ADSERVICES_TOPICS | play-services-ads-api 25.5.0 | Privacy Sandbox: tópicos de anúncio
+uses | android.permission.WAKE_LOCK | play-services-measurement-sdk-api 20.1.2, work-runtime 2.7.0 | manter a CPU acordada em tarefa de segundo plano dos kits do Google (o app não usa; P-676)
+uses | android.permission.FOREGROUND_SERVICE | work-runtime 2.7.0 (vem do play-services-ads) | serviço em primeiro plano do WorkManager (o app não usa; P-676)
+uses | tech.mastsoft.limiar.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION | androidx.core 1.15.0 | permissão do próprio app (assinatura), protege receivers internos
+declares | tech.mastsoft.limiar.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION | androidx.core 1.15.0 | idem

@@ -1,0 +1,27 @@
+// Lista as dependências externas do release, transitivas inclusive (P-549; D-221). Uso, em
+// mobile/android:  ./gradlew -I ../../tools/android_release_deps.gradle :app:limiarReleaseDeps \
+//                    -PlimiarDepsOut=<arquivo>
+// Os módulos `project` são os plugins Flutter (pacotes do pubspec), cujas licenças o Flutter registra
+// sozinho; o que eles trazem entra na lista.
+allprojects {
+    if (path == ':app') {
+        afterEvaluate {
+            tasks.register('limiarReleaseDeps') {
+                doLast {
+                    def result = configurations.releaseRuntimeClasspath.incoming.resolutionResult
+                    def unresolved = result.allDependencies.findAll {
+                        it instanceof org.gradle.api.artifacts.result.UnresolvedDependencyResult
+                    }
+                    if (unresolved) {
+                        throw new GradleException("dependências não resolvidas: ${unresolved*.attempted}")
+                    }
+                    def external = result.allComponents*.id.findAll {
+                        it instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier
+                    }
+                    new File(providers.gradleProperty('limiarDepsOut').get()).text =
+                        external*.displayName.sort().join('\n') + '\n'
+                }
+            }
+        }
+    }
+}

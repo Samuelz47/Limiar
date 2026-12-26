@@ -1,0 +1,153 @@
+# Inventário do release Android: dependências resolvidas (transitivas) e bibliotecas nativas do APK
+# (P-549; D-221). Conferido por `tools/check_apk.py libs`; dependência nova, removida ou com outra
+# versão reprova o CI. Ao mudar: conferir a licença no POM, atualizar a linha e o aviso no app
+# (`mobile/lib/app/licenses.dart`; avisos dos AARs do Google em `tool/gen_native_licenses.py`).
+# A versão `*` é só dos artefatos do motor do Flutter (é o hash do motor).
+#
+# coordenada | licença | entrada em Perfil > Licenças (`auto`: o Flutter registra sozinho) | texto que a entrada cita
+androidx.activity:activity-ktx:1.8.1 | Apache-2.0 | AndroidX | activity
+androidx.activity:activity:1.8.1 | Apache-2.0 | AndroidX | activity
+androidx.annotation:annotation-experimental:1.4.1 | Apache-2.0 | AndroidX | annotation
+androidx.annotation:annotation-jvm:1.10.0 | Apache-2.0 | AndroidX | annotation
+androidx.annotation:annotation:1.10.0 | Apache-2.0 | AndroidX | annotation
+androidx.appcompat:appcompat-resources:1.4.1 | Apache-2.0 | AndroidX | appcompat
+androidx.appcompat:appcompat:1.2.0 | Apache-2.0 | AndroidX | appcompat
+androidx.arch.core:core-common:2.2.0 | Apache-2.0 | AndroidX | arch.core
+androidx.arch.core:core-runtime:2.2.0 | Apache-2.0 | AndroidX | arch.core
+androidx.asynclayoutinflater:asynclayoutinflater:1.0.0 | Apache-2.0 | AndroidX | asynclayoutinflater
+androidx.browser:browser:1.8.0 | Apache-2.0 | AndroidX | browser
+androidx.collection:collection-jvm:1.5.0 | Apache-2.0 | AndroidX | collection
+androidx.collection:collection-ktx:1.5.0 | Apache-2.0 | AndroidX | collection
+androidx.collection:collection:1.5.0 | Apache-2.0 | AndroidX | collection
+androidx.concurrent:concurrent-futures:1.1.0 | Apache-2.0 | AndroidX | concurrent
+androidx.constraintlayout:constraintlayout-core:1.1.2 | Apache-2.0 | AndroidX | constraintlayout
+androidx.constraintlayout:constraintlayout:2.2.2 | Apache-2.0 | AndroidX | constraintlayout
+androidx.coordinatorlayout:coordinatorlayout:1.0.0 | Apache-2.0 | AndroidX | coordinatorlayout
+androidx.core:core-ktx:1.15.0 | Apache-2.0 | AndroidX | core
+androidx.core:core-viewtree:1.0.0 | Apache-2.0 | AndroidX | core
+androidx.core:core:1.15.0 | Apache-2.0 | AndroidX | core
+androidx.cursoradapter:cursoradapter:1.0.0 | Apache-2.0 | AndroidX | cursoradapter
+androidx.customview:customview:1.1.0 | Apache-2.0 | AndroidX | customview
+androidx.datastore:datastore-android:1.2.1 | Apache-2.0 | AndroidX | datastore
+androidx.datastore:datastore-core-android:1.2.1 | Apache-2.0 | AndroidX | datastore
+androidx.datastore:datastore-core-okio-jvm:1.2.1 | Apache-2.0 | AndroidX | datastore
+androidx.datastore:datastore-core-okio:1.2.1 | Apache-2.0 | AndroidX | datastore
+androidx.datastore:datastore-core:1.2.1 | Apache-2.0 | AndroidX | datastore
+androidx.datastore:datastore-preferences-android:1.2.1 | Apache-2.0 | AndroidX | datastore
+androidx.datastore:datastore-preferences-core-android:1.2.1 | Apache-2.0 | AndroidX | datastore
+androidx.datastore:datastore-preferences-core:1.2.1 | Apache-2.0 | AndroidX | datastore
+androidx.datastore:datastore-preferences-external-protobuf:1.2.1 | BSD-3-Clause | AndroidX | datastore-preferences-external-protobuf
+androidx.datastore:datastore-preferences-proto:1.2.1 | Apache-2.0 | AndroidX | datastore
+androidx.datastore:datastore-preferences:1.2.1 | Apache-2.0 | AndroidX | datastore
+androidx.datastore:datastore:1.2.1 | Apache-2.0 | AndroidX | datastore
+androidx.documentfile:documentfile:1.0.0 | Apache-2.0 | AndroidX | documentfile
+androidx.drawerlayout:drawerlayout:1.0.0 | Apache-2.0 | AndroidX | drawerlayout
+androidx.exifinterface:exifinterface:1.4.1 | Apache-2.0 | AndroidX | exifinterface
+androidx.fragment:fragment-ktx:1.7.1 | Apache-2.0 | AndroidX | fragment
+androidx.fragment:fragment:1.7.1 | Apache-2.0 | AndroidX | fragment
+androidx.interpolator:interpolator:1.0.0 | Apache-2.0 | AndroidX | interpolator
+androidx.legacy:legacy-support-core-ui:1.0.0 | Apache-2.0 | AndroidX | legacy
+androidx.legacy:legacy-support-core-utils:1.0.0 | Apache-2.0 | AndroidX | legacy
+androidx.lifecycle:lifecycle-common-java8:2.11.0 | Apache-2.0 | AndroidX | lifecycle
+androidx.lifecycle:lifecycle-common-jvm:2.11.0 | Apache-2.0 | AndroidX | lifecycle
+androidx.lifecycle:lifecycle-common:2.11.0 | Apache-2.0 | AndroidX | lifecycle
+androidx.lifecycle:lifecycle-livedata-core-ktx:2.11.0 | Apache-2.0 | AndroidX | lifecycle
+androidx.lifecycle:lifecycle-livedata-core:2.11.0 | Apache-2.0 | AndroidX | lifecycle
+androidx.lifecycle:lifecycle-livedata:2.11.0 | Apache-2.0 | AndroidX | lifecycle
+androidx.lifecycle:lifecycle-process:2.11.0 | Apache-2.0 | AndroidX | lifecycle
+androidx.lifecycle:lifecycle-runtime-android:2.11.0 | Apache-2.0 | AndroidX | lifecycle
+androidx.lifecycle:lifecycle-runtime-ktx-android:2.11.0 | Apache-2.0 | AndroidX | lifecycle
+androidx.lifecycle:lifecycle-runtime-ktx:2.11.0 | Apache-2.0 | AndroidX | lifecycle
+androidx.lifecycle:lifecycle-runtime:2.11.0 | Apache-2.0 | AndroidX | lifecycle
+androidx.lifecycle:lifecycle-service:2.11.0 | Apache-2.0 | AndroidX | lifecycle
+androidx.lifecycle:lifecycle-viewmodel-android:2.11.0 | Apache-2.0 | AndroidX | lifecycle
+androidx.lifecycle:lifecycle-viewmodel-ktx:2.11.0 | Apache-2.0 | AndroidX | lifecycle
+androidx.lifecycle:lifecycle-viewmodel-savedstate-android:2.11.0 | Apache-2.0 | AndroidX | lifecycle
+androidx.lifecycle:lifecycle-viewmodel-savedstate:2.11.0 | Apache-2.0 | AndroidX | lifecycle
+androidx.lifecycle:lifecycle-viewmodel:2.11.0 | Apache-2.0 | AndroidX | lifecycle
+androidx.loader:loader:1.0.0 | Apache-2.0 | AndroidX | loader
+androidx.localbroadcastmanager:localbroadcastmanager:1.0.0 | Apache-2.0 | AndroidX | localbroadcastmanager
+androidx.preference:preference:1.2.1 | Apache-2.0 | AndroidX | preference
+androidx.print:print:1.0.0 | Apache-2.0 | AndroidX | print
+androidx.privacysandbox.ads:ads-adservices-java:1.0.0-beta05 | Apache-2.0 | AndroidX | privacysandbox.ads
+androidx.privacysandbox.ads:ads-adservices:1.0.0-beta05 | Apache-2.0 | AndroidX | privacysandbox.ads
+androidx.profileinstaller:profileinstaller:1.4.0 | Apache-2.0 | AndroidX | profileinstaller
+androidx.recyclerview:recyclerview:1.0.0 | Apache-2.0 | AndroidX | recyclerview
+androidx.room:room-common:2.2.5 | Apache-2.0 | AndroidX | room
+androidx.room:room-runtime:2.2.5 | Apache-2.0 | AndroidX | room
+androidx.savedstate:savedstate-android:1.4.0 | Apache-2.0 | AndroidX | savedstate
+androidx.savedstate:savedstate-ktx:1.4.0 | Apache-2.0 | AndroidX | savedstate
+androidx.savedstate:savedstate:1.4.0 | Apache-2.0 | AndroidX | savedstate
+androidx.slidingpanelayout:slidingpanelayout:1.2.0 | Apache-2.0 | AndroidX | slidingpanelayout
+androidx.sqlite:sqlite-framework:2.1.0 | Apache-2.0 | AndroidX | sqlite
+androidx.sqlite:sqlite:2.1.0 | Apache-2.0 | AndroidX | sqlite
+androidx.startup:startup-runtime:1.1.1 | Apache-2.0 | AndroidX | startup
+androidx.swiperefreshlayout:swiperefreshlayout:1.0.0 | Apache-2.0 | AndroidX | swiperefreshlayout
+androidx.tracing:tracing:1.2.0 | Apache-2.0 | AndroidX | tracing
+androidx.transition:transition:1.4.1 | Apache-2.0 | AndroidX | transition
+androidx.vectordrawable:vectordrawable-animated:1.1.0 | Apache-2.0 | AndroidX | vectordrawable
+androidx.vectordrawable:vectordrawable:1.1.0 | Apache-2.0 | AndroidX | vectordrawable
+androidx.versionedparcelable:versionedparcelable:1.1.1 | Apache-2.0 | AndroidX | versionedparcelable
+androidx.viewpager:viewpager:1.0.0 | Apache-2.0 | AndroidX | viewpager
+androidx.webkit:webkit:1.15.0 | Apache-2.0 | AndroidX | webkit
+androidx.window.extensions.core:core:1.0.0 | Apache-2.0 | AndroidX | window.extensions.core
+androidx.window:window-java:1.2.0 | Apache-2.0 | AndroidX | window
+androidx.window:window:1.2.0 | Apache-2.0 | AndroidX | window
+androidx.work:work-runtime:2.7.0 | Apache-2.0 | AndroidX | work
+com.android.billingclient:billing:9.1.0 | Android SDK License | Cobrança do Google Play (Android) | billing
+com.getkeepsafe.relinker:relinker:1.4.5 | Apache-2.0 | Guava, Gson e outras (Android) | relinker
+com.google.android.datatransport:transport-api:3.0.0 | Apache-2.0 | DataTransport (Android) | transport-api
+com.google.android.datatransport:transport-backend-cct:3.1.8 | Apache-2.0 | DataTransport (Android) | transport-backend-cct
+com.google.android.datatransport:transport-runtime:3.1.8 | Apache-2.0 | DataTransport (Android) | transport-runtime
+com.google.android.gms:play-services-ads-api:25.5.0 | Android SDK License | AdMob e UMP (Android) | play-services-ads-api
+com.google.android.gms:play-services-ads-identifier:18.0.0 | Android SDK License | AdMob e UMP (Android) | play-services-ads-identifier
+com.google.android.gms:play-services-ads:25.5.0 | Android SDK License | AdMob e UMP (Android) | play-services-ads
+com.google.android.gms:play-services-appset:16.0.1 | Android SDK License | AdMob e UMP (Android) | play-services-appset
+com.google.android.gms:play-services-base:18.5.0 | Android SDK License | Google Play Games (Android) | play-services-base
+com.google.android.gms:play-services-basement:18.9.0 | Android SDK License | AdMob e UMP (Android) | play-services-basement
+com.google.android.gms:play-services-games-v2:22.1.0 | Android SDK License | Google Play Games (Android) | play-services-games-v2
+com.google.android.gms:play-services-location:19.0.0 | Android SDK License | Cobrança do Google Play (Android) | play-services-location
+com.google.android.gms:play-services-measurement-base:20.1.2 | Android SDK License | AdMob e UMP (Android) | play-services-measurement-base
+com.google.android.gms:play-services-measurement-sdk-api:20.1.2 | Android SDK License | AdMob e UMP (Android) | play-services-measurement-sdk-api
+com.google.android.gms:play-services-places-placereport:17.0.0 | Android SDK License | Cobrança do Google Play (Android) | play-services-places-placereport
+com.google.android.gms:play-services-tasks:18.2.0 | Android SDK License | AdMob e UMP (Android) | play-services-tasks
+com.google.android.play:age-signals:0.0.6 | Android SDK License | Play Age Signals (Android) | age-signals
+com.google.android.play:core-common:2.0.4 | Play Core SDK ToS | Play Age Signals (Android) | core-common
+com.google.android.play:hsdp:2.0.1 | Android SDK License | AdMob e UMP (Android) | hsdp
+com.google.android.ump:user-messaging-platform:4.0.0 | Android SDK License | AdMob e UMP (Android) | user-messaging-platform
+com.google.code.findbugs:jsr305:3.0.2 | Apache-2.0 | Guava, Gson e outras (Android) | jsr305
+com.google.code.gson:gson:2.13.2 | Apache-2.0 | Guava, Gson e outras (Android) | gson
+com.google.crypto.tink:tink-android:1.23.0 | Apache-2.0 | Tink (Android) | tink-android
+com.google.errorprone:error_prone_annotations:2.50.0 | Apache-2.0 | Error Prone (Android) | error_prone_annotations
+com.google.firebase:firebase-encoders-json:18.0.0 | Apache-2.0 | DataTransport (Android) | firebase-encoders
+com.google.firebase:firebase-encoders-proto:16.0.0 | Apache-2.0 | DataTransport (Android) | firebase-encoders
+com.google.firebase:firebase-encoders:17.0.0 | Apache-2.0 | DataTransport (Android) | firebase-encoders
+com.google.guava:failureaccess:1.0.1 | Apache-2.0 | Guava, Gson e outras (Android) | failureaccess
+com.google.guava:guava:31.1-android | Apache-2.0 | Guava, Gson e outras (Android) | guava
+com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava | Apache-2.0 | Guava, Gson e outras (Android) | listenablefuture
+com.google.j2objc:j2objc-annotations:1.3 | Apache-2.0 | Guava, Gson e outras (Android) | j2objc-annotations
+com.squareup.okio:okio-jvm:3.9.1 | Apache-2.0 | Guava, Gson e outras (Android) | okio-jvm
+com.squareup.okio:okio:3.9.1 | Apache-2.0 | Guava, Gson e outras (Android) | okio
+io.flutter:arm64_v8a_release:* | BSD-3-Clause (Flutter) | auto | -
+io.flutter:armeabi_v7a_release:* | BSD-3-Clause (Flutter) | auto | -
+io.flutter:flutter_embedding_release:* | BSD-3-Clause (Flutter) | auto | -
+io.flutter:x86_64_release:* | BSD-3-Clause (Flutter) | auto | -
+javax.inject:javax.inject:1 | Apache-2.0 | DataTransport (Android) | javax.inject
+org.checkerframework:checker-qual:3.12.0 | MIT | Checker Framework (Android) | checker-qual
+org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.0 | Apache-2.0 | Kotlin (Android) | kotlin-stdlib
+org.jetbrains.kotlin:kotlin-stdlib:2.4.20 | Apache-2.0 | Kotlin (Android) | kotlin-stdlib
+org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0 | Apache-2.0 | Kotlin (Android) | kotlinx.coroutines
+org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.9.0 | Apache-2.0 | Kotlin (Android) | kotlinx.coroutines
+org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.9.0 | Apache-2.0 | Kotlin (Android) | kotlinx.coroutines
+org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0 | Apache-2.0 | Kotlin (Android) | kotlinx.coroutines
+org.jetbrains.kotlinx:kotlinx-serialization-bom:1.7.3 | Apache-2.0 | Kotlin (Android) | kotlinx.serialization
+org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.7.3 | Apache-2.0 | Kotlin (Android) | kotlinx.serialization
+org.jetbrains.kotlinx:kotlinx-serialization-core:1.7.3 | Apache-2.0 | Kotlin (Android) | kotlinx.serialization
+org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.7.3 | Apache-2.0 | Kotlin (Android) | kotlinx.serialization
+org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3 | Apache-2.0 | Kotlin (Android) | kotlinx.serialization
+org.jetbrains:annotations:23.0.0 | Apache-2.0 | Guava, Gson e outras (Android) | annotations
+org.jspecify:jspecify:1.0.0 | Apache-2.0 | Guava, Gson e outras (Android) | jspecify
+so:libapp.so | próprio | auto | -
+so:libflutter.so | BSD-3-Clause (Flutter) | auto | -
+so:libdartjni.so | BSD-3-Clause (pacote jni) | auto | -
+so:libdatastore_shared_counter.so | Apache-2.0 | AndroidX | datastore

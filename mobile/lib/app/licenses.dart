@@ -2,8 +2,8 @@
 /// 1.1, P-65) e as bibliotecas nativas (P-548), que o Flutter não registra sozinho. As dos pacotes
 /// Dart entram sozinhas: o Flutter registra o `LICENSE` de cada pacote no build.
 ///
-/// As nativas cobrem os SDKs diretos (origem em `assets/LICENSES.md`); o inventário transitivo do
-/// Gradle e dos pods é a P-549.
+/// As do Android seguem o inventário transitivo do release, `tools/android_release_libs.txt`
+/// (P-549, D-221; um teste confere cada linha); as do iOS, os SDKs diretos (`assets/LICENSES.md`).
 library;
 
 import 'dart:convert';
@@ -87,7 +87,10 @@ Iterable<LicenseEntry> _android() sync* {
   const admob = 'AdMob e UMP (Android)';
   yield _entry(
     admob,
-    'Google Mobile Ads SDK (play-services-ads) e User Messaging Platform, do '
+    'Google Mobile Ads SDK (play-services-ads, play-services-ads-api) e User '
+    'Messaging Platform (user-messaging-platform), com play-services-ads-identifier, '
+    'play-services-appset, play-services-basement, play-services-tasks, '
+    'play-services-measurement-base, play-services-measurement-sdk-api e hsdp, do '
     'Google. Distribuídos sob a Android Software Development Kit License: '
     'https://developer.android.com/studio/terms\n\n'
     'Abaixo, os termos e depois os avisos que o Google publica dentro desses '
@@ -124,20 +127,48 @@ Iterable<LicenseEntry> _android() sync* {
   yield* _billing();
   yield _apache(
     'AndroidX',
-    'Bibliotecas AndroidX (Jetpack), do The Android Open Source Project.',
+    'Bibliotecas AndroidX (Jetpack), do The Android Open Source Project: '
+        'activity, annotation, appcompat, arch.core, asynclayoutinflater, browser, '
+        'collection, concurrent, constraintlayout, coordinatorlayout, core, '
+        'cursoradapter, customview, datastore, documentfile, drawerlayout, '
+        'exifinterface, fragment, interpolator, legacy, lifecycle, loader, '
+        'localbroadcastmanager, preference, print, privacysandbox.ads, '
+        'profileinstaller, recyclerview, room, savedstate, slidingpanelayout, sqlite, '
+        'startup, swiperefreshlayout, tracing, transition, vectordrawable, '
+        'versionedparcelable, viewpager, webkit, window, window.extensions.core e work.',
+  );
+  // O DataStore leva uma cópia do Protocol Buffers, sob outra licença.
+  yield _entry(
+    'AndroidX',
+    'O DataStore (datastore-preferences-external-protobuf) inclui o Protocol '
+    'Buffers:\n\n${protobuf!}',
   );
   yield _apache(
     'Kotlin (Android)',
-    'Biblioteca padrão do Kotlin e kotlinx.coroutines, do Kotlin Team '
-        '(JetBrains).',
+    'Biblioteca padrão do Kotlin (kotlin-stdlib), kotlinx.coroutines e '
+        'kotlinx.serialization, do Kotlin Team (JetBrains).',
   );
   yield _apache('Tink (Android)', 'Tink (tink-android), do Google.');
   // O Tink leva dentro dele uma cópia do Protocol Buffers, sob outra licença.
   yield _entry(
     'Tink (Android)',
-    'Inclui o Protocol Buffers:\n\n${protobuf!}',
+    'Inclui o Protocol Buffers:\n\n$protobuf',
   );
   yield _apache('Error Prone (Android)', 'error_prone_annotations, do Google.');
+  yield _apache(
+    'Guava, Gson e outras (Android)',
+    'Guava (guava, failureaccess, listenablefuture), Gson (gson), JSR-305 '
+        '(jsr305) e J2ObjC (j2objc-annotations), do Google; JSpecify (jspecify); '
+        'Okio (okio e okio-jvm), da Square; ReLinker (relinker), da KeepSafe; e '
+        'JetBrains annotations (annotations).',
+  );
+  final checker =
+      (jsonDecode(_unpack(kAndroidCheckerNotice)) as List<Object?>).single!
+          as List<Object?>;
+  yield _entry(
+    'Checker Framework (Android)',
+    'checker-qual\n\n${checker[1]! as String}',
+  );
 }
 
 /// Cobrança do Google Play (M4-T40): o `billing` e o que ele traz.

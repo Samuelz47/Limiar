@@ -71,6 +71,8 @@ void main() {
       'Kotlin (Android)',
       'Tink (Android)',
       'Error Prone (Android)',
+      'Guava, Gson e outras (Android)',
+      'Checker Framework (Android)',
     ]);
     final admob = found['AdMob e UMP (Android)']!;
     expect(admob, contains('Android Software Development Kit License'));
@@ -90,11 +92,40 @@ void main() {
     expect(billing, contains('Google Play Billing Library'));
     expect(billing, contains('Android Software Development Kit License'));
     expect(billing, contains('Componentes: '));
-    for (final name in found.keys.skip(4)) {
+    for (final name in found.keys.skip(4).take(6)) {
       expect(found[name], contains('Apache License'), reason: name);
       expect(found[name], contains('END OF TERMS AND CONDITIONS'), reason: name);
     }
     expect(found['Tink (Android)'], contains('Redistribution and use'));
+    expect(found['AndroidX'], contains('Redistribution and use'));
+    final checker = found['Checker Framework (Android)']!;
+    expect(checker, contains('MIT License'));
+    expect(checker, contains('Checker Framework developers'));
+  });
+
+  test('P-549: cada linha do inventário do release está na tela', () async {
+    final found = await native(TargetPlatform.android);
+    final rows = File('../tools/android_release_libs.txt')
+        .readAsLinesSync()
+        .where((l) => l.trim().isNotEmpty && !l.startsWith('#'))
+        .map((l) => l.split('|').map((c) => c.trim()).toList())
+        .toList();
+    expect(rows.length, greaterThan(100));
+    for (final row in rows) {
+      expect(row, hasLength(4), reason: row.join(' | '));
+      final [coordinate, _, entry, cited] = row;
+      // `auto`: o Flutter registra sozinho (motor e pacotes Dart).
+      if (entry == 'auto') {
+        expect(
+          coordinate.startsWith('io.flutter:') || coordinate.startsWith('so:'),
+          isTrue,
+          reason: coordinate,
+        );
+        continue;
+      }
+      expect(found.keys, contains(entry), reason: coordinate);
+      expect(found[entry], contains(cited), reason: '$coordinate em $entry');
+    }
   });
 
   test('P-548: os avisos das bibliotecas nativas do iOS', () async {
@@ -142,6 +173,8 @@ void main() {
       'Kotlin (Android)',
       'Tink (Android)',
       'Error Prone (Android)',
+      'Guava, Gson e outras (Android)',
+      'Checker Framework (Android)',
     ]) {
       expect(find.text(name), findsOneWidget);
     }

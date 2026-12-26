@@ -117,7 +117,7 @@ check_binary() {
 
 scan_binary() {
   local target="$1" release="$2" tmp="$3" tree="$3/tree" txt="$3/texto"
-  local bad=0 f dart_hits manifest_hits found=0 app_id=0 tool
+  local bad=0 f dart_hits manifest_hits found=0 app_id=0 tool snapshots=0
   for tool in strings python3; do
     command -v "$tool" >/dev/null 2>&1 || { echo "ERRO: $tool não encontrado; sem ele a guarda não enxerga o binário." >&2; return 2; }
   done
@@ -130,7 +130,7 @@ scan_binary() {
   fi
   # O que o Dart compilou: libapp.so (Android) e App.framework/App (iOS).
   while IFS= read -r f; do
-    found=1
+    found=1; snapshots=$((snapshots + 1))
     text_of "$f" "$txt" || { echo "ERRO: não consegui ler $f." >&2; return 2; }
     dart_hits="$({ grep -Eo "$BIN_ANYWHERE" "$txt"; grep -E "^($BIN_LINE).{0,2}$" "$txt"; } | sort -u || true)"
     if [[ -n "$dart_hits" ]]; then
@@ -166,6 +166,7 @@ scan_binary() {
       echo "ERRO: nenhum ID de app do AdMob nos manifestos/Info.plist de $target; a guarda não conseguiu conferir." >&2; bad=1
     fi
   fi
+  echo "snapshots Dart conferidos: $snapshots"
   return $bad
 }
 

@@ -9,6 +9,8 @@ on:
       - "tools/check_sprites.py"
       - "tools/check_release_defines.sh"
       - "tools/check_ads_formats.sh"
+      - "tools/check_apk.py"
+      - "tools/android_*"
       - "mobile/lib/core/ads/**"
       - "mobile/android/**"
       - "mobile/ios/Runner/**"
@@ -23,6 +25,8 @@ on:
       - "tools/check_sprites.py"
       - "tools/check_release_defines.sh"
       - "tools/check_ads_formats.sh"
+      - "tools/check_apk.py"
+      - "tools/android_*"
       - "mobile/lib/core/ads/**"
       - "mobile/android/**"
       - "mobile/ios/Runner/**"
@@ -57,6 +61,9 @@ jobs:
         run: |
           tools/check_ads_formats.sh --self-test
           tools/check_ads_formats.sh --source
+      - name: Autoteste da conferência do APK (P-198, P-656, P-549)
+        working-directory: .
+        run: python3 tools/check_apk.py --self-test
       - run: flutter --version
       - run: flutter pub get
       - name: DTOs gerados em dia com os JSON Schemas
@@ -69,6 +76,9 @@ jobs:
   android-apk:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # IDs de mentira: só compilam (R8, AOT e a trava do AdMob, SEC-R121-02). O APK não é publicado.
+      IDS_FICTICIOS: "-PadmobAppId=ca-app-pub-0000000000000000~0000000000 -PplayGamesAppId=000000000000 -PplayGamesServerClientId=000000000000-ficticio.apps.googleusercontent.com"
     defaults:
       run:
         working-directory: mobile
@@ -111,9 +121,31 @@ jobs:
       - name: Testes de unidade do Android
         working-directory: mobile/android
         run: ./gradlew :app:testDebugUnitTest
-      # O ID é fictício: só compila (R8, AOT e a trava do AdMob, SEC-R121-02). Este APK não é publicado.
       - name: APK de release
-        run: flutter build apk --release -PadmobAppId=ca-app-pub-0000000000000000~0000000000 -PplayGamesAppId=000000000000 -PplayGamesServerClientId=000000000000-ficticio.apps.googleusercontent.com
+        id: apk
+        run: flutter build apk --release $IDS_FICTICIOS
+      # D-221: o que o APK de release leva de fato. Os três passos rodam mesmo que um deles reprove.
+      - name: APK só com Rewarded no snapshot Dart (P-172)
+        working-directory: .
+        run: |
+          apk=mobile/build/app/outputs/flutter-apk/app-release.apk
+          tools/check_ads_formats.sh --binary "$apk" --release
+          # Controle: o mesmo APK sem o snapshot tem de ser recusado, não passar em vão.
+          cp "$apk" "$RUNNER_TEMP/sem-dart.apk"
+          zip -q -d "$RUNNER_TEMP/sem-dart.apk" 'lib/*/libapp.so'
+          rc=0; tools/check_ads_formats.sh --binary "$RUNNER_TEMP/sem-dart.apk" --release || rc=$?
+          [ "$rc" -eq 2 ] || { echo "ERRO: APK sem snapshot Dart saiu com $rc, esperado 2" >&2; exit 1; }
+      - name: Permissões do manifesto mesclado (P-198, P-656)
+        if: ${{ !cancelled() && steps.apk.outcome == 'success' }}
+        working-directory: .
+        run: python3 tools/check_apk.py permissions mobile/build/app/outputs/flutter-apk/app-release.apk
+      - name: Bibliotecas do release iguais ao inventário (P-549)
+        if: ${{ !cancelled() && steps.apk.outcome == 'success' }}
+        working-directory: mobile/android
+        run: |
+          ./gradlew -q -I ../../tools/android_release_deps.gradle :app:limiarReleaseDeps \
+            -PlimiarDepsOut="$RUNNER_TEMP/release-deps.txt" $IDS_FICTICIOS
+          python3 ../../tools/check_apk.py libs ../build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/release-deps.txt"
       # Prova do cache: 0 arquivos novos quer dizer que nenhuma dependência foi baixada.
       - name: Dependências do Gradle baixadas nesta execução
         run: |
