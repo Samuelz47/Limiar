@@ -124,6 +124,7 @@ class LimiarApp extends StatelessWidget {
         age: age!,
         isApple: defaultTargetPlatform == TargetPlatform.iOS,
         accountCode: auth?.storedAccountCode,
+        accountChanges: auth,
         child: child!,
       );
 

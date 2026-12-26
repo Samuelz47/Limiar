@@ -6,12 +6,18 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:limiar/app/flavor.dart';
 import 'package:limiar/core/ads/admob_gateway.dart';
+import 'package:limiar/core/ads/rewarded_factory.dart';
+import 'package:limiar/core/ads/consent.dart';
 import 'package:limiar/core/ads/rewarded_service.dart';
 import 'package:limiar/core/auth/account_api.dart';
 import 'package:limiar/core/auth/auth_api.dart';
 import 'package:limiar/core/auth/auth_session.dart';
 import 'package:limiar/core/auth/auth_tokens.dart';
+import 'package:limiar/core/auth/authed_rest_client.dart';
+import 'package:limiar/core/auth/rest_client.dart';
+import 'package:limiar/core/auth/store_platform.dart';
 
 import '../../support/account_fakes.dart';
 import '../../support/ads_fakes.dart';
@@ -149,6 +155,61 @@ void main() {
     expect(accounts.calls, isEmpty);
   });
 
+  AuthSession withStore(StorePlatform platform, AccountApi api2) => AuthSession(
+        api: api,
+        store: store,
+        platform: 'android',
+        appVersion: '1',
+        now: () => _t0,
+        storePlatform: platform,
+        accountApi: api2,
+        isOpen: () => open,
+      );
+
+  test('SEC-R254-01 (b): a loja demora, a trava fecha e ela recusa: sem guest',
+      () async {
+    final s = withStore(_DecliningShop(() => open = false), accounts);
+    await expectLater(s.accessToken(), locked);
+    expect(api.guestCalls, 0);
+    expect(store.tokens, isNull);
+  });
+
+  test('SEC-R254-01 (c): conta da loja em voo é gravada e não entrega token',
+      () async {
+    final reply = Completer<void>();
+    final slow = _SlowStoreApi(reply.future);
+    final s = withStore(shop, slow);
+    final asked = expectLater(s.accessToken(), locked);
+    await pumpEventQueue();
+    expect(slow.calls, hasLength(1));
+    open = false;
+    reply.complete();
+    await asked;
+    expect(store.tokens!.userId, 'user-saved');
+    expect(api.calls, isEmpty);
+  });
+
+  test('SEC-R254-01 (d): 401 e renovação em voo: grava e não reenvia o pedido',
+      () async {
+    store.tokens = stored();
+    api.hold = Completer<void>();
+    var sent = 0;
+    final asked = expectLater(
+      session().withSession<void>('user-1', (_, __) async {
+        sent++;
+        throw const AccountException(AccountFailure.accessRejected);
+      }),
+      locked,
+    );
+    await pumpEventQueue();
+    expect(api.calls, <String>['refresh:refresh-100']);
+    open = false;
+    api.hold!.complete();
+    await asked;
+    expect(sent, 1);
+    expect(store.tokens!.refreshToken, 'refresh-1');
+  });
+
   test('401 no pedido da conta com a trava: nem renova nem repete', () async {
     store.tokens = stored();
     var sent = 0;
@@ -214,6 +275,126 @@ void main() {
       expect(consent.optionsShown, 0);
     });
 
+    group('SEC-R254-01 (a): a fábrica repassa a trava', () {
+      late List<String> sent;
+      late List<String> ump;
+
+      setUp(() {
+        TestWidgetsFlutterBinding.ensureInitialized();
+        sent = <String>[];
+        ump = <String>[];
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        void record(String channel, List<String> into) {
+          messenger.setMockMessageHandler(channel, (message) async {
+            into.add(_ascii(message!));
+            return const StandardMethodCodec().encodeSuccessEnvelope(null);
+          });
+          addTearDown(() => messenger.setMockMessageHandler(channel, null));
+        }
+
+        record('plugins.flutter.io/google_mobile_ads', sent);
+        record('plugins.flutter.io/google_mobile_ads/ump', ump);
+      });
+
+      RewardedService make(
+        bool Function() isOpen, {
+        RewardedAdGateway? gateway,
+        AdConsentGateway? consent,
+      }) {
+        store.tokens = stored();
+        final s = session();
+        final rest = FakeRestClient()
+          ..script.add(
+            const RestResponse(200, <String, Object?>{
+              'nonce': 'n',
+              'slot': 1,
+              'expiresAt': 1,
+            }),
+          );
+        return createRewardedService(
+          client: AuthedRestClient(rest: rest, session: s),
+          session: s,
+          flavor: Flavor.staging,
+          isIos: false,
+          gateway: gateway,
+          consent: consent,
+          isOpen: isOpen,
+        );
+      }
+
+      test('ao serviço', () async {
+        gateway = FakeAdGateway();
+        consent = FakeConsentGateway();
+        final service = make(() => false, gateway: gateway, consent: consent);
+        expect(await service.watch(), isA<RewardedUnavailable>());
+        expect(consent.gatherCalls, 0);
+        expect(gateway.calls, isEmpty);
+      });
+
+      test('ao gateway do AdMob', () async {
+        // as três consultas do serviço passam; a 4ª é a primeira do gateway
+        var asked = 0;
+        final service = make(() => ++asked < 4, consent: FakeConsentGateway());
+        expect(await service.watch(), isA<RewardedUnavailable>());
+        expect(asked, 4);
+        expect(sent, isEmpty);
+      });
+
+      test('ao gateway do UMP', () async {
+        // a 1ª consulta é a do serviço; a 2ª, a do UMP depois da atualização
+        var asked = 0;
+        final service = make(() => ++asked < 2, gateway: FakeAdGateway());
+        expect(await service.watch(), isA<RewardedUnavailable>());
+        expect(
+          ump.where((m) => m.contains('requestConsentInfoUpdate')),
+          hasLength(1),
+        );
+        expect(ump.where((m) => m.contains('loadAndShow')), isEmpty);
+      });
+
+      test('trava durante a configuração: o SDK nem inicia', () async {
+        final result = await AdMobRewardedGateway(
+          maxAdContentRating: 'T',
+          applyConfiguration: (_) async => open = false,
+          isOpen: () => open,
+        ).loadAndShow(
+          adUnitId: 'bloco',
+          userId: 'u',
+          customData: 'n',
+          personalized: false,
+        );
+        expect(result, isA<AdRunFailed>());
+        expect(sent.where((m) => m.contains('initialize')), isEmpty);
+        expect(sent.where((m) => m.contains('loadRewardedAd')), isEmpty);
+      });
+
+      test('trava durante o início do SDK: nada é carregado', () async {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMessageHandler('plugins.flutter.io/google_mobile_ads',
+                (message) async {
+          sent.add(_ascii(message!));
+          if (sent.last.contains('initialize')) open = false;
+          return const StandardMethodCodec().encodeSuccessEnvelope(null);
+        });
+        final result = AdMobRewardedGateway(
+          maxAdContentRating: 'T',
+          isOpen: () => open,
+        ).loadAndShow(
+          adUnitId: 'bloco',
+          userId: 'u',
+          customData: 'n',
+          personalized: false,
+        );
+        expect(
+          await result.timeout(const Duration(seconds: 2)),
+          isA<AdRunFailed>(),
+        );
+        expect(sent.where((m) => m.contains('initialize')), hasLength(1));
+        expect(sent.where((m) => m.contains('loadRewardedAd')), isEmpty);
+      });
+    });
+
     test('antes de carregar e antes de mostrar', () async {
       TestWidgetsFlutterBinding.ensureInitialized();
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
@@ -224,12 +405,7 @@ void main() {
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       final sent = <String>[];
       messenger.setMockMessageHandler(name, (message) async {
-        sent.add(
-          String.fromCharCodes(
-            message!.buffer
-                .asUint8List(message.offsetInBytes, message.lengthInBytes),
-          ),
-        );
+        sent.add(_ascii(message!));
         return codec.encodeSuccessEnvelope(null);
       });
       addTearDown(() => messenger.setMockMessageHandler(name, null));
@@ -286,6 +462,48 @@ void main() {
       expect(count('showAdWithoutView'), 1);
     });
   });
+}
+
+String _ascii(ByteData message) => String.fromCharCodes(
+      message.buffer.asUint8List(message.offsetInBytes, message.lengthInBytes),
+    );
+
+class _DecliningShop extends FakeStorePlatform {
+  _DecliningShop(this.beforeAnswer) : super(entry: StoreEntry.declined);
+
+  final void Function() beforeAnswer;
+
+  @override
+  Future<StoreEntry> signedIn() async {
+    await pumpEventQueue();
+    beforeAnswer();
+    return super.signedIn();
+  }
+}
+
+class _SlowStoreApi extends FakeAccountApi {
+  _SlowStoreApi(this.reply);
+
+  final Future<void> reply;
+
+  @override
+  Future<StoreSession> storeSignIn({
+    required StoreProvider provider,
+    required String deviceId,
+    required String platform,
+    required String appVersion,
+    required Map<String, Object> proof,
+  }) async {
+    final session = await super.storeSignIn(
+      provider: provider,
+      deviceId: deviceId,
+      platform: platform,
+      appVersion: appVersion,
+      proof: proof,
+    );
+    await reply;
+    return session;
+  }
 }
 
 class _SlowShop extends FakeStorePlatform {

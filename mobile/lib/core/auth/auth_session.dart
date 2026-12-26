@@ -181,6 +181,7 @@ class AuthSession extends ChangeNotifier {
   /// Código da conta guardada no aparelho, para a tela de bloqueio (`docs/05` §4.9.2). Só lê o cofre:
   /// não fala com o servidor e funciona com a sessão travada.
   Future<String?> storedAccountCode() async {
+    if (_status == AuthStatus.deleted) return null; // o cofre ainda pode estar sendo limpo
     try {
       return userId ?? (await _store.readTokens())?.userId;
     } on Object {

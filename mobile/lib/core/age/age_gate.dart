@@ -52,6 +52,7 @@ class AgeGate extends StatefulWidget {
     required this.isApple,
     required this.child,
     this.accountCode,
+    this.accountChanges,
   });
 
   final AgeController age;
@@ -61,6 +62,9 @@ class AgeGate extends StatefulWidget {
 
   /// Código da conta guardada **no aparelho**, sem falar com o servidor.
   final Future<String?> Function()? accountCode;
+
+  /// Avisa quando a conta do aparelho muda: um pedido já em voo pode gravá-la com o bloqueio na tela.
+  final Listenable? accountChanges;
 
   final Widget child;
 
@@ -89,6 +93,7 @@ class _AgeGateState extends State<AgeGate> {
           return AgeBlockScreen(
             isApple: widget.isApple,
             accountCode: widget.accountCode,
+            accountChanges: widget.accountChanges,
             onRecheck: age.recheck,
           );
         }
@@ -167,11 +172,15 @@ class AgeBlockScreen extends StatefulWidget {
     required this.isApple,
     required this.onRecheck,
     this.accountCode,
+    this.accountChanges,
   });
 
   final bool isApple;
   final VoidCallback onRecheck;
   final Future<String?> Function()? accountCode;
+
+  /// Avisa quando a conta do aparelho muda: um pedido já em voo pode gravá-la com o bloqueio na tela.
+  final Listenable? accountChanges;
 
   @override
   State<AgeBlockScreen> createState() => _AgeBlockScreenState();
@@ -184,12 +193,19 @@ class _AgeBlockScreenState extends State<AgeBlockScreen> {
   @override
   void initState() {
     super.initState();
+    widget.accountChanges?.addListener(_readCode);
     unawaited(_readCode());
+  }
+
+  @override
+  void dispose() {
+    widget.accountChanges?.removeListener(_readCode);
+    super.dispose();
   }
 
   Future<void> _readCode() async {
     final code = await widget.accountCode?.call();
-    if (mounted && code != null) setState(() => _code = code);
+    if (mounted && code != _code) setState(() => _code = code);
   }
 
   void _copy(String text) {
