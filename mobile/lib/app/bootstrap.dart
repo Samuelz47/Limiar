@@ -13,6 +13,8 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../contracts/protocol.dart' show kProtocolVersion;
 import '../core/ads/rewarded_factory.dart';
 import '../core/ads/rewarded_service.dart';
+import '../core/age/age_controller.dart';
+import '../core/age/age_signal.dart';
 import '../core/auth/account_api.dart';
 import '../core/auth/account_controller.dart';
 import '../core/auth/auth_api.dart';
@@ -23,9 +25,9 @@ import '../core/auth/store_platform.dart';
 import '../core/auth/token_store.dart';
 import '../core/net/hub_client.dart';
 import '../core/net/hub_transport.dart';
+import '../core/purchases/age_purchase_gate.dart';
 import '../core/purchases/billing_gateway.dart';
 import '../core/purchases/in_app_purchase_gateway.dart';
-import '../core/purchases/purchase_age_gate.dart';
 import '../core/purchases/purchase_api.dart';
 import '../core/purchases/purchase_coordinator.dart';
 import '../core/time/server_clock.dart';
@@ -45,6 +47,7 @@ class AppServices {
     this.rewarded,
     this.account,
     this.purchases,
+    this.age,
   });
 
   final HubClient? hub;
@@ -62,9 +65,11 @@ class AppServices {
   /// Vínculo, conflito e exclusão (M4-T34); `null` quando não há conta guest.
   final AccountController? account;
 
-  /// Compra de fichas (M4-T40); `null` quando não há conta guest. A liberação de idade vem em
-  /// [PurchaseCoordinator.ageGate]: sem ela a compra fica fechada.
+  /// Compra de fichas (M4-T40); `null` quando não há conta guest. A liberação de idade é a de
+  /// [age].
   final PurchaseCoordinator? purchases;
+  /// Idade na abertura (M4-T43): é ela que inicia o [hub]. `null` só sem servidor.
+  final AgeController? age;
 }
 
 AppServices buildServices(
@@ -73,7 +78,8 @@ AppServices buildServices(
   TokenStore? store,
   String? platform,
   StorePlatform? storePlatform,
-  PurchaseAgeGate purchaseAgeGate = const ClosedPurchaseAgeGate(),
+  AgeSignalSource? ageSource,
+  @visibleForTesting BillingGateway Function()? billingGateway,
   @visibleForTesting Uri? hubUri,
 }) {
   final uri = hubUri ?? flavor.hubUri(kProtocolVersion);
@@ -89,9 +95,23 @@ AppServices buildServices(
   AccountController? account;
   PurchaseCoordinator? purchases;
   HubClient? hubClient;
+  // Idade antes de tudo (`docs/05` §4.9): o hub só começa com a liberação, e o sinal de menor que chega
+  // atrasado o para (`stop`, para poder voltar). O HubClient reconecta sozinho e pede o token a cada
+  // tentativa: é aí que a conta nasce no 1º acesso.
+  final fake = flavor.ageSignalFake;
+  final age = AgeController(
+    source: ageSource ??
+        (fake != null
+            ? FixedAgeSignalSource(AgeSignal.parse(fake))
+            : const ChannelAgeSignalSource()),
+    onEnter: () => unawaited(hubClient?.start()),
+    onBlock: () => unawaited(hubClient?.stop()),
+  );
+  bool isOpen() => age.entered;
   if (fixed != null) {
     auth = null;
-    tokens = () async => fixed;
+    tokens =
+        () async => isOpen() ? fixed : throw const SessionLockedException();
   } else {
     final http = IoRestClient(baseUrl: Uri.parse(flavor.serverUrl));
     final os = platform ?? (Platform.isIOS ? 'ios' : 'android');
@@ -108,6 +128,7 @@ AppServices buildServices(
       clock: clock,
       storePlatform: shop,
       accountApi: accountApi,
+      isOpen: isOpen,
     );
     auth = session;
     tokens = session.accessToken;
@@ -118,12 +139,14 @@ AppServices buildServices(
     final chips = purchases = PurchaseCoordinator(
       api: PurchaseApi(rest),
       store: billingStore,
-      billing: () => InAppPurchaseGateway.forDevice(billingStore),
+      billing: billingGateway ??
+          () => InAppPurchaseGateway.forDevice(billingStore),
       // só com sessão pronta: a retomada nunca cria conta
       accountId: () =>
           session.status == AuthStatus.signedIn ? session.userId : null,
       session: session,
-      ageGate: purchaseAgeGate,
+      // sem sinal de 18 ou mais nesta abertura, nada é aberto (`docs/02` §8.3)
+      ageGate: AgePurchaseGate(age),
     );
     account = AccountController(
       session: session,
@@ -133,7 +156,11 @@ AppServices buildServices(
       hasUndeliveredPurchase: chips.hasUndelivered,
       purchaseOpening: chips.opening,
     );
-    rewarded = createRewardedService(client: rest, session: session);
+    rewarded = createRewardedService(
+      client: rest,
+      session: session,
+      isOpen: isOpen,
+    );
   }
 
   final hub = hubClient = HubClient(
@@ -151,5 +178,6 @@ AppServices buildServices(
     rewarded: rewarded,
     account: account,
     purchases: purchases,
+    age: age,
   );
 }

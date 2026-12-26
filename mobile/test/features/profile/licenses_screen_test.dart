@@ -64,6 +64,7 @@ void main() {
     expect(found.keys, <String>[
       'AdMob e UMP (Android)',
       'Google Play Games (Android)',
+      'Play Age Signals (Android)',
       'Cobrança do Google Play (Android)',
       'DataTransport (Android)',
       'AndroidX',
@@ -71,10 +72,6 @@ void main() {
       'Tink (Android)',
       'Error Prone (Android)',
     ]);
-    final billing = found['Cobrança do Google Play (Android)']!;
-    expect(billing, contains('Google Play Billing Library'));
-    expect(billing, contains('Android Software Development Kit License'));
-    expect(billing, contains('Componentes: '));
     final admob = found['AdMob e UMP (Android)']!;
     expect(admob, contains('Android Software Development Kit License'));
     expect(admob, contains('April 28, 2026'));
@@ -85,7 +82,15 @@ void main() {
     expect(games, contains('play-services-games-v2'));
     expect(games, contains('Android Software Development Kit License'));
     expect(games, contains('SafeParcelable library'));
-    for (final name in found.keys.skip(3)) {
+    final age = found['Play Age Signals (Android)']!;
+    expect(age, contains('Android Software Development Kit License'));
+    expect(age, contains('Play Core Software Development Kit Terms of Service'));
+    expect(age, contains('Redistributable Code'));
+    final billing = found['Cobrança do Google Play (Android)']!;
+    expect(billing, contains('Google Play Billing Library'));
+    expect(billing, contains('Android Software Development Kit License'));
+    expect(billing, contains('Componentes: '));
+    for (final name in found.keys.skip(4)) {
       expect(found[name], contains('Apache License'), reason: name);
       expect(found[name], contains('END OF TERMS AND CONDITIONS'), reason: name);
     }
@@ -130,6 +135,7 @@ void main() {
     for (final name in <String>[
       'AdMob e UMP (Android)',
       'Google Play Games (Android)',
+      'Play Age Signals (Android)',
       'Cobrança do Google Play (Android)',
       'DataTransport (Android)',
       'AndroidX',
@@ -151,7 +157,8 @@ void main() {
     var left = 0;
     tester.view
       ..devicePixelRatio = 1
-      ..physicalSize = const Size(540, 1000);
+      // a lista é preguiçosa: a tela alta monta até o último pacote
+      ..physicalSize = const Size(540, 1600);
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       Directionality(

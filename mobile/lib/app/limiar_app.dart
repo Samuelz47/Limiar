@@ -1,9 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../core/ads/rewarded_service.dart';
+import '../core/age/age_controller.dart';
+import '../core/age/age_gate.dart';
 import '../core/auth/account_controller.dart';
 import '../core/auth/auth_gate.dart';
 import '../core/auth/authed_rest_client.dart';
@@ -31,7 +34,11 @@ class LimiarApp extends StatelessWidget {
     this.settings,
     this.account,
     this.purchases,
-  });
+    this.age,
+  }) : assert(
+          hub == null || age != null,
+          'com servidor, o jogo só abre depois da checagem de idade',
+        );
 
   final Flavor flavor;
 
@@ -55,6 +62,8 @@ class LimiarApp extends StatelessWidget {
 
   /// Compra de fichas (M4-T40).
   final PurchaseCoordinator? purchases;
+  /// Idade na abertura (M4-T43, docs/05 §4.9): segura o app inteiro. Obrigatório com [hub].
+  final AgeController? age;
 
   @override
   Widget build(BuildContext context) {
@@ -69,6 +78,8 @@ class LimiarApp extends StatelessWidget {
               builder(context),
         );
       },
+      // Por fora do Navigator: um sinal de menor atrasado desmonta também o que estiver aberto por cima.
+      builder: age == null ? null : _withAge,
       home: hub != null
           ? _withAuth(
               LifecycleHost(hub: hub!, child: _lobby()),
@@ -108,6 +119,13 @@ class LimiarApp extends StatelessWidget {
       builder: (context, _) => flow(ValueKey<int>(session.accountGeneration)),
     );
   }
+
+  Widget _withAge(BuildContext context, Widget? child) => AgeGate(
+        age: age!,
+        isApple: defaultTargetPlatform == TargetPlatform.iOS,
+        accountCode: auth?.storedAccountCode,
+        child: child!,
+      );
 
   Widget _withAuth(Widget child) {
     final session = auth;

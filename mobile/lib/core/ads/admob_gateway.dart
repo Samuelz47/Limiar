@@ -28,7 +28,14 @@ class AdMobRewardedGateway implements RewardedAdGateway {
     required this.maxAdContentRating,
     this.testDeviceIds = const <String>[],
     Future<void> Function(RequestConfiguration)? applyConfiguration,
-  }) : _applyConfiguration = applyConfiguration ?? _updateConfiguration;
+    bool Function()? isOpen,
+  })  : _applyConfiguration = applyConfiguration ?? _updateConfiguration,
+        _isOpen = isOpen ?? _alwaysOpen;
+
+  static bool _alwaysOpen() => true;
+
+  /// Trava da idade (`docs/05` §4.9.1): conferida antes de carregar e antes de mostrar.
+  final bool Function() _isOpen;
 
   /// Ver [maxAdContentRatingFor].
   final String maxAdContentRating;
@@ -58,6 +65,7 @@ class AdMobRewardedGateway implements RewardedAdGateway {
     required String customData,
     required bool personalized,
   }) async {
+    if (!_isOpen()) return const AdRunFailed(null);
     // O consentimento (UMP) já liberou `canRequestAds` antes de chegar aqui (`RewardedService`).
     // Antes do `initialize` e de todo pedido, como o Google manda
     // (https://developers.google.com/admob/flutter/targeting). Falha fechada: sem o teto aplicado
@@ -72,7 +80,9 @@ class AdMobRewardedGateway implements RewardedAdGateway {
     } on Object {
       return const AdRunFailed(null);
     }
+    if (!_isOpen()) return const AdRunFailed(null);
     await _ensureInitialized();
+    if (!_isOpen()) return const AdRunFailed(null);
     final loaded = Completer<({RewardedAd? ad, int? code})>();
     unawaited(
       RewardedAd.load(
@@ -116,6 +126,10 @@ class AdMobRewardedGateway implements RewardedAdGateway {
       await ad.setServerSideOptions(
         ServerSideVerificationOptions(userId: userId, customData: customData),
       );
+      if (!_isOpen()) {
+        unawaited(ad.dispose());
+        return const AdRunFailed(null);
+      }
       await ad.show(
         onUserEarnedReward: (AdWithoutView shown, RewardItem reward) {
           earned = true;

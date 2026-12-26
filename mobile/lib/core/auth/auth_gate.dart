@@ -252,7 +252,7 @@ class AuthNoticeScreen extends StatelessWidget {
                         ],
                         for (var i = 0; i < buttons.length; i++) ...<Widget>[
                           SizedBox(height: i == 0 ? 24 : 12),
-                          _ActionButton(action: buttons[i]),
+                          NoticeButton(action: buttons[i]),
                         ],
                       ],
                     ),
@@ -267,8 +267,8 @@ class AuthNoticeScreen extends StatelessWidget {
   }
 }
 
-class _ActionButton extends StatelessWidget {
-  const _ActionButton({required this.action});
+class NoticeButton extends StatelessWidget {
+  const NoticeButton({super.key, required this.action});
 
   final NoticeAction action;
 

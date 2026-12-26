@@ -53,9 +53,35 @@ LicenseEntry _entry(String name, String text) =>
     LicenseEntryWithLineBreaks(<String>[name], text);
 
 /// Uma biblioteca sob a Apache 2.0: de quem é e o texto da licença.
-LicenseEntry _apache(String name, String components) =>
-    _entry(name, '$components\n\nLicenciado sob a Apache License 2.0.\n\n'
-        '$kApacheLicense');
+LicenseEntry _apache(String name, String components) => _entry(
+    name,
+    '$components\n\nLicenciado sob a Apache License 2.0.\n\n'
+    '$kApacheLicense');
+
+/// Avisos que as entradas anteriores não trazem; os repetidos vão só pelo nome, com o lugar em que
+/// o texto já está ([shownIn]).
+Iterable<LicenseEntry> _extraNotices(
+  String name,
+  String packed, {
+  String shownIn = 'na entrada AdMob e UMP',
+}) sync* {
+  final notices = jsonDecode(_unpack(packed)) as Map<String, Object?>;
+  final repeated = (notices['repeated']! as List<Object?>).cast<String>();
+  if (repeated.isNotEmpty) {
+    yield _entry(
+      name,
+      'Também inclui os componentes abaixo, com os mesmos avisos já mostrados '
+      '$shownIn: ${repeated.join(', ')}.',
+    );
+  }
+  for (final item in (notices['new']! as List<Object?>).cast<List<Object?>>()) {
+    final components = (item[0]! as List<Object?>).cast<String>();
+    yield _entry(
+      name,
+      'Componentes: ${components.join(', ')}\n\n${item[1]! as String}',
+    );
+  }
+}
 
 Iterable<LicenseEntry> _android() sync* {
   const admob = 'AdMob e UMP (Android)';
@@ -84,24 +110,17 @@ Iterable<LicenseEntry> _android() sync* {
     'https://developer.android.com/studio/terms (os termos estão na entrada '
     'AdMob e UMP).',
   );
-  final gamesNotices =
-      jsonDecode(_unpack(kAndroidGamesNotices)) as Map<String, Object?>;
-  final repeated = (gamesNotices['repeated']! as List<Object?>).cast<String>();
-  if (repeated.isNotEmpty) {
-    yield _entry(
-      games,
-      'Também inclui os componentes abaixo, com os mesmos avisos já mostrados '
-      'na entrada AdMob e UMP: ${repeated.join(', ')}.',
-    );
-  }
-  for (final item in (gamesNotices['new']! as List<Object?>)
-      .cast<List<Object?>>()) {
-    final components = (item[0]! as List<Object?>).cast<String>();
-    yield _entry(
-      games,
-      'Componentes: ${components.join(', ')}\n\n${item[1]! as String}',
-    );
-  }
+  yield* _extraNotices(games, kAndroidGamesNotices);
+  const age = 'Play Age Signals (Android)';
+  yield _entry(
+    age,
+    'Play Age Signals (age-signals), do Google, distribuído sob a Android '
+    'Software Development Kit License: https://developer.android.com/studio/terms '
+    '(os termos estão na entrada AdMob e UMP). Traz o Play Core (core-common), '
+    'do Google, sob os Play Core Software Development Kit Terms of Service: '
+    'https://developer.android.com/guide/playcore/license',
+  );
+  yield* _extraNotices(age, kAndroidAgeNotices);
   yield* _billing();
   yield _apache(
     'AndroidX',
@@ -132,23 +151,11 @@ Iterable<LicenseEntry> _billing() sync* {
     'https://developer.android.com/studio/terms (os termos estão na entrada '
     'AdMob e UMP).',
   );
-  final notices =
-      jsonDecode(_unpack(kAndroidBillingNotices)) as Map<String, Object?>;
-  final repeated = (notices['repeated']! as List<Object?>).cast<String>();
-  if (repeated.isNotEmpty) {
-    yield _entry(
-      billing,
-      'Também inclui os componentes abaixo, com os mesmos avisos já mostrados '
-      'nas entradas AdMob e UMP e Google Play Games: ${repeated.join(', ')}.',
-    );
-  }
-  for (final item in (notices['new']! as List<Object?>).cast<List<Object?>>()) {
-    final components = (item[0]! as List<Object?>).cast<String>();
-    yield _entry(
-      billing,
-      'Componentes: ${components.join(', ')}\n\n${item[1]! as String}',
-    );
-  }
+  yield* _extraNotices(
+    billing,
+    kAndroidBillingNotices,
+    shownIn: 'nas entradas AdMob e UMP e Google Play Games',
+  );
   yield _apache(
     'DataTransport (Android)',
     'transport-api, transport-backend-cct e transport-runtime (Google '
@@ -161,7 +168,7 @@ Iterable<LicenseEntry> _ios() sync* {
   yield _entry(
     'AdMob (iOS)',
     'Google Mobile Ads SDK. Copyright 2026 Google LLC.\n\n'
-    '${_unpack(kIosAdsNotices)}',
+        '${_unpack(kIosAdsNotices)}',
   );
   yield _entry(
     'UMP (iOS)',

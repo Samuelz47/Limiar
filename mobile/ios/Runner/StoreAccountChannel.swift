@@ -13,18 +13,23 @@ final class StoreAccountChannel {
   /// Pedidos que chegaram antes de o Game Center responder.
   private var waiting: [FlutterResult] = []
   private var answered = false
+  private var started = false
 
   init(messenger: FlutterBinaryMessenger) {
     channel = FlutterMethodChannel(name: StoreAccountChannel.name, binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self else { return result(nil) }
+      self.authenticate()
       self.handle(call, result: result)
     }
-    authenticate()
   }
 
-  /// Entrada automática: o sistema chama o bloco na abertura e a cada mudança.
+  /// Entrada automática, só a partir da 1ª chamada do canal: ela vem depois da checagem de idade, e a
+  /// tela do Game Center não cai em cima da de idade (docs/05 §4.9.4). O sistema chama o bloco com a
+  /// resposta e a cada mudança.
   private func authenticate() {
+    guard !started else { return }
+    started = true
     GKLocalPlayer.local.authenticateHandler = { [weak self] viewController, _ in
       guard let self else { return }
       if let viewController {
