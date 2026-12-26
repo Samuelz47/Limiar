@@ -951,6 +951,97 @@ void main() {
     });
   });
 
+  group('SEC-R253-08, 09 e 10', () {
+    const hold = Duration(milliseconds: 30);
+    Future<void> expire() =>
+        Future<void>.delayed(const Duration(milliseconds: 60));
+    const lateCancel =
+        StoreTransaction(sku: '', state: TransactionState.canceled);
+
+    testWidgets('08: o prazo de 3 s da conta anterior não solta a cobrança nova',
+        (tester) async {
+      shop.onBuy = (sku, intent) async => BillingLaunch.opened;
+      final app = App(shop, server);
+      await tester.pump();
+      unawaited(app.coordinator.buy('chips_5k'));
+      await tester.pump();
+      app.coordinator.onResume(); // o app voltou: corre o prazo
+      app.switchAccount('user-2');
+      await tester.pump();
+      unawaited(app.coordinator.buy('chips_5k'));
+      await tester.pump();
+      expect(app.coordinator.launchingSku, 'chips_5k');
+      await tester.pump(kBillingSheetGrace + const Duration(seconds: 1));
+      expect(app.coordinator.launchingSku, 'chips_5k');
+      expect(app.coordinator.opening.value, isTrue);
+      await tester.pump(kLaunchHold);
+    });
+
+    for (final state in <TransactionState>[
+      TransactionState.canceled,
+      TransactionState.error,
+    ]) {
+      test('09: ${state.name} sem produto depois de uma cobrança vencida solta '
+          'sem afirmar nada', () async {
+        shop.onBuy = (sku, intent) async => BillingLaunch.opened;
+        final app = App(shop, server, launchHold: hold);
+        await app.coordinator.buy('chips_5k');
+        await expire();
+        await app.coordinator.buy('chips_15k');
+        shop.emit(StoreTransaction(sku: '', state: state));
+        expect(app.coordinator.launchingSku, isNull);
+        expect(app.coordinator.opening.value, isFalse);
+        expect(app.coordinator.notice, isNull);
+        // o segundo desfecho já não tem dúvida: as duas foram respondidas
+        shop.emit(lateCancel);
+        expect(kind(app), PurchaseNoticeKind.canceled);
+      });
+    }
+
+    test('09: respondida a vencida, o cancelamento seguinte é dito', () async {
+      shop.onBuy = (sku, intent) async => BillingLaunch.opened;
+      final app = App(shop, server, launchHold: hold);
+      await app.coordinator.buy('chips_5k');
+      await expire();
+      shop.emit(lateCancel);
+      expect(kind(app), PurchaseNoticeKind.canceled);
+      await app.coordinator.buy('chips_15k');
+      shop.emit(lateCancel);
+      expect(app.coordinator.launchingSku, isNull);
+      expect(kind(app), PurchaseNoticeKind.canceled);
+    });
+
+    test('10: "Pedir para comprar" esquecido na tela ainda avisa na exclusão',
+        () async {
+      shop = FakeStore(store: PurchaseStoreKind.apple);
+      server = FakePurchaseServer(shop);
+      late String intent;
+      shop.onBuy = (sku, id) async {
+        intent = id;
+        shop.emit(StoreTransaction(sku: sku, state: TransactionState.pending));
+        return BillingLaunch.opened;
+      };
+      final app = App(shop, server);
+      await app.coordinator.buy('chips_5k');
+      await settle();
+      app.coordinator.forgetUnproven();
+      expect(app.coordinator.stateOf('chips_5k'), SkuState.none);
+      expect(await app.coordinator.hasUndelivered(), isTrue);
+      // o aviso é só da conta que pediu
+      app.switchAccount('user-2');
+      await settle();
+      expect(await app.coordinator.hasUndelivered(), isFalse);
+      app.switchAccount('user-1');
+      await settle();
+      expect(await app.coordinator.hasUndelivered(), isTrue);
+      // aprovada e entregue: não há mais o que avisar
+      shop.emit(shop.tx(shop.charge('chips_5k', intentId: intent)));
+      await settle();
+      expect(server.creditsFor('user-1'), 1);
+      expect(await app.coordinator.hasUndelivered(), isFalse);
+    });
+  });
+
   group('conta', () {
     test('compra de outra conta: sem saldo, sem entrega', () async {
       shop = FakeStore(store: PurchaseStoreKind.apple);

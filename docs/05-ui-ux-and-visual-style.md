@@ -676,7 +676,7 @@ Regra em `02` §8; contrato em `03` §3.9. Sem asset novo: texto e o ícone de f
 - Aba **`FICHAS`**, a quarta da Loja. A Loja abre sempre em `MESA`: a aba de fichas só abre por toque do jogador.
 - **Nada fora da Loja oferece compra.** Sem janela automática (inclusive ao zerar na mesa), notificação, contagem regressiva, oferta relâmpago, "primeira compra em dobro", preço riscado, selo "mais vendido" nem texto que sugira ganhar dinheiro ou recuperar perda (`02` §8.4).
 - **Nunca sentado.** Sentado, na fila ou entrando numa sala, o botão fica apagado e o app não abre compra; o servidor também recusa (`409 SEATED`). (IAP-07)
-- **Cobrança abrindo segura o resto** (SEC-R253-03): entre o toque e o desfecho da loja, não se entra em sala, não se troca de conta e não se exclui a conta (`Uma compra está abrindo. Aguarde um instante.`), para a tela de pagamento não abrir por cima da mesa. A espera acaba com o desfecho da loja, 3 s depois de voltar ao app ou, se a loja nunca responder, **60 s** depois de pedir a cobrança. Passado o prazo só a tela é liberada: a cobrança não é dada como falha, e o desfecho que chegar depois ainda vale.
+- **Cobrança abrindo segura o resto** (SEC-R253-03): entre o toque e o desfecho da loja, não se entra em sala, não se troca de conta e não se exclui a conta (`Uma compra está abrindo. Aguarde um instante.`), para a tela de pagamento não abrir por cima da mesa. A espera acaba com o desfecho da loja, 3 s depois de voltar ao app ou, se a loja nunca responder, **60 s** depois de pedir a cobrança. Passado o prazo só a tela é liberada: a cobrança não é dada como falha, e o desfecho que chegar depois ainda vale. Se, com uma cobrança nova aberta, chegar um cancelamento ou erro que a loja não liga a um produto e houver uma vencida sem resposta, não se sabe de qual é: a tela é liberada **sem** dizer que nada foi cobrado (SEC-R253-09).
 
 #### 4.10.2 O que a tela mostra
 
@@ -706,7 +706,7 @@ Coluna rolável (no iPad, no máximo 600 dp, §4.7). Os textos obrigatórios de 
 | Abrindo | entre o toque e a resposta da loja (no máximo 60 s depois de pedir a cobrança, §4.10.1) | botão `ABRINDO...` | nada (sem toque duplo, sala, troca ou exclusão de conta) |
 | Cancelada | a loja devolveu cancelamento | `Compra cancelada. Nada foi cobrado.` | comprar de novo |
 | Falhou | a loja devolveu erro ou não abriu | `A compra não foi concluída. Se a loja cobrou, as fichas entram quando ela confirmar.` | comprar de novo |
-| Pendente | loja ou servidor dizem pendente | `Pagamento pendente. As fichas entram quando a loja confirmar, mesmo com o app fechado.` | o mesmo pacote fica apagado. Na Apple, a pendência sem recibo ("Pedir para comprar" ou verificação do banco) é esquecida ao reabrir a aba: negada, a loja não avisa; aprovada, chega como compra |
+| Pendente | loja ou servidor dizem pendente | `Pagamento pendente. As fichas entram quando a loja confirmar, mesmo com o app fechado.` | o mesmo pacote fica apagado. Na Apple, a pendência sem recibo ("Pedir para comprar" ou verificação do banco) é esquecida ao reabrir a aba: negada, a loja não avisa; aprovada, chega como compra. O app ainda a lembra, até ser entregue ou fechar o app, só para o aviso de excluir a conta (SEC-R253-10) |
 | Em conferência | compra feita, sem resposta definitiva (rede, `503`, `429`, `INVALID_RECEIPT`) | `Compra em conferência. Ela não se perde: o app confere de novo.` Depois de 3 `INVALID_RECEIPT` do mesmo recibo, mais `Se continuar assim, fale com o suporte: mastsoftware.contato@gmail.com.` | `CONFERIR AGORA`; o mesmo pacote fica apagado |
 | Creditada | `status = credited` | `Compra confirmada: +<N> fichas.` e, com `debtPaid > 0`, `<N> fichas abateram a dívida de um reembolso.` (SFX `purchase` + haptic médio) | comprar de novo |
 | Já entregue | `status = already_credited` | `Essa compra já está na sua conta.` | comprar de novo |
@@ -722,7 +722,7 @@ Coluna rolável (no iPad, no máximo 600 dp, §4.7). Os textos obrigatórios de 
 2. `POST /api/purchases/intents` com `ageCleared: true`, **uma abertura nova logo antes de cada cobrança**. Um `intentId` que não seja uuid não vai para a loja (no iOS o plugin o descartaria calado e cobraria sem dono; SEC-R253-06): `Não foi possível abrir a compra. Tente de novo.` Recusas na tabela abaixo.
 3. Antes de abrir a tela de pagamento, o app confere **de novo** a liberação, a mesa e se a conta ainda é a do toque. Se algo mudou, para aqui e nada é cobrado.
 4. A loja cobra, levando o identificador da abertura (`obfuscatedAccountId` no Google, `appAccountToken` na Apple), nunca o `userId`.
-5. O recibo vai para `POST /api/purchases/confirm` (Google: `purchaseToken`; Apple: número da transação). O app **só finaliza na loja quando a resposta traz `finish: true`** (na recusada da Apple, depois do `ENTENDI`), e no Google **nunca** consome nem reconhece a compra: é o servidor que consome (`03` §3.9.6).
+5. O recibo vai para `POST /api/purchases/confirm` (Google: `purchaseToken`; Apple: número da transação). **O app nunca finaliza sem `finish: true`; na recusada, só depois do `ENTENDI`** (`03` §3.9), e no Google **nunca** consome nem reconhece a compra: é o servidor que consome (`03` §3.9.6).
 
 | Recusa ao abrir (`error.code`) | O que o app mostra |
 |---|---|

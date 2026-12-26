@@ -193,6 +193,14 @@ class PurchaseCoordinator extends ChangeNotifier {
 
   /// Cobrança cuja espera venceu: o desfecho dela ainda é mostrado.
   String? _expired;
+
+  /// Há uma cobrança vencida de que a loja ainda não disse nada (SEC-R253-09).
+  bool _unanswered = false;
+
+  /// (conta, produto) que já esteve pendente sem recibo. Só alimenta o aviso de exclusão: a tela
+  /// esquece a pendência, mas a aprovação ainda pode chegar (SEC-R253-10).
+  final Set<(String, String)> _unproven = <(String, String)>{};
+
   int _launchSeq = 0;
   bool _sheetOpen = false;
   Timer? _holdTimer;
@@ -323,6 +331,8 @@ class PurchaseCoordinator extends ChangeNotifier {
   /// do servidor. Falha de rede ou de loja conta como "não sei" (sem aviso extra).
   Future<bool> hasUndelivered() async {
     if (hasKnownUndelivered) return true;
+    final account = _accountId();
+    if (_unproven.any((u) => u.$1 == account)) return true;
     try {
       final open = await billing.unfinished();
       if (open.items.any((t) => !_rejected.contains(t.proof))) return true;
@@ -435,6 +445,7 @@ class PurchaseCoordinator extends ChangeNotifier {
     _expired = null;
     _sheetOpen = false;
     _holdTimer?.cancel();
+    _graceTimer?.cancel();
     _notify();
     if (account != null && _attached > 0) unawaited(recover(manual: true));
   }
@@ -505,6 +516,7 @@ class PurchaseCoordinator extends ChangeNotifier {
         seq == _launchSeq &&
         (_launching == sku || _expired == sku)) {
       _expired = null;
+      _unanswered = false;
       _endLaunch(const PurchaseNotice(PurchaseNoticeKind.failed));
       // pode haver uma compra anterior segurando o pacote
       unawaited(recover(manual: true));
@@ -519,6 +531,7 @@ class PurchaseCoordinator extends ChangeNotifier {
   /// Libera a tela sem concluir nada sobre a cobrança.
   void _release() {
     _expired = _launching;
+    _unanswered = true;
     _endLaunch();
   }
 
@@ -549,9 +562,25 @@ class PurchaseCoordinator extends ChangeNotifier {
 
   /// O desfecho da cobrança aberta por este toque.
   void _onLaunchEvent(StoreTransaction t) {
+    // Desfecho sem produto com uma cobrança nova aberta e uma vencida por responder: não se sabe
+    // de qual é. A tela é solta sem afirmar que nada foi cobrado (SEC-R253-09).
+    if (_unanswered &&
+        _launching != null &&
+        t.sku.isEmpty &&
+        (t.state == TransactionState.canceled ||
+            t.state == TransactionState.error)) {
+      _unanswered = false;
+      _expired = _launching;
+      _endLaunch();
+      unawaited(recover(manual: true));
+      return;
+    }
     final sku = _launching ?? _expired;
     final mine = sku != null && (t.sku == sku || t.sku.isEmpty);
-    if (mine) _expired = null;
+    if (mine) {
+      _expired = null;
+      _unanswered = false;
+    }
     switch (t.state) {
       case TransactionState.canceled:
         if (mine) {
@@ -582,10 +611,13 @@ class PurchaseCoordinator extends ChangeNotifier {
       // Apple, aprovação pendente: ainda não há o que conferir
       if (t.state == TransactionState.pending && t.sku.isNotEmpty) {
         _mark(t.sku, t.sku, SkuState.pending);
+        final account = _accountId();
+        if (account != null) _unproven.add((account, t.sku));
       }
       return;
     }
     _marks.remove(t.sku); // a pendência sem recibo virou compra
+    _unproven.remove((_accountId(), t.sku));
     if (_unfinished.contains(proof)) return _finish(t, proof);
     if (_rejected.contains(proof)) return _mark(proof, t.sku, SkuState.rejected);
     if (_acknowledged.contains(proof)) return _finish(t, proof);
