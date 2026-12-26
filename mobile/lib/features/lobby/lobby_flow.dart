@@ -48,6 +48,7 @@ import '../table/widgets/leave_confirm.dart';
 import '../table/widgets/settings_sheet.dart';
 import 'lobby_controller.dart';
 import 'lobby_screen.dart';
+import 'queue_screen.dart';
 import 'rooms.dart';
 import 'table_notice_host.dart';
 import 'table_notices.dart';
@@ -432,21 +433,24 @@ class _LobbyFlowState extends State<LobbyFlow> {
                   builder: (context, _) {
                     if (_controller.inLobby) return _lobbyPage();
                     _page = LobbyPage.lobby; // sentou: ao voltar, abre o lobby
+                    final waiting = _controller.awaitingFirstHand;
                     final table = TableScreen(
                       error: _controller.error,
                       covered: _covered,
-                      noticeOpen: _notices.current != null,
+                      // na procura, o voltar do sistema é dela
+                      noticeOpen: waiting || _notices.current != null,
                       onLeave: _controller.phase == LobbyPhase.leaving
                           ? null
                           : _controller.leave,
                     );
                     final probe = _probe;
-                    if (probe == null) return table;
                     return Stack(
                       fit: StackFit.expand,
                       children: [
+                        // montada desde já: a 1ª mão anima inteira quando a procura sai
                         table,
-                        SyncProbeBadge(probe: probe),
+                        if (waiting) _searching(),
+                        if (probe != null) SyncProbeBadge(probe: probe),
                       ],
                     );
                   },
@@ -461,6 +465,48 @@ class _LobbyFlowState extends State<LobbyFlow> {
   }
 
   void _click() => _sfx.play(Sfx.ui);
+
+  /// Procura de mesa por cima da mesa que ainda não começou. `CANCELAR` e o voltar do sistema
+  /// levantam sem confirmação: não há mão em jogo, e o buy-in volta pelo servidor.
+  Widget _searching() {
+    final leave = _controller.phase == LobbyPhase.leaving
+        ? null
+        : _controller.leave;
+    final tier = _controller.requestedTier;
+    return PopScope(
+      canPop: _covered,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _notices.current == null) leave?.call();
+      },
+      child: BlockSemantics(
+        // nenhum toque passa para a mesa de baixo
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {},
+          excludeFromSemantics: true,
+          child: QueueScreen(
+            content: QueueContent(
+              roomName: _rooms
+                  .firstWhere((r) => r.tier == tier, orElse: () => _rooms.first)
+                  .name,
+              buyIn: _controller.requestedBuyIn,
+              backSku: _equipped.skuOf(CosmeticType.cardBack),
+              error: _controller.error,
+              cancel: LobbyButton(
+                label: 'CANCELAR',
+                onTap: leave == null
+                    ? null
+                    : () {
+                        _click();
+                        leave();
+                      },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   /// [page] com o sheet de ajustes por cima (P-422). O voltar do sistema fecha primeiro o sheet.
   Widget _withSettings(VoidCallback back, Widget page) => PopScope(

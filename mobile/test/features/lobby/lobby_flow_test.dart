@@ -73,9 +73,9 @@ void main() {
     await tester.pump();
   }
 
-  /// Entrega ao app o `TableSnapshot` real da fixture (jogador no assento 0).
+  /// Senta numa mesa com mão em curso (jogador no assento 0).
   Future<void> seat(WidgetTester tester) async {
-    transport.push(snapshotFrame(1));
+    transport.push(playingFrame(1));
     await tester.pump();
   }
 
@@ -129,6 +129,123 @@ void main() {
       expect(find.text('JOGAR'), findsOneWidget);
     },
   );
+
+  /// Snapshot real da mesa recém-criada (fixture 20): sentado, sem mão, à espera dos bots.
+  Future<void> seatWaiting(WidgetTester tester, {int version = 1}) async {
+    transport.push(snapshotFrame(version));
+    await tester.pump();
+  }
+
+  Future<void> joinWaiting(WidgetTester tester) async {
+    transport.autoReply['JoinMatchmaking'] = (_) => ok();
+    await open(tester);
+    await tapText(tester, 'MEIO');
+    await tapText(tester, 'JOGAR');
+    await tester.pump();
+    await seatWaiting(tester);
+  }
+
+  testWidgets('D-242: sentado sem mão, a procura cobre a mesa até o '
+      'HandStarted e não volta entre as mãos', (tester) async {
+    await joinWaiting(tester);
+    expect(find.byType(QueueContent), findsOneWidget);
+    expect(find.text('Novato · buy-in 600'), findsOneWidget);
+    await seatWaiting(tester, version: 2); // Resync no meio da espera
+    expect(find.byType(QueueContent), findsOneWidget);
+    // nenhum toque chega ao `←` da mesa, que está por baixo
+    await tester.tapAt(tester.getCenter(find.byKey(kTableBackKey)));
+    await tester.pump();
+    expect(find.byKey(LeaveConfirmKeys.panel), findsNothing);
+
+    transport.push(<String, dynamic>{
+      'type': 'HandStarted',
+      'tableId': 'tbl_a',
+      'handId': '6b1d9a0e-5c8e-4b8e-9d0f-1a2b3c4d5e6f',
+      'stateVersion': 3,
+      'serverTime': 1796320800000,
+      'payload': <String, dynamic>{
+        'handNumber': 1,
+        'buttonSeat': 0,
+        'firstToActSeat': 1,
+        'ante': 10,
+        'deckCount': 40,
+        'participants': <int>[0, 1, 2, 3],
+      },
+    });
+    await tester.pump();
+    expect(find.byType(QueueContent), findsNothing);
+    expect(find.byKey(const Key('table-screen')), findsOneWidget);
+    await seatWaiting(tester, version: 4);
+    expect(find.byType(QueueContent), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('D-242: CANCELAR na espera envia LeaveTable, sem confirmação', (
+    tester,
+  ) async {
+    transport.autoReply['LeaveTable'] = (_) => ok();
+    await joinWaiting(tester);
+    await tapText(tester, 'CANCELAR');
+    await tester.pump();
+    expect(transport.calls('LeaveTable').single.argument['tableId'], 'tbl_a');
+    expect(transport.calls('CancelMatchmaking'), isEmpty);
+    expect(find.text('JOGAR'), findsOneWidget);
+  });
+
+  testWidgets('D-242: erro ao cancelar aparece na procura', (tester) async {
+    transport.autoReply['LeaveTable'] = (_) => fail(ErrorCodes.rateLimited);
+    await joinWaiting(tester);
+    await tapText(tester, 'CANCELAR');
+    await tester.pump();
+    expect(find.byType(QueueContent), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(QueueContent),
+        matching: find.text(lobbyErrorText(ErrorCodes.rateLimited)),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('D-242: voltar do sistema na espera levanta da mesa', (
+    tester,
+  ) async {
+    transport.autoReply['LeaveTable'] = (_) => ok();
+    transport.autoReply['JoinMatchmaking'] = (_) => ok();
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(540, 1000);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      WidgetsApp(
+        color: const Color(0xFF000000),
+        pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
+          settings: settings,
+          pageBuilder: (context, _, _) => builder(context),
+        ),
+        home: LobbyFlow(hub: hub),
+      ),
+    );
+    await tapText(tester, 'JOGAR');
+    await tester.pump();
+    await seatWaiting(tester);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump();
+    expect(transport.calls('LeaveTable'), hasLength(1));
+    expect(find.byKey(LeaveConfirmKeys.panel), findsNothing);
+    expect(find.text('JOGAR'), findsOneWidget);
+  });
+
+  testWidgets('D-242: reabrir o app entre duas mãos mostra a mesa direto', (
+    tester,
+  ) async {
+    await open(tester);
+    await seatWaiting(tester);
+    expect(find.byType(QueueContent), findsNothing);
+    expect(find.byKey(const Key('table-screen')), findsOneWidget);
+  });
 
   testWidgets(
     'P-54: voltar só abre a confirmação; FICAR não envia LeaveTable',

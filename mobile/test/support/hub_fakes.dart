@@ -36,6 +36,17 @@ Map<String, dynamic> snapshotFrame(int v, {String tableId = 'tbl_a'}) {
   return frame;
 }
 
+/// O mesmo snapshot com uma mão em curso: depois do `JOGAR`, a mesa aparece sem a tela de procura
+/// (`docs/05` §4.2, D-242). O [snapshotFrame] puro é a mesa à espera dos bots.
+Map<String, dynamic> playingFrame(int v, {String tableId = 'tbl_a'}) {
+  final frame = snapshotFrame(v, tableId: tableId)
+    ..['handId'] = '6b1d9a0e-5c8e-4b8e-9d0f-1a2b3c4d5e6f';
+  (frame['payload'] as Map<String, dynamic>)
+    ..['phase'] = 'Betting'
+    ..['handNumber'] = 1;
+  return frame;
+}
+
 /// Evento de mesa simples e válido (`PlayerReady`).
 Map<String, dynamic> eventFrame(
   int v, {
