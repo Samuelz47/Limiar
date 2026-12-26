@@ -540,6 +540,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
           onShop: () => _go(LobbyPage.shop),
           onProfile: () => _go(LobbyPage.profile),
           onClick: _click,
+          backSku: _equipped.skuOf(CosmeticType.cardBack),
         );
     }
   }

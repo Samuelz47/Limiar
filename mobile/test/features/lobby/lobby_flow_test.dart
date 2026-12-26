@@ -5,7 +5,9 @@ import 'package:limiar/core/net/hub_client.dart';
 import 'package:limiar/core/time/server_clock.dart';
 import 'package:limiar/features/lobby/lobby_controller.dart';
 import 'package:limiar/features/lobby/lobby_flow.dart';
+import 'package:limiar/features/lobby/queue_screen.dart';
 import 'package:limiar/features/table/layout/table_top_bar.dart';
+import 'package:limiar/features/table/widgets/card_widget.dart';
 import 'package:limiar/features/table/widgets/leave_confirm.dart';
 
 import '../../support/hub_fakes.dart';
@@ -90,6 +92,11 @@ void main() {
     expect(call['buyIn'], 600);
     expect(find.text('Procurando mesa...'), findsOneWidget);
     expect(find.text('CANCELAR'), findsOneWidget);
+    // a tela de procura toma o lugar do lobby, com o verso equipado e o que foi pedido
+    expect(find.byType(QueueContent), findsOneWidget);
+    expect(find.byType(CardWidget), findsNWidgets(3));
+    expect(find.text('Novato · buy-in 600'), findsOneWidget);
+    expect(find.text('JOGAR'), findsNothing);
   });
 
   testWidgets('cancelar volta ao lobby', (tester) async {

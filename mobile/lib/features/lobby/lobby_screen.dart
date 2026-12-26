@@ -9,8 +9,10 @@ import '../../app/content_width.dart';
 import '../../app/theme/theme.dart';
 import '../../core/pixel/pixel.dart';
 import '../table/background/felt_background.dart';
+import '../table/widgets/card_sprite.dart';
 import '../profile/wallet_store.dart';
 import 'lobby_controller.dart';
+import 'queue_screen.dart';
 import 'rooms.dart';
 
 /// Botão de pixel art com alvo de toque mínimo de 48 dp.
@@ -74,6 +76,7 @@ class LobbyScreen extends StatefulWidget {
     this.onShop,
     this.onProfile,
     this.onClick,
+    this.backSku = CardSprites.defaultBack,
   });
 
   final LobbyController controller;
@@ -87,6 +90,9 @@ class LobbyScreen extends StatefulWidget {
 
   /// `sfx_ui` (`docs/05` §6), uma vez por toque num botão habilitado.
   final VoidCallback? onClick;
+
+  /// Verso equipado, mostrado na tela de procura de mesa.
+  final String backSku;
 
   @override
   State<LobbyScreen> createState() => _LobbyScreenState();
@@ -145,12 +151,42 @@ class _LobbyScreenState extends State<LobbyScreen> {
     );
   }
 
+  Widget _queue(LobbyController c) {
+    return FeltBackground(
+      intensity: FeltBackground.lobbyIntensity,
+      fallbackColor: LimiarColors.abyss,
+      child: SafeArea(
+        child: ContentWidth(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: QueueContent(
+              roomName: _room.name,
+              buyIn: _buyIn,
+              backSku: widget.backSku,
+              error: c.error,
+              cancel: LobbyButton(
+                label: 'CANCELAR',
+                onTap: _clicking(
+                  c.phase == LobbyPhase.queued ? c.cancel : null,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {
         final c = widget.controller;
+        // na fila, a tela de procura toma o lugar do lobby (a sala e o buy-in escolhidos ficam)
+        if (c.phase == LobbyPhase.queued || c.phase == LobbyPhase.cancelling) {
+          return _queue(c);
+        }
         final busy = c.phase != LobbyPhase.idle;
         final enlarged = MediaQuery.textScalerOf(context).scale(1) > 1;
         // tela baixa com texto ampliado: aperta o que não é toque, para o buy-in caber (P-462)
@@ -216,30 +252,14 @@ class _LobbyScreenState extends State<LobbyScreen> {
                       ),
                     ),
                     if (c.error != null) _ErrorBanner(text: c.error!),
-                    if (c.phase == LobbyPhase.queued ||
-                        c.phase == LobbyPhase.cancelling) ...<Widget>[
-                      Text(
-                        'Procurando mesa...',
-                        textAlign: TextAlign.center,
-                        style: LimiarText.body,
+                    if (widget.onShop != null) _shortcuts(busy),
+                    LobbyButton(
+                      label: 'JOGAR',
+                      style: PixelPanelStyle.primary,
+                      onTap: _clicking(
+                        busy ? null : () => c.join(_room.tier, _buyIn),
                       ),
-                      const SizedBox(height: 8),
-                      LobbyButton(
-                        label: 'CANCELAR',
-                        onTap: _clicking(
-                          c.phase == LobbyPhase.queued ? c.cancel : null,
-                        ),
-                      ),
-                    ] else ...<Widget>[
-                      if (widget.onShop != null) _shortcuts(busy),
-                      LobbyButton(
-                        label: 'JOGAR',
-                        style: PixelPanelStyle.primary,
-                        onTap: _clicking(
-                          busy ? null : () => c.join(_room.tier, _buyIn),
-                        ),
-                      ),
-                    ],
+                    ),
                   ],
                 ),
               ),
@@ -292,16 +312,6 @@ class _RoomCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sideColor = selected
-        ? PixelPanelStyle.primary.onFill
-        : LimiarColors.text300;
-    final online = room.playersOnline == null
-        ? null
-        : Text(
-            '${room.playersOnline} jogando',
-            key: Key('room-online-${room.tier}'),
-            style: LimiarText.caption.copyWith(color: sideColor),
-          );
     final ante = Text(
       'Ante ${formatChips(room.ante)}',
       style: LimiarText.label.copyWith(
@@ -347,20 +357,7 @@ class _RoomCard extends StatelessWidget {
                   ],
                 ),
               ),
-              // com texto ampliado, "N jogando" vai para baixo do ante: lado a lado, o nome
-              // quebrava no meio e os cartões empurravam o buy-in para fora da tela (P-443)
-              if (MediaQuery.textScalerOf(context).scale(1) > 1)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: <Widget>[ante, if (online != null) online],
-                )
-              else ...<Widget>[
-                if (online != null) ...<Widget>[
-                  online,
-                  const SizedBox(width: 8),
-                ],
-                ante,
-              ],
+              ante,
             ],
           ),
         ),
