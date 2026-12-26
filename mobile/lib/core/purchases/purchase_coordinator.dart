@@ -194,8 +194,9 @@ class PurchaseCoordinator extends ChangeNotifier {
   /// Cobrança cuja espera venceu: o desfecho dela ainda é mostrado.
   String? _expired;
 
-  /// Há uma cobrança vencida de que a loja ainda não disse nada (SEC-R253-09).
-  bool _unanswered = false;
+  /// Produto de cada cobrança aberta na loja e solta sem desfecho (vencida ou de antes de uma troca
+  /// de conta), uma entrada por cobrança. A aberta agora não entra (SEC-R253-09 e 14).
+  final List<String> _unanswered = <String>[];
 
   /// (conta, produto) que já esteve pendente sem recibo. Só alimenta o aviso de exclusão: a tela
   /// esquece a pendência, mas a aprovação ainda pode chegar (SEC-R253-10).
@@ -441,6 +442,9 @@ class PurchaseCoordinator extends ChangeNotifier {
     _lastAccount = account;
     _marks.removeWhere((_, m) => m.state != SkuState.rejected);
     _notice = null;
+    // a cobrança que a conta anterior deixou na loja ainda vai responder (SEC-R253-14)
+    final open = _launching;
+    if (open != null && _sheetOpen) _unanswered.add(open);
     _launching = null;
     _expired = null;
     _sheetOpen = false;
@@ -512,15 +516,21 @@ class PurchaseCoordinator extends ChangeNotifier {
     } on Object {
       launch = BillingLaunch.failed;
     }
-    if (launch == BillingLaunch.failed &&
-        seq == _launchSeq &&
-        (_launching == sku || _expired == sku)) {
-      _expired = null;
-      _unanswered = false;
-      _endLaunch(const PurchaseNotice(PurchaseNoticeKind.failed));
-      // pode haver uma compra anterior segurando o pacote
-      unawaited(recover(manual: true));
+    if (launch == BillingLaunch.failed) _onLaunchFailed(sku, seq);
+  }
+
+  /// A própria chamada da cobrança [seq] voltou dizendo que não abriu.
+  void _onLaunchFailed(String sku, int seq) {
+    final latest = seq == _launchSeq;
+    if (!latest || _launching != sku) {
+      // já solta: a marca dela sai, e só a última cobrança desta conta ainda é contada
+      if (latest && _expired != sku) return;
+      if (!_unanswered.remove(sku) || !latest) return;
     }
+    _expired = null;
+    _endLaunch(const PurchaseNotice(PurchaseNoticeKind.failed));
+    // pode haver uma compra anterior segurando o pacote
+    unawaited(recover(manual: true));
   }
 
   void _refuse(PurchaseNoticeKind kind) {
@@ -530,8 +540,9 @@ class PurchaseCoordinator extends ChangeNotifier {
 
   /// Libera a tela sem concluir nada sobre a cobrança.
   void _release() {
-    _expired = _launching;
-    _unanswered = true;
+    final open = _launching;
+    if (open != null) _unanswered.add(open);
+    _expired = open;
     _endLaunch();
   }
 
@@ -560,43 +571,45 @@ class PurchaseCoordinator extends ChangeNotifier {
     }).catchError((Object _) {});
   }
 
-  /// O desfecho da cobrança aberta por este toque.
+  /// O desfecho de uma cobrança: a aberta por este toque ou uma já solta.
   void _onLaunchEvent(StoreTransaction t) {
-    // Desfecho sem produto com uma cobrança nova aberta e uma vencida por responder: não se sabe
-    // de qual é. A tela é solta sem afirmar que nada foi cobrado (SEC-R253-09).
-    if (_unanswered &&
-        _launching != null &&
-        t.sku.isEmpty &&
-        (t.state == TransactionState.canceled ||
-            t.state == TransactionState.error)) {
-      _unanswered = false;
-      _expired = _launching;
-      _endLaunch();
-      unawaited(recover(manual: true));
-      return;
-    }
-    final sku = _launching ?? _expired;
-    final mine = sku != null && (t.sku == sku || t.sku.isEmpty);
-    if (mine) {
+    bool fits(String? sku) =>
+        sku != null && (t.sku.isEmpty || t.sku == sku);
+    final open = _launching;
+    final old = _unanswered.indexWhere(fits);
+    final failed = t.state == TransactionState.canceled ||
+        t.state == TransactionState.error;
+    if (fits(open)) {
+      // Cancelamento ou erro que também pode ser de uma solta: não se sabe de qual é. A tela é
+      // solta sem afirmar que nada foi cobrado, e segue uma por responder (SEC-R253-09 e 14).
+      if (failed && old >= 0) {
+        _unanswered.removeAt(old);
+        _release();
+        unawaited(recover(manual: true));
+        return;
+      }
       _expired = null;
-      _unanswered = false;
+    } else {
+      if (old < 0) return;
+      // Só é dito o desfecho que com certeza é da última cobrança solta desta conta.
+      final sure = _unanswered.length == 1 && fits(_expired);
+      _unanswered.removeAt(old);
+      if (open != null || !sure) {
+        if (failed) unawaited(recover(manual: true));
+        return;
+      }
+      _expired = null;
     }
     switch (t.state) {
       case TransactionState.canceled:
-        if (mine) {
-          _endLaunch(const PurchaseNotice(PurchaseNoticeKind.canceled));
-        }
+        _endLaunch(const PurchaseNotice(PurchaseNoticeKind.canceled));
       case TransactionState.error:
-        if (mine) {
-          _endLaunch(const PurchaseNotice(PurchaseNoticeKind.failed));
-          unawaited(recover(manual: true));
-        }
+        _endLaunch(const PurchaseNotice(PurchaseNoticeKind.failed));
+        unawaited(recover(manual: true));
       case TransactionState.pending:
-        if (mine) {
-          _endLaunch(const PurchaseNotice(PurchaseNoticeKind.pending));
-        }
+        _endLaunch(const PurchaseNotice(PurchaseNoticeKind.pending));
       case TransactionState.purchased:
-        if (mine) _endLaunch();
+        _endLaunch();
     }
   }
 

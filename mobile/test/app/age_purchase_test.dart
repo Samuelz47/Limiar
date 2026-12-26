@@ -68,6 +68,8 @@ class _Server {
       var status = 200;
       Object? answer = <String, Object?>{};
       if (r.uri.path == '/api/auth/guest') {
+        guestCalls++;
+        await holdGuest?.future;
         answer = fakeTokens(1, expiresAt: 5000000000000).toJson();
       } else if (r.uri.path.startsWith('/api/purchases')) {
         final reply = await purchases.send(
@@ -91,6 +93,10 @@ class _Server {
 
   final HttpServer _http;
   final FakePurchaseServer purchases;
+
+  /// Segura a resposta da criação de conta até completar.
+  Completer<void>? holdGuest;
+  int guestCalls = 0;
 }
 
 void main() {
@@ -101,12 +107,15 @@ void main() {
   late MemoryTokenStore tokens;
   late FakeAgeSource loja;
   late AppServices services;
+  late _Server server;
+  Completer<void>? holdGuest;
 
   setUp(() {
     // Apple: é nela que o app finaliza, então "nada finalizado" se vê
     shop = FakeStore(store: PurchaseStoreKind.apple);
     purchases = FakePurchaseServer(shop);
     tokens = MemoryTokenStore();
+    holdGuest = null;
   });
 
   Future<void> mount(WidgetTester tester) async {
@@ -125,7 +134,7 @@ void main() {
     final http = (await tester.runAsync(
       () => HttpServer.bind(InternetAddress.loopbackIPv4, 0),
     ))!;
-    _Server(http, purchases);
+    server = _Server(http, purchases)..holdGuest = holdGuest;
     HttpOverrides.global = _ToLoopback(http.port);
     addTearDown(() async {
       HttpOverrides.global = null;
@@ -339,6 +348,43 @@ void main() {
     await network(t, () => shop.finished.isNotEmpty);
     expect(purchases.creditsFor('user-1'), 1);
     expect(shop.finished, <String>[paid.proof]);
+    await finish(t);
+  });
+
+  testWidgets('o bloqueio tira o lobby e a retomada para de vez', (t) async {
+    shop.charge('chips_5k');
+    // o servidor não conclui: o app fica com uma nova tentativa marcada
+    purchases.faults.addAll(<ServerFault>[
+      for (var i = 0; i < 10; i++) ServerFault.unavailable,
+    ]);
+    await mount(t);
+    await t.pump(const Duration(seconds: 10));
+    await t.tap(find.byKey(kAgeSkipKey));
+    await network(t, () => purchases.confirms > 0);
+    await network(t);
+    loja.answer(AgeSignal.minor);
+    await network(t);
+    expect(find.byKey(kAgeBlockKey), findsOneWidget);
+    final asked = shop.unfinishedCalls;
+    await t.pump(const Duration(minutes: 10));
+    await network(t);
+    expect(shop.unfinishedCalls, asked);
+    await finish(t);
+  });
+
+  testWidgets('o código da conta criada em voo aparece na tela de bloqueio',
+      (t) async {
+    final hold = holdGuest = Completer<void>();
+    await mount(t);
+    await t.pump(const Duration(seconds: 10));
+    await t.tap(find.byKey(kAgeSkipKey));
+    await network(t, () => server.guestCalls > 0);
+    loja.answer(AgeSignal.minor);
+    await network(t);
+    expect(find.byKey(kAgeBlockKey), findsOneWidget);
+    expect(find.text('user-1'), findsNothing);
+    hold.complete();
+    await network(t, () => find.text('user-1').evaluate().isNotEmpty);
     await finish(t);
   });
 }

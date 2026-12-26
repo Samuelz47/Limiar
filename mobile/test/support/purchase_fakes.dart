@@ -89,6 +89,9 @@ class FakeStore implements BillingGateway {
   /// (sku, intentId) de cada cobrança aberta.
   final List<(String, String)> launches = <(String, String)>[];
   final List<String> finished = <String>[];
+
+  /// Quantas vezes o app pediu as compras não finalizadas.
+  int unfinishedCalls = 0;
   int _next = 1;
 
   String _proof() => store == PurchaseStoreKind.google
@@ -161,6 +164,7 @@ class FakeStore implements BillingGateway {
 
   @override
   Future<UnfinishedPurchases> unfinished() async {
+    unfinishedCalls++;
     await holdUnfinished?.future;
     if (failUnfinished) throw const BillingUnavailable();
     return UnfinishedPurchases(
