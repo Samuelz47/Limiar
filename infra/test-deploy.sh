@@ -15,6 +15,8 @@ cat > "$t/bin/docker" <<'FAKE'
 echo "docker $*" >> "$CHAMADAS"
 sub="$*"
 [[ -z ${QUEBRA:-} || $sub != *"$QUEBRA"* ]] || { echo "segredo-da-saida-do-docker"; exit 1; }
+# Como no compose de verdade: `--profile` na linha de comando desliga o COMPOSE_PROFILES=db do .env, e o migrate depende do postgres.
+[[ $sub != *--profile* || $sub == *"--profile db"* ]] || { echo "service \"migrate\" depends on undefined service \"postgres\""; exit 1; }
 case $sub in
   *"ps -q api") echo c1 ;;
   *".Image}}"*) echo sha256:antiga ;;
