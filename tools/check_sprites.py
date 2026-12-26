@@ -19,7 +19,7 @@ BUDGET = 600 * 1024
 
 FACES = ["m1", "1", "2", "3", "4", "5", "6", "7"]
 BACKS = ["back_plain", "back_diamonds", "back_waves", "back_constellation",
-         "back_stained_glass", "back_matte_gold"]
+         "back_eclipse", "back_stained_glass", "back_portal", "back_matte_gold"]
 AVATARS = ["astronaut", "cat", "dragon", "fox", "owl", "phoenix", "robot", "wolf"]
 ICONS = ["coin", "deck", "limit", "timer", "hit", "stay", "fold", "check", "allin", "reveal",
          "shop", "gift", "video", "settings", "sound_on", "sound_off", "back", "close", "lock",

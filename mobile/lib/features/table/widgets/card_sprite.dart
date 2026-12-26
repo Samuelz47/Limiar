@@ -27,21 +27,22 @@ enum CardSize {
 
 /// Caminhos dos sprites de carta (`docs/05` §3.3).
 abstract final class CardSprites {
-  /// Verso padrão (grátis, `docs/02` §4) e o das fixtures. Ainda sem sprite (chega com a M3-T13):
-  /// cai no verso desenhado em código ([CardBackFallback]).
+  /// Verso padrão (grátis, `docs/02` §4) e o das fixtures.
   static const String defaultBack = 'back_plain';
 
   /// Valores que têm face (`docs/01` §2): −1 e 1…7.
   static const List<int> values = <int>[-1, 1, 2, 3, 4, 5, 6, 7];
 
-  /// Versos com sprite no repositório (D-019, M3-T13: os 6 SKUs de `02` §4). SKU desconhecido
+  /// Versos com sprite no repositório (os 8 SKUs de `02` §4). SKU desconhecido
   /// cai no [CardBackFallback].
   static const Set<String> shippedBacks = <String>{
     'back_plain',
     'back_diamonds',
     'back_waves',
     'back_constellation',
+    'back_eclipse',
     'back_stained_glass',
+    'back_portal',
     'back_matte_gold',
   };
 
@@ -194,8 +195,7 @@ class MiniCornerValue extends StatelessWidget {
   }
 }
 
-/// Verso desenhado em código para os SKUs ainda sem sprite (`back_plain`, `back_diamonds`,
-/// `back_waves`, que chegam com a M3-T13). Placeholder, não é arte final: contorno `ink900`
+/// Verso desenhado em código para um SKU que este app ainda não conhece. Placeholder, não é arte final: contorno `ink900`
 /// de 1 ap, fundo `felt800`, moldura `gold700` de 1 ap a 2 ap da borda.
 class CardBackFallback extends StatelessWidget {
   const CardBackFallback({super.key, required this.size, this.brightness = 1});

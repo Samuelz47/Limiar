@@ -25,13 +25,14 @@ public sealed class ShopStoreTests(PgContainerFixture fx)
     }
 
     [Fact]
-    public async Task Seed_has_the_18_items_and_the_free_ones_are_owned_lazily()
+    public async Task Seed_has_the_20_items_and_the_free_ones_are_owned_lazily()
     {
         var (db, shop, user) = await SetupAsync(fx, 0);
         await using var _ = db;
         var catalog = await shop.GetCatalogAsync(user);
         Assert.NotNull(catalog);
-        Assert.Equal(18, catalog.Count);
+        Assert.Equal(20, catalog.Count);
+        Assert.Equal(catalog.Select(i => i.Price).Order(), catalog.Select(i => i.Price)); // a loja lista por preço (02 §4)
         Assert.Equal(["avatar_fox", "avatar_owl", "back_plain", "theme_graphite"], catalog.Where(i => i.Owned).Select(i => i.Sku).Order());
         Assert.All(catalog.Where(i => i.Price == 0), i => Assert.True(i.Owned));
         Assert.Equal(1, await db.ScalarAsync($"SELECT count(*) FROM user_equipped WHERE user_id = '{user}'"));
@@ -238,7 +239,7 @@ public sealed class ShopEndpointsTests(AuthDatabase db) : IClassFixture<AuthData
         Assert.Equal(1, await db.LongAsync($"SELECT count(*) FROM user_equipped WHERE user_id = '{userId}'"));
 
         var catalog = await http.GetFromJsonAsync<JsonElement>("/api/shop/catalog");
-        Assert.Equal(18, catalog.GetArrayLength());
+        Assert.Equal(20, catalog.GetArrayLength());
         var owned = catalog.EnumerateArray().Where(i => i.GetProperty("owned").GetBoolean()).Select(i => i.GetProperty("sku").GetString()!).Order().ToArray();
         Assert.Equal(["avatar_fox", "avatar_owl", "back_plain", "theme_graphite"], owned);
 

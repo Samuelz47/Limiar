@@ -19,7 +19,7 @@ public sealed class ConfigTests
         Assert.Equal(2000, cfg.Economy.SignupBonus);
         Assert.Equal(3300, cfg.Economy.DailyLogin.Amounts.Sum());
         Assert.Equal(new AdsConfig(3, 300, 30), cfg.Economy.Ads);
-        Assert.Equal(18, cfg.Economy.Shop.Items.Count);
+        Assert.Equal(20, cfg.Economy.Shop.Items.Count);
         Assert.Equal(1, cfg.Bots.Version);
     }
 

@@ -81,7 +81,7 @@ void main() {
           wallet: wallet,
           nameOf: (sku) =>
               <String, String>{
-                'back_waves': 'Ondas',
+                'back_waves': 'Maré',
                 'theme_night_neon': 'Néon Noturno',
                 'avatar_owl': 'Coruja',
                 'avatar_fox': 'Raposa',
@@ -101,7 +101,7 @@ void main() {
     });
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.text('Jogador_482'), findsOneWidget);
-    expect(find.text('Ondas'), findsOneWidget);
+    expect(find.text('Maré'), findsOneWidget);
     expect(find.text('Néon Noturno'), findsOneWidget);
     expect(find.text('Coruja'), findsOneWidget);
     expect(find.byKey(kAccountPanelKey), findsOneWidget);

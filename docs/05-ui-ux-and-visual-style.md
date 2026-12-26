@@ -192,7 +192,7 @@ Ferramenta: Aseprite ou LibreSprite. Fontes `.aseprite` em `art/` (fora do bundl
 | Categoria | Arquivos | Tamanho (ap) | Qtde |
 |---|---|---|---|
 | Faces de carta (D-019) | `faces/face_<v>.png` + `faces/face_<v>_mini.png`, `v` ∈ `m1`, `1`…`7` (`m1` = −1) | 112×160 e 56×80 px (28×40 e 14×20 ap) | 16 |
-| Versos de carta (`card_back`, `02` §4) | `backs/<sku>.png` + `backs/<sku>_mini.png` para os 6 SKUs | 112×160 e 56×80 px (28×40 e 14×20 ap) | 12 |
+| Versos de carta (`card_back`, `02` §4) | `backs/<sku>.png` + `backs/<sku>_mini.png` para os 8 SKUs; Losangos, Maré, Eclipse e Portal são desenhados por `tools/gen_card_backs.py` (D-238) | 112×160 e 56×80 px (28×40 e 14×20 ap) | 16 |
 | Fichas | `chips/chip_<cor>_top.png` e `chips/chip_<cor>_side.png` para 4 cores (`graphite`, `jade`, `crimson`, `gold`) | 12×12 e 12×3 | 8 |
 | Avatares (`avatar`, `02` §4) | `avatars/<sku>.png` para os 8 SKUs | 64×64 px (32×32 ap) | 8 |
 | Ícones UI | `icons/<nome>.png`: `coin`, `deck`, `limit`, `timer`, `hit`, `stay`, `fold`, `check`, `allin`, `reveal`, `shop`, `gift`, `video`, `settings`, `sound_on`, `sound_off`, `back`, `close`, `lock`, `crown`, `warning`, `wifi_off` | 16×16 | 22 |
@@ -898,3 +898,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior da mesa; fora dela, n
 | 2026-12-26 | D-220 | §4.10.6 (novo, P-657): na Apple, o aviso de pagamento pendente sobrevive a fechar o app, por até 24 h (o prazo do "Pedir para comprar"), por conta, apagado na exclusão; só aviso, sem apagar pacote nem decidir compra; §4.10.3 (linha "Pendente") e §4.10.5 ajustados. Google não muda. Sem asset novo | Mobile & Game Feel Dev |
 | 2026-12-26 | D-231 | App no contrato da D-228 e no `TableSnapshot.ending` (P-28 a P-30, P-40, P-142, P-151, P-710): §4.1 (atalhos `½ POTE`/`POTE` pelo `legal`, texto por `error.reason`, fichas e `payoutAt` copiados do servidor) e §4.3 (aviso de mesa suspensa e de manutenção). Goldens novos do sheet com atalhos e do aviso. Sem asset novo e sem mudança de `protocolVersion` | Mobile & Game Feel Dev |
 | 2026-12-26 | D-237 | §4.2: tela própria de procura de mesa e cartão de sala sem o "N jogando" (decisões do PO no playtest do iPhone). Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |
+| 2026-12-26 | D-238 | §3.3: 8 versos em vez de 6; Losangos e Maré refeitos, Eclipse e Portal novos, desenhados por código com a paleta de §2.1 (P-750) | Mobile & Game Feel Dev (decisão do PO) |

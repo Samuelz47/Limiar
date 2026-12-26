@@ -98,7 +98,7 @@ public sealed class PgShopStore(NpgsqlDataSource dataSource)
             """
             SELECT c.sku, c.type::text, c.name, c.rarity, c.price, (uc.user_id IS NOT NULL)
               FROM cosmetics c LEFT JOIN user_cosmetics uc ON uc.cosmetic_id = c.id AND uc.user_id = @u
-             WHERE c.active ORDER BY c.id
+             WHERE c.active ORDER BY c.price, c.id
             """, conn);
         cmd.Parameters.Add(new NpgsqlParameter<Guid>("u", userId));
         var list = new List<ShopItem>();

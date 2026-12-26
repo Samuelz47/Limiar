@@ -189,6 +189,25 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         Assert.Equal(2, await Count());
     }
 
+    /// <summary>P-750: num banco com o catálogo antigo, entram os versos novos e Ondas vira Maré, na mesma linha (a posse aponta para ela).</summary>
+    [Fact]
+    public async Task New_card_backs_migration_updates_an_old_catalog_in_place()
+    {
+        await using var db = pg.NewContext();
+        var migrator = db.GetService<IMigrator>();
+        async Task<long> WavesId(string name) =>
+            Assert.Single(await pg.QueryAsync($"SELECT id::bigint FROM cosmetics WHERE sku = 'back_waves' AND name = '{name}'", r => r.GetInt64(0)));
+
+        await migrator.MigrateAsync("20261226120000_PurchasePresenter");
+        await db.Database.ExecuteSqlRawAsync(
+            "DELETE FROM cosmetics WHERE sku IN ('back_eclipse', 'back_portal'); UPDATE cosmetics SET name = 'Ondas' WHERE sku = 'back_waves'");
+        var id = await WavesId("Ondas");
+        await migrator.MigrateAsync();
+
+        Assert.Equal(id, await WavesId("Maré"));
+        Assert.Equal(20, Assert.Single(await pg.QueryAsync("SELECT count(*) FROM cosmetics", r => r.GetInt64(0))));
+    }
+
     /// <summary>P-659: a migração da compra em dúvida desce (com o trigger de antes) e sobe de novo.</summary>
     [Fact]
     public async Task Purchase_support_migration_goes_down_and_up()

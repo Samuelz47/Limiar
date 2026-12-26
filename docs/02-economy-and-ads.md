@@ -103,7 +103,7 @@ Tipos: `table_theme` (feltro e cor da mesa, visível só para quem equipou), `ca
 | Épica | 15.000 |
 | Lendária | 35.000 |
 
-### Catálogo inicial (v1.0 — 18 itens)
+### Catálogo inicial (v1.0 — 20 itens)
 
 | SKU | Tipo | Nome | Raridade | Preço |
 |---|---|---|---|---|
@@ -113,9 +113,11 @@ Tipos: `table_theme` (feltro e cor da mesa, visível só para quem equipou), `ca
 | `theme_aurora` | table_theme | Aurora Austral | Lendária | 35.000 |
 | `back_plain` | card_back | Liso | Grátis | 0 |
 | `back_diamonds` | card_back | Losangos | Comum | 2.500 |
-| `back_waves` | card_back | Ondas | Comum | 2.500 |
+| `back_waves` | card_back | Maré | Comum | 2.500 |
 | `back_constellation` | card_back | Constelação | Rara | 6.000 |
+| `back_eclipse` | card_back | Eclipse | Rara | 6.000 |
 | `back_stained_glass` | card_back | Vitral | Épica | 15.000 |
+| `back_portal` | card_back | Portal | Épica | 15.000 |
 | `back_matte_gold` | card_back | Ouro Fosco | Lendária | 35.000 |
 | `avatar_fox` | avatar | Raposa | Grátis | 0 |
 | `avatar_owl` | avatar | Coruja | Grátis | 0 |
@@ -496,3 +498,4 @@ Na tela de compra, antes do botão: quantidade e preço da loja; "Fichas são vi
 | 2026-12-25 | D-213 | M4-T43 (P-568, P-596): §8.3 com a regra dos 18 anos na abertura (menor não entra; sem sinal joga e não compra) e o que acontece com conta que já existe; §8.7: o aviso de repasse no reembolso sai em até 10 min, como o código faz (D-210). Nenhum número da economia mudou | Game Designer & Economista |
 | 2026-12-25 | D-216 | §8.5: compra recusada pode ser finalizada na Apple, para não prender o pacote (P-620); no Google nada muda | Game Designer & Economista |
 | 2026-12-26 | D-225 | Regras paradas: §3.5, vídeo não confirmado aceito na v1.0 (P-197); §7.1, bônus em reinstalação no Android aceito (P-89); §7.2, atendimento não mexe em vínculo de conta (P-639). Nenhum valor, limite ou código muda | Game Designer & Economista |
+| 2026-12-26 | D-238 | §4: versos Losangos e Ondas redesenhados (Ondas passa a se chamar Maré; SKU, preço e posse não mudam) e dois novos, Eclipse (Rara, 6.000) e Portal (Épica, 15.000); a loja lista por preço (P-750) | Game Designer & Economista (decisão do PO) |

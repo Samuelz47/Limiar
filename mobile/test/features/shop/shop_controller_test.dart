@@ -47,11 +47,11 @@ void main() {
     await shop.load();
     await Future<void>.delayed(Duration.zero);
     expect(shop.phase, ShopPhase.ready);
-    expect(shop.items, hasLength(18));
+    expect(shop.items, hasLength(20));
     expect(shop.balance, 3150);
     expect(shop.visibleItems.map((i) => i.type).toSet(), {'table_theme'});
     shop.selectTab(CosmeticType.cardBack);
-    expect(shop.visibleItems, hasLength(6));
+    expect(shop.visibleItems, hasLength(8));
   });
 
   test('comprar: saldo é o do servidor, item vira seu, som e haptic', () async {
@@ -60,7 +60,7 @@ void main() {
     expect(server.balance, 650);
     expect(shop.balance, 650);
     expect(shop.items.firstWhere((i) => i.sku == 'back_waves').owned, isTrue);
-    expect(shop.notice, 'Ondas é seu!');
+    expect(shop.notice, 'Maré é seu!');
     expect(sfxBackend.sounds, contains(Sfx.purchase));
     expect(hapticSink.fired, contains(HapticKind.medium));
     // não equipa sozinho

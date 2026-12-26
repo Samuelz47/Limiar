@@ -25,7 +25,7 @@ void main() {
         <String, Object?>{
           'sku': 'back_waves',
           'type': 'card_back',
-          'name': 'Ondas',
+          'name': 'Maré',
           'rarity': 'common',
           'price': 2500,
           'owned': false,
