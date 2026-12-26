@@ -104,3 +104,15 @@ Vale só para o pedido feito pelo site e **antes da data**. Exclusão feita no a
 ### Desistência da exclusão
 
 > Recebemos o seu pedido para manter a conta. Se os dados baterem com uma exclusão ainda agendada, ela será cancelada. Uma exclusão já concluída não tem volta. Não envie documentos.
+
+## 8. Vínculo com o perfil da loja e acesso à conta (`docs/02` §7.2, P-639)
+
+Vale para **qualquer** mensagem, não só as de idade. O atendimento **nunca**:
+
+- desfaz, move nem cria vínculo com perfil da loja (Google Play Games ou Game Center), nem à mão no banco;
+- entrega o acesso de uma conta a quem escreve;
+- passa fichas ou itens de uma conta para outra.
+
+Um e-mail não prova quem é o dono. Quem salvou no perfil errado continua usando a conta no próprio aparelho, e o dono daquele perfil também consegue abri-la. A única saída é a própria pessoa usar `Perfil → Excluir conta` no app, o que apaga fichas e itens. Quem tem compra pede o reembolso **antes** (§4). A conta nova no mesmo aparelho ou perfil nasce sem o bônus de boas-vindas por 12 meses.
+
+> Olá! Não conseguimos desfazer nem mudar o vínculo da conta com o perfil da loja, nem passar fichas ou itens para outra conta. Isso protege todos os jogadores, porque um e-mail não prova quem é o dono. A única saída é excluir a conta no app, em Perfil → Excluir conta: isso apaga as fichas e os itens e não tem volta. Se você comprou fichas e quer reembolso, peça **antes** de excluir.
