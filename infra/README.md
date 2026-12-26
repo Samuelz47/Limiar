@@ -82,8 +82,7 @@ limite de 512 MB (03 §7; perfil de 1 GB: `PG_MEM_LIMIT=300m` e `PG_SHARED_BUFFE
 | `limiar_app` | **a api** | Não é dono de nada. Sem `ALTER`/`DROP`/`TRUNCATE`/`CREATE`/`TRIGGER`; sem `UPDATE`/`DELETE` nos ledgers; `UPDATE` só nas colunas de `postgres/grants.sql`. Por isso não desliga o trigger append-only (`ALTER TABLE … DISABLE TRIGGER` exige ser dono; SEC-M4L-05) |
 
 A api ainda confere sozinha: com `Persistence__EnforceProductionProfile` ligado (o compose liga; em `Production` já é o padrão, mesmo fora do
-compose), ela **recusa subir** se
-a migração estiver ligada na partida, se o crash recovery estiver desligado ou se a conta conectada for superusuária,
+compose), ela **recusa subir** se a migração estiver ligada na partida, se o crash recovery estiver desligado ou se a conta conectada for superusuária,
 dona das tabelas ou puder criar objetos.
 
 ### Subir o PostgreSQL (staging ou produção)
