@@ -100,17 +100,24 @@ Pontos que o PO confere no Play Console:
 
 Também confira a **privacy manifest** (`PrivacyInfo.xcprivacy`) que o SDK da Google traz no framework, e a do app, no primeiro build.
 
-## 5. Permissões que o SDK mescla no manifesto Android (P-198)
+## 5. Permissões do manifesto mesclado Android (P-198, P-656)
+
+Lidas do APK de release que o `ci-mobile` compila (IDs fictícios; D-221). A lista aprovada, com quem declara cada uma, é `tools/android_permissions.txt`: **permissão nova ou faltando reprova o CI**, `com.android.vending.BILLING` é exigida e localização é proibida.
 
 | Permissão | Quem declara | Para quê | Decisão |
 |---|---|---|---|
-| `android.permission.INTERNET` | app | falar com o servidor e o Google | fica |
-| `com.google.android.gms.permission.AD_ID` | **app, de forma explícita (M4-T28)**; o SDK a mescla de qualquer jeito | ID de publicidade, pedido personalizado (conforme a escolha no UMP) | **fica**. Remover (`tools:node="remove"`) só se o PO decidir por anúncio **sempre** não personalizado, com revisão do Security (muda o que o SDK coleta) |
-| `android.permission.ACCESS_NETWORK_STATE` | SDK e o DataTransport do `billing` (mesclada no build) | saber se há rede | fica (sem ação do app) |
-| `android.permission.ACCESS_ADSERVICES_AD_ID`, `_ATTRIBUTION`, `_CUSTOM_AUDIENCE`, `_TOPICS` | SDK (mescladas no build, Privacy Sandbox) | atribuição e tópicos de anúncio em aparelhos com a API | ficam; sem ação do app. Aparecem no formulário via "Dispositivo ou outros IDs" e "Interações no app" |
-| `com.android.vending.BILLING` | `billing` (mesclada no build) | cobrar pela Play Store | fica (sem ação do app). **Nenhuma permissão de localização vem do `billing`**, apesar de ele trazer o `play-services-location`: conferido nos manifestos das bibliotecas, falta conferir no build |
+| `android.permission.INTERNET` | app e SDKs do Google | falar com o servidor e o Google | fica |
+| `com.google.android.gms.permission.AD_ID` | **app, de forma explícita (M4-T28)**; `play-services-ads-api`, `-ads-identifier` e `-measurement-sdk-api` mesclam de qualquer jeito | ID de publicidade, pedido personalizado (conforme a escolha no UMP) | **fica**. Remover (`tools:node="remove"`) só se o PO decidir por anúncio **sempre** não personalizado, com revisão do Security (muda o que o SDK coleta) |
+| `com.android.vending.BILLING` | `billing` 9.1.0 | cobrar pela Play Store | fica |
+| `android.permission.ACCESS_NETWORK_STATE` | SDK de anúncios, WorkManager e o DataTransport do `billing` | saber se há rede | fica |
+| `android.permission.ACCESS_ADSERVICES_AD_ID`, `_ATTRIBUTION`, `_TOPICS` | `play-services-ads-api` (Privacy Sandbox) | atribuição e tópicos de anúncio em aparelhos com a API | ficam. Aparecem no formulário via "Dispositivo ou outros IDs" e "Interações no app" |
+| `android.permission.WAKE_LOCK` | `play-services-measurement-sdk-api` 20.1.2 e `work-runtime` 2.7.0 (trazidos pelo SDK de anúncios) | manter o processador acordado em tarefa de segundo plano dos kits; o código do app não usa | fica (P-676); permissão normal, sem aviso ao jogador |
+| `android.permission.FOREGROUND_SERVICE` | `work-runtime` 2.7.0 (WorkManager, trazido pelo SDK de anúncios) | serviço em primeiro plano do WorkManager; o código do app não usa | fica (P-676); conferir se o Play Console pede declaração |
+| `tech.mastsoft.limiar.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | `androidx.core` | permissão do próprio app, declarada e usada por ele, que impede outros apps de falar com receivers internos | fica; não é coleta de dado |
 
-**Conferir no primeiro build real** (este ambiente não tem Android SDK): `bundletool dump manifest --bundle app.aab` (ou `apkanalyzer manifest print app.apk`) e comparar com a tabela. Qualquer permissão fora dela volta ao Security.
+**No APK não há:** permissão de localização (apesar de o `billing` trazer o `play-services-location`), `ACCESS_ADSERVICES_CUSTOM_AUDIENCE` (a versão anterior desta tabela a listava) nem `RECEIVE_BOOT_COMPLETED` (o `play-services-ads-api` a remove do WorkManager).
+
+**Falta:** repetir no AAB assinado de produção (`bundletool dump manifest --bundle app.aab`), que leva os IDs reais (P-207). O que o kit de cobrança envia só se mede em aparelho. O iOS não foi conferido.
 
 ## 6. Questionário de classificação (IARC no Play; idade na Apple)
 
@@ -142,6 +149,7 @@ Na Apple, a resposta de jogo de azar frequente dá **18+**. No Play, a faixa é 
 ## Changelog
 | Data | ID | Resumo | Autor |
 |---|---|---|---|
+| 2026-12-26 | D-221 | §5 refeita com o manifesto mesclado do APK de release: entram `WAKE_LOCK`, `FOREGROUND_SERVICE` e a permissão interna do androidx; sai `ACCESS_ADSERVICES_CUSTOM_AUDIENCE`, que não está no APK; a lista passa a ser conferida no CI (P-198, P-656) | Mobile & Game Feel Dev |
 | 2026-12-26 | D-215 | Compra no build (M4-T40): kit de cobrança na introdução, linha própria de uso e diagnóstico (obrigatória), `com.android.vending.BILLING` na §5, pedido de compra na §2; saem os ⏳ da compra (SEC-R253-02, P-624) | Mobile & Game Feel Dev |
 | 2026-12-25 | D-213 | §2, §3 e §4: a faixa de idade é lida no aparelho e não sai dele; o servidor só recebe "compra liberada ou não" (M4-T43) | Game Designer & Economista |
 | 2026-12-24 | D-180 | Compra de fichas (D-184), exclusão e vínculo de conta nas respostas; §6 novo (IARC/Apple); proposta de não rastrear (ATT); sem pontos pendentes de revisão jurídica (M4-T37) | Game Designer & Economista |

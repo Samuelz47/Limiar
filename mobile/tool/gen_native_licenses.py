@@ -6,7 +6,8 @@ Baixa cada texto da fonte oficial, confere o SHA-256 e escreve o Dart. Só bibli
     python3 mobile/tool/gen_native_licenses.py
 
 Ao subir a versão de um SDK: trocar a versão e o SHA-256 aqui e rodar de novo. O script para se o
-arquivo baixado não bater. Cobre os SDKs diretos; o inventário transitivo completo é a P-549.
+arquivo baixado não bater. O inventário completo do release Android está em `tools/android_release_libs.txt`,
+conferido no CI (P-549, D-221).
 """
 
 import base64
@@ -83,6 +84,12 @@ AGE_AARS = [
     ("com.google.android.play", "core-common", "2.0.4",
      "36400824014fc61d9379b13dd1ab13f6514847fb04347c0fdfe618bace78f3ed"),
 ]
+
+# checker-qual (vem do Guava, que o AdMob traz): MIT, com o aviso dentro do próprio jar.
+CHECKER = (
+    "https://repo1.maven.org/maven2/org/checkerframework/checker-qual/3.12.0/checker-qual-3.12.0.jar",
+    "ff10785ac2a357ec5de9c293cb982a2cbb605c0309ea4cc1cb9b9bc6dbe7f3cb",
+)
 
 # O pod do AdMob publicado em https://cdn.cocoapods.org (Google-Mobile-Ads-SDK); o `LICENSE` dele
 # traz os avisos. O do UMP (GoogleUserMessagingPlatform) não traz arquivo de licença.
@@ -170,6 +177,12 @@ def ios_ads_notices():
     return archive.extractfile("./LICENSE").read().decode("utf-8", "replace")
 
 
+def checker_notice():
+    url, sha = CHECKER
+    jar = zipfile.ZipFile(io.BytesIO(checked(fetch(url), sha, "checker-qual")))
+    return jar.read("META-INF/LICENSE.txt").decode("utf-8").strip("\n")
+
+
 def extra_notices(aars, ads):
     """Só os textos que ainda não aparecem em `ads`; os repetidos vão só pelo nome."""
     known = {" ".join(text.split()).lower() for _, text in ads}
@@ -208,6 +221,8 @@ def main():
         "/// Avisos dos AARs da cobrança do Google Play que o AdMob e o Play Games não mostram.\n"
         + packed("kAndroidBillingNotices",
                  json.dumps(extra_notices(BILLING_AARS, ads + games["new"]), ensure_ascii=False)),
+        "/// `META-INF/LICENSE.txt` do checker-qual (MIT).\n"
+        + packed("kAndroidCheckerNotice", json.dumps([[["checker-qual"], checker_notice()]], ensure_ascii=False)),
         f"/// {ANDROID_SDK_TERMS_URL}\n" + packed("kAndroidSdkTerms", android_sdk_terms()),
         "/// `LICENSE` do pod Google-Mobile-Ads-SDK 13.13.0.\n"
         + packed("kIosAdsNotices", ios_ads_notices()),

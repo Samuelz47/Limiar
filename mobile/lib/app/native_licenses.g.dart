@@ -3966,6 +3966,22 @@ const String kAndroidBillingNotices =
     'r7czOgNEy2k4XIBS40+b9LCdDVnPgtxqQNY3HzsyHrsyHXc3HDs0G7uyGTszGLdbi93airsait2Z'
     'ib3v3//9D48++6Ui7gEA';
 
+/// `META-INF/LICENSE.txt` do checker-qual (MIT).
+const String kAndroidCheckerNotice =
+    'H4sIAAAAAAAC/2VS32+bMBD+V0552iTaVdOe9uaA01gjgAxpFpU+EDDBK7Ez21nU/353JG3VTUJC'
+    '/nz3/bjz4+PjrB1U+6zcze9TM86eIpjFFwAWrjmos3XPQFe618r52sT2+OL0fgjw9e7u283RKa9M'
+    'gN0LhEHB/72d+qNGe5x6a7MSFaS6Vcar73QulDto77U1oD0Myikk2rvGBNVF0DulwPbQDo3bqwiC'
+    'hca8AJFhg92FRhtt9tBAi65qg6VhQB5v+3BunMLqDhrvbasbJITOtqcDum0CCfZ6VB4+ke16Vl5b'
+    '6tnnSadTzVgj+ZTq9RLOOgz2FABDB6dboolAm3Y8deTj9XrUB30VofZpXBgfaU8eY5DZCA620z39'
+    '1ZTteNqN2g8RdJq4d6eAoCdwmlZEWb5YB16NaAwpNJqfAr/7m4rI/ZHGGq6D8oScB3v4mEWjo/7k'
+    'DIqqqamzOLhJ85dqAyFU39txtGdK11rTaQrlp9VVeNns7B815bk8CWMD2r24oEUc39d7vfJDM46w'
+    'U9epobJGLsJeIzly4AM+Ad2McLRukvw36u1kYcmhzBfVhkkOooRC5g8i4Qnuk5UI1LMINqJa5usK'
+    'sEayrNpCvgCWbeGHyJII+M9C8rKEXNZGrIpUcARFFqfrRGT3MMfGLMcnK/DhIm+VA2leuQQviW3F'
+    'ZbzEI5uLVFTbqDYLUWXEusglMCiYrES8TpmEYi2LvORoIEHeTGQLiTJ8xbPqFmURA/6AByiXLE1J'
+    'qzZsjQEkWYQ4L7ZS3C8rWOZpwhGcc/TG5im/aGGuOGViFUHCVuyeT1050mA8qrsYhM2SE0aKDL+4'
+    'EnlGSeI8qyQeIwwqq7fejSh5BEyKkmaykPkKM9JMsSWfWLAx4xcamjd8WAyW0Hld8jdGSDhLkQyX'
+    'lH1c4+3s6ekvdUQZuZYEAAA=';
+
 /// https://developer.android.com/studio/terms
 const String kAndroidSdkTerms =
     'H4sIAAAAAAAC/8VbW5caOZJ+n1+h45epOofGXZd2X+YJV2GbaQpqgbK3HgUIUDvJZPJSmP31+0WE'
