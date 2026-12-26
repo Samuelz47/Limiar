@@ -73,7 +73,7 @@ void main() {
     expect(find.byKey(const Key('shop-price')), findsNWidgets(3));
   });
 
-  testWidgets('abas Verso e Avatar mostram os 6 versos e os 8 avatares', (
+  testWidgets('abas Verso e Avatar mostram os 8 versos e os 8 avatares', (
     tester,
   ) async {
     await show(tester);
@@ -81,6 +81,8 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('shop-item-back_matte_gold')), findsOneWidget);
     expect(find.byKey(const Key('preview-back_waves')), findsOneWidget);
+    expect(find.byKey(const Key('preview-back_eclipse')), findsOneWidget);
+    expect(find.byKey(const Key('preview-back_portal')), findsOneWidget);
     await tester.tap(find.text('AVATAR'));
     await tester.pump();
     expect(find.byKey(const Key('shop-item-avatar_phoenix')), findsOneWidget);

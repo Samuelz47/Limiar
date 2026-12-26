@@ -1,5 +1,6 @@
--- Catálogo inicial da loja (02 §4, 18 itens). Idempotente: o preço/nome/raridade do catálogo seguem este arquivo,
--- mas `active` e a posse dos usuários nunca são tocados. Aplicado pela migração ShopSeed (recurso embutido).
+-- Catálogo inicial da loja (02 §4, 20 itens). Idempotente: o preço/nome/raridade do catálogo seguem este arquivo,
+-- mas `active` e a posse dos usuários nunca são tocados. Aplicado pelas migrações ShopSeed e NewCardBacks
+-- (recurso embutido). Mudou este arquivo depois de publicado? Crie outra migração que o aplique de novo.
 INSERT INTO cosmetics (sku, type, name, rarity, price) VALUES
   ('theme_graphite', 'table_theme', 'Grafite', 'free', 0),
   ('theme_night_neon', 'table_theme', 'Néon Noturno', 'rare', 6000),
@@ -7,9 +8,11 @@ INSERT INTO cosmetics (sku, type, name, rarity, price) VALUES
   ('theme_aurora', 'table_theme', 'Aurora Austral', 'legendary', 35000),
   ('back_plain', 'card_back', 'Liso', 'free', 0),
   ('back_diamonds', 'card_back', 'Losangos', 'common', 2500),
-  ('back_waves', 'card_back', 'Ondas', 'common', 2500),
+  ('back_waves', 'card_back', 'Maré', 'common', 2500),
   ('back_constellation', 'card_back', 'Constelação', 'rare', 6000),
+  ('back_eclipse', 'card_back', 'Eclipse', 'rare', 6000),
   ('back_stained_glass', 'card_back', 'Vitral', 'epic', 15000),
+  ('back_portal', 'card_back', 'Portal', 'epic', 15000),
   ('back_matte_gold', 'card_back', 'Ouro Fosco', 'legendary', 35000),
   ('avatar_fox', 'avatar', 'Raposa', 'free', 0),
   ('avatar_owl', 'avatar', 'Coruja', 'free', 0),

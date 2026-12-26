@@ -72,7 +72,7 @@ void main() {
     final backs = tester
         .widgetList<SeatCardTile>(find.byType(SeatCardTile))
         .where((c) => c.value == null && c.backSku == 'back_waves');
-    expect(backs, isNotEmpty, reason: 'B deve ver o verso Ondas de A');
+    expect(backs, isNotEmpty, reason: 'B deve ver o verso Maré de A');
     // as cartas viradas dos outros oponentes continuam com o verso padrão
     expect(
       tester

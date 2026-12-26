@@ -104,7 +104,7 @@ public sealed class Review141SecurityTests(PgContainerFixture fx)
         var skus = catalog.EnumerateArray()
             .Concat(economy.RootElement.GetProperty("shop").GetProperty("items").EnumerateArray())
             .Select(i => i.GetProperty("sku").GetString()!).ToList();
-        Assert.Equal(36, skus.Count);
+        Assert.Equal(40, skus.Count);
         Assert.All(skus, sku => Assert.True(ShopEndpoints.IsSku(sku), sku));
         Assert.True(ShopEndpoints.IsSku(new string('a', 40)));
     }
@@ -216,7 +216,7 @@ public sealed class Review141AppRoleTests(DbRolesFixture fx) : IClassFixture<DbR
         Assert.Equal("avatar_fox", (await shop.GetEquippedAsync(user))["avatar"]); // conta sem user_equipped
         Assert.Equal(EquipStatus.Equipped, await shop.EquipAsync(user, "avatar", "avatar_owl"));
         Assert.Equal("avatar_owl", (await shop.GetEquippedAsync(user))["avatar"]);
-        Assert.Equal(18, (await shop.GetCatalogAsync(user))!.Count);
+        Assert.Equal(20, (await shop.GetCatalogAsync(user))!.Count);
 
         var ghost = Guid.NewGuid();
         Assert.Empty(await shop.GetEquippedAsync(ghost));

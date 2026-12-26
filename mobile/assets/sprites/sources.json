@@ -1,23 +1,19 @@
 {
   "backs/back_diamonds.png": {
-    "trilha": "A",
-    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
-    "seed": 2665664455,
-    "variacao": "r1 v1",
-    "prompt": "pixel art, game asset, flat shading, limited palette, dark graphite and deep emerald green with matte gold accents, clean 1px dark outline, light from top-left, crisp pixels, no anti-aliasing, no gradients, centered, plain flat background, playing card back, full vertical card, repeating diamond lattice pattern, thin matte gold lines on dark graphite, small diamond studs at intersections, symmetrical, rounded rectangle card shape, narrow gold border",
-    "negativo": "photo, realistic, 3d render, blurry, smooth gradient, anti-aliasing, glow, neon, rainbow, text, letters, watermark, signature, logo, frame border, brand, character, face, hands, busy background, noise, jpeg artifacts",
-    "render": "896x1280",
-    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+    "trilha": "B",
+    "metodo": "script Pillow (tools/gen_card_backs.py)"
   },
   "backs/back_diamonds_mini.png": {
-    "trilha": "A",
-    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
-    "seed": 2665664455,
-    "variacao": "r1 v1",
-    "prompt": "pixel art, game asset, flat shading, limited palette, dark graphite and deep emerald green with matte gold accents, clean 1px dark outline, light from top-left, crisp pixels, no anti-aliasing, no gradients, centered, plain flat background, playing card back, full vertical card, repeating diamond lattice pattern, thin matte gold lines on dark graphite, small diamond studs at intersections, symmetrical, rounded rectangle card shape, narrow gold border",
-    "negativo": "photo, realistic, 3d render, blurry, smooth gradient, anti-aliasing, glow, neon, rainbow, text, letters, watermark, signature, logo, frame border, brand, character, face, hands, busy background, noise, jpeg artifacts",
-    "render": "896x1280",
-    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900; mini = mesma arte reduzida para 56x80"
+    "trilha": "B",
+    "metodo": "script Pillow (tools/gen_card_backs.py)"
+  },
+  "backs/back_eclipse.png": {
+    "trilha": "B",
+    "metodo": "script Pillow (tools/gen_card_backs.py)"
+  },
+  "backs/back_eclipse_mini.png": {
+    "trilha": "B",
+    "metodo": "script Pillow (tools/gen_card_backs.py)"
   },
   "backs/back_plain.png": {
     "trilha": "B",
@@ -27,25 +23,21 @@
     "trilha": "B",
     "metodo": "script Pillow (scripts/make_trackB.py do pipeline de assets)"
   },
+  "backs/back_portal.png": {
+    "trilha": "B",
+    "metodo": "script Pillow (tools/gen_card_backs.py)"
+  },
+  "backs/back_portal_mini.png": {
+    "trilha": "B",
+    "metodo": "script Pillow (tools/gen_card_backs.py)"
+  },
   "backs/back_waves.png": {
-    "trilha": "A",
-    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
-    "seed": 505398833,
-    "variacao": "r1 v6",
-    "prompt": "pixel art, game asset, flat shading, limited palette, dark graphite and deep emerald green with matte gold accents, clean 1px dark outline, light from top-left, crisp pixels, no anti-aliasing, no gradients, centered, plain flat background, playing card back, full vertical card, rolling wave lines pattern, ordered dither shading, dark emerald felt tones, soft stepped waves, symmetrical, rounded rectangle card shape, narrow border",
-    "negativo": "photo, realistic, 3d render, blurry, smooth gradient, anti-aliasing, glow, neon, rainbow, text, letters, watermark, signature, logo, frame border, brand, character, face, hands, busy background, noise, jpeg artifacts",
-    "render": "896x1280",
-    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+    "trilha": "B",
+    "metodo": "script Pillow (tools/gen_card_backs.py)"
   },
   "backs/back_waves_mini.png": {
-    "trilha": "A",
-    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
-    "seed": 505398833,
-    "variacao": "r1 v6",
-    "prompt": "pixel art, game asset, flat shading, limited palette, dark graphite and deep emerald green with matte gold accents, clean 1px dark outline, light from top-left, crisp pixels, no anti-aliasing, no gradients, centered, plain flat background, playing card back, full vertical card, rolling wave lines pattern, ordered dither shading, dark emerald felt tones, soft stepped waves, symmetrical, rounded rectangle card shape, narrow border",
-    "negativo": "photo, realistic, 3d render, blurry, smooth gradient, anti-aliasing, glow, neon, rainbow, text, letters, watermark, signature, logo, frame border, brand, character, face, hands, busy background, noise, jpeg artifacts",
-    "render": "896x1280",
-    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900; mini = mesma arte reduzida para 56x80"
+    "trilha": "B",
+    "metodo": "script Pillow (tools/gen_card_backs.py)"
   },
   "brand/app_icon_32.png": {
     "trilha": "C",

@@ -45,7 +45,7 @@ Atualizado na M4-T32 (D-185, 2026-12-24). O detalhe de origem está em [`LICENSE
 
 ## 4. Conferência dos nomes dos itens da loja (`docs/02` §4)
 
-Foram lidos os 18 SKUs: Grafite, Néon Noturno, Cobre & Carvão, Aurora Austral, Liso, Losangos, Ondas, Constelação, Vitral, Ouro Fosco, Raposa, Coruja, Gato de Óculos, Autômato, Lobo, Dragão de Papel, Astronauta, Fênix. São nomes comuns do português, sem marca de terceiros nem personagem protegido. "Dragão de Papel" e "Astronauta" são genéricos; nenhuma ação.
+Foram lidos os 20 SKUs: Grafite, Néon Noturno, Cobre & Carvão, Aurora Austral, Liso, Losangos, Maré, Constelação, Eclipse, Vitral, Portal, Ouro Fosco, Raposa, Coruja, Gato de Óculos, Autômato, Lobo, Dragão de Papel, Astronauta, Fênix. São nomes comuns do português, sem marca de terceiros nem personagem protegido. "Dragão de Papel" e "Astronauta" são genéricos; nenhuma ação.
 
 ## 5. Pendências novas (para o `STATUS.md`, registradas pelo Orquestrador depois)
 
