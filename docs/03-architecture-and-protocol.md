@@ -221,6 +221,15 @@ A recusa `RATE_LIMITED` não fica guardada na idempotência: o mesmo `commandId`
 | `CLIENT_OUTDATED` | `pv` abaixo do mínimo |
 | `SERVER_DRAINING` | Deploy em andamento; não aceita novos assentos. Também é a recusa genérica do assento quando a carteira falhou no buy-in (fila, P-95 a; buy-in incerto, §5 regra 7) ou a mesa não respondeu a tempo (§4), e da entrada e da recompra enquanto a api está sem a trava de instância (§5 regra 4; passa quando ela é retomada) |
 
+**`error.reason`** (D-228): campo opcional ao lado de `code` e `message`, só quando o código sozinho não diz a verdade ao jogador. O código não muda, então o app que não conhece o motivo segue funcionando; motivo desconhecido se ignora.
+
+| `reason` | Quando | O que dizer ao jogador |
+|---|---|---|
+| `REBUY_PENDING` | `Rebuy` cuja carteira não confirmou o débito ou o estorno (§5 regra 7), a repetição dele, ou outra recompra no mesmo assento enquanto isso não se resolve | A recompra não entrou na mesa. Se o valor saiu da carteira, ele volta sozinho. Não é manutenção do servidor |
+| `TABLE_SUSPENDED` | `Rebuy` numa mesa suspensa (`04` A7.2) | A mesa vai encerrar no fim da mão; não há recompra nela |
+
+Depois que o estorno se resolve, a repetição do mesmo `commandId` devolve só a recusa gravada, sem `reason`.
+
 ### 3.5 Objetos comuns
 
 ```json
@@ -245,7 +254,7 @@ A recusa `RATE_LIMITED` não fica guardada na idempotência: o mesmo `commandId`
 
 // Legal de Betting (só no payload do jogador da vez; os outros recebem "legal": null)
 { "canCheck": true, "callAmount": 0, "canFold": false,
-  "minBet": 10, "minRaiseTo": null, "maxRaiseTo": 540, "allInAmount": 540 }
+  "minBet": 10, "minRaiseTo": null, "maxRaiseTo": 540, "allInAmount": 540, "halfPotTo": 20, "potTo": 40 }
 
 // Legal de HitOrStay
 { "canHit": true, "canStay": true }
@@ -266,6 +275,7 @@ A recusa `RATE_LIMITED` não fica guardada na idempotência: o mesmo `commandId`
 | `minRaiseTo` | int64 \| null | `currentBet + minRaiseIncrement` | `null` se ninguém apostou (use `minBet`), se a ação foi fechada por all-in incompleto para quem já agiu (`01` §5.2, BET-05) ou se o stack não cobre o aumento mínimo (só resta `allIn`). `raise` só é aceito com `minRaiseTo ≠ null` |
 | `maxRaiseTo` | int64 \| null | `roundContrib + stack` | `null` exatamente quando `minBet` e `minRaiseTo` são ambos `null` (não há `bet`/`raise` com valor). `bet`/`raise` exigem `amount ∈ [minBet ou minRaiseTo, maxRaiseTo]` |
 | `allInAmount` | int64 \| null | `stack` | `null` se a ação foi fechada por all-in incompleto (BET-05) **e** `stack > callAmount`: o jogador só pode `call` ou `fold`, e `PlaceBet{action:"allIn"}` → `ILLEGAL_ACTION`. Se `stack ≤ toCall`, vem preenchido (o all-in é um call por menos). O jogador da vez sempre tem `stack > 0`, então o valor nunca é `0` |
+| `halfPotTo` / `potTo` | int64 \| null | Alvos prontos dos atalhos ½ POTE e POTE (`01` §5.2.1, D-228): o `amount` a mandar em `bet`/`raise` | `null` juntos, exatamente quando `maxRaiseTo` é `null`. Senão, sempre dentro de `[minBet ou minRaiseTo, maxRaiseTo]`; podem ser iguais entre si ou ao all-in |
 
 **`Legal` de HitOrStay**: `canHit = deckCount > 0`; `canStay` é sempre `true`.
 
@@ -274,37 +284,43 @@ A recusa `RATE_LIMITED` não fica guardada na idempotência: o mesmo `commandId`
 | `type` | Destinatário | Payload |
 |---|---|---|
 | `TableSnapshot` | Individual | Estado completo projetado (abaixo) |
-| `SeatChanged` | Mesa | `{ "seat": {Seat} }` sem `isYou` e sem `cards` (regra de entrega 1) |
+| `SeatChanged` | Mesa | `{ "seat": {Seat} }` sem `isYou` e sem `cards` (regra de entrega 1). No fim da mão, também `"handCleared": true` (regra 6) |
 | `HandStarted` | Mesa | `{ "handNumber": 418, "buttonSeat": 4, "firstToActSeat": 0, "ante": 10, "participants": [0,1,2,3,4], "deckCount": 35 }` |
-| `AntesPosted` | Mesa | `{ "posted": [{ "seat": 0, "amount": 10, "allIn": false }], "pots": [{Pot}] }` |
+| `AntesPosted` | Mesa | `{ "posted": [{ "seat": 0, "amount": 10, "allIn": false, "stack": 530, "handContrib": 10, "status": "active" }], "pots": [{Pot}] }` (regra 7) |
 | `LimitRolled` | Mesa | `{ "limit": 9 }` |
 | `CardsDealt` | Individual | Seu: `{ "yourCards": [{Card},{Card},{Card}], "deckCount": 20 }`. Dos outros: `{ "yourCards": null, "deckCount": 20 }` |
 | `RevealPhaseStarted` | Mesa | `{ "deadline": 1796320810123 }` |
 | `PlayerReady` | Mesa | `{ "seat": 3 }` (já escolheu; **não** diz qual carta) |
 | `CardsRevealed` | Mesa | `{ "reveals": [{ "seat": 0, "value": 5, "auto": false }] }` + o seu inclui `"slot"` |
 | `TurnStarted` | Individual* | `{ "turnId": 57, "seat": 2, "phase": "Betting", "bettingRound": 1, "deadline": 1796320820123, "legal": {Legal} \| null }` |
-| `BetPlaced` | Mesa | `{ "seat": 2, "action": "raise", "chipsAdded": 110, "roundContrib": 120, "stack": 420, "currentBet": 120, "potTotal": 250, "auto": false }` |
-| `BettingRoundEnded` | Mesa | `{ "round": 1, "uncalledReturned": [{ "seat": 2, "amount": 60 }], "pots": [{Pot}] }` |
+| `BetPlaced` | Mesa | `{ "seat": 2, "action": "raise", "chipsAdded": 110, "roundContrib": 120, "stack": 420, "currentBet": 120, "potTotal": 250, "auto": false, "handContrib": 130, "status": "active" }` (regra 7) |
+| `BettingRoundEnded` | Mesa | `{ "round": 1, "uncalledReturned": [{ "seat": 2, "amount": 60 }], "pots": [{Pot}], "seats": [{ "seat": 2, "stack": 480, "handContrib": 70, "status": "active" }] }` (regra 7) |
 | `PlayerHit` | Mesa | `{ "seat": 1, "card": { "faceUp": true, "value": -1, "origin": "hit" }, "cardCount": 4, "deckCount": 14 }` |
 | `PlayerStayed` | Mesa | `{ "seat": 1, "auto": false }` |
 | `HitPhaseEnded` | Mesa | `{ "reason": "allStayed" }` ou `"deckEmpty"` |
 | `ShowdownRevealed` | Mesa | Abaixo |
 | `PotsAwarded` | Mesa | Abaixo |
-| `HandEnded` | Mesa | `{ "nextHandAt": 1796320861000 }` |
+| `HandEnded` | Mesa | `{ "nextHandAt": 1796320861000, "payoutAt": 1796320859000 }` (regra 8) |
 | `AfkStrike` | Mesa | `{ "seat": 3, "strikes": 1 }` |
 | `PlayerRemoved` | Mesa + individual | `{ "seat": 3, "reason": "afk" }` (`afk \| left \| broke \| sessionReplaced`). Entrega: regra 3 |
 | `RebuyOffer` | Individual (só o dono) | `{ "deadline": 1796320871000, "min": 200, "max": 1000, "walletBalance": 3150 }`. Os demais recebem `SeatChanged` na mesma versão (regra 2) |
-| `ServerNotice` | Todos | `{ "code": "DRAINING", "message": "Atualização em 5 min." }` |
+| `ServerNotice` | Todos (`DRAINING`) ou só a mesa (`TABLE_SUSPENDED`, regra 9) | `{ "code": "DRAINING", "message": "Atualização em 5 min." }` |
 
 \* `TurnStarted` vai para a mesa toda; só o jogador da vez recebe `legal` preenchido, e só se o turno ainda está aberto (regra 4).
 
 **Regras de entrega** (D-024; descrevem o que o `Projector`/`EventRouting` da M2-T4 já fazem). Todas existem para cumprir §3.2: cada evento de domínio gera exatamente um `stateVersion`, e toda conexão do grupo da mesa recebe exatamente um frame de cada versão. Nenhum evento de domínio é omitido.
 
-1. **Eventos internos viram `SeatChanged`.** Eventos do motor sem forma própria neste contrato (`AutoActionTaken`, `PlayerForfeited`, `PlayerSeated`, `SeatStatusChanged`, `SeatFreed`, `PlayerRebought`) saem como `SeatChanged` com o estado **público** do assento afetado no fim do lote. Se fossem omitidos, abririam um buraco de versão e forçariam `Resync`. O `Seat` de um `SeatChanged` não tem `isYou` nem `cards`, porque o mesmo frame vai para todos, inclusive o dono. O cliente atualiza o resto do assento e **mantém as cartas que já conhece** (as cartas só chegam por `CardsDealt`, `CardsRevealed`, `PlayerHit`, `ShowdownRevealed` e `TableSnapshot`). Pode haver `SeatChanged` repetido ou sem mudança visível: aplicar é idempotente.
+1. **Eventos internos viram `SeatChanged`.** Eventos do motor sem forma própria neste contrato (`AutoActionTaken`, `PlayerForfeited`, `PlayerSeated`, `SeatStatusChanged`, `SeatFreed`, `PlayerRebought`, `HandCleared`) saem como `SeatChanged` com o estado **público** do assento afetado no fim do lote. Se fossem omitidos, abririam um buraco de versão e forçariam `Resync`. O `Seat` de um `SeatChanged` não tem `isYou` nem `cards`, porque o mesmo frame vai para todos, inclusive o dono. O cliente atualiza o resto do assento e **mantém as cartas que já conhece** (as cartas só chegam por `CardsDealt`, `CardsRevealed`, `PlayerHit`, `ShowdownRevealed` e `TableSnapshot`). Pode haver `SeatChanged` repetido ou sem mudança visível: aplicar é idempotente.
 2. **`RebuyOffer` só para o dono.** Na versão da oferta, o dono recebe `RebuyOffer` (com o próprio `walletBalance`) e todos os demais, sentados ou não, recebem `SeatChanged` do assento dele.
 3. **`PlayerRemoved` vai ao grupo e ao removido.** O mesmo payload e o mesmo `stateVersion` vão para o grupo da mesa (menos o removido) e, por endereço individual, para o removido. Assim ele recebe exatamente uma cópia, mesmo que já tenha saído do grupo.
 4. **`TurnStarted` superado no mesmo lote sai com `legal: null`.** O `legal` é calculado sobre o estado do fim do lote do `TableActor`. Se outro evento do mesmo lote já encerrou aquele turno (`turnId`/assento diferentes do turno atual), o `TurnStarted` sai com `legal: null` também para o jogador da vez. O cliente não trata isso como erro e espera o próximo evento. Se ainda houver turno aberto, ele chega num `TurnStarted` posterior com `legal` preenchido.
 5. **`playerId` opaco.** Ver §3.5: id por mesa, sem relação com `userId` e sem distinguir bot de humano.
+6. **Fim da mão explícito** (P-29, D-228). Todo `HandCleanup` emite primeiro **um** `SeatChanged` com `"handCleared": true`, mesmo que nenhum assento mude. É o sinal para tirar da mesa cartas, potes, limite e contribuições (volta a `WaitingForPlayers`), sem olhar a troca do `handId`. O `seat` dele é o do botão da mão, com o estado público normal: nada nele fala da mão que acabou, e o frame é o mesmo para todos. Os outros assentos que mudaram vêm nos `SeatChanged` seguintes. Fora do cleanup o campo não existe.
+7. **Fichas em valor final** (P-28, D-228). `stack`, `handContrib` e `status` são os do assento logo depois do evento: o cliente copia, não soma `amount` nem `chipsAdded`. Em `BettingRoundEnded`, `seats` traz todos os assentos da mão, na ordem de ação, já com a aposta não paga devolvida; o `roundContrib` de todos volta a 0.
+8. **`Showdown` → `Payout`** (P-30, D-228). `payoutAt` é o instante, no relógio do servidor, em que a fase passa a `Payout`; é o mesmo que decide a `phase` do snapshot. Por W.O., a mão já termina em `Payout` e `payoutAt` é o `serverTime` do evento. Quem recebe um snapshot em `Showdown` ainda não tem esse horário (P-710).
+9. **Mesa suspensa** (P-151, D-228). Quando a mesa é suspensa (`04` A7.2), as conexões dela recebem uma vez `ServerNotice { "code": "TABLE_SUSPENDED" }`, com o `tableId` da mesa e `stateVersion` 0 (fora da sequência, não abre buraco), antes do `PlayerRemoved`. Quem reconecta antes de sair recebe o aviso logo depois do snapshot; pode chegar repetido. O que ele quer dizer: a mesa encerra no fim da mão por falha do servidor, a mão em andamento não conta no dinheiro, e o valor devolvido é o último gravado, que pode diferir do stack na tela.
+
+Os campos da D-228 são **aditivos**: opcionais no schema, sempre enviados pelo servidor, ignorados pelo app que não os conhece. Por isso não há tipo de evento novo nem mudança de `protocolVersion`.
 
 **TableSnapshot** (exemplo para o jogador no assento 0, fase de compras):
 
@@ -1832,3 +1848,4 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 | 2026-12-26 | D-218 | §3.9.6, §3.9.9, §3.9.15 e §5.2 (P-659; Security revisa, toca ledger): comandos `compra creditar` e `compra liberar` para a recusa em dúvida da Apple; coluna `released_at`, função `limiar_credit_doubtful_purchase` e exceção no trigger (migração `PurchaseSupport`); IAP-50 a IAP-52. §7 (P-651): os 64 MB do site na tabela e a soma refeita. `protocolVersion` igual | Backend & Engine Dev |
 | 2026-12-26 | D-222 | §3.8.6 e §7 (P-97; Security revisa): perfil de produção do banco ligado por padrão em `Production`, desligar só com `false` explícito e aviso no log; §5 (P-87, SEC-M4L-06): a carteira do PostgreSQL só aceita o id no formato canônico | Backend & Engine Dev |
 | 2026-12-26 | D-223 | P-654 (Security revisa): §5.3, o backup diário respeita a trava de restauração: banco preso, sem a trava ou ilegível não gera dump nem apaga cópia antiga. P-692 (SEC-PRE-02): §3.8.6, destino com arquivos que o `crypt` não abre não passa por "nunca houve lista" | Backend & Engine Dev |
+| 2026-12-26 | D-228 | §3.4, §3.5 e §3.6 (Security revisa, toca a projeção): o app para de fazer conta de fichas. Valores finais de fichas em `AntesPosted`, `BetPlaced` e `BettingRoundEnded` (P-28); `SeatChanged.handCleared` (P-29); `HandEnded.payoutAt` (P-30); `halfPotTo`/`potTo` no `Legal` (P-40, conta em `01` §5.2.1); o estouro da própria mão (P-50) segue sem sinal do servidor (`04` A2.1); `error.reason` na recompra (P-142) e `ServerNotice TABLE_SUSPENDED` (P-151). Campo ou motivo no lugar de evento ou código novo porque o app instalado e o da `main` seguem funcionando sem mudança. `protocolVersion` igual | Backend & Engine Dev |

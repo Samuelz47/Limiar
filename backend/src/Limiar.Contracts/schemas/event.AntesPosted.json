@@ -16,6 +16,33 @@
           },
           "allIn": {
             "type": "boolean"
+          },
+          "stack": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "default": null
+          },
+          "handContrib": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "default": null
+          },
+          "status": {
+            "enum": [
+              "empty",
+              "waiting",
+              "active",
+              "folded",
+              "stayed",
+              "allIn",
+              "sittingOut",
+              null
+            ],
+            "default": null
           }
         },
         "required": [

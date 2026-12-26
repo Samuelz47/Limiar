@@ -31,10 +31,12 @@ public abstract record LegalDtoBase;
 /// <summary>
 /// <c>Legal</c> de Betting (03 §3.5, D-024). Todos os campos estão sempre presentes no fio; <c>null</c> = "essa ação
 /// não está disponível agora" e nunca é trocado por <c>0</c>. <paramref name="AllInAmount"/> é <c>null</c> quando a
-/// ação foi fechada por all-in incompleto (BET-05) e o stack passa do valor a pagar.
+/// ação foi fechada por all-in incompleto (BET-05) e o stack passa do valor a pagar. <paramref name="HalfPotTo"/> e
+/// <paramref name="PotTo"/> (P-40, 01 §5.2.1) são <c>null</c> juntos, quando <paramref name="MaxRaiseTo"/> é <c>null</c>.
 /// </summary>
 public sealed record BettingLegalDto(
-    bool CanCheck, long CallAmount, bool CanFold, long? MinBet, long? MinRaiseTo, long? MaxRaiseTo, long? AllInAmount)
+    bool CanCheck, long CallAmount, bool CanFold, long? MinBet, long? MinRaiseTo, long? MaxRaiseTo, long? AllInAmount,
+    long? HalfPotTo = null, long? PotTo = null)
     : LegalDtoBase;
 
 public sealed record HitOrStayLegalDto(bool CanHit, bool CanStay) : LegalDtoBase;

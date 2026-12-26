@@ -83,12 +83,13 @@ public sealed class Inv02ReactionTests(ITestOutputHelper output)
 
         var ledger = h.Wallet.Ledger.Count;
         var rebuy = await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("r2-depois"));
-        Assert.Equal(ErrorCodes.ServerDraining, rebuy.ErrorCode);
+        Assert.Equal((ErrorCodes.ServerDraining, ErrorReasons.TableSuspended), (rebuy.ErrorCode, rebuy.Reason)); // P-142/P-151
         Assert.Equal(ledger, h.Wallet.Ledger.Count); // sem débito
 
         await h.AdvanceUntilAsync(() => !h.Registry.TryGetTable(a.TableId, out _));
         await h.SettleAsync();
         output.WriteLine($"ChipsInSystem={h.ChipsInSystem} granted={h.Granted}");
+        Assert.Equal([a.TableId], h.Listener.Suspended); // um aviso por mesa
         Assert.Equal(0, h.Escrow.TotalStack);
         Assert.Equal(h.Granted, h.ChipsInSystem); // P-160: o excesso do bug injetado não é pago
         AssertAlert(h, IntegrityLog.LedgerInv02, a.TableId);

@@ -74,17 +74,20 @@ public sealed record SeatLocation(string TableId, int Seat, string PlayerId);
 /// <param name="SignupDeviceHash">Do claim <see cref="HubClaims.SignupDeviceHash"/>: o aparelho do cadastro (03 §3.8.5).</param>
 public sealed record PlayerContext(string UserId, string? DisplayName, string? DeviceHash, string? RemoteIp, string? SignupDeviceHash = null);
 
-/// <summary>Resultado de uma operação do gateway: sucesso (com <c>stateVersion</c> quando há mesa) ou código de erro.</summary>
-public sealed record GatewayResult(string? ErrorCode, long? StateVersion)
+/// <summary>
+/// Resultado de uma operação do gateway: sucesso (com <c>stateVersion</c> quando há mesa) ou código de erro, com o
+/// <c>error.reason</c> (<see cref="ErrorReasons"/>) quando houver.
+/// </summary>
+public sealed record GatewayResult(string? ErrorCode, long? StateVersion, string? Reason = null)
 {
     public bool Ok => ErrorCode is null;
 
     public static GatewayResult Success(long? stateVersion = null) => new(null, stateVersion);
 
-    public static GatewayResult Fail(string errorCode)
+    public static GatewayResult Fail(string errorCode, string? reason = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(errorCode);
-        return new GatewayResult(errorCode, null);
+        return new GatewayResult(errorCode, null, reason);
     }
 
     /// <summary>

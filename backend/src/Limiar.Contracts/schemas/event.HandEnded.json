@@ -5,6 +5,13 @@
   "properties": {
     "nextHandAt": {
       "type": "integer"
+    },
+    "payoutAt": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "default": null
     }
   },
   "required": [

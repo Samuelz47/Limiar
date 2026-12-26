@@ -244,7 +244,7 @@ public sealed class TableHub(
             HubLog.UnknownErrorCode(logger, code);
             code = ErrorCodes.WrongPhase;
         }
-        return HubAcks.Fail(commandId, code);
+        return HubAcks.Fail(commandId, code, result.Reason);
     }
 
     private PlayerContext Player()

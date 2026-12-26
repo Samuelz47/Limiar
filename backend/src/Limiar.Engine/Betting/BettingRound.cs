@@ -160,7 +160,11 @@ internal static class BettingRound
         var next = state with { Players = state.Players.SetItem(seat, p), Betting = b };
         var events = ImmutableArray.CreateBuilder<DomainEvent>();
         events.Add(new BetPlaced(seat, action, added, p.RoundContrib, p.Stack, b.CurrentBet,
-            next.Players.Values.Sum(x => x.HandContrib), auto));
+            next.Players.Values.Sum(x => x.HandContrib), auto)
+        {
+            HandContrib = p.HandContrib,
+            Status = p.Status,
+        });
         if (auto)
             events.Add(new AutoActionTaken(seat, TimeoutReason));
 
@@ -231,7 +235,10 @@ internal static class BettingRound
             .ToList());
 
         var round = state.BettingRound!.Value;
-        events.Add(new BettingRoundEnded(round, returned, pots, skipped));
+        events.Add(new BettingRoundEnded(round, returned, pots, skipped)
+        {
+            Seats = [.. state.ActionOrder.Select(s => SeatChips.Of(players[s]))],
+        });
 
         var next = state with { Players = players, Betting = null, Pots = pots, ToActSeat = null, TurnDeadlineMs = 0 };
         if (LiveCount(next) > 1 && round == 1)

@@ -75,7 +75,7 @@ public sealed class LegalProjectionTests
         var allIn = t.HandEvents.OfType<BetPlaced>().Single(b => b.Action == Engine.Betting.BetAction.AllIn);
         Assert.Equal((order[2], 190L), (allIn.Seat, allIn.ChipsAdded));
 
-        const string closed = """{"canCheck":false,"callAmount":90,"canFold":true,"minBet":null,"minRaiseTo":null,"maxRaiseTo":null,"allInAmount":null}""";
+        const string closed = """{"canCheck":false,"callAmount":90,"canFold":true,"minBet":null,"minRaiseTo":null,"maxRaiseTo":null,"allInAmount":null,"halfPotTo":null,"potTo":null}""";
         var ownTurns = t.HandFrames
             .Where(f => f.Type == EventTypes.TurnStarted && f.Recipient is FrameRecipient.Player)
             .Select(f => (Seat: ((FrameRecipient.Player)f.Recipient).Seat, Legal: f.Envelope.GetProperty("payload").GetProperty("legal")))

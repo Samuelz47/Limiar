@@ -44,7 +44,7 @@ public sealed class RebuyUncertainTests
         var r1 = await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("k"));
         await h.SettleAsync();
 
-        Assert.Equal(ErrorCodes.ServerDraining, r1.ErrorCode);
+        Assert.Equal((ErrorCodes.ServerDraining, ErrorReasons.RebuyPending), (r1.ErrorCode, r1.Reason)); // P-142
         Assert.Equal(3, flaky.TopUpCalls);
         Assert.Equal((1L, 1), (h.Matchmaker.UncertainRebuys, h.Matchmaker.RetainedSeats));
         Assert.Equal(0, Rebought(h, seat));
@@ -54,9 +54,10 @@ public sealed class RebuyUncertainTests
 
         // P-94: a repetição não responde "aplicada", não debita e não vai à mesa; outro valor é INVALID_AMOUNT; outra
         // recompra no assento retido espera o estorno.
-        Assert.Equal(ErrorCodes.ServerDraining, (await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("k"))).ErrorCode);
-        Assert.Equal(ErrorCodes.InvalidAmount, (await h.Matchmaker.RebuyAsync("a", 50, Cmd.Id("k"))).ErrorCode);
-        Assert.Equal(ErrorCodes.ServerDraining, (await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("k2"))).ErrorCode);
+        var pending = MatchmakingResult.Fail(ErrorCodes.ServerDraining, ErrorReasons.RebuyPending);
+        Assert.Equal(pending, await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("k")));
+        Assert.Equal(MatchmakingResult.Fail(ErrorCodes.InvalidAmount), await h.Matchmaker.RebuyAsync("a", 50, Cmd.Id("k")));
+        Assert.Equal(pending, await h.Matchmaker.RebuyAsync("a", 100, Cmd.Id("k2")));
         await h.SettleAsync();
         Assert.Equal(ledger, h.Wallet.Ledger.Count);
         Assert.Equal(0, Rebought(h, seat));

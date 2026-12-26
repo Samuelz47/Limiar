@@ -67,10 +67,16 @@ internal static class SeatProjection
         // Leaving = já removido (PlayerRemoved enviado), assento só fica livre no cleanup: aparece como desistente.
         SeatStatus.Leaving when player is null => WireStatus.Folded,
         _ when player is null => WireStatus.Active,
-        _ when player.Folded => WireStatus.Folded,
-        _ when player.AllIn => WireStatus.AllIn,
-        _ when player.Stayed => WireStatus.Stayed,
-        _ => WireStatus.Active,
+        _ => Status(player.Status),
+    };
+
+    public static WireStatus Status(PlayerStatus status) => status switch
+    {
+        PlayerStatus.Folded => WireStatus.Folded,
+        PlayerStatus.AllIn => WireStatus.AllIn,
+        PlayerStatus.Stayed => WireStatus.Stayed,
+        PlayerStatus.Active => WireStatus.Active,
+        _ => throw new ArgumentOutOfRangeException(nameof(status), status, null),
     };
 
     /// <summary>Cartas do assento na visão de <paramref name="viewerSeat"/> (vazio fora da mão).</summary>

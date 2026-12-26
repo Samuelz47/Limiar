@@ -1,6 +1,10 @@
-using Limiar.Engine.Table;
+using System.Collections.Concurrent;
+using System.Text.Json;
+using Limiar.Contracts;
+using Limiar.Contracts.Public;
 using Limiar.Server.Matchmaking;
 using Limiar.Server.Tables;
+using RemovalReason = Limiar.Engine.Table.RemovalReason;
 
 namespace Limiar.Server.Hubs;
 
@@ -39,8 +43,19 @@ public sealed class TableSubscriptions(
     ConnectionRegistry connections,
     SignalRFrameDispatcher dispatcher,
     SnapshotBuilder snapshots,
+    TimeProvider time,
     ILogger<TableSubscriptions> log) : ITableSubscriptions, IMatchmakingListener
 {
+    /// <summary>
+    /// Verdadeiro para qualquer gatilho de 04 A7: a mão em curso não conta no dinheiro e a saída é paga pelo escrow, isto é,
+    /// pelo último valor que o servidor gravou.
+    /// </summary>
+    internal const string TableSuspendedMessage =
+        "Mesa encerrada por uma falha do servidor. A mão em andamento não conta: você recebe o último saldo gravado na mesa.";
+
+    // Mesas suspensas (raras, só por bug): quem reconecta antes de sair da mesa também recebe o aviso.
+    private readonly ConcurrentDictionary<string, byte> _suspended = new(StringComparer.Ordinal);
+
     public Task SubscribeAsync(ClientConnection connection)
     {
         ArgumentNullException.ThrowIfNull(connection);
@@ -64,6 +79,18 @@ public sealed class TableSubscriptions(
     public void OnQueueFailed(string userId, string errorCode) =>
         log.LogInformation("Fila do matchmaking: {UserId} saiu sem sentar ({Code})", userId, errorCode);
 
+    public void OnTableSuspended(string tableId)
+    {
+        _suspended[tableId] = 0;
+        dispatcher.Notify(tableId, SuspendedNotice(tableId));
+    }
+
+    private JsonElement SuspendedNotice(string tableId) =>
+        JsonSerializer.SerializeToElement(
+            new EventEnvelope<ServerNoticePayload>(EventTypes.ServerNotice, tableId, null, 0,
+                time.GetUtcNow().ToUnixTimeMilliseconds(), new ServerNoticePayload(NoticeCodes.TableSuspended, TableSuspendedMessage)),
+            ContractJson.Options);
+
     private async Task AttachAsync(SeatAssignment seat, ClientConnection connection, bool fromClient)
     {
         if (!tables.TryGetTable(seat.TableId, out var table)) return;
@@ -75,6 +102,10 @@ public sealed class TableSubscriptions(
             var attached = await (fromClient
                 ? table.Actor.InvokeFromClientAsync(seat.PlayerId, Attach)
                 : table.Actor.InvokeAsync(Attach)).ConfigureAwait(false);
+            // Depois de inscrever: suspensa antes disto, o aviso sai aqui; depois, sai no OnTableSuspended. Nos dois ao mesmo
+            // tempo sai duas vezes, e o aviso é idempotente.
+            if (attached && _suspended.ContainsKey(seat.TableId))
+                connection.TryEnqueue(SuspendedNotice(seat.TableId));
             if (attached)
                 log.LogDebug("Conexão {ConnectionId} inscrita na mesa {TableId} (assento {Seat})", connection.ConnectionId, seat.TableId, seat.Seat);
         }

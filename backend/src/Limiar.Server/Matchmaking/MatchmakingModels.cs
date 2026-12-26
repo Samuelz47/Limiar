@@ -58,12 +58,15 @@ public sealed record JoinResult(JoinStatus Status, SeatAssignment? Seat, string?
 /// Resposta de <c>CancelAsync</c>, <c>LeaveAsync</c> e <c>RebuyAsync</c> (mesmos dados do <c>GatewayResult</c> do hub:
 /// <c>ErrorCode</c> nulo = ok; <c>StateVersion</c> da mesa depois do comando, quando houve mesa).
 /// </summary>
-public sealed record MatchmakingResult(string? ErrorCode, long? StateVersion = null)
+/// <param name="ErrorCode">Código da recusa, ou nulo.</param>
+/// <param name="StateVersion">Versão da mesa.</param>
+/// <param name="Reason"><c>error.reason</c> da recusa (<c>Limiar.Contracts.ErrorReasons</c>), se o código sozinho não basta.</param>
+public sealed record MatchmakingResult(string? ErrorCode, long? StateVersion = null, string? Reason = null)
 {
     public bool Ok => ErrorCode is null;
 
     public static MatchmakingResult Success(long? stateVersion = null) => new(null, stateVersion);
-    public static MatchmakingResult Fail(string code) => new(code);
+    public static MatchmakingResult Fail(string code, string? reason = null) => new(code, Reason: reason);
 }
 
 /// <summary>
@@ -80,6 +83,9 @@ public interface IMatchmakingListener
 
     /// <summary>Saiu da fila sem sentar (ex.: saldo acabou antes da vaga abrir).</summary>
     void OnQueueFailed(string userId, string errorCode);
+
+    /// <summary>A mesa foi suspensa (04 A7.2, P-151). Chamado uma vez por mesa, antes de ela mandar todos sair.</summary>
+    void OnTableSuspended(string tableId) { }
 }
 
 /// <summary>Não notifica ninguém.</summary>

@@ -42,6 +42,13 @@
         },
         "message": {
           "type": "string"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
         }
       },
       "required": [

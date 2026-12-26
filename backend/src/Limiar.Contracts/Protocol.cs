@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Limiar.Contracts;
 
 /// <summary>Versão do protocolo (docs/03 §3.1, `pv`).</summary>
@@ -61,7 +63,12 @@ public static class ErrorCodes
 }
 
 /// <summary>Erro de comando (docs/03 §3.3).</summary>
-public sealed record ErrorDto(string Code, string Message);
+/// <param name="Code">Um de <see cref="ErrorCodes"/>.</param>
+/// <param name="Message">Texto genérico por código.</param>
+/// <param name="Reason">Um de <see cref="ErrorReasons"/>, quando o código sozinho não diz a verdade; senão não vai no fio.</param>
+public sealed record ErrorDto(
+    string Code, string Message,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reason = null);
 
 /// <summary>Resposta de todo comando (docs/03 §3.3). Sucesso: Ok + StateVersion; falha: Ok=false + Error.</summary>
 public sealed record CommandAck(bool Ok, Guid CommandId, long? StateVersion = null, ErrorDto? Error = null);

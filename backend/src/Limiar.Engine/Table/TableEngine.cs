@@ -232,6 +232,7 @@ public static class TableEngine
             return TableResult.Fail(state, TableError.WrongPhase);
 
         var events = ImmutableArray.CreateBuilder<DomainEvent>();
+        events.Add(new HandCleared(state.Hand!.HandId, state.Hand.ButtonSeat));
         var seats = state.Seats;
         for (var i = 0; i < HandRules.SeatCount; i++)
         {

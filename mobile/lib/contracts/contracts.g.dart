@@ -221,22 +221,34 @@ final class AntePostedDto {
     required this.seat,
     required this.amount,
     required this.allIn,
+    this.stack,
+    this.handContrib,
+    this.status,
   });
 
   factory AntePostedDto.fromJson(Map<String, dynamic> json) => AntePostedDto(
         seat: reqField(json, 'seat', asInt),
         amount: reqField(json, 'amount', asInt),
         allIn: reqField(json, 'allIn', asBool),
+        stack: optField(json, 'stack', asInt),
+        handContrib: optField(json, 'handContrib', asInt),
+        status: optField(json, 'status', SeatStatus.fromWire),
       );
 
   final int seat;
   final int amount;
   final bool allIn;
+  final int? stack;
+  final int? handContrib;
+  final SeatStatus? status;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
         'seat': seat,
         'amount': amount,
         'allIn': allIn,
+        if (stack case final v?) 'stack': v,
+        if (handContrib case final v?) 'handContrib': v,
+        if (status case final v?) 'status': v.wire,
       };
 
   @override
@@ -245,14 +257,20 @@ final class AntePostedDto {
       other is AntePostedDto &&
           deepEquals(other.seat, seat) &&
           deepEquals(other.amount, amount) &&
-          deepEquals(other.allIn, allIn);
+          deepEquals(other.allIn, allIn) &&
+          deepEquals(other.stack, stack) &&
+          deepEquals(other.handContrib, handContrib) &&
+          deepEquals(other.status, status);
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
         AntePostedDto,
         deepHash(seat),
         deepHash(amount),
-        deepHash(allIn)
+        deepHash(allIn),
+        deepHash(stack),
+        deepHash(handContrib),
+        deepHash(status)
       ]);
 
   @override
@@ -308,6 +326,8 @@ final class BetPlacedPayload extends ServerEventPayload {
     required this.currentBet,
     required this.potTotal,
     required this.auto,
+    this.handContrib,
+    this.status,
   });
 
   factory BetPlacedPayload.fromJson(Map<String, dynamic> json) =>
@@ -320,6 +340,8 @@ final class BetPlacedPayload extends ServerEventPayload {
         currentBet: reqField(json, 'currentBet', asInt),
         potTotal: reqField(json, 'potTotal', asInt),
         auto: reqField(json, 'auto', asBool),
+        handContrib: optField(json, 'handContrib', asInt),
+        status: optField(json, 'status', SeatStatus.fromWire),
       );
 
   final int seat;
@@ -330,6 +352,8 @@ final class BetPlacedPayload extends ServerEventPayload {
   final int currentBet;
   final int potTotal;
   final bool auto;
+  final int? handContrib;
+  final SeatStatus? status;
 
   @override
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -341,6 +365,8 @@ final class BetPlacedPayload extends ServerEventPayload {
         'currentBet': currentBet,
         'potTotal': potTotal,
         'auto': auto,
+        if (handContrib case final v?) 'handContrib': v,
+        if (status case final v?) 'status': v.wire,
       };
 
   @override
@@ -354,7 +380,9 @@ final class BetPlacedPayload extends ServerEventPayload {
           deepEquals(other.stack, stack) &&
           deepEquals(other.currentBet, currentBet) &&
           deepEquals(other.potTotal, potTotal) &&
-          deepEquals(other.auto, auto);
+          deepEquals(other.auto, auto) &&
+          deepEquals(other.handContrib, handContrib) &&
+          deepEquals(other.status, status);
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
@@ -366,7 +394,9 @@ final class BetPlacedPayload extends ServerEventPayload {
         deepHash(stack),
         deepHash(currentBet),
         deepHash(potTotal),
-        deepHash(auto)
+        deepHash(auto),
+        deepHash(handContrib),
+        deepHash(status)
       ]);
 
   @override
@@ -383,6 +413,8 @@ final class BettingLegalDto implements LegalDto {
     required this.minRaiseTo,
     required this.maxRaiseTo,
     required this.allInAmount,
+    this.halfPotTo,
+    this.potTo,
   });
 
   factory BettingLegalDto.fromJson(Map<String, dynamic> json) =>
@@ -394,6 +426,8 @@ final class BettingLegalDto implements LegalDto {
         minRaiseTo: optField(json, 'minRaiseTo', asInt),
         maxRaiseTo: optField(json, 'maxRaiseTo', asInt),
         allInAmount: optField(json, 'allInAmount', asInt),
+        halfPotTo: optField(json, 'halfPotTo', asInt),
+        potTo: optField(json, 'potTo', asInt),
       );
 
   final bool canCheck;
@@ -403,6 +437,8 @@ final class BettingLegalDto implements LegalDto {
   final int? minRaiseTo;
   final int? maxRaiseTo;
   final int? allInAmount;
+  final int? halfPotTo;
+  final int? potTo;
 
   @override
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -413,6 +449,8 @@ final class BettingLegalDto implements LegalDto {
         'minRaiseTo': minRaiseTo,
         'maxRaiseTo': maxRaiseTo,
         'allInAmount': allInAmount,
+        if (halfPotTo case final v?) 'halfPotTo': v,
+        if (potTo case final v?) 'potTo': v,
       };
 
   @override
@@ -425,7 +463,9 @@ final class BettingLegalDto implements LegalDto {
           deepEquals(other.minBet, minBet) &&
           deepEquals(other.minRaiseTo, minRaiseTo) &&
           deepEquals(other.maxRaiseTo, maxRaiseTo) &&
-          deepEquals(other.allInAmount, allInAmount);
+          deepEquals(other.allInAmount, allInAmount) &&
+          deepEquals(other.halfPotTo, halfPotTo) &&
+          deepEquals(other.potTo, potTo);
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
@@ -436,7 +476,9 @@ final class BettingLegalDto implements LegalDto {
         deepHash(minBet),
         deepHash(minRaiseTo),
         deepHash(maxRaiseTo),
-        deepHash(allInAmount)
+        deepHash(allInAmount),
+        deepHash(halfPotTo),
+        deepHash(potTo)
       ]);
 
   @override
@@ -449,6 +491,7 @@ final class BettingRoundEndedPayload extends ServerEventPayload {
     required this.round,
     required this.uncalledReturned,
     required this.pots,
+    this.seats,
   });
 
   factory BettingRoundEndedPayload.fromJson(Map<String, dynamic> json) =>
@@ -457,17 +500,21 @@ final class BettingRoundEndedPayload extends ServerEventPayload {
         uncalledReturned: reqField(json, 'uncalledReturned',
             asList((v) => UncalledReturnedDto.fromJson(asMap(v)))),
         pots: reqField(json, 'pots', asList((v) => PotDto.fromJson(asMap(v)))),
+        seats: optField(
+            json, 'seats', asList((v) => SeatChipsDto.fromJson(asMap(v)))),
       );
 
   final int round;
   final List<UncalledReturnedDto> uncalledReturned;
   final List<PotDto> pots;
+  final List<SeatChipsDto>? seats;
 
   @override
   Map<String, dynamic> toJson() => <String, dynamic>{
         'round': round,
         'uncalledReturned': [for (final e in uncalledReturned) e.toJson()],
         'pots': [for (final e in pots) e.toJson()],
+        if (seats case final v?) 'seats': [for (final e in v) e.toJson()],
       };
 
   @override
@@ -476,14 +523,16 @@ final class BettingRoundEndedPayload extends ServerEventPayload {
       other is BettingRoundEndedPayload &&
           deepEquals(other.round, round) &&
           deepEquals(other.uncalledReturned, uncalledReturned) &&
-          deepEquals(other.pots, pots);
+          deepEquals(other.pots, pots) &&
+          deepEquals(other.seats, seats);
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
         BettingRoundEndedPayload,
         deepHash(round),
         deepHash(uncalledReturned),
-        deepHash(pots)
+        deepHash(pots),
+        deepHash(seats)
       ]);
 
   @override
@@ -721,19 +770,23 @@ final class ErrorDto {
   const ErrorDto({
     required this.code,
     required this.message,
+    this.reason,
   });
 
   factory ErrorDto.fromJson(Map<String, dynamic> json) => ErrorDto(
         code: reqField(json, 'code', asString),
         message: reqField(json, 'message', asString),
+        reason: optField(json, 'reason', asString),
       );
 
   final String code;
   final String message;
+  final String? reason;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
         'code': code,
         'message': message,
+        if (reason case final v?) 'reason': v,
       };
 
   @override
@@ -741,11 +794,12 @@ final class ErrorDto {
       identical(this, other) ||
       other is ErrorDto &&
           deepEquals(other.code, code) &&
-          deepEquals(other.message, message);
+          deepEquals(other.message, message) &&
+          deepEquals(other.reason, reason);
 
   @override
-  int get hashCode =>
-      Object.hashAll(<Object?>[ErrorDto, deepHash(code), deepHash(message)]);
+  int get hashCode => Object.hashAll(
+      <Object?>[ErrorDto, deepHash(code), deepHash(message), deepHash(reason)]);
 
   @override
   String toString() => 'ErrorDto(${toJson()})';
@@ -817,28 +871,34 @@ final class EventEnvelope {
 final class HandEndedPayload extends ServerEventPayload {
   const HandEndedPayload({
     required this.nextHandAt,
+    this.payoutAt,
   });
 
   factory HandEndedPayload.fromJson(Map<String, dynamic> json) =>
       HandEndedPayload(
         nextHandAt: reqField(json, 'nextHandAt', asInt),
+        payoutAt: optField(json, 'payoutAt', asInt),
       );
 
   final int nextHandAt;
+  final int? payoutAt;
 
   @override
   Map<String, dynamic> toJson() => <String, dynamic>{
         'nextHandAt': nextHandAt,
+        if (payoutAt case final v?) 'payoutAt': v,
       };
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is HandEndedPayload && deepEquals(other.nextHandAt, nextHandAt);
+      other is HandEndedPayload &&
+          deepEquals(other.nextHandAt, nextHandAt) &&
+          deepEquals(other.payoutAt, payoutAt);
 
   @override
-  int get hashCode =>
-      Object.hashAll(<Object?>[HandEndedPayload, deepHash(nextHandAt)]);
+  int get hashCode => Object.hashAll(
+      <Object?>[HandEndedPayload, deepHash(nextHandAt), deepHash(payoutAt)]);
 
   @override
   String toString() => 'HandEndedPayload(${toJson()})';
@@ -1984,31 +2044,87 @@ final class RevealWindowDto {
 final class SeatChangedPayload extends ServerEventPayload {
   const SeatChangedPayload({
     required this.seat,
+    this.handCleared,
   });
 
   factory SeatChangedPayload.fromJson(Map<String, dynamic> json) =>
       SeatChangedPayload(
         seat: reqField(json, 'seat', (v) => SeatDto.fromJson(asMap(v))),
+        handCleared: optField(json, 'handCleared', asBool),
       );
 
   final SeatDto seat;
+  final bool? handCleared;
 
   @override
   Map<String, dynamic> toJson() => <String, dynamic>{
         'seat': seat.toJson(),
+        if (handCleared case final v?) 'handCleared': v,
       };
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is SeatChangedPayload && deepEquals(other.seat, seat);
+      other is SeatChangedPayload &&
+          deepEquals(other.seat, seat) &&
+          deepEquals(other.handCleared, handCleared);
 
   @override
-  int get hashCode =>
-      Object.hashAll(<Object?>[SeatChangedPayload, deepHash(seat)]);
+  int get hashCode => Object.hashAll(
+      <Object?>[SeatChangedPayload, deepHash(seat), deepHash(handCleared)]);
 
   @override
   String toString() => 'SeatChangedPayload(${toJson()})';
+}
+
+/// Schema `event.BettingRoundEnded.seats[]`.
+final class SeatChipsDto {
+  const SeatChipsDto({
+    required this.seat,
+    required this.stack,
+    required this.handContrib,
+    required this.status,
+  });
+
+  factory SeatChipsDto.fromJson(Map<String, dynamic> json) => SeatChipsDto(
+        seat: reqField(json, 'seat', asInt),
+        stack: reqField(json, 'stack', asInt),
+        handContrib: reqField(json, 'handContrib', asInt),
+        status: reqField(json, 'status', SeatStatus.fromWire),
+      );
+
+  final int seat;
+  final int stack;
+  final int handContrib;
+  final SeatStatus status;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'seat': seat,
+        'stack': stack,
+        'handContrib': handContrib,
+        'status': status.wire,
+      };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SeatChipsDto &&
+          deepEquals(other.seat, seat) &&
+          deepEquals(other.stack, stack) &&
+          deepEquals(other.handContrib, handContrib) &&
+          deepEquals(other.status, status);
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        SeatChipsDto,
+        deepHash(seat),
+        deepHash(stack),
+        deepHash(handContrib),
+        deepHash(status)
+      ]);
+
+  @override
+  String toString() => 'SeatChipsDto(${toJson()})';
 }
 
 /// Schema `common.Seat`.

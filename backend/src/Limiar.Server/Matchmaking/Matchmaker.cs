@@ -869,16 +869,19 @@ public sealed class Matchmaker : IAsyncDisposable
         if (await _s.Wallet.FindTopUpAsync(request).ConfigureAwait(false) is { } recorded)
             return Replayed(slot, request, recorded);
         if (slot.SuspendedBy is not null)
-            return MatchmakingResult.Fail(ErrorCodes.ServerDraining); // mesa suspensa (04 A7.2): sem dinheiro novo
+            return MatchmakingResult.Fail(ErrorCodes.ServerDraining, ErrorReasons.TableSuspended); // 04 A7.2: sem dinheiro novo
         if (slot.Retained.ContainsKey(a.Seat))
-            return MatchmakingResult.Fail(ErrorCodes.ServerDraining); // recompra incerta no assento esperando o estorno
+            return MatchmakingResult.Fail(ErrorCodes.ServerDraining, ErrorReasons.RebuyPending); // outra, incerta, esperando o estorno
 
         var check = await CheckRebuyAsync(slot, a, amount).ConfigureAwait(false);
         if (check is not null)
             return MatchmakingResult.Fail(check);
 
         var r = await TopUpAndSubmitAsync(slot, a.PlayerId, request).ConfigureAwait(false);
-        return r.Ok ? MatchmakingResult.Success(slot.Actor.Current.StateVersion) : MatchmakingResult.Fail(r.Code!);
+        if (r.Ok)
+            return MatchmakingResult.Success(slot.Actor.Current.StateVersion);
+        // P-142: ficou incerta agora. O código é o que vai para a carteira; o motivo diz ao jogador o que houve.
+        return MatchmakingResult.Fail(r.Code!, _pendingRebuys.ContainsKey(key) ? ErrorReasons.RebuyPending : null);
     }
 
     /// <summary>
@@ -903,7 +906,9 @@ public sealed class Matchmaker : IAsyncDisposable
         var same = pending.Request with { IdempotencyKey = request.IdempotencyKey } == request;
         _log.LogWarning("Matchmaker: recompra {Key} repetida na mesa {TableId} com o estorno pendente: recusa {Code}",
             request.IdempotencyKey, slot.Id, same ? pending.Refusal : ErrorCodes.InvalidAmount);
-        return MatchmakingResult.Fail(same ? pending.Refusal : ErrorCodes.InvalidAmount);
+        return same
+            ? MatchmakingResult.Fail(pending.Refusal, ErrorReasons.RebuyPending)
+            : MatchmakingResult.Fail(ErrorCodes.InvalidAmount);
     }
 
     /// <summary>
@@ -2016,6 +2021,7 @@ public sealed class Matchmaker : IAsyncDisposable
         slot.FillTimer = null;
         Interlocked.Increment(ref _suspendedTables);
         IntegrityLog.TableSuspended(_log, trigger, slot.Id);
+        _listener.OnTableSuspended(slot.Id); // antes do drain: o aviso chega antes do PlayerRemoved (P-151)
         await PostToTableAsync(slot, "drain da mesa suspensa", slot.Actor.DrainAsync()).ConfigureAwait(false);
     }
 

@@ -33,6 +33,26 @@
     },
     "auto": {
       "type": "boolean"
+    },
+    "handContrib": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "default": null
+    },
+    "status": {
+      "enum": [
+        "empty",
+        "waiting",
+        "active",
+        "folded",
+        "stayed",
+        "allIn",
+        "sittingOut",
+        null
+      ],
+      "default": null
     }
   },
   "required": [

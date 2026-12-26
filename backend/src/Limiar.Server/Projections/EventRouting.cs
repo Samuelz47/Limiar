@@ -42,7 +42,7 @@ public sealed record EventRouteInfo(EventRoute Route, string WireType, string? O
 /// recebe todas as versões (03 §3.2), então pular um evento abriria um buraco de versão e forçaria um
 /// <c>Resync</c>. Eventos internos sem forma própria no contrato (<see cref="AutoActionTaken"/>,
 /// <see cref="PlayerForfeited"/>) e os de assento (<see cref="PlayerSeated"/>, <see cref="SeatStatusChanged"/>,
-/// <see cref="SeatFreed"/>, <see cref="PlayerRebought"/>) saem como <c>SeatChanged</c> com o estado público do
+/// <see cref="SeatFreed"/>, <see cref="PlayerRebought"/>, <see cref="HandCleared"/>) saem como <c>SeatChanged</c> com o estado público do
 /// assento — payload existente, idempotente e sem dado oculto.
 /// </para>
 /// </summary>
@@ -77,6 +77,7 @@ public static class EventRouting
         [typeof(RebuyOffered)] = new(EventRoute.PerSeat, EventTypes.RebuyOffer, OthersWireType: EventTypes.SeatChanged),
         [typeof(ShowdownRevealed)] = new(EventRoute.Table, EventTypes.ShowdownRevealed),
         [typeof(PotsAwarded)] = new(EventRoute.Table, EventTypes.PotsAwarded),
+        [typeof(HandCleared)] = new(EventRoute.Table, EventTypes.SeatChanged),
         [typeof(HandEnded)] = new(EventRoute.Table, EventTypes.HandEnded),
     }.ToFrozenDictionary();
 

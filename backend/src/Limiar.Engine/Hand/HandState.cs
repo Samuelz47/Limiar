@@ -22,7 +22,31 @@ public sealed record PlayerHand(
     bool Stayed,
     bool AllIn,
     long HandContrib,
-    long RoundContrib);
+    long RoundContrib)
+{
+    /// <summary>Situação pública do assento na mão (03 §3.5 <c>status</c>), na ordem desistiu → all-in → parou → ativo.</summary>
+    public PlayerStatus Status =>
+        Folded ? PlayerStatus.Folded : AllIn ? PlayerStatus.AllIn : Stayed ? PlayerStatus.Stayed : PlayerStatus.Active;
+}
+
+/// <summary>Situação de um assento dentro da mão. Só depende de ações e fichas, nunca de cartas.</summary>
+public enum PlayerStatus
+{
+    Active,
+    Stayed,
+    AllIn,
+    Folded,
+}
+
+/// <summary>Fichas e situação de um assento logo depois de um evento (P-28): valores finais, para o cliente só copiar.</summary>
+public readonly record struct SeatChips(int Seat, long Stack, long HandContrib, PlayerStatus Status)
+{
+    public static SeatChips Of(PlayerHand p)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        return new SeatChips(p.Seat, p.Stack, p.HandContrib, p.Status);
+    }
+}
 
 /// <summary>
 /// Estado completo e imutável de uma mão (03 §2.3). <c>Deck</c> é o restante (índice 0 = topo).

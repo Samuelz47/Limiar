@@ -35,6 +35,20 @@
         "integer",
         "null"
       ]
+    },
+    "halfPotTo": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "default": null
+    },
+    "potTo": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "default": null
     }
   },
   "required": [

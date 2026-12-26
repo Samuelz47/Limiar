@@ -302,6 +302,7 @@ Framework: xUnit + FluentAssertions + FsCheck. Todo teste usa `SeededRandomSourc
 | BET-08 | Apostas | Sobra 1 não desistente na rodada 1 | Payout por W.O., sem compras, sem showdown |
 | BET-09 | Apostas | Aposta não paga (POT-03) | 180 devolvidos antes do `BuildPots` |
 | BET-10 | Apostas | Stack < ante | All-in no ante, elegível só ao pote principal |
+| BET-11 | Apostas | Atalhos ½ POTE e POTE (`01` §5.2.1) | 20/40, 100/160 e 360/510 no exemplo; todo atalho é aceito pelo motor em 1.500 mãos ao acaso; `null` sem aposta ou aumento com valor |
 | HIT-01 | Compras | Ordem das voltas | Primeiro a agir → sentido horário, pulando quem parou ou desistiu |
 | HIT-02 | Compras | Jogador all-in | Participa das compras |
 | HIT-03 | Compras | Estourado pode puxar | Aceito; −1 o salva (RANK-01) |
@@ -343,10 +344,12 @@ Framework: xUnit + FluentAssertions + FsCheck. Todo teste usa `SeededRandomSourc
 | PROJ-05 | Duas mãos idênticas em stacks/apostas, mas cartas diferentes | `legal` idêntico byte a byte |
 | PROJ-06 | Reconexão no meio da mão (nova conexão) | `TableSnapshot` correto; a conexão antiga não recebe mais nada |
 | PROJ-07 | `TableSnapshot` de S em `Dealing.ChoosingReveal` (`03` §3.6 `reveal`), com o mesmo estado público (mesmo `stateVersion` e `serverTime`) e escolhas diferentes dos outros assentos: (a) outro assento escolheu slot 0 × slot 2; (b) outro assento escolheu e trocou × só escolheu; (c) S ainda não escolheu × S escolheu | (a) e (b): snapshot de S idêntico byte a byte. `reveal.readySeats` = assentos com `PlayerReady` nesta mão; `reveal.deadline` = `RevealPhaseStarted.deadline`; `reveal.yourChoice` = `{slot:null}` → `{slot:n}` só para S; em qualquer outra fase `reveal: null` |
+| PROJ-08 | Mesmas fichas e apostas, cartas diferentes: `AntesPosted`, `BetPlaced`, `BettingRoundEnded` e `HandEnded` | Payloads idênticos (os valores finais e o `payoutAt` não dependem de cartas) |
 | HUB-01 | Comando com `tableId` de outra mesa | `NOT_SEATED` + log de segurança |
 | HUB-02 | Mesmo `commandId` 2× | Mesmo ack, efeito aplicado 1 vez |
 | HUB-03 | 50 comandos em 1 s | `RATE_LIMITED`; desconexão no 3º excesso |
 | HUB-04 | Gap de `stateVersion` | O cliente de teste chama `Resync` e converge |
+| HUB-05 | Mesa suspensa (`03` §3.6 regra 9) | `ServerNotice TABLE_SUSPENDED` só nas conexões dela, com `stateVersion` 0, e de novo depois do snapshot de quem reconecta |
 | LED-01 | 2 compras simultâneas com saldo para 1 | 1 sucesso, 1 `402`; saldo ≥ 0 |
 | LED-02 | Callback SSV repetido 5× | 1 crédito |
 | LED-03 | 4º anúncio no dia | Recusado pelo UNIQUE |
@@ -502,3 +505,4 @@ Violação → o simulador para, grava `failure-<seed>-<handNumber>.json` (estad
 | 2026-12-26 | D-222 | A6: o guard do perfil de produção é padrão em Production (P-97); A4: 429 configurado num lugar só (P-138). Nenhum item marcado | Backend & Engine Dev (Security revisou no #260) |
 | 2026-12-26 | D-218 | A6 e B2: IAP-50 a IAP-52, compra em dúvida na Apple (P-659, #262). Nenhum item marcado | Backend & Engine Dev (Security revisou) |
 | 2026-12-26 | D-226 | A6: risco da P-666 (conta de menor sem suspensão nem exclusão imediata) aceito pelo PO na v1.0; o Security tinha recomendado corrigir | Security & Anti-Cheat (decisão do PO) |
+| 2026-12-26 | D-228 | B1 e B2: testes novos BET-11, PROJ-08 e HUB-05 (contrato da `03` D-228). Nenhum item marcado | Backend & Engine Dev (Security revisa) |

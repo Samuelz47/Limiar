@@ -23,11 +23,11 @@ internal static class HubAcks
 
     public static bool IsKnown(string code) => Messages.ContainsKey(code);
 
-    public static ErrorDto Error(string code) => new(code, Messages[code]);
+    public static ErrorDto Error(string code, string? reason = null) => new(code, Messages[code], reason);
 
     public static CommandAck Ok(Guid commandId, long? stateVersion) => new(true, commandId, stateVersion);
 
-    public static CommandAck Fail(Guid commandId, string code) => new(false, commandId, null, Error(code));
+    public static CommandAck Fail(Guid commandId, string code, string? reason = null) => new(false, commandId, null, Error(code, reason));
 
     public static CommandAck<T> Fail<T>(Guid commandId, string code) => new(false, commandId, default, null, Error(code));
 }

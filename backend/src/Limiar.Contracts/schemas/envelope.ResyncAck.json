@@ -265,6 +265,20 @@
                             "integer",
                             "null"
                           ]
+                        },
+                        "halfPotTo": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "default": null
+                        },
+                        "potTo": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "default": null
                         }
                       },
                       "required": [
@@ -393,6 +407,13 @@
         },
         "message": {
           "type": "string"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
         }
       },
       "required": [
