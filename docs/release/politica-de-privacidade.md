@@ -67,6 +67,8 @@ O pagamento é feito **só pela App Store ou pelo Google Play**: **nós não rec
 | Atendimento da compra | Cada reembolso ou revisão que fazemos à mão, com a data, o motivo e quem operou |
 | Liberação por idade | A loja informa ao app se você tem **18 anos ou mais**. Ao abrir uma compra, o app manda ao servidor só se ela está **liberada ou não**, nunca a faixa de idade nem a resposta da loja. Não pedimos sua data de nascimento |
 
+Se uma compra da App Store for recusada e ficar em dúvida, guardamos também a primeira conta cujo app a enviou ao nosso servidor, a hora e se outra conta a enviou também, para descobrir de quem é o pagamento e atender o jogador. Se essa primeira conta for excluída, apagamos a ligação com ela; a hora e a marca de que houve outra conta ficam no registro da compra.
+
 À loja enviamos um **código da compra**, e não o identificador da sua conta. Se precisarmos devolver o dinheiro fora da loja, você nos informa uma chave Pix por e-mail, usada só para essa devolução; ela fica no e-mail e no comprovante, pelo prazo dos e-mails ligados a uma compra (seção 10).
 
 Para a proteção contra fraude (limite de compras de quem acabou de começar a comprar e suspensão depois de reembolsos repetidos), usamos o código embaralhado do aparelho (4.2). O padrão de repasse de fichas depois de uma compra e de reembolsos repetidos pode virar um sinal de abuso, que uma pessoa analisa.
