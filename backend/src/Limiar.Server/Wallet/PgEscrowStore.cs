@@ -18,7 +18,7 @@ public sealed class PgEscrowStore(LedgerService ledger) : IEscrowStore
     public async ValueTask<EscrowEntry?> FindByUserAsync(string userId, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
-        if (!Guid.TryParse(userId, out var id)) return null;
+        if (!PgMapping.TryAccount(userId, out var id)) return null;
         return await _ledger.FindEscrowByUserAsync(id, ct).ConfigureAwait(false) is { } e ? PgMapping.Entry(e) : null;
     }
 

@@ -8,8 +8,9 @@ namespace Limiar.Server.Wallet;
 /// operação numa transação (carteira/banca, <c>chip_ledger</c>/<c>house_ledger</c>, escrow e <c>wallet_operations</c>).
 /// Mesma suíte de contrato do <see cref="InMemoryWalletService"/> (<c>WalletContractTests</c>).
 /// <para>
-/// A conta é o <c>users.id</c> (uuid). Um <c>userId</c> que não é uuid (token de dev/tester sem conta no banco) não tem
-/// carteira: saldo 0 e débito recusado com <c>INSUFFICIENT_BALANCE</c>.
+/// A conta é o <c>users.id</c>, no formato canônico do <c>sub</c> (<see cref="PgMapping.TryAccount"/>). Qualquer outro
+/// <c>userId</c> (token de dev/tester, ou o mesmo uuid escrito de outro jeito) não tem carteira: saldo 0 e débito recusado com
+/// <c>INSUFFICIENT_BALANCE</c>.
 /// </para>
 /// </summary>
 public sealed class PgWalletService(LedgerService ledger) : IWalletService
@@ -24,7 +25,7 @@ public sealed class PgWalletService(LedgerService ledger) : IWalletService
     public bool TryGetCachedBalance(string userId, out long balance)
     {
         balance = 0;
-        return Guid.TryParse(userId, out var id) && _cache.TryGet(id, out balance);
+        return PgMapping.TryAccount(userId, out var id) && _cache.TryGet(id, out balance);
     }
 
     /// <summary>
@@ -47,7 +48,7 @@ public sealed class PgWalletService(LedgerService ledger) : IWalletService
     public async ValueTask<long> GetBalanceAsync(string userId, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
-        if (!Guid.TryParse(userId, out var id)) return 0;
+        if (!PgMapping.TryAccount(userId, out var id)) return 0;
         var start = _cache.Begin();
         var balance = await _ledger.GetBalanceAsync(id, ct).ConfigureAwait(false);
         _cache.Observed(id, start, balance);
@@ -155,11 +156,19 @@ internal static class PgMapping
         _ => throw new ArgumentOutOfRangeException(nameof(tier)),
     };
 
-    /// <summary>Dono no banco; <c>null</c> se o usuário não é um uuid (sem conta).</summary>
+    /// <summary>
+    /// A conta de um <c>userId</c>: só o uuid no formato <c>D</c> minúsculo, o que o auth emite no <c>sub</c>. Mesas, hub e
+    /// Matchmaker comparam o <c>userId</c> como texto, então aceitar aqui outra escrita do mesmo uuid daria a dois "usuários" a
+    /// mesma carteira (SEC-M4L-06).
+    /// </summary>
+    public static bool TryAccount(string? userId, out Guid id) =>
+        Guid.TryParseExact(userId, "D", out id) && string.Equals(id.ToString("D"), userId, StringComparison.Ordinal);
+
+    /// <summary>Dono no banco; <c>null</c> se o usuário não tem conta (<see cref="TryAccount"/>).</summary>
     public static LedgerOwner? Owner(EscrowOwner owner) => owner.Type switch
     {
         EscrowOwnerType.Bot => LedgerOwner.Bot,
-        _ => Guid.TryParse(owner.UserId, out var id) ? LedgerOwner.User(id) : null,
+        _ => TryAccount(owner.UserId, out var id) ? LedgerOwner.User(id) : null,
     };
 
     public static EscrowOwner Owner(LedgerOwner owner) =>
