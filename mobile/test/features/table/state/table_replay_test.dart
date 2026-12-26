@@ -63,11 +63,13 @@ void main() {
 
 /// Snapshot final (o `ack:Resync`) da fixture que começa com [prefix].
 EventEnvelope _finalSnapshot(String prefix) => ResyncAck.fromJson(
-      fixtureLines(
-        fixtureFiles()
-            .singleWhere((f) => f.uri.pathSegments.last.startsWith(prefix)),
-      ).last['frame'] as Map<String, dynamic>,
-    ).payload!;
+  fixtureLines(
+        fixtureFiles().singleWhere(
+          (f) => f.uri.pathSegments.last.startsWith(prefix),
+        ),
+      ).last['frame']
+      as Map<String, dynamic>,
+).payload!;
 
 /// `Showdown` → `Payout` no `payoutAt`, pelo relógio do servidor (`docs/03` §3.6, regra 8).
 void _payoutTests() {
@@ -81,7 +83,8 @@ void _payoutTests() {
         TableState? Function() read,
         FakeAsync async,
         ProviderContainer container,
-      ) body,
+      )
+      body,
     ) {
       fakeAsync((async) {
         var now = startMs;
@@ -89,8 +92,9 @@ void _payoutTests() {
         final container = ProviderContainer(
           overrides: [
             tableEventsProvider.overrideWithValue(events.stream),
-            serverClockProvider
-                .overrideWithValue(ServerClock(localNow: () => now)),
+            serverClockProvider.overrideWithValue(
+              ServerClock(localNow: () => now),
+            ),
           ],
         );
         container.listen(tableStoreProvider, (_, __) {});
@@ -138,8 +142,9 @@ void _payoutTests() {
 
     test('ao vivo: o HandEnded agenda a mesma passagem, sem evento novo', () {
       final snapshot = _finalSnapshot('03-');
-      final file = fixtureFiles()
-          .singleWhere((f) => f.uri.pathSegments.last.startsWith('03-'));
+      final file = fixtureFiles().singleWhere(
+        (f) => f.uri.pathSegments.last.startsWith('03-'),
+      );
       run(snapshot.serverTime, (add, tick, read, async, _) {
         for (final line in fixtureLines(file)) {
           if (line['kind'] != 'event') continue;

@@ -62,8 +62,7 @@ class TableThemeScope extends InheritedNotifier<EquippedStore> {
 
   /// Tema equipado; sem escopo (testes da mesa), o padrão.
   static TableThemeData of(BuildContext context) {
-    final scope =
-        context.dependOnInheritedWidgetOfExactType<TableThemeScope>();
+    final scope = context.dependOnInheritedWidgetOfExactType<TableThemeScope>();
     return scope?.notifier?.theme ?? TableThemeData.graphite;
   }
 }

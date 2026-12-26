@@ -22,30 +22,29 @@ List<SeatCard> _cards(
   int closed,
   List<int> values, {
   List<int> opened = const <int>[],
-}) =>
-    <SeatCard>[
-      for (var i = 0; i < closed; i++) (value: null, origin: null),
-      for (final v in opened) (value: v, origin: CardOrigin.showdown),
-      for (var i = 0; i < values.length; i++)
-        (value: values[i], origin: i == 0 ? CardOrigin.reveal : CardOrigin.hit),
-    ];
+}) => <SeatCard>[
+  for (var i = 0; i < closed; i++) (value: null, origin: null),
+  for (final v in opened) (value: v, origin: CardOrigin.showdown),
+  for (var i = 0; i < values.length; i++)
+    (value: values[i], origin: i == 0 ? CardOrigin.reveal : CardOrigin.hit),
+];
 
 Rect _rect(SeatCardSlot s) => Rect.fromLTWH(
-      s.left.toDouble(),
-      s.top.toDouble(),
-      s.width.toDouble(),
-      kSeatCardHeightAp.toDouble(),
-    );
+  s.left.toDouble(),
+  s.top.toDouble(),
+  s.width.toDouble(),
+  kSeatCardHeightAp.toDouble(),
+);
 
 /// Valores de teste: tudo positivo, tudo −1, −1 alternado e um baralho misto.
 List<List<int>> _valueSets(int n) => <List<int>>[
-      List<int>.filled(n, 7),
-      List<int>.filled(n, -1),
-      <int>[for (var i = 0; i < n; i++) i.isEven ? -1 : 4],
-      <int>[
-        for (var i = 0; i < n; i++) const [5, 1, 2, -1, 3, 6, 1][i % 7],
-      ],
-    ];
+  List<int>.filled(n, 7),
+  List<int>.filled(n, -1),
+  <int>[for (var i = 0; i < n; i++) i.isEven ? -1 : 4],
+  <int>[
+    for (var i = 0; i < n; i++) const [5, 1, 2, -1, 3, 6, 1][i % 7],
+  ],
+];
 
 /// Confere o plano: tudo dentro do assento, nada sobre nada, a conta fecha e as iniciais ficam.
 void _check(List<SeatCard> cards) {
@@ -110,19 +109,19 @@ TableState _withCards(
 
 /// O mesmo assento com o verso [sku] (o `copyWith` não troca cosmético).
 SeatDto _withBack(SeatDto o, String sku) => SeatDto(
-      seat: o.seat,
-      status: o.status,
-      playerId: o.playerId,
-      displayName: o.displayName,
-      avatarSku: o.avatarSku,
-      cardBackSku: sku,
-      stack: o.stack,
-      roundContrib: o.roundContrib,
-      handContrib: o.handContrib,
-      afkStrikes: o.afkStrikes,
-      isYou: o.isYou,
-      cards: o.cards,
-    );
+  seat: o.seat,
+  status: o.status,
+  playerId: o.playerId,
+  displayName: o.displayName,
+  avatarSku: o.avatarSku,
+  cardBackSku: sku,
+  stack: o.stack,
+  roundContrib: o.roundContrib,
+  handContrib: o.handContrib,
+  afkStrikes: o.afkStrikes,
+  isYou: o.isYou,
+  cards: o.cards,
+);
 
 /// Todos os oponentes (você é o assento 3) com as mesmas [cards].
 TableState _allSeats(List<CardDto> cards, {SeatStatus? status}) {
@@ -157,25 +156,19 @@ const _screens = <(String, Size, double, EdgeInsets, double)>[
 TableState _showdown() {
   var s = withPlayers(stateAfter('04-aposta-call-compra', 43), 6);
   for (final seat in <int>[0, 2, 4, 5]) {
-    s = _withCards(
-      s,
-      seat,
-      <CardDto>[
-        _open(2, CardOrigin.showdown),
-        _open(4, CardOrigin.reveal),
-        _open(seat == 5 ? -1 : 3, CardOrigin.showdown),
-        _open(1),
-        if (seat != 4) _open(-1),
-      ],
-      status: SeatStatus.active,
-    );
+    s = _withCards(s, seat, <CardDto>[
+      _open(2, CardOrigin.showdown),
+      _open(4, CardOrigin.reveal),
+      _open(seat == 5 ? -1 : 3, CardOrigin.showdown),
+      _open(1),
+      if (seat != 4) _open(-1),
+    ], status: SeatStatus.active);
   }
-  return _withCards(
-    s,
-    1,
-    <CardDto>[_hidden, _open(1, CardOrigin.reveal), _hidden],
-    status: SeatStatus.folded,
-  );
+  return _withCards(s, 1, <CardDto>[
+    _hidden,
+    _open(1, CardOrigin.reveal),
+    _hidden,
+  ], status: SeatStatus.folded);
 }
 
 class _Store extends TableStore {
@@ -192,16 +185,17 @@ class _Store extends TableStore {
 void main() {
   group('SeatCardsPlan', () {
     test(
-        '0..3 fechadas × 0..24 à mostra: todo valor inteiro, iniciais visíveis',
-        () {
-      for (var closed = 0; closed <= 3; closed++) {
-        for (var open = 0; open <= 24; open++) {
-          for (final values in _valueSets(open)) {
-            _check(_cards(closed, values));
+      '0..3 fechadas × 0..24 à mostra: todo valor inteiro, iniciais visíveis',
+      () {
+        for (var closed = 0; closed <= 3; closed++) {
+          for (var open = 0; open <= 24; open++) {
+            for (final values in _valueSets(open)) {
+              _check(_cards(closed, values));
+            }
           }
         }
-      }
-    });
+      },
+    );
 
     test('showdown: 2 abertas + a revelada + 0..23 compradas', () {
       for (var bought = 0; bought <= 23; bought++) {
@@ -217,21 +211,23 @@ void main() {
       }
     });
 
-    test('ordem na tela: revelada, fechadas, compradas; uma fileira se couber',
-        () {
-      // no snapshot a revelada está no meio das fechadas
-      final plan = SeatCardsPlan.of(const <SeatCard>[
-        (value: null, origin: null),
-        (value: 5, origin: CardOrigin.reveal),
-        (value: null, origin: null),
-        (value: -1, origin: CardOrigin.hit),
-      ]);
-      final lefts = plan.slots.map((s) => s!.left).toList();
-      expect(lefts[1], lessThan(lefts[0]));
-      expect(lefts[0], lessThan(lefts[2]));
-      expect(lefts[2], lessThan(lefts[3]));
-      expect(plan.slots.map((s) => s!.top).toSet(), <int>{5});
-    });
+    test(
+      'ordem na tela: revelada, fechadas, compradas; uma fileira se couber',
+      () {
+        // no snapshot a revelada está no meio das fechadas
+        final plan = SeatCardsPlan.of(const <SeatCard>[
+          (value: null, origin: null),
+          (value: 5, origin: CardOrigin.reveal),
+          (value: null, origin: null),
+          (value: -1, origin: CardOrigin.hit),
+        ]);
+        final lefts = plan.slots.map((s) => s!.left).toList();
+        expect(lefts[1], lessThan(lefts[0]));
+        expect(lefts[0], lessThan(lefts[2]));
+        expect(lefts[2], lessThan(lefts[3]));
+        expect(plan.slots.map((s) => s!.top).toSet(), <int>{5});
+      },
+    );
 
     test('a fileira única fica abaixo do avatar e do anel', () {
       expect(
@@ -340,10 +336,11 @@ void main() {
         _open(5, CardOrigin.reveal),
         for (var i = 0; i < 10; i++) _open(i.isEven ? 1 : -1),
       ]),
-      'desistido': _allSeats(
-        <CardDto>[_hidden, _hidden, _open(4, CardOrigin.reveal)],
-        status: SeatStatus.folded,
-      ),
+      'desistido': _allSeats(<CardDto>[
+        _hidden,
+        _hidden,
+        _open(4, CardOrigin.reveal),
+      ], status: SeatStatus.folded),
     };
 
     for (final entry in cases.entries) {
@@ -373,66 +370,70 @@ void main() {
       );
     });
 
-    testWidgets('mostra só os valores das cartas à mostra, nunca o total',
-        (tester) async {
+    testWidgets('mostra só os valores das cartas à mostra, nunca o total', (
+      tester,
+    ) async {
       await pump(tester, cases['comum']!);
       for (final seat in <int>[0, 1, 2, 4, 5]) {
-        final digits = tester
-            .widgetList<PixelDigits>(
-              find.descendant(
-                of: find.descendant(
-                  of: find.byKey(ValueKey<String>('opponent-$seat')),
-                  matching: find.byType(SeatCards),
-                ),
-                matching: find.byType(PixelDigits),
-              ),
-            )
-            .map((d) => d.text)
-            .toList()
-          ..sort();
+        final digits =
+            tester
+                .widgetList<PixelDigits>(
+                  find.descendant(
+                    of: find.descendant(
+                      of: find.byKey(ValueKey<String>('opponent-$seat')),
+                      matching: find.byType(SeatCards),
+                    ),
+                    matching: find.byType(PixelDigits),
+                  ),
+                )
+                .map((d) => d.text)
+                .toList()
+              ..sort();
         expect(digits, <String>['1', '1', '5'], reason: 'assento $seat');
       }
       expect(find.byType(SeatCardTile), findsNWidgets(25));
     });
 
-    testWidgets('a fechada mostra o verso equipado; SKU sem sprite não quebra',
-        (tester) async {
-      final base = _allSeats(<CardDto>[_hidden, _open(5, CardOrigin.reveal)]);
-      final seats = List<SeatDto>.of(base.view.seats);
-      const skus = <int, String>{
-        0: 'back_plain',
-        1: 'back_waves',
-        2: 'back_matte_gold',
-        4: 'back_constellation',
-        5: 'back_do_futuro',
-      };
-      skus.forEach((i, sku) => seats[i] = _withBack(seats[i], sku));
-      await pump(
-        tester,
-        base.copyWith(view: base.view.copyWith(seats: seats)),
-      );
-      skus.forEach((i, sku) {
-        final image = find.descendant(
-          of: find.descendant(
-            of: find.byKey(ValueKey<String>('opponent-$i')),
-            matching: find.byType(SeatCards),
-          ),
-          matching: find.byType(Image),
+    testWidgets(
+      'a fechada mostra o verso equipado; SKU sem sprite não quebra',
+      (tester) async {
+        final base = _allSeats(<CardDto>[_hidden, _open(5, CardOrigin.reveal)]);
+        final seats = List<SeatDto>.of(base.view.seats);
+        const skus = <int, String>{
+          0: 'back_plain',
+          1: 'back_waves',
+          2: 'back_matte_gold',
+          4: 'back_constellation',
+          5: 'back_do_futuro',
+        };
+        skus.forEach((i, sku) => seats[i] = _withBack(seats[i], sku));
+        await pump(
+          tester,
+          base.copyWith(view: base.view.copyWith(seats: seats)),
         );
-        if (sku == 'back_do_futuro') {
-          expect(image, findsNothing);
-        } else {
-          expect(
-            (tester.widget<Image>(image).image as AssetImage).assetName,
-            'assets/sprites/backs/${sku}_mini.png',
+        skus.forEach((i, sku) {
+          final image = find.descendant(
+            of: find.descendant(
+              of: find.byKey(ValueKey<String>('opponent-$i')),
+              matching: find.byType(SeatCards),
+            ),
+            matching: find.byType(Image),
           );
-        }
-      });
-      await expectLater(
-        find.byKey(const Key('table-screen')),
-        matchesGoldenFile('goldens/t26_versos_360x640_texto1_0.png'),
-      );
-    });
+          if (sku == 'back_do_futuro') {
+            expect(image, findsNothing);
+          } else {
+            expect(
+              (tester.widget<Image>(image).image as AssetImage).assetName,
+              'assets/sprites/backs/${sku}_mini.png',
+            );
+          }
+        });
+        await expectLater(
+          find.byKey(const Key('table-screen')),
+          matchesGoldenFile('goldens/t26_versos_360x640_texto1_0.png'),
+        );
+      },
+    );
 
     testWidgets('+k só quando não cabem', (tester) async {
       await pump(tester, cases['mistas_mesa_cheia']!);
@@ -454,21 +455,21 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('showdown: o verso fecha, troca no meio e o número abre',
-        (tester) async {
-      final closed = _withCards(
-        hitOrStayState(),
-        0,
-        <CardDto>[_hidden, _open(2, CardOrigin.reveal)],
-      );
+    testWidgets('showdown: o verso fecha, troca no meio e o número abre', (
+      tester,
+    ) async {
+      final closed = _withCards(hitOrStayState(), 0, <CardDto>[
+        _hidden,
+        _open(2, CardOrigin.reveal),
+      ]);
       final store = _Store(closed);
       await _pumpStore(tester, store, closed);
       SeatCardsState seat() => tester.state(
-            find.descendant(
-              of: find.byKey(const ValueKey<String>('opponent-0')),
-              matching: find.byType(SeatCards),
-            ),
-          );
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('opponent-0')),
+          matching: find.byType(SeatCards),
+        ),
+      );
       expect(seat().debugClosed, 1);
       store.show(
         _withCards(closed, 0, <CardDto>[
@@ -485,35 +486,35 @@ void main() {
       expect(seat().debugTurning, isFalse);
     });
 
-    testWidgets('mão nova no meio do giro: volta a fechada, sem o valor antigo',
-        (tester) async {
-      final closed = _withCards(
-        hitOrStayState(),
-        0,
-        <CardDto>[_hidden, _hidden, _hidden],
-      );
-      final store = _Store(closed);
-      await _pumpStore(tester, store, closed);
-      store.show(
-        _withCards(closed, 0, <CardDto>[
+    testWidgets(
+      'mão nova no meio do giro: volta a fechada, sem o valor antigo',
+      (tester) async {
+        final closed = _withCards(hitOrStayState(), 0, <CardDto>[
           _hidden,
-          _open(6, CardOrigin.reveal),
           _hidden,
-        ]),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 45));
-      store.show(
-        _withCards(closed, 0, <CardDto>[_hidden, _hidden, _hidden]),
-      );
-      await tester.pumpAndSettle();
-      final seat = find.byKey(const ValueKey<String>('opponent-0'));
-      final state = tester.state<SeatCardsState>(
-        find.descendant(of: seat, matching: find.byType(SeatCards)),
-      );
-      expect(state.debugClosed, 3);
-      expect(state.debugTurning, isFalse);
-    });
+          _hidden,
+        ]);
+        final store = _Store(closed);
+        await _pumpStore(tester, store, closed);
+        store.show(
+          _withCards(closed, 0, <CardDto>[
+            _hidden,
+            _open(6, CardOrigin.reveal),
+            _hidden,
+          ]),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 45));
+        store.show(_withCards(closed, 0, <CardDto>[_hidden, _hidden, _hidden]));
+        await tester.pumpAndSettle();
+        final seat = find.byKey(const ValueKey<String>('opponent-0'));
+        final state = tester.state<SeatCardsState>(
+          find.descendant(of: seat, matching: find.byType(SeatCards)),
+        );
+        expect(state.debugClosed, 3);
+        expect(state.debugTurning, isFalse);
+      },
+    );
   });
 }
 

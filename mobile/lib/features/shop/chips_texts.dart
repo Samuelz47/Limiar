@@ -33,12 +33,12 @@ const String kRefundNotice =
     'fichas do pacote não foram gastas. As fichas são retiradas da conta, e o que já foi gasto '
     'vira dívida de fichas.';
 
-String refundStoreNotice(PurchaseStoreKind store) => store ==
-        PurchaseStoreKind.google
+String refundStoreNotice(PurchaseStoreKind store) =>
+    store == PurchaseStoreKind.google
     ? 'No Google Play, até 48 horas depois da compra o caminho mais rápido é o Google. '
-        'Depois, escreva para o suporte.'
+          'Depois, escreva para o suporte.'
     : 'Na App Store, o pedido é à Apple, em reportaproblem.apple.com. Se ela negar um pedido '
-        'feito nos 7 dias, escreva para o suporte.';
+          'feito nos 7 dias, escreva para o suporte.';
 
 const String kSellerNotDefined = '(definido no build de produção)';
 
@@ -74,6 +74,7 @@ const String kConfirmingNotice =
     'Compra em conferência. Ela não se perde: o app confere de novo.';
 const String kPendingNotice =
     'Pagamento pendente. As fichas entram quando a loja confirmar, mesmo com o app fechado.';
+
 /// Só no lembrete da Apple (`05` §4.10.6): negado, o app não fica sabendo.
 const String kPendingReminderNotice =
     'Se o pedido for negado, a loja não avisa o app: este aviso sai sozinho em até 24 horas.';
@@ -94,12 +95,12 @@ const String kRateNotice = 'Muitos pedidos. Tente de novo em instantes.';
 const String kOpenFailedNotice =
     'Não foi possível abrir a compra. Tente de novo.';
 
-String rejectedNotice(PurchaseStoreKind store) => store ==
-        PurchaseStoreKind.google
+String rejectedNotice(PurchaseStoreKind store) =>
+    store == PurchaseStoreKind.google
     ? 'A compra não foi entregue e nada foi creditado. O Google devolve o dinheiro em até 3 '
-        'dias; até lá, este pacote fica indisponível.'
+          'dias; até lá, este pacote fica indisponível.'
     : 'A compra não foi entregue e nada foi creditado. Peça o reembolso à Apple '
-        '(reportaproblem.apple.com) ou escreva para o suporte.';
+          '(reportaproblem.apple.com) ou escreva para o suporte.';
 
 /// Quantidade exata com ponto de milhar (`5.000`), como o pacote é vendido.
 String fullChips(int value) {
@@ -113,24 +114,26 @@ String fullChips(int value) {
 }
 
 /// O texto de um desfecho.
-String noticeText(PurchaseNotice n, PurchaseStoreKind store) =>
-    switch (n.kind) {
-      PurchaseNoticeKind.credited =>
-        'Compra confirmada: +${fullChips(n.chips ?? 0)} fichas.'
-            '${n.debtPaid > 0 ? ' ${fullChips(n.debtPaid)} fichas abateram a dívida de um reembolso.' : ''}',
-      PurchaseNoticeKind.alreadyCredited => kAlreadyNotice,
-      PurchaseNoticeKind.pending => kPendingNotice,
-      PurchaseNoticeKind.canceled => kCanceledNotice,
-      PurchaseNoticeKind.failed => kFailedNotice,
-      PurchaseNoticeKind.refunded => kRefundedNotice,
-      PurchaseNoticeKind.otherAccount => kOtherAccountNotice,
-      PurchaseNoticeKind.otherAccountDelivered => kOtherAccountDeliveredNotice,
-      PurchaseNoticeKind.rejected => rejectedNotice(store),
-      PurchaseNoticeKind.ageRequired => ageNotice(store),
-      PurchaseNoticeKind.seated => kSeatedNotice,
-      PurchaseNoticeKind.network => kChipsNetwork,
-      PurchaseNoticeKind.refused => refusalText(n),
-    };
+String noticeText(
+  PurchaseNotice n,
+  PurchaseStoreKind store,
+) => switch (n.kind) {
+  PurchaseNoticeKind.credited =>
+    'Compra confirmada: +${fullChips(n.chips ?? 0)} fichas.'
+        '${n.debtPaid > 0 ? ' ${fullChips(n.debtPaid)} fichas abateram a dívida de um reembolso.' : ''}',
+  PurchaseNoticeKind.alreadyCredited => kAlreadyNotice,
+  PurchaseNoticeKind.pending => kPendingNotice,
+  PurchaseNoticeKind.canceled => kCanceledNotice,
+  PurchaseNoticeKind.failed => kFailedNotice,
+  PurchaseNoticeKind.refunded => kRefundedNotice,
+  PurchaseNoticeKind.otherAccount => kOtherAccountNotice,
+  PurchaseNoticeKind.otherAccountDelivered => kOtherAccountDeliveredNotice,
+  PurchaseNoticeKind.rejected => rejectedNotice(store),
+  PurchaseNoticeKind.ageRequired => ageNotice(store),
+  PurchaseNoticeKind.seated => kSeatedNotice,
+  PurchaseNoticeKind.network => kChipsNetwork,
+  PurchaseNoticeKind.refused => refusalText(n),
+};
 
 /// Recusa ao abrir a compra: o texto é o do servidor (`05` §4.10.4).
 String refusalText(PurchaseNotice n) {

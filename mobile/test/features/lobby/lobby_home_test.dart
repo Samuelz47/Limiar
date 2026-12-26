@@ -62,8 +62,9 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('saldo do /api/wallet e salas do /api/rooms (com jogadores)',
-      (tester) async {
+  testWidgets('saldo do /api/wallet e salas do /api/rooms (com jogadores)', (
+    tester,
+  ) async {
     await open(tester);
     expect(find.byKey(const Key('lobby-balance')), findsOneWidget);
     expect(find.text('Novato'), findsOneWidget);
@@ -83,7 +84,9 @@ void main() {
     expect(find.textContaining('jogando'), findsNothing);
   });
 
-  testWidgets('atalhos: Recompensas, Loja e Perfil abrem e voltam', (tester) async {
+  testWidgets('atalhos: Recompensas, Loja e Perfil abrem e voltam', (
+    tester,
+  ) async {
     await open(tester);
     await tapText(tester, 'PRÊMIOS');
     expect(find.text('Recompensas'), findsOneWidget);
@@ -104,7 +107,9 @@ void main() {
     expect(find.text('JOGAR'), findsOneWidget);
   });
 
-  testWidgets('voltar do sistema nas telas internas volta ao lobby', (tester) async {
+  testWidgets('voltar do sistema nas telas internas volta ao lobby', (
+    tester,
+  ) async {
     tester.view
       ..devicePixelRatio = 1
       ..physicalSize = const Size(540, 1000);
@@ -132,8 +137,7 @@ void main() {
 
   testWidgets('voltar ao lobby refaz a consulta do saldo', (tester) async {
     await open(tester);
-    final before =
-        server.requests.where((r) => r.path == '/api/wallet').length;
+    final before = server.requests.where((r) => r.path == '/api/wallet').length;
     await tapText(tester, 'LOJA');
     await tapText(tester, 'VOLTAR');
     expect(
@@ -143,9 +147,8 @@ void main() {
   });
 
   group('P-483: volta da mesa', () {
-    String balanceShown(WidgetTester tester) => tester
-        .widget<PixelDigits>(find.byKey(const Key('lobby-balance')))
-        .text;
+    String balanceShown(WidgetTester tester) =>
+        tester.widget<PixelDigits>(find.byKey(const Key('lobby-balance'))).text;
 
     int walletCalls() =>
         server.requests.where((r) => r.path == '/api/wallet').length;
@@ -170,11 +173,11 @@ void main() {
 
     Future<void> tapSair(WidgetTester tester) async {
       transport.autoReply['LeaveTable'] = (_) => <String, dynamic>{
-            'ok': true,
-            'commandId': 'c',
-            'stateVersion': 2,
-            'error': null,
-          };
+        'ok': true,
+        'commandId': 'c',
+        'stateVersion': 2,
+        'error': null,
+      };
       await tester.tap(find.byKey(LeaveConfirmKeys.leave));
       await settle(tester);
     }
@@ -189,40 +192,44 @@ void main() {
       ..balance = 3400
       ..inPlay = 0;
 
-    testWidgets('botão sair: o lobby mostra o saldo do servidor', (tester) async {
+    testWidgets('botão sair: o lobby mostra o saldo do servidor', (
+      tester,
+    ) async {
       await openAndSit(tester);
       cashOut();
       await leaveByButton(tester);
       expect(balanceShown(tester), formatChips(3400));
     });
 
-    testWidgets('voltar do sistema na mesa não é volta ao lobby: nada é enviado',
-        (tester) async {
-      tester.view
-        ..devicePixelRatio = 1
-        ..physicalSize = const Size(540, 1000);
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(
-        WidgetsApp(
-          color: const Color(0xFF000000),
-          pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
-            settings: settings,
-            pageBuilder: (context, a, b) => builder(context),
+    testWidgets(
+      'voltar do sistema na mesa não é volta ao lobby: nada é enviado',
+      (tester) async {
+        tester.view
+          ..devicePixelRatio = 1
+          ..physicalSize = const Size(540, 1000);
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          WidgetsApp(
+            color: const Color(0xFF000000),
+            pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
+              settings: settings,
+              pageBuilder: (context, a, b) => builder(context),
+            ),
+            home: LobbyFlow(hub: hub, rest: authedFor(server)),
           ),
-          home: LobbyFlow(hub: hub, rest: authedFor(server)),
-        ),
-      );
-      await settle(tester);
-      transport.push(snapshotFrame(1));
-      await settle(tester);
-      final calls = walletCalls();
-      // o app trata o voltar (abre a confirmação, P-502): não sai da mesa nem fecha
-      expect(await tester.binding.handlePopRoute(), isTrue);
-      await settle(tester);
-      expect(find.byKey(const Key('table-screen')), findsOneWidget);
-      expect(transport.calls('LeaveTable'), isEmpty);
-      expect(walletCalls(), calls);
-    });
+        );
+        await settle(tester);
+        transport.push(snapshotFrame(1));
+        await settle(tester);
+        final calls = walletCalls();
+        // o app trata o voltar (abre a confirmação, P-502): não sai da mesa nem fecha
+        expect(await tester.binding.handlePopRoute(), isTrue);
+        await settle(tester);
+        expect(find.byKey(const Key('table-screen')), findsOneWidget);
+        expect(transport.calls('LeaveTable'), isEmpty);
+        expect(walletCalls(), calls);
+      },
+    );
 
     testWidgets('expulsão (PlayerRemoved): saldo novo', (tester) async {
       await openAndSit(tester);
@@ -233,15 +240,16 @@ void main() {
       expect(balanceShown(tester), formatChips(3400));
     });
 
-    testWidgets('conexão caiu e o Resync diz NOT_SEATED: saldo novo',
-        (tester) async {
+    testWidgets('conexão caiu e o Resync diz NOT_SEATED: saldo novo', (
+      tester,
+    ) async {
       await openAndSit(tester);
       cashOut();
       transport.autoReply['Resync'] = (_) => <String, dynamic>{
-            'ok': false,
-            'commandId': 'c',
-            'error': <String, dynamic>{'code': 'NOT_SEATED', 'message': 'x'},
-          };
+        'ok': false,
+        'commandId': 'c',
+        'error': <String, dynamic>{'code': 'NOT_SEATED', 'message': 'x'},
+      };
       await tester.runAsync(
         () => hub.resync('tbl_a').then<void>((_) {}, onError: (Object _) {}),
       );
@@ -250,13 +258,15 @@ void main() {
       expect(balanceShown(tester), formatChips(3400));
     });
 
-    testWidgets('sair da fila: nada foi debitado e nada é relido', (tester) async {
+    testWidgets('sair da fila: nada foi debitado e nada é relido', (
+      tester,
+    ) async {
       transport.autoReply['JoinMatchmaking'] = (_) => <String, dynamic>{
-            'ok': true,
-            'commandId': 'c',
-            'stateVersion': 1,
-            'error': null,
-          };
+        'ok': true,
+        'commandId': 'c',
+        'stateVersion': 1,
+        'error': null,
+      };
       transport.autoReply['CancelMatchmaking'] =
           transport.autoReply['JoinMatchmaking']!;
       await open(tester);
@@ -281,8 +291,9 @@ void main() {
       expect(balanceShown(tester), formatChips(3400));
     });
 
-    testWidgets('cash-out atrasado: consulta de novo até o inPlay zerar',
-        (tester) async {
+    testWidgets('cash-out atrasado: consulta de novo até o inPlay zerar', (
+      tester,
+    ) async {
       await openAndSit(tester);
       await leaveByButton(tester); // o ack chega antes do cash-out
       expect(balanceShown(tester), formatChips(2550));
@@ -299,8 +310,9 @@ void main() {
       expect(walletCalls(), calls, reason: 'inPlay 0: para de consultar');
     });
 
-    testWidgets('inPlay 0 na 1ª resposta: confirma uma vez e para',
-        (tester) async {
+    testWidgets('inPlay 0 na 1ª resposta: confirma uma vez e para', (
+      tester,
+    ) async {
       await openAndSit(tester);
       // o servidor lê o saldo antes do escrow: a 1ª resposta pode vir com o saldo velho
       server.inPlay = 0;
@@ -315,8 +327,9 @@ void main() {
       expect(walletCalls() - before, 2);
     });
 
-    testWidgets('cash-out preso (quarentena): desiste depois das tentativas',
-        (tester) async {
+    testWidgets('cash-out preso (quarentena): desiste depois das tentativas', (
+      tester,
+    ) async {
       await openAndSit(tester);
       final before = walletCalls();
       await leaveByButton(tester);
@@ -329,8 +342,9 @@ void main() {
       expect(walletCalls() - before, 1 + kCashOutRechecks.length);
     });
 
-    testWidgets('sentou de novo: para de consultar o saldo da mesa anterior',
-        (tester) async {
+    testWidgets('sentou de novo: para de consultar o saldo da mesa anterior', (
+      tester,
+    ) async {
       await openAndSit(tester);
       await leaveByButton(tester);
       final calls = walletCalls();
@@ -342,27 +356,36 @@ void main() {
     });
   });
 
-  testWidgets('tema equipado no servidor tinge o feltro da mesa', (tester) async {
+  testWidgets('tema equipado no servidor tinge o feltro da mesa', (
+    tester,
+  ) async {
     server.equipped['table_theme'] = 'theme_night_neon';
     await open(tester);
     transport.push(snapshotFrame(1));
     await tester.pump();
-    final felt = tester.widget<FeltBackground>(find.byType(FeltBackground).first);
+    final felt = tester.widget<FeltBackground>(
+      find.byType(FeltBackground).first,
+    );
     expect(felt.theme.sku, TableThemeData.nightNeon.sku);
   });
 
-  testWidgets('servidor sem equipped (P-211): mesa no tema padrão', (tester) async {
+  testWidgets('servidor sem equipped (P-211): mesa no tema padrão', (
+    tester,
+  ) async {
     server.meReturnsEquipped = false;
     await open(tester);
     transport.push(snapshotFrame(1));
     await tester.pump();
-    final felt = tester.widget<FeltBackground>(find.byType(FeltBackground).first);
+    final felt = tester.widget<FeltBackground>(
+      find.byType(FeltBackground).first,
+    );
     expect(felt.theme.sku, TableThemeData.graphite.sku);
   });
 
   // P-462: 360×640 com as barras do sistema (status e 3 botões) e texto 1,3
-  testWidgets('tela baixa com texto 1,3: MÍN/MEIO/MÁX visíveis sem rolar',
-      (tester) async {
+  testWidgets('tela baixa com texto 1,3: MÍN/MEIO/MÁX visíveis sem rolar', (
+    tester,
+  ) async {
     useScreen(
       tester,
       logical: const Size(360, 640),
@@ -402,8 +425,11 @@ void main() {
         matching: find.byType(LobbyButton),
       );
       final rect = tester.getRect(button);
-      expect(rect.bottom, lessThanOrEqualTo(viewport.bottom + 0.5),
-          reason: label,);
+      expect(
+        rect.bottom,
+        lessThanOrEqualTo(viewport.bottom + 0.5),
+        reason: label,
+      );
       expect(rect.height, greaterThanOrEqualTo(48));
     }
     await expectLater(

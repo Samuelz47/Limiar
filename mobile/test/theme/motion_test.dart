@@ -12,8 +12,10 @@ void main() {
 
   /// Linha da tabela de §5.1 cujo efeito é [name].
   String row(String name) {
-    final line =
-        cards.split('\n').where((l) => l.startsWith('| **$name**')).toList();
+    final line = cards
+        .split('\n')
+        .where((l) => l.startsWith('| **$name**'))
+        .toList();
     expect(line, hasLength(1), reason: 'linha "$name" em 05 §5.1');
     return line.single;
   }
@@ -23,9 +25,8 @@ void main() {
       double.parse(s.replaceAll(',', '.').replaceAll('−', '-'));
 
   void expectSpring(String text, SpringDescription spring, {String? where}) {
-    final m = RegExp(
-      r'(?:mass (\d+), )?stiffness (\d+), damping (\d+)',
-    ).firstMatch(text);
+    final m = RegExp(r'(?:mass (\d+), )?stiffness (\d+), damping (\d+)')
+        .firstMatch(text);
     expect(m, isNotNull, reason: where);
     expect(spring.mass, num(m!.group(1) ?? '1'), reason: where);
     expect(spring.stiffness, num(m.group(2)!), reason: where);
@@ -95,9 +96,9 @@ void main() {
     expect(CardMotion.tiltPerspective, num(p.group(1)!));
     final theta = RegExp(r'`θ` máx\. (\d+)°').firstMatch(r)!;
     expect(CardMotion.tiltMaxDeg, num(theta.group(1)!));
-    final glare =
-        RegExp(r'faixa de brilho de (\d+) ap \(`paper100` → branco (\d+)%\)')
-            .firstMatch(r)!;
+    final glare = RegExp(
+      r'faixa de brilho de (\d+) ap \(`paper100` → branco (\d+)%\)',
+    ).firstMatch(r)!;
     expect(CardMotion.glareWidthAp, num(glare.group(1)!));
     expect(
       CardMotion.glareWhiteOpacity * 100,

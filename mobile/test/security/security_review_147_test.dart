@@ -56,7 +56,8 @@ class _Ump {
 
   /// `null` = o canal lança.
   bool? canRequestAds = true;
-  int consentStatus = 3; // Android: 1 = não exigido, 2 = exigido, 3 = respondido
+  int consentStatus =
+      3; // Android: 1 = não exigido, 2 = exigido, 3 = respondido
 
   int count(String method) => calls.where((c) => c.endsWith('#$method')).length;
   int get updates => count('requestConsentInfoUpdate');
@@ -183,64 +184,74 @@ void main() {
     setUp(() => ump = _Ump());
     tearDown(() => ump.dispose());
 
-    test('só a atualização é poupada: o requisito é relido do SDK a cada vez',
-        () async {
-      final g = UmpConsentGateway(flavor: Flavor.prod);
-      expect(await g.privacyOptionsRequired(), isTrue);
-      ump.requirement = 0; // a escolha no formulário mudou o que o SDK guarda
-      expect(await g.privacyOptionsRequired(), isFalse);
-      ump.requirement = 1;
-      expect(await g.privacyOptionsRequired(), isTrue);
-      expect(ump.updates, 1);
-    });
+    test(
+      'só a atualização é poupada: o requisito é relido do SDK a cada vez',
+      () async {
+        final g = UmpConsentGateway(flavor: Flavor.prod);
+        expect(await g.privacyOptionsRequired(), isTrue);
+        ump.requirement = 0; // a escolha no formulário mudou o que o SDK guarda
+        expect(await g.privacyOptionsRequired(), isFalse);
+        ump.requirement = 1;
+        expect(await g.privacyOptionsRequired(), isTrue);
+        expect(ump.updates, 1);
+      },
+    );
 
     /// A atualização que o Perfil já fez nunca serve de consentimento para o vídeo: ele refaz o
     /// fluxo inteiro, e sem `canRequestAds` não há sessão nem anúncio.
-    test('depois do Perfil, o vídeo refaz o consentimento e falha fechado',
-        () async {
-      for (final can in <bool?>[false, null]) {
-        for (final updateOk in <bool>[true, false]) {
-          final api = FakeAdsApi();
-          final ads = FakeAdGateway();
-          final s = fakeRewarded(
-            api,
-            ads,
-            consent: UmpConsentGateway(flavor: Flavor.prod),
-          );
-          await s.privacyOptionsRequired();
-          final before = ump.updates;
-          ump
-            ..canRequestAds = can
-            ..replies.add(Completer<bool>()..complete(updateOk));
-          final r = await s.watch();
-          final why = 'canRequestAds: $can, atualização: $updateOk';
-          expect(
-            r,
-            isA<RewardedUnavailable>()
-                .having((v) => v.block, 'block', RewardedBlock.consentRequired),
-            reason: why,
-          );
-          expect(ump.updates, before + 1, reason: why);
-          expect(api.openCalls, 0, reason: why);
-          expect(ads.calls, isEmpty, reason: why);
-          expect(ump.adsCalls, 0, reason: why);
+    test(
+      'depois do Perfil, o vídeo refaz o consentimento e falha fechado',
+      () async {
+        for (final can in <bool?>[false, null]) {
+          for (final updateOk in <bool>[true, false]) {
+            final api = FakeAdsApi();
+            final ads = FakeAdGateway();
+            final s = fakeRewarded(
+              api,
+              ads,
+              consent: UmpConsentGateway(flavor: Flavor.prod),
+            );
+            await s.privacyOptionsRequired();
+            final before = ump.updates;
+            ump
+              ..canRequestAds = can
+              ..replies.add(Completer<bool>()..complete(updateOk));
+            final r = await s.watch();
+            final why = 'canRequestAds: $can, atualização: $updateOk';
+            expect(
+              r,
+              isA<RewardedUnavailable>().having(
+                (v) => v.block,
+                'block',
+                RewardedBlock.consentRequired,
+              ),
+              reason: why,
+            );
+            expect(ump.updates, before + 1, reason: why);
+            expect(api.openCalls, 0, reason: why);
+            expect(ads.calls, isEmpty, reason: why);
+            expect(ump.adsCalls, 0, reason: why);
+          }
         }
-      }
-      // o formulário só depois de uma atualização que deu certo
-      expect(ump.count('loadAndShowConsentFormIfRequired'), 2);
-    });
+        // o formulário só depois de uma atualização que deu certo
+        expect(ump.count('loadAndShowConsentFormIfRequired'), 2);
+      },
+    );
 
-    test('atualização do vídeo que falha não apaga nem finge a do Perfil',
-        () async {
-      final g = UmpConsentGateway(flavor: Flavor.prod);
-      ump.replies.add(Completer<bool>()..complete(false));
-      await g.gather(); // falhou: o Perfil ainda deve a dele
-      expect(await g.privacyOptionsRequired(), isTrue);
-      expect(ump.updates, 2);
-    });
+    test(
+      'atualização do vídeo que falha não apaga nem finge a do Perfil',
+      () async {
+        final g = UmpConsentGateway(flavor: Flavor.prod);
+        ump.replies.add(Completer<bool>()..complete(false));
+        await g.gather(); // falhou: o Perfil ainda deve a dele
+        expect(await g.privacyOptionsRequired(), isTrue);
+        expect(ump.updates, 2);
+      },
+    );
 
-    testWidgets('resposta que chega depois dos 20 s ainda vale à sessão',
-        (tester) async {
+    testWidgets('resposta que chega depois dos 20 s ainda vale à sessão', (
+      tester,
+    ) async {
       final late = Completer<bool>();
       ump.replies.add(late);
       final g = UmpConsentGateway(flavor: Flavor.prod);
@@ -256,54 +267,60 @@ void main() {
     });
 
     /// **SEC-R147-01**, corrigido (P-272): a atualização vence em [kConsentInfoTtl].
-    test('SEC_R147_01_exigencia_que_muda_com_o_app_vivo_aparece_apos_o_prazo',
-        () async {
-      var now = DateTime.utc(2026, 12, 22, 12);
-      ump.requirementNow = 0;
-      final g = UmpConsentGateway(flavor: Flavor.prod, now: () => now);
-      expect(await g.privacyOptionsRequired(), isFalse);
-      ump.requirementNow = 1;
-      now = now.add(kConsentInfoTtl - const Duration(seconds: 1));
-      expect(await g.privacyOptionsRequired(), isFalse);
-      expect(ump.updates, 1);
-      now = now.add(const Duration(seconds: 1));
-      expect(await g.privacyOptionsRequired(), isTrue);
-      expect(ump.updates, 2);
-      // a nova atualização vale mais um prazo inteiro
-      expect(await g.privacyOptionsRequired(), isTrue);
-      expect(ump.updates, 2);
-      expect(ump.count('loadAndShowConsentFormIfRequired'), 0);
-    });
+    test(
+      'SEC_R147_01_exigencia_que_muda_com_o_app_vivo_aparece_apos_o_prazo',
+      () async {
+        var now = DateTime.utc(2026, 12, 22, 12);
+        ump.requirementNow = 0;
+        final g = UmpConsentGateway(flavor: Flavor.prod, now: () => now);
+        expect(await g.privacyOptionsRequired(), isFalse);
+        ump.requirementNow = 1;
+        now = now.add(kConsentInfoTtl - const Duration(seconds: 1));
+        expect(await g.privacyOptionsRequired(), isFalse);
+        expect(ump.updates, 1);
+        now = now.add(const Duration(seconds: 1));
+        expect(await g.privacyOptionsRequired(), isTrue);
+        expect(ump.updates, 2);
+        // a nova atualização vale mais um prazo inteiro
+        expect(await g.privacyOptionsRequired(), isTrue);
+        expect(ump.updates, 2);
+        expect(ump.count('loadAndShowConsentFormIfRequired'), 0);
+      },
+    );
 
     test('o prazo é de 24 h', () {
       expect(kConsentInfoTtl, const Duration(hours: 24));
     });
 
-    test('o prazo conta da atualização do vídeo também; relógio atrasado vence',
-        () async {
-      var now = DateTime.utc(2026, 12, 22, 12);
-      final g = UmpConsentGateway(flavor: Flavor.prod, now: () => now);
-      await g.gather();
-      await g.privacyOptionsRequired();
-      expect(ump.updates, 1);
-      now = now.subtract(const Duration(hours: 1));
-      await g.privacyOptionsRequired();
-      expect(ump.updates, 2);
-    });
+    test(
+      'o prazo conta da atualização do vídeo também; relógio atrasado vence',
+      () async {
+        var now = DateTime.utc(2026, 12, 22, 12);
+        final g = UmpConsentGateway(flavor: Flavor.prod, now: () => now);
+        await g.gather();
+        await g.privacyOptionsRequired();
+        expect(ump.updates, 1);
+        now = now.subtract(const Duration(hours: 1));
+        await g.privacyOptionsRequired();
+        expect(ump.updates, 2);
+      },
+    );
 
-    test('vencida, a atualização que falha vale o guardado e tenta de novo',
-        () async {
-      var now = DateTime.utc(2026, 12, 22, 12);
-      final g = UmpConsentGateway(flavor: Flavor.prod, now: () => now);
-      expect(await g.privacyOptionsRequired(), isTrue);
-      now = now.add(kConsentInfoTtl);
-      ump
-        ..requirementNow = 0
-        ..replies.add(Completer<bool>()..complete(false));
-      expect(await g.privacyOptionsRequired(), isTrue);
-      expect(await g.privacyOptionsRequired(), isFalse);
-      expect(ump.updates, 3);
-    });
+    test(
+      'vencida, a atualização que falha vale o guardado e tenta de novo',
+      () async {
+        var now = DateTime.utc(2026, 12, 22, 12);
+        final g = UmpConsentGateway(flavor: Flavor.prod, now: () => now);
+        expect(await g.privacyOptionsRequired(), isTrue);
+        now = now.add(kConsentInfoTtl);
+        ump
+          ..requirementNow = 0
+          ..replies.add(Completer<bool>()..complete(false));
+        expect(await g.privacyOptionsRequired(), isTrue);
+        expect(await g.privacyOptionsRequired(), isFalse);
+        expect(ump.updates, 3);
+      },
+    );
 
     /// **SEC-R147-02**, corrigido (P-272): uma atualização em voo só, nas duas ordens.
     test('SEC_R147_02_perfil_e_video_juntos_mandam_uma_atualizacao', () async {
@@ -313,10 +330,12 @@ void main() {
           ..calls.clear()
           ..replies.add(a);
         final g = UmpConsentGateway(flavor: Flavor.prod);
-        final Future<Object> first =
-            profileFirst ? g.privacyOptionsRequired() : g.gather();
-        final Future<Object> second =
-            profileFirst ? g.gather() : g.privacyOptionsRequired();
+        final Future<Object> first = profileFirst
+            ? g.privacyOptionsRequired()
+            : g.gather();
+        final Future<Object> second = profileFirst
+            ? g.gather()
+            : g.privacyOptionsRequired();
         await pumpEventQueue();
         expect(ump.updates, 1, reason: 'Perfil primeiro: $profileFirst');
         // o vídeo não mostra o formulário antes de a atualização voltar
@@ -331,40 +350,45 @@ void main() {
       }
     });
 
-    test('atualização compartilhada que falha: fecha, e a próxima tenta de novo',
-        () async {
-      for (final profileFirst in <bool>[true, false]) {
-        final a = Completer<bool>();
-        ump
-          ..calls.clear()
-          ..canRequestAds = false
-          ..requirement = 2
-          ..replies.add(a);
-        final api = FakeAdsApi();
-        final ads = FakeAdGateway();
-        final g = UmpConsentGateway(flavor: Flavor.prod);
-        final s = fakeRewarded(api, ads, consent: g);
-        Future<bool>? profile;
-        Future<RewardedOutcome>? video;
-        if (profileFirst) profile = g.privacyOptionsRequired();
-        video = s.watch();
-        profile ??= g.privacyOptionsRequired();
-        await pumpEventQueue();
-        expect(ump.updates, 1, reason: 'Perfil primeiro: $profileFirst');
-        a.complete(false);
-        expect(await profile, isFalse);
-        expect(
-          await video,
-          isA<RewardedUnavailable>()
-              .having((v) => v.block, 'block', RewardedBlock.consentRequired),
-        );
-        expect(ump.count('loadAndShowConsentFormIfRequired'), 0);
-        expect(api.openCalls, 0);
-        expect(ads.calls, isEmpty);
-        expect(await g.privacyOptionsRequired(), isTrue);
-        expect(ump.updates, 2);
-      }
-    });
+    test(
+      'atualização compartilhada que falha: fecha, e a próxima tenta de novo',
+      () async {
+        for (final profileFirst in <bool>[true, false]) {
+          final a = Completer<bool>();
+          ump
+            ..calls.clear()
+            ..canRequestAds = false
+            ..requirement = 2
+            ..replies.add(a);
+          final api = FakeAdsApi();
+          final ads = FakeAdGateway();
+          final g = UmpConsentGateway(flavor: Flavor.prod);
+          final s = fakeRewarded(api, ads, consent: g);
+          Future<bool>? profile;
+          Future<RewardedOutcome>? video;
+          if (profileFirst) profile = g.privacyOptionsRequired();
+          video = s.watch();
+          profile ??= g.privacyOptionsRequired();
+          await pumpEventQueue();
+          expect(ump.updates, 1, reason: 'Perfil primeiro: $profileFirst');
+          a.complete(false);
+          expect(await profile, isFalse);
+          expect(
+            await video,
+            isA<RewardedUnavailable>().having(
+              (v) => v.block,
+              'block',
+              RewardedBlock.consentRequired,
+            ),
+          );
+          expect(ump.count('loadAndShowConsentFormIfRequired'), 0);
+          expect(api.openCalls, 0);
+          expect(ads.calls, isEmpty);
+          expect(await g.privacyOptionsRequired(), isTrue);
+          expect(ump.updates, 2);
+        }
+      },
+    );
   });
 
   group('#147: resgate com desfecho desconhecido', () {
@@ -400,17 +424,42 @@ void main() {
 
   group('erro desconhecido fora do resgate', () {
     /// **SEC-R147-03**, corrigido (P-273): a consulta não para e o jogador é avisado.
-    test('SEC_R147_03_video_visto_com_erro_desconhecido_segue_consultando',
-        () async {
-      for (final error in <Object>[
-        PlatformException(code: 'keystore'),
-        const FormatException('utf8'),
-      ]) {
+    test(
+      'SEC_R147_03_video_visto_com_erro_desconhecido_segue_consultando',
+      () async {
+        for (final error in <Object>[
+          PlatformException(code: 'keystore'),
+          const FormatException('utf8'),
+        ]) {
+          final api = FakeRewardsApi()
+            ..statuses.addAll(<Object>[
+              status(adsUsed: 0),
+              error,
+              status(adsUsed: 1, balance: 3450), // o servidor já creditou
+            ]);
+          final c = _rewards(
+            api,
+            rewarded: fakeRewarded(FakeAdsApi(), FakeAdGateway()),
+          );
+          await c.load();
+          await c.watchVideo();
+          expect(api.statusCalls, 3);
+          expect(c.video, VideoPhase.idle);
+          expect(c.balance, 3450);
+          expect(c.notice, contains('Vídeo confirmado'));
+          expect(c.error, isNull);
+          c.dispose();
+        }
+      },
+    );
+
+    test(
+      'SEC_R147_03_consulta_que_so_falha_avisa_que_o_credito_esta_pendente',
+      () async {
         final api = FakeRewardsApi()
           ..statuses.addAll(<Object>[
             status(adsUsed: 0),
-            error,
-            status(adsUsed: 1, balance: 3450), // o servidor já creditou
+            PlatformException(code: 'keystore'),
           ]);
         final c = _rewards(
           api,
@@ -418,114 +467,100 @@ void main() {
         );
         await c.load();
         await c.watchVideo();
-        expect(api.statusCalls, 3);
+        expect(api.statusCalls, 6); // o carregamento e as 5 consultas
         expect(c.video, VideoPhase.idle);
-        expect(c.balance, 3450);
-        expect(c.notice, contains('Vídeo confirmado'));
-        expect(c.error, isNull);
+        expect(c.balance, 3150); // não inventa o crédito
+        expect(c.notice, kVideoPending);
         c.dispose();
-      }
-    });
+      },
+    );
 
-    test('SEC_R147_03_consulta_que_so_falha_avisa_que_o_credito_esta_pendente',
-        () async {
-      final api = FakeRewardsApi()
-        ..statuses.addAll(<Object>[
-          status(adsUsed: 0),
-          PlatformException(code: 'keystore'),
-        ]);
-      final c = _rewards(
-        api,
-        rewarded: fakeRewarded(FakeAdsApi(), FakeAdGateway()),
-      );
-      await c.load();
-      await c.watchVideo();
-      expect(api.statusCalls, 6); // o carregamento e as 5 consultas
-      expect(c.video, VideoPhase.idle);
-      expect(c.balance, 3150); // não inventa o crédito
-      expect(c.notice, kVideoPending);
-      c.dispose();
-    });
+    test(
+      'SEC_R147_03_erro_desconhecido_ao_abrir_o_video_avisa_e_destrava',
+      () async {
+        final ads = FakeAdsApi()
+          ..openError = PlatformException(code: 'keystore');
+        final gateway = FakeAdGateway();
+        final api = FakeRewardsApi()..statuses.add(status(adsUsed: 0));
+        final c = _rewards(api, rewarded: fakeRewarded(ads, gateway));
+        await c.load();
+        await c.watchVideo();
+        expect(c.video, VideoPhase.idle);
+        expect(c.phase, RewardsPhase.ready);
+        expect(c.error, kVideoFailed);
+        expect(c.notice, isNull);
+        expect(gateway.calls, isEmpty);
+        // a tela não fica presa: o toque seguinte abre o vídeo
+        ads.openError = null;
+        await c.watchVideo();
+        expect(gateway.calls, hasLength(1));
+        c.dispose();
+      },
+    );
 
-    test('SEC_R147_03_erro_desconhecido_ao_abrir_o_video_avisa_e_destrava',
-        () async {
-      final ads = FakeAdsApi()..openError = PlatformException(code: 'keystore');
-      final gateway = FakeAdGateway();
-      final api = FakeRewardsApi()..statuses.add(status(adsUsed: 0));
-      final c = _rewards(api, rewarded: fakeRewarded(ads, gateway));
-      await c.load();
-      await c.watchVideo();
-      expect(c.video, VideoPhase.idle);
-      expect(c.phase, RewardsPhase.ready);
-      expect(c.error, kVideoFailed);
-      expect(c.notice, isNull);
-      expect(gateway.calls, isEmpty);
-      // a tela não fica presa: o toque seguinte abre o vídeo
-      ads.openError = null;
-      await c.watchVideo();
-      expect(gateway.calls, hasLength(1));
-      c.dispose();
-    });
+    test(
+      'SEC_R147_03_compra_com_erro_desconhecido_avisa_e_repete_a_chave',
+      () async {
+        final server = FakeShopServer(balance: 3150);
+        final client = authedFor(
+          _LosesPurchase(server, PlatformException(code: 'keystore')),
+        );
+        final equipped = EquippedStore();
+        final wallet = WalletStore(api: ProfileApi(client));
+        var keys = 0;
+        final shop = ShopController(
+          api: ShopApi(client),
+          equipped: equipped,
+          wallet: wallet,
+          newKey: () => 'k${++keys}',
+        );
+        await shop.load();
+        await shop.buy('back_waves');
+        expect(server.debits, 1);
+        expect(shop.busySku, isNull);
+        expect(shop.notice, isNull);
+        expect(shop.error, kShopPurchaseUnknown);
+        await shop.buy('back_waves');
+        expect(keys, 1); // a mesma chave na nova tentativa
+        expect(server.debits, 1);
+        expect(shop.error, isNull);
+        expect(wallet.balance, server.balance);
+        expect(
+          shop.items.singleWhere((i) => i.sku == 'back_waves').owned,
+          isTrue,
+        );
+        shop.dispose();
+        wallet.dispose();
+        equipped.dispose();
+      },
+    );
 
-    test('SEC_R147_03_compra_com_erro_desconhecido_avisa_e_repete_a_chave',
-        () async {
-      final server = FakeShopServer(balance: 3150);
-      final client = authedFor(
-        _LosesPurchase(server, PlatformException(code: 'keystore')),
-      );
-      final equipped = EquippedStore();
-      final wallet = WalletStore(api: ProfileApi(client));
-      var keys = 0;
-      final shop = ShopController(
-        api: ShopApi(client),
-        equipped: equipped,
-        wallet: wallet,
-        newKey: () => 'k${++keys}',
-      );
-      await shop.load();
-      await shop.buy('back_waves');
-      expect(server.debits, 1);
-      expect(shop.busySku, isNull);
-      expect(shop.notice, isNull);
-      expect(shop.error, kShopPurchaseUnknown);
-      await shop.buy('back_waves');
-      expect(keys, 1); // a mesma chave na nova tentativa
-      expect(server.debits, 1);
-      expect(shop.error, isNull);
-      expect(wallet.balance, server.balance);
-      expect(
-        shop.items.singleWhere((i) => i.sku == 'back_waves').owned,
-        isTrue,
-      );
-      shop.dispose();
-      wallet.dispose();
-      equipped.dispose();
-    });
-
-    test('SEC_R147_03_equipar_com_erro_desconhecido_avisa_e_destrava',
-        () async {
-      final server = FakeShopServer(balance: 3150);
-      final client = authedFor(
-        _FailsEquip(server, PlatformException(code: 'keystore')),
-      );
-      final equipped = EquippedStore();
-      final wallet = WalletStore(api: ProfileApi(client));
-      final shop = ShopController(
-        api: ShopApi(client),
-        equipped: equipped,
-        wallet: wallet,
-      );
-      await shop.load();
-      await shop.equip('avatar_owl');
-      expect(shop.busySku, isNull);
-      expect(shop.error, kShopEquipError);
-      expect(equipped.skuOf(CosmeticType.avatar), isNot('avatar_owl'));
-      await shop.equip('avatar_owl');
-      expect(shop.error, isNull);
-      expect(equipped.skuOf(CosmeticType.avatar), 'avatar_owl');
-      shop.dispose();
-      wallet.dispose();
-      equipped.dispose();
-    });
+    test(
+      'SEC_R147_03_equipar_com_erro_desconhecido_avisa_e_destrava',
+      () async {
+        final server = FakeShopServer(balance: 3150);
+        final client = authedFor(
+          _FailsEquip(server, PlatformException(code: 'keystore')),
+        );
+        final equipped = EquippedStore();
+        final wallet = WalletStore(api: ProfileApi(client));
+        final shop = ShopController(
+          api: ShopApi(client),
+          equipped: equipped,
+          wallet: wallet,
+        );
+        await shop.load();
+        await shop.equip('avatar_owl');
+        expect(shop.busySku, isNull);
+        expect(shop.error, kShopEquipError);
+        expect(equipped.skuOf(CosmeticType.avatar), isNot('avatar_owl'));
+        await shop.equip('avatar_owl');
+        expect(shop.error, isNull);
+        expect(equipped.skuOf(CosmeticType.avatar), 'avatar_owl');
+        shop.dispose();
+        wallet.dispose();
+        equipped.dispose();
+      },
+    );
   });
 }

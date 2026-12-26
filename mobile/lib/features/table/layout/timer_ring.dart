@@ -79,7 +79,7 @@ class Countdown extends StatefulWidget {
   final int steps;
 
   final Widget Function(BuildContext context, double fraction, int seconds)
-      builder;
+  builder;
 
   @override
   State<Countdown> createState() => _CountdownState();
@@ -175,15 +175,15 @@ class TimerRing extends StatelessWidget {
     final grid = PixelGrid.of(context);
     final pad = grid.toDp(thicknessAp);
     Widget ring(double fraction, Color color) => CustomPaint(
-          foregroundPainter: _RingPainter(
-            apDp: grid.ap,
-            thicknessAp: thicknessAp,
-            fraction: fraction,
-            active: deadline != null || prize,
-            color: color,
-          ),
-          child: Padding(padding: EdgeInsets.all(pad), child: child),
-        );
+      foregroundPainter: _RingPainter(
+        apDp: grid.ap,
+        thicknessAp: thicknessAp,
+        fraction: fraction,
+        active: deadline != null || prize,
+        color: color,
+      ),
+      child: Padding(padding: EdgeInsets.all(pad), child: child),
+    );
     final d = deadline;
     if (prize) {
       return RepaintBoundary(child: ring(1, LimiarColors.gold500));
@@ -258,14 +258,8 @@ class _RingPainter extends CustomPainter {
     final side = h - 2 * t;
     final segs = <_Seg>[
       _Seg(topRest, (a, b) => Rect.fromLTWH(topHalf + a, 0, b - a, t * 1.0)),
-      _Seg(
-        side,
-        (a, b) => Rect.fromLTWH(w - t * 1.0, t + a, t * 1.0, b - a),
-      ),
-      _Seg(
-        w,
-        (a, b) => Rect.fromLTWH(w - b, h - t * 1.0, b - a, t * 1.0),
-      ),
+      _Seg(side, (a, b) => Rect.fromLTWH(w - t * 1.0, t + a, t * 1.0, b - a)),
+      _Seg(w, (a, b) => Rect.fromLTWH(w - b, h - t * 1.0, b - a, t * 1.0)),
       _Seg(side, (a, b) => Rect.fromLTWH(0, h - t - b, t * 1.0, b - a)),
       _Seg(topHalf, (a, b) => Rect.fromLTWH(a, 0, b - a, t * 1.0)),
     ];

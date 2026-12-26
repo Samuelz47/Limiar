@@ -30,8 +30,9 @@ void main() {
     api = FakeRewardsApi();
     sfxBackend = RecordingSfxBackend();
     hapticSink = RecordingHaptics();
-    localNow = _reset - const Duration(hours: 5, minutes: 4, seconds: 3)
-        .inMilliseconds;
+    localNow =
+        _reset -
+        const Duration(hours: 5, minutes: 4, seconds: 3).inMilliseconds;
     controller = RewardsController(
       api: api,
       clock: ServerClock(localNow: () => localNow),
@@ -66,58 +67,71 @@ void main() {
   group('estado dos tiles (só leitura do servidor)', () {
     test('ainda não resgatou hoje: passado, hoje, futuro', () {
       final d = status(streak: 3).dailyLogin;
-      expect(<DayState>[for (var i = 1; i <= 7; i++) dayStateFor(i, d)], <DayState>[
-        DayState.claimed,
-        DayState.claimed,
-        DayState.available,
-        DayState.future,
-        DayState.future,
-        DayState.future,
-        DayState.future,
-      ]);
+      expect(
+        <DayState>[for (var i = 1; i <= 7; i++) dayStateFor(i, d)],
+        <DayState>[
+          DayState.claimed,
+          DayState.claimed,
+          DayState.available,
+          DayState.future,
+          DayState.future,
+          DayState.future,
+          DayState.future,
+        ],
+      );
     });
 
     test('já resgatou hoje: o dia de hoje também é resgatado', () {
       final d = status(claimed: true, streak: 3).dailyLogin;
-      expect(<DayState>[for (var i = 1; i <= 7; i++) dayStateFor(i, d)], <DayState>[
-        DayState.claimed,
-        DayState.claimed,
-        DayState.claimed,
-        DayState.future,
-        DayState.future,
-        DayState.future,
-        DayState.future,
-      ]);
+      expect(
+        <DayState>[for (var i = 1; i <= 7; i++) dayStateFor(i, d)],
+        <DayState>[
+          DayState.claimed,
+          DayState.claimed,
+          DayState.claimed,
+          DayState.future,
+          DayState.future,
+          DayState.future,
+          DayState.future,
+        ],
+      );
     });
   });
 
   test('formatCountdown arredonda para cima e nunca mostra negativo', () {
-    expect(formatCountdown(const Duration(hours: 5, minutes: 4, seconds: 3)), '05:04:03');
+    expect(
+      formatCountdown(const Duration(hours: 5, minutes: 4, seconds: 3)),
+      '05:04:03',
+    );
     expect(formatCountdown(const Duration(milliseconds: 100)), '00:00:01');
     expect(formatCountdown(Duration.zero), '00:00:00');
   });
 
-  testWidgets('tiles: resgatado com selo, hoje disponível, futuro com cadeado',
-      (tester) async {
-    api.statuses.add(status());
-    await show(tester);
-    for (final d in <int>[1, 2]) {
-      expect(find.byKey(Key('day-$d-claimed')), findsOneWidget);
-      expect(find.byKey(Key('stamp-$d')), findsOneWidget);
-      expect(find.byKey(Key('lock-$d')), findsNothing);
-    }
-    expect(find.byKey(const Key('day-3-available')), findsOneWidget);
-    expect(find.byKey(const Key('stamp-3')), findsNothing);
-    expect(find.byKey(const Key('lock-3')), findsNothing);
-    for (final d in <int>[4, 5, 6, 7]) {
-      expect(find.byKey(Key('day-$d-future')), findsOneWidget);
-      expect(find.byKey(Key('lock-$d')), findsOneWidget);
-      expect(find.byKey(Key('moon-$d')), findsOneWidget);
-    }
-    expect(find.text('RESGATAR +300'), findsOneWidget);
-  });
+  testWidgets(
+    'tiles: resgatado com selo, hoje disponível, futuro com cadeado',
+    (tester) async {
+      api.statuses.add(status());
+      await show(tester);
+      for (final d in <int>[1, 2]) {
+        expect(find.byKey(Key('day-$d-claimed')), findsOneWidget);
+        expect(find.byKey(Key('stamp-$d')), findsOneWidget);
+        expect(find.byKey(Key('lock-$d')), findsNothing);
+      }
+      expect(find.byKey(const Key('day-3-available')), findsOneWidget);
+      expect(find.byKey(const Key('stamp-3')), findsNothing);
+      expect(find.byKey(const Key('lock-3')), findsNothing);
+      for (final d in <int>[4, 5, 6, 7]) {
+        expect(find.byKey(Key('day-$d-future')), findsOneWidget);
+        expect(find.byKey(Key('lock-$d')), findsOneWidget);
+        expect(find.byKey(Key('moon-$d')), findsOneWidget);
+      }
+      expect(find.text('RESGATAR +300'), findsOneWidget);
+    },
+  );
 
-  testWidgets('contagem usa o ServerClock e avança com o relógio', (tester) async {
+  testWidgets('contagem usa o ServerClock e avança com o relógio', (
+    tester,
+  ) async {
     api.statuses.add(status());
     await show(tester);
     expect(
@@ -142,8 +156,9 @@ void main() {
     expect(api.statusCalls, 2);
   });
 
-  testWidgets('resgatar: pop do saldo com o valor do servidor, SFX e haptic',
-      (tester) async {
+  testWidgets('resgatar: pop do saldo com o valor do servidor, SFX e haptic', (
+    tester,
+  ) async {
     api
       ..statuses.add(status())
       ..claims.add(
@@ -183,8 +198,9 @@ void main() {
     expect(api.claimCalls, 0);
   });
 
-  testWidgets('409 ALREADY_CLAIMED recarrega o estado do servidor, sem som',
-      (tester) async {
+  testWidgets('409 ALREADY_CLAIMED recarrega o estado do servidor, sem som', (
+    tester,
+  ) async {
     api
       ..statuses.add(status())
       ..claims.add(const ClaimAlready());
@@ -213,8 +229,9 @@ void main() {
     expect(sfxBackend.played, isEmpty);
   });
 
-  testWidgets('sem rede no primeiro carregamento: erro e tentar de novo',
-      (tester) async {
+  testWidgets('sem rede no primeiro carregamento: erro e tentar de novo', (
+    tester,
+  ) async {
     api.statuses.add(const RestNetworkException('timeout'));
     await show(tester);
     expect(find.text(kRewardsNetworkError), findsOneWidget);
@@ -257,8 +274,9 @@ void main() {
         });
       }
     }
-    testWidgets('recompensas rolada até os vídeos e a contagem 360x640',
-        (tester) async {
+    testWidgets('recompensas rolada até os vídeos e a contagem 360x640', (
+      tester,
+    ) async {
       api.statuses.add(status());
       await show(tester);
       await tester.drag(

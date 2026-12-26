@@ -163,14 +163,10 @@ class _LobbyFlowState extends State<LobbyFlow> {
     // Som e vibração do lobby, da Loja e das Recompensas seguem os ajustes.
     _sfx = SfxService(backend: _container.read(sfxBackendProvider));
     _haptics = Haptics(_container.read(hapticsSinkProvider));
-    _container.listen(
-      juiceSettingsProvider,
-      (_, s) {
-        _sfx.enabled = s.sound;
-        _haptics.enabled = s.vibration;
-      },
-      fireImmediately: true,
-    );
+    _container.listen(juiceSettingsProvider, (_, s) {
+      _sfx.enabled = s.sound;
+      _haptics.enabled = s.vibration;
+    }, fireImmediately: true);
     // `listen` mantém o store vivo e inscrito nos eventos mesmo antes da mesa ser mostrada.
     _store = _container.listen(tableStoreProvider, (previous, next) {});
     if (kSyncProbeEnabled) {
@@ -376,8 +372,8 @@ class _LobbyFlowState extends State<LobbyFlow> {
           .resync(table)
           .then<void>((_) {}, onError: (Object _) {})
           .whenComplete(() {
-        _syncing = false;
-      }),
+            _syncing = false;
+          }),
     );
   }
 
@@ -424,36 +420,42 @@ class _LobbyFlowState extends State<LobbyFlow> {
       child: TableThemeScope(
         store: _equipped,
         child: _ReduceMotionScope(
-        child: PixelGrid(
-        child: Stack(
-          fit: StackFit.expand,
-          children: <Widget>[
-            ListenableBuilder(
-              listenable: Listenable.merge(<Listenable>[_controller, _notices]),
-              builder: (context, _) {
-                if (_controller.inLobby) return _lobbyPage();
-                _page = LobbyPage.lobby; // sentou: ao voltar, abre o lobby
-                final table = TableScreen(
-                  error: _controller.error,
-                  covered: _covered,
-                  noticeOpen: _notices.current != null,
-                  onLeave: _controller.phase == LobbyPhase.leaving
-                      ? null
-                      : _controller.leave,
-                );
-                final probe = _probe;
-                if (probe == null) return table;
-                return Stack(
-                  fit: StackFit.expand,
-                  children: [table, SyncProbeBadge(probe: probe)],
-                );
-              },
+          child: PixelGrid(
+            child: Stack(
+              fit: StackFit.expand,
+              children: <Widget>[
+                ListenableBuilder(
+                  listenable: Listenable.merge(<Listenable>[
+                    _controller,
+                    _notices,
+                  ]),
+                  builder: (context, _) {
+                    if (_controller.inLobby) return _lobbyPage();
+                    _page = LobbyPage.lobby; // sentou: ao voltar, abre o lobby
+                    final table = TableScreen(
+                      error: _controller.error,
+                      covered: _covered,
+                      noticeOpen: _notices.current != null,
+                      onLeave: _controller.phase == LobbyPhase.leaving
+                          ? null
+                          : _controller.leave,
+                    );
+                    final probe = _probe;
+                    if (probe == null) return table;
+                    return Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        table,
+                        SyncProbeBadge(probe: probe),
+                      ],
+                    );
+                  },
+                ),
+                TableNoticeHost(notices: _notices),
+              ],
             ),
-            TableNoticeHost(notices: _notices),
-          ],
+          ),
         ),
-        ),
-      ),
       ),
     );
   }
@@ -462,20 +464,20 @@ class _LobbyFlowState extends State<LobbyFlow> {
 
   /// [page] com o sheet de ajustes por cima (P-422). O voltar do sistema fecha primeiro o sheet.
   Widget _withSettings(VoidCallback back, Widget page) => PopScope(
-        canPop: false,
-        onPopInvokedWithResult: (didPop, _) {
-          // a tela de conta e o aviso de mesa por cima tratam o voltar deles
-          if (didPop || _accountCovers || _notices.current != null) return;
-          _container.read(settingsSheetOpenProvider) ? _closeSettings() : back();
-        },
-        child: Stack(
-          fit: StackFit.expand,
-          children: <Widget>[
-            page,
-            SettingsSheetHost(onClick: _click),
-          ],
-        ),
-      );
+    canPop: false,
+    onPopInvokedWithResult: (didPop, _) {
+      // a tela de conta e o aviso de mesa por cima tratam o voltar deles
+      if (didPop || _accountCovers || _notices.current != null) return;
+      _container.read(settingsSheetOpenProvider) ? _closeSettings() : back();
+    },
+    child: Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        page,
+        SettingsSheetHost(onClick: _click),
+      ],
+    ),
+  );
 
   Widget _lobbyPage() {
     final shop = _shop;
@@ -491,19 +493,17 @@ class _LobbyFlowState extends State<LobbyFlow> {
     void back() => _go(LobbyPage.lobby);
     // Voltar do sistema (Android) nas telas internas volta ao lobby em vez de sair do app.
     Widget inner(Widget page) => PopScope(
-          canPop: false,
-          onPopInvokedWithResult: (didPop, _) {
-            if (!didPop && !_accountCovers && _notices.current == null) back();
-          },
-          child: page,
-        );
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_accountCovers && _notices.current == null) back();
+      },
+      child: page,
+    );
     switch (_page) {
       case LobbyPage.rewards:
         return inner(RewardsScreen(controller: rewards, onBack: back));
       case LobbyPage.shop:
-        return inner(
-          ShopScreen(controller: shop, onBack: back, chips: _chips),
-        );
+        return inner(ShopScreen(controller: shop, onBack: back, chips: _chips));
       case LobbyPage.profile:
         return _withSettings(
           back,

@@ -87,9 +87,7 @@ void main() {
       final opponents = <int>[
         for (final h in payload.hands)
           if (h.seat != you) h.seat,
-      ]..sort(
-          (a, b) => ((a - you + n) % n).compareTo((b - you + n) % n),
-        );
+      ]..sort((a, b) => ((a - you + n) % n).compareTo((b - you + n) % n));
       expect(opponents.length, greaterThanOrEqualTo(2));
 
       // quantas cartas o assento ainda desenha fechadas
@@ -108,11 +106,7 @@ void main() {
       // 130 ms: o 1º assento já passou da metade do flip (90 ms) e o 2º (120 ms) ainda não
       await tester.pump(const Duration(milliseconds: 1));
       await tester.pump(const Duration(milliseconds: 130));
-      expect(
-        closed(opponents[0]),
-        0,
-        reason: 'o 1º assento virou sem esperar',
-      );
+      expect(closed(opponents[0]), 0, reason: 'o 1º assento virou sem esperar');
       expect(
         closed(opponents[1]),
         greaterThan(0),

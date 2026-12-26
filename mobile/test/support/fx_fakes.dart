@@ -60,5 +60,5 @@ List<BeatOf> replayBeats(String name) {
 
 /// Nomes das 20 fixtures.
 List<String> fixtureNames() => <String>[
-      for (final f in fixtureFiles()) f.uri.pathSegments.last,
-    ];
+  for (final f in fixtureFiles()) f.uri.pathSegments.last,
+];

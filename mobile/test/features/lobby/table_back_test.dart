@@ -59,8 +59,9 @@ void main() {
       expect(table, findsOneWidget);
     }
 
-    testWidgets('abre a mesma confirmação do ←; voltar de novo fecha só ela',
-        (tester) async {
+    testWidgets('abre a mesma confirmação do ←; voltar de novo fecha só ela', (
+      tester,
+    ) async {
       await sit(tester);
       final sent = transport.invocations.length;
       for (var i = 0; i < 2; i++) {
@@ -83,14 +84,15 @@ void main() {
       expect(transport.calls('LeaveTable'), isEmpty);
     });
 
-    testWidgets('SAIR na confirmação aberta pelo voltar envia o LeaveTable',
-        (tester) async {
+    testWidgets('SAIR na confirmação aberta pelo voltar envia o LeaveTable', (
+      tester,
+    ) async {
       transport.autoReply['LeaveTable'] = (_) => <String, dynamic>{
-            'ok': true,
-            'commandId': 'c',
-            'stateVersion': 2,
-            'error': null,
-          };
+        'ok': true,
+        'commandId': 'c',
+        'stateVersion': 2,
+        'error': null,
+      };
       await sit(tester);
       await systemBack(tester);
       await tester.tap(find.byKey(LeaveConfirmKeys.leave));
@@ -129,8 +131,9 @@ void main() {
       expect(panel, findsNothing);
     });
 
-    testWidgets('conexão encerrada pelo servidor: o voltar vai ao sistema',
-        (tester) async {
+    testWidgets('conexão encerrada pelo servidor: o voltar vai ao sistema', (
+      tester,
+    ) async {
       await sit(tester);
       transport.push(noticeFrame('SessionReplaced'));
       await tester.pump();
@@ -140,8 +143,9 @@ void main() {
       expect(panel, findsNothing);
     });
 
-    testWidgets('aviso de sessão encerrada: o voltar vai ao sistema',
-        (tester) async {
+    testWidgets('aviso de sessão encerrada: o voltar vai ao sistema', (
+      tester,
+    ) async {
       final api = FakeAuthApi()
         ..script.add(
           const AuthException(AuthFailure.invalidRefresh, status: 401),
@@ -150,8 +154,7 @@ void main() {
       final session = AuthSession(
         api: api,
         store: MemoryTokenStore(
-          tokens:
-              fakeTokens(100, expiresAt: now.millisecondsSinceEpoch + 5000),
+          tokens: fakeTokens(100, expiresAt: now.millisecondsSinceEpoch + 5000),
         ),
         platform: 'android',
         appVersion: '1',
@@ -202,8 +205,9 @@ void main() {
       expect(commands.sent, isEmpty);
     });
 
-    testWidgets('recompra: a oferta não se dispensa e o app não fecha',
-        (tester) async {
+    testWidgets('recompra: a oferta não se dispensa e o app não fecha', (
+      tester,
+    ) async {
       phone(tester);
       var left = 0;
       final commands = FakeCommands();
@@ -232,8 +236,9 @@ void main() {
       expect(commands.sent, isEmpty);
     });
 
-    testWidgets('já saindo (sem onLeave): nem confirmação nem fechar o app',
-        (tester) async {
+    testWidgets('já saindo (sem onLeave): nem confirmação nem fechar o app', (
+      tester,
+    ) async {
       phone(tester);
       await tester.pumpWidget(
         actionHarness(state: bettingState(), route: true),

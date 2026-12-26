@@ -116,10 +116,7 @@ class AuthGate extends StatelessWidget {
       return ConflictScreen(account: account, conflict: conflict);
     }
     if (account.savePrompt) {
-      return SavePromptScreen(
-        account: account,
-        error: linkErrorText(account),
-      );
+      return SavePromptScreen(account: account, error: linkErrorText(account));
     }
     return null;
   }

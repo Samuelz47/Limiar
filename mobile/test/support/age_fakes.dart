@@ -20,6 +20,5 @@ class FakeAgeSource implements AgeSignalSource {
 }
 
 /// Checagem que libera na hora, para testes de outras telas.
-AgeController openAge() => AgeController(
-      source: const FixedAgeSignalSource(AgeSignal.none),
-    );
+AgeController openAge() =>
+    AgeController(source: const FixedAgeSignalSource(AgeSignal.none));

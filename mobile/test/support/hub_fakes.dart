@@ -7,12 +7,13 @@ import 'package:limiar/core/net/hub_transport.dart';
 /// Fixtures da M2-T11 (os testes rodam com `mobile/` como diretório atual).
 final Directory framesDir = Directory('../backend/tests/fixtures/frames');
 
-List<File> fixtureFiles() => framesDir
-    .listSync()
-    .whereType<File>()
-    .where((f) => f.path.endsWith('.jsonl'))
-    .toList()
-  ..sort((a, b) => a.path.compareTo(b.path));
+List<File> fixtureFiles() =>
+    framesDir
+        .listSync()
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.jsonl'))
+        .toList()
+      ..sort((a, b) => a.path.compareTo(b.path));
 
 List<Map<String, dynamic>> fixtureLines(File f) => f
     .readAsLinesSync()
@@ -26,9 +27,9 @@ Map<String, dynamic> cloneJson(Map<String, dynamic> m) =>
 
 /// `TableSnapshot` real (1º frame da fixture 20) com mesa e versão trocadas.
 Map<String, dynamic> snapshotFrame(int v, {String tableId = 'tbl_a'}) {
-  final first =
-      fixtureLines(File('${framesDir.path}/20-reconexao-compras-resync.jsonl'))
-          .first;
+  final first = fixtureLines(
+    File('${framesDir.path}/20-reconexao-compras-resync.jsonl'),
+  ).first;
   final frame = cloneJson(first['frame'] as Map<String, dynamic>);
   frame['stateVersion'] = v;
   frame['tableId'] = tableId;
@@ -40,15 +41,14 @@ Map<String, dynamic> eventFrame(
   int v, {
   String tableId = 'tbl_a',
   int serverTime = 1796320800000,
-}) =>
-    <String, dynamic>{
-      'type': 'PlayerReady',
-      'tableId': tableId,
-      'handId': '6b1d9a0e-5c8e-4b8e-9d0f-1a2b3c4d5e6f',
-      'stateVersion': v,
-      'serverTime': serverTime,
-      'payload': <String, dynamic>{'seat': v % 6},
-    };
+}) => <String, dynamic>{
+  'type': 'PlayerReady',
+  'tableId': tableId,
+  'handId': '6b1d9a0e-5c8e-4b8e-9d0f-1a2b3c4d5e6f',
+  'stateVersion': v,
+  'serverTime': serverTime,
+  'payload': <String, dynamic>{'seat': v % 6},
+};
 
 /// `PlayerRemoved` do assento [seat] (o 0 é o do jogador na fixture 20).
 Map<String, dynamic> removedFrame(
@@ -56,24 +56,22 @@ Map<String, dynamic> removedFrame(
   String reason = 'left',
   int seat = 0,
   String tableId = 'tbl_a',
-}) =>
-    eventFrame(v, tableId: tableId)
-      ..['type'] = 'PlayerRemoved'
-      ..['payload'] = <String, dynamic>{'seat': seat, 'reason': reason};
+}) => eventFrame(v, tableId: tableId)
+  ..['type'] = 'PlayerRemoved'
+  ..['payload'] = <String, dynamic>{'seat': seat, 'reason': reason};
 
 /// Evento de conexão (`stateVersion` 0, sem mesa).
 Map<String, dynamic> noticeFrame(
   String type, {
   Map<String, dynamic>? payload,
-}) =>
-    <String, dynamic>{
-      'type': type,
-      'tableId': '',
-      'handId': null,
-      'stateVersion': 0,
-      'serverTime': 1796320800000,
-      'payload': payload ?? <String, dynamic>{},
-    };
+}) => <String, dynamic>{
+  'type': type,
+  'tableId': '',
+  'handId': null,
+  'stateVersion': 0,
+  'serverTime': 1796320800000,
+  'payload': payload ?? <String, dynamic>{},
+};
 
 Map<String, dynamic> resyncAckFrame(Map<String, dynamic> snapshot) =>
     <String, dynamic>{

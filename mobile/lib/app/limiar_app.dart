@@ -36,9 +36,9 @@ class LimiarApp extends StatelessWidget {
     this.purchases,
     this.age,
   }) : assert(
-          hub == null || age != null,
-          'com servidor, o jogo só abre depois da checagem de idade',
-        );
+         hub == null || age != null,
+         'com servidor, o jogo só abre depois da checagem de idade',
+       );
 
   final Flavor flavor;
 
@@ -62,6 +62,7 @@ class LimiarApp extends StatelessWidget {
 
   /// Compra de fichas (M4-T40).
   final PurchaseCoordinator? purchases;
+
   /// Idade na abertura (M4-T43, docs/05 §4.9): segura o app inteiro. Obrigatório com [hub].
   final AgeController? age;
 
@@ -81,9 +82,7 @@ class LimiarApp extends StatelessWidget {
       // Por fora do Navigator: um sinal de menor atrasado desmonta também o que estiver aberto por cima.
       builder: age == null ? null : _withAge,
       home: hub != null
-          ? _withAuth(
-              LifecycleHost(hub: hub!, child: _lobby()),
-            )
+          ? _withAuth(LifecycleHost(hub: hub!, child: _lobby()))
           : ColoredBox(
               color: const Color(0xFF000000),
               child: Center(
@@ -104,14 +103,14 @@ class LimiarApp extends StatelessWidget {
   /// prêmios e itens equipados são da anterior.
   Widget _lobby() {
     Widget flow(Key? key) => LobbyFlow(
-          key: key,
-          hub: hub!,
-          rest: rest,
-          rewarded: rewarded,
-          settings: settings,
-          account: account,
-          purchases: purchases,
-        );
+      key: key,
+      hub: hub!,
+      rest: rest,
+      rewarded: rewarded,
+      settings: settings,
+      account: account,
+      purchases: purchases,
+    );
     final session = auth;
     if (session == null) return flow(null);
     return ListenableBuilder(
@@ -121,12 +120,12 @@ class LimiarApp extends StatelessWidget {
   }
 
   Widget _withAge(BuildContext context, Widget? child) => AgeGate(
-        age: age!,
-        isApple: defaultTargetPlatform == TargetPlatform.iOS,
-        accountCode: auth?.storedAccountCode,
-        accountChanges: auth,
-        child: child!,
-      );
+    age: age!,
+    isApple: defaultTargetPlatform == TargetPlatform.iOS,
+    accountCode: auth?.storedAccountCode,
+    accountChanges: auth,
+    child: child!,
+  );
 
   Widget _withAuth(Widget child) {
     final session = auth;

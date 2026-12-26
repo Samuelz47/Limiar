@@ -58,8 +58,6 @@ final class TableThemeData {
   ];
 
   /// Tema pelo SKU do catálogo (`02` §4); SKU desconhecido cai no padrão.
-  static TableThemeData bySku(String sku) => all.firstWhere(
-        (t) => t.sku == sku,
-        orElse: () => graphite,
-      );
+  static TableThemeData bySku(String sku) =>
+      all.firstWhere((t) => t.sku == sku, orElse: () => graphite);
 }

@@ -48,9 +48,9 @@ class CardBenchmarkApp extends StatelessWidget {
       showPerformanceOverlay: showStats && !kDebugMode,
       pageRouteBuilder: <T>(RouteSettings settings, WidgetBuilder builder) =>
           PageRouteBuilder<T>(
-        settings: settings,
-        pageBuilder: (context, _, __) => builder(context),
-      ),
+            settings: settings,
+            pageBuilder: (context, _, __) => builder(context),
+          ),
       home: PixelGrid(child: CardBenchmarkScene(showStats: showStats)),
     );
   }
@@ -110,9 +110,7 @@ class _CardBenchmarkSceneState extends State<CardBenchmarkScene>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    unawaited(
-      CardSprites.precache(context, backs: _backs),
-    );
+    unawaited(CardSprites.precache(context, backs: _backs));
   }
 
   @override
@@ -217,7 +215,8 @@ class _CardBenchmarkSceneState extends State<CardBenchmarkScene>
                     tilt: true,
                     selected: _selected == c,
                     dimmed: _selected >= 0 && _selected != c,
-                    dealFrom: deck -
+                    dealFrom:
+                        deck -
                         hand -
                         Offset(grid.toDp((CardSize.normal.widthAp + 2) * c), 0),
                     dealDelay: CardMotion.dealStagger * c,
@@ -277,7 +276,8 @@ class _FrameStats {
     final last = _frames.last.timestampInMicroseconds(FramePhase.vsyncStart);
     final fps = last > first ? (_frames.length - 1) * 1e6 / (last - first) : 0;
     final ok = build <= 16 && raster <= 16;
-    summary.value = 'fps ${fps.toStringAsFixed(1)} · '
+    summary.value =
+        'fps ${fps.toStringAsFixed(1)} · '
         'p95 build ${build.toStringAsFixed(1)} ms · '
         'p95 raster ${raster.toStringAsFixed(1)} ms · '
         '${ok ? 'OK' : 'ACIMA DE 16 ms'} (${_frames.length} frames)';

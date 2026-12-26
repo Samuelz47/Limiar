@@ -19,10 +19,10 @@ enum AgeSignal {
   none;
 
   static AgeSignal parse(Object? raw) => switch (raw) {
-        'adult' => adult,
-        'minor' => minor,
-        _ => none,
-      };
+    'adult' => adult,
+    'minor' => minor,
+    _ => none,
+  };
 }
 
 abstract interface class AgeSignalSource {

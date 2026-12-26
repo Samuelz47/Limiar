@@ -61,8 +61,8 @@ final class SyncCheck {
 
 class SyncProbe extends ChangeNotifier {
   SyncProbe({required SnapshotFetcher fetch, void Function(String)? log})
-      : _fetch = fetch,
-        _log = log ?? debugPrint;
+    : _fetch = fetch,
+      _log = log ?? debugPrint;
 
   final SnapshotFetcher _fetch;
   final void Function(String) _log;
@@ -100,21 +100,25 @@ class SyncProbe extends ChangeNotifier {
     try {
       snap = await _fetch(tableId);
     } catch (e) {
-      _record(SyncCheck(
-        handId: handId,
-        stateVersion: _latest?.stateVersion ?? 0,
-        verdict: SyncVerdict.skipped,
-        detail: <String>['Resync falhou: $e'],
-      ),);
+      _record(
+        SyncCheck(
+          handId: handId,
+          stateVersion: _latest?.stateVersion ?? 0,
+          verdict: SyncVerdict.skipped,
+          detail: <String>['Resync falhou: $e'],
+        ),
+      );
       return;
     }
     if (snap == null || snap.payload is! TableSnapshotPayload) {
-      _record(SyncCheck(
-        handId: handId,
-        stateVersion: _latest?.stateVersion ?? 0,
-        verdict: SyncVerdict.skipped,
-        detail: const <String>['Resync sem snapshot (NOT_SEATED?)'],
-      ),);
+      _record(
+        SyncCheck(
+          handId: handId,
+          stateVersion: _latest?.stateVersion ?? 0,
+          verdict: SyncVerdict.skipped,
+          detail: const <String>['Resync sem snapshot (NOT_SEATED?)'],
+        ),
+      );
       return;
     }
     // Uma sonda por vez: a anterior que ainda esperava a versão é descartada como `skipped`.
@@ -145,20 +149,24 @@ class SyncProbe extends ChangeNotifier {
       return;
     }
     final diff = diffWithServer(s, server);
-    _record(SyncCheck(
-      handId: p.handId,
-      stateVersion: server.stateVersion,
-      verdict: diff.isEmpty ? SyncVerdict.ok : SyncVerdict.desync,
-      detail: diff,
-    ),);
+    _record(
+      SyncCheck(
+        handId: p.handId,
+        stateVersion: server.stateVersion,
+        verdict: diff.isEmpty ? SyncVerdict.ok : SyncVerdict.desync,
+        detail: diff,
+      ),
+    );
   }
 
-  void _skip(_Pending p, String why) => _record(SyncCheck(
-        handId: p.handId,
-        stateVersion: p.snapshot.stateVersion,
-        verdict: SyncVerdict.skipped,
-        detail: <String>[why],
-      ),);
+  void _skip(_Pending p, String why) => _record(
+    SyncCheck(
+      handId: p.handId,
+      stateVersion: p.snapshot.stateVersion,
+      verdict: SyncVerdict.skipped,
+      detail: <String>[why],
+    ),
+  );
 
   void _record(SyncCheck c) {
     _checks.add(c);
@@ -169,8 +177,10 @@ class SyncProbe extends ChangeNotifier {
   /// Relatório para colar no `docs/qa/m3-playtest.md` (o selo da mesa copia este texto).
   String report() {
     final b = StringBuffer()
-      ..writeln('SYNC ok=$ok desync=$desync skipped=$skipped '
-          '(mãos sondadas: ${_checks.length})');
+      ..writeln(
+        'SYNC ok=$ok desync=$desync skipped=$skipped '
+        '(mãos sondadas: ${_checks.length})',
+      );
     if (_checks.isNotEmpty) b.writeln('última mão: ${_checks.last.handId}');
     for (final c in _checks) {
       if (c.verdict != SyncVerdict.ok) b.writeln(c.toLine());

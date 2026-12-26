@@ -101,7 +101,8 @@ class IoRestClient implements RestClient {
   Future<RestResponse> _exchange(HttpClient client, RestRequest r) async {
     final base = baseUrl.toString();
     final uri = Uri.parse(
-        '${base.endsWith('/') ? base.substring(0, base.length - 1) : base}${r.path}',);
+      '${base.endsWith('/') ? base.substring(0, base.length - 1) : base}${r.path}',
+    );
     final req = await client.openUrl(r.method, uri);
     req.headers.set(HttpHeaders.acceptHeader, 'application/json');
     if (r.bearer != null) {

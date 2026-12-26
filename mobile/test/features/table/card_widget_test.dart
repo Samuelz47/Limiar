@@ -18,18 +18,15 @@ CardWidgetState _state(WidgetTester tester) =>
 
 /// Translação e escala da transformação atual.
 ({double tx, double ty, double sx, double sy}) _decompose(Matrix4 m) => (
-      tx: m.getTranslation().x,
-      ty: m.getTranslation().y,
-      sx: math
-          .sqrt(m.entry(0, 0) * m.entry(0, 0) + m.entry(1, 0) * m.entry(1, 0)),
-      sy: math
-          .sqrt(m.entry(0, 1) * m.entry(0, 1) + m.entry(1, 1) * m.entry(1, 1)),
-    );
+  tx: m.getTranslation().x,
+  ty: m.getTranslation().y,
+  sx: math.sqrt(m.entry(0, 0) * m.entry(0, 0) + m.entry(1, 0) * m.entry(1, 0)),
+  sy: math.sqrt(m.entry(0, 1) * m.entry(0, 1) + m.entry(1, 1) * m.entry(1, 1)),
+);
 
 /// Carta num harness em artScale 4 com dpr 1 (1 ap = 4 dp), afastada da borda.
-Widget _card(CardWidget card) => pixelHarness(
-      Padding(padding: const EdgeInsets.all(40), child: card),
-    );
+Widget _card(CardWidget card) =>
+    pixelHarness(Padding(padding: const EdgeInsets.all(40), child: card));
 
 bool _isOutline(Element e) =>
     e.widget is CustomPaint &&
@@ -87,25 +84,29 @@ void main() {
       expect(CardSprites.valueText(5), '5');
     });
 
-    testWidgets('verso back_plain (padrão) usa o sprite, sem fallback',
-        (tester) async {
+    testWidgets('verso back_plain (padrão) usa o sprite, sem fallback', (
+      tester,
+    ) async {
       useArtScale(tester, 4);
       await tester.pumpWidget(_card(const CardWidget()));
       expect(find.byType(CardBackFallback), findsNothing);
       expect(find.byType(Image), findsOneWidget);
     });
 
-    testWidgets('SKU de verso desconhecido cai no fallback em código',
-        (tester) async {
+    testWidgets('SKU de verso desconhecido cai no fallback em código', (
+      tester,
+    ) async {
       useArtScale(tester, 4);
-      await tester
-          .pumpWidget(_card(const CardWidget(backSku: 'back_inexistente')));
+      await tester.pumpWidget(
+        _card(const CardWidget(backSku: 'back_inexistente')),
+      );
       expect(find.byType(CardBackFallback), findsOneWidget);
       expect(find.byType(Image), findsNothing);
     });
 
-    testWidgets('mini aberta mostra PixelDigits escala 1 no canto',
-        (tester) async {
+    testWidgets('mini aberta mostra PixelDigits escala 1 no canto', (
+      tester,
+    ) async {
       useArtScale(tester, 4);
       await tester.pumpWidget(
         _card(const CardWidget(value: -1, size: CardSize.mini)),
@@ -115,8 +116,9 @@ void main() {
       expect(digits.scale, 1);
     });
 
-    testWidgets('face normal não usa PixelDigits (valor vem no sprite)',
-        (tester) async {
+    testWidgets('face normal não usa PixelDigits (valor vem no sprite)', (
+      tester,
+    ) async {
       useArtScale(tester, 4);
       await tester.pumpWidget(_card(const CardWidget(value: 3)));
       expect(find.byType(PixelDigits), findsNothing);
@@ -129,54 +131,61 @@ void main() {
   group('escala (docs/05 §2.4, D-039)', () {
     for (final scale in [3, 4, 5, 6, 7, 8]) {
       testWidgets(
-          'artScale $scale: carta ocupa 28×40 ap e o canto fica na grade',
-          (tester) async {
-        useArtScale(tester, scale, dpr: 2, heightAp: 60);
-        final grid = PixelGridData(artScale: scale, devicePixelRatio: 2);
-        await pumpCards(
-          tester,
-          pixelHarness(
-            Padding(
-              // deslocamento fracionário de propósito: o PixelSnap acerta o desenho
-              padding:
-                  EdgeInsets.fromLTRB(grid.toDp(3.4), grid.toDp(2.6), 0, 0),
-              child: const CardWidget(value: 4),
+        'artScale $scale: carta ocupa 28×40 ap e o canto fica na grade',
+        (tester) async {
+          useArtScale(tester, scale, dpr: 2, heightAp: 60);
+          final grid = PixelGridData(artScale: scale, devicePixelRatio: 2);
+          await pumpCards(
+            tester,
+            pixelHarness(
+              Padding(
+                // deslocamento fracionário de propósito: o PixelSnap acerta o desenho
+                padding: EdgeInsets.fromLTRB(
+                  grid.toDp(3.4),
+                  grid.toDp(2.6),
+                  0,
+                  0,
+                ),
+                child: const CardWidget(value: 4),
+              ),
             ),
-          ),
-        );
-        final box = tester.getSize(find.byType(CardWidget));
-        expect(box.width * 2, 28 * scale);
-        expect(box.height * 2, 40 * scale);
-        final snap = tester.renderObject<RenderPixelSnap>(
-          find.descendant(
-            of: find.byType(CardWidget),
-            matching: find.byType(PixelSnap),
-          ),
-        );
-        final drawn = snap.localToGlobal(Offset.zero) + snap.debugSnapDelta;
-        expect(
-          drawn.dx / grid.ap,
-          closeTo((drawn.dx / grid.ap).roundToDouble(), 1e-9),
-        );
-        expect(
-          drawn.dy / grid.ap,
-          closeTo((drawn.dy / grid.ap).roundToDouble(), 1e-9),
-        );
-      });
+          );
+          final box = tester.getSize(find.byType(CardWidget));
+          expect(box.width * 2, 28 * scale);
+          expect(box.height * 2, 40 * scale);
+          final snap = tester.renderObject<RenderPixelSnap>(
+            find.descendant(
+              of: find.byType(CardWidget),
+              matching: find.byType(PixelSnap),
+            ),
+          );
+          final drawn = snap.localToGlobal(Offset.zero) + snap.debugSnapDelta;
+          expect(
+            drawn.dx / grid.ap,
+            closeTo((drawn.dx / grid.ap).roundToDouble(), 1e-9),
+          );
+          expect(
+            drawn.dy / grid.ap,
+            closeTo((drawn.dy / grid.ap).roundToDouble(), 1e-9),
+          );
+        },
+      );
     }
   });
 
   group('movimento (docs/05 §5.1)', () {
-    testWidgets('seleção: sobe 6 ap e escala 1,06 com mola; volta ao soltar',
-        (tester) async {
+    testWidgets('seleção: sobe 6 ap e escala 1,06 com mola; volta ao soltar', (
+      tester,
+    ) async {
       useArtScale(tester, 4);
       await tester.pumpWidget(_card(const CardWidget(value: 5)));
       var m = _decompose(_state(tester).debugTransform);
       expect(m.ty, 0);
       expect(m.sx, 1);
 
-      await tester
-          .pumpWidget(_card(const CardWidget(value: 5, selected: true)));
+      await tester.pumpWidget(
+        _card(const CardWidget(value: 5, selected: true)),
+      );
       await tester.pump(const Duration(milliseconds: 16));
       expect(_state(tester).debugMoving, isTrue);
       await tester.pumpAndSettle();
@@ -193,21 +202,23 @@ void main() {
     });
 
     testWidgets(
-        'mola da seleção tem overshoot leve (stiffness 520, damping 26)',
-        (tester) async {
-      useArtScale(tester, 4);
-      await tester.pumpWidget(_card(const CardWidget(value: 5)));
-      await tester
-          .pumpWidget(_card(const CardWidget(value: 5, selected: true)));
-      var minTy = 0.0;
-      for (var i = 0; i < 60; i++) {
-        await tester.pump(const Duration(milliseconds: 8));
-        minTy = math.min(minTy, _decompose(_state(tester).debugTransform).ty);
-      }
-      // ζ = 26 / (2·√520) ≈ 0,57: passa um pouco do alvo (−24 dp) antes de assentar
-      expect(minTy, lessThan(-24));
-      expect(minTy, greaterThan(-24 * 1.2));
-    });
+      'mola da seleção tem overshoot leve (stiffness 520, damping 26)',
+      (tester) async {
+        useArtScale(tester, 4);
+        await tester.pumpWidget(_card(const CardWidget(value: 5)));
+        await tester.pumpWidget(
+          _card(const CardWidget(value: 5, selected: true)),
+        );
+        var minTy = 0.0;
+        for (var i = 0; i < 60; i++) {
+          await tester.pump(const Duration(milliseconds: 8));
+          minTy = math.min(minTy, _decompose(_state(tester).debugTransform).ty);
+        }
+        // ζ = 26 / (2·√520) ≈ 0,57: passa um pouco do alvo (−24 dp) antes de assentar
+        expect(minTy, lessThan(-24));
+        expect(minTy, greaterThan(-24 * 1.2));
+      },
+    );
 
     testWidgets('escurecer: brilho vai a 70%', (tester) async {
       useArtScale(tester, 4);
@@ -218,51 +229,52 @@ void main() {
       expect(_state(tester).debugBrightness, closeTo(0.70, 1e-3));
     });
 
-    testWidgets('flip: scaleX 1 → 0 em 90 ms, troca o lado, 0 → 1 e overshoot',
-        (tester) async {
-      useArtScale(tester, 4);
-      await tester.pumpWidget(_card(const CardWidget()));
-      expect(_state(tester).debugShownValue, isNull);
+    testWidgets(
+      'flip: scaleX 1 → 0 em 90 ms, troca o lado, 0 → 1 e overshoot',
+      (tester) async {
+        useArtScale(tester, 4);
+        await tester.pumpWidget(_card(const CardWidget()));
+        expect(_state(tester).debugShownValue, isNull);
 
-      await tester.pumpWidget(_card(const CardWidget(value: 6)));
-      await tester.pump(const Duration(milliseconds: 45));
-      final half = _decompose(_state(tester).debugTransform).sx;
-      expect(half, inExclusiveRange(0, 1));
-      expect(_state(tester).debugShownValue, isNull, reason: 'ainda o verso');
+        await tester.pumpWidget(_card(const CardWidget(value: 6)));
+        await tester.pump(const Duration(milliseconds: 45));
+        final half = _decompose(_state(tester).debugTransform).sx;
+        expect(half, inExclusiveRange(0, 1));
+        expect(_state(tester).debugShownValue, isNull, reason: 'ainda o verso');
 
-      await tester.pump(const Duration(milliseconds: 50)); // passa dos 90 ms
-      await tester.pump(const Duration(milliseconds: 1));
-      expect(_state(tester).debugShownValue, 6, reason: 'trocou para a face');
+        await tester.pump(const Duration(milliseconds: 50)); // passa dos 90 ms
+        await tester.pump(const Duration(milliseconds: 1));
+        expect(_state(tester).debugShownValue, 6, reason: 'trocou para a face');
 
-      var maxSx = 0.0;
-      for (var i = 0; i < 40; i++) {
-        await tester.pump(const Duration(milliseconds: 8));
-        maxSx = math.max(maxSx, _decompose(_state(tester).debugTransform).sx);
-      }
-      expect(maxSx, greaterThan(1.02)); // overshoot de mola
-      expect(maxSx, lessThan(1.15)); // leve (≈ 10%)
-      await tester.pumpAndSettle();
-      expect(_decompose(_state(tester).debugTransform).sx, closeTo(1, 1e-3));
-    });
+        var maxSx = 0.0;
+        for (var i = 0; i < 40; i++) {
+          await tester.pump(const Duration(milliseconds: 8));
+          maxSx = math.max(maxSx, _decompose(_state(tester).debugTransform).sx);
+        }
+        expect(maxSx, greaterThan(1.02)); // overshoot de mola
+        expect(maxSx, lessThan(1.15)); // leve (≈ 10%)
+        await tester.pumpAndSettle();
+        expect(_decompose(_state(tester).debugTransform).sx, closeTo(1, 1e-3));
+      },
+    );
 
-    testWidgets('flip escalonado: espera flipDelay e só então vira',
-        (tester) async {
+    testWidgets('flip escalonado: espera flipDelay e só então vira', (
+      tester,
+    ) async {
       useArtScale(tester, 4);
       await tester.pumpWidget(_card(const CardWidget()));
       await tester.pumpWidget(
         _card(
-          const CardWidget(
-            value: 6,
-            flipDelay: Duration(milliseconds: 120),
-          ),
+          const CardWidget(value: 6, flipDelay: Duration(milliseconds: 120)),
         ),
       );
       await tester.pump(const Duration(milliseconds: 100));
       expect(_decompose(_state(tester).debugTransform).sx, 1, reason: 'espera');
       expect(_state(tester).debugShownValue, isNull);
 
-      await tester
-          .pump(const Duration(milliseconds: 20)); // o timer dispara (120 ms)
+      await tester.pump(
+        const Duration(milliseconds: 20),
+      ); // o timer dispara (120 ms)
       await tester.pump(const Duration(milliseconds: 1)); // 1º frame do flip
       await tester.pump(const Duration(milliseconds: 45)); // metade do flip
       expect(
@@ -273,8 +285,9 @@ void main() {
       expect(_state(tester).debugShownValue, 6);
     });
 
-    testWidgets('flip escalonado: um flip novo cancela o que esperava',
-        (tester) async {
+    testWidgets('flip escalonado: um flip novo cancela o que esperava', (
+      tester,
+    ) async {
       useArtScale(tester, 4);
       await tester.pumpWidget(_card(const CardWidget()));
       await tester.pumpWidget(
@@ -288,8 +301,9 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('desistir: desliza 12 ap, inclina 8° e some em 220 ms',
-        (tester) async {
+    testWidgets('desistir: desliza 12 ap, inclina 8° e some em 220 ms', (
+      tester,
+    ) async {
       useArtScale(tester, 4);
       await tester.pumpWidget(_card(const CardWidget(value: 3)));
       await tester.pumpWidget(_card(const CardWidget(value: 3, folded: true)));
@@ -309,16 +323,18 @@ void main() {
       expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 0);
     });
 
-    testWidgets('desistir: já desistida ao nascer não anima (snapshot)',
-        (tester) async {
+    testWidgets('desistir: já desistida ao nascer não anima (snapshot)', (
+      tester,
+    ) async {
       useArtScale(tester, 4);
       await tester.pumpWidget(_card(const CardWidget(value: 3, folded: true)));
       expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 0);
       expect(tester.hasRunningAnimations, isFalse);
     });
 
-    testWidgets('desistir com "Reduzir movimento": só apaga, em 150 ms',
-        (tester) async {
+    testWidgets('desistir com "Reduzir movimento": só apaga, em 150 ms', (
+      tester,
+    ) async {
       useArtScale(tester, 4);
       await tester.pumpWidget(
         _card(const CardWidget(value: 3, reduceMotion: true)),
@@ -331,14 +347,16 @@ void main() {
       expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 0);
     });
 
-    testWidgets('melhor mão: sobe 4 ap e acende a borda gold500',
-        (tester) async {
+    testWidgets('melhor mão: sobe 4 ap e acende a borda gold500', (
+      tester,
+    ) async {
       useArtScale(tester, 4);
       await tester.pumpWidget(_card(const CardWidget(value: 5)));
       expect(find.byType(CustomPaint).evaluate().where(_isOutline), isEmpty);
 
-      await tester
-          .pumpWidget(_card(const CardWidget(value: 5, bestHand: true)));
+      await tester.pumpWidget(
+        _card(const CardWidget(value: 5, bestHand: true)),
+      );
       await tester.pumpAndSettle();
       expect(
         _state(tester).debugTransform.getTranslation().y,
@@ -360,8 +378,9 @@ void main() {
       );
     });
 
-    testWidgets('distribuir: nasce no baralho girada −12° e voa até o slot',
-        (tester) async {
+    testWidgets('distribuir: nasce no baralho girada −12° e voa até o slot', (
+      tester,
+    ) async {
       useArtScale(tester, 4);
       await tester.pumpWidget(
         _card(
@@ -388,13 +407,15 @@ void main() {
       expect(_state(tester).debugMoving, isFalse);
     });
 
-    testWidgets('tilt: dedo à direita gira em Y; ao soltar volta com mola',
-        (tester) async {
+    testWidgets('tilt: dedo à direita gira em Y; ao soltar volta com mola', (
+      tester,
+    ) async {
       useArtScale(tester, 4);
       await tester.pumpWidget(_card(const CardWidget(value: 4, tilt: true)));
       final rect = tester.getRect(find.byType(CardWidget));
-      final gesture =
-          await tester.startGesture(rect.centerRight - const Offset(1, 0));
+      final gesture = await tester.startGesture(
+        rect.centerRight - const Offset(1, 0),
+      );
       await tester.pump();
       final m = _state(tester).debugTransform;
       expect(m.entry(3, 2), isNot(0)); // perspectiva
@@ -421,8 +442,9 @@ void main() {
       );
     });
 
-    testWidgets('tocar chama onTap (o widget não decide a seleção)',
-        (tester) async {
+    testWidgets('tocar chama onTap (o widget não decide a seleção)', (
+      tester,
+    ) async {
       useArtScale(tester, 4);
       var taps = 0;
       await tester.pumpWidget(_card(CardWidget(value: 4, onTap: () => taps++)));
@@ -431,8 +453,9 @@ void main() {
       expect(_state(tester).widget.selected, isFalse);
     });
 
-    testWidgets('idle: oscila ±1 ap e ±1° com relógio compartilhado',
-        (tester) async {
+    testWidgets('idle: oscila ±1 ap e ±1° com relógio compartilhado', (
+      tester,
+    ) async {
       useArtScale(tester, 4);
       final clock = ValueNotifier<Duration>(Duration.zero);
       addTearDown(clock.dispose);
@@ -452,8 +475,9 @@ void main() {
       expect(_state(tester).debugMoving, isTrue);
     });
 
-    testWidgets('idle: período em [2,4 s; 3,2 s] e fase diferente por seed',
-        (tester) async {
+    testWidgets('idle: período em [2,4 s; 3,2 s] e fase diferente por seed', (
+      tester,
+    ) async {
       useArtScale(tester, 4);
       final clock = ValueNotifier<Duration>(const Duration(seconds: 1));
       addTearDown(clock.dispose);
@@ -475,8 +499,9 @@ void main() {
       expect(ys.toSet(), hasLength(3));
     });
 
-    testWidgets('reduzir movimento: sem idle, sem tilt e molas em 150 ms',
-        (tester) async {
+    testWidgets('reduzir movimento: sem idle, sem tilt e molas em 150 ms', (
+      tester,
+    ) async {
       useArtScale(tester, 4);
       await tester.pumpWidget(
         _card(
@@ -508,10 +533,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 151));
       expect(_state(tester).debugMoving, isFalse);
-      expect(
-        _decompose(_state(tester).debugTransform).ty,
-        closeTo(-24, 1e-9),
-      );
+      expect(_decompose(_state(tester).debugTransform).ty, closeTo(-24, 1e-9));
     });
 
     testWidgets('semântica: valor ou "carta fechada"', (tester) async {

@@ -129,11 +129,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
   /// `RECOMPENSAS`, `LOJA` e `PERFIL` acima do `JOGAR`, na zona do polegar.
   Widget _shortcuts(bool busy) {
     Widget button(String label, VoidCallback? onTap) => Expanded(
-          child: LobbyButton(
-            label: label,
-            onTap: _clicking(busy ? null : onTap),
-          ),
-        );
+      child: LobbyButton(label: label, onTap: _clicking(busy ? null : onTap)),
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
@@ -182,8 +179,11 @@ class _LobbyScreenState extends State<LobbyScreen> {
                             Row(
                               children: <Widget>[
                                 Expanded(
-                                    child: Text('Limiar',
-                                        style: LimiarText.title,),),
+                                  child: Text(
+                                    'Limiar',
+                                    style: LimiarText.title,
+                                  ),
+                                ),
                                 if (widget.wallet != null)
                                   _Balance(wallet: widget.wallet!),
                               ],
@@ -195,8 +195,9 @@ class _LobbyScreenState extends State<LobbyScreen> {
                               _RoomCard(
                                 room: r,
                                 selected: r.tier == _room.tier,
-                                onTap:
-                                    _clicking(busy ? null : () => _pickRoom(r)),
+                                onTap: _clicking(
+                                  busy ? null : () => _pickRoom(r),
+                                ),
                               ),
                               SizedBox(height: compact ? 4 : 8),
                             ],
@@ -291,8 +292,9 @@ class _RoomCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sideColor =
-        selected ? PixelPanelStyle.primary.onFill : LimiarColors.text300;
+    final sideColor = selected
+        ? PixelPanelStyle.primary.onFill
+        : LimiarColors.text300;
     final online = room.playersOnline == null
         ? null
         : Text(
@@ -309,7 +311,8 @@ class _RoomCard extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: 'Sala ${room.name}, ante ${room.ante}, '
+      label:
+          'Sala ${room.name}, ante ${room.ante}, '
           'buy-in de ${room.minBuyIn} a ${room.maxBuyIn}',
       excludeSemantics: true,
       child: GestureDetector(
@@ -349,10 +352,7 @@ class _RoomCard extends StatelessWidget {
               if (MediaQuery.textScalerOf(context).scale(1) > 1)
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
-                  children: <Widget>[
-                    ante,
-                    if (online != null) online,
-                  ],
+                  children: <Widget>[ante, if (online != null) online],
                 )
               else ...<Widget>[
                 if (online != null) ...<Widget>[
@@ -423,9 +423,7 @@ class _BuyInSelector extends StatelessWidget {
                   style: presets[i] == value
                       ? PixelPanelStyle.primary
                       : PixelPanelStyle.button,
-                  onTap: clicking(
-                    enabled ? () => onChanged(presets[i]) : null,
-                  ),
+                  onTap: clicking(enabled ? () => onChanged(presets[i]) : null),
                 ),
               ),
             ],

@@ -20,22 +20,21 @@ Widget _fan({
   bool choosing = false,
   bool folded = false,
   bool bestHand = false,
-}) =>
-    pixelHarness(
-      Builder(
-        builder: (context) => SizedBox(
-          width: MediaQuery.sizeOf(context).width,
-          child: HandFan(
-            cards: _cards,
-            selectedSlot: selected,
-            choosing: choosing,
-            folded: folded,
-            bestHand: bestHand,
-            onCardTap: onTap,
-          ),
-        ),
+}) => pixelHarness(
+  Builder(
+    builder: (context) => SizedBox(
+      width: MediaQuery.sizeOf(context).width,
+      child: HandFan(
+        cards: _cards,
+        selectedSlot: selected,
+        choosing: choosing,
+        folded: folded,
+        bestHand: bestHand,
+        onCardTap: onTap,
       ),
-    );
+    ),
+  ),
+);
 
 void main() {
   // P-23: com 1 ap = 1,5 dp (640 px físicos, dpr 2... artScale 3) a carta de 28 ap tem 42 dp.
@@ -57,22 +56,22 @@ void main() {
   }
 
   testWidgets(
-      'tocar na borda do alvo (fora do desenho da carta) escolhe a carta', (
-    tester,
-  ) async {
-    // carta de 42 dp: o alvo é maior
-    useArtScale(tester, 3, dpr: 2, heightAp: 140);
-    final taps = <int>[];
-    await tester.pumpWidget(_fan(onTap: taps.add));
-    await tester.pump();
-    final grid = PixelGridData.fromPhysicalWidth(540, 2);
-    final target = tester.getRect(find.byKey(cardTouchKey(1)));
-    final cardW = grid.toDp(28);
-    expect(target.width, greaterThan(cardW));
-    // 1 dp para dentro da borda do alvo: fora do desenho, dentro do alvo
-    await tester.tapAt(Offset(target.left + 1, target.center.dy));
-    expect(taps, <int>[1]);
-  });
+    'tocar na borda do alvo (fora do desenho da carta) escolhe a carta',
+    (tester) async {
+      // carta de 42 dp: o alvo é maior
+      useArtScale(tester, 3, dpr: 2, heightAp: 140);
+      final taps = <int>[];
+      await tester.pumpWidget(_fan(onTap: taps.add));
+      await tester.pump();
+      final grid = PixelGridData.fromPhysicalWidth(540, 2);
+      final target = tester.getRect(find.byKey(cardTouchKey(1)));
+      final cardW = grid.toDp(28);
+      expect(target.width, greaterThan(cardW));
+      // 1 dp para dentro da borda do alvo: fora do desenho, dentro do alvo
+      await tester.tapAt(Offset(target.left + 1, target.center.dy));
+      expect(taps, <int>[1]);
+    },
+  );
 
   testWidgets('só as cartas iniciais (com slot) são tocáveis; compradas não', (
     tester,

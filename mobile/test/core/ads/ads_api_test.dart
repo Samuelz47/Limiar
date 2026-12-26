@@ -8,13 +8,11 @@ import '../../support/auth_fakes.dart';
 
 final DateTime _t0 = DateTime.utc(2026, 12, 19, 12);
 
-RestResponse _error(int status, String code, {int? next}) => RestResponse(
-      status,
-      <String, Object?>{
-        'error': <String, Object?>{'code': code, 'message': 'x'},
-        if (next != null) 'nextAvailableAt': next,
-      },
-    );
+RestResponse _error(int status, String code, {int? next}) =>
+    RestResponse(status, <String, Object?>{
+      'error': <String, Object?>{'code': code, 'message': 'x'},
+      if (next != null) 'nextAvailableAt': next,
+    });
 
 void main() {
   late FakeRestClient rest;
@@ -64,8 +62,16 @@ void main() {
   test('as recusas de 03 §3.7 viram AdRefusal, com nextAvailableAt', () async {
     final cases = <(RestResponse, AdRefusal, int?)>[
       (_error(409, 'SEATED'), AdRefusal.seated, null),
-      (_error(409, 'DAILY_LIMIT', next: 1796342400000), AdRefusal.dailyLimit, 1796342400000),
-      (_error(429, 'COOLDOWN', next: 1796320830000), AdRefusal.cooldown, 1796320830000),
+      (
+        _error(409, 'DAILY_LIMIT', next: 1796342400000),
+        AdRefusal.dailyLimit,
+        1796342400000,
+      ),
+      (
+        _error(429, 'COOLDOWN', next: 1796320830000),
+        AdRefusal.cooldown,
+        1796320830000,
+      ),
       (_error(429, 'RATE_LIMITED'), AdRefusal.rateLimited, null),
     ];
     for (final (response, reason, next) in cases) {
@@ -88,7 +94,11 @@ void main() {
       _error(500, 'INTERNAL'),
       _error(409, 'OTHER'),
       const RestResponse(200, <String, Object?>{'slot': 1}),
-      const RestResponse(200, <String, Object?>{'nonce': '', 'slot': 1, 'expiresAt': 1}),
+      const RestResponse(200, <String, Object?>{
+        'nonce': '',
+        'slot': 1,
+        'expiresAt': 1,
+      }),
       const RestResponse(200, null),
     ]);
     for (var i = 0; i < 5; i++) {

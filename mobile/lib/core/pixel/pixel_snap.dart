@@ -27,8 +27,8 @@ class PixelSnap extends SingleChildRenderObjectWidget {
 
 class RenderPixelSnap extends RenderProxyBox {
   RenderPixelSnap({required PixelGridData grid, required bool snapped})
-      : _grid = grid,
-        _snapped = snapped;
+    : _grid = grid,
+      _snapped = snapped;
 
   PixelGridData _grid;
   bool _snapped;

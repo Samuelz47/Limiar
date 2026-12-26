@@ -17,8 +17,10 @@ List<String> _recordChannel() {
   messenger.setMockMessageHandler(channel, (message) async {
     sent.add(
       latin1.decode(
-        message!.buffer
-            .asUint8List(message.offsetInBytes, message.lengthInBytes),
+        message!.buffer.asUint8List(
+          message.offsetInBytes,
+          message.lengthInBytes,
+        ),
       ),
     );
     return const StandardMethodCodec().encodeSuccessEnvelope(null);
@@ -28,11 +30,11 @@ List<String> _recordChannel() {
 }
 
 Future<AdRunResult> _run(AdMobRewardedGateway gateway) => gateway.loadAndShow(
-      adUnitId: 'ca-app-pub-1234567890123456/1234567890',
-      userId: 'u',
-      customData: 'n',
-      personalized: false,
-    );
+  adUnitId: 'ca-app-pub-1234567890123456/1234567890',
+  userId: 'u',
+  customData: 'n',
+  personalized: false,
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -47,14 +49,15 @@ void main() {
   });
 
   for (final rating in <String>['T', 'MA']) {
-    test('P-530: o teto $rating vai ao SDK antes do initialize e do 1º load',
-        () async {
+    test('P-530: o teto $rating vai ao SDK antes do initialize e do 1º load', () async {
       final sent = _recordChannel();
       // o anúncio nunca carrega no canal de mentira: não esperar o fim
       unawaited(_run(AdMobRewardedGateway(maxAdContentRating: rating)));
-      for (var i = 0;
-          i < 100 && !sent.any((m) => m.contains('loadRewardedAd'));
-          i++) {
+      for (
+        var i = 0;
+        i < 100 && !sent.any((m) => m.contains('loadRewardedAd'));
+        i++
+      ) {
         await Future<void>.delayed(const Duration(milliseconds: 10));
       }
       int at(String method) => sent.indexWhere((m) => m.contains(method));
@@ -81,9 +84,10 @@ void main() {
       maxAdContentRating: 'T',
       testDeviceIds: const <String>['33BE2250B43518CCDA7DE426D04EE231'],
       applyConfiguration: (configuration) async {
-        applied.add(
-          (configuration.maxAdContentRating, configuration.testDeviceIds),
-        );
+        applied.add((
+          configuration.maxAdContentRating,
+          configuration.testDeviceIds,
+        ));
         throw StateError('sem SDK');
       },
     );

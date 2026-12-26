@@ -69,27 +69,26 @@ class HttpAuthApi implements AuthApi {
     required String deviceId,
     required String platform,
     required String appVersion,
-  }) =>
-      _call(
-        RestRequest(
-          'POST',
-          '/api/auth/guest',
-          body: <String, String>{
-            'deviceId': deviceId,
-            'platform': platform,
-            'appVersion': appVersion,
-          },
-        ),
-      );
+  }) => _call(
+    RestRequest(
+      'POST',
+      '/api/auth/guest',
+      body: <String, String>{
+        'deviceId': deviceId,
+        'platform': platform,
+        'appVersion': appVersion,
+      },
+    ),
+  );
 
   @override
   Future<AuthTokens> refresh(String refreshToken) => _call(
-        RestRequest(
-          'POST',
-          '/api/auth/refresh',
-          body: <String, String>{'refreshToken': refreshToken},
-        ),
-      );
+    RestRequest(
+      'POST',
+      '/api/auth/refresh',
+      body: <String, String>{'refreshToken': refreshToken},
+    ),
+  );
 
   Future<AuthTokens> _call(RestRequest request) async {
     final RestResponse response;

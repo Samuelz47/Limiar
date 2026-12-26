@@ -54,8 +54,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('MOB-10: fundo, texto, botão aos 10 s; o jogo não é montado',
-      (tester) async {
+  testWidgets('MOB-10: fundo, texto, botão aos 10 s; o jogo não é montado', (
+    tester,
+  ) async {
     await pumpGate(tester);
     expect(source.requests, hasLength(1));
     expect(find.byKey(kAgeWaitKey), findsOneWidget);
@@ -94,8 +95,9 @@ void main() {
     expect(find.byKey(kAgeBlockKey), findsOneWidget);
   });
 
-  testWidgets('MOB-12: textos, código, cópias e CONFERIR DE NOVO',
-      (tester) async {
+  testWidgets('MOB-12: textos, código, cópias e CONFERIR DE NOVO', (
+    tester,
+  ) async {
     final copied = <String>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       SystemChannels.platform,
@@ -146,8 +148,9 @@ void main() {
     expect(find.byKey(_game), findsOneWidget);
   });
 
-  testWidgets('SEC-R254-03: conta gravada com o bloqueio na tela aparece',
-      (tester) async {
+  testWidgets('SEC-R254-03: conta gravada com o bloqueio na tela aparece', (
+    tester,
+  ) async {
     final changes = ValueNotifier<int>(0);
     addTearDown(changes.dispose);
     addTearDown(age.dispose);
@@ -179,8 +182,9 @@ void main() {
     expect(find.text(kAgeCodeLabel), findsNothing);
   });
 
-  testWidgets('MOB-12: sem conta guardada, sem código; na Apple, o caminho',
-      (tester) async {
+  testWidgets('MOB-12: sem conta guardada, sem código; na Apple, o caminho', (
+    tester,
+  ) async {
     await pumpGate(tester, isApple: true);
     await answer(tester, AgeSignal.minor);
     expect(find.text(kAgeCodeLabel), findsNothing);

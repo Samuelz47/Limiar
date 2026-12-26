@@ -38,30 +38,27 @@ const Duration kReasonToastDuration = Duration(seconds: 6);
 /// Texto do `error.reason` (`docs/03` §3.4), ou `null` para motivo ausente ou desconhecido (aí vale
 /// o texto do `code`).
 String? actionReasonText(String? reason) => switch (reason) {
-      ErrorReasons.rebuyPending =>
-        'A recompra não entrou na mesa. Se o valor saiu da carteira, ele volta sozinho.',
-      ErrorReasons.tableSuspended =>
-        'Esta mesa vai encerrar. Não há recompra nela.',
-      _ => null,
-    };
+  ErrorReasons.rebuyPending => 'A recompra não entrou na mesa. Se o valor saiu da carteira, ele volta sozinho.',
+  ErrorReasons.tableSuspended =>
+    'Esta mesa vai encerrar. Não há recompra nela.',
+  _ => null,
+};
 
 /// Texto PT-BR de um erro de comando de mesa (`docs/03` §3.4). Texto próprio do app: a mensagem
 /// do servidor não vai direto para a tela.
 String actionErrorText(String code) => switch (code) {
-      ErrorCodes.staleTurn ||
-      ErrorCodes.notYourTurn =>
-        'Essa vez já passou. Aguarde a mesa.',
-      ErrorCodes.wrongPhase => 'Essa ação não vale agora.',
-      ErrorCodes.illegalAction => 'Ação indisponível agora.',
-      ErrorCodes.invalidAmount => 'Valor inválido. Ajuste e tente de novo.',
-      ErrorCodes.rateLimited => 'Calma! Muitos toques seguidos.',
-      ErrorCodes.notSeated => 'Você não está mais nessa mesa.',
-      ErrorCodes.insufficientBalance => 'Fichas insuficientes.',
-      ErrorCodes.clientOutdated => 'Atualize o app para continuar jogando.',
-      ErrorCodes.serverDraining =>
-        'Servidor em manutenção. Tente em instantes.',
-      _ => 'Não foi possível concluir. Tente de novo.',
-    };
+  ErrorCodes.staleTurn ||
+  ErrorCodes.notYourTurn => 'Essa vez já passou. Aguarde a mesa.',
+  ErrorCodes.wrongPhase => 'Essa ação não vale agora.',
+  ErrorCodes.illegalAction => 'Ação indisponível agora.',
+  ErrorCodes.invalidAmount => 'Valor inválido. Ajuste e tente de novo.',
+  ErrorCodes.rateLimited => 'Calma! Muitos toques seguidos.',
+  ErrorCodes.notSeated => 'Você não está mais nessa mesa.',
+  ErrorCodes.insufficientBalance => 'Fichas insuficientes.',
+  ErrorCodes.clientOutdated => 'Atualize o app para continuar jogando.',
+  ErrorCodes.serverDraining => 'Servidor em manutenção. Tente em instantes.',
+  _ => 'Não foi possível concluir. Tente de novo.',
+};
 
 const String kNotConfirmedText = 'Sem confirmação do servidor. Aguarde a mesa.';
 const String kConnectionText = 'Sem conexão com o servidor. Tente de novo.';
@@ -100,20 +97,19 @@ final class ActionUiState {
     Object? sending = _keep,
     Object? actedTurn = _keep,
     Object? toast = _keep,
-  }) =>
-      ActionUiState(
-        pendingReveal: identical(pendingReveal, _keep)
-            ? this.pendingReveal
-            : pendingReveal as ({String handId, int slot})?,
-        sheetTurn: identical(sheetTurn, _keep)
-            ? this.sheetTurn
-            : sheetTurn as HandTurn?,
-        sending: identical(sending, _keep) ? this.sending : sending as String?,
-        actedTurn: identical(actedTurn, _keep)
-            ? this.actedTurn
-            : actedTurn as HandTurn?,
-        toast: identical(toast, _keep) ? this.toast : toast as String?,
-      );
+  }) => ActionUiState(
+    pendingReveal: identical(pendingReveal, _keep)
+        ? this.pendingReveal
+        : pendingReveal as ({String handId, int slot})?,
+    sheetTurn: identical(sheetTurn, _keep)
+        ? this.sheetTurn
+        : sheetTurn as HandTurn?,
+    sending: identical(sending, _keep) ? this.sending : sending as String?,
+    actedTurn: identical(actedTurn, _keep)
+        ? this.actedTurn
+        : actedTurn as HandTurn?,
+    toast: identical(toast, _keep) ? this.toast : toast as String?,
+  );
 }
 
 const Object _keep = Object();

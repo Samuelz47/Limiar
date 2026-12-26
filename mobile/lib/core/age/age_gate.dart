@@ -131,8 +131,9 @@ class AgeWaitScreen extends StatelessWidget {
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.all(24),
                   child: ConstrainedBox(
-                    constraints:
-                        const BoxConstraints(maxWidth: kMaxContentWidthDp),
+                    constraints: const BoxConstraints(
+                      maxWidth: kMaxContentWidthDp,
+                    ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -214,9 +215,9 @@ class _AgeBlockScreenState extends State<AgeBlockScreen> {
   }
 
   Widget _text(String text, TextStyle style) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Text(text, textAlign: TextAlign.center, style: style),
-      );
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Text(text, textAlign: TextAlign.center, style: style),
+  );
 
   @override
   Widget build(BuildContext context) {

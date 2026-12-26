@@ -117,8 +117,12 @@ class ProfileScreen extends StatelessWidget {
       if (balance != null) ...<Widget>[
         const SizedBox(height: 4),
         Center(
-            child: PixelDigits.chips(balance,
-                scale: 3, color: LimiarColors.gold300,),),
+          child: PixelDigits.chips(
+            balance,
+            scale: 3,
+            color: LimiarColors.gold300,
+          ),
+        ),
       ],
       const SizedBox(height: 16),
       Text('Equipados', style: LimiarText.label),
@@ -296,11 +300,7 @@ class _Slot extends StatelessWidget {
           const SizedBox(height: 4),
           SizedBox(height: 80, child: Center(child: child)),
           const SizedBox(height: 4),
-          Text(
-            name,
-            textAlign: TextAlign.center,
-            style: LimiarText.caption,
-          ),
+          Text(name, textAlign: TextAlign.center, style: LimiarText.caption),
         ],
       ),
     );

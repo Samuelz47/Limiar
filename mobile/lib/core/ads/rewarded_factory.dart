@@ -30,7 +30,8 @@ RewardedService createRewardedService({
   final ios = isIos ?? Platform.isIOS;
   return RewardedService(
     api: AdsApi(client),
-    gateway: gateway ??
+    gateway:
+        gateway ??
         AdMobRewardedGateway(
           maxAdContentRating: maxAdContentRatingFor(isIos: ios),
           testDeviceIds: admobTestDeviceIds(flavor: f, isIos: ios),

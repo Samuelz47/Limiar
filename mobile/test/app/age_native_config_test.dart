@@ -23,9 +23,9 @@ void main() {
   test('MOB-08: doc, Kotlin e Swift têm a mesma tabela', () {
     String bound(String raw) => RegExp(r'\d+').firstMatch(raw)?[0] ?? '-';
     List<_Row> rows(String source, RegExp row) => <_Row>[
-          for (final m in row.allMatches(source))
-            (bound(m[1]!), bound(m[2]!), m[3]!),
-        ];
+      for (final m in row.allMatches(source))
+        (bound(m[1]!), bound(m[2]!), m[3]!),
+    ];
     final doc = rows(
       docSection(readDoc05(), '#### 4.9.3', '#### 4.9.4'),
       RegExp(
@@ -35,7 +35,8 @@ void main() {
     );
     final inKotlin = rows(
       read(
-          'android/app/src/test/kotlin/tech/mastsoft/limiar/AgeSignalRuleTest.kt',),
+        'android/app/src/test/kotlin/tech/mastsoft/limiar/AgeSignalRuleTest.kt',
+      ),
       RegExp(r'Triple\((\w+), (\w+), "(\w+)"\)'),
     );
     final inSwift = rows(

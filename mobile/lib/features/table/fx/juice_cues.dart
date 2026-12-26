@@ -189,50 +189,51 @@ JuiceBeat? beatFor(TableState? before, TableState after) {
   final p = e.payload;
   return switch (p) {
     HandStartedPayload() => const JuiceBeat(
-        <JuiceCue>[SfxCue(Sfx.shuffle)],
-        occupancy: Duration(milliseconds: 300),
-        label: 'HandStarted',
-      ),
+      <JuiceCue>[SfxCue(Sfx.shuffle)],
+      occupancy: Duration(milliseconds: 300),
+      label: 'HandStarted',
+    ),
     AntesPostedPayload() => _chipsToPot(
-        <int>[for (final a in p.posted) a.seat],
-        label: 'AntesPosted',
-        collect: true,
-      ),
+      <int>[for (final a in p.posted) a.seat],
+      label: 'AntesPosted',
+      collect: true,
+    ),
     LimitRolledPayload() => JuiceBeat(
-        <JuiceCue>[LimitRollCue(p.limit)],
-        occupancy: kLimitRoll,
-        label: 'LimitRolled',
-      ),
+      <JuiceCue>[LimitRollCue(p.limit)],
+      occupancy: kLimitRoll,
+      label: 'LimitRolled',
+    ),
     CardsDealtPayload() => _dealt(before, after, p),
     CardsRevealedPayload() => JuiceBeat(
-        <JuiceCue>[
-          for (var i = 0; i < p.reveals.length && i < 6; i++)
-            SfxCue(Sfx.flip, delay: kRevealStagger * i),
-        ],
-        occupancy: const Duration(milliseconds: 200),
-        label: 'CardsRevealed',
-      ),
+      <JuiceCue>[
+        for (var i = 0; i < p.reveals.length && i < 6; i++)
+          SfxCue(Sfx.flip, delay: kRevealStagger * i),
+      ],
+      occupancy: const Duration(milliseconds: 200),
+      label: 'CardsRevealed',
+    ),
     TurnStartedPayload() when p.seat == you => const JuiceBeat(
-        <JuiceCue>[SfxCue(Sfx.turn), HapticCue(HapticKind.medium)],
-        immediate: true,
-        label: 'TurnStarted',
-      ),
+      <JuiceCue>[SfxCue(Sfx.turn), HapticCue(HapticKind.medium)],
+      immediate: true,
+      label: 'TurnStarted',
+    ),
     BetPlacedPayload() => _bet(after, p, you),
     BettingRoundEndedPayload() when p.pots.isNotEmpty => const JuiceBeat(
-        <JuiceCue>[SfxCue(Sfx.chipsCollect)],
-        occupancy: Duration(milliseconds: 300),
-        label: 'BettingRoundEnded',
-      ),
+      <JuiceCue>[SfxCue(Sfx.chipsCollect)],
+      occupancy: Duration(milliseconds: 300),
+      label: 'BettingRoundEnded',
+    ),
     PlayerHitPayload() => _hit(before, after, p, you),
     ShowdownRevealedPayload() => JuiceBeat(
-        <JuiceCue>[
-          for (var i = 0; i < p.hands.length && i < 6; i++)
-            SfxCue(Sfx.flip, delay: kShowdownStagger * i),
-        ],
-        occupancy: kShowdownStagger * p.hands.length.clamp(1, 6) +
-            const Duration(milliseconds: 200),
-        label: 'ShowdownRevealed',
-      ),
+      <JuiceCue>[
+        for (var i = 0; i < p.hands.length && i < 6; i++)
+          SfxCue(Sfx.flip, delay: kShowdownStagger * i),
+      ],
+      occupancy:
+          kShowdownStagger * p.hands.length.clamp(1, 6) +
+          const Duration(milliseconds: 200),
+      label: 'ShowdownRevealed',
+    ),
     PotsAwardedPayload() => _awarded(p, you),
     _ => null,
   };
@@ -243,15 +244,14 @@ JuiceBeat _chipsToPot(
   List<int> seats, {
   required String label,
   bool collect = false,
-}) =>
-    JuiceBeat(
-      <JuiceCue>[
-        for (final s in seats) ChipFlightCue(fromSeat: s, count: 1),
-        if (collect) const SfxCue(Sfx.chipsCollect, delay: kChipFlight),
-      ],
-      occupancy: kChipFlight + const Duration(milliseconds: 100),
-      label: label,
-    );
+}) => JuiceBeat(
+  <JuiceCue>[
+    for (final s in seats) ChipFlightCue(fromSeat: s, count: 1),
+    if (collect) const SfxCue(Sfx.chipsCollect, delay: kChipFlight),
+  ],
+  occupancy: kChipFlight + const Duration(milliseconds: 100),
+  label: label,
+);
 
 JuiceBeat _dealt(TableState? before, TableState after, CardsDealtPayload p) {
   // Quantas cartas saíram do baralho (só para o número de "fsst"; o estado vem do evento).
@@ -272,35 +272,35 @@ JuiceBeat? _bet(TableState after, BetPlacedPayload p, int you) {
   final chips = _chipCount(p.chipsAdded, after.view.ante);
   return switch (p.action) {
     BetAction.fold => const JuiceBeat(
-        <JuiceCue>[SfxCue(Sfx.fold)],
-        occupancy: Duration(milliseconds: 220),
-        label: 'BetPlaced.fold',
-      ),
+      <JuiceCue>[SfxCue(Sfx.fold)],
+      occupancy: Duration(milliseconds: 220),
+      label: 'BetPlaced.fold',
+    ),
     BetAction.check => const JuiceBeat(
-        <JuiceCue>[SfxCue(Sfx.check)],
-        occupancy: Duration(milliseconds: 150),
-        label: 'BetPlaced.check',
-      ),
+      <JuiceCue>[SfxCue(Sfx.check)],
+      occupancy: Duration(milliseconds: 150),
+      label: 'BetPlaced.check',
+    ),
     BetAction.allIn => JuiceBeat(
-        <JuiceCue>[
-          const SfxCue(Sfx.allin),
-          if (yours) ShakeCue.allInYours else ShakeCue.allInOther,
-          if (yours) const HapticCue(HapticKind.heavy),
-          if (chips > 0) ChipFlightCue(fromSeat: p.seat, count: chips),
-        ],
-        occupancy: kChipFlight + const Duration(milliseconds: 100),
-        label: 'BetPlaced.allIn',
-      ),
+      <JuiceCue>[
+        const SfxCue(Sfx.allin),
+        if (yours) ShakeCue.allInYours else ShakeCue.allInOther,
+        if (yours) const HapticCue(HapticKind.heavy),
+        if (chips > 0) ChipFlightCue(fromSeat: p.seat, count: chips),
+      ],
+      occupancy: kChipFlight + const Duration(milliseconds: 100),
+      label: 'BetPlaced.allIn',
+    ),
     BetAction.bet || BetAction.call || BetAction.raise => JuiceBeat(
-        <JuiceCue>[
-          if (chips > 0) ChipFlightCue(fromSeat: p.seat, count: chips),
-          // a ficha "bate" quando pousa no pote
-          const SfxCue(Sfx.chip, delay: kChipFlight),
-          if (yours) const HapticCue(HapticKind.light, delay: kChipFlight),
-        ],
-        occupancy: kChipFlight + const Duration(milliseconds: 100),
-        label: 'BetPlaced.${p.action.wire}',
-      ),
+      <JuiceCue>[
+        if (chips > 0) ChipFlightCue(fromSeat: p.seat, count: chips),
+        // a ficha "bate" quando pousa no pote
+        const SfxCue(Sfx.chip, delay: kChipFlight),
+        if (yours) const HapticCue(HapticKind.light, delay: kChipFlight),
+      ],
+      occupancy: kChipFlight + const Duration(milliseconds: 100),
+      label: 'BetPlaced.${p.action.wire}',
+    ),
   };
 }
 

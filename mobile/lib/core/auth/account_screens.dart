@@ -41,6 +41,7 @@ const String kDeleteAcknowledge = 'Entendi que não há volta.';
 const String kDeletePendingPurchase =
     'Há uma compra ainda não entregue. Conta excluída não recebe fichas: espere a entrega antes '
     'de excluir.';
+
 /// Trocar e excluir esperam a cobrança abrir (M4-T40, SEC-R253-03).
 const String kAccountWaitPurchase =
     'Uma compra está abrindo. Aguarde um instante.';
@@ -253,11 +254,7 @@ class _ErrorText extends StatelessWidget {
       child: PixelPanel(
         style: PixelPanelStyle.danger,
         paddingAp: Spacing.s2,
-        child: Text(
-          text,
-          textAlign: TextAlign.center,
-          style: LimiarText.body,
-        ),
+        child: Text(text, textAlign: TextAlign.center, style: LimiarText.body),
       ),
     );
   }
@@ -281,66 +278,64 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
     final account = widget.account;
     final Widget screen = switch (account.deleteStage) {
       DeleteStage.sending => const AuthNoticeScreen(
-          title: kDeletingTitle,
-          text: kDeletingWait,
-        ),
+        title: kDeletingTitle,
+        text: kDeletingWait,
+      ),
       DeleteStage.failed => AuthNoticeScreen(
-          title: kDeleteTitle,
-          text: kDeleteFailedText,
-          body: <Widget>[
-            if (account.purchaseOpening)
-              const _ErrorText(kAccountWaitPurchase),
-          ],
-          actions: <NoticeAction>[
-            NoticeAction(
-              kRetryAction,
-              account.purchaseOpening ? null : account.confirmDelete,
-              key: kDeleteConfirmKey,
-              style: PixelPanelStyle.danger,
-            ),
-            NoticeAction(
-              kCancelAction,
-              account.closeDelete,
-              key: kDeleteCancelKey,
-              style: PixelPanelStyle.button,
-            ),
-          ],
-        ),
+        title: kDeleteTitle,
+        text: kDeleteFailedText,
+        body: <Widget>[
+          if (account.purchaseOpening) const _ErrorText(kAccountWaitPurchase),
+        ],
+        actions: <NoticeAction>[
+          NoticeAction(
+            kRetryAction,
+            account.purchaseOpening ? null : account.confirmDelete,
+            key: kDeleteConfirmKey,
+            style: PixelPanelStyle.danger,
+          ),
+          NoticeAction(
+            kCancelAction,
+            account.closeDelete,
+            key: kDeleteCancelKey,
+            style: PixelPanelStyle.button,
+          ),
+        ],
+      ),
       DeleteStage.confirm || DeleteStage.closed => AuthNoticeScreen(
-          title: kDeleteTitle,
-          text: kDeleteText,
-          body: <Widget>[
-            if (account.undeliveredPurchase)
-              Text(
-                kDeletePendingPurchase,
-                key: const Key('delete-pending-purchase'),
-                textAlign: TextAlign.center,
-                style: LimiarText.body.copyWith(color: LimiarColors.gold300),
-              ),
-            if (account.purchaseOpening)
-              const _ErrorText(kAccountWaitPurchase),
-            _Acknowledge(
-              value: _acknowledged,
-              onChanged: (v) => setState(() => _acknowledged = v),
+        title: kDeleteTitle,
+        text: kDeleteText,
+        body: <Widget>[
+          if (account.undeliveredPurchase)
+            Text(
+              kDeletePendingPurchase,
+              key: const Key('delete-pending-purchase'),
+              textAlign: TextAlign.center,
+              style: LimiarText.body.copyWith(color: LimiarColors.gold300),
             ),
-          ],
-          actions: <NoticeAction>[
-            NoticeAction(
-              kDeleteAction,
-              _acknowledged && !account.purchaseOpening
-                  ? account.confirmDelete
-                  : null,
-              key: kDeleteConfirmKey,
-              style: PixelPanelStyle.danger,
-            ),
-            NoticeAction(
-              kCancelAction,
-              account.closeDelete,
-              key: kDeleteCancelKey,
-              style: PixelPanelStyle.button,
-            ),
-          ],
-        ),
+          if (account.purchaseOpening) const _ErrorText(kAccountWaitPurchase),
+          _Acknowledge(
+            value: _acknowledged,
+            onChanged: (v) => setState(() => _acknowledged = v),
+          ),
+        ],
+        actions: <NoticeAction>[
+          NoticeAction(
+            kDeleteAction,
+            _acknowledged && !account.purchaseOpening
+                ? account.confirmDelete
+                : null,
+            key: kDeleteConfirmKey,
+            style: PixelPanelStyle.danger,
+          ),
+          NoticeAction(
+            kCancelAction,
+            account.closeDelete,
+            key: kDeleteCancelKey,
+            style: PixelPanelStyle.button,
+          ),
+        ],
+      ),
     };
     return PopScope(
       canPop: false,
@@ -392,9 +387,7 @@ class _Acknowledge extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              Expanded(
-                child: Text(kDeleteAcknowledge, style: LimiarText.body),
-              ),
+              Expanded(child: Text(kDeleteAcknowledge, style: LimiarText.body)),
             ],
           ),
         ),
@@ -423,9 +416,9 @@ class DeletedScreen extends StatelessWidget {
         text: !receipt.finished
             ? kDeletingAtTableText
             : until == null
-                ? kDeletedText
-                : '$kDeletedText Cópias de segurança podem guardar dados até '
-                    '${formatDay(until)}.',
+            ? kDeletedText
+            : '$kDeletedText Cópias de segurança podem guardar dados até '
+                  '${formatDay(until)}.',
         actions: <NoticeAction>[
           NoticeAction(kStartOverAction, onStartOver, key: kStartOverKey),
         ],

@@ -120,9 +120,10 @@ class TimedBillingGateway implements BillingGateway {
       _inner.buy(sku, intentId: intentId);
 
   @override
-  Future<UnfinishedPurchases> unfinished() => _inner
-      .unfinished()
-      .timeout(limit, onTimeout: () => throw const BillingUnavailable());
+  Future<UnfinishedPurchases> unfinished() => _inner.unfinished().timeout(
+    limit,
+    onTimeout: () => throw const BillingUnavailable(),
+  );
 
   @override
   Future<void> finish(StoreTransaction transaction) => _inner

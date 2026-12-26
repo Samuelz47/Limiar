@@ -8,12 +8,13 @@ import 'package:limiar/contracts/contracts.dart';
 final Directory _framesDir = Directory('../backend/tests/fixtures/frames');
 
 List<File> _fixtureFiles() {
-  final files = _framesDir
-      .listSync()
-      .whereType<File>()
-      .where((f) => f.path.endsWith('.jsonl'))
-      .toList()
-    ..sort((a, b) => a.path.compareTo(b.path));
+  final files =
+      _framesDir
+          .listSync()
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.jsonl'))
+          .toList()
+        ..sort((a, b) => a.path.compareTo(b.path));
   return files;
 }
 
@@ -95,51 +96,53 @@ void main() {
   });
 
   test(
-      'uniões: carta aberta, própria fechada, alheia fechada; legal só do dono',
-      () {
-    var open = 0,
-        own = 0,
-        hidden = 0,
-        betting = 0,
-        hitOrStay = 0,
-        nullLegal = 0;
-    for (final file in files) {
-      for (final line in _lines(file)) {
-        if (line['kind'] != 'event') continue;
-        final env =
-            EventEnvelope.fromJson(line['frame'] as Map<String, dynamic>);
-        final p = env.payload;
-        if (p is TableSnapshotPayload) {
-          for (final s in p.seats) {
-            for (final c in s.cards ?? const <CardDto>[]) {
-              switch (c) {
-                case PublicCardDto():
-                  open++;
-                case OwnCardDto():
-                  own++;
-                case HiddenCardDto():
-                  hidden++;
+    'uniões: carta aberta, própria fechada, alheia fechada; legal só do dono',
+    () {
+      var open = 0,
+          own = 0,
+          hidden = 0,
+          betting = 0,
+          hitOrStay = 0,
+          nullLegal = 0;
+      for (final file in files) {
+        for (final line in _lines(file)) {
+          if (line['kind'] != 'event') continue;
+          final env = EventEnvelope.fromJson(
+            line['frame'] as Map<String, dynamic>,
+          );
+          final p = env.payload;
+          if (p is TableSnapshotPayload) {
+            for (final s in p.seats) {
+              for (final c in s.cards ?? const <CardDto>[]) {
+                switch (c) {
+                  case PublicCardDto():
+                    open++;
+                  case OwnCardDto():
+                    own++;
+                  case HiddenCardDto():
+                    hidden++;
+                }
               }
             }
           }
-        }
-        if (p is TurnStartedPayload) {
-          switch (p.legal) {
-            case BettingLegalDto():
-              betting++;
-            case HitOrStayLegalDto():
-              hitOrStay++;
-            case null:
-              nullLegal++;
+          if (p is TurnStartedPayload) {
+            switch (p.legal) {
+              case BettingLegalDto():
+                betting++;
+              case HitOrStayLegalDto():
+                hitOrStay++;
+              case null:
+                nullLegal++;
+            }
           }
         }
       }
-    }
-    expect(open, greaterThan(0));
-    expect(own, greaterThan(0));
-    expect(hidden, greaterThan(0));
-    expect(betting, greaterThan(0));
-    expect(hitOrStay, greaterThan(0));
-    expect(nullLegal, greaterThan(0));
-  });
+      expect(open, greaterThan(0));
+      expect(own, greaterThan(0));
+      expect(hidden, greaterThan(0));
+      expect(betting, greaterThan(0));
+      expect(hitOrStay, greaterThan(0));
+      expect(nullLegal, greaterThan(0));
+    },
+  );
 }

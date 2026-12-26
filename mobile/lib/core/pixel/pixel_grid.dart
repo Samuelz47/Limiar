@@ -10,8 +10,8 @@ import 'package:flutter/widgets.dart';
 @immutable
 final class PixelGridData {
   const PixelGridData({required this.artScale, required this.devicePixelRatio})
-      : assert(artScale > 0),
-        assert(devicePixelRatio > 0);
+    : assert(artScale > 0),
+      assert(devicePixelRatio > 0);
 
   /// Escala pela largura física da tela (180 ap de largura, no mínimo 3 px por ap e no máximo 8).
   factory PixelGridData.fromPhysicalWidth(

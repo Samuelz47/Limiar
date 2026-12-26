@@ -18,10 +18,10 @@ class ContentWidth extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Align(
-        alignment: alignment,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: kMaxContentWidthDp),
-          child: child,
-        ),
-      );
+    alignment: alignment,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: kMaxContentWidthDp),
+      child: child,
+    ),
+  );
 }

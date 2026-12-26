@@ -11,10 +11,11 @@ final RegExp _forbidden = RegExp(
   r'RewardedInterstitialAd|AppOpenAd|NativeAd|NativeTemplateStyle|AdWidget|AdSize)\b',
 );
 
-Iterable<File> _dartFiles(String dir) => Directory(dir)
-    .listSync(recursive: true)
-    .whereType<File>()
-    .where((f) => f.path.endsWith('.dart'));
+Iterable<File> _dartFiles(String dir) =>
+    Directory(dir)
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.dart'));
 
 void main() {
   test('nenhum banner, intersticial, app open ou nativo no código do app', () {
@@ -24,15 +25,14 @@ void main() {
       for (var i = 0; i < lines.length; i++) {
         // comentários podem citar os formatos para dizer que estão fora do escopo
         final code = lines[i].split('//').first;
-        if (_forbidden.hasMatch(code)) hits.add('${f.path}:${i + 1}: ${lines[i].trim()}');
+        if (_forbidden.hasMatch(code))
+          hits.add('${f.path}:${i + 1}: ${lines[i].trim()}');
       }
     }
     expect(hits, isEmpty, reason: hits.join('\n'));
   });
 
-  test(
-      'só os dois gateways (anúncio e UMP) importam o SDK do AdMob; o do anúncio só usa RewardedAd',
-      () {
+  test('só os dois gateways (anúncio e UMP) importam o SDK do AdMob; o do anúncio só usa RewardedAd', () {
     final importers = <String>[
       for (final f in _dartFiles('lib'))
         if (f.readAsStringSync().contains('package:google_mobile_ads')) f.path,
@@ -47,9 +47,7 @@ void main() {
     expect(gateway, isNot(contains('InterstitialAd')));
   });
 
-  test(
-      'o pedido de anúncio nunca sai com o AdRequest() padrão: carrega a escolha de personalização (M4-T28)',
-      () {
+  test('o pedido de anúncio nunca sai com o AdRequest() padrão: carrega a escolha de personalização (M4-T28)', () {
     final gateway = File('lib/core/ads/admob_gateway.dart').readAsStringSync();
     final code = gateway.split('\n').map((l) => l.split('//').first).join('\n');
     expect(code, isNot(contains('AdRequest()')));
@@ -69,9 +67,7 @@ void main() {
     }
   });
 
-  test(
-      'o ID de APP do AdMob está no manifesto e no Info.plist (o SDK não abre sem ele)',
-      () {
+  test('o ID de APP do AdMob está no manifesto e no Info.plist (o SDK não abre sem ele)', () {
     expect(
       File('android/app/src/main/AndroidManifest.xml').readAsStringSync(),
       contains('com.google.android.gms.ads.APPLICATION_ID'),

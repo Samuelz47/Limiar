@@ -47,19 +47,15 @@ final class HandCard {
   /// Converte uma carta do próprio assento; `null` para carta fechada sem valor (não deveria
   /// existir na própria mão).
   static HandCard? from(CardDto c) => switch (c) {
-        OwnCardDto() => HandCard(
-            value: c.value,
-            slot: c.slot,
-            origin: c.origin,
-            faceUp: c.faceUp,
-          ),
-        PublicCardDto() => HandCard(
-            value: c.value,
-            origin: c.origin,
-            faceUp: true,
-          ),
-        _ => null,
-      };
+    OwnCardDto() => HandCard(
+      value: c.value,
+      slot: c.slot,
+      origin: c.origin,
+      faceUp: c.faceUp,
+    ),
+    PublicCardDto() => HandCard(value: c.value, origin: c.origin, faceUp: true),
+    _ => null,
+  };
 
   final int value;
 
@@ -93,8 +89,9 @@ class HandZone extends ConsumerWidget {
     final limit = ref.watch(limitProvider);
     final folded = seat?.status == SeatStatus.folded;
     final best = you != null && ref.watch(isBestHandProvider(you));
-    final prizes =
-        you == null ? SeatPrizes.none : ref.watch(seatPrizesProvider(you));
+    final prizes = you == null
+        ? SeatPrizes.none
+        : ref.watch(seatPrizesProvider(you));
     final cards = <HandCard>[
       for (final c in seat?.cards ?? const <CardDto>[])
         if (HandCard.from(c) case final card?) card,
@@ -119,7 +116,8 @@ class HandZone extends ConsumerWidget {
                 bestHand: best,
                 onCardTap: onCardTap,
                 // escolha aberta e sem carta tocada: a legenda vira a dica (P-55)
-                pickHint: reveal?.yourChoice != null &&
+                pickHint:
+                    reveal?.yourChoice != null &&
                     (pendingSlot ?? reveal?.yourChoice?.slot) == null,
               ),
             ),
@@ -190,8 +188,7 @@ class HandFan extends StatelessWidget {
   Widget build(BuildContext context) {
     if (cards.isEmpty) return const SizedBox.shrink();
     final grid = PixelGrid.of(context);
-    final captionStyle =
-        LimiarText.label.copyWith(color: LimiarColors.text300);
+    final captionStyle = LimiarText.label.copyWith(color: LimiarColors.text300);
     final scaler = MediaQuery.textScalerOf(context);
     double captionDp(String text) {
       final tp = TextPainter(
@@ -203,7 +200,8 @@ class HandFan extends StatelessWidget {
       return tp.width;
     }
 
-    final captionH = scaler.scale(LimiarText.label.fontSize!) *
+    final captionH =
+        scaler.scale(LimiarText.label.fontSize!) *
         (LimiarText.label.height ?? 1.2);
     return LayoutBuilder(
       builder: (context, box) {
@@ -213,12 +211,13 @@ class HandFan extends StatelessWidget {
           availableAp: availableAp.floor(),
           // com a janela de escolha aberta, a legenda reserva o espaço da dica (o leque não pula
           // quando a carta é tocada)
-          captionHandAp: (math.max(
-                    captionDp(kHandCaption),
-                    choosing ? captionDp(kPickHint) : 0,
-                  ) /
-                  grid.ap)
-              .ceil(),
+          captionHandAp:
+              (math.max(
+                        captionDp(kHandCaption),
+                        choosing ? captionDp(kPickHint) : 0,
+                      ) /
+                      grid.ap)
+                  .ceil(),
           captionDisplayAp: (captionDp(kDisplayCaption) / grid.ap).ceil(),
         );
         final cardW = grid.toDp(CardSize.normal.widthAp);
@@ -274,9 +273,11 @@ class HandFan extends StatelessWidget {
                       key: cardTouchKey(i),
                       card: cards[i],
                       backSku: backSku,
-                      selected: cards[i].slot != null &&
+                      selected:
+                          cards[i].slot != null &&
                           selectedSlot == cards[i].slot,
-                      dimmed: choosing &&
+                      dimmed:
+                          choosing &&
                           selectedSlot != null &&
                           selectedSlot != cards[i].slot,
                       folded: folded,
@@ -587,10 +588,7 @@ class _BitmapPainter extends CustomPainter {
     for (var y = 0; y < rows.length; y++) {
       for (var x = 0; x < rows[y].length; x++) {
         if (rows[y][x] == 'X') {
-          canvas.drawRect(
-            Rect.fromLTWH(x * apDp, y * apDp, apDp, apDp),
-            paint,
-          );
+          canvas.drawRect(Rect.fromLTWH(x * apDp, y * apDp, apDp, apDp), paint);
         }
       }
     }
@@ -691,10 +689,7 @@ class HandInfo extends StatelessWidget {
                     sizeAp: 14,
                   ),
                   SizedBox(width: grid.toDp(1)),
-                  PrizeTag(
-                    key: prizeTagKey(youSeat ?? -1),
-                    prizes: prizes,
-                  ),
+                  PrizeTag(key: prizeTagKey(youSeat ?? -1), prizes: prizes),
                 ],
               ),
             ] else if ((bet ?? 0) > 0) ...<Widget>[

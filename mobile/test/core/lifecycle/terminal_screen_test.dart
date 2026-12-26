@@ -45,7 +45,8 @@ void main() {
           data: MediaQueryData(size: size),
           child: LifecycleHost(
             hub: hub,
-            child: child ??
+            child:
+                child ??
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => underneathTaps++,
@@ -129,13 +130,13 @@ void main() {
     'depois do JOGAR AQUI, a mesa velha é conferida: NOT_SEATED volta ao lobby com o aviso',
     (tester) async {
       transport.autoReply['Resync'] = (_) => <String, dynamic>{
-            'ok': false,
-            'commandId': '00000000-0000-0000-0000-000000000000',
-            'error': <String, dynamic>{
-              'code': ErrorCodes.notSeated,
-              'message': 'x',
-            },
-          };
+        'ok': false,
+        'commandId': '00000000-0000-0000-0000-000000000000',
+        'error': <String, dynamic>{
+          'code': ErrorCodes.notSeated,
+          'message': 'x',
+        },
+      };
       await open(
         tester,
         size: const Size(540, 1000),

@@ -32,19 +32,18 @@ void registerFontLicenses() {
 
 Stream<LicenseEntry> fontLicenses() async* {
   for (final font in kFontLicenses.entries) {
-    yield LicenseEntryWithLineBreaks(
-      <String>[font.key],
-      await rootBundle.loadString(font.value),
-    );
+    yield LicenseEntryWithLineBreaks(<String>[
+      font.key,
+    ], await rootBundle.loadString(font.value));
   }
 }
 
 /// Os avisos das bibliotecas que vão no binário **desta** plataforma.
 Stream<LicenseEntry> nativeLicenses() => switch (defaultTargetPlatform) {
-      TargetPlatform.android => Stream<LicenseEntry>.fromIterable(_android()),
-      TargetPlatform.iOS => Stream<LicenseEntry>.fromIterable(_ios()),
-      _ => const Stream<LicenseEntry>.empty(),
-    };
+  TargetPlatform.android => Stream<LicenseEntry>.fromIterable(_android()),
+  TargetPlatform.iOS => Stream<LicenseEntry>.fromIterable(_ios()),
+  _ => const Stream<LicenseEntry>.empty(),
+};
 
 String _unpack(String base64Gzip) =>
     utf8.decode(gzip.decode(base64.decode(base64Gzip.replaceAll('\n', ''))));
@@ -54,9 +53,10 @@ LicenseEntry _entry(String name, String text) =>
 
 /// Uma biblioteca sob a Apache 2.0: de quem é e o texto da licença.
 LicenseEntry _apache(String name, String components) => _entry(
-    name,
-    '$components\n\nLicenciado sob a Apache License 2.0.\n\n'
-    '$kApacheLicense');
+  name,
+  '$components\n\nLicenciado sob a Apache License 2.0.\n\n'
+  '$kApacheLicense',
+);
 
 /// Avisos que as entradas anteriores não trazem; os repetidos vão só pelo nome, com o lugar em que
 /// o texto já está ([shownIn]).
@@ -141,7 +141,7 @@ Iterable<LicenseEntry> _android() sync* {
   yield _entry(
     'AndroidX',
     'O DataStore (datastore-preferences-external-protobuf) inclui o Protocol '
-    'Buffers:\n\n${protobuf!}',
+        'Buffers:\n\n${protobuf!}',
   );
   yield _apache(
     'Kotlin (Android)',
@@ -150,10 +150,7 @@ Iterable<LicenseEntry> _android() sync* {
   );
   yield _apache('Tink (Android)', 'Tink (tink-android), do Google.');
   // O Tink leva dentro dele uma cópia do Protocol Buffers, sob outra licença.
-  yield _entry(
-    'Tink (Android)',
-    'Inclui o Protocol Buffers:\n\n$protobuf',
-  );
+  yield _entry('Tink (Android)', 'Inclui o Protocol Buffers:\n\n$protobuf');
   yield _apache('Error Prone (Android)', 'error_prone_annotations, do Google.');
   yield _apache(
     'Guava, Gson e outras (Android)',

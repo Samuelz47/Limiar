@@ -14,7 +14,13 @@ void main() {
   setUpAll(loadAppFonts);
 
   const screens = <(String, Size, double, EdgeInsets, List<double>)>[
-    ('360x640', Size(360, 640), 2, EdgeInsets.only(top: 24), <double>[1.0, 1.3]),
+    (
+      '360x640',
+      Size(360, 640),
+      2,
+      EdgeInsets.only(top: 24),
+      <double>[1.0, 1.3],
+    ),
     (
       '430x932',
       Size(430, 932),
@@ -37,29 +43,29 @@ void main() {
   TableState awarded() => stateAfter('04-aposta-call-compra', 43);
 
   TableState youWon() => awarded().copyWith(
-        awards: const PotsAwardedPayload(
-          byForfeit: false,
-          pots: <PotAwardDto>[
-            PotAwardDto(
-              index: 0,
-              amount: 80,
-              eligibleSeats: <int>[0, 3],
-              winners: <UncalledReturnedDto>[
-                UncalledReturnedDto(seat: 3, amount: 50),
-              ],
-            ),
-            PotAwardDto(
-              index: 1,
-              amount: 30,
-              eligibleSeats: <int>[3],
-              winners: <UncalledReturnedDto>[
-                UncalledReturnedDto(seat: 3, amount: 30),
-              ],
-            ),
+    awards: const PotsAwardedPayload(
+      byForfeit: false,
+      pots: <PotAwardDto>[
+        PotAwardDto(
+          index: 0,
+          amount: 80,
+          eligibleSeats: <int>[0, 3],
+          winners: <UncalledReturnedDto>[
+            UncalledReturnedDto(seat: 3, amount: 50),
           ],
-          stacks: <StackDto>[],
         ),
-      );
+        PotAwardDto(
+          index: 1,
+          amount: 30,
+          eligibleSeats: <int>[3],
+          winners: <UncalledReturnedDto>[
+            UncalledReturnedDto(seat: 3, amount: 30),
+          ],
+        ),
+      ],
+      stacks: <StackDto>[],
+    ),
+  );
 
   final cases = <(String, TableState Function(), bool)>[
     ('escolha_revelada', choosingState, false),

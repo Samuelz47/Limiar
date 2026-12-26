@@ -37,8 +37,10 @@ import 'flavor.dart';
 /// Versão que o app informa no cadastro guest (`03` §3.7: 1–32 caracteres `[0-9A-Za-z.+-]`).
 /// Acompanha o `version:` do `pubspec.yaml` (um teste confere); o release pode sobrescrever com
 /// `--dart-define=APP_VERSION=`.
-const String kAppVersion =
-    String.fromEnvironment('APP_VERSION', defaultValue: '0.1.0+1');
+const String kAppVersion = String.fromEnvironment(
+  'APP_VERSION',
+  defaultValue: '0.1.0+1',
+);
 
 class AppServices {
   const AppServices({
@@ -69,6 +71,7 @@ class AppServices {
   /// Compra de fichas (M4-T40); `null` quando não há conta guest. A liberação de idade é a de
   /// [age].
   final PurchaseCoordinator? purchases;
+
   /// Idade na abertura (M4-T43): é ela que inicia o [hub]. `null` só sem servidor.
   final AgeController? age;
 }
@@ -101,7 +104,8 @@ AppServices buildServices(
   // tentativa: é aí que a conta nasce no 1º acesso.
   final fake = flavor.ageSignalFake;
   final age = AgeController(
-    source: ageSource ??
+    source:
+        ageSource ??
         (fake != null
             ? FixedAgeSignalSource(AgeSignal.parse(fake))
             : const ChannelAgeSignalSource()),
@@ -111,12 +115,13 @@ AppServices buildServices(
   bool isOpen() => age.entered;
   if (fixed != null) {
     auth = null;
-    tokens =
-        () async => isOpen() ? fixed : throw const SessionLockedException();
+    tokens = () async =>
+        isOpen() ? fixed : throw const SessionLockedException();
   } else {
     final http = IoRestClient(baseUrl: Uri.parse(flavor.serverUrl));
     final os = platform ?? (Platform.isIOS ? 'ios' : 'android');
-    final shop = storePlatform ??
+    final shop =
+        storePlatform ??
         ChannelStorePlatform(
           os == 'ios' ? StoreProvider.apple : StoreProvider.google,
         );
@@ -140,8 +145,8 @@ AppServices buildServices(
     final chips = purchases = PurchaseCoordinator(
       api: PurchaseApi(rest),
       store: billingStore,
-      billing: billingGateway ??
-          () => InAppPurchaseGateway.forDevice(billingStore),
+      billing:
+          billingGateway ?? () => InAppPurchaseGateway.forDevice(billingStore),
       // só com sessão pronta: a retomada nunca cria conta
       accountId: () =>
           session.status == AuthStatus.signedIn ? session.userId : null,

@@ -100,19 +100,20 @@ void main() {
     expect(panel, findsNothing);
   });
 
-  testWidgets('aviso antes de o app existir, logo depois do snapshot: aparece',
-      (tester) async {
-    transport.autoReply['Resync'] =
-        (_) => resyncAckFrame(snapshotFrame(1));
-    transport.push(snapshotFrame(1));
-    transport.push(notice(NoticeCodes.tableSuspended));
-    await start(tester);
-    await tester.pump();
-    expect(table, findsOneWidget);
-    expect(suspended, findsOneWidget);
-    await dismiss(tester);
-    expect(panel, findsNothing);
-  });
+  testWidgets(
+    'aviso antes de o app existir, logo depois do snapshot: aparece',
+    (tester) async {
+      transport.autoReply['Resync'] = (_) => resyncAckFrame(snapshotFrame(1));
+      transport.push(snapshotFrame(1));
+      transport.push(notice(NoticeCodes.tableSuspended));
+      await start(tester);
+      await tester.pump();
+      expect(table, findsOneWidget);
+      expect(suspended, findsOneWidget);
+      await dismiss(tester);
+      expect(panel, findsNothing);
+    },
+  );
 
   testWidgets('reconexão repete snapshot e aviso: não aparece de novo', (
     tester,
@@ -166,17 +167,19 @@ void main() {
     expect(panel, findsNothing);
   });
 
-  testWidgets('suspensão depois da manutenção troca o texto, sem voltar atrás',
-      (tester) async {
-    await sit(tester);
-    await push(tester, notice(NoticeCodes.draining, tableId: ''));
-    await push(tester, notice(NoticeCodes.tableSuspended));
-    expect(suspended, findsOneWidget);
-    expect(draining, findsNothing);
-    await dismiss(tester);
-    await push(tester, notice(NoticeCodes.draining, tableId: ''));
-    expect(panel, findsNothing);
-  });
+  testWidgets(
+    'suspensão depois da manutenção troca o texto, sem voltar atrás',
+    (tester) async {
+      await sit(tester);
+      await push(tester, notice(NoticeCodes.draining, tableId: ''));
+      await push(tester, notice(NoticeCodes.tableSuspended));
+      expect(suspended, findsOneWidget);
+      expect(draining, findsNothing);
+      await dismiss(tester);
+      await push(tester, notice(NoticeCodes.draining, tableId: ''));
+      expect(panel, findsNothing);
+    },
+  );
 
   const screens = <(String, Size, double, EdgeInsets)>[
     ('360x640', Size(360, 640), 2, EdgeInsets.only(top: 24)),

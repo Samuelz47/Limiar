@@ -87,23 +87,23 @@ void main() {
     expect(mid, inInclusiveRange(250, 350));
   });
 
-  testWidgets('CONFIRMAR sem aposta na rodada envia bet com o total escolhido',
-      (
-    tester,
-  ) async {
-    final cmds = await open(tester, kLegalCheck);
-    await tester.drag(find.byKey(SheetKeys.slider), const Offset(5000, 0));
-    await tester.pump();
-    await tester.tap(find.byKey(SheetKeys.confirm));
-    await tester.pump();
-    final c = cmds.sent.single;
-    expect(c.name, 'placeBet');
-    expect(c.args['action'], BetAction.bet);
-    expect(c.args['amount'], 590);
-    // ack ok fecha o sheet
-    await tester.pump();
-    expect(find.byKey(SheetKeys.bet), findsNothing);
-  });
+  testWidgets(
+    'CONFIRMAR sem aposta na rodada envia bet com o total escolhido',
+    (tester) async {
+      final cmds = await open(tester, kLegalCheck);
+      await tester.drag(find.byKey(SheetKeys.slider), const Offset(5000, 0));
+      await tester.pump();
+      await tester.tap(find.byKey(SheetKeys.confirm));
+      await tester.pump();
+      final c = cmds.sent.single;
+      expect(c.name, 'placeBet');
+      expect(c.args['action'], BetAction.bet);
+      expect(c.args['amount'], 590);
+      // ack ok fecha o sheet
+      await tester.pump();
+      expect(find.byKey(SheetKeys.bet), findsNothing);
+    },
+  );
 
   testWidgets('com aposta a pagar, o sheet usa minRaiseTo e envia raise', (
     tester,
@@ -186,31 +186,31 @@ void main() {
     }
   });
 
-  testWidgets('só resta o all-in: mostra o valor do servidor e confirma allIn',
-      (
-    tester,
-  ) async {
-    final cmds = await open(
-      tester,
-      const BettingLegalDto(
-        canCheck: true,
-        callAmount: 0,
-        canFold: false,
-        minBet: null,
-        minRaiseTo: null,
-        maxRaiseTo: null,
-        allInAmount: 8,
-      ),
-    );
-    expect(_shown(tester), '8');
-    expect(
-      tester.widget<PixelSlider>(find.byKey(SheetKeys.slider)).onChanged,
-      isNull,
-    );
-    await tester.tap(find.byKey(SheetKeys.confirm));
-    await tester.pump();
-    expect(cmds.sent.single.args['action'], BetAction.allIn);
-  });
+  testWidgets(
+    'só resta o all-in: mostra o valor do servidor e confirma allIn',
+    (tester) async {
+      final cmds = await open(
+        tester,
+        const BettingLegalDto(
+          canCheck: true,
+          callAmount: 0,
+          canFold: false,
+          minBet: null,
+          minRaiseTo: null,
+          maxRaiseTo: null,
+          allInAmount: 8,
+        ),
+      );
+      expect(_shown(tester), '8');
+      expect(
+        tester.widget<PixelSlider>(find.byKey(SheetKeys.slider)).onChanged,
+        isNull,
+      );
+      await tester.tap(find.byKey(SheetKeys.confirm));
+      await tester.pump();
+      expect(cmds.sent.single.args['action'], BetAction.allIn);
+    },
+  );
 
   testWidgets('arrastar para baixo fecha o sheet', (tester) async {
     await open(tester, kLegalCheck);
@@ -361,11 +361,7 @@ void main() {
         ErrorCodes.serverDraining,
         'Servidor em manutenção. Tente em instantes.',
       ),
-      (
-        null,
-        ErrorCodes.insufficientBalance,
-        'Fichas insuficientes.',
-      ),
+      (null, ErrorCodes.insufficientBalance, 'Fichas insuficientes.'),
     ]) {
       testWidgets('recompra recusada com reason $reason: texto certo', (
         tester,

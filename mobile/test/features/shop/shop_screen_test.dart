@@ -53,7 +53,9 @@ void main() {
 
   Finder button(String label) => find.text(label);
 
-  testWidgets('abre na aba Mesa com saldo do servidor e 4 temas', (tester) async {
+  testWidgets('abre na aba Mesa com saldo do servidor e 4 temas', (
+    tester,
+  ) async {
     await show(tester);
     expect(find.byKey(const Key('shop-balance')), findsOneWidget);
     for (final sku in <String>[
@@ -71,8 +73,9 @@ void main() {
     expect(find.byKey(const Key('shop-price')), findsNWidgets(3));
   });
 
-  testWidgets('abas Verso e Avatar mostram os 6 versos e os 8 avatares',
-      (tester) async {
+  testWidgets('abas Verso e Avatar mostram os 6 versos e os 8 avatares', (
+    tester,
+  ) async {
     await show(tester);
     await tester.tap(find.text('VERSO'));
     await tester.pump();
@@ -84,8 +87,9 @@ void main() {
     expect(find.byKey(const Key('preview-avatar_owl')), findsOneWidget);
   });
 
-  testWidgets('comprar verso: saldo cai, vira EQUIPAR; equipar vira EQUIPADO',
-      (tester) async {
+  testWidgets('comprar verso: saldo cai, vira EQUIPAR; equipar vira EQUIPADO', (
+    tester,
+  ) async {
     await show(tester);
     await tester.tap(find.text('VERSO'));
     await tester.pump();

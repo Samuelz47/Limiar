@@ -25,8 +25,8 @@ LocalClock monotonicLocalClock() {
 
 class ServerClock {
   ServerClock({LocalClock? localNow, LocalClock? wallNow})
-      : _localNow = localNow ?? monotonicLocalClock(),
-        _wallNow = wallNow ?? _deviceWallClock;
+    : _localNow = localNow ?? monotonicLocalClock(),
+      _wallNow = wallNow ?? _deviceWallClock;
 
   static int _deviceWallClock() => DateTime.now().millisecondsSinceEpoch;
 

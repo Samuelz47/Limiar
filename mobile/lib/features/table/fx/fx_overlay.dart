@@ -178,12 +178,14 @@ class FxOverlayState extends State<FxOverlay>
           final from = f.cue.fromSeat == null
               ? pot
               : widget.anchorFor(f.cue.fromSeat, size);
-          final to =
-              f.cue.toSeat == null ? pot : widget.anchorFor(f.cue.toSeat, size);
+          final to = f.cue.toSeat == null
+              ? pot
+              : widget.anchorFor(f.cue.toSeat, size);
           if (from == null || to == null) continue;
-          final t = ((_now - f.start - kChipStagger * f.index).inMicroseconds /
-                  flight)
-              .clamp(0.0, 1.0);
+          final t =
+              ((_now - f.start - kChipStagger * f.index).inMicroseconds /
+                      flight)
+                  .clamp(0.0, 1.0);
           if (t <= 0) continue;
           final p = _arc(from, to, Curves.easeInOut.transform(t), grid.ap);
           children.add(

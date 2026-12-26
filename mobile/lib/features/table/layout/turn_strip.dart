@@ -53,7 +53,11 @@ TurnStatus describeTurn({
     // `yourChoice.slot == null` = participa e ainda não escolheu (`docs/03` §3.6); com `slot` o
     // servidor já registrou a escolha e só resta esperar os outros.
     if (reveal.yourChoice?.slot == null) {
-      return TurnStatus(kChooseRevealText, deadline: reveal.deadline, mine: true);
+      return TurnStatus(
+        kChooseRevealText,
+        deadline: reveal.deadline,
+        mine: true,
+      );
     }
     return TurnStatus(kWaitOthersText, deadline: reveal.deadline);
   }
@@ -70,8 +74,7 @@ TurnStatus describeTurn({
   return switch (phase) {
     TablePhases.waitingForPlayers => const TurnStatus('AGUARDANDO JOGADORES'),
     TablePhases.showdown ||
-    TablePhases.payout =>
-      const TurnStatus('FIM DA MÃO'),
+    TablePhases.payout => const TurnStatus('FIM DA MÃO'),
     _ => const TurnStatus('AGUARDANDO'),
   };
 }
@@ -81,7 +84,7 @@ double turnStripHeightDp(BuildContext context) {
   final grid = PixelGrid.of(context);
   final line =
       MediaQuery.textScalerOf(context).scale(LimiarText.label.fontSize!) *
-          (LimiarText.label.height ?? 1.2);
+      (LimiarText.label.height ?? 1.2);
   return (2 * line > grid.toDp(18) ? 2 * line : grid.toDp(18)) +
       grid.toDp(Spacing.s1);
 }
@@ -128,8 +131,9 @@ class TurnStrip extends ConsumerWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: LimiarText.label.copyWith(
-                color:
-                    status.mine ? LimiarColors.gold300 : LimiarColors.text100,
+                color: status.mine
+                    ? LimiarColors.gold300
+                    : LimiarColors.text100,
               ),
             ),
           ),

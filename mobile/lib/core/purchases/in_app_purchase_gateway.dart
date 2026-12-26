@@ -26,10 +26,10 @@ class InAppPurchaseGateway implements BillingGateway {
     GooglePastPurchases? googlePast,
     Future<List<SK2Transaction>> Function()? appleUnfinished,
     Future<void> Function(int id)? appleFinish,
-  })  : _platform = platform,
-        _googlePast = googlePast,
-        _appleUnfinished = appleUnfinished,
-        _appleFinish = appleFinish;
+  }) : _platform = platform,
+       _googlePast = googlePast,
+       _appleUnfinished = appleUnfinished,
+       _appleFinish = appleFinish;
 
   /// A loja do aparelho. Registrar a plataforma já liga a cobrança, então só é criada quando a
   /// compra ou a retomada precisam dela (depois da checagem de idade).
@@ -37,8 +37,9 @@ class InAppPurchaseGateway implements BillingGateway {
     InAppPurchase.instance; // registra a plataforma
     final platform = InAppPurchasePlatform.instance;
     if (store == PurchaseStoreKind.google) {
-      final addition = InAppPurchasePlatformAddition.instance!
-          as InAppPurchaseAndroidPlatformAddition;
+      final addition =
+          InAppPurchasePlatformAddition.instance!
+              as InAppPurchaseAndroidPlatformAddition;
       return InAppPurchaseGateway(
         store: store,
         platform: platform,
@@ -95,10 +96,9 @@ class InAppPurchaseGateway implements BillingGateway {
   }
 
   @override
-  late final Stream<List<StoreTransaction>> transactions =
-      _platform.purchaseStream.map(
-    (list) => <StoreTransaction>[for (final p in list) _fromDetails(p)],
-  );
+  late final Stream<List<StoreTransaction>> transactions = _platform
+      .purchaseStream
+      .map((list) => <StoreTransaction>[for (final p in list) _fromDetails(p)]);
 
   @override
   Future<BillingLaunch> buy(String sku, {required String intentId}) async {
@@ -134,12 +134,9 @@ class InAppPurchaseGateway implements BillingGateway {
   Future<UnfinishedPurchases> unfinished() async {
     if (store == PurchaseStoreKind.google) {
       final response = await _googlePast!();
-      return UnfinishedPurchases(
-        <StoreTransaction>[
-          for (final p in response.pastPurchases) _fromDetails(p),
-        ],
-        complete: response.error == null,
-      );
+      return UnfinishedPurchases(<StoreTransaction>[
+        for (final p in response.pastPurchases) _fromDetails(p),
+      ], complete: response.error == null);
     }
     final list = await _appleUnfinished!();
     return UnfinishedPurchases(<StoreTransaction>[
@@ -169,8 +166,7 @@ class InAppPurchaseGateway implements BillingGateway {
       state: switch (p.status) {
         PurchaseStatus.pending => TransactionState.pending,
         PurchaseStatus.purchased ||
-        PurchaseStatus.restored =>
-          TransactionState.purchased,
+        PurchaseStatus.restored => TransactionState.purchased,
         PurchaseStatus.canceled => TransactionState.canceled,
         PurchaseStatus.error => TransactionState.error,
       },

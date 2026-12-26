@@ -55,14 +55,14 @@ String saveWarningText(StoreProvider p) =>
 
 /// Por que o último `SALVAR` não deu certo, ou `null`.
 String? linkErrorText(AccountController account) => switch (account.state) {
-      LinkState.bannedProfile => kBannedProfileText,
-      LinkState.unavailable => kUnavailableStateText,
-      _ => switch (account.notice) {
-          LinkNotice.none => null,
-          LinkNotice.storeFailed => storeFailedText(account.provider),
-          LinkNotice.otherProfile => kOtherProfileText,
-        },
-    };
+  LinkState.bannedProfile => kBannedProfileText,
+  LinkState.unavailable => kUnavailableStateText,
+  _ => switch (account.notice) {
+    LinkNotice.none => null,
+    LinkNotice.storeFailed => storeFailedText(account.provider),
+    LinkNotice.otherProfile => kOtherProfileText,
+  },
+};
 
 String saveActionText(StoreProvider p) => 'SALVAR NO ${p.shortName}';
 
@@ -107,11 +107,11 @@ class _AccountPanelState extends State<AccountPanel> {
       LinkState.linked => (linkedStateText(provider), null),
       LinkState.guest => (kGuestStateText, saveActionText(provider)),
       LinkState.declined => (
-          provider == StoreProvider.google
-              ? kDeclinedAndroidText
-              : kDeclinedIosText,
-          saveActionText(provider),
-        ),
+        provider == StoreProvider.google
+            ? kDeclinedAndroidText
+            : kDeclinedIosText,
+        saveActionText(provider),
+      ),
       LinkState.keptOther => (kKeptStateText, kSeeAccountsAction),
       LinkState.bannedProfile => (kBannedProfileText, null),
       LinkState.unavailable => (kUnavailableStateText, null),

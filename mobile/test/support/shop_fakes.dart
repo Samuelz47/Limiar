@@ -8,44 +8,44 @@ final DateTime _t0 = DateTime.utc(2026, 12, 20, 12);
 
 /// Cliente autenticado de teste sobre [rest] (token válido, sem refresh).
 AuthedRestClient authedFor(RestClient rest) => AuthedRestClient(
-      rest: rest,
-      session: AuthSession(
-        api: FakeAuthApi(),
-        store: MemoryTokenStore(
-          tokens: fakeTokens(
-            1,
-            expiresAt: _t0.millisecondsSinceEpoch + 10 * 60 * 1000,
-          ),
-        ),
-        platform: 'android',
-        appVersion: '1',
-        now: () => _t0,
+  rest: rest,
+  session: AuthSession(
+    api: FakeAuthApi(),
+    store: MemoryTokenStore(
+      tokens: fakeTokens(
+        1,
+        expiresAt: _t0.millisecondsSinceEpoch + 10 * 60 * 1000,
       ),
-    );
+    ),
+    platform: 'android',
+    appVersion: '1',
+    now: () => _t0,
+  ),
+);
 
 /// (sku, type, name, rarity, price): os itens que importam para os testes, do seed de
 /// `backend/src/Limiar.Persistence/Seed/cosmetics.sql`.
 const List<(String, String, String, String, int)> kSeedItems =
     <(String, String, String, String, int)>[
-  ('theme_graphite', 'table_theme', 'Grafite', 'free', 0),
-  ('theme_night_neon', 'table_theme', 'Néon Noturno', 'rare', 6000),
-  ('theme_copper', 'table_theme', 'Cobre & Carvão', 'epic', 15000),
-  ('theme_aurora', 'table_theme', 'Aurora Austral', 'legendary', 35000),
-  ('back_plain', 'card_back', 'Liso', 'free', 0),
-  ('back_diamonds', 'card_back', 'Losangos', 'common', 2500),
-  ('back_waves', 'card_back', 'Ondas', 'common', 2500),
-  ('back_constellation', 'card_back', 'Constelação', 'rare', 6000),
-  ('back_stained_glass', 'card_back', 'Vitral', 'epic', 15000),
-  ('back_matte_gold', 'card_back', 'Ouro Fosco', 'legendary', 35000),
-  ('avatar_fox', 'avatar', 'Raposa', 'free', 0),
-  ('avatar_owl', 'avatar', 'Coruja', 'free', 0),
-  ('avatar_cat', 'avatar', 'Gato de Óculos', 'common', 2500),
-  ('avatar_robot', 'avatar', 'Autômato', 'common', 2500),
-  ('avatar_wolf', 'avatar', 'Lobo', 'rare', 6000),
-  ('avatar_dragon', 'avatar', 'Dragão de Papel', 'epic', 15000),
-  ('avatar_astronaut', 'avatar', 'Astronauta', 'epic', 15000),
-  ('avatar_phoenix', 'avatar', 'Fênix', 'legendary', 35000),
-];
+      ('theme_graphite', 'table_theme', 'Grafite', 'free', 0),
+      ('theme_night_neon', 'table_theme', 'Néon Noturno', 'rare', 6000),
+      ('theme_copper', 'table_theme', 'Cobre & Carvão', 'epic', 15000),
+      ('theme_aurora', 'table_theme', 'Aurora Austral', 'legendary', 35000),
+      ('back_plain', 'card_back', 'Liso', 'free', 0),
+      ('back_diamonds', 'card_back', 'Losangos', 'common', 2500),
+      ('back_waves', 'card_back', 'Ondas', 'common', 2500),
+      ('back_constellation', 'card_back', 'Constelação', 'rare', 6000),
+      ('back_stained_glass', 'card_back', 'Vitral', 'epic', 15000),
+      ('back_matte_gold', 'card_back', 'Ouro Fosco', 'legendary', 35000),
+      ('avatar_fox', 'avatar', 'Raposa', 'free', 0),
+      ('avatar_owl', 'avatar', 'Coruja', 'free', 0),
+      ('avatar_cat', 'avatar', 'Gato de Óculos', 'common', 2500),
+      ('avatar_robot', 'avatar', 'Autômato', 'common', 2500),
+      ('avatar_wolf', 'avatar', 'Lobo', 'rare', 6000),
+      ('avatar_dragon', 'avatar', 'Dragão de Papel', 'epic', 15000),
+      ('avatar_astronaut', 'avatar', 'Astronauta', 'epic', 15000),
+      ('avatar_phoenix', 'avatar', 'Fênix', 'legendary', 35000),
+    ];
 
 /// Servidor falso de loja/lobby: dono do saldo, da posse e do equipado (o app só envia intenções).
 /// Aplica as regras de `03` §3.7: `409 ALREADY_OWNED`, `402 INSUFFICIENT_BALANCE`, `403 NOT_OWNED`,
@@ -151,10 +151,10 @@ class FakeShopServer implements RestClient {
           failWallet--;
           throw const RestNetworkException('timeout');
         }
-        return RestResponse(
-          200,
-          <String, Object?>{'balance': balance, 'inPlay': inPlay},
-        );
+        return RestResponse(200, <String, Object?>{
+          'balance': balance,
+          'inPlay': inPlay,
+        });
       case 'GET /api/me':
         return RestResponse(200, <String, Object?>{
           'userId': 'u-1',
@@ -172,10 +172,8 @@ class FakeShopServer implements RestClient {
   /// (`03` §3.7 + snapshot): o verso equipado no servidor.
   String get cardBackSkuOnTable => equipped['card_back']!;
 
-  RestResponse _err(int status, String code) => RestResponse(
-        status,
-        <String, Object?>{
-          'error': <String, Object?>{'code': code, 'message': 'x'},
-        },
-      );
+  RestResponse _err(int status, String code) =>
+      RestResponse(status, <String, Object?>{
+        'error': <String, Object?>{'code': code, 'message': 'x'},
+      });
 }

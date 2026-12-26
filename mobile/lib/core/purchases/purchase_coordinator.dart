@@ -135,22 +135,22 @@ class PurchaseCoordinator extends ChangeNotifier {
     Future<void> Function(String?)? writeReminders,
     bool Function()? accountDeleted,
     DateTime Function()? now,
-  })  : _api = api,
-        _accountDeleted = accountDeleted,
-        _reminders = PendingReminders(
-          // no Google a pendência tem recibo: o que sobra aqui vale só até fechar o app
-          life: store == PurchaseStoreKind.apple ? kPendingReminderLife : null,
-          read: store == PurchaseStoreKind.apple ? readReminders : null,
-          write: store == PurchaseStoreKind.apple ? writeReminders : null,
-          now: now,
-        ),
-        _storeTimeout = storeTimeout,
-        _launchHold = launchHold,
-        _createBilling = billing,
-        _accountId = accountId,
-        _session = session,
-        _retries = retries,
-        _ageGate = ageGate {
+  }) : _api = api,
+       _accountDeleted = accountDeleted,
+       _reminders = PendingReminders(
+         // no Google a pendência tem recibo: o que sobra aqui vale só até fechar o app
+         life: store == PurchaseStoreKind.apple ? kPendingReminderLife : null,
+         read: store == PurchaseStoreKind.apple ? readReminders : null,
+         write: store == PurchaseStoreKind.apple ? writeReminders : null,
+         now: now,
+       ),
+       _storeTimeout = storeTimeout,
+       _launchHold = launchHold,
+       _createBilling = billing,
+       _accountId = accountId,
+       _session = session,
+       _retries = retries,
+       _ageGate = ageGate {
     _lastAccount = accountId();
     _session?.addListener(_onSession);
     _listenToGate();
@@ -240,14 +240,11 @@ class PurchaseCoordinator extends ChangeNotifier {
       _createBilling(),
       limit: _storeTimeout,
     );
-    _events = created.transactions.listen(
-      (list) {
-        for (final t in list) {
-          unawaited(_enqueue(t, fromStream: true));
-        }
-      },
-      onError: (Object _) => _scheduleRetry(),
-    );
+    _events = created.transactions.listen((list) {
+      for (final t in list) {
+        unawaited(_enqueue(t, fromStream: true));
+      }
+    }, onError: (Object _) => _scheduleRetry());
     return created;
   }
 
@@ -276,10 +273,10 @@ class PurchaseCoordinator extends ChangeNotifier {
 
   /// Algum recibo em conferência já voltou como inválido vezes demais.
   bool get needsSupport => _marks.entries.any(
-        (e) =>
-            e.value.state == SkuState.confirming &&
-            (_invalid[e.key] ?? 0) >= kInvalidReceiptTries,
-      );
+    (e) =>
+        e.value.state == SkuState.confirming &&
+        (_invalid[e.key] ?? 0) >= kInvalidReceiptTries,
+  );
 
   /// O jogador leu o recado da recusada: finaliza na loja e libera o pacote.
   Future<void> acknowledgeRejected() {
@@ -289,11 +286,13 @@ class PurchaseCoordinator extends ChangeNotifier {
     _acknowledged.addAll(held.keys);
     if (_notice?.kind == PurchaseNoticeKind.rejected) _notice = null;
     _notify();
-    return _queue = _queue.then((_) async {
-      for (final e in held.entries) {
-        await _finish(e.value, e.key);
-      }
-    }).catchError((Object _) {});
+    return _queue = _queue
+        .then((_) async {
+          for (final e in held.entries) {
+            await _finish(e.value, e.key);
+          }
+        })
+        .catchError((Object _) {});
   }
 
   /// Pendências sem recibo (Apple: "Pedir para comprar" ou verificação do banco). Se for negada, a
@@ -303,9 +302,7 @@ class PurchaseCoordinator extends ChangeNotifier {
     // abrir a aba também relê o cofre (se a 1ª leitura falhou) e apaga o que venceu
     _remind(_reminders.ready());
     final before = _marks.length;
-    _marks.removeWhere(
-      (key, m) => key == m.sku && m.state == SkuState.pending,
-    );
+    _marks.removeWhere((key, m) => key == m.sku && m.state == SkuState.pending);
     if (_marks.length == before) return;
     if (_notice?.kind == PurchaseNoticeKind.pending) _notice = null;
     _notify();
@@ -329,13 +326,13 @@ class PurchaseCoordinator extends ChangeNotifier {
   }
 
   static int _priority(SkuState s) => switch (s) {
-        SkuState.none => 0,
-        SkuState.foreign => 1,
-        SkuState.rejected => 2,
-        SkuState.pending => 3,
-        SkuState.confirming => 4,
-        SkuState.sending => 5,
-      };
+    SkuState.none => 0,
+    SkuState.foreign => 1,
+    SkuState.rejected => 2,
+    SkuState.pending => 3,
+    SkuState.confirming => 4,
+    SkuState.sending => 5,
+  };
 
   bool get hasConfirming =>
       _marks.values.any((m) => m.state == SkuState.confirming);
@@ -347,7 +344,9 @@ class PurchaseCoordinator extends ChangeNotifier {
   bool get hasPendingReminder {
     final account = _accountId();
     if (store != PurchaseStoreKind.apple || account == null) return false;
-    return _reminders.skusOf(account).any(
+    return _reminders
+        .skusOf(account)
+        .any(
           (sku) => !_marks.values.any(
             (m) => m.sku == sku && m.state != SkuState.pending,
           ),
@@ -356,11 +355,11 @@ class PurchaseCoordinator extends ChangeNotifier {
 
   /// Há compra que ainda pode virar ficha (recusada não conta).
   bool get hasKnownUndelivered => _marks.values.any(
-        (m) =>
-            m.state == SkuState.sending ||
-            m.state == SkuState.confirming ||
-            m.state == SkuState.pending,
-      );
+    (m) =>
+        m.state == SkuState.sending ||
+        m.state == SkuState.confirming ||
+        m.state == SkuState.pending,
+  );
 
   /// Para o aviso de excluir a conta: o que o app sabe, o que a loja ainda segura e os pendentes
   /// do servidor. Falha de rede ou de loja conta como "não sei" (sem aviso extra).
@@ -603,22 +602,24 @@ class PurchaseCoordinator extends ChangeNotifier {
     final key = '${t.proof ?? t.sku}|${t.state.name}';
     if (fromStream) _onLaunchEvent(t);
     if (!_queued.add(key)) return Future<void>.value();
-    return _queue = _queue.then((_) async {
-      try {
-        await _deliver(t);
-      } finally {
-        _queued.remove(key);
-      }
-    }).catchError((Object _) {});
+    return _queue = _queue
+        .then((_) async {
+          try {
+            await _deliver(t);
+          } finally {
+            _queued.remove(key);
+          }
+        })
+        .catchError((Object _) {});
   }
 
   /// O desfecho de uma cobrança: a aberta por este toque ou uma já solta.
   void _onLaunchEvent(StoreTransaction t) {
-    bool fits(String? sku) =>
-        sku != null && (t.sku.isEmpty || t.sku == sku);
+    bool fits(String? sku) => sku != null && (t.sku.isEmpty || t.sku == sku);
     final open = _launching;
     final old = _unanswered.indexWhere(fits);
-    final failed = t.state == TransactionState.canceled ||
+    final failed =
+        t.state == TransactionState.canceled ||
         t.state == TransactionState.error;
     if (fits(open)) {
       // Cancelamento ou erro que também pode ser de uma solta: não se sabe de qual é. A tela é
@@ -676,7 +677,8 @@ class PurchaseCoordinator extends ChangeNotifier {
     }
     _marks.remove(t.sku); // a pendência sem recibo virou compra
     if (_unfinished.contains(proof)) return _finish(t, proof);
-    if (_rejected.contains(proof)) return _mark(proof, t.sku, SkuState.rejected);
+    if (_rejected.contains(proof))
+      return _mark(proof, t.sku, SkuState.rejected);
     if (_acknowledged.contains(proof)) return _finish(t, proof);
     final owner = _accountId();
     if (owner == null) return _mark(proof, t.sku, SkuState.confirming);
@@ -770,25 +772,24 @@ class PurchaseCoordinator extends ChangeNotifier {
   }
 
   /// O lembrete mudou: a tela relê quando a gravação acabar, sem a entrega esperar por ela.
-  void _remind(Future<void> change) =>
-      unawaited(change.then((_) => _notify()));
+  void _remind(Future<void> change) => unawaited(change.then((_) => _notify()));
 
   /// A resposta definitiva de uma compra tira o lembrete dela; pendente e sem resposta, não.
   Future<void> _settleReminder(
     String sku,
     String owner,
     ConfirmStatus status,
-  ) =>
-      switch (status) {
-        ConfirmStatus.credited ||
-        ConfirmStatus.alreadyCredited ||
-        ConfirmStatus.refunded ||
-        ConfirmStatus.rejected =>
-          _reminders.settle(sku, account: owner),
-        ConfirmStatus.otherAccount =>
-          _reminders.settleElsewhere(sku, notAccount: owner),
-        ConfirmStatus.pending || ConfirmStatus.unresolved => Future<void>.value(),
-      };
+  ) => switch (status) {
+    ConfirmStatus.credited ||
+    ConfirmStatus.alreadyCredited ||
+    ConfirmStatus.refunded ||
+    ConfirmStatus.rejected => _reminders.settle(sku, account: owner),
+    ConfirmStatus.otherAccount => _reminders.settleElsewhere(
+      sku,
+      notAccount: owner,
+    ),
+    ConfirmStatus.pending || ConfirmStatus.unresolved => Future<void>.value(),
+  };
 
   Future<void> _finish(StoreTransaction t, String proof) async {
     try {

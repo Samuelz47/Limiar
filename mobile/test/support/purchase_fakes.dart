@@ -100,12 +100,7 @@ class FakeStore implements BillingGateway {
 
   /// A loja cobra: cria a compra e devolve o evento (sem emitir).
   FakePurchase charge(String sku, {String? intentId, bool pending = false}) {
-    final p = FakePurchase(
-      sku,
-      _proof(),
-      intentId: intentId,
-      pending: pending,
-    );
+    final p = FakePurchase(sku, _proof(), intentId: intentId, pending: pending);
     purchases.add(p);
     return p;
   }
@@ -113,7 +108,8 @@ class FakeStore implements BillingGateway {
   StoreTransaction tx(FakePurchase p, {TransactionState? state}) =>
       StoreTransaction(
         sku: p.sku,
-        state: state ??
+        state:
+            state ??
             (p.pending ? TransactionState.pending : TransactionState.purchased),
         proof: p.proof,
       );
@@ -167,13 +163,10 @@ class FakeStore implements BillingGateway {
     unfinishedCalls++;
     await holdUnfinished?.future;
     if (failUnfinished) throw const BillingUnavailable();
-    return UnfinishedPurchases(
-      <StoreTransaction>[
-        for (final p in purchases)
-          if (!p.closed) tx(p),
-      ],
-      complete: !incompleteUnfinished,
-    );
+    return UnfinishedPurchases(<StoreTransaction>[
+      for (final p in purchases)
+        if (!p.closed) tx(p),
+    ], complete: !incompleteUnfinished);
   }
 
   @override
@@ -349,13 +342,15 @@ class FakePurchaseServer implements RestClient {
 
   Map<String, Object?> _apply(String proof) {
     final p = shop.find(proof);
-    if (p == null) return <String, Object?>{'status': 'rejected', 'finish': false};
-    if (p.pending) return <String, Object?>{'status': 'pending', 'finish': false};
+    if (p == null)
+      return <String, Object?>{'status': 'rejected', 'finish': false};
+    if (p.pending)
+      return <String, Object?>{'status': 'pending', 'finish': false};
     if (rejected.contains(proof)) {
       return <String, Object?>{
         'status': 'rejected',
-        'finish': appleFinishesRefusals &&
-            shop.store == PurchaseStoreKind.apple,
+        'finish':
+            appleFinishesRefusals && shop.store == PurchaseStoreKind.apple,
       };
     }
     if (refunded.contains(proof)) {
@@ -365,7 +360,8 @@ class FakePurchaseServer implements RestClient {
     final owner = intents[p.intentId] ?? account;
     final chips = kPackChips[p.sku]!;
     if (owner != account) {
-      final done = credited.containsKey(proof) ||
+      final done =
+          credited.containsKey(proof) ||
           (appleFinishesRefusals && shop.store == PurchaseStoreKind.apple);
       return <String, Object?>{'status': 'other_account', 'finish': done};
     }

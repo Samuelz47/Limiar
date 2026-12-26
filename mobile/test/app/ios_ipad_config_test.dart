@@ -7,13 +7,14 @@ import 'package:limiar/app/limiar_app.dart';
 /// M4-T42: o projeto iOS declara iPad e só retrato (`docs/05` §4.7).
 void main() {
   final plist = File('ios/Runner/Info.plist').readAsStringSync();
-  final project =
-      File('ios/Runner.xcodeproj/project.pbxproj').readAsStringSync();
+  final project = File('ios/Runner.xcodeproj/project.pbxproj')
+      .readAsStringSync();
 
   List<String> orientations(String key) {
-    final array =
-        RegExp('<key>$key</key>\\s*<array>(.*?)</array>', dotAll: true)
-            .firstMatch(plist)![1]!;
+    final array = RegExp(
+      '<key>$key</key>\\s*<array>(.*?)</array>',
+      dotAll: true,
+    ).firstMatch(plist)![1]!;
     return RegExp('<string>(.*?)</string>')
         .allMatches(array)
         .map((m) => m[1]!)
@@ -32,14 +33,12 @@ void main() {
     const portrait = <String>['UIInterfaceOrientationPortrait'];
     expect(orientations('UISupportedInterfaceOrientations'), portrait);
     expect(orientations('UISupportedInterfaceOrientations~ipad'), portrait);
-    expect(
-      kAllowedOrientations,
-      <DeviceOrientation>[DeviceOrientation.portraitUp],
-    );
+    expect(kAllowedOrientations, <DeviceOrientation>[
+      DeviceOrientation.portraitUp,
+    ]);
   });
 
-  test(
-      'tela cheia no iPad: sem isso a multitarefa ignora o retrato e a loja '
+  test('tela cheia no iPad: sem isso a multitarefa ignora o retrato e a loja '
       'exige as quatro orientações', () {
     expect(
       plist,

@@ -114,13 +114,13 @@ abstract final class TableGeometry {
   /// Abaixo de 3 oponentes não há mão (mínimo 4 jogadores, `docs/01` §3): a mesa está esperando
   /// e o `05` não define a posição; usamos 1 → topo centro e 2 → topo esquerda e direita.
   static List<int> slotsFor(int opponents) => switch (opponents) {
-        <= 0 => const <int>[],
-        1 => const <int>[3],
-        2 => const <int>[2, 4],
-        3 => const <int>[1, 3, 5],
-        4 => const <int>[1, 2, 4, 5],
-        _ => const <int>[1, 2, 3, 4, 5],
-      };
+    <= 0 => const <int>[],
+    1 => const <int>[3],
+    2 => const <int>[2, 4],
+    3 => const <int>[1, 3, 5],
+    4 => const <int>[1, 2, 4, 5],
+    _ => const <int>[1, 2, 3, 4, 5],
+  };
 
   /// Oponentes em ordem horária a partir de [yourSeat] (os assentos giram para o jogador local
   /// ficar embaixo). [occupied] diz, para cada assento 0..5, se há alguém sentado.
@@ -164,8 +164,10 @@ abstract final class TableGeometry {
       h * TableFractions.center,
       grid.toDp(TableMinimums.centerAp),
     );
-    var hand =
-        math.max(h * TableFractions.hand, grid.toDp(TableMinimums.handAp));
+    var hand = math.max(
+      h * TableFractions.hand,
+      grid.toDp(TableMinimums.handAp),
+    );
     // A zona do polegar fica com o que sobra, até o teto de 35%.
     var actions = math.max(
       h - bar - opp - center - hand,

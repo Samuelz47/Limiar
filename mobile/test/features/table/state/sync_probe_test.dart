@@ -22,9 +22,8 @@ void main() {
     TableState? Function(TableState?)? tamper,
     bool ackArrivesEarly = false,
   }) async {
-    final ack = ResyncAck.fromJson(
-      lines.last['frame'] as Map<String, dynamic>,
-    ).payload!;
+    final ack = ResyncAck.fromJson(lines.last['frame'] as Map<String, dynamic>)
+        .payload!;
     final fetched = Completer<EventEnvelope?>();
     if (ackArrivesEarly) fetched.complete(ack);
     final logs = <String>[];
@@ -81,11 +80,13 @@ void main() {
     expect(probe.report(), contains('última mão: '));
   });
 
-  test('a resposta chega antes dos eventos que faltam: espera a versão',
-      () async {
-    final probe = await replay(fixtureLines(sample), ackArrivesEarly: true);
-    expect(probe.ok, 1, reason: probe.report());
-  });
+  test(
+    'a resposta chega antes dos eventos que faltam: espera a versão',
+    () async {
+      final probe = await replay(fixtureLines(sample), ackArrivesEarly: true);
+      expect(probe.ok, 1, reason: probe.report());
+    },
+  );
 
   test('a mesa passou da versão do snapshot → skipped, não desync', () async {
     final lines = fixtureLines(sample);
@@ -117,8 +118,9 @@ void main() {
       log: (_) {},
     );
     TableState? state;
-    for (final line
-        in fixtureLines(sample).where((l) => l['kind'] == 'event')) {
+    for (final line in fixtureLines(
+      sample,
+    ).where((l) => l['kind'] == 'event')) {
       final env = EventEnvelope.fromJson(line['frame'] as Map<String, dynamic>);
       if (env.stateVersion == 0) continue;
       final prev = state;

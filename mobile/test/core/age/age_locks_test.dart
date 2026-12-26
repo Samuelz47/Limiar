@@ -41,38 +41,44 @@ void main() {
   });
 
   AuthSession session({bool withShop = false}) => AuthSession(
-        api: api,
-        store: store,
-        platform: 'android',
-        appVersion: '1',
-        now: () => _t0,
-        storePlatform: withShop ? shop : null,
-        accountApi: accounts,
-        isOpen: () => open,
-      );
+    api: api,
+    store: store,
+    platform: 'android',
+    appVersion: '1',
+    now: () => _t0,
+    storePlatform: withShop ? shop : null,
+    accountApi: accounts,
+    isOpen: () => open,
+  );
 
   AuthTokens stored({bool expired = false}) => fakeTokens(
-        100,
-        expiresAt: _t0.millisecondsSinceEpoch + (expired ? 0 : 600000),
-      );
+    100,
+    expiresAt: _t0.millisecondsSinceEpoch + (expired ? 0 : 600000),
+  );
 
   final locked = throwsA(isA<SessionLockedException>());
 
-  test('MOB-09: travada, não lê o cofre, não pede e não entrega nada',
-      () async {
-    open = false;
-    for (final tokens in <AuthTokens?>[null, stored(), stored(expired: true)]) {
-      store = MemoryTokenStore(tokens: tokens);
-      final s = session(withShop: true);
-      await expectLater(s.accessToken(), locked);
-      await expectLater(s.withSession('user-1', (_, __) async => 1), locked);
-      await expectLater(s.deleteAccount('user-1'), locked);
-      expect(store.log, isEmpty);
-    }
-    expect(api.calls, isEmpty);
-    expect(accounts.calls, isEmpty);
-    expect(shop.calls, isEmpty);
-  });
+  test(
+    'MOB-09: travada, não lê o cofre, não pede e não entrega nada',
+    () async {
+      open = false;
+      for (final tokens in <AuthTokens?>[
+        null,
+        stored(),
+        stored(expired: true),
+      ]) {
+        store = MemoryTokenStore(tokens: tokens);
+        final s = session(withShop: true);
+        await expectLater(s.accessToken(), locked);
+        await expectLater(s.withSession('user-1', (_, __) async => 1), locked);
+        await expectLater(s.deleteAccount('user-1'), locked);
+        expect(store.log, isEmpty);
+      }
+      expect(api.calls, isEmpty);
+      expect(accounts.calls, isEmpty);
+      expect(shop.calls, isEmpty);
+    },
+  );
 
   test('MOB-12: o código sai do cofre com a sessão travada', () async {
     open = false;
@@ -139,76 +145,84 @@ void main() {
     expect(store.tokens, isNull);
   });
 
-  test('MOB-11: trava entre a loja e o servidor: nenhuma conta nasce',
-      () async {
-    final s = AuthSession(
-      api: api,
-      store: store,
-      platform: 'android',
-      appVersion: '1',
-      storePlatform: _SlowShop(() => open = false),
-      accountApi: accounts,
-      isOpen: () => open,
-    );
-    await expectLater(s.accessToken(), locked);
-    expect(api.calls, isEmpty);
-    expect(accounts.calls, isEmpty);
-  });
-
-  AuthSession withStore(StorePlatform platform, AccountApi api2) => AuthSession(
+  test(
+    'MOB-11: trava entre a loja e o servidor: nenhuma conta nasce',
+    () async {
+      final s = AuthSession(
         api: api,
         store: store,
         platform: 'android',
         appVersion: '1',
-        now: () => _t0,
-        storePlatform: platform,
-        accountApi: api2,
+        storePlatform: _SlowShop(() => open = false),
+        accountApi: accounts,
         isOpen: () => open,
       );
+      await expectLater(s.accessToken(), locked);
+      expect(api.calls, isEmpty);
+      expect(accounts.calls, isEmpty);
+    },
+  );
 
-  test('SEC-R254-01 (b): a loja demora, a trava fecha e ela recusa: sem guest',
-      () async {
-    final s = withStore(_DecliningShop(() => open = false), accounts);
-    await expectLater(s.accessToken(), locked);
-    expect(api.guestCalls, 0);
-    expect(store.tokens, isNull);
-  });
+  AuthSession withStore(StorePlatform platform, AccountApi api2) => AuthSession(
+    api: api,
+    store: store,
+    platform: 'android',
+    appVersion: '1',
+    now: () => _t0,
+    storePlatform: platform,
+    accountApi: api2,
+    isOpen: () => open,
+  );
 
-  test('SEC-R254-01 (c): conta da loja em voo é gravada e não entrega token',
-      () async {
-    final reply = Completer<void>();
-    final slow = _SlowStoreApi(reply.future);
-    final s = withStore(shop, slow);
-    final asked = expectLater(s.accessToken(), locked);
-    await pumpEventQueue();
-    expect(slow.calls, hasLength(1));
-    open = false;
-    reply.complete();
-    await asked;
-    expect(store.tokens!.userId, 'user-saved');
-    expect(api.calls, isEmpty);
-  });
+  test(
+    'SEC-R254-01 (b): a loja demora, a trava fecha e ela recusa: sem guest',
+    () async {
+      final s = withStore(_DecliningShop(() => open = false), accounts);
+      await expectLater(s.accessToken(), locked);
+      expect(api.guestCalls, 0);
+      expect(store.tokens, isNull);
+    },
+  );
 
-  test('SEC-R254-01 (d): 401 e renovação em voo: grava e não reenvia o pedido',
-      () async {
-    store.tokens = stored();
-    api.hold = Completer<void>();
-    var sent = 0;
-    final asked = expectLater(
-      session().withSession<void>('user-1', (_, __) async {
-        sent++;
-        throw const AccountException(AccountFailure.accessRejected);
-      }),
-      locked,
-    );
-    await pumpEventQueue();
-    expect(api.calls, <String>['refresh:refresh-100']);
-    open = false;
-    api.hold!.complete();
-    await asked;
-    expect(sent, 1);
-    expect(store.tokens!.refreshToken, 'refresh-1');
-  });
+  test(
+    'SEC-R254-01 (c): conta da loja em voo é gravada e não entrega token',
+    () async {
+      final reply = Completer<void>();
+      final slow = _SlowStoreApi(reply.future);
+      final s = withStore(shop, slow);
+      final asked = expectLater(s.accessToken(), locked);
+      await pumpEventQueue();
+      expect(slow.calls, hasLength(1));
+      open = false;
+      reply.complete();
+      await asked;
+      expect(store.tokens!.userId, 'user-saved');
+      expect(api.calls, isEmpty);
+    },
+  );
+
+  test(
+    'SEC-R254-01 (d): 401 e renovação em voo: grava e não reenvia o pedido',
+    () async {
+      store.tokens = stored();
+      api.hold = Completer<void>();
+      var sent = 0;
+      final asked = expectLater(
+        session().withSession<void>('user-1', (_, __) async {
+          sent++;
+          throw const AccountException(AccountFailure.accessRejected);
+        }),
+        locked,
+      );
+      await pumpEventQueue();
+      expect(api.calls, <String>['refresh:refresh-100']);
+      open = false;
+      api.hold!.complete();
+      await asked;
+      expect(sent, 1);
+      expect(store.tokens!.refreshToken, 'refresh-1');
+    },
+  );
 
   test('401 no pedido da conta com a trava: nem renova nem repete', () async {
     store.tokens = stored();
@@ -260,20 +274,22 @@ void main() {
       expect(await watch(4), isA<RewardedCompleted>());
     });
 
-    test('MOB-09: travado, nem as opções de privacidade falam com o UMP',
-        () async {
-      final service = RewardedService(
-        api: FakeAdsApi(),
-        gateway: FakeAdGateway(),
-        consent: consent = FakeConsentGateway()..optionsRequired = true,
-        userId: () async => 'user-1',
-        adUnitId: () => 'bloco',
-        isOpen: () => false,
-      );
-      expect(await service.privacyOptionsRequired(), isFalse);
-      await service.showPrivacyOptions();
-      expect(consent.optionsShown, 0);
-    });
+    test(
+      'MOB-09: travado, nem as opções de privacidade falam com o UMP',
+      () async {
+        final service = RewardedService(
+          api: FakeAdsApi(),
+          gateway: FakeAdGateway(),
+          consent: consent = FakeConsentGateway()..optionsRequired = true,
+          userId: () async => 'user-1',
+          adUnitId: () => 'bloco',
+          isOpen: () => false,
+        );
+        expect(await service.privacyOptionsRequired(), isFalse);
+        await service.showPrivacyOptions();
+        expect(consent.optionsShown, 0);
+      },
+    );
 
     group('SEC-R254-01 (a): a fábrica repassa a trava', () {
       late List<String> sent;
@@ -354,16 +370,17 @@ void main() {
       });
 
       test('trava durante a configuração: o SDK nem inicia', () async {
-        final result = await AdMobRewardedGateway(
-          maxAdContentRating: 'T',
-          applyConfiguration: (_) async => open = false,
-          isOpen: () => open,
-        ).loadAndShow(
-          adUnitId: 'bloco',
-          userId: 'u',
-          customData: 'n',
-          personalized: false,
-        );
+        final result =
+            await AdMobRewardedGateway(
+              maxAdContentRating: 'T',
+              applyConfiguration: (_) async => open = false,
+              isOpen: () => open,
+            ).loadAndShow(
+              adUnitId: 'bloco',
+              userId: 'u',
+              customData: 'n',
+              personalized: false,
+            );
         expect(result, isA<AdRunFailed>());
         expect(sent.where((m) => m.contains('initialize')), isEmpty);
         expect(sent.where((m) => m.contains('loadRewardedAd')), isEmpty);
@@ -371,21 +388,23 @@ void main() {
 
       test('trava durante o início do SDK: nada é carregado', () async {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-            .setMockMessageHandler('plugins.flutter.io/google_mobile_ads',
-                (message) async {
-          sent.add(_ascii(message!));
-          if (sent.last.contains('initialize')) open = false;
-          return const StandardMethodCodec().encodeSuccessEnvelope(null);
-        });
-        final result = AdMobRewardedGateway(
-          maxAdContentRating: 'T',
-          isOpen: () => open,
-        ).loadAndShow(
-          adUnitId: 'bloco',
-          userId: 'u',
-          customData: 'n',
-          personalized: false,
-        );
+            .setMockMessageHandler('plugins.flutter.io/google_mobile_ads', (
+              message,
+            ) async {
+              sent.add(_ascii(message!));
+              if (sent.last.contains('initialize')) open = false;
+              return const StandardMethodCodec().encodeSuccessEnvelope(null);
+            });
+        final result =
+            AdMobRewardedGateway(
+              maxAdContentRating: 'T',
+              isOpen: () => open,
+            ).loadAndShow(
+              adUnitId: 'bloco',
+              userId: 'u',
+              customData: 'n',
+              personalized: false,
+            );
         expect(
           await result.timeout(const Duration(seconds: 2)),
           isA<AdRunFailed>(),
@@ -410,7 +429,8 @@ void main() {
       });
       addTearDown(() => messenger.setMockMessageHandler(name, null));
       int count(String method) => sent.where((m) => m.contains(method)).length;
-      Future<AdRunResult> run() => AdMobRewardedGateway(
+      Future<AdRunResult> run() =>
+          AdMobRewardedGateway(
             maxAdContentRating: 'T',
             isOpen: () => open,
           ).loadAndShow(
@@ -465,8 +485,8 @@ void main() {
 }
 
 String _ascii(ByteData message) => String.fromCharCodes(
-      message.buffer.asUint8List(message.offsetInBytes, message.lengthInBytes),
-    );
+  message.buffer.asUint8List(message.offsetInBytes, message.lengthInBytes),
+);
 
 class _DecliningShop extends FakeStorePlatform {
   _DecliningShop(this.beforeAnswer) : super(entry: StoreEntry.declined);

@@ -29,20 +29,22 @@ void main() {
       ]);
     });
 
-    test('assento vazio no meio não deixa buraco: a ordem horária se mantém',
-        () {
-      final p = TableGeometry.placements(
-        yourSeat: 1,
-        occupied: <bool>[true, true, false, true, true, true],
-      );
-      // oponentes: 3, 4, 5, 0 (o 2 está vazio) -> mesa de 5
-      expect(p.map((e) => (e.seat, e.slot)), <(int, int)>[
-        (3, 1),
-        (4, 2),
-        (5, 4),
-        (0, 5),
-      ]);
-    });
+    test(
+      'assento vazio no meio não deixa buraco: a ordem horária se mantém',
+      () {
+        final p = TableGeometry.placements(
+          yourSeat: 1,
+          occupied: <bool>[true, true, false, true, true, true],
+        );
+        // oponentes: 3, 4, 5, 0 (o 2 está vazio) -> mesa de 5
+        expect(p.map((e) => (e.seat, e.slot)), <(int, int)>[
+          (3, 1),
+          (4, 2),
+          (5, 4),
+          (0, 5),
+        ]);
+      },
+    );
 
     test('mesa de 6 com o jogador local no assento 5', () {
       final p = TableGeometry.placements(
@@ -93,23 +95,31 @@ void main() {
     ];
     for (final (size, dpr, safe) in screens) {
       test(
-          '$size @${dpr}x: regiões empilhadas e zona do polegar nos 35% de baixo',
-          () {
-        final grid = PixelGridData.fromPhysicalWidth(size.width * dpr, dpr);
-        final r = TableGeometry.regions(size: size, padding: safe, grid: grid);
-        // empilhadas, sem buraco nem sobreposição, dentro da área útil
-        expect(r.topBar.top, r.usable.top);
-        expect(r.opponents.top, closeTo(r.topBar.bottom, 1e-6));
-        expect(r.center.top, closeTo(r.opponents.bottom, 1e-6));
-        expect(r.hand.top, closeTo(r.center.bottom, 1e-6));
-        expect(r.actions.top, closeTo(r.hand.bottom, 1e-6));
-        expect(r.actions.bottom, closeTo(r.usable.bottom, 1e-6));
-        // zona do polegar: começa nos 35% inferiores da altura útil e da tela
-        expect(r.actions.top, greaterThanOrEqualTo(r.thumbZoneTop - 1e-6));
-        expect(r.actions.top, greaterThanOrEqualTo(size.height * 0.65 - 1e-6));
-        // alvo de toque da barra superior
-        expect(r.topBar.height, greaterThanOrEqualTo(48 - 1e-6));
-      });
+        '$size @${dpr}x: regiões empilhadas e zona do polegar nos 35% de baixo',
+        () {
+          final grid = PixelGridData.fromPhysicalWidth(size.width * dpr, dpr);
+          final r = TableGeometry.regions(
+            size: size,
+            padding: safe,
+            grid: grid,
+          );
+          // empilhadas, sem buraco nem sobreposição, dentro da área útil
+          expect(r.topBar.top, r.usable.top);
+          expect(r.opponents.top, closeTo(r.topBar.bottom, 1e-6));
+          expect(r.center.top, closeTo(r.opponents.bottom, 1e-6));
+          expect(r.hand.top, closeTo(r.center.bottom, 1e-6));
+          expect(r.actions.top, closeTo(r.hand.bottom, 1e-6));
+          expect(r.actions.bottom, closeTo(r.usable.bottom, 1e-6));
+          // zona do polegar: começa nos 35% inferiores da altura útil e da tela
+          expect(r.actions.top, greaterThanOrEqualTo(r.thumbZoneTop - 1e-6));
+          expect(
+            r.actions.top,
+            greaterThanOrEqualTo(size.height * 0.65 - 1e-6),
+          );
+          // alvo de toque da barra superior
+          expect(r.topBar.height, greaterThanOrEqualTo(48 - 1e-6));
+        },
+      );
     }
 
     test('percentuais de docs/05 §4 em tela alta (sem mínimos ativos)', () {

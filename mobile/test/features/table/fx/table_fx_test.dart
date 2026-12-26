@@ -39,22 +39,22 @@ class _Live {
   final ServerClock clock;
 
   Widget build() => ProviderScope(
-        overrides: [
-          tableEventsProvider.overrideWithValue(events.stream),
-          serverClockProvider.overrideWithValue(clock),
-          sfxBackendProvider.overrideWithValue(sfx),
-          hapticsSinkProvider.overrideWithValue(haptics),
-        ],
-        child: Directionality(
-          textDirection: TextDirection.ltr,
-          child: Builder(
-            builder: (context) => MediaQuery.fromView(
-              view: View.of(context),
-              child: const PixelGrid(child: TableScreen()),
-            ),
-          ),
+    overrides: [
+      tableEventsProvider.overrideWithValue(events.stream),
+      serverClockProvider.overrideWithValue(clock),
+      sfxBackendProvider.overrideWithValue(sfx),
+      hapticsSinkProvider.overrideWithValue(haptics),
+    ],
+    child: Directionality(
+      textDirection: TextDirection.ltr,
+      child: Builder(
+        builder: (context) => MediaQuery.fromView(
+          view: View.of(context),
+          child: const PixelGrid(child: TableScreen()),
         ),
-      );
+      ),
+    ),
+  );
 
   Future<void> mount(WidgetTester tester) async {
     useScreen(tester, logical: const Size(360, 640), dpr: 2);
@@ -88,52 +88,57 @@ class _Live {
 
 void main() {
   testWidgets(
-      'replay com tempo entre eventos: os sons tocam na ordem, sem fast-forward',
-      (tester) async {
-    final live = _Live();
-    await live.mount(tester);
-    await live.replay(tester, fixtureEvents('03-showdown-sem-apostas'));
-    final s = live.sfx.sounds;
-    expect(s.first, Sfx.shuffle);
-    expect(s, containsAll(<Sfx>[Sfx.deal, Sfx.flip, Sfx.check, Sfx.turn]));
-    expect(s.indexOf(Sfx.win), greaterThan(s.lastIndexOf(Sfx.check)));
-    expect(live.fx(tester).queue.fastForwards, 0);
-    expect(live.haptics.fired, contains(HapticKind.medium)); // seu turno
-    expect(live.haptics.fired, contains(HapticKind.heavy)); // vitória
-    await live.close(tester);
-  });
+    'replay com tempo entre eventos: os sons tocam na ordem, sem fast-forward',
+    (tester) async {
+      final live = _Live();
+      await live.mount(tester);
+      await live.replay(tester, fixtureEvents('03-showdown-sem-apostas'));
+      final s = live.sfx.sounds;
+      expect(s.first, Sfx.shuffle);
+      expect(s, containsAll(<Sfx>[Sfx.deal, Sfx.flip, Sfx.check, Sfx.turn]));
+      expect(s.indexOf(Sfx.win), greaterThan(s.lastIndexOf(Sfx.check)));
+      expect(live.fx(tester).queue.fastForwards, 0);
+      expect(live.haptics.fired, contains(HapticKind.medium)); // seu turno
+      expect(live.haptics.fired, contains(HapticKind.heavy)); // vitória
+      await live.close(tester);
+    },
+  );
 
   testWidgets(
-      'atraso > 1,5 s: fast-forward, e o estado já é o do último evento '
-      '(a fila nunca segura o estado)', (tester) async {
-    final live = _Live();
-    await live.mount(tester);
-    final all = fixtureEvents('05-raise');
-    for (final e in all) {
-      live.events.add(e); // tudo de uma vez: a fila acumula
-    }
-    final c = live.container(tester);
-    expect(c.read(tableStoreProvider)!.stateVersion, all.last.stateVersion);
-    final fx = live.fx(tester);
-    expect(fx.queue.fastForwards, greaterThan(0));
-    expect(
-      fx.queue.backlog,
-      lessThanOrEqualTo(const Duration(milliseconds: 1500)),
-    );
-    await tester.pump();
-    // terminou tudo: sem fichas no ar depois do flush e os números já no valor final
-    await tester.pump(const Duration(seconds: 2));
-    final overlay = tester.state<FxOverlayState>(find.byType(FxOverlay));
-    expect(overlay.flyingChips, 0);
-    for (final pop
-        in tester.stateList<PopDigitsState>(find.byType(PopDigits))) {
-      expect(pop.shown, pop.widget.value);
-    }
-    await live.close(tester);
-  });
+    'atraso > 1,5 s: fast-forward, e o estado já é o do último evento '
+    '(a fila nunca segura o estado)',
+    (tester) async {
+      final live = _Live();
+      await live.mount(tester);
+      final all = fixtureEvents('05-raise');
+      for (final e in all) {
+        live.events.add(e); // tudo de uma vez: a fila acumula
+      }
+      final c = live.container(tester);
+      expect(c.read(tableStoreProvider)!.stateVersion, all.last.stateVersion);
+      final fx = live.fx(tester);
+      expect(fx.queue.fastForwards, greaterThan(0));
+      expect(
+        fx.queue.backlog,
+        lessThanOrEqualTo(const Duration(milliseconds: 1500)),
+      );
+      await tester.pump();
+      // terminou tudo: sem fichas no ar depois do flush e os números já no valor final
+      await tester.pump(const Duration(seconds: 2));
+      final overlay = tester.state<FxOverlayState>(find.byType(FxOverlay));
+      expect(overlay.flyingChips, 0);
+      for (final pop in tester.stateList<PopDigitsState>(
+        find.byType(PopDigits),
+      )) {
+        expect(pop.shown, pop.widget.value);
+      }
+      await live.close(tester);
+    },
+  );
 
-  testWidgets('fast-forward termina o pop numérico e as fichas na hora',
-      (tester) async {
+  testWidgets('fast-forward termina o pop numérico e as fichas na hora', (
+    tester,
+  ) async {
     final live = _Live();
     await live.mount(tester);
     final events = fixtureEvents('04-aposta-call-compra');
@@ -141,23 +146,26 @@ void main() {
       tester,
       events.take(7).toList(),
     ); // snapshot … seu TurnStarted
-    live.events
-        .add(events[7]); // BetPlaced (bet do assento 3): fichas voam, pote pop
+    live.events.add(
+      events[7],
+    ); // BetPlaced (bet do assento 3): fichas voam, pote pop
     await tester.pump(const Duration(milliseconds: 120));
     final overlay = tester.state<FxOverlayState>(find.byType(FxOverlay));
     expect(overlay.flyingChips, greaterThan(0));
     live.fx(tester).queue.fastForward();
     await tester.pump();
     expect(overlay.flyingChips, 0);
-    for (final pop
-        in tester.stateList<PopDigitsState>(find.byType(PopDigits))) {
+    for (final pop in tester.stateList<PopDigitsState>(
+      find.byType(PopDigits),
+    )) {
       expect(pop.shown, pop.widget.value);
     }
     await live.close(tester);
   });
 
-  testWidgets('TableSnapshot limpa a fila e renderiza sem animar',
-      (tester) async {
+  testWidgets('TableSnapshot limpa a fila e renderiza sem animar', (
+    tester,
+  ) async {
     final live = _Live();
     await live.mount(tester);
     final events = fixtureEvents('03-showdown-sem-apostas');
@@ -180,8 +188,9 @@ void main() {
     await live.close(tester);
   });
 
-  testWidgets('"Vibração" desligada: nenhum haptic; o som continua',
-      (tester) async {
+  testWidgets('"Vibração" desligada: nenhum haptic; o som continua', (
+    tester,
+  ) async {
     final live = _Live();
     await live.mount(tester);
     live.events.add(fixtureEvents('03-showdown-sem-apostas').first);
@@ -200,8 +209,9 @@ void main() {
     await live.close(tester);
   });
 
-  testWidgets('"Som" desligado: nenhum SFX; os haptics continuam',
-      (tester) async {
+  testWidgets('"Som" desligado: nenhum SFX; os haptics continuam', (
+    tester,
+  ) async {
     final live = _Live();
     await live.mount(tester);
     live.events.add(fixtureEvents('03-showdown-sem-apostas').first);
@@ -256,8 +266,9 @@ void main() {
       expect(await maxShake(tester, reduce: false), greaterThan(0));
     });
 
-    testWidgets('ligado: sem shake, e a mesa recebe disableAnimations',
-        (tester) async {
+    testWidgets('ligado: sem shake, e a mesa recebe disableAnimations', (
+      tester,
+    ) async {
       expect(await maxShake(tester, reduce: true), 0);
     });
 
@@ -288,63 +299,65 @@ void main() {
   });
 
   testWidgets(
-      'sorteio do limite: cicla 5–12 por 600 ms e para no valor do evento',
-      (tester) async {
-    final live = _Live();
-    await live.mount(tester);
-    final events = fixtureEvents('03-showdown-sem-apostas');
-    final roll = events.indexWhere((e) => e.type == 'LimitRolled');
-    await live.replay(
-      tester,
-      events.sublist(0, roll + 1),
-      gap: const Duration(milliseconds: 400),
-    );
-    // a batida do limite sai da fila depois das anteriores
-    final state = tester.state<LimitRollState>(find.byType(LimitRoll));
-    var sawRoll = false;
-    for (var i = 0; i < 40 && !sawRoll; i++) {
-      await tester.pump(const Duration(milliseconds: 25));
-      sawRoll = state.rolling;
-    }
-    expect(sawRoll, isTrue);
-    await tester.pump(const Duration(milliseconds: 700));
-    expect(state.rolling, isFalse);
-    final limit = (events[roll].payload as LimitRolledPayload).limit;
-    expect(find.bySemanticsLabel('limite $limit'), findsOneWidget);
-    await live.close(tester);
-  });
+    'sorteio do limite: cicla 5–12 por 600 ms e para no valor do evento',
+    (tester) async {
+      final live = _Live();
+      await live.mount(tester);
+      final events = fixtureEvents('03-showdown-sem-apostas');
+      final roll = events.indexWhere((e) => e.type == 'LimitRolled');
+      await live.replay(
+        tester,
+        events.sublist(0, roll + 1),
+        gap: const Duration(milliseconds: 400),
+      );
+      // a batida do limite sai da fila depois das anteriores
+      final state = tester.state<LimitRollState>(find.byType(LimitRoll));
+      var sawRoll = false;
+      for (var i = 0; i < 40 && !sawRoll; i++) {
+        await tester.pump(const Duration(milliseconds: 25));
+        sawRoll = state.rolling;
+      }
+      expect(sawRoll, isTrue);
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(state.rolling, isFalse);
+      final limit = (events[roll].payload as LimitRolledPayload).limit;
+      expect(find.bySemanticsLabel('limite $limit'), findsOneWidget);
+      await live.close(tester);
+    },
+  );
 
   testWidgets(
-      '3, 2, 1 s do seu turno: sfx_tick (1,0 → 1,12 → 1,25) + mediumImpact',
-      (tester) async {
-    final live = _Live();
-    await live.mount(tester);
-    final events = fixtureEvents('04-aposta-call-compra');
-    await live.replay(tester, events.take(6).toList());
-    live.sfx.played.clear();
-    live.haptics.fired.clear();
-    final turn = events[6]; // TurnStarted do assento 3 (você)
-    final p = turn.payload as TurnStartedPayload;
-    expect(p.seat, 3);
-    final left = p.deadline - kFixtureNow;
-    expect(left, greaterThan(3000));
-    live.events.add(turn);
-    await tester.pump();
-    expect(live.sfx.sounds, <Sfx>[Sfx.turn]);
-    await tester.pump(Duration(milliseconds: left - 3000 - 10));
-    expect(live.sfx.sounds.where((s) => s == Sfx.tick), isEmpty);
-    await tester.pump(const Duration(milliseconds: 3000));
-    final ticks = <double>[
-      for (final x in live.sfx.played)
-        if (x.sfx == Sfx.tick) x.rate,
-    ];
-    expect(ticks, kTickPitches);
-    expect(
-      live.haptics.fired.where((h) => h == HapticKind.medium),
-      hasLength(4), // começo do turno + 3 segundos
-    );
-    await live.close(tester);
-  });
+    '3, 2, 1 s do seu turno: sfx_tick (1,0 → 1,12 → 1,25) + mediumImpact',
+    (tester) async {
+      final live = _Live();
+      await live.mount(tester);
+      final events = fixtureEvents('04-aposta-call-compra');
+      await live.replay(tester, events.take(6).toList());
+      live.sfx.played.clear();
+      live.haptics.fired.clear();
+      final turn = events[6]; // TurnStarted do assento 3 (você)
+      final p = turn.payload as TurnStartedPayload;
+      expect(p.seat, 3);
+      final left = p.deadline - kFixtureNow;
+      expect(left, greaterThan(3000));
+      live.events.add(turn);
+      await tester.pump();
+      expect(live.sfx.sounds, <Sfx>[Sfx.turn]);
+      await tester.pump(Duration(milliseconds: left - 3000 - 10));
+      expect(live.sfx.sounds.where((s) => s == Sfx.tick), isEmpty);
+      await tester.pump(const Duration(milliseconds: 3000));
+      final ticks = <double>[
+        for (final x in live.sfx.played)
+          if (x.sfx == Sfx.tick) x.rate,
+      ];
+      expect(ticks, kTickPitches);
+      expect(
+        live.haptics.fired.where((h) => h == HapticKind.medium),
+        hasLength(4), // começo do turno + 3 segundos
+      );
+      await live.close(tester);
+    },
+  );
 
   testWidgets('turno alheio: sem tick nem som de turno', (tester) async {
     final live = _Live();
@@ -360,8 +373,9 @@ void main() {
     await live.close(tester);
   });
 
-  testWidgets('barra superior: som liga/desliga; ajustes abrem o sheet',
-      (tester) async {
+  testWidgets('barra superior: som liga/desliga; ajustes abrem o sheet', (
+    tester,
+  ) async {
     final live = _Live();
     await live.mount(tester);
     live.events.add(fixtureEvents('03-showdown-sem-apostas').first);
@@ -411,17 +425,19 @@ void main() {
 
   group('haptic de UI (selectionClick)', () {
     Widget scoped(FxController c, Widget child) => Directionality(
-          textDirection: TextDirection.ltr,
-          child: MediaQuery(
-            data: const MediaQueryData(size: Size(360, 640)),
-            child: PixelGrid(child: FxScope(controller: c, child: child)),
-          ),
-        );
+      textDirection: TextDirection.ltr,
+      child: MediaQuery(
+        data: const MediaQueryData(size: Size(360, 640)),
+        child: PixelGrid(
+          child: FxScope(controller: c, child: child),
+        ),
+      ),
+    );
 
     FxController controller(RecordingHaptics h) => FxController(
-          sfx: SfxService(backend: RecordingSfxBackend()),
-          haptics: Haptics(h),
-        );
+      sfx: SfxService(backend: RecordingSfxBackend()),
+      haptics: Haptics(h),
+    );
 
     testWidgets('toque em botão', (tester) async {
       final h = RecordingHaptics();
@@ -469,7 +485,12 @@ void main() {
       final h = RecordingHaptics();
       final c = controller(h)..haptics.enabled = false;
       await tester.pumpWidget(
-        scoped(c, Center(child: ActionButton(label: 'PARAR', onTap: () {}))),
+        scoped(
+          c,
+          Center(
+            child: ActionButton(label: 'PARAR', onTap: () {}),
+          ),
+        ),
       );
       await tester.tap(find.byType(ActionButton));
       expect(h.fired, isEmpty);
@@ -507,8 +528,9 @@ void main() {
           ),
         );
 
-    testWidgets('conta do valor antigo ao novo em 450 ms e cresce com a mola',
-        (tester) async {
+    testWidgets('conta do valor antigo ao novo em 450 ms e cresce com a mola', (
+      tester,
+    ) async {
       await tester.pumpWidget(host(100));
       final s = tester.state<PopDigitsState>(find.byType(PopDigits));
       expect(s.shown, 100); // a primeira construção não anima
@@ -547,8 +569,9 @@ void main() {
       expect(s.shown, 200);
     });
 
-    testWidgets('flush da fila (fast-forward/snapshot) termina na hora',
-        (tester) async {
+    testWidgets('flush da fila (fast-forward/snapshot) termina na hora', (
+      tester,
+    ) async {
       final c = FxController(
         sfx: SfxService(backend: RecordingSfxBackend()),
         haptics: Haptics(RecordingHaptics()),

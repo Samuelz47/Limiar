@@ -8,8 +8,11 @@ import '../support/docs.dart';
 
 void main() {
   group('estilos batem com docs/05 §2.3', () {
-    final section =
-        docSection(readDoc05(), '### 2.3 Tipografia', '**Números do jogo**');
+    final section = docSection(
+      readDoc05(),
+      '### 2.3 Tipografia',
+      '**Números do jogo**',
+    );
     final rows = RegExp(
       r'^\| `(\w+)` \| (Pixelify Sans|Silkscreen) \| (\d+) \| (\d+) \|',
       multiLine: true,

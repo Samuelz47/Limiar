@@ -13,22 +13,21 @@ RewardsStatus status({
   int balance = 3150,
   int adsUsed = 1,
   int? nextAvailableAt,
-}) =>
-    RewardsStatus(
-      dailyLogin: DailyLoginStatus(
-        claimedToday: claimed,
-        streakDay: streak,
-        nextAmount: 300,
-      ),
-      ads: AdsStatus(
-        usedToday: adsUsed,
-        max: 3,
-        amount: 300,
-        nextAvailableAt: nextAvailableAt,
-      ),
-      nextResetEpochMs: kRewardsResetMs,
-      balance: balance,
-    );
+}) => RewardsStatus(
+  dailyLogin: DailyLoginStatus(
+    claimedToday: claimed,
+    streakDay: streak,
+    nextAmount: 300,
+  ),
+  ads: AdsStatus(
+    usedToday: adsUsed,
+    max: 3,
+    amount: 300,
+    nextAvailableAt: nextAvailableAt,
+  ),
+  nextResetEpochMs: kRewardsResetMs,
+  balance: balance,
+);
 
 class FakeRewardsApi implements RewardsApi {
   final List<Object> statuses = <Object>[];
@@ -56,11 +55,11 @@ class FakeRewardsApi implements RewardsApi {
 
 /// Raiz de teste: `MediaQuery` da tela de teste e a `PixelGrid`.
 Widget screenHarness(Widget screen) => Directionality(
-      textDirection: TextDirection.ltr,
-      child: Builder(
-        builder: (context) => MediaQuery.fromView(
-          view: View.of(context),
-          child: PixelGrid(child: screen),
-        ),
-      ),
-    );
+  textDirection: TextDirection.ltr,
+  child: Builder(
+    builder: (context) => MediaQuery.fromView(
+      view: View.of(context),
+      child: PixelGrid(child: screen),
+    ),
+  ),
+);

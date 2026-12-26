@@ -37,7 +37,8 @@ abstract final class TablePhases {
 TableState? reduceTable(TableState? s, EventEnvelope e) {
   final p = e.payload;
   if (p is TableSnapshotPayload) {
-    final keepOffer = s != null &&
+    final keepOffer =
+        s != null &&
             s.tableId == e.tableId &&
             p.seats.elementAtOrNull(p.yourSeat)?.status == SeatStatus.sittingOut
         ? s.rebuyOffer
@@ -60,54 +61,54 @@ TableState? reduceTable(TableState? s, EventEnvelope e) {
 }
 
 TableState _apply(TableState s, ServerEventPayload p) => switch (p) {
-      // Fim da mão explícito (docs/03 §3.6, regra 6): limpa a mesa e depois aplica o assento.
-      SeatChangedPayload() =>
-        _seatChanged(p.handCleared == true ? _endHand(s) : s, p.seat),
-      HandStartedPayload() => _handStarted(s, p),
-      AntesPostedPayload() => _antesPosted(s, p),
-      LimitRolledPayload() => s.copyWith(view: s.view.copyWith(limit: p.limit)),
-      CardsDealtPayload() => _cardsDealt(s, p),
-      RevealPhaseStartedPayload() => _revealStarted(s, p),
-      PlayerReadyPayload() => _playerReady(s, p),
-      CardsRevealedPayload() => _cardsRevealed(s, p),
-      TurnStartedPayload() => s.copyWith(
-          view: s.view.copyWith(
-            phase: p.phase,
-            step: null,
-            turn: TurnDto(
-              turnId: p.turnId,
-              seat: p.seat,
-              phase: p.phase,
-              bettingRound: p.bettingRound,
-              deadline: p.deadline,
-              legal: p.legal,
-            ),
-          ),
-        ),
-      BetPlacedPayload() => _betPlaced(s, p),
-      BettingRoundEndedPayload() => _bettingRoundEnded(s, p),
-      PlayerHitPayload() => _playerHit(s, p),
-      PlayerStayedPayload() => _playerStayed(s, p),
-      HitPhaseEndedPayload() => _hitPhaseEnded(s),
-      ShowdownRevealedPayload() => _showdown(s, p),
-      PotsAwardedPayload() => _potsAwarded(s, p),
-      HandEndedPayload() => _handEnded(s, p),
-      AfkStrikePayload() => _updateSeat(
-          s,
-          p.seat,
-          (seat) => seat.copyWith(afkStrikes: p.strikes),
-        ),
-      PlayerRemovedPayload() =>
-        p.seat == s.yourSeat ? s.copyWith(removal: p) : s,
-      RebuyOfferPayload() => s.copyWith(rebuyOffer: p),
-      // Eventos de conexão não mudam a mesa; tipo desconhecido: só a versão anda.
-      TableSnapshotPayload() ||
-      ServerNoticePayload() ||
-      SessionReplacedPayload() ||
-      ClientOutdatedPayload() ||
-      UnknownEventPayload() =>
-        s,
-    };
+  // Fim da mão explícito (docs/03 §3.6, regra 6): limpa a mesa e depois aplica o assento.
+  SeatChangedPayload() => _seatChanged(
+    p.handCleared == true ? _endHand(s) : s,
+    p.seat,
+  ),
+  HandStartedPayload() => _handStarted(s, p),
+  AntesPostedPayload() => _antesPosted(s, p),
+  LimitRolledPayload() => s.copyWith(view: s.view.copyWith(limit: p.limit)),
+  CardsDealtPayload() => _cardsDealt(s, p),
+  RevealPhaseStartedPayload() => _revealStarted(s, p),
+  PlayerReadyPayload() => _playerReady(s, p),
+  CardsRevealedPayload() => _cardsRevealed(s, p),
+  TurnStartedPayload() => s.copyWith(
+    view: s.view.copyWith(
+      phase: p.phase,
+      step: null,
+      turn: TurnDto(
+        turnId: p.turnId,
+        seat: p.seat,
+        phase: p.phase,
+        bettingRound: p.bettingRound,
+        deadline: p.deadline,
+        legal: p.legal,
+      ),
+    ),
+  ),
+  BetPlacedPayload() => _betPlaced(s, p),
+  BettingRoundEndedPayload() => _bettingRoundEnded(s, p),
+  PlayerHitPayload() => _playerHit(s, p),
+  PlayerStayedPayload() => _playerStayed(s, p),
+  HitPhaseEndedPayload() => _hitPhaseEnded(s),
+  ShowdownRevealedPayload() => _showdown(s, p),
+  PotsAwardedPayload() => _potsAwarded(s, p),
+  HandEndedPayload() => _handEnded(s, p),
+  AfkStrikePayload() => _updateSeat(
+    s,
+    p.seat,
+    (seat) => seat.copyWith(afkStrikes: p.strikes),
+  ),
+  PlayerRemovedPayload() => p.seat == s.yourSeat ? s.copyWith(removal: p) : s,
+  RebuyOfferPayload() => s.copyWith(rebuyOffer: p),
+  // Eventos de conexão não mudam a mesa; tipo desconhecido: só a versão anda.
+  TableSnapshotPayload() ||
+  ServerNoticePayload() ||
+  SessionReplacedPayload() ||
+  ClientOutdatedPayload() ||
+  UnknownEventPayload() => s,
+};
 
 // ---------------------------------------------------------------- assentos
 
@@ -123,10 +124,7 @@ TableState _updateSeat(
   return s.copyWith(view: s.view.copyWith(seats: seats));
 }
 
-TableState _updateSeats(
-  TableState s,
-  SeatDto Function(SeatDto seat) f,
-) =>
+TableState _updateSeats(TableState s, SeatDto Function(SeatDto seat) f) =>
     s.copyWith(
       view: s.view.copyWith(
         seats: <SeatDto>[
@@ -205,8 +203,7 @@ TableState _endHand(TableState s) {
       status: switch (seat.status) {
         SeatStatus.folded ||
         SeatStatus.allIn ||
-        SeatStatus.stayed =>
-          SeatStatus.active,
+        SeatStatus.stayed => SeatStatus.active,
         _ => seat.status,
       },
       roundContrib: 0,
@@ -309,7 +306,8 @@ TableState _cardsDealt(TableState s, CardsDealtPayload p) {
 
 TableState _revealStarted(TableState s, RevealPhaseStartedPayload p) {
   final you = s.you;
-  final inHand = s.participants.contains(s.yourSeat) &&
+  final inHand =
+      s.participants.contains(s.yourSeat) &&
       you != null &&
       you.status != SeatStatus.folded;
   return s.copyWith(
@@ -392,7 +390,8 @@ TableState _betPlaced(TableState s, BetPlacedPayload p) {
       stack: p.stack,
       roundContrib: p.roundContrib,
       handContrib: p.handContrib ?? (seat.handContrib ?? 0) + p.chipsAdded,
-      status: p.status ??
+      status:
+          p.status ??
           (p.action == BetAction.fold
               ? SeatStatus.folded
               : _handStatus(seat, p.stack, s.stayedSeats.contains(p.seat))),
@@ -450,9 +449,7 @@ TableState _playerHit(TableState s, PlayerHitPayload p) {
     s,
     p.seat,
     (seat) => seat.copyWith(
-      cards: List<CardDto>.unmodifiable(
-        <CardDto>[...?seat.cards, p.card],
-      ),
+      cards: List<CardDto>.unmodifiable(<CardDto>[...?seat.cards, p.card]),
     ),
   );
   return st.copyWith(
@@ -465,9 +462,7 @@ TableState _playerStayed(TableState s, PlayerStayedPayload p) {
   final st = _updateSeat(
     s,
     p.seat,
-    (seat) => seat.copyWith(
-      status: _handStatus(seat, seat.stack ?? 0, true),
-    ),
+    (seat) => seat.copyWith(status: _handStatus(seat, seat.stack ?? 0, true)),
   );
   return st.copyWith(
     view: st.view.copyWith(turn: null),
@@ -487,9 +482,7 @@ TableState _hitPhaseEnded(TableState s) {
     st = _updateSeat(
       st,
       index,
-      (seat) => seat.copyWith(
-        status: _handStatus(seat, seat.stack ?? 0, true),
-      ),
+      (seat) => seat.copyWith(status: _handStatus(seat, seat.stack ?? 0, true)),
     );
   }
   return st.copyWith(

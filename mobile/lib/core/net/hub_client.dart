@@ -35,8 +35,7 @@ const List<Duration> kReconnectBackoff = <Duration>[
 Duration reconnectDelay(
   int attempt, [
   List<Duration> schedule = kReconnectBackoff,
-]) =>
-    schedule[attempt < schedule.length ? attempt : schedule.length - 1];
+]) => schedule[attempt < schedule.length ? attempt : schedule.length - 1];
 
 /// Prazo de uma invocação no hub. Passou disso, a chamada falha com [TimeoutException].
 const Duration kInvokeTimeout = Duration(seconds: 10);
@@ -97,8 +96,8 @@ class HubClient {
     List<Duration> backoff = kReconnectBackoff,
     this.clockSamplesOnConnect = kClockSamples,
     this.invokeTimeout = kInvokeTimeout,
-  })  : _transport = transport,
-        _backoff = backoff;
+  }) : _transport = transport,
+       _backoff = backoff;
 
   final HubTransport _transport;
   final List<Duration> _backoff;
@@ -259,8 +258,10 @@ class HubClient {
   }
 
   Future<ResyncAck> _fetchResync(String tableId) async {
-    final raw =
-        await _invoke('Resync', ResyncCommand(tableId: tableId).toJson());
+    final raw = await _invoke(
+      'Resync',
+      ResyncCommand(tableId: tableId).toJson(),
+    );
     return ResyncAck.fromJson(asMap(raw));
   }
 
@@ -277,8 +278,10 @@ class HubClient {
   /// Uma amostra de relógio por `SyncClock` (ida e volta).
   Future<void> syncClock() async {
     final sent = clock.localNowMs;
-    final raw =
-        await _invoke('SyncClock', SyncClockCommand(clientTime: sent).toJson());
+    final raw = await _invoke(
+      'SyncClock',
+      SyncClockCommand(clientTime: sent).toJson(),
+    );
     final received = clock.localNowMs;
     final ack = SyncClockAck.fromJson(asMap(raw));
     final result = ack.payload;

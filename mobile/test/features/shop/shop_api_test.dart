@@ -14,12 +14,10 @@ void main() {
     api = ShopApi(authedFor(rest));
   });
 
-  RestResponse err(int status, String code) => RestResponse(
-        status,
-        <String, Object?>{
-          'error': <String, Object?>{'code': code, 'message': 'x'},
-        },
-      );
+  RestResponse err(int status, String code) =>
+      RestResponse(status, <String, Object?>{
+        'error': <String, Object?>{'code': code, 'message': 'x'},
+      });
 
   test('catálogo: lê o contrato de 03 §3.7 com o Bearer', () async {
     rest.script.add(
@@ -43,52 +41,64 @@ void main() {
     expect(items.single.owned, isFalse);
   });
 
-  test('catálogo fora do contrato ou com status ruim vira ShopFormatException',
-      () async {
-    rest.script.add(const RestResponse(200, <Object?>[<String, Object?>{'sku': 'x'}]));
-    await expectLater(api.catalog(), throwsA(isA<ShopFormatException>()));
-    rest.script.add(const RestResponse(200, <String, Object?>{}));
-    await expectLater(api.catalog(), throwsA(isA<ShopFormatException>()));
-    rest.script.add(err(500, 'X'));
-    await expectLater(api.catalog(), throwsA(isA<ShopFormatException>()));
-  });
+  test(
+    'catálogo fora do contrato ou com status ruim vira ShopFormatException',
+    () async {
+      rest.script.add(
+        const RestResponse(200, <Object?>[
+          <String, Object?>{'sku': 'x'},
+        ]),
+      );
+      await expectLater(api.catalog(), throwsA(isA<ShopFormatException>()));
+      rest.script.add(const RestResponse(200, <String, Object?>{}));
+      await expectLater(api.catalog(), throwsA(isA<ShopFormatException>()));
+      rest.script.add(err(500, 'X'));
+      await expectLater(api.catalog(), throwsA(isA<ShopFormatException>()));
+    },
+  );
 
-  test('compra: envia só sku e idempotencyKey; 200 devolve o saldo do servidor',
-      () async {
-    rest.script.add(const RestResponse(200, <String, Object?>{'balance': 650}));
-    final o = await api.purchase('back_waves', 'k-1');
-    expect(rest.requests.single.method, 'POST');
-    expect(rest.requests.single.path, '/api/shop/purchase');
-    expect(rest.requests.single.body, <String, Object?>{
-      'sku': 'back_waves',
-      'idempotencyKey': 'k-1',
-    });
-    expect((o as PurchaseOk).balance, 650);
-  });
+  test(
+    'compra: envia só sku e idempotencyKey; 200 devolve o saldo do servidor',
+    () async {
+      rest.script.add(
+        const RestResponse(200, <String, Object?>{'balance': 650}),
+      );
+      final o = await api.purchase('back_waves', 'k-1');
+      expect(rest.requests.single.method, 'POST');
+      expect(rest.requests.single.path, '/api/shop/purchase');
+      expect(rest.requests.single.body, <String, Object?>{
+        'sku': 'back_waves',
+        'idempotencyKey': 'k-1',
+      });
+      expect((o as PurchaseOk).balance, 650);
+    },
+  );
 
-  test('compra: 409 ALREADY_OWNED, 402 INSUFFICIENT_BALANCE, outros e rede',
-      () async {
-    rest.script
-      ..add(err(409, 'ALREADY_OWNED'))
-      ..add(err(402, 'INSUFFICIENT_BALANCE'))
-      ..add(err(404, 'UNKNOWN_ITEM'))
-      ..add(const RestResponse(200, <String, Object?>{}))
-      ..add(const RestNetworkException('timeout'));
-    expect(await api.purchase('a', 'k'), isA<PurchaseAlreadyOwned>());
-    expect(await api.purchase('a', 'k'), isA<PurchaseInsufficient>());
-    expect(
-      (await api.purchase('a', 'k') as PurchaseFailed).networkError,
-      isFalse,
-    );
-    expect(
-      (await api.purchase('a', 'k') as PurchaseFailed).networkError,
-      isFalse,
-    ); // 200 sem saldo: fora do contrato
-    expect(
-      (await api.purchase('a', 'k') as PurchaseFailed).networkError,
-      isTrue,
-    );
-  });
+  test(
+    'compra: 409 ALREADY_OWNED, 402 INSUFFICIENT_BALANCE, outros e rede',
+    () async {
+      rest.script
+        ..add(err(409, 'ALREADY_OWNED'))
+        ..add(err(402, 'INSUFFICIENT_BALANCE'))
+        ..add(err(404, 'UNKNOWN_ITEM'))
+        ..add(const RestResponse(200, <String, Object?>{}))
+        ..add(const RestNetworkException('timeout'));
+      expect(await api.purchase('a', 'k'), isA<PurchaseAlreadyOwned>());
+      expect(await api.purchase('a', 'k'), isA<PurchaseInsufficient>());
+      expect(
+        (await api.purchase('a', 'k') as PurchaseFailed).networkError,
+        isFalse,
+      );
+      expect(
+        (await api.purchase('a', 'k') as PurchaseFailed).networkError,
+        isFalse,
+      ); // 200 sem saldo: fora do contrato
+      expect(
+        (await api.purchase('a', 'k') as PurchaseFailed).networkError,
+        isTrue,
+      );
+    },
+  );
 
   test('equipar: 204, 403 NOT_OWNED, outros e rede', () async {
     rest.script

@@ -31,17 +31,18 @@ void main() {
       ('ios/Runner/M.swift', ''),
       (
         'android/app/src/main/kotlin/M.kt',
-        'import $_nextGen.mobile.sdk.banner.AdView\n'
+        'import $_nextGen.mobile.sdk.banner.AdView\n',
       ),
     ]) {
       File('${dir.path}/$path')
         ..createSync(recursive: true)
         ..writeAsStringSync(text);
     }
-    final r = Process.runSync(
-      'bash',
-      <String>[_script(), '--source', dir.path],
-    );
+    final r = Process.runSync('bash', <String>[
+      _script(),
+      '--source',
+      dir.path,
+    ]);
     expect(r.exitCode, 1, reason: '${r.stderr}'); // SEC-R159-02
     expect('${r.stderr}', contains('código nativo do app usa o SDK'));
   });

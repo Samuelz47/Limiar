@@ -24,14 +24,16 @@ void main() {
     expect(offenders, isEmpty);
   });
 
-  test('nenhum arquivo de features/table tem rank, pot ou evaluator no nome',
-      () {
-    final names = files
-        .map((f) => f.uri.pathSegments.last)
-        .where(banned.hasMatch)
-        .toList();
-    expect(names, isEmpty);
-  });
+  test(
+    'nenhum arquivo de features/table tem rank, pot ou evaluator no nome',
+    () {
+      final names = files
+          .map((f) => f.uri.pathSegments.last)
+          .where(banned.hasMatch)
+          .toList();
+      expect(names, isEmpty);
+    },
+  );
 
   test('o layout não decide vencedor, estouro nem pote', () {
     final layout = files.where((f) => f.path.contains('/layout/'));

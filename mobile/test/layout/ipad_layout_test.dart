@@ -70,12 +70,12 @@ void main() {
       final label = 'iPad $name, texto $textScale';
       final goldens = name == '13' && textScale == 1.0;
       void screen(WidgetTester tester) => useScreen(
-            tester,
-            logical: size,
-            dpr: 2,
-            safe: safe,
-            textScale: textScale,
-          );
+        tester,
+        logical: size,
+        dpr: 2,
+        safe: safe,
+        textScale: textScale,
+      );
 
       testWidgets('lobby, loja e perfil: $label', (tester) async {
         screen(tester);
@@ -190,9 +190,9 @@ void main() {
         (
           'mesa6',
           () => withPlayers(
-                myTurn(hitOrStayState(), phase: 'HitOrStay', legal: kLegalHit),
-                6,
-              ),
+            myTurn(hitOrStayState(), phase: 'HitOrStay', legal: kLegalHit),
+            6,
+          ),
           () => null,
         ),
         (

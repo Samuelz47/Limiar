@@ -43,9 +43,9 @@ class FeltBenchmarkApp extends StatelessWidget {
       showPerformanceOverlay: showStats && !kDebugMode,
       pageRouteBuilder: <T>(RouteSettings settings, WidgetBuilder builder) =>
           PageRouteBuilder<T>(
-        settings: settings,
-        pageBuilder: (context, _, __) => builder(context),
-      ),
+            settings: settings,
+            pageBuilder: (context, _, __) => builder(context),
+          ),
       home: PixelGrid(
         child: FeltBenchmarkScene(showStats: showStats, loader: loader),
       ),
@@ -89,14 +89,14 @@ class _FeltBenchmarkSceneState extends State<FeltBenchmarkScene> {
       Future<ui.FragmentProgram>.error(StateError('fundo liso'));
 
   void _toggle() => setState(() {
-        _flat = !_flat;
-        _stats.reset();
-      });
+    _flat = !_flat;
+    _stats.reset();
+  });
 
   void _nextTheme() => setState(() {
-        _theme = (_theme + 1) % TableThemeData.all.length;
-        _stats.reset();
-      });
+    _theme = (_theme + 1) % TableThemeData.all.length;
+    _stats.reset();
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -156,16 +156,17 @@ class _RasterStats {
     }
     if (_frames.length < 30) return;
 
-    final ms = _frames
-        .map((f) => f.rasterDuration.inMicroseconds / 1000)
-        .toList()
-      ..sort();
+    final ms =
+        _frames.map((f) => f.rasterDuration.inMicroseconds / 1000).toList()
+          ..sort();
     final p95 = ms[math.min(ms.length - 1, (ms.length * 0.95).floor())];
-    final first =
-        _frames.first.timestampInMicroseconds(ui.FramePhase.vsyncStart);
+    final first = _frames.first.timestampInMicroseconds(
+      ui.FramePhase.vsyncStart,
+    );
     final last = _frames.last.timestampInMicroseconds(ui.FramePhase.vsyncStart);
     final fps = last > first ? (_frames.length - 1) * 1e6 / (last - first) : 0;
-    summary.value = '$label · fps ${fps.toStringAsFixed(1)} · '
+    summary.value =
+        '$label · fps ${fps.toStringAsFixed(1)} · '
         'p95 raster ${p95.toStringAsFixed(2)} ms (${_frames.length} frames)';
 
     final now = DateTime.now();

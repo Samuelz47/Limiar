@@ -112,43 +112,44 @@ void main() {
     });
 
     testWidgets(
-        'o anel cresce pelo relógio do servidor, nunca por contador local',
-        (tester) async {
-      useArtScale(tester, 4);
-      var now = 0;
-      final clock = ServerClock(localNow: () => now);
-      await tester.pumpWidget(
-        pixelHarness(
-          TimerRing(
-            clock: clock,
-            deadline: 10000,
-            child: const SizedBox(width: 40, height: 40),
-          ),
-        ),
-      );
-      double scale() => tester
-          .widget<Transform>(
-            find.descendant(
-              of: find.byType(TimerRing),
-              matching: find.byType(Transform),
+      'o anel cresce pelo relógio do servidor, nunca por contador local',
+      (tester) async {
+        useArtScale(tester, 4);
+        var now = 0;
+        final clock = ServerClock(localNow: () => now);
+        await tester.pumpWidget(
+          pixelHarness(
+            TimerRing(
+              clock: clock,
+              deadline: 10000,
+              child: const SizedBox(width: 40, height: 40),
             ),
-          )
-          .transform
-          .storage[0];
-      expect(scale(), 1);
+          ),
+        );
+        double scale() => tester
+            .widget<Transform>(
+              find.descendant(
+                of: find.byType(TimerRing),
+                matching: find.byType(Transform),
+              ),
+            )
+            .transform
+            .storage[0];
+        expect(scale(), 1);
 
-      now = 7000; // 3 s restantes (o tique)
-      await tester.pump(kCountdownStep);
-      expect(scale(), closeTo(1.08, 1e-6));
-      now = 7500;
-      await tester.pump(kCountdownStep);
-      expect(scale(), inExclusiveRange(1, 1.08));
-      now = 9999; // 1 ms restante: o último pulso já voltou a 1,0
-      await tester.pump(kCountdownStep);
-      expect(scale(), closeTo(1, 1e-2));
-      now = 20000;
-      await tester.pump(kCountdownStep);
-    });
+        now = 7000; // 3 s restantes (o tique)
+        await tester.pump(kCountdownStep);
+        expect(scale(), closeTo(1.08, 1e-6));
+        now = 7500;
+        await tester.pump(kCountdownStep);
+        expect(scale(), inExclusiveRange(1, 1.08));
+        now = 9999; // 1 ms restante: o último pulso já voltou a 1,0
+        await tester.pump(kCountdownStep);
+        expect(scale(), closeTo(1, 1e-2));
+        now = 20000;
+        await tester.pump(kCountdownStep);
+      },
+    );
 
     testWidgets('"Reduzir movimento" desliga o pulso', (tester) async {
       useArtScale(tester, 4);
@@ -193,17 +194,16 @@ void main() {
       RevealWindowDto? reveal,
       bool inHand = true,
       SeatStatus? status,
-    }) =>
-        describeTurn(
-          phase: phase,
-          step: null,
-          turn: turn,
-          yourSeat: you,
-          turnName: name,
-          reveal: reveal,
-          inHand: inHand,
-          yourStatus: status,
-        );
+    }) => describeTurn(
+      phase: phase,
+      step: null,
+      turn: turn,
+      yourSeat: you,
+      turnName: name,
+      reveal: reveal,
+      inHand: inHand,
+      yourStatus: status,
+    );
 
     test('vez de outro', () {
       final s = d(turn: turn, name: 'Corvo_221');

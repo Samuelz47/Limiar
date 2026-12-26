@@ -44,8 +44,9 @@ const double kSheetDismissDragDp = 40;
 
 /// O sheet de aposta na tela, ou `null`. Só existe se você o abriu e o turno e o `legal` do
 /// servidor ainda valem; com oferta de recompra, quem aparece é o de recompra.
-final betSheetProvider =
-    Provider<({int turnId, BettingLegalDto legal})?>((ref) {
+final betSheetProvider = Provider<({int turnId, BettingLegalDto legal})?>((
+  ref,
+) {
   if (ref.watch(rebuyOfferProvider) != null) return null;
   final turn = ref.watch(turnProvider);
   final you = ref.watch(yourSeatProvider);
@@ -310,14 +311,14 @@ class _BetSheetState extends State<BetSheet> {
   bool _inRange(int? v) => v != null && _hasRange && v >= _min! && v <= _max!;
 
   void _pick(int v) => setState(() {
-        _value = v;
-        _allIn = false;
-      });
+    _value = v;
+    _allIn = false;
+  });
 
   void _pickAllIn() => setState(() {
-        _allIn = true;
-        if (_hasRange) _value = _max!;
-      });
+    _allIn = true;
+    if (_hasRange) _value = _max!;
+  });
 
   void _confirm() {
     if (widget.sending) return;
@@ -476,8 +477,9 @@ class _RebuySheetState extends State<RebuySheet> {
               icon: 'rebuy',
               style: PixelPanelStyle.primary,
               pressed: widget.sending,
-              onTap:
-                  ok && !widget.sending ? () => widget.onRebuy(_value) : null,
+              onTap: ok && !widget.sending
+                  ? () => widget.onRebuy(_value)
+                  : null,
             ),
           ),
         ],

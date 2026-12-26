@@ -26,16 +26,18 @@ void main() {
       expect(Flavor.dev.accessTokenFrom(' $jwt\n'), jwt);
     });
 
-    test('build que não é dev nunca expõe token, com qualquer --dart-define',
-        () {
-      // `flutter test --dart-define=FLAVOR=staging --dart-define=ACCESS_TOKEN=x` também passa aqui:
-      // a constante só lê o ACCESS_TOKEN quando FLAVOR=dev, então o token nem entra no binário.
-      if (Flavor.current != Flavor.dev) {
-        for (final f in Flavor.values) {
-          expect(f.accessToken, isNull, reason: 'nem entra no binário');
+    test(
+      'build que não é dev nunca expõe token, com qualquer --dart-define',
+      () {
+        // `flutter test --dart-define=FLAVOR=staging --dart-define=ACCESS_TOKEN=x` também passa aqui:
+        // a constante só lê o ACCESS_TOKEN quando FLAVOR=dev, então o token nem entra no binário.
+        if (Flavor.current != Flavor.dev) {
+          for (final f in Flavor.values) {
+            expect(f.accessToken, isNull, reason: 'nem entra no binário');
+          }
         }
-      }
-    });
+      },
+    );
   });
 
   group('hubUri', () {
@@ -54,9 +56,7 @@ void main() {
   });
 
   group('FLAVOR', () {
-    test(
-        'parse aceita só dev, staging e prod; o resto é erro (nada de cair em dev)',
-        () {
+    test('parse aceita só dev, staging e prod; o resto é erro (nada de cair em dev)', () {
       expect(Flavor.parse('dev'), Flavor.dev);
       expect(Flavor.parse('staging'), Flavor.staging);
       expect(Flavor.parse('prod'), Flavor.prod);

@@ -5,15 +5,15 @@ import 'package:limiar/core/auth/rest_client.dart';
 import '../../support/auth_fakes.dart';
 
 Map<String, Object> _tokensBody() => <String, Object>{
-      'userId': 'u-1',
-      'accessToken': 'a',
-      'accessExpiresAt': 1796320830000,
-      'refreshToken': 'r',
-    };
+  'userId': 'u-1',
+  'accessToken': 'a',
+  'accessExpiresAt': 1796320830000,
+  'refreshToken': 'r',
+};
 
 Map<String, Object> _error(String code) => <String, Object>{
-      'error': <String, String>{'code': code, 'message': 'x'},
-    };
+  'error': <String, String>{'code': code, 'message': 'x'},
+};
 
 void main() {
   late FakeRestClient rest;
@@ -24,25 +24,27 @@ void main() {
     api = HttpAuthApi(rest);
   });
 
-  test('createGuest manda exatamente o corpo de 03 §3.7, sem Authorization',
-      () async {
-    rest.script.add(RestResponse(200, _tokensBody()));
-    final tokens = await api.createGuest(
-      deviceId: 'device-1234',
-      platform: 'ios',
-      appVersion: '0.1.0+1',
-    );
-    expect(tokens.userId, 'u-1');
-    final r = rest.requests.single;
-    expect(r.method, 'POST');
-    expect(r.path, '/api/auth/guest');
-    expect(r.bearer, isNull);
-    expect(r.body, <String, String>{
-      'deviceId': 'device-1234',
-      'platform': 'ios',
-      'appVersion': '0.1.0+1',
-    });
-  });
+  test(
+    'createGuest manda exatamente o corpo de 03 §3.7, sem Authorization',
+    () async {
+      rest.script.add(RestResponse(200, _tokensBody()));
+      final tokens = await api.createGuest(
+        deviceId: 'device-1234',
+        platform: 'ios',
+        appVersion: '0.1.0+1',
+      );
+      expect(tokens.userId, 'u-1');
+      final r = rest.requests.single;
+      expect(r.method, 'POST');
+      expect(r.path, '/api/auth/guest');
+      expect(r.bearer, isNull);
+      expect(r.body, <String, String>{
+        'deviceId': 'device-1234',
+        'platform': 'ios',
+        'appVersion': '0.1.0+1',
+      });
+    },
+  );
 
   test('refresh manda só o refreshToken', () async {
     rest.script.add(RestResponse(200, _tokensBody()));
@@ -56,14 +58,14 @@ void main() {
     final cases = <(RestResponse, AuthFailure)>[
       (
         RestResponse(401, _error('INVALID_REFRESH')),
-        AuthFailure.invalidRefresh
+        AuthFailure.invalidRefresh,
       ),
       (RestResponse(403, _error('ACCOUNT_BANNED')), AuthFailure.accountBanned),
       (RestResponse(429, _error('GUEST_LIMIT')), AuthFailure.guestLimit),
       (RestResponse(429, _error('RATE_LIMITED')), AuthFailure.rateLimited),
       (
         RestResponse(400, _error('INVALID_REQUEST')),
-        AuthFailure.invalidRequest
+        AuthFailure.invalidRequest,
       ),
       (const RestResponse(404, null), AuthFailure.server),
       (const RestResponse(500, null), AuthFailure.server),
@@ -101,8 +103,11 @@ void main() {
     await expectLater(
       api.refresh('r'),
       throwsA(
-        isA<AuthException>()
-            .having((e) => e.failure, 'failure', AuthFailure.server),
+        isA<AuthException>().having(
+          (e) => e.failure,
+          'failure',
+          AuthFailure.server,
+        ),
       ),
     );
   });

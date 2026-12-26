@@ -16,13 +16,18 @@ void main() {
   });
 
   test('abre a sessão e carrega o anúncio com SSV: userId da conta e customData = nonce', () async {
-    api.sessions.add(const AdSessionOpen(nonce: 'n_9fK', slot: 2, expiresAt: 1));
+    api.sessions.add(
+      const AdSessionOpen(nonce: 'n_9fK', slot: 2, expiresAt: 1),
+    );
     final outcome = await fakeRewarded(api, gateway).watch();
     expect(outcome, isA<RewardedCompleted>());
     expect(api.openCalls, 1);
     expect(gateway.calls.single.userId, 'user-1');
     expect(gateway.calls.single.customData, 'n_9fK');
-    expect(gateway.calls.single.adUnitId, 'ca-app-pub-3940256099942544/5224354917');
+    expect(
+      gateway.calls.single.adUnitId,
+      'ca-app-pub-3940256099942544/5224354917',
+    );
   });
 
   test('a recusa do servidor vem antes do anúncio: nada é carregado', () async {
@@ -34,7 +39,9 @@ void main() {
   });
 
   test('cooldown devolve o nextAvailableAt do servidor', () async {
-    api.sessions.add(const AdSessionRefused(AdRefusal.cooldown, nextAvailableAt: 42));
+    api.sessions.add(
+      const AdSessionRefused(AdRefusal.cooldown, nextAvailableAt: 42),
+    );
     final outcome = await fakeRewarded(api, gateway).watch() as RewardedRefused;
     expect(outcome.reason, AdRefusal.cooldown);
     expect(outcome.nextAvailableAt, 42);
@@ -73,24 +80,30 @@ void main() {
     expect(gateway.calls, isEmpty);
   });
 
-  test('um vídeo por vez: o segundo pedido recebe Busy e não abre sessão', () async {
-    gateway.hold = Completer<void>();
-    final service = fakeRewarded(api, gateway);
-    final first = service.watch();
-    await Future<void>.delayed(Duration.zero);
-    expect(service.isRunning, isTrue);
-    expect(await service.watch(), isA<RewardedBusy>());
-    expect(api.openCalls, 1);
-    gateway.hold!.complete();
-    expect(await first, isA<RewardedCompleted>());
-    expect(service.isRunning, isFalse);
-  });
+  test(
+    'um vídeo por vez: o segundo pedido recebe Busy e não abre sessão',
+    () async {
+      gateway.hold = Completer<void>();
+      final service = fakeRewarded(api, gateway);
+      final first = service.watch();
+      await Future<void>.delayed(Duration.zero);
+      expect(service.isRunning, isTrue);
+      expect(await service.watch(), isA<RewardedBusy>());
+      expect(api.openCalls, 1);
+      gateway.hold!.complete();
+      expect(await first, isA<RewardedCompleted>());
+      expect(service.isRunning, isFalse);
+    },
+  );
 
-  test('depois de uma falha o serviço libera para a próxima tentativa', () async {
-    gateway.results.add(const AdRunFailed(null));
-    final service = fakeRewarded(api, gateway);
-    await service.watch();
-    expect(service.isRunning, isFalse);
-    expect(await service.watch(), isA<RewardedCompleted>());
-  });
+  test(
+    'depois de uma falha o serviço libera para a próxima tentativa',
+    () async {
+      gateway.results.add(const AdRunFailed(null));
+      final service = fakeRewarded(api, gateway);
+      await service.watch();
+      expect(service.isRunning, isFalse);
+      expect(await service.watch(), isA<RewardedCompleted>());
+    },
+  );
 }

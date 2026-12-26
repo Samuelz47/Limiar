@@ -53,9 +53,7 @@ void main() {
           .readAsStringSync();
       expect(c, contains('ProtocolVersion = $kProtocolVersion;'));
       final codes = RegExp(r'"([A-Z_]+)"')
-          .allMatches(
-            c.substring(c.indexOf('class ErrorCodes')),
-          )
+          .allMatches(c.substring(c.indexOf('class ErrorCodes')))
           .map((m) => m.group(1)!)
           .toSet();
       expect(ErrorCodes.all.toSet(), codes);
@@ -82,12 +80,14 @@ void main() {
       );
     });
 
-    test('tipo de evento desconhecido não quebra: vira UnknownEventPayload',
-        () {
-      final e = EventEnvelope.fromJson(_env('FuturoEvento', {'x': 1}));
-      expect(e.payload, isA<UnknownEventPayload>());
-      expect((e.payload as UnknownEventPayload).type, 'FuturoEvento');
-    });
+    test(
+      'tipo de evento desconhecido não quebra: vira UnknownEventPayload',
+      () {
+        final e = EventEnvelope.fromJson(_env('FuturoEvento', {'x': 1}));
+        expect(e.payload, isA<UnknownEventPayload>());
+        expect((e.payload as UnknownEventPayload).type, 'FuturoEvento');
+      },
+    );
 
     test('RebuyOffer', () {
       final e = EventEnvelope.fromJson(
@@ -220,8 +220,11 @@ void main() {
         2,
       );
       expect(
-        const RebuyCommand(commandId: _uuid, tableId: 'tbl', amount: 400)
-            .toJson()['amount'],
+        const RebuyCommand(
+          commandId: _uuid,
+          tableId: 'tbl',
+          amount: 400,
+        ).toJson()['amount'],
         400,
       );
       expect(
@@ -229,14 +232,10 @@ void main() {
         {'commandId': _uuid, 'tableId': 'tbl'},
       );
       expect(const ResyncCommand(tableId: 'tbl').toJson(), {'tableId': 'tbl'});
-      expect(
-        const SyncClockCommand(clientTime: 5).toJson(),
-        {'clientTime': 5},
-      );
-      expect(
-        const CancelMatchmakingCommand(commandId: _uuid).toJson(),
-        {'commandId': _uuid},
-      );
+      expect(const SyncClockCommand(clientTime: 5).toJson(), {'clientTime': 5});
+      expect(const CancelMatchmakingCommand(commandId: _uuid).toJson(), {
+        'commandId': _uuid,
+      });
     });
   });
 
@@ -267,8 +266,11 @@ void main() {
       expect(
         () => EventEnvelope.fromJson(_env('LimitRolled', {})),
         throwsA(
-          isA<ContractFormatException>()
-              .having((e) => e.message, 'message', contains('"limit"')),
+          isA<ContractFormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('"limit"'),
+          ),
         ),
       );
     });
@@ -301,8 +303,9 @@ void main() {
     final line = File('../backend/tests/fixtures/frames/05-raise.jsonl')
         .readAsLinesSync()
         .first;
-    final frame = (jsonDecode(line) as Map<String, dynamic>)['frame']
-        as Map<String, dynamic>;
+    final frame =
+        (jsonDecode(line) as Map<String, dynamic>)['frame']
+            as Map<String, dynamic>;
     final a = EventEnvelope.fromJson(frame);
     final b = EventEnvelope.fromJson(
       jsonDecode(jsonEncode(frame)) as Map<String, dynamic>,

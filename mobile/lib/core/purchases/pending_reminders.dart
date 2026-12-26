@@ -30,8 +30,11 @@ class _Reminder {
   /// Epoch ms em que o app recebeu a pendência.
   final int at;
 
-  Map<String, Object> toJson() =>
-      <String, Object>{'a': account, 's': sku, 't': at};
+  Map<String, Object> toJson() => <String, Object>{
+    'a': account,
+    's': sku,
+    't': at,
+  };
 
   /// `null` se não for uma entrada válida.
   static _Reminder? tryParse(Object? json) {
@@ -53,10 +56,10 @@ class PendingReminders {
     Future<String?> Function()? read,
     Future<void> Function(String?)? write,
     DateTime Function()? now,
-  })  : _read = read,
-        _write = write,
-        _now = now ?? DateTime.now,
-        _loaded = read == null;
+  }) : _read = read,
+       _write = write,
+       _now = now ?? DateTime.now,
+       _loaded = read == null;
 
   final Duration? life;
   final Future<String?> Function()? _read;
@@ -72,17 +75,17 @@ class PendingReminders {
 
   /// Produtos com lembrete em dia para [account]. Só vale depois de [ready].
   Set<String> skusOf(String account) => <String>{
-        for (final r in _items)
-          if (r.account == account && _alive(r)) r.sku,
-      };
+    for (final r in _items)
+      if (r.account == account && _alive(r)) r.sku,
+  };
 
   /// Terminada a leitura do aparelho (e apagado o que venceu).
   Future<void> ready() => _change(() {});
 
   Future<void> add(String account, String sku) => _change(() {
-        _items.add(_Reminder(account, sku, _now().millisecondsSinceEpoch));
-        if (_items.length > _kMaxReminders) _items.removeAt(0);
-      });
+    _items.add(_Reminder(account, sku, _now().millisecondsSinceEpoch));
+    if (_items.length > _kMaxReminders) _items.removeAt(0);
+  });
 
   /// Uma compra de [sku] de [account] teve resposta definitiva: sai o lembrete mais antigo.
   Future<void> settle(String sku, {required String account}) =>
@@ -97,9 +100,9 @@ class PendingReminders {
       _change(() => _items.removeWhere((r) => r.account == account));
 
   Future<void> _removeOne(bool Function(_Reminder) matches) => _change(() {
-        final i = _items.indexWhere(matches);
-        if (i >= 0) _items.removeAt(i);
-      });
+    final i = _items.indexWhere(matches);
+    if (i >= 0) _items.removeAt(i);
+  });
 
   bool _alive(_Reminder r) {
     final limit = life;
@@ -109,12 +112,14 @@ class PendingReminders {
   }
 
   /// Uma mudança por vez, sempre depois da leitura.
-  Future<void> _change(void Function() change) => _tail = _tail.then((_) async {
+  Future<void> _change(void Function() change) => _tail = _tail
+      .then((_) async {
         await _load();
         change();
         _items.removeWhere((r) => !_alive(r));
         await _save();
-      }).catchError((Object _) {});
+      })
+      .catchError((Object _) {});
 
   /// Armazenamento que falha é lido de novo na próxima vez.
   Future<void> _load() async {

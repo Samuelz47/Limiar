@@ -93,11 +93,7 @@ class TableLayout extends StatelessWidget {
           clipBehavior: Clip.hardEdge,
           children: <Widget>[
             _fill(TableKeys.topBar, r.topBar, topBar),
-            _fill(
-              TableKeys.opponents,
-              r.opponents,
-              const SizedBox.expand(),
-            ),
+            _fill(TableKeys.opponents, r.opponents, const SizedBox.expand()),
             for (final o in opponents) _seat(o, r.opponents, grid),
             _fill(TableKeys.center, r.center, center),
             _fill(TableKeys.hand, r.hand, hand),
@@ -128,11 +124,8 @@ class TableLayout extends StatelessWidget {
   double turnStripHeightFor(double actionsHeight) =>
       turnStripHeight < actionsHeight / 2 ? turnStripHeight : actionsHeight / 2;
 
-  Widget _fill(Key key, Rect rect, Widget child) => Positioned.fromRect(
-        key: key,
-        rect: rect,
-        child: child,
-      );
+  Widget _fill(Key key, Rect rect, Widget child) =>
+      Positioned.fromRect(key: key, rect: rect, child: child);
 
   Widget _seat(OpponentSlotChild o, Rect region, PixelGridData grid) {
     final rect = TableGeometry.slotRect(

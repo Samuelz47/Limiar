@@ -40,13 +40,16 @@ const String kAdMobTestAppIdAndroid = 'ca-app-pub-3940256099942544~3347511713';
 /// ID do app de teste do iOS (o do `Info.plist` em dev/staging).
 const String kAdMobTestAppIdIos = 'ca-app-pub-3940256099942544~1458002511';
 
-const String _kDefinedAndroid =
-    String.fromEnvironment('ADMOB_REWARDED_ANDROID');
+const String _kDefinedAndroid = String.fromEnvironment(
+  'ADMOB_REWARDED_ANDROID',
+);
 const String _kDefinedIos = String.fromEnvironment('ADMOB_REWARDED_IOS');
-const String _kStagingAndroid =
-    String.fromEnvironment('ADMOB_STAGING_REWARDED_ANDROID');
-const String _kStagingIos =
-    String.fromEnvironment('ADMOB_STAGING_REWARDED_IOS');
+const String _kStagingAndroid = String.fromEnvironment(
+  'ADMOB_STAGING_REWARDED_ANDROID',
+);
+const String _kStagingIos = String.fromEnvironment(
+  'ADMOB_STAGING_REWARDED_IOS',
+);
 const String _kTestDevice = String.fromEnvironment('ADMOB_TEST_DEVICE');
 
 /// O ID do bloco Rewarded para [flavor] e plataforma, ou `null` se não há (prod sem ID real).

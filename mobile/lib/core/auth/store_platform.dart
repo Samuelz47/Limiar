@@ -99,8 +99,7 @@ class ChannelStorePlatform implements StorePlatform {
 
   Future<StoreEntry> _entry(String method, Duration timeout) async {
     try {
-      final raw =
-          await _channel.invokeMethod<String>(method).timeout(timeout);
+      final raw = await _channel.invokeMethod<String>(method).timeout(timeout);
       return switch (raw) {
         'signedIn' => StoreEntry.signedIn,
         'declined' => StoreEntry.declined,

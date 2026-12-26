@@ -51,8 +51,9 @@ void main() {
     });
   });
 
-  testWidgets('perfil: avatar, nome, equipados e aviso de conta convidada',
-      (tester) async {
+  testWidgets('perfil: avatar, nome, equipados e aviso de conta convidada', (
+    tester,
+  ) async {
     final server = FakeShopServer(balance: 3150);
     final equipped = EquippedStore()
       ..applyFromServer(<String, String>{
@@ -158,8 +159,9 @@ void main() {
       return (consent, equipped, wallet);
     }
 
-    testWidgets('exigido: o botão aparece e o toque abre as opções do UMP',
-        (tester) async {
+    testWidgets('exigido: o botão aparece e o toque abre as opções do UMP', (
+      tester,
+    ) async {
       final (consent, _, _) = await pump(tester, optionsRequired: true);
       expect(find.text(kAdPrivacyLabel), findsOneWidget);
       final box = tester.getSize(
@@ -186,23 +188,29 @@ void main() {
       expect(consent.optionsShown, 1);
     });
 
-    testWidgets('não exigido: o botão não existe e nada é aberto', (tester) async {
+    testWidgets('não exigido: o botão não existe e nada é aberto', (
+      tester,
+    ) async {
       final (consent, _, _) = await pump(tester, optionsRequired: false);
       expect(find.text(kAdPrivacyLabel), findsNothing);
       expect(consent.optionsShown, 0);
     });
 
-    testWidgets('sem RewardedService (build sem anúncios): sem botão', (tester) async {
+    testWidgets('sem RewardedService (build sem anúncios): sem botão', (
+      tester,
+    ) async {
       await pump(tester, optionsRequired: true, withService: false);
       expect(find.text(kAdPrivacyLabel), findsNothing);
     });
 
-    testWidgets('o UMP falha ao responder: falha fechada, sem botão e sem exceção',
-        (tester) async {
-      await pump(tester, optionsRequired: true, throwOnAsk: true);
-      expect(find.text(kAdPrivacyLabel), findsNothing);
-      expect(tester.takeException(), isNull);
-    });
+    testWidgets(
+      'o UMP falha ao responder: falha fechada, sem botão e sem exceção',
+      (tester) async {
+        await pump(tester, optionsRequired: true, throwOnAsk: true);
+        expect(find.text(kAdPrivacyLabel), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }
 

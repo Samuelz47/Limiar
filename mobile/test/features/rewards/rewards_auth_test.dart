@@ -28,10 +28,7 @@ class _AdsThrows extends FakeAdsApi {
   Future<AdSessionResult> openSession() async => throw _noNetwork;
 }
 
-RewardsController _controller(
-  FakeRewardsApi api, {
-  FakeAdsApi? ads,
-}) =>
+RewardsController _controller(FakeRewardsApi api, {FakeAdsApi? ads}) =>
     RewardsController(
       api: api,
       clock: ServerClock(),
@@ -59,8 +56,7 @@ void main() {
     (_sessionLost, null),
   ]) {
     test('resgate com ${error.failure.name}: o botão volta', () async {
-      final c =
-          _controller(_ClaimThrows(error)..statuses.add(status()));
+      final c = _controller(_ClaimThrows(error)..statuses.add(status()));
       await c.load();
       await c.claim();
       expect(c.phase, RewardsPhase.ready);
@@ -69,29 +65,33 @@ void main() {
     });
   }
 
-  test('vídeo com refresh sem rede ao abrir a sessão: aviso e slot liberado',
-      () async {
-    final c = _controller(
-      FakeRewardsApi()..statuses.add(status()),
-      ads: _AdsThrows(),
-    );
-    await c.load();
-    await c.watchVideo();
-    expect(c.video, VideoPhase.idle);
-    expect(c.error, kRewardsNetworkError);
-    c.dispose();
-  });
+  test(
+    'vídeo com refresh sem rede ao abrir a sessão: aviso e slot liberado',
+    () async {
+      final c = _controller(
+        FakeRewardsApi()..statuses.add(status()),
+        ads: _AdsThrows(),
+      );
+      await c.load();
+      await c.watchVideo();
+      expect(c.video, VideoPhase.idle);
+      expect(c.error, kRewardsNetworkError);
+      c.dispose();
+    },
+  );
 
-  test('refresh sem rede na confirmação do vídeo: fica o aviso de pendente',
-      () async {
-    final api = FakeRewardsApi()
-      ..statuses.addAll(<Object>[status(), _noNetwork]);
-    final c = _controller(api, ads: FakeAdsApi());
-    await c.load();
-    await c.watchVideo();
-    expect(c.video, VideoPhase.idle);
-    expect(c.notice, kVideoPending);
-    expect(c.error, isNull);
-    c.dispose();
-  });
+  test(
+    'refresh sem rede na confirmação do vídeo: fica o aviso de pendente',
+    () async {
+      final api = FakeRewardsApi()
+        ..statuses.addAll(<Object>[status(), _noNetwork]);
+      final c = _controller(api, ads: FakeAdsApi());
+      await c.load();
+      await c.watchVideo();
+      expect(c.video, VideoPhase.idle);
+      expect(c.notice, kVideoPending);
+      expect(c.error, isNull);
+      c.dispose();
+    },
+  );
 }

@@ -116,12 +116,12 @@ class RewardedService {
     required Future<String?> Function() userId,
     required String? Function() adUnitId,
     bool Function()? isOpen,
-  })  : _api = api,
-        _gateway = gateway,
-        _consent = consent,
-        _userId = userId,
-        _adUnitId = adUnitId,
-        _isOpen = isOpen ?? _alwaysOpen;
+  }) : _api = api,
+       _gateway = gateway,
+       _consent = consent,
+       _userId = userId,
+       _adUnitId = adUnitId,
+       _isOpen = isOpen ?? _alwaysOpen;
 
   static bool _alwaysOpen() => true;
 

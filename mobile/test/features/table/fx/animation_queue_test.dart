@@ -28,27 +28,29 @@ void main() {
     return (q: q, started: started, flushes: flushes);
   }
 
-  test('as batidas começam em ordem, cada uma depois da ocupação da anterior',
-      () {
-    fakeAsync((async) {
-      final (:q, :started, :flushes) = make(async);
-      q
-        ..add(beat(300, label: 'a'))
-        ..add(beat(200, label: 'b'))
-        ..add(beat(100, label: 'c'));
-      expect(started, <String>['a']);
-      async.elapse(const Duration(milliseconds: 299));
-      expect(started, <String>['a']);
-      async.elapse(const Duration(milliseconds: 1));
-      expect(started, <String>['a', 'b']);
-      async.elapse(const Duration(milliseconds: 200));
-      expect(started, <String>['a', 'b', 'c']);
-      async.elapse(const Duration(seconds: 1));
-      expect(q.pendingCount, 0);
-      expect(q.backlog, Duration.zero);
-      expect(flushes, isEmpty);
-    });
-  });
+  test(
+    'as batidas começam em ordem, cada uma depois da ocupação da anterior',
+    () {
+      fakeAsync((async) {
+        final (:q, :started, :flushes) = make(async);
+        q
+          ..add(beat(300, label: 'a'))
+          ..add(beat(200, label: 'b'))
+          ..add(beat(100, label: 'c'));
+        expect(started, <String>['a']);
+        async.elapse(const Duration(milliseconds: 299));
+        expect(started, <String>['a']);
+        async.elapse(const Duration(milliseconds: 1));
+        expect(started, <String>['a', 'b']);
+        async.elapse(const Duration(milliseconds: 200));
+        expect(started, <String>['a', 'b', 'c']);
+        async.elapse(const Duration(seconds: 1));
+        expect(q.pendingCount, 0);
+        expect(q.backlog, Duration.zero);
+        expect(flushes, isEmpty);
+      });
+    },
+  );
 
   test('batida imediata (seu turno) fura a fila', () {
     fakeAsync((async) {
@@ -66,10 +68,7 @@ void main() {
       final (:q, :started, :flushes) = make(async);
       for (var i = 0; i < 6; i++) {
         q.add(
-          beat(
-            300,
-            label: '$i',
-          ),
+          beat(300, label: '$i'),
         ); // a 6ª começaria com 1,5 s de atraso: ainda vale
       }
       async.elapse(const Duration(seconds: 3));

@@ -83,8 +83,10 @@ class _LicensesScreenState extends State<LicensesScreen> {
                       LobbyButton(label: 'VOLTAR', onTap: _back),
                       const SizedBox(width: 12),
                       Expanded(
-                        child:
-                            Text(open ?? 'Licenças', style: LimiarText.title),
+                        child: Text(
+                          open ?? 'Licenças',
+                          style: LimiarText.title,
+                        ),
                       ),
                     ],
                   ),
@@ -111,10 +113,9 @@ class _LicensesScreenState extends State<LicensesScreen> {
       );
     }
     final fonts = kFontLicenses.keys.where(licenses.containsKey).toList();
-    final packages = licenses.keys
-        .where((p) => !kFontLicenses.containsKey(p))
-        .toList()
-      ..sort();
+    final packages =
+        licenses.keys.where((p) => !kFontLicenses.containsKey(p)).toList()
+          ..sort();
     final rows = <(bool header, String label)>[
       if (fonts.isNotEmpty) (true, 'Fontes (SIL OFL 1.1)'),
       for (final f in fonts) (false, f),

@@ -23,6 +23,7 @@ const String kShopLoadError =
 const String kShopNetworkError = 'Sem conexão com o servidor. Tente de novo.';
 const String kShopPurchaseError =
     'Não foi possível comprar agora. Tente de novo.';
+
 /// Erro inesperado na compra: o pedido pode ter chegado ao servidor, então o texto não afirma que
 /// comprou nem que não comprou. Tentar de novo é seguro (mesma chave de idempotência).
 const String kShopPurchaseUnknown =
@@ -33,16 +34,14 @@ const String kShopEquipError = 'Não foi possível equipar agora. Tente de novo.
 /// Sessão que só o jogador destrava: o `AuthGate` mostra o aviso. O resto (refresh sem rede, 5xx,
 /// limite de taxa) é tratado como falha de rede.
 bool _sessionHeld(AuthException e) => switch (e.failure) {
-      AuthFailure.invalidRefresh ||
-      AuthFailure.accountBanned ||
-      AuthFailure.guestLimit =>
-        true,
-      AuthFailure.rateLimited ||
-      AuthFailure.invalidRequest ||
-      AuthFailure.network ||
-      AuthFailure.server =>
-        false,
-    };
+  AuthFailure.invalidRefresh ||
+  AuthFailure.accountBanned ||
+  AuthFailure.guestLimit => true,
+  AuthFailure.rateLimited ||
+  AuthFailure.invalidRequest ||
+  AuthFailure.network ||
+  AuthFailure.server => false,
+};
 
 class ShopController extends ChangeNotifier {
   ShopController({
@@ -52,12 +51,12 @@ class ShopController extends ChangeNotifier {
     SfxService? sfx,
     Haptics? haptics,
     String Function()? newKey,
-  })  : _api = api,
-        _equipped = equipped,
-        _wallet = wallet,
-        _sfx = sfx,
-        _haptics = haptics,
-        _newKey = newKey ?? newCommandId {
+  }) : _api = api,
+       _equipped = equipped,
+       _wallet = wallet,
+       _sfx = sfx,
+       _haptics = haptics,
+       _newKey = newKey ?? newCommandId {
     // o saldo também muda por fora da Loja (compra de fichas)
     _wallet.addListener(_notify);
   }

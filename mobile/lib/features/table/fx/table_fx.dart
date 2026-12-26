@@ -235,10 +235,10 @@ class TableFxState extends ConsumerState<TableFx>
       case PulseCue():
         _startPulse(cue);
       case ChipFlightCue() ||
-            SparksCue() ||
-            LimitRollCue() ||
-            ToastCue() ||
-            SavedGlowCue():
+          SparksCue() ||
+          LimitRollCue() ||
+          ToastCue() ||
+          SavedGlowCue():
         controller.emit(cue);
     }
   }
@@ -344,10 +344,8 @@ class TableFxState extends ConsumerState<TableFx>
           children: <Widget>[
             ValueListenableBuilder<Offset>(
               valueListenable: controller.shake,
-              builder: (context, offset, child) => Transform.translate(
-                offset: offset,
-                child: child,
-              ),
+              builder: (context, offset, child) =>
+                  Transform.translate(offset: offset, child: child),
               child: widget.child,
             ),
             if (widget.overlay != null)

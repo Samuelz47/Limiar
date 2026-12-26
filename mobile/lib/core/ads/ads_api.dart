@@ -44,8 +44,7 @@ final class AdSessionOpen extends AdSessionResult {
   final int expiresAt;
 
   @override
-  String toString() =>
-      'AdSessionOpen(slot: $slot)'; // o nonce nunca vai para log
+  String toString() => 'AdSessionOpen(slot: $slot)'; // o nonce nunca vai para log
 }
 
 final class AdSessionRefused extends AdSessionResult {

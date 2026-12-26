@@ -34,9 +34,9 @@ class _ChipsViewState extends State<ChipsView> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: widget.controller,
-        builder: (context, _) => _body(widget.controller),
-      );
+    listenable: widget.controller,
+    builder: (context, _) => _body(widget.controller),
+  );
 
   Widget _body(ChipsController c) {
     if (c.phase != ChipsPhase.ready) {
@@ -113,9 +113,7 @@ class _ChipsViewState extends State<ChipsView> {
       );
     }
     final reminded = co.hasPendingReminder;
-    if (reminded ||
-        co.hasPending ||
-        (c.offers?.pending.isNotEmpty ?? false)) {
+    if (reminded || co.hasPending || (c.offers?.pending.isNotEmpty ?? false)) {
       add('pending', <String>[
         kPendingNotice,
         if (reminded) kPendingReminderNotice,
@@ -147,15 +145,15 @@ class _ChipsViewState extends State<ChipsView> {
     if (block != ChipsBlock.none) {
       final Widget? action = switch (block) {
         ChipsBlock.age => LobbyButton(
-            key: const Key('chips-recheck-age'),
-            label: c.checkingAge ? 'CONFERINDO...' : 'CONFERIR DE NOVO',
-            onTap: c.checkingAge ? null : () => unawaited(c.recheckAge()),
-          ),
+          key: const Key('chips-recheck-age'),
+          label: c.checkingAge ? 'CONFERINDO...' : 'CONFERIR DE NOVO',
+          onTap: c.checkingAge ? null : () => unawaited(c.recheckAge()),
+        ),
         ChipsBlock.noStore || ChipsBlock.seated => LobbyButton(
-            key: const Key('chips-retry'),
-            label: 'TENTAR DE NOVO',
-            onTap: () => unawaited(c.load()),
-          ),
+          key: const Key('chips-retry'),
+          label: 'TENTAR DE NOVO',
+          onTap: () => unawaited(c.load()),
+        ),
         _ => null,
       };
       add(
@@ -171,13 +169,12 @@ class _ChipsViewState extends State<ChipsView> {
 
     final notice = c.notice;
     if (notice != null) {
-      final good = notice.kind == PurchaseNoticeKind.credited ||
+      final good =
+          notice.kind == PurchaseNoticeKind.credited ||
           notice.kind == PurchaseNoticeKind.alreadyCredited;
-      add(
-        'notice',
-        <String>[noticeText(notice, c.store)],
-        style: good ? PixelPanelStyle.positive : PixelPanelStyle.surface,
-      );
+      add('notice', <String>[
+        noticeText(notice, c.store),
+      ], style: good ? PixelPanelStyle.positive : PixelPanelStyle.surface);
     }
     return out;
   }
@@ -210,11 +207,7 @@ class _ChipsViewState extends State<ChipsView> {
             const SizedBox(height: 4),
             Text(refundStoreNotice(c.store), style: LimiarText.caption),
             const SizedBox(height: 8),
-            const _CopyLine(
-              id: 'terms',
-              label: 'Termos',
-              value: kTermsUrl,
-            ),
+            const _CopyLine(id: 'terms', label: 'Termos', value: kTermsUrl),
             const SizedBox(height: 8),
             const _CopyLine(
               id: 'support',
@@ -224,10 +217,7 @@ class _ChipsViewState extends State<ChipsView> {
             const SizedBox(height: 8),
             Text('Vendedor: ${seller.name}', style: LimiarText.caption),
             Text('CPF: ${or(seller.document)}', style: LimiarText.caption),
-            Text(
-              'Endereço: ${or(seller.address)}',
-              style: LimiarText.caption,
-            ),
+            Text('Endereço: ${or(seller.address)}', style: LimiarText.caption),
           ],
         ),
       ),
@@ -246,15 +236,16 @@ class _Pack extends StatelessWidget {
     final price = controller.priceOf(pack.sku);
     final state = controller.coordinator.stateOf(pack.sku);
     final launching = controller.coordinator.launchingSku;
-    final canBuy = controller.block == ChipsBlock.none &&
+    final canBuy =
+        controller.block == ChipsBlock.none &&
         price != null &&
         state == SkuState.none &&
         launching == null;
     final String? status = switch (state) {
-      SkuState.none => price == null &&
-              controller.block != ChipsBlock.noStore
-          ? kChipsUnavailableInStore
-          : null,
+      SkuState.none =>
+        price == null && controller.block != ChipsBlock.noStore
+            ? kChipsUnavailableInStore
+            : null,
       SkuState.sending => 'Conferindo...',
       SkuState.confirming => 'Em conferência',
       SkuState.pending => 'Pagamento pendente',
@@ -280,8 +271,9 @@ class _Pack extends StatelessWidget {
                     price,
                     key: Key('chips-price-${pack.sku}'),
                     textAlign: TextAlign.right,
-                    style:
-                        LimiarText.body.copyWith(color: LimiarColors.gold300),
+                    style: LimiarText.body.copyWith(
+                      color: LimiarColors.gold300,
+                    ),
                   ),
                 ),
               ],
@@ -299,9 +291,7 @@ class _Pack extends StatelessWidget {
               key: Key('chips-buy-${pack.sku}'),
               label: launching == pack.sku ? 'ABRINDO...' : 'COMPRAR',
               style: PixelPanelStyle.primary,
-              onTap: canBuy
-                  ? () => unawaited(controller.buy(pack.sku))
-                  : null,
+              onTap: canBuy ? () => unawaited(controller.buy(pack.sku)) : null,
             ),
           ),
         ],
@@ -332,17 +322,17 @@ class _CopyLineState extends State<_CopyLine> {
 
   @override
   Widget build(BuildContext context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Text('${widget.label}: ${widget.value}', style: LimiarText.caption),
-          const SizedBox(height: 4),
-          LobbyButton(
-            key: Key('chips-copy-${widget.id}'),
-            label: _copied ? 'COPIADO' : 'COPIAR ${widget.label.toUpperCase()}',
-            onTap: () => unawaited(_copy()),
-          ),
-        ],
-      );
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      Text('${widget.label}: ${widget.value}', style: LimiarText.caption),
+      const SizedBox(height: 4),
+      LobbyButton(
+        key: Key('chips-copy-${widget.id}'),
+        label: _copied ? 'COPIADO' : 'COPIAR ${widget.label.toUpperCase()}',
+        onTap: () => unawaited(_copy()),
+      ),
+    ],
+  );
 }
 
 class _Banner extends StatelessWidget {
@@ -360,25 +350,19 @@ class _Banner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-        liveRegion: true,
-        child: PixelPanel(
-          key: Key('chips-banner-$id'),
-          style: style,
-          paddingAp: Spacing.s3,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              for (final line in lines)
-                Text(
-                  line,
-                  style: LimiarText.body.copyWith(color: style.onFill),
-                ),
-              if (action != null) ...<Widget>[
-                const SizedBox(height: 8),
-                action!,
-              ],
-            ],
-          ),
-        ),
-      );
+    liveRegion: true,
+    child: PixelPanel(
+      key: Key('chips-banner-$id'),
+      style: style,
+      paddingAp: Spacing.s3,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          for (final line in lines)
+            Text(line, style: LimiarText.body.copyWith(color: style.onFill)),
+          if (action != null) ...<Widget>[const SizedBox(height: 8), action!],
+        ],
+      ),
+    ),
+  );
 }

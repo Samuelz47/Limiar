@@ -390,8 +390,8 @@ class _VideoSlotState extends State<_VideoSlot> {
     final textColor = used
         ? LimiarColors.text300
         : actionable
-            ? PixelPanelStyle.button.onFill
-            : PixelPanelStyle.disabled.onFill;
+        ? PixelPanelStyle.button.onFill
+        : PixelPanelStyle.disabled.onFill;
 
     Widget slot = PixelPanel(
       key: Key('slot-$index'),
@@ -413,8 +413,10 @@ class _VideoSlotState extends State<_VideoSlot> {
             const IconSprite('video', sizeAp: 12),
           const SizedBox(width: 8),
           Expanded(
-            child:
-                Text(label, style: LimiarText.label.copyWith(color: textColor)),
+            child: Text(
+              label,
+              style: LimiarText.label.copyWith(color: textColor),
+            ),
           ),
         ],
       ),
@@ -489,8 +491,11 @@ class _CountdownState extends State<Countdown> {
       child: Column(
         children: <Widget>[
           Text('Próxima recompensa em', style: LimiarText.caption),
-          Text(text,
-              key: const Key('rewards-countdown'), style: LimiarText.title,),
+          Text(
+            text,
+            key: const Key('rewards-countdown'),
+            style: LimiarText.title,
+          ),
         ],
       ),
     );
@@ -537,8 +542,9 @@ class _ErrorBanner extends StatelessWidget {
           child: Text(
             text,
             key: const Key('rewards-error'),
-            style:
-                LimiarText.body.copyWith(color: PixelPanelStyle.danger.onFill),
+            style: LimiarText.body.copyWith(
+              color: PixelPanelStyle.danger.onFill,
+            ),
           ),
         ),
       ),

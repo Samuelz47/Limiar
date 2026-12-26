@@ -45,35 +45,41 @@ void main() {
     expect(api.calls, isEmpty);
   });
 
-  test('401 → renova uma vez e repete a chamada uma vez, com o token novo',
-      () async {
-    rest
-      ..script.add(const RestResponse(401, null))
-      ..script.add(const RestResponse(200, <String, Object>{'balance': 1}));
+  test(
+    '401 → renova uma vez e repete a chamada uma vez, com o token novo',
+    () async {
+      rest
+        ..script.add(const RestResponse(401, null))
+        ..script.add(const RestResponse(200, <String, Object>{'balance': 1}));
 
-    final res = await client.send(
-      'POST',
-      '/api/rewards/daily-login/claim',
-      body: <String, String>{'k': 'v'},
-    );
+      final res = await client.send(
+        'POST',
+        '/api/rewards/daily-login/claim',
+        body: <String, String>{'k': 'v'},
+      );
 
-    expect(res.status, 200);
-    expect(api.refreshesSent, <String>['refresh-100']);
-    expect(rest.requests.map((r) => r.bearer),
-        <String?>['access-100', 'access-1'],);
-    expect(rest.requests.last.body, <String, String>{'k': 'v'});
-  });
+      expect(res.status, 200);
+      expect(api.refreshesSent, <String>['refresh-100']);
+      expect(rest.requests.map((r) => r.bearer), <String?>[
+        'access-100',
+        'access-1',
+      ]);
+      expect(rest.requests.last.body, <String, String>{'k': 'v'});
+    },
+  );
 
-  test('segundo 401 depois da repetição volta como está: sem laço de renovação',
-      () async {
-    rest
-      ..script.add(const RestResponse(401, null))
-      ..script.add(const RestResponse(401, null));
-    final res = await client.send('GET', '/api/me');
-    expect(res.status, 401);
-    expect(rest.requests, hasLength(2));
-    expect(api.refreshesSent, hasLength(1));
-  });
+  test(
+    'segundo 401 depois da repetição volta como está: sem laço de renovação',
+    () async {
+      rest
+        ..script.add(const RestResponse(401, null))
+        ..script.add(const RestResponse(401, null));
+      final res = await client.send('GET', '/api/me');
+      expect(res.status, 401);
+      expect(rest.requests, hasLength(2));
+      expect(api.refreshesSent, hasLength(1));
+    },
+  );
 
   test('várias chamadas com 401 ao mesmo tempo → UM refresh só', () async {
     api.hold = Completer<void>();
@@ -105,21 +111,26 @@ void main() {
   });
 
   test(
-      '401 com refresh recusado → aviso de sessão perdida, sem repetir a chamada',
-      () async {
-    rest.script.add(const RestResponse(401, null));
-    api.script
-        .add(const AuthException(AuthFailure.invalidRefresh, status: 401));
-    await expectLater(
-      client.send('GET', '/api/me'),
-      throwsA(
-        isA<AuthException>()
-            .having((e) => e.failure, 'failure', AuthFailure.invalidRefresh),
-      ),
-    );
-    expect(session.status, AuthStatus.sessionLost);
-    expect(rest.requests, hasLength(1));
-  });
+    '401 com refresh recusado → aviso de sessão perdida, sem repetir a chamada',
+    () async {
+      rest.script.add(const RestResponse(401, null));
+      api.script.add(
+        const AuthException(AuthFailure.invalidRefresh, status: 401),
+      );
+      await expectLater(
+        client.send('GET', '/api/me'),
+        throwsA(
+          isA<AuthException>().having(
+            (e) => e.failure,
+            'failure',
+            AuthFailure.invalidRefresh,
+          ),
+        ),
+      );
+      expect(session.status, AuthStatus.sessionLost);
+      expect(rest.requests, hasLength(1));
+    },
+  );
 }
 
 /// 401 para o token antigo (`access-100`), 200 para qualquer outro.

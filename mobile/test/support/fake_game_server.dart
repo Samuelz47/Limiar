@@ -77,11 +77,8 @@ class FakeGameServer {
   /// O servidor aplica o próximo comando, mas a resposta se perde: a rede cai antes do ack.
   bool dropBeforeNextAck = false;
 
-  Map<String, dynamic> snapshot() => turnSnapshotFrame(
-        version,
-        deadline: deadline,
-        serverTime: serverNow(),
-      );
+  Map<String, dynamic> snapshot() =>
+      turnSnapshotFrame(version, deadline: deadline, serverTime: serverNow());
 
   void install() {
     transport.onConnectAttempt = () {
@@ -90,19 +87,21 @@ class FakeGameServer {
         ..add(snapshot());
     };
     transport.autoReply['SyncClock'] = (_) => <String, dynamic>{
-          'ok': true,
-          'commandId': '00000000-0000-0000-0000-000000000000',
-          'payload': <String, dynamic>{'serverTime': serverNow()},
-          'error': null,
-        };
+      'ok': true,
+      'commandId': '00000000-0000-0000-0000-000000000000',
+      'payload': <String, dynamic>{'serverTime': serverNow()},
+      'error': null,
+    };
     transport.autoReply['Resync'] = (_) => resyncAckFrame(snapshot());
     transport.autoReply['PlaceBet'] = _placeBet;
   }
 
   Object? _placeBet(Map<String, dynamic> arg) {
     final id = arg['commandId'] as String;
-    final v =
-        applied.putIfAbsent(id, () => ++version); // repetir não aplica de novo
+    final v = applied.putIfAbsent(
+      id,
+      () => ++version,
+    ); // repetir não aplica de novo
     if (dropBeforeNextAck) {
       dropBeforeNextAck = false;
       networkDown();

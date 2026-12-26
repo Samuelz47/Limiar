@@ -18,14 +18,14 @@ void main() {
           SizedBox(width: grid.toDp(ap), height: grid.toDp(ap));
 
       Widget row(List<Widget> cards) => Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (var i = 0; i < cards.length; i++) ...[
-                if (i > 0) gap(2),
-                cards[i],
-              ],
-            ],
-          );
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < cards.length; i++) ...[
+            if (i > 0) gap(2),
+            cards[i],
+          ],
+        ],
+      );
 
       await pumpCards(
         tester,

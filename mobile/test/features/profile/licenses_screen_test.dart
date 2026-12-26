@@ -27,31 +27,34 @@ void main() {
     ),
   );
 
-  test('toda família do pubspec tem licença registrada, com o texto da OFL',
-      () async {
-    TestWidgetsFlutterBinding.ensureInitialized();
-    final families = RegExp(r'family:\s*(\w+)')
-        .allMatches(File('pubspec.yaml').readAsStringSync())
-        .map((m) => m.group(1)!)
-        .toSet();
-    expect(
-      kFontLicenses.keys.map((k) => k.replaceAll(' ', '')).toSet(),
-      families,
-    );
-    await for (final e in fontLicenses()) {
-      final text = e.paragraphs.map((p) => p.text).join('\n');
-      expect(text, contains('SIL OPEN FONT LICENSE Version 1.1'));
-      expect(text, contains('PERMISSION & CONDITIONS'));
-    }
-  });
+  test(
+    'toda família do pubspec tem licença registrada, com o texto da OFL',
+    () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final families = RegExp(r'family:\s*(\w+)')
+          .allMatches(File('pubspec.yaml').readAsStringSync())
+          .map((m) => m.group(1)!)
+          .toSet();
+      expect(
+        kFontLicenses.keys.map((k) => k.replaceAll(' ', '')).toSet(),
+        families,
+      );
+      await for (final e in fontLicenses()) {
+        final text = e.paragraphs.map((p) => p.text).join('\n');
+        expect(text, contains('SIL OPEN FONT LICENSE Version 1.1'));
+        expect(text, contains('PERMISSION & CONDITIONS'));
+      }
+    },
+  );
 
   Future<Map<String, String>> native(TargetPlatform platform) async {
     debugDefaultTargetPlatformOverride = platform;
     final byName = <String, StringBuffer>{};
     try {
       await for (final e in nativeLicenses()) {
-        (byName[e.packages.single] ??= StringBuffer())
-            .writeln(e.paragraphs.map((p) => p.text).join('\n'));
+        (byName[e.packages.single] ??= StringBuffer()).writeln(
+          e.paragraphs.map((p) => p.text).join('\n'),
+        );
       }
     } finally {
       debugDefaultTargetPlatformOverride = null;
@@ -86,7 +89,10 @@ void main() {
     expect(games, contains('SafeParcelable library'));
     final age = found['Play Age Signals (Android)']!;
     expect(age, contains('Android Software Development Kit License'));
-    expect(age, contains('Play Core Software Development Kit Terms of Service'));
+    expect(
+      age,
+      contains('Play Core Software Development Kit Terms of Service'),
+    );
     expect(age, contains('Redistributable Code'));
     final billing = found['Cobrança do Google Play (Android)']!;
     expect(billing, contains('Google Play Billing Library'));
@@ -94,7 +100,11 @@ void main() {
     expect(billing, contains('Componentes: '));
     for (final name in found.keys.skip(4).take(6)) {
       expect(found[name], contains('Apache License'), reason: name);
-      expect(found[name], contains('END OF TERMS AND CONDITIONS'), reason: name);
+      expect(
+        found[name],
+        contains('END OF TERMS AND CONDITIONS'),
+        reason: name,
+      );
     }
     expect(found['Tink (Android)'], contains('Redistribution and use'));
     expect(found['AndroidX'], contains('Redistribution and use'));
@@ -139,8 +149,9 @@ void main() {
     expect(await native(TargetPlatform.linux), isEmpty);
   });
 
-  testWidgets('P-548: os avisos nativos aparecem na tela e abrem o texto',
-      (tester) async {
+  testWidgets('P-548: os avisos nativos aparecem na tela e abrem o texto', (
+    tester,
+  ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     tester.view
       ..devicePixelRatio = 1
@@ -155,9 +166,11 @@ void main() {
         ),
       ),
     );
-    for (var i = 0;
-        i < 50 && find.byKey(const Key('licenses-list')).evaluate().isEmpty;
-        i++) {
+    for (
+      var i = 0;
+      i < 50 && find.byKey(const Key('licenses-list')).evaluate().isEmpty;
+      i++
+    ) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 100)),
       );
@@ -185,8 +198,9 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('abre, lista as fontes OFL, mostra o texto e volta',
-      (tester) async {
+  testWidgets('abre, lista as fontes OFL, mostra o texto e volta', (
+    tester,
+  ) async {
     var left = 0;
     tester.view
       ..devicePixelRatio = 1
@@ -203,9 +217,11 @@ void main() {
       ),
     );
     // o registro lê os arquivos do bundle: precisa de I/O de verdade
-    for (var i = 0;
-        i < 50 && find.byKey(const Key('licenses-list')).evaluate().isEmpty;
-        i++) {
+    for (
+      var i = 0;
+      i < 50 && find.byKey(const Key('licenses-list')).evaluate().isEmpty;
+      i++
+    ) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 100)),
       );
@@ -219,10 +235,7 @@ void main() {
 
     await tester.tap(find.text('Silkscreen'));
     await tester.pump();
-    expect(
-      find.byKey(const Key('license-text-Silkscreen')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const Key('license-text-Silkscreen')), findsOneWidget);
     expect(
       find.textContaining('The Silkscreen Project Authors'),
       findsOneWidget,
@@ -236,8 +249,9 @@ void main() {
     expect(left, 1);
   });
 
-  testWidgets('pelo app: Perfil → LICENÇAS → VOLTAR volta ao Perfil',
-      (tester) async {
+  testWidgets('pelo app: Perfil → LICENÇAS → VOLTAR volta ao Perfil', (
+    tester,
+  ) async {
     final hub = HubClient(
       transport: FakeTransport(),
       clock: ServerClock(),
@@ -253,8 +267,10 @@ void main() {
         textDirection: TextDirection.ltr,
         child: MediaQuery.fromView(
           view: tester.view,
-          child:
-              LobbyFlow(hub: hub, rest: authedFor(FakeShopServer(balance: 1))),
+          child: LobbyFlow(
+            hub: hub,
+            rest: authedFor(FakeShopServer(balance: 1)),
+          ),
         ),
       ),
     );

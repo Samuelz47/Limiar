@@ -37,17 +37,17 @@ class _Clock {
 
 /// Sessão com um access token de 10 min a partir de [clock] e o [api] de auth falso.
 AuthSession _session(_Clock clock, FakeAuthApi api) => AuthSession(
-      api: api,
-      store: MemoryTokenStore(
-        tokens: fakeTokens(
-          1,
-          expiresAt: clock.t.millisecondsSinceEpoch + 10 * 60 * 1000,
-        ),
-      ),
-      platform: 'android',
-      appVersion: '1',
-      now: clock.now,
-    );
+  api: api,
+  store: MemoryTokenStore(
+    tokens: fakeTokens(
+      1,
+      expiresAt: clock.t.millisecondsSinceEpoch + 10 * 60 * 1000,
+    ),
+  ),
+  platform: 'android',
+  appVersion: '1',
+  now: clock.now,
+);
 
 ({ShopController shop, WalletStore wallet, EquippedStore equipped}) _shopOn(
   AuthedRestClient client, {
@@ -64,23 +64,24 @@ AuthSession _session(_Clock clock, FakeAuthApi api) => AuthSession(
   return (shop: shop, wallet: wallet, equipped: equipped);
 }
 
-Iterable<File> _dartFiles(String dir) => Directory(dir)
-    .listSync(recursive: true)
-    .whereType<File>()
-    .where((f) => f.path.endsWith('.dart'));
+Iterable<File> _dartFiles(String dir) =>
+    Directory(dir)
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.dart'));
 
 String _code(String line) => line.split('//').first;
 
 void main() {
   group('SEC-R131-01: AuthException da sessão não prende a loja (P-214)', () {
-    test(
-        'SEC_R131_01_compra_com_refresh_sem_rede_libera_a_loja',
-        () async {
+    test('SEC_R131_01_compra_com_refresh_sem_rede_libera_a_loja', () async {
       final clock = _Clock();
       final auth = FakeAuthApi();
       final server = FakeShopServer(balance: 3150);
-      final client =
-          AuthedRestClient(rest: server, session: _session(clock, auth));
+      final client = AuthedRestClient(
+        rest: server,
+        session: _session(clock, auth),
+      );
       final keys = <String>[];
       final s = _shopOn(
         client,
@@ -119,48 +120,54 @@ void main() {
     });
 
     test(
-        'SEC_R131_01_primeira_abertura_sem_refresh_oferece_tentar_de_novo',
-        () async {
-      final clock = _Clock();
-      final auth = FakeAuthApi();
-      final server = FakeShopServer();
-      final client =
-          AuthedRestClient(rest: server, session: _session(clock, auth));
-      final s = _shopOn(client);
-      clock.t = clock.t.add(const Duration(minutes: 30));
-      auth.script.add(const AuthException(AuthFailure.network));
+      'SEC_R131_01_primeira_abertura_sem_refresh_oferece_tentar_de_novo',
+      () async {
+        final clock = _Clock();
+        final auth = FakeAuthApi();
+        final server = FakeShopServer();
+        final client = AuthedRestClient(
+          rest: server,
+          session: _session(clock, auth),
+        );
+        final s = _shopOn(client);
+        clock.t = clock.t.add(const Duration(minutes: 30));
+        auth.script.add(const AuthException(AuthFailure.network));
 
-      await s.shop.load();
-      expect(s.shop.phase, ShopPhase.failed);
-      expect(s.shop.error, kShopNetworkError);
-      await s.shop.load();
-      expect(s.shop.phase, ShopPhase.ready);
+        await s.shop.load();
+        expect(s.shop.phase, ShopPhase.failed);
+        expect(s.shop.error, kShopNetworkError);
+        await s.shop.load();
+        expect(s.shop.phase, ShopPhase.ready);
 
-      s.shop.dispose();
-      s.wallet.dispose();
-      s.equipped.dispose();
-    });
+        s.shop.dispose();
+        s.wallet.dispose();
+        s.equipped.dispose();
+      },
+    );
 
-    test('SEC_R131_01_compra_com_sessao_perdida_libera_a_loja (o AuthGate avisa)', () async {
-      final clock = _Clock();
-      final auth = FakeAuthApi();
-      final server = FakeShopServer(balance: 3150);
-      final s = _shopOn(
-        AuthedRestClient(rest: server, session: _session(clock, auth)),
-      );
-      await s.shop.load();
-      await s.shop.buy('back_waves');
-      clock.t = clock.t.add(const Duration(minutes: 30));
-      auth.script.add(const AuthException(AuthFailure.invalidRefresh));
+    test(
+      'SEC_R131_01_compra_com_sessao_perdida_libera_a_loja (o AuthGate avisa)',
+      () async {
+        final clock = _Clock();
+        final auth = FakeAuthApi();
+        final server = FakeShopServer(balance: 3150);
+        final s = _shopOn(
+          AuthedRestClient(rest: server, session: _session(clock, auth)),
+        );
+        await s.shop.load();
+        await s.shop.buy('back_waves');
+        clock.t = clock.t.add(const Duration(minutes: 30));
+        auth.script.add(const AuthException(AuthFailure.invalidRefresh));
 
-      await s.shop.buy('avatar_cat');
-      expect(s.shop.busySku, isNull);
-      expect(s.shop.error, isNull);
-      expect(server.debits, 1);
-      s.shop.dispose();
-      s.wallet.dispose();
-      s.equipped.dispose();
-    });
+        await s.shop.buy('avatar_cat');
+        expect(s.shop.busySku, isNull);
+        expect(s.shop.error, isNull);
+        expect(server.debits, 1);
+        s.shop.dispose();
+        s.wallet.dispose();
+        s.equipped.dispose();
+      },
+    );
 
     test('SEC_R131_01_equipar_com_refresh_sem_rede_libera_a_loja', () async {
       final clock = _Clock();
@@ -183,9 +190,7 @@ void main() {
       s.equipped.dispose();
     });
 
-    test(
-        'controle: sem rede na própria chamada (RestNetworkException) a loja se recupera',
-        () async {
+    test('controle: sem rede na própria chamada (RestNetworkException) a loja se recupera', () async {
       final server = FakeShopServer(balance: 3150)..dropPurchaseResponses = 1;
       final s = _shopOn(authedFor(server));
       await s.shop.load();
@@ -203,9 +208,7 @@ void main() {
   });
 
   group('#131: o cliente não calcula saldo nem posse (regra de ouro 1)', () {
-    test(
-        'o saldo mostrado depois da compra é o número do servidor, mesmo que não "feche a conta"',
-        () async {
+    test('o saldo mostrado depois da compra é o número do servidor, mesmo que não "feche a conta"', () async {
       // Servidor que devolve um saldo que não é `antes − preço` (ex.: um crédito de vídeo entrou no
       // meio): o app mostra o do servidor, nunca o que calcularia.
       final server = _OddBalanceServer();
@@ -220,35 +223,34 @@ void main() {
     });
 
     test(
-        'a compra leva só sku e idempotencyKey (nada de preço, saldo ou posse)',
-        () async {
-      final server = FakeShopServer(balance: 50000);
-      final s = _shopOn(authedFor(server), newKey: newCommandId);
-      await s.shop.load();
-      await s.shop.buy('back_waves');
-      await s.shop.buy('avatar_cat');
-      final buys = server.requests
-          .where((r) => r.path == '/api/shop/purchase')
-          .map((r) => r.body! as Map<String, dynamic>)
-          .toList();
-      expect(buys, hasLength(2));
-      final uuid = RegExp(
-        r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
-      );
-      for (final b in buys) {
-        expect(b.keys.toSet(), <String>{'sku', 'idempotencyKey'});
-        // o servidor só aceita uuid (`Guid.TryParse`), e a chave sai do `Random.secure`
-        expect(uuid.hasMatch(b['idempotencyKey'] as String), isTrue);
-      }
-      expect(buys[0]['idempotencyKey'], isNot(buys[1]['idempotencyKey']));
-      s.shop.dispose();
-      s.wallet.dispose();
-      s.equipped.dispose();
-    });
+      'a compra leva só sku e idempotencyKey (nada de preço, saldo ou posse)',
+      () async {
+        final server = FakeShopServer(balance: 50000);
+        final s = _shopOn(authedFor(server), newKey: newCommandId);
+        await s.shop.load();
+        await s.shop.buy('back_waves');
+        await s.shop.buy('avatar_cat');
+        final buys = server.requests
+            .where((r) => r.path == '/api/shop/purchase')
+            .map((r) => r.body! as Map<String, dynamic>)
+            .toList();
+        expect(buys, hasLength(2));
+        final uuid = RegExp(
+          r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+        );
+        for (final b in buys) {
+          expect(b.keys.toSet(), <String>{'sku', 'idempotencyKey'});
+          // o servidor só aceita uuid (`Guid.TryParse`), e a chave sai do `Random.secure`
+          expect(uuid.hasMatch(b['idempotencyKey'] as String), isTrue);
+        }
+        expect(buys[0]['idempotencyKey'], isNot(buys[1]['idempotencyKey']));
+        s.shop.dispose();
+        s.wallet.dispose();
+        s.equipped.dispose();
+      },
+    );
 
-    test(
-        'nenhuma conta com saldo ou preço no código da loja, do perfil e do lobby',
-        () {
+    test('nenhuma conta com saldo ou preço no código da loja, do perfil e do lobby', () {
       // Saldo e preço só são lidos e mostrados. Uma soma ou subtração com eles é o cliente
       // calculando saldo (o servidor manda o número pronto).
       // Linha que cita saldo/preço (fora de string) e tem operador aritmético (`a - b`, `-=`, `+=`).
@@ -278,9 +280,7 @@ void main() {
   });
 
   group('#132: consentimento e escopo dos anúncios', () {
-    test(
-        'só a fábrica monta o RewardedService (ninguém pula o UMP nem o ID por flavor)',
-        () {
+    test('só a fábrica monta o RewardedService (ninguém pula o UMP nem o ID por flavor)', () {
       // O #131 ligou o vídeo ao app (`bootstrap.dart` → `createRewardedService`): todo build com
       // conta guest alcança a tela de Recompensas. A fábrica é o único lugar que escolhe o gateway
       // de consentimento (UMP) e o ID do bloco (`rewardedAdUnitId`, que recusa o de teste em prod).
@@ -297,8 +297,8 @@ void main() {
             f.path,
       ];
       expect(hits, isEmpty, reason: hits.join('\n'));
-      final factory =
-          File('lib/core/ads/rewarded_factory.dart').readAsStringSync();
+      final factory = File('lib/core/ads/rewarded_factory.dart')
+          .readAsStringSync();
       expect(factory, contains('consent ?? UmpConsentGateway('));
       expect(factory, contains('rewardedAdUnitId(flavor: f'));
       final bootstrap = File('lib/app/bootstrap.dart').readAsStringSync();
@@ -316,9 +316,7 @@ void main() {
       expect(bootstrap, isNot(contains('gateway:')));
     });
 
-    test(
-        'o pedido não personalizado depende só do estado do UMP, sem atalho no gateway',
-        () {
+    test('o pedido não personalizado depende só do estado do UMP, sem atalho no gateway', () {
       final src = File('lib/core/ads/admob_gateway.dart')
           .readAsLinesSync()
           .map(_code)
@@ -326,14 +324,12 @@ void main() {
       // um único `AdRequest`, ligado ao `personalized` que o serviço calcula do consentimento
       expect(RegExp(r'\bAdRequest\(').allMatches(src), hasLength(1));
       expect(src, contains('AdRequest(nonPersonalizedAds: !personalized)'));
-      final service =
-          File('lib/core/ads/rewarded_service.dart').readAsStringSync();
+      final service = File('lib/core/ads/rewarded_service.dart')
+          .readAsStringSync();
       expect(service, contains('personalized: consent.personalized'));
     });
 
-    test(
-        'SEC_R132_02_opcoes_de_privacidade_atualizam_o_consentimento_antes_de_ler',
-        () {
+    test('SEC_R132_02_opcoes_de_privacidade_atualizam_o_consentimento_antes_de_ler', () {
       final src = File('lib/core/ads/consent_gateway.dart').readAsStringSync();
       final start = src.indexOf('Future<bool> privacyOptionsRequired()');
       expect(start, isNonNegative);
@@ -366,10 +362,9 @@ class _OddBalanceServer extends FakeShopServer {
     final res = await super.send(r);
     if (r.path == '/api/shop/purchase' && res.ok) {
       balance = balanceAfter;
-      return const RestResponse(
-        200,
-        <String, Object?>{'balance': balanceAfter},
-      );
+      return const RestResponse(200, <String, Object?>{
+        'balance': balanceAfter,
+      });
     }
     return res;
   }

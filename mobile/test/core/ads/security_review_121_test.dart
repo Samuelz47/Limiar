@@ -33,79 +33,84 @@ final RegExp _forbiddenExtra = RegExp(
 /// O canal de plataforma do plugin: chamá-lo à mão contorna a guarda por nome de classe.
 const String _pluginChannel = 'plugins.flutter.io/google_mobile_ads';
 
-Iterable<File> _dartFiles(String dir) => Directory(dir)
-    .listSync(recursive: true)
-    .whereType<File>()
-    .where((f) => f.path.endsWith('.dart'));
+Iterable<File> _dartFiles(String dir) =>
+    Directory(dir)
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.dart'));
 
 String _code(String line) => line.split('//').first;
 
 void main() {
   group(
-      'SEC-R121-01: escopo só Rewarded, nomes que a guarda do #121 não conhece',
-      () {
-    test('nenhum preloader, fluid, listener de banner/nativo no código do app',
+    'SEC-R121-01: escopo só Rewarded, nomes que a guarda do #121 não conhece',
+    () {
+      test(
+        'nenhum preloader, fluid, listener de banner/nativo no código do app',
         () {
-      final hits = <String>[];
-      for (final f in _dartFiles('lib')) {
-        final lines = f.readAsLinesSync();
-        for (var i = 0; i < lines.length; i++) {
-          if (_forbiddenExtra.hasMatch(_code(lines[i]))) {
-            hits.add('${f.path}:${i + 1}: ${lines[i].trim()}');
+          final hits = <String>[];
+          for (final f in _dartFiles('lib')) {
+            final lines = f.readAsLinesSync();
+            for (var i = 0; i < lines.length; i++) {
+              if (_forbiddenExtra.hasMatch(_code(lines[i]))) {
+                hits.add('${f.path}:${i + 1}: ${lines[i].trim()}');
+              }
+            }
           }
-        }
-      }
-      expect(hits, isEmpty, reason: hits.join('\n'));
-    });
-
-    test('ninguém fala com o canal de plataforma do plugin de anúncios', () {
-      final hits = <String>[
-        for (final f in _dartFiles('lib'))
-          if (f.readAsStringSync().contains(_pluginChannel)) f.path,
-      ];
-      expect(hits, isEmpty);
-    });
-
-    test('o gateway só usa símbolos do SDK ligados ao Rewarded', () {
-      // Lista fechada: um símbolo novo do SDK no gateway pede revisão do Security.
-      const allowed = <String>{
-        'MobileAds',
-        'RewardedAd',
-        'AdRequest',
-        'RewardedAdLoadCallback',
-        'FullScreenContentCallback',
-        'ServerSideVerificationOptions',
-        'AdWithoutView',
-        'RewardItem',
-        // P-530 (D-201): teto de classificação; não pede nem mostra anúncio.
-        'MaxAdContentRating',
-      };
-      final src = File('lib/core/ads/admob_gateway.dart')
-          .readAsLinesSync()
-          .map(_code)
-          .join('\n');
-      // Tipos do SDK citados no código: maiúscula + `Ad`/`Mobile`/`Reward`/`Server`/`FullScreen`.
-      final used = RegExp(
-        r'\b((?:[A-Z][A-Za-z]*)?(?:Ad|Ads|Reward|Verification|FullScreen)[A-Za-z]*)\b',
-      )
-          .allMatches(src)
-          .map((m) => m.group(1)!)
-          .where((s) => s.startsWith(RegExp('[A-Z]')))
-          // tipos do próprio app (rewarded_service.dart)
-          .where(
-            (s) =>
-                !s.startsWith('AdRun') &&
-                s != 'RewardedAdGateway' &&
-                s != 'AdMobRewardedGateway',
-          )
-          .toSet();
-      expect(
-        used.difference(allowed),
-        isEmpty,
-        reason: 'símbolos novos: $used',
+          expect(hits, isEmpty, reason: hits.join('\n'));
+        },
       );
-    });
-  });
+
+      test('ninguém fala com o canal de plataforma do plugin de anúncios', () {
+        final hits = <String>[
+          for (final f in _dartFiles('lib'))
+            if (f.readAsStringSync().contains(_pluginChannel)) f.path,
+        ];
+        expect(hits, isEmpty);
+      });
+
+      test('o gateway só usa símbolos do SDK ligados ao Rewarded', () {
+        // Lista fechada: um símbolo novo do SDK no gateway pede revisão do Security.
+        const allowed = <String>{
+          'MobileAds',
+          'RewardedAd',
+          'AdRequest',
+          'RewardedAdLoadCallback',
+          'FullScreenContentCallback',
+          'ServerSideVerificationOptions',
+          'AdWithoutView',
+          'RewardItem',
+          // P-530 (D-201): teto de classificação; não pede nem mostra anúncio.
+          'MaxAdContentRating',
+        };
+        final src = File('lib/core/ads/admob_gateway.dart')
+            .readAsLinesSync()
+            .map(_code)
+            .join('\n');
+        // Tipos do SDK citados no código: maiúscula + `Ad`/`Mobile`/`Reward`/`Server`/`FullScreen`.
+        final used =
+            RegExp(
+                  r'\b((?:[A-Z][A-Za-z]*)?(?:Ad|Ads|Reward|Verification|FullScreen)[A-Za-z]*)\b',
+                )
+                .allMatches(src)
+                .map((m) => m.group(1)!)
+                .where((s) => s.startsWith(RegExp('[A-Z]')))
+                // tipos do próprio app (rewarded_service.dart)
+                .where(
+                  (s) =>
+                      !s.startsWith('AdRun') &&
+                      s != 'RewardedAdGateway' &&
+                      s != 'AdMobRewardedGateway',
+                )
+                .toSet();
+        expect(
+          used.difference(allowed),
+          isEmpty,
+          reason: 'símbolos novos: $used',
+        );
+      });
+    },
+  );
 
   group('M4-T28: o gateway do UMP (consent_gateway.dart)', () {
     test('só usa símbolos de consentimento do SDK, nenhum de anúncio', () {
@@ -127,8 +132,11 @@ void main() {
       final used = RegExp(
         r'\b(Consent[A-Za-z]*|FormError|DebugGeography|PrivacyOptions[A-Za-z]*|UserMessaging[A-Za-z]*)\b',
       ).allMatches(src).map((m) => m.group(1)!).toSet();
-      expect(used.difference(allowed), isEmpty,
-          reason: 'símbolos novos: $used',);
+      expect(
+        used.difference(allowed),
+        isEmpty,
+        reason: 'símbolos novos: $used',
+      );
       // Nada de anúncio: o `MobileAds.initialize` e o pedido ficam no admob_gateway.dart.
       final adSymbols = RegExp(
         r'\b(MobileAds|RewardedAd|AdRequest|RewardItem|ServerSideVerificationOptions|'
@@ -137,19 +145,15 @@ void main() {
       expect(adSymbols, isEmpty);
     });
 
-    test(
-        'o consentimento não inicializa nem pede anúncio: o init fica no admob_gateway.dart',
-        () {
-      final consent =
-          File('lib/core/ads/consent_gateway.dart').readAsStringSync();
+    test('o consentimento não inicializa nem pede anúncio: o init fica no admob_gateway.dart', () {
+      final consent = File('lib/core/ads/consent_gateway.dart')
+          .readAsStringSync();
       expect(consent, isNot(contains('.initialize(')));
       expect(consent, isNot(contains('.load(')));
     });
   });
 
-  group(
-      'SEC-R121-02: IDs de teste num build de produção (P-196, fechado na M4-T28)',
-      () {
+  group('SEC-R121-02: IDs de teste num build de produção (P-196, fechado na M4-T28)', () {
     test('SEC_R121_02_prod_recusa_o_bloco_de_teste_do_google (invertido)', () {
       for (final ios in <bool>[false, true]) {
         expect(
@@ -174,9 +178,7 @@ void main() {
       );
     });
 
-    test(
-        'SEC_R121_02_release_xcconfig_deixa_o_id_real_entrar_por_arquivo_local (invertido)',
-        () {
+    test('SEC_R121_02_release_xcconfig_deixa_o_id_real_entrar_por_arquivo_local (invertido)', () {
       final release = File('ios/Flutter/Release.xcconfig').readAsStringSync();
       // O padrão local continua o de teste, mas há um `#include?` de um arquivo fora do git DEPOIS
       // dele (como o Signing.xcconfig), de modo que o ID real do release o substitui.
@@ -216,9 +218,7 @@ void main() {
   });
 
   group('Permissões nativas (#121, M4-T28 / P-198)', () {
-    test(
-        'o manifesto do app declara INTERNET e AD_ID, mais nada (o resto vem do SDK)',
-        () {
+    test('o manifesto do app declara INTERNET e AD_ID, mais nada (o resto vem do SDK)', () {
       // sem os comentários XML (o do AD_ID cita o `tools:node` para explicar)
       final manifest = File('android/app/src/main/AndroidManifest.xml')
           .readAsStringSync()
@@ -248,9 +248,7 @@ void main() {
       expect(manifest, isNot(contains('tools:remove')));
     });
 
-    test(
-        'o Info.plist só pede o rastreamento do ATT, nenhuma permissão de dispositivo',
-        () {
+    test('o Info.plist só pede o rastreamento do ATT, nenhuma permissão de dispositivo', () {
       final plist = File('ios/Runner/Info.plist').readAsStringSync();
       final usage = RegExp(r'<key>(NS[A-Za-z]+UsageDescription)</key>')
           .allMatches(plist)

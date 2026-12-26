@@ -41,9 +41,7 @@ void main() {
     expect(await store.readDeviceId(), 'abc12345');
   });
 
-  test(
-      'generateDeviceId: 32 hex, dentro de 03 §3.7 (8–128 ASCII visíveis), sem repetir',
-      () {
+  test('generateDeviceId: 32 hex, dentro de 03 §3.7 (8–128 ASCII visíveis), sem repetir', () {
     final ids = <String>{for (var i = 0; i < 50; i++) generateDeviceId()};
     expect(ids, hasLength(50));
     for (final id in ids) {

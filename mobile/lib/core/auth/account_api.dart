@@ -226,10 +226,7 @@ class HttpAccountApi implements AccountApi {
         'POST',
         '/api/auth/link/${provider.path}',
         bearer: access,
-        body: <String, Object>{
-          'refreshToken': refreshToken,
-          'proof': proof,
-        },
+        body: <String, Object>{'refreshToken': refreshToken, 'proof': proof},
       ),
     );
     if (res.ok) return null;
@@ -316,8 +313,8 @@ class HttpAccountApi implements AccountApi {
     final code = res.errorCode;
     final failure = switch ((res.status, code)) {
       (401, 'INVALID_REFRESH') => AccountFailure.invalidRefresh,
-      (401, 'INVALID_PROOF') || (401, 'PROOF_USED') =>
-        AccountFailure.invalidProof,
+      (401, 'INVALID_PROOF') ||
+      (401, 'PROOF_USED') => AccountFailure.invalidProof,
       (401, 'INVALID_TICKET') => AccountFailure.invalidTicket,
       (401, _) => AccountFailure.accessRejected,
       (403, 'ACCOUNT_BANNED') => AccountFailure.banned,
