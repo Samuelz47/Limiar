@@ -40,10 +40,10 @@ class FakeCommands implements TableCommands {
 
   CommandAck ok(String id) => CommandAck(ok: true, commandId: id);
 
-  CommandAck failure(String id, String code) => CommandAck(
+  CommandAck failure(String id, String code, {String? reason}) => CommandAck(
         ok: false,
         commandId: id,
-        error: ErrorDto(code: code, message: 'x'),
+        error: ErrorDto(code: code, message: 'x', reason: reason),
       );
 
   Future<CommandAck> _answer(
@@ -204,6 +204,19 @@ const BettingLegalDto kLegalCall = BettingLegalDto(
   minRaiseTo: 80,
   maxRaiseTo: 590,
   allInAmount: 590,
+);
+
+/// [kLegalCall] com os alvos prontos dos atalhos (valores sem relação com conta nenhuma).
+const BettingLegalDto kLegalShortcuts = BettingLegalDto(
+  canCheck: false,
+  callAmount: 40,
+  canFold: true,
+  minBet: null,
+  minRaiseTo: 80,
+  maxRaiseTo: 590,
+  allInAmount: 590,
+  halfPotTo: 137,
+  potTo: 421,
 );
 
 const HitOrStayLegalDto kLegalHit = HitOrStayLegalDto(

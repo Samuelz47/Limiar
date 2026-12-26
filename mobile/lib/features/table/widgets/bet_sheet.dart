@@ -3,9 +3,9 @@
 /// de aposta.
 ///
 /// Todo número vem do servidor: o intervalo do slider é `minBet`/`minRaiseTo` até `maxRaiseTo`
-/// do `legal`; o all-in, `allInAmount`. O cliente não calcula pote nem valor de atalho: `½ POTE`
-/// e `POTE` só ligam se quem monta o sheet receber o valor pronto (hoje o contrato não o traz;
-/// ver [BetSheet.halfPotTo]). O slider dá `selectionClick` a cada 10% do range (M3-T10).
+/// do `legal`; o all-in, `allInAmount`; `½ POTE` e `POTE`, `halfPotTo`/`potTo`. O cliente não
+/// calcula pote nem valor de atalho (ver [BetSheet.halfPotTo]). O slider dá `selectionClick` a cada
+/// 10% do range (M3-T10).
 library;
 
 import 'package:flutter/widgets.dart';
@@ -95,6 +95,8 @@ class TableSheets extends ConsumerWidget {
       child: BetSheet(
         key: ValueKey<int>(open.turnId),
         legal: open.legal,
+        halfPotTo: open.legal.halfPotTo,
+        potTo: open.legal.potTo,
         sending: ui.sending == ActionKeys.bet,
         header: SizedBox(
           height: turnStripHeightDp(context),
@@ -270,8 +272,8 @@ class BetSheet extends StatefulWidget {
   final bool sending;
   final Widget? header;
 
-  /// Valores prontos de `½ POTE` e `POTE` (total na rodada). O contrato atual não os envia e o
-  /// cliente não calcula pote (`AGENTS.md` §4, regra 1): `null` = atalho desabilitado.
+  /// `Legal.halfPotTo`/`potTo` (docs/03 §3.5): o `amount` a mandar em `bet`/`raise`. O cliente não
+  /// calcula pote (`AGENTS.md` §4, regra 1): `null` (ou servidor antigo) = atalho desabilitado.
   final int? halfPotTo;
   final int? potTo;
 

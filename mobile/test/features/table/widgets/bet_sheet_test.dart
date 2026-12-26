@@ -5,6 +5,7 @@ import 'package:limiar/core/pixel/pixel.dart';
 import 'package:limiar/core/pixel/pixel_slider.dart';
 import 'package:limiar/features/table/state/table_state.dart';
 import 'package:limiar/features/table/widgets/action_bar.dart';
+import 'package:limiar/features/table/widgets/action_bar_controller.dart';
 import 'package:limiar/features/table/widgets/bet_sheet.dart';
 
 import '../../../support/action_harness.dart';
@@ -158,13 +159,31 @@ void main() {
     expect(buttonByKey(tester, SheetKeys.allIn).onTap, isNull);
   });
 
-  testWidgets('½ POTE e POTE ficam desabilitados: o contrato não traz o valor',
-      (
+  testWidgets('Legal sem halfPotTo/potTo: os atalhos ficam desabilitados', (
     tester,
   ) async {
     await open(tester, kLegalCheck);
     expect(buttonByKey(tester, SheetKeys.halfPot).onTap, isNull);
     expect(buttonByKey(tester, SheetKeys.fullPot).onTap, isNull);
+  });
+
+  testWidgets('1/2 POTE e POTE mandam o amount que veio no legal', (
+    tester,
+  ) async {
+    for (final (key, expected) in <(Key, int)>[
+      (SheetKeys.halfPot, 137),
+      (SheetKeys.fullPot, 421),
+    ]) {
+      await tester.pumpWidget(const SizedBox());
+      final cmds = await open(tester, kLegalShortcuts);
+      await tester.tap(find.byKey(key));
+      await tester.pump();
+      expect(_shown(tester), '$expected');
+      await tester.tap(find.byKey(SheetKeys.confirm));
+      await tester.pump();
+      expect(cmds.sent.single.args['action'], BetAction.raise);
+      expect(cmds.sent.single.args['amount'], expected);
+    }
   });
 
   testWidgets('só resta o all-in: mostra o valor do servidor e confirma allIn',
@@ -324,6 +343,43 @@ void main() {
       expect(cmds.sent.single.name, 'rebuy');
       expect(cmds.sent.single.args['amount'], 1000);
     });
+
+    for (final (reason, code, text) in <(String?, String, String)>[
+      (
+        ErrorReasons.rebuyPending,
+        ErrorCodes.serverDraining,
+        'A recompra não entrou na mesa. Se o valor saiu da carteira, '
+            'ele volta sozinho.',
+      ),
+      (
+        ErrorReasons.tableSuspended,
+        ErrorCodes.serverDraining,
+        'Esta mesa vai encerrar. Não há recompra nela.',
+      ),
+      (
+        'MOTIVO_NOVO',
+        ErrorCodes.serverDraining,
+        'Servidor em manutenção. Tente em instantes.',
+      ),
+      (
+        null,
+        ErrorCodes.insufficientBalance,
+        'Fichas insuficientes.',
+      ),
+    ]) {
+      testWidgets('recompra recusada com reason $reason: texto certo', (
+        tester,
+      ) async {
+        final cmds = await openOffer(tester);
+        cmds.nextAck = (id) => cmds.failure(id, code, reason: reason);
+        await tester.tap(find.byKey(SheetKeys.rebuyConfirm));
+        await tester.pump();
+        await tester.pump();
+        expect(find.text(text), findsOneWidget);
+        await tester.pump(kReasonToastDuration);
+        expect(find.text(text), findsNothing);
+      });
+    }
 
     testWidgets('SAIR chama o LeaveTable; sem onLeave fica desabilitado', (
       tester,

@@ -5,9 +5,12 @@
 /// cada um com `reduceTable` (table_reducer.dart) e expõe seletores por assento para a mesa reconstruir só o que mudou.
 library;
 
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../contracts/contracts.dart';
+import '../layout/table_clock.dart';
 import 'table_reducer.dart' as reducer;
 import 'table_state.dart';
 
@@ -22,15 +25,22 @@ final tableEventsProvider = Provider<Stream<EventEnvelope>>(
   ),
 );
 
+/// Maior espera entre duas olhadas no relógio até o `payoutAt`: o `offset` pode mudar no meio
+/// (amostras de `SyncClock` chegam depois do snapshot).
+const Duration kPayoutPoll = Duration(milliseconds: 250);
+
 /// Estado da mesa (`null` até o primeiro `TableSnapshot`).
 final tableStoreProvider =
     NotifierProvider<TableStore, TableState?>(TableStore.new);
 
 class TableStore extends Notifier<TableState?> {
+  Timer? _payout;
+
   @override
   TableState? build() {
     final sub = ref.watch(tableEventsProvider).listen(apply);
     ref.onDispose(sub.cancel);
+    ref.onDispose(() => _payout?.cancel());
     return null;
   }
 
@@ -38,6 +48,26 @@ class TableStore extends Notifier<TableState?> {
   void apply(EventEnvelope e) {
     final next = reducer.reduceTable(state, e);
     if (!identical(next, state)) state = next;
+    _watchPayout();
+  }
+
+  /// Passa a fase a `Payout` quando o relógio do servidor chega no `ending.payoutAt`.
+  void _watchPayout() {
+    _payout?.cancel();
+    _payout = null;
+    final s = state;
+    final ending = s?.view.ending;
+    if (s == null ||
+        ending == null ||
+        s.view.phase != reducer.TablePhases.showdown) {
+      return;
+    }
+    final left = ref.read(serverClockProvider).remaining(ending.payoutAt);
+    if (left == Duration.zero) {
+      state = reducer.enterPayout(s);
+      return;
+    }
+    _payout = Timer(left < kPayoutPoll ? left : kPayoutPoll, _watchPayout);
   }
 
   /// Registra a escolha da própria carta depois do ack `ok` do `ChooseReveal`.
@@ -47,7 +77,10 @@ class TableStore extends Notifier<TableState?> {
   }
 
   /// Esquece a mesa (saiu, foi removido, `Resync` → `NOT_SEATED`).
-  void clear() => state = null;
+  void clear() {
+    state = null;
+    _watchPayout();
+  }
 }
 
 // ---------------------------------------------------------------- seletores

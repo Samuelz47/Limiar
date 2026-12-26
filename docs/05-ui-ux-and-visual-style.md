@@ -266,13 +266,15 @@ Posições dos oponentes por tamanho de mesa (o jogador local fica sempre embaix
 | `ChoosingReveal` | Tira de status: "ESCOLHA A CARTA PARA MOSTRAR" e, sob o leque, a dica "TOQUE NUMA CARTA" no lugar da legenda `NA MÃO`, em `gold300`, até haver uma carta tocada (D-049). A carta tocada sobe (seleção). Botão primário `MOSTRAR` (dourado), habilitado após a seleção. Dá para trocar até o fim do tempo. Depois do `MOSTRAR` aceito pelo servidor (`yourChoice.slot` preenchido), a tira passa a "AGUARDANDO OS OUTROS JOGADORES" |
 | `Betting`, `toCall == 0` | `PASSAR` (secundário) · `APOSTAR ▲` (primário). Sem `DESISTIR` (D-006) |
 | `Betting`, `toCall > 0` | `DESISTIR` (secundário, carmesim no texto) · `PAGAR {x}` (secundário) · `AUMENTAR ▲` (primário) |
-| Sheet de aposta (sobe acima da barra) | Valor em `PixelDigits` escala 3 · `PixelSlider` de `minBet/minRaiseTo` até `allInAmount` · atalhos `½ POTE`, `POTE`, `ALL-IN` · `CONFIRMAR`. Arrastar para baixo fecha |
+| Sheet de aposta (sobe acima da barra) | Valor em `PixelDigits` escala 3 · `PixelSlider` de `minBet/minRaiseTo` até `allInAmount` · atalhos `½ POTE`, `POTE`, `ALL-IN` · `CONFIRMAR`. Arrastar para baixo fecha. Os valores de `½ POTE` e `POTE` são o `halfPotTo` e o `potTo` do `legal` (o `amount` que o app manda); `null` = atalho desabilitado (D-231) |
 | `HitOrStay` | `PUXAR` e `PARAR` grandes, 50/50, `buttonLg` |
 | Fim da mão | Resultado no centro e destaque de quem ganhou (§4.4). A barra fica **sem botões** até a próxima mão: `SAIR DA MESA` não mora mais aqui (§4.4, D-049) |
 | `RebuyOffer` | Sheet: slider de recompra (`min`–`max`), `RECOMPRAR` / `SAIR` |
 
 - Os botões habilitados vêm **só** do objeto `legal` do servidor. Sem `legal` → nada habilitado.
 - O toque envia o comando e deixa o botão em estado "enviando" (pressionado, sem spinner) até o ack. Com erro, volta e mostra um toast curto.
+- **Motivo do erro** (`error.reason`, `03` §3.4, D-231): quando vem um motivo conhecido, o toast usa o texto dele e fica 6 s em vez de 3 (é sobre dinheiro). `REBUY_PENDING`: `A recompra não entrou na mesa. Se o valor saiu da carteira, ele volta sozinho.` `TABLE_SUSPENDED`: `Esta mesa vai encerrar. Não há recompra nela.` Motivo desconhecido: o texto do `code`.
+- **Fichas e fim da mão** (`03` §3.6, regras 6 a 8): o app copia `stack`, `handContrib` e `status` dos eventos, limpa a mesa no `handCleared` e passa de `Showdown` a `Payout` quando o relógio do servidor chega no `payoutAt` (também depois de reconectar, pelo `ending` do snapshot). O estouro e o "SALVO!" (§5.2) seguem pela soma local, só cosmética.
 
 ### 4.2 Outras telas (layout resumido)
 
@@ -298,6 +300,13 @@ O cliente não decide nada disso (`AGENTS.md` §4, regra 1): ele só reage ao qu
 Depois do `JOGAR AQUI`, o cliente pede o estado de novo (o servidor manda o `TableSnapshot` ao conectar se o jogador ainda está sentado; senão vale o aviso abaixo).
 
 **Aviso "você não está mais na mesa"** (P-33): se o `Resync` volta `NOT_SEATED` enquanto o cliente achava que o jogador estava sentado (saiu por AFK ou falta de fichas enquanto estava offline, e o `PlayerRemoved` se perdeu), o app **descarta a mesa e volta ao lobby**, e mostra no lobby o painel de aviso (o mesmo painel `danger` das mensagens de erro do lobby, região viva para leitor de tela) com o texto `Você não está mais nessa mesa.` O aviso fica até o jogador tocar em `JOGAR` (some ao iniciar a ação). Se o jogador mesmo pediu para sair (`LeaveTable` em andamento), volta ao lobby sem aviso.
+
+**Aviso de mesa** (`ServerNotice`, `03` §3.6; D-231): painel `sheet` sobre um véu que engole o toque, título em `LimiarText.title`, texto em `LimiarText.body`, um botão `ENTENDI`, região viva para leitor de tela. Sem timer, sem haptic e sem asset novo. Cada aviso aparece **uma vez por mesa** (mesmo repetido ou logo depois do snapshot) e fica até o toque, também depois da volta ao lobby. O voltar do sistema só fecha o aviso. Código desconhecido é ignorado.
+
+| `code` | Quando aparece | Título | Texto |
+|---|---|---|---|
+| `TABLE_SUSPENDED` | `tableId` da mesa atual | `A MESA VAI ENCERRAR` | `Houve uma falha no servidor. A mão em andamento não conta. Você recebe o último valor gravado, que pode ser diferente do que aparece na mesa.` |
+| `DRAINING` | Jogador numa mesa (não aparece no lobby). Se a mesma mesa for suspensa, vale o texto de suspensão | `MANUTENÇÃO` | `A mesa encerra no fim desta mão e suas fichas voltam para a carteira.` |
 
 **Mesa sem snapshot** (P-34): "Sincronizando a mesa..." é só um estado de passagem. Se a mesa deve aparecer e o cliente não tem snapshot (ele chegou antes de a tela existir), o cliente pede `Resync`; se a chamada falhar, pede de novo quando a conexão voltar. A resposta é um snapshot (a mesa aparece) ou `NOT_SEATED` (aviso acima).
 
@@ -886,3 +895,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior da mesa; fora dela, n
 | 2026-12-25 | D-215 | §4.10 (novo): compra de fichas no app (M4-T40): aba Fichas na Loja, textos obrigatórios, estados, recusas por código do servidor, retomada, recado de idade; §4.6 deixa de dizer "nem IAP" e §4.2 cita a aba. **Dependência nova:** `in_app_purchase` 3.3.2 (+ `_android` 0.5.5, `_storekit` 0.4.17+1, `_platform_interface` 1.4.1), com `billing` 9.1.0 no Android. Sem asset novo | Mobile & Game Feel Dev |
 | 2026-12-25 | D-215 | §4.10: ajustes da revisão do Security (#253): na Apple a recusada com `finish: true` é finalizada depois do `ENTENDI`; cobrança abrindo segura sala, troca e exclusão de conta (até 60 s); prazo de 15 s nas perguntas à loja; textos de outra conta, reembolsada e `INVALID_RECEIPT` repetido; pendência sem recibo esquecida ao reabrir a aba; `intentId` que não é uuid não cobra | Mobile & Game Feel Dev |
 | 2026-12-26 | D-220 | §4.10.6 (novo, P-657): na Apple, o aviso de pagamento pendente sobrevive a fechar o app, por até 24 h (o prazo do "Pedir para comprar"), por conta, apagado na exclusão; só aviso, sem apagar pacote nem decidir compra; §4.10.3 (linha "Pendente") e §4.10.5 ajustados. Google não muda. Sem asset novo | Mobile & Game Feel Dev |
+| 2026-12-26 | D-231 | App no contrato da D-228 e no `TableSnapshot.ending` (P-28 a P-30, P-40, P-142, P-151, P-710): §4.1 (atalhos `½ POTE`/`POTE` pelo `legal`, texto por `error.reason`, fichas e `payoutAt` copiados do servidor) e §4.3 (aviso de mesa suspensa e de manutenção). Goldens novos do sheet com atalhos e do aviso. Sem asset novo e sem mudança de `protocolVersion` | Mobile & Game Feel Dev |

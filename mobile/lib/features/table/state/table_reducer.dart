@@ -4,10 +4,10 @@
 /// de um valor que o evento traz (`stack`, `roundContrib`, `currentBet`, `pots`, cartas, `turn`…) ou
 /// da regra de projeção do snapshot (docs/03 §3.5/§3.6 e `SeatProjection` do servidor): qual carta
 /// aparece para quem, o `status` pela ordem `folded > allIn > stayed > active`, e o que zera entre
-/// mãos. Os únicos ajustes por diferença são fichas que o evento diz que saíram ou voltaram
-/// (`AntesPosted.amount`, `BetPlaced.chipsAdded`, `uncalledReturned.amount`), aplicadas a `stack` e
-/// `handContrib` quando o payload não traz o valor final (pendência de contrato no relatório da
-/// M3-T5). Nenhum vencedor, pote, total de mão ou legalidade é calculado aqui.
+/// mãos. `stack`, `handContrib` e `status` em `AntesPosted`, `BetPlaced` e `BettingRoundEnded` são os
+/// valores finais do servidor (docs/03 §3.6, regra 7): o app copia. Os ajustes por diferença
+/// (`amount`, `chipsAdded`, `uncalledReturned`) só valem contra um servidor antigo, que não manda
+/// esses campos. Nenhum vencedor, pote, total de mão ou legalidade é calculado aqui.
 ///
 /// A ordem (`v == last+1`, gap → `Resync`) é do `EventSequencer`; este reducer só aplica.
 library;
@@ -47,8 +47,8 @@ TableState? reduceTable(TableState? s, EventEnvelope e) {
   if (s == null || e.tableId != s.tableId || e.stateVersion == 0) return s;
 
   var st = s;
-  // A mão mudou sem `HandStarted` (cleanup: o envelope passa a vir sem `handId` ou com o da mão
-  // seguinte): o snapshot do servidor deixa de ter mão.
+  // Só para servidor antigo, sem `SeatChanged.handCleared`: a mão mudou sem `HandStarted` (cleanup:
+  // o envelope passa a vir sem `handId`), então o snapshot do servidor deixa de ter mão.
   if (e.handId != st.handId && st.handId != null) st = _endHand(st);
   st = st.copyWith(
     handId: e.handId,
@@ -60,7 +60,9 @@ TableState? reduceTable(TableState? s, EventEnvelope e) {
 }
 
 TableState _apply(TableState s, ServerEventPayload p) => switch (p) {
-      SeatChangedPayload() => _seatChanged(s, p.seat),
+      // Fim da mão explícito (docs/03 §3.6, regra 6): limpa a mesa e depois aplica o assento.
+      SeatChangedPayload() =>
+        _seatChanged(p.handCleared == true ? _endHand(s) : s, p.seat),
       HandStartedPayload() => _handStarted(s, p),
       AntesPostedPayload() => _antesPosted(s, p),
       LimitRolledPayload() => s.copyWith(view: s.view.copyWith(limit: p.limit)),
@@ -274,14 +276,15 @@ TableState _handStarted(TableState s, HandStartedPayload p) {
 TableState _antesPosted(TableState s, AntesPostedPayload p) {
   var st = s;
   for (final a in p.posted) {
-    st = _updateSeat(st, a.seat, (seat) {
-      final stack = (seat.stack ?? 0) - a.amount;
-      return seat.copyWith(
-        stack: stack,
-        handContrib: (seat.handContrib ?? 0) + a.amount,
-        status: a.allIn ? SeatStatus.allIn : null,
-      );
-    });
+    st = _updateSeat(
+      st,
+      a.seat,
+      (seat) => seat.copyWith(
+        stack: a.stack ?? (seat.stack ?? 0) - a.amount,
+        handContrib: a.handContrib ?? (seat.handContrib ?? 0) + a.amount,
+        status: a.status ?? (a.allIn ? SeatStatus.allIn : null),
+      ),
+    );
   }
   return st.copyWith(view: st.view.copyWith(pots: p.pots));
 }
@@ -388,10 +391,11 @@ TableState _betPlaced(TableState s, BetPlacedPayload p) {
     (seat) => seat.copyWith(
       stack: p.stack,
       roundContrib: p.roundContrib,
-      handContrib: (seat.handContrib ?? 0) + p.chipsAdded,
-      status: p.action == BetAction.fold
-          ? SeatStatus.folded
-          : _handStatus(seat, p.stack, s.stayedSeats.contains(p.seat)),
+      handContrib: p.handContrib ?? (seat.handContrib ?? 0) + p.chipsAdded,
+      status: p.status ??
+          (p.action == BetAction.fold
+              ? SeatStatus.folded
+              : _handStatus(seat, p.stack, s.stayedSeats.contains(p.seat))),
     ),
   );
   return st.copyWith(
@@ -402,15 +406,31 @@ TableState _betPlaced(TableState s, BetPlacedPayload p) {
 
 TableState _bettingRoundEnded(TableState s, BettingRoundEndedPayload p) {
   var st = s;
-  for (final u in p.uncalledReturned) {
-    st = _updateSeat(st, u.seat, (seat) {
-      final stack = (seat.stack ?? 0) + u.amount;
-      return seat.copyWith(
-        stack: stack,
-        handContrib: (seat.handContrib ?? 0) - u.amount,
-        status: _handStatus(seat, stack, s.stayedSeats.contains(u.seat)),
+  final seats = p.seats;
+  if (seats != null) {
+    // Já com a aposta não paga devolvida: `uncalledReturned` fica só para a animação.
+    for (final c in seats) {
+      st = _updateSeat(
+        st,
+        c.seat,
+        (seat) => seat.copyWith(
+          stack: c.stack,
+          handContrib: c.handContrib,
+          status: c.status,
+        ),
       );
-    });
+    }
+  } else {
+    for (final u in p.uncalledReturned) {
+      st = _updateSeat(st, u.seat, (seat) {
+        final stack = (seat.stack ?? 0) + u.amount;
+        return seat.copyWith(
+          stack: stack,
+          handContrib: (seat.handContrib ?? 0) - u.amount,
+          status: _handStatus(seat, stack, s.stayedSeats.contains(u.seat)),
+        );
+      });
+    }
   }
   st = _updateSeats(st, (seat) => seat.copyWith(roundContrib: 0));
   return st.copyWith(
@@ -550,6 +570,13 @@ TableState _handEnded(TableState s, HandEndedPayload p) {
     ),
     nextHandAt: p.nextHandAt,
   );
+}
+
+/// `Showdown` → `Payout` quando o relógio do servidor chega em `payoutAt` (docs/03 §3.6, regra 8).
+/// Quem vê o relógio é o `TableStore`; fora de `Showdown` ou sem `ending`, nada muda.
+TableState enterPayout(TableState s) {
+  if (s.view.phase != TablePhases.showdown || s.view.ending == null) return s;
+  return s.copyWith(view: s.view.copyWith(phase: TablePhases.payout));
 }
 
 /// A escolha de carta do próprio jogador (ack `ok` do `ChooseReveal`): o servidor não a anuncia por

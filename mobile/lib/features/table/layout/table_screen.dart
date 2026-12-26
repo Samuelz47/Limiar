@@ -64,6 +64,7 @@ class TableScreen extends ConsumerWidget {
     this.actionBar,
     this.onCardTap,
     this.covered = false,
+    this.noticeOpen = false,
   });
 
   /// Sair da mesa (`LeaveTable`). `null` desabilita o botão (ex.: saindo).
@@ -81,6 +82,9 @@ class TableScreen extends ConsumerWidget {
   /// Há uma tela cheia por cima da mesa (conexão encerrada ou aviso da conta, `docs/05` §4.3 e
   /// §4.5): o voltar do sistema fica com o sistema.
   final bool covered;
+
+  /// O aviso de mesa está por cima: o voltar do sistema é dele.
+  final bool noticeOpen;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -105,6 +109,7 @@ class TableScreen extends ConsumerWidget {
       return _SystemBack(
         onLeave: onLeave,
         covered: covered,
+        noticeOpen: noticeOpen,
         child: TableFx(
           child: Stack(
             children: <Widget>[
@@ -158,6 +163,7 @@ class TableScreen extends ConsumerWidget {
     return _SystemBack(
       onLeave: onLeave,
       covered: covered,
+      noticeOpen: noticeOpen,
       child: TableFx(
         overlay: FxOverlay(anchorFor: anchorFor),
         child: _table(
@@ -254,18 +260,20 @@ class _SystemBack extends ConsumerWidget {
     required this.child,
     required this.onLeave,
     required this.covered,
+    required this.noticeOpen,
   });
 
   final Widget child;
   final VoidCallback? onLeave;
   final bool covered;
+  final bool noticeOpen;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return PopScope(
       canPop: covered,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _back(ref);
+        if (!didPop && !noticeOpen) _back(ref);
       },
       child: child,
     );
