@@ -78,31 +78,31 @@ Conferida em `mobile/lib/features/profile/licenses_screen.dart` e no `NOTICES.Z`
 
 ### 6.3 Bibliotecas nativas (fora do `pubspec.lock`)
 
-Declaradas pelos plugins na versão travada, com a licença lida no POM (Maven) ou no podspec (CocoaPods). As versões são as **declaradas**; o Gradle e o CocoaPods podem resolver uma mais nova, e as transitivas não estão aqui (P-549).
+**Android:** a lista completa e resolvida, com as transitivas, a versão e a licença de cada uma, é [`tools/android_release_libs.txt`](../../tools/android_release_libs.txt), conferida pelo CI contra o APK de release (P-677, P-549). Ela vale sobre a tabela abaixo, que é só um resumo das declaradas pelos plugins, sem repetir versões do Android.
 
-| Biblioteca | Versão declarada | Licença | Link | Plugin |
+**iOS:** as versões são as **declaradas** no podspec; o CocoaPods pode resolver uma mais nova, e as transitivas não estão aqui (P-549). Licença lida no podspec.
+
+| Biblioteca | Versão declarada (iOS) | Licença | Link | Plugin |
 |---|---|---|---|---|
-| `com.google.android.gms:play-services-ads` | 25.5.0 | Android SDK License (proprietária) | https://developer.android.com/studio/terms | `google_mobile_ads` |
-| `com.google.android.libraries.ads.mobile.sdk:ads-mobile-sdk` | 1.7.0 | Android SDK License (proprietária) | https://developer.android.com/studio/terms | `google_mobile_ads` |
-| `com.google.android.ump:user-messaging-platform` | 4.0.0 | Android SDK License (proprietária) | https://developer.android.com/studio/terms | `google_mobile_ads` |
+| `com.google.android.gms:play-services-ads` | ver a lista | Android SDK License (proprietária) | https://developer.android.com/studio/terms | `google_mobile_ads` |
+| `com.google.android.libraries.ads.mobile.sdk:ads-mobile-sdk` | ver a lista | Android SDK License (proprietária) | https://developer.android.com/studio/terms | `google_mobile_ads` |
+| `com.google.android.ump:user-messaging-platform` | ver a lista | Android SDK License (proprietária) | https://developer.android.com/studio/terms | `google_mobile_ads` |
 | `Google-Mobile-Ads-SDK` (iOS) | ~> 13.13 | Proprietária ("Copyright Google LLC"), termos do AdMob | https://developers.google.com/admob/terms | `google_mobile_ads` |
 | `GoogleUserMessagingPlatform` (iOS) | >= 1.1 | Proprietária ("Copyright Google LLC"), termos do AdMob | https://developers.google.com/admob/terms | via o SDK acima |
-| `androidx.core:core-ktx` | 1.9.0 | Apache-2.0 | https://www.apache.org/licenses/LICENSE-2.0 | `audioplayers_android` |
-| `androidx.constraintlayout:constraintlayout` | 2.2.2 | Apache-2.0 | idem | `google_mobile_ads` |
-| `androidx.lifecycle:lifecycle-process` | 2.11.0 | Apache-2.0 | idem | `google_mobile_ads` |
-| `androidx.datastore:datastore` e `datastore-preferences` | 1.2.1 | Apache-2.0 | idem | `shared_preferences_android` |
-| `androidx.preference:preference` | 1.2.1 | Apache-2.0 | idem | `shared_preferences_android` |
-| `androidx.annotation:annotation` | 1.10.0 | Apache-2.0 | idem | `webview_flutter_android` |
-| `androidx.webkit:webkit` | 1.15.0 | Apache-2.0 | idem | `webview_flutter_android` |
-| `org.jetbrains.kotlin:kotlin-stdlib-jdk7` | 1.7.10 | Apache-2.0 | idem | `audioplayers_android` |
-| `org.jetbrains.kotlinx:kotlinx-coroutines-core` e `-android` | 1.6.4 | Apache-2.0 | idem | `audioplayers_android` |
-| `com.google.errorprone:error_prone_annotations` | 2.50.0 | Apache-2.0 | idem | `google_mobile_ads` |
-| `com.google.crypto.tink:tink-android` | 1.23.0 | Apache-2.0 | idem | `flutter_secure_storage` |
-| `com.android.billingclient:billing` | 9.1.0 | Android SDK License (proprietária) | https://developer.android.com/studio/terms | `in_app_purchase_android` |
-| `com.google.android.gms:play-services-location` e `play-services-places-placereport` | 19.0.0 e 17.0.0 | Android SDK License (proprietária) | idem | via `billing` |
-| `com.google.android.datatransport:transport-*` e `com.google.firebase:firebase-encoders*` | 3.0.0 / 3.1.8 e 16.0.0 a 18.0.0 | Apache-2.0 | https://www.apache.org/licenses/LICENSE-2.0 | via `billing` |
-
-A licença do Kotlin e das coroutines foi conferida no POM de uma versão mais nova que a declarada (2.4.20 e 1.10.2).
+| `androidx.core:core-ktx` | ver a lista | Apache-2.0 | https://www.apache.org/licenses/LICENSE-2.0 | `audioplayers_android` |
+| `androidx.constraintlayout:constraintlayout` | ver a lista | Apache-2.0 | idem | `google_mobile_ads` |
+| `androidx.lifecycle:lifecycle-process` | ver a lista | Apache-2.0 | idem | `google_mobile_ads` |
+| `androidx.datastore:datastore` e `datastore-preferences` | ver a lista | Apache-2.0 | idem | `shared_preferences_android` |
+| `androidx.preference:preference` | ver a lista | Apache-2.0 | idem | `shared_preferences_android` |
+| `androidx.annotation:annotation` | ver a lista | Apache-2.0 | idem | `webview_flutter_android` |
+| `androidx.webkit:webkit` | ver a lista | Apache-2.0 | idem | `webview_flutter_android` |
+| `org.jetbrains.kotlin:kotlin-stdlib-jdk7` | ver a lista | Apache-2.0 | idem | `audioplayers_android` |
+| `org.jetbrains.kotlinx:kotlinx-coroutines-core` e `-android` | ver a lista | Apache-2.0 | idem | `audioplayers_android` |
+| `com.google.errorprone:error_prone_annotations` | ver a lista | Apache-2.0 | idem | `google_mobile_ads` |
+| `com.google.crypto.tink:tink-android` | ver a lista | Apache-2.0 | idem | `flutter_secure_storage` |
+| `com.android.billingclient:billing` | ver a lista | Android SDK License (proprietária) | https://developer.android.com/studio/terms | `in_app_purchase_android` |
+| `com.google.android.gms:play-services-location` e `play-services-places-placereport` | ver a lista | Android SDK License (proprietária) | idem | via `billing` |
+| `com.google.android.datatransport:transport-*` e `com.google.firebase:firebase-encoders*` | ver a lista | Apache-2.0 | https://www.apache.org/licenses/LICENSE-2.0 | via `billing` |
 
 ### 6.4 Como gerar de novo
 
