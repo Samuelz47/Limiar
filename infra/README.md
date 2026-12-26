@@ -81,7 +81,8 @@ limite de 512 MB (03 §7; perfil de 1 GB: `PG_MEM_LIMIT=300m` e `PG_SHARED_BUFFE
 | `limiar_owner` | **só o passo `migrate`** | Dono do banco e das tabelas: cria e altera o esquema |
 | `limiar_app` | **a api** | Não é dono de nada. Sem `ALTER`/`DROP`/`TRUNCATE`/`CREATE`/`TRIGGER`; sem `UPDATE`/`DELETE` nos ledgers; `UPDATE` só nas colunas de `postgres/grants.sql`. Por isso não desliga o trigger append-only (`ALTER TABLE … DISABLE TRIGGER` exige ser dono; SEC-M4L-05) |
 
-A api ainda confere sozinha: com `Persistence__EnforceProductionProfile=true` (o compose liga), ela **recusa subir** se
+A api ainda confere sozinha: com `Persistence__EnforceProductionProfile` ligado (o compose liga; em `Production` já é o padrão, mesmo fora do
+compose), ela **recusa subir** se
 a migração estiver ligada na partida, se o crash recovery estiver desligado ou se a conta conectada for superusuária,
 dona das tabelas ou puder criar objetos.
 
@@ -153,6 +154,19 @@ histórico das mãos. Antes do dump, o script **recusa** (exit diferente de 0 e 
 tipo `crypt` com os dados cifrados: caminho local, remoto inexistente ou ilegível, remoto montado na linha (`:s3:…`,
 `:crypt,…:`, `nome,opção=…:`), `alias` (mesmo apontando para um `crypt`), `crypt` com `no_data_encryption = true` e variável
 de ambiente `RCLONE_CRYPT_*` ou `RCLONE_CONFIG_<NOME>_*` (com o hífen do nome, como o rclone lê). Não há variável para pular a checagem.
+
+**Banco preso não tem backup** (P-654). Com a trava de restauração fechada, o dump teria a data de hoje e o conteúdo velho. O script falha,
+o monitor avisa e nenhuma cópia antiga é apagada, nem na VPS nem no destino. O log diz o motivo:
+
+| No log | O que fazer |
+|---|---|
+| `trava de restauração fechada` | Libere ("A api não abre", abaixo), suba a api e rode `./backup/pg_dump.sh` à mão |
+| `o banco não tem a trava de restauração` | `docker compose run --rm --build migrate` e rode de novo. Banco recém-restaurado: siga antes "Restaurar" |
+| `não deu para ler a trava` | Veja se o postgres está no ar |
+| `as contas sumiram durante o backup` | O banco foi trocado ou recriado: siga "Restaurar" |
+| `a limpeza não rodou` | O dump de hoje foi guardado. Trate o motivo que vem na mesma linha |
+
+Resolva em dias: o bucket apaga as cópias aos 29 dias, com o banco preso ou não.
 
 #### Criar o remoto crypt (PO, uma vez)
 O `rclone.conf` usado é o do usuário do cron (aqui, `root`; `rclone config file` mostra o caminho). Os nomes abaixo são exemplos (o do `crypt` só com
@@ -402,7 +416,7 @@ antes de reaplicar a lista: a trava passa a existir ali. Depois: exclusões, sus
 ### A api não abre: trava de restauração (P-572, `docs/03` §3.8.6)
 O log (`docker compose logs --tail 20 api`) diz `TRAVA DE RESTAURAÇÃO`: a última batida da api neste banco tem mais de 1 hora. Ou o banco
 voltou de uma cópia, ou a api ficou parada esse tempo. Ela tenta de novo sozinha, sem mexer no banco, até você liberar. A lista de
-exclusões de hora em hora também para de sair, e o monitor dela avisa.
+exclusões de hora em hora também para de sair, e o monitor dela avisa. O backup diário também para, e não apaga nada.
 
 **Alguém restaurou alguma coisa** (a VPS, o volume, um dump)? Na dúvida, trate como restaurado: reaplicar a lista não faz mal.
 ```bash
@@ -446,7 +460,8 @@ docker compose up -d api
 segue atendendo, mas a lista de exclusões para de sair e o monitor avisa. Enquanto isso, quem excluir a conta não entra em lista nenhuma:
 volte para a versão nova o quanto antes. Na volta: `docker compose stop api`, `release-restore-hold.sh parada …` e
 `docker compose up -d api`. Se você voltou também os scripts (`git checkout`), eles seguiram exportando, e a recusa pela lista mais nova é
-esperada: nesse caso, e no primeiro deploy, use `--sem-conferir`.
+esperada: nesse caso, e no primeiro deploy, use `--sem-conferir`. O backup diário também para depois de 1 hora. Para ter um dump nesse
+período, libere como acima e rode `./backup/pg_dump.sh` à mão em até 1 hora.
 
 ### Excluir uma conta pedida pelo site (M4-T33, `03` §3.8.6)
 O pedido chega por e-mail. A resposta é **sempre a mesma**, ache ou não a conta: "Recebemos o pedido. Se os dados baterem, a
