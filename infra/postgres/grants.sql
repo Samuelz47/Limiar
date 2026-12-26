@@ -61,7 +61,8 @@ GRANT SELECT, INSERT ON purchase_intents TO limiar_app;
 GRANT SELECT, INSERT ON purchases TO limiar_app;
 GRANT UPDATE (store_transaction_id, purchase_token, token_hash, price_micros, currency, country, state, reject_reason, refund_via,
   refund_count, refund_debited, debt, refund_strike, partial_refund, store_checked_at, purchased_at, pending_seen_at, credited_at,
-  consumed_at, refund_requested_at, refunded_at, store_refunded_at, released_at, alerts_due, alerts_sent) ON purchases TO limiar_app;
+  consumed_at, refund_requested_at, refunded_at, store_refunded_at, released_at, alerts_due, alerts_sent,
+  presented_by, presented_at, presented_by_others) ON purchases TO limiar_app;
 GRANT SELECT ON purchase_settings TO limiar_app;
 GRANT UPDATE (sales_enabled, sandbox_until, updated_at) ON purchase_settings TO limiar_app;
 

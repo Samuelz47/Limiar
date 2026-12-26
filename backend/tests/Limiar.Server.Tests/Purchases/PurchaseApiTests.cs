@@ -639,6 +639,46 @@ public sealed class PurchaseApiTests(ManualAdjustFixture fx) : IClassFixture<Man
         Assert.DoesNotContain(_app.Logs, l => l.Contains(sale.Proof, StringComparison.Ordinal));
     }
 
+    /// <summary>P-695: o app apresenta, a resposta dele não muda, e o PO vê quem foi e o que pesa antes de confirmar.</summary>
+    [Fact]
+    public async Task P_695_the_commands_show_who_presented_and_warn_before_crediting()
+    {
+        var (p, other) = (await PlayerAsync(), await PlayerAsync());
+        var sale = Stores.Sell("apple", null);
+        string[] find = ["achar", "--loja", "apple", "--recibo", "PEDIDO" + sale.Proof];
+        async Task<string> SaysAsync(string[] args)
+        {
+            _output.GetStringBuilder().Clear();
+            Assert.Equal(0, await CommandAsync(args));
+            return _output.ToString();
+        }
+        await _app.Services.GetRequiredService<PurchaseService>().ProcessAsync("apple", sale.Proof, false, default); // aviso ou varredura
+        Assert.Contains("apresentada por: nenhum app ainda", await SaysAsync(find));
+        var id = await _db.ScalarAsync($"SELECT id FROM purchases WHERE store_transaction_id = '{sale.Number}'");
+        string[] Credit(string account) => ["creditar", "--id", $"{id}", "--conta", account, "--operador", "po", "--motivo", "recibo e conta conferidos"];
+        Assert.Contains("ATENÇÃO: nenhum app apresentou", await SaysAsync(Credit(p.UserId)));
+
+        Assert.Equal(Held, Raw(await ConfirmAsync(p, sale)));
+        Assert.Contains($"apresentada por: a conta {p.UserId} em ", await SaysAsync(find));
+        Assert.DoesNotContain("ATENÇÃO", await SaysAsync(Credit(p.UserId)));
+        Assert.Contains($"ATENÇÃO: quem apresentou a transação foi a conta {p.UserId}, e não a conta indicada.", await SaysAsync(Credit(other.UserId)));
+
+        Assert.Equal(Held, Raw(await ConfirmAsync(other, sale)));
+        Assert.Contains("OUTRA conta também a apresentou", await SaysAsync(find));
+        sale.Percent = 40_000; // a consulta do ensaio descobre
+        var text = await SaysAsync(Credit(p.UserId));
+        Assert.Contains("a Apple já devolveu 40% do valor", text);
+        Assert.Contains("mais de uma conta apresentou", text);
+        Assert.Contains("ENSAIO", text);
+        Assert.Equal((2_000, 0), (await BalanceAsync(p), _app.Count(4810, id)));
+
+        Assert.Contains("GRAVADO", await SaysAsync([.. Credit(p.UserId), "--confirmar"]));
+        Assert.Equal(7_000, await BalanceAsync(p));
+        for (var i = 0; i < 2; i++) await Sweep.RunOnceAsync(default);
+        Assert.Equal(1, _app.Count(4810, id));
+        Assert.DoesNotContain(_app.Logs, l => l.Contains(p.UserId, StringComparison.OrdinalIgnoreCase) || l.Contains(sale.Proof, StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task IAP_51_a_released_purchase_may_be_finished_without_chips()
     {

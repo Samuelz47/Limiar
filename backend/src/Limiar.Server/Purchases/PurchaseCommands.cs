@@ -186,10 +186,19 @@ public static class PurchaseCommands
             if (Id() is not { } id || !Guid.TryParse(Get("conta"), out var account) || Operator() is not { } by) return await BadAsync("creditar precisa de --id, --conta <uuid>, --operador e --motivo");
             // Só credita dinheiro que a Apple confirma agora; no Google não há dúvida a resolver, e o comando recusa sem perguntar.
             if ((await _store.GetRefAsync(id, ct))?.Store == StorePurchase.Apple && await QueryAsync(id) is { } failed) return failed;
-            var r = await _store.CreditDoubtfulAsync(id, account, by, Confirm, Now, ct);
+            var r = await _store.CreditDoubtfulAsync(id, account, by, Confirm, Now, _purchases.Limits, ct);
             if (r.Purchase is { } p) await ShowAsync(p);
             if (r is { Status: RefundStatus.Ok, Purchase: { } credited })
+            {
                 await SayAsync($"Crédito: {credited.Chips} fichas na conta {account}. Abateu de dívida: {r.DebtPaid}. Saldo: {r.Balance}.");
+                if (credited.PartialRefund is { } part) await SayAsync($"ATENÇÃO: a Apple já devolveu {Percent(part)} do valor desta compra, e o comando credita o pacote inteiro.");
+                if (credited.PresentedAt is null) await SayAsync("ATENÇÃO: nenhum app apresentou esta transação desde que isso é gravado. Peça ao jogador para abrir o app nessa conta e rode o ensaio de novo.");
+                else if (credited.PresentedBy != account) await SayAsync($"ATENÇÃO: quem apresentou a transação foi {Presenter(credited)}, e não a conta indicada.");
+                if (credited.PresentedByOthers) await SayAsync("ATENÇÃO: mais de uma conta apresentou esta transação.");
+                if (r.DebtBefore > 0) await SayAsync($"ATENÇÃO: a conta tinha dívida de {r.DebtBefore} fichas de reembolso; depois do crédito, resta {r.DebtBefore - r.DebtPaid}.");
+                if (r.PurchasesSuspended) await SayAsync("ATENÇÃO: a conta, ou um aparelho dela, está com compras suspensas por reembolsos repetidos. O crédito não libera compras novas (compra revisar).");
+                if (r.AccountBanned) await SayAsync("ATENÇÃO: a conta está suspensa. Ela recebe as fichas, mas não entra no jogo.");
+            }
             if (r.PaidBeforeAccount) await SayAsync("ATENÇÃO: o pagamento é anterior à criação desta conta. Pode ser um aparelho restaurado, ou o recibo de outra pessoa.");
             return await EndAsync(r.Status, "Quando o jogador abrir o app, a transação é finalizada e o pacote volta à venda.");
         }
@@ -258,7 +267,14 @@ public static class PurchaseCommands
             $"  estado: {p.State}{(p.RefundVia is null ? "" : "/" + p.RefundVia)}{(p.RejectReason is null ? "" : " (" + p.RejectReason + ")")} · conta: {p.UserId?.ToString() ?? "conta excluída ou desconhecida"}\n" +
             $"  criada {p.CreatedAt:yyyy-MM-dd HH:mm} · creditada {p.CreditedAt?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "-"} (UTC) · fichas já retiradas: {p.RefundDebited} · dívida: {p.Debt}\n" +
             $"  paga {Date(p.PurchasedAt)} · valor {(p.PriceMicros is { } m ? (m / 1_000_000m).ToString("0.00", CultureInfo.InvariantCulture) + " " + p.Currency : "-")} · devolvida pela loja {Date(p.StoreRefundedAt)} · liberada {Date(p.ReleasedAt)}" +
+            (p.InDoubt || p.PresentedAt is not null ? $"\n  apresentada por: {(p.PresentedAt is null ? "nenhum app ainda (ou antes de isto ser gravado)" : $"{Presenter(p)} em {Date(p.PresentedAt)}{(p.PresentedByOthers ? " · OUTRA conta também a apresentou" : "")}")}" : "") +
+            (p.PartialRefund is { } part ? $"\n  devolução PARCIAL pela loja: {Percent(part)} do valor" : "") +
             (p.InDoubt ? "\n  EM DÚVIDA: confira o caso e use compra creditar ou compra liberar (infra/README.md)" : ""));
+
+        private static string Presenter(PurchaseInfo p) => p.PresentedBy is { } account ? $"a conta {account}" : "uma conta já excluída";
+
+        /// <summary>De milésimos de %, como a loja manda.</summary>
+        private static string Percent(int thousandths) => (thousandths / 1000m).ToString("0.###", CultureInfo.InvariantCulture) + "%";
 
         private static string Date(DateTimeOffset? at) => at?.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "-";
 

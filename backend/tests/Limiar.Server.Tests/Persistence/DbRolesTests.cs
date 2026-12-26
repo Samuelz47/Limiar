@@ -220,7 +220,8 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
         ["purchase_intents"] = ("SELECT,INSERT", []), // M4-T39 (D-208)
         ["purchases"] = ("SELECT,INSERT",
         [
-            "alerts_due", "alerts_sent", "consumed_at", "country", "credited_at", "currency", "debt", "partial_refund", "pending_seen_at", "price_micros",
+            "alerts_due", "alerts_sent", "consumed_at", "country", "credited_at", "currency", "debt", "partial_refund", "pending_seen_at",
+            "presented_at", "presented_by", "presented_by_others", "price_micros",
             "purchase_token", "purchased_at", "refund_count", "refund_debited", "refund_requested_at", "refund_strike", "refund_via", "refunded_at",
             "reject_reason", "released_at", "state", "store_checked_at", "store_refunded_at", "store_transaction_id", "token_hash",
         ]),

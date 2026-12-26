@@ -238,18 +238,20 @@ internal static class PurchaseModel
     private const string AccountRule = "OR (NEW.user_id IS NOT NULL AND NEW.user_id IS DISTINCT FROM OLD.user_id)";
     private static string ReplaceGuard => Guard.Replace("CREATE FUNCTION", "CREATE OR REPLACE FUNCTION");
 
+    private static string SupportGuard => ReplaceGuard.Replace(AccountRule, """
+            OR (NEW.user_id IS NOT NULL AND NEW.user_id IS DISTINCT FROM OLD.user_id AND NOT COALESCE(
+                       OLD.user_id IS NULL AND OLD.device_mark IS NULL AND OLD.store = 'apple' AND OLD.state = 'rejected' AND NOT OLD.is_test
+                       AND OLD.store_refunded_at IS NULL AND (OLD.reject_reason = 'no_account' OR (OLD.reject_reason = 'not_paid' AND OLD.price_micros > 0))
+                       AND NEW.state = 'credited', false))
+            """);
+
     /// <summary>
     /// <c>compra creditar</c> e <c>compra liberar</c> (03 §3.9.9 e §5.2). A conta de uma recusa em dúvida só entra pela função, que o
     /// <c>limiar_app</c> executa sem ganhar <c>UPDATE</c> de <c>user_id</c>; o trigger confere a mesma passagem.
     /// </summary>
     public static string SupportUp => string.Join("\n\n",
         "ALTER TABLE purchases ADD COLUMN released_at timestamptz;",
-        ReplaceGuard.Replace(AccountRule, """
-            OR (NEW.user_id IS NOT NULL AND NEW.user_id IS DISTINCT FROM OLD.user_id AND NOT COALESCE(
-                       OLD.user_id IS NULL AND OLD.device_mark IS NULL AND OLD.store = 'apple' AND OLD.state = 'rejected' AND NOT OLD.is_test
-                       AND OLD.store_refunded_at IS NULL AND (OLD.reject_reason = 'no_account' OR (OLD.reject_reason = 'not_paid' AND OLD.price_micros > 0))
-                       AND NEW.state = 'credited', false))
-            """),
+        SupportGuard,
         """
         CREATE FUNCTION limiar_credit_doubtful_purchase(p_id bigint, p_user uuid, p_now timestamptz) RETURNS boolean
           LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -265,4 +267,36 @@ internal static class PurchaseModel
 
     public static string SupportDown => string.Join("\n\n",
         "DROP FUNCTION limiar_credit_doubtful_purchase(bigint, uuid, timestamptz);", ReplaceGuard, "ALTER TABLE purchases DROP COLUMN released_at;");
+
+    // ------------------------------------------------------------------ quem apresentou a compra em dúvida (P-695, D-229)
+
+    private const string DeviceRule = "OR (NEW.device_mark IS NOT NULL AND NEW.device_mark IS DISTINCT FROM OLD.device_mark)";
+    private const string LockOwn = "PERFORM 1 FROM purchases WHERE user_id = p_user ORDER BY id FOR UPDATE;";
+
+    /// <summary>
+    /// A primeira conta cujo app apresentou a transação, quando, e se outra também apresentou (03 §3.9.9). A linha antiga fica sem nada até o
+    /// app reenviar. Gravada, a conta não troca: só sai, na exclusão dela.
+    /// </summary>
+    public static string PresenterUp => string.Join("\n\n",
+        """
+        ALTER TABLE purchases
+          ADD COLUMN presented_by uuid REFERENCES users(id),
+          ADD COLUMN presented_at timestamptz,
+          ADD COLUMN presented_by_others boolean NOT NULL DEFAULT false,
+          ADD CONSTRAINT ck_purchases_presented CHECK (presented_at IS NOT NULL OR (presented_by IS NULL AND NOT presented_by_others));
+        CREATE INDEX ix_purchases_presented ON purchases (presented_by) WHERE presented_by IS NOT NULL;
+        """,
+        SupportGuard.Replace(DeviceRule, DeviceRule + """
+
+                     OR (OLD.presented_at IS NOT NULL AND (NEW.presented_at IS DISTINCT FROM OLD.presented_at
+                         OR (NEW.presented_by IS NOT NULL AND NEW.presented_by IS DISTINCT FROM OLD.presented_by)))
+            """),
+        Finalize.Replace(LockOwn, """
+            PERFORM 1 FROM purchases WHERE user_id = p_user OR presented_by = p_user ORDER BY id FOR UPDATE;
+                      UPDATE purchases SET presented_by = NULL WHERE presented_by = p_user;
+            """));
+
+    public static string PresenterDown => string.Join("\n\n", Finalize, SupportGuard, """
+        ALTER TABLE purchases DROP COLUMN presented_by, DROP COLUMN presented_at, DROP COLUMN presented_by_others;
+        """);
 }

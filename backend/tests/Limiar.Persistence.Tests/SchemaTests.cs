@@ -58,6 +58,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "purchases", "ck_purchases_credited", "credited_at IS NOT NULL" },
         { "purchases", "ck_purchases_orphan_debt", "user_id IS NOT NULL OR debt = 0" },
         { "purchases", "ck_purchases_refund_sum", "refund_debited + debt" },
+        { "purchases", "ck_purchases_presented", "presented_at IS NOT NULL" },
         { "purchase_settings", "purchase_settings_id_check", "id" },
         { "purchase_settings", "ck_purchase_settings_sandbox", "14 days" },
         { "server_heartbeat", "server_heartbeat_id_check", "id" },                                       // P-572 (D-214)
@@ -208,6 +209,32 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         Assert.Equal(3, await Count());
     }
 
+    /// <summary>P-695: a migração de quem apresentou desce, e ao subir deixa a linha antiga como estava, sem ninguém.</summary>
+    [Fact]
+    public async Task Purchase_presenter_migration_goes_down_and_up_and_keeps_old_rows()
+    {
+        const string objects = """
+            SELECT (SELECT count(*) FROM information_schema.columns WHERE table_name = 'purchases' AND column_name LIKE 'presented%')
+                 + (SELECT count(*) FROM pg_proc WHERE proname = 'limiar_purchases_guard' AND prosrc LIKE '%OLD.presented_at%')
+                 + (SELECT count(*) FROM pg_proc WHERE proname = 'limiar_finalize_deletion' AND prosrc LIKE '%SET presented_by = NULL%')
+            """;
+        async Task<long> Count(string sql = objects) => Assert.Single(await pg.QueryAsync(sql, r => r.GetInt64(0)));
+
+        await using var db = pg.NewContext();
+        var migrator = db.GetService<IMigrator>();
+        Assert.Equal(5, await Count());
+        await migrator.MigrateAsync("20261226030000_PurchaseSupport");
+        Assert.Equal(0, await Count());
+        var id = await Count("""
+            INSERT INTO purchases (store, store_transaction_id, sku, chips, state, reject_reason, price_micros, store_checked_at)
+            VALUES ('apple', '695', 'chips_5k', 5000, 'rejected', 'no_account', 4900000, now()) RETURNING id
+            """);
+        await migrator.MigrateAsync();
+        Assert.Equal(5, await Count());
+        Assert.Equal(1, await Count($"SELECT count(*) FROM purchases WHERE id = {id} AND state = 'rejected' AND presented_by IS NULL AND presented_at IS NULL AND NOT presented_by_others"));
+        await Count($"WITH d AS (DELETE FROM purchases WHERE id = {id} RETURNING 1) SELECT count(*) FROM d");
+    }
+
     [Fact]
     public async Task Tables_are_exactly_those_of_section_5()
     {
@@ -250,7 +277,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "user_equipped", "avatar_id", "cosmetics" }, { "daily_rewards_log", "user_id", "users" },
         { "ad_sessions", "user_id", "users" }, { "security_flags", "user_id", "users" },
         { "wallet_operations", "user_id", "users" }, // M4-T2 (D-051)
-        { "purchase_intents", "user_id", "users" }, { "purchases", "user_id", "users" }, // M4-T39; intent_id não tem FK (SEC-R244-04)
+        { "purchase_intents", "user_id", "users" }, { "purchases", "user_id", "users" }, { "purchases", "presented_by", "users" }, // M4-T39; intent_id não tem FK (SEC-R244-04)
         { "refresh_tokens", "replaced_by", "refresh_tokens" }, // M4-T25 (D-053, D-057): sucessor da rotação
     };
 

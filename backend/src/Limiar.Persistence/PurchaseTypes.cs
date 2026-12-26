@@ -96,6 +96,13 @@ public sealed record PurchaseInfo(long Id, Guid? UserId, string Store, string? T
     public DateTimeOffset? ReleasedAt { get; init; }
     /// <summary>Recusa da Apple que pode ser erro nosso, ainda sem decisão (03 §3.9.9): <c>compra creditar</c> ou <c>compra liberar</c>.</summary>
     public bool InDoubt { get; init; }
+    /// <summary>A 1ª conta cujo app apresentou a transação em dúvida; nula com <see cref="PresentedAt"/> = essa conta foi excluída.</summary>
+    public Guid? PresentedBy { get; init; }
+    /// <summary>Nulo: nenhum app a apresentou desde que isto é gravado (P-695).</summary>
+    public DateTimeOffset? PresentedAt { get; init; }
+    public bool PresentedByOthers { get; init; }
+    /// <summary>Milésimos de %, se a loja devolveu só parte.</summary>
+    public int? PartialRefund { get; init; }
 }
 
 public enum RefundStatus { Ok, NotFound, WrongState, NoAccount, Seated, Spent, StoreRefunded, NothingToClear,
@@ -109,6 +116,11 @@ public sealed record RefundResult(RefundStatus Status, PurchaseInfo? Purchase = 
     public long DebtPaid { get; init; }
     /// <summary>O pagamento é anterior à conta indicada: backup perdido, ou recibo de outra pessoa.</summary>
     public bool PaidBeforeAccount { get; init; }
+    /// <summary>Dívida da conta antes do crédito.</summary>
+    public long DebtBefore { get; init; }
+    /// <summary>Compras suspensas por reembolsos repetidos, na conta ou num aparelho dela (02 §8.7).</summary>
+    public bool PurchasesSuspended { get; init; }
+    public bool AccountBanned { get; init; }
 }
 
 /// <summary>Quem fez e por quê, gravado com cada comando do PO.</summary>

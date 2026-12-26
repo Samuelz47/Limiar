@@ -46,9 +46,10 @@ public sealed class PurchaseService(
 
     /// <summary>
     /// Consulta e aplica. <paramref name="voided"/>: a transação veio da lista de anuladas do Google, que vale como reembolso mesmo que o
-    /// pedido ainda diga "pago" (contestação no cartão).
+    /// pedido ainda diga "pago" (contestação no cartão). <paramref name="presenter"/>: a conta cujo app trouxe a transação; aviso, varredura e
+    /// comando não têm uma.
     /// </summary>
-    public async Task<ConfirmResult> ProcessAsync(string name, string proof, bool voided, CancellationToken ct)
+    public async Task<ConfirmResult> ProcessAsync(string name, string proof, bool voided, CancellationToken ct, Guid? presenter = null)
     {
         if (Client(name) is not { } client) return new ConfirmResult(StoreVerdict.Unavailable);
         if (!client.IsProof(proof)) return new ConfirmResult(StoreVerdict.Invalid);
@@ -66,7 +67,7 @@ public sealed class PurchaseService(
         if (voided && p is { Store: StorePurchase.Google, TransactionId: not null, Money: StoreMoney.Paid or StoreMoney.Unsettled }) p = p with { Money = StoreMoney.Refunded };
 
         var start = wallet?.BeginBalanceChange() ?? 0;
-        var r = await store.ApplyAsync(p, time.GetUtcNow(), Limits, ct);
+        var r = await store.ApplyAsync(p, time.GetUtcNow(), Limits, ct, presenter);
         if (r is { UserId: { } user, Balance: { } balance }) wallet?.NotifyBalance(user, balance, start);
         switch (r.Outcome)
         {

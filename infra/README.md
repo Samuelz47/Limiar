@@ -339,6 +339,8 @@ recebeu, e o pacote fica preso no aparelho. No Google não há o que fazer: o di
    app). `lc achar` tem de mostrar `EM DÚVIDA` e o mesmo número de compra do alerta. Sem o contato do jogador, espere: não credite por palpite.
 2. **Confira.** O recibo é prova de quem **pagou**, não da conta: peça o e-mail original da Apple encaminhado, não só um print. Valor, pacote
    e data têm de bater com a tela. Se a tela já mostra uma conta, só ela pode receber. O ensaio do `creditar` pergunta à Apple se o dinheiro está conosco.
+   `apresentada por` é a conta do primeiro aparelho que trouxe a transação, e só o aparelho que comprou tem o número dela: é o melhor
+   sinal de quem pagou, mas não é prova. Tem de ser a conta que o jogador informou. Se diz `nenhum app ainda`, peça que ele abra o app e olhe de novo.
    Em `not_paid`, abra também o App Store Connect: o produto tem de ser *Consumable* e sem oferta. Corrija lá, ou a próxima compra cai no mesmo caso.
 3. **Escolha:**
 ```bash
@@ -349,6 +351,11 @@ lc liberar  --id 7 --operador po --motivo 'não deu para saber de quem é'      
    em reportaproblem.apple.com.
 
 - `ATENÇÃO: o pagamento é anterior à criação desta conta`: aparelho restaurado ou recibo de outra pessoa. Na dúvida, não credite.
+- `quem apresentou a transação foi …, e não a conta indicada` ou `mais de uma conta apresentou`: pode ser quem trocou de conta no mesmo
+  aparelho, ou um recibo alheio. Só credite se o jogador explicar e o e-mail original confirmar.
+- `a Apple já devolveu N% do valor`: o comando credita o pacote **inteiro**. Se não for o caso, use `liberar`.
+- `a conta tinha dívida`: o crédito paga a dívida primeiro, e o jogador vê menos fichas do que comprou. Avise-o.
+- `compras suspensas` ou `a conta está suspensa`: o que foi pago é entregue assim mesmo, mas olhe o histórico antes.
 - `a loja já devolveu o dinheiro`: não há o que creditar, e o pacote já está solto.
 - Creditou e o reembolso chegou depois: o servidor retira as fichas sozinho. Creditou na conta errada: não há comando que troque a conta;
   chame o Security antes de mexer.
