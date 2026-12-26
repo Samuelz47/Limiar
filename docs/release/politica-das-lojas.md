@@ -449,7 +449,21 @@ Exemplo, antes de imposto: no pacote de R$ 4,90, ficam R$ 4,17 com os programas 
 - **Apple** (anexo de 2026-11-18): no Brasil ela não recolhe imposto sobre a venda; o desenvolvedor é "o único responsável" por apurar, declarar e pagar. Se houver imposto retido na remessa do dinheiro para fora, ele é descontado do que o PO recebe. Residente no Brasil tem de informar **CPF ou CNPJ**, sob pena de o app sair da loja brasileira `[A15]`.
 - **Google:** o desenvolvedor responde pelos impostos da transação, salvo em países à parte, e o Google pode descontar imposto retido `[G19]`. A página de impostos não traz seção sobre o Brasil além de exigir preço com imposto incluído `[G20]`.
 
-Quais impostos são, quanto somam e se mudam entre CPF e CNPJ: pergunta para contador. **Os valores líquidos acima podem cair.**
+#### Imposto como pessoa física (P-569; pesquisa de 2026-12-26, D-236)
+
+Pesquisa em texto oficial. **Não é parecer de contador.**
+
+| Pergunta | Resposta | Fonte |
+|---|---|---|
+| Pode ser MEI? | **Não.** A lista de ocupações do MEI não tem desenvolvimento nem licenciamento de software ou jogos | [Anexo XI da Res. CGSN 140/2018](https://www8.receita.fazenda.gov.br/simplesnacional/arquivos/manual/anexo_xi.pdf) |
+| Vender como pessoa física obriga a ter CNPJ? | **Zona cinzenta.** Quem vende bens ou serviços com habitualidade e fim de lucro é equiparado a empresa (art. 162, §1º, II). Fica fora quem explora **diretamente a própria obra** artística ou científica (§2º, VII), e software é protegido como obra (Lei 9.609/98, art. 2º). O texto não cita jogo nem venda de moeda virtual | [RIR, art. 162](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/decreto/d9580.htm) |
+| Qual imposto como pessoa física? | Dinheiro pago do exterior entra no **carnê-leão** do mês (RIR, art. 118). Em 2026, até **R$ 5.000 por mês** o imposto é zero; há redução até R$ 7.350; acima, a tabela progressiva. **Conferir no 1º extrato quem paga:** se for empresa brasileira, a retenção é na fonte | [RIR](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/decreto/d9580.htm); [Receita, tabelas de 2026](https://www.gov.br/receitafederal/pt-br/assuntos/meu-imposto-de-renda/tabelas/2026) |
+| IBS e CBS? | Com receita abaixo de **R$ 40.500 por ano** (metade do teto do MEI) é nanoempreendedor, não contribuinte. Acima, com habitualidade, é contribuinte | [LC 214/2025, arts. 21 e 26](https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp214.htm) |
+| E se abrir empresa? | No Simples, 1ª faixa (até R$ 180 mil por ano): **6%** se a folha (com pró-labore) for 28% ou mais da receita; senão **15,5%**. Há custo de contabilidade, não pesquisado | [LC 123, art. 18, §§5º-D e 5º-M](https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm); [LC 155, Anexos III e V](https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp155.htm) |
+
+**Não pesquisado:** ISS do município.
+
+**Decisão:** segue a D-205 (pessoa física no lançamento), pela exceção do autor da obra. **Risco que sobra:** a Receita entender que há equiparação e cobrar como empresa, com multa. **Rever** quando o repasse chegar a R$ 5.000 num mês ou a receita a R$ 40.500 no ano, o que vier primeiro.
 
 ### 7.7 Pessoa física: o que fica público (P-538, P-571)
 
@@ -584,3 +598,4 @@ Quais impostos são, quanto somam e se mudam entre CPF e CNPJ: pergunta para con
 | 2026-12-24 | D-202 | P-568 (idade): §7.4 refeita com a lei (leituras estreita e larga), o sinal de cada loja no Brasil, quatro opções comparadas e a **proposta** de pedir o sinal na abertura do app e barrar só quem a loja disser que é menor. A decisão é do PO; nada muda em `02` nem no código até lá | Game Designer & Economista |
 | 2026-12-24 | D-205 | §7.4: opção B aprovada (sinal de idade na abertura); vira a M4-T43 | Orquestrador (decisão do PO) |
 | 2026-12-25 | D-213 | M4-T43: §7.4 aponta para a spec em `02` §8.3 e `05` §4.9; §5 (J2) e §6 em dia com a opção B | Game Designer & Economista |
+| 2026-12-26 | D-236 | §7.6: resposta sobre imposto da venda como pessoa física, em fonte oficial (P-569, P-542), a pedido do PO, que não tem contador | Orquestrador |
