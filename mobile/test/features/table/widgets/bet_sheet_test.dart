@@ -304,6 +304,7 @@ void main() {
       WidgetTester tester, {
       VoidCallback? onLeave,
       double textScale = 1,
+      int walletBalance = 3150,
     }) async {
       useScreen(
         tester,
@@ -315,11 +316,11 @@ void main() {
       final base = bettingState();
       final s = base.copyWith(
         view: base.view.copyWith(phase: 'WaitingForPlayers', turn: null),
-        rebuyOffer: const RebuyOfferPayload(
+        rebuyOffer: RebuyOfferPayload(
           deadline: 1796320871000,
           min: 200,
           max: 1000,
-          walletBalance: 3150,
+          walletBalance: walletBalance,
         ),
       );
       final commands = FakeCommands();
@@ -342,6 +343,43 @@ void main() {
       await tester.pump();
       expect(cmds.sent.single.name, 'rebuy');
       expect(cmds.sent.single.args['amount'], 1000);
+    });
+
+    testWidgets('D-244: o slider para no saldo, que aparece no sheet', (
+      tester,
+    ) async {
+      final cmds = await openOffer(tester, walletBalance: 213);
+      expect(find.text('Saldo: 213'), findsOneWidget);
+      await tester.drag(find.byKey(SheetKeys.slider), const Offset(5000, 0));
+      await tester.pump();
+      expect(_shown(tester), '213');
+      await tester.tap(find.byKey(SheetKeys.rebuyConfirm));
+      await tester.pump();
+      expect(cmds.sent.single.args['amount'], 213);
+    });
+
+    testWidgets('D-244: saldo igual ao mínimo ainda recompra', (tester) async {
+      final cmds = await openOffer(tester, walletBalance: 200);
+      await tester.tap(find.byKey(SheetKeys.rebuyConfirm));
+      await tester.pump();
+      expect(cmds.sent.single.args['amount'], 200);
+    });
+
+    testWidgets('D-244: saldo abaixo do mínimo avisa e só deixa SAIR', (
+      tester,
+    ) async {
+      var left = 0;
+      final cmds = await openOffer(
+        tester,
+        walletBalance: 199,
+        textScale: 1.3,
+        onLeave: () => left++,
+      );
+      expect(find.text('Saldo: 199. A recompra mínima é 200.'), findsOneWidget);
+      expect(buttonByKey(tester, SheetKeys.rebuyConfirm).onTap, isNull);
+      await tester.tap(find.byKey(SheetKeys.rebuyLeave));
+      expect(left, 1);
+      expect(cmds.sent, isEmpty);
     });
 
     for (final (reason, code, text) in <(String?, String, String)>[

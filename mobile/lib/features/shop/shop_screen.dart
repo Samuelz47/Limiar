@@ -5,6 +5,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
@@ -252,7 +253,7 @@ class _ItemCell extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             SizedBox(
-              height: 96,
+              height: _previewHeight(context, item.type),
               child: Center(
                 child: ItemPreview(item: item, index: index),
               ),
@@ -328,6 +329,14 @@ class _Price extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Altura da prévia. A carta é em ap e no iPad (4 dp por ap) passa dos 96 dp das outras prévias: sem
+/// esta folga ela sairia achatada.
+double _previewHeight(BuildContext context, String type) {
+  if (type != CosmeticType.cardBack) return 96;
+  final card = PixelGrid.of(context).toDp(CardSize.normal.heightAp);
+  return math.max(96, card + 16);
 }
 
 /// Prévia do item: tema = faixas das 3 cores com a borda tingida; verso = carta com idle;
