@@ -36,7 +36,7 @@ RewardedService createRewardedService({
           testDeviceIds: admobTestDeviceIds(flavor: f, isIos: ios),
           isOpen: isOpen,
         ),
-    consent: consent ?? UmpConsentGateway(flavor: f),
+    consent: consent ?? UmpConsentGateway(flavor: f, isOpen: isOpen),
     // `userId` só existe depois que os tokens foram lidos do armazenamento: pedir o access os carrega
     // (e renova ou cria a conta, como qualquer chamada REST).
     userId: () async {

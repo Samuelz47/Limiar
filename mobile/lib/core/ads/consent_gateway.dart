@@ -50,10 +50,18 @@ class UmpConsentGateway implements AdConsentGateway {
     ConsentInformation? information,
     Duration updateTimeout = const Duration(seconds: 20),
     DateTime Function()? now,
+    bool Function()? isOpen,
   })  : _flavor = flavor ?? Flavor.current,
         _information = information,
         _updateTimeout = updateTimeout,
-        _now = now ?? DateTime.now;
+        _now = now ?? DateTime.now,
+        _isOpen = isOpen ?? _alwaysOpen;
+
+  static bool _alwaysOpen() => true;
+
+  /// Trava da idade (`docs/05` §4.9.1): conferida de novo antes do formulário, porque a atualização
+  /// pode demorar e o bloqueio pode aparecer nesse meio-tempo (SEC-R254-02).
+  final bool Function() _isOpen;
 
   final Flavor _flavor;
   final ConsentInformation? _information;
@@ -77,6 +85,7 @@ class UmpConsentGateway implements AdConsentGateway {
     var updated = false;
     try {
       updated = await _requestUpdate();
+      if (!_isOpen()) return AdConsentState.denied;
       // 2. O formulário, só se o Google exigir (EEA/Reino Unido, e onde o PO configurar no AdMob).
       if (updated) {
         final dismissed = Completer<void>();

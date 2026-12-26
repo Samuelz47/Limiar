@@ -266,6 +266,8 @@ void main() {
     expect(Flavor.staging.ageSignalFakeFrom('minor'), 'minor');
     expect(Flavor.staging.ageSignalFakeFrom(''), isNull);
     expect(
-        () => Flavor.staging.ageSignalFakeFrom('Adult'), throwsArgumentError,);
+      () => Flavor.staging.ageSignalFakeFrom('Adult'),
+      throwsArgumentError,
+    );
   });
 }

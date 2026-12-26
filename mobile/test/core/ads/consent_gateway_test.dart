@@ -28,6 +28,9 @@ class _FakeInfo implements ConsentInformation {
   bool throwOnRead = false;
   bool throwOnUpdate = false;
 
+  /// Chamado quando a atualização chega ao SDK.
+  void Function()? onUpdate;
+
   /// Se definido, o requisito só aparece depois de uma atualização bem-sucedida (como o SDK).
   PrivacyOptionsRequirementStatus? optionsAfterUpdate;
   final List<ConsentRequestParameters> params = <ConsentRequestParameters>[];
@@ -39,6 +42,7 @@ class _FakeInfo implements ConsentInformation {
     OnConsentInfoUpdateFailureListener failure,
   ) {
     params.add(p);
+    onUpdate?.call();
     if (throwOnUpdate) throw PlatformException(code: 'x');
     if (neverAnswers) return;
     if (updateSucceeds) {
@@ -100,6 +104,20 @@ void main() {
       const MethodChannel(_umpChannel, StandardMethodCodec()),
       null,
     );
+  });
+
+  test('SEC-R254-02: trava da idade durante a atualização: sem formulário',
+      () async {
+    var open = true;
+    info.onUpdate = () => open = false;
+    final g = UmpConsentGateway(
+      flavor: Flavor.staging,
+      information: info,
+      isOpen: () => open,
+    );
+    expect((await g.gather()).canRequestAds, isFalse);
+    expect(info.params, hasLength(1));
+    expect(formCalls, isEmpty);
   });
 
   UmpConsentGateway gateway({Flavor flavor = Flavor.staging}) =>

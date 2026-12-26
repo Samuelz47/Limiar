@@ -102,7 +102,8 @@ void main() {
       (call) async {
         if (call.method == 'Clipboard.setData') {
           copied.add(
-              (call.arguments as Map<Object?, Object?>)['text']! as String,);
+            (call.arguments as Map<Object?, Object?>)['text']! as String,
+          );
         }
         return null;
       },
@@ -145,6 +146,39 @@ void main() {
     expect(find.byKey(_game), findsOneWidget);
   });
 
+  testWidgets('SEC-R254-03: conta gravada com o bloqueio na tela aparece',
+      (tester) async {
+    final changes = ValueNotifier<int>(0);
+    addTearDown(changes.dispose);
+    addTearDown(age.dispose);
+    String? code;
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: MediaQuery(
+          data: const MediaQueryData(size: Size(390, 844)),
+          child: AgeGate(
+            age: age,
+            isApple: false,
+            accountCode: () async => code,
+            accountChanges: changes,
+            child: const SizedBox.expand(key: _game),
+          ),
+        ),
+      ),
+    );
+    await answer(tester, AgeSignal.minor);
+    expect(find.text(kAgeCodeLabel), findsNothing);
+    code = _code;
+    changes.value++;
+    await tester.pumpAndSettle();
+    expect(find.text(_code), findsOneWidget);
+    code = null; // conta excluída
+    changes.value++;
+    await tester.pumpAndSettle();
+    expect(find.text(kAgeCodeLabel), findsNothing);
+  });
+
   testWidgets('MOB-12: sem conta guardada, sem código; na Apple, o caminho',
       (tester) async {
     await pumpGate(tester, isApple: true);
@@ -161,8 +195,13 @@ void main() {
     ('iPad mini', const Size(744, 1133), 1.0),
   ]) {
     testWidgets('MOB-12: $name com texto $text sem estouro', (tester) async {
-      await pumpGate(tester,
-          size: size, text: text, isApple: true, code: _code,);
+      await pumpGate(
+        tester,
+        size: size,
+        text: text,
+        isApple: true,
+        code: _code,
+      );
       await tester.pump(const Duration(seconds: 10));
       expect(tester.takeException(), isNull);
       expect(
