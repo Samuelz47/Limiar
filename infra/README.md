@@ -81,8 +81,8 @@ limite de 512 MB (03 §7; perfil de 1 GB: `PG_MEM_LIMIT=300m` e `PG_SHARED_BUFFE
 | `limiar_owner` | **só o passo `migrate`** | Dono do banco e das tabelas: cria e altera o esquema |
 | `limiar_app` | **a api** | Não é dono de nada. Sem `ALTER`/`DROP`/`TRUNCATE`/`CREATE`/`TRIGGER`; sem `UPDATE`/`DELETE` nos ledgers; `UPDATE` só nas colunas de `postgres/grants.sql`. Por isso não desliga o trigger append-only (`ALTER TABLE … DISABLE TRIGGER` exige ser dono; SEC-M4L-05) |
 
-A api ainda confere sozinha: com `Persistence__EnforceProductionProfile=true` (o compose liga), ela **recusa subir** se
-a migração estiver ligada na partida, se o crash recovery estiver desligado ou se a conta conectada for superusuária,
+A api ainda confere sozinha: com `Persistence__EnforceProductionProfile` ligado (o compose liga; em `Production` já é o padrão, mesmo fora do
+compose), ela **recusa subir** se a migração estiver ligada na partida, se o crash recovery estiver desligado ou se a conta conectada for superusuária,
 dona das tabelas ou puder criar objetos.
 
 ### Subir o PostgreSQL (staging ou produção)
@@ -136,10 +136,15 @@ dona das tabelas ou puder criar objetos.
    só `limiar_app`.
 
 ### Atualizar com o banco no ar
-É o roteiro da seção "Atualizar", com a migração no passo 1, depois do `git pull`:
+É o roteiro da seção "Atualizar", com o backup **antes** do `git pull` e a migração no passo 1, depois dele:
 ```bash
+./backup/pg_dump.sh; echo "saiu $?"              # tem de sair 0; senão, pare aqui
+git pull --ff-only
 docker compose run --rm --build migrate          # só é preciso se o esquema mudou; sem mudança, não faz nada
 ```
+**Por que nessa ordem** (SEC-R259-01): o `git pull` troca também o `pg_dump.sh`, e o novo recusa um banco que ainda não tem a trava de
+restauração. Quem puxa o código primeiro fica sem backup logo antes de migrar.
+
 Task nova que cria tabela ou escreve em coluna nova **precisa** conceder em `postgres/grants.sql` (a tabela nasce sem acesso
 para a api) e na matriz do `DbRolesTests`.
 
@@ -153,6 +158,19 @@ histórico das mãos. Antes do dump, o script **recusa** (exit diferente de 0 e 
 tipo `crypt` com os dados cifrados: caminho local, remoto inexistente ou ilegível, remoto montado na linha (`:s3:…`,
 `:crypt,…:`, `nome,opção=…:`), `alias` (mesmo apontando para um `crypt`), `crypt` com `no_data_encryption = true` e variável
 de ambiente `RCLONE_CRYPT_*` ou `RCLONE_CONFIG_<NOME>_*` (com o hífen do nome, como o rclone lê). Não há variável para pular a checagem.
+
+**Banco preso não tem backup** (P-654). Com a trava de restauração fechada, o dump teria a data de hoje e o conteúdo velho. O script falha,
+o monitor avisa e nenhuma cópia antiga é apagada, nem na VPS nem no destino. O log diz o motivo:
+
+| No log | O que fazer |
+|---|---|
+| `trava de restauração fechada` | Libere ("A api não abre", abaixo), suba a api e rode `./backup/pg_dump.sh` à mão |
+| `o banco não tem a trava de restauração` | `docker compose run --rm --build migrate` e rode de novo. Banco recém-restaurado: siga antes "Restaurar" |
+| `não deu para ler a trava` | Veja se o postgres está no ar |
+| `as contas sumiram durante o backup` | O banco foi trocado ou recriado: siga "Restaurar" |
+| `a limpeza não rodou` | O dump de hoje foi guardado. Trate o motivo que vem na mesma linha |
+
+Resolva em dias: o bucket apaga as cópias aos 29 dias, com o banco preso ou não.
 
 #### Criar o remoto crypt (PO, uma vez)
 O `rclone.conf` usado é o do usuário do cron (aqui, `root`; `rclone config file` mostra o caminho). Os nomes abaixo são exemplos (o do `crypt` só com
@@ -309,6 +327,26 @@ lc sandbox ligar --dias 7 --operador po --motivo 'revisão da Apple'            
 Sempre `iniciar` **antes** de devolver o dinheiro, um por vez, da compra mais antiga para a mais nova. Os alertas `48xx` que chegam no
 Telegram estão explicados em `docs/03` §3.9.12; o detalhe fica em `docker compose logs api | grep 'ALERTA COMPRA'`.
 
+**Compra em dúvida na Apple (P-659, `docs/03` §3.9.9).** O alerta 4802 com `no_account` ou `not_paid` diz que alguém pagou e não
+recebeu, e o pacote fica preso no aparelho. No Google não há o que fazer: o dinheiro volta em até 3 dias. Na Apple:
+1. **Ache a compra.** Peça ao jogador o número do pedido (está no recibo que a Apple manda por e-mail) e o código da conta (Perfil do
+   app). `lc achar` tem de mostrar `EM DÚVIDA` e o mesmo número de compra do alerta. Sem o contato do jogador, espere: não credite por palpite.
+2. **Confira.** O recibo é prova de quem **pagou**, não da conta: peça o e-mail original da Apple encaminhado, não só um print. Valor, pacote
+   e data têm de bater com a tela. Se a tela já mostra uma conta, só ela pode receber. O ensaio do `creditar` pergunta à Apple se o dinheiro está conosco.
+   Em `not_paid`, abra também o App Store Connect: o produto tem de ser *Consumable* e sem oferta. Corrija lá, ou a próxima compra cai no mesmo caso.
+3. **Escolha:**
+```bash
+lc creditar --id 7 --conta <uuid> --operador po --motivo 'recibo e conta conferidos'     # fichas na conta; repita com --confirmar
+lc liberar  --id 7 --operador po --motivo 'não deu para saber de quem é'                  # sem fichas; só solta o pacote
+```
+4. **Avise o jogador** para fechar e abrir o app: é aí que o pacote volta à venda. No `liberar`, o dinheiro **não** volta sozinho: ele pede
+   em reportaproblem.apple.com.
+
+- `ATENÇÃO: o pagamento é anterior à criação desta conta`: aparelho restaurado ou recibo de outra pessoa. Na dúvida, não credite.
+- `a loja já devolveu o dinheiro`: não há o que creditar, e o pacote já está solto.
+- Creditou e o reembolso chegou depois: o servidor retira as fichas sozinho. Creditou na conta errada: não há comando que troque a conta;
+  chame o Security antes de mexer.
+
 ### Restaurar (roteiro, e teste em máquina limpa)
 > **Nunca restaure uma cópia com mais de 40 dias**, nem do nosso backup nem da hospedagem: a lista de contas excluídas só cobre
 > 40, e a Política de Privacidade promete isso. **Nunca abra a api num banco restaurado antes de reaplicar a lista.** A api também se
@@ -360,7 +398,8 @@ rclone copy limiar-crypt:dumps/compras/compras-<data>.csv /tmp/restore/         
    refaça o que você não reconhece, e chame o Security. Ela não tem a última hora antes do desastre.
 2. Refaça, na ordem, cada `reembolso-iniciar` e `reembolso-concluir` posterior ao backup (seção "Compra de fichas"). Um reembolso pago por
    fora é o caso que ninguém mais conhece: sem refazer, o jogador fica com o dinheiro e as fichas. Ache a compra pelo número da
-   transação (`compra achar`): o id interno pode ter mudado. Refaça também cada `revisar`.
+   transação (`compra achar`): o id interno pode ter mudado. Refaça também cada `revisar`, `creditar` (a conta está
+   na lista) e `liberar`.
 3. `docker compose exec api dotnet Limiar.Server.dll compra conferir --dias 90`: pergunta às lojas sobre cada compra creditada. Repita se
    sair "sem resposta".
 4. Compra feita **depois** do backup: na Apple a varredura a credita de novo sozinha, se a abertura estava no backup. No Google não há
@@ -381,7 +420,7 @@ antes de reaplicar a lista: a trava passa a existir ali. Depois: exclusões, sus
 ### A api não abre: trava de restauração (P-572, `docs/03` §3.8.6)
 O log (`docker compose logs --tail 20 api`) diz `TRAVA DE RESTAURAÇÃO`: a última batida da api neste banco tem mais de 1 hora. Ou o banco
 voltou de uma cópia, ou a api ficou parada esse tempo. Ela tenta de novo sozinha, sem mexer no banco, até você liberar. A lista de
-exclusões de hora em hora também para de sair, e o monitor dela avisa.
+exclusões de hora em hora também para de sair, e o monitor dela avisa. O backup diário também para, e não apaga nada.
 
 **Alguém restaurou alguma coisa** (a VPS, o volume, um dump)? Na dúvida, trate como restaurado: reaplicar a lista não faz mal.
 ```bash
@@ -405,7 +444,7 @@ Cada recusa diz o que fazer:
 | `parada`: lista bem anterior à batida, nenhuma lista, ou destino ilegível | Não há prova. Só com certeza de que nada foi restaurado, repita com `--sem-conferir`; na dúvida, `restaurado` |
 | `parada`: mais de 40 dias, ou banco sem a marca | Mais de 40 dias: pare e fale com o Security. Sem a marca: `restaurado` |
 | `restaurado`: não reaplicada, ou reaplicada há mais de 24 h | `reapply-deletions.sh` com `--confirmar`. Se **nunca** existiu lista (a P-541 não estava ligada), `--sem-lista-mais-nova`: leia os dois avisos, rode o comando que desliga a venda e procure os pedidos de exclusão nos e-mails |
-| `restaurado`: não deu para ler o destino, pode haver lista lá | Espere ele voltar. Só se ele se perdeu de vez, tire `BACKUP_RCLONE_REMOTE` do `.env` e repita |
+| `restaurado`: não deu para ler o destino, ou há arquivos que não abrem, e pode haver lista lá | Confira o `BACKUP_RCLONE_REMOTE` e a senha e o sal do `limiar-crypt` com os do cofre: com a senha errada, o rclone diz que a pasta não existe. Fora do ar, espere voltar. Só se ele se perdeu de vez, tire `BACKUP_RCLONE_REMOTE` do `.env` e repita |
 | `restaurado`: a lista reaplicada é anterior à batida, ou existe outra mais nova | Reaplique a mais nova. Se não existe nenhuma que sirva, `--sem-lista-mais-nova`: quem excluiu depois da lista reaplicada **volta à vida**, então procure os pedidos nos e-mails |
 
 Cada liberação vale uma vez e fica na tabela `restore_releases`, com quem liberou, por quê e se usou uma dessas saídas.
@@ -425,7 +464,8 @@ docker compose up -d api
 segue atendendo, mas a lista de exclusões para de sair e o monitor avisa. Enquanto isso, quem excluir a conta não entra em lista nenhuma:
 volte para a versão nova o quanto antes. Na volta: `docker compose stop api`, `release-restore-hold.sh parada …` e
 `docker compose up -d api`. Se você voltou também os scripts (`git checkout`), eles seguiram exportando, e a recusa pela lista mais nova é
-esperada: nesse caso, e no primeiro deploy, use `--sem-conferir`.
+esperada: nesse caso, e no primeiro deploy, use `--sem-conferir`. O backup diário também para depois de 1 hora. Para ter um dump nesse
+período, libere como acima e rode `./backup/pg_dump.sh` à mão em até 1 hora.
 
 ### Excluir uma conta pedida pelo site (M4-T33, `03` §3.8.6)
 O pedido chega por e-mail. A resposta é **sempre a mesma**, ache ou não a conta: "Recebemos o pedido. Se os dados baterem, a
@@ -716,7 +756,7 @@ Faça na ordem e **só passe adiante com a conferência certa**: o servidor é a
 servidor ainda não faz (P-574). O passo 2 derruba as mesas: escolha uma hora sem ninguém jogando. **Nunca cole no chat o `.env`, o
 `limiar-site.env` nem a página dos Termos.**
 
-**1. Backup**
+**1. Backup**, antes de qualquer `git pull` (o porquê está em "Atualizar com o banco no ar")
 ```bash
 cd /srv/limiar/infra && ./backup/pg_dump.sh; echo "saiu $?"
 ```
@@ -733,7 +773,7 @@ Se aparecer `Production`, troque por `Staging` no `.env`: com `Production` a api
 restauração estreia aqui:
 ```bash
 docker compose stop api
-docker compose run --rm --build migrate; echo "saiu $?"  # lista as migrações, a última é a RestoreHold, e "saiu 0"
+docker compose run --rm --build migrate; echo "saiu $?"  # lista as migrações, com a RestoreHold e, por último, a PurchaseSupport; "saiu 0"
 ./backup/release-restore-hold.sh parada --operador po --motivo 'primeiro deploy da trava' --sem-conferir
 docker compose up -d api
 ```
@@ -825,7 +865,9 @@ build, drain, monitor e só então a troca.
 
 1. **Código e imagem**, com a api antiga ainda no ar:
    ```bash
-   cd /srv/limiar/infra && git pull --ff-only
+   cd /srv/limiar/infra
+   ./backup/pg_dump.sh; echo "saiu $?"   # com o banco: antes do git pull, e só siga com "saiu 0"
+   git pull --ff-only
    docker compose build api   # com o banco, a migração vem aqui ("Atualizar com o banco no ar")
    ```
 2. **Drain** (só pela rede interna): sem assento novo, e as mesas fecham no fim da mão. Espere elas fecharem (máx. 5 min; o que

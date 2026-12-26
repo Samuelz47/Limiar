@@ -22,6 +22,8 @@ public static class PurchaseCommands
         compra reembolso iniciar   --id <n> --pedido-em <AAAA-MM-DD[THH:MM]>   (horario de Brasilia)
         compra reembolso concluir  --id <n> --por loja|fora
         compra reembolso desfazer  --id <n>
+        compra creditar --id <n> --conta <uuid>                                (compra em duvida, so Apple)
+        compra liberar  --id <n>                                               (idem, sem credito)
         compra conferir --dias <1..90>
         compra revisar --conta <uuid>
         compra venda ligar|desligar
@@ -42,6 +44,8 @@ public static class PurchaseCommands
             "reembolso iniciar" => await run.StartAsync(),
             "reembolso concluir" => await run.ConcludeAsync(),
             "reembolso desfazer" => await run.UndoAsync(),
+            "creditar" => await run.CreditAsync(),
+            "liberar" => await run.ReleaseAsync(),
             "conferir" => await run.RecheckAsync(),
             "revisar" => await run.ReviewAsync(),
             "venda ligar" => await run.SalesAsync(true),
@@ -177,6 +181,27 @@ public static class PurchaseCommands
             return await EndAsync(r.Status, "As fichas voltaram.");
         }
 
+        public async Task<int> CreditAsync()
+        {
+            if (Id() is not { } id || !Guid.TryParse(Get("conta"), out var account) || Operator() is not { } by) return await BadAsync("creditar precisa de --id, --conta <uuid>, --operador e --motivo");
+            // Só credita dinheiro que a Apple confirma agora; no Google não há dúvida a resolver, e o comando recusa sem perguntar.
+            if ((await _store.GetRefAsync(id, ct))?.Store == StorePurchase.Apple && await QueryAsync(id) is { } failed) return failed;
+            var r = await _store.CreditDoubtfulAsync(id, account, by, Confirm, Now, ct);
+            if (r.Purchase is { } p) await ShowAsync(p);
+            if (r is { Status: RefundStatus.Ok, Purchase: { } credited })
+                await SayAsync($"Crédito: {credited.Chips} fichas na conta {account}. Abateu de dívida: {r.DebtPaid}. Saldo: {r.Balance}.");
+            if (r.PaidBeforeAccount) await SayAsync("ATENÇÃO: o pagamento é anterior à criação desta conta. Pode ser um aparelho restaurado, ou o recibo de outra pessoa.");
+            return await EndAsync(r.Status, "Quando o jogador abrir o app, a transação é finalizada e o pacote volta à venda.");
+        }
+
+        public async Task<int> ReleaseAsync()
+        {
+            if (Id() is not { } id || Operator() is not { } by) return await BadAsync("liberar precisa de --id, --operador e --motivo");
+            var r = await _store.ReleaseDoubtfulAsync(id, by, Confirm, Now, ct);
+            if (r.Purchase is { } p) await ShowAsync(p);
+            return await EndAsync(r.Status, "Nenhuma ficha creditada. Quando o jogador abrir o app e tocar em ENTENDI, o pacote volta à venda. O dinheiro só volta se ele pedir o reembolso à Apple.");
+        }
+
         public async Task<int> RecheckAsync()
         {
             if (Days(90) is not { } days) return await BadAsync("conferir precisa de --dias de 1 a 90");
@@ -224,14 +249,18 @@ public static class PurchaseCommands
             if (await _store.GetRefAsync(id, ct) is not { } p) { await SayAsync("RECUSADO: compra não existe."); return 1; }
             var proof = p.Store == StorePurchase.Google ? p.Token : p.TransactionId;
             if (proof is not null && (await _purchases.ProcessAsync(p.Store, proof, false, ct)).Verdict == StoreVerdict.Found) return null;
-            await SayAsync("RECUSADO: a loja não respondeu; tente de novo.");
+            await SayAsync("RECUSADO: a loja não respondeu ou não reconhece a transação; tente de novo.");
             return 3;
         }
 
         private Task ShowAsync(PurchaseInfo p) => SayAsync(
             $"Compra {p.Id} · {p.Store} {p.TransactionId} · {p.Sku} ({p.Chips} fichas){(p.IsTest ? " · TESTE" : "")}\n" +
             $"  estado: {p.State}{(p.RefundVia is null ? "" : "/" + p.RefundVia)}{(p.RejectReason is null ? "" : " (" + p.RejectReason + ")")} · conta: {p.UserId?.ToString() ?? "conta excluída ou desconhecida"}\n" +
-            $"  criada {p.CreatedAt:yyyy-MM-dd HH:mm} · creditada {p.CreditedAt?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "-"} (UTC) · fichas já retiradas: {p.RefundDebited} · dívida: {p.Debt}");
+            $"  criada {p.CreatedAt:yyyy-MM-dd HH:mm} · creditada {p.CreditedAt?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "-"} (UTC) · fichas já retiradas: {p.RefundDebited} · dívida: {p.Debt}\n" +
+            $"  paga {Date(p.PurchasedAt)} · valor {(p.PriceMicros is { } m ? (m / 1_000_000m).ToString("0.00", CultureInfo.InvariantCulture) + " " + p.Currency : "-")} · devolvida pela loja {Date(p.StoreRefundedAt)} · liberada {Date(p.ReleasedAt)}" +
+            (p.InDoubt ? "\n  EM DÚVIDA: confira o caso e use compra creditar ou compra liberar (infra/README.md)" : ""));
+
+        private static string Date(DateTimeOffset? at) => at?.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "-";
 
         private async Task<int> EndAsync(RefundStatus status, string next, long lowest = 0)
         {
@@ -245,6 +274,12 @@ public static class PurchaseCommands
                     RefundStatus.Seated => "o jogador está em mesa; espere ele sair.",
                     RefundStatus.Spent => $"fora dos 7 dias e com ficha do pacote gasta (menor valor contado: {lowest}).",
                     RefundStatus.StoreRefunded => "a loja já devolveu o dinheiro.",
+                    RefundStatus.GoogleReturnsIt => "só vale para a Apple; no Google o dinheiro da compra recusada volta sozinho em até 3 dias.",
+                    RefundStatus.TestPurchase => "compra de teste: ninguém pagou.",
+                    RefundStatus.FinalRefusal => "esta recusa é definitiva, não uma dúvida; o app já pode finalizar.",
+                    RefundStatus.OtherAccount => "a compra é de outra conta, ou de uma conta que saiu.",
+                    RefundStatus.AccountClosed => "a conta indicada não existe, está saindo ou foi excluída.",
+                    RefundStatus.AlreadyReleased => "o pacote já está liberado.",
                     _ => "nada a liberar.",
                 });
                 return 1;

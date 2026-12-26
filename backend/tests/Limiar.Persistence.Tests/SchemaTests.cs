@@ -188,6 +188,26 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         Assert.Equal(2, await Count());
     }
 
+    /// <summary>P-659: a migração da compra em dúvida desce (com o trigger de antes) e sobe de novo.</summary>
+    [Fact]
+    public async Task Purchase_support_migration_goes_down_and_up()
+    {
+        const string objects = """
+            SELECT (SELECT count(*) FROM information_schema.columns WHERE table_name = 'purchases' AND column_name = 'released_at')
+                 + (SELECT count(*) FROM pg_proc WHERE proname = 'limiar_credit_doubtful_purchase')
+                 + (SELECT count(*) FROM pg_proc WHERE proname = 'limiar_purchases_guard' AND prosrc LIKE '%OLD.state = ''rejected''%')
+            """;
+        async Task<long> Count() => Assert.Single(await pg.QueryAsync(objects, r => r.GetInt64(0)));
+
+        await using var db = pg.NewContext();
+        var migrator = db.GetService<IMigrator>();
+        Assert.Equal(3, await Count());
+        await migrator.MigrateAsync("20261225200000_RestoreHold");
+        Assert.Equal(0, await Count());
+        await migrator.MigrateAsync();
+        Assert.Equal(3, await Count());
+    }
+
     [Fact]
     public async Task Tables_are_exactly_those_of_section_5()
     {

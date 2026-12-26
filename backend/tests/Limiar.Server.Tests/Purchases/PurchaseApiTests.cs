@@ -598,6 +598,74 @@ public sealed class PurchaseApiTests(ManualAdjustFixture fx) : IClassFixture<Man
         Assert.Equal(2_000, await BalanceAsync(p));
     }
 
+    [Theory, InlineData("no_account"), InlineData("not_paid")]
+    public async Task IAP_50_a_doubtful_purchase_credited_by_the_command_frees_the_pack(string reason)
+    {
+        string[] by = ["--operador", "po", "--motivo", "recibo e conta conferidos", "--confirmar"];
+        var (p, other) = (await PlayerAsync(), await PlayerAsync());
+        var sale = reason == "no_account" ? Stores.Sell("apple", null)
+            : Stores.Sell("apple", await IntentAsync(p, "apple"), edit: s => s.Body = b => b["offerType"] = 3);
+        Assert.Equal(Held, Raw(await ConfirmAsync(p, sale)));
+        var id = await _db.ScalarAsync($"SELECT id FROM purchases WHERE store_transaction_id = '{sale.Number}'");
+        Assert.Equal(0, await CommandAsync("achar", "--loja", "apple", "--recibo", "PEDIDO" + sale.Proof));
+        Assert.Contains("EM DÚVIDA", _output.ToString());
+        Assert.Contains("valor 4.90 BRL", _output.ToString());
+        string[] credit = ["creditar", "--id", $"{id}", "--conta", p.UserId];
+
+        Assert.Equal(2, await CommandAsync(credit)); // sem operador e motivo
+        Assert.Equal(2, await CommandAsync(["creditar", "--id", $"{id}", .. by])); // sem conta
+        Assert.Equal(0, await CommandAsync([.. credit, .. by[..^1]]));
+        Assert.Contains("ENSAIO", _output.ToString());
+        Stores.Intercept = _ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        Assert.Equal(3, await CommandAsync([.. credit, .. by])); // sem a Apple não se credita
+        Stores.Intercept = null;
+        sale.Refunded = true; // devolvida sem aviso: a consulta do comando descobre
+        Assert.Equal(1, await CommandAsync([.. credit, .. by]));
+        Assert.Equal((Final, 2_000), (Raw(await ConfirmAsync(p, sale)), await BalanceAsync(p)));
+        sale.Refunded = false;
+
+        Assert.Equal(0, await CommandAsync([.. credit, .. by]));
+        Assert.Equal(1, await CommandAsync([.. credit, .. by])); // repetido
+        Assert.Equal(7_000, await BalanceAsync(p));
+        Assert.Equal("""{"status":"other_account","finish":true}""", Raw(await ConfirmAsync(other, sale)));
+        var answer = await ConfirmAsync(p, sale);
+        Assert.Equal(("already_credited", true), (Status(answer), answer.Body.GetProperty("finish").GetBoolean()));
+        await Sweep.RunOnceAsync(default);
+        Assert.Equal(7_000, await BalanceAsync(p));
+
+        sale.Refunded = true;
+        Assert.Equal(HttpStatusCode.NoContent, await AppleAsync(PurchaseStores.Notification("REFUND", sale)));
+        Assert.Equal((2_000, "refunded"), (await BalanceAsync(p), Status(await ConfirmAsync(p, sale))));
+        Assert.DoesNotContain(_app.Logs, l => l.Contains(sale.Proof, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task IAP_51_a_released_purchase_may_be_finished_without_chips()
+    {
+        var p = await PlayerAsync();
+        var sale = Stores.Sell("apple", null, edit: s => s.PaidAt = DateTimeOffset.UtcNow.AddSeconds(5));
+        Assert.Equal(Held, Raw(await ConfirmAsync(p, sale)));
+        var id = await _db.ScalarAsync($"SELECT id FROM purchases WHERE store_transaction_id = '{sale.Number}'");
+        string[] release = ["liberar", "--id", $"{id}", "--operador", "po", "--motivo", "jogador não respondeu"];
+        Assert.Equal(2, await CommandAsync("liberar", "--id", $"{id}"));
+        Assert.Equal(0, await CommandAsync(release));
+        Assert.Equal(Held, Raw(await ConfirmAsync(p, sale)));
+        Assert.Equal(0, await CommandAsync([.. release, "--confirmar"]));
+        Assert.Equal(1, await CommandAsync([.. release, "--confirmar"]));
+        Assert.Equal((Final, 2_000), (Raw(await ConfirmAsync(p, sale)), await BalanceAsync(p)));
+        var google = Stores.Sell("google", null);
+        Assert.Equal(Held, Raw(await ConfirmAsync(p, google)));
+        var other = await _db.ScalarAsync($"SELECT id FROM purchases WHERE store_transaction_id = '{google.Number}'");
+        Assert.Equal(1, await CommandAsync("creditar", "--id", $"{other}", "--conta", p.UserId, "--operador", "po", "--motivo", "não vale no Google", "--confirmar"));
+        Assert.Contains("só vale para a Apple", _output.ToString());
+        // Pagamento bem anterior à conta: credita, mas avisa.
+        var old = Stores.Sell("apple", null, edit: s => s.PaidAt = DateTimeOffset.UtcNow.AddDays(-2));
+        await ConfirmAsync(p, old);
+        Assert.DoesNotContain("ATENÇÃO", _output.ToString());
+        Assert.Equal(0, await CommandAsync("creditar", "--id", $"{await _db.ScalarAsync($"SELECT id FROM purchases WHERE store_transaction_id = '{old.Number}'")}", "--conta", p.UserId, "--operador", "po", "--motivo", "aparelho restaurado, conferido"));
+        Assert.Contains("ATENÇÃO", _output.ToString());
+    }
+
     /// <summary>O binário de verdade, com a api no ar: não pede a trava de instância, não abre porta e deixa o alerta para a api escrever.</summary>
     [Fact]
     public async Task The_command_runs_as_its_own_process_beside_the_api()

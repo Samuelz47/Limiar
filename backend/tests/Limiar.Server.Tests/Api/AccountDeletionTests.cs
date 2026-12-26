@@ -529,12 +529,12 @@ public sealed class AccountDeletionTests(ManualAdjustFixture fx) : IClassFixture
         await owner.OpenAsync();
         await using var cmd = new NpgsqlCommand($"UPDATE users SET status = 'active', deleted_at = NULL, device_hash = '\\x00' WHERE id = '{p.UserId}'", owner);
         Assert.Equal("23001", (await Assert.ThrowsAsync<PostgresException>(() => cmd.ExecuteNonQueryAsync())).SqlState);
-        // Todas as funções SECURITY DEFINER (exclusão, compra e, desde a P-572, a limiar_heartbeat) têm search_path fixo e nenhuma é do PUBLIC.
+        // Todas as funções SECURITY DEFINER (exclusão, compra, a compra em dúvida da P-659 e, desde a P-572, a limiar_heartbeat) têm search_path fixo e nenhuma é do PUBLIC.
         Assert.Equal(0, await Scalar("""
             SELECT count(*) FROM pg_proc p WHERE pronamespace = 'public'::regnamespace AND prosecdef
               AND (proconfig IS NULL OR NOT proconfig::text LIKE '%search_path=pg_catalog, public, pg_temp%' OR has_function_privilege('public', p.oid, 'EXECUTE'))
             """));
-        Assert.Equal(8, await Scalar("SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND prosecdef"));
+        Assert.Equal(9, await Scalar("SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND prosecdef"));
     }
 
     // ------------------------------------------------------------------ DEL-10

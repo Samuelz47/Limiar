@@ -222,7 +222,7 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
         [
             "alerts_due", "alerts_sent", "consumed_at", "country", "credited_at", "currency", "debt", "partial_refund", "pending_seen_at", "price_micros",
             "purchase_token", "purchased_at", "refund_count", "refund_debited", "refund_requested_at", "refund_strike", "refund_via", "refunded_at",
-            "reject_reason", "state", "store_checked_at", "store_refunded_at", "store_transaction_id", "token_hash",
+            "reject_reason", "released_at", "state", "store_checked_at", "store_refunded_at", "store_transaction_id", "token_hash",
         ]),
         ["purchase_settings"] = ("SELECT", ["sales_enabled", "sandbox_until", "updated_at"]),
         ["server_heartbeat"] = ("SELECT", []), // P-572: a batida é pela limiar_heartbeat(); a api não abre a própria trava
