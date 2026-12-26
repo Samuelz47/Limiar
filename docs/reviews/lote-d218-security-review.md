@@ -7,7 +7,7 @@ O veredito vale só para o SHA da tabela. Commit depois dele pede nova conferên
 | PR | Entrega | Veredito | SHA |
 |---|---|---|---|
 | #257 | Regras paradas: P-79, P-89, P-129, P-197, P-639, P-06 | **Aprovado**; a condição (SEC-R257-01) foi cumprida | `7ed763a` |
-| #258 | Guarda do build com os dados do vendedor (P-655) e roteiro da idade (P-650) | **Aprovado**, também com os textos da P-671 e da P-654 na Política | `4676d12` |
+| #258 | Guarda do build com os dados do vendedor (P-655) e roteiro da idade (P-650) | **Aprovado**, CI verde; também com os textos da P-671 e da P-654 na Política e da P-693 nos Termos | `7c4d71e` |
 | #259 | Backup diário respeita a trava (P-654) e destino ilegível do `crypt` (P-692) | **Aprovado**, CI verde | `3328e83` |
 | #260 | Perfil de produção por padrão (P-97), `429` num lugar só (P-138), id canônico na carteira (P-87) | **Aprovado**, CI verde | `e77cfe9` |
 | #261 | Lembrete da compra pendente na Apple (P-657) | **Aprovado**, CI verde | `6cbddc4` |
@@ -23,7 +23,7 @@ Primeiras leituras: #257 em `4e3f497`, #258 em `e1ca49e` e #262 em `faab379`. Os
 | SEC-R257-01 | Baixo (condição) | O `02` §8.7 diz que a suspensão de compra e a trava do comprador novo valem para o aparelho e que "isso segura o jogador comum". No Android não segura: reinstalar apaga o `deviceId`, e o convidado novo nasce sem a dívida, sem a suspensão por reembolso e com a trava zerada, **sem app adulterado**. O §7.1 novo aceita a reinstalação olhando só para o bônus | Uma frase no §7.1 e o acerto do §8.7. Nenhum número muda |
 | SEC-R258-01 | Baixo | A guarda aceita `SELLER_DOCUMENT=x`, o fictício `000.000.000-00` e um endereço com `[PO]`. O site recusa isso no formato (`site/marcadores.json`), então o app pode sair com dado que o site barraria | Usar os mesmos formatos do site, sem imprimir o valor |
 | SEC-R258-02 | Info | No roteiro, "`NENHUMA conta`: foi excluída" também aparece com a conta presa em `deleting` (o alerta 4732 cobre). E a tela de compra escreve `CPF:` mesmo se o documento for CNPJ | Uma frase no roteiro; o rótulo só importa se o PO usar CNPJ |
-| SEC-R258-03 | Info | `originalidade.md` manda ver o `ads-mobile-sdk` na lista resolvida do #264, mas ele não está lá, porque não vai no build. E o link para a lista só funciona depois do #264 | Dizer que ele não vai no build; #264 entra antes do #258 |
+| SEC-R258-03 (P-669) | Info | `originalidade.md` manda ver o `ads-mobile-sdk` na lista resolvida do #264, mas ele não está lá, porque não vai no build. E o link para a lista só funciona depois do #264 | Dizer que ele não vai no build; #264 entra antes do #258 |
 | SEC-R259-01 | Baixo | Banco ainda sem a migração da trava: o backup recusa e manda migrar. Quem já fez `git pull` fica sem como tirar a cópia **antes** da migração, que é quando ela mais vale. Hoje só o staging está nesse caso | No `infra/README.md`: backup antes do `git pull` |
 | SEC-R259-02 | Info | Banco sem nenhuma conta, com cópias antigas guardadas: o backup avisa no log, mas manda **sucesso** ao monitor. A lista de exclusões, no mesmo caso, falha e avisa | Igualar, se mexerem de novo no script |
 
@@ -55,6 +55,8 @@ Primeiras leituras: #257 em `4e3f497`, #258 em `e1ca49e` e #262 em `faab379`. Os
   - **Falha de verdade?** Sim. Sem snapshot sai 2, também no CI; ofuscado é recusado (teste que já existia, `SEC_R135_02`); permissão a mais ou a menos e biblioteca fora do inventário reprovam. A lista bate com a §5 do formulário.
   - **`WAKE_LOCK` e `FOREGROUND_SERVICE` (P-676):** manter. São permissões normais, sem aviso ao jogador nem dado novo, e tirá-las arrisca quebrar o kit de anúncios.
   - **O que o workflow executa:** nada novo de fora. O passo usa scripts do repositório, o `aapt2` do runner e o Gradle que já compilava; o token segue só de leitura, e o texto de licença novo é baixado com SHA-256 fixo.
+
+- **P-693 (SEC-PRE-04), exceções nos Termos §5:** fechada em `7c4d71e`. As cinco exceções do texto cobrem todas as recusas de compra paga do `03` §3.9.6, e o que ele promete na App Store é o que o `compra creditar` do #262 faz.
 
 ## O que foi conferido
 
