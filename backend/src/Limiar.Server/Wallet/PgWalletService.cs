@@ -10,7 +10,8 @@ namespace Limiar.Server.Wallet;
 /// <para>
 /// A conta é o <c>users.id</c>, no formato canônico do <c>sub</c> (<see cref="PgMapping.TryAccount"/>). Qualquer outro
 /// <c>userId</c> (token de dev/tester, ou o mesmo uuid escrito de outro jeito) não tem carteira: saldo 0 e débito recusado com
-/// <c>INSUFFICIENT_BALANCE</c>.
+/// <c>INSUFFICIENT_BALANCE</c>. Crédito não depende do formato: o cash-out paga o dono gravado no escrow, e a devolução de escrow
+/// órfão para um dono que não é conta lança exceção.
 /// </para>
 /// </summary>
 public sealed class PgWalletService(LedgerService ledger) : IWalletService
@@ -103,7 +104,8 @@ public sealed class PgWalletService(LedgerService ledger) : IWalletService
         if (request.RefundsTo is { } orphanOwner)
             return PgMapping.Owner(orphanOwner) is { } payee
                 ? Map(start, await _ledger.RefundOrphanEscrowAsync(request.TableId, request.Seat, payee, request.IdempotencyKey, ct).ConfigureAwait(false))
-                : WalletResult.Fail(ErrorCodes.NotSeated, 0);
+                : throw new ArgumentException( // crédito: nunca vira recusa comum; o escrow fica intacto (SEC-M4L-06)
+                    $"Devolução {request.IdempotencyKey}: o dono '{orphanOwner.UserId}' não é uma conta no formato canônico.");
         return Map(start, await _ledger.CashOutAsync(request.TableId, request.Seat, request.Amount, request.IdempotencyKey, ct).ConfigureAwait(false));
     }
 

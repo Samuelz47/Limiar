@@ -129,10 +129,18 @@ public sealed class PgWalletTests(PgContainerFixture pg) : WalletContractTests
         var stranger = EscrowOwner.User(other);
         Assert.Equal(ErrorCodes.InsufficientBalance, (await Wallet.BuyInAsync(buyIn with { TableId = "t2", Owner = stranger, IdempotencyKey = "k2" })).Code);
         Assert.Equal(ErrorCodes.InsufficientBalance, (await Wallet.BuyInAsync(buyIn with { Owner = stranger })).Code); // nem o replay da chave
-        Assert.Equal(ErrorCodes.NotSeated, (await Wallet.CashOutAsync(new CashOutRequest("t1", 0, 0, "c1") { RefundsTo = stranger })).Code);
+        // Estorno: o buy-in com esse dono nunca debitou, então não há ficha a devolver.
+        Assert.Equal(ErrorCodes.NotSeated, (await Wallet.CashOutAsync(CashOutRequest.RevertOf(buyIn with { Owner = stranger }))).Code);
+        // Devolução do escrow: é crédito, falha alto.
+        var refund = CashOutRequest.RefundOf((await Escrow.FindByUserAsync(id))!);
+        await Assert.ThrowsAsync<ArgumentException>(async () => await Wallet.CashOutAsync(refund with { RefundsTo = stranger }));
 
         Assert.Equal(before, (await TotalAsync(), (await LedgerAsync()).Count, await _db.ScalarAsync("SELECT count(*) FROM wallet_operations")));
         Assert.Equal((300L, 700L), ((await Escrow.FindByUserAsync(id))!.Stack, await Wallet.GetBalanceAsync(id)));
+
+        // O dono lido do escrow já vem canônico: a devolução de verdade paga tudo.
+        Assert.Equal(WalletResult.Success(Start), await Wallet.CashOutAsync(refund));
+        Assert.Empty(await Escrow.ListAsync());
     }
 
     [Fact]

@@ -120,6 +120,18 @@ public sealed class AdsEndpointsTests(AuthDatabase db) : IClassFixture<AuthDatab
     private static async Task<string?> Code(HttpResponseMessage res) =>
         (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetProperty("code").GetString();
 
+    /// <summary>SEC-M4L-06: o <c>user_id</c> do SSV vira uuid antes do crédito; outro formato credita a mesma conta, uma vez.</summary>
+    [Fact]
+    public async Task SEC_M4L_06_the_ad_credit_reaches_the_account_whatever_the_format_of_the_user_id()
+    {
+        await using var app = App();
+        var (http, user) = await LoginAsync(app);
+        var nonce = (await OpenSessionAsync(http)).GetProperty("nonce").GetString()!;
+        var ssv = Ssv + _google.Query(FakeAdMob.Content(user.ToString("D").ToUpperInvariant(), nonce, Guid.NewGuid().ToString("N"), FakeAdMob.AdUnitNumber));
+        for (var i = 0; i < 2; i++) Assert.Equal(HttpStatusCode.OK, (await http.GetAsync(ssv)).StatusCode);
+        Assert.Equal((1L, 2_300L), (await AdCredits(user), await Balance(user)));
+    }
+
     [Fact]
     public async Task Session_requires_a_JWT_and_the_SSV_does_not()
     {
