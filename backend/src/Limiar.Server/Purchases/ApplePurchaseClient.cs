@@ -47,7 +47,12 @@ public sealed class ApplePurchaseClient(StoreHttp http, ApplePurchaseOptions opt
         if (jws.Read(body.Text("signedTransactionInfo"), time.GetUtcNow(), out var signedAt) is not { } t) return Unexpected("assinatura da transação");
         if (t.Text("bundleId") != options.BundleId || t.Text("environment") != (origin == Sandbox ? "Sandbox" : "Production") || t.Text("transactionId") != proof)
             return StoreAnswer.Invalid;
-        return t.Text("productId") is { } sku ? StoreAnswer.Found(Read(t, sku, proof, signedAt, origin == Sandbox)) : Unexpected("campos faltando");
+        if (t.Text("productId") is not { } sku) return Unexpected("campos faltando");
+        var purchase = Read(t, sku, proof, signedAt, origin == Sandbox);
+        // Sem o valor não se sabe se foi pago: não credita nem recusa, como no Google. A devolvida vale mesmo sem ele.
+        if (purchase is not { Money: StoreMoney.Paid, PriceMicros: null }) return StoreAnswer.Found(purchase);
+        Unexpected("transação sem valor");
+        return StoreAnswer.Incomplete(purchase with { Money = StoreMoney.Unsettled });
     }
 
     private StorePurchase Read(JsonElement t, string sku, string proof, DateTimeOffset signedAt, bool sandbox)
@@ -60,7 +65,7 @@ public sealed class ApplePurchaseClient(StoreHttp http, ApplePurchaseOptions opt
             Quantity = (int)Math.Clamp(t.Number("quantity") ?? 1, 0, int.MaxValue),
             IntentId = Guid.TryParse(t.Text("appAccountToken"), out var intent) ? intent : null,
             IsTest = sandbox,
-            Free = t.Text("type") != "Consumable" || t.Text("inAppOwnershipType") != "PURCHASED" || t.Number("price") is null or <= 0 || t.Number("offerType") is not null,
+            Free = t.Text("type") != "Consumable" || t.Text("inAppOwnershipType") != "PURCHASED" || t.Number("price") is <= 0 || t.Number("offerType") is not null,
             PriceMicros = t.Number("price") is { } milli and >= 0 and < long.MaxValue / 1000 ? milli * 1000 : null,
             Currency = t.Text("currency") is { Length: 3 } cur ? cur : null,
             Country = t.Text("storefront") is { Length: 2 or 3 } country ? country : null,

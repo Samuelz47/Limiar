@@ -175,6 +175,35 @@ public sealed class PurchaseSweepTests(ManualAdjustFixture fx) : IClassFixture<M
     }
 
     [Fact]
+    public async Task SEC_R255_04_a_paid_apple_purchase_without_its_price_warns_once_an_hour_and_shows_no_id()
+    {
+        var p = await _app.GuestAsync();
+        var sales = new[] { "chips_5k", "chips_15k" }.Select(sku => Stores.Sell("apple", null, sku, s => s.Body = b => b.Remove("price"))).ToList();
+        var s = _app.Services;
+        var service = new PurchaseService(s.GetRequiredService<PgPurchaseStore>(), s.GetServices<IStorePurchaseClient>(), s.GetRequiredService<Limiar.Server.Config.EconomyConfig>(),
+            s.GetRequiredService<TransferSuspect>(), s.GetRequiredService<Limiar.Server.Security.Jobs.PgSecurityJobStore>(), _clock, s.GetRequiredService<ILogger<PurchaseService>>());
+        List<string> Alerts() => [.. _app.Logs.Where(l => l.Contains(" 4802 ", StringComparison.Ordinal))];
+        async Task QueryAllAsync() =>
+            Assert.All(await Task.WhenAll(sales.Concat(sales).Select(x => service.ProcessAsync("apple", x.Proof, false, default))), r => Assert.Equal(StoreVerdict.Unavailable, r.Verdict));
+
+        await QueryAllAsync();
+        _clock.Now = _clock.Now.AddMinutes(59);
+        await QueryAllAsync();
+        Assert.StartsWith("Critical 4802 ALERTA COMPRA: compra paga na loja apple sem o valor; nada foi gravado", Assert.Single(Alerts()));
+        _clock.Now = _clock.Now.AddMinutes(1);
+        await QueryAllAsync();
+        Assert.Equal(2, Alerts().Count);
+        Assert.All(Alerts(), l => Assert.All(sales, x => Assert.DoesNotContain(x.Proof, l)));
+        foreach (var x in sales) Assert.Equal(0, await CountAsync(x));
+
+        sales.ForEach(x => x.Refunded = true); // devolvida: nada a avisar
+        _clock.Now = _clock.Now.AddHours(2);
+        foreach (var x in sales) await service.ProcessAsync("apple", x.Proof, false, default);
+        Assert.Equal(2, Alerts().Count);
+        Assert.Equal(2_000, await BalanceAsync(p));
+    }
+
+    [Fact]
     public async Task SEC_R246_05_the_long_window_of_apple_is_kept_until_a_sweep_completes()
     {
         var days = new List<double>();

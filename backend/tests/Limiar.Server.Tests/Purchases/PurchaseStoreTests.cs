@@ -109,6 +109,22 @@ public sealed class PurchaseStoreTests(ManualAdjustFixture fx) : IClassFixture<M
         Assert.Equal(300, await BalanceAsync(b));
     }
 
+    /// <summary>O sandbox venceu entre a consulta e a gravação: não há dinheiro, então pode finalizar. Pendente e creditada não são recusa.</summary>
+    [Fact]
+    public async Task IAP_49_only_a_recorded_refusal_is_final()
+    {
+        var b = await BuyerAsync();
+        var test = await ApplyAsync(Sale(await IntentAsync(b, "apple"), "apple", test: true));
+        Assert.Equal((ChipPurchaseOutcome.Rejected, "test"), (test.Outcome, test.Reason));
+        Assert.True(await Store.IsRefusalFinalAsync(test.Id!.Value, b.User));
+        var (_, credited) = await BuyAsync(b, "apple");
+        var pending = await ApplyAsync(Sale(await IntentAsync(b), money: StoreMoney.Pending));
+        foreach (var id in new[] { credited, pending.Id!.Value, long.MaxValue }) Assert.False(await Store.IsRefusalFinalAsync(id, b.User));
+        // Sem abertura conhecida e pedida por uma conta que não existe mais: na dúvida, não finaliza.
+        var orphan = await ApplyAsync(Sale(null, "apple") with { PaidAt = _now.AddYears(-1) });
+        Assert.False(await Store.IsRefusalFinalAsync(orphan.Id!.Value, Guid.NewGuid()));
+    }
+
     [Fact]
     public async Task IAP_13_a_banned_account_receives_what_was_paid_and_a_pending_one_credits_once_when_it_settles()
     {

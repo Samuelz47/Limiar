@@ -160,7 +160,7 @@ public static partial class PurchaseEndpoints
         }
     }
 
-    private static async Task<IResult> ConfirmAsync(HttpContext http, PurchaseService purchases, CancellationToken ct)
+    private static async Task<IResult> ConfirmAsync(HttpContext http, PgPurchaseStore purchaseStore, PurchaseService purchases, CancellationToken ct)
     {
         if (!TryDevices(http, out var user, out _, out _)) return Unauthorized();
         if (await AuthEndpoints.ReadAsync<JsonDocument>(http, ct, MaxBodyBytes) is not { } body) return AuthEndpoints.InvalidRequest();
@@ -184,18 +184,30 @@ public static partial class PurchaseEndpoints
         }
         if (r is not { Verdict: StoreVerdict.Found, Result: { } p }) return Unavailable();
         // De outra conta: quem pediu não fica sabendo qual, nem quanto (IAP-11).
-        var delivered = p.Outcome is ChipPurchaseOutcome.Credited or ChipPurchaseOutcome.AlreadyCredited;
-        if (p.UserId is { } owner && owner != user) return Results.Ok(new { status = "other_account", finish = delivered });
+        var finish = await MayFinishAsync(purchaseStore, store, p, user, ct);
+        if (p.UserId is { } owner && owner != user) return Results.Ok(new { status = "other_account", finish });
         return p.Outcome switch
         {
-            ChipPurchaseOutcome.Credited => Results.Ok(new { status = "credited", chips = p.Chips, debtPaid = p.DebtPaid, balance = p.Balance, finish = true }),
-            ChipPurchaseOutcome.AlreadyCredited when p.UserId is not null => Results.Ok(new { status = "already_credited", chips = p.Chips, balance = p.Balance, finish = true }),
-            ChipPurchaseOutcome.AlreadyCredited => Results.Ok(new { status = "other_account", finish = true }), // a conta dela foi excluída
+            ChipPurchaseOutcome.Credited => Results.Ok(new { status = "credited", chips = p.Chips, debtPaid = p.DebtPaid, balance = p.Balance, finish }),
+            ChipPurchaseOutcome.AlreadyCredited when p.UserId is not null => Results.Ok(new { status = "already_credited", chips = p.Chips, balance = p.Balance, finish }),
+            ChipPurchaseOutcome.AlreadyCredited => Results.Ok(new { status = "other_account", finish }), // a conta dela foi excluída
             ChipPurchaseOutcome.Pending => Results.Ok(new { status = "pending", finish = false }),
-            ChipPurchaseOutcome.Refunded => Results.Ok(new { status = "refunded", finish = true }),
-            _ => Results.Ok(new { status = "rejected", finish = false }),
+            ChipPurchaseOutcome.Refunded => Results.Ok(new { status = "refunded", finish = finish || store == StorePurchase.Google }),
+            _ => Results.Ok(new { status = "rejected", finish }),
         };
     }
+
+    /// <summary>
+    /// O app pode finalizar a transação? Google: só a entregue, porque não consumir é o que devolve o dinheiro. Apple: todo estado final,
+    /// porque a transação aberta impede comprar o mesmo pacote; a recusa que pode ser erro nosso fica de fora (03 §3.9.6, D-216).
+    /// </summary>
+    private static async Task<bool> MayFinishAsync(PgPurchaseStore purchases, string store, ChipPurchaseResult p, Guid asker, CancellationToken ct) => p.Outcome switch
+    {
+        ChipPurchaseOutcome.Credited or ChipPurchaseOutcome.AlreadyCredited => true,
+        ChipPurchaseOutcome.Refunded => store == StorePurchase.Apple, // também a de SKU desconhecido, que não é gravada: o dinheiro já voltou
+        ChipPurchaseOutcome.Rejected => store == StorePurchase.Apple && p.Id is { } id && await purchases.IsRefusalFinalAsync(id, asker, ct),
+        _ => false,
+    };
 
     // ------------------------------------------------------------------ avisos das lojas
 

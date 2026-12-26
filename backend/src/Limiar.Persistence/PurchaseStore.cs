@@ -243,6 +243,10 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
                 return await GiveBackAsync(c, tx, row, user, balance, ct);
             case "refunded" or "voided" when p.Money == StoreMoney.Paid && p.Store == StorePurchase.Google && row.RefundVia != "external":
                 return new ChipPurchaseResult(ChipPurchaseOutcome.Refunded, row.Id, user, Reason: "google_paid_after_refund");
+            // Recusada: nenhuma ficha a mover. Só fica dito se o dinheiro voltou, que é o que encerra a dúvida do finish (SEC-R255-01).
+            case "rejected" when p.Store == StorePurchase.Apple && refunded != row.StoreRefundedAt is not null:
+                await SetAsync(c, tx, row, "store_refunded_at = " + (refunded ? "@now" : "NULL"), ct, P("now", now));
+                return Current(row, balance);
             default:
                 return Current(row, balance);
         }
@@ -291,6 +295,26 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
         }
         await SetAsync(c, tx, row, "state = 'rejected', reject_reason = @r" + (row.IsTest ? "" : ", " + Due(PurchaseAlerts.NotCredited)), ct, P("r", reason));
         return new ChipPurchaseResult(ChipPurchaseOutcome.Rejected, row.Id, row.UserId, Reason: reason);
+    }
+
+    /// <summary>
+    /// A recusa é mesmo definitiva, e não um erro nosso com dinheiro cobrado (03 §3.9.6, D-216)? Lê a linha já confirmada no banco.
+    /// <paramref name="asker"/>: a conta que pede. Sem abertura conhecida, só é sobra de uma conta anterior se o pagamento veio antes dela;
+    /// senão, o dinheiro pode ser dela e a abertura pode ter se perdido do nosso lado. Dinheiro que a loja já devolveu encerra a dúvida.
+    /// </summary>
+    public async Task<bool> IsRefusalFinalAsync(long id, Guid asker, CancellationToken ct = default)
+    {
+        await using var c = await _db.OpenConnectionAsync(ct);
+        return await ScalarAsync<bool>(c, null, """
+            SELECT EXISTS (SELECT 1 FROM purchases p WHERE id = @id AND state = 'rejected' AND store_transaction_id IS NOT NULL AND (store_refunded_at IS NOT NULL OR CASE reject_reason
+              WHEN 'quantity' THEN true
+              WHEN 'test' THEN true
+              WHEN 'test_cap' THEN true
+              WHEN 'not_paid' THEN price_micros = 0
+              WHEN 'no_account' THEN user_id IS NOT NULL OR device_mark IS NOT NULL -- a abertura foi achada: a conta está saindo ou saiu
+                OR purchased_at < (SELECT created_at FROM users WHERE id = @u)
+              ELSE false END))
+            """, ct, P("id", id), P("u", asker));
     }
 
     private static async Task<ChipPurchaseResult> CreditAsync(NpgsqlConnection c, NpgsqlTransaction tx, Row row, StorePurchase p, Guid user, long balance,
