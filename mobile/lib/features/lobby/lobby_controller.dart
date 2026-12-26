@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../contracts/contracts.dart';
 import '../../core/net/hub_client.dart';
+import '../table/state/table_reducer.dart' show TablePhases;
 
 enum LobbyPhase {
   /// No lobby, nada em andamento.
@@ -70,6 +71,9 @@ class LobbyController extends ChangeNotifier {
   String? _error;
   String? _tableId;
   int? _yourSeat;
+  String? _tier;
+  int _buyIn = 0;
+  bool _awaitingFirstHand = false;
   bool _disposed = false;
 
   LobbyPhase get phase => _phase;
@@ -82,6 +86,15 @@ class LobbyController extends ChangeNotifier {
 
   /// Mesa em que o jogador está sentado (válida em [LobbyPhase.seated] e [LobbyPhase.leaving]).
   String? get tableId => _tableId;
+
+  /// Sala e buy-in do último pedido de entrada, para a tela de procura.
+  String? get requestedTier => _tier;
+  int get requestedBuyIn => _buyIn;
+
+  /// Sentou pelo `JOGAR` e a mesa ainda não começou nenhuma mão: o servidor senta na hora e só
+  /// depois chama os bots (`docs/03` §4), então a espera acontece aqui, e não em
+  /// [LobbyPhase.queued]. A tela de procura fica por cima da mesa (`docs/05` §4.2, D-242).
+  bool get awaitingFirstHand => !inLobby && _awaitingFirstHand;
 
   bool get inLobby =>
       _phase == LobbyPhase.idle ||
@@ -105,6 +118,8 @@ class LobbyController extends ChangeNotifier {
       return;
     }
     _error = null;
+    _tier = tier;
+    _buyIn = buyIn;
     _phase = LobbyPhase.joining;
     _notify();
     final ack = await _send(
@@ -164,17 +179,27 @@ class LobbyController extends ChangeNotifier {
     _phase = LobbyPhase.idle;
     _tableId = null;
     _yourSeat = null;
+    _awaitingFirstHand = false;
   }
 
   void _onEvent(EventEnvelope e) {
     final p = e.payload;
     if (p is TableSnapshotPayload) {
+      // só a entrada por este app abre a espera; reabrir ou reconectar entre duas mãos, não
+      if (p.phase != TablePhases.waitingForPlayers) {
+        _awaitingFirstHand = false;
+      } else if (inLobby && _phase != LobbyPhase.idle) {
+        _awaitingFirstHand = true;
+      }
       _tableId = e.tableId;
       _yourSeat = p.yourSeat;
       if (_phase != LobbyPhase.leaving) {
         _phase = LobbyPhase.seated;
         _error = null;
       }
+      _notify();
+    } else if (p is HandStartedPayload && _awaitingFirstHand) {
+      _awaitingFirstHand = false;
       _notify();
     } else if (p is PlayerRemovedPayload &&
         e.tableId == _tableId &&

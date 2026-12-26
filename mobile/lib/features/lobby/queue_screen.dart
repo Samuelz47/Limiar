@@ -1,5 +1,5 @@
 /// Tela de procura de mesa (`docs/05` §4.2): fica no lugar do lobby enquanto o jogador está na
-/// fila. Só mostra o que ele pediu (sala e buy-in) e a animação de espera; quem decide quando a mesa
+/// fila e por cima da mesa até a primeira mão começar (D-242). Só mostra o que ele pediu (sala e buy-in) e a animação de espera; quem decide quando a mesa
 /// começa é o servidor.
 library;
 
@@ -7,12 +7,32 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import '../../app/content_width.dart';
 import '../../app/theme/theme.dart';
 import '../../core/pixel/pixel.dart';
+import '../table/background/felt_background.dart';
 import '../table/widgets/card_widget.dart';
 
 /// Uma volta da onda das cartas.
 const Duration kQueueWaveDuration = Duration(milliseconds: 1400);
+
+/// [content] em tela cheia, com o feltro do lobby.
+class QueueScreen extends StatelessWidget {
+  const QueueScreen({super.key, required this.content});
+
+  final QueueContent content;
+
+  @override
+  Widget build(BuildContext context) => FeltBackground(
+    intensity: FeltBackground.lobbyIntensity,
+    fallbackColor: LimiarColors.abyss,
+    child: SafeArea(
+      child: ContentWidth(
+        child: Padding(padding: const EdgeInsets.all(16), child: content),
+      ),
+    ),
+  );
+}
 
 class QueueContent extends StatefulWidget {
   const QueueContent({

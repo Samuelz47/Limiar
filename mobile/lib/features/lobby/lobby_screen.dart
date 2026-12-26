@@ -152,26 +152,15 @@ class _LobbyScreenState extends State<LobbyScreen> {
   }
 
   Widget _queue(LobbyController c) {
-    return FeltBackground(
-      intensity: FeltBackground.lobbyIntensity,
-      fallbackColor: LimiarColors.abyss,
-      child: SafeArea(
-        child: ContentWidth(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: QueueContent(
-              roomName: _room.name,
-              buyIn: _buyIn,
-              backSku: widget.backSku,
-              error: c.error,
-              cancel: LobbyButton(
-                label: 'CANCELAR',
-                onTap: _clicking(
-                  c.phase == LobbyPhase.queued ? c.cancel : null,
-                ),
-              ),
-            ),
-          ),
+    return QueueScreen(
+      content: QueueContent(
+        roomName: _room.name,
+        buyIn: _buyIn,
+        backSku: widget.backSku,
+        error: c.error,
+        cancel: LobbyButton(
+          label: 'CANCELAR',
+          onTap: _clicking(c.phase == LobbyPhase.queued ? c.cancel : null),
         ),
       ),
     );
