@@ -6,6 +6,10 @@
 /// convidada. Toda criação passa por [_createAccount], o ponto único onde entram passos da abertura.
 /// Os pedidos que levam o refresh no corpo (`link`, `switch`, `delete`) passam por [withSession].
 ///
+/// **Trava da idade (M4-T43, `docs/05` §4.9, `docs/04` A4):** enquanto [AuthSession.isOpen] for falso,
+/// nenhum pedido de conta sai e nenhum token é entregue ([SessionLockedException]). Um pedido já enviado
+/// termina e o par novo é gravado, porque descartá-lo perderia a conta.
+///
 /// O cliente não decide nada de conta: guarda o que o servidor devolveu, entrega o access JWT a quem
 /// pedir e, quando o servidor diz que o refresh não vale mais, **avisa o jogador antes** de abrir uma
 /// conta nova (docs/05 §4.5).
@@ -99,7 +103,9 @@ class AuthSession extends ChangeNotifier {
     this.minRejectedAge = const Duration(minutes: 1),
     StorePlatform? storePlatform,
     AccountApi? accountApi,
+    bool Function()? isOpen,
   })  : _api = api,
+        _isOpen = isOpen ?? _alwaysOpen,
         _store = store,
         _storePlatform = storePlatform,
         _accountApi = accountApi,
@@ -107,7 +113,12 @@ class AuthSession extends ChangeNotifier {
         _now = now ?? DateTime.now,
         _newDeviceId = newDeviceId ?? generateDeviceId;
 
+  static bool _alwaysOpen() => true;
+
   final AuthApi _api;
+
+  /// Trava da idade; consultada a cada passo.
+  final bool Function() _isOpen;
   final TokenStore _store;
 
   /// Perfil da loja e rotas da conta; sem eles, a conta nasce só convidada.
@@ -167,6 +178,17 @@ class AuthSession extends ChangeNotifier {
   /// Só em [AuthStatus.deleted].
   DeletionReceipt? get deletionReceipt => _deletion;
 
+  /// Código da conta guardada no aparelho, para a tela de bloqueio (`docs/05` §4.9.2). Só lê o cofre:
+  /// não fala com o servidor e funciona com a sessão travada.
+  Future<String?> storedAccountCode() async {
+    if (_status == AuthStatus.deleted) return null; // o cofre ainda pode estar sendo limpo
+    try {
+      return userId ?? (await _store.readTokens())?.userId;
+    } on Object {
+      return null;
+    }
+  }
+
   /// Cofre das notas locais da conta (M4-T34).
   Future<String?> readNote(String key) => _store.readNote(key);
 
@@ -186,6 +208,7 @@ class AuthSession extends ChangeNotifier {
   /// Lança [AuthException]: `network`/`server` (tentar de novo depois; os tokens ficam), e
   /// `invalidRefresh`/`accountBanned`/`guestLimit` quando [status] pede ação do jogador.
   Future<String> accessToken({String? staleAccess}) async {
+    _throwIfLocked();
     await _ensureLoaded();
     _throwIfHeld();
     if (staleAccess != null) rejectAccess(staleAccess);
@@ -233,7 +256,9 @@ class AuthSession extends ChangeNotifier {
         return await call(tokens.accessToken, tokens.refreshToken);
       } on AccountException catch (e) {
         if (e.failure != AccountFailure.accessRejected) rethrow;
+        _throwIfLocked();
         await _refresh(tokens);
+        _throwIfLocked();
         tokens = _tokens!;
         return call(tokens.accessToken, tokens.refreshToken);
       }
@@ -389,7 +414,12 @@ class AuthSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _throwIfLocked() {
+    if (!_isOpen()) throw const SessionLockedException();
+  }
+
   void _throwIfHeld() {
+    _throwIfLocked();
     switch (_status) {
       case AuthStatus.sessionLost:
       case AuthStatus.deleted:
@@ -456,7 +486,9 @@ class AuthSession extends ChangeNotifier {
       deviceId = _newDeviceId();
       await _store.writeDeviceId(deviceId);
     }
+    _throwIfLocked();
     if (await _enterByStore(deviceId)) return;
+    _throwIfLocked();
     final AuthTokens created;
     try {
       created = await _api.createGuest(
@@ -480,6 +512,7 @@ class AuthSession extends ChangeNotifier {
     if (await store.signedIn() != StoreEntry.signedIn) return false;
     final proof = await store.proof();
     if (proof == null) return false;
+    _throwIfLocked();
     final StoreSession session;
     try {
       session = await api.storeSignIn(

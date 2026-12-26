@@ -64,6 +64,7 @@ void main() {
     expect(found.keys, <String>[
       'AdMob e UMP (Android)',
       'Google Play Games (Android)',
+      'Play Age Signals (Android)',
       'AndroidX',
       'Kotlin (Android)',
       'Tink (Android)',
@@ -79,7 +80,11 @@ void main() {
     expect(games, contains('play-services-games-v2'));
     expect(games, contains('Android Software Development Kit License'));
     expect(games, contains('SafeParcelable library'));
-    for (final name in found.keys.skip(2)) {
+    final age = found['Play Age Signals (Android)']!;
+    expect(age, contains('Android Software Development Kit License'));
+    expect(age, contains('Play Core Software Development Kit Terms of Service'));
+    expect(age, contains('Redistributable Code'));
+    for (final name in found.keys.skip(3)) {
       expect(found[name], contains('Apache License'), reason: name);
       expect(found[name], contains('END OF TERMS AND CONDITIONS'), reason: name);
     }

@@ -6,6 +6,7 @@ import io.flutter.embedding.engine.FlutterEngine
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        AgeSignalChannel(this).register(flutterEngine.dartExecutor.binaryMessenger)
         StoreAccountChannel(this).register(flutterEngine.dartExecutor.binaryMessenger)
     }
 }

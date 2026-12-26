@@ -58,6 +58,15 @@ GAMES_AARS = [
      "59a5c0c2da12311d75d965ce1f419498536b1a167fb28ff7dfc2dfd9cefa4157"),
 ]
 
+# Play Age Signals (M4-T43, D-213) e o `core-common`, que ele traz (Play Core SDK Terms of Service). Os
+# de cima já cobrem `basement` e `tasks`.
+AGE_AARS = [
+    ("com.google.android.play", "age-signals", "0.0.6",
+     "d4cd5e5db6b53f3c51b784bd9ae648b1a2b4eb51b5d9b5dee276809bf0a8e36d"),
+    ("com.google.android.play", "core-common", "2.0.4",
+     "36400824014fc61d9379b13dd1ab13f6514847fb04347c0fdfe618bace78f3ed"),
+]
+
 # O pod do AdMob publicado em https://cdn.cocoapods.org (Google-Mobile-Ads-SDK); o `LICENSE` dele
 # traz os avisos. O do UMP (GoogleUserMessagingPlatform) não traz arquivo de licença.
 IOS_ADS = (
@@ -144,15 +153,15 @@ def ios_ads_notices():
     return archive.extractfile("./LICENSE").read().decode("utf-8", "replace")
 
 
-def games_notices(ads):
+def extra_notices(aars, ads):
     """Só os textos que os AARs do AdMob ainda não mostram; os repetidos vão só pelo nome."""
     known = {" ".join(text.split()).lower() for _, text in ads}
-    games = android_notices(GAMES_AARS)
+    found = android_notices(aars)
     repeated = sorted(
-        {name for names, text in games if " ".join(text.split()).lower() in known for name in names},
+        {name for names, text in found if " ".join(text.split()).lower() in known for name in names},
         key=str.lower,
     )
-    new = [item for item in games if " ".join(item[1].split()).lower() not in known]
+    new = [item for item in found if " ".join(item[1].split()).lower() not in known]
     return {"repeated": repeated, "new": new}
 
 
@@ -175,7 +184,9 @@ def main():
         "/// `[[componentes, texto]]` em JSON: avisos dos AARs do AdMob e do UMP.\n"
         + packed("kAndroidAdsNotices", json.dumps(ads, ensure_ascii=False)),
         "/// Avisos dos AARs do Play Games que os do AdMob não trazem, e os nomes dos repetidos.\n"
-        + packed("kAndroidGamesNotices", json.dumps(games_notices(ads), ensure_ascii=False)),
+        + packed("kAndroidGamesNotices", json.dumps(extra_notices(GAMES_AARS, ads), ensure_ascii=False)),
+        "/// Avisos dos AARs do Play Age Signals, na mesma forma.\n"
+        + packed("kAndroidAgeNotices", json.dumps(extra_notices(AGE_AARS, ads), ensure_ascii=False)),
         f"/// {ANDROID_SDK_TERMS_URL}\n" + packed("kAndroidSdkTerms", android_sdk_terms()),
         "/// `LICENSE` do pod Google-Mobile-Ads-SDK 13.13.0.\n"
         + packed("kIosAdsNotices", ios_ads_notices()),

@@ -41,6 +41,12 @@ class AuthException implements Exception {
   String toString() => 'AuthException($failure, status: $status)';
 }
 
+/// A sessão está travada pela checagem de idade (`docs/05` §4.9): nenhum pedido foi feito e nenhum
+/// token foi entregue. Para quem chama, é como estar sem rede ([AuthFailure.network]).
+class SessionLockedException extends AuthException {
+  const SessionLockedException() : super(AuthFailure.network);
+}
+
 abstract interface class AuthApi {
   /// `POST /api/auth/guest`. Cria a conta; o servidor dá o bônus 1× por aparelho.
   Future<AuthTokens> createGuest({

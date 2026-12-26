@@ -20,6 +20,12 @@ const int _kFlavorGuard = _kFlavorKnown ? 0 : 1 ~/ 0;
 const String _kDefinedAccessToken =
     _kFlavorDefine == 'dev' ? String.fromEnvironment('ACCESS_TOKEN') : '';
 
+/// Sinal de idade falso (`--dart-define=AGE_SIGNAL_FAKE=adult|minor|none`, `docs/05` §4.9.4), para
+/// testar sem loja em `dev` e `staging`. Resolvido em tempo de compilação: o `prod` nem leva o valor
+/// no binário.
+const String _kDefinedAgeSignal =
+    _kFlavorDefine == 'prod' ? '' : String.fromEnvironment('AGE_SIGNAL_FAKE');
+
 /// Ambiente do app, escolhido em tempo de build com `--dart-define=FLAVOR=<dev|staging|prod>`.
 enum Flavor {
   dev,
@@ -69,6 +75,21 @@ enum Flavor {
   /// a conta guest do servidor (M4-T4). Para testar contra o staging com token: `FLAVOR=dev` e
   /// `SERVER_URL=https://staging…` (`infra/README.md`).
   String? get accessToken => accessTokenFrom(_kDefinedAccessToken);
+
+  /// `adult`, `minor` ou `none` fixo, ou `null` para perguntar à loja. Nunca em `prod`.
+  String? get ageSignalFake => ageSignalFakeFrom(_kDefinedAgeSignal);
+
+  /// Regra de [ageSignalFake] sobre um valor cru. Valor desconhecido é erro, para um teste de staging
+  /// não achar que está com o sinal falso.
+  String? ageSignalFakeFrom(String raw) {
+    if (this == Flavor.prod || raw.isEmpty) return null;
+    if (raw == 'adult' || raw == 'minor' || raw == 'none') return raw;
+    throw ArgumentError.value(
+      raw,
+      'AGE_SIGNAL_FAKE',
+      'esperado adult, minor ou none',
+    );
+  }
 
   /// Regra de [accessToken] sobre um valor cru (testável sem `--dart-define`).
   String? accessTokenFrom(String raw) {

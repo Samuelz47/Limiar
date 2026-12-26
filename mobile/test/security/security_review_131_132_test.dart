@@ -304,7 +304,12 @@ void main() {
       final bootstrap = File('lib/app/bootstrap.dart').readAsStringSync();
       expect(
         bootstrap,
-        contains('createRewardedService(client: rest, session: session)'),
+        // sem `gateway` nem `consent` próprios; a trava da idade vai junto (M4-T43)
+        matches(
+          RegExp(
+            r'createRewardedService\(\s*client: rest,\s*session: session,\s*isOpen: isOpen,?\s*\)',
+          ),
+        ),
       );
       // sem parâmetro de gateway ou consentimento: o app de produção usa os reais
       expect(bootstrap, isNot(contains('consent:')));
