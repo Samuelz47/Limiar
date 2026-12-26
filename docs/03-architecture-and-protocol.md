@@ -930,6 +930,7 @@ Não consultamos revogação de certificado: a consulta vem por TLS da própria 
 | De | Para | Quando | Efeito |
 |---|---|---|---|
 | (nova), `pending`, `canceled` | `credited` | Paga | Crédito `iap:{id}`, abate de dívida |
+| `rejected` em dúvida, só Apple | `credited` | Comando `compra creditar` (3.9.9) | 1º crédito na conta que o PO indicou, `iap:{id}`, abate de dívida |
 | (nova), `pending` | `voided` | Reembolsada | Nenhum (IAP-18) |
 | `voided` | `credited` | Apple diz "paga" | 1º crédito, `iap:{id}` (IAP-24) |
 | `credited` | `refunded` / `store` | Reembolsada | Retirada (3.9.8) |
@@ -970,12 +971,14 @@ Toda outra combinação não muda nada. (IAP-17, IAP-32)
 
 Fora `test` e `test_cap`, a recusa gera o alerta 4802: alguém pagou e não recebeu. No Google o dinheiro volta sozinho em 3 dias. O Google [recomenda](https://developer.android.com/google/play/billing/integrate) reembolsar na hora pela API; não fazemos, para o servidor nunca devolver dinheiro sozinho. (P-620, aprovado pelo PO.) Na Apple, o jogador pede o reembolso, com a transação finalizada ou não.
 
-**Quando a Apple pode finalizar** (D-216). Finalizar não tira ficha de ninguém: `rejected` já é final no servidor. O que muda é o aparelho parar de reenviar a transação e a loja voltar a vender o pacote. Onde a recusa pode ser erro nosso e houve cobrança, a transação fica no aparelho até a Apple devolver o dinheiro: a compra segue `rejected`, sem mover ficha, guarda a devolução em `store_refunded_at` e passa a `finish: true`. Se a Apple desfizer a devolução, volta a `false`. O PO fica sabendo da recusa pelo alerta 4802. (SEC-R255-01)
+**Quando a Apple pode finalizar** (D-216). Finalizar não tira ficha de ninguém: `rejected` já é final no servidor. O que muda é o aparelho parar de reenviar a transação e a loja voltar a vender o pacote. Onde a recusa pode ser erro nosso e houve cobrança, a transação fica no aparelho até a Apple devolver o dinheiro: a compra segue `rejected`, sem mover ficha, guarda a devolução em `store_refunded_at` e passa a `finish: true`. Se a Apple desfizer a devolução, volta a `false`. O PO fica sabendo da recusa pelo alerta 4802 (SEC-R255-01) e a resolve com `compra creditar` ou `compra liberar` ("Compra em dúvida", em 3.9.9).
 
 | Caso na Apple | Gravado? | Definitivo? | `finish` |
 |---|---|---|---|
 | Creditada agora ou antes, inclusive de conta depois excluída | Sim | Sim | `true` |
 | Reembolsada, em `refunding` ou anulada (`voided`) | Sim | Sim; se a Apple desfizer, o aviso devolve ou credita sem o aparelho | `true` |
+| Recusa em dúvida que o PO creditou (`compra creditar`) | Sim | Sim: é uma creditada como as outras; para outra conta, `other_account` | `true` |
+| Recusa em dúvida que o PO liberou (`compra liberar`) | Sim | Sim: segue `rejected`, sem ficha; `released_at` encerra a dúvida, mesmo que a Apple devolva e depois desfaça | `true` |
 | Qualquer recusa cujo dinheiro a Apple já devolveu | Sim | Sim, enquanto a Apple não desfizer | `true` |
 | `no_account`, conta conhecida que está saindo ou já saiu | Sim | Sim: `deleting` não volta atrás | `true` |
 | `no_account`, abertura desconhecida ou ausente, paga **antes** de a conta que pede existir | Sim | Sim: sobrou de uma conta anterior do aparelho | `true` |
@@ -991,7 +994,7 @@ Fora `test` e `test_cap`, a recusa gera o alerta 4802: alguém pagou e não rece
 | Credencial nossa recusada, loja fora do ar, assinatura que não fecha, relógio errado (`signedDate` no futuro) | Não | Não | `503` |
 | Abertura vencida (30 min), dívida, suspensão, trava do comprador novo, venda desligada, conta `banned` | Sim | Não recusam: credita | `true` |
 
-- **Limite conhecido:** "pedir para comprar" aprovado depois de excluir a conta **e** de criar outra cai na dúvida e fica `false`. O contrário também existe: se o backup perdeu a própria conta, a nova é mais recente que o pagamento e recebe `true`. Nos dois, a linha e o alerta 4802 ficam para o PO.
+- **Limite conhecido:** "pedir para comprar" aprovado depois de excluir a conta **e** de criar outra cai na dúvida e fica `false`. O contrário também existe: se o backup perdeu a própria conta, a nova é mais recente que o pagamento e recebe `true`. Nos dois, a linha e o alerta 4802 ficam para o PO, que pode creditar a conta nova.
 - A abertura é apagada 180 dias depois de criada (§3.8.8); pagamento mais velho que isso cai na mesma regra.
 
 **Teste e sandbox.** `sandbox_until` (3.9.9) libera as compras de teste das duas lojas até a data dada, no máximo 14 dias à frente: se o PO esquecer ligada, ela se desliga sozinha. O teto de 200.000 fichas por dia UTC soma todas as contas sob uma trava do dia, e o reembolso de teste não devolve espaço. A compra fica com `is_test = true` e sai das métricas de receita, mas entra na conservação. Vale igual em staging.
@@ -1069,10 +1072,31 @@ Na VPS, com `docker compose exec api`, no mesmo programa da api em modo de coman
 | `compra reembolso iniciar --id --pedido-em` | Aplica o `02` §8.6.1: retira as fichas e passa a `refunding`. Mostra a dívida que vai ficar, os reembolsos em 180 dias (conta e aparelho) e se há um B suspeito | Estado diferente de `credited`; sem conta; depois de 7 dias, com ficha gasta (mostra o menor valor contado) ou sentado. Pedidos juntos: um por vez, da compra mais antiga para a mais nova |
 | `compra reembolso concluir --id --por loja\|fora` | `loja`: consulta; só conclui se ela já confirma, senão segue `refunding` e a varredura conclui. `fora`: estado final | Estado diferente de `refunding` |
 | `compra reembolso desfazer --id` | Consulta a loja e volta | A loja já devolveu o dinheiro, ou **não respondeu** |
+| `compra creditar --id --conta` | Compra em dúvida (abaixo): consulta a Apple e credita a conta indicada | A Apple não respondeu, não reconhece ou já devolveu; não é uma dúvida; é de outra conta; a conta não existe, está saindo ou saiu |
+| `compra liberar --id` | Compra em dúvida: nenhuma ficha; o app passa a poder finalizar, e o pacote volta à venda | Não é uma dúvida, ou já está liberada |
 | `compra conferir --dias N` | Reconsulta todas as creditadas do período; para depois de restaurar um backup (§5.2) | — |
 | `compra revisar --conta` | Libera a suspensão: apaga os `refund_strike` da conta e dos aparelhos dela, e grava `flag_review` | Nada a liberar |
 | `compra venda ligar\|desligar` | Chave de desligar a venda | — |
 | `compra sandbox ligar --dias 1..14`, `desligar` | Compras de teste | — |
+
+**Compra em dúvida** (D-218, P-659). É a recusa da Apple que 3.9.6 deixa com `finish: false` porque pode ser erro nosso: `no_account` sem abertura conhecida e `not_paid` com preço maior que 0. O PO escolhe um dos dois comandos. (IAP-50 a IAP-52)
+
+| Regra de `creditar` | Por quê |
+|---|---|
+| Consulta a Apple antes; sem resposta, ou com o dinheiro devolvido, recusa. A devolução é conferida de novo com a compra travada | O dinheiro tem de estar conosco; o aviso de reembolso pode chegar entre a consulta e a gravação |
+| Uma transação: a chave da transação da loja (a mesma do app, do aviso e da varredura), `users`, carteira, compra (§5.2). Grava a conta, `credited`, `credited_at` = agora, `+N` com a chave `iap:{id}` e abate a dívida | Repetido, em corrida ou para duas contas ao mesmo tempo, sai 1 crédito: o segundo encontra `credited` e recusa |
+| `N` são as fichas da linha, nunca um valor digitado | O comando não cria ficha além da compra |
+| Compra que já tem conta (`not_paid` com abertura) só credita **essa** conta | O recibo de um não vira ficha de outro |
+| Compra de conta que saiu (sem conta, com a marca do aparelho): recusa. Passados os 180 dias da marca, o servidor não distingue mais esse caso; vale a conferência do PO | O dinheiro dela só volta pela Apple |
+| Conta `active` ou `banned` recebe; `deleting`, `deleted` ou inexistente, não | A mesma regra do crédito normal (3.9.6) |
+| Compra de teste: recusa | Não houve dinheiro, e o teto diário não pode ter atalho |
+| Pagamento anterior à criação da conta: credita, com `ATENÇÃO` na tela | Acontece com backup perdido, mas também é o sinal de recibo alheio |
+
+- **Depois de creditada**, é uma compra como as outras: o app recebe `already_credited` e finaliza; o reembolso que chegar retira as fichas ou cria dívida (3.9.8); os 7 dias contam do crédito; ela conta na trava do comprador novo. As travas 6 a 8 não são reavaliadas: o PO já olhou o caso.
+- **`liberar` não consulta a loja** e não devolve dinheiro: o jogador ainda pede o reembolso à Apple. Serve quando não dá para saber de quem é a compra. Uma compra liberada ainda pode ser creditada.
+- **No Google não há dúvida a resolver:** a compra recusada não é consumida e o dinheiro volta em 3 dias. Os dois comandos recusam.
+- **De quem é a compra** é decisão do PO, e o servidor não tem como provar. O número do pedido (recibo) e o código da conta vêm do jogador; `infra/README.md` diz o que conferir. Fora daqui: compra anulada (`voided`) sem conta que a Apple voltou a dar por paga.
+- **Registro:** quem, quando, por quê, o motivo da recusa e a conta ficam em `security_flags` (`purchase_admin`), na mesma transação. Nada vai ao log além do que já ia. A lista que sai da VPS (§5.2) leva a conta também em `creditar`.
 
 - `concluir --por loja` não aceita só a palavra do PO: se aceitasse, a consulta seguinte, ainda dizendo "paga", devolveria as fichas.
 - `iniciar` confere "sentado" e "não gastas" com a carteira **já travada**, na transação da retirada.
@@ -1185,6 +1209,9 @@ IAP-01 e IAP-06 a IAP-33 são os do `02` §8.9, todos em PostgreSQL real com o p
 | IAP-47 | Token, número, SKU e recibo com `/`, `?`, `#`, `%`, `:`, `.` ou `..` → recusados, 0 pedidos à loja |
 | IAP-48 | Google, D-211: 2º pagamento da mesma abertura, em série e simultâneo → 1 crédito, a outra `intent_used`, 0 consumos dela, um alerta; continuam creditando: repetição do 1º, 1ª pendente, cancelada, recusada ou reembolsada antes do crédito; 1ª pendente paga depois da 2ª → recusada a 1ª |
 | IAP-49 | Apple, D-216: `finish` de cada linha da tabela de 3.9.6, com a linha e o alerta gravados antes da resposta; repetir dá a mesma resposta; recusa em dúvida → `true` quando a Apple devolve, `false` se ela desfaz, 0 fichas; sem preço → `503` e credita depois; em `other_account` recusada e anulada → `true`; reembolso avisado depois de finalizar → retira as fichas, e o desfeito as devolve; no Google, as mesmas recusas seguem `false` |
+| IAP-50 | `compra creditar`: os dois casos de dúvida, ensaio sem gravar, 1 crédito com `iap:{id}`, dívida abatida, registro com operador e motivo; o app recebe `finish: true` e o pacote volta; repetir ou trocar a conta → recusa; reembolso depois → retirada normal; recusa quando a Apple devolveu ou não respondeu, conta saindo, excluída, inexistente ou diferente da compra, recusa definitiva, compra de teste e Google; `banned` recebe |
+| IAP-51 | `compra liberar`: 0 fichas, `finish: true` também depois de a Apple devolver e desfazer; repetir → recusa; creditar depois ainda funciona |
+| IAP-52 | Corrida: dois `creditar` (também para contas diferentes), app, aviso, varredura, reembolso e exclusão da conta ao mesmo tempo → no máximo 1 crédito, sem deadlock, `Σ ledger = carteira`; o `limiar_app` não põe conta numa compra por fora da função |
 
 **Auditoria** (em `economy-queries.sql`, junto da compra na conservação do `02` §5): para cada compra com conta, Σ do ledger com `ref_id = iap:{id}` = (fichas, se creditada alguma vez) − `refund_debited`; dívida > 0 ⇒ saldo 0. (P-570)
 
@@ -1560,7 +1587,7 @@ CREATE TABLE purchase_settings (              -- uma linha só (§3.9.9)
 );
 ```
 
-A migração cria a linha única de `purchase_settings`. A conta, o SKU, as fichas, a loja, o aparelho, a marca de teste e o número da transação não mudam depois de gravados. O número só passa de nulo a um valor, e `credited_at` também; um trigger do `limiar_owner` recusa o resto. Quem anula `user_id` é só a exclusão.
+A migração cria a linha única de `purchase_settings`. A conta, o SKU, as fichas, a loja, o aparelho, a marca de teste e o número da transação não mudam depois de gravados. O número só passa de nulo a um valor, e `credited_at` também; um trigger do `limiar_owner` recusa o resto. Quem anula `user_id` é só a exclusão; quem o preenche depois é só o `compra creditar` (abaixo).
 
 **Ordem das travas.** A compra entra **no fim** da ordem da §5 regra 5, sem mudar o que já existe:
 1. a trava de quem chama. Na compra, **uma chave por loja**: `iaptx:google:{hash do token}` e `iaptx:apple:{número}`, a mesma para app, aviso, lista e comando; as marcas de aparelho, em ordem, na abertura; a chave de sempre no resto;
@@ -1590,9 +1617,14 @@ Quem precisa da conta antes de travar a carteira lê a compra sem trava e confer
 **Roteiros que mudam junto:** `ajuste-manual.sql` (abate na mesma transação) e o desfazer dele, que só tira o que ainda houver de saldo e recusa o resto, como hoje (desfazer um débito credita, então também abate); `ajuste-manual-diagnostico.sql` (D9), `economy-queries.sql` e `conservation.sql`, com os três motivos novos; `conta-excluir-achar.sql` (recibo); `integrity-watch.sh` (os `Critical` de 4802 a 4812).
 
 **Restaurar um backup** (P-622). O banco volta no tempo, e o dinheiro não. Antes de a api abrir, o passo que reaplica as exclusões (§3.8.6) também **desliga a venda e o sandbox**. O PO só religa depois de:
-1. **Refazer os comandos dele.** Um reembolso pago por fora (Pix) voltaria como `credited`, porque nenhuma loja o conhece. Por isso o `export-deletions.sh` passa a mandar para fora, de hora em hora e cifrado, a lista dos comandos `compra` dos últimos 40 dias: data, comando, loja, número da transação e id interno; em `revisar`, a conta. Sem operador nem motivo. A lista é **mostrada para conferência**: uma api comprometida poderia ter posto linhas nela, então o PO a compara com os comprovantes dele antes de refazer. Ela não tem a última hora antes do desastre (SEC-R244-15).
+1. **Refazer os comandos dele.** Um reembolso pago por fora (Pix) voltaria como `credited`, porque nenhuma loja o conhece. Por isso o `export-deletions.sh` passa a mandar para fora, de hora em hora e cifrado, a lista dos comandos `compra` dos últimos 40 dias: data, comando, loja, número da transação e id interno; em `revisar` e `creditar`, a conta. Sem operador nem motivo. A lista é **mostrada para conferência**: uma api comprometida poderia ter posto linhas nela, então o PO a compara com os comprovantes dele antes de refazer. Ela não tem a última hora antes do desastre (SEC-R244-15).
 2. **Rodar `compra conferir --dias 90`**, que reconsulta cada creditada. A lista do Google só tem 30 dias, e o backup pode ter 40.
 3. **Compras feitas depois do dump:** na Apple, a varredura do boot as relê (30 dias) e credita de novo se a abertura estiver no backup. No Google não há lista de compras pagas: com o aviso já aceito e a compra consumida, só o e-mail do jogador com o recibo a revela.
+
+**Compra em dúvida** (D-218, migração `PurchaseSupport`):
+- `purchases.released_at timestamptz`: quando o PO liberou o pacote sem crédito (§3.9.9). O `limiar_app` pode gravá-la.
+- `limiar_credit_doubtful_purchase(id, user, now)`: põe a conta e `credited` numa recusa em dúvida e devolve `false` se ela não for uma. `SECURITY DEFINER`, só para o `limiar_app`: ele continua **sem** `UPDATE` de `user_id`. O crédito no ledger é de quem chama, na mesma transação.
+- O trigger passa a aceitar a conta de nula a um valor **só** nessa passagem: Apple, de `rejected` em dúvida, sem marca de aparelho, sem devolução e fora de teste, para `credited`.
 
 ### 5.3 Trava de restauração (P-572, D-214)
 
@@ -1710,8 +1742,11 @@ O Limiar cabe no perfil de uma VPS de 2 GB, definido pelos limites de memória d
 | `api` | 900 MB | `DOTNET_GCHeapHardLimit=0x30000000` (768 MB), `DOTNET_gcServer=0`, `DOTNET_GCConserveMemory=5` |
 | `postgres` | 512 MB | `shared_buffers=128MB`, `work_mem=4MB`, `max_connections=30` |
 | `caddy` | 128 MB | Só na borda Caddy (`infra/proxy`; no staging a borda é do Coolify e não conta aqui): TLS automático e proxy de WebSocket para todos os projetos. Numa VPS só do Limiar, entra nos 2 GB |
+| `site` | 64 MB | Site público (`infra/site`, compose próprio): Caddy só com arquivos estáticos |
 
-Na VPS de 1 GB: `api` 600 MB (heap 450 MB), `postgres` 300 MB (`shared_buffers=64MB`).
+**Soma dos limites** (P-651): 900 + 512 + 64 = **1.476 MB**; com a borda Caddy, **1.604 MB**. Sobram 444 MB dos 2 GB (2.048 MB) para o sistema. O `migrate` (128 MB) roda e sai no deploy, com os outros no ar: 1.732 MB no pico.
+
+Na VPS de 1 GB: `api` 600 MB (heap 450 MB), `postgres` 300 MB (`shared_buffers=64MB`). Com o site, 964 MB dos 1.024 MB; com a borda Caddy, 1.092 MB, que **não cabe**: nesse tamanho, a borda ou o site ficam em outra máquina.
 
 **PostgreSQL na infra (M4-T15, D-058).** `infra/docker-compose.yml` sobe o `postgres` (17-alpine) no perfil `db`, só na rede `internal` (nenhuma porta publicada), com os limites da tabela acima, volume `pgdata`, `pg_hba.conf` próprio (pela rede entram só `limiar_app` e `limiar_owner`, só no banco `limiar`, com SCRAM; o superusuário só pelo socket do container) e o backup diário de `infra/backup/pg_dump.sh` (`pg_dump -Fc`, conferido e enviado para fora da VPS com o `rclone`; `restore-test.sh` restaura em um postgres descartável e confere carteira = Σ ledger). De hora em hora, `export-deletions.sh` manda para fora a lista de contas excluídas, que `reapply-deletions.sh` reaplica numa restauração (§3.8.6, P-541).
 
@@ -1791,3 +1826,4 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 | 2026-12-25 | D-214 | P-572, revisão do Security (`docs/reviews/p572-252-security-review.md`): §3.8.6 e §5: a liberação confere a data da lista reaplicada e a da mais nova, exige a api parada e registra as saídas explícitas; banco sem contas não exporta; limites escritos | Backend & Engine Dev |
 | 2026-12-25 | D-214 | P-572, reconferência do Security (SEC-R572-08 a 10): §3.8.6: saída para banco restaurado sem lista nenhuma, o que cada saída explícita dispensa, e banco sem contas com listas anteriores avisa o monitor | Backend & Engine Dev |
 | 2026-12-25 | D-216 | §3.9.2, §3.9.6 e §3.9.15 (P-620; Security revisa): na Apple, `finish: true` em todo estado final gravado, inclusive recusada e `other_account`, porque a transação não finalizada impede comprar o mesmo pacote de novo; `false` nas recusas com cobrança que podem ser erro nosso, com a tabela por caso, até a Apple devolver o dinheiro; resposta da Apple sem preço → `503` em vez de recusa; IAP-12 e IAP-49; correções da revisão do Security (SEC-R255-01 a 04). Google igual. Sem migração; `protocolVersion` igual | Backend & Engine Dev |
+| 2026-12-26 | D-218 | §3.9.6, §3.9.9, §3.9.15 e §5.2 (P-659; Security revisa, toca ledger): comandos `compra creditar` e `compra liberar` para a recusa em dúvida da Apple; coluna `released_at`, função `limiar_credit_doubtful_purchase` e exceção no trigger (migração `PurchaseSupport`); IAP-50 a IAP-52. §7 (P-651): os 64 MB do site na tabela e a soma refeita. `protocolVersion` igual | Backend & Engine Dev |
