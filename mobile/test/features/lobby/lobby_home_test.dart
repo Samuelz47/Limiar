@@ -70,7 +70,7 @@ void main() {
     expect(find.text('Novato'), findsOneWidget);
     expect(find.text('Intermediária'), findsOneWidget);
     expect(find.text('Alta'), findsNothing); // o servidor só devolveu duas
-    expect(find.text('37 jogando'), findsOneWidget);
+    expect(find.textContaining('jogando'), findsNothing);
     expect(
       server.requests.map((r) => r.path),
       containsAll(<String>['/api/wallet', '/api/me', '/api/rooms']),

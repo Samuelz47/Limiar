@@ -45,7 +45,7 @@ Princípios:
                   ▼                                                            │
         ┌───────────────────┐  ≥4 prontos (humanos+bots)                       │
  ──────►│ WaitingForPlayers │─────────────────────────────┐                    │
-        └───────────────────┘  (após 10 s sem humanos     │                    │
+        └───────────────────┘  (após 5 s sem humanos     │                    │
                   ▲             suficientes: Matchmaker   ▼                    │
                   │             completa com bots)  ┌──────────────┐           │
                   │                                  │   Dealing    │           │
@@ -82,7 +82,7 @@ Princípios:
 | De | Evento/guarda | Para | Ações |
 |---|---|---|---|
 | `WaitingForPlayers` | `readySeats ≥ 4` | `Dealing` | Gera `handId`, avança o botão |
-| `WaitingForPlayers` | 10 s desde o 1º humano sentado e `readySeats < 4` | `WaitingForPlayers` | Matchmaker adiciona bots até 4 |
+| `WaitingForPlayers` | 5 s desde o 1º humano sentado e `readySeats < 4` | `WaitingForPlayers` | Matchmaker adiciona bots até 4 |
 | `WaitingForPlayers` | 0 humanos sentados | (mesa destruída) | Bots devolvem stack à `house` |
 | `Dealing.PostingAntes` | automático | `RollingLimit` | Debita antes; all-in se stack < ante |
 | `Dealing.RollingLimit` | automático | `DealingCards` | `L = 5 + rng(0..7)` |
@@ -1251,7 +1251,7 @@ JoinMatchmaking(tier, buyIn):
   3. Reserva o assento em memória (o Matchmaker é actor único, sem corrida) e executa UMA transação:
      debita a carteira (table_buyin) + INSERT table_escrow(table_id, seat, stack=buyIn).
      Sucesso → senta (status=waiting). Falha → libera a reserva e devolve o erro.
-  4. Mesa em WaitingForPlayers com < 4 prontos 10 s após o 1º humano → adiciona bots até 4.
+  4. Mesa em WaitingForPlayers com < 4 prontos 5 s após o 1º humano → adiciona bots até 4.
   5. Mesa cheia (6) com bot e humano na fila do tier → o bot sai no próximo HandCleanup e o humano entra.
   6. Bots só entram enquanto a mesa tiver < 4 jogadores: nunca ocupam a 5ª nem a 6ª vaga (reservadas a humanos).
 ```
@@ -1861,3 +1861,4 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 | 2026-12-26 | D-229 | P-690, P-694 e P-695 (Security revisa): §7, `/admin` só por loopback, de dentro do container da api; §5.3 e §7, perfil de produção do banco ligado por padrão em todo ambiente que não seja `Development` nem `Staging`, com aviso no log para nome desconhecido; §3.9.9, §3.9.10, §3.9.15 e §5.2, a compra em dúvida grava quem a apresentou (migração `PurchasePresenter`) e o ensaio do `compra creditar` avisa devolução parcial, dívida e suspensão; IAP-53. `protocolVersion` igual | Backend & Engine Dev |
 | 2026-12-26 | D-231 | §3.6 (Security revisa, toca a projeção): `TableSnapshot.ending { payoutAt, nextHandAt }` com a mão liquidada, `null` nas outras fases, mesmos valores do `HandEnded` (P-710). Opcional no schema; `protocolVersion` igual | Backend & Engine Dev + Mobile & Game Feel Dev |
 | 2026-12-26 | D-234 | P-685 (SEC-R259-02; Security revisa): §5.3, o backup diário com o banco sem nenhuma conta, depois de já ter havido backup com contas, falha, avisa o monitor e não faz dump; produção nova segue com sucesso. `protocolVersion` igual | Backend & Engine Dev |
+| 2026-12-26 | D-237 | §2.2 e §4: os bots entram 5 s depois do 1º humano sentado, antes 10 s (decisão do PO no playtest do iPhone); o protocolo não muda | Backend & Engine Dev |

@@ -265,7 +265,7 @@ Regras de arredondamento e segurança:
 
 ### 9.5 Tempo dos bots: o que se aceita (P-06, D-225)
 
-**Fica como está na v1.0:** o bot age entre 2,0 e 4,0 s (`bots.json` `thinkTimeMs`), não estoura o tempo, e a mesa só recebe bots 10 s depois do 1º humano sentado (até 4 assentos, `03` §4).
+**Fica como está na v1.0:** o bot age entre 2,0 e 4,0 s (`bots.json` `thinkTimeMs`), não estoura o tempo, e a mesa só recebe bots 5 s depois do 1º humano sentado (até 4 assentos, `03` §4).
 
 Um jogador atento pode desconfiar de quais assentos são bots (ex.: um assento que em 20 ações nunca passou de 4,0 s nem agiu antes de 2,0 s). Aceitamos porque o jogo já diz que há bots (`docs/release/faq.md`), nenhuma informação oculta vaza (o bot vê só a projeção do assento) e disfarçar exigiria código, com AFK falso ou esperas longas que atrasam a mesa de todos.
 
@@ -372,3 +372,4 @@ Apostas 2: C aposta 300. D (stack 120) dá all-in de 120. Todos os outros desist
 | 2026-12-23 | D-174 | §9.1: a semente dos bots é HMAC-SHA256 com segredo do servidor (`04` A3), e não mais `hash(handId, seat, turnId)` (SEC-P09-02). Texto alinhado ao código; nenhuma regra muda | Backend & Engine Dev |
 | 2026-12-26 | D-228 | §5.2.1: conta dos atalhos ½ POTE e POTE (P-40), com exemplo numérico (BET-11). Proposta do Backend, vale com o merge do PO; nenhuma regra de aposta muda | Backend & Engine Dev |
 | 2026-12-26 | D-225 | Regras paradas: §8 e §8.1, mão anulada com saída não devolve a contribuição de quem saiu (P-79); §9.5, tempo dos bots e preenchimento aceitos na v1.0 (P-06). Nenhuma regra muda no código | Game Designer |
+| 2026-12-26 | D-237 | Espera antes dos bots: de 10 s para 5 s (decisão do PO) | Game Designer (decisão do PO) |

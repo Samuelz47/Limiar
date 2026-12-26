@@ -104,7 +104,7 @@ public sealed record MatchmakerServices(
 public sealed class Matchmaker : IAsyncDisposable
 {
     /// <summary>Espera, desde o 1º humano sentado, antes de completar a mesa com bots (03 §2.2, §4 passo 4).</summary>
-    public const long BotFillDelayMs = 10_000;
+    public const long BotFillDelayMs = 5_000;
 
     /// <summary>Tentativas de uma chamada de carteira/escrow dentro do laço (SEC-M4L-01).</summary>
     public const int WalletAttempts = 3;
