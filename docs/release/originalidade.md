@@ -78,14 +78,14 @@ Conferida em `mobile/lib/features/profile/licenses_screen.dart` e no `NOTICES.Z`
 
 ### 6.3 Bibliotecas nativas (fora do `pubspec.lock`)
 
-**Android:** a lista completa e resolvida, com as transitivas, a versão e a licença de cada uma, é [`tools/android_release_libs.txt`](../../tools/android_release_libs.txt), conferida pelo CI contra o APK de release (P-677, P-549). Ela vale sobre a tabela abaixo, que é só um resumo das declaradas pelos plugins, sem repetir versões do Android.
+**Android:** a lista completa e resolvida, com as transitivas, a versão e a licença de cada uma, é [`tools/android_release_libs.txt`](../../tools/android_release_libs.txt), conferida pelo CI contra o APK de release (P-677, P-549). Ela vale sobre a tabela abaixo, que é só um resumo das declaradas pelos plugins, sem repetir versões do Android. O `ads-mobile-sdk` **não está nessa lista, porque não vai no build** (P-669): o `google_mobile_ads` só o usa no lugar do `play-services-ads` com `--dart-define=USE_NEXT_GEN_SDK=true`, que o projeto não passa, e sem isso o plugin o exclui. Se um dia for ligado, a biblioteca entra na lista e a licença tem de ser conferida.
 
 **iOS:** as versões são as **declaradas** no podspec; o CocoaPods pode resolver uma mais nova, e as transitivas não estão aqui (P-549). Licença lida no podspec.
 
 | Biblioteca | Versão declarada (iOS) | Licença | Link | Plugin |
 |---|---|---|---|---|
 | `com.google.android.gms:play-services-ads` | ver a lista | Android SDK License (proprietária) | https://developer.android.com/studio/terms | `google_mobile_ads` |
-| `com.google.android.libraries.ads.mobile.sdk:ads-mobile-sdk` | ver a lista | Android SDK License (proprietária) | https://developer.android.com/studio/terms | `google_mobile_ads` |
+| `com.google.android.libraries.ads.mobile.sdk:ads-mobile-sdk` | não vai no build (acima) | Android SDK License (proprietária) | https://developer.android.com/studio/terms | `google_mobile_ads` |
 | `com.google.android.ump:user-messaging-platform` | ver a lista | Android SDK License (proprietária) | https://developer.android.com/studio/terms | `google_mobile_ads` |
 | `Google-Mobile-Ads-SDK` (iOS) | ~> 13.13 | Proprietária ("Copyright Google LLC"), termos do AdMob | https://developers.google.com/admob/terms | `google_mobile_ads` |
 | `GoogleUserMessagingPlatform` (iOS) | >= 1.1 | Proprietária ("Copyright Google LLC"), termos do AdMob | https://developers.google.com/admob/terms | via o SDK acima |
