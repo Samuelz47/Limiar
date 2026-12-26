@@ -272,7 +272,7 @@ configuração do `pg_dump.sh`; não há nada a criar no Google.
 
 **Ligar (uma vez, depois de o backup diário funcionar e de a migração da M4-T33 estar aplicada):**
 ```bash
-/srv/limiar/infra/backup/export-deletions.sh                 # "ok: N conta(s), cópia remota conferida"
+/srv/limiar/infra/backup/export-deletions.sh                 # "ok: exclusoes, N linha(s), cópia remota conferida"; sem nenhuma conta no banco, "nada a exportar" (e falha, se já houve listas)
 rclone lsl limiar-crypt:dumps/exclusoes                      # exclusoes-<data>.csv
 echo 'BACKUP_DELETIONS_PING_URL=<url de OUTRO monitor, com aviso se passar 2 h sem chegar>' >> /srv/limiar/infra/.env
 ( crontab -l 2>/dev/null; echo '41 * * * * /srv/limiar/infra/backup/export-deletions.sh >> /var/log/limiar-exclusoes.log 2>&1' ) | crontab -
@@ -311,7 +311,8 @@ Telegram estão explicados em `docs/03` §3.9.12; o detalhe fica em `docker comp
 
 ### Restaurar (roteiro, e teste em máquina limpa)
 > **Nunca restaure uma cópia com mais de 40 dias**, nem do nosso backup nem da hospedagem: a lista de contas excluídas só cobre
-> 40, e a Política de Privacidade promete isso. **Nunca abra a api num banco restaurado antes de reaplicar a lista.**
+> 40, e a Política de Privacidade promete isso. **Nunca abra a api num banco restaurado antes de reaplicar a lista.** A api também se
+> recusa a abrir sozinha nesse caso ("A api não abre: trava de restauração", abaixo).
 
 **Teste (rode uma vez por mês e depois de mudar o backup)**, em qualquer máquina com Docker e `rclone` com o `limiar-crypt`
 configurado, sem tocar no banco real. Baixe **pelo remoto crypt**, que decifra (baixado direto do bucket, o arquivo vem
@@ -328,22 +329,26 @@ rm -rf /tmp/restore                                                             
 acima; 1) siga "Subir o PostgreSQL" até o passo 2 (volume vazio, papéis criados);
 2) `docker compose exec -T postgres pg_restore -U postgres -d limiar --no-owner --no-acl --role=limiar_owner --exit-on-error < limiar-<data>.dump`;
 3) `docker compose run --rm migrate` (aplica o que faltar e reaplica os grants); 4) **reaplique as exclusões** (abaixo), com a api
-ainda parada (isso também desliga a venda de fichas: "Religar a venda", abaixo), e **refaça as suspensões** (abaixo); 5) `docker compose up -d api`: o crash recovery devolve às carteiras o escrow das mesas que estavam abertas no
+ainda parada (isso também desliga a venda de fichas: "Religar a venda", abaixo), e **refaça as suspensões** (abaixo); 5) **libere a trava**
+como `restaurado` (abaixo) e `docker compose up -d api`: o crash recovery devolve às carteiras o escrow das mesas que estavam abertas no
 backup (`crash_refund`). Ajuste feito depois do backup se perde: o RPO é de até 24 h.
 
 **Reaplicar as exclusões:**
 ```bash
 umask 077; mkdir -p /tmp/restore
-rclone lsf limiar-crypt:dumps/exclusoes | sort | tail -3                         # a mais nova é a que vale
+for f in $(rclone lsf limiar-crypt:dumps/exclusoes | sort | tail -5); do echo "$f $(rclone cat limiar-crypt:dumps/exclusoes/$f | head -1)"; done
+# vale a mais nova gerada ANTES da restauração. Compare o "linhas=" das cinco (item 1)
 rclone copy limiar-crypt:dumps/exclusoes/exclusoes-<data>.csv /tmp/restore/
 ./backup/reapply-deletions.sh /tmp/restore/exclusoes-<data>.csv                  # confere: não grava nada
 ./backup/reapply-deletions.sh /tmp/restore/exclusoes-<data>.csv --confirmar      # grava
 rm -rf /tmp/restore
 ```
-1. **Leia o quadro antes de confirmar.** Muitas contas de uma vez, ou qualquer linha `suspeita`, pode ser uma lista adulterada por
+1. **Desconfie de lista com muito menos linhas que as anteriores** (ex.: `linhas=0` depois de `linhas=30`): ela saiu de um banco errado ou
+   vazio. Use a última com a contagem normal, e na liberação, `--sem-lista-mais-nova`.
+2. **Leia o quadro antes de confirmar.** Muitas contas de uma vez, ou qualquer linha `suspeita`, pode ser uma lista adulterada por
    quem invadiu a api: pare e chame o Security. A linha suspeita nunca é aplicada.
-2. Se saiu `em mesa, a api termina: N`, são contas com ficha em mesa no backup: a api as exclui sozinha minutos depois de abrir.
-3. Perde-se quem excluiu depois da hora da lista (até 1 h) e os pedidos feitos pelo site que ainda estavam na espera: confira os
+3. Se saiu `em mesa, a api termina: N`, são contas com ficha em mesa no backup: a api as exclui sozinha minutos depois de abrir.
+4. Perde-se quem excluiu depois da hora da lista (até 1 h) e os pedidos feitos pelo site que ainda estavam na espera: confira os
    e-mails de exclusão desde a data do backup e agende de novo.
 
 **Religar a venda de fichas (P-622):** o `reapply-deletions.sh` deixa a venda e o sandbox **desligados** no banco restaurado, porque o
@@ -367,9 +372,60 @@ api, repita `conta-suspender.sql` para cada uma (`docs/release/ajuste-manual-de-
 guardou fora do banco. Se a flag também não existe mais no backup, o comando recusa: chame o
 Security antes de abrir a api. Reativação feita depois do backup também se perde: repita `conta-reativar.sql`.
 
-**Cópia semanal da hospedagem (a VPS inteira):** ela sobe com a api ligada (`restart: unless-stopped`), antes de qualquer lista.
-Ao restaurá-la, a **primeira** coisa a fazer é `cd /srv/limiar/infra && docker compose stop api`; depois reaplique as exclusões
-e as suspensões, e só então `docker compose up -d api`. Se der, restaure com o domínio fora do ar. A regra dos 40 dias vale igual.
+**Cópia semanal da hospedagem (a VPS inteira):** ela sobe os containers sozinha. A api percebe que o banco voltou no tempo e **não abre**
+(próxima seção). Mesmo assim, comece por `cd /srv/limiar/infra && docker compose stop api`, porque duas cópias escapam da trava: a
+de menos de 1 hora e a feita **antes** de a trava estar no ar. Nesta última, com a api parada, atualize o código e rode o `migrate`
+antes de reaplicar a lista: a trava passa a existir ali. Depois: exclusões, suspensões, liberar como `restaurado` e
+`docker compose up -d api`. A regra dos 40 dias vale igual.
+
+### A api não abre: trava de restauração (P-572, `docs/03` §3.8.6)
+O log (`docker compose logs --tail 20 api`) diz `TRAVA DE RESTAURAÇÃO`: a última batida da api neste banco tem mais de 1 hora. Ou o banco
+voltou de uma cópia, ou a api ficou parada esse tempo. Ela tenta de novo sozinha, sem mexer no banco, até você liberar. A lista de
+exclusões de hora em hora também para de sair, e o monitor dela avisa.
+
+**Alguém restaurou alguma coisa** (a VPS, o volume, um dump)? Na dúvida, trate como restaurado: reaplicar a lista não faz mal.
+```bash
+cd /srv/limiar/infra && docker compose stop api
+# 1) reaplique as exclusões, com --confirmar, e refaça as suspensões ("Restaurar", acima)
+./backup/release-restore-hold.sh restaurado --operador po --motivo 'cópia da hospedagem de 20/12'
+docker compose up -d api                                     # 2) em até 1 hora; depois, "Religar a venda de fichas"
+```
+**Nada foi restaurado**, a api só ficou parada (manutenção longa, queda da hospedagem):
+```bash
+cd /srv/limiar/infra && docker compose stop api              # presa, ela fica reiniciando
+./backup/release-restore-hold.sh parada --operador po --motivo 'manutenção de 3 h na hospedagem'
+docker compose up -d api
+```
+Cada recusa diz o que fazer:
+
+| `RECUSADO` | Próximo passo |
+|---|---|
+| a api está no ar ou reiniciando | `docker compose stop api` e repita |
+| `parada`: há uma lista mais nova do que o banco poderia ter gerado | O banco voltou no tempo: siga o caminho `restaurado`. Exceções abaixo |
+| `parada`: lista bem anterior à batida, nenhuma lista, ou destino ilegível | Não há prova. Só com certeza de que nada foi restaurado, repita com `--sem-conferir`; na dúvida, `restaurado` |
+| `parada`: mais de 40 dias, ou banco sem a marca | Mais de 40 dias: pare e fale com o Security. Sem a marca: `restaurado` |
+| `restaurado`: não reaplicada, ou reaplicada há mais de 24 h | `reapply-deletions.sh` com `--confirmar`. Se **nunca** existiu lista (a P-541 não estava ligada), `--sem-lista-mais-nova`: leia os dois avisos, rode o comando que desliga a venda e procure os pedidos de exclusão nos e-mails |
+| `restaurado`: não deu para ler o destino, pode haver lista lá | Espere ele voltar. Só se ele se perdeu de vez, tire `BACKUP_RCLONE_REMOTE` do `.env` e repita |
+| `restaurado`: a lista reaplicada é anterior à batida, ou existe outra mais nova | Reaplique a mais nova. Se não existe nenhuma que sirva, `--sem-lista-mais-nova`: quem excluiu depois da lista reaplicada **volta à vida**, então procure os pedidos nos e-mails |
+
+Cada liberação vale uma vez e fica na tabela `restore_releases`, com quem liberou, por quê e se usou uma dessas saídas.
+
+**Primeiro deploy da trava num banco que já tem contas (staging):** a marca nasce da última atividade dos jogadores. Se ninguém jogou na
+última hora, libere uma vez. Depois do drain e do monitor ("Atualizar"):
+```bash
+docker compose build api && docker compose stop api
+docker compose run --rm --build migrate
+./backup/release-restore-hold.sh parada --operador po --motivo 'primeiro deploy da trava' --sem-conferir
+docker compose up -d api
+```
+"A trava está aberta: nada a liberar" também serve. Produção nova, sem contas, não precisa disso. **Manutenção planejada de mais de
+1 hora:** conte com a liberação no fim.
+
+**Voltar para a imagem anterior da api** é só temporário: ela não bate. Depois de 1 hora a trava fecha com a api antiga **no ar**: ela
+segue atendendo, mas a lista de exclusões para de sair e o monitor avisa. Enquanto isso, quem excluir a conta não entra em lista nenhuma:
+volte para a versão nova o quanto antes. Na volta: `docker compose stop api`, `release-restore-hold.sh parada …` e
+`docker compose up -d api`. Se você voltou também os scripts (`git checkout`), eles seguiram exportando, e a recusa pela lista mais nova é
+esperada: nesse caso, e no primeiro deploy, use `--sem-conferir`.
 
 ### Excluir uma conta pedida pelo site (M4-T33, `03` §3.8.6)
 O pedido chega por e-mail. A resposta é **sempre a mesma**, ache ou não a conta: "Recebemos o pedido. Se os dados baterem, a
@@ -673,20 +729,26 @@ grep -E '^ASPNETCORE_ENVIRONMENT=' .env                  # tem de ser Staging ou
 docker tag limiar-api:local limiar-api:antes             # guarda a api atual, para voltar
 ```
 Se aparecer `Production`, troque por `Staging` no `.env`: com `Production` a api recusa os anúncios de teste. Agora siga
-**"Atualizar"**, passos 1 a 4, e rode a migração entre o passo 1 e o 2, porque há tabelas novas (conta excluída e compra):
+**"Atualizar"**, passos 1 a 3 (build, drain e monitor). No lugar do passo 4, faça a troca assim, porque há tabelas novas e a trava de
+restauração estreia aqui:
 ```bash
-docker compose run --rm --build migrate; echo "saiu $?"  # lista as migrações, a última é a ChipPurchases, e "saiu 0"
+docker compose stop api
+docker compose run --rm --build migrate; echo "saiu $?"  # lista as migrações, a última é a RestoreHold, e "saiu 0"
+./backup/release-restore-hold.sh parada --operador po --motivo 'primeiro deploy da trava' --sem-conferir
+docker compose up -d api
 ```
-Depois do passo 4 de "Atualizar":
+A liberação responde `LIBERADA` ou "A trava está aberta: nada a liberar"; as duas servem. Conferir:
 ```bash
 docker compose ps api                                    # healthy
 docker compose logs api | grep "conectou como"           # limiar_app
 ./postgres/verify-roles.sh && ./smoke.sh                 # tudo "recusado"; "Tudo ok."
 ```
-- **A migração falhou:** não troque a api. A antiga continua no ar; mande a mensagem de erro ao Orquestrador.
+- **A migração falhou:** ponha a api antiga de volta com `LIMIAR_API_IMAGE=limiar-api:antes docker compose up -d api` e mande a
+  mensagem de erro ao Orquestrador.
 - **A api nova não ficou `healthy` ou o `smoke.sh` falhou:** guarde o log (`docker compose logs api > /root/limiar-api-falha.log`) e
   volte a imagem com `LIMIAR_API_IMAGE=limiar-api:antes docker compose up -d api && ./smoke.sh`. O banco fica como está: as
-  migrações só acrescentam. Não publique o site e chame o Orquestrador.
+  migrações só acrescentam. Não publique o site e chame o Orquestrador: com
+  a api antiga por mais de 1 hora, a lista de excluídas para de sair ("Voltar para a imagem anterior da api").
 
 **3. Ligar a lista de contas excluídas** (P-541): seção "Lista de contas excluídas, de hora em hora", com um monitor **só dela**.
 - **Certo:** o primeiro envio diz `cópia remota conferida`, `crontab -l | grep export-deletions` mostra **uma** linha e, depois do

@@ -1,4 +1,4 @@
--- Miolo do reapply-deletions.sh, que abre a transação, cria e carrega a tabela `lista` (id, pedida) e decide entre COMMIT e
+-- Miolo do reapply-deletions.sh, que abre a transação, cria e carrega a tabela `lista` (id, pedida), define `gerada` (a data da lista) e decide entre COMMIT e
 -- ROLLBACK. Papel: limiar_owner. Usa as mesmas funções da exclusão comum (03 §5.1), com a data original do pedido.
 \pset null '-'
 \pset footer off
@@ -34,6 +34,13 @@ SELECT id AS conta, pedida, acao, status, criada, vista, saldo, em_mesa FROM pla
 -- (lista compras-<data>.csv, conferida com os comprovantes) e rodar `compra conferir --dias 90`.
 UPDATE purchase_settings SET sales_enabled = false, sandbox_until = NULL, updated_at = now();
 \echo '== venda de fichas DESLIGADA: refaca os comandos de compra, confira com as lojas e so entao religue (infra/README.md) =='
+
+-- Trava de restauração (P-572): só com isto o release-restore-hold.sh aceita `restaurado`. A batida seguinte da api limpa a marca. Fica a
+-- lista mais nova já reaplicada neste banco. Banco com contas e sem a marca ganha uma, velha (a última atividade), para continuar preso.
+INSERT INTO server_heartbeat AS h (beat_at, reapplied_at, reapplied_list_at)
+SELECT least(COALESCE(greatest((SELECT max(last_seen_at) FROM users WHERE status <> 'deleted'), (SELECT max(created_at) FROM chip_ledger)), 'epoch'),
+             now() - interval '2 hours'), now(), :'gerada'::timestamptz
+    ON CONFLICT (id) DO UPDATE SET reapplied_at = excluded.reapplied_at, reapplied_list_at = greatest(h.reapplied_list_at, excluded.reapplied_list_at);
 
 DO $reaplicar$
 DECLARE v record; v_feitas int := 0; v_mesa int := 0; v_fora int := 0;

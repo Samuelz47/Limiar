@@ -53,6 +53,8 @@ public static class PersistenceServiceCollectionExtensions
         services.TryAddSingleton(_ => LimiarDbContext.CreateDataSource(cs)); // o mesmo do auth guest (M4-T3)
         // Antes do crash recovery (que pode migrar): o guard confere o perfil de produção e a conta conectada (M4-T15).
         services.AddHostedService<PersistenceProfileGuard>();
+        // P-572: banco que voltou no tempo não abre. Depois da trava de instância (que entra na frente) e antes do crash recovery.
+        services.AddHostedService<RestoreHoldGuard>();
         services.AddSingleton(sp => new LedgerService(sp.GetRequiredService<NpgsqlDataSource>()));
         services.AddSingleton<PgWalletService>();
         services.AddSingleton<IWalletService>(sp => sp.GetRequiredService<PgWalletService>());
