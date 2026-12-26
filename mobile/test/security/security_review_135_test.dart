@@ -102,6 +102,10 @@ const String _ios =
     '--dart-define=ADMOB_REWARDED_IOS=ca-app-pub-1111111111111111/3333333333';
 const String _server = '--dart-define=SERVER_URL=https://api.example.test';
 
+/// Vendedor fictício (P-655).
+const String _document = '--dart-define=SELLER_DOCUMENT=111.111.111-11';
+const String _address = '--dart-define=SELLER_ADDRESS=Rua Ficticia, 0';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -186,7 +190,7 @@ void main() {
       expect(
         _run(
           'check_release_defines.sh',
-          <String>[_prod, _server, _android, _ios],
+          <String>[_prod, _server, _android, _ios, _document, _address],
         ).exitCode,
         0,
       );
@@ -216,7 +220,15 @@ void main() {
       ]) {
         final r = _run(
           'check_release_defines.sh',
-          <String>[_prod, _server, _android, _ios, ...extra],
+          <String>[
+            _prod,
+            _server,
+            _android,
+            _ios,
+            _document,
+            _address,
+            ...extra,
+          ],
         );
         expect(r.exitCode, 1, reason: '$extra');
       }
@@ -233,6 +245,8 @@ void main() {
           _server,
           _android,
           _ios,
+          _document,
+          _address,
           '--dart-define=ACCESS_TOKEN=segredo-xyz',
         ],
         <String>[
@@ -240,12 +254,16 @@ void main() {
           _server,
           _android,
           _ios,
+          _document,
+          _address,
           '--dart-define-from-file=${json.path}',
         ],
         <String>[
           _prod,
           _server,
           _android,
+          _document,
+          _address,
           '--dart-define=ADMOB_REWARDED_IOS=segredo-xyz',
         ],
       ]) {

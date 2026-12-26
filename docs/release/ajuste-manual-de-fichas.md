@@ -119,7 +119,7 @@ Olhe o quadro **D5**: `devido_sugerido` = stack no fim da última mão + o que e
 | Um `topup` sem `recusa`, e o pagamento do assento menor por esse mesmo valor | Recompra que ficou fora do escrow. O dono recebe o valor do `topup` |
 | Um `cashout` ou `crash` maior do que o assento tinha | Excesso. O valor é negativo, da conta que recebeu |
 | Quem falta é um assento `bot` | Não se ajusta: a banca não aceita ajuste manual na v1.0. Encerre (§6) |
-| O jogador saiu **no meio** de uma mão que foi anulada, e a falta é o que ele tinha no pote | Por padrão, não se devolve na v1.0 (voto do Security na P-79; falta o do Game Designer). Encerre (§6) |
+| O jogador saiu **no meio** de uma mão que foi anulada, e a falta é o que ele tinha no pote | Por padrão, não se devolve na v1.0 (decidido na D-225, `01` §8.1). Encerre (§6) |
 
 **Só siga se a soma dos `devido_sugerido` for igual ao `pendente`.** Antes de desistir, confira:
 

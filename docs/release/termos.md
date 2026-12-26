@@ -46,7 +46,14 @@ Ao instalar ou usar o Limiar ("o jogo"), você aceita estes Termos. Como tratamo
 - Tudo o que se compra com dinheiro também se consegue jogando de graça.
 - **Proteção contra fraude:** nos 7 dias depois da sua primeira compra, dá para fazer no máximo **3 compras a cada 24 horas** (vale também para contas novas no mesmo aparelho).
 - Você pode comprar numa conta convidada. Sem salvar a conta (seção 9), se perder a conta, perde também as fichas compradas: a loja não as recupera sozinha.
-- Ao pagar, você recebe as fichas na conta que fez o pedido. Um pagamento pendente só vira fichas quando a loja confirmar, e **o que foi pago é entregue**. Há duas exceções: se a conta foi excluída antes de o pagamento ser confirmado, ou se o Google receber dois pagamentos do mesmo pedido. Nelas não há fichas: o Google devolve o dinheiro sozinho, e na App Store você pede o reembolso à Apple.
+- Ao pagar, você recebe as fichas na conta que fez o pedido. Um pagamento pendente só vira fichas quando a loja confirmar, e **o que foi pago é entregue**, com as exceções abaixo.
+- **Quando as fichas podem não ser entregues:**
+  - a conta foi excluída, ou estava sendo excluída, antes de o pagamento ser confirmado;
+  - o Google recebeu dois pagamentos do mesmo pedido (o segundo não vira fichas);
+  - a loja informou uma quantidade diferente de um pacote;
+  - a loja não confirmou uma cobrança paga do produto (por exemplo, uma oferta ou um produto mal cadastrado);
+  - não conseguimos reconhecer o pedido que deu origem ao pagamento.
+- **Se você pagou e não recebeu,** escreva para o nosso contato com o número do recibo. No **Google Play**, quando a compra é recusada, o próprio Google devolve o dinheiro. Na **App Store**, o reembolso é pedido à Apple, que decide. Quando o problema for o pedido que não reconhecemos ou um produto mal cadastrado na App Store, podemos conferir com a Apple e, conforme o caso, entregar as fichas na sua conta. Vale também o que diz a seção 5.1 sobre fichas pagas e não entregues por falha nossa.
 - Podemos pausar ou encerrar a venda a qualquer momento. As fichas já compradas continuam suas.
 
 ### 5.1 Desistência (7 dias) e reembolso
