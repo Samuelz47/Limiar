@@ -18,7 +18,7 @@ O veredito vale só para o SHA da tabela. Commit depois dele pede nova conferên
 | SEC-R267-01 (P-720) | Baixo | A Política §4.3 lista os dados da compra e não diz que gravamos a conta que **apresentou** uma compra em dúvida, que pode não ser a dona dela | Uma frase na §4.3, antes de publicar a Política |
 | SEC-R267-02 (P-721) | Info | Com o ambiente escrito errado **e** sem banco, a api sobe com a carteira em memória. Conferido com `Prod`: o aviso sai no log, e o login de convidado e o `/dev/token` respondem `404`, então nenhum jogador entra | Aceito na v1.0 |
 | SEC-R267-03 | Info | O #267 sozinho deixa o código à frente do `docs/03` | Os dois PRs entram juntos |
-| SEC-R268-01 (P-740) | Info | O `04` ficou atrás do contrato: A2.3 diz que o erro tem "só `code` e texto genérico", e agora há `error.reason`; A7.2 não cita o aviso aos jogadores da mesa suspensa | O Security acerta as duas linhas depois do merge do #268 |
+| SEC-R268-01 (P-740) | Info | O `04` ficava atrás do contrato: A2.3 dizia que o erro tem "só `code` e texto genérico", e agora há `error.reason`; A7.2 não citava o aviso aos jogadores da mesa suspensa | **Corrigido** neste PR, que entra depois do #268 |
 
 ## Respostas pedidas
 
