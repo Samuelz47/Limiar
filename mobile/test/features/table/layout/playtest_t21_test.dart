@@ -562,9 +562,9 @@ void main() {
   });
 
   group('(f) P-52: cor do anel por segundos restantes', () {
-    test('> 5 s dourado; ≤ 5 s âmbar; ≤ 3 s carmesim (docs/05 §5.2)', () {
-      expect(ringColorForSeconds(10), LimiarColors.gold300);
-      expect(ringColorForSeconds(6), LimiarColors.gold300);
+    test('> 5 s verde; ≤ 5 s âmbar; ≤ 3 s carmesim (docs/05 §5.2)', () {
+      expect(ringColorForSeconds(10), LimiarColors.jade400);
+      expect(ringColorForSeconds(6), LimiarColors.jade400);
       expect(ringColorForSeconds(5), LimiarColors.amber500);
       expect(ringColorForSeconds(4), LimiarColors.amber500);
       expect(ringColorForSeconds(3), LimiarColors.crimson500);
@@ -612,8 +612,8 @@ void main() {
     testWidgets('a cor sai dos segundos, não da fração do turno', (
       tester,
     ) async {
-      // 7,4 s de 10 s (fração 0,74): dourado
-      expect(await ringColor(tester, 7400), LimiarColors.gold300);
+      // 7,4 s de 10 s (fração 0,74): verde
+      expect(await ringColor(tester, 7400), LimiarColors.jade400);
       await tester.pumpWidget(const SizedBox());
       // 4,6 s (fração 0,46, que o código antigo ainda pintava de dourado): âmbar
       expect(await ringColor(tester, 4600), LimiarColors.amber500);

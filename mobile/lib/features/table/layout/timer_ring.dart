@@ -34,8 +34,8 @@ double ringPulseScale(Duration remaining) {
   return 1 + (kRingPulseScale - 1) * (1 - Curves.easeOut.transform(phase));
 }
 
-/// Cor do anel pelos **segundos restantes** (`docs/05` §5.2, D-049), nunca pela fração do turno:
-/// acima de [kRingAmberSeconds] `gold300`; até lá `amber500`; até [kRingCrimsonSeconds]
+/// Cor do anel pelos **segundos restantes** (`docs/05` §5.2, D-049 e D-239), nunca pela fração do turno:
+/// acima de [kRingAmberSeconds] `jade400`; até lá `amber500`; até [kRingCrimsonSeconds]
 /// `crimson500`. [seconds] é `⌈(deadline − serverNow) / 1000⌉`, o mesmo número que o anel mostra.
 const int kRingAmberSeconds = 5;
 const int kRingCrimsonSeconds = 3;
@@ -43,7 +43,7 @@ const int kRingCrimsonSeconds = 3;
 Color ringColorForSeconds(int seconds) {
   if (seconds <= kRingCrimsonSeconds) return LimiarColors.crimson500;
   if (seconds <= kRingAmberSeconds) return LimiarColors.amber500;
-  return LimiarColors.gold300;
+  return LimiarColors.jade400;
 }
 
 /// Cor dos dígitos de segundos dentro do anel: a mesma regra, com `crimson300` no lugar de
