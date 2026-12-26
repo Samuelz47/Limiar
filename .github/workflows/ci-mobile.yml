@@ -17,27 +17,52 @@ on:
       - "backend/src/Limiar.Contracts/schemas/**"
       - "backend/tests/fixtures/frames/**"
       - "docs/05-ui-ux-and-visual-style.md"
+  # Sem `paths` aqui: um PR em que o workflow nem começa deixaria o `ci-mobile-ok`, exigido no merge, esperando para sempre.
+  # Quem decide se há o que testar é o job `mudou`, com a mesma lista do push (D-243).
   pull_request:
-    paths:
-      - "mobile/**"
-      - ".github/workflows/ci-mobile.yml"
-      - "tools/gen_contracts.*"
-      - "tools/check_sprites.py"
-      - "tools/check_release_defines.sh"
-      - "tools/check_ads_formats.sh"
-      - "tools/check_apk.py"
-      - "tools/android_*"
-      - "mobile/lib/core/ads/**"
-      - "mobile/android/**"
-      - "mobile/ios/Runner/**"
-      - "backend/src/Limiar.Contracts/schemas/**"
-      - "backend/tests/fixtures/frames/**"
-      - "docs/05-ui-ux-and-visual-style.md"
 # SEC-R135-03: token só com leitura, sem depender do padrão do repositório.
 permissions:
   contents: read
 jobs:
+  mudou:
+    runs-on: ubuntu-latest
+    outputs:
+      roda: ${{ steps.ver.outputs.roda }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2      # no PR, HEAD é o merge com a main e HEAD^1 é a main
+      - id: ver
+        env:
+          EVENTO: ${{ github.event_name }}
+        run: |
+          caminhos=(
+            ':(glob)mobile/**'
+            ':(glob).github/workflows/ci-mobile.yml'
+            ':(glob)tools/gen_contracts.*'
+            ':(glob)tools/check_sprites.py'
+            ':(glob)tools/check_release_defines.sh'
+            ':(glob)tools/check_ads_formats.sh'
+            ':(glob)tools/check_apk.py'
+            ':(glob)tools/android_*'
+            ':(glob)mobile/lib/core/ads/**'
+            ':(glob)mobile/android/**'
+            ':(glob)mobile/ios/Runner/**'
+            ':(glob)backend/src/Limiar.Contracts/schemas/**'
+            ':(glob)backend/tests/fixtures/frames/**'
+            ':(glob)docs/05-ui-ux-and-visual-style.md'
+          )
+          rc=0
+          [[ $EVENTO != pull_request ]] || git diff --quiet HEAD^1 HEAD -- "${caminhos[@]}" || rc=$?
+          case "$EVENTO:$rc" in
+            pull_request:0) roda=nao ;;
+            pull_request:1|push:0) roda=sim ;;
+            *) echo "git diff saiu $rc"; exit 1 ;;
+          esac
+          echo "roda=$roda" | tee -a "$GITHUB_OUTPUT"
   analyze-test:
+    needs: mudou
+    if: needs.mudou.outputs.roda == 'sim'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -74,6 +99,8 @@ jobs:
 
   # P-287: compila o projeto Android, para a quebra com um Flutter estável novo aparecer no PR.
   android-apk:
+    needs: mudou
+    if: needs.mudou.outputs.roda == 'sim'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -162,3 +189,20 @@ jobs:
             ~/.gradle/caches/modules-2
             ~/.gradle/wrapper/dists
           key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
+
+  # O que a proteção da `main` exige (D-243): verde se tudo passou, ou se o PR não mexe nesta parte.
+  ci-mobile-ok:
+    needs: [mudou, analyze-test, android-apk]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          MUDOU: ${{ needs.mudou.result }}
+          RODA: ${{ needs.mudou.outputs.roda }}
+          RESULTADOS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "mudou=$MUDOU roda=$RODA resultados=$RESULTADOS"
+          [[ $MUDOU == success ]] || exit 1
+          for r in $RESULTADOS; do
+            [[ $r == success || ( $r == skipped && $RODA == nao ) ]] || exit 1
+          done

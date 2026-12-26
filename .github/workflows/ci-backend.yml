@@ -3,15 +3,49 @@ on:
   push:
     branches: [main]
     paths: ["backend/**", "infra/monitor/**", "infra/backup/**", "infra/postgres/**", "infra/docker-compose.yml", "infra/deploy.sh", "infra/test-deploy.sh", "tools/check_coverage.py", ".github/workflows/ci-backend.yml"]
+  # Sem `paths` aqui: um PR em que o workflow nem começa deixaria o `ci-backend-ok`, exigido no merge, esperando para sempre.
+  # Quem decide se há o que testar é o job `mudou`, com a mesma lista do push (D-243).
   pull_request:
-    paths: ["backend/**", "infra/monitor/**", "infra/backup/**", "infra/postgres/**", "infra/docker-compose.yml", "infra/deploy.sh", "infra/test-deploy.sh", "tools/check_coverage.py", ".github/workflows/ci-backend.yml"]
 # SEC-R135-03: token só com leitura, sem depender do padrão do repositório.
 permissions:
   contents: read
 jobs:
+  mudou:
+    runs-on: ubuntu-latest
+    outputs:
+      roda: ${{ steps.ver.outputs.roda }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2      # no PR, HEAD é o merge com a main e HEAD^1 é a main
+      - id: ver
+        env:
+          EVENTO: ${{ github.event_name }}
+        run: |
+          caminhos=(
+            ':(glob)backend/**'
+            ':(glob)infra/monitor/**'
+            ':(glob)infra/backup/**'
+            ':(glob)infra/postgres/**'
+            ':(glob)infra/docker-compose.yml'
+            ':(glob)infra/deploy.sh'
+            ':(glob)infra/test-deploy.sh'
+            ':(glob)tools/check_coverage.py'
+            ':(glob).github/workflows/ci-backend.yml'
+          )
+          rc=0
+          [[ $EVENTO != pull_request ]] || git diff --quiet HEAD^1 HEAD -- "${caminhos[@]}" || rc=$?
+          case "$EVENTO:$rc" in
+            pull_request:0) roda=nao ;;
+            pull_request:1|push:0) roda=sim ;;
+            *) echo "git diff saiu $rc"; exit 1 ;;
+          esac
+          echo "roda=$roda" | tee -a "$GITHUB_OUTPUT"
   # Alerta da reação à INV-02 (M4-T27/M4-T29, P-194): o teste do monitor do host roda só com bash e coreutils (compose e curl
   # falsos), sem Docker nem .NET; barato e independente do build.
   monitor:
+    needs: mudou
+    if: needs.mudou.outputs.roda == 'sim'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,6 +53,8 @@ jobs:
         run: bash infra/monitor/test-integrity-watch.sh
   # Backup só para destino cifrado (P-118): rclone de verdade sobre um diretório local; compose e curl falsos.
   backup:
+    needs: mudou
+    if: needs.mudou.outputs.roda == 'sim'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,11 +64,15 @@ jobs:
         run: bash infra/backup/test-pg-dump.sh
   # Deploy automático do staging (D-240): o roteiro inteiro com docker, banco e VPS falsos.
   deploy-script:
+    needs: mudou
+    if: needs.mudou.outputs.roda == 'sim'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: bash infra/test-deploy.sh
   build-test:
+    needs: mudou
+    if: needs.mudou.outputs.roda == 'sim'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -85,3 +125,20 @@ jobs:
           path: |
             backend/sim/*.json
           if-no-files-found: ignore
+
+  # O que a proteção da `main` exige (D-243): verde se tudo passou, ou se o PR não mexe nesta parte.
+  ci-backend-ok:
+    needs: [mudou, monitor, backup, deploy-script, build-test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          MUDOU: ${{ needs.mudou.result }}
+          RODA: ${{ needs.mudou.outputs.roda }}
+          RESULTADOS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "mudou=$MUDOU roda=$RODA resultados=$RESULTADOS"
+          [[ $MUDOU == success ]] || exit 1
+          for r in $RESULTADOS; do
+            [[ $r == success || ( $r == skipped && $RODA == nao ) ]] || exit 1
+          done

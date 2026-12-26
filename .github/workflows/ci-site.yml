@@ -3,14 +3,47 @@ on:
   push:
     branches: [main]
     paths: ["site/**", "docs/release/**", "mobile/assets/**", "infra/site/**", "infra/traefik/**", "infra/smoke-site.sh", "infra/smoke.sh", ".github/workflows/ci-site.yml"]
+  # Sem `paths` aqui: um PR em que o workflow nem começa deixaria o `ci-site-ok`, exigido no merge, esperando para sempre.
+  # Quem decide se há o que testar é o job `mudou`, com a mesma lista do push (D-243).
   pull_request:
-    paths: ["site/**", "docs/release/**", "mobile/assets/**", "infra/site/**", "infra/traefik/**", "infra/smoke-site.sh", "infra/smoke.sh", ".github/workflows/ci-site.yml"]
 # SEC-R135-03: token só com leitura, sem depender do padrão do repositório.
 permissions:
   contents: read
 jobs:
+  mudou:
+    runs-on: ubuntu-latest
+    outputs:
+      roda: ${{ steps.ver.outputs.roda }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2      # no PR, HEAD é o merge com a main e HEAD^1 é a main
+      - id: ver
+        env:
+          EVENTO: ${{ github.event_name }}
+        run: |
+          caminhos=(
+            ':(glob)site/**'
+            ':(glob)docs/release/**'
+            ':(glob)mobile/assets/**'
+            ':(glob)infra/site/**'
+            ':(glob)infra/traefik/**'
+            ':(glob)infra/smoke-site.sh'
+            ':(glob)infra/smoke.sh'
+            ':(glob).github/workflows/ci-site.yml'
+          )
+          rc=0
+          [[ $EVENTO != pull_request ]] || git diff --quiet HEAD^1 HEAD -- "${caminhos[@]}" || rc=$?
+          case "$EVENTO:$rc" in
+            pull_request:0) roda=nao ;;
+            pull_request:1|push:0) roda=sim ;;
+            *) echo "git diff saiu $rc"; exit 1 ;;
+          esac
+          echo "roda=$roda" | tee -a "$GITHUB_OUTPUT"
   # M4-T31: o site é gerado de docs/release/; página desatualizada ou link quebrado falha aqui.
   site:
+    needs: mudou
+    if: needs.mudou.outputs.roda == 'sim'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,8 +51,27 @@ jobs:
       - run: python3 -m unittest discover -s site/tests
   # M4-T41: rota, serviço, publicar/voltar e smoke, com Traefik e emissor de certificado locais.
   publicacao:
+    needs: mudou
+    if: needs.mudou.outputs.roda == 'sim'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - run: bash infra/site/test-site.sh
+
+  # O que a proteção da `main` exige (D-243): verde se tudo passou, ou se o PR não mexe nesta parte.
+  ci-site-ok:
+    needs: [mudou, site, publicacao]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          MUDOU: ${{ needs.mudou.result }}
+          RODA: ${{ needs.mudou.outputs.roda }}
+          RESULTADOS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "mudou=$MUDOU roda=$RODA resultados=$RESULTADOS"
+          [[ $MUDOU == success ]] || exit 1
+          for r in $RESULTADOS; do
+            [[ $r == success || ( $r == skipped && $RODA == nao ) ]] || exit 1
+          done

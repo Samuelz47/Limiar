@@ -318,7 +318,7 @@ Fica para o próximo lote: M1-T10 (GD, Sonnet 5.5 · medium), pois não está no
 
 ## 8. Fluxo Git (obrigatório em toda task)
 
-Repositório: `https://github.com/Samuelz47/Limiar` · branch protegida: `main`.
+Repositório: `https://github.com/Samuelz47/Limiar` · branch protegida: `main`. O GitHub só aceita mudança na `main` por PR, também do dono do repositório, sem force-push, e com `ci-backend-ok`, `ci-mobile-ok` e `ci-site-ok` verdes (D-243). Esses três respondem em todo PR: ficam verdes na hora quando ele não mexe na parte deles.
 
 ### 8.1 Começo da task
 ```bash
@@ -406,3 +406,4 @@ Todo PR de task mexia nas mesmas linhas do `STATUS.md` e cada merge deixava os o
 | 2026-12-21 | D-106 | §7 refeita para Opus 5.6 e Sonnet 5.6 (system card de 2026-12-21): Sonnet 5.6 vira o padrão de código e assume o que era Opus · `medium`; Opus 5.6 fica com fichas, visibilidade, auth, concorrência, operação real, revisões e gates; `high` do Opus só em revisão/gate; escada sem Sonnet `xhigh` e sem `max`; critério de volta em §7.6 | Orquestrador (pedido do PO) |
 | 2026-12-24 | D-181 | Regra de ouro 11: a borda da VPS do staging é o Traefik do Coolify; o Limiar roda por `docker compose`, fora do Coolify (decisão do PO); roteiro em `infra/README.md` | Orquestrador (decisão do PO) |
 | 2026-12-24 | D-184 | Regra de ouro 10: a compra de fichas com dinheiro real entra na v1.0 (sem saque; só pela cobrança da App Store e do Google Play). Spec e código nas M4-T38 a M4-T40 | Orquestrador (decisão do PO) |
+| 2026-12-26 | D-243 | §8: proteção da `main` no GitHub ligada (PR obrigatório, CI verde, sem force-push), porque o que entra nela passou a ir sozinho para o staging (D-240) | Orquestrador (decisão do PO) |
