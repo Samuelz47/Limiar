@@ -2,9 +2,9 @@ name: ci-backend
 on:
   push:
     branches: [main]
-    paths: ["backend/**", "infra/monitor/**", "infra/backup/**", "tools/check_coverage.py", ".github/workflows/ci-backend.yml"]
+    paths: ["backend/**", "infra/monitor/**", "infra/backup/**", "infra/postgres/**", "infra/docker-compose.yml", "infra/deploy.sh", "infra/test-deploy.sh", "tools/check_coverage.py", ".github/workflows/ci-backend.yml"]
   pull_request:
-    paths: ["backend/**", "infra/monitor/**", "infra/backup/**", "tools/check_coverage.py", ".github/workflows/ci-backend.yml"]
+    paths: ["backend/**", "infra/monitor/**", "infra/backup/**", "infra/postgres/**", "infra/docker-compose.yml", "infra/deploy.sh", "infra/test-deploy.sh", "tools/check_coverage.py", ".github/workflows/ci-backend.yml"]
 # SEC-R135-03: token só com leitura, sem depender do padrão do repositório.
 permissions:
   contents: read
@@ -26,6 +26,12 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq rclone
       - name: Teste do pg_dump.sh
         run: bash infra/backup/test-pg-dump.sh
+  # Deploy automático do staging (D-240): o roteiro inteiro com docker, banco e VPS falsos.
+  deploy-script:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash infra/test-deploy.sh
   build-test:
     runs-on: ubuntu-latest
     defaults:

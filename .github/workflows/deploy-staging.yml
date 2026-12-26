@@ -1,0 +1,45 @@
+# Deploy automático do STAGING (D-240). Merge na main com o ci-backend verde → a VPS roda infra/deploy.sh.
+# Também à mão: aba Actions → deploy-staging → Run workflow. Produção fica de fora.
+# Ligar, desligar e trocar a chave: infra/README.md, "Deploy automático do staging".
+name: deploy-staging
+on:
+  workflow_run:
+    workflows: [ci-backend]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+jobs:
+  deploy:
+    # `event == 'push'`: um PR de fork com uma branch chamada main também dispara o workflow_run, e não pode chegar aqui.
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch') ||
+       (vars.DEPLOY_STAGING == 'ligado' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: staging      # os segredos só existem neste ambiente, que só aceita a main
+    steps:
+      # Sem checkout nem action de terceiros: a chave não passa por código de mais ninguém.
+      - name: Atualizar a VPS
+        env:
+          CHAVE: ${{ secrets.VPS_DEPLOY_KEY }}
+          HOST: ${{ secrets.VPS_HOST }}
+          HOST_KEY: ${{ secrets.VPS_HOST_KEY }}
+          COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          umask 077
+          d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+          printf '%s\n' "$CHAVE" > "$d/chave"
+          printf 'vps %s\n' "$HOST_KEY" > "$d/known_hosts"
+          # A chave só roda o deploy.sh (command= no authorized_keys); o "comando" enviado é o commit.
+          ssh -T -i "$d/chave" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$d/known_hosts" -o HostKeyAlias=vps -o ConnectTimeout=20 \
+            -o ServerAliveInterval=30 -o ServerAliveCountMax=10 "deploy@$HOST" "$COMMIT"
