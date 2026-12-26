@@ -23,3 +23,5 @@ A aprovação vale para o SHA da tabela. As condições da primeira leitura eram
 | SEC-R572-10 | Info | O `03` dizia menos do que as saídas explícitas dispensam; banco sem contas com listas anteriores dava sucesso ao monitor | Texto acertado; a lista mais nova é mostrada mesmo com a flag; o monitor recebe falha. `test-deletions.sh` |
 
 **Falta para o release:** o ensaio no staging descrito no item do `04` A6.
+
+**Conferência das correções (D-224, 2026-12-26):** as correções de SEC-R572-08 a 10 foram conferidas e **aprovadas** em `155c115`; resta o SEC-PRE-02 (Baixo, P-692). Ver `pre-checagem-release-security-review.md` §3.

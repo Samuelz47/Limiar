@@ -38,3 +38,5 @@
 - A memória do SEC-R253-10 não sobrevive a fechar o app.
 - Quanto a tela de pagamento demora a abrir: acima de 60 s, o jogador já está liberado e ela ainda pode aparecer.
 - Que a Apple não avisa o "Pedir para comprar" negado é a leitura do plugin e da documentação, não um teste.
+
+**Conferência das correções (D-224, 2026-12-26):** as correções de 11 a 15 foram conferidas e **aprovadas** em `d6902cf`; o texto da 13 ainda tem ajuste (SEC-PRE-04, P-693). Ver `pre-checagem-release-security-review.md` §3.

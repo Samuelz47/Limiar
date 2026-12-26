@@ -25,3 +25,5 @@ Os riscos que o PO já aceitou (`docs/release/politica-das-lojas.md` §7.4.4) n�
 ## Não provado
 - Nada rodou em aparelho (P-598). Não foi conferido se o kit do AdMob faz contato próprio ao iniciar.
 - A leitura do art. 27 do Decreto 12.880 é nossa, não é parecer.
+
+**Conferência das correções (D-224, 2026-12-26):** as correções de 01 a 15, que entraram sem segunda revisão, foram conferidas e **aprovadas** em `64ccc7f`. Ver `pre-checagem-release-security-review.md` §3.
