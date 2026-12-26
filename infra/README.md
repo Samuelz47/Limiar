@@ -109,7 +109,9 @@ dona das tabelas ou puder criar objetos.
      echo "DEVICE_PEPPER=$(openssl rand -base64 32)"
    } >> .env && chmod 600 .env
    ```
-   Em **produção** acrescente `ASPNETCORE_ENVIRONMENT=Production` e `TESTER_TOKENS_ENABLED=false`. Guarde o `DEVICE_PEPPER`
+   Em **produção** acrescente `ASPNETCORE_ENVIRONMENT=Production` e `TESTER_TOKENS_ENABLED=false`. Só existem três nomes:
+   `Production`, `Staging` e `Development`. Com outro (`Prod`), a api vale o perfil de produção do banco e avisa no log
+   `AMBIENTE DESCONHECIDO` (P-694): corrija o `.env`. Guarde o `DEVICE_PEPPER`
    (trocá-lo "esquece" os aparelhos que já receberam bônus) e as senhas (cofre do PO). As senhas só valem no **primeiro boot
    do volume**: depois, trocar é `ALTER ROLE` (abaixo).
 2. **Banco e papéis** (o 1º boot do volume roda `postgres/roles.sql`: cria `limiar_owner`, `limiar_app` e o banco `limiar`):
