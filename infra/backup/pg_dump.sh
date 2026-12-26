@@ -10,6 +10,10 @@
 #    confirmar que cifra os dados (SEC-M4L2-04, P-118). Não há variável para pular a checagem.
 # 4. Apaga cópias locais com mais de BACKUP_KEEP_DAYS e as remotas com mais de BACKUP_REMOTE_KEEP_DAYS.
 #
+# Banco preso pela trava de restauração não tem backup (P-654, 03 §5.3): o dump teria a data de hoje e o conteúdo velho. O script lê a
+# trava antes do dump, depois dele e antes da limpeza; fechada, ausente ou ilegível, falha, avisa o monitor e não apaga nada. Quem
+# apaga as cópias no Google Cloud é o bucket, que não conhece a trava: resolva em dias, não em semanas.
+#
 # Configuração (infra/.env, todas opcionais exceto o destino):
 #   BACKUP_RCLONE_REMOTE       remoto `crypt` do rclone, ex.: limiar-crypt:dumps (sem isto o script FALHA, a menos que
 #                              BACKUP_ALLOW_LOCAL_ONLY=1: backup só na própria VPS não é backup)
@@ -30,6 +34,7 @@ rkeep=$(cfg BACKUP_REMOTE_KEEP_DAYS 30)
 ping=$(cfg BACKUP_PING_URL)
 local_only=$(cfg BACKUP_ALLOW_LOCAL_ONLY 0)
 compose=(${COMPOSE_CMD:-docker compose})
+. backup/restore-hold.sh
 
 log() { printf '%s backup: %s\n' "$(date -u +%FT%TZ)" "$*"; }
 ping_fail() { [[ -n $ping ]] && curl -fsS -m 10 -o /dev/null "${ping%/}/fail" || true; }
@@ -85,6 +90,18 @@ require_crypt() {
 mkdir -p "$dir"; chmod 700 "$dir"
 exec 9>"$dir/.lock"; flock -n 9 || { log "outro backup em andamento"; exit 0; }
 
+# require_open <o que não foi feito>: sai aqui mesmo, como o refuse. Deixa o estado em `hold`.
+require_open() {
+  local was=${hold:-}
+  hold=$(restore_hold)
+  if [[ $was == aberta && $hold == vazio ]]; then
+    log "$1: as contas sumiram durante o backup. O banco foi recriado ou trocado? (infra/README.md, \"Restaurar\")"
+  elif [[ $hold == aberta || $hold == vazio ]]; then return 0
+  else log "$1: $(restore_hold_why "$hold")"; fi
+  log "FALHOU (rc=1). Nenhuma cópia antiga foi apagada"; ping_fail; rm -f "${tmp:-}"; exit 1
+}
+require_open "nenhum dump feito"
+
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 file="$dir/limiar-$stamp.dump"; tmp="$file.part"
 
@@ -97,6 +114,8 @@ toc=$("${compose[@]}" exec -T postgres pg_restore --list < "$tmp")
 for t in chip_ledger house_ledger wallets table_escrow wallet_operations; do
   grep -qE "TABLE public $t " <<<"$toc" || { log "dump sem a tabela $t"; false; }
 done
+# O banco pode ter sido trocado, ou a trava ter fechado, durante o dump. Só depois disto o arquivo ganha nome de backup.
+require_open "dump descartado"
 mv "$tmp" "$file"
 (cd "$dir" && sha256sum "$(basename "$file")" > "$(basename "$file").sha256")
 log "ok $(du -h "$file" | cut -f1), sha256 $(cut -c1-16 "$file.sha256")…"
@@ -107,12 +126,18 @@ if [[ -n $remote ]]; then
   rclone copyto --immutable "$file.sha256" "$remote/$(basename "$file").sha256"
   # --download: o crypt não guarda hash, e sem isto o check compara só o tamanho; assim baixa, decifra e compara os bytes.
   rclone check --download --one-way "$dir" "$remote" --include "$(basename "$file")" --include "$(basename "$file").sha256" >/dev/null
-  rclone delete "$remote" --min-age "${rkeep}d" --include 'limiar-*.dump*' || log "aviso: limpeza remota falhou"
   log "cópia remota conferida"
 else
   log "AVISO: só cópia local (BACKUP_ALLOW_LOCAL_ONLY=1)"
 fi
 
-find "$dir" -maxdepth 1 -name 'limiar-*.dump*' -mtime "+$keep" -delete
+require_open "o dump de hoje está bom e guardado, mas a limpeza não rodou"
+if [[ $hold == vazio ]]; then
+  # Produção nova, ou volume recriado: um dump sem contas não substitui as cópias anteriores.
+  log "aviso: o banco está sem nenhuma conta. As cópias antigas ficam (infra/README.md, \"Restaurar\")"
+else
+  [[ -z $remote ]] || rclone delete "$remote" --min-age "${rkeep}d" --include 'limiar-*.dump*' || log "aviso: limpeza remota falhou"
+  find "$dir" -maxdepth 1 -name 'limiar-*.dump*' -mtime "+$keep" -delete
+fi
 [[ -z $ping ]] || curl -fsS -m 10 -o /dev/null "$ping" || log "aviso: ping falhou"
 log "fim"

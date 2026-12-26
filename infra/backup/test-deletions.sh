@@ -11,7 +11,7 @@ fails=0
 for v in $(compgen -e); do [[ $v == RCLONE_* || $v == BACKUP_* || $v == FAKE_* || $v == COMPOSE_CMD ]] && unset "$v"; done
 
 mkdir -p "$t/infra/backup" "$t/bin"
-cp "$here/export-deletions.sh" "$here"/reapply-deletions.* "$here"/release-restore-hold.* "$t/infra/backup/"
+cp "$here/export-deletions.sh" "$here/restore-hold.sh" "$here"/reapply-deletions.* "$here"/release-restore-hold.* "$t/infra/backup/"
 cat > "$t/compose" <<'FAKE'
 #!/usr/bin/env bash
 echo "$*" >> "$FAKE_ARGV"
@@ -19,6 +19,7 @@ case " $* " in
   *" ps "*"--status ${FAKE_API_STATE:-nenhum}"*) echo abc123 ;;
   *" ps "*) ;;
   *server_heartbeat*) [[ -z ${FAKE_DB_DOWN:-} ]] || exit 2; echo "${FAKE_STATE:-old 0 0}" ;;
+  *to_regprocedure*) [[ -z ${FAKE_DB_DOWN:-} ]] || exit 2; echo "${FAKE_HAS_HOLD:-t}" ;;
   *limiar_restore_hold*) [[ -z ${FAKE_DB_DOWN:-} ]] || exit 2; echo "${FAKE_HOLD-aberta}" ;;
   *" -f - "*) cat > "$FAKE_SQL" ;;
   *purchase_admin*) [[ -z ${FAKE_COMPRAS:-} ]] || printf '%b\n' "$FAKE_COMPRAS" ;;
@@ -92,6 +93,10 @@ for hold in old future missing ""; do
   check "trava fechada (${hold:-sem resposta}): nada enviado" 0 "$(find "$t/dest" -type f 2>/dev/null | wc -l)"
   check "trava fechada (${hold:-sem resposta}): ping de falha" "http://ping.invalid/ok/fail" "$(cat "$t/pings")"
 done
+
+reset; check "banco sem a trava: falha" 1 "$(FAKE_HAS_HOLD=f FAKE_ROWS=$rows BACKUP_RCLONE_REMOTE=limiar-crypt:dumps export_run)"
+check "banco sem a trava: diz para migrar" 1 "$(grep -c 'run --rm --build migrate' "$t/out")"
+check "banco sem a trava: nada enviado" 0 "$(find "$t/dest" -type f 2>/dev/null | wc -l)"
 
 # Banco sem nenhuma conta: não sai lista vazia com a data de hoje, e o monitor não dá alarme falso.
 reset; check "sem contas: sai 0" 0 "$(FAKE_HOLD=vazio BACKUP_RCLONE_REMOTE=limiar-crypt:dumps export_run)"
@@ -194,6 +199,42 @@ says "sem reaplicar, com lista no destino: manda reaplicar" "O que fazer: reappl
 reset; mkdir -p "$t/local/exclusoes"; echo x > "$t/local/exclusoes/exclusoes-20261201T000000Z.csv"
 refused "sem reaplicar, com lista só na VPS" 3 "$(release "${none[@]}")"
 reset; refused "sem reaplicar, destino ilegível" 3 "$(BACKUP_RCLONE_REMOTE=nao-existe:x release "${none[@]}")"
+# P-692: com a senha errada, o crypt responde "a pasta não existe". Não conseguir ler nunca é "nunca houve lista".
+dump_there() { mkdir -p "$t/lista"; rm -f "$t"/lista/*; echo x > "$t/lista/limiar-20261201T041700Z.dump"; "$real_rclone" copy "$t/lista" limiar-crypt:dumps; }
+wrong=$("$real_rclone" obscure outra-senha)
+{ cat "$t/rclone.conf"
+  printf '\n[senha-errada]\ntype = crypt\nremote = base:%s\npassword = %s\n' "$t/dest" "$wrong"
+  printf '\n[sal-errado]\ntype = crypt\nremote = base:%s\npassword = %s\npassword2 = %s\n' "$t/dest" "$pw" "$wrong"
+  printf '\n[embaralhado]\ntype = crypt\nremote = base:%s\npassword = %s\nfilename_encryption = obfuscate\n' "$t/dest" "$wrong"
+  printf '\n[pastas-abertas]\ntype = crypt\nremote = base:%s\npassword = %s\ndirectory_name_encryption = false\n' "$t/dest" "$wrong"
+  printf '\n[bucket]\ntype = s3\nprovider = Other\naccess_key_id = id\nsecret_access_key = chave-do-provedor\nendpoint = http://127.0.0.1:9\n'
+  printf '\n[fora-do-ar]\ntype = crypt\nremote = bucket:b/limiar\npassword = %s\n' "$pw"
+  printf '\n[na-linha]\ntype = crypt\nremote = :local,description=chave-do-provedor:%s\npassword = %s\n' "$t/dest" "$wrong"
+} > "$t/rclone-errado.conf"
+unreadable() { # nome remoto motivo
+  refused "$1, com --sem-lista-mais-nova" 3 "$(RCLONE_LOW_LEVEL_RETRIES=1 RCLONE_RETRIES=1 RCLONE_CONFIG=$t/rclone-errado.conf BACKUP_RCLONE_REMOTE=$2 release "${none[@]}")"
+  says "$1: diz o motivo" "RECUSADO: .*$3"
+  check "$1: nenhum segredo no log nem na linha de comando" 0 \
+    "$(cat "$t/out" "$t/rclone.argv" "$t/argv" | grep -cF -e "$pw" -e "$wrong" -e senha-do-teste -e outra-senha -e chave-do-provedor)"
+}
+reset; list_at $((beat - 86400)); dump_there
+unreadable "senha errada" senha-errada:dumps "o destino tem 3 arquivo(s), e só 0"
+unreadable "sal errado" sal-errado:dumps "o destino tem 3 arquivo(s), e só 0"
+unreadable "nomes embaralhados" embaralhado:dumps "o destino tem"
+unreadable "remoto de baixo no lugar do crypt" "base:$t/dest" "não deu para confirmar que 'base' é um remoto crypt"
+unreadable "crypt sobre remoto montado na linha" na-linha:dumps "não deu para conferir o que há por baixo"
+unreadable "remoto fora do ar" fora-do-ar:dumps "não deu para ler as listas"
+check "senha errada, sem a opção: recusa" 3 "$(RCLONE_CONFIG=$t/rclone-errado.conf BACKUP_RCLONE_REMOTE=senha-errada:dumps release restaurado "${who[@]}")"
+says "senha errada, sem a opção: o motivo aparece" "nenhuma lida (o destino tem 3 arquivo(s), e só 0"
+unreadable "pasta de nome aberto, arquivos que não abrem" pastas-abertas:dumps "o destino tem 3 arquivo(s), e só 0"
+# Senha trocada sobre o mesmo destino: o dump novo abre, as listas antigas não.
+"$real_rclone" --config "$t/rclone-errado.conf" copy "$t/lista" senha-errada:dumps
+unreadable "senha trocada, listas antigas ilegíveis" senha-errada:dumps "o destino tem 4 arquivo(s), e só 1"
+reset; dump_there; refused "pasta errada no destino" 3 "$(BACKUP_RCLONE_REMOTE=limiar-crypt:dump release "${none[@]}")"
+says "pasta errada no destino: diz o motivo" "RECUSADO: .*nenhum backup do Limiar em limiar-crypt:dump"
+check "só dumps, nenhuma lista, senha certa: libera" 0 "$(release "${none[@]}")"
+reset; mkdir -p "$t/dest"; check "destino vazio de verdade: libera" 0 "$(release "${none[@]}")"
+
 # SEC-R572-01: a lista reaplicada tem de ser a mais nova. As regras contra a batida ficam no SQL (DeletionListTests).
 made=$((beat + 5 * 86400)); export FAKE_STATE="old $beat $made"
 reset; list_at "$made"; check "restaurado, com a lista mais nova: libera" 0 "$(release restaurado "${who[@]}")"
