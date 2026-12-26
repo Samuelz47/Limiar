@@ -24,6 +24,12 @@ public sealed record SeatDto(
 public sealed record PotDto(int Index, long Amount, IReadOnlyList<int> EligibleSeats);
 
 /// <summary>
+/// Horários da mão liquidada no snapshot (<c>ending</c>, 03 §3.6, P-710): os mesmos valores do <c>HandEnded</c>. Só
+/// horários: nada aqui fala de cartas, fichas ou resultado.
+/// </summary>
+public sealed record HandEndingDto(long PayoutAt, long NextHandAt);
+
+/// <summary>
 /// Tipo do campo `legal` de eventos públicos: o valor é sempre `null` (só o jogador da vez recebe `legal`,
 /// 04 A2.1). Existe para o schema dizer `null` sem que `Public` referencie `Private`.
 /// </summary>

@@ -84,7 +84,7 @@ public class RoundTripTests
            "pots":[{"index":0,"amount":250,"eligibleSeats":[0,1]}],
            "turn":{"turnId":63,"seat":0,"phase":"HitOrStay","bettingRound":null,"deadline":1796320807000,"legal":{"canHit":true,"canStay":true}},
            "reveal":null,
-           "currentBet":0}
+           "currentBet":0,"ending":null}
           """ },
         // D-024 (§3.6 reveal): os três estados de yourChoice.
         { "TableSnapshot ChoosingReveal", typeof(TableSnapshotPayload),
@@ -92,7 +92,14 @@ public class RoundTripTests
           {"protocolVersion":1,"tier":"rookie","ante":10,"phase":"Dealing","step":"ChoosingReveal","buttonSeat":4,"handNumber":418,"limit":9,"deckCount":20,"yourSeat":0,
            "seats":[{"seat":2,"status":"empty"}],"pots":[{"index":0,"amount":40,"eligibleSeats":[0,1,3,4]}],"turn":null,
            "reveal":{"deadline":1796320810123,"readySeats":[0,3],"yourChoice":{"slot":1}},
-           "currentBet":0}
+           "currentBet":0,"ending":null}
+          """ },
+        // P-710 (§3.6 ending): mão liquidada.
+        { "TableSnapshot Showdown", typeof(TableSnapshotPayload),
+          """
+          {"protocolVersion":1,"tier":"rookie","ante":10,"phase":"Showdown","step":null,"buttonSeat":4,"handNumber":418,"limit":9,"deckCount":14,"yourSeat":0,
+           "seats":[{"seat":2,"status":"empty"}],"pots":[],"turn":null,"reveal":null,"currentBet":0,
+           "ending":{"payoutAt":1796320803000,"nextHandAt":1796320805000}}
           """ },
         { "reveal sem escolha ainda", typeof(RevealWindowDto), """{"deadline":1796320810123,"readySeats":[3],"yourChoice":{"slot":null}}""" },
         { "reveal fora da mão", typeof(RevealWindowDto), """{"deadline":1796320810123,"readySeats":[],"yourChoice":null}""" },

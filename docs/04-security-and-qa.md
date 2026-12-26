@@ -346,6 +346,7 @@ Framework: xUnit + FluentAssertions + FsCheck. Todo teste usa `SeededRandomSourc
 | PROJ-06 | Reconexão no meio da mão (nova conexão) | `TableSnapshot` correto; a conexão antiga não recebe mais nada |
 | PROJ-07 | `TableSnapshot` de S em `Dealing.ChoosingReveal` (`03` §3.6 `reveal`), com o mesmo estado público (mesmo `stateVersion` e `serverTime`) e escolhas diferentes dos outros assentos: (a) outro assento escolheu slot 0 × slot 2; (b) outro assento escolheu e trocou × só escolheu; (c) S ainda não escolheu × S escolheu | (a) e (b): snapshot de S idêntico byte a byte. `reveal.readySeats` = assentos com `PlayerReady` nesta mão; `reveal.deadline` = `RevealPhaseStarted.deadline`; `reveal.yourChoice` = `{slot:null}` → `{slot:n}` só para S; em qualquer outra fase `reveal: null` |
 | PROJ-08 | Mesmas fichas e apostas, cartas diferentes: `AntesPosted`, `BetPlaced`, `BettingRoundEnded` e `HandEnded` | Payloads idênticos (os valores finais e o `payoutAt` não dependem de cartas) |
+| PROJ-09 | `TableSnapshot.ending` (`03` §3.6, D-231) em `Showdown`, em `Payout` (inclusive por W.O.) e nas outras fases | Só `payoutAt` e `nextHandAt`, iguais aos do `HandEnded`; `null` fora da mão liquidada (`FinalValuesTests.Snapshot_ending_*`) |
 | HUB-01 | Comando com `tableId` de outra mesa | `NOT_SEATED` + log de segurança |
 | HUB-02 | Mesmo `commandId` 2× | Mesmo ack, efeito aplicado 1 vez |
 | HUB-03 | 50 comandos em 1 s | `RATE_LIMITED`; desconexão no 3º excesso |

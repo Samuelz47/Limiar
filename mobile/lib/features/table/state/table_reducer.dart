@@ -89,7 +89,7 @@ TableState _apply(TableState s, ServerEventPayload p) => switch (p) {
       HitPhaseEndedPayload() => _hitPhaseEnded(s),
       ShowdownRevealedPayload() => _showdown(s, p),
       PotsAwardedPayload() => _potsAwarded(s, p),
-      HandEndedPayload() => s.copyWith(nextHandAt: p.nextHandAt),
+      HandEndedPayload() => _handEnded(s, p),
       AfkStrikePayload() => _updateSeat(
           s,
           p.seat,
@@ -223,6 +223,7 @@ TableState _endHand(TableState s) {
       turn: null,
       reveal: null,
       currentBet: 0,
+      ending: null,
     ),
     participants: const <int>[],
     stayedSeats: const <int>{},
@@ -257,6 +258,7 @@ TableState _handStarted(TableState s, HandStartedPayload p) {
       turn: null,
       reveal: null,
       currentBet: 0,
+      ending: null,
     ),
     participants: List<int>.unmodifiable(p.participants),
     stayedSeats: const <int>{},
@@ -533,6 +535,20 @@ TableState _potsAwarded(TableState s, PotsAwardedPayload p) {
     ),
     awards: p,
     potTotal: null,
+  );
+}
+
+/// `HandEnded`: guarda os horários da mão liquidada, com a mesma forma do `ending` do snapshot.
+/// Sem `payoutAt` (servidor antigo) não há `ending`, e a fase fica em `Showdown`.
+TableState _handEnded(TableState s, HandEndedPayload p) {
+  final payoutAt = p.payoutAt;
+  return s.copyWith(
+    view: s.view.copyWith(
+      ending: payoutAt == null
+          ? null
+          : HandEndingDto(payoutAt: payoutAt, nextHandAt: p.nextHandAt),
+    ),
+    nextHandAt: p.nextHandAt,
   );
 }
 

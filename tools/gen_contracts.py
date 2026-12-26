@@ -64,6 +64,7 @@ NESTED_NAMES = {
     "event.TableSnapshot.private.turn": "TurnDto",
     "event.TableSnapshot.private.reveal": "RevealWindowDto",
     "event.TableSnapshot.private.reveal.yourChoice": "RevealChoiceDto",
+    "event.TableSnapshot.private.ending": "HandEndingDto",
     "envelope.CommandAck.error": "ErrorDto",
     "envelope.SyncClockAck.payload": "SyncClockResult",
 }

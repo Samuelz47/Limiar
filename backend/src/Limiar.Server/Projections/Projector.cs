@@ -123,7 +123,10 @@ public sealed class Projector
             Pots: hand is null ? [] : Pots(CurrentPots(hand)),
             Turn: turn,
             Reveal: inHand && hand!.Phase == HandPhase.ChoosingReveal ? RevealWindow(hand, seat) : null,
-            CurrentBet: inHand ? hand!.Betting?.CurrentBet ?? 0 : 0);
+            CurrentBet: inHand ? hand!.Betting?.CurrentBet ?? 0 : 0,
+            Ending: state.Phase == TablePhase.HandComplete
+                ? new HandEndingDto(PayoutAt(state.NextHandAtMs), state.NextHandAtMs)
+                : null);
 
         var ctx = new Ctx(table.TableId, state, table.StateVersion, serverTimeMs, hand?.HandId);
         return Frame(new FrameRecipient.Player(seat, occupant.PlayerId), Envelope(ctx, EventTypes.TableSnapshot, payload));

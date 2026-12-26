@@ -359,6 +359,25 @@
             },
             "currentBet": {
               "type": "integer"
+            },
+            "ending": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "payoutAt": {
+                  "type": "integer"
+                },
+                "nextHandAt": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "payoutAt",
+                "nextHandAt"
+              ],
+              "default": null
             }
           },
           "required": [
