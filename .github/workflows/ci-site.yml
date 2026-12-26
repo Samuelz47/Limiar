@@ -2,9 +2,9 @@ name: ci-site
 on:
   push:
     branches: [main]
-    paths: ["site/**", "docs/release/**", "mobile/assets/**", ".github/workflows/ci-site.yml"]
+    paths: ["site/**", "docs/release/**", "mobile/assets/**", "infra/site/**", "infra/traefik/**", "infra/smoke-site.sh", "infra/smoke.sh", ".github/workflows/ci-site.yml"]
   pull_request:
-    paths: ["site/**", "docs/release/**", "mobile/assets/**", ".github/workflows/ci-site.yml"]
+    paths: ["site/**", "docs/release/**", "mobile/assets/**", "infra/site/**", "infra/traefik/**", "infra/smoke-site.sh", "infra/smoke.sh", ".github/workflows/ci-site.yml"]
 # SEC-R135-03: token só com leitura, sem depender do padrão do repositório.
 permissions:
   contents: read
@@ -16,3 +16,10 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 site/build.py --check
       - run: python3 -m unittest discover -s site/tests
+  # M4-T41: rota, serviço, publicar/voltar e smoke, com Traefik e emissor de certificado locais.
+  publicacao:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash infra/site/test-site.sh
