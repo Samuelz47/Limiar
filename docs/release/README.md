@@ -80,6 +80,7 @@ Fontes citadas: [LGPD](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/
 | R6 | A Política promete prazos que **o código ainda não limpa** (marcados ⏳). Publicar com o ⏳ é honesto; tirar o ⏳ sem a limpeza, não | Média | Limpeza diária feita na M4-T33 (`limiar_purge_personal_data`, `03` §5.1). Os prazos da compra também (M4-T39). Seguem com ⏳ as duas listas enviadas de hora em hora: contas excluídas e reembolsos à mão (P-541) |
 | R7 | Marca "Limiar" com conflito aberto (`busca-de-marca.md`) | Alta | P-11 |
 | R8 | **E-mails de atendimento num Gmail comum.** O que a pessoa escreve fica no Google, que pode guardá-lo fora do Brasil, sem contrato de tratamento de dados nem cláusulas-padrão. O volume é pequeno e é a própria pessoa que envia (nome no jogo, código da conta e a mensagem) | Baixa | E-mail com contrato de tratamento de dados (por exemplo, Google Workspace, pago). Sem isso, risco conhecido, decisão do PO |
+| R9 | **Imposto da venda como pessoa física.** A Receita pode entender que venda habitual equipara o PO a empresa (RIR, art. 162, §1º, II), apesar da exceção do autor que explora a própria obra (`politica-das-lojas.md` §7.6) | Média | Carnê-leão todo mês; rever aos R$ 5.000 num mês ou R$ 40.500 no ano; ou abrir empresa no Simples. Risco conhecido, decisão do PO (D-236) |
 
 ## Prazos de guarda (o PO aprova no PR)
 
@@ -89,7 +90,7 @@ São os mesmos da `03` §3.8.8. A limpeza diária existe desde a M4-T33 e cobre 
 |---|---|---|
 | Conta, saldo, itens, vínculo, sessões, registro de bônus | Enquanto a conta existir; **sem exclusão por falta de uso** | Fichas compradas não podem vencer (Apple 3.1.1); não há canal para avisar antes de apagar |
 | Movimentações de fichas | Enquanto o jogo existir; depois da exclusão, só com o código aleatório (pseudônimo, não anônimo) | São a contabilidade (INV-02) e não se editam |
-| Registro das compras | 5 anos, do 1º dia do ano seguinte | CTN arts. 173 e 195; **a confirmar** se alcança pessoa física sem CNPJ (P-542) |
+| Registro das compras | 5 anos, do 1º dia do ano seguinte | CTN arts. 173, 174 e 195, parágrafo único; RIR art. 69, §2º (vale também para pessoa física, D-236) |
 | `refresh_tokens` | Até vencer (180 dias) | Antes disso detectam reuso |
 | `signup_ip_hash`, `signup_net_hash` (P-78) | 8 dias do cadastro | O limite usa 24 h e a detecção, 7 dias |
 | `ad_sessions` (P-114 b) | 7 dias depois de vencer | O crédito já está no ledger |
@@ -141,3 +142,4 @@ São os mesmos da `03` §3.8.8. A limpeza diária existe desde a M4-T33 e cobre 
 | 2026-12-26 | D-215 | M4-T40: saem os ⏳ da compra (Política, Termos, FAQ e formulário); o kit de cobrança do Google entra na Política e no formulário (SEC-R253-02, P-624). Ficam com ⏳ só as duas listas da P-541. Ajustes da conferência do Security: comprovante da compra na Política e exceções a "o que foi pago é entregue" nos Termos (SEC-R253-12, 13 e 15) | Orquestrador |
 | 2026-12-26 | D-219 | P-655: o guarda do build de produção exige os dados do vendedor (item 15). P-650: `atendimento-idade.md`, roteiro de quem contesta a idade por e-mail | Mobile & Game Feel Dev e Game Designer |
 | 2026-12-26 | D-232 | P-720 (SEC-R267-01): Política §4.3 diz que, numa compra da App Store em dúvida, gravamos a primeira conta que a enviou, a hora e se outra também enviou, e o que sai na exclusão; formulário de dados §2 igual | Game Designer & Economista |
+| 2026-12-26 | D-236 | Prazo do registro das compras confirmado também para pessoa física (P-542); R9, imposto da venda (P-569) | Orquestrador |
