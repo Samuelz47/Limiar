@@ -877,6 +877,8 @@ para `/srv/proxy` (o `.env` e o `sites/` são da VPS) e rode `docker compose up 
 
 ## Atualizar
 
+No staging isto roda sozinho (seção seguinte). À mão, ou em produção:
+
 Trocar o container da api **derruba as mesas em curso e apaga o log e os contadores** do container antigo. Por isso a ordem é:
 build, drain, monitor e só então a troca.
 
@@ -908,6 +910,36 @@ build, drain, monitor e só então a troca.
    ```
 
 Vale para qualquer outra troca do container (senha de papel, `JWT_KEY`, IP fixo, ligar o PostgreSQL): drain e monitor antes.
+
+## Deploy automático do staging (D-240)
+
+Merge na `main` que mexe no servidor e fica com o `ci-backend` verde → o GitHub Actions (`deploy-staging`) entra na VPS e roda
+`deploy.sh`: o roteiro "Atualizar", com backup, migração, conferência e volta à versão anterior se algo falhar. Leva alguns minutos
+e, como à mão, fecha as mesas no fim da mão. **Produção fica de fora**: o script recusa. O site, a borda, o `.env` e os crons também.
+
+| Quero | Como |
+|---|---|
+| Disparar à mão | GitHub → Actions → `deploy-staging` → Run workflow |
+| Pausar | GitHub → Settings → Secrets and variables → Actions → Variables: `DEPLOY_STAGING` diferente de `ligado` |
+| Saber se deu certo | o próprio Actions (falha manda e-mail ao dono). `cat /var/lib/limiar-deploy/no-ar` diz o commit no ar |
+| Ver o detalhe | na VPS, como root: `/var/log/limiar-deploy.log`. O log do Actions é **público** e só mostra o andamento |
+
+**Segurança.** A chave do Actions só roda `deploy.sh` com um commit que já esteja na `main`: não abre terminal, não encaminha porta, não
+escolhe outro comando. Ela só existe no ambiente `staging` do GitHub, que só aceita a `main`. Quem faz merge na `main` passa a mandar no
+staging: mantenha a conta do GitHub com segundo fator.
+
+**Ligar (uma vez, depois de um deploy à mão que já tenha a trava de restauração):**
+```bash
+ssh-keygen -t ed25519 -N '' -C limiar-deploy-actions -f ./limiar_deploy          # na sua máquina, fora do repositório
+# na VPS, uma linha a mais em ~deploy/.ssh/authorized_keys (tudo numa linha só):
+restrict,command="sudo -n /srv/limiar/infra/deploy.sh \"$SSH_ORIGINAL_COMMAND\"" ssh-ed25519 AAAA… limiar-deploy-actions
+```
+No GitHub: ambiente `staging` só para a branch `main`, com os segredos `VPS_DEPLOY_KEY` (a chave privada), `VPS_HOST` (o IP) e
+`VPS_HOST_KEY` (`ssh-ed25519 AAAA…`, a chave **do servidor**, de `/etc/ssh/ssh_host_ed25519_key.pub`); variável `DEPLOY_STAGING` =
+`ligado`. Depois apague a chave privada do disco. **Trocar ou revogar:** tire a linha do `authorized_keys`.
+
+**Falhou?** A mensagem diz o que ficou no ar. Com a versão anterior de volta, vale o prazo de 1 hora de "Voltar para a imagem anterior
+da api". A trava de restauração fechada nunca é liberada sozinha: siga "A api não abre". O teste do script é `./test-deploy.sh`.
 
 ## Decisões de borda
 - **Só WebSocket:** a borda deixa passar só `POST /hubs/*/negotiate` e requisições com `Upgrade: websocket`. Long polling
