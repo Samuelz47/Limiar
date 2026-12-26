@@ -198,6 +198,8 @@ Regras:
 
 No último caso o jogador troca a conta por outra de 2.000: não soma. Só ganha quem tinha menos que isso ou quem perde antes as fichas para outra conta, o que os sinais de `04` A5 vigiam. Quem usa vários perfis de jogos fica, sim, com uma conta de 2.000 por perfil novo. O limite continua em 3 contas por IP em 24 h (§7), no máximo **6.000** fichas de bônus por IP por dia; trocar de rede contorna o limite por IP. Motivo: fichas não voltam a ser dinheiro, e fechar a brecha pediria outro identificador de aparelho (dependência e dado pessoal novos).
 
+**Limite que também se aceita na compra (SEC-R257-01):** como o aparelho vira outro, o convidado novo sem perfil da loja não herda a dívida, a suspensão por reembolso nem a trava do comprador novo (§8.7). As fichas e a dívida da conta anterior ficam nela, inacessíveis.
+
 - **Testes:** `DoD_signup_bonus_once_per_device_hash`, ACC-09 (`ACC_09_no_second_bonus_with_a_used_device_or_a_used_profile`) e o 4º convidado por IP (`429 GUEST_LIMIT`).
 
 ### 7.2 Atendimento e vínculo de conta (P-639, D-225)
@@ -394,7 +396,7 @@ Soma dos débitos: 1.000 + 3.500 + 300 + 200 = 5.000, igual ao pacote.
 | Comprar em A, perder de propósito para B e pedir reembolso em A | A fica com a dívida; e o sinal novo abaixo marca o par | A compra 35.000, entrega 30.000 a B e é reembolsada com 5.000 na carteira: debita 5.000, dívida de 30.000 |
 | Vender fichas por fora (B paga A em dinheiro) | Proibido nos Termos; mesmo sinal | — |
 | Comprar muito logo na chegada, antes de qualquer sinal | **Trava do comprador novo** (abaixo) | — |
-| Conta nova para fugir da dívida | O bônus de cadastro é 1× por aparelho (§3.1), e a suspensão vale para o aparelho. Isso segura o jogador comum, **não** quem usa app adulterado (ver "O que resta"). Excluir a conta e criar outra não apaga a suspensão: a compra de conta excluída guarda a marca do aparelho por 180 dias (`03` §3.8.7) | No mesmo aparelho, a conta nova nasce com 0 |
+| Conta nova para fugir da dívida | O bônus de cadastro é 1× por aparelho (§3.1), e a suspensão vale para o aparelho. No iPhone isso costuma segurar o jogador comum, porque o identificador tende a sobreviver à reinstalação. **No Android não segura:** reinstalar troca o `deviceId`, e o convidado novo, sem perfil da loja, nasce sem a dívida, sem a suspensão e com a trava do comprador novo zerada, sem app adulterado (SEC-R257-01, §7.1). A conta salva na loja volta com a dívida e a suspensão dela. Quem usa app adulterado escapa nos dois (ver "O que resta"). Excluir a conta e criar outra não apaga a suspensão: a compra de conta excluída guarda a marca do aparelho por 180 dias (`03` §3.8.7) | No mesmo aparelho, sem reinstalar no Android, a conta nova nasce com 0 |
 
 **Sinal pedido ao Security (`04` A5): `purchase_transfer_suspect`.** Conta A comprou nos últimos 7 dias e, desde a compra, perdeu para **um mesmo humano B** um líquido ≥ 5.000 fichas **e** ≥ 50% do que comprou. Não depende de haver reembolso. O líquido do par é, em cada mão, a perda de A dividida entre os ganhadores na proporção do ganho de cada um, menos o caminho inverso. "Desde a compra" = desde a mais antiga dentro da janela. Bot entra na divisão dos ganhos, mas nunca é B. (IAP-23)
 - **Segundo gatilho:** quando A é reembolsada, a conta é refeita sobre todas as mãos de A desde a compra que ainda existam (até 30 dias). Sem ele, bastaria esperar o 8º dia. Ex.: A compra 15.000 no dia 1, entrega 12.000 a B no dia 10 e é reembolsada no dia 12: 80% → flag.
