@@ -1,8 +1,10 @@
 # Formulário de dados das lojas (rascunho): Data safety (Google Play) e App Privacy (App Store)
 
-**Para o PO preencher o Google Play Console e o App Store Connect.** Quem responde pelas respostas é o desenvolvedor (Samuel Gomes, Mast Studio), inclusive pelo que o kit do Google coleta. Este arquivo reúne o que o app e o servidor fazem (conferido na `main` em 2026-12-24; conta e Play Games, em 2026-12-25) e propõe cada resposta. As linhas com ⏳ dependem de código que ainda vai ser construído; **envie os formulários com o app que está no build** (a loja compara). Fontes e riscos: `README.md`.
+**Para o PO preencher o Google Play Console e o App Store Connect.** Quem responde pelas respostas é o desenvolvedor (Samuel Gomes, Mast Studio), inclusive pelo que o kit do Google coleta. Este arquivo reúne o que o app e o servidor fazem (conferido na `main` em 2026-12-24; conta e Play Games, em 2026-12-25) e propõe cada resposta. **Envie os formulários com o app que está no build** (a loja compara). Fontes e riscos: `README.md`.
 
-Kits de terceiros no app que tratam dado de jogador: o **`google_mobile_ads`** (AdMob, com o UMP) e, no Android, o **`play-services-games-v2`** 22.1.0 (Google Play Games, M4-T34) e o **`age-signals`** 0.0.6 (idade, M4-T43: a resposta da loja fica no aparelho, e o Google [diz](https://developer.android.com/google/play/age-signals/overview) que o kit não coleta dado). No iOS, o Game Center (GameKit) e o Declared Age Range são do sistema. `flutter_riverpod`, `signalr_netcore`, `audioplayers` e `flutter_secure_storage` não enviam dado a terceiros. Não há kit de análise nem de relatório de falhas. ⏳ A compra (M4-T39/T40) pode trazer kit novo: **atualizar esta linha e as tabelas no PR que os adicionar.**
+Kits de terceiros no app que tratam dado de jogador: o **`google_mobile_ads`** (AdMob, com o UMP) e, no Android, o **`play-services-games-v2`** 22.1.0 (Google Play Games, M4-T34) o **`billing`** 9.1.0 (cobrança do Google Play, M4-T40, que traz o **DataTransport**) e o **`age-signals`** 0.0.6 (idade, M4-T43: a resposta da loja fica no aparelho, e o Google [diz](https://developer.android.com/google/play/age-signals/overview) que o kit não coleta dado). No iOS, o Game Center (GameKit) e o Declared Age Range são do sistema. `flutter_riverpod`, `signalr_netcore`, `audioplayers` e `flutter_secure_storage` não enviam dado a terceiros. Não há kit de análise nem de relatório de falhas próprio; o DataTransport que vem no `billing` é o envio de diagnóstico do próprio Google. No iOS, a cobrança é a do sistema (StoreKit). **Kit novo atualiza esta linha e as tabelas no PR que o adicionar.**
+
+**O kit de cobrança liga para todo jogador do Android, não só para quem compra:** ao chegar ao lobby com a conta pronta, o app pergunta à Play Store por compras não entregues. O DataTransport pode enviar diagnóstico e uso ao Google. **O conteúdo enviado não foi verificado** (nem medido em aparelho, nem achada página do Google que o liste na busca de 2026-12-26): as respostas abaixo declaram a mais, por precaução.
 
 ## 1. O SDK de anúncios: `google_mobile_ads` 9.3.0 (Google Mobile Ads SDK + User Messaging Platform)
 
@@ -42,8 +44,8 @@ Tudo criptografado em trânsito (TLS). A coleta do Ad ID no Android é opcional 
 | Datas da conta, recompensas resgatadas e sessões de anúncio | Criação e último acesso; bônus e vídeos com data e valor; sessão do vídeo e o identificador da confirmação do Google | Funcionamento e prevenção de fraude | Sim | Não |
 | Sinais de abuso | Contas envolvidas, tipo de sinal e referências às mãos (`04` A5) | Prevenção de fraude | Sim | Não |
 | Registros técnicos (logs) e backups | Logs com o ID da conta; backup diário do banco, cifrado na cópia remota; cópia semanal automática do servidor inteiro feita pela hospedagem | Segurança e recuperação | Sim | Só com a hospedagem e com o Google Cloud, que recebe apenas a cópia cifrada |
-| Compras de fichas ⏳ | Conta, pacote, fichas, preço, loja, número da transação, situação, datas, reembolso e fichas a devolver; o cartão fica com a loja | Entregar e devolver fichas, prevenção de fraude, obrigações legais | Sim | Não (a loja já os tem; não vendemos nem repassamos) |
-| Faixa de idade informada pela loja | Lida **no aparelho** a cada abertura (M4-T43) e mantida só na memória. ⏳ O servidor recebe apenas "compra liberada ou não", ao abrir uma compra (M4-T40); nem a faixa, nem a resposta da loja, nem data de nascimento | Cumprir a lei (menores) | Só "liberada ou não" | Não |
+| Compras de fichas | Conta, pacote, fichas, preço, moeda, país, loja, número e comprovante da transação, situação, datas, reembolso e fichas a devolver; ao tocar em comprar, mesmo que o jogador desista, o pedido de compra (conta, pacote, loja, hora e o código embaralhado do aparelho); o cartão fica com a loja | Entregar e devolver fichas, prevenção de fraude, obrigações legais | Sim | Não (a loja já os tem; não vendemos nem repassamos) |
+| Faixa de idade informada pela loja | Lida **no aparelho** a cada abertura (M4-T43) e mantida só na memória. O servidor recebe apenas "compra liberada ou não", ao abrir uma compra (M4-T40); nem a faixa, nem a resposta da loja, nem data de nascimento | Cumprir a lei (menores) | Só "liberada ou não" | Não |
 | Vínculo com o perfil de jogos | Só um código embaralhado (HMAC) do identificador do jogador do Play Games ou do Game Center; sem nome, foto, e-mail ou token | Recuperar a conta | Sim | O Google/a Apple confirmam o perfil; não vendemos nem repassamos |
 | Localização precisa, contatos, fotos, microfone, câmera, saúde, mensagens, **dados de cartão** | **Não coleta** | — | — | — |
 
@@ -66,11 +68,12 @@ Respostas propostas.
 | **Atividade no app: interações no app** | Coletada e compartilhada (SDK: toques, abertura, vídeo); finalidade: publicidade, análise | §1 |
 | **Informações pessoais: kit do Play Games, nome de jogador e avatar** da conta de jogos (segundo o [Google](https://developer.android.com/games/pgs/data-collection)) | **Coletados** pelo kit; funcionamento do app (recuperar a conta); **opcional** (dá para jogar sem perfil de jogos) | M4-T34; conferir a página no dia do envio |
 | **Atividade no app e desempenho: kit do Play Games, uso e diagnóstico** | **Coletados** pelo kit sozinho, para estabilidade e melhoria do kit; finalidade: análise. **Obrigatória**: o kit liga na abertura do app, também para convidado e para quem tem o jogo bloqueado pela idade, e a página do Google não oferece desligar. Criptografados em trânsito; o jogador apaga os dados da conta de jogos pelo perfil do Play Games ou pela conta Google | M4-T34; idem |
-| **Informações financeiras: histórico de compras** ⏳ | **Coletado**, não compartilhado; funcionamento do app, prevenção de fraude e conformidade legal; só se o jogador comprar | M4-T39 |
-| **Informações pessoais: outras informações** ⏳ (compra liberada ou não por idade) | **Coletada**, não compartilhada; funcionamento do app e conformidade legal; só se o jogador comprar. A faixa não sai do aparelho, então não conta como coletada; declarar o "liberada ou não" é o lado seguro | M4-T39, M4-T43; conferir no console qual categoria a loja pede |
-| **Informações do app e desempenho: relatórios de falhas e diagnóstico** | Coletados e compartilhados pelo SDK de anúncios (análise, prevenção de fraude) e coletados pelo do Play Games (análise) | §1; linha do Play Games |
+| **Atividade no app e desempenho: kit de cobrança do Google (`billing`, com o DataTransport), uso e diagnóstico** | **Coletados** (conteúdo não verificado; declarar é o lado seguro); finalidade: análise. **Obrigatória**: liga para todo jogador do Android ao chegar ao lobby, compre ou não, e o app não oferece desligar | M4-T40; medir em aparelho |
+| **Informações financeiras: histórico de compras** | **Coletado**, não compartilhado; funcionamento do app, prevenção de fraude e conformidade legal; só se o jogador tocar em comprar | M4-T39 |
+| **Informações pessoais: outras informações** (compra liberada ou não por idade) | **Coletada**, não compartilhada; funcionamento do app e conformidade legal; só se o jogador tocar em comprar. A faixa não sai do aparelho, então não conta como coletada; declarar o "liberada ou não" é o lado seguro | M4-T39, M4-T43; conferir no console qual categoria a loja pede |
+| **Informações do app e desempenho: relatórios de falhas e diagnóstico** | Coletados e compartilhados pelo SDK de anúncios (análise, prevenção de fraude) e coletados pelo do Play Games e, por precaução, pelo de cobrança (análise) | §1; linhas do Play Games e da cobrança |
 | **Atividade no app: outro conteúdo gerado pelo usuário / histórico** | Histórico de mãos e saldo ficam no servidor; **não** compartilhados com terceiros | §2 |
-| Dados opcionais ou obrigatórios? | Responder **obrigatória** para os dados de uso e diagnóstico do Play Games (linha acima) e para os do kit de anúncios: abrir o Perfil já contata o Google, sem o jogador pedir vídeo. Só o ID de publicidade é controlável (o jogador pode apagá-lo). Declarar a mais é o lado seguro | §1 |
+| Dados opcionais ou obrigatórios? | Responder **obrigatória** para os dados de uso e diagnóstico do Play Games e do kit de cobrança (linhas acima) e para os do kit de anúncios: abrir o Perfil já contata o Google, sem o jogador pedir vídeo. Só o ID de publicidade é controlável (o jogador pode apagá-lo). Declarar a mais é o lado seguro | §1 |
 
 Pontos que o PO confere no Play Console:
 
@@ -89,8 +92,8 @@ Pontos que o PO confere no Play Console:
 | **Diagnóstico: dados de falha e de desempenho** | Coletado pelo SDK |
 | **Localização: aproximada** | Coletada pelo SDK a partir do IP; publicidade |
 | **Dados de uso: dados de publicidade** | Coletados pelo SDK |
-| **Compras: histórico de compras** ⏳ | Coletado, **ligado à identidade**, funcionalidade do app e prevenção de fraude; não usado para rastreamento |
-| **Outros dados** ⏳ (compra liberada ou não por idade) | Coletada, ligada à conta, funcionalidade do app; a faixa de idade não sai do aparelho; não usada para rastreamento |
+| **Compras: histórico de compras** | Coletado, **ligado à identidade**, funcionalidade do app e prevenção de fraude; não usado para rastreamento |
+| **Outros dados** (compra liberada ou não por idade) | Coletada, ligada à conta, funcionalidade do app; a faixa de idade não sai do aparelho; não usada para rastreamento |
 | Contatos, fotos, dados de cartão, saúde, conteúdo do usuário | Não coleta |
 
 **Rastreamento (ATT): proposta = não rastrear.** O app só pede anúncio não personalizado no Brasil, então **não publique no AdMob a mensagem de explicação do IDFA** (ela está salva como rascunho, P-206). Sem ela o aviso de rastreamento não aparece, o kit não recebe o IDFA e o rótulo fica **"rastreamento: não"**. O `Info.plist` segue com `NSUserTrackingUsageDescription` e `SKAdNetworkItems` (M4-T28); se a revisão da Apple reclamar de o texto existir sem o aviso, a correção é remover a chave numa task do app. Se um dia o PO quiser anúncio personalizado, publica a mensagem, muda o rótulo para "sim" e atualiza a Política antes.
@@ -103,8 +106,9 @@ Também confira a **privacy manifest** (`PrivacyInfo.xcprivacy`) que o SDK da Go
 |---|---|---|---|
 | `android.permission.INTERNET` | app | falar com o servidor e o Google | fica |
 | `com.google.android.gms.permission.AD_ID` | **app, de forma explícita (M4-T28)**; o SDK a mescla de qualquer jeito | ID de publicidade, pedido personalizado (conforme a escolha no UMP) | **fica**. Remover (`tools:node="remove"`) só se o PO decidir por anúncio **sempre** não personalizado, com revisão do Security (muda o que o SDK coleta) |
-| `android.permission.ACCESS_NETWORK_STATE` | SDK (mesclada no build) | saber se há rede antes de pedir anúncio | fica (sem ação do app) |
+| `android.permission.ACCESS_NETWORK_STATE` | SDK e o DataTransport do `billing` (mesclada no build) | saber se há rede | fica (sem ação do app) |
 | `android.permission.ACCESS_ADSERVICES_AD_ID`, `_ATTRIBUTION`, `_CUSTOM_AUDIENCE`, `_TOPICS` | SDK (mescladas no build, Privacy Sandbox) | atribuição e tópicos de anúncio em aparelhos com a API | ficam; sem ação do app. Aparecem no formulário via "Dispositivo ou outros IDs" e "Interações no app" |
+| `com.android.vending.BILLING` | `billing` (mesclada no build) | cobrar pela Play Store | fica (sem ação do app). **Nenhuma permissão de localização vem do `billing`**, apesar de ele trazer o `play-services-location`: conferido nos manifestos das bibliotecas, falta conferir no build |
 
 **Conferir no primeiro build real** (este ambiente não tem Android SDK): `bundletool dump manifest --bundle app.aab` (ou `apkanalyzer manifest print app.apk`) e comparar com a tabela. Qualquer permissão fora dela volta ao Security.
 
@@ -116,7 +120,7 @@ Responda com a verdade; a faixa sai do questionário.
 |---|---|---|
 | Há jogo de azar simulado? | **Sim**, e **frequente** (há aposta em toda mão) | [Apple](https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions/): "Simulated Gambling" sem dinheiro que possa virar dinheiro |
 | É possível ganhar dinheiro ou prêmios reais? | **Não** | Sem saque, sem prêmio |
-| Há compras digitais? | **Sim** ⏳ (4 pacotes de fichas; nada aleatório) | D-184; `02` §8.1 |
+| Há compras digitais? | **Sim** (4 pacotes de fichas; nada aleatório) | D-184; `02` §8.1 |
 | Há itens de sorte ou "caixas"? | **Não** | A loja de itens tem preço fixo e item escolhido |
 | Os usuários interagem entre si? | **Sim** (jogam na mesma mesa; veem nome, avatar e jogadas) | Sem chat, sem texto livre, sem mensagens |
 | Há anúncios? | **Sim** (vídeo premiado opcional) | `02` §3.3 |
@@ -138,6 +142,7 @@ Na Apple, a resposta de jogo de azar frequente dá **18+**. No Play, a faixa é 
 ## Changelog
 | Data | ID | Resumo | Autor |
 |---|---|---|---|
+| 2026-12-26 | D-215 | Compra no build (M4-T40): kit de cobrança na introdução, linha própria de uso e diagnóstico (obrigatória), `com.android.vending.BILLING` na §5, pedido de compra na §2; saem os ⏳ da compra (SEC-R253-02, P-624) | Mobile & Game Feel Dev |
 | 2026-12-25 | D-213 | §2, §3 e §4: a faixa de idade é lida no aparelho e não sai dele; o servidor só recebe "compra liberada ou não" (M4-T43) | Game Designer & Economista |
 | 2026-12-24 | D-180 | Compra de fichas (D-184), exclusão e vínculo de conta nas respostas; §6 novo (IARC/Apple); proposta de não rastrear (ATT); sem pontos pendentes de revisão jurídica (M4-T37) | Game Designer & Economista |
 | 2026-12-23 | D-172 | Política em rascunho (`politica-de-privacidade.md`); §1: as 24 h valem só no mesmo processo do app; §2: datas, recompensas, sessões de anúncio, sinais de abuso, logs, backups e retenção; §6: onde a política cobre cada item (P-64, P-250) | Orquestrador / Mobile & Game Feel Dev |
