@@ -28,6 +28,7 @@ import '../core/net/hub_transport.dart';
 import '../core/purchases/age_purchase_gate.dart';
 import '../core/purchases/billing_gateway.dart';
 import '../core/purchases/in_app_purchase_gateway.dart';
+import '../core/purchases/pending_reminders.dart';
 import '../core/purchases/purchase_api.dart';
 import '../core/purchases/purchase_coordinator.dart';
 import '../core/time/server_clock.dart';
@@ -145,6 +146,11 @@ AppServices buildServices(
       accountId: () =>
           session.status == AuthStatus.signedIn ? session.userId : null,
       session: session,
+      // lembrete do pagamento pendente da Apple (`05` §4.10.6): no cofre, apagado com a conta
+      readReminders: () => session.readNote(kPendingPurchasesNote),
+      writeReminders: (value) =>
+          session.writeNote(kPendingPurchasesNote, value),
+      accountDeleted: () => session.status == AuthStatus.deleted,
       // sem sinal de 18 ou mais nesta abertura, nada é aberto (`docs/02` §8.3)
       ageGate: AgePurchaseGate(age),
     );

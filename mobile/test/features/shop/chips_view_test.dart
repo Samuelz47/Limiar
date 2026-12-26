@@ -43,6 +43,7 @@ class Rig {
     this.flavor = Flavor.dev,
     this.seller = const SellerInfo(),
     bool cleared = true,
+    DateTime Function()? now,
   })  : shop = FakeStore(store: store),
         gate = FakeAgeGate(cleared: cleared) {
     server = FakePurchaseServer(shop);
@@ -53,6 +54,7 @@ class Rig {
       accountId: () => 'user-1',
       ageGate: gate,
       retries: const <Duration>[],
+      now: now,
     );
     detach = coordinator.attach();
     controller = ChipsController(
@@ -430,24 +432,55 @@ void main() {
     expectText(kConfirmingSupport);
   });
 
-  testWidgets('"Pedir para comprar" negado não fica pendente ao voltar à aba',
+  testWidgets('"Pedir para comprar": o pacote volta na aba e o aviso fica 24 h',
       (tester) async {
-    final rig = Rig(store: PurchaseStoreKind.apple);
+    var now = DateTime(2026, 12, 26, 10);
+    final rig = Rig(store: PurchaseStoreKind.apple, now: () => now);
     rig.shop.onBuy = (sku, intent) async {
       rig.shop.emit(
         StoreTransaction(sku: sku, state: TransactionState.pending),
       );
       return BillingLaunch.opened;
     };
+    Future<void> reopen() async {
+      await tester.tap(find.text('MESA'));
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('shop-tab-chips')));
+      await settle(tester);
+    }
+
     await show(tester, rig);
     await tapKey(tester, 'chips-buy-chips_5k');
     expectText('Pagamento pendente');
-    await tester.tap(find.text('MESA'));
-    await settle(tester);
-    await tester.tap(find.byKey(const Key('shop-tab-chips')));
-    await settle(tester);
+    expectText(kPendingReminderNotice);
+    await reopen();
+    // só o aviso, uma vez: o pacote está livre
     expect(find.text('Pagamento pendente', skipOffstage: false), findsNothing);
+    expectText(kPendingNotice);
+    expectText(kPendingReminderNotice);
+    await tapKey(tester, 'chips-buy-chips_5k');
+    expect(rig.shop.launches, hasLength(2));
+
+    now = now.add(const Duration(hours: 24));
+    await reopen();
     expect(find.text(kPendingNotice, skipOffstage: false), findsNothing);
+    expect(
+      find.text(kPendingReminderNotice, skipOffstage: false),
+      findsNothing,
+    );
+  });
+
+  testWidgets('pendente do Google não ganha o aviso da Apple', (tester) async {
+    final rig = Rig();
+    rig.server.pendingOffers = <Map<String, Object>>[
+      <String, Object>{'sku': 'chips_5k', 'chips': 5000},
+    ];
+    await show(tester, rig);
+    expectText(kPendingNotice);
+    expect(
+      find.text(kPendingReminderNotice, skipOffstage: false),
+      findsNothing,
+    );
   });
 
   testWidgets('loja que não responde aos preços vira "sem loja"',

@@ -74,6 +74,9 @@ const String kConfirmingNotice =
     'Compra em conferência. Ela não se perde: o app confere de novo.';
 const String kPendingNotice =
     'Pagamento pendente. As fichas entram quando a loja confirmar, mesmo com o app fechado.';
+/// Só no lembrete da Apple (`05` §4.10.6): negado, o app não fica sabendo.
+const String kPendingReminderNotice =
+    'Se o pedido for negado, a loja não avisa o app: este aviso sai sozinho em até 24 horas.';
 const String kCanceledNotice = 'Compra cancelada. Nada foi cobrado.';
 const String kFailedNotice =
     'A compra não foi concluída. Se a loja cobrou, as fichas entram quando ela confirmar.';

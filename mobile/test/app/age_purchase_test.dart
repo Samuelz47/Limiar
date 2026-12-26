@@ -16,11 +16,13 @@ import 'package:limiar/app/limiar_app.dart';
 import 'package:limiar/core/age/age_controller.dart';
 import 'package:limiar/core/age/age_gate.dart';
 import 'package:limiar/core/age/age_signal.dart';
+import 'package:limiar/core/auth/auth_session.dart';
 import 'package:limiar/core/auth/rest_client.dart';
 import 'package:limiar/core/auth/store_platform.dart';
 import 'package:limiar/core/net/hub_client.dart';
 import 'package:limiar/core/purchases/age_purchase_gate.dart';
 import 'package:limiar/core/purchases/billing_gateway.dart';
+import 'package:limiar/core/purchases/pending_reminders.dart';
 import 'package:limiar/core/purchases/purchase_api.dart';
 import 'package:limiar/core/purchases/purchase_coordinator.dart';
 import 'package:limiar/features/lobby/lobby_flow.dart';
@@ -71,6 +73,8 @@ class _Server {
         guestCalls++;
         await holdGuest?.future;
         answer = fakeTokens(1, expiresAt: 5000000000000).toJson();
+      } else if (r.uri.path == '/api/me/delete') {
+        answer = <String, Object?>{'status': 'deleted'};
       } else if (r.uri.path.startsWith('/api/purchases')) {
         final reply = await purchases.send(
           RestRequest(
@@ -233,6 +237,39 @@ void main() {
     expect(age.listened, isTrue);
     coordinator.dispose();
     expect(age.listened, isFalse);
+  });
+
+  testWidgets(
+      'Apple: o pagamento pendente volta depois de reabrir e sai com a conta',
+      (t) async {
+    shop.onBuy = (sku, intent) async {
+      shop.emit(StoreTransaction(sku: sku, state: TransactionState.pending));
+      return BillingLaunch.opened;
+    };
+    await mount(t);
+    loja.answer(AgeSignal.adult);
+    await openChips(t);
+    await tapKey(t, 'chips-buy-chips_5k');
+    await network(t, () => tokens.notes.containsKey(kPendingPurchasesNote));
+    await finish(t);
+
+    await mount(t); // o app aberto de novo, no mesmo aparelho
+    loja.answer(AgeSignal.adult);
+    await openChips(t);
+    expect(find.text(kPendingReminderNotice), findsOneWidget);
+
+    services.account!.openDelete();
+    await network(t, () => services.account!.undeliveredPurchase);
+    expect(find.byKey(const Key('delete-pending-purchase')), findsOneWidget);
+    unawaited(services.account!.confirmDelete());
+    await network(
+      t,
+      () => !tokens.notes.containsKey(kPendingPurchasesNote),
+    );
+    expect(services.auth!.status, AuthStatus.deleted);
+    expect(purchases.confirms, 0);
+    expect(shop.finished, isEmpty);
+    await finish(t);
   });
 
   testWidgets('adult compra: abertura, cobrança, entrega e saldo', (t) async {
