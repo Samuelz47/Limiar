@@ -10,6 +10,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'billing_gateway.dart';
+import 'pending_reminders.dart';
 import 'purchase_age_gate.dart';
 import 'purchase_api.dart';
 
@@ -130,7 +131,19 @@ class PurchaseCoordinator extends ChangeNotifier {
     List<Duration> retries = kPurchaseRetries,
     Duration storeTimeout = kStoreCallLimit,
     Duration launchHold = kLaunchHold,
+    Future<String?> Function()? readReminders,
+    Future<void> Function(String?)? writeReminders,
+    bool Function()? accountDeleted,
+    DateTime Function()? now,
   })  : _api = api,
+        _accountDeleted = accountDeleted,
+        _reminders = PendingReminders(
+          // no Google a pendência tem recibo: o que sobra aqui vale só até fechar o app
+          life: store == PurchaseStoreKind.apple ? kPendingReminderLife : null,
+          read: store == PurchaseStoreKind.apple ? readReminders : null,
+          write: store == PurchaseStoreKind.apple ? writeReminders : null,
+          now: now,
+        ),
         _storeTimeout = storeTimeout,
         _launchHold = launchHold,
         _createBilling = billing,
@@ -141,6 +154,7 @@ class PurchaseCoordinator extends ChangeNotifier {
     _lastAccount = accountId();
     _session?.addListener(_onSession);
     _listenToGate();
+    unawaited(_reminders.ready().then((_) => _notify()));
   }
 
   final PurchaseApi _api;
@@ -198,9 +212,14 @@ class PurchaseCoordinator extends ChangeNotifier {
   /// de conta), uma entrada por cobrança. A aberta agora não entra (SEC-R253-09 e 14).
   final List<String> _unanswered = <String>[];
 
-  /// (conta, produto) que já esteve pendente sem recibo. Só alimenta o aviso de exclusão: a tela
-  /// esquece a pendência, mas a aprovação ainda pode chegar (SEC-R253-10).
-  final Set<(String, String)> _unproven = <(String, String)>{};
+  /// O que já esteve pendente sem recibo, por conta. Só avisa (na aba e na exclusão): a tela libera
+  /// o pacote, mas a aprovação ainda pode chegar (SEC-R253-10, P-657).
+  final PendingReminders _reminders;
+  final bool Function()? _accountDeleted;
+  final Set<String> _deletedAccounts = <String>{};
+
+  /// Conta que abriu a última cobrança de cada produto: a resposta pode vir depois de uma troca.
+  final Map<String, String> _launchOwner = <String, String>{};
 
   int _launchSeq = 0;
   bool _sheetOpen = false;
@@ -278,8 +297,11 @@ class PurchaseCoordinator extends ChangeNotifier {
   }
 
   /// Pendências sem recibo (Apple: "Pedir para comprar" ou verificação do banco). Se for negada, a
-  /// loja não avisa nada: reabrir a aba esquece, e a aprovação chega como compra normal.
+  /// loja não avisa nada: reabrir a aba libera o pacote, e a aprovação chega como compra normal.
+  /// O lembrete ([hasPendingReminder]) continua.
   void forgetUnproven() {
+    // abrir a aba também relê o cofre (se a 1ª leitura falhou) e apaga o que venceu
+    _remind(_reminders.ready());
     final before = _marks.length;
     _marks.removeWhere(
       (key, m) => key == m.sku && m.state == SkuState.pending,
@@ -320,6 +342,18 @@ class PurchaseCoordinator extends ChangeNotifier {
   bool get hasSending => _marks.values.any((m) => m.state == SkuState.sending);
   bool get hasPending => _marks.values.any((m) => m.state == SkuState.pending);
 
+  /// Há lembrete de pagamento pendente na Apple a mostrar para a conta atual (`05` §4.10.6). Some
+  /// enquanto o recibo daquele produto está em conferência: o aviso é o dela.
+  bool get hasPendingReminder {
+    final account = _accountId();
+    if (store != PurchaseStoreKind.apple || account == null) return false;
+    return _reminders.skusOf(account).any(
+          (sku) => !_marks.values.any(
+            (m) => m.sku == sku && m.state != SkuState.pending,
+          ),
+        );
+  }
+
   /// Há compra que ainda pode virar ficha (recusada não conta).
   bool get hasKnownUndelivered => _marks.values.any(
         (m) =>
@@ -332,8 +366,9 @@ class PurchaseCoordinator extends ChangeNotifier {
   /// do servidor. Falha de rede ou de loja conta como "não sei" (sem aviso extra).
   Future<bool> hasUndelivered() async {
     if (hasKnownUndelivered) return true;
+    await _reminders.ready();
     final account = _accountId();
-    if (_unproven.any((u) => u.$1 == account)) return true;
+    if (account != null && _reminders.skusOf(account).isNotEmpty) return true;
     try {
       final open = await billing.unfinished();
       if (open.items.any((t) => !_rejected.contains(t.proof))) return true;
@@ -439,6 +474,11 @@ class PurchaseCoordinator extends ChangeNotifier {
   void _onSession() {
     final account = _accountId();
     if (account == _lastAccount) return;
+    final gone = _lastAccount;
+    if (gone != null && (_accountDeleted?.call() ?? false)) {
+      _deletedAccounts.add(gone);
+      _remind(_reminders.forgetAccount(gone));
+    }
     _lastAccount = account;
     _marks.removeWhere((_, m) => m.state != SkuState.rejected);
     _notice = null;
@@ -506,6 +546,7 @@ class PurchaseCoordinator extends ChangeNotifier {
     if (_accountId() != owner) return _endLaunch();
 
     var launch = BillingLaunch.failed;
+    _launchOwner[sku] = owner;
     _sheetOpen = true;
     _holdTimer?.cancel();
     _holdTimer = Timer(_launchHold, () {
@@ -623,14 +664,17 @@ class PurchaseCoordinator extends ChangeNotifier {
     if (proof == null) {
       // Apple, aprovação pendente: ainda não há o que conferir
       if (t.state == TransactionState.pending && t.sku.isNotEmpty) {
-        _mark(t.sku, t.sku, SkuState.pending);
-        final account = _accountId();
-        if (account != null) _unproven.add((account, t.sku));
+        final current = _accountId();
+        final owner = _launchOwner[t.sku] ?? current;
+        // a de outra conta não aparece nesta tela
+        if (owner == current) _mark(t.sku, t.sku, SkuState.pending);
+        if (owner != null && !_deletedAccounts.contains(owner)) {
+          _remind(_reminders.add(owner, t.sku));
+        }
       }
       return;
     }
     _marks.remove(t.sku); // a pendência sem recibo virou compra
-    _unproven.remove((_accountId(), t.sku));
     if (_unfinished.contains(proof)) return _finish(t, proof);
     if (_rejected.contains(proof)) return _mark(proof, t.sku, SkuState.rejected);
     if (_acknowledged.contains(proof)) return _finish(t, proof);
@@ -652,6 +696,7 @@ class PurchaseCoordinator extends ChangeNotifier {
     } else if (reply.status != ConfirmStatus.unresolved) {
       _invalid.remove(proof);
     }
+    _remind(_settleReminder(t.sku, owner, reply.status));
     switch (reply.status) {
       case ConfirmStatus.credited:
       case ConfirmStatus.alreadyCredited:
@@ -723,6 +768,27 @@ class PurchaseCoordinator extends ChangeNotifier {
       await _finish(t, proof);
     }
   }
+
+  /// O lembrete mudou: a tela relê quando a gravação acabar, sem a entrega esperar por ela.
+  void _remind(Future<void> change) =>
+      unawaited(change.then((_) => _notify()));
+
+  /// A resposta definitiva de uma compra tira o lembrete dela; pendente e sem resposta, não.
+  Future<void> _settleReminder(
+    String sku,
+    String owner,
+    ConfirmStatus status,
+  ) =>
+      switch (status) {
+        ConfirmStatus.credited ||
+        ConfirmStatus.alreadyCredited ||
+        ConfirmStatus.refunded ||
+        ConfirmStatus.rejected =>
+          _reminders.settle(sku, account: owner),
+        ConfirmStatus.otherAccount =>
+          _reminders.settleElsewhere(sku, notAccount: owner),
+        ConfirmStatus.pending || ConfirmStatus.unresolved => Future<void>.value(),
+      };
 
   Future<void> _finish(StoreTransaction t, String proof) async {
     try {

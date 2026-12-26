@@ -112,8 +112,14 @@ class _ChipsViewState extends State<ChipsView> {
         ),
       );
     }
-    if (co.hasPending || (c.offers?.pending.isNotEmpty ?? false)) {
-      add('pending', const <String>[kPendingNotice]);
+    final reminded = co.hasPendingReminder;
+    if (reminded ||
+        co.hasPending ||
+        (c.offers?.pending.isNotEmpty ?? false)) {
+      add('pending', <String>[
+        kPendingNotice,
+        if (reminded) kPendingReminderNotice,
+      ]);
     }
     final states = <SkuState>{
       for (final p in c.offers?.packs ?? const <ChipPack>[]) co.stateOf(p.sku),
