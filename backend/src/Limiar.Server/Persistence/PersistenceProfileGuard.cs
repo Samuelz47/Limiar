@@ -5,8 +5,9 @@ using Npgsql;
 namespace Limiar.Server.Persistence;
 
 /// <summary>
-/// Perfil de produção do banco (M4-T15, P-86, SEC-M4L-05 e SEC-M4L-07 a): com <c>Persistence:EnforceProductionProfile=true</c>
-/// (o compose de <c>infra/</c> liga em staging e produção), a api recusa subir se (1) a migração está ligada na partida
+/// Perfil de produção do banco (M4-T15, P-86, SEC-M4L-05 e SEC-M4L-07 a): com <c>Persistence:EnforceProductionProfile</c>
+/// ligado (padrão em <c>Production</c>, P-97; o compose de <c>infra/</c> liga também no staging), a api recusa subir se
+/// (1) a migração está ligada na partida
 /// (a migração é o passo <c>migrate</c> do deploy, com o <c>limiar_owner</c>), (2) o crash recovery está desligado, ou
 /// (3) a conta conectada tem privilégio demais: superusuário/CREATEROLE/CREATEDB/REPLICATION/BYPASSRLS, é (ou herda de) dona
 /// de tabela do schema <c>public</c>, ou pode criar objetos nele. Dona das tabelas, a conta poderia desligar o trigger
@@ -14,7 +15,7 @@ namespace Limiar.Server.Persistence;
 /// antes da migração e do crash recovery (o registro vem antes deles em <c>AddLimiarPostgres</c>).
 /// </summary>
 public sealed class PersistenceProfileGuard(
-    PersistenceOptions options, NpgsqlDataSource dataSource, ILogger<PersistenceProfileGuard> log) : IHostedLifecycleService
+    PersistenceOptions options, NpgsqlDataSource dataSource, IHostEnvironment environment, ILogger<PersistenceProfileGuard> log) : IHostedLifecycleService
 {
     private const string RoleSql = """
         SELECT r.rolname::text,
@@ -28,7 +29,14 @@ public sealed class PersistenceProfileGuard(
 
     public async Task StartingAsync(CancellationToken cancellationToken)
     {
-        if (!options.EnforceProductionProfile) return;
+        if (options.EnforceProductionProfile != true)
+        {
+            if (environment.IsProduction())
+                log.LogWarning(
+                    "PERFIL DE PRODUÇÃO DO BANCO DESLIGADO por Persistence:EnforceProductionProfile=false em Production: a api não confere " +
+                    "a conta conectada, a migração na partida, o crash recovery nem a trava de restauração. Tire a chave para religar (P-97)");
+            return;
+        }
 
         if (options.MigrateOnStartup)
             throw new InvalidOperationException(

@@ -299,7 +299,7 @@ public sealed class AdsEndpointsTests(AuthDatabase db) : IClassFixture<AuthDatab
     public async Task SEC_R236_01_production_without_the_list_answers_200_and_credits_nothing(bool configured, int credits)
     {
         using var logs = new AdsLogs();
-        await using var app = new AdsApp(db.ConnectionString, _clock, _google, configured ? [FakeAdMob.AdUnit] : null,
+        await using var app = new AdsApp(db.AppConnectionString, _clock, _google, configured ? [FakeAdMob.AdUnit] : null,
             environment: "Production", logs: logs);
         var (http, user) = await LoginAsync(app);
         var nonce = (await OpenSessionAsync(http)).GetProperty("nonce").GetString()!;

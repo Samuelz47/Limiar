@@ -14,7 +14,7 @@ namespace Limiar.Server.Persistence;
 /// derruba a partida sem gravar nada.</item>
 /// <item>No ar, bate a cada minuto. Se a batida é recusada (VPS suspensa e retomada, banco trocado por baixo), para a api.</item>
 /// </list>
-/// Só com <c>Persistence:EnforceProductionProfile=true</c>, que o compose liga.
+/// Só com <c>Persistence:EnforceProductionProfile</c> ligado: padrão em <c>Production</c> (P-97), e o compose liga também no staging.
 /// </summary>
 public sealed class RestoreHoldGuard(
     PersistenceOptions options, NpgsqlDataSource dataSource, ILogger<RestoreHoldGuard> log, IHostApplicationLifetime lifetime)
@@ -25,7 +25,7 @@ public sealed class RestoreHoldGuard(
 
     public async Task StartingAsync(CancellationToken cancellationToken)
     {
-        if (!options.EnforceProductionProfile) return;
+        if (options.EnforceProductionProfile != true) return;
         if (await BeatAsync(cancellationToken).ConfigureAwait(false)) return;
         var message = await DescribeAsync(cancellationToken).ConfigureAwait(false);
         log.LogCritical("TRAVA DE RESTAURAÇÃO: {Message}", message);
@@ -34,7 +34,7 @@ public sealed class RestoreHoldGuard(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!options.EnforceProductionProfile) return;
+        if (options.EnforceProductionProfile != true) return;
         using var timer = new PeriodicTimer(Interval);
         try
         {

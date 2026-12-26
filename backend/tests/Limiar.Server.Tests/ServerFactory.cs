@@ -32,8 +32,13 @@ internal sealed class ServerFactory(
 
         var cs = connectionString ?? (environment == "Production" ? FictitiousConnectionString : null);
         if (!string.IsNullOrEmpty(cs)) builder.UseSetting("ConnectionStrings:Limiar", cs);
-        // Banco fictício: sem crash recovery no boot (M4-T2), que conectaria.
-        if (cs == FictitiousConnectionString) builder.UseSetting("Persistence:RecoverEscrowOnStartup", "false");
+        // Banco fictício: sem crash recovery no boot (M4-T2) nem perfil de produção (P-97), que conectariam. O perfil é provado
+        // com PostgreSQL real em ProductionProfileTests.
+        if (cs == FictitiousConnectionString)
+        {
+            builder.UseSetting("Persistence:RecoverEscrowOnStartup", "false");
+            builder.UseSetting("Persistence:EnforceProductionProfile", "false");
+        }
         if (devicePepper is not null) builder.UseSetting("Auth:DevicePepper", devicePepper);
         var testers = testerTokens ?? environment == "Staging";
         builder.UseSetting("Auth:TesterTokens:Enabled", testers ? "true" : "false");

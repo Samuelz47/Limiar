@@ -530,6 +530,7 @@ public sealed class HubHardeningVerificationTests
                 // M4-T3: Production exige o banco do auth guest (o pool só conecta no 1º uso) e o pepper.
                 b.UseSetting("ConnectionStrings:Limiar", "Host=127.0.0.1;Port=1;Database=unused;Username=unused;Password=unused");
                 b.UseSetting("Persistence:RecoverEscrowOnStartup", "false"); // banco fictício: sem crash recovery (M4-T2)
+                b.UseSetting("Persistence:EnforceProductionProfile", "false"); // nem perfil de produção (P-97), que conectaria
                 b.UseSetting("Auth:DevicePepper", ServerFactory.TestPepper);
                 b.ConfigureLogging(l => l.AddProvider(logs));
             });

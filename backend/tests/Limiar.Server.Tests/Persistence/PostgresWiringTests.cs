@@ -35,7 +35,7 @@ public sealed class PostgresWiringTests(PgContainerFixture pg)
         await db.Wallet.BuyInAsync(new BuyInRequest("tmorta", 1, "rookie", EscrowOwner.Bot, 300, "b1"));
         await db.Escrow.PersistHandAsync("tmorta", 3, [new EscrowStack(0, 550), new EscrowStack(1, 150)]);
 
-        await using var app = new PgServerFactory(db.ConnectionString);
+        await using var app = new PgServerFactory(db.AppConnectionString);
         using var client = app.CreateClient(); // sobe o host: o crash recovery roda no StartingAsync
         Assert.True((await client.GetAsync("/health")).IsSuccessStatusCode);
 
@@ -102,7 +102,7 @@ public sealed class PostgresWiringTests(PgContainerFixture pg)
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            builder.UseEnvironment("Production");
+            builder.UseEnvironment(migrate ? "Staging" : "Production"); // em Production a api não migra (P-97)
             builder.UseSetting("Jwt:Key", "test-key-test-key-test-key-test-key-1234");
             builder.UseSetting("PlayerDirectory:Secret", "test-player-directory-secret-0123456789");
             builder.UseSetting("ConnectionStrings:Limiar", connectionString);
