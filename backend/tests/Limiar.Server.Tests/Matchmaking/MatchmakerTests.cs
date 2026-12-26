@@ -16,19 +16,19 @@ public sealed class MatchmakerTests
         h.Sink.Updates.Where(u => u.TableId == tableId).SelectMany(u => u.Events).OfType<PlayerSeated>().Where(s => s.IsBot);
 
     [Fact]
-    public async Task One_human_gets_three_bots_ten_seconds_after_sitting()
+    public async Task One_human_gets_three_bots_after_the_fill_delay()
     {
         await using var h = new MatchmakerHarness();
         var seat = await h.SeatAsync("ana");
 
-        await h.AdvanceToAsync(Start + 9_900);
+        await h.AdvanceToAsync(Start + Matchmaker.BotFillDelayMs - 100);
         Assert.Empty(BotSeats(h, seat.TableId));
         Assert.Equal(TablePhase.WaitingForPlayers, h.StateOf(seat.TableId).Phase);
 
-        await h.AdvanceToAsync(Start + 10_100);
+        await h.AdvanceToAsync(Start + Matchmaker.BotFillDelayMs + 100);
         var botUpdates = h.Sink.Updates.Where(u => u.TableId == seat.TableId && u.Events.OfType<PlayerSeated>().Any(s => s.IsBot)).ToList();
         Assert.Equal(3, botUpdates.Sum(u => u.Events.OfType<PlayerSeated>().Count(s => s.IsBot)));
-        Assert.All(botUpdates, u => Assert.InRange(u.ServerTimeMs, Start + 10_000 - 100, Start + 10_000 + 100));
+        Assert.All(botUpdates, u => Assert.InRange(u.ServerTimeMs, Start + Matchmaker.BotFillDelayMs - 100, Start + Matchmaker.BotFillDelayMs + 100));
         Assert.Equal(3, h.Table(seat.TableId).Bots);
         Assert.Equal(TablePhase.InHand, h.StateOf(seat.TableId).Phase); // 4 prontos → mão começa
         Assert.True(await h.Wallet.GetHouseBalanceAsync("rookie") < 0); // bots compram da banca (02 §6)
@@ -40,7 +40,7 @@ public sealed class MatchmakerTests
     {
         await using var h = new MatchmakerHarness(seed: 9);
         var seat = await h.SeatAsync("ana");
-        await h.AdvanceToAsync(Start + 10_000);
+        await h.AdvanceToAsync(Start + Matchmaker.BotFillDelayMs);
         var room = MatchmakerHarness.Rookie;
         Assert.All(BotSeats(h, seat.TableId), b =>
         {
@@ -71,7 +71,7 @@ public sealed class MatchmakerTests
         await using var h = new MatchmakerHarness();
         var first = await h.SeatAsync("a");
         await h.SeatAsync("b");
-        await h.AdvanceToAsync(Start + 10_000);
+        await h.AdvanceToAsync(Start + Matchmaker.BotFillDelayMs);
         Assert.Equal(2, h.Table(first.TableId).Bots);
 
         var e = await h.SeatAsync("e");
@@ -198,7 +198,7 @@ public sealed class MatchmakerTests
     {
         await using var h = new MatchmakerHarness();
         var first = await h.SeatAsync("a");
-        await h.AdvanceToAsync(Start + 10_000); // 1 humano + 3 bots, mão em curso
+        await h.AdvanceToAsync(Start + Matchmaker.BotFillDelayMs); // 1 humano + 3 bots, mão em curso
         await h.SeatAsync("b");
         await h.SeatAsync("c"); // 6 ocupados: 3 humanos + 3 bots
         Assert.Equal(6, h.StateOf(first.TableId).Occupied.Count());
@@ -230,7 +230,7 @@ public sealed class MatchmakerTests
     {
         await using var h = new MatchmakerHarness();
         var first = await h.SeatAsync("a");
-        await h.AdvanceToAsync(Start + 10_000);
+        await h.AdvanceToAsync(Start + Matchmaker.BotFillDelayMs);
         await h.SeatAsync("b");
         await h.SeatAsync("c");
         Assert.Equal(JoinStatus.Queued, (await h.JoinAsync(h.User("d"))).Status);
@@ -251,7 +251,7 @@ public sealed class MatchmakerTests
     {
         await using var h = new MatchmakerHarness();
         var seat = await h.SeatAsync("a");
-        await h.AdvanceToAsync(Start + 10_000);
+        await h.AdvanceToAsync(Start + Matchmaker.BotFillDelayMs);
         await h.AdvanceAsync(60_000);
 
         Assert.True((await h.Matchmaker.LeaveAsync("a")).Ok);
@@ -274,7 +274,7 @@ public sealed class MatchmakerTests
         var player = h.User("a");
         var first = (await h.JoinAsync(player)).Seat!;
         await h.SeatAsync("b");
-        await h.AdvanceToAsync(Start + 10_000);
+        await h.AdvanceToAsync(Start + Matchmaker.BotFillDelayMs);
         Assert.Equal(TablePhase.InHand, h.StateOf(first.TableId).Phase);
 
         Assert.True((await h.Matchmaker.LeaveAsync("a")).Ok);

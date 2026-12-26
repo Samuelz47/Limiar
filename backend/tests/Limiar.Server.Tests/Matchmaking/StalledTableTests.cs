@@ -48,11 +48,11 @@ public abstract class StalledTableScenarios
         }
     }
 
-    private async Task<Rig> CreateAsync(ulong seed = 1)
+    private async Task<Rig> CreateAsync(ulong seed = 1, MatchmakingOptions? options = null)
     {
         var db = await DatabaseAsync();
         HookWallet? wallet = null;
-        var h = new MatchmakerHarness(seed, pg: db, wrapWallet: w => wallet = new HookWallet(w)) { HumansPlay = false };
+        var h = new MatchmakerHarness(seed, options, pg: db, wrapWallet: w => wallet = new HookWallet(w)) { HumansPlay = false };
         return new Rig(h, wallet!, db);
     }
 
@@ -231,7 +231,9 @@ public abstract class StalledTableScenarios
     [Fact]
     public async Task Table_coming_back_exactly_at_the_deadline_has_one_outcome()
     {
-        await using var rig = await CreateAsync();
+        // espera curta: as 12 voltas terminam antes de os bots entrarem (`Matchmaker.BotFillDelayMs`)
+        const long shortWaitMs = 400;
+        await using var rig = await CreateAsync(options: new MatchmakingOptions { TableWaitMs = (int)shortWaitMs });
         var h = rig.H;
         var a = await h.SeatAsync(NewUser(), buyIn: 200);
         var applied = 0;
@@ -240,7 +242,7 @@ public abstract class StalledTableScenarios
             Stall? stall = null;
             rig.Wallet.BeforeTopUp = async _ => stall ??= await Stall.OfAsync(h.Table(a.TableId).Actor);
             var pending = h.Matchmaker.RebuyAsync(a.UserId, 10, Guid.NewGuid());
-            var due = h.Clock.NowMs + WaitMs;
+            var due = h.Clock.NowMs + shortWaitMs;
             while (stall is null || h.Clock.NextDueMs != due)
             {
                 Assert.False(pending.IsCompleted);
