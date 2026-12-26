@@ -598,7 +598,7 @@ Exigências: Apple [5.1.1(v)](https://developer.apple.com/help/app-review/guidel
 | `security_flags` | Seguem o prazo próprio (3.8.8) | Combate a fraude |
 | Compra de fichas (M4-T39) | Fica o registro da compra, **sem o `user_id`** (3.8.7) | Reembolso e obrigação fiscal |
 | Logs do servidor | Rotação por tamanho (§7); têm só o id | — |
-| Backups | Até 7 dias na VPS e 30 dias na cópia remota, cifrada; o Google pode levar mais 180 para remover de vez (D-192) | O arquivo de backup não é editado |
+| Backups | Até 7 dias na VPS (mais, só enquanto a trava de restauração estiver fechada: §5.3) e 30 dias na cópia remota, cifrada; o Google pode levar mais 180 para remover de vez (D-192) | O arquivo de backup não é editado |
 
 **Conta banida também pode ser excluída** (pelo pedido da web, já que ela não entra no app). A regra "cai se a conta for usada na espera" não vale para ela: abrir o app só mostra o aviso de suspensão. No passo 1, a marca do perfil da loja dela recebe `blocked`, e entrar ou vincular com ele responde `403 ACCOUNT_BANNED` até a marca vencer.
 
@@ -1640,7 +1640,7 @@ O `limiar_app` tem só `SELECT` em `server_heartbeat` e nada em `restore_release
 
 **Banco que já tinha contas quando a migração rodou:** a marca nasce com a última atividade gravada (`users.last_seen_at` ou `chip_ledger`), e não com a hora da migração. Assim, um dump anterior à migração, restaurado e migrado, também fica preso. O preço é uma liberação à mão no primeiro deploy, se ninguém jogou na última hora.
 
-**Backup diário** (P-654, D-223). O `infra/backup/pg_dump.sh` lê a trava três vezes: antes do dump, depois dele (só então o arquivo ganha nome de backup) e antes da limpeza. Trava fechada, consulta que falha ou banco sem `limiar_restore_hold()` (migração não aplicada): ele falha, avisa o `BACKUP_PING_URL` e não apaga cópia nenhuma. Se ela fechar só durante o envio, o dump de hoje fica, porque foi conferido, e a limpeza não roda. Banco sem nenhuma conta gera o dump, mas também não apaga as cópias anteriores; se as contas somem no meio do backup, ele falha. A leitura é a mesma do `export-deletions.sh` (`infra/backup/restore-hold.sh`). **Limites:** enquanto a trava estiver fechada, cópias locais passam dos 7 dias; no Google Cloud quem apaga é o bucket, aos 29 dias, sem olhar a trava: um banco preso por 29 dias fica sem cópia externa.
+**Backup diário** (P-654, D-223). O `infra/backup/pg_dump.sh` lê a trava três vezes: antes do dump, depois dele (só então o arquivo ganha nome de backup) e antes da limpeza. Trava fechada, consulta que falha ou banco sem `limiar_restore_hold()` (migração não aplicada): ele falha, avisa o `BACKUP_PING_URL` e não apaga cópia nenhuma. Se ela fechar só durante o envio, o dump de hoje fica, porque foi conferido, e a limpeza não roda. Banco sem nenhuma conta gera o dump, mas também não apaga as cópias anteriores; se as contas somem no meio do backup, ele falha. A leitura é a mesma do `export-deletions.sh` (`infra/backup/restore-hold.sh`). **Limites:** enquanto a trava estiver fechada, nada é apagado, então as cópias na VPS **passam dos 7 dias** de §3.8.6; o primeiro backup que der certo depois da liberação apaga as vencidas; no Google Cloud quem apaga é o bucket, aos 29 dias, sem olhar a trava: um banco preso por 29 dias fica sem cópia externa.
 
 ---
 

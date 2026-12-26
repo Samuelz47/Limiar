@@ -136,10 +136,15 @@ dona das tabelas ou puder criar objetos.
    só `limiar_app`.
 
 ### Atualizar com o banco no ar
-É o roteiro da seção "Atualizar", com a migração no passo 1, depois do `git pull`:
+É o roteiro da seção "Atualizar", com o backup **antes** do `git pull` e a migração no passo 1, depois dele:
 ```bash
+./backup/pg_dump.sh; echo "saiu $?"              # tem de sair 0; senão, pare aqui
+git pull --ff-only
 docker compose run --rm --build migrate          # só é preciso se o esquema mudou; sem mudança, não faz nada
 ```
+**Por que nessa ordem** (SEC-R259-01): o `git pull` troca também o `pg_dump.sh`, e o novo recusa um banco que ainda não tem a trava de
+restauração. Quem puxa o código primeiro fica sem backup logo antes de migrar.
+
 Task nova que cria tabela ou escreve em coluna nova **precisa** conceder em `postgres/grants.sql` (a tabela nasce sem acesso
 para a api) e na matriz do `DbRolesTests`.
 
@@ -751,7 +756,7 @@ Faça na ordem e **só passe adiante com a conferência certa**: o servidor é a
 servidor ainda não faz (P-574). O passo 2 derruba as mesas: escolha uma hora sem ninguém jogando. **Nunca cole no chat o `.env`, o
 `limiar-site.env` nem a página dos Termos.**
 
-**1. Backup**
+**1. Backup**, antes de qualquer `git pull` (o porquê está em "Atualizar com o banco no ar")
 ```bash
 cd /srv/limiar/infra && ./backup/pg_dump.sh; echo "saiu $?"
 ```
@@ -768,7 +773,7 @@ Se aparecer `Production`, troque por `Staging` no `.env`: com `Production` a api
 restauração estreia aqui:
 ```bash
 docker compose stop api
-docker compose run --rm --build migrate; echo "saiu $?"  # lista as migrações, a última é a RestoreHold, e "saiu 0"
+docker compose run --rm --build migrate; echo "saiu $?"  # lista as migrações, com a RestoreHold e, por último, a PurchaseSupport; "saiu 0"
 ./backup/release-restore-hold.sh parada --operador po --motivo 'primeiro deploy da trava' --sem-conferir
 docker compose up -d api
 ```
@@ -860,7 +865,9 @@ build, drain, monitor e só então a troca.
 
 1. **Código e imagem**, com a api antiga ainda no ar:
    ```bash
-   cd /srv/limiar/infra && git pull --ff-only
+   cd /srv/limiar/infra
+   ./backup/pg_dump.sh; echo "saiu $?"   # com o banco: antes do git pull, e só siga com "saiu 0"
+   git pull --ff-only
    docker compose build api   # com o banco, a migração vem aqui ("Atualizar com o banco no ar")
    ```
 2. **Drain** (só pela rede interna): sem assento novo, e as mesas fecham no fim da mão. Espere elas fecharem (máx. 5 min; o que
