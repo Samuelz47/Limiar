@@ -8,6 +8,8 @@
 /// 10% do range (M3-T10).
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -36,6 +38,7 @@ abstract final class SheetKeys {
   static const Key confirm = Key('sheet-confirm');
   static const Key rebuyConfirm = Key('sheet-rebuy');
   static const Key rebuyLeave = Key('sheet-rebuy-leave');
+  static const Key rebuyBalance = Key('sheet-rebuy-balance');
   static const Key scrim = Key('sheet-scrim');
 }
 
@@ -83,7 +86,7 @@ class TableSheets extends ConsumerWidget {
           key: SheetKeys.rebuy,
           offer: offer,
           sending: ui.sending == ActionKeys.rebuy,
-          header: _OfferHeader(deadline: offer.deadline),
+          header: _OfferHeader(offer: offer),
           onRebuy: ctl.rebuy,
           onLeave: onLeave,
         ),
@@ -126,20 +129,27 @@ void sliderStepHaptic(
   if (tenth(from) != tenth(to)) FxScope.maybeOf(context)?.selection();
 }
 
-/// Cabeçalho do sheet de recompra: segundos até o prazo (relógio do servidor) e o título.
-class _OfferHeader extends ConsumerWidget {
-  const _OfferHeader({required this.deadline});
+/// O maior valor que o sheet de recompra oferece: o teto da sala ou a carteira, o que for menor. Os
+/// dois vêm do servidor, que confere o saldo de novo no `Rebuy`.
+int _rebuyMax(RebuyOfferPayload offer) =>
+    math.min(offer.max, offer.walletBalance);
 
-  final int deadline;
+/// Cabeçalho do sheet de recompra: segundos até o prazo (relógio do servidor), o título e o saldo da
+/// carteira.
+class _OfferHeader extends ConsumerWidget {
+  const _OfferHeader({required this.offer});
+
+  final RebuyOfferPayload offer;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final clock = ref.watch(serverClockProvider);
+    final balance = 'Saldo: ${formatChips(offer.walletBalance)}';
     return Row(
       children: <Widget>[
         Countdown(
           clock: clock,
-          deadline: deadline,
+          deadline: offer.deadline,
           builder: (context, fraction, seconds) => PixelDigits.chips(
             seconds,
             key: const Key('rebuy-seconds'),
@@ -149,11 +159,23 @@ class _OfferHeader extends ConsumerWidget {
         ),
         SizedBox(width: PixelGrid.of(context).toDp(Spacing.s2)),
         Expanded(
-          child: Text(
-            'VOCÊ FICOU SEM FICHAS',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: LimiarText.label.copyWith(color: LimiarColors.text100),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                'VOCÊ FICOU SEM FICHAS',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: LimiarText.label.copyWith(color: LimiarColors.text100),
+              ),
+              Text(
+                _rebuyMax(offer) >= offer.min
+                    ? balance
+                    : '$balance. A recompra mínima é ${formatChips(offer.min)}.',
+                key: SheetKeys.rebuyBalance,
+                style: LimiarText.caption,
+              ),
+            ],
           ),
         ),
       ],
@@ -410,7 +432,7 @@ class _BetSheetState extends State<BetSheet> {
   }
 }
 
-/// Sheet de recompra: valor entre `min` e `max` do `RebuyOffer` e `RECOMPRAR` / `SAIR`.
+/// Sheet de recompra: valor entre o `min` do `RebuyOffer` e [_rebuyMax], e `RECOMPRAR` / `SAIR`.
 class RebuySheet extends StatefulWidget {
   const RebuySheet({
     super.key,
@@ -440,7 +462,8 @@ class _RebuySheetState extends State<RebuySheet> {
   Widget build(BuildContext context) {
     final grid = PixelGrid.of(context);
     final offer = widget.offer;
-    final ok = offer.max >= offer.min;
+    final max = _rebuyMax(offer);
+    final ok = max >= offer.min;
     return _SheetFrame(
       header: widget.header,
       value: _value,
@@ -448,12 +471,12 @@ class _RebuySheetState extends State<RebuySheet> {
       slider: PixelSlider(
         key: SheetKeys.slider,
         min: ok ? offer.min : 0,
-        max: ok ? offer.max : 0,
+        max: ok ? max : 0,
         value: _value,
         semanticLabel: 'Valor da recompra',
-        onChanged: ok && offer.max > offer.min
+        onChanged: ok && max > offer.min
             ? (v) {
-                sliderStepHaptic(context, _value, v, offer.min, offer.max);
+                sliderStepHaptic(context, _value, v, offer.min, max);
                 setState(() => _value = v);
               }
             : null,

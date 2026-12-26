@@ -124,6 +124,12 @@ void main() {
         for (final tab in <String>['VERSO', 'AVATAR']) {
           await tap(find.text(tab));
           await check(tester);
+          if (tab != 'VERSO') continue;
+          // D-244: a prévia tinha 96 dp de altura e achatava a carta, que no iPad tem 160.
+          final back = tester.getSize(
+            find.byKey(const Key('preview-back_waves')),
+          );
+          expect(back.height / back.width, closeTo(40 / 28, 0.01));
         }
         await tap(find.text('VOLTAR'));
         await tap(find.text('PERFIL'));

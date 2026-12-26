@@ -269,7 +269,7 @@ Posições dos oponentes por tamanho de mesa (o jogador local fica sempre embaix
 | Sheet de aposta (sobe acima da barra) | Valor em `PixelDigits` escala 3 · `PixelSlider` de `minBet/minRaiseTo` até `allInAmount` · atalhos `½ POTE`, `POTE`, `ALL-IN` · `CONFIRMAR`. Arrastar para baixo fecha. Os valores de `½ POTE` e `POTE` são o `halfPotTo` e o `potTo` do `legal` (o `amount` que o app manda); `null` = atalho desabilitado (D-231) |
 | `HitOrStay` | `PUXAR` e `PARAR` grandes, 50/50, `buttonLg` |
 | Fim da mão | Resultado no centro e destaque de quem ganhou (§4.4). A barra fica **sem botões** até a próxima mão: `SAIR DA MESA` não mora mais aqui (§4.4, D-049) |
-| `RebuyOffer` | Sheet: slider de recompra (`min`–`max`), `RECOMPRAR` / `SAIR` |
+| `RebuyOffer` | Sheet: slider de recompra do `min` até o menor entre `max` e `walletBalance`, com `Saldo: {x}` sob o título, `RECOMPRAR` / `SAIR`. Saldo abaixo do `min`: `Saldo: {x}. A recompra mínima é {min}.` e `RECOMPRAR` desabilitado. O servidor confere o saldo de novo (D-244) |
 
 - Os botões habilitados vêm **só** do objeto `legal` do servidor. Sem `legal` → nada habilitado.
 - O toque envia o comando e deixa o botão em estado "enviando" (pressionado, sem spinner) até o ack. Com erro, volta e mostra um toast curto.
@@ -901,3 +901,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior da mesa; fora dela, n
 | 2026-12-26 | D-238 | §3.3: 8 versos em vez de 6; Losangos e Maré refeitos, Eclipse e Portal novos, desenhados por código com a paleta de §2.1 (P-750) | Mobile & Game Feel Dev (decisão do PO) |
 | 2026-12-26 | D-239 | §5.2 e §2.1: o anel do timer é `jade400` acima de 5 s (era `gold300`); os avisos de 5 s (âmbar) e 3 s (carmesim, com pulso) ficam como estavam (P-73) | Mobile & Game Feel Dev (decisão do PO) |
 | 2026-12-26 | D-242 | §4.2: a tela de procura vai até a primeira mão começar. Antes só aparecia na fila de mesa cheia, e a espera pelos bots era numa mesa vazia (playtest do PO). Sem mudança de contrato | Mobile & Game Feel Dev |
+| 2026-12-26 | D-244 | §4.1: a recompra para no saldo da carteira e mostra o saldo (antes ia até o teto da sala e o servidor recusava com o tempo correndo). Sem mudança de contrato: o `walletBalance` já vinha na oferta. No mesmo PR: barra de navegação do Android escura e prévia do verso sem achatar no iPad | Mobile & Game Feel Dev |
