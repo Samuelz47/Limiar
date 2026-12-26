@@ -90,6 +90,10 @@ builder.Services.AddPurchases(builder.Configuration); // M4-T39: compra de ficha
 builder.Services.AddSecurityJobs(builder.Configuration); // M4-T13: jobs de 04 A5 de hora em hora (só com ConnectionStrings:Limiar)
 
 var app = builder.Build();
+if (!app.Environment.IsKnown()) // P-694
+    app.Logger.LogWarning(
+        "AMBIENTE DESCONHECIDO '{Environment}' em ASPNETCORE_ENVIRONMENT: os nomes são Production, Staging e Development. O perfil de produção do banco " +
+        "vale como em Production, salvo Persistence:EnforceProductionProfile=false; corrija o nome", app.Environment.EnvironmentName);
 
 // Sem proxy configurado o middleware NÃO entra: com KnownProxies e KnownNetworks vazios ele confiaria em qualquer um.
 if (ProxyTrust.HasTrustedProxies(app.Services.GetRequiredService<IOptions<ForwardedHeadersOptions>>().Value))

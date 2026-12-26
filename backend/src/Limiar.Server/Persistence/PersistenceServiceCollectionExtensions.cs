@@ -26,18 +26,28 @@ public sealed class PersistenceOptions
     /// <summary>
     /// Perfil de produção do banco (M4-T15, P-86, SEC-M4L-05/07): a api recusa subir com <see cref="MigrateOnStartup"/> ligado,
     /// com o crash recovery desligado, ou conectada como superusuário/dona das tabelas (<see cref="PersistenceProfileGuard"/>).
-    /// Liga também a trava de restauração (<see cref="RestoreHoldGuard"/>). Sem valor (ou vazio), vale <c>true</c> em
-    /// <c>Production</c> e <c>false</c> nos outros ambientes (P-97, <see cref="Resolve"/>); o compose de <c>infra/</c> liga em
-    /// staging e produção. Desligar em <c>Production</c> exige <c>false</c> explícito e deixa aviso no log a cada partida.
+    /// Liga também a trava de restauração (<see cref="RestoreHoldGuard"/>). Sem valor (ou vazio), vale <c>false</c> em
+    /// <c>Development</c> e <c>Staging</c> e <c>true</c> em qualquer outro ambiente, inclusive um nome errado (P-97, P-694,
+    /// <see cref="Resolve"/>); o compose de <c>infra/</c> liga em staging e produção. Desligar fora daqueles dois exige <c>false</c>
+    /// explícito e deixa aviso no log a cada partida.
     /// </summary>
     public bool? EnforceProductionProfile { get; set; }
 
     /// <summary>Preenche o padrão que depende do ambiente.</summary>
     internal PersistenceOptions Resolve(IHostEnvironment environment)
     {
-        EnforceProductionProfile ??= environment.IsProduction();
+        EnforceProductionProfile ??= environment.IsProductionLike();
         return this;
     }
+}
+
+internal static class EnvironmentNames
+{
+    /// <summary>Tudo que não é <c>Development</c> nem <c>Staging</c>: um nome errado (<c>Prod</c>) falha para o lado seguro (P-694).</summary>
+    public static bool IsProductionLike(this IHostEnvironment environment) => !(environment.IsDevelopment() || environment.IsStaging());
+
+    /// <summary><c>Development</c>, <c>Staging</c> ou <c>Production</c>. Outro nome sobe com um aviso no log.</summary>
+    public static bool IsKnown(this IHostEnvironment environment) => environment.IsProduction() || !environment.IsProductionLike();
 }
 
 public static class PersistenceServiceCollectionExtensions

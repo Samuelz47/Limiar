@@ -176,7 +176,7 @@ public static partial class PurchaseEndpoints
         if (!purchases.IsConfigured(store)) return Unavailable();
         if (!purchases.Client(store)!.IsProof(proof)) return AuthEndpoints.InvalidRequest();
 
-        var r = await purchases.ProcessAsync(store, proof, false, ct);
+        var r = await purchases.ProcessAsync(store, proof, false, ct, presenter: user);
         if (r.Verdict == StoreVerdict.Invalid)
         {
             purchases.CountForged(store, "recibos");

@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Sockets;
 using Limiar.Server.Hubs;
 using Limiar.Server.Matchmaking;
 using Limiar.Server.Tables;
@@ -7,8 +6,8 @@ using Limiar.Server.Tables;
 namespace Limiar.Server.Api;
 
 /// <summary>
-/// <c>/admin/*</c> (03 §7; 04 A6): só da rede interna. Origem externa recebe 404 (a rota "não existe" para quem
-/// está fora). Sem autenticação por JWT: a barreira é a rede (o Caddy não publica <c>/admin</c>).
+/// <c>/admin/*</c> (03 §7; 04 A6): só de dentro do próprio container (loopback). Qualquer outra origem recebe 404 (a rota "não existe" para
+/// quem está fora). Sem autenticação por JWT: a barreira é a origem, e a borda também não publica <c>/admin</c>.
 /// </summary>
 public static class AdminEndpoints
 {
@@ -18,7 +17,7 @@ public static class AdminEndpoints
     public static IEndpointRouteBuilder MapAdminEndpoints(this IEndpointRouteBuilder app)
     {
         var admin = app.MapGroup("/admin").AddEndpointFilter(async (ctx, next) =>
-            IsInternal(ctx.HttpContext.Connection.RemoteIpAddress) ? await next(ctx) : Results.NotFound());
+            IsLocal(ctx.HttpContext.Connection.RemoteIpAddress) ? await next(ctx) : Results.NotFound());
 
         // Deploy sem perder fichas: sem novos assentos, mesas encerram no próximo HandCleanup (cash-out de todos).
         admin.MapPost("/drain", async (Matchmaker matchmaker, ConnectionRegistry connections) =>
@@ -33,17 +32,12 @@ public static class AdminEndpoints
         return app;
     }
 
-    /// <summary>Loopback, IPv4 privado (10/8, 172.16/12, 192.168/16, 169.254/16) ou IPv6 local (ULA, link-local). Desconhecido = externo.</summary>
-    public static bool IsInternal(IPAddress? ip)
-    {
-        if (ip is null) return false;
-        if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
-        if (IPAddress.IsLoopback(ip)) return true;
-        if (ip.AddressFamily == AddressFamily.InterNetworkV6)
-            return ip.IsIPv6LinkLocal || (ip.GetAddressBytes()[0] & 0xFE) == 0xFC;
-        var b = ip.GetAddressBytes();
-        return b[0] == 10 || (b[0] == 172 && b[1] is >= 16 and <= 31) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254);
-    }
+    /// <summary>
+    /// Só loopback (<c>127.0.0.1</c>, <c>::1</c>, também mapeado em IPv6; P-690). Nem a rede do Docker entra: um container vizinho na rede da
+    /// borda não drena o servidor. Desconhecido = externo.
+    /// </summary>
+    public static bool IsLocal(IPAddress? ip) =>
+        ip is not null && IPAddress.IsLoopback(ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip);
 }
 
 /// <summary>

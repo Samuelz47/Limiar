@@ -8,7 +8,7 @@ using Limiar.Server.Tables;
 
 namespace Limiar.Server.Tests.Integration;
 
-/// <summary>M4-T27 (P-150) e M4-T29 (P-192, P-204): <c>GET /admin/integrity</c> (03 §7; 04 A7.4): só da rede interna, só contadores.</summary>
+/// <summary>M4-T27 (P-150) e M4-T29 (P-192, P-204): <c>GET /admin/integrity</c> (03 §7; 04 A7.4): só do próprio container, só contadores.</summary>
 public sealed class AdminIntegrityTests
 {
     private static Task<HttpResponseMessage> GetAsync(AppHost host) => host.CreateClient().GetAsync("/admin/integrity");
@@ -17,6 +17,12 @@ public sealed class AdminIntegrityTests
     [InlineData("8.8.8.8")]
     [InlineData("2001:db8::1")]
     [InlineData("172.32.0.1")]
+    [InlineData("172.18.0.5")] // rede do Docker (P-690)
+    [InlineData("10.0.0.7")]
+    [InlineData("192.168.0.9")]
+    [InlineData("::ffff:10.89.10.11")]
+    [InlineData("fd00::1")]
+    [InlineData("fe80::1")]
     public async Task Integrity_refuses_external_origin_with_404_and_no_body(string ip)
     {
         await using var host = new AppHost(remoteIp: IPAddress.Parse(ip));
@@ -42,9 +48,9 @@ public sealed class AdminIntegrityTests
 
     [Theory]
     [InlineData("127.0.0.1")]
-    [InlineData("172.18.0.5")]
-    [InlineData("10.0.0.7")]
-    public async Task Integrity_internal_origin_gets_all_counters_at_zero_on_a_clean_server(string ip)
+    [InlineData("::1")]
+    [InlineData("::ffff:127.0.0.1")] // como o Kestrel vê o IPv4 num socket de duas pilhas
+    public async Task Integrity_loopback_gets_all_counters_at_zero_on_a_clean_server(string ip)
     {
         await using var host = new AppHost(remoteIp: IPAddress.Parse(ip));
         var res = await GetAsync(host);

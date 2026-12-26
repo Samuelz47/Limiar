@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Limiar.Server.Tests.Integration;
 
-/// <summary>M2-T9: modo drain (03 §9, <c>POST /admin/drain</c>; 04 A6: só rede interna).</summary>
+/// <summary>M2-T9: modo drain (03 §9, <c>POST /admin/drain</c>; 04 A6: só do próprio container).</summary>
 public sealed class DrainTests
 {
     private static async Task<HttpResponseMessage> DrainAsync(AppHost host) =>
@@ -21,6 +21,12 @@ public sealed class DrainTests
     [InlineData("8.8.8.8")]
     [InlineData("2001:db8::1")]
     [InlineData("172.32.0.1")]
+    [InlineData("172.18.0.5")] // rede do Docker (P-690)
+    [InlineData("10.0.0.7")]
+    [InlineData("192.168.0.9")]
+    [InlineData("::ffff:10.89.10.11")]
+    [InlineData("fd00::1")]
+    [InlineData("fe80::1")]
     public async Task Admin_drain_refuses_external_origin_and_changes_nothing(string ip)
     {
         await using var host = new AppHost(remoteIp: IPAddress.Parse(ip));
@@ -39,9 +45,9 @@ public sealed class DrainTests
 
     [Theory]
     [InlineData("127.0.0.1")]
-    [InlineData("172.18.0.5")]
-    [InlineData("10.0.0.7")]
-    public async Task Admin_drain_accepts_internal_origin(string ip)
+    [InlineData("::1")]
+    [InlineData("::ffff:127.0.0.1")] // como o Kestrel vê o IPv4 num socket de duas pilhas
+    public async Task Admin_drain_accepts_loopback(string ip)
     {
         await using var host = new AppHost(remoteIp: IPAddress.Parse(ip));
         Assert.Equal(HttpStatusCode.OK, (await DrainAsync(host)).StatusCode);

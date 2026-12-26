@@ -19,8 +19,12 @@ Internet ──► borda da VPS (80/443): coolify-proxy no staging
 ```
 
 Cada projeto fica numa rede própria com o proxy: a api do Limiar não enxerga os containers dos outros projetos, nem
-eles a enxergam. Por isso `/admin/*` (drain) continua alcançável só por dentro, e a api aceita `X-Forwarded-For` só
-do IP fixo do proxy na `edge-limiar` (`10.89.10.2`, SEC-T12-06).
+eles a enxergam. Na `edge-limiar` ficam três: o proxy, a api e o site público. A api aceita `X-Forwarded-For` só do IP fixo
+do proxy (`10.89.10.2`, SEC-T12-06).
+
+`/admin/*` (drain e contadores) só responde a quem chama de **dentro do container da api**, por `127.0.0.1` ou `::1` (P-690):
+`docker compose exec -T api wget … http://127.0.0.1:8080/admin/…`. Para o resto, inclusive outro container e o host da VPS, é
+`404`. A borda também recusa.
 
 | Arquivo | Para quê |
 |---|---|
@@ -105,7 +109,9 @@ dona das tabelas ou puder criar objetos.
      echo "DEVICE_PEPPER=$(openssl rand -base64 32)"
    } >> .env && chmod 600 .env
    ```
-   Em **produção** acrescente `ASPNETCORE_ENVIRONMENT=Production` e `TESTER_TOKENS_ENABLED=false`. Guarde o `DEVICE_PEPPER`
+   Em **produção** acrescente `ASPNETCORE_ENVIRONMENT=Production` e `TESTER_TOKENS_ENABLED=false`. Só existem três nomes:
+   `Production`, `Staging` e `Development`. Com outro (`Prod`), a api vale o perfil de produção do banco e avisa no log
+   `AMBIENTE DESCONHECIDO` (P-694): corrija o `.env`. Guarde o `DEVICE_PEPPER`
    (trocá-lo "esquece" os aparelhos que já receberam bônus) e as senhas (cofre do PO). As senhas só valem no **primeiro boot
    do volume**: depois, trocar é `ALTER ROLE` (abaixo).
 2. **Banco e papéis** (o 1º boot do volume roda `postgres/roles.sql`: cria `limiar_owner`, `limiar_app` e o banco `limiar`):
@@ -333,6 +339,8 @@ recebeu, e o pacote fica preso no aparelho. No Google não há o que fazer: o di
    app). `lc achar` tem de mostrar `EM DÚVIDA` e o mesmo número de compra do alerta. Sem o contato do jogador, espere: não credite por palpite.
 2. **Confira.** O recibo é prova de quem **pagou**, não da conta: peça o e-mail original da Apple encaminhado, não só um print. Valor, pacote
    e data têm de bater com a tela. Se a tela já mostra uma conta, só ela pode receber. O ensaio do `creditar` pergunta à Apple se o dinheiro está conosco.
+   `apresentada por` é a conta do primeiro aparelho que trouxe a transação, e só o aparelho que comprou tem o número dela: é o melhor
+   sinal de quem pagou, mas não é prova. Tem de ser a conta que o jogador informou. Se diz `nenhum app ainda`, peça que ele abra o app e olhe de novo.
    Em `not_paid`, abra também o App Store Connect: o produto tem de ser *Consumable* e sem oferta. Corrija lá, ou a próxima compra cai no mesmo caso.
 3. **Escolha:**
 ```bash
@@ -343,6 +351,11 @@ lc liberar  --id 7 --operador po --motivo 'não deu para saber de quem é'      
    em reportaproblem.apple.com.
 
 - `ATENÇÃO: o pagamento é anterior à criação desta conta`: aparelho restaurado ou recibo de outra pessoa. Na dúvida, não credite.
+- `quem apresentou a transação foi …, e não a conta indicada` ou `mais de uma conta apresentou`: pode ser quem trocou de conta no mesmo
+  aparelho, ou um recibo alheio. Só credite se o jogador explicar e o e-mail original confirmar.
+- `a Apple já devolveu N% do valor`: o comando credita o pacote **inteiro**. Se não for o caso, use `liberar`.
+- `a conta tinha dívida`: o crédito paga a dívida primeiro, e o jogador vê menos fichas do que comprou. Avise-o.
+- `compras suspensas` ou `a conta está suspensa`: o que foi pago é entregue assim mesmo, mas olhe o histórico antes.
 - `a loja já devolveu o dinheiro`: não há o que creditar, e o pacote já está solto.
 - Creditou e o reembolso chegou depois: o servidor retira as fichas sozinho. Creditou na conta errada: não há comando que troque a conta;
   chame o Security antes de mexer.
@@ -505,7 +518,7 @@ docker compose up -d api                                                        
 A api conta e loga a violação da INV-02 (`04` A7): `EventId` **4401**, **4402** e **4404** (`Critical`) página o operador. Sem
 monitor, o `docker logs` ninguém lê; por isso o `monitor/integrity-watch.sh` roda no **host**, pelo cron, sem Prometheus, Grafana
 nem agente (regra de ouro 11). A cada rodada ele (1) lê o log da api desde a rodada anterior atrás dos três `EventId` (o 4403 é
-`Warning` e não paga) e (2) lê `GET /admin/integrity` por dentro do container (só rede interna; `03` §7) e vê se algum contador
+`Warning` e não paga) e (2) lê `GET /admin/integrity` por dentro do container (só `127.0.0.1`; `03` §7) e vê se algum contador
 "sempre 0" **subiu**. Qualquer um dos dois dispara o alerta (exit 1); falha da própria rodada sai com 2 e aparece no log do cron. Sem o log lido sai **sempre** 2,
 mesmo que um alerta tenha saído pelos contadores ou que um pendente tenha sido reenviado.
 Se `/admin/integrity` não responde (api fora do ar ou em laço de reinício), a violação
@@ -870,7 +883,7 @@ build, drain, monitor e só então a troca.
    git pull --ff-only
    docker compose build api   # com o banco, a migração vem aqui ("Atualizar com o banco no ar")
    ```
-2. **Drain** (só pela rede interna): sem assento novo, e as mesas fecham no fim da mão. Espere elas fecharem (máx. 5 min; o que
+2. **Drain** (só de dentro do container da api): sem assento novo, e as mesas fecham no fim da mão. Espere elas fecharem (máx. 5 min; o que
    restar é do crash recovery; `03` §7):
    ```bash
    docker compose exec -T api wget -qO- --post-data= http://127.0.0.1:8080/admin/drain
