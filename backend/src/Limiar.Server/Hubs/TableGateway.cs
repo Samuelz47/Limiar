@@ -141,5 +141,5 @@ public sealed class TableGateway(Matchmaker matchmaker, TableRegistry tables, Sn
     private string? UserOf(SeatLocation seat) => tables.FindUserId(seat.TableId, seat.PlayerId);
 
     private static GatewayResult From(MatchmakingResult r) =>
-        r.Ok ? GatewayResult.Success(r.StateVersion) : GatewayResult.Fail(r.ErrorCode!);
+        r.Ok ? GatewayResult.Success(r.StateVersion) : GatewayResult.Fail(r.ErrorCode!, r.Reason);
 }

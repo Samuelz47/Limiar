@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 using Limiar.Contracts;
 using Limiar.Server.Projections;
 
@@ -109,6 +110,16 @@ public sealed class SignalRFrameDispatcher(ILogger<SignalRFrameDispatcher> log) 
             members.ByPlayer.Remove(playerId);
             Prune(tableId, members);
         }
+    }
+
+    /// <summary>
+    /// Enfileira <paramref name="notice"/> (evento de conexão, <c>stateVersion</c> 0) para cada membro da mesa. Thread-safe.
+    /// </summary>
+    public void Notify(string tableId, JsonElement notice)
+    {
+        if (!_tables.TryGetValue(tableId, out var members)) return;
+        lock (members)
+            foreach (var c in members.ByPlayer.Values) c.TryEnqueue(notice);
     }
 
     /// <summary>Membros atuais da mesa (testes e diagnóstico).</summary>

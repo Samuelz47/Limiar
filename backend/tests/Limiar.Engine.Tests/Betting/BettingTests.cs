@@ -56,7 +56,7 @@ public class BettingTests
         Assert.False(r.Legal().CanCheck);
         r = r.Act(BetAction.Fold).Ok();
         Assert.True(r.State.Players[1].Folded);
-        Assert.Equal(new BetPlaced(1, BetAction.Fold, 0, 0, 990, 20, 60, false), r.Single<BetPlaced>());
+        Assert.Equal(new BetPlaced(1, BetAction.Fold, 0, 0, 990, 20, 60, false) { HandContrib = 10, Status = PlayerStatus.Folded }, r.Single<BetPlaced>());
     }
 
     [Fact] // BET-03
@@ -71,7 +71,7 @@ public class BettingTests
         Assert.Equal("INVALID_AMOUNT", EngineError.InvalidAmount.ToCode());
 
         r = r.Act(BetAction.Bet, 10).Ok();
-        Assert.Equal(new BetPlaced(0, BetAction.Bet, 10, 10, 980, 10, 50, false), r.Single<BetPlaced>());
+        Assert.Equal(new BetPlaced(0, BetAction.Bet, 10, 10, 980, 10, 50, false) { HandContrib = 20, Status = PlayerStatus.Active }, r.Single<BetPlaced>());
         AssertBetting(r, 10, 10, 0);
     }
 
@@ -101,7 +101,7 @@ public class BettingTests
 
         // Raise mínimo: incremento de 30 → próximo raise mínimo para 90.
         r = r.Act(BetAction.Raise, 60).Ok();
-        Assert.Equal(new BetPlaced(1, BetAction.Raise, 60, 60, 930, 60, 130, false), r.Single<BetPlaced>());
+        Assert.Equal(new BetPlaced(1, BetAction.Raise, 60, 60, 930, 60, 130, false) { HandContrib = 70, Status = PlayerStatus.Active }, r.Single<BetPlaced>());
         Assert.Equal(90, r.Legal().MinRaiseTo);
 
         // Raise maior: incremento de 90 → próximo raise mínimo para 240.
@@ -120,7 +120,7 @@ public class BettingTests
             .Act(BetAction.Call).Ok();      // 1
 
         r = r.Act(BetAction.AllIn).Ok();    // 2: 150 → aumenta só 50 (< 100)
-        Assert.Equal(new BetPlaced(2, BetAction.AllIn, 150, 150, 0, 150, 390, false), r.Single<BetPlaced>());
+        Assert.Equal(new BetPlaced(2, BetAction.AllIn, 150, 150, 0, 150, 390, false) { HandContrib = 160, Status = PlayerStatus.AllIn }, r.Single<BetPlaced>());
         AssertBetting(r, 150, 100, 0, 1, 2); // incremento não muda; ninguém é reaberto
 
         // Assento 3 ainda não agiu: pode aumentar (para 150 + 100).
@@ -296,6 +296,9 @@ public class BettingTests
         Assert.Equal(130, r.State.Players[2].HandContrib);
         Assert.Equal(130, r.State.Players[3].HandContrib);
         Assert.Equal<Pot>([new Pot(280, [2, 3])], ended.Pots); // 120 de cada + antes
+        // P-28: valores finais de todos, já com os 180 devolvidos; quem parou nas compras volta a `stayed`.
+        Assert.Equal<SeatChips>([new(0, 990, 10, PlayerStatus.Folded), new(1, 990, 10, PlayerStatus.Folded),
+            new(2, 870, 130, round == 1 ? PlayerStatus.Active : PlayerStatus.Stayed), new(3, 0, 130, PlayerStatus.AllIn)], ended.Seats);
         Assert.Equal(round == 1 ? HandPhase.HitOrStay : HandPhase.Showdown, r.State.Phase);
         Assert.All(r.State.Players.Values, p => Assert.Equal(0, p.RoundContrib));
     }
@@ -307,7 +310,7 @@ public class BettingTests
             .Act(BetAction.AllIn).Ok()   // 0: 490
             .Act(BetAction.Call).Ok();   // 1: 290 → all-in por menos
         Assert.True(r.State.Players[1].AllIn);
-        Assert.Equal(new BetPlaced(1, BetAction.Call, 290, 290, 0, 490, 820, false), r.Single<BetPlaced>());
+        Assert.Equal(new BetPlaced(1, BetAction.Call, 290, 290, 0, 490, 820, false) { HandContrib = 300, Status = PlayerStatus.AllIn }, r.Single<BetPlaced>());
 
         r = r.Act(BetAction.Fold).Ok().Act(BetAction.Fold).Ok();
 
@@ -422,7 +425,7 @@ public class BettingTests
         var t = HandEngine.Apply(r.State, new TurnTimeout(r.State.TurnId), Ctx()).Ok();
 
         Assert.Equal([typeof(BetPlaced), typeof(AutoActionTaken), typeof(TurnStarted)], t.Events.Select(e => e.GetType()));
-        Assert.Equal(new BetPlaced(0, BetAction.Check, 0, 0, 990, 0, 40, true), t.Single<BetPlaced>());
+        Assert.Equal(new BetPlaced(0, BetAction.Check, 0, 0, 990, 0, 40, true) { HandContrib = 10, Status = PlayerStatus.Active }, t.Single<BetPlaced>());
         Assert.Equal(new AutoActionTaken(0, "betTimeout"), t.Single<AutoActionTaken>());
         Assert.Equal(1, t.State.ToActSeat);
         Assert.Equal(T + 10_000, t.Single<TurnStarted>().DeadlineMs);
@@ -435,7 +438,7 @@ public class BettingTests
         var r = Round1(10, 1000, 1000, 1000, 1000).Act(BetAction.Bet, 20).Ok();
         var t = HandEngine.Apply(r.State, new TurnTimeout(r.State.TurnId), Ctx()).Ok();
 
-        Assert.Equal(new BetPlaced(1, BetAction.Fold, 0, 0, 990, 20, 60, true), t.Single<BetPlaced>());
+        Assert.Equal(new BetPlaced(1, BetAction.Fold, 0, 0, 990, 20, 60, true) { HandContrib = 10, Status = PlayerStatus.Folded }, t.Single<BetPlaced>());
         Assert.Equal(new AutoActionTaken(1, "betTimeout"), t.Single<AutoActionTaken>());
         Assert.True(t.State.Players[1].Folded);
         Assert.Equal(2, t.State.ToActSeat);

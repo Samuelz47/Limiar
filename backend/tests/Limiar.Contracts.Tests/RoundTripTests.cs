@@ -29,6 +29,7 @@ public class RoundTripTests
         // Ack (§3.3)
         { "CommandAck ok", typeof(CommandAck), $$"""{"ok":true,"commandId":"{{C}}","stateVersion":1843,"error":null}""" },
         { "CommandAck erro", typeof(CommandAck), $$$"""{"ok":false,"commandId":"{{{C}}}","stateVersion":null,"error":{"code":"STALE_TURN","message":"Turno encerrado."}}""" },
+        { "CommandAck erro com motivo (D-228)", typeof(CommandAck), $$$"""{"ok":false,"commandId":"{{{C}}}","stateVersion":null,"error":{"code":"SERVER_DRAINING","message":"x","reason":"REBUY_PENDING"}}""" },
         { "SyncClock ack", typeof(CommandAck<SyncClockResult>), $$"""{"ok":true,"commandId":"{{C}}","payload":{"serverTime":1796320800123},"stateVersion":null,"error":null}""" },
         // Envelope (§3.2)
         { "Envelope TurnStarted", typeof(EventEnvelope<TurnStartedPayload>),
@@ -38,13 +39,14 @@ public class RoundTripTests
           """{"seat":2,"status":"active","playerId":"p_Q7x1","displayName":"Corvo_221","avatarSku":"avatar_owl","cardBackSku":"back_waves","stack":540,"roundContrib":20,"handContrib":30,"afkStrikes":0,"isYou":false,"cards":[{"faceUp":false},{"faceUp":false},{"faceUp":true,"value":5,"origin":"reveal"}]}""" },
         { "Seat vazio", typeof(SeatDto), """{"seat":2,"status":"empty"}""" },
         { "Pot", typeof(PotDto), """{"index":0,"amount":205,"eligibleSeats":[0,1,2,3]}""" },
-        { "Legal apostas", typeof(BettingLegalDto), """{"canCheck":true,"callAmount":0,"canFold":false,"minBet":10,"minRaiseTo":null,"maxRaiseTo":540,"allInAmount":540}""" },
+        { "Legal apostas", typeof(BettingLegalDto), """{"canCheck":true,"callAmount":0,"canFold":false,"minBet":10,"minRaiseTo":null,"maxRaiseTo":540,"allInAmount":540,"halfPotTo":20,"potTo":40}""" },
         // D-024: BET-05 (ação fechada por all-in incompleto) → só call/fold; allInAmount null, nunca 0.
-        { "Legal apostas BET-05", typeof(BettingLegalDto), """{"canCheck":false,"callAmount":50,"canFold":true,"minBet":null,"minRaiseTo":null,"maxRaiseTo":null,"allInAmount":null}""" },
+        { "Legal apostas BET-05", typeof(BettingLegalDto), """{"canCheck":false,"callAmount":50,"canFold":true,"minBet":null,"minRaiseTo":null,"maxRaiseTo":null,"allInAmount":null,"halfPotTo":null,"potTo":null}""" },
         // Eventos (§3.6)
         { "SeatChanged", typeof(SeatChangedPayload), """{"seat":{"seat":2,"status":"empty"}}""" },
+        { "SeatChanged fim da mão (D-228)", typeof(SeatChangedPayload), """{"seat":{"seat":2,"status":"empty"},"handCleared":true}""" },
         { "HandStarted", typeof(HandStartedPayload), """{"handNumber":418,"buttonSeat":4,"firstToActSeat":0,"ante":10,"participants":[0,1,2,3,4],"deckCount":35}""" },
-        { "AntesPosted", typeof(AntesPostedPayload), """{"posted":[{"seat":0,"amount":10,"allIn":false}],"pots":[{"index":0,"amount":10,"eligibleSeats":[0]}]}""" },
+        { "AntesPosted", typeof(AntesPostedPayload), """{"posted":[{"seat":0,"amount":10,"allIn":false,"stack":530,"handContrib":10,"status":"active"}],"pots":[{"index":0,"amount":10,"eligibleSeats":[0]}]}""" },
         { "LimitRolled", typeof(LimitRolledPayload), """{"limit":9}""" },
         { "CardsDealt dono", typeof(CardsDealtPayload), """{"yourCards":[{"faceUp":false,"value":4,"slot":0},{"faceUp":false,"value":1,"slot":1},{"faceUp":false,"value":-2,"slot":2}],"deckCount":20}""" },
         { "CardsDealt outros", typeof(CardsDealtPayload), """{"yourCards":null,"deckCount":20}""" },
@@ -53,10 +55,10 @@ public class RoundTripTests
         { "CardsRevealed", typeof(CardsRevealedPayload), """{"reveals":[{"seat":0,"value":5,"auto":false}]}""" },
         { "CardsRevealed dono", typeof(OwnCardsRevealedPayload), """{"reveals":[{"seat":0,"value":5,"auto":false,"slot":1},{"seat":1,"value":3,"auto":true}]}""" },
         { "TurnStarted outros", typeof(TurnStartedPayload), """{"turnId":57,"seat":2,"phase":"Betting","bettingRound":1,"deadline":1796320820123,"legal":null}""" },
-        { "TurnStarted da vez", typeof(OwnTurnStartedPayload), """{"turnId":57,"seat":2,"phase":"Betting","bettingRound":1,"deadline":1796320820123,"legal":{"canCheck":true,"callAmount":0,"canFold":false,"minBet":10,"minRaiseTo":null,"maxRaiseTo":540,"allInAmount":540}}""" },
+        { "TurnStarted da vez", typeof(OwnTurnStartedPayload), """{"turnId":57,"seat":2,"phase":"Betting","bettingRound":1,"deadline":1796320820123,"legal":{"canCheck":true,"callAmount":0,"canFold":false,"minBet":10,"minRaiseTo":null,"maxRaiseTo":540,"allInAmount":540,"halfPotTo":20,"potTo":40}}""" },
         { "TurnStarted compras", typeof(OwnTurnStartedPayload), """{"turnId":63,"seat":0,"phase":"HitOrStay","bettingRound":null,"deadline":1796320807000,"legal":{"canHit":true,"canStay":true}}""" },
-        { "BetPlaced", typeof(BetPlacedPayload), """{"seat":2,"action":"raise","chipsAdded":110,"roundContrib":120,"stack":420,"currentBet":120,"potTotal":250,"auto":false}""" },
-        { "BettingRoundEnded", typeof(BettingRoundEndedPayload), """{"round":1,"uncalledReturned":[{"seat":2,"amount":60}],"pots":[{"index":0,"amount":205,"eligibleSeats":[0,1]}]}""" },
+        { "BetPlaced", typeof(BetPlacedPayload), """{"seat":2,"action":"raise","chipsAdded":110,"roundContrib":120,"stack":420,"currentBet":120,"potTotal":250,"auto":false,"handContrib":130,"status":"active"}""" },
+        { "BettingRoundEnded", typeof(BettingRoundEndedPayload), """{"round":1,"uncalledReturned":[{"seat":2,"amount":60}],"pots":[{"index":0,"amount":205,"eligibleSeats":[0,1]}],"seats":[{"seat":2,"stack":480,"handContrib":70,"status":"active"}]}""" },
         { "PlayerHit", typeof(PlayerHitPayload), """{"seat":1,"card":{"faceUp":true,"value":-1,"origin":"hit"},"cardCount":4,"deckCount":14}""" },
         { "PlayerStayed", typeof(PlayerStayedPayload), """{"seat":1,"auto":false}""" },
         { "HitPhaseEnded", typeof(HitPhaseEndedPayload), """{"reason":"allStayed"}""" },
@@ -65,7 +67,7 @@ public class RoundTripTests
           """{"limit":9,"hands":[{"seat":0,"cards":[{"faceUp":true,"value":2,"origin":"showdown"},{"faceUp":true,"value":5,"origin":"reveal"},{"faceUp":true,"value":1,"origin":"showdown"},{"faceUp":true,"value":1,"origin":"hit"}],"total":9,"busted":false,"cardCount":4,"rank":1}]}""" },
         { "PotsAwarded", typeof(PotsAwardedPayload),
           """{"byForfeit":false,"pots":[{"index":0,"amount":250,"eligibleSeats":[0,1],"winners":[{"seat":0,"amount":125},{"seat":1,"amount":125}]}],"stacks":[{"seat":0,"stack":505},{"seat":1,"stack":125}]}""" },
-        { "HandEnded", typeof(HandEndedPayload), """{"nextHandAt":1796320861000}""" },
+        { "HandEnded", typeof(HandEndedPayload), """{"nextHandAt":1796320861000,"payoutAt":1796320859000}""" },
         { "AfkStrike", typeof(AfkStrikePayload), """{"seat":3,"strikes":1}""" },
         { "PlayerRemoved", typeof(PlayerRemovedPayload), """{"seat":3,"reason":"sessionReplaced"}""" },
         { "RebuyOffer", typeof(RebuyOfferPayload), """{"deadline":1796320871000,"min":200,"max":1000,"walletBalance":3150}""" },
@@ -106,12 +108,22 @@ public class RoundTripTests
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(json), JsonNode.Parse(back)), $"{name}\n esperado: {json}\n obtido:   {back}");
     }
 
+    /// <summary>D-228: os campos novos são opcionais, então o que foi gravado antes deles continua legível.</summary>
+    [Theory]
+    [InlineData(typeof(AntePostedDto), """{"seat":0,"amount":10,"allIn":false}""")]
+    [InlineData(typeof(BetPlacedPayload), """{"seat":2,"action":"raise","chipsAdded":110,"roundContrib":120,"stack":420,"currentBet":120,"potTotal":250,"auto":false}""")]
+    [InlineData(typeof(BettingRoundEndedPayload), """{"round":1,"uncalledReturned":[],"pots":[]}""")]
+    [InlineData(typeof(HandEndedPayload), """{"nextHandAt":1796320861000}""")]
+    [InlineData(typeof(BettingLegalDto), """{"canCheck":true,"callAmount":0,"canFold":false,"minBet":10,"minRaiseTo":null,"maxRaiseTo":540,"allInAmount":540}""")]
+    public void Payload_without_the_D228_fields_is_still_read(Type type, string json) =>
+        Assert.NotNull(JsonSerializer.Deserialize(json, type, ContractJson.Options));
+
     /// <summary>D-024: campos que podem ser <c>null</c> saem sempre no fio (nunca omitidos, nunca <c>0</c>).</summary>
     [Fact]
     public void Nullable_fields_of_D024_are_written_as_explicit_null()
     {
         Assert.Equal(
-            """{"canCheck":false,"callAmount":50,"canFold":true,"minBet":null,"minRaiseTo":null,"maxRaiseTo":null,"allInAmount":null}""",
+            """{"canCheck":false,"callAmount":50,"canFold":true,"minBet":null,"minRaiseTo":null,"maxRaiseTo":null,"allInAmount":null,"halfPotTo":null,"potTo":null}""",
             JsonSerializer.Serialize<LegalDtoBase>(new BettingLegalDto(false, 50, true, null, null, null, null), ContractJson.Options));
         Assert.Equal("""{"slot":null}""", JsonSerializer.Serialize(new RevealChoiceDto(null), ContractJson.Options));
         Assert.Equal("""{"deadline":5,"readySeats":[],"yourChoice":null}""",

@@ -79,7 +79,7 @@ internal static class SyntheticHands
     private static IEnumerable<DomainEvent> Prelude(Guid hand, sbyte[] aCards) =>
     [
         new HandStarted(hand, 1, 0, 0, 10, [0, 1], 35),
-        new AntesPosted([new AntePost(0, 10, false), new AntePost(1, 10, false)]),
+        new AntesPosted([new AntePost(0, 10, false, 990), new AntePost(1, 10, false, 990)]),
         new LimitRolled(Limit),
         new CardsDealt([new DealtHand(0, [.. aCards.Select(v => new Card(v))]), new DealtHand(1, [.. BCards.Select(v => new Card(v))])], 29),
         new RevealPhaseStarted(1, 0),

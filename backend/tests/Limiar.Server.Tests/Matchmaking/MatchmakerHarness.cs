@@ -22,6 +22,9 @@ internal sealed class RecordingListener : IMatchmakingListener
     public ConcurrentQueue<(SeatAssignment Seat, RemovalReason Reason, long CashOut)> Unseated { get; } = new();
     public ConcurrentQueue<(string UserId, string Code)> QueueFailed { get; } = new();
 
+    public ConcurrentQueue<string> Suspended { get; } = new();
+
+    public void OnTableSuspended(string tableId) => Suspended.Enqueue(tableId);
     public void OnSeated(SeatAssignment seat) => Seated.Enqueue(seat);
     public void OnUnseated(SeatAssignment seat, RemovalReason reason, long cashOut) => Unseated.Enqueue((seat, reason, cashOut));
     public void OnQueueFailed(string userId, string errorCode) => QueueFailed.Enqueue((userId, errorCode));

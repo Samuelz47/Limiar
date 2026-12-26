@@ -210,6 +210,23 @@ public class CashTests
         Assert.Equal(new SeatStatusChanged(0, SeatStatus.Waiting), r.Single<SeatStatusChanged>());
     }
 
+    [Fact] // P-29
+    public void Every_cleanup_starts_with_one_HandCleared_even_when_no_seat_changes()
+    {
+        var walkOver = TableKit.Seated(4).Start().RevealAll().Bet(BetAction.Bet, 20)
+            .Bet(BetAction.Fold).Bet(BetAction.Fold).Bet(BetAction.Fold);
+        var hand = walkOver.Hand();
+        var r = walkOver.Then(new HandCleanup()).Ok();
+        Assert.Equal<DomainEvent>([new HandCleared(hand.HandId, hand.ButtonSeat)], r.Events);
+        Assert.Null(r.State.Hand);
+
+        var bust = Bust();
+        r = bust.Then(new HandCleanup()).Ok();
+        Assert.Equal(bust.Hand().HandId, Assert.IsType<HandCleared>(r.Events[0]).HandId);
+        Assert.Single(r.Events.OfType<HandCleared>());
+        Assert.True(r.Events.Length > 1);
+    }
+
     [Fact]
     public void Showdown_settles_pots_ranks_and_schedules_the_cleanup()
     {

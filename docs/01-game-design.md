@@ -98,6 +98,26 @@ Estado da rodada: `currentBet` (maior aposta da rodada, começa em 0, o ante nã
 - **Aposta não paga** (uncalled): no fim da rodada, se o maior contribuinte colocou mais do que o segundo maior, a diferença volta ao stack dele antes de formar os potes.
 - Valores são inteiros (fichas). Não há frações.
 
+#### 5.2.1 Atalhos ½ POTE e POTE (D-228)
+
+O servidor calcula os dois alvos; o app só os mostra e devolve em `Bet`/`Raise`. São o **total** da aposta do jogador na rodada, como `Raise(to)`:
+
+```
+alvo(fração) = currentBet + ⌊fração × (pote + toCall)⌋      fração = ½ ou 1
+pote         = Σ handContrib de todos (antes + apostas, inclusive as da rodada em curso)
+```
+
+- O alvo fica entre o mínimo legal (`Bet` ou `Raise`) e o all-in (`roundContrib + stack`), então é sempre aceito. Quando o POTE passa do stack, o atalho vira o all-in.
+- Metade ímpar arredonda para baixo.
+- Sem aposta ou aumento com valor disponível (ação fechada por all-in incompleto, ou stack que não cobre o mínimo), os dois atalhos ficam indisponíveis.
+- **Exemplo (BET-11):** ante 10, quatro jogadores. A, B e D têm 990 depois do ante; C tem 510.
+
+| Vez de | `pote` | `currentBet` | `toCall` | ½ POTE | POTE | O que ele faz |
+|---|---|---|---|---|---|---|
+| A | 40 | 0 | 0 | 0 + 20 = **20** | 0 + 40 = **40** | Aposta 40 (POTE) |
+| B | 80 | 40 | 40 | 40 + 60 = **100** | 40 + 120 = **160** | Aumenta para 160 (POTE) |
+| C | 240 | 160 | 160 | 160 + 200 = **360** | 160 + 400 = 560 → **510** (all-in) | — |
+
 ### 5.3 Compras (Puxar/Parar)
 - Participam todos os jogadores não desistentes, **inclusive all-in** (as cartas ainda decidem o pote).
 - Em cada volta, na ordem de ação, cada participante que ainda não parou escolhe:
@@ -350,4 +370,5 @@ Apostas 2: C aposta 300. D (stack 120) dá all-in de 120. Todos os outros desist
 | 2026-12-05 | D-020 | §9.3: limiares dos 3 perfis recalibrados pelo simulador (M1-T14); média de `netPerHandInAntes` em 13 seeds × 10.000 mãos: −0,01 / +0,08 / −0,23 (antes: −7 / +9 / −3). Exemplo §9.4: Agressivo passa a apostar ¾ pote. `bots.json` e BOT-01 alinhados | Game Designer |
 | 2026-12-21 | D-103 | §9.2–9.4: bots menos agressivos (P-56, M4-T22). Peso de `Beat` 0,6 → 0,59 (desliga o all-in por força), bets menores, raise 2× com limiar 0,93/0,95, call com margem maior. Mãos com all-in no simulador: 83% → 21%. Vale para as três salas. `bots.json` e BOT-01 alinhados | Game Designer |
 | 2026-12-23 | D-174 | §9.1: a semente dos bots é HMAC-SHA256 com segredo do servidor (`04` A3), e não mais `hash(handId, seat, turnId)` (SEC-P09-02). Texto alinhado ao código; nenhuma regra muda | Backend & Engine Dev |
+| 2026-12-26 | D-228 | §5.2.1: conta dos atalhos ½ POTE e POTE (P-40), com exemplo numérico (BET-11). Proposta do Backend, vale com o merge do PO; nenhuma regra de aposta muda | Backend & Engine Dev |
 | 2026-12-26 | D-225 | Regras paradas: §8 e §8.1, mão anulada com saída não devolve a contribuição de quem saiu (P-79); §9.5, tempo dos bots e preenchimento aceitos na v1.0 (P-06). Nenhuma regra muda no código | Game Designer |

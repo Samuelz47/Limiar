@@ -95,6 +95,13 @@
         "seat",
         "status"
       ]
+    },
+    "handCleared": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "default": null
     }
   },
   "required": [

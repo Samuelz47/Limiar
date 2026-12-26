@@ -182,15 +182,18 @@ public sealed class Projector
         HandStarted h => Envelope(c, EventTypes.HandStarted, new HandStartedPayload(
             checked((int)h.HandNumber), h.ButtonSeat, h.FirstToActSeat, h.Ante, h.Participants, h.DeckCount)),
         AntesPosted a => Envelope(c, EventTypes.AntesPosted, new AntesPostedPayload(
-            [.. a.Posted.Select(p => new AntePostedDto(p.Seat, p.Amount, p.AllIn))],
+            [.. a.Posted.Select(p => new AntePostedDto(p.Seat, p.Amount, p.AllIn, p.Stack, HandContrib: p.Amount,
+                SeatProjection.Status(p.AllIn ? PlayerStatus.AllIn : PlayerStatus.Active)))],
             Pots(PotBuilder.Build([.. a.Posted.Select(p => new PotContributor(p.Seat, p.Amount, Folded: false, p.AllIn))])))),
         LimitRolled l => Envelope(c, EventTypes.LimitRolled, new LimitRolledPayload(l.Limit)),
         RevealPhaseStarted r => Envelope(c, EventTypes.RevealPhaseStarted, new RevealPhaseStartedPayload(r.DeadlineMs)),
         PlayerReady r => Envelope(c, EventTypes.PlayerReady, new PlayerReadyPayload(r.Seat)),
         BetPlaced b => Envelope(c, EventTypes.BetPlaced, new BetPlacedPayload(
-            b.Seat, Map(b.Action), b.ChipsAdded, b.RoundContrib, b.Stack, b.CurrentBet, b.PotTotal, b.Auto)),
+            b.Seat, Map(b.Action), b.ChipsAdded, b.RoundContrib, b.Stack, b.CurrentBet, b.PotTotal, b.Auto,
+            b.HandContrib, SeatProjection.Status(b.Status))),
         BettingRoundEnded e => Envelope(c, EventTypes.BettingRoundEnded, new BettingRoundEndedPayload(
-            e.Round, [.. e.UncalledReturned.Select(u => new UncalledReturnedDto(u.Seat, u.Amount))], Pots(e.Pots))),
+            e.Round, [.. e.UncalledReturned.Select(u => new UncalledReturnedDto(u.Seat, u.Amount))], Pots(e.Pots),
+            [.. e.Seats.Select(s => new SeatChipsDto(s.Seat, s.Stack, s.HandContrib, SeatProjection.Status(s.Status)))])),
         PlayerHit h => Envelope(c, EventTypes.PlayerHit, new PlayerHitPayload(
             h.Seat, SeatProjection.Open(h.Card, WireOrigin.Hit), h.CardCount, h.DeckCount)),
         PlayerStayed s => Envelope(c, EventTypes.PlayerStayed, new PlayerStayedPayload(s.Seat, s.Auto)),
@@ -203,7 +206,8 @@ public sealed class Projector
             [.. p.Pots.Select(a => new PotAwardDto(a.Index, a.Amount, a.EligibleSeats,
                 [.. a.Winners.Select(w => new PotWinnerDto(w.Seat, w.Amount))]))],
             [.. p.Stacks.Select(s => new StackDto(s.Seat, s.Amount))])),
-        HandEnded e => Envelope(c, EventTypes.HandEnded, new HandEndedPayload(e.NextHandAtMs)),
+        HandEnded e => Envelope(c, EventTypes.HandEnded, new HandEndedPayload(
+            e.NextHandAtMs, PayoutAt(e.NextHandAtMs))),
         AfkStrikeChanged a => Envelope(c, EventTypes.AfkStrike, new AfkStrikePayload(a.Seat, a.Strikes)),
         PlayerRemoved r => Envelope(c, EventTypes.PlayerRemoved, new PlayerRemovedPayload(r.Seat, Map(r.Reason))),
 
@@ -213,13 +217,15 @@ public sealed class Projector
         PlayerSeated s => SeatChanged(c, s.Seat),
         SeatStatusChanged s => SeatChanged(c, s.Seat),
         SeatFreed s => SeatChanged(c, s.Seat),
+        HandCleared h => SeatChanged(c, h.Seat, handCleared: true),
         PlayerRebought r => SeatChanged(c, r.Seat),
 
         _ => throw new InvalidOperationException($"{evt.GetType().Name} não tem visão pública."),
     };
 
-    private View SeatChanged(in Ctx c, int seat) =>
-        Envelope(c, EventTypes.SeatChanged, new SeatChangedPayload(SeatProjection.Public(c.TableId, c.State, seat, _players)));
+    private View SeatChanged(in Ctx c, int seat, bool? handCleared = null) =>
+        Envelope(c, EventTypes.SeatChanged,
+            new SeatChangedPayload(SeatProjection.Public(c.TableId, c.State, seat, _players), handCleared));
 
     // ---------------------------------------------------------------- auxiliares
 
@@ -281,11 +287,17 @@ public sealed class Projector
     {
         // null do engine passa como null (03 §3.5, D-024): allInAmount null = all-in fechado por BET-05, nunca 0.
         HandPhase.Betting => BettingRules.Legal(hand, seat) is { } l
-            ? new BettingLegalDto(l.CanCheck, l.CallAmount, l.CanFold, l.MinBet, l.MinRaiseTo, l.MaxRaiseTo, l.AllInAmount)
+            ? BettingLegal(l, BettingRules.Shortcuts(hand, seat))
             : null,
         HandPhase.HitOrStay when hand.ToActSeat == seat => new HitOrStayLegalDto(CanHit: !hand.Deck.IsEmpty, CanStay: true),
         _ => null,
     };
+
+    private static BettingLegalDto BettingLegal(LegalActions l, PotShortcuts? s) => new(
+        l.CanCheck, l.CallAmount, l.CanFold, l.MinBet, l.MinRaiseTo, l.MaxRaiseTo, l.AllInAmount, s?.HalfPotTo, s?.PotTo);
+
+    /// <summary>Quando a mão liquidada passa de <c>Showdown</c> para <c>Payout</c> (03 §2.2, P-30).</summary>
+    private static long PayoutAt(long nextHandAtMs) => nextHandAtMs - TableRules.PayoutMs;
 
     /// <summary>
     /// <c>reveal</c> do snapshot em <c>Dealing.ChoosingReveal</c> (03 §3.6, D-024, PROJ-07). Para um destinatário fixo,
@@ -317,7 +329,7 @@ public sealed class Projector
         TablePhase.InHand when state.Hand!.Phase == HandPhase.ChoosingReveal => ("Dealing", nameof(HandPhase.ChoosingReveal)),
         TablePhase.InHand => (state.Hand!.Phase.ToString(), null),
         // Mão liquidada: Showdown (3 s de animação, só se houve showdown) e depois Payout (2 s), 03 §2.2.
-        _ => (state.Hand!.Players.Values.Count(p => !p.Folded) >= 2 && serverTimeMs < state.NextHandAtMs - TableRules.PayoutMs
+        _ => (state.Hand!.Players.Values.Count(p => !p.Folded) >= 2 && serverTimeMs < PayoutAt(state.NextHandAtMs)
             ? nameof(HandPhase.Showdown)
             : nameof(HandPhase.Payout), null),
     };

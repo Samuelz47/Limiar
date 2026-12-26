@@ -112,9 +112,9 @@ public class DealingTests
         var r = HandEngine.Start(Setup(0, 10, (1, 4), (2, 10), (3, 200), (4, 200)), Rigged(1, Sequential())).Ok();
         var posted = r.Single<AntesPosted>().Posted.ToDictionary(p => p.Seat);
 
-        Assert.Equal(new AntePost(1, 4, AllIn: true), posted[1]);
-        Assert.Equal(new AntePost(2, 10, AllIn: true), posted[2]); // stack == ante: zera e fica all-in
-        Assert.Equal(new AntePost(3, 10, AllIn: false), posted[3]);
+        Assert.Equal(new AntePost(1, 4, AllIn: true, Stack: 0), posted[1]);
+        Assert.Equal(new AntePost(2, 10, AllIn: true, Stack: 0), posted[2]); // stack == ante: zera e fica all-in
+        Assert.Equal(new AntePost(3, 10, AllIn: false, Stack: 190), posted[3]);
 
         var short1 = r.State.Players[1];
         Assert.True(short1.AllIn);

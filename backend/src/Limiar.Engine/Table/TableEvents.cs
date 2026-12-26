@@ -54,5 +54,12 @@ public sealed record ShowdownRevealed(int Limit, ImmutableArray<ShowdownHand> Ha
 /// </summary>
 public sealed record PotsAwarded(bool ByForfeit, ImmutableArray<PotAward> Pots, ImmutableArray<SeatAmount> Stacks) : DomainEvent;
 
+/// <summary>
+/// <c>HandCleanup</c> aplicado: a mão <c>HandId</c> saiu da mesa (P-29). Um por cleanup, sempre o 1º evento dele, mesmo que
+/// nenhum assento mude. <c>Seat</c> é o botão da mão, só para o evento ter forma no contrato
+/// (<c>SeatChanged.handCleared</c>). Público.
+/// </summary>
+public sealed record HandCleared(Guid HandId, int Seat) : DomainEvent;
+
 /// <summary>Fim da mão (03 §3.6 <c>HandEnded</c>): o <c>HandCleanup</c> acontece em <c>NextHandAtMs</c>. Público.</summary>
 public sealed record HandEnded(Guid HandId, long NextHandAtMs) : DomainEvent;

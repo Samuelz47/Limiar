@@ -17,7 +17,7 @@ public class AllInMetricTests
     {
         DomainEvent[] events =
         [
-            new AntesPosted([new AntePost(0, 10, AllIn: false), new AntePost(1, 7, AllIn: true)]),
+            new AntesPosted([new AntePost(0, 10, AllIn: false, Stack: 990), new AntePost(1, 7, AllIn: true, Stack: 0)]),
             new BetPlaced(2, BetAction.Bet, 20, 20, 980, 20, 57, false),
             new BetPlaced(3, BetAction.Call, 20, 20, 0, 20, 77, false),   // call que consome o stack
             new BetPlaced(4, BetAction.AllIn, 500, 500, 0, 500, 577, false),

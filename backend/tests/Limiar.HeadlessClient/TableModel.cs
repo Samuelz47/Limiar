@@ -136,6 +136,7 @@ public sealed class TableModel
                     s.Stack -= amount;
                     s.HandContrib += amount;
                     if (a.GetProperty("allIn").GetBoolean()) s.AllIn = true;
+                    CheckFinal(type, a, s);
                 }
                 break;
             case EventTypes.LimitRolled: Limit = p.GetProperty("limit").GetInt32(); break;
@@ -159,6 +160,8 @@ public sealed class TableModel
                     s.HandContrib -= amount;
                     if (s.Stack > 0) s.AllIn = false; // a parte não paga voltou: o motor tira o "all-in"
                 }
+                foreach (var final in p.GetProperty("seats").EnumerateArray())
+                    CheckFinal(type, final, Seats[final.GetProperty("seat").GetInt32()]);
                 Turn = null;
                 break;
             case EventTypes.PlayerHit:
@@ -287,7 +290,18 @@ public sealed class TableModel
         s.HandContrib += p.GetProperty("chipsAdded").GetInt64();
         if (p.GetProperty("action").GetString() == "fold") s.Folded = true;
         else if (s.Stack == 0) s.AllIn = true;
+        CheckFinal(EventTypes.BetPlaced, p, s);
         if (Turn?.Seat == seat) Turn = null;
+    }
+
+    /// <summary>P-28: os valores finais que o evento traz são os que a soma dos eventos dá. Diferença é bug do servidor.</summary>
+    private static void CheckFinal(string type, JsonElement final, SeatModel s)
+    {
+        var status = final.GetProperty("status").GetString();
+        if (final.GetProperty("stack").GetInt64() != s.Stack || final.GetProperty("handContrib").GetInt64() != s.HandContrib
+            || (status == "folded") != s.Folded || (status == "allIn") != (s.AllIn && !s.Folded))
+            throw new InvalidOperationException(
+                $"{type}: valores finais {final.GetRawText()} ≠ stack {s.Stack}, handContrib {s.HandContrib}, folded {s.Folded}, allIn {s.AllIn}");
     }
 
     private void ApplySeatChanged(JsonElement seat)

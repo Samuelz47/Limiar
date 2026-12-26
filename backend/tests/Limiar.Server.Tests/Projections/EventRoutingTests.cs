@@ -28,7 +28,7 @@ public sealed class EventRoutingTests
     private static readonly Dictionary<Type, DomainEvent> Samples = new[]
     {
         (DomainEvent)new HandStarted(Guid.NewGuid(), 3, 0, 1, 10, [1, 2, 3, 4, 5, 0], 35),
-        new AntesPosted([new AntePost(1, 10, false), new AntePost(2, 5, true), new AntePost(3, 10, false)]),
+        new AntesPosted([new AntePost(1, 10, false, 990), new AntePost(2, 5, true, 0), new AntePost(3, 10, false, 990)]),
         new LimitRolled(9),
         new CardsDealt([.. Enumerable.Range(0, 6).Select(s => new DealtHand(s, [C(s), C(1), C(-1)]))], 17),
         new RevealPhaseStarted(40, 1_796_320_810_000),
@@ -53,6 +53,7 @@ public sealed class EventRoutingTests
         new PotsAwarded(false, [new PotAward(0, 250, [0, 1], [new SeatAmount(0, 125), new SeatAmount(1, 125)])],
             [new SeatAmount(0, 505), new SeatAmount(1, 125)]),
         new HandEnded(Guid.NewGuid(), 1_796_320_861_000),
+        new HandCleared(Guid.NewGuid(), 0),
     }.ToDictionary(e => e.GetType());
 
     [Fact]

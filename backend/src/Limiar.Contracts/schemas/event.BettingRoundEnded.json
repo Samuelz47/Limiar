@@ -48,6 +48,44 @@
           "eligibleSeats"
         ]
       }
+    },
+    "seats": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object",
+        "properties": {
+          "seat": {
+            "type": "integer"
+          },
+          "stack": {
+            "type": "integer"
+          },
+          "handContrib": {
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "empty",
+              "waiting",
+              "active",
+              "folded",
+              "stayed",
+              "allIn",
+              "sittingOut"
+            ]
+          }
+        },
+        "required": [
+          "seat",
+          "stack",
+          "handContrib",
+          "status"
+        ]
+      },
+      "default": null
     }
   },
   "required": [

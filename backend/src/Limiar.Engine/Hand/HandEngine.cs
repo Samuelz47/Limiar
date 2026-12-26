@@ -32,7 +32,7 @@ public static class HandEngine
         foreach (var seat in order)
         {
             var amount = Math.Min(setup.Ante, stacks[seat]);
-            posted.Add(new AntePost(seat, amount, AllIn: amount == stacks[seat]));
+            posted.Add(new AntePost(seat, amount, AllIn: amount == stacks[seat], Stack: stacks[seat] - amount));
         }
         events.Add(new AntesPosted(posted.ToImmutable()));
 

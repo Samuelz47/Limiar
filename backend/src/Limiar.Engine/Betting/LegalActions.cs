@@ -23,6 +23,9 @@ public sealed record LegalActions(
     long? MaxRaiseTo,
     long? AllInAmount);
 
+/// <summary>Alvos dos atalhos de aposta (01 §5.2.1): total da aposta do jogador na rodada.</summary>
+public sealed record PotShortcuts(long HalfPotTo, long PotTo);
+
 /// <summary>Regras de legalidade da rodada de apostas (01 §5.2).</summary>
 public static class BettingRules
 {
@@ -52,5 +55,23 @@ public static class BettingRules
             MinRaiseTo: minRaiseTo,
             MaxRaiseTo: minBet is null && minRaiseTo is null ? null : maxTo,
             AllInAmount: open || p.Stack <= toCall ? p.Stack : null);
+    }
+
+    /// <summary>
+    /// Alvos dos atalhos ½ POTE e POTE (01 §5.2.1), como total da aposta na rodada. <c>null</c> se <paramref name="seat"/> não
+    /// pode apostar nem aumentar com valor; senão, sempre um <c>amount</c> legal de Bet/Raise.
+    /// </summary>
+    public static PotShortcuts? Shortcuts(HandState state, int seat)
+    {
+        if (Legal(state, seat) is not { MaxRaiseTo: { } max } legal)
+            return null;
+
+        var min = (legal.MinBet ?? legal.MinRaiseTo)!.Value;
+        var currentBet = state.Betting!.CurrentBet;
+        // MaxRaiseTo existe, então o stack cobre a aposta atual: CallAmount é o toCall inteiro.
+        var potAfterCall = state.Players.Values.Sum(p => p.HandContrib) + legal.CallAmount;
+        return new PotShortcuts(
+            HalfPotTo: Math.Clamp(currentBet + potAfterCall / 2, min, max),
+            PotTo: Math.Clamp(currentBet + potAfterCall, min, max));
     }
 }

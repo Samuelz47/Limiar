@@ -9,7 +9,8 @@ public sealed record HandStarted(
     ImmutableArray<int> Participants, int DeckCount) : DomainEvent;
 
 /// <summary>Ante pago por um assento. <c>AllIn</c> quando o stack acabou no ante (01 §5 passo 1).</summary>
-public readonly record struct AntePost(int Seat, long Amount, bool AllIn);
+/// <param name="Stack">Stack depois do ante (P-28).</param>
+public readonly record struct AntePost(int Seat, long Amount, bool AllIn, long Stack);
 
 /// <summary>Antes debitados, na ordem de ação. Público.</summary>
 public sealed record AntesPosted(ImmutableArray<AntePost> Posted) : DomainEvent;

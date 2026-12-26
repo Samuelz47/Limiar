@@ -55,6 +55,7 @@ UNIONS = {
 NESTED_NAMES = {
     "event.AntesPosted.posted[]": "AntePostedDto",
     "event.BettingRoundEnded.uncalledReturned[]": "UncalledReturnedDto",
+    "event.BettingRoundEnded.seats[]": "SeatChipsDto",
     "event.CardsRevealed.private.reveals[]": "RevealDto",
     "event.PotsAwarded.pots[]": "PotAwardDto",
     "event.PotsAwarded.pots[].winners[]": "PotWinnerDto",
