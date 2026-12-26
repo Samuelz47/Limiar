@@ -162,6 +162,15 @@ key(p) = ( T ≤ L ? 0 : 1,          // válidas antes de estouradas
 | Sair durante a mão | Fold imediato se ainda não desistiu. O stack restante volta para a carteira. O assento fica livre ao fim da mão |
 | Stack 0 ao fim da mão | Fica "sentado fora" e recebe `RebuyOffer` (10 s). Sem recompra → removido da mesa |
 | Recompra/top-up | Só entre mãos. Stack final ≤ buy-in máximo da sala |
+| Servidor cai no meio da mão | A mão é anulada. Cada assento volta ao stack do fim da última mão gravada. Quem já tinha saído não recebe o que deixou no pote (§8.1) |
+
+### 8.1 Mão anulada em que alguém já tinha saído (P-79, D-225)
+
+Se o servidor cai (ou suspende a mesa, `04` A7) no meio de uma mão, a mão é anulada: quem continua na mesa volta ao stack do início dela. Quem **saiu** nessa mão (por escolha ou AFK) já recebeu na carteira o stack menos o que tinha posto no pote, e essa contribuição **não volta**: nem para quem saiu, nem para os outros. Motivo: quem sai dá fold e já tinha perdido essas fichas; a regra nunca cria fichas e não exige guardar em disco a mão em curso.
+
+- **Exemplo:** A, B, C e D começam a mão com 300. A põe 100 no pote e sai: a carteira recebe 200. O servidor cai. B, C e D voltam com 300 cada. No total há 1.100 das 1.200 fichas: as 100 de A saem de circulação.
+- O crash recovery avisa o operador (4404) com esse valor. Por padrão não há ajuste manual.
+- **Testes:** LED-05 (`04` B2) e `RecoveryLedgerAuditTests`.
 
 ---
 
@@ -233,6 +242,16 @@ Regras de arredondamento e segurança:
 - `Est` = 7+3,79 = 10,79 (>L → Beat 1); 5+3,79 = 8,79 (T=8 < 8,79 e round=9 ≠ 8 → Beat 0); 2+3,79 = 5,79 (Beat 1). Média = 0,667.
 - `H = 0,4 × 8/9 + 0,59 × 0,667 = 0,356 + 0,393 =` **0,749**.
 - Com `toCall == 0`: Conservador **Bet ¼ pote** (0,749 ≥ 0,62); Agressivo **Bet ⅜ pote** (0,72 ≤ 0,749 < 0,90); Blefador **Bet ⅜ pote** (≥ 0,62).
+
+### 9.5 Tempo dos bots: o que se aceita (P-06, D-225)
+
+**Fica como está na v1.0:** o bot age entre 2,0 e 4,0 s (`bots.json` `thinkTimeMs`), não estoura o tempo, e a mesa só recebe bots 10 s depois do 1º humano sentado (até 4 assentos, `03` §4).
+
+Um jogador atento pode desconfiar de quais assentos são bots (ex.: um assento que em 20 ações nunca passou de 4,0 s nem agiu antes de 2,0 s). Aceitamos porque o jogo já diz que há bots (`docs/release/faq.md`), nenhuma informação oculta vaza (o bot vê só a projeção do assento) e disfarçar exigiria código, com AFK falso ou esperas longas que atrasam a mesa de todos.
+
+**Quando rever:** quem reconhece bots pode explorá-los, e o custo é da banca. Se o resultado da casa numa sala sair da faixa de `02` §5 (−5% a +5% do volume apostado pelos bots em 7 dias), o Game Designer ajusta primeiro `bots.json`; o tempo só muda se os dados mostrarem que a exploração depende dele.
+
+- **Testes:** `Bot_acts_exactly_after_the_drawn_delay_within_2000_to_4000_ms` (`TableActorBotTests`) e `One_human_gets_three_bots_ten_seconds_after_sitting` (`MatchmakerTests`).
 
 ---
 
@@ -331,3 +350,4 @@ Apostas 2: C aposta 300. D (stack 120) dá all-in de 120. Todos os outros desist
 | 2026-12-05 | D-020 | §9.3: limiares dos 3 perfis recalibrados pelo simulador (M1-T14); média de `netPerHandInAntes` em 13 seeds × 10.000 mãos: −0,01 / +0,08 / −0,23 (antes: −7 / +9 / −3). Exemplo §9.4: Agressivo passa a apostar ¾ pote. `bots.json` e BOT-01 alinhados | Game Designer |
 | 2026-12-21 | D-103 | §9.2–9.4: bots menos agressivos (P-56, M4-T22). Peso de `Beat` 0,6 → 0,59 (desliga o all-in por força), bets menores, raise 2× com limiar 0,93/0,95, call com margem maior. Mãos com all-in no simulador: 83% → 21%. Vale para as três salas. `bots.json` e BOT-01 alinhados | Game Designer |
 | 2026-12-23 | D-174 | §9.1: a semente dos bots é HMAC-SHA256 com segredo do servidor (`04` A3), e não mais `hash(handId, seat, turnId)` (SEC-P09-02). Texto alinhado ao código; nenhuma regra muda | Backend & Engine Dev |
+| 2026-12-26 | D-225 | Regras paradas: §8 e §8.1, mão anulada com saída não devolve a contribuição de quem saiu (P-79); §9.5, tempo dos bots e preenchimento aceitos na v1.0 (P-06). Nenhuma regra muda no código | Game Designer |

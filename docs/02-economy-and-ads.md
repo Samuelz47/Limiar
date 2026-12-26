@@ -34,7 +34,7 @@ Regras:
 ### 3.1 Bônus de cadastro
 | Item | Valor |
 |---|---|
-| Fichas iniciais da conta guest | **2.000** (1 vez por `device_hash`, ver §7) |
+| Fichas iniciais da conta guest | **2.000** (1 vez por `device_hash` e por perfil da loja, ver §7 e §7.1) |
 
 ### 3.2 Login diário (sequência de 7 dias)
 
@@ -79,6 +79,15 @@ App (Lobby)                  Backend                         AdMob
 
 - O callback `onUserEarnedReward` do SDK **não credita nada**: só dispara o polling.
 - Falha de SSV não credita e não consome slot. O nonce expira sozinho.
+
+### 3.5 Vídeo visto e ainda não confirmado (P-197, D-225)
+
+**Aceito na v1.0.** O app consulta o servidor por até 10 s; sem confirmação, mostra "as fichas entram quando o servidor confirmar" e libera o botão. Um novo toque enquanto o primeiro callback não chegou pode devolver a **mesma sessão** (mesmo nonce, se criada há menos de 15 min; o intervalo de 30 s conta do último **crédito**). Aí o jogador vê dois vídeos e recebe um crédito. O outro callback é recusado (`NonceUsed`).
+
+- **Exemplo:** vídeo 1 às 12:00:00, callback atrasado. Às 12:00:20 o jogador toca de novo e vê o vídeo 2. Entram **300** fichas, não 600, e conta **1** dos 3 vídeos do dia: ainda dá para ganhar mais 600 (2 vídeos).
+- Motivo: perde-se cerca de meio minuto num caso raro, nunca ficha nem vaga do dia. Recusar a reabertura prenderia quem fechou o anúncio ou ficou sem anúncio disponível, e um nonce novo faria o mesmo atraso gastar duas vagas do limite.
+- O callback recusado entra na contagem `ssv_invalid` (`04` A5), que **nunca** suspende ninguém.
+- **Testes:** `Thirty_seconds_between_videos_and_the_open_session_is_reused` e o caso de `NonceUsed` em `AdsStoreTests`.
 
 ---
 
@@ -176,6 +185,31 @@ Regras:
 | Recibo falso, repetido ou de outra conta; reembolso depois de gastar; repasse de ficha comprada | §8.5 a §8.7 | API + banco + jobs |
 
 **Reset diário**: não há job. Os limites dependem de `reward_date = data UTC atual`, então "resetar" é simplesmente começar uma data nova. `GET /api/rewards/status` devolve `nextResetUtc` (próxima meia-noite UTC) para o contador do app.
+
+### 7.1 Reinstalar no Android (P-89, D-225)
+
+**Aceito na v1.0.** Reinstalar no Android gera outro `deviceId`. O que protege o bônus:
+
+| Situação ao reinstalar | Resultado |
+|---|---|
+| Conta salva no perfil da loja (o app tenta a loja antes de criar convidado) | Volta a mesma conta, sem bônus novo |
+| Perfil que já usou o bônus, conta excluída há menos de 12 meses | Conta nova com 0 |
+| Convidado sem perfil da loja | Conta nova com 2.000; a anterior fica **inacessível**, com o saldo que tinha |
+
+No último caso o jogador troca a conta por outra de 2.000: não soma. Só ganha quem tinha menos que isso ou quem perde antes as fichas para outra conta, o que os sinais de `04` A5 vigiam. Quem usa vários perfis de jogos fica, sim, com uma conta de 2.000 por perfil novo. O limite continua em 3 contas por IP em 24 h (§7), no máximo **6.000** fichas de bônus por IP por dia; trocar de rede contorna o limite por IP. Motivo: fichas não voltam a ser dinheiro, e fechar a brecha pediria outro identificador de aparelho (dependência e dado pessoal novos).
+
+- **Testes:** `DoD_signup_bonus_once_per_device_hash`, ACC-09 (`ACC_09_no_second_bonus_with_a_used_device_or_a_used_profile`) e o 4º convidado por IP (`429 GUEST_LIMIT`).
+
+### 7.2 Atendimento e vínculo de conta (P-639, D-225)
+
+**O atendimento nunca desfaz, move nem cria vínculo com perfil da loja**, nem à mão no banco, nem entrega o acesso de uma conta a quem escreve. Também não passa fichas ou itens para outra conta. Motivo: um e-mail não prova quem é o dono (nome e saldo aparecem na mesa, e captura de tela se copia), então qualquer exceção seria um caminho para tomar a conta de outra pessoa.
+
+Quem salvou no perfil errado:
+- continua usando a conta no próprio aparelho; o dono daquele perfil também consegue abri-la;
+- a única forma de desfazer é `Perfil → Excluir conta`, que apaga fichas e itens (`03` §3.8.6). Quem tem compra pede o reembolso **antes**, nos termos de §8.6;
+- a conta nova no mesmo aparelho ou perfil nasce sem bônus enquanto durar a marca de 12 meses (`03` §3.8.8).
+
+Vale para a v1.0; um botão de desvincular só entra com spec nova e revisão do Security. **Teste:** não há rota de desvincular (`03` §3.8.3); a regra é de processo e vai para o roteiro de atendimento.
 
 ---
 
@@ -459,3 +493,4 @@ Na tela de compra, antes do botão: quantidade e preço da loja; "Fichas são vi
 | 2026-12-25 | D-211 | §8.2: exceção ao "pago é entregue" no Google Play: o 2º pagamento do mesmo pedido de compra não credita e o Google devolve o dinheiro (IAP-48). Nenhum preço mudou | Backend & Engine Dev (decisão do PO) |
 | 2026-12-25 | D-213 | M4-T43 (P-568, P-596): §8.3 com a regra dos 18 anos na abertura (menor não entra; sem sinal joga e não compra) e o que acontece com conta que já existe; §8.7: o aviso de repasse no reembolso sai em até 10 min, como o código faz (D-210). Nenhum número da economia mudou | Game Designer & Economista |
 | 2026-12-25 | D-216 | §8.5: compra recusada pode ser finalizada na Apple, para não prender o pacote (P-620); no Google nada muda | Game Designer & Economista |
+| 2026-12-26 | D-225 | Regras paradas: §3.5, vídeo não confirmado aceito na v1.0 (P-197); §7.1, bônus em reinstalação no Android aceito (P-89); §7.2, atendimento não mexe em vínculo de conta (P-639). Nenhum valor, limite ou código muda | Game Designer & Economista |
