@@ -185,6 +185,7 @@ public sealed class PreReleaseLogAndAdminTests(PgContainerFixture pg)
             b.UseSetting("PlayerDirectory:Secret", "pre-release-player-directory-secret-0001");
             b.UseSetting("ConnectionStrings:Limiar", connectionString);
             b.UseSetting("Persistence:RecoverEscrowOnStartup", "false");
+            b.UseSetting("Persistence:EnforceProductionProfile", "false"); // banco fictício ou superusuário do contêiner (P-97)
             b.UseSetting("Auth:DevicePepper", ServerFactory.TestPepper);
             b.ConfigureLogging(l => l.AddProvider(_logs));
         }
