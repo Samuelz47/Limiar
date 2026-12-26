@@ -57,7 +57,7 @@ Arquivo: `mobile/lib/app/theme/tokens.dart` (gerado à mão a partir desta tabel
 | `crimson300` | `#D64657` | Texto de perigo sobre fundo escuro |
 | `crimson500` | `#B01F2E` | Estouro, all-in, timer ≤ 3 s |
 | `crimson800` | `#560E17` | Flash de vinheta de estouro |
-| `jade400` | `#47A98C` | Carta −1, "salvo!", confirmação |
+| `jade400` | `#47A98C` | Carta −1, "salvo!", confirmação, timer > 5 s |
 | `jade700` | `#1F5C4B` | Fundo de toast positivo |
 
 Regras:
@@ -796,7 +796,7 @@ Física: `SpringSimulation` + `AnimationController.animateWith` (sem pacote extr
 | **Screen shake: estouro** (sua soma local > L) | 280 ms, 4 ap + `uPulse` carmesim 0 → 0,6 → 0 (350 ms) |
 | **Salvo pelo −1** | Carta −1 com contorno `jade400` pulsando 2× + toast "SALVO!" |
 | **Vitória** | 12 partículas `spark` saindo do pote, `uPulse` dourado 0,35, pop do stack |
-| **Timer** | Anel de **perímetro em pixels** (1 ap de espessura, esvazia no sentido horário a partir do meio do topo): **não** são 24 segmentos (D-049: o perímetro já passou pelo playtest da M3-T15, bloco E). A cor sai dos **segundos restantes** `s = ⌈(deadline − serverNow) / 1000⌉`, nunca da fração do turno: `s > 5` → `gold300`; `s ≤ 5` → `amber500`; `s ≤ 3` → `crimson500` e pulso de escala 1,08 por segundo. Os dígitos dentro do anel seguem a mesma regra, com `crimson300` no lugar de `crimson500` (texto, §2.1). Nunca só cor: o anel também encolhe e pulsa |
+| **Timer** | Anel de **perímetro em pixels** (1 ap de espessura, esvazia no sentido horário a partir do meio do topo): **não** são 24 segmentos (D-049: o perímetro já passou pelo playtest da M3-T15, bloco E). A cor sai dos **segundos restantes** `s = ⌈(deadline − serverNow) / 1000⌉`, nunca da fração do turno: `s > 5` → `jade400` (a cor do jogo, D-239); `s ≤ 5` → `amber500`; `s ≤ 3` → `crimson500` e pulso de escala 1,08 por segundo. Os dígitos dentro do anel seguem a mesma regra, com `crimson300` no lugar de `crimson500` (texto, §2.1). Nunca só cor: o anel também encolhe e pulsa |
 
 ### 5.3 Fila de animação × estado do servidor
 - Os eventos atualizam o **estado** na hora (`TableStore`). As animações rodam numa fila (`AnimationQueue`) por cima.
@@ -899,3 +899,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior da mesa; fora dela, n
 | 2026-12-26 | D-231 | App no contrato da D-228 e no `TableSnapshot.ending` (P-28 a P-30, P-40, P-142, P-151, P-710): §4.1 (atalhos `½ POTE`/`POTE` pelo `legal`, texto por `error.reason`, fichas e `payoutAt` copiados do servidor) e §4.3 (aviso de mesa suspensa e de manutenção). Goldens novos do sheet com atalhos e do aviso. Sem asset novo e sem mudança de `protocolVersion` | Mobile & Game Feel Dev |
 | 2026-12-26 | D-237 | §4.2: tela própria de procura de mesa e cartão de sala sem o "N jogando" (decisões do PO no playtest do iPhone). Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev |
 | 2026-12-26 | D-238 | §3.3: 8 versos em vez de 6; Losangos e Maré refeitos, Eclipse e Portal novos, desenhados por código com a paleta de §2.1 (P-750) | Mobile & Game Feel Dev (decisão do PO) |
+| 2026-12-26 | D-239 | §5.2 e §2.1: o anel do timer é `jade400` acima de 5 s (era `gold300`); os avisos de 5 s (âmbar) e 3 s (carmesim, com pulso) ficam como estavam (P-73) | Mobile & Game Feel Dev (decisão do PO) |
