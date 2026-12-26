@@ -50,7 +50,9 @@ public sealed class ApplePurchaseClient(StoreHttp http, ApplePurchaseOptions opt
         if (t.Text("productId") is not { } sku) return Unexpected("campos faltando");
         var purchase = Read(t, sku, proof, signedAt, origin == Sandbox);
         // Sem o valor não se sabe se foi pago: não credita nem recusa, como no Google. A devolvida vale mesmo sem ele.
-        return purchase is { Money: StoreMoney.Paid, PriceMicros: null } ? Unexpected("transação sem valor") : StoreAnswer.Found(purchase);
+        if (purchase is not { Money: StoreMoney.Paid, PriceMicros: null }) return StoreAnswer.Found(purchase);
+        Unexpected("transação sem valor");
+        return StoreAnswer.Incomplete(purchase with { Money = StoreMoney.Unsettled });
     }
 
     private StorePurchase Read(JsonElement t, string sku, string proof, DateTimeOffset signedAt, bool sandbox)

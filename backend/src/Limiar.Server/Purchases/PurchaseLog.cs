@@ -17,6 +17,9 @@ internal static partial class PurchaseLog
     [LoggerMessage(EventId = 4802, EventName = "PurchaseUnknownSku", Level = LogLevel.Critical, Message = "ALERTA COMPRA: compra na loja {Store} de um SKU fora do economy.json; nada foi gravado, corrija a tabela")]
     public static partial void UnknownSku(ILogger logger, string store);
 
+    [LoggerMessage(EventId = 4802, EventName = "PurchaseWithoutPrice", Level = LogLevel.Critical, Message = "ALERTA COMPRA: compra paga na loja {Store} sem o valor; nada foi gravado, e o servidor tenta de novo")]
+    public static partial void WithoutPrice(ILogger logger, string store);
+
     [LoggerMessage(EventId = 4803, EventName = "PurchaseForged", Level = LogLevel.Warning, Message = "Compra: {Count} {What} da loja {Store} não autênticos desde o último registro")]
     public static partial void Forged(ILogger logger, int count, string what, string store);
 

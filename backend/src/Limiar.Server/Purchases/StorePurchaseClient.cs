@@ -22,7 +22,7 @@ public sealed record StoreAnswer(StoreVerdict Verdict, StorePurchase? Purchase =
     public static readonly StoreAnswer Unavailable = new(StoreVerdict.Unavailable);
     public static StoreAnswer Found(StorePurchase p) => new(StoreVerdict.Found, p);
 
-    /// <summary>Resposta que não dá para creditar, mas que identifica a compra: só serve se ela veio da lista de anuladas.</summary>
+    /// <summary>Resposta que não dá para creditar, mas que identifica a compra: só serve se ela veio da lista de anuladas, ou para avisar o PO (4802, na Apple).</summary>
     public static StoreAnswer Incomplete(StorePurchase p) => new(StoreVerdict.Unavailable, p);
 }
 

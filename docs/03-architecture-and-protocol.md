@@ -983,7 +983,7 @@ Fora `test` e `test_cap`, a recusa gera o alerta 4802: alguém pagou e não rece
 | `quantity` | Sim | Sim: regra do `02` §8.5; o nosso app só pede 1 | `true` |
 | `not_paid` com preço 0 | Sim | Sim: ninguém pagou | `true` |
 | `not_paid` com preço maior que 0 (oferta paga, tipo de produto errado) | Sim | **Dúvida:** produto mal cadastrado por nós | `false` |
-| Paga, mas a resposta veio sem o preço ou com um absurdo | Não | Não: resposta inesperada; tenta de novo, como no Google | `503` |
+| Paga, mas a resposta veio sem o preço ou com um absurdo | Não | Não: resposta inesperada; tenta de novo, como no Google. Fora teste, sai o alerta 4802, no máximo um por hora, sem número de transação: não há linha no banco, e na Apple o dinheiro não volta sozinho (SEC-R255-04) | `503` |
 | `test`, `test_cap` | Sim | Sim: não há dinheiro, e o revisor da Apple pode tentar de novo | `true` |
 | SKU fora da tabela | Não | Não: erro nosso; credita quando a tabela for corrigida | `503` |
 | SKU fora da tabela, já devolvida pela Apple | Não | Sim: o dinheiro já voltou e não há ficha. É a exceção à regra de só finalizar o que foi gravado; sem ela, o app repetiria o recado para sempre (SEC-R255-02) | `true` |
@@ -1114,7 +1114,7 @@ O recibo passa a valer como um dos dois fatos de 3.8.6. O `conta-excluir-achar.s
 | `EventId` | Nível | O quê |
 |---|---|---|
 | 4801 | `Information` | Creditada |
-| 4802 | `Critical` | Paga e não creditada, fora teste (3.9.6) |
+| 4802 | `Critical` | Paga e não creditada, fora teste (3.9.6). Sem linha gravada (SKU fora da tabela; na Apple, resposta sem o preço): no máximo um por hora, por loja e motivo |
 | 4803 | `Warning` | Aviso não autêntico, ou recibo inválido |
 | 4804 | `Critical` | Dívida da conta cruzou 35.000 |
 | 4805 | `Critical` | `refunding` há mais de 48 h |
@@ -1790,4 +1790,4 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 | 2026-12-25 | D-214 | P-572 (Security revisa: dados pessoais e partida da api): §3.8.6 e §5.3, trava de restauração: a api não abre num banco cuja última batida tem mais de 1 hora, e a liberação é explícita e registrada; banco preso não exporta a lista; tabelas `server_heartbeat` e `restore_releases`. P-634: §3.8.3, o corpo do `switch` é de até 1 KB, como no código | Backend & Engine Dev |
 | 2026-12-25 | D-214 | P-572, revisão do Security (`docs/reviews/p572-252-security-review.md`): §3.8.6 e §5: a liberação confere a data da lista reaplicada e a da mais nova, exige a api parada e registra as saídas explícitas; banco sem contas não exporta; limites escritos | Backend & Engine Dev |
 | 2026-12-25 | D-214 | P-572, reconferência do Security (SEC-R572-08 a 10): §3.8.6: saída para banco restaurado sem lista nenhuma, o que cada saída explícita dispensa, e banco sem contas com listas anteriores avisa o monitor | Backend & Engine Dev |
-| 2026-12-25 | D-216 | §3.9.2, §3.9.6 e §3.9.15 (P-620; Security revisa): na Apple, `finish: true` em todo estado final gravado, inclusive recusada e `other_account`, porque a transação não finalizada impede comprar o mesmo pacote de novo; `false` nas recusas com cobrança que podem ser erro nosso, com a tabela por caso, até a Apple devolver o dinheiro; resposta da Apple sem preço → `503` em vez de recusa; IAP-12 e IAP-49; correções da revisão do Security (SEC-R255-01 a 03). Google igual. Sem migração; `protocolVersion` igual | Backend & Engine Dev |
+| 2026-12-25 | D-216 | §3.9.2, §3.9.6 e §3.9.15 (P-620; Security revisa): na Apple, `finish: true` em todo estado final gravado, inclusive recusada e `other_account`, porque a transação não finalizada impede comprar o mesmo pacote de novo; `false` nas recusas com cobrança que podem ser erro nosso, com a tabela por caso, até a Apple devolver o dinheiro; resposta da Apple sem preço → `503` em vez de recusa; IAP-12 e IAP-49; correções da revisão do Security (SEC-R255-01 a 04). Google igual. Sem migração; `protocolVersion` igual | Backend & Engine Dev |

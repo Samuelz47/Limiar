@@ -17,12 +17,12 @@ public sealed class PurchaseService(
     PgPurchaseStore store, IEnumerable<IStorePurchaseClient> clients, EconomyConfig economy, TransferSuspect transfers, PgSecurityJobStore flags,
     TimeProvider time, ILogger<PurchaseService> log, PgWalletService? wallet = null)
 {
-    private static readonly TimeSpan ForgedLogEvery = TimeSpan.FromMinutes(1), UnknownSkuLogEvery = TimeSpan.FromHours(1);
+    private static readonly TimeSpan ForgedLogEvery = TimeSpan.FromMinutes(1), HourlyLogEvery = TimeSpan.FromHours(1);
     private readonly Dictionary<string, IStorePurchaseClient> _clients = clients.ToDictionary(c => c.Store);
     private readonly SemaphoreSlim _calls = new(24, 24);
     private readonly SemaphoreSlim _alerts = new(1, 1);
     private readonly ConcurrentDictionary<string, (int Count, DateTimeOffset Logged)> _forged = new();
-    private readonly ConcurrentDictionary<string, DateTimeOffset> _unknownSku = new();
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _hourly = new();
 
     public PurchaseLimits Limits { get; } = LimitsOf(economy);
 
@@ -60,6 +60,8 @@ public sealed class PurchaseService(
             answer = await client.QueryAsync(proof, sandbox, ct);
         }
         finally { _calls.Release(); }
+        // Paga na Apple e sem o valor: lá o dinheiro não volta sozinho, e sem linha no banco só este alerta chega ao PO (SEC-R255-04).
+        if (answer is { Verdict: StoreVerdict.Unavailable, Purchase: { Store: StorePurchase.Apple, IsTest: false } }) LogHourly(name, PurchaseLog.WithoutPrice);
         if (answer.Purchase is not { } p || (answer.Verdict != StoreVerdict.Found && !voided)) return new ConfirmResult(answer.Verdict);
         if (voided && p is { Store: StorePurchase.Google, TransactionId: not null, Money: StoreMoney.Paid or StoreMoney.Unsettled }) p = p with { Money = StoreMoney.Refunded };
 
@@ -69,7 +71,7 @@ public sealed class PurchaseService(
         switch (r.Outcome)
         {
             case ChipPurchaseOutcome.Credited: PurchaseLog.Credited(log, r.Id!.Value, r.Chips, r.DebtPaid); break;
-            case ChipPurchaseOutcome.UnknownSku: LogUnknownSku(name); return new ConfirmResult(StoreVerdict.Unavailable, r);
+            case ChipPurchaseOutcome.UnknownSku: LogHourly(name, PurchaseLog.UnknownSku); return new ConfirmResult(StoreVerdict.Unavailable, r);
             case ChipPurchaseOutcome.Unsettled: return new ConfirmResult(StoreVerdict.Unavailable, r);
             case ChipPurchaseOutcome.Refunded when r.Reason == "google_paid_after_refund": PurchaseLog.PaidAfterRefund(log, r.Id!.Value); break;
         }
@@ -144,11 +146,11 @@ public sealed class PurchaseService(
         PurchaseLog.Forged(log, state.Count, what, name);
     }
 
-    private void LogUnknownSku(string name)
+    /// <summary>Alerta sem linha no banco: no máximo um por hora, por loja e motivo.</summary>
+    private void LogHourly(string name, Action<ILogger, string> write)
     {
         var now = time.GetUtcNow();
-        if (_unknownSku.TryGetValue(name, out var last) && now - last < UnknownSkuLogEvery) return;
-        _unknownSku[name] = now;
-        PurchaseLog.UnknownSku(log, name);
+        var key = name + "/" + write.Method.Name;
+        if (_hourly.TryGetValue(key, out var last) ? now - last >= HourlyLogEvery && _hourly.TryUpdate(key, now, last) : _hourly.TryAdd(key, now)) write(log, name);
     }
 }
