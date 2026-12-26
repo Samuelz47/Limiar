@@ -2,7 +2,9 @@
 
 **Data:** 2026-12-25 · **Commit revisto:** `cb89c2b` · **Veredito:** aprovado com condições, sem veto. As correções do app estão na mesma branch, cada uma com teste.
 
-**2ª conferência:** as correções foram conferidas em `b87fe25` e **aprovadas**; ela achou três pontos Info (08 a 10), corrigidos depois. As correções de 02 e 08 a 10 e a **ligação da idade** (M4-T43) entraram depois de `b87fe25` e **ainda não tiveram conferência**.
+**2ª conferência:** as correções foram conferidas em `b87fe25` e **aprovadas**; ela achou três pontos Info (08 a 10), corrigidos depois. 
+
+**3ª conferência:** a **ligação da idade** (M4-T43) e as correções de 02 e 08 a 10 foram conferidas em `09acc3b` e **aprovadas para o merge**. Ela achou 11 a 15, corrigidos depois, sem nova conferência.
 
 | ID | Sev. | Achado | Correção |
 |---|---|---|---|
@@ -16,11 +18,18 @@
 | SEC-R253-08 | Info | A troca de conta não cancelava o prazo de 3 s, que podia soltar a cobrança da conta nova | O prazo é cancelado na troca |
 | SEC-R253-09 | Info | Um cancelamento atrasado e sem produto valia para outra cobrança e afirmava "Nada foi cobrado" | Com uma cobrança vencida sem resposta, o desfecho sem produto solta a tela sem afirmar nada (`05` §4.10.1) |
 | SEC-R253-10 | Info | "Pedir para comprar" sem resposta, esquecido na tela, deixava de gerar o aviso ao excluir a conta | O app lembra a pendência, até a entrega ou até fechar, só para esse aviso |
+| SEC-R253-11 | Info | Duas ligações sem teste: parar a retomada quando o lobby sai da tela, e reler o código da conta no bloqueio | Um teste de cada na montagem real |
+| SEC-R253-12 | Baixo | A Política omitia o comprovante da compra, que o servidor guarda e o formulário declara | Política §4.3 e §11 |
+| SEC-R253-13 | Baixo | "O que foi pago é entregue" tem duas exceções no servidor | Termos §5 dizem quais são e como o dinheiro volta em cada loja |
+| SEC-R253-14 | Info | Em dois casos raros, "Nada foi cobrado" ainda podia aparecer para a cobrança errada; nenhuma ficha se perde | A marca de cobrança sem resposta só sai com o desfecho da própria |
+| SEC-R253-15 | Info | "3 compras por dia" e "três reembolsos" sem o período; aviso velho na ficha da loja | Política §6 e `ficha-da-loja.md` |
 
 ## Conferido
+- **Idade e compra:** só abre com `adult`, reconferido antes do servidor e da loja; `minor` bloqueia o app e não cobra; com o jogo bloqueado, a retomada não roda; pagamento em voo é entregue na próxima abertura liberada. Nenhuma trava se perdeu no merge.
+- **Prazos e dados dos textos** batem com o servidor.
 - **`com.android.billingclient:billing:9.1.0`** traz `play-services-location` 19.0.0, mas nenhuma permissão de localização nem `AD_ID`. A única permissão da própria biblioteca é `com.android.vending.BILLING`. Nos AARs que ela puxa, o DataTransport pede `INTERNET` (o app já declara) e `ACCESS_NETWORK_STATE`.
 
-## Ligação da idade (sem conferência)
+## Ligação da idade
 - `AgePurchaseGate` (`core/purchases/age_purchase_gate.dart`) sobre o `AgeController`, montado no `buildServices`; sem ele, a trava fica fechada. Testes na montagem real em `mobile/test/app/age_purchase_test.dart`; tirar a ligação faz 5 deles falharem.
 
 ## Não provado

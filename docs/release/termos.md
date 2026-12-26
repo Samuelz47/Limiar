@@ -46,7 +46,7 @@ Ao instalar ou usar o Limiar ("o jogo"), você aceita estes Termos. Como tratamo
 - Tudo o que se compra com dinheiro também se consegue jogando de graça.
 - **Proteção contra fraude:** nos 7 dias depois da sua primeira compra, dá para fazer no máximo **3 compras a cada 24 horas** (vale também para contas novas no mesmo aparelho).
 - Você pode comprar numa conta convidada. Sem salvar a conta (seção 9), se perder a conta, perde também as fichas compradas: a loja não as recupera sozinha.
-- Ao pagar, você recebe as fichas na conta que fez o pedido. Um pagamento pendente só vira fichas quando a loja confirmar, e **o que foi pago é entregue**.
+- Ao pagar, você recebe as fichas na conta que fez o pedido. Um pagamento pendente só vira fichas quando a loja confirmar, e **o que foi pago é entregue**. Há duas exceções: se a conta foi excluída antes de o pagamento ser confirmado, ou se o Google receber dois pagamentos do mesmo pedido. Nelas não há fichas: o Google devolve o dinheiro sozinho, e na App Store você pede o reembolso à Apple.
 - Podemos pausar ou encerrar a venda a qualquer momento. As fichas já compradas continuam suas.
 
 ### 5.1 Desistência (7 dias) e reembolso

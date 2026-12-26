@@ -61,7 +61,7 @@ O pagamento é feito **só pela App Store ou pelo Google Play**: **nós não rec
 
 | Dado | O que é |
 |---|---|
-| Compra | A conta, o pacote, o número de fichas, o preço, a moeda e o país da loja, a loja, o número da transação, a situação e as datas |
+| Compra | A conta, o pacote, o número de fichas, o preço, a moeda e o país da loja, a loja, o número e o comprovante da transação (um código da loja, sem dado do cartão), a situação e as datas |
 | Pedido de compra | Quando você toca em comprar, o servidor cria um código que liga a compra à sua conta, com a hora e o código embaralhado do aparelho (4.2), mesmo que você desista |
 | Reembolso e fichas a devolver | Se a loja devolveu o dinheiro e quantas fichas ainda faltam descontar |
 | Atendimento da compra | Cada reembolso ou revisão que fazemos à mão, com a data, o motivo e quem operou |
@@ -139,7 +139,7 @@ Onde a base é o legítimo interesse, usamos só o necessário. Você pode se op
 
 ## 6. Regras automáticas
 
-O jogo não abre se a loja informar que você é menor de 18 anos (seção 2). Outras decisões também são automáticas: limitar a criação de contas por rede, dar o bônus de boas-vindas uma vez por aparelho e não sentar na mesma mesa contas do mesmo aparelho ou rede. Com a compra de fichas, também limitar a 3 compras por dia quem está na primeira semana comprando e suspender compras novas depois de três reembolsos. Os sinais de abuso **não punem ninguém sozinhos**: uma pessoa analisa antes. Você pode pedir a **revisão** de qualquer decisão automática pelo nosso e-mail (art. 20 da LGPD). No caso da idade, a revisão explica a decisão; quem corrige a informação é a loja.
+O jogo não abre se a loja informar que você é menor de 18 anos (seção 2). Outras decisões também são automáticas: limitar a criação de contas por rede, dar o bônus de boas-vindas uma vez por aparelho e não sentar na mesma mesa contas do mesmo aparelho ou rede. Com a compra de fichas, também limitar a 3 compras a cada 24 horas quem está na primeira semana comprando e suspender compras novas depois de três reembolsos em 180 dias. Os sinais de abuso **não punem ninguém sozinhos**: uma pessoa analisa antes. Você pode pedir a **revisão** de qualquer decisão automática pelo nosso e-mail (art. 20 da LGPD). No caso da idade, a revisão explica a decisão; quem corrige a informação é a loja.
 
 ## 7. Anúncios do Google (AdMob)
 
@@ -245,7 +245,7 @@ Esta seção vale para o jogo **Limiar**, do **Mast Studio**.
 - A resposta ao e-mail é sempre a mesma, exista ou não a conta, e você pode mandar o código da conta ou mais informações.
 - Conta suspensa também pode ser excluída, pelo site.
 
-**O que é apagado:** o vínculo com o perfil de jogos, os acessos, os itens, as sessões de anúncio, o registro de bônus e vídeos e a carteira. As **fichas que sobram, inclusive as compradas, são perdidas**. Excluir não é pedir reembolso. Se você quer reembolso, **peça antes de excluir** (Termos §5.1): depois da exclusão, só o número do recibo localiza a compra.
+**O que é apagado:** o vínculo com o perfil de jogos, os acessos, os itens, as sessões de anúncio, o registro de bônus e vídeos, a carteira e o comprovante e o país guardados com as compras. As **fichas que sobram, inclusive as compradas, são perdidas**. Excluir não é pedir reembolso. Se você quer reembolso, **peça antes de excluir** (Termos §5.1): depois da exclusão, só o número do recibo localiza a compra.
 
 **O que fica, e por quê:**
 

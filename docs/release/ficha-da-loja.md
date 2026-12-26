@@ -2,7 +2,7 @@
 
 > Textos para colar no Google Play Console e no App Store Connect. O nome **Limiar** e o estúdio **Mast Studio** foram decididos (D-176); a busca de marca está em `busca-de-marca.md`. Fontes e riscos: `README.md`.
 >
-> ⏳ As frases sobre **compra de fichas** só valem quando essa função estiver no app enviado (M4-T39/T40); salvar a conta já está no app (M4-T34). O app é lançado com a venda de fichas ligada (decisão do PO).
+> A compra de fichas (M4-T39, M4-T40) e salvar a conta (M4-T34) já estão no app. Ele é lançado com a venda de fichas ligada (decisão do PO).
 
 ## Identidade
 
