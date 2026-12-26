@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:limiar/contracts/contracts.dart';
 import 'package:limiar/core/net/hub_client.dart';
 import 'package:limiar/core/time/server_clock.dart';
+import 'package:limiar/features/table/layout/table_clock.dart';
 import 'package:limiar/features/table/state/table_reducer.dart';
 import 'package:limiar/features/table/state/table_state.dart';
 import 'package:limiar/features/table/state/table_store.dart';
@@ -44,7 +45,10 @@ void main() {
 
     ProviderContainer buildContainer() {
       final c = ProviderContainer(
-        overrides: [tableEventsProvider.overrideWithValue(hub.events)],
+        overrides: [
+          tableEventsProvider.overrideWithValue(hub.events),
+          serverClockProvider.overrideWithValue(hub.clock),
+        ],
       );
       c.listen(tableStoreProvider, (_, __) {});
       return c;
@@ -137,7 +141,12 @@ void main() {
     setUp(() {
       events = StreamController<EventEnvelope>.broadcast(sync: true);
       container = ProviderContainer(
-        overrides: [tableEventsProvider.overrideWithValue(events.stream)],
+        overrides: [
+          tableEventsProvider.overrideWithValue(events.stream),
+          serverClockProvider.overrideWithValue(
+            ServerClock(localNow: () => 1796320800000),
+          ),
+        ],
       );
       container.listen(tableStoreProvider, (_, __) {});
     });

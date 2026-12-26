@@ -904,6 +904,41 @@ final class HandEndedPayload extends ServerEventPayload {
   String toString() => 'HandEndedPayload(${toJson()})';
 }
 
+/// Schema `event.TableSnapshot.private.ending`.
+final class HandEndingDto {
+  const HandEndingDto({
+    required this.payoutAt,
+    required this.nextHandAt,
+  });
+
+  factory HandEndingDto.fromJson(Map<String, dynamic> json) => HandEndingDto(
+        payoutAt: reqField(json, 'payoutAt', asInt),
+        nextHandAt: reqField(json, 'nextHandAt', asInt),
+      );
+
+  final int payoutAt;
+  final int nextHandAt;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'payoutAt': payoutAt,
+        'nextHandAt': nextHandAt,
+      };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HandEndingDto &&
+          deepEquals(other.payoutAt, payoutAt) &&
+          deepEquals(other.nextHandAt, nextHandAt);
+
+  @override
+  int get hashCode => Object.hashAll(
+      <Object?>[HandEndingDto, deepHash(payoutAt), deepHash(nextHandAt)]);
+
+  @override
+  String toString() => 'HandEndingDto(${toJson()})';
+}
+
 /// Schema `event.HandStarted`.
 final class HandStartedPayload extends ServerEventPayload {
   const HandStartedPayload({
@@ -2556,6 +2591,7 @@ final class TableSnapshotPayload extends ServerEventPayload {
     required this.turn,
     required this.reveal,
     required this.currentBet,
+    this.ending,
   });
 
   factory TableSnapshotPayload.fromJson(Map<String, dynamic> json) =>
@@ -2577,6 +2613,8 @@ final class TableSnapshotPayload extends ServerEventPayload {
         reveal:
             optField(json, 'reveal', (v) => RevealWindowDto.fromJson(asMap(v))),
         currentBet: reqField(json, 'currentBet', asInt),
+        ending:
+            optField(json, 'ending', (v) => HandEndingDto.fromJson(asMap(v))),
       );
 
   final int protocolVersion;
@@ -2594,6 +2632,7 @@ final class TableSnapshotPayload extends ServerEventPayload {
   final TurnDto? turn;
   final RevealWindowDto? reveal;
   final int currentBet;
+  final HandEndingDto? ending;
 
   @override
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -2612,6 +2651,7 @@ final class TableSnapshotPayload extends ServerEventPayload {
         'turn': switch (turn) { final v? => v.toJson(), null => null },
         'reveal': switch (reveal) { final v? => v.toJson(), null => null },
         'currentBet': currentBet,
+        if (ending case final v?) 'ending': v.toJson(),
       };
 
   @override
@@ -2632,7 +2672,8 @@ final class TableSnapshotPayload extends ServerEventPayload {
           deepEquals(other.pots, pots) &&
           deepEquals(other.turn, turn) &&
           deepEquals(other.reveal, reveal) &&
-          deepEquals(other.currentBet, currentBet);
+          deepEquals(other.currentBet, currentBet) &&
+          deepEquals(other.ending, ending);
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
@@ -2651,7 +2692,8 @@ final class TableSnapshotPayload extends ServerEventPayload {
         deepHash(pots),
         deepHash(turn),
         deepHash(reveal),
-        deepHash(currentBet)
+        deepHash(currentBet),
+        deepHash(ending)
       ]);
 
   @override

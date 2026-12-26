@@ -79,8 +79,10 @@ public sealed record RevealWindowDto(long Deadline, IReadOnlyList<int> ReadySeat
 /// <summary>
 /// Estado completo projetado para um assento (docs/03 §3.6). Fora de uma mão, os campos de mão são nulos.
 /// <c>Reveal</c> só é preenchido em <c>Dealing.ChoosingReveal</c>; nas outras fases sai como <c>null</c>.
+/// <c>Ending</c> só é preenchido com a mão liquidada (<c>Showdown</c> ou <c>Payout</c>).
 /// </summary>
 public sealed record TableSnapshotPayload(
     int ProtocolVersion, string Tier, long Ante, string Phase, string? Step, int? ButtonSeat,
     int? HandNumber, int? Limit, int DeckCount, int YourSeat,
-    IReadOnlyList<SeatDto> Seats, IReadOnlyList<PotDto> Pots, TurnDto? Turn, RevealWindowDto? Reveal, long CurrentBet);
+    IReadOnlyList<SeatDto> Seats, IReadOnlyList<PotDto> Pots, TurnDto? Turn, RevealWindowDto? Reveal, long CurrentBet,
+    HandEndingDto? Ending = null);

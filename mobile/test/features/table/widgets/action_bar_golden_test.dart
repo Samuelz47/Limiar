@@ -57,6 +57,16 @@ void main() {
         await t.pump();
       },
     ),
+    (
+      'sheet_atalhos',
+      myTurn(bettingState(), phase: 'Betting', legal: kLegalShortcuts),
+      (t) async {
+        await t.tap(find.byKey(ActionKeysUi.bet));
+        await t.pump();
+        await t.tap(find.byKey(const Key('sheet-half-pot')));
+        await t.pump();
+      },
+    ),
   ];
 
   for (final (name, size, dpr, safe) in screens) {

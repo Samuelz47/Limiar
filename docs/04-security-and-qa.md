@@ -346,6 +346,7 @@ Framework: xUnit + FluentAssertions + FsCheck. Todo teste usa `SeededRandomSourc
 | PROJ-06 | Reconexão no meio da mão (nova conexão) | `TableSnapshot` correto; a conexão antiga não recebe mais nada |
 | PROJ-07 | `TableSnapshot` de S em `Dealing.ChoosingReveal` (`03` §3.6 `reveal`), com o mesmo estado público (mesmo `stateVersion` e `serverTime`) e escolhas diferentes dos outros assentos: (a) outro assento escolheu slot 0 × slot 2; (b) outro assento escolheu e trocou × só escolheu; (c) S ainda não escolheu × S escolheu | (a) e (b): snapshot de S idêntico byte a byte. `reveal.readySeats` = assentos com `PlayerReady` nesta mão; `reveal.deadline` = `RevealPhaseStarted.deadline`; `reveal.yourChoice` = `{slot:null}` → `{slot:n}` só para S; em qualquer outra fase `reveal: null` |
 | PROJ-08 | Mesmas fichas e apostas, cartas diferentes: `AntesPosted`, `BetPlaced`, `BettingRoundEnded` e `HandEnded` | Payloads idênticos (os valores finais e o `payoutAt` não dependem de cartas) |
+| PROJ-09 | `TableSnapshot.ending` (`03` §3.6, D-231) em `Showdown`, em `Payout` (inclusive por W.O.) e nas outras fases | Só `payoutAt` e `nextHandAt`, iguais aos do `HandEnded`; `null` fora da mão liquidada (`FinalValuesTests.Snapshot_ending_*`) |
 | HUB-01 | Comando com `tableId` de outra mesa | `NOT_SEATED` + log de segurança |
 | HUB-02 | Mesmo `commandId` 2× | Mesmo ack, efeito aplicado 1 vez |
 | HUB-03 | 50 comandos em 1 s | `RATE_LIMITED`; desconexão no 3º excesso |
@@ -454,6 +455,8 @@ Violação → o simulador para, grava `failure-<seed>-<handNumber>.json` (estad
 | MOB-10 | Widget | `none`, erro da ponte, ponte ausente e 2 min sem resposta entram; o botão `ENTRAR SEM CONFIRMAR` só aparece aos 10 s |
 | MOB-11 | Widget | Resposta atrasada depois de entrar: `minor` derruba o hub e bloqueia; `adult` só libera a compra; depois de um `minor`, `none` não desbloqueia. Renovação ou criação de conta em voo é gravada e não entrega token; vídeo entre a sessão e o anúncio não abre; dois pedidos: o `adult` velho não desfaz o `minor` novo |
 | MOB-12 | Widget | Tela de bloqueio: textos, `CONFERIR DE NOVO`, e-mail e código da conta (só se houver); 360×640 com texto 1,3 e iPad sem estouro; `AGE_SIGNAL_FAKE` ignorado em `prod` |
+| MOB-13 | Unit/integração | Contrato da D-228 e D-231: o app copia `stack`, `handContrib` e `status`; `handCleared` limpa a mesa; `Showdown` → `Payout` no `payoutAt` pelo `ServerClock`, ao vivo e depois de reconectar; sem os campos novos (servidor antigo) as 20 fixtures ainda chegam ao snapshot final (`table_contract_test`, `table_replay_test`) |
+| MOB-14 | Widget/golden | Aviso de mesa (`05` §4.3): `TABLE_SUSPENDED` e `DRAINING` uma vez por mesa, também depois do snapshot e antes de o app existir; código desconhecido ignorado; o voltar do sistema só fecha o aviso (`table_notice_test`) |
 
 ## Changelog
 | Data | ID | Resumo | Autor |

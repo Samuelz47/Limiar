@@ -32,6 +32,19 @@ abstract final class ActionKeys {
   static const String rebuy = 'rebuy';
 }
 
+/// Quanto fica o toast com motivo (`error.reason`): é sobre dinheiro e tem duas frases.
+const Duration kReasonToastDuration = Duration(seconds: 6);
+
+/// Texto do `error.reason` (`docs/03` §3.4), ou `null` para motivo ausente ou desconhecido (aí vale
+/// o texto do `code`).
+String? actionReasonText(String? reason) => switch (reason) {
+      ErrorReasons.rebuyPending =>
+        'A recompra não entrou na mesa. Se o valor saiu da carteira, ele volta sozinho.',
+      ErrorReasons.tableSuspended =>
+        'Esta mesa vai encerrar. Não há recompra nela.',
+      _ => null,
+    };
+
 /// Texto PT-BR de um erro de comando de mesa (`docs/03` §3.4). Texto próprio do app: a mensagem
 /// do servidor não vai direto para a tela.
 String actionErrorText(String code) => switch (code) {
@@ -245,21 +258,24 @@ class ActionController extends Notifier<ActionUiState> {
     }
     if (!ref.mounted) return false;
     final ok = ack != null && ack.ok;
+    var duration = kToastDuration;
     if (!ok && error == null) {
-      error = actionErrorText(ack?.error?.code ?? '');
+      final reason = actionReasonText(ack?.error?.reason);
+      if (reason != null) duration = kReasonToastDuration;
+      error = reason ?? actionErrorText(ack?.error?.code ?? '');
     }
     state = state.copyWith(
       sending: null,
       actedTurn: ok && turn != null ? turn : state.actedTurn,
     );
-    if (error != null) _showToast(error);
+    if (error != null) _showToast(error, duration);
     return ok;
   }
 
-  void _showToast(String text) {
+  void _showToast(String text, Duration duration) {
     _toastTimer?.cancel();
     state = state.copyWith(toast: text);
-    _toastTimer = Timer(kToastDuration, () {
+    _toastTimer = Timer(duration, () {
       if (ref.mounted) state = state.copyWith(toast: null);
     });
   }

@@ -49,6 +49,8 @@ import '../table/widgets/settings_sheet.dart';
 import 'lobby_controller.dart';
 import 'lobby_screen.dart';
 import 'rooms.dart';
+import 'table_notice_host.dart';
+import 'table_notices.dart';
 
 /// Novas consultas do saldo depois da volta da mesa (P-483), enquanto o servidor ainda mostrar
 /// fichas em jogo (`inPlay` > 0): o ack do `LeaveTable` e o `PlayerRemoved` chegam antes do
@@ -108,6 +110,7 @@ class LobbyFlow extends StatefulWidget {
 
 class _LobbyFlowState extends State<LobbyFlow> {
   late final LobbyController _controller;
+  late final TableNotices _notices;
   late final ProviderContainer _container;
   late final ProviderSubscription<TableState?> _store;
   StreamSubscription<HubStatus>? _statusSub;
@@ -178,6 +181,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
       ..addListener(_onSeatChange)
       ..addListener(_forgetTable)
       ..addListener(_ensureTable);
+    _notices = TableNotices(hub: widget.hub, lobby: _controller);
     _statusSub = widget.hub.statusChanges.listen((s) {
       if (s == HubStatus.connected) _ensureTable();
       // `closed` e a volta dele mudam quem atende o voltar do sistema na mesa.
@@ -390,6 +394,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
     unawaited(_statusSub?.cancel());
     _auth?.removeListener(_onCoverChange);
     _recheck?.cancel();
+    _notices.dispose();
     _controller
       ..removeListener(_onSeatChange)
       ..removeListener(_forgetTable)
@@ -420,27 +425,34 @@ class _LobbyFlowState extends State<LobbyFlow> {
         store: _equipped,
         child: _ReduceMotionScope(
         child: PixelGrid(
-        child: ListenableBuilder(
-          listenable: _controller,
-          builder: (context, _) {
-            if (_controller.inLobby) return _lobbyPage();
-            _page = LobbyPage.lobby; // sentou: ao voltar, abre o lobby
-            final table = TableScreen(
-              error: _controller.error,
-              covered: _covered,
-              onLeave: _controller.phase == LobbyPhase.leaving
-                  ? null
-                  : _controller.leave,
-            );
-            final probe = _probe;
-            if (probe == null) return table;
-            return Stack(
-              fit: StackFit.expand,
-              children: [table, SyncProbeBadge(probe: probe)],
-            );
-          },
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            ListenableBuilder(
+              listenable: Listenable.merge(<Listenable>[_controller, _notices]),
+              builder: (context, _) {
+                if (_controller.inLobby) return _lobbyPage();
+                _page = LobbyPage.lobby; // sentou: ao voltar, abre o lobby
+                final table = TableScreen(
+                  error: _controller.error,
+                  covered: _covered,
+                  noticeOpen: _notices.current != null,
+                  onLeave: _controller.phase == LobbyPhase.leaving
+                      ? null
+                      : _controller.leave,
+                );
+                final probe = _probe;
+                if (probe == null) return table;
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [table, SyncProbeBadge(probe: probe)],
+                );
+              },
+            ),
+            TableNoticeHost(notices: _notices),
+          ],
         ),
-      ),
+        ),
       ),
       ),
     );
@@ -452,8 +464,8 @@ class _LobbyFlowState extends State<LobbyFlow> {
   Widget _withSettings(VoidCallback back, Widget page) => PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {
-          // a tela de conta por cima trata o voltar dela
-          if (didPop || _accountCovers) return;
+          // a tela de conta e o aviso de mesa por cima tratam o voltar deles
+          if (didPop || _accountCovers || _notices.current != null) return;
           _container.read(settingsSheetOpenProvider) ? _closeSettings() : back();
         },
         child: Stack(
@@ -481,7 +493,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
     Widget inner(Widget page) => PopScope(
           canPop: false,
           onPopInvokedWithResult: (didPop, _) {
-            if (!didPop && !_accountCovers) back();
+            if (!didPop && !_accountCovers && _notices.current == null) back();
           },
           child: page,
         );

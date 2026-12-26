@@ -317,7 +317,7 @@ Depois que o estorno se resolve, a repetição do mesmo `commandId` devolve só 
 5. **`playerId` opaco.** Ver §3.5: id por mesa, sem relação com `userId` e sem distinguir bot de humano.
 6. **Fim da mão explícito** (P-29, D-228). Todo `HandCleanup` emite primeiro **um** `SeatChanged` com `"handCleared": true`, mesmo que nenhum assento mude. É o sinal para tirar da mesa cartas, potes, limite e contribuições (volta a `WaitingForPlayers`), sem olhar a troca do `handId`. O `seat` dele é o do botão da mão, com o estado público normal: nada nele fala da mão que acabou, e o frame é o mesmo para todos. Os outros assentos que mudaram vêm nos `SeatChanged` seguintes. Fora do cleanup o campo não existe.
 7. **Fichas em valor final** (P-28, D-228). `stack`, `handContrib` e `status` são os do assento logo depois do evento: o cliente copia, não soma `amount` nem `chipsAdded`. Em `BettingRoundEnded`, `seats` traz todos os assentos da mão, na ordem de ação, já com a aposta não paga devolvida; o `roundContrib` de todos volta a 0.
-8. **`Showdown` → `Payout`** (P-30, D-228). `payoutAt` é o instante, no relógio do servidor, em que a fase passa a `Payout`; é o mesmo que decide a `phase` do snapshot. Por W.O., a mão já termina em `Payout` e `payoutAt` é o `serverTime` do evento. Quem recebe um snapshot em `Showdown` ainda não tem esse horário (P-710).
+8. **`Showdown` → `Payout`** (P-30, D-228). `payoutAt` é o instante, no relógio do servidor, em que a fase passa a `Payout`; é o mesmo que decide a `phase` do snapshot. Por W.O., a mão já termina em `Payout` e `payoutAt` é o `serverTime` do evento. Quem recebe um snapshot com a mão liquidada tem os mesmos dois horários em `ending` (P-710, D-231).
 9. **Mesa suspensa** (P-151, D-228). Quando a mesa é suspensa (`04` A7.2), as conexões dela recebem uma vez `ServerNotice { "code": "TABLE_SUSPENDED" }`, com o `tableId` da mesa e `stateVersion` 0 (fora da sequência, não abre buraco), antes do `PlayerRemoved`. Quem reconecta antes de sair recebe o aviso logo depois do snapshot; pode chegar repetido. O que ele quer dizer: a mesa encerra no fim da mão por falha do servidor, a mão em andamento não conta no dinheiro, e o valor devolvido é o último gravado, que pode diferir do stack na tela.
 
 Os campos da D-228 são **aditivos**: opcionais no schema, sempre enviados pelo servidor, ignorados pelo app que não os conhece. Por isso não há tipo de evento novo nem mudança de `protocolVersion`.
@@ -350,11 +350,13 @@ Os campos da D-228 são **aditivos**: opcionais no schema, sempre enviados pelo 
     "turn": { "turnId": 63, "seat": 0, "phase": "HitOrStay", "bettingRound": null, "deadline": 1796320807000,
               "legal": { "canHit": true, "canStay": true } },
     "reveal": null,
-    "currentBet": 0
+    "currentBet": 0,
+    "ending": null
   }
 }
 ```
 
+- `ending` (P-710, D-231): `{ "payoutAt": 1796320859000, "nextHandAt": 1796320861000 }` com a mão liquidada (`phase` = `Showdown` ou `Payout`); `null` nas outras fases. São os mesmos valores do `HandEnded` daquela mão (regra 8), e nada além deles. Opcional no schema: o app antigo ignora, e o app novo em servidor antigo, sem o campo, fica como antes. Sem mudança de `protocolVersion`.
 - `turn`: turno aberto em `Betting` ou `HitOrStay` (mesma forma do payload de `TurnStarted`; `legal` só se `turn.seat == yourSeat`). `null` nas outras fases, inclusive em `Dealing.ChoosingReveal`, que não tem turno por assento.
 - `reveal` (D-024): janela de escolha da carta revelada. Preenchido **só** com `phase: "Dealing"` e `step: "ChoosingReveal"`; `null` em qualquer outra fase. Serve para quem reconecta (ou chama `Resync`) durante a janela saber o prazo e se ainda precisa escolher:
 
@@ -1857,3 +1859,4 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 | 2026-12-26 | D-223 | P-654 (Security revisa): §5.3, o backup diário respeita a trava de restauração: banco preso, sem a trava ou ilegível não gera dump nem apaga cópia antiga. P-692 (SEC-PRE-02): §3.8.6, destino com arquivos que o `crypt` não abre não passa por "nunca houve lista" | Backend & Engine Dev |
 | 2026-12-26 | D-228 | §3.4, §3.5 e §3.6 (Security revisa, toca a projeção): o app para de fazer conta de fichas. Valores finais de fichas em `AntesPosted`, `BetPlaced` e `BettingRoundEnded` (P-28); `SeatChanged.handCleared` (P-29); `HandEnded.payoutAt` (P-30); `halfPotTo`/`potTo` no `Legal` (P-40, conta em `01` §5.2.1); o estouro da própria mão (P-50) segue sem sinal do servidor (`04` A2.1); `error.reason` na recompra (P-142) e `ServerNotice TABLE_SUSPENDED` (P-151). Campo ou motivo no lugar de evento ou código novo porque o app instalado e o da `main` seguem funcionando sem mudança. `protocolVersion` igual | Backend & Engine Dev |
 | 2026-12-26 | D-229 | P-690, P-694 e P-695 (Security revisa): §7, `/admin` só por loopback, de dentro do container da api; §5.3 e §7, perfil de produção do banco ligado por padrão em todo ambiente que não seja `Development` nem `Staging`, com aviso no log para nome desconhecido; §3.9.9, §3.9.10, §3.9.15 e §5.2, a compra em dúvida grava quem a apresentou (migração `PurchasePresenter`) e o ensaio do `compra creditar` avisa devolução parcial, dívida e suspensão; IAP-53. `protocolVersion` igual | Backend & Engine Dev |
+| 2026-12-26 | D-231 | §3.6 (Security revisa, toca a projeção): `TableSnapshot.ending { payoutAt, nextHandAt }` com a mão liquidada, `null` nas outras fases, mesmos valores do `HandEnded` (P-710). Opcional no schema; `protocolVersion` igual | Backend & Engine Dev + Mobile & Game Feel Dev |

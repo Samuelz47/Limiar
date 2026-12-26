@@ -6,6 +6,18 @@ library;
 /// `pv` enviado na conexão (`wss://…/hubs/table?access_token=<JWT>&pv=1`, docs/03 §3.1).
 const int kProtocolVersion = 1;
 
+/// `ErrorDto.reason` (docs/03 §3.4): detalha o `code` sem mudá-lo. Motivo desconhecido se ignora.
+abstract final class ErrorReasons {
+  static const String rebuyPending = 'REBUY_PENDING';
+  static const String tableSuspended = 'TABLE_SUSPENDED';
+}
+
+/// `ServerNotice.code` (docs/03 §3.6). Código desconhecido se ignora.
+abstract final class NoticeCodes {
+  static const String tableSuspended = 'TABLE_SUSPENDED';
+  static const String draining = 'DRAINING';
+}
+
 /// Códigos de `ErrorDto.code` (docs/03 §3.4). O texto da mensagem é sempre genérico: a UI
 /// escolhe o texto em PT-BR pelo código, nunca exibe `message`.
 abstract final class ErrorCodes {

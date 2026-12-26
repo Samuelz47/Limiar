@@ -82,6 +82,69 @@ public sealed class FinalValuesTests
     }
 
     [Fact]
+    public async Task Snapshot_ending_repeats_HandEnded_in_showdown_and_payout_and_is_null_elsewhere()
+    {
+        await using var t = new ProjectionTable(11);
+        await t.StartSixHandedAsync();
+        var during = new HashSet<string>();
+        await t.PlayHandAsync(HandScript.ToShowdown(), async _ =>
+        {
+            var snap = Payload(await t.SnapshotAsync(0));
+            during.Add(snap.GetProperty("phase").GetString()!);
+            Assert.Equal(JsonValueKind.Null, snap.GetProperty("ending").ValueKind);
+        });
+        Assert.Superset(new HashSet<string> { "Dealing", "Betting", "HitOrStay" }, during);
+        var ended = Payload(Assert.Single(t.HandFrames, f => f.Type == EventTypes.HandEnded));
+        var payoutAt = ended.GetProperty("payoutAt").GetInt64();
+        var nextHandAt = ended.GetProperty("nextHandAt").GetInt64();
+
+        foreach (var (at, phase) in new[] { (payoutAt - 1, "Showdown"), (payoutAt, "Payout"), (nextHandAt - 1, "Payout") })
+        {
+            await t.AdvanceToAsync(at);
+            foreach (var seat in Enumerable.Range(0, 6))
+            {
+                var snap = Payload(await t.SnapshotAsync(seat));
+                Assert.Equal(phase, snap.GetProperty("phase").GetString());
+                AssertEnding(snap, payoutAt, nextHandAt);
+            }
+        }
+
+        await t.AdvanceToAsync(nextHandAt);
+        Assert.Equal(JsonValueKind.Null, Payload(await t.SnapshotAsync(0)).GetProperty("ending").ValueKind);
+    }
+
+    [Fact]
+    public async Task Snapshot_ending_by_forfeit_repeats_HandEnded()
+    {
+        await using var t = new ProjectionTable(23);
+        await t.StartSixHandedAsync();
+        await t.PlayHandAsync(HandScript.WalkOver());
+        var frame = Assert.Single(t.HandFrames, f => f.Type == EventTypes.HandEnded);
+        var snap = Payload(await t.SnapshotAsync(0));
+        Assert.Equal("Payout", snap.GetProperty("phase").GetString());
+        AssertEnding(snap, frame.Envelope.GetProperty("serverTime").GetInt64(), Payload(frame).GetProperty("nextHandAt").GetInt64());
+    }
+
+    [Fact]
+    public async Task Snapshot_ending_is_null_while_waiting_for_players()
+    {
+        await using var t = new ProjectionTable(5);
+        await t.SeatHumansAsync(2, 600);
+        var snap = Payload(await t.SnapshotAsync(0));
+        Assert.Equal("WaitingForPlayers", snap.GetProperty("phase").GetString());
+        Assert.Equal(JsonValueKind.Null, snap.GetProperty("ending").ValueKind);
+    }
+
+    /// <summary><c>ending</c> traz os dois horários e nada mais (P-710).</summary>
+    private static void AssertEnding(JsonElement snapshot, long payoutAt, long nextHandAt)
+    {
+        var ending = snapshot.GetProperty("ending");
+        Assert.Equal(["nextHandAt", "payoutAt"], ending.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(payoutAt, ending.GetProperty("payoutAt").GetInt64());
+        Assert.Equal(nextHandAt, ending.GetProperty("nextHandAt").GetInt64());
+    }
+
+    [Fact]
     public async Task HandCleared_marks_exactly_one_SeatChanged_per_hand_before_the_next_one()
     {
         await using var t = new ProjectionTable(7);

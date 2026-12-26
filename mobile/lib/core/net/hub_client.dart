@@ -120,6 +120,7 @@ class HubClient {
       StreamController<HubStatus>.broadcast(sync: true);
   final StreamController<String> _notSeated =
       StreamController<String>.broadcast(sync: true);
+  final Map<String, EventEnvelope> _serverNotices = <String, EventEnvelope>{};
 
   HubStatus _current = HubStatus.idle;
   HubCloseReason? _closeReason;
@@ -136,6 +137,10 @@ class HubClient {
 
   /// Eventos de conexão (`stateVersion` 0): `ServerNotice`, `SessionReplaced`, `ClientOutdated`.
   Stream<EventEnvelope> get notices => _notices.stream;
+
+  /// O último `ServerNotice` de cada código nesta conexão, para quem começou a ouvir [notices]
+  /// depois de ele chegar (o hub sobe antes do app).
+  Iterable<EventEnvelope> get serverNotices => _serverNotices.values;
 
   /// Mudanças de [status].
   Stream<HubStatus> get statusChanges => _status.stream;
@@ -290,6 +295,8 @@ class HubClient {
 
   Future<void> _connect() async {
     final gen = ++_generation;
+    // o servidor repete o aviso na conexão nova, se ainda valer
+    _serverNotices.clear();
     try {
       await _transport.connect(
         onEvent: (frame) {
@@ -363,6 +370,8 @@ class HubClient {
   }
 
   void _onNotice(EventEnvelope e) {
+    final payload = e.payload;
+    if (payload is ServerNoticePayload) _serverNotices[payload.code] = e;
     _notices.add(e);
     final reason = switch (e.payload) {
       ClientOutdatedPayload() => HubCloseReason.clientOutdated,

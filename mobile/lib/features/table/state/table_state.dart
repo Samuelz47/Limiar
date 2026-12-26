@@ -50,6 +50,7 @@ final class TableState {
         for (final s in snap.seats)
           if (s.status == SeatStatus.stayed) s.seat,
       },
+      nextHandAt: snap.ending?.nextHandAt,
       rebuyOffer: keepRebuyOffer,
       lastEvent: e,
     );
@@ -81,7 +82,7 @@ final class TableState {
   /// `PotsAwarded` da mão (vencedores e valores de cada pote).
   final PotsAwardedPayload? awards;
 
-  /// `HandEnded.nextHandAt` (epoch ms UTC).
+  /// `HandEnded.nextHandAt` ou `TableSnapshot.ending.nextHandAt` (epoch ms UTC).
   final int? nextHandAt;
 
   /// `RebuyOffer` deste assento, enquanto ele estiver `sittingOut`.
@@ -205,6 +206,7 @@ extension TableSnapshotCopy on TableSnapshotPayload {
     Object? turn = _keep,
     Object? reveal = _keep,
     int? currentBet,
+    Object? ending = _keep,
   }) =>
       TableSnapshotPayload(
         protocolVersion: protocolVersion,
@@ -222,6 +224,7 @@ extension TableSnapshotCopy on TableSnapshotPayload {
         turn: _or(turn, this.turn),
         reveal: _or(reveal, this.reveal),
         currentBet: currentBet ?? this.currentBet,
+        ending: _or(ending, this.ending),
       );
 }
 
