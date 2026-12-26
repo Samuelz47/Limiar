@@ -32,15 +32,13 @@ enum ChipsBlock {
 
 class ChipsController extends ChangeNotifier {
   ChipsController({
-    required PurchaseApi api,
+    required this._api,
     required this.coordinator,
     bool Function()? isGuest,
-    Listenable? guestSource,
+    this._guestSource,
     this.flavor = Flavor.dev,
     this.seller = SellerInfo.current,
-  }) : _api = api,
-       _isGuest = isGuest ?? (() => true),
-       _guestSource = guestSource {
+  }) : _isGuest = isGuest ?? (() => true) {
     coordinator.addListener(_notify);
     _guestSource?.addListener(_notify);
     _deliveries = coordinator.deliveries.listen((_) => unawaited(refresh()));

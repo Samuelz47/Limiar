@@ -80,10 +80,10 @@ const String kStoreChannelName = 'tech.mastsoft.limiar/store_account';
 class ChannelStorePlatform implements StorePlatform {
   ChannelStorePlatform(
     this.provider, {
-    MethodChannel channel = const MethodChannel(kStoreChannelName),
+    this._channel = const MethodChannel(kStoreChannelName),
     this.silentTimeout = kStoreSilentTimeout,
     this.signInTimeout = kStoreSignInTimeout,
-  }) : _channel = channel;
+  });
 
   @override
   final StoreProvider provider;

@@ -60,9 +60,8 @@ final class SyncCheck {
 }
 
 class SyncProbe extends ChangeNotifier {
-  SyncProbe({required SnapshotFetcher fetch, void Function(String)? log})
-    : _fetch = fetch,
-      _log = log ?? debugPrint;
+  SyncProbe({required this._fetch, void Function(String)? log})
+    : _log = log ?? debugPrint;
 
   final SnapshotFetcher _fetch;
   final void Function(String) _log;

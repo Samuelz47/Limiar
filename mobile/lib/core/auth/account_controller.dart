@@ -48,15 +48,12 @@ String askedNoteKey(String userId) => 'asked.$userId';
 class AccountController extends ChangeNotifier {
   AccountController({
     required AuthSession session,
-    required AccountApi api,
-    required StorePlatform store,
+    required this._api,
+    required this._store,
     this.onAccountChanged,
     this.hasUndeliveredPurchase,
-    ValueListenable<bool>? purchaseOpening,
-  }) : _purchaseOpening = purchaseOpening,
-       _session = session,
-       _api = api,
-       _store = store,
+    this._purchaseOpening,
+  }) : _session = session,
        _generation = session.accountGeneration {
     _session.addListener(_onSession);
     _purchaseOpening?.addListener(_notify);
@@ -422,8 +419,9 @@ class AccountController extends ChangeNotifier {
     } on Object {
       // sem como saber: sem aviso extra
     }
-    if (!found || _delete == DeleteStage.closed || _deleteOwner != owner)
+    if (!found || _delete == DeleteStage.closed || _deleteOwner != owner) {
       return;
+    }
     _undelivered = true;
     _notify();
   }

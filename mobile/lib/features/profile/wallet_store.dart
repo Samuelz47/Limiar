@@ -9,7 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'profile_api.dart';
 
 class WalletStore extends ChangeNotifier {
-  WalletStore({required ProfileApi api}) : _api = api;
+  WalletStore({required this._api});
 
   final ProfileApi _api;
   int? _balance;

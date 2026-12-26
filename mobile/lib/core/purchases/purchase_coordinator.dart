@@ -122,35 +122,28 @@ class _Mark {
 
 class PurchaseCoordinator extends ChangeNotifier {
   PurchaseCoordinator({
-    required PurchaseApi api,
+    required this._api,
     required this.store,
     required BillingGateway Function() billing,
     required String? Function() accountId,
-    Listenable? session,
-    PurchaseAgeGate ageGate = const ClosedPurchaseAgeGate(),
-    List<Duration> retries = kPurchaseRetries,
-    Duration storeTimeout = kStoreCallLimit,
-    Duration launchHold = kLaunchHold,
+    this._session,
+    this._ageGate = const ClosedPurchaseAgeGate(),
+    this._retries = kPurchaseRetries,
+    this._storeTimeout = kStoreCallLimit,
+    this._launchHold = kLaunchHold,
     Future<String?> Function()? readReminders,
     Future<void> Function(String?)? writeReminders,
-    bool Function()? accountDeleted,
+    this._accountDeleted,
     DateTime Function()? now,
-  }) : _api = api,
-       _accountDeleted = accountDeleted,
-       _reminders = PendingReminders(
+  }) : _reminders = PendingReminders(
          // no Google a pendência tem recibo: o que sobra aqui vale só até fechar o app
          life: store == PurchaseStoreKind.apple ? kPendingReminderLife : null,
          read: store == PurchaseStoreKind.apple ? readReminders : null,
          write: store == PurchaseStoreKind.apple ? writeReminders : null,
          now: now,
        ),
-       _storeTimeout = storeTimeout,
-       _launchHold = launchHold,
        _createBilling = billing,
-       _accountId = accountId,
-       _session = session,
-       _retries = retries,
-       _ageGate = ageGate {
+       _accountId = accountId {
     _lastAccount = accountId();
     _session?.addListener(_onSession);
     _listenToGate();
@@ -677,8 +670,9 @@ class PurchaseCoordinator extends ChangeNotifier {
     }
     _marks.remove(t.sku); // a pendência sem recibo virou compra
     if (_unfinished.contains(proof)) return _finish(t, proof);
-    if (_rejected.contains(proof))
+    if (_rejected.contains(proof)) {
       return _mark(proof, t.sku, SkuState.rejected);
+    }
     if (_acknowledged.contains(proof)) return _finish(t, proof);
     final owner = _accountId();
     if (owner == null) return _mark(proof, t.sku, SkuState.confirming);

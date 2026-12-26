@@ -110,18 +110,13 @@ final class RewardedBusy extends RewardedOutcome {
 
 class RewardedService {
   RewardedService({
-    required AdsApi api,
-    required RewardedAdGateway gateway,
-    required AdConsentGateway consent,
-    required Future<String?> Function() userId,
-    required String? Function() adUnitId,
+    required this._api,
+    required this._gateway,
+    required this._consent,
+    required this._userId,
+    required this._adUnitId,
     bool Function()? isOpen,
-  }) : _api = api,
-       _gateway = gateway,
-       _consent = consent,
-       _userId = userId,
-       _adUnitId = adUnitId,
-       _isOpen = isOpen ?? _alwaysOpen;
+  }) : _isOpen = isOpen ?? _alwaysOpen;
 
   static bool _alwaysOpen() => true;
 

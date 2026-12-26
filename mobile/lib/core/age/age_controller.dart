@@ -37,13 +37,13 @@ enum AgeWait {
 
 class AgeController extends ChangeNotifier {
   AgeController({
-    required AgeSignalSource source,
+    required this._source,
     this.onEnter,
     this.onBlock,
     this.messageAfter = const Duration(seconds: 1),
     this.skippableAfter = const Duration(seconds: 10),
     this.giveUpAfter = const Duration(minutes: 2),
-  }) : _source = source;
+  });
 
   final AgeSignalSource _source;
 

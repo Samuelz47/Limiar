@@ -25,8 +25,9 @@ void main() {
       for (var i = 0; i < lines.length; i++) {
         // comentários podem citar os formatos para dizer que estão fora do escopo
         final code = lines[i].split('//').first;
-        if (_forbidden.hasMatch(code))
+        if (_forbidden.hasMatch(code)) {
           hits.add('${f.path}:${i + 1}: ${lines[i].trim()}');
+        }
       }
     }
     expect(hits, isEmpty, reason: hits.join('\n'));

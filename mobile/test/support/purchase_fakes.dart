@@ -11,7 +11,7 @@ import 'package:limiar/core/purchases/purchase_age_gate.dart';
 
 /// Liberação de idade controlada pelo teste.
 class FakeAgeGate extends ChangeNotifier implements PurchaseAgeGate {
-  FakeAgeGate({bool cleared = true}) : _cleared = cleared;
+  FakeAgeGate({this._cleared = true});
 
   bool _cleared;
 
@@ -342,10 +342,12 @@ class FakePurchaseServer implements RestClient {
 
   Map<String, Object?> _apply(String proof) {
     final p = shop.find(proof);
-    if (p == null)
+    if (p == null) {
       return <String, Object?>{'status': 'rejected', 'finish': false};
-    if (p.pending)
+    }
+    if (p.pending) {
       return <String, Object?>{'status': 'pending', 'finish': false};
+    }
     if (rejected.contains(proof)) {
       return <String, Object?>{
         'status': 'rejected',

@@ -50,14 +50,13 @@ class _Reminder {
 }
 
 class PendingReminders {
-  /// Sem [read] e [write], vale só enquanto o app está aberto. [life] nulo: não vence.
+  /// Sem [read] e [_write], vale só enquanto o app está aberto. [life] nulo: não vence.
   PendingReminders({
     this.life,
     Future<String?> Function()? read,
-    Future<void> Function(String?)? write,
+    this._write,
     DateTime Function()? now,
   }) : _read = read,
-       _write = write,
        _now = now ?? DateTime.now,
        _loaded = read == null;
 

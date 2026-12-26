@@ -22,14 +22,11 @@ typedef GooglePastPurchases = Future<QueryPurchaseDetailsResponse> Function();
 class InAppPurchaseGateway implements BillingGateway {
   InAppPurchaseGateway({
     required this.store,
-    required InAppPurchasePlatform platform,
-    GooglePastPurchases? googlePast,
-    Future<List<SK2Transaction>> Function()? appleUnfinished,
-    Future<void> Function(int id)? appleFinish,
-  }) : _platform = platform,
-       _googlePast = googlePast,
-       _appleUnfinished = appleUnfinished,
-       _appleFinish = appleFinish;
+    required this._platform,
+    this._googlePast,
+    this._appleUnfinished,
+    this._appleFinish,
+  });
 
   /// A loja do aparelho. Registrar a plataforma já liga a cobrança, então só é criada quando a
   /// compra ou a retomada precisam dela (depois da checagem de idade).

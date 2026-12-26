@@ -35,8 +35,8 @@ const String kAgeSignalChannelName = 'tech.mastsoft.limiar/age_signal';
 
 class ChannelAgeSignalSource implements AgeSignalSource {
   const ChannelAgeSignalSource({
-    MethodChannel channel = const MethodChannel(kAgeSignalChannelName),
-  }) : _channel = channel;
+    this._channel = const MethodChannel(kAgeSignalChannelName),
+  });
 
   final MethodChannel _channel;
 

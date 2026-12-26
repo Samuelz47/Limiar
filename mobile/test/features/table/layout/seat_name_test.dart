@@ -114,8 +114,9 @@ void main() {
           expect(label, matches(RegExp(r'^Va?e?l.*_22[17]$')), reason: label);
         }
         // no iPad 13" há largura para o nome inteiro
-        if (name == 'iPad 13' && textScale == 1.0)
+        if (name == 'iPad 13' && textScale == 1.0) {
           expect(shown.toSet(), similar.toSet());
+        }
       });
     }
   }

@@ -91,13 +91,12 @@ String newCommandId([Random? random]) {
 
 class HubClient {
   HubClient({
-    required HubTransport transport,
+    required this._transport,
     required this.clock,
-    List<Duration> backoff = kReconnectBackoff,
+    this._backoff = kReconnectBackoff,
     this.clockSamplesOnConnect = kClockSamples,
     this.invokeTimeout = kInvokeTimeout,
-  }) : _transport = transport,
-       _backoff = backoff;
+  });
 
   final HubTransport _transport;
   final List<Duration> _backoff;

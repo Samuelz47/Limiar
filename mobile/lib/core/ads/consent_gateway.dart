@@ -49,13 +49,11 @@ const Duration kConsentInfoTtl = Duration(hours: 24);
 class UmpConsentGateway implements AdConsentGateway {
   UmpConsentGateway({
     Flavor? flavor,
-    ConsentInformation? information,
-    Duration updateTimeout = const Duration(seconds: 20),
+    this._information,
+    this._updateTimeout = const Duration(seconds: 20),
     DateTime Function()? now,
     bool Function()? isOpen,
   }) : _flavor = flavor ?? Flavor.current,
-       _information = information,
-       _updateTimeout = updateTimeout,
        _now = now ?? DateTime.now,
        _isOpen = isOpen ?? _alwaysOpen;
 

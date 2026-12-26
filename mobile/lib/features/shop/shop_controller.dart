@@ -45,18 +45,13 @@ bool _sessionHeld(AuthException e) => switch (e.failure) {
 
 class ShopController extends ChangeNotifier {
   ShopController({
-    required ShopApi api,
-    required EquippedStore equipped,
-    required WalletStore wallet,
-    SfxService? sfx,
-    Haptics? haptics,
+    required this._api,
+    required this._equipped,
+    required this._wallet,
+    this._sfx,
+    this._haptics,
     String Function()? newKey,
-  }) : _api = api,
-       _equipped = equipped,
-       _wallet = wallet,
-       _sfx = sfx,
-       _haptics = haptics,
-       _newKey = newKey ?? newCommandId {
+  }) : _newKey = newKey ?? newCommandId {
     // o saldo também muda por fora da Loja (compra de fichas)
     _wallet.addListener(_notify);
   }

@@ -72,20 +72,15 @@ bool _sessionHeld(AuthException e) => switch (e.failure) {
 
 class RewardsController extends ChangeNotifier {
   RewardsController({
-    required RewardsApi api,
-    required ServerClock clock,
-    SfxService? sfx,
-    Haptics? haptics,
-    RewardedService? rewarded,
+    required this._api,
+    required this._clock,
+    this._sfx,
+    this._haptics,
+    this._rewarded,
     Future<void> Function(Duration)? delay,
     this.pollAttempts = kVideoPollAttempts,
     this.pollInterval = kVideoPollInterval,
-  }) : _api = api,
-       _clock = clock,
-       _sfx = sfx,
-       _haptics = haptics,
-       _rewarded = rewarded,
-       _delay = delay ?? Future<void>.delayed;
+  }) : _delay = delay ?? Future<void>.delayed;
 
   final RewardsApi _api;
   final ServerClock _clock;

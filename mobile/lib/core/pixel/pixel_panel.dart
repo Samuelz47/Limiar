@@ -173,19 +173,13 @@ class PixelPanel extends SingleChildRenderObjectWidget {
 
 class RenderPixelPanel extends RenderShiftedBox {
   RenderPixelPanel({
-    required PixelGridData grid,
-    required PixelPanelStyle style,
-    required int paddingAp,
-    required int? widthAp,
-    required int? heightAp,
-    required bool pressed,
-  }) : _grid = grid,
-       _style = style,
-       _paddingAp = paddingAp,
-       _widthAp = widthAp,
-       _heightAp = heightAp,
-       _pressed = pressed,
-       super(null);
+    required this._grid,
+    required this._style,
+    required this._paddingAp,
+    required this._widthAp,
+    required this._heightAp,
+    required this._pressed,
+  }) : super(null);
 
   PixelGridData _grid;
   PixelPanelStyle _style;

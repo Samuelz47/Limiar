@@ -91,8 +91,8 @@ enum AuthBlock {
 
 class AuthSession extends ChangeNotifier {
   AuthSession({
-    required AuthApi api,
-    required TokenStore store,
+    required this._api,
+    required this._store,
     required this.platform,
     required this.appVersion,
     ServerClock? clock,
@@ -101,14 +101,10 @@ class AuthSession extends ChangeNotifier {
     this.refreshMargin = const Duration(seconds: 60),
     this.minFreshLifetime = const Duration(minutes: 5),
     this.minRejectedAge = const Duration(minutes: 1),
-    StorePlatform? storePlatform,
-    AccountApi? accountApi,
+    this._storePlatform,
+    this._accountApi,
     bool Function()? isOpen,
-  }) : _api = api,
-       _isOpen = isOpen ?? _alwaysOpen,
-       _store = store,
-       _storePlatform = storePlatform,
-       _accountApi = accountApi,
+  }) : _isOpen = isOpen ?? _alwaysOpen,
        _clock = clock ?? ServerClock(),
        _now = now ?? DateTime.now,
        _newDeviceId = newDeviceId ?? generateDeviceId;
@@ -181,8 +177,9 @@ class AuthSession extends ChangeNotifier {
   /// Código da conta guardada no aparelho, para a tela de bloqueio (`docs/05` §4.9.2). Só lê o cofre:
   /// não fala com o servidor e funciona com a sessão travada.
   Future<String?> storedAccountCode() async {
-    if (_status == AuthStatus.deleted)
+    if (_status == AuthStatus.deleted) {
       return null; // o cofre ainda pode estar sendo limpo
+    }
     try {
       return userId ?? (await _store.readTokens())?.userId;
     } on Object {
