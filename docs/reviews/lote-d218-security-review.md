@@ -26,9 +26,9 @@ Primeiras leituras: #257 em `4e3f497`, #258 em `e1ca49e` e #262 em `faab379`. Os
 | SEC-R259-01 | Baixo | Banco ainda sem a migração da trava: o backup recusa e manda migrar. Quem já fez `git pull` fica sem como tirar a cópia **antes** da migração, que é quando ela mais vale. Hoje só o staging está nesse caso | No `infra/README.md`: backup antes do `git pull` |
 | SEC-R259-02 | Info | Banco sem nenhuma conta, com cópias antigas guardadas: o backup avisa no log, mas manda **sucesso** ao monitor. A lista de exclusões, no mesmo caso, falha e avisa | Igualar, se mexerem de novo no script |
 
-| SEC-R260-01 | Baixo | O padrão novo só liga com o ambiente escrito exatamente `Production`. Fora do compose, um nome errado (`Prod`) sobe sem o perfil, sem a trava de restauração e **sem aviso**. Os blocos de anúncio, no mesmo caso, falham fechado | Ligar por padrão em tudo que não seja `Development` nem `Staging` |
-| SEC-R262-01 | Baixo | Nada no servidor diz qual conta apresentou a compra em dúvida, e esse é o melhor sinal de quem pagou: só o aparelho que comprou tem o número da transação. O roteiro usa o recibo, que pode vazar num print | Gravar a conta que pediu a conferência e mostrá-la no `compra achar`. Até lá, o roteiro basta |
-| SEC-R262-02 | Info | Se a Apple já devolveu **parte** do dinheiro, o `creditar` dá o pacote inteiro sem avisar; o alerta 4810 só sai na consulta seguinte. Também não mostra que a conta está com compra suspensa ou com dívida | Mostrar na tela do ensaio |
+| SEC-R260-01 (P-694) | Baixo | O padrão novo só liga com o ambiente escrito exatamente `Production`. Fora do compose, um nome errado (`Prod`) sobe sem o perfil, sem a trava de restauração e **sem aviso**. Os blocos de anúncio, no mesmo caso, falham fechado | Ligar por padrão em tudo que não seja `Development` nem `Staging` |
+| SEC-R262-01 (P-695) | Baixo | Nada no servidor diz qual conta apresentou a compra em dúvida, e esse é o melhor sinal de quem pagou: só o aparelho que comprou tem o número da transação. O roteiro usa o recibo, que pode vazar num print | Gravar a conta que pediu a conferência e mostrá-la no `compra achar`. Até lá, o roteiro basta |
+| SEC-R262-02 (P-695) | Info | Se a Apple já devolveu **parte** do dinheiro, o `creditar` dá o pacote inteiro sem avisar; o alerta 4810 só sai na consulta seguinte. Também não mostra que a conta está com compra suspensa ou com dívida | Mostrar na tela do ensaio |
 
 ## Respostas pedidas
 
@@ -49,6 +49,11 @@ Primeiras leituras: #257 em `4e3f497`, #258 em `e1ca49e` e #262 em `faab379`. Os
   - **180 dias depois da exclusão:** aceito. Exige o recibo, e a decisão é do PO.
   - **Travas 6 a 8 não reavaliadas:** aceito, pela mesma regra de sempre: o que foi pago é entregue.
   - **`liberar` e depois `creditar`:** credita uma vez. O inverso é recusado. Uma compra liberada e já finalizada no aparelho ainda pode ser creditada.
+
+- **P-172, P-198 e P-549 (#264):**
+  - **Falha de verdade?** Sim. Sem snapshot sai 2, também no CI; ofuscado é recusado (teste que já existia, `SEC_R135_02`); permissão a mais ou a menos e biblioteca fora do inventário reprovam. A lista bate com a §5 do formulário.
+  - **`WAKE_LOCK` e `FOREGROUND_SERVICE` (P-676):** manter. São permissões normais, sem aviso ao jogador nem dado novo, e tirá-las arrisca quebrar o kit de anúncios.
+  - **O que o workflow executa:** nada novo de fora. O passo usa scripts do repositório, o `aapt2` do runner e o Gradle que já compilava; o token segue só de leitura, e o texto de licença novo é baixado com SHA-256 fixo.
 
 ## O que foi conferido
 
