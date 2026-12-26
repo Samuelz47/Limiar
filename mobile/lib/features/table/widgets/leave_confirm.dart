@@ -23,8 +23,9 @@ abstract final class LeaveConfirmKeys {
 }
 
 /// Painel de confirmação aberto.
-final leaveConfirmOpenProvider =
-    NotifierProvider<LeaveConfirmOpen, bool>(LeaveConfirmOpen.new);
+final leaveConfirmOpenProvider = NotifierProvider<LeaveConfirmOpen, bool>(
+  LeaveConfirmOpen.new,
+);
 
 class LeaveConfirmOpen extends Notifier<bool> {
   @override

@@ -18,18 +18,18 @@ Future<void> settle() async {
   }
 }
 
-List<EventEnvelope> fixtureEnvelopes(String suffix) => fixtureLines(
-      fixtureFiles().singleWhere((f) => f.path.endsWith(suffix)),
-    )
+List<EventEnvelope> fixtureEnvelopes(String suffix) =>
+    fixtureLines(fixtureFiles().singleWhere((f) => f.path.endsWith(suffix)))
         .where((l) => l['kind'] == 'event')
         .map((l) => EventEnvelope.fromJson(l['frame'] as Map<String, dynamic>))
         .where((e) => e.stateVersion > 0)
         .toList();
 
 EventEnvelope finalSnapshot(String suffix) => ResyncAck.fromJson(
-      fixtureLines(fixtureFiles().singleWhere((f) => f.path.endsWith(suffix)))
-          .last['frame'] as Map<String, dynamic>,
-    ).payload!;
+  fixtureLines(fixtureFiles().singleWhere((f) => f.path.endsWith(suffix)))
+          .last['frame']
+      as Map<String, dynamic>,
+).payload!;
 
 void main() {
   group('com o HubClient (fio real das fixtures)', () {
@@ -38,10 +38,10 @@ void main() {
     late ProviderContainer container;
 
     HubClient buildHub() => HubClient(
-          transport: transport,
-          clock: ServerClock(localNow: () => 1796320790000),
-          clockSamplesOnConnect: 0,
-        );
+      transport: transport,
+      clock: ServerClock(localNow: () => 1796320790000),
+      clockSamplesOnConnect: 0,
+    );
 
     ProviderContainer buildContainer() {
       final c = ProviderContainer(
@@ -93,45 +93,50 @@ void main() {
             if (transport.connected) transport.push(f);
           }
         }
-        final expected =
-            ResyncAck.fromJson(lines.last['frame'] as Map<String, dynamic>)
-                .payload!;
+        final expected = ResyncAck.fromJson(
+          lines.last['frame'] as Map<String, dynamic>,
+        ).payload!;
         final state = container.read(tableStoreProvider)!;
         // depois de uma reconexão o store novo só conhece o snapshot da conexão nova
         expect(state.toSnapshotEnvelope(), expected, reason: name);
       });
     }
 
-    test('20: frame perdido → Resync → o snapshot do ack repõe o estado',
-        () async {
-      final frames = fixtureLines(
-        fixtureFiles().singleWhere(
-          (f) => f.path.endsWith('20-reconexao-compras-resync.jsonl'),
-        ),
-      )
-          .where((l) => l['to'] == 'u0-c1' && l['kind'] == 'event')
-          .map((l) => l['frame'] as Map<String, dynamic>)
-          .where((f) => f['stateVersion'] != 0)
-          .toList();
-      transport.onConnectFrames.add(frames.first);
-      await hub.start();
-      for (final f in frames.skip(1)) {
-        if (f['stateVersion'] != 10) transport.push(f);
-      }
-      // parou no 9: o 11 em diante espera o Resync
-      expect(container.read(tableStoreProvider)!.stateVersion, 9);
-      final finalAck = fixtureLines(
-        fixtureFiles().singleWhere(
-          (f) => f.path.endsWith('20-reconexao-compras-resync.jsonl'),
-        ),
-      ).last['frame'] as Map<String, dynamic>;
-      transport.calls('Resync').single.result.complete(finalAck);
-      await settle();
-      expect(
-        container.read(tableStoreProvider)!.toSnapshotEnvelope(),
-        ResyncAck.fromJson(finalAck).payload,
-      );
-    });
+    test(
+      '20: frame perdido → Resync → o snapshot do ack repõe o estado',
+      () async {
+        final frames =
+            fixtureLines(
+                  fixtureFiles().singleWhere(
+                    (f) => f.path.endsWith('20-reconexao-compras-resync.jsonl'),
+                  ),
+                )
+                .where((l) => l['to'] == 'u0-c1' && l['kind'] == 'event')
+                .map((l) => l['frame'] as Map<String, dynamic>)
+                .where((f) => f['stateVersion'] != 0)
+                .toList();
+        transport.onConnectFrames.add(frames.first);
+        await hub.start();
+        for (final f in frames.skip(1)) {
+          if (f['stateVersion'] != 10) transport.push(f);
+        }
+        // parou no 9: o 11 em diante espera o Resync
+        expect(container.read(tableStoreProvider)!.stateVersion, 9);
+        final finalAck =
+            fixtureLines(
+                  fixtureFiles().singleWhere(
+                    (f) => f.path.endsWith('20-reconexao-compras-resync.jsonl'),
+                  ),
+                ).last['frame']
+                as Map<String, dynamic>;
+        transport.calls('Resync').single.result.complete(finalAck);
+        await settle();
+        expect(
+          container.read(tableStoreProvider)!.toSnapshotEnvelope(),
+          ResyncAck.fromJson(finalAck).payload,
+        );
+      },
+    );
   });
 
   group('store', () {
@@ -182,9 +187,10 @@ void main() {
       final evs = fixtureEnvelopes('05-raise.jsonl');
       events.add(evs[0]);
       final before = read();
-      final other = EventEnvelope.fromJson(
-        <String, dynamic>{...evs[1].toJson(), 'tableId': 'outra'},
-      );
+      final other = EventEnvelope.fromJson(<String, dynamic>{
+        ...evs[1].toJson(),
+        'tableId': 'outra',
+      });
       events.add(other);
       expect(read(), same(before));
     });
@@ -227,8 +233,9 @@ void main() {
       }
       expect(container.read(turnProvider)!.seat, 3);
       expect(container.read(yourLegalProvider), isNull);
-      for (final e
-          in evs.where((e) => e.stateVersion == 18 || e.stateVersion == 19)) {
+      for (final e in evs.where(
+        (e) => e.stateVersion == 18 || e.stateVersion == 19,
+      )) {
         events.add(e);
       }
       final legal = container.read(yourLegalProvider);
@@ -348,8 +355,9 @@ void main() {
       expect(after.view.pots, isEmpty);
       expect(after.view.deckCount, 0);
       expect(after.showdown, isNull);
-      for (final seat
-          in after.seats.where((x) => x.status != SeatStatus.empty)) {
+      for (final seat in after.seats.where(
+        (x) => x.status != SeatStatus.empty,
+      )) {
         expect(seat.status, SeatStatus.active);
         expect(seat.cards, isEmpty);
       }

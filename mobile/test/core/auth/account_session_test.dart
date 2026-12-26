@@ -52,22 +52,24 @@ void main() {
       expect(h.api.calls, isEmpty);
     });
 
-    test('prova recusada, loja fora, 501, exclusão em andamento: convidada',
-        () async {
-      for (final failure in <AccountFailure>[
-        AccountFailure.invalidProof,
-        AccountFailure.unavailable,
-        AccountFailure.notImplemented,
-        AccountFailure.deleting,
-        AccountFailure.server,
-      ]) {
-        final h = fresh();
-        h.api.storeScript.add(AccountException(failure));
-        await h.session.accessToken();
-        expect(h.authApi.guestCalls, 1, reason: '$failure');
-        expect(h.session.status, AuthStatus.signedIn);
-      }
-    });
+    test(
+      'prova recusada, loja fora, 501, exclusão em andamento: convidada',
+      () async {
+        for (final failure in <AccountFailure>[
+          AccountFailure.invalidProof,
+          AccountFailure.unavailable,
+          AccountFailure.notImplemented,
+          AccountFailure.deleting,
+          AccountFailure.server,
+        ]) {
+          final h = fresh();
+          h.api.storeScript.add(AccountException(failure));
+          await h.session.accessToken();
+          expect(h.authApi.guestCalls, 1, reason: '$failure');
+          expect(h.session.status, AuthStatus.signedIn);
+        }
+      },
+    );
 
     test('suspensa pela loja: aviso, nada criado', () async {
       final h = fresh();
@@ -81,23 +83,25 @@ void main() {
       expect(h.tokenStore.tokens, isNull);
     });
 
-    test('sem rede ou 429: nada é criado e a próxima volta pela loja',
-        () async {
-      for (final failure in <AccountFailure>[
-        AccountFailure.network,
-        AccountFailure.rateLimited,
-      ]) {
-        final h = fresh();
-        h.api.storeScript.add(AccountException(failure));
-        await expectLater(
-          h.session.accessToken(),
-          throwsA(isA<AuthException>()),
-        );
-        expect(h.authApi.guestCalls, 0, reason: '$failure');
-        expect(await h.session.accessToken(), 'access-50');
-        expect(h.api.calls, hasLength(2));
-      }
-    });
+    test(
+      'sem rede ou 429: nada é criado e a próxima volta pela loja',
+      () async {
+        for (final failure in <AccountFailure>[
+          AccountFailure.network,
+          AccountFailure.rateLimited,
+        ]) {
+          final h = fresh();
+          h.api.storeScript.add(AccountException(failure));
+          await expectLater(
+            h.session.accessToken(),
+            throwsA(isA<AuthException>()),
+          );
+          expect(h.authApi.guestCalls, 0, reason: '$failure');
+          expect(await h.session.accessToken(), 'access-50');
+          expect(h.api.calls, hasLength(2));
+        }
+      },
+    );
 
     test('pedidos simultâneos na abertura fazem um só', () async {
       final h = fresh();
@@ -138,7 +142,10 @@ void main() {
         fakeTokens(2, expiresAt: 5000000000000, userId: 'user-9'),
       );
       final seen = <String>[];
-      final got = await h.session.withSession('user-9', (access, refresh) async {
+      final got = await h.session.withSession('user-9', (
+        access,
+        refresh,
+      ) async {
         seen.add('$access/$refresh');
         if (seen.length == 1) {
           throw const AccountException(AccountFailure.accessRejected);
@@ -206,17 +213,22 @@ void main() {
       expect(h.session.status, AuthStatus.deleted);
     });
 
-    test('resposta perdida e app fechado: o refresh recusado é conta excluída',
-        () async {
-      final store = MemoryTokenStore(
-        tokens: fakeTokens(3, expiresAt: 0, userId: 'user-3'),
-      )..notes[kPendingDeletionNote] = 'user-3';
-      final h = AccountHarness(store: store);
-      h.authApi.script.add(const AuthException(AuthFailure.invalidRefresh));
-      await expectLater(h.session.accessToken(), throwsA(isA<AuthException>()));
-      expect(h.session.status, AuthStatus.deleted);
-      expect(store.tokens, isNull);
-    });
+    test(
+      'resposta perdida e app fechado: o refresh recusado é conta excluída',
+      () async {
+        final store = MemoryTokenStore(
+          tokens: fakeTokens(3, expiresAt: 0, userId: 'user-3'),
+        )..notes[kPendingDeletionNote] = 'user-3';
+        final h = AccountHarness(store: store);
+        h.authApi.script.add(const AuthException(AuthFailure.invalidRefresh));
+        await expectLater(
+          h.session.accessToken(),
+          throwsA(isA<AuthException>()),
+        );
+        expect(h.session.status, AuthStatus.deleted);
+        expect(store.tokens, isNull);
+      },
+    );
 
     test('refresh no meio do pedido não apaga a nota', () async {
       final h = AccountHarness();
@@ -255,24 +267,26 @@ void main() {
       expect(h.session.status, AuthStatus.signedIn);
     });
 
-    test('400 ou 429: nota sai; 401 sem pedido pendente não é exclusão',
-        () async {
-      for (final failure in <AccountFailure>[
-        AccountFailure.invalidRequest,
-        AccountFailure.rateLimited,
-        AccountFailure.invalidRefresh,
-      ]) {
-        final h = AccountHarness();
-        await h.load();
-        h.api.deleteScript.add(AccountException(failure));
-        await expectLater(
-          h.session.deleteAccount('user-9'),
-          throwsA(isA<AccountException>()),
-        );
-        expect(h.tokenStore.notes, isEmpty, reason: '$failure');
-        expect(h.session.status, AuthStatus.signedIn, reason: '$failure');
-      }
-    });
+    test(
+      '400 ou 429: nota sai; 401 sem pedido pendente não é exclusão',
+      () async {
+        for (final failure in <AccountFailure>[
+          AccountFailure.invalidRequest,
+          AccountFailure.rateLimited,
+          AccountFailure.invalidRefresh,
+        ]) {
+          final h = AccountHarness();
+          await h.load();
+          h.api.deleteScript.add(AccountException(failure));
+          await expectLater(
+            h.session.deleteAccount('user-9'),
+            throwsA(isA<AccountException>()),
+          );
+          expect(h.tokenStore.notes, isEmpty, reason: '$failure');
+          expect(h.session.status, AuthStatus.signedIn, reason: '$failure');
+        }
+      },
+    );
   });
 
   group('só a conta do toque (SEC-R243-02 e 03)', () {
@@ -296,8 +310,11 @@ void main() {
       final refused = expectLater(
         delete,
         throwsA(
-          isA<AccountException>()
-              .having((e) => e.failure, 'f', AccountFailure.accountChanged),
+          isA<AccountException>().having(
+            (e) => e.failure,
+            'f',
+            AccountFailure.accountChanged,
+          ),
         ),
       );
       await pumpEventQueue();
@@ -318,8 +335,7 @@ void main() {
       await pumpEventQueue();
       var sent = false;
       final link = h.session.withSession('user-9', (a, r) async => sent = true);
-      final refused =
-          expectLater(link, throwsA(isA<AccountException>()));
+      final refused = expectLater(link, throwsA(isA<AccountException>()));
       await pumpEventQueue();
       gate.complete();
       await swap;

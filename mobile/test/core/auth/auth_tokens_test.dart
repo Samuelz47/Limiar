@@ -35,9 +35,10 @@ void main() {
       throwsFormatException,
     );
     expect(
-      () => AuthTokens.fromJson(
-        <String, Object?>{...json, 'accessExpiresAt': '1'},
-      ),
+      () => AuthTokens.fromJson(<String, Object?>{
+        ...json,
+        'accessExpiresAt': '1',
+      }),
       throwsFormatException,
     );
     expect(() => AuthTokens.fromJson('x'), throwsFormatException);

@@ -78,14 +78,16 @@ void main() {
     expect(vs(s.offer(snap(6))), <int>[6]);
   });
 
-  test('sem base: guarda e pede Resync; o snapshot aplica o que vier depois',
-      () {
-    final fresh = EventSequencer();
-    final r = fresh.offer(ev(3, table: 'tbl_b'));
-    expect(r.resyncTableId, 'tbl_b');
-    fresh.offer(ev(4, table: 'tbl_b'));
-    expect(vs(fresh.offer(snap(3, table: 'tbl_b'))), <int>[3, 4]);
-  });
+  test(
+    'sem base: guarda e pede Resync; o snapshot aplica o que vier depois',
+    () {
+      final fresh = EventSequencer();
+      final r = fresh.offer(ev(3, table: 'tbl_b'));
+      expect(r.resyncTableId, 'tbl_b');
+      fresh.offer(ev(4, table: 'tbl_b'));
+      expect(vs(fresh.offer(snap(3, table: 'tbl_b'))), <int>[3, 4]);
+    },
+  );
 
   test('outra mesa limpa o buffer da anterior', () {
     s.offer(ev(9)); // buffer da tbl_a

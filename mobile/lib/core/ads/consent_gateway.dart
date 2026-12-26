@@ -16,13 +16,15 @@ import 'consent.dart';
 
 /// `--dart-define=ADMOB_UMP_DEBUG_GEOGRAPHY=<eea|other>`: força a região do UMP para testar o
 /// formulário. **Só dev e staging**; em prod é ignorado.
-const String _kDefinedDebugGeography =
-    String.fromEnvironment('ADMOB_UMP_DEBUG_GEOGRAPHY');
+const String _kDefinedDebugGeography = String.fromEnvironment(
+  'ADMOB_UMP_DEBUG_GEOGRAPHY',
+);
 
 /// `--dart-define=ADMOB_UMP_TEST_DEVICE=<hash>`: o hash do aparelho (aparece no log do SDK) que
 /// ativa a região forçada. **Só dev e staging**; em prod é ignorado.
-const String _kDefinedTestDevice =
-    String.fromEnvironment('ADMOB_UMP_TEST_DEVICE');
+const String _kDefinedTestDevice = String.fromEnvironment(
+  'ADMOB_UMP_TEST_DEVICE',
+);
 
 /// O que o UMP recebe de configuração de teste, ou `null` (sempre `null` em prod).
 ///
@@ -47,15 +49,13 @@ const Duration kConsentInfoTtl = Duration(hours: 24);
 class UmpConsentGateway implements AdConsentGateway {
   UmpConsentGateway({
     Flavor? flavor,
-    ConsentInformation? information,
-    Duration updateTimeout = const Duration(seconds: 20),
+    this._information,
+    this._updateTimeout = const Duration(seconds: 20),
     DateTime Function()? now,
     bool Function()? isOpen,
-  })  : _flavor = flavor ?? Flavor.current,
-        _information = information,
-        _updateTimeout = updateTimeout,
-        _now = now ?? DateTime.now,
-        _isOpen = isOpen ?? _alwaysOpen;
+  }) : _flavor = flavor ?? Flavor.current,
+       _now = now ?? DateTime.now,
+       _isOpen = isOpen ?? _alwaysOpen;
 
   static bool _alwaysOpen() => true;
 
@@ -154,11 +154,11 @@ class UmpConsentGateway implements AdConsentGateway {
   }
 
   static AdConsentStatus _status(ConsentStatus s) => switch (s) {
-        ConsentStatus.obtained => AdConsentStatus.obtained,
-        ConsentStatus.notRequired => AdConsentStatus.notRequired,
-        ConsentStatus.required => AdConsentStatus.required,
-        ConsentStatus.unknown => AdConsentStatus.unknown,
-      };
+    ConsentStatus.obtained => AdConsentStatus.obtained,
+    ConsentStatus.notRequired => AdConsentStatus.notRequired,
+    ConsentStatus.required => AdConsentStatus.required,
+    ConsentStatus.unknown => AdConsentStatus.unknown,
+  };
 
   @override
   Future<bool> privacyOptionsRequired() async {

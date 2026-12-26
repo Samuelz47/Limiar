@@ -30,7 +30,8 @@ final List<String> _keptBySdk = <String>[
 ].map(_n).toList();
 
 /// O pacote do SDK, partido: o `--source` só aceita o nome inteiro nos dois gateways.
-const String _sdk = 'package:google_'
+const String _sdk =
+    'package:google_'
     'mobile_ads';
 
 /// Os métodos do canal do plugin que carregam um formato fora do escopo. O nome tem de chegar igual
@@ -109,10 +110,9 @@ void main() {
 
     /// SEC-R150-03: carregar um intersticial pelo canal do plugin (`instanceManager.channel`), sem a
     /// classe, não deixa nome de classe. As duas buscas recusam.
-    test(
-        'SEC_R150_03_formato_pedido_pelo_canal_do_plugin_e_recusado_nas_duas_buscas',
-        () {
-      const code = "import '$_sdk/src/ad_instance_manager.dart';\n"
+    test('SEC_R150_03_formato_pedido_pelo_canal_do_plugin_e_recusado_nas_duas_buscas', () {
+      const code =
+          "import '$_sdk/src/ad_instance_manager.dart';\n"
           "f() => instanceManager.channel.invokeMethod('loadInterstitialAd');\n";
       expect(_checkSource(_source(gateway: code)).exitCode, 1);
       expect(
@@ -137,21 +137,24 @@ void main() {
   group('código do app', () {
     /// SEC-R150-02: anúncio pedido direto ao SDK nativo, em Kotlin ou Swift. A busca no binário não
     /// olha o dex nem o executável (o plugin leva todas as classes), então quem recusa é o `--source`.
-    test('SEC_R150_02_anuncio_pedido_pelo_codigo_nativo_e_recusado_no_source',
-        () {
-      final kotlin = _source(
-        kotlin: _n(
-          'import com.google.android.gms.ads.interstitial.Interstitial_Ad\n'
-          'fun f() = Interstitial_Ad.load(c, "x", r, cb)\n',
-        ),
-      );
-      final swift = _source(
-        swift: 'import GoogleMobileAds\n'
-            'let b = BannerView(adSize: AdSizeBanner)\n',
-      );
-      expect(_checkSource(kotlin).exitCode, 1);
-      expect(_checkSource(swift).exitCode, 1);
-    });
+    test(
+      'SEC_R150_02_anuncio_pedido_pelo_codigo_nativo_e_recusado_no_source',
+      () {
+        final kotlin = _source(
+          kotlin: _n(
+            'import com.google.android.gms.ads.interstitial.Interstitial_Ad\n'
+            'fun f() = Interstitial_Ad.load(c, "x", r, cb)\n',
+          ),
+        );
+        final swift = _source(
+          swift:
+              'import GoogleMobileAds\n'
+              'let b = BannerView(adSize: AdSizeBanner)\n',
+        );
+        expect(_checkSource(kotlin).exitCode, 1);
+        expect(_checkSource(swift).exitCode, 1);
+      },
+    );
 
     test('o código nativo do app não usa o SDK de anúncios', () {
       final hits = <String>[];
@@ -204,8 +207,7 @@ void main() {
     ProcessResult check(List<String> extra) =>
         _run('check_release_defines.sh', <String>[...args, ...extra]);
 
-    test('nome de arquivo com vírgula é recusado mesmo que o arquivo exista',
-        () {
+    test('nome de arquivo com vírgula é recusado mesmo que o arquivo exista', () {
       // O Flutter leria `a.json` e `b.json`; o guarda abriria `a.json,b.json`.
       final f = File('${_tmp().path}/a.json,b.json')..writeAsStringSync('{}');
       expect(check(<String>['--dart-define-from-file=${f.path}']).exitCode, 1);

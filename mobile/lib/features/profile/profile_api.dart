@@ -61,7 +61,8 @@ class ProfileApi {
 
   Future<WalletInfo> wallet() async => parseWallet(await _get('/api/wallet'));
 
-  Future<List<RoomConfig>> rooms() async => parseRooms(await _get('/api/rooms'));
+  Future<List<RoomConfig>> rooms() async =>
+      parseRooms(await _get('/api/rooms'));
 
   Future<Object?> _get(String path) async {
     final res = await _client.send('GET', path);
@@ -82,7 +83,9 @@ class ProfileApi {
     final seated = j['seatedTableId'];
     final links = j['links'];
     final deletion = j['deletion'];
-    final due = deletion is Map<String, dynamic> ? deletion['scheduledFor'] : null;
+    final due = deletion is Map<String, dynamic>
+        ? deletion['scheduledFor']
+        : null;
     return MeInfo(
       userId: _str(j, 'userId'),
       displayName: j['displayName'] is String ? j['displayName'] as String : '',

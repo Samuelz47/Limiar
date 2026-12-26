@@ -89,11 +89,7 @@ class TableTopBar extends StatelessWidget {
               ),
             ),
           ),
-          SizedBox(
-            width: sideBox,
-            height: side,
-            child: trailing,
-          ),
+          SizedBox(width: sideBox, height: side, child: trailing),
         ],
       ),
     );

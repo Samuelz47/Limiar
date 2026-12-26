@@ -61,33 +61,26 @@ const Duration kVideoPollInterval = Duration(seconds: 1);
 /// Sessão que só o jogador destrava: o `AuthGate` mostra o aviso. O resto (refresh sem rede, 5xx,
 /// limite de taxa) é tratado como falha de rede.
 bool _sessionHeld(AuthException e) => switch (e.failure) {
-      AuthFailure.invalidRefresh ||
-      AuthFailure.accountBanned ||
-      AuthFailure.guestLimit =>
-        true,
-      AuthFailure.rateLimited ||
-      AuthFailure.invalidRequest ||
-      AuthFailure.network ||
-      AuthFailure.server =>
-        false,
-    };
+  AuthFailure.invalidRefresh ||
+  AuthFailure.accountBanned ||
+  AuthFailure.guestLimit => true,
+  AuthFailure.rateLimited ||
+  AuthFailure.invalidRequest ||
+  AuthFailure.network ||
+  AuthFailure.server => false,
+};
 
 class RewardsController extends ChangeNotifier {
   RewardsController({
-    required RewardsApi api,
-    required ServerClock clock,
-    SfxService? sfx,
-    Haptics? haptics,
-    RewardedService? rewarded,
+    required this._api,
+    required this._clock,
+    this._sfx,
+    this._haptics,
+    this._rewarded,
     Future<void> Function(Duration)? delay,
     this.pollAttempts = kVideoPollAttempts,
     this.pollInterval = kVideoPollInterval,
-  })  : _api = api,
-        _clock = clock,
-        _sfx = sfx,
-        _haptics = haptics,
-        _rewarded = rewarded,
-        _delay = delay ?? Future<void>.delayed;
+  }) : _delay = delay ?? Future<void>.delayed;
 
   final RewardsApi _api;
   final ServerClock _clock;
@@ -173,7 +166,9 @@ class RewardsController extends ChangeNotifier {
   /// Envia a intenção de resgatar. O saldo novo é o do servidor.
   Future<void> claim() async {
     final s = _status;
-    if (_phase != RewardsPhase.ready || s == null || s.dailyLogin.claimedToday) {
+    if (_phase != RewardsPhase.ready ||
+        s == null ||
+        s.dailyLogin.claimedToday) {
       return;
     }
     _error = null;
@@ -299,8 +294,7 @@ class RewardsController extends ChangeNotifier {
       if (_disposed) return;
       if (fresh != null && fresh.ads.usedToday > baseline) {
         _status = fresh;
-        _notice =
-            'Vídeo confirmado: +${formatChips(fresh.ads.amount)} fichas.';
+        _notice = 'Vídeo confirmado: +${formatChips(fresh.ads.amount)} fichas.';
         _sfx?.play(Sfx.purchase);
         _haptics?.play(HapticKind.medium);
         return;

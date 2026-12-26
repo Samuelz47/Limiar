@@ -13,9 +13,7 @@ import '../../support/auth_fakes.dart';
 final DateTime _t0 = DateTime.utc(2026, 12, 19, 12);
 
 void main() {
-  test(
-      'monta o serviço com o userId da sessão e o bloco de teste do flavor staging',
-      () async {
+  test('monta o serviço com o userId da sessão e o bloco de teste do flavor staging', () async {
     final rest = FakeRestClient()
       ..script.add(
         const RestResponse(200, <String, Object?>{

@@ -110,8 +110,8 @@ class _Server implements AuthApi, RestClient {
   Future<void> _onHub(HttpRequest request) async {
     hubAttempts++;
     final auth = request.headers.value(HttpHeaders.authorizationHeader);
-    final status = hubStatus ??
-        (_valid(auth?.replaceFirst('Bearer ', '')) ? null : 401);
+    final status =
+        hubStatus ?? (_valid(auth?.replaceFirst('Bearer ', '')) ? null : 401);
     if (status != null) {
       if (status == 401) hub401++;
       request.response.statusCode = status;
@@ -131,16 +131,18 @@ class _Server implements AuthApi, RestClient {
         }
         final m = jsonDecode(part) as Map<String, dynamic>;
         if (m['type'] != 1) continue;
-        socket.add('${jsonEncode(<String, Object?>{
-              'type': 3,
-              'invocationId': m['invocationId'],
-              'result': <String, Object?>{
-                'ok': true,
-                'commandId': '00000000-0000-0000-0000-000000000000',
-                'payload': <String, Object?>{'serverTime': time.server},
-                'error': null,
-              },
-            })}\u001e');
+        socket.add(
+          '${jsonEncode(<String, Object?>{
+            'type': 3,
+            'invocationId': m['invocationId'],
+            'result': <String, Object?>{
+              'ok': true,
+              'commandId': '00000000-0000-0000-0000-000000000000',
+              'payload': <String, Object?>{'serverTime': time.server},
+              'error': null,
+            },
+          })}\u001e',
+        );
       }
     });
   }
@@ -195,11 +197,10 @@ void main() {
 
   /// Conectado e com a rajada de `SyncClock` completa.
   Future<void> connected() => until(
-        () =>
-            hub.status == HubStatus.connected &&
-            clock.sampleCount == kClockSamples,
-        'conexão do hub',
-      );
+    () =>
+        hub.status == HubStatus.connected && clock.sampleCount == kClockSamples,
+    'conexão do hub',
+  );
 
   Future<void> dropAndReconnect() async {
     final seen = clock.samplesSeen;
@@ -234,15 +235,17 @@ void main() {
     group('relógio $name', () {
       setUp(() => time.skew = skew);
 
-      test('abertura a frio com o par vencido: conecta com 1 refresh',
-          () async {
-        time.advance(const Duration(minutes: 30));
-        await hub.start();
-        await connected();
-        expect(server.refreshes, 1);
-        expect(server.hub401, skew.isNegative ? 1 : 0);
-        expect(session.status, AuthStatus.signedIn);
-      });
+      test(
+        'abertura a frio com o par vencido: conecta com 1 refresh',
+        () async {
+          time.advance(const Duration(minutes: 30));
+          await hub.start();
+          await connected();
+          expect(server.refreshes, 1);
+          expect(server.hub401, skew.isNegative ? 1 : 0);
+          expect(session.status, AuthStatus.signedIn);
+        },
+      );
 
       test('abertura a frio com o par válido: no máximo 1 refresh', () async {
         await hub.start();
@@ -262,49 +265,57 @@ void main() {
         expect(server.refreshes, 0);
       });
 
-      test('app aberto: 1 h de uso renova a cada ~14 min, sem 401 no hub',
-          () async {
-        await hub.start();
-        await connected();
-        final before = server.refreshes;
-        for (var minute = 0; minute < 60; minute++) {
-          time.advance(const Duration(minutes: 1));
-          expect((await rest.send('GET', '/api/wallet')).status, 200);
-        }
-        expect(server.refreshes - before, inInclusiveRange(4, 5));
-        expect(server.hub401, 0);
-      });
+      test(
+        'app aberto: 1 h de uso renova a cada ~14 min, sem 401 no hub',
+        () async {
+          await hub.start();
+          await connected();
+          final before = server.refreshes;
+          for (var minute = 0; minute < 60; minute++) {
+            time.advance(const Duration(minutes: 1));
+            expect((await rest.send('GET', '/api/wallet')).status, 200);
+          }
+          expect(server.refreshes - before, inInclusiveRange(4, 5));
+          expect(server.hub401, 0);
+        },
+      );
 
-      test('o hub fecha no exp: reconecta com 1 refresh e nenhum 401',
-          () async {
-        await hub.start();
-        await connected();
-        final before = server.refreshes;
-        time.advance(_ttl);
-        await dropAndReconnect();
-        expect(server.refreshes - before, 1);
-        expect(server.hub401, 0);
-      });
+      test(
+        'o hub fecha no exp: reconecta com 1 refresh e nenhum 401',
+        () async {
+          await hub.start();
+          await connected();
+          final before = server.refreshes;
+          time.advance(_ttl);
+          await dropAndReconnect();
+          expect(server.refreshes - before, 1);
+          expect(server.hub401, 0);
+        },
+      );
 
-      test('volta de 1 h suspenso: reconecta com 1 refresh e nenhum 401',
-          () async {
-        await hub.start();
-        await connected();
-        final before = server.refreshes;
-        time.suspend(const Duration(hours: 1));
-        await dropAndReconnect();
-        expect(server.refreshes - before, 1);
-        expect(server.hub401, 0);
-      });
+      test(
+        'volta de 1 h suspenso: reconecta com 1 refresh e nenhum 401',
+        () async {
+          await hub.start();
+          await connected();
+          final before = server.refreshes;
+          time.suspend(const Duration(hours: 1));
+          await dropAndReconnect();
+          expect(server.refreshes - before, 1);
+          expect(server.hub401, 0);
+        },
+      );
 
-      test('sem hub, só REST: 14 min de chamadas, no máximo 1 refresh',
-          () async {
-        for (var i = 0; i < 14 * 4; i++) {
-          expect((await rest.send('GET', '/api/wallet')).status, 200);
-          time.advance(const Duration(seconds: 15));
-        }
-        expect(server.refreshes, lessThanOrEqualTo(1));
-      });
+      test(
+        'sem hub, só REST: 14 min de chamadas, no máximo 1 refresh',
+        () async {
+          for (var i = 0; i < 14 * 4; i++) {
+            expect((await rest.send('GET', '/api/wallet')).status, 200);
+            time.advance(const Duration(seconds: 15));
+          }
+          expect(server.refreshes, lessThanOrEqualTo(1));
+        },
+      );
     });
   }
 
@@ -324,18 +335,20 @@ void main() {
       expect(session.status, AuthStatus.signedIn);
     });
 
-    test('volta 40 min: nada até o exp, e a reconexão renova uma vez',
-        () async {
-      await hub.start();
-      await connected();
-      time.skew = const Duration(minutes: -40);
-      expect((await rest.send('GET', '/api/wallet')).status, 200);
-      expect(server.refreshes, 0);
-      time.advance(_ttl);
-      await dropAndReconnect();
-      expect(server.refreshes, 1);
-      expect(server.hub401, 0);
-    });
+    test(
+      'volta 40 min: nada até o exp, e a reconexão renova uma vez',
+      () async {
+        await hub.start();
+        await connected();
+        time.skew = const Duration(minutes: -40);
+        expect((await rest.send('GET', '/api/wallet')).status, 200);
+        expect(server.refreshes, 0);
+        time.advance(_ttl);
+        await dropAndReconnect();
+        expect(server.refreshes, 1);
+        expect(server.hub401, 0);
+      },
+    );
 
     test('muda entre uma sessão e outra: o par gravado ainda serve', () async {
       time.skew = const Duration(minutes: 40);
@@ -379,27 +392,29 @@ void main() {
       expect(server.refreshes, 1);
     });
 
-    test('401 para qualquer JWT: 1 refresh, e outro só depois de 1 min',
-        () async {
-      server.rejectAll = true;
-      await hub.start();
-      await until(() => server.hub401 >= 8, '8 recusas');
-      for (var i = 0; i < 5; i++) {
-        expect((await rest.send('GET', '/api/wallet')).status, 401);
-      }
-      expect(server.refreshes, 1);
+    test(
+      '401 para qualquer JWT: 1 refresh, e outro só depois de 1 min',
+      () async {
+        server.rejectAll = true;
+        await hub.start();
+        await until(() => server.hub401 >= 8, '8 recusas');
+        for (var i = 0; i < 5; i++) {
+          expect((await rest.send('GET', '/api/wallet')).status, 401);
+        }
+        expect(server.refreshes, 1);
 
-      time.advance(const Duration(minutes: 1));
-      final seen = server.hub401;
-      await until(() => server.hub401 >= seen + 8, 'mais 8 recusas');
-      expect(server.refreshes, 2);
+        time.advance(const Duration(minutes: 1));
+        final seen = server.hub401;
+        await until(() => server.hub401 >= seen + 8, 'mais 8 recusas');
+        expect(server.refreshes, 2);
 
-      // O servidor volta a aceitar: a conta é a mesma.
-      server.rejectAll = false;
-      await connected();
-      expect(server.guests, 0);
-      expect(session.status, AuthStatus.signedIn);
-    });
+        // O servidor volta a aceitar: a conta é a mesma.
+        server.rejectAll = false;
+        await connected();
+        expect(server.guests, 0);
+        expect(session.status, AuthStatus.signedIn);
+      },
+    );
 
     test('recusa de um token que a sessão já trocou não renova', () async {
       final old = await session.accessToken();

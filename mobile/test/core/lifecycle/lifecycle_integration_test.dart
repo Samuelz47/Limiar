@@ -93,22 +93,19 @@ class Rig {
 typedef TableStateView = ({int version, int deadline});
 
 PlaceBetCommand bet(String id) => PlaceBetCommand(
-      commandId: id,
-      tableId: 'tbl_a',
-      handId: '6b1d9a0e-5c8e-4b8e-9d0f-1a2b3c4d5e6f',
-      turnId: 63,
-      action: BetAction.raise,
-      amount: 120,
-    );
+  commandId: id,
+  tableId: 'tbl_a',
+  handId: '6b1d9a0e-5c8e-4b8e-9d0f-1a2b3c4d5e6f',
+  turnId: 63,
+  action: BetAction.raise,
+  amount: 120,
+);
 
 const String cmdId = 'e1c00000-0000-4000-8000-000000000001';
 
 void main() {
-  group('MOB-04 background durante o turno → volta → snapshot → timer correto',
-      () {
-    test(
-        'socket morto em silêncio: sonda falha, reconecta, snapshot e timer certos',
-        () {
+  group('MOB-04 background durante o turno → volta → snapshot → timer correto', () {
+    test('socket morto em silêncio: sonda falha, reconecta, snapshot e timer certos', () {
       fakeAsync((async) {
         final rig = Rig(async)..start();
         expect(rig.hub.status, HubStatus.connected);
@@ -156,36 +153,37 @@ void main() {
     });
 
     test(
-        'socket vivo: Resync traz o snapshot, relógio renovado, banner não pisca',
-        () {
-      fakeAsync((async) {
-        final rig = Rig(async)..start();
-        async.elapse(const Duration(seconds: 2));
-        final syncsBefore = rig.transport.calls('SyncClock').length;
+      'socket vivo: Resync traz o snapshot, relógio renovado, banner não pisca',
+      () {
+        fakeAsync((async) {
+          final rig = Rig(async)..start();
+          async.elapse(const Duration(seconds: 2));
+          final syncsBefore = rig.transport.calls('SyncClock').length;
 
-        rig.lifecycleEvent(AppLifecycleState.paused);
-        rig.server.version = 12;
-        async.elapse(const Duration(seconds: 8));
-        rig.sleepDevice(const Duration(seconds: 8));
-        expect(rig.remaining, isNot(rig.truth));
+          rig.lifecycleEvent(AppLifecycleState.paused);
+          rig.server.version = 12;
+          async.elapse(const Duration(seconds: 8));
+          rig.sleepDevice(const Duration(seconds: 8));
+          expect(rig.remaining, isNot(rig.truth));
 
-        final done = rig.lifecycleEvent(AppLifecycleState.resumed);
-        async.flushMicrotasks();
-        expect(done(), isTrue);
+          final done = rig.lifecycleEvent(AppLifecycleState.resumed);
+          async.flushMicrotasks();
+          expect(done(), isTrue);
 
-        expect(rig.transport.connectCalls, 1, reason: 'não reconectou à toa');
-        expect(rig.transport.calls('Resync'), hasLength(1));
-        expect(rig.table.version, 12);
-        expect(rig.remaining, const Duration(seconds: 20));
-        expect(rig.remaining, rig.truth);
-        expect(
-          rig.transport.calls('SyncClock').length - syncsBefore,
-          kClockSamples,
-        );
-        expect(rig.banner, isEmpty);
-        rig.dispose();
-      });
-    });
+          expect(rig.transport.connectCalls, 1, reason: 'não reconectou à toa');
+          expect(rig.transport.calls('Resync'), hasLength(1));
+          expect(rig.table.version, 12);
+          expect(rig.remaining, const Duration(seconds: 20));
+          expect(rig.remaining, rig.truth);
+          expect(
+            rig.transport.calls('SyncClock').length - syncsBefore,
+            kClockSamples,
+          );
+          expect(rig.banner, isEmpty);
+          rig.dispose();
+        });
+      },
+    );
 
     test('inactive → resumed (sem ir ao background) não pede nada', () {
       fakeAsync((async) {
@@ -217,8 +215,7 @@ void main() {
     });
   });
 
-  group('MOB-05 sem rede por 20 s → reconecta → snapshot; sem ação duplicada',
-      () {
+  group('MOB-05 sem rede por 20 s → reconecta → snapshot; sem ação duplicada', () {
     test('mesmo commandId reenviado, o servidor aplica uma vez só', () {
       fakeAsync((async) {
         final rig = Rig(async)..start();
@@ -255,11 +252,10 @@ void main() {
 
         final sent = rig.transport.calls('PlaceBet');
         expect(sent, hasLength(2));
-        expect(
-          sent.map((i) => i.argument['commandId']),
-          <String>[cmdId, cmdId],
-          reason: 'o reenvio usa o mesmo commandId',
-        );
+        expect(sent.map((i) => i.argument['commandId']), <String>[
+          cmdId,
+          cmdId,
+        ], reason: 'o reenvio usa o mesmo commandId');
         expect(
           rig.server.applied,
           hasLength(1),
@@ -301,32 +297,34 @@ void main() {
       });
     });
 
-    test('sem resposta com a conexão "de pé": reconecta e reenvia o mesmo id',
-        () {
-      fakeAsync((async) {
-        final rig = Rig(async)..start();
-        rig.transport.blackhole = true; // o ack nunca vem
-        CommandAck? ack;
-        unawaited(
-          rig.outbox
-              .send(cmdId, () => rig.hub.placeBet(bet(cmdId)))
-              .then((a) => ack = a),
-        );
-        async.flushMicrotasks();
-        expect(rig.transport.calls('PlaceBet'), hasLength(1));
+    test(
+      'sem resposta com a conexão "de pé": reconecta e reenvia o mesmo id',
+      () {
+        fakeAsync((async) {
+          final rig = Rig(async)..start();
+          rig.transport.blackhole = true; // o ack nunca vem
+          CommandAck? ack;
+          unawaited(
+            rig.outbox
+                .send(cmdId, () => rig.hub.placeBet(bet(cmdId)))
+                .then((a) => ack = a),
+          );
+          async.flushMicrotasks();
+          expect(rig.transport.calls('PlaceBet'), hasLength(1));
 
-        async.elapse(kInvokeTimeout + const Duration(seconds: 1));
-        expect(rig.transport.connectCalls, 2);
-        expect(rig.transport.calls('PlaceBet'), hasLength(2));
-        expect(
-          rig.transport.calls('PlaceBet').map((i) => i.argument['commandId']),
-          <String>[cmdId, cmdId],
-        );
-        expect(ack!.ok, isTrue);
-        expect(rig.server.applied, hasLength(1));
-        rig.dispose();
-      });
-    });
+          async.elapse(kInvokeTimeout + const Duration(seconds: 1));
+          expect(rig.transport.connectCalls, 2);
+          expect(rig.transport.calls('PlaceBet'), hasLength(2));
+          expect(
+            rig.transport.calls('PlaceBet').map((i) => i.argument['commandId']),
+            <String>[cmdId, cmdId],
+          );
+          expect(ack!.ok, isTrue);
+          expect(rig.server.applied, hasLength(1));
+          rig.dispose();
+        });
+      },
+    );
 
     test('passada a janela de 60 s o servidor esqueceu o id: desiste', () {
       fakeAsync((async) {
@@ -334,10 +332,9 @@ void main() {
         rig.server.networkDown();
         Object? error;
         unawaited(
-          rig.outbox.send(cmdId, () => rig.hub.placeBet(bet(cmdId))).then<void>(
-                (_) {},
-                onError: (Object e) => error = e,
-              ),
+          rig.outbox
+              .send(cmdId, () => rig.hub.placeBet(bet(cmdId)))
+              .then<void>((_) {}, onError: (Object e) => error = e),
         );
         async.elapse(kCommandRetryWindow + const Duration(seconds: 1));
         expect(error, isA<CommandNotConfirmedException>());
@@ -347,31 +344,32 @@ void main() {
       });
     });
 
-    test('hub que recusa a chamada com a conexão de pé: erro, sem reenviar',
-        () {
-      fakeAsync((async) {
-        final rig = Rig(async)..start();
-        rig.transport.autoReply['PlaceBet'] =
-            (_) => throw StateError('chamada inválida');
-        Object? error;
-        unawaited(
-          rig.outbox.send(cmdId, () => rig.hub.placeBet(bet(cmdId))).then<void>(
-                (_) {},
-                onError: (Object e) => error = e,
-              ),
-        );
-        async.flushMicrotasks();
-        async.elapse(Duration.zero);
-        expect(error, isA<HubInvokeException>());
-        expect(
-          rig.transport.calls('PlaceBet'),
-          hasLength(1),
-          reason: 'sem reenvio',
-        );
-        expect(rig.outbox.pendingCount, 0);
-        rig.dispose();
-      });
-    });
+    test(
+      'hub que recusa a chamada com a conexão de pé: erro, sem reenviar',
+      () {
+        fakeAsync((async) {
+          final rig = Rig(async)..start();
+          rig.transport.autoReply['PlaceBet'] = (_) =>
+              throw StateError('chamada inválida');
+          Object? error;
+          unawaited(
+            rig.outbox
+                .send(cmdId, () => rig.hub.placeBet(bet(cmdId)))
+                .then<void>((_) {}, onError: (Object e) => error = e),
+          );
+          async.flushMicrotasks();
+          async.elapse(Duration.zero);
+          expect(error, isA<HubInvokeException>());
+          expect(
+            rig.transport.calls('PlaceBet'),
+            hasLength(1),
+            reason: 'sem reenvio',
+          );
+          expect(rig.outbox.pendingCount, 0);
+          rig.dispose();
+        });
+      },
+    );
 
     test('o mesmo commandId já no ar não vira dois envios', () {
       fakeAsync((async) {

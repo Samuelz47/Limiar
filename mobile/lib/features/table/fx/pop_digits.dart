@@ -22,8 +22,11 @@ abstract final class PopMotion {
   static const Duration countUp = Duration(milliseconds: 450);
   static const Curve countCurve = Curves.easeOutCubic;
   static const double peakScale = 1.18;
-  static const SpringDescription spring =
-      SpringDescription(mass: 1, stiffness: 700, damping: 18);
+  static const SpringDescription spring = SpringDescription(
+    mass: 1,
+    stiffness: 700,
+    damping: 18,
+  );
   static const Duration flash = Duration(milliseconds: 120);
   static const Color flashColor = LimiarColors.gold300;
 

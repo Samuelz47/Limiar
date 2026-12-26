@@ -76,10 +76,11 @@ void main() {
 
   test('claim ok devolve o saldo do servidor', () async {
     rest.script.add(
-      const RestResponse(
-        200,
-        <String, Object?>{'amount': 300, 'streakDay': 3, 'balance': 3450},
-      ),
+      const RestResponse(200, <String, Object?>{
+        'amount': 300,
+        'streakDay': 3,
+        'balance': 3450,
+      }),
     );
     final out = await api.claim();
     expect(rest.requests.single.method, 'POST');

@@ -172,11 +172,12 @@ Future<void> settleImages(WidgetTester tester) async {
 }
 
 /// Arquivos `.dart` de `lib/` sob [dir].
-List<File> dartFilesUnder(String dir) => Directory(dir)
-    .listSync(recursive: true)
-    .whereType<File>()
-    .where((f) => f.path.endsWith('.dart'))
-    .toList();
+List<File> dartFilesUnder(String dir) =>
+    Directory(dir)
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.dart'))
+        .toList();
 
 /// Carrega as fontes empacotadas (Pixelify Sans e Silkscreen) no motor de teste: sem isso o
 /// `flutter test` desenha todo texto com a fonte Ahem (blocos) e o golden não mostra o texto real.

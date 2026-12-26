@@ -9,13 +9,13 @@ import 'package:limiar/core/auth/store_platform.dart';
 import '../../support/auth_fakes.dart';
 
 RestResponse error(int status, String? code) => RestResponse(
-      status,
-      code == null
-          ? null
-          : <String, dynamic>{
-              'error': <String, dynamic>{'code': code, 'message': 'x'},
-            },
-    );
+  status,
+  code == null
+      ? null
+      : <String, dynamic>{
+          'error': <String, dynamic>{'code': code, 'message': 'x'},
+        },
+);
 
 Matcher failure(AccountFailure f) =>
     isA<AccountException>().having((e) => e.failure, 'failure', f);

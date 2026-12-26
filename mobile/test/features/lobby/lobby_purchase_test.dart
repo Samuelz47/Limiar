@@ -31,8 +31,9 @@ class Routed implements RestClient {
 
   @override
   Future<RestResponse> send(RestRequest request) =>
-      (request.path.startsWith('/api/purchases') ? purchases : shop)
-          .send(request);
+      (request.path.startsWith('/api/purchases') ? purchases : shop).send(
+        request,
+      );
 }
 
 void main() {
@@ -64,11 +65,11 @@ void main() {
     await store.load();
     final transport = FakeTransport()
       ..autoReply['JoinMatchmaking'] = (_) => <String, dynamic>{
-            'ok': true,
-            'commandId': 'c',
-            'stateVersion': 1,
-            'error': null,
-          };
+        'ok': true,
+        'commandId': 'c',
+        'stateVersion': 1,
+        'error': null,
+      };
     final hub = HubClient(
       transport: transport,
       clock: ServerClock(),
@@ -121,8 +122,9 @@ void main() {
   String balanceOf(WidgetTester tester, String key) =>
       tester.widget<PixelDigits>(find.byKey(Key(key))).text;
 
-  testWidgets('compra deixada para trás é entregue ao abrir o lobby',
-      (tester) async {
+  testWidgets('compra deixada para trás é entregue ao abrir o lobby', (
+    tester,
+  ) async {
     shop.charge('chips_5k');
     await open(tester);
     expect(purchaseServer.balances['user-1'], 5100);
@@ -131,8 +133,9 @@ void main() {
     expect(sounds.sounds, contains(Sfx.purchase));
   });
 
-  testWidgets('comprar na Loja: o saldo é o do servidor, com o som',
-      (tester) async {
+  testWidgets('comprar na Loja: o saldo é o do servidor, com o som', (
+    tester,
+  ) async {
     await open(tester);
     await tap(tester, find.text('LOJA'));
     await tap(tester, find.byKey(const Key('shop-tab-chips')));
@@ -143,8 +146,9 @@ void main() {
     await tap(tester, find.text('VOLTAR'));
   });
 
-  testWidgets('com a cobrança abrindo não se entra em sala (SEC-R253-03)',
-      (tester) async {
+  testWidgets('com a cobrança abrindo não se entra em sala (SEC-R253-03)', (
+    tester,
+  ) async {
     shop.onBuy = (sku, intent) async => BillingLaunch.opened;
     await open(tester);
     await tap(tester, find.text('LOJA'));

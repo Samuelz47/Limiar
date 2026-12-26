@@ -240,37 +240,35 @@ void main() {
   });
 
   testWidgets(
-      'Apple: o pagamento pendente volta depois de reabrir e sai com a conta',
-      (t) async {
-    shop.onBuy = (sku, intent) async {
-      shop.emit(StoreTransaction(sku: sku, state: TransactionState.pending));
-      return BillingLaunch.opened;
-    };
-    await mount(t);
-    loja.answer(AgeSignal.adult);
-    await openChips(t);
-    await tapKey(t, 'chips-buy-chips_5k');
-    await network(t, () => tokens.notes.containsKey(kPendingPurchasesNote));
-    await finish(t);
+    'Apple: o pagamento pendente volta depois de reabrir e sai com a conta',
+    (t) async {
+      shop.onBuy = (sku, intent) async {
+        shop.emit(StoreTransaction(sku: sku, state: TransactionState.pending));
+        return BillingLaunch.opened;
+      };
+      await mount(t);
+      loja.answer(AgeSignal.adult);
+      await openChips(t);
+      await tapKey(t, 'chips-buy-chips_5k');
+      await network(t, () => tokens.notes.containsKey(kPendingPurchasesNote));
+      await finish(t);
 
-    await mount(t); // o app aberto de novo, no mesmo aparelho
-    loja.answer(AgeSignal.adult);
-    await openChips(t);
-    expect(find.text(kPendingReminderNotice), findsOneWidget);
+      await mount(t); // o app aberto de novo, no mesmo aparelho
+      loja.answer(AgeSignal.adult);
+      await openChips(t);
+      expect(find.text(kPendingReminderNotice), findsOneWidget);
 
-    services.account!.openDelete();
-    await network(t, () => services.account!.undeliveredPurchase);
-    expect(find.byKey(const Key('delete-pending-purchase')), findsOneWidget);
-    unawaited(services.account!.confirmDelete());
-    await network(
-      t,
-      () => !tokens.notes.containsKey(kPendingPurchasesNote),
-    );
-    expect(services.auth!.status, AuthStatus.deleted);
-    expect(purchases.confirms, 0);
-    expect(shop.finished, isEmpty);
-    await finish(t);
-  });
+      services.account!.openDelete();
+      await network(t, () => services.account!.undeliveredPurchase);
+      expect(find.byKey(const Key('delete-pending-purchase')), findsOneWidget);
+      unawaited(services.account!.confirmDelete());
+      await network(t, () => !tokens.notes.containsKey(kPendingPurchasesNote));
+      expect(services.auth!.status, AuthStatus.deleted);
+      expect(purchases.confirms, 0);
+      expect(shop.finished, isEmpty);
+      await finish(t);
+    },
+  );
 
   testWidgets('adult compra: abertura, cobrança, entrega e saldo', (t) async {
     await mount(t);
@@ -285,19 +283,21 @@ void main() {
     await finish(t);
   });
 
-  testWidgets('none: o recado aparece e nada é aberto no servidor nem na loja',
-      (t) async {
-    await mount(t);
-    loja.answer(AgeSignal.none);
-    await openChips(t);
-    expect(find.textContaining(kAgeNotice), findsOneWidget);
-    await tapKey(t, 'chips-buy-chips_5k'); // apagado: o toque não faz nada
-    await services.purchases!.buy('chips_5k'); // e a trava vale sem a tela
-    await network(t);
-    expect(services.purchases!.notice!.kind, PurchaseNoticeKind.ageRequired);
-    expectNothingBought();
-    await finish(t);
-  });
+  testWidgets(
+    'none: o recado aparece e nada é aberto no servidor nem na loja',
+    (t) async {
+      await mount(t);
+      loja.answer(AgeSignal.none);
+      await openChips(t);
+      expect(find.textContaining(kAgeNotice), findsOneWidget);
+      await tapKey(t, 'chips-buy-chips_5k'); // apagado: o toque não faz nada
+      await services.purchases!.buy('chips_5k'); // e a trava vale sem a tela
+      await network(t);
+      expect(services.purchases!.notice!.kind, PurchaseNoticeKind.ageRequired);
+      expectNothingBought();
+      await finish(t);
+    },
+  );
 
   testWidgets('CONFERIR DE NOVO que vira adult libera a compra', (t) async {
     await mount(t);
@@ -314,8 +314,9 @@ void main() {
     await finish(t);
   });
 
-  testWidgets('CONFERIR DE NOVO que vira minor bloqueia o app e não cobra',
-      (t) async {
+  testWidgets('CONFERIR DE NOVO que vira minor bloqueia o app e não cobra', (
+    t,
+  ) async {
     await mount(t);
     loja.answer(AgeSignal.none);
     await openChips(t);
@@ -329,8 +330,9 @@ void main() {
     await finish(t);
   });
 
-  testWidgets('adult atrasado libera a aba sem toque (a trava avisa a tela)',
-      (t) async {
+  testWidgets('adult atrasado libera a aba sem toque (a trava avisa a tela)', (
+    t,
+  ) async {
     await mount(t);
     await t.pump(const Duration(seconds: 10));
     await t.tap(find.byKey(kAgeSkipKey)); // entrou sem resposta
@@ -344,49 +346,53 @@ void main() {
   });
 
   testWidgets(
-      'minor atrasado com o pagamento em voo: nada finalizado; entrega na '
-      'próxima abertura liberada', (t) async {
-    await mount(t);
-    await t.pump(const Duration(seconds: 10));
-    await t.tap(find.byKey(kAgeSkipKey));
-    await t.pump(const Duration(minutes: 2)); // o 1º pedido conta como sem resposta
-    await openChips(t);
-    await tapKey(t, 'chips-recheck-age');
-    loja.answer(AgeSignal.adult);
-    await network(t);
+    'minor atrasado com o pagamento em voo: nada finalizado; entrega na '
+    'próxima abertura liberada',
+    (t) async {
+      await mount(t);
+      await t.pump(const Duration(seconds: 10));
+      await t.tap(find.byKey(kAgeSkipKey));
+      await t.pump(
+        const Duration(minutes: 2),
+      ); // o 1º pedido conta como sem resposta
+      await openChips(t);
+      await tapKey(t, 'chips-recheck-age');
+      loja.answer(AgeSignal.adult);
+      await network(t);
 
-    // a tela de pagamento fica aberta na loja
-    late String intent;
-    shop.onBuy = (sku, id) async {
-      intent = id;
-      return BillingLaunch.opened;
-    };
-    await tapKey(t, 'chips-buy-chips_5k');
-    await network(t, () => shop.launches.isNotEmpty);
+      // a tela de pagamento fica aberta na loja
+      late String intent;
+      shop.onBuy = (sku, id) async {
+        intent = id;
+        return BillingLaunch.opened;
+      };
+      await tapKey(t, 'chips-buy-chips_5k');
+      await network(t, () => shop.launches.isNotEmpty);
 
-    loja.answer(AgeSignal.minor, 0); // o pedido da abertura, atrasado
-    await network(t);
-    expect(find.byKey(kAgeBlockKey), findsOneWidget);
-    expect(find.byType(LobbyFlow), findsNothing);
+      loja.answer(AgeSignal.minor, 0); // o pedido da abertura, atrasado
+      await network(t);
+      expect(find.byKey(kAgeBlockKey), findsOneWidget);
+      expect(find.byType(LobbyFlow), findsNothing);
 
-    // o jogador paga mesmo assim: o app não entrega sem sessão e não finaliza
-    final paid = shop.charge('chips_5k', intentId: intent);
-    shop.emit(shop.tx(paid));
-    await network(t);
-    expect(purchases.confirms, 0);
-    expect(shop.finished, isEmpty);
-    expect(paid.closed, isFalse);
-    await finish(t);
+      // o jogador paga mesmo assim: o app não entrega sem sessão e não finaliza
+      final paid = shop.charge('chips_5k', intentId: intent);
+      shop.emit(shop.tx(paid));
+      await network(t);
+      expect(purchases.confirms, 0);
+      expect(shop.finished, isEmpty);
+      expect(paid.closed, isFalse);
+      await finish(t);
 
-    // próxima abertura liberada: a loja ainda a lista e o app entrega
-    shop.onBuy = null;
-    await mount(t);
-    loja.answer(AgeSignal.adult);
-    await network(t, () => shop.finished.isNotEmpty);
-    expect(purchases.creditsFor('user-1'), 1);
-    expect(shop.finished, <String>[paid.proof]);
-    await finish(t);
-  });
+      // próxima abertura liberada: a loja ainda a lista e o app entrega
+      shop.onBuy = null;
+      await mount(t);
+      loja.answer(AgeSignal.adult);
+      await network(t, () => shop.finished.isNotEmpty);
+      expect(purchases.creditsFor('user-1'), 1);
+      expect(shop.finished, <String>[paid.proof]);
+      await finish(t);
+    },
+  );
 
   testWidgets('o bloqueio tira o lobby e a retomada para de vez', (t) async {
     shop.charge('chips_5k');
@@ -409,8 +415,9 @@ void main() {
     await finish(t);
   });
 
-  testWidgets('o código da conta criada em voo aparece na tela de bloqueio',
-      (t) async {
+  testWidgets('o código da conta criada em voo aparece na tela de bloqueio', (
+    t,
+  ) async {
     final hold = holdGuest = Completer<void>();
     await mount(t);
     await t.pump(const Duration(seconds: 10));

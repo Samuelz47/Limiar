@@ -191,7 +191,8 @@ class _SeatView extends StatelessWidget {
             Positioned(
               left: 0,
               right: 0,
-              top: grid.toDp(
+              top:
+                  grid.toDp(
                     SeatMetrics.nameTopAp +
                         1 +
                         SeatMetrics.stackHeightAp +
@@ -203,8 +204,9 @@ class _SeatView extends StatelessWidget {
             ),
             if (prizes.isNotEmpty)
               Positioned(
-                left: grid
-                    .toDp(TableGeometry.seatWidthAp - SeatMetrics.crownAp + 2),
+                left: grid.toDp(
+                  TableGeometry.seatWidthAp - SeatMetrics.crownAp + 2,
+                ),
                 top: -grid.toDp(2),
                 child: IconSprite(
                   'crown',
@@ -226,7 +228,8 @@ class _SeatView extends StatelessWidget {
 
     return Semantics(
       container: true,
-      label: '$name, $stack fichas${chip == null ? '' : ', ${chip.text}'}'
+      label:
+          '$name, $stack fichas${chip == null ? '' : ', ${chip.text}'}'
           '${cardsLabel.isEmpty ? '' : ', $cardsLabel'}'
           '${prizes.isEmpty ? '' : ', ganhou ${prizes.amounts.join(' e ')}'}',
       excludeSemantics: true,
@@ -263,14 +266,13 @@ class _SeatView extends StatelessWidget {
   }
 
   static _Chip? _statusChip(SeatStatus s) => switch (s) {
-        SeatStatus.folded => const _Chip('DESISTIU', PixelPanelStyle.disabled),
-        SeatStatus.allIn => const _Chip('ALL-IN', PixelPanelStyle.danger),
-        SeatStatus.stayed => const _Chip('PAROU', PixelPanelStyle.button),
-        SeatStatus.sittingOut =>
-          const _Chip('AUSENTE', PixelPanelStyle.disabled),
-        SeatStatus.waiting => const _Chip('ESPERA', PixelPanelStyle.disabled),
-        _ => null,
-      };
+    SeatStatus.folded => const _Chip('DESISTIU', PixelPanelStyle.disabled),
+    SeatStatus.allIn => const _Chip('ALL-IN', PixelPanelStyle.danger),
+    SeatStatus.stayed => const _Chip('PAROU', PixelPanelStyle.button),
+    SeatStatus.sittingOut => const _Chip('AUSENTE', PixelPanelStyle.disabled),
+    SeatStatus.waiting => const _Chip('ESPERA', PixelPanelStyle.disabled),
+    _ => null,
+  };
 }
 
 class _Chip {
@@ -289,8 +291,9 @@ class _StatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final grid = PixelGrid.of(context);
     return ConstrainedBox(
-      constraints:
-          BoxConstraints(maxWidth: grid.toDp(TableGeometry.seatWidthAp)),
+      constraints: BoxConstraints(
+        maxWidth: grid.toDp(TableGeometry.seatWidthAp),
+      ),
       child: FittedBox(
         fit: BoxFit.scaleDown,
         child: PixelPanel(
@@ -382,9 +385,9 @@ const int kSeatSignAp = 3;
 /// Largura da cartinha, aberta ou fechada: o glifo e 1 ap de cada lado; o −1 soma o sinal (a coluna vazia do glifo
 /// `1` faz o vão).
 int seatCardWidthAp(int? value) => switch (value) {
-      != null && < 0 => kSeatSignAp + PixelGlyphs.glyphWidth + 1,
-      _ => PixelGlyphs.glyphWidth + 2,
-    };
+  != null && < 0 => kSeatSignAp + PixelGlyphs.glyphWidth + 1,
+  _ => PixelGlyphs.glyphWidth + 2,
+};
 
 /// Quanto aparece de um verso encaixado no anterior, nas mãos que não cabem.
 const int kTuckedBackAp = 3;
@@ -434,24 +437,19 @@ class SeatCardsPlan {
     }
     // falta espaço: o 2º e o 3º versos se encaixam no anterior (não têm valor a mostrar)
     final tucked = initial.where((i) => cards[i].value == null).skip(1).toSet();
-    for (var hidden = 0;; hidden++) {
+    for (var hidden = 0; ; hidden++) {
       int w(int i) => i == _overflow
           ? overflowWidthAp(hidden)
           : tucked.contains(i)
-              ? kTuckedBackAp - kSeatCardGapAp
-              : width(i);
-      final rows = _wrap(
-        <int>[...initial, if (hidden > 0) _overflow, ...hits.skip(hidden)],
-        w,
-      );
+          ? kTuckedBackAp - kSeatCardGapAp
+          : width(i);
+      final rows = _wrap(<int>[
+        ...initial,
+        if (hidden > 0) _overflow,
+        ...hits.skip(hidden),
+      ], w);
       if (rows.length <= 2) {
-        return _place(
-          cards.length,
-          rows,
-          w,
-          overflow: hidden,
-          tucked: tucked,
-        );
+        return _place(cards.length, rows, w, overflow: hidden, tucked: tucked);
       }
     }
   }
@@ -540,16 +538,16 @@ class SeatCards extends StatefulWidget {
 
   /// Valor só se o servidor mandou a face aberta (`faceUp`); `null` = fechada.
   static int? faceValue(CardDto c) => switch (c) {
-        PublicCardDto(:final value) => value,
-        OwnCardDto(:final value, faceUp: true) => value,
-        _ => null,
-      };
+    PublicCardDto(:final value) => value,
+    OwnCardDto(:final value, faceUp: true) => value,
+    _ => null,
+  };
 
   static CardOrigin? _origin(CardDto c) => switch (c) {
-        PublicCardDto(:final origin) => origin,
-        OwnCardDto(:final origin) => origin,
-        _ => null,
-      };
+    PublicCardDto(:final origin) => origin,
+    OwnCardDto(:final origin) => origin,
+    _ => null,
+  };
 
   @override
   State<SeatCards> createState() => SeatCardsState();
@@ -559,8 +557,10 @@ class SeatCards extends StatefulWidget {
 class SeatCardsState extends State<SeatCards>
     with SingleTickerProviderStateMixin {
   /// `scaleX` das cartas em [_turning].
-  late final AnimationController _turn =
-      AnimationController(vsync: this, value: 1);
+  late final AnimationController _turn = AnimationController(
+    vsync: this,
+    value: 1,
+  );
 
   /// O que está desenhado; atrasa em relação a `widget.cards` enquanto o giro não troca o lado.
   late List<CardDto> _shown = widget.cards;
@@ -624,8 +624,9 @@ class SeatCardsState extends State<SeatCards>
 
   Future<void> _open(int generation) async {
     if (!mounted || generation != _generation) return;
-    final half =
-        _reduceMotion ? CardMotion.reducedTransition ~/ 2 : CardMotion.flipHalf;
+    final half = _reduceMotion
+        ? CardMotion.reducedTransition ~/ 2
+        : CardMotion.flipHalf;
     try {
       await _turn
           .animateTo(0, duration: half, curve: CardMotion.flipInCurve)
@@ -721,12 +722,12 @@ class SeatCardTile extends StatelessWidget {
     final width = seatCardWidthAp(v);
     Color dim(Color c) => dimColor(c, brightness);
     Widget box(int left, int top, int w, int h, Color color) => Positioned(
-          left: grid.toDp(left),
-          top: grid.toDp(top),
-          width: grid.toDp(w),
-          height: grid.toDp(h),
-          child: ColoredBox(color: color),
-        );
+      left: grid.toDp(left),
+      top: grid.toDp(top),
+      width: grid.toDp(w),
+      height: grid.toDp(h),
+      child: ColoredBox(color: color),
+    );
     // o meio do glifo de 7 ap, depois de 1 ap de margem
     const middle = 4;
     const h = kSeatCardHeightAp;
@@ -770,9 +771,9 @@ class SeatCardTile extends StatelessWidget {
   /// o verso não se reconheceria (exceção de `docs/05` §2.4).
   Widget _back() {
     Widget fallback() => FittedBox(
-          fit: BoxFit.fill,
-          child: CardBackFallback(size: CardSize.mini, brightness: brightness),
-        );
+      fit: BoxFit.fill,
+      child: CardBackFallback(size: CardSize.mini, brightness: brightness),
+    );
     if (!CardSprites.shippedBacks.contains(backSku)) return fallback();
     return Image.asset(
       CardSprites.backAsset(backSku, CardSize.mini),
@@ -780,8 +781,9 @@ class SeatCardTile extends StatelessWidget {
       filterQuality: FilterQuality.medium,
       gaplessPlayback: true,
       excludeFromSemantics: true,
-      color:
-          brightness < 1 ? dimColor(const Color(0xFFFFFFFF), brightness) : null,
+      color: brightness < 1
+          ? dimColor(const Color(0xFFFFFFFF), brightness)
+          : null,
       colorBlendMode: BlendMode.modulate,
       errorBuilder: (context, error, stack) => fallback(),
     );
@@ -799,12 +801,12 @@ class _Overflow extends StatelessWidget {
   Widget build(BuildContext context) {
     final grid = PixelGrid.of(context);
     Widget bar(int left, int top, int width, int height) => Positioned(
-          left: grid.toDp(left),
-          top: grid.toDp(top),
-          width: grid.toDp(width),
-          height: grid.toDp(height),
-          child: ColoredBox(color: color),
-        );
+      left: grid.toDp(left),
+      top: grid.toDp(top),
+      width: grid.toDp(width),
+      height: grid.toDp(height),
+      child: ColoredBox(color: color),
+    );
     return SizedBox(
       width: grid.toDp(overflowWidthAp(hidden)),
       height: grid.toDp(kSeatCardHeightAp),

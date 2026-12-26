@@ -30,12 +30,12 @@ void main() {
   const phone = Size(360, 640);
 
   void screen(WidgetTester tester, {double textScale = 1}) => useScreen(
-        tester,
-        logical: phone,
-        dpr: 2,
-        safe: const EdgeInsets.only(top: 24),
-        textScale: textScale,
-      );
+    tester,
+    logical: phone,
+    dpr: 2,
+    safe: const EdgeInsets.only(top: 24),
+    textScale: textScale,
+  );
 
   /// Mesa em apostas (fixture 04, linha 13): você é o assento 3 e os assentos 3, 0 e 1 já
   /// apostaram 10 na rodada; o turno é do assento 2.
@@ -52,19 +52,19 @@ void main() {
   TableState awardedState() => stateAfter('04-aposta-call-compra', 43);
 
   TableState withAwards(TableState s, List<PotAwardDto> pots) => s.copyWith(
-        awards: PotsAwardedPayload(
-          byForfeit: false,
-          pots: pots,
-          stacks: const <StackDto>[],
-        ),
-      );
+    awards: PotsAwardedPayload(
+      byForfeit: false,
+      pots: pots,
+      stacks: const <StackDto>[],
+    ),
+  );
 
   List<String> digitsUnder(WidgetTester tester, Finder of) => <String>[
-        for (final d in tester.widgetList<PixelDigits>(
-          find.descendant(of: of, matching: find.byType(PixelDigits)),
-        ))
-          d.text,
-      ];
+    for (final d in tester.widgetList<PixelDigits>(
+      find.descendant(of: of, matching: find.byType(PixelDigits)),
+    ))
+      d.text,
+  ];
 
   group('(a) P-54: sair da mesa sai da barra de ações', () {
     testWidgets('fim da mão: nenhum botão na barra e nada abre ao tocar nela', (
@@ -93,36 +93,38 @@ void main() {
 
     for (final textScale in <double>[1.0, 1.3]) {
       testWidgets(
-          'geometria (texto $textScale): o ← e a confirmação ficam fora da '
-          'zona do polegar', (tester) async {
-        screen(tester, textScale: textScale);
-        final s = awardedState();
-        await tester.pumpWidget(
-          tableHarness(
-            state: s,
-            clock: clockFor(s),
-            screen: TableScreen(onLeave: () {}),
-          ),
-        );
-        await settleImages(tester);
-        final thumbTop = tester.getTopLeft(find.byKey(TableKeys.actions)).dy;
-        final slot = tester.getRect(find.byKey(TableKeys.actionSlot));
-        final back = tester.getRect(find.byKey(kTableBackKey));
-        expect(back.bottom, lessThan(thumbTop));
-        expect(back.height, greaterThanOrEqualTo(48));
+        'geometria (texto $textScale): o ← e a confirmação ficam fora da '
+        'zona do polegar',
+        (tester) async {
+          screen(tester, textScale: textScale);
+          final s = awardedState();
+          await tester.pumpWidget(
+            tableHarness(
+              state: s,
+              clock: clockFor(s),
+              screen: TableScreen(onLeave: () {}),
+            ),
+          );
+          await settleImages(tester);
+          final thumbTop = tester.getTopLeft(find.byKey(TableKeys.actions)).dy;
+          final slot = tester.getRect(find.byKey(TableKeys.actionSlot));
+          final back = tester.getRect(find.byKey(kTableBackKey));
+          expect(back.bottom, lessThan(thumbTop));
+          expect(back.height, greaterThanOrEqualTo(48));
 
-        await tester.tap(find.byKey(kTableBackKey));
-        await tester.pump();
-        final panel = tester.getRect(find.byKey(LeaveConfirmKeys.panel));
-        final leave = tester.getRect(find.byKey(LeaveConfirmKeys.leave));
-        final stay = tester.getRect(find.byKey(LeaveConfirmKeys.stay));
-        expect(panel.bottom, lessThan(thumbTop));
-        for (final r in <Rect>[leave, stay]) {
-          expect(r.overlaps(slot), isFalse);
-          expect(r.height, greaterThanOrEqualTo(48));
-        }
-        expect(tester.takeException(), isNull);
-      });
+          await tester.tap(find.byKey(kTableBackKey));
+          await tester.pump();
+          final panel = tester.getRect(find.byKey(LeaveConfirmKeys.panel));
+          final leave = tester.getRect(find.byKey(LeaveConfirmKeys.leave));
+          final stay = tester.getRect(find.byKey(LeaveConfirmKeys.stay));
+          expect(panel.bottom, lessThan(thumbTop));
+          for (final r in <Rect>[leave, stay]) {
+            expect(r.overlaps(slot), isFalse);
+            expect(r.height, greaterThanOrEqualTo(48));
+          }
+          expect(tester.takeException(), isNull);
+        },
+      );
     }
 
     testWidgets('o véu engole o toque; só SAIR envia o LeaveTable', (
@@ -258,16 +260,18 @@ void main() {
       expect(shown.lefts, <int>[0]);
     });
 
-    test('a legenda mais larga que a carta alarga o grupo e centra a carta',
-        () {
-      final plan = HandFanPlan.of(
-        <bool>[true],
-        availableAp: 116,
-        captionDisplayAp: 40,
-      );
-      expect(plan.onDisplay!.width, 40);
-      expect(plan.lefts.single, (40 - 28) ~/ 2);
-    });
+    test(
+      'a legenda mais larga que a carta alarga o grupo e centra a carta',
+      () {
+        final plan = HandFanPlan.of(
+          <bool>[true],
+          availableAp: 116,
+          captionDisplayAp: 40,
+        );
+        expect(plan.onDisplay!.width, 40);
+        expect(plan.lefts.single, (40 - 28) ~/ 2);
+      },
+    );
 
     test('cabe na faixa mesmo com muitas compras (passo mínimo de 8 ap)', () {
       final plan = HandFanPlan.of(
@@ -291,8 +295,11 @@ void main() {
         isTrue,
       );
       expect(
-        const HandCard(value: 2, origin: CardOrigin.hit, faceUp: true)
-            .onDisplay,
+        const HandCard(
+          value: 2,
+          origin: CardOrigin.hit,
+          faceUp: true,
+        ).onDisplay,
         isTrue,
       );
       expect(const HandCard(value: 3, slot: 1).onDisplay, isFalse);
@@ -307,52 +314,52 @@ void main() {
       );
     });
 
-    testWidgets('na mesa: a revelada e a comprada ficam à direita das fechadas',
-        (
-      tester,
-    ) async {
-      screen(tester);
-      final s = hitOrStayState();
-      await tester.pumpWidget(tableHarness(state: s, clock: clockFor(s)));
-      await settleImages(tester);
-      expect(find.byKey(kHandCaptionKey), findsOneWidget);
-      expect(find.byKey(kDisplayCaptionKey), findsOneWidget);
-      expect(find.byKey(kHandSeparatorKey), findsOneWidget);
-      final cards = s.view.seats[s.yourSeat].cards!
-          .map(HandCard.from)
-          .whereType<HandCard>()
-          .toList();
-      final shown = <int>[
-        for (var i = 0; i < cards.length; i++)
-          if (cards[i].onDisplay) i,
-      ];
-      final hidden = <int>[
-        for (var i = 0; i < cards.length; i++)
-          if (!cards[i].onDisplay) i,
-      ];
-      expect(shown, isNotEmpty);
-      expect(hidden, isNotEmpty);
-      final sep = tester.getCenter(find.byKey(kHandSeparatorKey)).dx;
-      for (final i in hidden) {
-        expect(tester.getCenter(find.byKey(cardTouchKey(i))).dx, lessThan(sep));
-      }
-      for (final i in shown) {
+    testWidgets(
+      'na mesa: a revelada e a comprada ficam à direita das fechadas',
+      (tester) async {
+        screen(tester);
+        final s = hitOrStayState();
+        await tester.pumpWidget(tableHarness(state: s, clock: clockFor(s)));
+        await settleImages(tester);
+        expect(find.byKey(kHandCaptionKey), findsOneWidget);
+        expect(find.byKey(kDisplayCaptionKey), findsOneWidget);
+        expect(find.byKey(kHandSeparatorKey), findsOneWidget);
+        final cards = s.view.seats[s.yourSeat].cards!
+            .map(HandCard.from)
+            .whereType<HandCard>()
+            .toList();
+        final shown = <int>[
+          for (var i = 0; i < cards.length; i++)
+            if (cards[i].onDisplay) i,
+        ];
+        final hidden = <int>[
+          for (var i = 0; i < cards.length; i++)
+            if (!cards[i].onDisplay) i,
+        ];
+        expect(shown, isNotEmpty);
+        expect(hidden, isNotEmpty);
+        final sep = tester.getCenter(find.byKey(kHandSeparatorKey)).dx;
+        for (final i in hidden) {
+          expect(
+            tester.getCenter(find.byKey(cardTouchKey(i))).dx,
+            lessThan(sep),
+          );
+        }
+        for (final i in shown) {
+          expect(
+            tester.getCenter(find.byKey(cardTouchKey(i))).dx,
+            greaterThan(sep),
+          );
+        }
+        // a legenda de cada grupo fica sob o grupo
+        expect(tester.getCenter(find.byKey(kHandCaptionKey)).dx, lessThan(sep));
         expect(
-          tester.getCenter(find.byKey(cardTouchKey(i))).dx,
+          tester.getCenter(find.byKey(kDisplayCaptionKey)).dx,
           greaterThan(sep),
         );
-      }
-      // a legenda de cada grupo fica sob o grupo
-      expect(
-        tester.getCenter(find.byKey(kHandCaptionKey)).dx,
-        lessThan(sep),
-      );
-      expect(
-        tester.getCenter(find.byKey(kDisplayCaptionKey)).dx,
-        greaterThan(sep),
-      );
-      expect(tester.takeException(), isNull);
-    });
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets('antes da revelação: só `NA MÃO`', (tester) async {
       screen(tester);
@@ -386,10 +393,9 @@ void main() {
           findsOneWidget,
           reason: 'assento $seat',
         );
-        expect(
-          digitsUnder(tester, find.byKey(betTagKey(seat))),
-          <String>['10'],
-        );
+        expect(digitsUnder(tester, find.byKey(betTagKey(seat))), <String>[
+          '10',
+        ]);
       }
       // sem aposta na rodada: sem etiqueta
       expect(find.byKey(betTagKey(2)), findsNothing);
@@ -411,8 +417,9 @@ void main() {
       expect(digitsUnder(tester, find.byKey(betTagKey(3))), <String>['15']);
       // 40 + 25 + 15 = 80 é o pote do servidor (`potTotal`), não uma etiqueta de assento
       final all = <String>[
-        for (final d
-            in tester.widgetList<PixelDigits>(find.byType(PixelDigits)))
+        for (final d in tester.widgetList<PixelDigits>(
+          find.byType(PixelDigits),
+        ))
           d.text,
       ];
       expect(all, isNot(contains('65')));
@@ -493,10 +500,7 @@ void main() {
       await tester.pumpWidget(tableHarness(state: s, clock: clockFor(s)));
       await settleImages(tester);
       expect(find.byKey(const Key('prize-crown-you')), findsOneWidget);
-      expect(
-        digitsUnder(tester, find.byKey(prizeTagKey(3))),
-        <String>['+80'],
-      );
+      expect(digitsUnder(tester, find.byKey(prizeTagKey(3))), <String>['+80']);
       expect(find.byKey(prizeTagKey(0)), findsNothing);
     });
 
@@ -605,8 +609,9 @@ void main() {
       return (paint.foregroundPainter! as dynamic).color as Color;
     }
 
-    testWidgets('a cor sai dos segundos, não da fração do turno',
-        (tester) async {
+    testWidgets('a cor sai dos segundos, não da fração do turno', (
+      tester,
+    ) async {
       // 7,4 s de 10 s (fração 0,74): dourado
       expect(await ringColor(tester, 7400), LimiarColors.gold300);
       await tester.pumpWidget(const SizedBox());

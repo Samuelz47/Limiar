@@ -31,13 +31,13 @@ class PixelDigits extends StatelessWidget {
     Color? shadowColor,
     bool signed = false,
   }) : this(
-          formatChips(value, signed: signed),
-          key: key,
-          scale: scale,
-          color: color,
-          shadowColor: shadowColor,
-          semanticsLabel: formatChips(value, signed: signed),
-        );
+         formatChips(value, signed: signed),
+         key: key,
+         scale: scale,
+         color: color,
+         shadowColor: shadowColor,
+         semanticsLabel: formatChips(value, signed: signed),
+       );
 
   /// Só caracteres de `PixelGlyphs` (`0–9 − + k M ,`; `-` vale `−`).
   final String text;
@@ -58,9 +58,9 @@ class PixelDigits extends StatelessWidget {
 
   /// Tamanho em ap, sombra incluída.
   Size get sizeAp => Size(
-        (PixelGlyphs.measure(text) * scale + shadowOffsetAp).toDouble(),
-        (PixelGlyphs.glyphHeight * scale + shadowOffsetAp).toDouble(),
-      );
+    (PixelGlyphs.measure(text) * scale + shadowOffsetAp).toDouble(),
+    (PixelGlyphs.glyphHeight * scale + shadowOffsetAp).toDouble(),
+  );
 
   @override
   Widget build(BuildContext context) {

@@ -8,9 +8,7 @@ import '../../../support/fx_fakes.dart';
 
 /// Coreografia das cartas (`docs/05` §5.1, M3-T18) sobre as 20 mãos gravadas do servidor real.
 void main() {
-  final all = <BeatOf>[
-    for (final name in fixtureNames()) ...replayBeats(name),
-  ];
+  final all = <BeatOf>[for (final name in fixtureNames()) ...replayBeats(name)];
 
   List<BeatOf> of(String type) =>
       all.where((b) => b.event.type == type).toList();
@@ -32,8 +30,9 @@ void main() {
       expect(reveals, isNotEmpty);
       for (final b in reveals) {
         final p = b.event.payload as CardsRevealedPayload;
-        final order =
-            clockwise(b.after, <int>[for (final r in p.reveals) r.seat]);
+        final order = clockwise(b.after, <int>[
+          for (final r in p.reveals) r.seat,
+        ]);
         for (var i = 0; i < order.length; i++) {
           expect(
             flipDelayFor(b.after, order[i]),
@@ -49,8 +48,9 @@ void main() {
       expect(showdowns, isNotEmpty);
       for (final b in showdowns) {
         final p = b.event.payload as ShowdownRevealedPayload;
-        final order =
-            clockwise(b.after, <int>[for (final h in p.hands) h.seat]);
+        final order = clockwise(b.after, <int>[
+          for (final h in p.hands) h.seat,
+        ]);
         for (var i = 0; i < order.length; i++) {
           expect(flipDelayFor(b.after, order[i]), kShowdownStagger * i);
         }
@@ -87,30 +87,32 @@ void main() {
   });
 
   group('bestHandSeats', () {
-    test('só com showdown: os premiados no pote principal que chegaram nele',
-        () {
-      final awards = of('PotsAwarded');
-      expect(awards, isNotEmpty);
-      var sawShowdown = false;
-      for (final b in awards) {
-        final p = b.event.payload as PotsAwardedPayload;
-        final best = bestHandSeats(b.after);
-        if (p.byForfeit || b.after.showdown == null) {
-          expect(best, isEmpty, reason: 'sem showdown não há melhor mão');
-          continue;
+    test(
+      'só com showdown: os premiados no pote principal que chegaram nele',
+      () {
+        final awards = of('PotsAwarded');
+        expect(awards, isNotEmpty);
+        var sawShowdown = false;
+        for (final b in awards) {
+          final p = b.event.payload as PotsAwardedPayload;
+          final best = bestHandSeats(b.after);
+          if (p.byForfeit || b.after.showdown == null) {
+            expect(best, isEmpty, reason: 'sem showdown não há melhor mão');
+            continue;
+          }
+          sawShowdown = true;
+          final main = p.pots.reduce((a, c) => a.index <= c.index ? a : c);
+          expect(best, isNotEmpty);
+          expect(
+            best,
+            <int>{for (final w in main.winners) w.seat}.intersection(<int>{
+              for (final h in b.after.showdown!.hands) h.seat,
+            }),
+          );
         }
-        sawShowdown = true;
-        final main = p.pots.reduce((a, c) => a.index <= c.index ? a : c);
-        expect(best, isNotEmpty);
-        expect(
-          best,
-          <int>{for (final w in main.winners) w.seat}.intersection(
-            <int>{for (final h in b.after.showdown!.hands) h.seat},
-          ),
-        );
-      }
-      expect(sawShowdown, isTrue);
-    });
+        expect(sawShowdown, isTrue);
+      },
+    );
 
     test('antes do PotsAwarded e sem estado: vazio', () {
       for (final b in of('ShowdownRevealed')) {

@@ -23,9 +23,7 @@ void main() {
       expect(text.toLowerCase(), isNot(contains('admob')));
     });
 
-    test(
-        'SKAdNetworkItems traz o do Google (cstr6suwn9) e identificadores únicos e válidos',
-        () {
+    test('SKAdNetworkItems traz o do Google (cstr6suwn9) e identificadores únicos e válidos', () {
       expect(plist, contains('<key>SKAdNetworkItems</key>'));
       final ids = RegExp(
         r'<key>SKAdNetworkIdentifier</key>\s*<string>([^<]+)</string>',
@@ -40,10 +38,11 @@ void main() {
     });
 
     test(
-        'o ID de app do AdMob continua vindo do xcconfig (não é fixo no plist)',
-        () {
-      expect(plist, contains(r'$(ADMOB_APP_ID)'));
-    });
+      'o ID de app do AdMob continua vindo do xcconfig (não é fixo no plist)',
+      () {
+        expect(plist, contains(r'$(ADMOB_APP_ID)'));
+      },
+    );
   });
 
   group('Android (manifesto)', () {
@@ -56,7 +55,8 @@ void main() {
       expect(
         manifest,
         contains(
-            '<uses-permission android:name="com.google.android.gms.permission.AD_ID"/>',),
+          '<uses-permission android:name="com.google.android.gms.permission.AD_ID"/>',
+        ),
       );
     });
 

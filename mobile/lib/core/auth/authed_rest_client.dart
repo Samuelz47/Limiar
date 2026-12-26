@@ -7,9 +7,7 @@ import 'auth_session.dart';
 import 'rest_client.dart';
 
 class AuthedRestClient {
-  AuthedRestClient({required RestClient rest, required AuthSession session})
-      : _rest = rest,
-        _session = session;
+  AuthedRestClient({required this._rest, required this._session});
 
   final RestClient _rest;
   final AuthSession _session;

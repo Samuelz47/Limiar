@@ -179,24 +179,21 @@ class TableScreen extends ConsumerWidget {
   }
 
   Widget _loading(Widget topBar) => ColoredBox(
-        key: const Key('table-loading'),
-        color: LimiarColors.felt900,
-        child: SafeArea(
-          child: Column(
-            children: <Widget>[
-              SizedBox(height: kMinTouchTargetDp, child: topBar),
-              Expanded(
-                child: Center(
-                  child: Text(
-                    'Sincronizando a mesa...',
-                    style: LimiarText.caption,
-                  ),
-                ),
-              ),
-            ],
+    key: const Key('table-loading'),
+    color: LimiarColors.felt900,
+    child: SafeArea(
+      child: Column(
+        children: <Widget>[
+          SizedBox(height: kMinTouchTargetDp, child: topBar),
+          Expanded(
+            child: Center(
+              child: Text('Sincronizando a mesa...', style: LimiarText.caption),
+            ),
           ),
-        ),
-      );
+        ],
+      ),
+    ),
+  );
 
   Widget _table(
     BuildContext context, {

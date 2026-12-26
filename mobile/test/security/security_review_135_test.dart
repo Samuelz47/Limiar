@@ -132,8 +132,9 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('o toque só abre as opções: nem consentimento, nem anúncio',
-        (tester) async {
+    testWidgets('o toque só abre as opções: nem consentimento, nem anúncio', (
+      tester,
+    ) async {
       await pump(tester);
       await tester.tap(find.text(kAdPrivacyLabel));
       await tester.pumpAndSettle();
@@ -166,8 +167,9 @@ void main() {
     });
 
     for (final form in <_Form>[_Form.fails, _Form.neverReturns]) {
-      testWidgets('formulário ${form.name}: a tela segue utilizável',
-          (tester) async {
+      testWidgets('formulário ${form.name}: a tela segue utilizável', (
+        tester,
+      ) async {
         sdk.form = form;
         await pump(tester);
         await tester.tap(find.text(kAdPrivacyLabel));
@@ -188,10 +190,14 @@ void main() {
   group('#135: guardas de release', () {
     test('controle: os argumentos certos passam', () {
       expect(
-        _run(
-          'check_release_defines.sh',
-          <String>[_prod, _server, _android, _ios, _document, _address],
-        ).exitCode,
+        _run('check_release_defines.sh', <String>[
+          _prod,
+          _server,
+          _android,
+          _ios,
+          _document,
+          _address,
+        ]).exitCode,
         0,
       );
     });
@@ -218,18 +224,15 @@ void main() {
         <String>['--android-project-arg=admobAppId=x,dart-defines=x'],
         <String>['--extra-front-end-options=-DFLAVOR=dev'],
       ]) {
-        final r = _run(
-          'check_release_defines.sh',
-          <String>[
-            _prod,
-            _server,
-            _android,
-            _ios,
-            _document,
-            _address,
-            ...extra,
-          ],
-        );
+        final r = _run('check_release_defines.sh', <String>[
+          _prod,
+          _server,
+          _android,
+          _ios,
+          _document,
+          _address,
+          ...extra,
+        ]);
         expect(r.exitCode, 1, reason: '$extra');
       }
     });
@@ -293,10 +296,11 @@ void main() {
       expect(_run('check_ads_formats.sh', args).exitCode, 0);
       // argumento desconhecido não pula a conferência do release em silêncio
       expect(
-        _run(
-          'check_ads_formats.sh',
-          <String>['--binary', dir.path, '--Release'],
-        ).exitCode,
+        _run('check_ads_formats.sh', <String>[
+          '--binary',
+          dir.path,
+          '--Release',
+        ]).exitCode,
         2,
       );
     });

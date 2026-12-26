@@ -147,7 +147,12 @@ void main() {
       await loadProgram(tester);
       final key = GlobalKey<_CounterState>();
       await tester.pumpWidget(
-        host(FeltBackground(loader: realLoader, child: _Counter(key: key))),
+        host(
+          FeltBackground(
+            loader: realLoader,
+            child: _Counter(key: key),
+          ),
+        ),
       );
       final before = key.currentState;
       await tester.pump();
@@ -172,10 +177,7 @@ void main() {
     ) async {
       await loadProgram(tester);
       await tester.pumpWidget(
-        host(
-          FeltBackground(loader: realLoader),
-          disableAnimations: true,
-        ),
+        host(FeltBackground(loader: realLoader), disableAnimations: true),
       );
       await tester.pump();
       final s = stateOf(tester);
@@ -276,15 +278,12 @@ void main() {
 
   group('temas (docs/05 §2.2)', () {
     test('os 4 SKUs, na ordem do doc', () {
-      expect(
-        TableThemeData.all.map((t) => t.sku),
-        <String>[
-          'theme_graphite',
-          'theme_night_neon',
-          'theme_copper',
-          'theme_aurora',
-        ],
-      );
+      expect(TableThemeData.all.map((t) => t.sku), <String>[
+        'theme_graphite',
+        'theme_night_neon',
+        'theme_copper',
+        'theme_aurora',
+      ]);
     });
 
     // Prints para o PO aprovar o visual (não são asset do app): 180×320 ap em artScale 3
@@ -342,13 +341,13 @@ Future<ui.FragmentProgram> _throwing() async =>
     throw StateError('shader indisponível');
 
 ui.FrameTiming _frame({required int rasterMs}) => ui.FrameTiming(
-      vsyncStart: 0,
-      buildStart: 0,
-      buildFinish: 0,
-      rasterStart: 0,
-      rasterFinish: rasterMs * 1000,
-      rasterFinishWallTime: rasterMs * 1000,
-    );
+  vsyncStart: 0,
+  buildStart: 0,
+  buildFinish: 0,
+  rasterStart: 0,
+  rasterFinish: rasterMs * 1000,
+  rasterFinishWallTime: rasterMs * 1000,
+);
 
 class _Counter extends StatefulWidget {
   const _Counter({super.key});

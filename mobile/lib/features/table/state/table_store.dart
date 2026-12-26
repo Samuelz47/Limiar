@@ -30,8 +30,9 @@ final tableEventsProvider = Provider<Stream<EventEnvelope>>(
 const Duration kPayoutPoll = Duration(milliseconds: 250);
 
 /// Estado da mesa (`null` até o primeiro `TableSnapshot`).
-final tableStoreProvider =
-    NotifierProvider<TableStore, TableState?>(TableStore.new);
+final tableStoreProvider = NotifierProvider<TableStore, TableState?>(
+  TableStore.new,
+);
 
 class TableStore extends Notifier<TableState?> {
   Timer? _payout;

@@ -10,13 +10,12 @@ AuthTokens fakeTokens(
   int n, {
   int expiresAt = 1000000000000,
   String userId = 'user-1',
-}) =>
-    AuthTokens(
-      userId: userId,
-      accessToken: 'access-$n',
-      accessExpiresAt: expiresAt,
-      refreshToken: 'refresh-$n',
-    );
+}) => AuthTokens(
+  userId: userId,
+  accessToken: 'access-$n',
+  accessExpiresAt: expiresAt,
+  refreshToken: 'refresh-$n',
+);
 
 /// Armazenamento em memória com ganchos para falhar e para segurar a escrita.
 class MemoryTokenStore implements TokenStore {

@@ -30,8 +30,9 @@ class LifecycleHost extends StatefulWidget {
 
 class _LifecycleHostState extends State<LifecycleHost>
     with WidgetsBindingObserver {
-  late final LifecycleController _controller =
-      LifecycleController(hub: widget.hub);
+  late final LifecycleController _controller = LifecycleController(
+    hub: widget.hub,
+  );
 
   @override
   void initState() {

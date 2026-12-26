@@ -37,33 +37,35 @@ void main() {
       };
     }
 
-    testWidgets('contorno, cantos cortados, miolo e chanfro nos lugares do doc',
-        (tester) async {
-      final px = (await tester.runAsync(() => raster(10, 8)))!;
-      const clear = Color(0x00000000);
-      // 4 cantos vazios (cortados em 1 ap)
-      expect(px(0, 0), clear);
-      expect(px(9, 0), clear);
-      expect(px(0, 7), clear);
-      expect(px(9, 7), clear);
-      // contorno ink900 nos 4 lados
-      expect(px(5, 0), style.border);
-      expect(px(5, 7), style.border);
-      expect(px(0, 4), style.border);
-      expect(px(9, 4), style.border);
-      // chanfro claro: em cima e à esquerda; escuro: embaixo e à direita
-      expect(px(5, 1), style.highlight);
-      expect(px(1, 4), style.highlight);
-      expect(px(5, 6), style.shadow);
-      expect(px(8, 4), style.shadow);
-      // quinas do chanfro: topo-direita é claro, base-esquerda é escura
-      expect(px(8, 1), style.highlight);
-      expect(px(1, 6), style.shadow);
-      // miolo
-      expect(px(4, 3), style.fill);
-      expect(px(2, 2), style.fill);
-      expect(px(7, 5), style.fill);
-    });
+    testWidgets(
+      'contorno, cantos cortados, miolo e chanfro nos lugares do doc',
+      (tester) async {
+        final px = (await tester.runAsync(() => raster(10, 8)))!;
+        const clear = Color(0x00000000);
+        // 4 cantos vazios (cortados em 1 ap)
+        expect(px(0, 0), clear);
+        expect(px(9, 0), clear);
+        expect(px(0, 7), clear);
+        expect(px(9, 7), clear);
+        // contorno ink900 nos 4 lados
+        expect(px(5, 0), style.border);
+        expect(px(5, 7), style.border);
+        expect(px(0, 4), style.border);
+        expect(px(9, 4), style.border);
+        // chanfro claro: em cima e à esquerda; escuro: embaixo e à direita
+        expect(px(5, 1), style.highlight);
+        expect(px(1, 4), style.highlight);
+        expect(px(5, 6), style.shadow);
+        expect(px(8, 4), style.shadow);
+        // quinas do chanfro: topo-direita é claro, base-esquerda é escura
+        expect(px(8, 1), style.highlight);
+        expect(px(1, 6), style.shadow);
+        // miolo
+        expect(px(4, 3), style.fill);
+        expect(px(2, 2), style.fill);
+        expect(px(7, 5), style.fill);
+      },
+    );
 
     testWidgets('pressed inverte o chanfro', (tester) async {
       final px = (await tester.runAsync(() => raster(10, 8, pressed: true)))!;
@@ -74,8 +76,9 @@ void main() {
       expect(px(4, 3), style.fill);
     });
 
-    testWidgets('só alfa 0 ou 255 (sem anti-aliasing) e só cores do estilo',
-        (tester) async {
+    testWidgets('só alfa 0 ou 255 (sem anti-aliasing) e só cores do estilo', (
+      tester,
+    ) async {
       final px = (await tester.runAsync(() => raster(24, 12)))!;
       final allowed = <Color>{
         const Color(0x00000000),
@@ -91,8 +94,9 @@ void main() {
       }
     });
 
-    testWidgets('painel pequeno (< 4 ap) só tem contorno e miolo',
-        (tester) async {
+    testWidgets('painel pequeno (< 4 ap) só tem contorno e miolo', (
+      tester,
+    ) async {
       final px = (await tester.runAsync(() => raster(3, 3)))!;
       expect(px(1, 1), style.fill);
       expect(px(1, 0), style.border);
@@ -102,33 +106,35 @@ void main() {
   group('tamanho sempre em ap inteiros', () {
     for (final (scale, dpr) in [(3, 1.0), (4, 1.0), (6, 3.0), (5, 2.0)]) {
       testWidgets(
-          'artScale $scale a $dpr×: cresce com o filho, arredondando para cima',
-          (tester) async {
-        useArtScale(tester, scale, dpr: dpr);
-        final ap = scale / dpr;
-        await tester.pumpWidget(
-          pixelHarness(
-            const PixelPanel(child: SizedBox(width: 13.3, height: 7.7)),
-          ),
-        );
-        final size = tester.getSize(find.byType(PixelPanel));
-        // 13,3 dp + 2 × (2 + 4) ap de moldura e folga, arredondado para cima ao ap
-        expect(
-          size.width / ap,
-          closeTo((size.width / ap).roundToDouble(), 1e-6),
-        );
-        expect(
-          size.height / ap,
-          closeTo((size.height / ap).roundToDouble(), 1e-6),
-        );
-        expect(size.width, greaterThanOrEqualTo(13.3 + 2 * 6 * ap));
-        expect(size.width, lessThan(13.3 + 2 * 6 * ap + ap + 1e-6));
-        expect(size.height, lessThan(7.7 + 2 * 6 * ap + ap + 1e-6));
-      });
+        'artScale $scale a $dpr×: cresce com o filho, arredondando para cima',
+        (tester) async {
+          useArtScale(tester, scale, dpr: dpr);
+          final ap = scale / dpr;
+          await tester.pumpWidget(
+            pixelHarness(
+              const PixelPanel(child: SizedBox(width: 13.3, height: 7.7)),
+            ),
+          );
+          final size = tester.getSize(find.byType(PixelPanel));
+          // 13,3 dp + 2 × (2 + 4) ap de moldura e folga, arredondado para cima ao ap
+          expect(
+            size.width / ap,
+            closeTo((size.width / ap).roundToDouble(), 1e-6),
+          );
+          expect(
+            size.height / ap,
+            closeTo((size.height / ap).roundToDouble(), 1e-6),
+          );
+          expect(size.width, greaterThanOrEqualTo(13.3 + 2 * 6 * ap));
+          expect(size.width, lessThan(13.3 + 2 * 6 * ap + ap + 1e-6));
+          expect(size.height, lessThan(7.7 + 2 * 6 * ap + ap + 1e-6));
+        },
+      );
     }
 
-    testWidgets('widthAp/heightAp fixam o tamanho e o filho é centralizado',
-        (tester) async {
+    testWidgets('widthAp/heightAp fixam o tamanho e o filho é centralizado', (
+      tester,
+    ) async {
       useArtScale(tester, 4);
       await tester.pumpWidget(
         pixelHarness(
@@ -164,8 +170,9 @@ void main() {
       expect(await measure(4), const Size(16 + 48, 16 + 48));
     });
 
-    testWidgets('PixelPanel sem filho tem o tamanho da moldura',
-        (tester) async {
+    testWidgets('PixelPanel sem filho tem o tamanho da moldura', (
+      tester,
+    ) async {
       useArtScale(tester, 4);
       await tester.pumpWidget(pixelHarness(const PixelPanel(paddingAp: 0)));
       expect(tester.getSize(find.byType(PixelPanel)), const Size(16, 16));
@@ -236,8 +243,9 @@ void main() {
                       gap,
                       // indicador de vez: borda gold500
                       cell(
-                        PixelPanelStyle.surface
-                            .copyWith(border: LimiarColors.gold500),
+                        PixelPanelStyle.surface.copyWith(
+                          border: LimiarColors.gold500,
+                        ),
                       ),
                     ],
                   ),

@@ -47,12 +47,13 @@ String generateDeviceId([Random? random]) {
 /// mantém a conta.
 class SecureTokenStore implements TokenStore {
   SecureTokenStore({FlutterSecureStorage? storage})
-      : _storage = storage ??
-            const FlutterSecureStorage(
-              iOptions: IOSOptions(
-                accessibility: KeychainAccessibility.first_unlock_this_device,
-              ),
-            );
+    : _storage =
+          storage ??
+          const FlutterSecureStorage(
+            iOptions: IOSOptions(
+              accessibility: KeychainAccessibility.first_unlock_this_device,
+            ),
+          );
 
   static const String tokensKey = 'limiar.auth.tokens';
   static const String deviceIdKey = 'limiar.auth.device_id';
@@ -72,8 +73,7 @@ class SecureTokenStore implements TokenStore {
   Future<void> clearTokens() => _storage.delete(key: tokensKey);
 
   @override
-  Future<String?> readNote(String key) =>
-      _storage.read(key: '$notePrefix$key');
+  Future<String?> readNote(String key) => _storage.read(key: '$notePrefix$key');
 
   @override
   Future<void> writeNote(String key, String? value) => value == null

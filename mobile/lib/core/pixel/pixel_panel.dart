@@ -151,13 +151,13 @@ class PixelPanel extends SingleChildRenderObjectWidget {
 
   @override
   RenderPixelPanel createRenderObject(BuildContext context) => RenderPixelPanel(
-        grid: PixelGrid.of(context),
-        style: style,
-        paddingAp: paddingAp,
-        widthAp: widthAp,
-        heightAp: heightAp,
-        pressed: pressed,
-      );
+    grid: PixelGrid.of(context),
+    style: style,
+    paddingAp: paddingAp,
+    widthAp: widthAp,
+    heightAp: heightAp,
+    pressed: pressed,
+  );
 
   @override
   void updateRenderObject(BuildContext context, RenderPixelPanel renderObject) {
@@ -173,19 +173,13 @@ class PixelPanel extends SingleChildRenderObjectWidget {
 
 class RenderPixelPanel extends RenderShiftedBox {
   RenderPixelPanel({
-    required PixelGridData grid,
-    required PixelPanelStyle style,
-    required int paddingAp,
-    required int? widthAp,
-    required int? heightAp,
-    required bool pressed,
-  })  : _grid = grid,
-        _style = style,
-        _paddingAp = paddingAp,
-        _widthAp = widthAp,
-        _heightAp = heightAp,
-        _pressed = pressed,
-        super(null);
+    required this._grid,
+    required this._style,
+    required this._paddingAp,
+    required this._widthAp,
+    required this._heightAp,
+    required this._pressed,
+  }) : super(null);
 
   PixelGridData _grid;
   PixelPanelStyle _style;
@@ -246,8 +240,9 @@ class RenderPixelPanel extends RenderShiftedBox {
   BoxConstraints _childConstraints(BoxConstraints c) {
     final inner = c.deflate(EdgeInsets.all(_inset));
     final fixedW = _widthAp == null ? null : _grid.toDp(_widthAp!) - 2 * _inset;
-    final fixedH =
-        _heightAp == null ? null : _grid.toDp(_heightAp!) - 2 * _inset;
+    final fixedH = _heightAp == null
+        ? null
+        : _grid.toDp(_heightAp!) - 2 * _inset;
     return BoxConstraints(
       minWidth: fixedW != null ? math.max(0, fixedW) : inner.minWidth,
       maxWidth: fixedW != null ? math.max(0, fixedW) : inner.maxWidth,

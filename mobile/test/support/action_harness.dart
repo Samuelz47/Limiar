@@ -41,10 +41,10 @@ class FakeCommands implements TableCommands {
   CommandAck ok(String id) => CommandAck(ok: true, commandId: id);
 
   CommandAck failure(String id, String code, {String? reason}) => CommandAck(
-        ok: false,
-        commandId: id,
-        error: ErrorDto(code: code, message: 'x', reason: reason),
-      );
+    ok: false,
+    commandId: id,
+    error: ErrorDto(code: code, message: 'x', reason: reason),
+  );
 
   Future<CommandAck> _answer(
     String name,
@@ -63,12 +63,11 @@ class FakeCommands implements TableCommands {
     required String tableId,
     required String handId,
     required int slot,
-  }) =>
-      _answer('chooseReveal', commandId, <String, Object?>{
-        'tableId': tableId,
-        'handId': handId,
-        'slot': slot,
-      });
+  }) => _answer('chooseReveal', commandId, <String, Object?>{
+    'tableId': tableId,
+    'handId': handId,
+    'slot': slot,
+  });
 
   @override
   Future<CommandAck> placeBet({
@@ -78,14 +77,13 @@ class FakeCommands implements TableCommands {
     required int turnId,
     required BetAction action,
     int? amount,
-  }) =>
-      _answer('placeBet', commandId, <String, Object?>{
-        'tableId': tableId,
-        'handId': handId,
-        'turnId': turnId,
-        'action': action,
-        'amount': amount,
-      });
+  }) => _answer('placeBet', commandId, <String, Object?>{
+    'tableId': tableId,
+    'handId': handId,
+    'turnId': turnId,
+    'action': action,
+    'amount': amount,
+  });
 
   @override
   Future<CommandAck> hitOrStay({
@@ -94,24 +92,22 @@ class FakeCommands implements TableCommands {
     required String handId,
     required int turnId,
     required HitDecision decision,
-  }) =>
-      _answer('hitOrStay', commandId, <String, Object?>{
-        'tableId': tableId,
-        'handId': handId,
-        'turnId': turnId,
-        'decision': decision,
-      });
+  }) => _answer('hitOrStay', commandId, <String, Object?>{
+    'tableId': tableId,
+    'handId': handId,
+    'turnId': turnId,
+    'decision': decision,
+  });
 
   @override
   Future<CommandAck> rebuy({
     required String commandId,
     required String tableId,
     required int amount,
-  }) =>
-      _answer('rebuy', commandId, <String, Object?>{
-        'tableId': tableId,
-        'amount': amount,
-      });
+  }) => _answer('rebuy', commandId, <String, Object?>{
+    'tableId': tableId,
+    'amount': amount,
+  });
 }
 
 class _FixedStore extends TableStore {

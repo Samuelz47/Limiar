@@ -80,8 +80,8 @@ void main() {
       fakeAsync((async) {
         build();
         connectSeated(async);
-        transport.autoReply['Resync'] =
-            (_) => resyncAckFrame(snapshotFrame(13));
+        transport.autoReply['Resync'] = (_) =>
+            resyncAckFrame(snapshotFrame(13));
         transport.drop();
         async.flushTimers();
 
@@ -97,11 +97,11 @@ void main() {
         build();
         connectSeated(async);
         transport.autoReply['Resync'] = (_) => <String, dynamic>{
-              'ok': false,
-              'commandId': '00000000-0000-0000-0000-000000000000',
-              'payload': null,
-              'error': <String, dynamic>{'code': 'NOT_SEATED', 'message': 'x'},
-            };
+          'ok': false,
+          'commandId': '00000000-0000-0000-0000-000000000000',
+          'payload': null,
+          'error': <String, dynamic>{'code': 'NOT_SEATED', 'message': 'x'},
+        };
         transport.drop();
         async.flushTimers();
 
@@ -154,11 +154,11 @@ void main() {
         unawaited(hub.start());
         async.flushMicrotasks();
         transport.autoReply['SyncClock'] = (_) => <String, dynamic>{
-              'ok': true,
-              'commandId': '00000000-0000-0000-0000-000000000000',
-              'payload': <String, dynamic>{'serverTime': 1796320800000},
-              'error': null,
-            };
+          'ok': true,
+          'commandId': '00000000-0000-0000-0000-000000000000',
+          'payload': <String, dynamic>{'serverTime': 1796320800000},
+          'error': null,
+        };
         unawaited(lifecycle.onAppLifecycleState(AppLifecycleState.paused));
         unawaited(lifecycle.onAppLifecycleState(AppLifecycleState.resumed));
         async.flushMicrotasks();

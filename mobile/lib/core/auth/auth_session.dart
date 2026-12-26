@@ -91,8 +91,8 @@ enum AuthBlock {
 
 class AuthSession extends ChangeNotifier {
   AuthSession({
-    required AuthApi api,
-    required TokenStore store,
+    required this._api,
+    required this._store,
     required this.platform,
     required this.appVersion,
     ServerClock? clock,
@@ -101,17 +101,13 @@ class AuthSession extends ChangeNotifier {
     this.refreshMargin = const Duration(seconds: 60),
     this.minFreshLifetime = const Duration(minutes: 5),
     this.minRejectedAge = const Duration(minutes: 1),
-    StorePlatform? storePlatform,
-    AccountApi? accountApi,
+    this._storePlatform,
+    this._accountApi,
     bool Function()? isOpen,
-  })  : _api = api,
-        _isOpen = isOpen ?? _alwaysOpen,
-        _store = store,
-        _storePlatform = storePlatform,
-        _accountApi = accountApi,
-        _clock = clock ?? ServerClock(),
-        _now = now ?? DateTime.now,
-        _newDeviceId = newDeviceId ?? generateDeviceId;
+  }) : _isOpen = isOpen ?? _alwaysOpen,
+       _clock = clock ?? ServerClock(),
+       _now = now ?? DateTime.now,
+       _newDeviceId = newDeviceId ?? generateDeviceId;
 
   static bool _alwaysOpen() => true;
 
@@ -181,7 +177,9 @@ class AuthSession extends ChangeNotifier {
   /// Código da conta guardada no aparelho, para a tela de bloqueio (`docs/05` §4.9.2). Só lê o cofre:
   /// não fala com o servidor e funciona com a sessão travada.
   Future<String?> storedAccountCode() async {
-    if (_status == AuthStatus.deleted) return null; // o cofre ainda pode estar sendo limpo
+    if (_status == AuthStatus.deleted) {
+      return null; // o cofre ainda pode estar sendo limpo
+    }
     try {
       return userId ?? (await _store.readTokens())?.userId;
     } on Object {
@@ -214,21 +212,25 @@ class AuthSession extends ChangeNotifier {
     if (staleAccess != null) rejectAccess(staleAccess);
     final tokens = _tokens;
     if (tokens == null) {
-      await _singleFlight(() => _exclusive(() async {
-            _throwIfHeld();
-            if (_tokens == null) await _createAccount();
-          }),);
+      await _singleFlight(
+        () => _exclusive(() async {
+          _throwIfHeld();
+          if (_tokens == null) await _createAccount();
+        }),
+      );
     } else if (_rejected(tokens) ||
         (staleAccess == null && _expiresSoon(tokens))) {
       // Dentro do cadeado, o par pode já ter sido trocado por um pedido da conta: nesse caso o refresh
       // capturado aqui morreu e reenviá-lo seria reuso.
-      await _singleFlight(() => _exclusive(() async {
-            _throwIfHeld();
-            final current = _tokens;
-            if (current?.refreshToken == tokens.refreshToken) {
-              await _refresh(current!);
-            }
-          }),);
+      await _singleFlight(
+        () => _exclusive(() async {
+          _throwIfHeld();
+          final current = _tokens;
+          if (current?.refreshToken == tokens.refreshToken) {
+            await _refresh(current!);
+          }
+        }),
+      );
     }
     _throwIfHeld();
     return _tokens!.accessToken;
@@ -528,7 +530,8 @@ class AuthSession extends ChangeNotifier {
         AccountFailure.guestLimit => AuthFailure.guestLimit,
         AccountFailure.rateLimited => AuthFailure.rateLimited,
         AccountFailure.network => AuthFailure.network,
-        _ => null, // prova recusada, loja fora, exclusão em andamento: convidado
+        _ =>
+          null, // prova recusada, loja fora, exclusão em andamento: convidado
       };
       if (failure == null) return false;
       final refused = AuthException(failure, status: e.status);

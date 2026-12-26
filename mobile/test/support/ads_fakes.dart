@@ -31,17 +31,12 @@ class FakeAdGateway implements RewardedAdGateway {
   Completer<void>? hold;
 
   final List<
-      ({
-        String adUnitId,
-        String userId,
-        String customData,
-        bool personalized
-      })> calls = <({
-    String adUnitId,
-    String userId,
-    String customData,
-    bool personalized
-  })>[];
+    ({String adUnitId, String userId, String customData, bool personalized})
+  >
+  calls =
+      <
+        ({String adUnitId, String userId, String customData, bool personalized})
+      >[];
 
   /// Chamado no meio do anúncio, no momento do `onUserEarnedReward` do SDK.
   void Function()? onEarned;
@@ -53,14 +48,12 @@ class FakeAdGateway implements RewardedAdGateway {
     required String customData,
     required bool personalized,
   }) async {
-    calls.add(
-      (
-        adUnitId: adUnitId,
-        userId: userId,
-        customData: customData,
-        personalized: personalized,
-      ),
-    );
+    calls.add((
+      adUnitId: adUnitId,
+      userId: userId,
+      customData: customData,
+      personalized: personalized,
+    ));
     final result = results.isEmpty ? const AdRunEarned() : results.removeAt(0);
     if (result is AdRunEarned) onEarned?.call();
     final gate = hold;
@@ -110,11 +103,10 @@ RewardedService fakeRewarded(
   String? userId = 'user-1',
   String? adUnit = 'ca-app-pub-3940256099942544/5224354917',
   AdConsentGateway? consent,
-}) =>
-    RewardedService(
-      api: api,
-      gateway: gateway,
-      consent: consent ?? FakeConsentGateway(),
-      userId: () async => userId,
-      adUnitId: () => adUnit,
-    );
+}) => RewardedService(
+  api: api,
+  gateway: gateway,
+  consent: consent ?? FakeConsentGateway(),
+  userId: () async => userId,
+  adUnitId: () => adUnit,
+);

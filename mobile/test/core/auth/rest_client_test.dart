@@ -68,7 +68,8 @@ void main() {
         ..statusCode = 401
         ..headers.contentType = ContentType.json
         ..write(
-            '{"error":{"code":"INVALID_REFRESH","message":"Sessão expirada."}}',);
+          '{"error":{"code":"INVALID_REFRESH","message":"Sessão expirada."}}',
+        );
       await req.response.close();
     };
     final withSlash = IoRestClient(
@@ -96,23 +97,27 @@ void main() {
   });
 
   test(
-      'servidor que não responde dentro do prazo → RestNetworkException(timeout)',
-      () async {
-    final stuck = Completer<void>();
-    handler = (req) => stuck.future;
-    final fast = IoRestClient(
-      baseUrl: Uri.parse('http://127.0.0.1:${server.port}'),
-      timeout: const Duration(milliseconds: 200),
-    );
-    await expectLater(
-      fast.send(const RestRequest('GET', '/x')),
-      throwsA(
-        isA<RestNetworkException>()
-            .having((e) => e.reason, 'reason', 'timeout'),
-      ),
-    );
-    stuck.complete();
-  });
+    'servidor que não responde dentro do prazo → RestNetworkException(timeout)',
+    () async {
+      final stuck = Completer<void>();
+      handler = (req) => stuck.future;
+      final fast = IoRestClient(
+        baseUrl: Uri.parse('http://127.0.0.1:${server.port}'),
+        timeout: const Duration(milliseconds: 200),
+      );
+      await expectLater(
+        fast.send(const RestRequest('GET', '/x')),
+        throwsA(
+          isA<RestNetworkException>().having(
+            (e) => e.reason,
+            'reason',
+            'timeout',
+          ),
+        ),
+      );
+      stuck.complete();
+    },
+  );
 
   test('porta fechada → RestNetworkException', () async {
     final port = server.port;
@@ -132,7 +137,8 @@ void main() {
     handler = (req) async {
       final socket = await req.response.detachSocket(writeHeaders: false);
       socket.add(
-          utf8.encode('HTTP/1.1 200 OK\r\ncontent-length: 50\r\n\r\n{"a"'),);
+        utf8.encode('HTTP/1.1 200 OK\r\ncontent-length: 50\r\n\r\n{"a"'),
+      );
       await socket.flush();
       socket.destroy();
     };

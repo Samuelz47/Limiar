@@ -82,8 +82,9 @@ class _SavedGlowState extends State<SavedGlow>
       builder: (context, child) {
         final running = _anim.isAnimating;
         // 0 → 1 → 0 → 1 → 0: dois pulsos
-        final opacity =
-            reduce ? 1.0 : 0.5 - 0.5 * math.cos(4 * math.pi * _anim.value);
+        final opacity = reduce
+            ? 1.0
+            : 0.5 - 0.5 * math.cos(4 * math.pi * _anim.value);
         return Stack(
           clipBehavior: Clip.none,
           children: <Widget>[

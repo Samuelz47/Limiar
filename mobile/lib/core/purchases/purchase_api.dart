@@ -152,11 +152,10 @@ class PurchaseApi {
     if (json is! List) throw const PurchaseFormatException('packs');
     return <ChipPack>[
       for (final e in json)
-        if (e
-            case <String, dynamic>{
-              'sku': final String sku,
-              'chips': final int chips,
-            })
+        if (e case <String, dynamic>{
+          'sku': final String sku,
+          'chips': final int chips,
+        })
           ChipPack(sku: sku, chips: chips)
         else
           throw const PurchaseFormatException('pack'),
@@ -242,7 +241,8 @@ class PurchaseApi {
     };
     // Pendente e resposta desconhecida nunca finalizam, diga o que disser o `finish`. Recusada,
     // só na Apple: no Google quem resolve a recusada é a loja, devolvendo o dinheiro.
-    final mayFinish = status == ConfirmStatus.credited ||
+    final mayFinish =
+        status == ConfirmStatus.credited ||
         status == ConfirmStatus.alreadyCredited ||
         status == ConfirmStatus.refunded ||
         status == ConfirmStatus.otherAccount ||

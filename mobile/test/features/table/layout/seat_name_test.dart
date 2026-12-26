@@ -12,11 +12,12 @@ import '../../../support/table_harness.dart';
 /// Palavras do gerador de nomes do servidor (`DisplayNames`), lidas do código dele: se a lista
 /// mudar e dois começos colidirem, este teste falha.
 List<String> serverWords(String array) {
-  final source = File(
-    '../backend/src/Limiar.Server/Auth/GuestAuthService.cs',
-  ).readAsStringSync();
-  final body = RegExp('string\\[\\] $array =\\s*\\[(.*?)\\];', dotAll: true)
-      .firstMatch(source)![1]!;
+  final source = File('../backend/src/Limiar.Server/Auth/GuestAuthService.cs')
+      .readAsStringSync();
+  final body = RegExp(
+    'string\\[\\] $array =\\s*\\[(.*?)\\];',
+    dotAll: true,
+  ).firstMatch(source)![1]!;
   return RegExp('"(.*?)"').allMatches(body).map((m) => m[1]!).toList();
 }
 
@@ -72,20 +73,18 @@ void main() {
 
   /// Rótulos desenhados nos assentos, na ordem do arco.
   List<String> shownNames(WidgetTester tester) => <String>[
-        for (var slot = 1; slot <= 5; slot++)
-          tester
-              .widget<Text>(
-                find.descendant(
-                  of: find.byKey(TableKeys.opponentSlot(slot)),
-                  matching: find.byWidgetPredicate(
-                    (w) =>
-                        w is Text &&
-                        w.key.toString().contains('opponent-name-'),
-                  ),
-                ),
-              )
-              .data!,
-      ];
+    for (var slot = 1; slot <= 5; slot++)
+      tester
+          .widget<Text>(
+            find.descendant(
+              of: find.byKey(TableKeys.opponentSlot(slot)),
+              matching: find.byWidgetPredicate(
+                (w) => w is Text && w.key.toString().contains('opponent-name-'),
+              ),
+            ),
+          )
+          .data!,
+  ];
 
   const similar = <String>[
     'Valente_Morcego_221',
@@ -102,8 +101,7 @@ void main() {
     ('iPad 13', const Size(1032, 1376), 2),
   ]) {
     for (final textScale in <double>[1.0, 1.3]) {
-      testWidgets(
-          'nomes parecidos continuam distintos em $name, texto '
+      testWidgets('nomes parecidos continuam distintos em $name, texto '
           '$textScale', (tester) async {
         useScreen(tester, logical: size, dpr: dpr, textScale: textScale);
         final s = named(similar);
@@ -116,13 +114,16 @@ void main() {
           expect(label, matches(RegExp(r'^Va?e?l.*_22[17]$')), reason: label);
         }
         // no iPad 13" há largura para o nome inteiro
-        if (name == 'iPad 13' && textScale == 1.0) expect(shown.toSet(), similar.toSet());
+        if (name == 'iPad 13' && textScale == 1.0) {
+          expect(shown.toSet(), similar.toSet());
+        }
       });
     }
   }
 
-  testWidgets('o nome reduzido não fica menor que 10 dp em 360x640',
-      (tester) async {
+  testWidgets('o nome reduzido não fica menor que 10 dp em 360x640', (
+    tester,
+  ) async {
     useScreen(tester, logical: const Size(360, 640), dpr: 2);
     final s = named(const <String>[
       'Valente_Morcego_888',

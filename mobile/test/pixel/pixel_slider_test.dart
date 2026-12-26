@@ -11,21 +11,20 @@ void main() {
     ValueChanged<int>? on, {
     int min = 10,
     int max = 590,
-  }) =>
-      pixelHarness(
-        Builder(
-          builder: (context) => SizedBox(
-            width: 300,
-            child: PixelSlider(
-              key: const Key('s'),
-              min: min,
-              max: max,
-              value: value,
-              onChanged: on,
-            ),
-          ),
+  }) => pixelHarness(
+    Builder(
+      builder: (context) => SizedBox(
+        width: 300,
+        child: PixelSlider(
+          key: const Key('s'),
+          min: min,
+          max: max,
+          value: value,
+          onChanged: on,
         ),
-      );
+      ),
+    ),
+  );
 
   testWidgets('alvo de toque com pelo menos 48 dp de altura', (tester) async {
     useArtScale(tester, 3, dpr: 2, heightAp: 140);
@@ -36,8 +35,9 @@ void main() {
     );
   });
 
-  testWidgets('arrastar e tocar dão valores dentro de [min, max]',
-      (tester) async {
+  testWidgets('arrastar e tocar dão valores dentro de [min, max]', (
+    tester,
+  ) async {
     useArtScale(tester, 4, dpr: 2, heightAp: 140);
     final seen = <int>[];
     var value = 10;

@@ -106,13 +106,13 @@ final class TableState {
 
   /// O snapshot equivalente (envelope + payload), para comparar com o do servidor.
   EventEnvelope toSnapshotEnvelope() => EventEnvelope(
-        type: 'TableSnapshot',
-        tableId: tableId,
-        handId: handId,
-        stateVersion: stateVersion,
-        serverTime: serverTime,
-        payload: view,
-      );
+    type: 'TableSnapshot',
+    tableId: tableId,
+    handId: handId,
+    stateVersion: stateVersion,
+    serverTime: serverTime,
+    payload: view,
+  );
 
   TableState copyWith({
     Object? handId = _keep,
@@ -128,23 +128,22 @@ final class TableState {
     Object? rebuyOffer = _keep,
     Object? removal = _keep,
     Object? lastEvent = _keep,
-  }) =>
-      TableState(
-        tableId: tableId,
-        handId: _or(handId, this.handId),
-        stateVersion: stateVersion ?? this.stateVersion,
-        serverTime: serverTime ?? this.serverTime,
-        view: view ?? this.view,
-        participants: participants ?? this.participants,
-        stayedSeats: stayedSeats ?? this.stayedSeats,
-        potTotal: _or(potTotal, this.potTotal),
-        showdown: _or(showdown, this.showdown),
-        awards: _or(awards, this.awards),
-        nextHandAt: _or(nextHandAt, this.nextHandAt),
-        rebuyOffer: _or(rebuyOffer, this.rebuyOffer),
-        removal: _or(removal, this.removal),
-        lastEvent: _or(lastEvent, this.lastEvent),
-      );
+  }) => TableState(
+    tableId: tableId,
+    handId: _or(handId, this.handId),
+    stateVersion: stateVersion ?? this.stateVersion,
+    serverTime: serverTime ?? this.serverTime,
+    view: view ?? this.view,
+    participants: participants ?? this.participants,
+    stayedSeats: stayedSeats ?? this.stayedSeats,
+    potTotal: _or(potTotal, this.potTotal),
+    showdown: _or(showdown, this.showdown),
+    awards: _or(awards, this.awards),
+    nextHandAt: _or(nextHandAt, this.nextHandAt),
+    rebuyOffer: _or(rebuyOffer, this.rebuyOffer),
+    removal: _or(removal, this.removal),
+    lastEvent: _or(lastEvent, this.lastEvent),
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -166,20 +165,20 @@ final class TableState {
 
   @override
   int get hashCode => Object.hash(
-        tableId,
-        handId,
-        stateVersion,
-        serverTime,
-        view,
-        Object.hashAll(participants),
-        Object.hashAllUnordered(stayedSeats),
-        potTotal,
-        showdown,
-        awards,
-        nextHandAt,
-        rebuyOffer,
-        removal,
-      );
+    tableId,
+    handId,
+    stateVersion,
+    serverTime,
+    view,
+    Object.hashAll(participants),
+    Object.hashAllUnordered(stayedSeats),
+    potTotal,
+    showdown,
+    awards,
+    nextHandAt,
+    rebuyOffer,
+    removal,
+  );
 
   @override
   String toString() =>
@@ -207,25 +206,24 @@ extension TableSnapshotCopy on TableSnapshotPayload {
     Object? reveal = _keep,
     int? currentBet,
     Object? ending = _keep,
-  }) =>
-      TableSnapshotPayload(
-        protocolVersion: protocolVersion,
-        tier: tier,
-        ante: ante ?? this.ante,
-        phase: phase ?? this.phase,
-        step: _or(step, this.step),
-        buttonSeat: _or(buttonSeat, this.buttonSeat),
-        handNumber: _or(handNumber, this.handNumber),
-        limit: _or(limit, this.limit),
-        deckCount: deckCount ?? this.deckCount,
-        yourSeat: yourSeat,
-        seats: seats ?? this.seats,
-        pots: pots ?? this.pots,
-        turn: _or(turn, this.turn),
-        reveal: _or(reveal, this.reveal),
-        currentBet: currentBet ?? this.currentBet,
-        ending: _or(ending, this.ending),
-      );
+  }) => TableSnapshotPayload(
+    protocolVersion: protocolVersion,
+    tier: tier,
+    ante: ante ?? this.ante,
+    phase: phase ?? this.phase,
+    step: _or(step, this.step),
+    buttonSeat: _or(buttonSeat, this.buttonSeat),
+    handNumber: _or(handNumber, this.handNumber),
+    limit: _or(limit, this.limit),
+    deckCount: deckCount ?? this.deckCount,
+    yourSeat: yourSeat,
+    seats: seats ?? this.seats,
+    pots: pots ?? this.pots,
+    turn: _or(turn, this.turn),
+    reveal: _or(reveal, this.reveal),
+    currentBet: currentBet ?? this.currentBet,
+    ending: _or(ending, this.ending),
+  );
 }
 
 /// `copyWith` do assento gerado.
@@ -237,19 +235,18 @@ extension SeatCopy on SeatDto {
     int? handContrib,
     int? afkStrikes,
     List<CardDto>? cards,
-  }) =>
-      SeatDto(
-        seat: seat,
-        status: status ?? this.status,
-        playerId: playerId,
-        displayName: displayName,
-        avatarSku: avatarSku,
-        cardBackSku: cardBackSku,
-        stack: stack ?? this.stack,
-        roundContrib: roundContrib ?? this.roundContrib,
-        handContrib: handContrib ?? this.handContrib,
-        afkStrikes: afkStrikes ?? this.afkStrikes,
-        isYou: isYou,
-        cards: cards ?? this.cards,
-      );
+  }) => SeatDto(
+    seat: seat,
+    status: status ?? this.status,
+    playerId: playerId,
+    displayName: displayName,
+    avatarSku: avatarSku,
+    cardBackSku: cardBackSku,
+    stack: stack ?? this.stack,
+    roundContrib: roundContrib ?? this.roundContrib,
+    handContrib: handContrib ?? this.handContrib,
+    afkStrikes: afkStrikes ?? this.afkStrikes,
+    isYou: isYou,
+    cards: cards ?? this.cards,
+  );
 }

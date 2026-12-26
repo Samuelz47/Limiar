@@ -27,15 +27,17 @@ void main() {
     return tester.renderObject<RenderPixelSnap>(find.byType(PixelSnap));
   }
 
-  testWidgets('em repouso, o desenho vai para o múltiplo de 1 ap da tela',
-      (tester) async {
+  testWidgets('em repouso, o desenho vai para o múltiplo de 1 ap da tela', (
+    tester,
+  ) async {
     final r = await pump(tester, const Offset(0.7, 5.1));
     expect(r.debugSnapDelta.dx, closeTo(-0.7, 1e-9)); // 0,7 dp → 0
     expect(r.debugSnapDelta.dy, closeTo(0.9, 1e-9)); // 5,1 dp → 6 (3 ap)
   });
 
-  testWidgets('arredonda para o mais próximo, para cima ou para baixo',
-      (tester) async {
+  testWidgets('arredonda para o mais próximo, para cima ou para baixo', (
+    tester,
+  ) async {
     final r = await pump(tester, const Offset(1.2, 2.9));
     expect(r.debugSnapDelta.dx, closeTo(0.8, 1e-9)); // 1,2 → 2
     expect(r.debugSnapDelta.dy, closeTo(-0.9, 1e-9)); // 2,9 → 2
@@ -46,8 +48,9 @@ void main() {
     expect(r.debugSnapDelta, Offset.zero);
   });
 
-  testWidgets('em movimento (snapped: false) a posição é livre',
-      (tester) async {
+  testWidgets('em movimento (snapped: false) a posição é livre', (
+    tester,
+  ) async {
     final r = await pump(tester, const Offset(0.7, 5.1), snapped: false);
     expect(r.debugSnapDelta, Offset.zero);
   });
@@ -73,14 +76,14 @@ void main() {
   testWidgets('volta a alinhar quando a animação acaba', (tester) async {
     useArtScale(tester, 6, dpr: 3);
     Widget build(bool snapped) => pixelHarness(
-          Padding(
-            padding: const EdgeInsets.only(left: 0.7),
-            child: PixelSnap(
-              snapped: snapped,
-              child: const SizedBox(width: 4, height: 4),
-            ),
-          ),
-        );
+      Padding(
+        padding: const EdgeInsets.only(left: 0.7),
+        child: PixelSnap(
+          snapped: snapped,
+          child: const SizedBox(width: 4, height: 4),
+        ),
+      ),
+    );
     await tester.pumpWidget(build(false));
     final r = tester.renderObject<RenderPixelSnap>(find.byType(PixelSnap));
     expect(r.debugSnapDelta, Offset.zero);

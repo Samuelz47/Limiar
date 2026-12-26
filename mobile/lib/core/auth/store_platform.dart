@@ -80,10 +80,10 @@ const String kStoreChannelName = 'tech.mastsoft.limiar/store_account';
 class ChannelStorePlatform implements StorePlatform {
   ChannelStorePlatform(
     this.provider, {
-    MethodChannel channel = const MethodChannel(kStoreChannelName),
+    this._channel = const MethodChannel(kStoreChannelName),
     this.silentTimeout = kStoreSilentTimeout,
     this.signInTimeout = kStoreSignInTimeout,
-  }) : _channel = channel;
+  });
 
   @override
   final StoreProvider provider;
@@ -99,8 +99,7 @@ class ChannelStorePlatform implements StorePlatform {
 
   Future<StoreEntry> _entry(String method, Duration timeout) async {
     try {
-      final raw =
-          await _channel.invokeMethod<String>(method).timeout(timeout);
+      final raw = await _channel.invokeMethod<String>(method).timeout(timeout);
       return switch (raw) {
         'signedIn' => StoreEntry.signedIn,
         'declined' => StoreEntry.declined,

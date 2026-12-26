@@ -19,10 +19,10 @@ enum AgeSignal {
   none;
 
   static AgeSignal parse(Object? raw) => switch (raw) {
-        'adult' => adult,
-        'minor' => minor,
-        _ => none,
-      };
+    'adult' => adult,
+    'minor' => minor,
+    _ => none,
+  };
 }
 
 abstract interface class AgeSignalSource {
@@ -35,8 +35,8 @@ const String kAgeSignalChannelName = 'tech.mastsoft.limiar/age_signal';
 
 class ChannelAgeSignalSource implements AgeSignalSource {
   const ChannelAgeSignalSource({
-    MethodChannel channel = const MethodChannel(kAgeSignalChannelName),
-  }) : _channel = channel;
+    this._channel = const MethodChannel(kAgeSignalChannelName),
+  });
 
   final MethodChannel _channel;
 

@@ -67,9 +67,8 @@ abstract interface class SfxBackend {
 
 /// Toca os SFX respeitando "Som" e a sobreposição máxima de cada um.
 class SfxService {
-  SfxService({required SfxBackend backend, math.Random? random})
-      : _backend = backend,
-        _random = random ?? math.Random();
+  SfxService({required this._backend, math.Random? random})
+    : _random = random ?? math.Random();
 
   final SfxBackend _backend;
   final math.Random _random;

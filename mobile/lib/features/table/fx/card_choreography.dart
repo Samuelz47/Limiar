@@ -24,21 +24,22 @@ Duration flipDelayFor(TableState? s, int seat) {
   if (s == null || e == null) return Duration.zero;
   final (List<int> seats, Duration stagger) = switch (e.payload) {
     CardsRevealedPayload(:final reveals) => (
-        <int>[for (final r in reveals) r.seat],
-        kRevealStagger,
-      ),
+      <int>[for (final r in reveals) r.seat],
+      kRevealStagger,
+    ),
     ShowdownRevealedPayload(:final hands) => (
-        <int>[for (final h in hands) h.seat],
-        kShowdownStagger,
-      ),
+      <int>[for (final h in hands) h.seat],
+      kShowdownStagger,
+    ),
     _ => (const <int>[], Duration.zero),
   };
   if (!seats.contains(seat)) return Duration.zero;
   final you = s.yourSeat;
   final n = s.view.seats.length;
   int clockwise(int x) => n == 0 ? x : (x - you + n) % n;
-  final ahead =
-      seats.where((x) => x != you && clockwise(x) < clockwise(seat)).length;
+  final ahead = seats
+      .where((x) => x != you && clockwise(x) < clockwise(seat))
+      .length;
   return stagger * ahead;
 }
 

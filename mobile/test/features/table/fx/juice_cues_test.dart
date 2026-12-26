@@ -13,15 +13,14 @@ import '../../../support/table_harness.dart';
 /// Gatilhos de `docs/05` §6 (SFX) e §5.4 (haptics), conferidos nas 20 mãos gravadas pelo fio real
 /// do servidor (M2-T11): cada som sai do evento que a tabela manda, e só dele.
 void main() {
-  final all = <BeatOf>[
-    for (final name in fixtureNames()) ...replayBeats(name),
-  ];
+  final all = <BeatOf>[for (final name in fixtureNames()) ...replayBeats(name)];
 
   Iterable<BeatOf> withSound(Sfx sfx) =>
       all.where((b) => b.beat.sounds.contains(sfx));
 
-  Set<String> typesWith(Sfx sfx) =>
-      <String>{for (final b in withSound(sfx)) b.event.type};
+  Set<String> typesWith(Sfx sfx) => <String>{
+    for (final b in withSound(sfx)) b.event.type,
+  };
 
   test('as fixtures geram batidas', () => expect(all, isNotEmpty));
 
@@ -39,10 +38,11 @@ void main() {
   });
 
   test('sfx_flip: virar carta (revelação, compra aberta, showdown)', () {
-    expect(
-      typesWith(Sfx.flip),
-      <String>{'CardsRevealed', 'PlayerHit', 'ShowdownRevealed'},
-    );
+    expect(typesWith(Sfx.flip), <String>{
+      'CardsRevealed',
+      'PlayerHit',
+      'ShowdownRevealed',
+    });
     final reveal = all.firstWhere((b) => b.event.type == 'CardsRevealed');
     final flips = reveal.beat.cues.whereType<SfxCue>().toList();
     expect(flips[1].delay, kRevealStagger); // 40 ms em ordem horária
@@ -69,10 +69,11 @@ void main() {
   });
 
   test('sfx_chips_collect: potes formados e prêmio', () {
-    expect(
-      typesWith(Sfx.chipsCollect),
-      <String>{'AntesPosted', 'BettingRoundEnded', 'PotsAwarded'},
-    );
+    expect(typesWith(Sfx.chipsCollect), <String>{
+      'AntesPosted',
+      'BettingRoundEnded',
+      'PotsAwarded',
+    });
   });
 
   test('sfx_check, sfx_fold, sfx_allin: pela ação do BetPlaced', () {
@@ -95,51 +96,51 @@ void main() {
       final shake = b.beat.cues.whereType<ShakeCue>().single;
       final yours = p.seat == b.after.yourSeat;
       expect(shake.amplitudeAp, yours ? 3 : 2);
-      expect(
-        shake.duration,
-        Duration(milliseconds: yours ? 200 : 120),
-      );
+      expect(shake.duration, Duration(milliseconds: yours ? 200 : 120));
       expect(b.beat.haptics.contains(HapticKind.heavy), yours);
     }
   });
 
-  test('sfx_turn + mediumImpact: só no começo do SEU turno, furando a fila',
-      () {
-    final turns = withSound(Sfx.turn).toList();
-    expect(turns, isNotEmpty);
-    for (final b in turns) {
-      expect(b.event.type, 'TurnStarted');
-      expect((b.event.payload as TurnStartedPayload).seat, b.after.yourSeat);
-      expect(b.beat.immediate, isTrue);
-      expect(b.beat.haptics, contains(HapticKind.medium));
-    }
-    // turno alheio: nada
-    final others = all.where(
-      (b) =>
-          b.event.type == 'TurnStarted' &&
-          (b.event.payload as TurnStartedPayload).seat != b.after.yourSeat,
-    );
-    expect(others, isEmpty);
-  });
+  test(
+    'sfx_turn + mediumImpact: só no começo do SEU turno, furando a fila',
+    () {
+      final turns = withSound(Sfx.turn).toList();
+      expect(turns, isNotEmpty);
+      for (final b in turns) {
+        expect(b.event.type, 'TurnStarted');
+        expect((b.event.payload as TurnStartedPayload).seat, b.after.yourSeat);
+        expect(b.beat.immediate, isTrue);
+        expect(b.beat.haptics, contains(HapticKind.medium));
+      }
+      // turno alheio: nada
+      final others = all.where(
+        (b) =>
+            b.event.type == 'TurnStarted' &&
+            (b.event.payload as TurnStartedPayload).seat != b.after.yourSeat,
+      );
+      expect(others, isEmpty);
+    },
+  );
 
   test(
-      'sfx_win: só quando você está entre os vencedores (faíscas, pulso dourado)',
-      () {
-    final wins = withSound(Sfx.win).toList();
-    expect(wins, isNotEmpty);
-    for (final b in all.where((b) => b.event.type == 'PotsAwarded')) {
-      final p = b.event.payload as PotsAwardedPayload;
-      final youWon = p.pots.any(
-        (pot) => pot.winners.any((w) => w.seat == b.after.yourSeat),
-      );
-      expect(b.beat.sounds.contains(Sfx.win), youWon);
-      expect(b.beat.cues.whereType<SparksCue>().isNotEmpty, youWon);
-      if (youWon) {
-        expect(b.beat.haptics, contains(HapticKind.heavy));
-        expect(b.beat.cues.whereType<PulseCue>().single.peak, 0.35);
+    'sfx_win: só quando você está entre os vencedores (faíscas, pulso dourado)',
+    () {
+      final wins = withSound(Sfx.win).toList();
+      expect(wins, isNotEmpty);
+      for (final b in all.where((b) => b.event.type == 'PotsAwarded')) {
+        final p = b.event.payload as PotsAwardedPayload;
+        final youWon = p.pots.any(
+          (pot) => pot.winners.any((w) => w.seat == b.after.yourSeat),
+        );
+        expect(b.beat.sounds.contains(Sfx.win), youWon);
+        expect(b.beat.cues.whereType<SparksCue>().isNotEmpty, youWon);
+        if (youWon) {
+          expect(b.beat.haptics, contains(HapticKind.heavy));
+          expect(b.beat.cues.whereType<PulseCue>().single.peak, 0.35);
+        }
       }
-    }
-  });
+    },
+  );
 
   test('sfx_bust: seu estouro (soma local > L) numa compra sua', () {
     final busts = withSound(Sfx.bust).toList();
@@ -236,8 +237,9 @@ void main() {
   });
 
   test('o sorteio do limite só sai do LimitRolled, com o valor do evento', () {
-    final rolls =
-        all.where((b) => b.beat.cues.whereType<LimitRollCue>().isNotEmpty);
+    final rolls = all.where(
+      (b) => b.beat.cues.whereType<LimitRollCue>().isNotEmpty,
+    );
     expect(rolls, isNotEmpty);
     for (final b in rolls) {
       expect(b.event.type, 'LimitRolled');
@@ -248,12 +250,14 @@ void main() {
     }
   });
 
-  test('TableSnapshot não tem batida (a fila limpa e renderiza sem animar)',
-      () {
-    final snap = stateAfter('04-aposta-call-compra', 1);
-    expect(snap.lastEvent!.type, 'TableSnapshot');
-    expect(beatFor(null, snap), isNull);
-  });
+  test(
+    'TableSnapshot não tem batida (a fila limpa e renderiza sem animar)',
+    () {
+      final snap = stateAfter('04-aposta-call-compra', 1);
+      expect(snap.lastEvent!.type, 'TableSnapshot');
+      expect(beatFor(null, snap), isNull);
+    },
+  );
 
   test('fichas voando: de 1 a 6 por aposta', () {
     for (final b in all) {

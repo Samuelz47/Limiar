@@ -48,16 +48,13 @@ String askedNoteKey(String userId) => 'asked.$userId';
 class AccountController extends ChangeNotifier {
   AccountController({
     required AuthSession session,
-    required AccountApi api,
-    required StorePlatform store,
+    required this._api,
+    required this._store,
     this.onAccountChanged,
     this.hasUndeliveredPurchase,
-    ValueListenable<bool>? purchaseOpening,
-  })  : _purchaseOpening = purchaseOpening,
-        _session = session,
-        _api = api,
-        _store = store,
-        _generation = session.accountGeneration {
+    this._purchaseOpening,
+  }) : _session = session,
+       _generation = session.accountGeneration {
     _session.addListener(_onSession);
     _purchaseOpening?.addListener(_notify);
   }
@@ -111,12 +108,10 @@ class AccountController extends ChangeNotifier {
   /// `null` enquanto o `/api/me` não respondeu.
   bool? get linkedGoogle => _google;
   bool? get linkedApple => _apple;
-  bool? get _linkedHere =>
-      provider == StoreProvider.google ? _google : _apple;
+  bool? get _linkedHere => provider == StoreProvider.google ? _google : _apple;
 
-  LinkState get state => _linkedHere ?? false
-      ? LinkState.linked
-      : (_state ?? LinkState.guest);
+  LinkState get state =>
+      _linkedHere ?? false ? LinkState.linked : (_state ?? LinkState.guest);
 
   LinkNotice get notice => _notice;
 
@@ -376,7 +371,8 @@ class AccountController extends ChangeNotifier {
       }
     } on AuthException {
       if (_session.status == AuthStatus.signedIn) {
-        _conflictNotice = ConflictNotice.network; // a renovação falhou: nada foi enviado
+        _conflictNotice =
+            ConflictNotice.network; // a renovação falhou: nada foi enviado
       } else {
         _conflict = null;
       }
@@ -423,7 +419,9 @@ class AccountController extends ChangeNotifier {
     } on Object {
       // sem como saber: sem aviso extra
     }
-    if (!found || _delete == DeleteStage.closed || _deleteOwner != owner) return;
+    if (!found || _delete == DeleteStage.closed || _deleteOwner != owner) {
+      return;
+    }
     _undelivered = true;
     _notify();
   }
@@ -447,7 +445,8 @@ class AccountController extends ChangeNotifier {
       _conflict = null;
       _askOwner = null;
     } on AccountException catch (e) {
-      _delete = e.failure == AccountFailure.accountChanged ||
+      _delete =
+          e.failure == AccountFailure.accountChanged ||
               _session.status != AuthStatus.signedIn
           ? DeleteStage.closed
           : DeleteStage.failed;
@@ -494,7 +493,8 @@ class AccountController extends ChangeNotifier {
   /// Outra conta: nada do que foi lido vale mais.
   void _onSession() {
     final generation = _session.accountGeneration;
-    final gone = _session.status == AuthStatus.deleted ||
+    final gone =
+        _session.status == AuthStatus.deleted ||
         _session.status == AuthStatus.sessionLost;
     if (generation == _generation && !gone) {
       _notify();

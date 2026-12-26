@@ -42,12 +42,11 @@ class FakePlatform extends InAppPurchasePlatform {
   @override
   Future<ProductDetailsResponse> queryProductDetails(
     Set<String> identifiers,
-  ) async =>
-      ProductDetailsResponse(
-        productDetails: catalog.where((p) => identifiers.contains(p.id)).toList(),
-        notFoundIDs: const <String>[],
-        error: queryError,
-      );
+  ) async => ProductDetailsResponse(
+    productDetails: catalog.where((p) => identifiers.contains(p.id)).toList(),
+    notFoundIDs: const <String>[],
+    error: queryError,
+  );
 
   @override
   Future<bool> buyConsumable({
@@ -70,18 +69,17 @@ PurchaseDetails details({
   String? id = '2000000123',
   String token = 'token-abc',
   PurchaseStatus status = PurchaseStatus.purchased,
-}) =>
-    PurchaseDetails(
-      purchaseID: id,
-      productID: sku,
-      verificationData: PurchaseVerificationData(
-        localVerificationData: '{}',
-        serverVerificationData: token,
-        source: 'x',
-      ),
-      transactionDate: '1',
-      status: status,
-    );
+}) => PurchaseDetails(
+  purchaseID: id,
+  productID: sku,
+  verificationData: PurchaseVerificationData(
+    localVerificationData: '{}',
+    serverVerificationData: token,
+    source: 'x',
+  ),
+  transactionDate: '1',
+  status: status,
+);
 
 void main() {
   late FakePlatform platform;
@@ -90,47 +88,52 @@ void main() {
 
   InAppPurchaseGateway google({
     Future<QueryPurchaseDetailsResponse> Function()? past,
-  }) =>
-      InAppPurchaseGateway(
-        store: PurchaseStoreKind.google,
+  }) => InAppPurchaseGateway(
+    store: PurchaseStoreKind.google,
+    platform: platform,
+    googlePast: past,
+  );
+
+  test(
+    'Google: identificador da abertura na compra e sem consumo automático',
+    () async {
+      final g = google();
+      expect(await g.buy('chips_5k', intentId: 'abc'), BillingLaunch.opened);
+      final (param, autoConsume) = platform.bought.single;
+      expect(param.applicationUserName, 'abc');
+      expect(param.productDetails.id, 'chips_5k');
+      expect(autoConsume, isFalse);
+    },
+  );
+
+  test(
+    'Apple: o identificador vira o appAccountToken (applicationUserName)',
+    () async {
+      final g = InAppPurchaseGateway(
+        store: PurchaseStoreKind.apple,
         platform: platform,
-        googlePast: past,
       );
+      await g.buy('chips_5k', intentId: 'uuid-1');
+      expect(platform.bought.single.$1.applicationUserName, 'uuid-1');
+    },
+  );
 
-  test('Google: identificador da abertura na compra e sem consumo automático',
-      () async {
-    final g = google();
-    expect(await g.buy('chips_5k', intentId: 'abc'), BillingLaunch.opened);
-    final (param, autoConsume) = platform.bought.single;
-    expect(param.applicationUserName, 'abc');
-    expect(param.productDetails.id, 'chips_5k');
-    expect(autoConsume, isFalse);
-  });
-
-  test('Apple: o identificador vira o appAccountToken (applicationUserName)',
-      () async {
-    final g = InAppPurchaseGateway(
-      store: PurchaseStoreKind.apple,
-      platform: platform,
-    );
-    await g.buy('chips_5k', intentId: 'uuid-1');
-    expect(platform.bought.single.$1.applicationUserName, 'uuid-1');
-  });
-
-  test('a prova é o token no Google e o número da transação na Apple',
-      () async {
-    final g = google();
-    final a = InAppPurchaseGateway(
-      store: PurchaseStoreKind.apple,
-      platform: platform,
-    );
-    final fromGoogle = g.transactions.first;
-    platform.updates.add(<PurchaseDetails>[details()]);
-    expect((await fromGoogle).single.proof, 'token-abc');
-    final fromApple = a.transactions.first;
-    platform.updates.add(<PurchaseDetails>[details()]);
-    expect((await fromApple).single.proof, '2000000123');
-  });
+  test(
+    'a prova é o token no Google e o número da transação na Apple',
+    () async {
+      final g = google();
+      final a = InAppPurchaseGateway(
+        store: PurchaseStoreKind.apple,
+        platform: platform,
+      );
+      final fromGoogle = g.transactions.first;
+      platform.updates.add(<PurchaseDetails>[details()]);
+      expect((await fromGoogle).single.proof, 'token-abc');
+      final fromApple = a.transactions.first;
+      platform.updates.add(<PurchaseDetails>[details()]);
+      expect((await fromApple).single.proof, '2000000123');
+    },
+  );
 
   test('estados e prova vazia', () async {
     final g = google();
@@ -173,23 +176,25 @@ void main() {
     }
   });
 
-  test('Google nunca finaliza na loja: nada de reconhecer nem consumir',
-      () async {
-    final g = google();
-    await g.finish(
-      const StoreTransaction(
-        sku: 'chips_5k',
-        state: TransactionState.purchased,
-        proof: 'token',
-      ),
-    );
-    expect(platform.completed, 0);
-    final source = File('lib/core/purchases/in_app_purchase_gateway.dart')
-        .readAsStringSync();
-    expect(source, isNot(contains('completePurchase(')));
-    expect(source, isNot(contains('consumePurchase')));
-    expect(source, isNot(contains('acknowledgePurchase')));
-  });
+  test(
+    'Google nunca finaliza na loja: nada de reconhecer nem consumir',
+    () async {
+      final g = google();
+      await g.finish(
+        const StoreTransaction(
+          sku: 'chips_5k',
+          state: TransactionState.purchased,
+          proof: 'token',
+        ),
+      );
+      expect(platform.completed, 0);
+      final source = File('lib/core/purchases/in_app_purchase_gateway.dart')
+          .readAsStringSync();
+      expect(source, isNot(contains('completePurchase(')));
+      expect(source, isNot(contains('consumePurchase')));
+      expect(source, isNot(contains('acknowledgePurchase')));
+    },
+  );
 
   test('Apple finaliza pelo número da transação', () async {
     final finished = <int>[];
@@ -254,17 +259,11 @@ void main() {
 
   test('cobrança que não abre, lança ou sem o produto: falhou', () async {
     platform.open = false;
-    expect(
-      await google().buy('chips_5k', intentId: 'a'),
-      BillingLaunch.failed,
-    );
+    expect(await google().buy('chips_5k', intentId: 'a'), BillingLaunch.failed);
     platform
       ..open = true
       ..throwOnBuy = true;
-    expect(
-      await google().buy('chips_5k', intentId: 'a'),
-      BillingLaunch.failed,
-    );
+    expect(await google().buy('chips_5k', intentId: 'a'), BillingLaunch.failed);
     platform.throwOnBuy = false;
     expect(
       await google().buy('chips_80k', intentId: 'a'),
@@ -272,19 +271,20 @@ void main() {
     );
   });
 
-  test('loja que lança ao perguntar se existe conta como indisponível',
-      () async {
-    platform.available = false;
-    expect(await google().isAvailable(), isFalse);
-  });
+  test(
+    'loja que lança ao perguntar se existe conta como indisponível',
+    () async {
+      platform.available = false;
+      expect(await google().isAvailable(), isFalse);
+    },
+  );
 
   test('só o gateway importa o pacote de compra', () {
     final offenders = dartFilesUnder('lib')
         .where((f) => !f.path.endsWith('in_app_purchase_gateway.dart'))
         .where(
-          (f) => f
-              .readAsStringSync()
-              .contains("import 'package:in_app_purchase"),
+          (f) =>
+              f.readAsStringSync().contains("import 'package:in_app_purchase"),
         )
         .map((f) => f.path)
         .toList();

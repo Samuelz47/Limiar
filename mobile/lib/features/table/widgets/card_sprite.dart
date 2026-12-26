@@ -78,9 +78,7 @@ abstract final class CardSprites {
           backAsset(sku, size),
       ],
     ];
-    return Future.wait(
-      paths.map((p) => precacheImage(AssetImage(p), context)),
-    );
+    return Future.wait(paths.map((p) => precacheImage(AssetImage(p), context)));
   }
 }
 
@@ -150,8 +148,9 @@ class CardSprite extends StatelessWidget {
       isAntiAlias: false,
       gaplessPlayback: true,
       excludeFromSemantics: true,
-      color:
-          brightness < 1 ? dimColor(const Color(0xFFFFFFFF), brightness) : null,
+      color: brightness < 1
+          ? dimColor(const Color(0xFFFFFFFF), brightness)
+          : null,
       colorBlendMode: BlendMode.modulate,
       errorBuilder: (context, error, stack) => fallback(),
     );

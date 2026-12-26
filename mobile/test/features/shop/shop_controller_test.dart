@@ -67,20 +67,22 @@ void main() {
     expect(equipped.skuOf(CosmeticType.cardBack), 'back_plain');
   });
 
-  test('saldo insuficiente: o servidor recusa, o app mostra o erro e não toca som',
-      () async {
-    await shop.load();
-    await shop.buy('theme_aurora'); // 35000 > 3150
-    expect(shop.error, kShopInsufficient);
-    expect(shop.balance, 3150);
-    expect(sfxBackend.played, isEmpty);
-    expect(server.debits, 0);
-  });
+  test(
+    'saldo insuficiente: o servidor recusa, o app mostra o erro e não toca som',
+    () async {
+      await shop.load();
+      await shop.buy('theme_aurora'); // 35000 > 3150
+      expect(shop.error, kShopInsufficient);
+      expect(shop.balance, 3150);
+      expect(sfxBackend.played, isEmpty);
+      expect(server.debits, 0);
+    },
+  );
 
-  test('sem rede na compra: a nova tentativa repete a mesma chave e não debita duas vezes',
-      () async {
+  test('sem rede na compra: a nova tentativa repete a mesma chave e não debita duas vezes', () async {
     await shop.load();
-    server.dropPurchaseResponses = 1; // o servidor debitou, a resposta se perdeu
+    server.dropPurchaseResponses =
+        1; // o servidor debitou, a resposta se perdeu
     await shop.buy('back_waves');
     expect(shop.error, kShopNetworkError);
     expect(shop.notice, isNull);
@@ -102,21 +104,27 @@ void main() {
     server.owned.add('back_diamonds'); // comprado em outro aparelho
     await shop.buy('back_diamonds');
     expect(shop.error, isNull);
-    expect(shop.items.firstWhere((i) => i.sku == 'back_diamonds').owned, isTrue);
+    expect(
+      shop.items.firstWhere((i) => i.sku == 'back_diamonds').owned,
+      isTrue,
+    );
     expect(server.debits, 0);
   });
 
-  test('equipar: o servidor aceita, o store muda e dá haptic de seleção', () async {
-    await shop.load();
-    await shop.buy('theme_night_neon').then((_) {}); // 6000 > 3150: recusado
-    expect(equipped.theme.sku, 'theme_graphite');
-    server.balance = 10000;
-    await shop.buy('theme_night_neon');
-    await shop.equip('theme_night_neon');
-    expect(server.equipped['table_theme'], 'theme_night_neon');
-    expect(equipped.theme.sku, 'theme_night_neon');
-    expect(hapticSink.fired, contains(HapticKind.selection));
-  });
+  test(
+    'equipar: o servidor aceita, o store muda e dá haptic de seleção',
+    () async {
+      await shop.load();
+      await shop.buy('theme_night_neon').then((_) {}); // 6000 > 3150: recusado
+      expect(equipped.theme.sku, 'theme_graphite');
+      server.balance = 10000;
+      await shop.buy('theme_night_neon');
+      await shop.equip('theme_night_neon');
+      expect(server.equipped['table_theme'], 'theme_night_neon');
+      expect(equipped.theme.sku, 'theme_night_neon');
+      expect(hapticSink.fired, contains(HapticKind.selection));
+    },
+  );
 
   test('não envia equipar de item que o catálogo diz não ser seu', () async {
     await shop.load();

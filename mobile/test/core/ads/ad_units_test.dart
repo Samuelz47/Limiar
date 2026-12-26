@@ -38,30 +38,28 @@ void main() {
       String own = _real,
       String testDevice = device,
       bool ios = false,
-    }) =>
-        rewardedAdUnitId(
-          flavor: flavor,
-          isIos: ios,
-          definedAndroid: '',
-          definedIos: '',
-          stagingAndroid: ios ? '' : own,
-          stagingIos: ios ? own : '',
-          testDevice: testDevice,
-        );
+    }) => rewardedAdUnitId(
+      flavor: flavor,
+      isIos: ios,
+      definedAndroid: '',
+      definedIos: '',
+      stagingAndroid: ios ? '' : own,
+      stagingIos: ios ? own : '',
+      testDevice: testDevice,
+    );
 
     List<String> devices(
       Flavor flavor, {
       String own = _real,
       String testDevice = device,
       bool ios = false,
-    }) =>
-        admobTestDeviceIds(
-          flavor: flavor,
-          isIos: ios,
-          stagingAndroid: ios ? '' : own,
-          stagingIos: ios ? own : '',
-          testDevice: testDevice,
-        );
+    }) => admobTestDeviceIds(
+      flavor: flavor,
+      isIos: ios,
+      stagingAndroid: ios ? '' : own,
+      stagingIos: ios ? own : '',
+      testDevice: testDevice,
+    );
 
     String public(bool ios) =>
         ios ? kAdMobTestRewardedIos : kAdMobTestRewardedAndroid;
@@ -112,41 +110,43 @@ void main() {
       });
     }
 
-    test('SEC-R223-01: bloco igual a um de produção do mesmo build: público',
-        () {
-      for (final ios in <bool>[false, true]) {
-        for (final (android, apple) in <(String, String)>[
-          (_real, ''),
-          ('', _real),
-          (' $_real ', ''),
-        ]) {
-          expect(
-            rewardedAdUnitId(
-              flavor: Flavor.staging,
-              isIos: ios,
-              definedAndroid: android,
-              definedIos: apple,
-              stagingAndroid: _real,
-              stagingIos: _real,
-              testDevice: device,
-            ),
-            public(ios),
-          );
-          expect(
-            admobTestDeviceIds(
-              flavor: Flavor.staging,
-              isIos: ios,
-              definedAndroid: android,
-              definedIos: apple,
-              stagingAndroid: _real,
-              stagingIos: _real,
-              testDevice: device,
-            ),
-            isEmpty,
-          );
+    test(
+      'SEC-R223-01: bloco igual a um de produção do mesmo build: público',
+      () {
+        for (final ios in <bool>[false, true]) {
+          for (final (android, apple) in <(String, String)>[
+            (_real, ''),
+            ('', _real),
+            (' $_real ', ''),
+          ]) {
+            expect(
+              rewardedAdUnitId(
+                flavor: Flavor.staging,
+                isIos: ios,
+                definedAndroid: android,
+                definedIos: apple,
+                stagingAndroid: _real,
+                stagingIos: _real,
+                testDevice: device,
+              ),
+              public(ios),
+            );
+            expect(
+              admobTestDeviceIds(
+                flavor: Flavor.staging,
+                isIos: ios,
+                definedAndroid: android,
+                definedIos: apple,
+                stagingAndroid: _real,
+                stagingIos: _real,
+                testDevice: device,
+              ),
+              isEmpty,
+            );
+          }
         }
-      }
-    });
+      },
+    );
 
     test('o bloco do outro sistema não vale', () {
       expect(
@@ -229,7 +229,9 @@ void main() {
     expect(isTestAdUnit(kAdMobTestRewardedIos), isTrue);
     expect(isTestAdUnit(_real), isFalse);
     expect(
-        kAdMobTestRewardedAndroid, startsWith('ca-app-pub-3940256099942544/'),);
+      kAdMobTestRewardedAndroid,
+      startsWith('ca-app-pub-3940256099942544/'),
+    );
     expect(kAdMobTestAppIdIos, startsWith('ca-app-pub-3940256099942544~'));
   });
 }

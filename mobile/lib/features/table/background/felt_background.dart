@@ -89,8 +89,8 @@ class FeltBackground extends StatefulWidget {
     this.fallbackColor = LimiarColors.felt900,
     this.loader,
     this.child,
-  })  : assert(intensity >= 0 && intensity <= 1),
-        assert(pulse >= 0 && pulse <= 1);
+  }) : assert(intensity >= 0 && intensity <= 1),
+       assert(pulse >= 0 && pulse <= 1);
 
   /// `uIntensity` da mesa e do lobby (`docs/05` §3.2).
   static const double tableIntensity = 0.35;

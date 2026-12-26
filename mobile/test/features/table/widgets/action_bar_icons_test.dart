@@ -14,15 +14,16 @@ import '../../../support/table_harness.dart';
 void main() {
   Future<void> open(WidgetTester tester, TableState state) async {
     useScreen(tester, logical: const Size(360, 640), dpr: 2);
-    await tester
-        .pumpWidget(actionHarness(state: state, commands: FakeCommands()));
+    await tester.pumpWidget(
+      actionHarness(state: state, commands: FakeCommands()),
+    );
     await tester.pump();
   }
 
   Finder icon(String name) => find.descendant(
-        of: find.byType(ActionButton),
-        matching: find.byKey(Key('icon-$name')),
-      );
+    of: find.byType(ActionButton),
+    matching: find.byKey(Key('icon-$name')),
+  );
 
   testWidgets('PASSAR (check)', (tester) async {
     await open(

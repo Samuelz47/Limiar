@@ -22,8 +22,11 @@ abstract final class CardMotion {
 
   // ── Distribuir / comprar ─────────────────────────────────────────────────────────────────
   /// Mola da posição e da rotação no voo do baralho até o slot.
-  static const SpringDescription dealSpring =
-      SpringDescription(mass: 1, stiffness: 260, damping: 22);
+  static const SpringDescription dealSpring = SpringDescription(
+    mass: 1,
+    stiffness: 260,
+    damping: 22,
+  );
 
   /// Rotação inicial do voo (−12° → 0°).
   static const double dealStartRotationDeg = -12;
@@ -38,8 +41,11 @@ abstract final class CardMotion {
   static const Curve flipOutCurve = Curves.easeOut;
 
   /// Overshoot de mola leve no fim do flip.
-  static const SpringDescription flipOvershootSpring =
-      SpringDescription(mass: 1, stiffness: 600, damping: 20);
+  static const SpringDescription flipOvershootSpring = SpringDescription(
+    mass: 1,
+    stiffness: 600,
+    damping: 20,
+  );
 
   /// Velocidade inicial (em `scaleX` por segundo) com que a mola do overshoot parte de 1,0 ao fim
   /// da metade easeOut: ≈ 10% de overshoot (D-039).
@@ -49,8 +55,11 @@ abstract final class CardMotion {
   /// A carta selecionada sobe 6 ap (−6 ap em Y).
   static const double selectLiftAp = -6;
   static const double selectScale = 1.06;
-  static const SpringDescription selectSpring =
-      SpringDescription(mass: 1, stiffness: 520, damping: 26);
+  static const SpringDescription selectSpring = SpringDescription(
+    mass: 1,
+    stiffness: 520,
+    damping: 26,
+  );
 
   /// As outras cartas escurecem para 70% do brilho.
   static const double dimmedBrightness = 0.70;
@@ -67,8 +76,11 @@ abstract final class CardMotion {
   static const double glareWhiteOpacity = 0.30;
 
   /// Volta ao soltar (1 balanço visível).
-  static const SpringDescription tiltReleaseSpring =
-      SpringDescription(mass: 1, stiffness: 300, damping: 16);
+  static const SpringDescription tiltReleaseSpring = SpringDescription(
+    mass: 1,
+    stiffness: 300,
+    damping: 16,
+  );
 
   // ── Desistir, revelação simultânea, showdown (orquestração da mesa: M3-T10) ───────────────
   static const double foldSlideAp = 12;

@@ -64,7 +64,7 @@ class _FakeInfo implements ConsentInformation {
 
   @override
   Future<PrivacyOptionsRequirementStatus>
-      getPrivacyOptionsRequirementStatus() async {
+  getPrivacyOptionsRequirementStatus() async {
     if (throwOnRead) throw PlatformException(code: 'x');
     return options;
   }
@@ -90,35 +90,37 @@ void main() {
     // O canal do UMP (formulário): só registra a chamada e "fecha" o formulário sem erro.
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel(_umpChannel, StandardMethodCodec()),
-      (MethodCall call) async {
-        formCalls.add(call.method);
-        return null;
-      },
-    );
+          const MethodChannel(_umpChannel, StandardMethodCodec()),
+          (MethodCall call) async {
+            formCalls.add(call.method);
+            return null;
+          },
+        );
   });
 
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel(_umpChannel, StandardMethodCodec()),
-      null,
-    );
+          const MethodChannel(_umpChannel, StandardMethodCodec()),
+          null,
+        );
   });
 
-  test('SEC-R254-02: trava da idade durante a atualização: sem formulário',
-      () async {
-    var open = true;
-    info.onUpdate = () => open = false;
-    final g = UmpConsentGateway(
-      flavor: Flavor.staging,
-      information: info,
-      isOpen: () => open,
-    );
-    expect((await g.gather()).canRequestAds, isFalse);
-    expect(info.params, hasLength(1));
-    expect(formCalls, isEmpty);
-  });
+  test(
+    'SEC-R254-02: trava da idade durante a atualização: sem formulário',
+    () async {
+      var open = true;
+      info.onUpdate = () => open = false;
+      final g = UmpConsentGateway(
+        flavor: Flavor.staging,
+        information: info,
+        isOpen: () => open,
+      );
+      expect((await g.gather()).canRequestAds, isFalse);
+      expect(info.params, hasLength(1));
+      expect(formCalls, isEmpty);
+    },
+  );
 
   UmpConsentGateway gateway({Flavor flavor = Flavor.staging}) =>
       UmpConsentGateway(
@@ -127,16 +129,20 @@ void main() {
         updateTimeout: const Duration(milliseconds: 50),
       );
 
-  test(
-      'atualiza as informações, abre o formulário se exigido e devolve o estado do SDK',
-      () async {
+  test('atualiza as informações, abre o formulário se exigido e devolve o estado do SDK', () async {
     final state = await gateway().gather();
     expect(info.params, hasLength(1));
-    expect(formCalls, contains('UserMessagingPlatform#loadAndShowConsentFormIfRequired'));
     expect(
-        state,
-        const AdConsentState(
-            canRequestAds: true, status: AdConsentStatus.obtained,),);
+      formCalls,
+      contains('UserMessagingPlatform#loadAndShowConsentFormIfRequired'),
+    );
+    expect(
+      state,
+      const AdConsentState(
+        canRequestAds: true,
+        status: AdConsentStatus.obtained,
+      ),
+    );
     expect(state.personalized, isTrue);
   });
 
@@ -153,28 +159,26 @@ void main() {
     }
   });
 
-  test('o jogador não respondeu: canRequestAds falso vira "sem pedido"',
-      () async {
-    info
-      ..can = false
-      ..status = ConsentStatus.required;
-    final state = await gateway().gather();
-    expect(state.canRequestAds, isFalse);
-    expect(state.personalized, isFalse);
-  });
-
   test(
-      'falha de rede na atualização: não abre o formulário e vale o estado guardado',
-      () async {
+    'o jogador não respondeu: canRequestAds falso vira "sem pedido"',
+    () async {
+      info
+        ..can = false
+        ..status = ConsentStatus.required;
+      final state = await gateway().gather();
+      expect(state.canRequestAds, isFalse);
+      expect(state.personalized, isFalse);
+    },
+  );
+
+  test('falha de rede na atualização: não abre o formulário e vale o estado guardado', () async {
     info.updateSucceeds = false;
     final state = await gateway().gather();
     expect(formCalls, isEmpty);
     expect(state.canRequestAds, isTrue);
   });
 
-  test(
-      'o SDK não responde à atualização: não prende o toque (vale o estado guardado)',
-      () async {
+  test('o SDK não responde à atualização: não prende o toque (vale o estado guardado)', () async {
     info.neverAnswers = true;
     final state = await gateway().gather();
     expect(formCalls, isEmpty);
@@ -186,9 +190,7 @@ void main() {
     expect(await gateway().gather(), AdConsentState.denied);
   });
 
-  test(
-      'o app não é direcionado a menores (18+, termos): tagForUnderAgeOfConsent = false',
-      () async {
+  test('o app não é direcionado a menores (18+, termos): tagForUnderAgeOfConsent = false', () async {
     await gateway().gather();
     expect(info.params.single.tagForUnderAgeOfConsent, isFalse);
   });
@@ -203,9 +205,7 @@ void main() {
     expect(await gateway().privacyOptionsRequired(), isFalse);
   });
 
-  test(
-      'opções de privacidade: atualiza antes de ler e não mostra formulário (P-216)',
-      () async {
+  test('opções de privacidade: atualiza antes de ler e não mostra formulário (P-216)', () async {
     info
       ..options = PrivacyOptionsRequirementStatus.unknown
       ..optionsAfterUpdate = PrivacyOptionsRequirementStatus.required;
@@ -215,9 +215,7 @@ void main() {
     expect(formCalls, isEmpty);
   });
 
-  test(
-      'opções de privacidade: erro na atualização mantém o valor guardado (P-216)',
-      () async {
+  test('opções de privacidade: erro na atualização mantém o valor guardado (P-216)', () async {
     info
       ..options = PrivacyOptionsRequirementStatus.required
       ..updateSucceeds = false;
@@ -234,37 +232,38 @@ void main() {
   });
 
   testWidgets(
-      'Perfil aberto antes de qualquer vídeo: atualiza o UMP e mostra o botão (P-216)',
-      (tester) async {
-    // como numa sessão nova do SDK: o requisito só é conhecido depois da atualização
-    info
-      ..options = PrivacyOptionsRequirementStatus.unknown
-      ..optionsAfterUpdate = PrivacyOptionsRequirementStatus.required;
-    final equipped = EquippedStore();
-    final wallet = WalletStore(api: ProfileApi(authedFor(FakeShopServer())));
-    addTearDown(() {
-      wallet.dispose();
-      equipped.dispose();
-    });
-    await tester.pumpWidget(
-      screenHarness(
-        ProfileScreen(
-          displayName: 'Jogador_1',
-          equipped: equipped,
-          wallet: wallet,
-          rewarded: fakeRewarded(
-            FakeAdsApi(),
-            FakeAdGateway(),
-            consent: gateway(),
+    'Perfil aberto antes de qualquer vídeo: atualiza o UMP e mostra o botão (P-216)',
+    (tester) async {
+      // como numa sessão nova do SDK: o requisito só é conhecido depois da atualização
+      info
+        ..options = PrivacyOptionsRequirementStatus.unknown
+        ..optionsAfterUpdate = PrivacyOptionsRequirementStatus.required;
+      final equipped = EquippedStore();
+      final wallet = WalletStore(api: ProfileApi(authedFor(FakeShopServer())));
+      addTearDown(() {
+        wallet.dispose();
+        equipped.dispose();
+      });
+      await tester.pumpWidget(
+        screenHarness(
+          ProfileScreen(
+            displayName: 'Jogador_1',
+            equipped: equipped,
+            wallet: wallet,
+            rewarded: fakeRewarded(
+              FakeAdsApi(),
+              FakeAdGateway(),
+              consent: gateway(),
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(info.params, hasLength(1));
-    expect(find.text(kAdPrivacyLabel), findsOneWidget);
-    expect(formCalls, isEmpty);
-  });
+      );
+      await tester.pumpAndSettle();
+      expect(info.params, hasLength(1));
+      expect(find.text(kAdPrivacyLabel), findsOneWidget);
+      expect(formCalls, isEmpty);
+    },
+  );
 
   test('showPrivacyOptions abre o formulário de opções e termina', () async {
     await gateway().showPrivacyOptions();
@@ -272,31 +271,44 @@ void main() {
   });
 
   group('região forçada para teste (só dev e staging)', () {
-    test('em dev e staging, com região e aparelho, o UMP recebe a configuração',
-        () async {
-      for (final flavor in <Flavor>[Flavor.dev, Flavor.staging]) {
-        info.params.clear();
-        final cfg = umpDebugConfig(
-            flavor: flavor, geography: 'EEA', device: ' ABC123 ',);
-        expect(cfg, (geography: 'eea', device: 'ABC123'), reason: flavor.name);
-      }
-    });
+    test(
+      'em dev e staging, com região e aparelho, o UMP recebe a configuração',
+      () async {
+        for (final flavor in <Flavor>[Flavor.dev, Flavor.staging]) {
+          info.params.clear();
+          final cfg = umpDebugConfig(
+            flavor: flavor,
+            geography: 'EEA',
+            device: ' ABC123 ',
+          );
+          expect(cfg, (
+            geography: 'eea',
+            device: 'ABC123',
+          ), reason: flavor.name);
+        }
+      },
+    );
 
     test('em prod é sempre ignorada, mesmo com os dois --dart-define', () {
       expect(
-          umpDebugConfig(flavor: Flavor.prod, geography: 'eea', device: 'ABC'),
-          isNull,);
+        umpDebugConfig(flavor: Flavor.prod, geography: 'eea', device: 'ABC'),
+        isNull,
+      );
     });
 
     test('sem região válida ou sem aparelho: nada é forçado', () {
-      expect(umpDebugConfig(flavor: Flavor.dev, geography: '', device: 'ABC'),
-          isNull,);
       expect(
-          umpDebugConfig(
-              flavor: Flavor.dev, geography: 'brasil', device: 'ABC',),
-          isNull,);
-      expect(umpDebugConfig(flavor: Flavor.dev, geography: 'eea', device: ''),
-          isNull,);
+        umpDebugConfig(flavor: Flavor.dev, geography: '', device: 'ABC'),
+        isNull,
+      );
+      expect(
+        umpDebugConfig(flavor: Flavor.dev, geography: 'brasil', device: 'ABC'),
+        isNull,
+      );
+      expect(
+        umpDebugConfig(flavor: Flavor.dev, geography: 'eea', device: ''),
+        isNull,
+      );
     });
   });
 }

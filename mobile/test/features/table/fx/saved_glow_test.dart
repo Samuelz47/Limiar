@@ -14,9 +14,9 @@ import '../../../support/pixel_harness.dart';
 /// "Salvo pelo −1" (`docs/05` §5.2): contorno `jade400` pulsando 2× na carta.
 void main() {
   FxController controller() => FxController(
-        sfx: SfxService(backend: RecordingSfxBackend()),
-        haptics: Haptics(RecordingHaptics()),
-      );
+    sfx: SfxService(backend: RecordingSfxBackend()),
+    haptics: Haptics(RecordingHaptics()),
+  );
 
   Widget host(FxController c, {bool enabled = true, bool reduce = false}) =>
       pixelHarness(
@@ -49,8 +49,9 @@ void main() {
     c.dispose();
   });
 
-  testWidgets('o cue acende o contorno jade400: 2 pulsos em 900 ms',
-      (tester) async {
+  testWidgets('o cue acende o contorno jade400: 2 pulsos em 900 ms', (
+    tester,
+  ) async {
     useArtScale(tester, 4);
     final c = controller();
     await tester.pumpWidget(host(c));
@@ -93,8 +94,9 @@ void main() {
     c.dispose();
   });
 
-  testWidgets('"Reduzir movimento": contorno aceso, sem pulsar',
-      (tester) async {
+  testWidgets('"Reduzir movimento": contorno aceso, sem pulsar', (
+    tester,
+  ) async {
     useArtScale(tester, 4);
     final c = controller();
     await tester.pumpWidget(host(c, reduce: true));

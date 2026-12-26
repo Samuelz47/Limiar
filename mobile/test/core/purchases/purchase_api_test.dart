@@ -35,54 +35,58 @@ void main() {
     ]);
   });
 
-  test('só finaliza com finish true e num estado definitivo (Google)',
-      () async {
-    for (final (status, finish, expected) in <(String, Object?, bool)>[
-      ('credited', true, true),
-      ('credited', false, false),
-      ('credited', null, false),
-      ('credited', 'true', false),
-      ('already_credited', true, true),
-      ('refunded', true, true),
-      ('other_account', true, true),
-      ('other_account', false, false),
-      ('pending', true, false),
-      ('rejected', true, false),
-      ('estado_novo', true, false),
-    ]) {
-      final s = Scripted(200, <String, Object?>{
-        'status': status,
-        'finish': finish,
-      });
-      final reply =
-          await api(s).confirm(store: PurchaseStoreKind.google, proof: 't');
-      expect(reply.finish, expected, reason: '$status $finish');
-    }
-  });
+  test(
+    'só finaliza com finish true e num estado definitivo (Google)',
+    () async {
+      for (final (status, finish, expected) in <(String, Object?, bool)>[
+        ('credited', true, true),
+        ('credited', false, false),
+        ('credited', null, false),
+        ('credited', 'true', false),
+        ('already_credited', true, true),
+        ('refunded', true, true),
+        ('other_account', true, true),
+        ('other_account', false, false),
+        ('pending', true, false),
+        ('rejected', true, false),
+        ('estado_novo', true, false),
+      ]) {
+        final s = Scripted(200, <String, Object?>{
+          'status': status,
+          'finish': finish,
+        });
+        final reply = await api(s)
+            .confirm(store: PurchaseStoreKind.google, proof: 't');
+        expect(reply.finish, expected, reason: '$status $finish');
+      }
+    },
+  );
 
-  test('na Apple, todo estado definitivo aceita finish (SEC-R253-01)',
-      () async {
-    for (final (status, finish, expected) in <(String, Object?, bool)>[
-      ('credited', true, true),
-      ('already_credited', true, true),
-      ('refunded', true, true),
-      ('other_account', true, true),
-      ('other_account', false, false),
-      ('rejected', true, true),
-      ('rejected', false, false),
-      ('rejected', null, false),
-      ('pending', true, false),
-      ('estado_novo', true, false),
-    ]) {
-      final s = Scripted(200, <String, Object?>{
-        'status': status,
-        'finish': finish,
-      });
-      final reply =
-          await api(s).confirm(store: PurchaseStoreKind.apple, proof: '1');
-      expect(reply.finish, expected, reason: '$status $finish');
-    }
-  });
+  test(
+    'na Apple, todo estado definitivo aceita finish (SEC-R253-01)',
+    () async {
+      for (final (status, finish, expected) in <(String, Object?, bool)>[
+        ('credited', true, true),
+        ('already_credited', true, true),
+        ('refunded', true, true),
+        ('other_account', true, true),
+        ('other_account', false, false),
+        ('rejected', true, true),
+        ('rejected', false, false),
+        ('rejected', null, false),
+        ('pending', true, false),
+        ('estado_novo', true, false),
+      ]) {
+        final s = Scripted(200, <String, Object?>{
+          'status': status,
+          'finish': finish,
+        });
+        final reply = await api(s)
+            .confirm(store: PurchaseStoreKind.apple, proof: '1');
+        expect(reply.finish, expected, reason: '$status $finish');
+      }
+    },
+  );
 
   test('só o 400 INVALID_RECEIPT é marcado como recibo inválido', () async {
     for (final (status, code, expected) in <(int, String, bool)>[
@@ -93,15 +97,20 @@ void main() {
       final s = Scripted(status, <String, Object?>{
         'error': <String, Object?>{'code': code},
       });
-      final reply =
-          await api(s).confirm(store: PurchaseStoreKind.apple, proof: '1');
+      final reply = await api(s)
+          .confirm(store: PurchaseStoreKind.apple, proof: '1');
       expect(reply.invalidReceipt, expected, reason: '$status $code');
     }
   });
 
   test('qualquer coisa que não seja 200 entendido fica sem resposta', () async {
     for (final (status, body) in <(int, Object?)>[
-      (400, <String, Object?>{'error': <String, Object?>{'code': 'INVALID_RECEIPT'}}),
+      (
+        400,
+        <String, Object?>{
+          'error': <String, Object?>{'code': 'INVALID_RECEIPT'},
+        },
+      ),
       (429, null),
       (500, 'x'),
       (503, <String, Object?>{}),

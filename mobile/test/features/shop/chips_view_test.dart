@@ -44,8 +44,8 @@ class Rig {
     this.seller = const SellerInfo(),
     bool cleared = true,
     DateTime Function()? now,
-  })  : shop = FakeStore(store: store),
-        gate = FakeAgeGate(cleared: cleared) {
+  }) : shop = FakeStore(store: store),
+       gate = FakeAgeGate(cleared: cleared) {
     server = FakePurchaseServer(shop);
     coordinator = PurchaseCoordinator(
       api: PurchaseApi(authedFor(server)),
@@ -113,9 +113,7 @@ Future<void> show(
   useScreen(tester, logical: size, dpr: 2, textScale: textScale);
   addTearDown(rig.dispose);
   await tester.pumpWidget(
-    screenHarness(
-      ShopScreen(controller: rig.cosmetics, chips: rig.controller),
-    ),
+    screenHarness(ShopScreen(controller: rig.cosmetics, chips: rig.controller)),
   );
   await settle(tester);
   if (openTab) {
@@ -148,20 +146,22 @@ void expectFits(WidgetTester tester, Size size) {
 void main() {
   setUpAll(loadAppFonts);
 
-  testWidgets('a Loja abre na aba Mesa; fichas só por toque e nada antes disso',
-      (tester) async {
-    final rig = Rig();
-    await show(tester, rig, openTab: false);
-    expect(find.byKey(const Key('shop-tab-chips')), findsOneWidget);
-    expect(find.byKey(const Key('shop-item-theme_graphite')), findsOneWidget);
-    expect(find.byKey(const Key('chips-terms')), findsNothing);
-    expect(rig.server.requests, isEmpty);
-    await tapKey(tester, 'shop-tab-chips');
-    expect(find.byKey(const Key('chips-terms')), findsOneWidget);
-    await tester.tap(find.text('MESA'));
-    await settle(tester);
-    expect(find.byKey(const Key('chips-terms')), findsNothing);
-  });
+  testWidgets(
+    'a Loja abre na aba Mesa; fichas só por toque e nada antes disso',
+    (tester) async {
+      final rig = Rig();
+      await show(tester, rig, openTab: false);
+      expect(find.byKey(const Key('shop-tab-chips')), findsOneWidget);
+      expect(find.byKey(const Key('shop-item-theme_graphite')), findsOneWidget);
+      expect(find.byKey(const Key('chips-terms')), findsNothing);
+      expect(rig.server.requests, isEmpty);
+      await tapKey(tester, 'shop-tab-chips');
+      expect(find.byKey(const Key('chips-terms')), findsOneWidget);
+      await tester.tap(find.text('MESA'));
+      await settle(tester);
+      expect(find.byKey(const Key('chips-terms')), findsNothing);
+    },
+  );
 
   testWidgets('sem compra ligada a aba não aparece', (tester) async {
     final rig = Rig();
@@ -174,8 +174,9 @@ void main() {
     expect(find.byKey(const Key('shop-tab-chips')), findsNothing);
   });
 
-  testWidgets('os textos obrigatórios vêm antes dos botões (02 §8.8)',
-      (tester) async {
+  testWidgets('os textos obrigatórios vêm antes dos botões (02 §8.8)', (
+    tester,
+  ) async {
     final rig = Rig();
     await show(tester, rig);
     final firstBuy = topOf(tester, find.byKey(const Key('chips-buy-chips_5k')));
@@ -200,8 +201,9 @@ void main() {
     }
   });
 
-  testWidgets('pacotes: quantidade exata e o preço que a loja devolveu',
-      (tester) async {
+  testWidgets('pacotes: quantidade exata e o preço que a loja devolveu', (
+    tester,
+  ) async {
     final rig = Rig();
     rig.shop.prices = <String, String>{
       'chips_5k': 'US\$ 0.99',
@@ -225,16 +227,18 @@ void main() {
     expect(rig.shop.launches, isEmpty);
   });
 
-  testWidgets('conta salva não vê o aviso de convidado; textos da Apple',
-      (tester) async {
+  testWidgets('conta salva não vê o aviso de convidado; textos da Apple', (
+    tester,
+  ) async {
     final rig = Rig(store: PurchaseStoreKind.apple, guest: false);
     await show(tester, rig);
     expect(find.byKey(const Key('chips-guest')), findsNothing);
     expectText(refundStoreNotice(PurchaseStoreKind.apple));
   });
 
-  testWidgets('convidado na Apple: o aviso fala em Game Center',
-      (tester) async {
+  testWidgets('convidado na Apple: o aviso fala em Game Center', (
+    tester,
+  ) async {
     final rig = Rig(store: PurchaseStoreKind.apple);
     await show(tester, rig);
     expectText(guestNotice(PurchaseStoreKind.apple));
@@ -242,16 +246,22 @@ void main() {
 
   testWidgets('copiar o endereço dos Termos e do suporte', (tester) async {
     final copied = <String>[];
-    tester.binding.defaultBinaryMessenger
-        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'Clipboard.setData') {
-        copied.add((call.arguments as Map<Object?, Object?>)['text']! as String);
-      }
-      return null;
-    });
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied.add(
+            (call.arguments as Map<Object?, Object?>)['text']! as String,
+          );
+        }
+        return null;
+      },
+    );
     addTearDown(
-      () => tester.binding.defaultBinaryMessenger
-          .setMockMethodCallHandler(SystemChannels.platform, null),
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
     );
     final rig = Rig();
     await show(tester, rig);
@@ -261,8 +271,9 @@ void main() {
     expect(find.text('COPIADO', skipOffstage: false), findsNWidgets(2));
   });
 
-  testWidgets('comprar: abrindo, confirmada com o número do servidor',
-      (tester) async {
+  testWidgets('comprar: abrindo, confirmada com o número do servidor', (
+    tester,
+  ) async {
     final rig = Rig();
     await show(tester, rig);
     rig.server.holdIntent = Completer<void>();
@@ -355,8 +366,9 @@ void main() {
     expect(rig.shop.launches, isEmpty);
   });
 
-  testWidgets('recusa ao abrir mostra o texto do servidor e relê o estado',
-      (tester) async {
+  testWidgets('recusa ao abrir mostra o texto do servidor e relê o estado', (
+    tester,
+  ) async {
     final rig = Rig();
     await show(tester, rig);
     rig.server
@@ -370,8 +382,9 @@ void main() {
     expect(rig.shop.launches, isEmpty);
   });
 
-  testWidgets('textos de reembolsada e de outra conta (SEC-R253-05)',
-      (tester) async {
+  testWidgets('textos de reembolsada e de outra conta (SEC-R253-05)', (
+    tester,
+  ) async {
     final rig = Rig();
     final p = rig.shop.charge('chips_5k');
     rig.server.refunded.add(p.proof);
@@ -387,8 +400,9 @@ void main() {
     expectText('Essa compra é de outra conta do Limiar. Fale com o suporte.');
   });
 
-  testWidgets('recusada da Apple: ENTENDI finaliza e libera (SEC-R253-01)',
-      (tester) async {
+  testWidgets('recusada da Apple: ENTENDI finaliza e libera (SEC-R253-01)', (
+    tester,
+  ) async {
     final rig = Rig(store: PurchaseStoreKind.apple);
     rig.server.appleFinishesRefusals = true;
     final p = rig.shop.charge('chips_5k');
@@ -406,8 +420,9 @@ void main() {
     expect(rig.shop.launches, hasLength(1));
   });
 
-  testWidgets('o recado da recusada aparece com a venda desligada',
-      (tester) async {
+  testWidgets('o recado da recusada aparece com a venda desligada', (
+    tester,
+  ) async {
     final rig = Rig(store: PurchaseStoreKind.apple)
       ..server.reason = 'PURCHASES_DISABLED'
       ..server.appleFinishesRefusals = true;
@@ -432,43 +447,48 @@ void main() {
     expectText(kConfirmingSupport);
   });
 
-  testWidgets('"Pedir para comprar": o pacote volta na aba e o aviso fica 24 h',
-      (tester) async {
-    var now = DateTime(2026, 12, 26, 10);
-    final rig = Rig(store: PurchaseStoreKind.apple, now: () => now);
-    rig.shop.onBuy = (sku, intent) async {
-      rig.shop.emit(
-        StoreTransaction(sku: sku, state: TransactionState.pending),
+  testWidgets(
+    '"Pedir para comprar": o pacote volta na aba e o aviso fica 24 h',
+    (tester) async {
+      var now = DateTime(2026, 12, 26, 10);
+      final rig = Rig(store: PurchaseStoreKind.apple, now: () => now);
+      rig.shop.onBuy = (sku, intent) async {
+        rig.shop.emit(
+          StoreTransaction(sku: sku, state: TransactionState.pending),
+        );
+        return BillingLaunch.opened;
+      };
+      Future<void> reopen() async {
+        await tester.tap(find.text('MESA'));
+        await settle(tester);
+        await tester.tap(find.byKey(const Key('shop-tab-chips')));
+        await settle(tester);
+      }
+
+      await show(tester, rig);
+      await tapKey(tester, 'chips-buy-chips_5k');
+      expectText('Pagamento pendente');
+      expectText(kPendingReminderNotice);
+      await reopen();
+      // só o aviso, uma vez: o pacote está livre
+      expect(
+        find.text('Pagamento pendente', skipOffstage: false),
+        findsNothing,
       );
-      return BillingLaunch.opened;
-    };
-    Future<void> reopen() async {
-      await tester.tap(find.text('MESA'));
-      await settle(tester);
-      await tester.tap(find.byKey(const Key('shop-tab-chips')));
-      await settle(tester);
-    }
+      expectText(kPendingNotice);
+      expectText(kPendingReminderNotice);
+      await tapKey(tester, 'chips-buy-chips_5k');
+      expect(rig.shop.launches, hasLength(2));
 
-    await show(tester, rig);
-    await tapKey(tester, 'chips-buy-chips_5k');
-    expectText('Pagamento pendente');
-    expectText(kPendingReminderNotice);
-    await reopen();
-    // só o aviso, uma vez: o pacote está livre
-    expect(find.text('Pagamento pendente', skipOffstage: false), findsNothing);
-    expectText(kPendingNotice);
-    expectText(kPendingReminderNotice);
-    await tapKey(tester, 'chips-buy-chips_5k');
-    expect(rig.shop.launches, hasLength(2));
-
-    now = now.add(const Duration(hours: 24));
-    await reopen();
-    expect(find.text(kPendingNotice, skipOffstage: false), findsNothing);
-    expect(
-      find.text(kPendingReminderNotice, skipOffstage: false),
-      findsNothing,
-    );
-  });
+      now = now.add(const Duration(hours: 24));
+      await reopen();
+      expect(find.text(kPendingNotice, skipOffstage: false), findsNothing);
+      expect(
+        find.text(kPendingReminderNotice, skipOffstage: false),
+        findsNothing,
+      );
+    },
+  );
 
   testWidgets('pendente do Google não ganha o aviso da Apple', (tester) async {
     final rig = Rig();
@@ -483,8 +503,9 @@ void main() {
     );
   });
 
-  testWidgets('loja que não responde aos preços vira "sem loja"',
-      (tester) async {
+  testWidgets('loja que não responde aos preços vira "sem loja"', (
+    tester,
+  ) async {
     final rig = Rig()..shop.holdProducts = Completer<void>();
     await show(tester, rig);
     expectText(kChipsLoading);
@@ -535,8 +556,9 @@ void main() {
       expectText(kChipsNoStore);
     });
 
-    testWidgets('idade: recado, sugestão da Play Store e conferir de novo',
-        (tester) async {
+    testWidgets('idade: recado, sugestão da Play Store e conferir de novo', (
+      tester,
+    ) async {
       final rig = Rig(cleared: false);
       await show(tester, rig);
       expectText(ageNotice(PurchaseStoreKind.google));
@@ -580,8 +602,9 @@ void main() {
       expect(rig.server.intentCalls, 0);
     });
 
-    testWidgets('sentado no app, mesmo com o servidor liberando',
-        (tester) async {
+    testWidgets('sentado no app, mesmo com o servidor liberando', (
+      tester,
+    ) async {
       final rig = Rig()..coordinator.atTable = () => true;
       await show(tester, rig);
       expectText(kSeatedNotice);

@@ -19,13 +19,13 @@ void main() {
   late DateTime clock;
 
   AuthSession newSession() => AuthSession(
-        api: api,
-        store: store,
-        platform: 'ios',
-        appVersion: '0.1.0+1',
-        now: () => clock,
-        newDeviceId: () => 'device-fixo-0001',
-      );
+    api: api,
+    store: store,
+    platform: 'ios',
+    appVersion: '0.1.0+1',
+    now: () => clock,
+    newDeviceId: () => 'device-fixo-0001',
+  );
 
   AuthSession signedIn({int validForMs = 10 * 60 * 1000}) {
     store.tokens = fakeTokens(100, expiresAt: _t0ms + validForMs);
@@ -82,28 +82,28 @@ void main() {
       expect(store.log, isNot(contains('writeDeviceId')));
     });
 
-    test(
-        'falha de rede no cadastro: nada fica pela metade e a próxima tenta de novo',
-        () async {
+    test('falha de rede no cadastro: nada fica pela metade e a próxima tenta de novo', () async {
       api.script.add(const AuthException(AuthFailure.network));
       final session = newSession();
 
       await expectLater(
-          session.accessToken(), throwsA(failure(AuthFailure.network)),);
+        session.accessToken(),
+        throwsA(failure(AuthFailure.network)),
+      );
       expect(session.status, AuthStatus.signedOut);
       expect(store.tokens, isNull);
 
       expect(await session.accessToken(), 'access-1');
       // mesmo aparelho nas duas tentativas (o servidor dá o bônus 1× por device_hash)
-      expect(api.calls,
-          <String>['guest:device-fixo-0001', 'guest:device-fixo-0001'],);
+      expect(api.calls, <String>[
+        'guest:device-fixo-0001',
+        'guest:device-fixo-0001',
+      ]);
     });
   });
 
   group('app fechado e reaberto mantém a conta', () {
-    test(
-        'sessão nova com o mesmo armazenamento usa o par gravado, sem chamar o servidor',
-        () async {
+    test('sessão nova com o mesmo armazenamento usa o par gravado, sem chamar o servidor', () async {
       final first = newSession();
       await first.accessToken();
       final userId = first.userId;
@@ -116,9 +116,7 @@ void main() {
       expect(api.calls, isEmpty);
     });
 
-    test(
-        'Keychain bloqueado na leitura não abre conta nova por cima da que existe',
-        () async {
+    test('Keychain bloqueado na leitura não abre conta nova por cima da que existe', () async {
       store.tokens = fakeTokens(100, expiresAt: _t0ms + 600000);
       store.failReads = 1;
       final session = newSession();
@@ -153,17 +151,18 @@ void main() {
     });
 
     test(
-        'staleAccess: se a sessão já tem outro token, devolve esse sem renovar',
-        () async {
-      final session = signedIn();
-      expect(await session.accessToken(staleAccess: 'access-antigo'),
-          'access-100',);
-      expect(api.calls, isEmpty);
-    });
+      'staleAccess: se a sessão já tem outro token, devolve esse sem renovar',
+      () async {
+        final session = signedIn();
+        expect(
+          await session.accessToken(staleAccess: 'access-antigo'),
+          'access-100',
+        );
+        expect(api.calls, isEmpty);
+      },
+    );
 
-    test(
-        'staleAccess igual ao atual força a renovação mesmo com o relógio dizendo que vale',
-        () async {
+    test('staleAccess igual ao atual força a renovação mesmo com o relógio dizendo que vale', () async {
       final session = signedIn();
       expect(await session.accessToken(staleAccess: 'access-100'), 'access-1');
       expect(api.refreshesSent, <String>['refresh-100']);
@@ -171,24 +170,29 @@ void main() {
   });
 
   group('P-74: o refresh estrito do servidor', () {
-    test('um único refresh em voo: pedidos concorrentes esperam o mesmo Future',
-        () async {
-      final session = signedIn(validForMs: 5000);
-      api.hold = Completer<void>();
+    test(
+      'um único refresh em voo: pedidos concorrentes esperam o mesmo Future',
+      () async {
+        final session = signedIn(validForMs: 5000);
+        api.hold = Completer<void>();
 
-      final all = Future.wait(<Future<String>>[
-        for (var i = 0; i < 8; i++) session.accessToken(),
-        session.accessToken(staleAccess: 'access-100'),
-      ]);
-      await pumpEventQueue();
-      expect(api.refreshesSent, hasLength(1),
-          reason: 'um pedido no ar, os outros esperam',);
-      api.hold!.complete();
+        final all = Future.wait(<Future<String>>[
+          for (var i = 0; i < 8; i++) session.accessToken(),
+          session.accessToken(staleAccess: 'access-100'),
+        ]);
+        await pumpEventQueue();
+        expect(
+          api.refreshesSent,
+          hasLength(1),
+          reason: 'um pedido no ar, os outros esperam',
+        );
+        api.hold!.complete();
 
-      expect(await all, everyElement('access-1'));
-      expect(api.refreshesSent, <String>['refresh-100']);
-      expect(session.userId, 'user-1');
-    });
+        expect(await all, everyElement('access-1'));
+        expect(api.refreshesSent, <String>['refresh-100']);
+        expect(session.userId, 'user-1');
+      },
+    );
 
     test('grava o par novo ANTES de usá-lo', () async {
       final session = signedIn(validForMs: 5000);
@@ -210,9 +214,7 @@ void main() {
       expect(store.tokens?.refreshToken, 'refresh-1');
     });
 
-    test(
-        'nunca reenvia o refresh depois de uma resposta 2xx: cada renovação usa o par mais novo',
-        () async {
+    test('nunca reenvia o refresh depois de uma resposta 2xx: cada renovação usa o par mais novo', () async {
       api.expiresAt = _t0ms + 10 * 60 * 1000;
       final session = signedIn(validForMs: 5000);
       await session.accessToken(); // refresh-100 → refresh-1
@@ -223,25 +225,30 @@ void main() {
       api.expiresAt = clock.millisecondsSinceEpoch + 10 * 60 * 1000;
       await session.accessToken(); // refresh-2 → refresh-3
 
+      expect(api.refreshesSent, <String>[
+        'refresh-100',
+        'refresh-1',
+        'refresh-2',
+      ]);
       expect(
-          api.refreshesSent, <String>['refresh-100', 'refresh-1', 'refresh-2'],);
-      expect(api.refreshesSent.toSet(), hasLength(3),
-          reason: 'nenhum repetido',);
+        api.refreshesSent.toSet(),
+        hasLength(3),
+        reason: 'nenhum repetido',
+      );
       expect(store.tokens?.refreshToken, 'refresh-3');
     });
 
-    test(
-        'falha de rede: o par fica como estava, ninguém recebe token e a próxima tentativa funciona',
-        () async {
+    test('falha de rede: o par fica como estava, ninguém recebe token e a próxima tentativa funciona', () async {
       final session = signedIn(validForMs: 5000);
       api.script.add(const AuthException(AuthFailure.network));
       api.hold = Completer<void>();
 
       final results = <Future<Object?>>[
         for (var i = 0; i < 4; i++)
-          session
-              .accessToken()
-              .then<Object?>((t) => t, onError: (Object e) => e),
+          session.accessToken().then<Object?>(
+            (t) => t,
+            onError: (Object e) => e,
+          ),
       ];
       await pumpEventQueue();
       api.hold!.complete();
@@ -250,8 +257,11 @@ void main() {
       // as 4 esperaram o MESMO pedido: um refresh só, a mesma falha para todas
       expect(api.refreshesSent, <String>['refresh-100']);
       expect(outcomes, everyElement(failure(AuthFailure.network)));
-      expect(session.status, AuthStatus.signedIn,
-          reason: 'rede ruim não perde a conta',);
+      expect(
+        session.status,
+        AuthStatus.signedIn,
+        reason: 'rede ruim não perde a conta',
+      );
       expect(store.tokens?.refreshToken, 'refresh-100');
       expect(store.log, isNot(contains('clearTokens')));
 
@@ -262,9 +272,7 @@ void main() {
       expect(store.tokens?.refreshToken, 'refresh-1');
     });
 
-    test(
-        'rajada de pedidos durante falhas e retomada nunca manda dois refresh ao mesmo tempo',
-        () async {
+    test('rajada de pedidos durante falhas e retomada nunca manda dois refresh ao mesmo tempo', () async {
       store.tokens = fakeTokens(100, expiresAt: _t0ms + 5000);
       api.script
         ..add(const AuthException(AuthFailure.network))
@@ -285,31 +293,35 @@ void main() {
       for (var round = 0; round < 3; round++) {
         await Future.wait(<Future<Object?>>[
           for (var i = 0; i < 6; i++)
-            session
-                .accessToken()
-                .then<Object?>((t) => t, onError: (Object e) => e),
+            session.accessToken().then<Object?>(
+              (t) => t,
+              onError: (Object e) => e,
+            ),
         ]);
       }
 
       expect(maxInFlight, 1);
       expect(inFlight, 0);
-      expect(api.refreshesSent,
-          <String>['refresh-100', 'refresh-100', 'refresh-100'],);
+      expect(api.refreshesSent, <String>[
+        'refresh-100',
+        'refresh-100',
+        'refresh-100',
+      ]);
       expect(session.status, AuthStatus.signedIn);
       expect(store.tokens?.refreshToken, 'refresh-1');
     });
 
-    test('escrita que falha 2 vezes é repetida e o par novo chega ao disco',
-        () async {
-      final session = signedIn(validForMs: 5000);
-      store.failWrites = 2;
-      expect(await session.accessToken(), 'access-1');
-      expect(store.tokens?.refreshToken, 'refresh-1');
-    });
-
     test(
-        'disco que não grava de jeito nenhum: a sessão segue na memória, sem reenviar o refresh antigo',
-        () async {
+      'escrita que falha 2 vezes é repetida e o par novo chega ao disco',
+      () async {
+        final session = signedIn(validForMs: 5000);
+        store.failWrites = 2;
+        expect(await session.accessToken(), 'access-1');
+        expect(store.tokens?.refreshToken, 'refresh-1');
+      },
+    );
+
+    test('disco que não grava de jeito nenhum: a sessão segue na memória, sem reenviar o refresh antigo', () async {
       api.expiresAt = _t0ms + 10 * 60 * 1000;
       final session = signedIn(validForMs: 5000);
       store.failWrites = 99;
@@ -323,28 +335,34 @@ void main() {
   group('refresh recusado: aviso antes da conta nova', () {
     AuthSession lost() {
       final session = signedIn(validForMs: 5000);
-      api.script
-          .add(const AuthException(AuthFailure.invalidRefresh, status: 401));
+      api.script.add(
+        const AuthException(AuthFailure.invalidRefresh, status: 401),
+      );
       return session;
     }
 
-    test(
-        'o servidor recusa o refresh: apaga o par, avisa e NÃO cria conta nova sozinho',
-        () async {
+    test('o servidor recusa o refresh: apaga o par, avisa e NÃO cria conta nova sozinho', () async {
       final session = lost();
 
       await expectLater(
-          session.accessToken(), throwsA(failure(AuthFailure.invalidRefresh)),);
+        session.accessToken(),
+        throwsA(failure(AuthFailure.invalidRefresh)),
+      );
 
       expect(session.status, AuthStatus.sessionLost);
       expect(session.userId, isNull);
-      expect(store.tokens, isNull,
-          reason: 'o refresh morto não é reenviado nunca mais',);
+      expect(
+        store.tokens,
+        isNull,
+        reason: 'o refresh morto não é reenviado nunca mais',
+      );
       expect(api.guestCalls, 0);
 
       // enquanto o aviso está na tela, nada de conta nova pelas costas do jogador
       await expectLater(
-          session.accessToken(), throwsA(failure(AuthFailure.invalidRefresh)),);
+        session.accessToken(),
+        throwsA(failure(AuthFailure.invalidRefresh)),
+      );
       await expectLater(
         session.accessToken(staleAccess: 'access-100'),
         throwsA(failure(AuthFailure.invalidRefresh)),
@@ -352,27 +370,27 @@ void main() {
       expect(api.calls, <String>['refresh:refresh-100']);
     });
 
-    test('depois de confirmar, abre a conta nova com o mesmo aparelho',
-        () async {
-      final session = lost();
-      await session.accessToken().catchError((Object _) => '');
-      final notified = <AuthStatus>[];
-      session.addListener(() => notified.add(session.status));
-
-      await session.acknowledgeSessionLost();
-
-      expect(session.status, AuthStatus.signedIn);
-      expect(api.guestCalls, 1);
-      expect(session.userId, 'user-1');
-      expect(store.tokens?.refreshToken, 'refresh-1');
-      expect(api.lastDeviceId, 'device-fixo-0001');
-      expect(await session.accessToken(), 'access-1');
-      expect(notified, isNot(contains(AuthStatus.sessionLost)));
-    });
-
     test(
-        'rede cai na conta nova: não repete o aviso e a próxima tentativa cria em silêncio',
-        () async {
+      'depois de confirmar, abre a conta nova com o mesmo aparelho',
+      () async {
+        final session = lost();
+        await session.accessToken().catchError((Object _) => '');
+        final notified = <AuthStatus>[];
+        session.addListener(() => notified.add(session.status));
+
+        await session.acknowledgeSessionLost();
+
+        expect(session.status, AuthStatus.signedIn);
+        expect(api.guestCalls, 1);
+        expect(session.userId, 'user-1');
+        expect(store.tokens?.refreshToken, 'refresh-1');
+        expect(api.lastDeviceId, 'device-fixo-0001');
+        expect(await session.accessToken(), 'access-1');
+        expect(notified, isNot(contains(AuthStatus.sessionLost)));
+      },
+    );
+
+    test('rede cai na conta nova: não repete o aviso e a próxima tentativa cria em silêncio', () async {
       final session = lost();
       await session.accessToken().catchError((Object _) => '');
       api.script.add(const AuthException(AuthFailure.network));
@@ -388,7 +406,9 @@ void main() {
       final session = lost();
       store.failClears = 1;
       await expectLater(
-          session.accessToken(), throwsA(failure(AuthFailure.invalidRefresh)),);
+        session.accessToken(),
+        throwsA(failure(AuthFailure.invalidRefresh)),
+      );
       expect(session.status, AuthStatus.sessionLost);
     });
 
@@ -401,8 +421,9 @@ void main() {
 
     test('REST com 401 e refresh recusado leva ao mesmo aviso', () async {
       final session = signedIn();
-      api.script
-          .add(const AuthException(AuthFailure.invalidRefresh, status: 401));
+      api.script.add(
+        const AuthException(AuthFailure.invalidRefresh, status: 401),
+      );
       await expectLater(
         session.accessToken(staleAccess: 'access-100'),
         throwsA(failure(AuthFailure.invalidRefresh)),
@@ -412,44 +433,59 @@ void main() {
   });
 
   group('conta bloqueada', () {
-    test('suspensa: bloqueia, não tem volta e não chama o servidor de novo',
-        () async {
-      final session = signedIn(validForMs: 5000);
-      api.script
-          .add(const AuthException(AuthFailure.accountBanned, status: 403));
+    test(
+      'suspensa: bloqueia, não tem volta e não chama o servidor de novo',
+      () async {
+        final session = signedIn(validForMs: 5000);
+        api.script.add(
+          const AuthException(AuthFailure.accountBanned, status: 403),
+        );
 
-      await expectLater(
-          session.accessToken(), throwsA(failure(AuthFailure.accountBanned)),);
-      expect(session.status, AuthStatus.blocked);
-      expect(session.block, AuthBlock.banned);
-      expect(store.tokens, isNotNull);
+        await expectLater(
+          session.accessToken(),
+          throwsA(failure(AuthFailure.accountBanned)),
+        );
+        expect(session.status, AuthStatus.blocked);
+        expect(session.block, AuthBlock.banned);
+        expect(store.tokens, isNotNull);
 
-      await expectLater(
-          session.accessToken(), throwsA(failure(AuthFailure.accountBanned)),);
-      await session.retryBlocked();
-      expect(session.status, AuthStatus.blocked);
-      expect(api.calls, hasLength(1));
-    });
+        await expectLater(
+          session.accessToken(),
+          throwsA(failure(AuthFailure.accountBanned)),
+        );
+        await session.retryBlocked();
+        expect(session.status, AuthStatus.blocked);
+        expect(api.calls, hasLength(1));
+      },
+    );
 
-    test('limite de contas na rede: espera o jogador e tenta de novo ao pedido',
-        () async {
-      final session = newSession();
-      api.script.add(const AuthException(AuthFailure.guestLimit, status: 429));
+    test(
+      'limite de contas na rede: espera o jogador e tenta de novo ao pedido',
+      () async {
+        final session = newSession();
+        api.script.add(
+          const AuthException(AuthFailure.guestLimit, status: 429),
+        );
 
-      await expectLater(
-          session.accessToken(), throwsA(failure(AuthFailure.guestLimit)),);
-      expect(session.status, AuthStatus.blocked);
-      expect(session.block, AuthBlock.guestLimit);
+        await expectLater(
+          session.accessToken(),
+          throwsA(failure(AuthFailure.guestLimit)),
+        );
+        expect(session.status, AuthStatus.blocked);
+        expect(session.block, AuthBlock.guestLimit);
 
-      // o hub insistindo no backoff não bate no servidor enquanto está bloqueado
-      await expectLater(
-          session.accessToken(), throwsA(failure(AuthFailure.guestLimit)),);
-      expect(api.guestCalls, 1);
+        // o hub insistindo no backoff não bate no servidor enquanto está bloqueado
+        await expectLater(
+          session.accessToken(),
+          throwsA(failure(AuthFailure.guestLimit)),
+        );
+        expect(api.guestCalls, 1);
 
-      await session.retryBlocked();
-      expect(session.status, AuthStatus.signedIn);
-      expect(api.guestCalls, 2);
-    });
+        await session.retryBlocked();
+        expect(session.status, AuthStatus.signedIn);
+        expect(api.guestCalls, 2);
+      },
+    );
   });
 
   test('notifica quando o estado muda e só então', () async {

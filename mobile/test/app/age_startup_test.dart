@@ -51,12 +51,9 @@ class _Server {
         hubTokens.add(r.headers.value('authorization'));
         final socket = await WebSocketTransformer.upgrade(r);
         open++;
-        socket.listen(
-          (m) {
-            if ('$m'.contains('"protocol"')) socket.add('{}\u001e');
-          },
-          onDone: () => open--,
-        );
+        socket.listen((m) {
+          if ('$m'.contains('"protocol"')) socket.add('{}\u001e');
+        }, onDone: () => open--);
         return;
       }
       r.response.headers.contentType = ContentType.json;
@@ -166,15 +163,18 @@ void main() {
     await tester.pump(const Duration(minutes: 1));
   }
 
-  test('o main não inicia o hub por conta própria e passa a checagem ao app',
-      () {
-    final source = File('lib/main.dart').readAsStringSync();
-    expect(source, isNot(contains('.start()')));
-    expect(source, contains('age: services.age'));
-  });
+  test(
+    'o main não inicia o hub por conta própria e passa a checagem ao app',
+    () {
+      final source = File('lib/main.dart').readAsStringSync();
+      expect(source, isNot(contains('.start()')));
+      expect(source, contains('age: services.age'));
+    },
+  );
 
-  testWidgets('MOB-09: antes da resposta, nada sai; com none, tudo começa',
-      (tester) async {
+  testWidgets('MOB-09: antes da resposta, nada sai; com none, tudo começa', (
+    tester,
+  ) async {
     await mount(tester);
     await network(tester);
     await tester.pump(const Duration(seconds: 30));
@@ -195,8 +195,9 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('MOB-09: com minor, nada sai nunca; o voltar fecha o app',
-      (tester) async {
+  testWidgets('MOB-09: com minor, nada sai nunca; o voltar fecha o app', (
+    tester,
+  ) async {
     await mount(tester);
     loja.answer(AgeSignal.minor);
     await tester.pump();
@@ -213,8 +214,9 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('MOB-09: o token fixo de dev também espera a checagem',
-      (tester) async {
+  testWidgets('MOB-09: o token fixo de dev também espera a checagem', (
+    tester,
+  ) async {
     await mount(tester, fixedAccessToken: 'jwt-de-tester');
     await network(tester);
     expectNothingLeft();
@@ -228,32 +230,34 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('MOB-11: minor atrasado para o hub e trava a sessão; adult volta',
-      (tester) async {
-    await mount(tester);
-    await tester.pump(const Duration(seconds: 10));
-    await tester.tap(find.byKey(kAgeSkipKey));
-    await network(tester, () => services.hub!.status == HubStatus.connected);
-    expect(server.open, 1);
+  testWidgets(
+    'MOB-11: minor atrasado para o hub e trava a sessão; adult volta',
+    (tester) async {
+      await mount(tester);
+      await tester.pump(const Duration(seconds: 10));
+      await tester.tap(find.byKey(kAgeSkipKey));
+      await network(tester, () => services.hub!.status == HubStatus.connected);
+      expect(server.open, 1);
 
-    loja.answer(AgeSignal.minor);
-    await network(tester, () => server.open == 0);
-    expect(services.hub!.status, HubStatus.idle);
-    expect(find.byKey(kAgeBlockKey), findsOneWidget);
-    expect(find.byType(LifecycleHost), findsNothing);
-    expect(find.text(store.tokens!.userId), findsOneWidget);
-    final before = server.requests.length;
-    await expectLater(services.auth!.accessToken(), throwsA(anything));
-    await tester.pump(const Duration(minutes: 5));
-    await network(tester);
-    expect(server.requests, hasLength(before));
+      loja.answer(AgeSignal.minor);
+      await network(tester, () => server.open == 0);
+      expect(services.hub!.status, HubStatus.idle);
+      expect(find.byKey(kAgeBlockKey), findsOneWidget);
+      expect(find.byType(LifecycleHost), findsNothing);
+      expect(find.text(store.tokens!.userId), findsOneWidget);
+      final before = server.requests.length;
+      await expectLater(services.auth!.accessToken(), throwsA(anything));
+      await tester.pump(const Duration(minutes: 5));
+      await network(tester);
+      expect(server.requests, hasLength(before));
 
-    await tester.ensureVisible(find.byKey(kAgeRecheckKey));
-    await tester.tap(find.byKey(kAgeRecheckKey));
-    loja.answer(AgeSignal.adult);
-    await network(tester, () => services.hub!.status == HubStatus.connected);
-    expect(find.byType(LobbyFlow), findsOneWidget);
-    expect(services.age!.purchaseCleared, isTrue);
-    await finish(tester);
-  });
+      await tester.ensureVisible(find.byKey(kAgeRecheckKey));
+      await tester.tap(find.byKey(kAgeRecheckKey));
+      loja.answer(AgeSignal.adult);
+      await network(tester, () => services.hub!.status == HubStatus.connected);
+      expect(find.byType(LobbyFlow), findsOneWidget);
+      expect(services.age!.purchaseCleared, isTrue);
+      await finish(tester);
+    },
+  );
 }

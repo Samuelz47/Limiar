@@ -37,37 +37,38 @@ void main() {
     expect(services.auth, isNull);
   });
 
-  test('compra de fichas: só com conta guest e fechada sem a idade (M4-T40)',
-      () {
-    final services = buildServices(
-      Flavor.staging,
-      store: MemoryTokenStore(),
-      platform: 'ios',
-    );
-    expect(services.purchases, isNotNull);
-    expect(services.purchases!.store, PurchaseStoreKind.apple);
-    expect(services.purchases!.ageGate.cleared, isFalse);
-    expect(
-      buildServices(
-        Flavor.staging,
-        fixedAccessToken: 'jwt-de-tester',
-        store: MemoryTokenStore(),
-      ).purchases,
-      isNull,
-    );
-    expect(
-      buildServices(Flavor.prod, store: MemoryTokenStore()).purchases,
-      isNull,
-    );
-  });
-
   test(
-      'a versão informada no cadastro segue o pubspec e cabe no contrato (03 §3.7)',
-      () {
+    'compra de fichas: só com conta guest e fechada sem a idade (M4-T40)',
+    () {
+      final services = buildServices(
+        Flavor.staging,
+        store: MemoryTokenStore(),
+        platform: 'ios',
+      );
+      expect(services.purchases, isNotNull);
+      expect(services.purchases!.store, PurchaseStoreKind.apple);
+      expect(services.purchases!.ageGate.cleared, isFalse);
+      expect(
+        buildServices(
+          Flavor.staging,
+          fixedAccessToken: 'jwt-de-tester',
+          store: MemoryTokenStore(),
+        ).purchases,
+        isNull,
+      );
+      expect(
+        buildServices(Flavor.prod, store: MemoryTokenStore()).purchases,
+        isNull,
+      );
+    },
+  );
+
+  test('a versão informada no cadastro segue o pubspec e cabe no contrato (03 §3.7)', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    final version = RegExp(r'^version:\s*(\S+)', multiLine: true)
-        .firstMatch(pubspec)!
-        .group(1)!;
+    final version = RegExp(
+      r'^version:\s*(\S+)',
+      multiLine: true,
+    ).firstMatch(pubspec)!.group(1)!;
     expect(kAppVersion, version);
     expect(kAppVersion, matches(RegExp(r'^[0-9A-Za-z.+-]{1,32}$')));
   });

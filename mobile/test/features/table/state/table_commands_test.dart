@@ -27,11 +27,11 @@ class _FixedStore extends TableStore {
 }
 
 Map<String, dynamic> _ok(Map<String, dynamic> arg) => <String, dynamic>{
-      'ok': true,
-      'commandId': arg['commandId'],
-      'stateVersion': 12,
-      'error': null,
-    };
+  'ok': true,
+  'commandId': arg['commandId'],
+  'stateVersion': 12,
+  'error': null,
+};
 
 /// MOB-05 na UI (M3-T8): o toque cria **um** `commandId`; se a rede cai antes do ack, o
 /// `CommandOutbox` reenvia o mesmo comando (mesmo `commandId`, mesmo JSON).
@@ -51,7 +51,10 @@ void main() {
       overrides: [
         tableStoreProvider.overrideWith(() => _FixedStore(state)),
         tableCommandsProvider.overrideWithValue(
-          HubTableCommands(hub: hub, outbox: CommandOutbox(hub: hub)),
+          HubTableCommands(
+            hub: hub,
+            outbox: CommandOutbox(hub: hub),
+          ),
         ),
       ],
     )..listen(tableStoreProvider, (_, __) {});

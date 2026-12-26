@@ -28,20 +28,20 @@ const Map<String, String> kShopTabNames = <String, String>{
 
 /// Nome PT-BR da raridade (`rarity` do servidor).
 String rarityLabel(String rarity) => switch (rarity) {
-      'free' => 'Grátis',
-      'common' => 'Comum',
-      'rare' => 'Raro',
-      'epic' => 'Épico',
-      'legendary' => 'Lendário',
-      _ => rarity,
-    };
+  'free' => 'Grátis',
+  'common' => 'Comum',
+  'rare' => 'Raro',
+  'epic' => 'Épico',
+  'legendary' => 'Lendário',
+  _ => rarity,
+};
 
 Color _rarityColor(String rarity) => switch (rarity) {
-      'rare' => LimiarColors.jade400,
-      'epic' => LimiarColors.gold300,
-      'legendary' => LimiarColors.gold500,
-      _ => LimiarColors.text300,
-    };
+  'rare' => LimiarColors.jade400,
+  'epic' => LimiarColors.gold300,
+  'legendary' => LimiarColors.gold500,
+  _ => LimiarColors.text300,
+};
 
 class ShopScreen extends StatefulWidget {
   const ShopScreen({
@@ -241,7 +241,8 @@ class _ItemCell extends StatelessWidget {
     final equipped = controller.isEquipped(item);
     return Semantics(
       container: true,
-      label: '${item.name}, ${rarityLabel(item.rarity)}, '
+      label:
+          '${item.name}, ${rarityLabel(item.rarity)}, '
           '${item.owned ? (equipped ? 'equipado' : 'seu') : 'preço ${formatChips(item.price)} fichas'}',
       child: PixelPanel(
         key: Key('shop-item-${item.sku}'),
@@ -252,7 +253,9 @@ class _ItemCell extends StatelessWidget {
           children: <Widget>[
             SizedBox(
               height: 96,
-              child: Center(child: ItemPreview(item: item, index: index)),
+              child: Center(
+                child: ItemPreview(item: item, index: index),
+              ),
             ),
             const SizedBox(height: 4),
             Text(
@@ -376,14 +379,14 @@ class ThemeSwatch extends StatelessWidget {
     return Container(
       width: 96,
       height: 88,
-      decoration: BoxDecoration(
-        color: theme.borderTint,
-      ),
+      decoration: BoxDecoration(color: theme.borderTint),
       padding: const EdgeInsets.all(6),
       child: Column(
         children: <Widget>[
           for (final c in <Color>[theme.deep, theme.mid, theme.hi])
-            Expanded(child: SizedBox.expand(child: ColoredBox(color: c))),
+            Expanded(
+              child: SizedBox.expand(child: ColoredBox(color: c)),
+            ),
         ],
       ),
     );

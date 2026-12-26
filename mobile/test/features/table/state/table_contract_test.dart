@@ -16,18 +16,17 @@ void main() {
     TableState s,
     ServerEventPayload payload, {
     String? handId = 'mesma',
-  }) =>
-      reduceTable(
-        s,
-        EventEnvelope(
-          type: 'x',
-          tableId: s.tableId,
-          handId: handId == 'mesma' ? s.handId : handId,
-          stateVersion: s.stateVersion + 1,
-          serverTime: s.serverTime,
-          payload: payload,
-        ),
-      )!;
+  }) => reduceTable(
+    s,
+    EventEnvelope(
+      type: 'x',
+      tableId: s.tableId,
+      handId: handId == 'mesma' ? s.handId : handId,
+      stateVersion: s.stateVersion + 1,
+      serverTime: s.serverTime,
+      payload: payload,
+    ),
+  )!;
 
   test('AntesPosted: copia stack, handContrib e status', () {
     final s = apply(
@@ -148,8 +147,10 @@ void main() {
   });
 
   test('HandEnded preenche o ending; HandStarted e o fim da mão limpam', () {
-    final ended =
-        apply(base, const HandEndedPayload(nextHandAt: 9000, payoutAt: 7000));
+    final ended = apply(
+      base,
+      const HandEndedPayload(nextHandAt: 9000, payoutAt: 7000),
+    );
     expect(
       ended.view.ending,
       const HandEndingDto(payoutAt: 7000, nextHandAt: 9000),
@@ -209,8 +210,9 @@ void main() {
           if (state!.stateVersion != server.stateVersion) continue;
           final choice =
               (server.payload as TableSnapshotPayload).reveal?.yourChoice?.slot;
-          final mine =
-              choice == null ? state : recordRevealChoice(state, choice);
+          final mine = choice == null
+              ? state
+              : recordRevealChoice(state, choice);
           expect(mine.toSnapshotEnvelope(), server, reason: name);
           continue;
         }
@@ -230,8 +232,7 @@ Object? _withoutNewFields(Object? node, [String? parent]) {
   }
   if (node is! Map<String, dynamic>) return node;
   final out = <String, dynamic>{
-    for (final e in node.entries)
-      e.key: _withoutNewFields(e.value, e.key),
+    for (final e in node.entries) e.key: _withoutNewFields(e.value, e.key),
   };
   for (final k in <String>['handCleared', 'payoutAt', 'ending']) {
     out.remove(k);

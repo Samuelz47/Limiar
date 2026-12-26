@@ -22,13 +22,15 @@ void main() {
       }
     });
 
-    test('0–9, −, +, k, M têm 5 px de largura; só a vírgula é mais estreita',
-        () {
-      for (final c in '0123456789−+kM'.split('')) {
-        expect(PixelGlyphs.widthOf(c), PixelGlyphs.glyphWidth, reason: c);
-      }
-      expect(PixelGlyphs.widthOf(','), 2);
-    });
+    test(
+      '0–9, −, +, k, M têm 5 px de largura; só a vírgula é mais estreita',
+      () {
+        for (final c in '0123456789−+kM'.split('')) {
+          expect(PixelGlyphs.widthOf(c), PixelGlyphs.glyphWidth, reason: c);
+        }
+        expect(PixelGlyphs.widthOf(','), 2);
+      },
+    );
 
     test('cada glifo tem pelo menos um pixel e nenhum é igual a outro', () {
       final seen = <String>{};
@@ -62,8 +64,9 @@ void main() {
     });
 
     for (final scale in [1, 2, 3, 4]) {
-      testWidgets('widget mede o mesmo com qualquer dígito (escala $scale)',
-          (tester) async {
+      testWidgets('widget mede o mesmo com qualquer dígito (escala $scale)', (
+        tester,
+      ) async {
         useArtScale(tester, 4);
         const texts = ['0000', '1111', '8888', '7071'];
         final sizes = <Size>[];
@@ -78,16 +81,13 @@ void main() {
       });
     }
 
-    testWidgets('com sombra, o tamanho cresce pelo deslocamento da sombra',
-        (tester) async {
+    testWidgets('com sombra, o tamanho cresce pelo deslocamento da sombra', (
+      tester,
+    ) async {
       useArtScale(tester, 3);
       await tester.pumpWidget(
         pixelHarness(
-          const PixelDigits(
-            '12',
-            scale: 4,
-            shadowColor: LimiarColors.ink900,
-          ),
+          const PixelDigits('12', scale: 4, shadowColor: LimiarColors.ink900),
         ),
       );
       // 2 glifos: (5 + 5 + 1) × 4 ap + 2 ap de sombra
@@ -128,8 +128,9 @@ void main() {
       ];
     }
 
-    testWidgets('o "1" na escala 1 reproduz o bitmap pixel a pixel',
-        (tester) async {
+    testWidgets('o "1" na escala 1 reproduz o bitmap pixel a pixel', (
+      tester,
+    ) async {
       final rows = (await tester.runAsync(() => raster(tester, '1', 1)))!;
       final expected = PixelGlyphs.bitmap('1')!;
       for (var y = 0; y < 7; y++) {
@@ -137,8 +138,9 @@ void main() {
       }
     });
 
-    testWidgets('na escala 3 cada pixel do glifo vira um bloco de 3×3 ap',
-        (tester) async {
+    testWidgets('na escala 3 cada pixel do glifo vira um bloco de 3×3 ap', (
+      tester,
+    ) async {
       final rows = (await tester.runAsync(() => raster(tester, '−', 3)))!;
       final bar = PixelGlyphs.bitmap('−')!;
       for (var y = 0; y < 21; y++) {

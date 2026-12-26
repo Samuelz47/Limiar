@@ -49,20 +49,20 @@ void main() {
       expect(find.byType(ActionButton), findsNothing);
     });
 
-    testWidgets('Betting, toCall == 0: PASSAR e APOSTAR, sem DESISTIR (D-006)',
-        (
-      tester,
-    ) async {
-      await open(
-        tester,
-        myTurn(bettingState(), phase: 'Betting', legal: kLegalCheck),
-      );
-      expect(find.text('PASSAR'), findsOneWidget);
-      expect(find.text('APOSTAR'), findsOneWidget);
-      expect(find.text('DESISTIR'), findsNothing);
-      expect(find.text('AUMENTAR'), findsNothing);
-      expect(enabledButtons(tester), hasLength(2));
-    });
+    testWidgets(
+      'Betting, toCall == 0: PASSAR e APOSTAR, sem DESISTIR (D-006)',
+      (tester) async {
+        await open(
+          tester,
+          myTurn(bettingState(), phase: 'Betting', legal: kLegalCheck),
+        );
+        expect(find.text('PASSAR'), findsOneWidget);
+        expect(find.text('APOSTAR'), findsOneWidget);
+        expect(find.text('DESISTIR'), findsNothing);
+        expect(find.text('AUMENTAR'), findsNothing);
+        expect(enabledButtons(tester), hasLength(2));
+      },
+    );
 
     testWidgets('Betting, toCall > 0: DESISTIR, PAGAR {x} e AUMENTAR', (
       tester,
@@ -135,10 +135,7 @@ void main() {
 
   group('só o legal do servidor habilita (regra de ouro 1)', () {
     testWidgets('Betting com legal: null → nada habilitado', (tester) async {
-      await open(
-        tester,
-        myTurn(bettingState(), phase: 'Betting', legal: null),
-      );
+      await open(tester, myTurn(bettingState(), phase: 'Betting', legal: null));
       expect(find.byType(ActionButton), findsWidgets);
       expect(enabledButtons(tester), isEmpty);
     });
@@ -292,29 +289,33 @@ void main() {
       expect(cmds2.sent.single.args['decision'], HitDecision.stay);
     });
 
-    testWidgets('enviando: botão apertado, os outros desligados, sem 2º envio',
-        (
-      tester,
-    ) async {
-      final s = myTurn(hitOrStayState(), phase: 'HitOrStay', legal: kLegalHit);
-      final cmds = await open(tester, s);
-      cmds.hold = Completer<void>();
-      await tester.tap(find.byKey(ActionKeysUi.hit));
-      await tester.pump();
-      expect(buttonByKey(tester, ActionKeysUi.hit).pressed, isTrue);
-      expect(enabledButtons(tester), isEmpty);
-      // toque duplo e toque no outro botão não geram novos comandos
-      await tester.tap(find.byKey(ActionKeysUi.hit), warnIfMissed: false);
-      await tester.tap(find.byKey(ActionKeysUi.stay), warnIfMissed: false);
-      await tester.pump();
-      expect(cmds.sent, hasLength(1));
-      cmds.hold!.complete();
-      await tester.pump();
-      await tester.pump();
-      // ack ok: segue desligado até o servidor abrir outro turno
-      expect(buttonByKey(tester, ActionKeysUi.hit).pressed, isFalse);
-      expect(enabledButtons(tester), isEmpty);
-    });
+    testWidgets(
+      'enviando: botão apertado, os outros desligados, sem 2º envio',
+      (tester) async {
+        final s = myTurn(
+          hitOrStayState(),
+          phase: 'HitOrStay',
+          legal: kLegalHit,
+        );
+        final cmds = await open(tester, s);
+        cmds.hold = Completer<void>();
+        await tester.tap(find.byKey(ActionKeysUi.hit));
+        await tester.pump();
+        expect(buttonByKey(tester, ActionKeysUi.hit).pressed, isTrue);
+        expect(enabledButtons(tester), isEmpty);
+        // toque duplo e toque no outro botão não geram novos comandos
+        await tester.tap(find.byKey(ActionKeysUi.hit), warnIfMissed: false);
+        await tester.tap(find.byKey(ActionKeysUi.stay), warnIfMissed: false);
+        await tester.pump();
+        expect(cmds.sent, hasLength(1));
+        cmds.hold!.complete();
+        await tester.pump();
+        await tester.pump();
+        // ack ok: segue desligado até o servidor abrir outro turno
+        expect(buttonByKey(tester, ActionKeysUi.hit).pressed, isFalse);
+        expect(enabledButtons(tester), isEmpty);
+      },
+    );
 
     testWidgets('ack com erro: volta ao normal e mostra um toast em PT-BR', (
       tester,
@@ -352,10 +353,7 @@ void main() {
     ) async {
       final s = choosingState();
       final cmds = await open(tester, s);
-      expect(
-        tester.widget<HandFan>(find.byType(HandFan)).selectedSlot,
-        isNull,
-      );
+      expect(tester.widget<HandFan>(find.byType(HandFan)).selectedSlot, isNull);
       await tester.tap(find.byKey(cardTouchKey(2)));
       await tester.pump();
       expect(tester.widget<HandFan>(find.byType(HandFan)).selectedSlot, 2);
@@ -450,10 +448,12 @@ void main() {
     }
   });
 
-  test('o toast usa texto próprio por código (nunca a mensagem do servidor)',
-      () {
-    for (final code in ErrorCodes.all) {
-      expect(actionErrorText(code), isNotEmpty);
-    }
-  });
+  test(
+    'o toast usa texto próprio por código (nunca a mensagem do servidor)',
+    () {
+      for (final code in ErrorCodes.all) {
+        expect(actionErrorText(code), isNotEmpty);
+      }
+    },
+  );
 }

@@ -105,47 +105,49 @@ void main() {
     expect(find.text('Procurando mesa...'), findsNothing);
   });
 
-  testWidgets('sentar mostra a mesa; voltar envia LeaveTable e volta ao lobby', (
-    tester,
-  ) async {
-    transport.autoReply['JoinMatchmaking'] = (_) => ok();
-    transport.autoReply['LeaveTable'] = (_) => ok();
-    await open(tester);
-    await tapText(tester, 'JOGAR');
-    await tester.pump();
-    await seat(tester);
-    expect(find.byKey(const Key('table-screen')), findsOneWidget);
-    await tapBack(tester);
-    await tester.pump();
-    final leave = transport.calls('LeaveTable').single.argument;
-    expect(leave['tableId'], 'tbl_a');
-    expect(find.text('JOGAR'), findsOneWidget);
-  });
+  testWidgets(
+    'sentar mostra a mesa; voltar envia LeaveTable e volta ao lobby',
+    (tester) async {
+      transport.autoReply['JoinMatchmaking'] = (_) => ok();
+      transport.autoReply['LeaveTable'] = (_) => ok();
+      await open(tester);
+      await tapText(tester, 'JOGAR');
+      await tester.pump();
+      await seat(tester);
+      expect(find.byKey(const Key('table-screen')), findsOneWidget);
+      await tapBack(tester);
+      await tester.pump();
+      final leave = transport.calls('LeaveTable').single.argument;
+      expect(leave['tableId'], 'tbl_a');
+      expect(find.text('JOGAR'), findsOneWidget);
+    },
+  );
 
-  testWidgets('P-54: voltar só abre a confirmação; FICAR não envia LeaveTable', (
-    tester,
-  ) async {
-    transport.autoReply['JoinMatchmaking'] = (_) => ok();
-    transport.autoReply['LeaveTable'] = (_) => ok();
-    await open(tester);
-    await tapText(tester, 'JOGAR');
-    await tester.pump();
-    await seat(tester);
-    await tester.tap(find.byKey(kTableBackKey));
-    await tester.pump();
-    expect(find.byKey(LeaveConfirmKeys.panel), findsOneWidget);
-    expect(transport.calls('LeaveTable'), isEmpty);
-    // toque no véu (um toque atrasado ou repetido): não fecha nem sai
-    await tester.tapAt(const Offset(5, 300));
-    await tester.pump();
-    expect(find.byKey(LeaveConfirmKeys.panel), findsOneWidget);
-    expect(transport.calls('LeaveTable'), isEmpty);
-    await tester.tap(find.byKey(LeaveConfirmKeys.stay));
-    await tester.pump();
-    expect(find.byKey(LeaveConfirmKeys.panel), findsNothing);
-    expect(transport.calls('LeaveTable'), isEmpty);
-    expect(find.byKey(const Key('table-screen')), findsOneWidget);
-  });
+  testWidgets(
+    'P-54: voltar só abre a confirmação; FICAR não envia LeaveTable',
+    (tester) async {
+      transport.autoReply['JoinMatchmaking'] = (_) => ok();
+      transport.autoReply['LeaveTable'] = (_) => ok();
+      await open(tester);
+      await tapText(tester, 'JOGAR');
+      await tester.pump();
+      await seat(tester);
+      await tester.tap(find.byKey(kTableBackKey));
+      await tester.pump();
+      expect(find.byKey(LeaveConfirmKeys.panel), findsOneWidget);
+      expect(transport.calls('LeaveTable'), isEmpty);
+      // toque no véu (um toque atrasado ou repetido): não fecha nem sai
+      await tester.tapAt(const Offset(5, 300));
+      await tester.pump();
+      expect(find.byKey(LeaveConfirmKeys.panel), findsOneWidget);
+      expect(transport.calls('LeaveTable'), isEmpty);
+      await tester.tap(find.byKey(LeaveConfirmKeys.stay));
+      await tester.pump();
+      expect(find.byKey(LeaveConfirmKeys.panel), findsNothing);
+      expect(transport.calls('LeaveTable'), isEmpty);
+      expect(find.byKey(const Key('table-screen')), findsOneWidget);
+    },
+  );
 
   testWidgets('INSUFFICIENT_BALANCE aparece em PT-BR e libera o botão', (
     tester,
@@ -238,24 +240,25 @@ void main() {
       expect(find.byKey(const Key('lobby-error')), findsNothing);
     });
 
-    testWidgets('P-33: NOT_SEATED com LeaveTable em andamento volta sem aviso', (
-      tester,
-    ) async {
-      transport.autoReply['JoinMatchmaking'] = (_) => ok();
-      await open(tester);
-      await tapText(tester, 'JOGAR');
-      await tester.pump();
-      await seat(tester);
+    testWidgets(
+      'P-33: NOT_SEATED com LeaveTable em andamento volta sem aviso',
+      (tester) async {
+        transport.autoReply['JoinMatchmaking'] = (_) => ok();
+        await open(tester);
+        await tapText(tester, 'JOGAR');
+        await tester.pump();
+        await seat(tester);
 
-      // `LeaveTable` fica sem resposta; enquanto isso o `Resync` diz que já saiu.
-      await tapBack(tester);
-      transport.autoReply['Resync'] = (_) => fail(ErrorCodes.notSeated);
-      await tester.runAsync(() => hub.resync('tbl_a'));
-      await tester.pump();
-      expect(find.text('JOGAR'), findsOneWidget);
-      expect(find.byKey(const Key('lobby-error')), findsNothing);
-      await tester.pump(kInvokeTimeout); // o `LeaveTable` sem resposta expira
-    });
+        // `LeaveTable` fica sem resposta; enquanto isso o `Resync` diz que já saiu.
+        await tapBack(tester);
+        transport.autoReply['Resync'] = (_) => fail(ErrorCodes.notSeated);
+        await tester.runAsync(() => hub.resync('tbl_a'));
+        await tester.pump();
+        expect(find.text('JOGAR'), findsOneWidget);
+        expect(find.byKey(const Key('lobby-error')), findsNothing);
+        await tester.pump(kInvokeTimeout); // o `LeaveTable` sem resposta expira
+      },
+    );
 
     testWidgets(
       'P-34: snapshot que chegou antes de o fluxo montar → pede Resync e a mesa aparece',
@@ -273,19 +276,20 @@ void main() {
       },
     );
 
-    testWidgets('P-34: o mesmo, mas o servidor diz NOT_SEATED → fica no lobby', (
-      tester,
-    ) async {
-      transport.push(snapshotFrame(1));
-      transport.autoReply['Resync'] = (_) => fail(ErrorCodes.notSeated);
-      await open(tester);
-      await tester.pump();
-      await tester.pump();
+    testWidgets(
+      'P-34: o mesmo, mas o servidor diz NOT_SEATED → fica no lobby',
+      (tester) async {
+        transport.push(snapshotFrame(1));
+        transport.autoReply['Resync'] = (_) => fail(ErrorCodes.notSeated);
+        await open(tester);
+        await tester.pump();
+        await tester.pump();
 
-      expect(transport.calls('Resync'), hasLength(1));
-      expect(find.byKey(const Key('table-loading')), findsNothing);
-      expect(find.text('JOGAR'), findsOneWidget);
-    });
+        expect(transport.calls('Resync'), hasLength(1));
+        expect(find.byKey(const Key('table-loading')), findsNothing);
+        expect(find.text('JOGAR'), findsOneWidget);
+      },
+    );
 
     testWidgets('sem snapshot antes, a montagem não pede Resync à toa', (
       tester,

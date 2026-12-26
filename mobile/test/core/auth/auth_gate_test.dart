@@ -53,58 +53,66 @@ void main() {
   });
 
   testWidgets(
-      '1º acesso: nenhuma tela de login nem aviso, o app aparece direto',
-      (tester) async {
-    store.tokens = null;
-    await pumpGate(tester);
-    expect(find.byKey(kAuthNoticeKey), findsNothing);
+    '1º acesso: nenhuma tela de login nem aviso, o app aparece direto',
+    (tester) async {
+      store.tokens = null;
+      await pumpGate(tester);
+      expect(find.byKey(kAuthNoticeKey), findsNothing);
 
-    await tester.runAsync(session.accessToken);
-    await tester.pump();
+      await tester.runAsync(session.accessToken);
+      await tester.pump();
 
-    expect(session.status, AuthStatus.signedIn);
-    expect(find.byKey(kAuthNoticeKey), findsNothing);
-    expect(find.byKey(const Key('app-below')), findsOneWidget);
-    expect(childTaps, 0);
-    await tester.tap(find.byKey(const Key('app-below')));
-    expect(childTaps, 1);
-  });
+      expect(session.status, AuthStatus.signedIn);
+      expect(find.byKey(kAuthNoticeKey), findsNothing);
+      expect(find.byKey(const Key('app-below')), findsOneWidget);
+      expect(childTaps, 0);
+      await tester.tap(find.byKey(const Key('app-below')));
+      expect(childTaps, 1);
+    },
+  );
 
   testWidgets(
-      'refresh recusado: aviso em tela cheia, o toque não chega ao app e nada é criado',
-      (tester) async {
-    api.script
-        .add(const AuthException(AuthFailure.invalidRefresh, status: 401));
+    'refresh recusado: aviso em tela cheia, o toque não chega ao app e nada é criado',
+    (tester) async {
+      api.script.add(
+        const AuthException(AuthFailure.invalidRefresh, status: 401),
+      );
+      await pumpGate(tester);
+
+      await tester.runAsync(
+        () => session.accessToken().catchError((Object _) => ''),
+      );
+      await tester.pump();
+
+      expect(find.byKey(kAuthNoticeKey), findsOneWidget);
+      expect(find.text(kSessionLostTitle), findsOneWidget);
+      expect(find.text(kSessionLostText), findsOneWidget);
+      expect(find.text(kSessionLostAction), findsOneWidget);
+      // o app continua montado por baixo, mas não recebe toque
+      expect(find.byKey(const Key('app-below')), findsOneWidget);
+      await tester.tapAt(const Offset(20, 20));
+      expect(childTaps, 0);
+      expect(api.guestCalls, 0);
+      expect(renewed, 0);
+    },
+  );
+
+  testWidgets('CONTINUAR abre a conta nova, some o aviso e o app reconecta', (
+    tester,
+  ) async {
+    api.script.add(
+      const AuthException(AuthFailure.invalidRefresh, status: 401),
+    );
     await pumpGate(tester);
-
-    await tester
-        .runAsync(() => session.accessToken().catchError((Object _) => ''));
-    await tester.pump();
-
-    expect(find.byKey(kAuthNoticeKey), findsOneWidget);
-    expect(find.text(kSessionLostTitle), findsOneWidget);
-    expect(find.text(kSessionLostText), findsOneWidget);
-    expect(find.text(kSessionLostAction), findsOneWidget);
-    // o app continua montado por baixo, mas não recebe toque
-    expect(find.byKey(const Key('app-below')), findsOneWidget);
-    await tester.tapAt(const Offset(20, 20));
-    expect(childTaps, 0);
-    expect(api.guestCalls, 0);
-    expect(renewed, 0);
-  });
-
-  testWidgets('CONTINUAR abre a conta nova, some o aviso e o app reconecta',
-      (tester) async {
-    api.script
-        .add(const AuthException(AuthFailure.invalidRefresh, status: 401));
-    await pumpGate(tester);
-    await tester
-        .runAsync(() => session.accessToken().catchError((Object _) => ''));
+    await tester.runAsync(
+      () => session.accessToken().catchError((Object _) => ''),
+    );
     await tester.pump();
 
     await tester.tap(find.byKey(kAuthNoticeActionKey));
-    await tester
-        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
     await tester.pump();
 
     expect(api.guestCalls, 1);
@@ -116,8 +124,9 @@ void main() {
   testWidgets('conta suspensa: aviso sem botão', (tester) async {
     api.script.add(const AuthException(AuthFailure.accountBanned, status: 403));
     await pumpGate(tester);
-    await tester
-        .runAsync(() => session.accessToken().catchError((Object _) => ''));
+    await tester.runAsync(
+      () => session.accessToken().catchError((Object _) => ''),
+    );
     await tester.pump();
 
     expect(find.text(kAccountBannedTitle), findsOneWidget);
@@ -129,16 +138,18 @@ void main() {
     store.tokens = null;
     api.script.add(const AuthException(AuthFailure.guestLimit, status: 429));
     await pumpGate(tester);
-    await tester
-        .runAsync(() => session.accessToken().catchError((Object _) => ''));
+    await tester.runAsync(
+      () => session.accessToken().catchError((Object _) => ''),
+    );
     await tester.pump();
 
     expect(find.text(kGuestLimitTitle), findsOneWidget);
     expect(find.text(kGuestLimitAction), findsOneWidget);
 
     await tester.tap(find.byKey(kAuthNoticeActionKey));
-    await tester
-        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
     await tester.pump();
 
     expect(session.status, AuthStatus.signedIn);

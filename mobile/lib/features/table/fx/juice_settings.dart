@@ -45,14 +45,13 @@ final class JuiceSettings {
     bool? sound,
     bool? vibration,
     Object? reduceMotion = _keep,
-  }) =>
-      JuiceSettings(
-        sound: sound ?? this.sound,
-        vibration: vibration ?? this.vibration,
-        reduceMotion: identical(reduceMotion, _keep)
-            ? this.reduceMotion
-            : reduceMotion as bool?,
-      );
+  }) => JuiceSettings(
+    sound: sound ?? this.sound,
+    vibration: vibration ?? this.vibration,
+    reduceMotion: identical(reduceMotion, _keep)
+        ? this.reduceMotion
+        : reduceMotion as bool?,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -73,7 +72,7 @@ const Object _keep = Object();
 /// Falha de leitura ou de gravação nunca sobe: vale o padrão, e o ajuste segue em memória.
 class JuiceSettingsStore {
   JuiceSettingsStore({Future<SharedPreferences> Function()? open})
-      : _open = open ?? SharedPreferences.getInstance;
+    : _open = open ?? SharedPreferences.getInstance;
 
   static const String soundKey = 'juice.sound';
   static const String vibrationKey = 'juice.vibration';
@@ -136,8 +135,8 @@ final juiceSettingsStoreProvider = Provider<JuiceSettingsStore?>((ref) => null);
 
 final juiceSettingsProvider =
     NotifierProvider<JuiceSettingsNotifier, JuiceSettings>(
-  JuiceSettingsNotifier.new,
-);
+      JuiceSettingsNotifier.new,
+    );
 
 class JuiceSettingsNotifier extends Notifier<JuiceSettings> {
   @override
@@ -161,8 +160,9 @@ class JuiceSettingsNotifier extends Notifier<JuiceSettings> {
 /// Onde os SFX saem. Padrão: `audioplayers`; nos testes (`FLUTTER_TEST`), mudo, para nenhum
 /// teste de widget depender do plugin. Os testes de áudio sobrescrevem com um fake que grava.
 final sfxBackendProvider = Provider<SfxBackend>((ref) {
-  final SfxBackend backend =
-      _underTest ? const SilentSfxBackend() : AudioplayersSfxBackend();
+  final SfxBackend backend = _underTest
+      ? const SilentSfxBackend()
+      : AudioplayersSfxBackend();
   ref.onDispose(backend.dispose);
   return backend;
 });

@@ -27,7 +27,9 @@ class FakeStorePlatform implements StorePlatform {
   /// Resposta do pedido pelo botão.
   StoreEntry afterSignIn = StoreEntry.signedIn;
 
-  Map<String, Object>? proofValue = <String, Object>{'authCode': 'codigo-falso'};
+  Map<String, Object>? proofValue = <String, Object>{
+    'authCode': 'codigo-falso',
+  };
 
   final List<String> calls = <String>[];
 
@@ -164,13 +166,14 @@ class AccountHarness {
     bool storedTokens = true,
     Future<bool> Function()? hasUndeliveredPurchase,
     ValueListenable<bool>? purchaseOpening,
-  })  : platform = FakeStorePlatform(provider: provider, entry: entry),
-        tokenStore = store ??
-            MemoryTokenStore(
-              tokens: storedTokens
-                  ? fakeTokens(1, expiresAt: 5000000000000, userId: 'user-9')
-                  : null,
-            ) {
+  }) : platform = FakeStorePlatform(provider: provider, entry: entry),
+       tokenStore =
+           store ??
+           MemoryTokenStore(
+             tokens: storedTokens
+                 ? fakeTokens(1, expiresAt: 5000000000000, userId: 'user-9')
+                 : null,
+           ) {
     session = AuthSession(
       api: authApi,
       store: tokenStore,
@@ -205,21 +208,20 @@ class AccountHarness {
     bool apple = false,
     int? scheduledFor,
     bool seated = false,
-  }) =>
-      account.applyMe(
-        google: google,
-        apple: apple,
-        deletionScheduledFor: scheduledFor,
-        seated: seated,
-      );
+  }) => account.applyMe(
+    google: google,
+    apple: apple,
+    deletionScheduledFor: scheduledFor,
+    seated: seated,
+  );
 }
 
 extension ExpiredTokens on AuthTokens {
   /// O mesmo par com o access já vencido: a próxima abertura precisa renovar.
   AuthTokens copyExpired() => AuthTokens(
-        userId: userId,
-        accessToken: accessToken,
-        accessExpiresAt: 0,
-        refreshToken: refreshToken,
-      );
+    userId: userId,
+    accessToken: accessToken,
+    accessExpiresAt: 0,
+    refreshToken: refreshToken,
+  );
 }

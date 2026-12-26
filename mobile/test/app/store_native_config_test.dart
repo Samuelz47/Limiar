@@ -32,7 +32,10 @@ void main() {
       read('tool/gen_native_licenses.py'),
       contains('"play-services-games-v2", "$version"'),
     );
-    expect(read('assets/LICENSES.md'), contains('play-services-games-v2` $version'));
+    expect(
+      read('assets/LICENSES.md'),
+      contains('play-services-games-v2` $version'),
+    );
   });
 
   test('o SDK só se inicializa com os ids no build; o release os exige', () {
@@ -43,9 +46,8 @@ void main() {
 
   test('SEC-R243-04: a activity exportada dos atalhos sai do manifest', () {
     expect(
-      RegExp(
-        r'PlayGamesAppShortcutsActivity"\s+tools:node="remove"',
-      ).hasMatch(manifest),
+      RegExp(r'PlayGamesAppShortcutsActivity"\s+tools:node="remove"')
+          .hasMatch(manifest),
       isTrue,
     );
     expect(gradle, contains('SEC-R243-04'));
@@ -53,9 +55,8 @@ void main() {
 
   test('SEC-R243-05: sem convite de perfil na abertura', () {
     expect(
-      RegExp(
-        r'SUPPRESS_GAME_PROFILE_CREATION"\s+android:value="true"',
-      ).hasMatch(manifest),
+      RegExp(r'SUPPRESS_GAME_PROFILE_CREATION"\s+android:value="true"')
+          .hasMatch(manifest),
       isTrue,
     );
   });
@@ -85,7 +86,13 @@ void main() {
       expect(kotlin, isNot(contains(forbidden)));
     }
     expect(swift, contains('scopedIDsArePersistent()'));
-    for (final forbidden in <String>['displayName', 'loadPhoto', 'print(', 'NSLog', 'os_log']) {
+    for (final forbidden in <String>[
+      'displayName',
+      'loadPhoto',
+      'print(',
+      'NSLog',
+      'os_log',
+    ]) {
       expect(swift, isNot(contains(forbidden)));
     }
   });

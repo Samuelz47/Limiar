@@ -112,13 +112,9 @@ void main() {
     expect(find.byType(IgnorePointer), findsWidgets);
     expect(
       tester.getSemantics(find.bySemanticsLabel(kReconnectingSemantics)),
-      matchesSemantics(
-        label: kReconnectingSemantics,
-        isLiveRegion: true,
-      ),
+      matchesSemantics(label: kReconnectingSemantics, isLiveRegion: true),
     );
-    await hub
-        .stop(); // cancela a espera do backoff (o teste não deixa timer pendente)
+    await hub.stop(); // cancela a espera do backoff (o teste não deixa timer pendente)
     semantics.dispose();
   });
 }

@@ -115,10 +115,7 @@ void main() {
     final a = now();
     final b = now();
     expect(b, greaterThanOrEqualTo(a));
-    expect(
-      (a - DateTime.now().millisecondsSinceEpoch).abs(),
-      lessThan(5000),
-    );
+    expect((a - DateTime.now().millisecondsSinceEpoch).abs(), lessThan(5000));
   });
 
   group('serverNowAcrossSuspendMs (P-90)', () {
@@ -137,17 +134,19 @@ void main() {
       expect(clock.serverNowAcrossSuspendMs(), clock.serverNowMs());
     });
 
-    test('soma o tempo em que o monotônico ficou parado, até a próxima amostra',
-        () {
-      clock.addServerTime(50000);
-      mono += 10;
-      wall += 60010;
-      expect(clock.serverNowMs(), 50010);
-      expect(clock.serverNowAcrossSuspendMs(), 110010);
-      clock.addServerTime(110010);
-      expect(clock.samplesSeen, 2);
-      expect(clock.serverNowAcrossSuspendMs(), clock.serverNowMs());
-    });
+    test(
+      'soma o tempo em que o monotônico ficou parado, até a próxima amostra',
+      () {
+        clock.addServerTime(50000);
+        mono += 10;
+        wall += 60010;
+        expect(clock.serverNowMs(), 50010);
+        expect(clock.serverNowAcrossSuspendMs(), 110010);
+        clock.addServerTime(110010);
+        expect(clock.samplesSeen, 2);
+        expect(clock.serverNowAcrossSuspendMs(), clock.serverNowMs());
+      },
+    );
 
     test('relógio de parede ajustado para trás não muda nada', () {
       clock.addServerTime(50000);

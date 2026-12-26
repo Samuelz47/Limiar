@@ -49,7 +49,6 @@ SeatPrizes prizesFor(TableState? s, int seat) {
 
 /// Prêmios do assento [seat] (ver [prizesFor]).
 final seatPrizesProvider = Provider.family<SeatPrizes, int>(
-  (ref, seat) => ref.watch(
-    tableStoreProvider.select((s) => prizesFor(s, seat)),
-  ),
+  (ref, seat) =>
+      ref.watch(tableStoreProvider.select((s) => prizesFor(s, seat))),
 );

@@ -84,8 +84,9 @@ class _ActionButtonState extends State<ActionButton> {
   @override
   Widget build(BuildContext context) {
     final enabled = widget.onTap != null;
-    final panel =
-        enabled || widget.pressed ? widget.style : PixelPanelStyle.disabled;
+    final panel = enabled || widget.pressed
+        ? widget.style
+        : PixelPanelStyle.disabled;
     final color = panel.onFill;
     final base = widget.large ? LimiarText.buttonLg : LimiarText.button;
     final grid = PixelGrid.of(context);
@@ -223,22 +224,23 @@ class ActionBar extends ConsumerWidget {
           ? null
           : _revealButtons(ui, handId, reveal, ctl);
     } else if (turn != null && turn.seat == you) {
-      final acted = handId != null &&
+      final acted =
+          handId != null &&
           ui.actedTurn == (handId: handId, turnId: turn.turnId);
       final busy = ui.sending != null || acted;
       buttons = switch (turn.phase) {
         TablePhases.betting => _bettingButtons(
-            legal is BettingLegalDto ? legal : null,
-            ui,
-            busy,
-            ctl,
-          ),
+          legal is BettingLegalDto ? legal : null,
+          ui,
+          busy,
+          ctl,
+        ),
         TablePhases.hitOrStay => _hitButtons(
-            legal is HitOrStayLegalDto ? legal : null,
-            ui,
-            busy,
-            ctl,
-          ),
+          legal is HitOrStayLegalDto ? legal : null,
+          ui,
+          busy,
+          ctl,
+        ),
         _ => null,
       };
     } else {
@@ -261,11 +263,11 @@ class ActionBar extends ConsumerWidget {
   }
 
   static List<Widget> _spaced(List<Widget> items, double gap) => <Widget>[
-        for (var i = 0; i < items.length; i++) ...<Widget>[
-          if (i > 0) SizedBox(width: gap),
-          items[i],
-        ],
-      ];
+    for (var i = 0; i < items.length; i++) ...<Widget>[
+      if (i > 0) SizedBox(width: gap),
+      items[i],
+    ],
+  ];
 
   /// `ChoosingReveal`: `MOSTRAR` habilitado depois de tocar numa carta nova.
   List<Widget> _revealButtons(
@@ -275,8 +277,9 @@ class ActionBar extends ConsumerWidget {
     ActionController ctl,
   ) {
     final pending = ui.pendingReveal;
-    final selected =
-        pending != null && pending.handId == handId ? pending.slot : null;
+    final selected = pending != null && pending.handId == handId
+        ? pending.slot
+        : null;
     final committed = reveal.yourChoice?.slot;
     final enabled =
         selected != null && selected != committed && ui.sending == null;

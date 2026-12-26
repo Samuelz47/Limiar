@@ -17,15 +17,15 @@ import '../../support/shop_fakes.dart';
 import '../../support/table_harness.dart' show loadAppFonts, useScreen;
 
 List<Map<String, Object?>> _threeRooms() => <Map<String, Object?>>[
-      for (final r in kRooms)
-        <String, Object?>{
-          'tier': r.tier,
-          'ante': r.ante,
-          'minBuyIn': r.minBuyIn,
-          'maxBuyIn': r.maxBuyIn,
-          'playersOnline': 37,
-        },
-    ];
+  for (final r in kRooms)
+    <String, Object?>{
+      'tier': r.tier,
+      'ante': r.ante,
+      'minBuyIn': r.minBuyIn,
+      'maxBuyIn': r.maxBuyIn,
+      'playersOnline': 37,
+    },
+];
 
 /// P-422: os ajustes abrem também fora da mesa, pelo Perfil.
 void main() {
@@ -133,8 +133,9 @@ void main() {
     expect(find.byType(ProfileScreen), findsOneWidget);
   });
 
-  testWidgets('tocar fora fecha; VOLTAR do sistema fecha antes de sair',
-      (tester) async {
+  testWidgets('tocar fora fecha; VOLTAR do sistema fecha antes de sair', (
+    tester,
+  ) async {
     await open(tester);
     await tap(tester, SettingsKeys.open);
     await tester.tapAt(const Offset(10, 10));
@@ -176,8 +177,9 @@ void main() {
     expect(sfx.sounds, <Sfx>[Sfx.ui]);
   });
 
-  testWidgets('sentou com o sheet aberto: fecha, e a mesa abre o dela',
-      (tester) async {
+  testWidgets('sentou com o sheet aberto: fecha, e a mesa abre o dela', (
+    tester,
+  ) async {
     await open(tester, size: const Size(540, 1000));
     await tap(tester, SettingsKeys.open);
     transport.push(snapshotFrame(1));
@@ -212,8 +214,9 @@ void main() {
       expect(find.byKey(const Key('table-screen')), findsOneWidget);
     }
 
-    testWidgets('voltar do sistema com o sheet aberto fecha só o sheet',
-        (tester) async {
+    testWidgets('voltar do sistema com o sheet aberto fecha só o sheet', (
+      tester,
+    ) async {
       await sit(tester);
       final sent = transport.invocations.length;
       // duas vezes: o `PopScope` volta a valer quando o sheet reabre
@@ -227,8 +230,9 @@ void main() {
       expect(transport.invocations.length, sent);
     });
 
-    testWidgets('voltar com o sheet fechado: abre a confirmação (P-502)',
-        (tester) async {
+    testWidgets('voltar com o sheet fechado: abre a confirmação (P-502)', (
+      tester,
+    ) async {
       await sit(tester);
       final sent = transport.invocations.length;
       // depois de abrir e fechar os ajustes
@@ -288,14 +292,15 @@ void main() {
       }
     });
 
-    testWidgets('texto 1,3 com aviso de erro e fila: o pé fica na tela',
-        (tester) async {
+    testWidgets('texto 1,3 com aviso de erro e fila: o pé fica na tela', (
+      tester,
+    ) async {
       await openLobby(tester, 1.3);
       transport.autoReply['JoinMatchmaking'] = (_) => <String, dynamic>{
-            'ok': false,
-            'commandId': 'c',
-            'error': <String, dynamic>{'code': 'X', 'message': 'x'},
-          };
+        'ok': false,
+        'commandId': 'c',
+        'error': <String, dynamic>{'code': 'X', 'message': 'x'},
+      };
       await tester.tap(find.text('JOGAR'));
       await tester.pump();
       await tester.pump();
@@ -304,11 +309,11 @@ void main() {
       expectOnScreen(tester, 'JOGAR');
 
       transport.autoReply['JoinMatchmaking'] = (_) => <String, dynamic>{
-            'ok': true,
-            'commandId': 'c',
-            'stateVersion': 1,
-            'error': null,
-          };
+        'ok': true,
+        'commandId': 'c',
+        'stateVersion': 1,
+        'error': null,
+      };
       await tester.tap(find.text('JOGAR'));
       await tester.pump();
       await tester.pump();

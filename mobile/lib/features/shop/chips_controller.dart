@@ -32,15 +32,13 @@ enum ChipsBlock {
 
 class ChipsController extends ChangeNotifier {
   ChipsController({
-    required PurchaseApi api,
+    required this._api,
     required this.coordinator,
     bool Function()? isGuest,
-    Listenable? guestSource,
+    this._guestSource,
     this.flavor = Flavor.dev,
     this.seller = SellerInfo.current,
-  })  : _api = api,
-        _isGuest = isGuest ?? (() => true),
-        _guestSource = guestSource {
+  }) : _isGuest = isGuest ?? (() => true) {
     coordinator.addListener(_notify);
     _guestSource?.addListener(_notify);
     _deliveries = coordinator.deliveries.listen((_) => unawaited(refresh()));
@@ -135,7 +133,8 @@ class ChipsController extends ChangeNotifier {
     if (_disposed || mine != _load) return;
     var available = true;
     var prices = <String, String>{};
-    final sells = offers.reason != 'PURCHASES_DISABLED' &&
+    final sells =
+        offers.reason != 'PURCHASES_DISABLED' &&
         seller.allowsSale(flavor) &&
         offers.packs.isNotEmpty;
     if (sells) {
@@ -143,9 +142,9 @@ class ChipsController extends ChangeNotifier {
         final billing = coordinator.billing;
         available = await billing.isAvailable();
         if (available) {
-          final products = await billing.products(
-            <String>{for (final p in offers.packs) p.sku},
-          );
+          final products = await billing.products(<String>{
+            for (final p in offers.packs) p.sku,
+          });
           prices = <String, String>{for (final p in products) p.sku: p.price};
         }
       } on Object {
@@ -194,23 +193,23 @@ class ChipsController extends ChangeNotifier {
 
   /// Texto do impedimento atual (e a segunda linha, quando há).
   List<String> blockLines() => switch (block) {
-        ChipsBlock.none => const <String>[],
-        ChipsBlock.buildUnavailable => const <String>[kChipsBuildUnavailable],
-        ChipsBlock.disabled => const <String>[kChipsDisabled],
-        ChipsBlock.noStore => const <String>[kChipsNoStore],
-        ChipsBlock.age => <String>[ageNotice(store)],
-        ChipsBlock.seated => const <String>[kSeatedNotice],
-        ChipsBlock.debt => <String>[
-            kDebtNotice,
-            debtRemaining(_offers?.chipDebt ?? 0),
-          ],
-        ChipsBlock.suspended => const <String>[kSuspendedNotice],
-        ChipsBlock.limit => <String>[
-            kLimitNotice,
-            limitRelease(_offers?.nextAvailableAt),
-          ],
-        ChipsBlock.unavailable => const <String>[kChipsDisabled],
-      };
+    ChipsBlock.none => const <String>[],
+    ChipsBlock.buildUnavailable => const <String>[kChipsBuildUnavailable],
+    ChipsBlock.disabled => const <String>[kChipsDisabled],
+    ChipsBlock.noStore => const <String>[kChipsNoStore],
+    ChipsBlock.age => <String>[ageNotice(store)],
+    ChipsBlock.seated => const <String>[kSeatedNotice],
+    ChipsBlock.debt => <String>[
+      kDebtNotice,
+      debtRemaining(_offers?.chipDebt ?? 0),
+    ],
+    ChipsBlock.suspended => const <String>[kSuspendedNotice],
+    ChipsBlock.limit => <String>[
+      kLimitNotice,
+      limitRelease(_offers?.nextAvailableAt),
+    ],
+    ChipsBlock.unavailable => const <String>[kChipsDisabled],
+  };
 
   @override
   void dispose() {

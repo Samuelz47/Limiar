@@ -16,8 +16,9 @@ import '../../support/table_harness.dart';
 /// cliente. O servidor (falso) é a única fonte do `cardBackSku` que o cliente B recebe; o A só
 /// envia as intenções de comprar e equipar.
 void main() {
-  testWidgets('A compra e equipa back_waves; B vê o verso de A na mesa',
-      (tester) async {
+  testWidgets('A compra e equipa back_waves; B vê o verso de A na mesa', (
+    tester,
+  ) async {
     // --- cliente A: compra e equipa pela loja
     final server = FakeShopServer(balance: 3150);
     final clientA = authedFor(server);
@@ -63,8 +64,9 @@ void main() {
     final stateB = base.copyWith(view: base.view.copyWith(seats: seats));
 
     useScreen(tester, logical: const Size(360, 640), dpr: 2);
-    await tester
-        .pumpWidget(tableHarness(state: stateB, clock: clockFor(stateB)));
+    await tester.pumpWidget(
+      tableHarness(state: stateB, clock: clockFor(stateB)),
+    );
     await settleImages(tester);
 
     final backs = tester

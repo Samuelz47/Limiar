@@ -138,43 +138,49 @@ void main() {
   }
 
   group('fechar e reabrir', () {
-    test('o aviso continua e a exclusão avisa; o pacote não fica preso',
-        () async {
-      final before = await ask();
-      expect(before.reminded, isTrue);
-      before.close();
+    test(
+      'o aviso continua e a exclusão avisa; o pacote não fica preso',
+      () async {
+        final before = await ask();
+        expect(before.reminded, isTrue);
+        before.close();
 
-      final after = await open();
-      expect(after.reminded, isTrue);
-      expect(await after.undelivered, isTrue);
-      expect(after.coordinator.stateOf('chips_5k'), SkuState.none);
-      await ask(on: after);
-      expect(shop.launches, hasLength(2));
-    });
+        final after = await open();
+        expect(after.reminded, isTrue);
+        expect(await after.undelivered, isTrue);
+        expect(after.coordinator.stateOf('chips_5k'), SkuState.none);
+        await ask(on: after);
+        expect(shop.launches, hasLength(2));
+      },
+    );
 
-    test('aprovada com o app fechado: credita na volta e o aviso sai',
-        () async {
-      (await ask()).close();
-      shop.charge('chips_5k', intentId: intentIdOf(1));
+    test(
+      'aprovada com o app fechado: credita na volta e o aviso sai',
+      () async {
+        (await ask()).close();
+        shop.charge('chips_5k', intentId: intentIdOf(1));
 
-      final after = await open();
-      expect(server.creditsFor('user-1'), 1);
-      expect(after.reminded, isFalse);
-      expect(await after.undelivered, isFalse);
-      expect(device.note, isNull);
-    });
+        final after = await open();
+        expect(server.creditsFor('user-1'), 1);
+        expect(after.reminded, isFalse);
+        expect(await after.undelivered, isFalse);
+        expect(device.note, isNull);
+      },
+    );
 
-    test('só o identificador da conta, o produto e a hora ficam no aparelho',
-        () async {
-      await ask();
-      expect(device.entries, <dynamic>[
-        <String, Object>{
-          'a': 'user-1',
-          's': 'chips_5k',
-          't': device.time.millisecondsSinceEpoch,
-        },
-      ]);
-    });
+    test(
+      'só o identificador da conta, o produto e a hora ficam no aparelho',
+      () async {
+        await ask();
+        expect(device.entries, <dynamic>[
+          <String, Object>{
+            'a': 'user-1',
+            's': 'chips_5k',
+            't': device.time.millisecondsSinceEpoch,
+          },
+        ]);
+      },
+    );
   });
 
   group('prazo de 24 h', () {
@@ -238,20 +244,22 @@ void main() {
       }
     });
 
-    test('recibo sem resposta: vale o aviso de conferência; creditada, sai',
-        () async {
-      final app = await ask();
-      server.faults.add(ServerFault.offline);
-      await approve();
-      expect(app.coordinator.hasConfirming, isTrue);
-      expect(app.reminded, isFalse);
-      expect(device.entries, hasLength(1));
-      await app.coordinator.recover(manual: true);
-      await _settle();
-      expect(server.creditsFor('user-1'), 1);
-      expect(app.reminded, isFalse);
-      expect(device.note, isNull);
-    });
+    test(
+      'recibo sem resposta: vale o aviso de conferência; creditada, sai',
+      () async {
+        final app = await ask();
+        server.faults.add(ServerFault.offline);
+        await approve();
+        expect(app.coordinator.hasConfirming, isTrue);
+        expect(app.reminded, isFalse);
+        expect(device.entries, hasLength(1));
+        await app.coordinator.recover(manual: true);
+        await _settle();
+        expect(server.creditsFor('user-1'), 1);
+        expect(app.reminded, isFalse);
+        expect(device.note, isNull);
+      },
+    );
 
     for (final (name, prepare) in <(String, void Function(String proof))>[
       ('recusada', (p) => server.rejected.add(p)),
@@ -312,14 +320,16 @@ void main() {
       expect(app.reminded, isTrue);
     });
 
-    test('aprovada com outra conta aberta: sai o aviso de quem pediu',
-        () async {
-      final app = await ask();
-      await app.switchAccount('user-2');
-      await approve();
-      expect(server.creditsFor('user-2'), 0);
-      expect(device.note, isNull);
-    });
+    test(
+      'aprovada com outra conta aberta: sai o aviso de quem pediu',
+      () async {
+        final app = await ask();
+        await app.switchAccount('user-2');
+        await approve();
+        expect(server.creditsFor('user-2'), 0);
+        expect(device.note, isNull);
+      },
+    );
 
     test('excluir a conta apaga o lembrete dela, e só o dela', () async {
       final app = await ask();
@@ -394,21 +404,23 @@ void main() {
       expect(device.entries, hasLength(1));
     });
 
-    test('cofre que falha na leitura não é sobrescrito e é lido depois',
-        () async {
-      (await ask()).close();
-      final kept = device.note;
-      device.failReads = true;
-      final app = await open();
-      expect(app.reminded, isFalse);
-      await ask(on: app, sku: 'chips_15k');
-      expect(device.note, kept);
-      expect(app.reminded, isTrue);
-      device.failReads = false;
-      app.coordinator.forgetUnproven(); // abrir a aba relê o cofre
-      await _settle();
-      expect(device.entries, hasLength(2));
-    });
+    test(
+      'cofre que falha na leitura não é sobrescrito e é lido depois',
+      () async {
+        (await ask()).close();
+        final kept = device.note;
+        device.failReads = true;
+        final app = await open();
+        expect(app.reminded, isFalse);
+        await ask(on: app, sku: 'chips_15k');
+        expect(device.note, kept);
+        expect(app.reminded, isTrue);
+        device.failReads = false;
+        app.coordinator.forgetUnproven(); // abrir a aba relê o cofre
+        await _settle();
+        expect(device.entries, hasLength(2));
+      },
+    );
 
     test('lista enorme é cortada', () async {
       device.note = jsonEncode(<Object>[

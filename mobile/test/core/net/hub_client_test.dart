@@ -118,23 +118,25 @@ void main() {
       expect(versions(), <int>[10, 11, 12]);
     });
 
-    test('se ainda houver buraco depois do snapshot, pede outro Resync',
-        () async {
-      transport
-        ..push(eventFrame(12)) // falta o 11
-        ..push(eventFrame(20)); // e também do 13 ao 19
-      final first = transport.calls('Resync').single;
-      first.result.complete(resyncAckFrame(snapshotFrame(12)));
-      await settle();
-      expect(versions(), <int>[10, 12]);
-      expect(transport.calls('Resync'), hasLength(2));
-      transport
-          .calls('Resync')[1]
-          .result
-          .complete(resyncAckFrame(snapshotFrame(20)));
-      await settle();
-      expect(versions(), <int>[10, 12, 20]);
-    });
+    test(
+      'se ainda houver buraco depois do snapshot, pede outro Resync',
+      () async {
+        transport
+          ..push(eventFrame(12)) // falta o 11
+          ..push(eventFrame(20)); // e também do 13 ao 19
+        final first = transport.calls('Resync').single;
+        first.result.complete(resyncAckFrame(snapshotFrame(12)));
+        await settle();
+        expect(versions(), <int>[10, 12]);
+        expect(transport.calls('Resync'), hasLength(2));
+        transport
+            .calls('Resync')[1]
+            .result
+            .complete(resyncAckFrame(snapshotFrame(20)));
+        await settle();
+        expect(versions(), <int>[10, 12, 20]);
+      },
+    );
 
     test('Resync com NOT_SEATED esquece a mesa', () async {
       transport.push(eventFrame(12));
@@ -227,9 +229,7 @@ void main() {
       );
     });
 
-    test(
-        'sem rede: start em 0 s e novas tentativas depois de 0, 1, 2, 5, 10, 10 s',
-        () {
+    test('sem rede: start em 0 s e novas tentativas depois de 0, 1, 2, 5, 10, 10 s', () {
       fakeAsync((async) {
         transport.failNextConnects = 1000;
         final times = <int>[];
@@ -248,8 +248,9 @@ void main() {
         transport.push(snapshotFrame(10));
         expect(hub.status, HubStatus.connected);
 
-        transport.onConnectFrames
-            .add(snapshotFrame(15)); // OnConnectedAsync manda o snapshot
+        transport.onConnectFrames.add(
+          snapshotFrame(15),
+        ); // OnConnectedAsync manda o snapshot
         transport.drop();
         expect(hub.status, HubStatus.reconnecting);
         async.flushTimers();
@@ -300,32 +301,34 @@ void main() {
   });
 
   group('comandos', () {
-    test('PlaceBet vai com o JSON do contrato e devolve o CommandAck',
-        () async {
-      await hub.start();
-      final id = newCommandId();
-      final future = hub.placeBet(
-        PlaceBetCommand(
-          commandId: id,
-          tableId: 'tbl_a',
-          handId: '6b1d9a0e-5c8e-4b8e-9d0f-1a2b3c4d5e6f',
-          turnId: 57,
-          action: BetAction.raise,
-          amount: 120,
-        ),
-      );
-      final inv = transport.calls('PlaceBet').single;
-      expect(inv.argument['commandId'], id);
-      expect(inv.argument['action'], 'raise');
-      inv.result.complete(<String, dynamic>{
-        'ok': false,
-        'commandId': id,
-        'error': <String, dynamic>{'code': 'STALE_TURN', 'message': 'x'},
-      });
-      final ack = await future;
-      expect(ack.ok, isFalse);
-      expect(ack.error?.code, ErrorCodes.staleTurn);
-    });
+    test(
+      'PlaceBet vai com o JSON do contrato e devolve o CommandAck',
+      () async {
+        await hub.start();
+        final id = newCommandId();
+        final future = hub.placeBet(
+          PlaceBetCommand(
+            commandId: id,
+            tableId: 'tbl_a',
+            handId: '6b1d9a0e-5c8e-4b8e-9d0f-1a2b3c4d5e6f',
+            turnId: 57,
+            action: BetAction.raise,
+            amount: 120,
+          ),
+        );
+        final inv = transport.calls('PlaceBet').single;
+        expect(inv.argument['commandId'], id);
+        expect(inv.argument['action'], 'raise');
+        inv.result.complete(<String, dynamic>{
+          'ok': false,
+          'commandId': id,
+          'error': <String, dynamic>{'code': 'STALE_TURN', 'message': 'x'},
+        });
+        final ack = await future;
+        expect(ack.ok, isFalse);
+        expect(ack.error?.code, ErrorCodes.staleTurn);
+      },
+    );
 
     test('erro de invocação vira HubInvokeException', () async {
       await hub.start();
@@ -409,9 +412,7 @@ void main() {
       });
     }
 
-    test(
-        '20-reconexao: frame perdido → Resync → estado final igual ao do servidor',
-        () async {
+    test('20-reconexao: frame perdido → Resync → estado final igual ao do servidor', () async {
       final lines = fixtureLines(
         fixtureFiles().singleWhere(
           (f) => f.path.endsWith('20-reconexao-compras-resync.jsonl'),

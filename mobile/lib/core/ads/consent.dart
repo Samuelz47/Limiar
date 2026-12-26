@@ -27,8 +27,10 @@ final class AdConsentState {
   const AdConsentState({required this.canRequestAds, required this.status});
 
   /// Falha fechada: nada de anúncio (SDK ausente, erro de plataforma, formulário que não completou).
-  static const AdConsentState denied =
-      AdConsentState(canRequestAds: false, status: AdConsentStatus.unknown);
+  static const AdConsentState denied = AdConsentState(
+    canRequestAds: false,
+    status: AdConsentStatus.unknown,
+  );
 
   /// `true` se o app já cumpriu o que o Google exige para pedir anúncios.
   final bool canRequestAds;

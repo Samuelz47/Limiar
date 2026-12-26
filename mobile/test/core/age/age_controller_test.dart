@@ -23,9 +23,9 @@ void main() {
   });
 
   void run(void Function(FakeAsync async) body) => fakeAsync((async) {
-        body(async);
-        age.dispose();
-      });
+    body(async);
+    age.dispose();
+  });
 
   group('MOB-10: a espera da abertura', () {
     test('adult entra e libera a compra; none entra sem ela', () {
@@ -204,24 +204,26 @@ void main() {
       }
     });
 
-    test('minor no pedido da compra bloqueia o app; bloqueado, não pergunta',
-        () {
-      run((async) {
-        age.start();
-        source.answer(AgeSignal.none);
-        async.flushMicrotasks();
-        bool? result;
-        age.recheckForPurchase().then((v) => result = v);
-        async.flushMicrotasks();
-        source.answer(AgeSignal.minor);
-        async.flushMicrotasks();
-        expect(result, isFalse);
-        expect(log, <String>['enter', 'block']);
-        age.recheckForPurchase().ignore();
-        async.flushMicrotasks();
-        expect(source.requests, hasLength(2));
-      });
-    });
+    test(
+      'minor no pedido da compra bloqueia o app; bloqueado, não pergunta',
+      () {
+        run((async) {
+          age.start();
+          source.answer(AgeSignal.none);
+          async.flushMicrotasks();
+          bool? result;
+          age.recheckForPurchase().then((v) => result = v);
+          async.flushMicrotasks();
+          source.answer(AgeSignal.minor);
+          async.flushMicrotasks();
+          expect(result, isFalse);
+          expect(log, <String>['enter', 'block']);
+          age.recheckForPurchase().ignore();
+          async.flushMicrotasks();
+          expect(source.requests, hasLength(2));
+        });
+      },
+    );
   });
 
   group('a ponte', () {
@@ -231,20 +233,22 @@ void main() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     tearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
-    test('MOB-10: ausente, com erro ou com valor estranho é sem sinal',
-        () async {
-      const store = ChannelAgeSignalSource();
-      expect(await store.check(), AgeSignal.none); // canal ausente
-      messenger.setMockMethodCallHandler(
-        channel,
-        (_) async => throw PlatformException(code: 'x'),
-      );
-      expect(await store.check(), AgeSignal.none);
-      for (final raw in <Object?>[null, 'ADULT', '18', 18, true]) {
-        messenger.setMockMethodCallHandler(channel, (_) async => raw);
-        expect(await store.check(), AgeSignal.none, reason: '$raw');
-      }
-    });
+    test(
+      'MOB-10: ausente, com erro ou com valor estranho é sem sinal',
+      () async {
+        const store = ChannelAgeSignalSource();
+        expect(await store.check(), AgeSignal.none); // canal ausente
+        messenger.setMockMethodCallHandler(
+          channel,
+          (_) async => throw PlatformException(code: 'x'),
+        );
+        expect(await store.check(), AgeSignal.none);
+        for (final raw in <Object?>[null, 'ADULT', '18', 18, true]) {
+          messenger.setMockMethodCallHandler(channel, (_) async => raw);
+          expect(await store.check(), AgeSignal.none, reason: '$raw');
+        }
+      },
+    );
 
     test('adult, minor e none chegam pelo método check', () async {
       for (final signal in AgeSignal.values) {

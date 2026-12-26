@@ -32,28 +32,25 @@ void main() {
     expect(c.read(juiceSettingsProvider), const JuiceSettings());
   });
 
-  for (final (name, change, expected) in <(
-    String,
-    void Function(JuiceSettingsNotifier),
-    JuiceSettings
-  )>[
-    ('Som', (n) => n.setSound(false), const JuiceSettings(sound: false)),
-    (
-      'Vibração',
-      (n) => n.setVibration(false),
-      const JuiceSettings(vibration: false)
-    ),
-    (
-      'Reduzir movimento ligado',
-      (n) => n.setReduceMotion(true),
-      const JuiceSettings(reduceMotion: true)
-    ),
-    (
-      'Reduzir movimento desligado',
-      (n) => n.setReduceMotion(false),
-      const JuiceSettings(reduceMotion: false)
-    ),
-  ]) {
+  for (final (name, change, expected)
+      in <(String, void Function(JuiceSettingsNotifier), JuiceSettings)>[
+        ('Som', (n) => n.setSound(false), const JuiceSettings(sound: false)),
+        (
+          'Vibração',
+          (n) => n.setVibration(false),
+          const JuiceSettings(vibration: false),
+        ),
+        (
+          'Reduzir movimento ligado',
+          (n) => n.setReduceMotion(true),
+          const JuiceSettings(reduceMotion: true),
+        ),
+        (
+          'Reduzir movimento desligado',
+          (n) => n.setReduceMotion(false),
+          const JuiceSettings(reduceMotion: false),
+        ),
+      ]) {
     test('$name volta depois de recriar o app', () async {
       change((await openApp()).read(juiceSettingsProvider.notifier));
       await pumpEventQueue();
@@ -69,16 +66,18 @@ void main() {
     expect((await openApp()).read(juiceSettingsProvider).reduceMotion, isNull);
   });
 
-  test('armazenamento que não abre: padrões, e o ajuste vale na sessão',
-      () async {
-    final store = JuiceSettingsStore(open: () async => throw StateError('x'));
-    final c = await openApp(store);
-    expect(c.read(juiceSettingsProvider), const JuiceSettings());
-    c.read(juiceSettingsProvider.notifier).setSound(false);
-    await pumpEventQueue();
-    expect(c.read(juiceSettingsProvider).sound, isFalse);
-    expect(store.current.sound, isFalse);
-  });
+  test(
+    'armazenamento que não abre: padrões, e o ajuste vale na sessão',
+    () async {
+      final store = JuiceSettingsStore(open: () async => throw StateError('x'));
+      final c = await openApp(store);
+      expect(c.read(juiceSettingsProvider), const JuiceSettings());
+      c.read(juiceSettingsProvider.notifier).setSound(false);
+      await pumpEventQueue();
+      expect(c.read(juiceSettingsProvider).sound, isFalse);
+      expect(store.current.sound, isFalse);
+    },
+  );
 
   testWidgets('armazenamento travado não segura a abertura', (tester) async {
     final store = JuiceSettingsStore(
@@ -110,8 +109,9 @@ void main() {
     expect(store.current.sound, isFalse);
   });
 
-  testWidgets('reduzir movimento salvo já vale no 1º quadro do lobby',
-      (tester) async {
+  testWidgets('reduzir movimento salvo já vale no 1º quadro do lobby', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues(<String, Object>{
       JuiceSettingsStore.reduceMotionKey: true,
     });

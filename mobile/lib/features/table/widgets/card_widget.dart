@@ -49,9 +49,9 @@ class CardWidget extends StatefulWidget {
     this.semanticsLabel,
     this.reduceMotion,
   }) : assert(
-          size == CardSize.normal || onTap == null,
-          'mini não recebe toque (alvo < 48 dp)',
-        );
+         size == CardSize.normal || onTap == null,
+         'mini não recebe toque (alvo < 48 dp)',
+       );
 
   /// −1 ou 1…7: face. `null`: verso.
   final int? value;
@@ -327,8 +327,9 @@ class CardWidgetState extends State<CardWidget> with TickerProviderStateMixin {
     unawaited(
       _fold.animateTo(
         1,
-        duration:
-            reduce ? CardMotion.reducedTransition : CardMotion.foldDuration,
+        duration: reduce
+            ? CardMotion.reducedTransition
+            : CardMotion.foldDuration,
         curve: reduce ? Curves.easeInOut : CardMotion.foldCurve,
       ),
     );
@@ -350,8 +351,9 @@ class CardWidgetState extends State<CardWidget> with TickerProviderStateMixin {
   Future<void> _runFlip(int generation) async {
     if (!mounted || generation != _flipGeneration) return;
     final reduce = _reduceMotion;
-    final half =
-        reduce ? CardMotion.reducedTransition ~/ 2 : CardMotion.flipHalf;
+    final half = reduce
+        ? CardMotion.reducedTransition ~/ 2
+        : CardMotion.flipHalf;
     try {
       await _flip
           .animateTo(0, duration: half, curve: CardMotion.flipInCurve)
@@ -453,10 +455,12 @@ class CardWidgetState extends State<CardWidget> with TickerProviderStateMixin {
 
     if (_idleOn) {
       final t = _clock.value.inMicroseconds / 1e6;
-      ty += math.sin(2 * math.pi * t / _idlePeriodS + _idlePhase) *
+      ty +=
+          math.sin(2 * math.pi * t / _idlePeriodS + _idlePhase) *
           CardMotion.idleAmplitudeAp *
           ap;
-      rz += math.sin(
+      rz +=
+          math.sin(
             2 *
                     math.pi *
                     t /
@@ -577,7 +581,8 @@ class CardWidgetState extends State<CardWidget> with TickerProviderStateMixin {
     }
 
     return Semantics(
-      label: widget.semanticsLabel ??
+      label:
+          widget.semanticsLabel ??
           (value == null
               ? 'carta fechada'
               : 'carta ${CardSprites.valueText(value)}'),

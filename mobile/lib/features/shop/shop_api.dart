@@ -36,13 +36,13 @@ class CatalogItem {
   final bool owned;
 
   CatalogItem copyWith({bool? owned}) => CatalogItem(
-        sku: sku,
-        type: type,
-        name: name,
-        rarity: rarity,
-        price: price,
-        owned: owned ?? this.owned,
-      );
+    sku: sku,
+    type: type,
+    name: name,
+    rarity: rarity,
+    price: price,
+    owned: owned ?? this.owned,
+  );
 }
 
 /// Resposta fora do formato do contrato (ou status inesperado).

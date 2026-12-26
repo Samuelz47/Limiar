@@ -23,8 +23,8 @@ enum TableNotice {
 
 class TableNotices extends ChangeNotifier {
   TableNotices({required HubClient hub, required LobbyController lobby})
-      : _hub = hub,
-        _lobby = lobby {
+    : _hub = hub,
+      _lobby = lobby {
     _sub = hub.notices.listen(_onNotice);
     lobby.addListener(_show);
     hub.serverNotices.toList().forEach(_onNotice);

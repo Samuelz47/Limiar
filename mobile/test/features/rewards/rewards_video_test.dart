@@ -12,7 +12,8 @@ import 'package:limiar/core/ads/rewarded_service.dart';
 import 'package:limiar/core/audio/sfx_service.dart';
 import 'package:limiar/core/auth/rest_client.dart';
 import 'package:limiar/core/time/server_clock.dart';
-import 'package:limiar/features/rewards/rewards_api.dart' show RewardsFormatException;
+import 'package:limiar/features/rewards/rewards_api.dart'
+    show RewardsFormatException;
 import 'package:limiar/features/rewards/rewards_controller.dart';
 import 'package:limiar/features/rewards/rewards_screen.dart';
 import 'package:limiar/features/table/fx/haptics.dart';
@@ -64,31 +65,48 @@ void main() {
   tearDown(() => controller.dispose());
 
   group('MOB-06: o crédito vem só do servidor', () {
-    test('onUserEarnedReward não muda o saldo; só o status do servidor muda', () async {
-      api.statuses.add(status(adsUsed: 1, balance: 3150));
-      await controller.load();
-      int? balanceWhenEarned;
-      gateway.onEarned = () => balanceWhenEarned = controller.balance;
-      // 1ª consulta: o SSV ainda não chegou (nada mudou); 2ª: o servidor já creditou
-      api.statuses
-        ..clear()
-        ..addAll(<Object>[
-          status(adsUsed: 1, balance: 3150),
-          status(adsUsed: 2, balance: 3450),
-        ]);
+    test(
+      'onUserEarnedReward não muda o saldo; só o status do servidor muda',
+      () async {
+        api.statuses.add(status(adsUsed: 1, balance: 3150));
+        await controller.load();
+        int? balanceWhenEarned;
+        gateway.onEarned = () => balanceWhenEarned = controller.balance;
+        // 1ª consulta: o SSV ainda não chegou (nada mudou); 2ª: o servidor já creditou
+        api.statuses
+          ..clear()
+          ..addAll(<Object>[
+            status(adsUsed: 1, balance: 3150),
+            status(adsUsed: 2, balance: 3450),
+          ]);
 
-      await controller.watchVideo();
+        await controller.watchVideo();
 
-      expect(balanceWhenEarned, 3150, reason: 'o callback do SDK não credita');
-      expect(balanceAtDelay, <int?>[3150], reason: 'segue 3150 até o servidor confirmar');
-      expect(controller.balance, 3450, reason: 'o saldo é o que o status devolveu');
-      expect(controller.status!.ads.usedToday, 2);
-      expect(controller.notice, 'Vídeo confirmado: +300 fichas.');
-      expect(controller.video, VideoPhase.idle);
-      expect(api.claimCalls, 0, reason: 'o app nunca credita nem resgata por conta própria');
-      expect(sfxBackend.sounds, <Sfx>[Sfx.purchase]);
-      expect(hapticSink.fired, <HapticKind>[HapticKind.medium]);
-    });
+        expect(
+          balanceWhenEarned,
+          3150,
+          reason: 'o callback do SDK não credita',
+        );
+        expect(balanceAtDelay, <int?>[
+          3150,
+        ], reason: 'segue 3150 até o servidor confirmar');
+        expect(
+          controller.balance,
+          3450,
+          reason: 'o saldo é o que o status devolveu',
+        );
+        expect(controller.status!.ads.usedToday, 2);
+        expect(controller.notice, 'Vídeo confirmado: +300 fichas.');
+        expect(controller.video, VideoPhase.idle);
+        expect(
+          api.claimCalls,
+          0,
+          reason: 'o app nunca credita nem resgata por conta própria',
+        );
+        expect(sfxBackend.sounds, <Sfx>[Sfx.purchase]);
+        expect(hapticSink.fired, <HapticKind>[HapticKind.medium]);
+      },
+    );
 
     test('o saldo mostrado nunca é somado no cliente', () async {
       api.statuses.add(status(adsUsed: 0, balance: 1000));
@@ -116,33 +134,39 @@ void main() {
       expect(hapticSink.fired, isEmpty);
     });
 
-    test('rede que cai no meio da consulta não aborta: tenta de novo e confirma', () async {
-      api.statuses.add(status(adsUsed: 1));
-      await controller.load();
-      api.statuses
-        ..clear()
-        ..addAll(<Object>[
-          const RestNetworkException('timeout'),
-          const RewardsFormatException('status 500'),
-          status(adsUsed: 2, balance: 3450),
-        ]);
-      await controller.watchVideo();
-      expect(controller.balance, 3450);
-      expect(controller.notice, 'Vídeo confirmado: +300 fichas.');
-    });
+    test(
+      'rede que cai no meio da consulta não aborta: tenta de novo e confirma',
+      () async {
+        api.statuses.add(status(adsUsed: 1));
+        await controller.load();
+        api.statuses
+          ..clear()
+          ..addAll(<Object>[
+            const RestNetworkException('timeout'),
+            const RewardsFormatException('status 500'),
+            status(adsUsed: 2, balance: 3450),
+          ]);
+        await controller.watchVideo();
+        expect(controller.balance, 3450);
+        expect(controller.notice, 'Vídeo confirmado: +300 fichas.');
+      },
+    );
 
-    test('a recompensa pendente aparece quando a tela recarrega o status', () async {
-      api.statuses.add(status(adsUsed: 1));
-      await controller.load();
-      await controller.watchVideo();
-      expect(controller.notice, kVideoPending);
-      api.statuses
-        ..clear()
-        ..add(status(adsUsed: 2, balance: 3450));
-      await controller.load();
-      expect(controller.balance, 3450);
-      expect(controller.notice, isNull);
-    });
+    test(
+      'a recompensa pendente aparece quando a tela recarrega o status',
+      () async {
+        api.statuses.add(status(adsUsed: 1));
+        await controller.load();
+        await controller.watchVideo();
+        expect(controller.notice, kVideoPending);
+        api.statuses
+          ..clear()
+          ..add(status(adsUsed: 2, balance: 3450));
+        await controller.load();
+        expect(controller.balance, 3450);
+        expect(controller.notice, isNull);
+      },
+    );
 
     test('descartar o controller no meio da consulta para o laço', () async {
       api.statuses.add(status(adsUsed: 1));
@@ -179,7 +203,9 @@ void main() {
           status: AdConsentStatus.required,
         ),
       );
-      controller = build(rewarded: fakeRewarded(adsApi, gateway, consent: consent));
+      controller = build(
+        rewarded: fakeRewarded(adsApi, gateway, consent: consent),
+      );
       api.statuses.add(status(adsUsed: 0));
       await controller.load();
       await controller.watchVideo();
@@ -196,32 +222,40 @@ void main() {
       expect(api.statusCalls, 0);
     });
 
-    test('recusas do servidor: mensagem de cada uma, anúncio nem carrega', () async {
-      final cases = <(AdRefusal, String)>[
-        (AdRefusal.seated, kVideoSeated),
-        (AdRefusal.dailyLimit, kVideoDailyLimit),
-        (AdRefusal.cooldown, kVideoCooldown),
-        (AdRefusal.rateLimited, kVideoRateLimited),
-      ];
-      for (final (reason, message) in cases) {
-        adsApi.sessions.add(AdSessionRefused(reason));
-        await controller.watchVideo();
-        expect(controller.error, message, reason: '$reason');
-      }
-      expect(gateway.calls, isEmpty);
-    });
+    test(
+      'recusas do servidor: mensagem de cada uma, anúncio nem carrega',
+      () async {
+        final cases = <(AdRefusal, String)>[
+          (AdRefusal.seated, kVideoSeated),
+          (AdRefusal.dailyLimit, kVideoDailyLimit),
+          (AdRefusal.cooldown, kVideoCooldown),
+          (AdRefusal.rateLimited, kVideoRateLimited),
+        ];
+        for (final (reason, message) in cases) {
+          adsApi.sessions.add(AdSessionRefused(reason));
+          await controller.watchVideo();
+          expect(controller.error, message, reason: '$reason');
+        }
+        expect(gateway.calls, isEmpty);
+      },
+    );
 
-    test('recusa por intervalo traz o nextAvailableAt do servidor para a tela', () async {
-      final next = localNow + 30000;
-      adsApi.sessions.add(AdSessionRefused(AdRefusal.cooldown, nextAvailableAt: next));
-      api.statuses
-        ..clear()
-        ..add(status(adsUsed: 1, nextAvailableAt: next));
-      await controller.watchVideo();
-      await Future<void>.delayed(Duration.zero);
-      expect(controller.nextVideoAt, next);
-      expect(controller.untilNextVideo(), const Duration(seconds: 30));
-    });
+    test(
+      'recusa por intervalo traz o nextAvailableAt do servidor para a tela',
+      () async {
+        final next = localNow + 30000;
+        adsApi.sessions.add(
+          AdSessionRefused(AdRefusal.cooldown, nextAvailableAt: next),
+        );
+        api.statuses
+          ..clear()
+          ..add(status(adsUsed: 1, nextAvailableAt: next));
+        await controller.watchVideo();
+        await Future<void>.delayed(Duration.zero);
+        expect(controller.nextVideoAt, next);
+        expect(controller.untilNextVideo(), const Duration(seconds: 30));
+      },
+    );
 
     test('falha de rede ao abrir a sessão', () async {
       adsApi.sessions.add(const AdSessionFailed(networkError: true));
@@ -287,7 +321,9 @@ void main() {
       await tester.tap(finder);
     }
 
-    testWidgets('só o próximo slot tem ação; assistido e futuro não', (tester) async {
+    testWidgets('só o próximo slot tem ação; assistido e futuro não', (
+      tester,
+    ) async {
       api.statuses.add(status(adsUsed: 1));
       await show(tester);
       expect(find.byKey(const Key('slot-0-watch')), findsNothing);
@@ -297,7 +333,9 @@ void main() {
       expect(find.text('ASSISTIR +300'), findsNWidgets(2));
     });
 
-    testWidgets('sem serviço (build sem vídeo) nenhum slot tem ação', (tester) async {
+    testWidgets('sem serviço (build sem vídeo) nenhum slot tem ação', (
+      tester,
+    ) async {
       controller.dispose();
       controller = build(service: false);
       api.statuses.add(status(adsUsed: 1));
@@ -307,7 +345,9 @@ void main() {
       }
     });
 
-    testWidgets('tocar assiste, confirma pelo servidor e marca o slot', (tester) async {
+    testWidgets('tocar assiste, confirma pelo servidor e marca o slot', (
+      tester,
+    ) async {
       api.statuses.add(status(adsUsed: 1));
       await show(tester);
       api.statuses
@@ -325,33 +365,42 @@ void main() {
       expect(controller.balance, 3450);
     });
 
-    testWidgets('mostra o estado enquanto abre e enquanto confirma', (tester) async {
+    testWidgets('mostra o estado enquanto abre e enquanto confirma', (
+      tester,
+    ) async {
       api.statuses.add(status(adsUsed: 1));
       await show(tester);
       gateway.hold = Completer<void>();
       await tapSlot(tester, 1);
       await tester.pump();
       expect(find.text('ABRINDO VÍDEO...'), findsOneWidget);
-      expect(find.byKey(const Key('slot-1-watch')), findsNothing, reason: 'sem toque duplo');
+      expect(
+        find.byKey(const Key('slot-1-watch')),
+        findsNothing,
+        reason: 'sem toque duplo',
+      );
       gateway.hold!.complete();
       await tester.pump();
       await tester.pump();
       expect(find.text('ABRINDO VÍDEO...'), findsNothing);
     });
 
-    testWidgets('intervalo do servidor: slot trava com a contagem e libera sozinho', (tester) async {
-      api.statuses.add(status(adsUsed: 1, nextAvailableAt: localNow + 3000));
-      await show(tester);
-      expect(find.text('LIBERA EM 00:00:03'), findsOneWidget);
-      expect(find.byKey(const Key('slot-1-watch')), findsNothing);
-      localNow += 2000;
-      await tester.pump(const Duration(seconds: 1));
-      expect(find.text('LIBERA EM 00:00:01'), findsOneWidget);
-      localNow += 2000;
-      await tester.pump(const Duration(seconds: 1));
-      expect(find.text('LIBERA EM 00:00:01'), findsNothing);
-      expect(find.byKey(const Key('slot-1-watch')), findsOneWidget);
-    });
+    testWidgets(
+      'intervalo do servidor: slot trava com a contagem e libera sozinho',
+      (tester) async {
+        api.statuses.add(status(adsUsed: 1, nextAvailableAt: localNow + 3000));
+        await show(tester);
+        expect(find.text('LIBERA EM 00:00:03'), findsOneWidget);
+        expect(find.byKey(const Key('slot-1-watch')), findsNothing);
+        localNow += 2000;
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.text('LIBERA EM 00:00:01'), findsOneWidget);
+        localNow += 2000;
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.text('LIBERA EM 00:00:01'), findsNothing);
+        expect(find.byKey(const Key('slot-1-watch')), findsOneWidget);
+      },
+    );
 
     testWidgets('erro do vídeo aparece no banner', (tester) async {
       api.statuses.add(status(adsUsed: 1));

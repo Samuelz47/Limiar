@@ -29,8 +29,8 @@ class AdMobRewardedGateway implements RewardedAdGateway {
     this.testDeviceIds = const <String>[],
     Future<void> Function(RequestConfiguration)? applyConfiguration,
     bool Function()? isOpen,
-  })  : _applyConfiguration = applyConfiguration ?? _updateConfiguration,
-        _isOpen = isOpen ?? _alwaysOpen;
+  }) : _applyConfiguration = applyConfiguration ?? _updateConfiguration,
+       _isOpen = isOpen ?? _alwaysOpen;
 
   static bool _alwaysOpen() => true;
 
@@ -44,17 +44,18 @@ class AdMobRewardedGateway implements RewardedAdGateway {
   final List<String> testDeviceIds;
   final Future<void> Function(RequestConfiguration) _applyConfiguration;
 
-  static Future<void> _updateConfiguration(RequestConfiguration configuration) =>
-      MobileAds.instance.updateRequestConfiguration(configuration);
+  static Future<void> _updateConfiguration(
+    RequestConfiguration configuration,
+  ) => MobileAds.instance.updateRequestConfiguration(configuration);
 
   Future<void>? _init;
 
   /// Inicializa o SDK uma vez, na primeira necessidade (não na partida do app: quem nunca abre a
   /// tela de Recompensas não paga o custo nem fala com o Google).
   Future<void> _ensureInitialized() => _init ??= MobileAds.instance
-          .initialize()
-          .then<void>((_) {})
-          .catchError((Object _) {
+      .initialize()
+      .then<void>((_) {})
+      .catchError((Object _) {
         _init = null; // tenta de novo no próximo vídeo
       });
 

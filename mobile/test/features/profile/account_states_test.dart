@@ -103,8 +103,9 @@ void main() {
 
   for (final (name, size) in kSizes) {
     group(name, () {
-      testWidgets('vinculada: os dois vínculos, sem botão de salvar',
-          (tester) async {
+      testWidgets('vinculada: os dois vínculos, sem botão de salvar', (
+        tester,
+      ) async {
         final h = await openProfile(tester, size);
         h.applyMe(google: true);
         await settle(tester);
@@ -122,61 +123,65 @@ void main() {
       });
 
       testWidgets('vinculada nos dois (Google e Apple)', (tester) async {
-        final h =
-            await openProfile(tester, size, provider: StoreProvider.apple);
+        final h = await openProfile(
+          tester,
+          size,
+          provider: StoreProvider.apple,
+        );
         h.applyMe(google: true, apple: true);
         await settle(tester);
         expect(find.text('Google Play Games: salva'), findsOneWidget);
         expect(find.text('Game Center: salva'), findsOneWidget);
-        expect(
-          find.text(linkedStateText(StoreProvider.apple)),
-          findsOneWidget,
-        );
+        expect(find.text(linkedStateText(StoreProvider.apple)), findsOneWidget);
         expectNotCutOff(tester, size);
       });
 
-      testWidgets('conta gravada e perfil disponível: nada é vinculado sem toque',
-          (tester) async {
-        final store = AccountHarness().tokenStore;
-        final h = await openProfile(
-          tester,
-          size,
-          harness: AccountHarness(store: store),
-        );
-        h.applyMe();
-        await settle(tester);
-        expect(find.byKey(kSavePromptKey), findsOneWidget);
-        expect(
-          find.text(savePromptText('Google Play Games')),
-          findsOneWidget,
-        );
-        expect(h.api.calls, isEmpty);
-        expectNotCutOff(tester, size);
-        await tapKey(tester, kSavePromptLaterKey);
-        expect(find.byKey(kSavePromptKey), findsNothing);
-        expect(h.api.calls, isEmpty);
-        expect(store.notes, contains('asked.user-9'));
-        expect(find.text(kGuestStateText), findsOneWidget);
-        expect(
-          find.text(saveWarningText(StoreProvider.google)),
-          findsOneWidget,
-        );
+      testWidgets(
+        'conta gravada e perfil disponível: nada é vinculado sem toque',
+        (tester) async {
+          final store = AccountHarness().tokenStore;
+          final h = await openProfile(
+            tester,
+            size,
+            harness: AccountHarness(store: store),
+          );
+          h.applyMe();
+          await settle(tester);
+          expect(find.byKey(kSavePromptKey), findsOneWidget);
+          expect(
+            find.text(savePromptText('Google Play Games')),
+            findsOneWidget,
+          );
+          expect(h.api.calls, isEmpty);
+          expectNotCutOff(tester, size);
+          await tapKey(tester, kSavePromptLaterKey);
+          expect(find.byKey(kSavePromptKey), findsNothing);
+          expect(h.api.calls, isEmpty);
+          expect(store.notes, contains('asked.user-9'));
+          expect(find.text(kGuestStateText), findsOneWidget);
+          expect(
+            find.text(saveWarningText(StoreProvider.google)),
+            findsOneWidget,
+          );
 
-        // próxima abertura: não pergunta de novo
-        final next = AccountHarness(store: store);
-        addTearDown(next.account.dispose);
-        await next.load();
-        next.applyMe();
-        await settle(tester);
-        expect(next.account.savePrompt, isFalse);
-        expect(next.api.calls, isEmpty);
-      });
+          // próxima abertura: não pergunta de novo
+          final next = AccountHarness(store: store);
+          addTearDown(next.account.dispose);
+          await next.load();
+          next.applyMe();
+          await settle(tester);
+          expect(next.account.savePrompt, isFalse);
+          expect(next.api.calls, isEmpty);
+        },
+      );
 
-      testWidgets('SALVAR na pergunta vincula; falha mantém a pergunta',
-          (tester) async {
+      testWidgets('SALVAR na pergunta vincula; falha mantém a pergunta', (
+        tester,
+      ) async {
         final h = await openProfile(tester, size);
-        h.api.linkScript
-            .add(const AccountException(AccountFailure.unavailable));
+        h.api.linkScript.add(
+          const AccountException(AccountFailure.unavailable),
+        );
         h.applyMe();
         await settle(tester);
         await tapKey(tester, kSavePromptSaveKey);
@@ -204,8 +209,9 @@ void main() {
         expect(find.text('Google Play Games: não salva'), findsOneWidget);
         expect(find.text(kGuestStateText), findsOneWidget);
         expect(find.text('SALVAR NO Play Games'), findsOneWidget);
-        h.api.linkScript
-            .add(const AccountException(AccountFailure.unavailable));
+        h.api.linkScript.add(
+          const AccountException(AccountFailure.unavailable),
+        );
         await tapKey(tester, kAccountSaveKey);
         expect(
           find.text(storeFailedText(StoreProvider.google)),
@@ -216,8 +222,9 @@ void main() {
         expectNotCutOff(tester, size);
       });
 
-      testWidgets('recusada no Android: aviso e botão que pede a entrada',
-          (tester) async {
+      testWidgets('recusada no Android: aviso e botão que pede a entrada', (
+        tester,
+      ) async {
         final h = await openProfile(tester, size, entry: StoreEntry.declined);
         h.platform.afterSignIn = StoreEntry.declined;
         h.applyMe();
@@ -246,8 +253,11 @@ void main() {
       });
 
       testWidgets('indisponível: sem botão', (tester) async {
-        final h =
-            await openProfile(tester, size, entry: StoreEntry.unavailable);
+        final h = await openProfile(
+          tester,
+          size,
+          entry: StoreEntry.unavailable,
+        );
         h.applyMe();
         await settle(tester);
         expect(find.text(kUnavailableStateText), findsOneWidget);
@@ -267,8 +277,10 @@ void main() {
           },
         );
         addTearDown(
-          () => tester.binding.defaultBinaryMessenger
-              .setMockMethodCallHandler(SystemChannels.platform, null),
+          () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform,
+            null,
+          ),
         );
         final h = await openProfile(tester, size);
         h.applyMe(google: true);
@@ -278,8 +290,9 @@ void main() {
         expect(find.text(kCopiedAction), findsOneWidget);
       });
 
-      testWidgets('conflito: mostra as duas contas e o que se perde',
-          (tester) async {
+      testWidgets('conflito: mostra as duas contas e o que se perde', (
+        tester,
+      ) async {
         final h = await openProfile(tester, size);
         h.api.linkScript.add(fakeConflict());
         h.applyMe();
@@ -306,16 +319,18 @@ void main() {
         expect(find.byKey(kConflictScreenKey), findsOneWidget);
       });
 
-      testWidgets('conflito: usar a conta salva troca a sessão',
-          (tester) async {
+      testWidgets('conflito: usar a conta salva troca a sessão', (
+        tester,
+      ) async {
         final h = await openProfile(tester, size);
         h.api.linkScript.add(fakeConflict(currentLinked: true));
         h.applyMe();
         await settle(tester);
         await tapKey(tester, kSavePromptSaveKey);
         expect(find.text(kConflictKeptOtherSaved), findsOneWidget);
-        h.api.switchScript
-            .add(const AccountException(AccountFailure.seated, status: 409));
+        h.api.switchScript.add(
+          const AccountException(AccountFailure.seated, status: 409),
+        );
         await tapKey(tester, kConflictUseKey);
         expect(find.text(kConflictSeated), findsOneWidget);
         await tapKey(tester, kConflictUseKey);
@@ -341,8 +356,9 @@ void main() {
         expect(h.session.userId, 'user-9');
       });
 
-      testWidgets('excluir: só depois da caixa; excluindo; excluída',
-          (tester) async {
+      testWidgets('excluir: só depois da caixa; excluindo; excluída', (
+        tester,
+      ) async {
         final h = await openProfile(tester, size);
         h.applyMe(google: true);
         await settle(tester);
@@ -379,8 +395,9 @@ void main() {
         expect(h.authApi.guestCalls, 1);
       });
 
-      testWidgets('excluir com compra não entregue avisa antes (M4-T40)',
-          (tester) async {
+      testWidgets('excluir com compra não entregue avisa antes (M4-T40)', (
+        tester,
+      ) async {
         final h = await openProfile(
           tester,
           size,
@@ -398,8 +415,9 @@ void main() {
         expectNotCutOff(tester, size);
       });
 
-      testWidgets('com a cobrança abrindo não se exclui (SEC-R253-03)',
-          (tester) async {
+      testWidgets('com a cobrança abrindo não se exclui (SEC-R253-03)', (
+        tester,
+      ) async {
         final opening = ValueNotifier<bool>(true);
         final h = await openProfile(
           tester,
@@ -424,8 +442,9 @@ void main() {
         expect(h.api.calls, hasLength(1));
       });
 
-      testWidgets('com a cobrança abrindo não se troca de conta',
-          (tester) async {
+      testWidgets('com a cobrança abrindo não se troca de conta', (
+        tester,
+      ) async {
         final opening = ValueNotifier<bool>(false);
         final h = await openProfile(
           tester,
@@ -467,8 +486,9 @@ void main() {
         expect(find.byKey(const Key('delete-pending-purchase')), findsNothing);
       });
 
-      testWidgets('excluir em mesa: "excluindo", termina sozinha',
-          (tester) async {
+      testWidgets('excluir em mesa: "excluindo", termina sozinha', (
+        tester,
+      ) async {
         final h = await openProfile(tester, size);
         h.api.deleteScript.add(const DeletionReceipt(finished: false));
         h.applyMe(google: true);
@@ -482,8 +502,9 @@ void main() {
         expectNotCutOff(tester, size);
       });
 
-      testWidgets('excluir sem rede: oferece de novo; o voltar cancela',
-          (tester) async {
+      testWidgets('excluir sem rede: oferece de novo; o voltar cancela', (
+        tester,
+      ) async {
         final h = await openProfile(tester, size);
         h.api.deleteScript.add(const AccountException(AccountFailure.network));
         h.applyMe(google: true);
@@ -537,26 +558,30 @@ void main() {
         expectNotCutOff(tester, size);
       });
 
-      testWidgets('exclusão pedida pelo site: prazo, cancelar e excluir agora',
-          (tester) async {
-        final h = await openProfile(tester, size);
-        h.applyMe(google: true, scheduledFor: 1798718400000);
-        await settle(tester);
-        expect(find.byKey(kScheduledScreenKey), findsOneWidget);
-        expect(find.text(scheduledText(1798718400000)), findsOneWidget);
-        expectNotCutOff(tester, size);
+      testWidgets(
+        'exclusão pedida pelo site: prazo, cancelar e excluir agora',
+        (tester) async {
+          final h = await openProfile(tester, size);
+          h.applyMe(google: true, scheduledFor: 1798718400000);
+          await settle(tester);
+          expect(find.byKey(kScheduledScreenKey), findsOneWidget);
+          expect(find.text(scheduledText(1798718400000)), findsOneWidget);
+          expectNotCutOff(tester, size);
 
-        await tapKey(tester, kScheduledNowKey);
-        expect(find.byKey(kDeleteScreenKey), findsOneWidget);
-        await tapKey(tester, kDeleteCancelKey);
-        expect(find.byKey(kScheduledScreenKey), findsOneWidget);
+          await tapKey(tester, kScheduledNowKey);
+          expect(find.byKey(kDeleteScreenKey), findsOneWidget);
+          await tapKey(tester, kDeleteCancelKey);
+          expect(find.byKey(kScheduledScreenKey), findsOneWidget);
 
-        h.api.cancelScript.add(const AccountException(AccountFailure.network));
-        await tapKey(tester, kScheduledCancelKey);
-        expect(find.text(kScheduledCancelFailed), findsOneWidget);
-        await tapKey(tester, kScheduledCancelKey);
-        expect(find.byKey(kScheduledScreenKey), findsNothing);
-      });
+          h.api.cancelScript.add(
+            const AccountException(AccountFailure.network),
+          );
+          await tapKey(tester, kScheduledCancelKey);
+          expect(find.text(kScheduledCancelFailed), findsOneWidget);
+          await tapKey(tester, kScheduledCancelKey);
+          expect(find.byKey(kScheduledScreenKey), findsNothing);
+        },
+      );
 
       testWidgets('texto 1,3: nenhum estado estoura', (tester) async {
         final h = await openProfile(tester, size, textScale: 1.3);
@@ -580,8 +605,9 @@ void main() {
       h.authApi.script.add(const AuthException(AuthFailure.network));
     }
 
-    testWidgets('na pergunta: continua aberta, com o recado e sem a nota',
-        (tester) async {
+    testWidgets('na pergunta: continua aberta, com o recado e sem a nota', (
+      tester,
+    ) async {
       final h = await openProfile(tester, const Size(360, 640));
       h.applyMe();
       await settle(tester);
@@ -623,8 +649,9 @@ void main() {
     });
   });
 
-  testWidgets('sentado à mesa, as telas de conta esperam a volta',
-      (tester) async {
+  testWidgets('sentado à mesa, as telas de conta esperam a volta', (
+    tester,
+  ) async {
     final h = await openProfile(tester, const Size(360, 640));
     h.applyMe(scheduledFor: 1798718400000, seated: true);
     await settle(tester);

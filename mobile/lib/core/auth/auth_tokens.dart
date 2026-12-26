@@ -58,11 +58,11 @@ class AuthTokens {
   }
 
   Map<String, Object> toJson() => <String, Object>{
-        'userId': userId,
-        'accessToken': accessToken,
-        'accessExpiresAt': accessExpiresAt,
-        'refreshToken': refreshToken,
-      };
+    'userId': userId,
+    'accessToken': accessToken,
+    'accessExpiresAt': accessExpiresAt,
+    'refreshToken': refreshToken,
+  };
 
   String encode() => jsonEncode(toJson());
 

@@ -28,8 +28,9 @@ abstract final class SettingsKeys {
 }
 
 /// Sheet de ajustes aberto.
-final settingsSheetOpenProvider =
-    NotifierProvider<SettingsSheetOpen, bool>(SettingsSheetOpen.new);
+final settingsSheetOpenProvider = NotifierProvider<SettingsSheetOpen, bool>(
+  SettingsSheetOpen.new,
+);
 
 class SettingsSheetOpen extends Notifier<bool> {
   @override
@@ -186,8 +187,9 @@ class IconSpriteButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final grid = PixelGrid.of(context);
-    final side =
-        grid.toDp(16) > kMinTouchTargetDp ? grid.toDp(16) : kMinTouchTargetDp;
+    final side = grid.toDp(16) > kMinTouchTargetDp
+        ? grid.toDp(16)
+        : kMinTouchTargetDp;
     return Semantics(
       button: true,
       enabled: onTap != null,

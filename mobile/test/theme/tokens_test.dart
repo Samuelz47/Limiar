@@ -22,10 +22,7 @@ void main() {
 
     test('o doc tem 24 tokens e o código tem os mesmos 24', () {
       expect(rows, hasLength(24));
-      expect(
-        LimiarColors.byName.keys.toSet(),
-        rows.map((e) => e.key).toSet(),
-      );
+      expect(LimiarColors.byName.keys.toSet(), rows.map((e) => e.key).toSet());
     });
 
     for (final row in rows) {
@@ -89,13 +86,13 @@ void main() {
         'text100 / graphite800',
         LimiarColors.text100,
         LimiarColors.graphite800,
-        7
+        7,
       ),
       (
         'gold500 / graphite800',
         LimiarColors.gold500,
         LimiarColors.graphite800,
-        4.5
+        4.5,
       ),
       // pares dos usos listados na tabela que o doc não cobre em regra, mas AA vale (§1)
       ('text100 / felt800', LimiarColors.text100, LimiarColors.felt800, 7),
@@ -105,7 +102,7 @@ void main() {
         'text300 / graphite800',
         LimiarColors.text300,
         LimiarColors.graphite800,
-        4.5
+        4.5,
       ),
       ('gold500 / felt900', LimiarColors.gold500, LimiarColors.felt900, 4.5),
       ('amber500 / felt900', LimiarColors.amber500, LimiarColors.felt900, 4.5),
@@ -113,7 +110,7 @@ void main() {
         'amber500 / graphite800',
         LimiarColors.amber500,
         LimiarColors.graphite800,
-        4.5
+        4.5,
       ),
       ('jade400 / felt900', LimiarColors.jade400, LimiarColors.felt900, 4.5),
       ('cardInk / paper100', LimiarColors.cardInk, LimiarColors.paper100, 7),
@@ -121,7 +118,7 @@ void main() {
         'text100 / crimson500',
         LimiarColors.text100,
         LimiarColors.crimson500,
-        4.5
+        4.5,
       ),
     ];
     for (final (name, fg, bg, min) in pairs) {
@@ -136,17 +133,17 @@ void main() {
       (
         'crimson300 / felt900 ("texto de perigo")',
         LimiarColors.crimson300,
-        LimiarColors.felt900
+        LimiarColors.felt900,
       ),
       (
         'crimson300 / graphite800',
         LimiarColors.crimson300,
-        LimiarColors.graphite800
+        LimiarColors.graphite800,
       ),
       (
         'paper300 / crimson500 ("texto sobre carmesim")',
         LimiarColors.paper300,
-        LimiarColors.crimson500
+        LimiarColors.crimson500,
       ),
     ];
     for (final (name, fg, bg) in largeTextOnly) {
@@ -161,24 +158,26 @@ void main() {
       });
     }
 
-    test('PixelPanelStyle.onFill passa AA sobre o miolo (exceto desabilitado)',
-        () {
-      const styles = <String, PixelPanelStyle>{
-        'surface': PixelPanelStyle.surface,
-        'sheet': PixelPanelStyle.sheet,
-        'button': PixelPanelStyle.button,
-        'primary': PixelPanelStyle.primary,
-        'danger': PixelPanelStyle.danger,
-        'positive': PixelPanelStyle.positive,
-      };
-      styles.forEach((name, s) {
-        expect(
-          contrastRatio(s.onFill, s.fill),
-          greaterThanOrEqualTo(4.5),
-          reason: name,
-        );
-      });
-    });
+    test(
+      'PixelPanelStyle.onFill passa AA sobre o miolo (exceto desabilitado)',
+      () {
+        const styles = <String, PixelPanelStyle>{
+          'surface': PixelPanelStyle.surface,
+          'sheet': PixelPanelStyle.sheet,
+          'button': PixelPanelStyle.button,
+          'primary': PixelPanelStyle.primary,
+          'danger': PixelPanelStyle.danger,
+          'positive': PixelPanelStyle.positive,
+        };
+        styles.forEach((name, s) {
+          expect(
+            contrastRatio(s.onFill, s.fill),
+            greaterThanOrEqualTo(4.5),
+            reason: name,
+          );
+        });
+      },
+    );
   });
 
   test('espaçamento em múltiplos de 2 ap (docs/05 §2.4)', () {

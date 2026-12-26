@@ -19,11 +19,11 @@ void main() {
     clock = ServerClock(localNow: () => local);
     hub = HubClient(transport: transport, clock: clock);
     transport.autoReply['SyncClock'] = (_) => <String, dynamic>{
-          'ok': true,
-          'commandId': '00000000-0000-0000-0000-000000000000',
-          'payload': <String, dynamic>{'serverTime': local + 7000},
-          'error': null,
-        };
+      'ok': true,
+      'commandId': '00000000-0000-0000-0000-000000000000',
+      'payload': <String, dynamic>{'serverTime': local + 7000},
+      'error': null,
+    };
   });
 
   group('reconnectNow (M3-T12)', () {
@@ -109,11 +109,11 @@ void main() {
         expect(clock.offsetMs, 7000);
 
         transport.autoReply['SyncClock'] = (_) => <String, dynamic>{
-              'ok': true,
-              'commandId': '00000000-0000-0000-0000-000000000000',
-              'payload': <String, dynamic>{'serverTime': local + 12000},
-              'error': null,
-            };
+          'ok': true,
+          'commandId': '00000000-0000-0000-0000-000000000000',
+          'payload': <String, dynamic>{'serverTime': local + 12000},
+          'error': null,
+        };
         final before = transport.calls('SyncClock').length;
         unawaited(hub.refreshClock());
         async.flushMicrotasks();

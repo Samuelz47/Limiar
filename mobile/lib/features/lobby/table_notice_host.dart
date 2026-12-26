@@ -21,16 +21,18 @@ abstract final class TableNoticeKeys {
 ({String title, String body}) tableNoticeText(TableNotice notice) =>
     switch (notice) {
       TableNotice.suspended => (
-          title: 'A MESA VAI ENCERRAR',
-          body: 'Houve uma falha no servidor. A mão em andamento não conta. '
-              'Você recebe o último valor gravado, que pode ser diferente '
-              'do que aparece na mesa.',
-        ),
+        title: 'A MESA VAI ENCERRAR',
+        body:
+            'Houve uma falha no servidor. A mão em andamento não conta. '
+            'Você recebe o último valor gravado, que pode ser diferente '
+            'do que aparece na mesa.',
+      ),
       TableNotice.draining => (
-          title: 'MANUTENÇÃO',
-          body: 'A mesa encerra no fim desta mão e suas fichas voltam para a '
-              'carteira.',
-        ),
+        title: 'MANUTENÇÃO',
+        body:
+            'A mesa encerra no fim desta mão e suas fichas voltam para a '
+            'carteira.',
+      ),
     };
 
 class TableNoticeHost extends StatelessWidget {
@@ -69,8 +71,9 @@ class TableNoticeHost extends StatelessWidget {
               child: SingleChildScrollView(
                 padding: EdgeInsets.all(grid.toDp(Spacing.s4)),
                 child: ConstrainedBox(
-                  constraints:
-                      const BoxConstraints(maxWidth: kMaxContentWidthDp),
+                  constraints: const BoxConstraints(
+                    maxWidth: kMaxContentWidthDp,
+                  ),
                   child: Semantics(
                     container: true,
                     explicitChildNodes: true,
