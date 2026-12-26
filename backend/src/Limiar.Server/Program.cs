@@ -52,6 +52,7 @@ builder.Services
         };
     });
 builder.Services.AddAuthorization();
+builder.Services.AddRateLimitRejection(); // o 429 de todas as políticas de rate limit (P-138)
 // Auth guest (M4-T3) + vida do JWT ≤ 30 d e tester_ só com Auth:TesterTokens:Enabled (SEC-T16-01).
 builder.Services.AddGuestAuth(builder.Configuration, builder.Environment);
 

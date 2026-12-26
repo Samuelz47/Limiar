@@ -63,10 +63,6 @@ public static class AuthEndpoints
         services.Configure<GuestAuthOptions>(section);
 
         services.AddRateLimiter(o =>
-        {
-            o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            o.OnRejected = (ctx, ct) => new ValueTask(
-                Error(ctx.HttpContext.Response, StatusCodes.Status429TooManyRequests, "RATE_LIMITED", "Muitas tentativas. Tente mais tarde.", ct));
             o.AddPolicy(RateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
                 GuestAuthService.IpKeys(http.Connection.RemoteIpAddress).Ip,
                 _ => new FixedWindowRateLimiterOptions
@@ -74,8 +70,7 @@ public static class AuthEndpoints
                     PermitLimit = Math.Max(1, options.RequestsPerMinutePerIp),
                     Window = TimeSpan.FromMinutes(1),
                     QueueLimit = 0,
-                }));
-        });
+                })));
 
         var connectionString = configuration.GetConnectionString(GuestAuthOptions.ConnectionStringName);
         if (string.IsNullOrWhiteSpace(connectionString))
@@ -245,10 +240,4 @@ public static class AuthEndpoints
 
     internal static IResult ErrorResult(int status, string code, string message) =>
         Results.Json(new { error = new { code, message } }, statusCode: status);
-
-    private static Task Error(HttpResponse response, int status, string code, string message, CancellationToken ct)
-    {
-        response.StatusCode = status;
-        return response.WriteAsJsonAsync(new { error = new { code, message } }, ct);
-    }
 }
