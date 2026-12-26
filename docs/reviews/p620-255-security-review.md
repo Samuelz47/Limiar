@@ -28,3 +28,5 @@ Junto das correções entrou uma mudança que não era achado: resposta da Apple
 ## O que não foi provado
 
 - **iPhone real:** que finalizar a recusada faz a App Store voltar a vender o pacote. Fica para a M4-T40, junto da prova com as lojas reais (P-621).
+
+**Conferência das correções (D-224, 2026-12-26):** a correção do SEC-R255-04 foi conferida e **aprovada** em `6fa33c8`. Ver `pre-checagem-release-security-review.md` §3.
