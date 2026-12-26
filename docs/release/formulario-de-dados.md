@@ -149,8 +149,8 @@ Na Apple, a resposta de jogo de azar frequente dá **18+**. No Play, a faixa é 
 ## Changelog
 | Data | ID | Resumo | Autor |
 |---|---|---|---|
-| 2026-12-26 | D-221 | §5 refeita com o manifesto mesclado do APK de release: entram `WAKE_LOCK`, `FOREGROUND_SERVICE` e a permissão interna do androidx; sai `ACCESS_ADSERVICES_CUSTOM_AUDIENCE`, que não está no APK; a lista passa a ser conferida no CI (P-198, P-656) | Mobile & Game Feel Dev |
 | 2026-12-26 | D-232 | §2, linha das compras: quem apresentou a compra em dúvida (P-720); respostas das lojas iguais | Game Designer & Economista |
+| 2026-12-26 | D-221 | §5 refeita com o manifesto mesclado do APK de release: entram `WAKE_LOCK`, `FOREGROUND_SERVICE` e a permissão interna do androidx; sai `ACCESS_ADSERVICES_CUSTOM_AUDIENCE`, que não está no APK; a lista passa a ser conferida no CI (P-198, P-656) | Mobile & Game Feel Dev |
 | 2026-12-26 | D-215 | Compra no build (M4-T40): kit de cobrança na introdução, linha própria de uso e diagnóstico (obrigatória), `com.android.vending.BILLING` na §5, pedido de compra na §2; saem os ⏳ da compra (SEC-R253-02, P-624) | Mobile & Game Feel Dev |
 | 2026-12-25 | D-213 | §2, §3 e §4: a faixa de idade é lida no aparelho e não sai dele; o servidor só recebe "compra liberada ou não" (M4-T43) | Game Designer & Economista |
 | 2026-12-24 | D-180 | Compra de fichas (D-184), exclusão e vínculo de conta nas respostas; §6 novo (IARC/Apple); proposta de não rastrear (ATT); sem pontos pendentes de revisão jurídica (M4-T37) | Game Designer & Economista |
