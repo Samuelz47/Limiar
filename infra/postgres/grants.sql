@@ -61,7 +61,7 @@ GRANT SELECT, INSERT ON purchase_intents TO limiar_app;
 GRANT SELECT, INSERT ON purchases TO limiar_app;
 GRANT UPDATE (store_transaction_id, purchase_token, token_hash, price_micros, currency, country, state, reject_reason, refund_via,
   refund_count, refund_debited, debt, refund_strike, partial_refund, store_checked_at, purchased_at, pending_seen_at, credited_at,
-  consumed_at, refund_requested_at, refunded_at, store_refunded_at, alerts_due, alerts_sent) ON purchases TO limiar_app;
+  consumed_at, refund_requested_at, refunded_at, store_refunded_at, released_at, alerts_due, alerts_sent) ON purchases TO limiar_app;
 GRANT SELECT ON purchase_settings TO limiar_app;
 GRANT UPDATE (sales_enabled, sandbox_until, updated_at) ON purchase_settings TO limiar_app;
 
@@ -76,6 +76,8 @@ GRANT EXECUTE ON FUNCTION limiar_finalize_deletion(uuid) TO limiar_app;
 GRANT EXECUTE ON FUNCTION limiar_purge_personal_data(integer) TO limiar_app;
 GRANT EXECUTE ON FUNCTION limiar_purge_purchases(integer) TO limiar_app;
 GRANT EXECUTE ON FUNCTION limiar_settle_chip_debt(uuid, text) TO limiar_app;
+-- Compra em dúvida (P-659, 03 §5.2): põe a conta numa recusa da Apple sem dar UPDATE de user_id à api.
+GRANT EXECUTE ON FUNCTION limiar_credit_doubtful_purchase(bigint, uuid, timestamptz) TO limiar_app;
 
 -- Trava de restauração (P-572, 03 §5.3): a api lê a marca e bate pela função, que recusa se o banco voltou no tempo. Sem UPDATE: ela
 -- não abre a própria trava. restore_releases é só do limiar_owner (infra/backup/release-restore-hold.sh).

@@ -136,12 +136,12 @@ publish exclusoes "
     FROM users WHERE status IN ('deleting', 'deleted') AND deletion_requested_at > now() - interval '40 days'
    ORDER BY deletion_requested_at, id" "^$uuid,$ts\$"
 
-# Comandos do PO sobre compras (03 §5.2, P-622): data, comando, loja, número da transação, id interno e, na revisão, a conta. Sem
+# Comandos do PO sobre compras (03 §5.2, P-622): data, comando, loja, número da transação, id interno e, em revisar e creditar, a conta. Sem
 # operador nem motivo. Um reembolso pago por fora voltaria como "creditada" num banco restaurado, e nenhuma loja o conhece.
 publish compras "
   SELECT to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') || ',' || replace(details->>'comando', ' ', '-') || ','
          || COALESCE(details->>'loja', '-') || ',' || COALESCE(details->>'transacao', '-') || ',' || COALESCE(details->>'compra', '-') || ','
-         || CASE WHEN details->>'comando' = 'revisar' THEN COALESCE(user_id::text, '-') ELSE '-' END
+         || CASE WHEN details->>'comando' IN ('revisar', 'creditar') THEN COALESCE(user_id::text, '-') ELSE '-' END
     FROM security_flags WHERE kind = 'purchase_admin' AND created_at > now() - interval '40 days'
    ORDER BY id" "^$ts,[a-z-]{1,30},(google|apple|-),[A-Za-z0-9._-]{1,64},([0-9]{1,19}|-),($uuid|-)\$"
 

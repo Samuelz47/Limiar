@@ -82,7 +82,9 @@ internal static class PurchaseModel
           CONSTRAINT ck_purchase_settings_sandbox CHECK (sandbox_until <= updated_at + interval '14 days')
         );
         INSERT INTO purchase_settings DEFAULT VALUES;
+        """;
 
+    private const string Guard = """
         -- O que a compra é não muda depois de gravado; a conta só sai (exclusão) e o número da loja só chega (pendente).
         CREATE FUNCTION limiar_purchases_guard() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
@@ -96,6 +98,9 @@ internal static class PurchaseModel
           END IF;
           RETURN NEW;
         END $$;
+        """;
+
+    private const string GuardTrigger = """
         CREATE TRIGGER purchases_guard BEFORE UPDATE ON purchases FOR EACH ROW EXECUTE FUNCTION limiar_purchases_guard();
         """;
 
@@ -212,7 +217,7 @@ internal static class PurchaseModel
     private const string KeptFlags = "('manual_adjust', 'flag_review')";
     private static string PurgePersonal => AccountModel.Original("limiar_purge_personal_data").Replace("CREATE FUNCTION", "CREATE OR REPLACE FUNCTION");
 
-    public static string Up => string.Join("\n\n", Tables, Settle, Finalize, Purge,
+    public static string Up => string.Join("\n\n", Tables, Guard, GuardTrigger, Settle, Finalize, Purge,
         // As decisões do PO sobre uma compra explicam o ledger: ficam, como o ajuste manual.
         PurgePersonal.Replace(KeptFlags, "('manual_adjust', 'flag_review', 'purchase_admin')"));
 
@@ -227,4 +232,37 @@ internal static class PurchaseModel
         DROP TABLE purchase_intents;
         DROP FUNCTION limiar_purchases_guard();
         """);
+
+    // ------------------------------------------------------------------ compra em dúvida (P-659, D-218)
+
+    private const string AccountRule = "OR (NEW.user_id IS NOT NULL AND NEW.user_id IS DISTINCT FROM OLD.user_id)";
+    private static string ReplaceGuard => Guard.Replace("CREATE FUNCTION", "CREATE OR REPLACE FUNCTION");
+
+    /// <summary>
+    /// <c>compra creditar</c> e <c>compra liberar</c> (03 §3.9.9 e §5.2). A conta de uma recusa em dúvida só entra pela função, que o
+    /// <c>limiar_app</c> executa sem ganhar <c>UPDATE</c> de <c>user_id</c>; o trigger confere a mesma passagem.
+    /// </summary>
+    public static string SupportUp => string.Join("\n\n",
+        "ALTER TABLE purchases ADD COLUMN released_at timestamptz;",
+        ReplaceGuard.Replace(AccountRule, """
+            OR (NEW.user_id IS NOT NULL AND NEW.user_id IS DISTINCT FROM OLD.user_id AND NOT COALESCE(
+                       OLD.user_id IS NULL AND OLD.device_mark IS NULL AND OLD.store = 'apple' AND OLD.state = 'rejected' AND NOT OLD.is_test
+                       AND OLD.store_refunded_at IS NULL AND (OLD.reject_reason = 'no_account' OR (OLD.reject_reason = 'not_paid' AND OLD.price_micros > 0))
+                       AND NEW.state = 'credited', false))
+            """),
+        """
+        CREATE FUNCTION limiar_credit_doubtful_purchase(p_id bigint, p_user uuid, p_now timestamptz) RETURNS boolean
+          LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+        BEGIN
+          UPDATE purchases SET user_id = p_user, state = 'credited', reject_reason = NULL, credited_at = p_now
+           WHERE id = p_id AND p_user IS NOT NULL AND store = 'apple' AND state = 'rejected' AND NOT is_test AND store_refunded_at IS NULL
+             AND (user_id = p_user OR (user_id IS NULL AND device_mark IS NULL))
+             AND (reject_reason = 'no_account' OR (reject_reason = 'not_paid' AND price_micros > 0));
+          RETURN FOUND;
+        END $$;
+        REVOKE EXECUTE ON FUNCTION limiar_credit_doubtful_purchase(bigint, uuid, timestamptz) FROM PUBLIC;
+        """);
+
+    public static string SupportDown => string.Join("\n\n",
+        "DROP FUNCTION limiar_credit_doubtful_purchase(bigint, uuid, timestamptz);", ReplaceGuard, "ALTER TABLE purchases DROP COLUMN released_at;");
 }

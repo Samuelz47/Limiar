@@ -87,13 +87,29 @@ public sealed record PurchaseRef(long Id, string Store, string? TransactionId, s
 
 /// <summary>Uma compra como os comandos do PO a mostram.</summary>
 public sealed record PurchaseInfo(long Id, Guid? UserId, string Store, string? TransactionId, string Sku, long Chips, string State, string? RefundVia,
-    long RefundDebited, long Debt, bool IsTest, DateTimeOffset CreatedAt, DateTimeOffset? CreditedAt, DateTimeOffset? RefundedAt, string? RejectReason);
+    long RefundDebited, long Debt, bool IsTest, DateTimeOffset CreatedAt, DateTimeOffset? CreditedAt, DateTimeOffset? RefundedAt, string? RejectReason)
+{
+    public DateTimeOffset? PurchasedAt { get; init; }
+    public long? PriceMicros { get; init; }
+    public string? Currency { get; init; }
+    public DateTimeOffset? StoreRefundedAt { get; init; }
+    public DateTimeOffset? ReleasedAt { get; init; }
+    /// <summary>Recusa da Apple que pode ser erro nosso, ainda sem decisão (03 §3.9.9): <c>compra creditar</c> ou <c>compra liberar</c>.</summary>
+    public bool InDoubt { get; init; }
+}
 
-public enum RefundStatus { Ok, NotFound, WrongState, NoAccount, Seated, Spent, StoreRefunded, NothingToClear }
+public enum RefundStatus { Ok, NotFound, WrongState, NoAccount, Seated, Spent, StoreRefunded, NothingToClear,
+    // Compra em dúvida (03 §3.9.9)
+    GoogleReturnsIt, TestPurchase, FinalRefusal, OtherAccount, AccountClosed, AlreadyReleased }
 
 /// <summary><c>Lowest</c>: menor valor contado desde o crédito (02 §8.6.1).</summary>
 public sealed record RefundResult(RefundStatus Status, PurchaseInfo? Purchase = null, long Lowest = 0, bool WithinNoQuestions = false,
-    int RecentRefunds = 0, long? Balance = null);
+    int RecentRefunds = 0, long? Balance = null)
+{
+    public long DebtPaid { get; init; }
+    /// <summary>O pagamento é anterior à conta indicada: backup perdido, ou recibo de outra pessoa.</summary>
+    public bool PaidBeforeAccount { get; init; }
+}
 
 /// <summary>Quem fez e por quê, gravado com cada comando do PO.</summary>
 public sealed record PurchaseOperator(string Name, string Reason);

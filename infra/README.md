@@ -309,6 +309,26 @@ lc sandbox ligar --dias 7 --operador po --motivo 'revisão da Apple'            
 Sempre `iniciar` **antes** de devolver o dinheiro, um por vez, da compra mais antiga para a mais nova. Os alertas `48xx` que chegam no
 Telegram estão explicados em `docs/03` §3.9.12; o detalhe fica em `docker compose logs api | grep 'ALERTA COMPRA'`.
 
+**Compra em dúvida na Apple (P-659, `docs/03` §3.9.9).** O alerta 4802 com `no_account` ou `not_paid` diz que alguém pagou e não
+recebeu, e o pacote fica preso no aparelho. No Google não há o que fazer: o dinheiro volta em até 3 dias. Na Apple:
+1. **Ache a compra.** Peça ao jogador o número do pedido (está no recibo que a Apple manda por e-mail) e o código da conta (Perfil do
+   app). `lc achar` tem de mostrar `EM DÚVIDA` e o mesmo número de compra do alerta. Sem o contato do jogador, espere: não credite por palpite.
+2. **Confira.** O recibo é prova de quem **pagou**, não da conta: peça o e-mail original da Apple encaminhado, não só um print. Valor, pacote
+   e data têm de bater com a tela. Se a tela já mostra uma conta, só ela pode receber. O ensaio do `creditar` pergunta à Apple se o dinheiro está conosco.
+   Em `not_paid`, abra também o App Store Connect: o produto tem de ser *Consumable* e sem oferta. Corrija lá, ou a próxima compra cai no mesmo caso.
+3. **Escolha:**
+```bash
+lc creditar --id 7 --conta <uuid> --operador po --motivo 'recibo e conta conferidos'     # fichas na conta; repita com --confirmar
+lc liberar  --id 7 --operador po --motivo 'não deu para saber de quem é'                  # sem fichas; só solta o pacote
+```
+4. **Avise o jogador** para fechar e abrir o app: é aí que o pacote volta à venda. No `liberar`, o dinheiro **não** volta sozinho: ele pede
+   em reportaproblem.apple.com.
+
+- `ATENÇÃO: o pagamento é anterior à criação desta conta`: aparelho restaurado ou recibo de outra pessoa. Na dúvida, não credite.
+- `a loja já devolveu o dinheiro`: não há o que creditar, e o pacote já está solto.
+- Creditou e o reembolso chegou depois: o servidor retira as fichas sozinho. Creditou na conta errada: não há comando que troque a conta;
+  chame o Security antes de mexer.
+
 ### Restaurar (roteiro, e teste em máquina limpa)
 > **Nunca restaure uma cópia com mais de 40 dias**, nem do nosso backup nem da hospedagem: a lista de contas excluídas só cobre
 > 40, e a Política de Privacidade promete isso. **Nunca abra a api num banco restaurado antes de reaplicar a lista.** A api também se
@@ -360,7 +380,8 @@ rclone copy limiar-crypt:dumps/compras/compras-<data>.csv /tmp/restore/         
    refaça o que você não reconhece, e chame o Security. Ela não tem a última hora antes do desastre.
 2. Refaça, na ordem, cada `reembolso-iniciar` e `reembolso-concluir` posterior ao backup (seção "Compra de fichas"). Um reembolso pago por
    fora é o caso que ninguém mais conhece: sem refazer, o jogador fica com o dinheiro e as fichas. Ache a compra pelo número da
-   transação (`compra achar`): o id interno pode ter mudado. Refaça também cada `revisar`.
+   transação (`compra achar`): o id interno pode ter mudado. Refaça também cada `revisar`, `creditar` (a conta está
+   na lista) e `liberar`.
 3. `docker compose exec api dotnet Limiar.Server.dll compra conferir --dias 90`: pergunta às lojas sobre cada compra creditada. Repita se
    sair "sem resposta".
 4. Compra feita **depois** do backup: na Apple a varredura a credita de novo sozinha, se a abertura estava no backup. No Google não há

@@ -21,7 +21,7 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
     private const string Columns = """
         id, user_id, intent_id, store, store_transaction_id, purchase_token, sku, chips, is_test, state, reject_reason, refund_via,
         refund_count, refund_debited, debt, device_mark, store_checked_at, created_at, pending_seen_at, credited_at, consumed_at,
-        refunded_at, store_refunded_at, partial_refund
+        refunded_at, store_refunded_at, partial_refund, price_micros, currency, purchased_at, released_at
         """;
 
     private readonly NpgsqlDataSource _db = dataSource ?? throw new ArgumentNullException(nameof(dataSource));
@@ -29,12 +29,21 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
     private sealed record Row(long Id, Guid? UserId, Guid? IntentId, string Store, string? TransactionId, string? Token, string Sku, long Chips,
         bool IsTest, string State, string? RejectReason, string? RefundVia, int RefundCount, long RefundDebited, long Debt, byte[]? DeviceMark,
         DateTimeOffset CheckedAt, DateTimeOffset CreatedAt, DateTimeOffset? PendingSeenAt, DateTimeOffset? CreditedAt, DateTimeOffset? ConsumedAt,
-        DateTimeOffset? RefundedAt, DateTimeOffset? StoreRefundedAt, int? PartialRefund)
+        DateTimeOffset? RefundedAt, DateTimeOffset? StoreRefundedAt, int? PartialRefund, long? PriceMicros, string? Currency, DateTimeOffset? PurchasedAt,
+        DateTimeOffset? ReleasedAt)
     {
         public string Ref => $"iap:{Id}";
         public bool ViaStore => RefundVia == "store";
         public PurchaseInfo Info() => new(Id, UserId, Store, TransactionId, Sku, Chips, State, RefundVia, RefundDebited, Debt, IsTest,
-            CreatedAt, CreditedAt, RefundedAt, RejectReason);
+            CreatedAt, CreditedAt, RefundedAt, RejectReason)
+        {
+            PurchasedAt = PurchasedAt, PriceMicros = PriceMicros, Currency = Currency, StoreRefundedAt = StoreRefundedAt, ReleasedAt = ReleasedAt,
+            InDoubt = Doubtful && StoreRefundedAt is null && ReleasedAt is null,
+        };
+
+        /// <summary>Recusa que pode ser erro nosso com dinheiro cobrado (03 §3.9.6). Com a marca do aparelho, a abertura foi achada: a conta saiu.</summary>
+        public bool Doubtful => Store == StorePurchase.Apple && State == "rejected"
+            && ((RejectReason == "no_account" && UserId is null && DeviceMark is null) || (RejectReason == "not_paid" && PriceMicros > 0));
     }
 
     private sealed record Intent(Guid Id, Guid UserId, byte[] DeviceMark, DateTimeOffset CreatedAt);
@@ -300,13 +309,13 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
     /// <summary>
     /// A recusa é mesmo definitiva, e não um erro nosso com dinheiro cobrado (03 §3.9.6, D-216)? Lê a linha já confirmada no banco.
     /// <paramref name="asker"/>: a conta que pede. Sem abertura conhecida, só é sobra de uma conta anterior se o pagamento veio antes dela;
-    /// senão, o dinheiro pode ser dela e a abertura pode ter se perdido do nosso lado. Dinheiro que a loja já devolveu encerra a dúvida.
+    /// senão, o dinheiro pode ser dela e a abertura pode ter se perdido do nosso lado. Dinheiro que a loja já devolveu, ou o PO que liberou, encerra a dúvida.
     /// </summary>
     public async Task<bool> IsRefusalFinalAsync(long id, Guid asker, CancellationToken ct = default)
     {
         await using var c = await _db.OpenConnectionAsync(ct);
         return await ScalarAsync<bool>(c, null, """
-            SELECT EXISTS (SELECT 1 FROM purchases p WHERE id = @id AND state = 'rejected' AND store_transaction_id IS NOT NULL AND (store_refunded_at IS NOT NULL OR CASE reject_reason
+            SELECT EXISTS (SELECT 1 FROM purchases p WHERE id = @id AND state = 'rejected' AND store_transaction_id IS NOT NULL AND (store_refunded_at IS NOT NULL OR released_at IS NOT NULL OR CASE reject_reason
               WHEN 'quantity' THEN true
               WHEN 'test' THEN true
               WHEN 'test_cap' THEN true
@@ -460,6 +469,42 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
             return new RefundResult(RefundStatus.Ok, Balance: r.Balance);
         }, ct);
 
+    /// <summary>
+    /// Credita uma recusa em dúvida na conta que o PO indicou (03 §3.9.9). Quem chama já consultou a Apple e aplicou a resposta: dinheiro
+    /// devolvido está na linha. A partir daqui é uma compra creditada como as outras.
+    /// </summary>
+    public Task<RefundResult> CreditDoubtfulAsync(long id, Guid account, PurchaseOperator by, bool confirm, DateTimeOffset now, CancellationToken ct = default) =>
+        CommandAsync(id, by, "creditar", confirm, now, async (c, tx, row, balance) =>
+        {
+            if (RefusesDoubt(row) is { } refusal) return new RefundResult(refusal, row.Info());
+            if (row.IsTest) return new RefundResult(RefundStatus.TestPurchase, row.Info());
+            if (row.StoreRefundedAt is not null) return new RefundResult(RefundStatus.StoreRefunded, row.Info());
+            if (row.UserId is null ? row.DeviceMark is not null : row.UserId != account) return new RefundResult(RefundStatus.OtherAccount, row.Info());
+            if (balance is not { } before) return new RefundResult(RefundStatus.AccountClosed, row.Info());
+            if (!await ScalarAsync<bool>(c, tx, "SELECT limiar_credit_doubtful_purchase(@id, @u, @now)", ct, P("id", id), P("u", account), P("now", now)))
+                return new RefundResult(RefundStatus.FinalRefusal, row.Info());
+            await MoveAsync(c, tx, account, row.Chips, before + row.Chips, LedgerReason.ChipPurchase, row, row.Ref, ct);
+            var after = await SettleDebtAsync(c, tx, account, row.Ref, ct);
+            var early = row.PurchasedAt is { } paid && await ScalarAsync<bool>(c, tx, "SELECT created_at > @p FROM users WHERE id = @u", ct, P("p", paid), P("u", account));
+            return new RefundResult(RefundStatus.Ok, Balance: after) { DebtPaid = before + row.Chips - after, PaidBeforeAccount = early };
+        }, ct, account);
+
+    /// <summary>Encerra a dúvida sem ficha: o app passa a poder finalizar, e a Apple volta a vender o pacote (03 §3.9.9).</summary>
+    public Task<RefundResult> ReleaseDoubtfulAsync(long id, PurchaseOperator by, bool confirm, DateTimeOffset now, CancellationToken ct = default) =>
+        CommandAsync(id, by, "liberar", confirm, now, async (c, tx, row, _) =>
+        {
+            if (RefusesDoubt(row) is { } refusal) return new RefundResult(refusal, row.Info());
+            if (row.ReleasedAt is not null || row.StoreRefundedAt is not null) return new RefundResult(RefundStatus.AlreadyReleased, row.Info());
+            await SetAsync(c, tx, row, "released_at = @now", ct, P("now", now));
+            return new RefundResult(RefundStatus.Ok);
+        }, ct);
+
+    private static RefundStatus? RefusesDoubt(Row row) =>
+        row.Store != StorePurchase.Apple ? RefundStatus.GoogleReturnsIt
+        : row.State != "rejected" ? RefundStatus.WrongState
+        : row.Doubtful ? null
+        : row.RejectReason == "no_account" ? RefundStatus.OtherAccount : RefundStatus.FinalRefusal;
+
     /// <summary>Revisão do PO: libera a suspensão da conta e dos aparelhos dela.</summary>
     public Task<int> ClearStrikesAsync(Guid userId, PurchaseOperator by, bool confirm, DateTimeOffset now, CancellationToken ct = default) => RunAsync(async (c, tx) =>
     {
@@ -509,18 +554,21 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
         return await ReadSettingsAsync(c, null, ct);
     }
 
+    /// <summary><paramref name="receiver"/>: a conta que vai receber a compra, travada antes da carteira como em todo crédito; sem poder receber, o saldo vem nulo.</summary>
     private Task<RefundResult> CommandAsync(long id, PurchaseOperator by, string command, bool confirm, DateTimeOffset now,
-        Func<NpgsqlConnection, NpgsqlTransaction, Row, long?, Task<RefundResult>> body, CancellationToken ct) => RunAsync(async (c, tx) =>
+        Func<NpgsqlConnection, NpgsqlTransaction, Row, long?, Task<RefundResult>> body, CancellationToken ct, Guid? receiver = null) => RunAsync(async (c, tx) =>
     {
         var seen = (await ReadAsync(c, tx, "id = @id", ct, P("id", id))).FirstOrDefault();
         if (seen is null) return new RefundResult(RefundStatus.NotFound);
         await LockKeyAsync(c, tx, LockName(seen.Store, seen.TransactionId, seen.Token is null ? null : TokenHash(seen.Token)), ct);
-        var balance = seen.UserId is { } u ? await LockWalletAsync(c, tx, u, ct) : null;
-        var row = (await LockWithDebtsAsync(c, tx, id, seen.UserId, ct))!;
-        var r = await body(c, tx, row, row.UserId is null ? null : balance);
+        var mayReceive = receiver is not { } to || await LockReceivingAsync(c, tx, to, ct);
+        var owner = receiver ?? seen.UserId;
+        var balance = mayReceive && owner is { } u ? await LockWalletAsync(c, tx, u, ct) : null;
+        var row = (await LockWithDebtsAsync(c, tx, id, owner, ct))!;
+        var r = await body(c, tx, row, receiver is null && row.UserId is null ? null : balance);
         if (r.Status != RefundStatus.Ok) return r;
         row = (await ReadLockedAsync(c, tx, id, ct))!;
-        await AdminAsync(c, tx, row.UserId, by, command, row, null, now, ct);
+        await AdminAsync(c, tx, row.UserId, by, command, row, seen.RejectReason is { } refused ? new { recusa = refused } : null, now, ct);
         return r with { Purchase = row.Info() };
     }, r => confirm && r.Status == RefundStatus.Ok, ct);
 
@@ -794,7 +842,8 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
             list.Add(new Row(r.GetInt64(0), Val<Guid>(1), Val<Guid>(2), r.GetString(3), Ref<string>(4), Ref<string>(5), r.GetString(6), r.GetInt64(7),
                 r.GetBoolean(8), r.GetString(9), Ref<string>(10), Ref<string>(11), r.GetInt32(12), r.GetInt64(13), r.GetInt64(14), Ref<byte[]>(15),
                 r.GetFieldValue<DateTimeOffset>(16), r.GetFieldValue<DateTimeOffset>(17), Val<DateTimeOffset>(18), Val<DateTimeOffset>(19),
-                Val<DateTimeOffset>(20), Val<DateTimeOffset>(21), Val<DateTimeOffset>(22), Val<int>(23)));
+                Val<DateTimeOffset>(20), Val<DateTimeOffset>(21), Val<DateTimeOffset>(22), Val<int>(23), Val<long>(24), Ref<string>(25),
+                Val<DateTimeOffset>(26), Val<DateTimeOffset>(27)));
         return list;
     }
 
