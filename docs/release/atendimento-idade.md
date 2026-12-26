@@ -62,7 +62,7 @@ A pessoa bloqueada não alcança o botão do app: a exclusão é a do pedido pel
 
 **Cuidado:** a conta bloqueada pela idade não mostra o aviso "Pediram a exclusão desta conta". Se o pedido foi de outra pessoa, o dono não tem como cancelar no app, só por e-mail (§6). Sem o código, confira bem os dois fatos antes de agendar.
 
-**Quando sabemos que a conta é de um menor** (ele ou o responsável diz): os Termos §3 mandam encerrar e apagar. Faça o caminho acima. **Não há exclusão na hora nem suspensão por idade**, e até a data a conta continua funcionando num aparelho sem sinal de idade, inclusive com o botão `CANCELAR A EXCLUSÃO`. Por isso o passo 3 é obrigatório: se foi cancelado, agende de novo (pendência P-666).
+**Quando sabemos que a conta é de um menor** (ele ou o responsável diz): os Termos §3 mandam encerrar e apagar. Faça o caminho acima. **Não há exclusão na hora nem suspensão por idade**, e até a data a conta continua funcionando num aparelho sem sinal de idade, inclusive com o botão `CANCELAR A EXCLUSÃO`. Por isso o passo 3 é obrigatório: se foi cancelado, agende de novo (risco aceito pelo PO na v1.0, D-226).
 
 ## 6. Desfazer uma exclusão agendada
 
