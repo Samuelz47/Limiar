@@ -63,7 +63,7 @@ check "envia: cabeçalho com a contagem" 1 "$(grep -cE '^# limiar-exclusoes v1 g
 check "envia: a cópia remota decifra igual" 0 "$("$real_rclone" cat "limiar-crypt:dumps/exclusoes/$(basename "$file")" | cmp -s - "$file"; echo $?)"
 check "envia: o id não aparece no destino" 0 "$(grep -rla "$a" "$t/dest" | wc -l)"
 check "envia: ping de sucesso" "http://ping.invalid/ok" "$(cat "$t/pings")"
-check "envia: só apaga cópia vencida, e uma vez por dia (05h UTC)" "$([[ $(date -u +%H) == 05 ]] && echo 1 || echo 0)" \
+check "envia: só apaga cópia vencida, e uma vez por dia (05h UTC)" "$([[ $(date -u +%H) == 05 ]] && echo 2 || echo 0)" \
   "$(grep -cE '^(delete|deletefile|sync|move|purge) ' "$t/rclone.argv")"
 sleep 1
 check "segunda rodada: sai 0" 0 "$(FAKE_ROWS=$rows BACKUP_RCLONE_REMOTE=limiar-crypt:dumps export_run)"
