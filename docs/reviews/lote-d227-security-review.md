@@ -1,6 +1,6 @@
 # Revisão do Security: lote D-227
 
-**Agente:** Security & Anti-Cheat · **Decisão:** D-230 · **Resultado:** nenhum veto e nenhum achado Médio, Alto ou Crítico. Os dois PRs estão aprovados, sem condição
+**Agente:** Security & Anti-Cheat · **Decisão:** D-230 · **Resultado:** nenhum veto e nenhum achado Médio, Alto ou Crítico. Os quatro PRs estão aprovados, sem condição
 
 O veredito vale só para o SHA da tabela. Commit depois dele pede nova conferência da diferença.
 
@@ -8,17 +8,20 @@ O veredito vale só para o SHA da tabela. Commit depois dele pede nova conferên
 |---|---|---|---|
 | #267 | `/admin` só local (P-690), ambiente errado com perfil de produção (P-694) e quem apresentou a compra em dúvida (P-695) | **Aprovado**, CI verde | `0f66813` |
 | #268 | Contrato servidor–app sem conta de fichas no app (P-28, P-29, P-30, P-40, P-142, P-151) | **Aprovado**, CI verde | `2b98b88` |
+| #270 | Política e formulário de dados: quem apresentou a compra em dúvida (P-720) | **Aprovado**, CI verde | `bc0ac1b` |
+| #271 | App no contrato novo e `TableSnapshot.ending` (P-710) | **Aprovado**, CI verde | `5802b7a` |
 
-**Ordem de merge:** os dois PRs juntos, porque o texto do `docs/03` do código do #267 (D-229) está no #268. Este PR vem depois deles.
+O #267 e o #268 entraram juntos, porque o texto do `docs/03` do código do #267 (D-229) estava no #268. O #270 e o #271 não dependem um do outro.
 
 ## Achados
 
 | ID | Sev. | Achado | Correção pedida |
 |---|---|---|---|
-| SEC-R267-01 (P-720) | Baixo | A Política §4.3 lista os dados da compra e não diz que gravamos a conta que **apresentou** uma compra em dúvida, que pode não ser a dona dela | Uma frase na §4.3, antes de publicar a Política |
+| SEC-R267-01 (P-720) | Baixo | A Política §4.3 lista os dados da compra e não diz que gravamos a conta que **apresentou** uma compra em dúvida, que pode não ser a dona dela | **Corrigido** no #270: Política §4.3 e formulário §2 |
 | SEC-R267-02 (P-721) | Info | Com o ambiente escrito errado **e** sem banco, a api sobe com a carteira em memória. Conferido com `Prod`: o aviso sai no log, e o login de convidado e o `/dev/token` respondem `404`, então nenhum jogador entra | Aceito na v1.0 |
 | SEC-R267-03 | Info | O #267 sozinho deixa o código à frente do `docs/03` | Os dois PRs entram juntos |
-| SEC-R268-01 (P-740) | Info | O `04` ficava atrás do contrato: A2.3 dizia que o erro tem "só `code` e texto genérico", e agora há `error.reason`; A7.2 não citava o aviso aos jogadores da mesa suspensa | **Corrigido** neste PR, que entra depois do #268 |
+| SEC-R268-01 (P-740) | Info | O `04` ficava atrás do contrato: A2.3 dizia que o erro tem "só `code` e texto genérico", e agora há `error.reason`; A7.2 não citava o aviso aos jogadores da mesa suspensa | **Corrigido** no #269 |
+| SEC-R271-01 | Info | O aviso de mesa cobre a mesa inteira e pede um toque em `ENTENDI`, também na vez do jogador, com o relógio correndo. Na manutenção, a mão em curso ainda vale fichas | Nenhuma obrigatória. Se o playtest incomodar, trocar o véu por uma faixa que não bloqueie os botões |
 
 ## Respostas pedidas
 
@@ -40,6 +43,18 @@ O veredito vale só para o SHA da tabela. Commit depois dele pede nova conferên
 - **`error.reason`:** lista fechada de dois valores, só na resposta a quem pediu a recompra.
 - **P-50 (estouro da própria mão):** **confirmo a decisão, não entra.** O `04` A2.1 já deixa o dono somar as próprias cartas para exibir, e o app usa a soma só no tremor, no som e na vibração. Um sinal do servidor antes do showdown criaria um dado oculto novo para proteger, sem ganho. A P-50 pode sair.
 
+### #270
+
+- O texto bate com o código: só App Store, só compra recusada em dúvida, a primeira conta, a hora e se outra também enviou. Na exclusão sai só a ligação com a conta.
+- Os prazos (§10), a base legal e a seção de exclusão (§11) continuam verdadeiros sem mudança.
+
+### #271
+
+- **`ending`:** só os dois horários que o `HandEnded` já mandou a todos, e só com a mão liquidada. É igual para todos os assentos e não depende de carta. Nas outras fases é `null`.
+- **Regra de ouro 1:** o app copia `stack`, `handContrib` e `status`, e manda o `halfPotTo` ou o `potTo` que veio no `legal`. As contas antigas só rodam contra um servidor sem os campos. A passagem para `Payout` usa o relógio do servidor e muda só a tela.
+- **Aviso de mesa:** o texto é do app; a mensagem do servidor não vai à tela. Aviso de outra mesa e código desconhecido são ignorados, e o aviso não manda nada ao servidor.
+- **P-50:** o estouro e o "SALVO!" não mudaram.
+
 ## O que foi conferido
 
 - **#267:**
@@ -51,11 +66,17 @@ O veredito vale só para o SHA da tabela. Commit depois dele pede nova conferên
   - Violação real injetada, durante a mão e entre mãos: um aviso só, antes do `PlayerRemoved`, sem `Resync`.
   - Os 20 arquivos de frames gravados só ganharam os campos anunciados.
   - Seis mutações (fim da mão, teto do atalho, aposta devolvida, aviso a todas as mesas, sem aviso e valor que depende de carta), todas pegas.
-- **Os dois PRs juntos, com este:** sem conflito de texto com a `main` em `e8d7cd1`. O backend dos dois PRs combinados passou em 2.024 testes, 0 falhas, inclusive os 205 do `Limiar.Engine.Tests`. Este PR só mexe em docs.
+- **#270:** `site/build.py --check` e os testes do site verdes; o HTML traz o mesmo parágrafo.
+- **#271:**
+  - As 967 linhas das 20 gravações de frames só ganharam o campo `ending`, preenchido apenas em `Showdown` e `Payout`.
+  - Projeções, arquitetura, gravações e contrato: 191 testes do servidor, 0 falhas.
+  - App com Flutter 3.50.4: 1.619 de 1.621 testes verdes na suíte inteira. Os dois que falharam (tela de licenças e uma imagem de referência da confirmação de saída) falham igual na `main` sem o PR quando a suíte roda dividida em duas partes, e passam sozinhos e no CI. Não são do #271 (P-741).
+  - Nove mutações (duas no `ending`; no app, soma de fichas, devolução em dobro, fim da mão, `Payout` antes da hora, aviso de outra mesa, atalho trocado e motivo ignorado), todas pegas.
+- **#267 e #268 juntos, com o #269:** sem conflito de texto com a `main` em `e8d7cd1`. O backend dos dois PRs combinados passou em 2.024 testes, 0 falhas, inclusive os 205 do `Limiar.Engine.Tests`. O #269 só mexe em docs.
 
 ## Não provado
 
 - Nada foi feito em VPS, loja ou banco reais, e nenhum ensaio saiu de localhost.
 - `/admin` por `[::1]`: o container do ensaio não tem IPv6. Coberto só por teste.
-- O app não foi rodado aqui. A tolerância do app da `main` foi conferida por leitura do código e pelo CI do #268, com os DTOs já regenerados.
+- Nada do app foi visto em aparelho: o aviso de mesa e a passagem para `Payout` têm só testes e imagens de referência.
 - O `limiar.caddy` não foi validado com o Caddy; só os comentários mudaram.
