@@ -33,7 +33,7 @@ Regras para gerar as páginas: os comentários HTML (`<!-- … -->`) não aparec
 - **`{{DOCUMENTO_DO_VENDEDOR}}` e `{{ENDERECO_DO_VENDEDOR}}`** (Termos §5; **obrigatórios para o lançamento**): **o repositório é público**, então CPF, CNPJ e endereço **nunca** entram em arquivo, commit, PR ou mensagem. São preenchidos só na página publicada, fora do git, depois da decisão pessoa física ou empresa (P-569). `site/verificar.py` recusa publicar enquanto sobrar `{{`, e o HTML já preenchido (`site/preencher.py`, fora do repositório) não volta para ele.
 - **`{{ID_DO_EDITOR_ADMOB}}`** (`app-ads.txt`): preenchido do mesmo jeito. A lista dos três marcadores fica em [`site/marcadores.json`](../../site/marcadores.json).
 - **Cópia externa no Google Cloud Storage** (D-192; Política §9): a seção diz região, prazo e proteções. **Só publicar com o bucket configurado como em `infra/README.md`** (região `us-east1`, sem exclusão reversível, sem acesso público, regra de ciclo de vida aos 29 dias). Se o destino mudar, a §9 muda junto.
-- **⏳ Em construção** (`<!-- M4-Txx -->`): descreve função que o app ainda não tem (compra: M4-T39/T40; prazos que dependem dela ou da lista de contas excluídas, P-541). Quem entrega a task tira o ⏳. **Antes de enviar às lojas (M4-T16), procurar `⏳` e `Em construção`: não pode sobrar nada que o build não faça.**
+- **⏳ Em construção** (`<!-- M4-Txx -->`): descreve função que o app ainda não tem (hoje, só os dois prazos das listas enviadas de hora em hora, P-541). Quem entrega a task tira o ⏳. **Antes de enviar às lojas (M4-T16), procurar `⏳` e `Em construção`: não pode sobrar nada que o build não faça.**
 - **A venda de fichas é lançada ligada** (decisão do PO, 2026-12-24). Por isso os dois campos do vendedor, acima, são **obrigatórios para o lançamento**. Existe uma chave no servidor para desligar a venda (`02` §8.9); se ela for usada de forma duradoura, os textos precisam ser revistos.
 - **`politica-das-lojas.md` e `docs/02` §8 são da M4-T38** e os prazos e a exclusão, da M4-T33 (`03` §3.8). Se esses PRs mudarem antes do merge, os textos mudam junto.
 
@@ -76,13 +76,13 @@ Fontes citadas: [LGPD](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/
 | R3 | **ECA Digital e autodeclaração.** Se o jogo for "equivalente" a jogo de azar, a lei pede verificação de idade sem autodeclaração, e o sinal da loja pode ser autodeclarado. Sem sinal, um menor joga (não compra) | Média, com a M4-T43 no build; Alta sem ela | Sinal de idade da loja a cada abertura (opção B, D-205; `politica-das-lojas.md` §7.4). O que sobra é risco conhecido, decisão do PO; rever antes de 2027-03-17 (P-597) |
 | R4 | **Venda de fichas apostáveis** pode ser discutida como jogo de azar (Contravenções, art. 50) | Alta | O PO decidiu lançar com a venda ligada: risco conhecido, decisão do PO (P-567). A chave do servidor desliga a venda se preciso |
 | R5 | Legítimo interesse para o contato com o Google e o anúncio não personalizado não foi confirmado pela ANPD para kits de anúncio | Baixa | Pedir consentimento também no Brasil (menos receita) se a ANPD orientar diferente |
-| R6 | A Política promete prazos que **o código ainda não limpa** (marcados ⏳). Publicar com o ⏳ é honesto; tirar o ⏳ sem a limpeza, não | Média | Limpeza diária feita na M4-T33 (`limiar_purge_personal_data`, `03` §5.1). Seguem com ⏳ os prazos da compra (M4-T39) e a lista de contas excluídas (P-541) |
+| R6 | A Política promete prazos que **o código ainda não limpa** (marcados ⏳). Publicar com o ⏳ é honesto; tirar o ⏳ sem a limpeza, não | Média | Limpeza diária feita na M4-T33 (`limiar_purge_personal_data`, `03` §5.1). Os prazos da compra também (M4-T39). Seguem com ⏳ as duas listas enviadas de hora em hora: contas excluídas e reembolsos à mão (P-541) |
 | R7 | Marca "Limiar" com conflito aberto (`busca-de-marca.md`) | Alta | P-11 |
 | R8 | **E-mails de atendimento num Gmail comum.** O que a pessoa escreve fica no Google, que pode guardá-lo fora do Brasil, sem contrato de tratamento de dados nem cláusulas-padrão. O volume é pequeno e é a própria pessoa que envia (nome no jogo, código da conta e a mensagem) | Baixa | E-mail com contrato de tratamento de dados (por exemplo, Google Workspace, pago). Sem isso, risco conhecido, decisão do PO |
 
 ## Prazos de guarda (o PO aprova no PR)
 
-São os mesmos da `03` §3.8.8. A limpeza diária existe desde a M4-T33; faltam os prazos da compra (M4-T39) e a lista de contas excluídas (P-541).
+São os mesmos da `03` §3.8.8. A limpeza diária existe desde a M4-T33 e cobre os prazos da compra (M4-T39); falta ligar as listas de hora em hora (P-541).
 
 | Dado | Prazo proposto | Motivo |
 |---|---|---|
@@ -137,3 +137,4 @@ São os mesmos da `03` §3.8.8. A limpeza diária existe desde a M4-T33; faltam 
 | 2026-12-25 | D-212 | Conta no app pronta (M4-T33, M4-T34): saem os ⏳ de salvar e excluir conta e dos prazos já limpos. Política §4.4 e formulário: o kit do Play Games liga na abertura e coleta uso e diagnóstico também do convidado (P-632). Política §4.3, §10 e §11: registro da compra de conta excluída não é anônimo, pedido de compra (180 dias) e atendimentos de compra (P-624) | Orquestrador |
 | 2026-12-25 | D-213 | M4-T43 (P-596): Política §2, §4.3, §5 e §6, Termos §3, FAQ, formulário de dados e R3 com a idade na abertura, marcados ⏳ até o código entrar. O formulário corrige: a faixa de idade não sai do aparelho | Game Designer & Economista |
 | 2026-12-25 | D-213 | M4-T43, código: saem os ⏳ da idade na abertura (Política §2, §5 e §6, Termos §3 e FAQ). Seguem com ⏳ os da compra | Mobile & Game Feel |
+| 2026-12-26 | D-215 | M4-T40: saem os ⏳ da compra (Política, Termos, FAQ e formulário); o kit de cobrança do Google entra na Política e no formulário (SEC-R253-02, P-624). Ficam com ⏳ só as duas listas da P-541 | Orquestrador |
