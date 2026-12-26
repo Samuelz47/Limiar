@@ -13,7 +13,7 @@ for v in $(compgen -e); do [[ $v == RCLONE_* || $v == BACKUP_* ]] && unset "$v";
 
 # Cópia do script numa árvore própria: ele lê o `.env` da pasta de cima, e o de verdade não pode entrar.
 mkdir -p "$t/infra/backup" "$t/bin"
-cp "$here/pg_dump.sh" "$t/infra/backup/"
+cp "$here/pg_dump.sh" "$here/restore-hold.sh" "$t/infra/backup/"
 
 cat > "$t/compose" <<'FAKE'
 #!/usr/bin/env bash
@@ -21,6 +21,13 @@ echo "$*" >> "$FAKE_COMPOSE_ARGV"
 case " $* " in
   *" pg_restore --list "*) cat >/dev/null
     for tb in chip_ledger house_ledger wallets table_escrow wallet_operations; do echo "1; 0 0 TABLE public $tb limiar_owner"; done ;;
+  # A trava (P-654). FAKE_HOLD: um estado por leitura, separados por vírgula; o último se repete. "caiu" = a consulta falha.
+  *to_regprocedure*) [[ ${FAKE_HOLD:-} != caiu ]] || exit 2; echo "${FAKE_HAS_HOLD:-t}" ;;
+  *limiar_restore_hold*) echo x >> "$FAKE_HOLD_READS"; n=$(wc -l < "$FAKE_HOLD_READS")
+    IFS=, read -ra states <<<"${FAKE_HOLD-aberta}"; (( n <= ${#states[@]} )) || n=${#states[@]}
+    st=""; (( n == 0 )) || st=${states[n - 1]}
+    [[ $st != caiu ]] || exit 2
+    echo "$st" ;;
   *" pg_dump "*) echo "PGDMP-conteudo-pessoal-do-teste" ;;
 esac
 FAKE
@@ -42,7 +49,7 @@ FAKE
 chmod +x "$t/compose" "$t/bin/curl" "$t/bin/rclone"
 
 export PATH="$t/bin:$PATH" COMPOSE_CMD="$t/compose" RCLONE_CONFIG="$t/rclone.conf" BACKUP_DIR="$t/local" \
-  BACKUP_PING_URL="http://ping.invalid/ok" FAKE_COMPOSE_ARGV="$t/compose.argv" FAKE_RCLONE_ARGV="$t/rclone.argv" FAKE_PINGS="$t/pings"
+  BACKUP_PING_URL="http://ping.invalid/ok" FAKE_COMPOSE_ARGV="$t/compose.argv" FAKE_RCLONE_ARGV="$t/rclone.argv" FAKE_PINGS="$t/pings" FAKE_HOLD_READS="$t/hold-reads"
 
 pw_plain=senha-secreta-do-teste; salt_plain=sal-secreto-do-teste; s3_secret=chave-secreta-do-provedor
 pw=$("$real_rclone" obscure "$pw_plain"); salt=$("$real_rclone" obscure "$salt_plain")
@@ -62,7 +69,7 @@ remote_crypt() { printf '[%s]\ntype = crypt\nremote = base:%s\npassword = %s\npa
 } > "$t/rclone.conf"
 
 reset() {
-  rm -rf "$t/local" "$t/dest" "$t/dest-nomes" "$t/dest-explicito" "$t/dest-recusado" "$t/pings" "$t/compose.argv" "$t/rclone.argv" "$t/infra/.env" "$t/out"
+  rm -rf "$t/local" "$t/dest" "$t/dest-nomes" "$t/dest-explicito" "$t/dest-recusado" "$t/pings" "$t/hold-reads" "$t/compose.argv" "$t/rclone.argv" "$t/infra/.env" "$t/out"
 }
 run() { (cd "$t" && env ${refused_env:+"$refused_env"} "$t/infra/backup/pg_dump.sh" >"$t/out" 2>&1); echo $?; }
 check() { # nome esperado obtido
@@ -164,6 +171,48 @@ reset
 check "cópia remota corrompida: falha" 1 "$([[ $(FAKE_CORROMPE="$t/corrompido" BACKUP_RCLONE_REMOTE=limiar-crypt:dumps run) != 0 ]] && echo 1 || echo 0)"
 check "cópia remota corrompida: ping de falha" 1 "$(count '^http://ping.invalid/ok/fail$' "$t/pings")"
 check "cópia remota corrompida: não diz conferida" 0 "$(count 'cópia remota conferida' "$t/out")"
+
+# ------------------------------------------------------------------ trava de restauração (P-654)
+# Cópias antigas e vencidas nos dois lados: com a trava aberta elas são apagadas, e é isso que dá valor aos casos presos.
+with_old() {
+  reset; mkdir -p "$t/local"
+  echo velho | tee "$t/local/limiar-20260101T041700Z.dump" > "$t/local/limiar-20260101T041700Z.dump.sha256"
+  touch -d '60 days ago' "$t"/local/limiar-20260101*
+  "$real_rclone" copy "$t/local" limiar-crypt:dumps
+}
+backup() { BACKUP_RCLONE_REMOTE=limiar-crypt:dumps run; }
+olds() { echo "$(find "$t/local" -name 'limiar-20260101*' | wc -l) $("$real_rclone" lsf limiar-crypt:dumps | grep -c '^limiar-20260101')"; }
+news() { echo "$(find "$t/local" -name 'limiar-*' ! -name 'limiar-20260101*' | wc -l) $("$real_rclone" lsf limiar-crypt:dumps | grep -vc '^limiar-20260101')"; }
+# held <nome> <estados> <motivo no log> <novos: local e remoto> <chamadas ao pg_dump>
+held() {
+  with_old
+  check "$1: falha" 1 "$(FAKE_HOLD=$2 backup)"
+  check "$1: diz o motivo e o que fazer" 1 "$([[ $(count "$3" "$t/out") -ge 1 ]] && echo 1 || echo 0)"
+  check "$1: só o ping de falha" "http://ping.invalid/ok/fail" "$(cat "$t/pings")"
+  check "$1: cópias antigas intactas, local e remota" "2 2" "$(olds)"
+  check "$1: arquivos novos" "$4" "$(news)"
+  check "$1: chamadas ao pg_dump" "$5" "$(count ' pg_dump ' "$t/compose.argv")"
+}
+with_old; check "trava aberta: sai 0" 0 "$(backup)"
+check "trava aberta: as vencidas saem dos dois lados" "0 0" "$(olds)"
+check "trava aberta: dump e sha256 nos dois lados" "2 2" "$(news)"
+
+for st in old future missing; do held "presa ($st)" $st "fechada \($st\).*A api não abre" "0 0" 0; done
+held "trava ilegível" caiu "não deu para ler a trava" "0 0" 0
+held "trava sem resposta" "" "não deu para ler a trava" "0 0" 0
+held "trava com resposta estranha" "talvez" "fechada \(talvez\)" "0 0" 0
+FAKE_HAS_HOLD=f held "banco sem a trava" aberta "run --rm --build migrate" "0 0" 0
+# A trava fecha no meio: entre a checagem e o fim do dump, e entre o dump e a limpeza.
+held "presa durante o dump" aberta,old "dump descartado: trava" "0 0" 1
+held "ilegível depois do dump" aberta,caiu "dump descartado: não deu" "0 0" 1
+held "contas sumiram durante o dump" aberta,vazio "dump descartado: as contas sumiram" "0 0" 1
+held "presa durante o envio" aberta,aberta,old "a limpeza não rodou: trava" "2 2" 1
+
+# Banco sem nenhuma conta: a trava não se aplica. O dump sai, mas não vale como motivo para apagar as cópias anteriores.
+with_old; check "sem contas: sai 0" 0 "$(FAKE_HOLD=vazio backup)"
+check "sem contas: dump nos dois lados" "2 2" "$(news)"
+check "sem contas: cópias antigas intactas" "2 2" "$(olds)"
+with_old; check "a primeira conta chega durante o dump: sai 0" 0 "$(FAKE_HOLD=vazio,aberta backup)"
 
 # A lista de contas excluídas usa a mesma checagem de destino (P-541). Roda daqui para entrar no mesmo job do CI.
 echo "== test-deletions.sh"

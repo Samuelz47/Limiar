@@ -11,7 +11,7 @@ fails=0
 for v in $(compgen -e); do [[ $v == RCLONE_* || $v == BACKUP_* || $v == FAKE_* || $v == COMPOSE_CMD ]] && unset "$v"; done
 
 mkdir -p "$t/infra/backup" "$t/bin"
-cp "$here/export-deletions.sh" "$here"/reapply-deletions.* "$here"/release-restore-hold.* "$t/infra/backup/"
+cp "$here/export-deletions.sh" "$here/restore-hold.sh" "$here"/reapply-deletions.* "$here"/release-restore-hold.* "$t/infra/backup/"
 cat > "$t/compose" <<'FAKE'
 #!/usr/bin/env bash
 echo "$*" >> "$FAKE_ARGV"
@@ -19,6 +19,7 @@ case " $* " in
   *" ps "*"--status ${FAKE_API_STATE:-nenhum}"*) echo abc123 ;;
   *" ps "*) ;;
   *server_heartbeat*) [[ -z ${FAKE_DB_DOWN:-} ]] || exit 2; echo "${FAKE_STATE:-old 0 0}" ;;
+  *to_regprocedure*) [[ -z ${FAKE_DB_DOWN:-} ]] || exit 2; echo "${FAKE_HAS_HOLD:-t}" ;;
   *limiar_restore_hold*) [[ -z ${FAKE_DB_DOWN:-} ]] || exit 2; echo "${FAKE_HOLD-aberta}" ;;
   *" -f - "*) cat > "$FAKE_SQL" ;;
   *purchase_admin*) [[ -z ${FAKE_COMPRAS:-} ]] || printf '%b\n' "$FAKE_COMPRAS" ;;
@@ -92,6 +93,10 @@ for hold in old future missing ""; do
   check "trava fechada (${hold:-sem resposta}): nada enviado" 0 "$(find "$t/dest" -type f 2>/dev/null | wc -l)"
   check "trava fechada (${hold:-sem resposta}): ping de falha" "http://ping.invalid/ok/fail" "$(cat "$t/pings")"
 done
+
+reset; check "banco sem a trava: falha" 1 "$(FAKE_HAS_HOLD=f FAKE_ROWS=$rows BACKUP_RCLONE_REMOTE=limiar-crypt:dumps export_run)"
+check "banco sem a trava: diz para migrar" 1 "$(grep -c 'run --rm --build migrate' "$t/out")"
+check "banco sem a trava: nada enviado" 0 "$(find "$t/dest" -type f 2>/dev/null | wc -l)"
 
 # Banco sem nenhuma conta: não sai lista vazia com a data de hoje, e o monitor não dá alarme falso.
 reset; check "sem contas: sai 0" 0 "$(FAKE_HOLD=vazio BACKUP_RCLONE_REMOTE=limiar-crypt:dumps export_run)"
