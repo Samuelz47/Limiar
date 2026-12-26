@@ -58,7 +58,7 @@ A pessoa bloqueada não alcança o botão do app: a exclusão é a do pedido pel
    lim conta-excluir-agendar.sql -v conta=<uuid> -v prova=<codigo|tema|recibo|mes-e-loja>
    ```
    A espera é de **7 dias** com código, tema ou recibo, e **30 dias** só com mês e loja.
-3. **Passada a data**, rode o `achar` de novo. `NENHUMA conta`: foi excluída. Conta `active` sem data agendada: o pedido foi cancelado no app, ou caiu por uso (pedido sem o código).
+3. **Passada a data**, rode o `achar` de novo. `NENHUMA conta`: foi excluída, ou está presa no meio da exclusão (`deleting` há mais de 24 h gera o alerta 4732). Conta `active` sem data agendada: o pedido foi cancelado no app, ou caiu por uso (pedido sem o código).
 
 **Cuidado:** a conta bloqueada pela idade não mostra o aviso "Pediram a exclusão desta conta". Se o pedido foi de outra pessoa, o dono não tem como cancelar no app, só por e-mail (§6). Sem o código, confira bem os dois fatos antes de agendar.
 

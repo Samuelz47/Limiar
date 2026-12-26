@@ -103,7 +103,7 @@ const String _ios =
 const String _server = '--dart-define=SERVER_URL=https://api.example.test';
 
 /// Vendedor fictício (P-655).
-const String _document = '--dart-define=SELLER_DOCUMENT=000 (ficticio)';
+const String _document = '--dart-define=SELLER_DOCUMENT=111.111.111-11';
 const String _address = '--dart-define=SELLER_ADDRESS=Rua Ficticia, 0';
 
 void main() {

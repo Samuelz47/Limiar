@@ -6,7 +6,9 @@
 #   - SELLER_DOCUMENT e SELLER_ADDRESS, cada um exatamente uma vez, com pelo menos uma letra ou
 #     número e sem marcador por preencher (`{{…}}`, `<…>`): sem eles o `prod` sai com a venda de
 #     fichas desligada, sem aviso (`seller_info.dart`; P-655). SELLER_NAME é opcional (o app tem um
-#     padrão), mas, se vier, segue a mesma regra: vazio também desliga a venda. São dados pessoais:
+#     padrão), mas, se vier, segue a mesma regra: vazio também desliga a venda. Documento e endereço
+#     seguem ainda os formatos de `site/marcadores.json`, e documento só de zeros é recusado
+#     (SEC-R258-01). São dados pessoais:
 #     nenhuma recusa imprime o valor. **Use um arquivo JSON fora do repositório**, para eles não
 #     ficarem no histórico do terminal;
 #   - ADMOB_REWARDED_ANDROID e ADMOB_REWARDED_IOS, cada um exatamente uma vez, no formato de bloco
@@ -180,6 +182,15 @@ check_seller() {
   if [[ "$1" == *'{{'* || "$1" == '<'* ]]; then
     refuse "$key ainda é o marcador; preencha com o dado real."; return 1
   fi
+  # Mesmos formatos de `site/marcadores.json`; o do endereço conta caracteres, não bytes de UTF-8.
+  local document='^[0-9A-Z./-]{11,18}$' zeros='^[0./-]+$' cont=$'[\x80-\xbf]' chars
+  chars="${1//$cont/}"
+  case "$key" in
+    SELLER_DOCUMENT)
+      [[ "$1" =~ $document && ! "$1" =~ $zeros ]] || { refuse "$key fora do formato de CPF ou CNPJ (000.000.000-00 ou 00.000.000/0000-00), ou só de zeros."; return 1; } ;;
+    SELLER_ADDRESS)
+      [[ ${#chars} -ge 10 && ${#chars} -le 200 && "$1" != *[{}\<\>]* && "$1" != *'['* && "$1" != *']'* ]] || { refuse "$key fora do formato: de 10 a 200 caracteres, sem chaves, colchetes nem <>."; return 1; } ;;
+  esac
 }
 
 # Um ID de bloco Rewarded por plataforma: exatamente um, real (nunca o publisher de teste).
@@ -213,7 +224,7 @@ self_test() {
     if [[ "$got" != "$want" ]]; then echo "FALHA: esperado $want com: $*" >&2; fail=1; fi
   }
   # Vendedor fictício (P-655); nunca dado real aqui.
-  local D='--dart-define=SELLER_DOCUMENT=000.000.000-00 (ficticio)'
+  local D='--dart-define=SELLER_DOCUMENT=111.111.111-11'
   local E='--dart-define=SELLER_ADDRESS=Rua Ficticia, 0, Cidade Exemplo'
   # `ok3` leva tudo o que o release exige; cada `err` abaixo muda uma coisa só.
   local ok3=("$F" "$S" "$A" "$I" "$D" "$E")
@@ -294,6 +305,15 @@ self_test() {
   expect err "${base4[@]}" --dart-define=SELLER_DOCUMENT "$E"
   expect ok  "${ok3[@]}" '--dart-define=SELLER_NAME=Pessoa Ficticia'
   expect err "${ok3[@]}" '--dart-define=SELLER_NAME=Pessoa A' '--dart-define=SELLER_NAME=Pessoa B'
+  # Formatos do site (SEC-R258-01).
+  for v in x 1234567890 000.000.000-00 00.000.000/0000-00 '111.111.111-11 x' 1111111111111111111; do
+    expect err "${base4[@]}" "--dart-define=SELLER_DOCUMENT=$v" "$E"
+  done
+  for v in x 'Rua A, 1' '[PO] endereco a preencher' 'Rua Ficticia {0}' 'Rua Ficticia <0>' a$'\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9' "$(printf 'a%.0s' {1..201})"; do
+    expect err "${base4[@]}" "$D" "--dart-define=SELLER_ADDRESS=$v"
+  done
+  expect ok  "${base4[@]}" --dart-define=SELLER_DOCUMENT=11.111.111/1111-11 "$E"
+  expect ok  "${base4[@]}" "$D" "--dart-define=SELLER_ADDRESS=a$(printf '\xc3\xa9%.0s' {1..199})"
   # Nenhuma recusa imprime o valor, nem quando ele cai no argumento errado.
   local secret=segredo-000 out
   for v in "--dart-define=SELLER_DOCUMENT=$secret" "--dart-define=SELLER_ADDRESS=<$secret" "--dart-define-from-file=SELLER_ADDRESS=$secret" "-DSELLER_DOCUMENT=$secret"; do
@@ -304,7 +324,7 @@ self_test() {
   local tmp; tmp="$(mktemp -d)"
   local ua='"ADMOB_REWARDED_ANDROID":"ca-app-pub-1111111111111111/2222222222"'
   local ui='"ADMOB_REWARDED_IOS":"ca-app-pub-1111111111111111/3333333333"'
-  local ud='"SELLER_DOCUMENT":"000 (ficticio)"'
+  local ud='"SELLER_DOCUMENT":"111.111.111-11"'
   local ue='"SELLER_ADDRESS":"Rua Ficticia, 0"'
   local seller="$ud,$ue"
   local base="\"FLAVOR\":\"prod\",\"SERVER_URL\":\"https://x\",$ua,$ui,$seller"

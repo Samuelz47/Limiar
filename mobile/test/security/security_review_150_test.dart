@@ -198,7 +198,7 @@ void main() {
       '--dart-define=ADMOB_REWARDED_ANDROID=ca-app-pub-1111111111111111/2222222222',
       '--dart-define=ADMOB_REWARDED_IOS=ca-app-pub-1111111111111111/3333333333',
       // Vendedor fictício (P-655).
-      '--dart-define=SELLER_DOCUMENT=000 (ficticio)',
+      '--dart-define=SELLER_DOCUMENT=111.111.111-11',
       '--dart-define=SELLER_ADDRESS=Rua Ficticia, 0',
     ];
     ProcessResult check(List<String> extra) =>
