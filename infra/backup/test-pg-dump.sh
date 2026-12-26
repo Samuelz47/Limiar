@@ -214,6 +214,36 @@ check "sem contas: dump nos dois lados" "2 2" "$(news)"
 check "sem contas: cópias antigas intactas" "2 2" "$(olds)"
 with_old; check "a primeira conta chega durante o dump: sai 0" 0 "$(FAKE_HOLD=vazio,aberta backup)"
 
+# Produção nova (P-685): sem contas e sem histórico, sucesso nas duas rodadas, mesmo já havendo o dump vazio de ontem.
+reset
+check "produção nova: 1ª rodada sai 0" 0 "$(FAKE_HOLD=vazio backup)"
+touch -d '1 day ago' "$t"/local/limiar-*
+sleep 1
+check "produção nova: 2ª rodada sai 0" 0 "$(FAKE_HOLD=vazio backup)"
+check "produção nova: dois dumps nos dois lados" "4 4" "$(news)"
+check "produção nova: só pings de sucesso" 2 "$(count '^http://ping.invalid/ok$' "$t/pings")"
+check "produção nova: nenhum ping de falha" 0 "$(count '/fail$' "$t/pings")"
+
+# Banco esvaziado depois de um backup com contas: falha, sem dump e sem apagar nada.
+emptied() { # nome
+  : > "$t/pings"; : > "$t/compose.argv"; rm -f "$t/hold-reads"
+  local before; before="$(olds) $(news)"
+  check "$1: falha" 1 "$(FAKE_HOLD=vazio backup)"
+  check "$1: diz o motivo" 1 "$(count 'já houve backup com contas' "$t/out")"
+  check "$1: só o ping de falha" "http://ping.invalid/ok/fail" "$(cat "$t/pings")"
+  check "$1: nenhum dump" 0 "$(count ' pg_dump ' "$t/compose.argv")"
+  check "$1: cópias intactas, local e remota" "$before" "$(olds) $(news)"
+}
+with_old; check "antes de esvaziar: backup com contas sai 0" 0 "$(backup)"
+# As cópias com contas envelhecem além de BACKUP_KEEP_DAYS: a marca não depende delas.
+touch -d '60 days ago' "$t"/local/limiar-*
+emptied "esvaziado"
+emptied "esvaziado, dia seguinte"
+rm -f "$t"/local/limiar-*; emptied "esvaziado, sem dump local"
+# Quem atualizou antes de a marca existir: a lista de exclusões prova que houve contas.
+with_old; mkdir -p "$t/local/exclusoes"; : > "$t/local/exclusoes/exclusoes-20260101T004100Z.csv"
+emptied "esvaziado, só com lista de exclusões"
+
 # A lista de contas excluídas usa a mesma checagem de destino (P-541). Roda daqui para entrar no mesmo job do CI.
 echo "== test-deletions.sh"
 PATH="${PATH#"$t/bin:"}" bash "$here/test-deletions.sh" || fails=$((fails + 1))

@@ -173,8 +173,12 @@ o monitor avisa e nenhuma cópia antiga é apagada, nem na VPS nem no destino. O
 | `trava de restauração fechada` | Libere ("A api não abre", abaixo), suba a api e rode `./backup/pg_dump.sh` à mão |
 | `o banco não tem a trava de restauração` | `docker compose run --rm --build migrate` e rode de novo. Banco recém-restaurado: siga antes "Restaurar" |
 | `não deu para ler a trava` | Veja se o postgres está no ar |
+| `sem nenhuma conta, mas já houve backup com contas` | O banco foi trocado ou recriado: siga "Restaurar". Só se a produção recomeçou vazia de propósito, apague `.com-contas` e a pasta `exclusoes/` em `BACKUP_DIR` |
 | `as contas sumiram durante o backup` | O banco foi trocado ou recriado: siga "Restaurar" |
 | `a limpeza não rodou` | O dump de hoje foi guardado. Trate o motivo que vem na mesma linha |
+
+Produção nova, ainda sem nenhuma conta, faz o backup e avisa sucesso (P-685). A marca `.com-contas` fica em `BACKUP_DIR`: numa VPS
+nova, com o disco vazio, o script não tem como saber que já houve contas.
 
 Resolva em dias: o bucket apaga as cópias aos 29 dias, com o banco preso ou não.
 

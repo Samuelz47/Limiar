@@ -14,6 +14,10 @@
 # trava antes do dump, depois dele e antes da limpeza; fechada, ausente ou ilegível, falha, avisa o monitor e não apaga nada. Quem
 # apaga as cópias no Google Cloud é o bucket, que não conhece a trava: resolva em dias, não em semanas.
 #
+# Banco sem nenhuma conta: produção nova faz o dump e avisa sucesso, sem apagar cópia antiga. Se já houve backup com contas (a
+# marca $BACKUP_DIR/.com-contas, que a limpeza não apaga, ou uma lista do export-deletions.sh), elas sumiram: falha, avisa o monitor
+# e não faz dump (P-685).
+#
 # Configuração (infra/.env, todas opcionais exceto o destino):
 #   BACKUP_RCLONE_REMOTE       remoto `crypt` do rclone, ex.: limiar-crypt:dumps (sem isto o script FALHA, a menos que
 #                              BACKUP_ALLOW_LOCAL_ONLY=1: backup só na própria VPS não é backup)
@@ -101,6 +105,13 @@ require_open() {
   log "FALHOU (rc=1). Nenhuma cópia antiga foi apagada"; ping_fail; rm -f "${tmp:-}"; exit 1
 }
 require_open "nenhum dump feito"
+# Mesma regra do export-deletions.sh. As listas dele também valem como prova: cobrem quem atualizou antes de a marca existir.
+had_accounts=$dir/.com-contas
+if [[ $hold == vazio ]] && { [[ -e $had_accounts ]] || compgen -G "$dir/exclusoes/exclusoes-*.csv" >/dev/null; }; then
+  log "o banco está sem nenhuma conta, mas já houve backup com contas em $dir: ele foi recriado ou trocado? Nenhum dump feito (infra/README.md, \"Restaurar\")"
+  log "FALHOU (rc=1). Nenhuma cópia antiga foi apagada"; ping_fail; exit 1
+fi
+started=$hold
 
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 file="$dir/limiar-$stamp.dump"; tmp="$file.part"
@@ -117,6 +128,7 @@ done
 # O banco pode ter sido trocado, ou a trava ter fechado, durante o dump. Só depois disto o arquivo ganha nome de backup.
 require_open "dump descartado"
 mv "$tmp" "$file"
+[[ $started != aberta ]] || : > "$had_accounts"
 (cd "$dir" && sha256sum "$(basename "$file")" > "$(basename "$file").sha256")
 log "ok $(du -h "$file" | cut -f1), sha256 $(cut -c1-16 "$file.sha256")…"
 
