@@ -112,6 +112,32 @@ public sealed class PurchaseSqlTests(ManualAdjustFixture fx, ITestOutputHelper o
         await CheckAsync();
     }
 
+    /// <summary>SEC-R300-01: lançamento da compra em conta alheia é erro também depois de essa conta ser excluída; compra de conta excluída, não.</summary>
+    [Fact]
+    public async Task The_purchase_audit_still_accuses_a_stray_entry_of_a_deleted_account()
+    {
+        await using var db = new PgDatabase(fx.AppConnectionString);
+        var (buyer, stray, gone) = (await db.NewUserAsync(0), await db.NewUserAsync(0), await db.NewUserAsync(0));
+        await BuyAsync(db, buyer, "GPA.r300-1");
+        await BuyAsync(db, gone, "GPA.r300-2");
+        async Task DeleteAsync(string user)
+        {
+            await db.ExecAsync($"SELECT limiar_request_deletion('{user}', 'app', NULL, NULL)");
+            await db.ExecAsync($"SELECT limiar_finalize_deletion('{user}')");
+        }
+        await DeleteAsync(gone);
+        Assert.Matches(@"(?s)== A4 .*?\(0 rows\)", await RunAsync("economy-queries.sql"));
+
+        var id = await db.ScalarAsync("SELECT id FROM purchases WHERE store_transaction_id = 'GPA.r300-1'");
+        await db.ExecAsync($"UPDATE wallets SET balance = 70 WHERE user_id = '{stray}'; INSERT INTO chip_ledger (user_id, delta, balance_after, reason, ref_id, idempotency_key) VALUES ('{stray}', 70, 70, 'chip_purchase', 'iap:{id}', 'r300:{stray}')");
+        var accused = $@"(?s)== A4 .*?\n +outra conta +\| +{id} +\| {stray}";
+        Assert.Matches(accused, await RunAsync("economy-queries.sql"));
+        await DeleteAsync(stray);
+        Assert.Matches(accused, await RunAsync("economy-queries.sql"));
+        // O ledger não se edita: some a compra, para os outros testes do banco.
+        await fx.SuperuserAsync($"DELETE FROM purchases WHERE id = {id}");
+    }
+
     [Fact]
     public async Task IAP_41_the_receipt_is_a_fact_only_for_the_account_that_bought()
     {

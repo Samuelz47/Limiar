@@ -52,6 +52,9 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
         /// <summary>Dúvida ainda sem decisão: a loja não devolveu e o PO não liberou.</summary>
         public bool Open => Doubtful && StoreRefundedAt is null && ReleasedAt is null;
 
+        /// <summary>Devolvida antes do crédito e sem conta conhecida: se a Apple desfizer, vira dúvida (P-661).</summary>
+        public bool VoidedWithoutAccount => Store == StorePurchase.Apple && State == "voided" && UserId is null && DeviceMark is null && !IsTest;
+
         /// <summary>Creditada na conta que o PO escolheu: a que o app abriu guarda a abertura enquanto tem conta (P-662).</summary>
         public bool Manual => Store == StorePurchase.Apple && UserId is not null && IntentId is null && DeviceMark is null;
 
@@ -195,18 +198,18 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
             // Travada antes de carteira e compra, como toda conta (03 §5.2): a exclusão dela não passa entre a leitura e a gravação.
             var seen = p.Store == StorePurchase.Apple && presenter is { } a && await LockReceivingAsync(c, tx, a, ct) ? presenter : null;
             var r = await ApplyOnceAsync(c, tx, p, now, limits, ct);
-            if (seen is { } account && r is { Outcome: ChipPurchaseOutcome.Rejected, Id: { } id }) await PresentAsync(c, tx, id, account, now, ct);
+            if (seen is { } account && r is { Outcome: ChipPurchaseOutcome.Rejected or ChipPurchaseOutcome.Refunded, Id: { } id }) await PresentAsync(c, tx, id, account, now, ct);
             return r;
         }, _ => true, ct);
     }
 
     /// <summary>
-    /// Grava quem apresentou a compra em dúvida: só o aparelho que comprou tem o número da transação, então é o melhor sinal de quem pagou
+    /// Grava quem apresentou a compra em dúvida, ou a anulada que pode virar uma (o app a finaliza e não a reenvia, SEC-R300-02): só o aparelho que comprou tem o número da transação, então é o melhor sinal de quem pagou
     /// (SEC-R262-01). Vale a primeira conta; de outra, fica só que houve.
     /// </summary>
     private static async Task PresentAsync(NpgsqlConnection c, NpgsqlTransaction tx, long id, Guid account, DateTimeOffset now, CancellationToken ct)
     {
-        if (await ReadLockedAsync(c, tx, id, ct) is not { Open: true } row) return;
+        if (await ReadLockedAsync(c, tx, id, ct) is not { } row || !(row.Open || row.VoidedWithoutAccount)) return;
         if (row.PresentedAt is null) await SetAsync(c, tx, row, "presented_by = @u, presented_at = @now", ct, P("u", account), P("now", now));
         else if (row.PresentedBy != account && !row.PresentedByOthers) await SetAsync(c, tx, row, "presented_by_others = true", ct);
     }
@@ -530,6 +533,8 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
                 return new RefundResult(RefundStatus.FinalRefusal, row.Info());
             await MoveAsync(c, tx, account, row.Chips, before + row.Chips, LedgerReason.ChipPurchase, row, row.Ref, ct);
             var after = await SettleDebtAsync(c, tx, account, row.Ref, ct);
+            // "Paga e não creditada" (4802) que ainda não saiu perdeu o sentido: a consulta deste comando pode tê-la descoberto (SEC-R300-03).
+            await SetAsync(c, tx, row, $"alerts_sent = alerts_sent | (alerts_due & {(int)PurchaseAlerts.NotCredited})", ct);
             // Já gravada, a consulta seguinte não a veria como novidade: o 4810 sai com o crédito.
             if (row.PartialRefund is not null) await SetAsync(c, tx, row, Due(PurchaseAlerts.PartialRefund), ct);
             return warnings with { Balance = after, DebtPaid = before + row.Chips - after };

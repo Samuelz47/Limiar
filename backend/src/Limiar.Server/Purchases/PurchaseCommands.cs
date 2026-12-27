@@ -206,7 +206,7 @@ public static class PurchaseCommands
             {
                 await SayAsync($"Crédito: {credited.Chips} fichas na conta {account}. Abateu de dívida: {r.DebtPaid}. Saldo: {r.Balance}.");
                 if (credited.PartialRefund is { } part) await SayAsync($"ATENÇÃO: a Apple já devolveu {Percent(part)} do valor desta compra, e o comando credita o pacote inteiro.");
-                if (credited.PresentedAt is null) await SayAsync("ATENÇÃO: nenhum app apresentou esta transação desde que isso é gravado. Peça ao jogador para abrir o app nessa conta e rode o ensaio de novo.");
+                if (credited.PresentedAt is null) await SayAsync("ATENÇÃO: nenhum app apresentou esta transação desde que isso é gravado. Peça ao jogador para abrir o app nessa conta e rode o ensaio de novo. Se a compra já tinha sido devolvida, o app pode tê-la encerrado e não a reenvia: decida pelo recibo.");
                 else if (credited.PresentedBy != account) await SayAsync($"ATENÇÃO: quem apresentou a transação foi {Presenter(credited)}, e não a conta indicada.");
                 if (credited.PresentedByOthers) await SayAsync("ATENÇÃO: mais de uma conta apresentou esta transação.");
                 if (r.DebtBefore > 0) await SayAsync($"ATENÇÃO: a conta tinha dívida de {r.DebtBefore} fichas de reembolso; depois do crédito, resta {r.DebtBefore - r.DebtPaid}.");

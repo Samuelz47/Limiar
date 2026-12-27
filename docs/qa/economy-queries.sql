@@ -322,7 +322,8 @@ ORDER BY dia DESC, user_id;
 -- A4 · Compras x ledger (03 §3.9.15; deve voltar vazio)
 --   lancamentos: Σ do ledger da conta da compra com ref_id = iap:<id> tem de ser as fichas creditadas - o que já foi retirado
 --   troca:       na conta errada de um crédito manual trocado (P-662), a mesma soma tem de ser o que ela ainda deve
---   outra conta: nenhuma outra conta pode ter ficado com ficha da compra (a excluída fica fora: o saldo dela saiu do jogo)
+--   outra conta: nenhuma outra conta pode ter ficado com ficha da compra. A excluída só fica fora se a compra já trocou de conta ou a perdeu
+--                (o saldo dela saiu do jogo com a dívida); sem troca, lançamento em conta alheia é erro mesmo depois da exclusão
 --   divida:      conta com dívida de fichas, de reembolso ou de troca, não pode ter saldo
 -- Compra de conta excluída fica fora: a conta saiu dela, e o ledger não muda.
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -340,7 +341,8 @@ WHERE p.swapped_from IS NOT NULL
   AND p.swap_debt <> (SELECT COALESCE(sum(l.delta), 0) FROM chip_ledger l WHERE l.ref_id = 'iap:' || p.id AND l.user_id = p.swapped_from)
 UNION ALL
 SELECT 'outra conta', p.id, l.user_id, 0, sum(l.delta)
-FROM purchases p JOIN chip_ledger l ON l.ref_id = 'iap:' || p.id JOIN users u ON u.id = l.user_id AND u.status <> 'deleted'
+FROM purchases p JOIN chip_ledger l ON l.ref_id = 'iap:' || p.id JOIN users u ON u.id = l.user_id
+  AND (u.status <> 'deleted' OR (p.swap_count = 0 AND p.user_id IS NOT NULL))
 WHERE l.user_id IS DISTINCT FROM p.user_id AND l.user_id IS DISTINCT FROM p.swapped_from
 GROUP BY p.id, l.user_id HAVING sum(l.delta) <> 0
 UNION ALL

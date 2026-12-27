@@ -1017,6 +1017,38 @@ public sealed class PurchaseStoreTests(ManualAdjustFixture fx) : IClassFixture<M
         await AuditAsync(b, 0, 0);
     }
 
+    /// <summary>SEC-R300-02 e 03: o app encerra a anulada e não a reenvia; e quem já recebeu não vira alerta de não creditada.</summary>
+    [Fact]
+    public async Task IAP_54_the_presenter_of_a_voided_purchase_is_kept_and_a_late_4802_is_dropped()
+    {
+        var (b, other) = (await BuyerAsync(), await BuyerAsync());
+        var (sale, id) = await VoidedAsync();
+        var refunded = sale with { Money = StoreMoney.Refunded };
+        Assert.Equal(ChipPurchaseOutcome.Refunded, (await PresentAsync(refunded, b.User)).Outcome);
+        await PresentAsync(refunded, other.User);
+        await ApplyAsync(sale);
+        var info = await InfoAsync(sale);
+        Assert.Equal((true, b.User, true), (info.InDoubt, info.PresentedBy, info.PresentedByOthers));
+
+        Assert.Equal((int)PurchaseAlerts.NotCredited, await DueAsync(id, PurchaseAlerts.NotCredited));
+        await CreditAsync(id, b.User, confirm: false); // ensaio não cala o alerta
+        Assert.Equal((int)PurchaseAlerts.NotCredited, await DueAsync(id, PurchaseAlerts.NotCredited));
+        Assert.Equal(RefundStatus.Ok, await CreditAsync(id, b.User));
+        Assert.Equal(0, await DueAsync(id, PurchaseAlerts.NotCredited));
+
+        // Fora: a de teste, a de conta conhecida e a de conta que saiu.
+        var (test, testId) = await VoidedAsync(s => s with { IsTest = true });
+        var owner = await BuyerAsync();
+        var known = Sale(await IntentAsync(owner, "apple"), "apple", money: StoreMoney.Refunded);
+        var knownId = (await ApplyAsync(known)).Id!.Value;
+        await PresentAsync(test with { Money = StoreMoney.Refunded }, b.User);
+        await PresentAsync(known, b.User);
+        await LeaveAsync(owner);
+        await FinishAsync(owner);
+        await PresentAsync(known, b.User);
+        foreach (var n in new[] { testId, knownId }) Assert.Equal(1, await RowsAsync(n, "state = 'voided' AND presented_at IS NULL AND presented_by IS NULL"));
+    }
+
     [Fact]
     public async Task IAP_54_racing_a_reversed_purchase_credits_at_most_once()
     {
@@ -1657,6 +1689,38 @@ public sealed class PurchaseStoreTests(ManualAdjustFixture fx) : IClassFixture<M
         for (var i = 0; await _db.ScalarAsync($"SELECT count(*) FROM pg_stat_activity WHERE {(int)other.ProcessID} = ANY(pg_blocking_pids(pid))") == 0; i++)
         {
             Assert.True(i < 200, "a volta do reembolso não esperou pela dívida");
+            await Task.Delay(50);
+        }
+        Assert.Equal(id, await InOtherAsync($"SELECT id FROM purchases WHERE id = {id} FOR UPDATE SKIP LOCKED"));
+        await tx.CommitAsync();
+        Assert.Equal(RefundStatus.Ok, (await undo).Status);
+        await AuditAsync(b, 0, 0);
+    }
+
+    /// <summary>O mesmo com a dívida mais antiga vinda de uma troca de conta (SEC-R300-04): ela também é travada antes da compra nova.</summary>
+    [Fact]
+    public async Task IAP_56_giving_back_a_refund_waits_for_the_older_swap_debt_without_holding_the_newer_purchase()
+    {
+        var (b, right) = (await BuyerAsync(), await BuyerAsync());
+        var (_, olderId) = await ManualAsync(b);
+        var (_, id) = await BuyAsync(b, "apple");
+        Assert.Equal(RefundStatus.Ok, (await Store.StartRefundAsync(id, _now, Po, true, _now, Limits)).Status);
+        await _db.SetBalanceAsync(b.Id, 0);
+        Assert.Equal(RefundStatus.Ok, await SwapAsync(olderId, b, right));
+        await AuditAsync(b, 0, 5_000);
+
+        await using var other = await _db.DataSource.OpenConnectionAsync();
+        await using var tx = await other.BeginTransactionAsync();
+        async Task<object?> InOtherAsync(string sql)
+        {
+            await using var cmd = new NpgsqlCommand(sql, other, tx);
+            return await cmd.ExecuteScalarAsync();
+        }
+        await InOtherAsync($"SELECT id FROM purchases WHERE id = {olderId} FOR UPDATE");
+        var undo = Store.UndoRefundAsync(id, Po, true, _now);
+        for (var i = 0; await _db.ScalarAsync($"SELECT count(*) FROM pg_stat_activity WHERE {(int)other.ProcessID} = ANY(pg_blocking_pids(pid))") == 0; i++)
+        {
+            Assert.True(i < 200, "a volta do reembolso não esperou pela dívida da troca");
             await Task.Delay(50);
         }
         Assert.Equal(id, await InOtherAsync($"SELECT id FROM purchases WHERE id = {id} FOR UPDATE SKIP LOCKED"));

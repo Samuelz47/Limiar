@@ -348,6 +348,7 @@ recebeu, e o pacote fica preso no aparelho. No Google não há o que fazer: o di
    e data têm de bater com a tela. Se a tela já mostra uma conta, só ela pode receber. O ensaio do `creditar` pergunta à Apple se o dinheiro está conosco.
    `apresentada por` é a conta do primeiro aparelho que trouxe a transação, e só o aparelho que comprou tem o número dela: é o melhor
    sinal de quem pagou, mas não é prova. Tem de ser a conta que o jogador informou. Se diz `nenhum app ainda`, peça que ele abra o app e olhe de novo.
+   Se continuar assim numa compra que a Apple devolveu e depois desfez, o app já a encerrou e não a reenvia: decida só pelo recibo.
    Em `not_paid`, abra também o App Store Connect: o produto tem de ser *Consumable* e sem oferta. Corrija lá, ou a próxima compra cai no mesmo caso.
 3. **Escolha:**
 ```bash
@@ -372,7 +373,7 @@ que você fez com `lc creditar`; compra que o app creditou é de quem comprou e 
 lc creditar --id 7 --conta <uuid certa> --trocar-de <uuid errada> --operador po --motivo 'uuid trocado no comando de ontem'   # repita com --confirmar
 ```
 - Se a conta errada já gastou, sai o que ela tem e o resto vira dívida dela: tudo o que ganhar abate, e ela não compra enquanto dever. O
-  ensaio mostra quanto. Avise as duas pessoas.
+  ensaio mostra quanto. Avise as duas pessoas, sem dizer a uma o código, o nome nem o pagamento da outra.
 - `repasse suspeito … a MESMA que vai receber`: as fichas podem já ter ido para a conta certa pela mesa. Não confirme; chame o Security.
 - `a compra não tem mais conta`: a conta errada foi excluída. Só resta o jogador pedir o reembolso à Apple.
 - Ao refazer os comandos depois de restaurar um backup, dois `creditar` da mesma compra são uma troca: vale a conta do último. Se a tela
