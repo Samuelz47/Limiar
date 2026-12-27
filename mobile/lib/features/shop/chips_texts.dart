@@ -53,7 +53,9 @@ String ageNotice(PurchaseStoreKind store) => store == PurchaseStoreKind.google
     : kAgeNotice;
 
 const String kSeatedNotice = 'Saia da mesa para comprar fichas.';
-const String kDebtNotice = 'Há fichas a devolver de um reembolso.';
+
+/// Sem dizer a origem: a dívida vem de reembolso ou de troca de conta (`02` §8.6.3).
+const String kDebtNotice = 'Sua conta tem uma dívida de fichas.';
 String debtRemaining(int chips) =>
     'Faltam ${fullChips(chips)} fichas. Até quitar, toda ficha que entrar abate a dívida.';
 const String kSuspendedNotice =
@@ -120,7 +122,7 @@ String noticeText(
 ) => switch (n.kind) {
   PurchaseNoticeKind.credited =>
     'Compra confirmada: +${fullChips(n.chips ?? 0)} fichas.'
-        '${n.debtPaid > 0 ? ' ${fullChips(n.debtPaid)} fichas abateram a dívida de um reembolso.' : ''}',
+        '${n.debtPaid > 0 ? ' ${fullChips(n.debtPaid)} fichas abateram sua dívida de fichas.' : ''}',
   PurchaseNoticeKind.alreadyCredited => kAlreadyNotice,
   PurchaseNoticeKind.pending => kPendingNotice,
   PurchaseNoticeKind.canceled => kCanceledNotice,
@@ -145,7 +147,8 @@ String refusalText(PurchaseNotice n) {
     case 'SEATED':
       return n.message ?? kSeatedNotice;
     case 'CHIP_DEBT':
-      return n.message ?? kDebtNotice;
+      // a `message` do servidor cita reembolso (P-784)
+      return kDebtNotice;
     case 'PURCHASES_SUSPENDED':
       return n.message ?? kSuspendedNotice;
     case 'PURCHASE_LIMIT':
