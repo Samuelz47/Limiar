@@ -1871,24 +1871,24 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 
 ### 7.1 Servidor de produção (P-793, D-267)
 
-**Estado:** desenho pronto, nada montado. As tasks são a M4-T45 a M4-T49 (`06`). **Decisão aberta do PO (P-797):** produção na mesma VPS do staging ou numa VPS separada. O desenho vale nos dois casos; o que muda está marcado com **(a)** mesma VPS e **(b)** VPS separada.
+**Estado:** desenho pronto, nada montado. As tasks são a M4-T45 a M4-T49 (`06`). **Decisão do PO em 2026-12-27 (P-797):** produção na **mesma VPS do staging**, com a api em `api.limiar.mastsoft.tech`. O que foi comparado e as condições dessa escolha estão no fim desta seção.
 
 #### Nomes próprios
 
-Hoje o `infra/` só comporta um Limiar por máquina. Uma segunda cópia com os mesmos nomes não sobe ao lado do staging, ela o **substitui**: o compose reconhece o ambiente pelo nome do projeto, então um `up` na segunda pasta recriaria os containers do staging com o `.env` da produção, em cima do banco do staging. Os nomes de produção valem também em (b), onde não há colisão: o comando de um ambiente não funciona no outro por engano, e mudar de VPS depois não troca nome nenhum.
+Hoje o `infra/` só comporta um Limiar por máquina. Uma segunda cópia com os mesmos nomes não sobe ao lado do staging, ela o **substitui**: o compose reconhece o ambiente pelo nome do projeto, então um `up` na segunda pasta recriaria os containers do staging com o `.env` da produção, em cima do banco do staging. Por isso tudo tem nome próprio, que continua valendo se a produção mudar de VPS um dia.
 
 | O quê | Staging (não muda) | Produção | Como se separa |
 |---|---|---|---|
-| Domínio | `staging.limiar.mastsoft.tech` | `api.limiar.mastsoft.tech` (proposta; o PO confirma na M4-T47) | `LIMIAR_DOMAIN` |
+| Domínio | `staging.limiar.mastsoft.tech` | `api.limiar.mastsoft.tech` (confirmado pelo PO) | `LIMIAR_DOMAIN` |
 | Pasta do código e `.env` | `/srv/limiar` | `/srv/limiar-prod` | um clone por ambiente |
 | Projeto do compose | `limiar` | `limiar-prod` | `COMPOSE_PROJECT_NAME` no `.env`, que vence o `name:` do arquivo. Separa também o volume `pgdata` e a rede `internal` |
-| Imagens | `limiar-api`, `limiar-migrate` | `limiar-prod-api`, `limiar-prod-migrate` | `LIMIAR_API_IMAGE` e `LIMIAR_MIGRATE_IMAGE` já existem; **falta** o `deploy.sh` deixar de citar `limiar-api` por extenso. Com a mesma etiqueta em (a), um build do staging entraria na produção no próximo `up` |
-| Rede da borda | `edge-limiar` | `edge-limiar-prod`, com sub-rede própria | **falta:** o nome é fixo no compose e no `infra/proxy` |
+| Imagens | `limiar-api`, `limiar-migrate` | `limiar-prod-api`, `limiar-prod-migrate` | `LIMIAR_API_IMAGE` e `LIMIAR_MIGRATE_IMAGE` já existem; **falta** o `deploy.sh` deixar de citar `limiar-api` por extenso. Com a mesma etiqueta, um build do staging entraria na produção no próximo `up` |
+| Rede da borda | `edge-limiar` | `edge-limiar-prod`, com sub-rede própria | **falta:** o nome é fixo no compose |
 | IPs fixos (borda e api) | os de hoje | outros, na sub-rede nova | `PROXY_IP` e `API_EDGE_IP` já existem. `PROXY_IP` errado junta todos os jogadores num IP só |
 | Alias da api | `limiar-api` | `limiar-prod-api` | **falta:** fixo no compose e nas rotas. Repetido na mesma rede, a borda dividiria os jogadores entre os dois servidores |
-| Rota | `limiar.yaml` | `limiar-prod.yaml` no Traefik, `limiar-prod.caddy` no Caddy | **falta:** só o domínio é trocado no modelo. No Traefik, os nomes de rota, serviço e middleware também têm de ser outros, porque valem para todos os arquivos da pasta |
+| Rota | `limiar.yaml` | `limiar-prod.yaml` | **falta:** só o domínio é trocado no modelo. Os nomes de rota, serviço e middleware também têm de ser outros, porque valem para todos os arquivos da pasta |
 | Backup, estado do monitor e do deploy, logs | `/var/backups/limiar`, `/var/lib/limiar-*`, `/var/log/limiar-*` | os mesmos com `limiar-prod` | `BACKUP_DIR`, `ALERT_STATE_DIR` e `ALERT_LOG` já existem; os do deploy só valem por variável de ambiente |
-| Cron | crontab do `root` | `/etc/cron.d/limiar-prod` | arquivo próprio: o roteiro atual do alerta apaga do crontab toda linha do `integrity-watch.sh`, e em (a) apagaria a do outro ambiente |
+| Cron | crontab do `root` | `/etc/cron.d/limiar-prod` | arquivo próprio: o roteiro atual do alerta apaga do crontab toda linha do `integrity-watch.sh`, inclusive a do outro ambiente |
 
 O staging fica como está: sem variável nova no `.env` dele, o compose e as rotas gerados têm de sair iguais aos de antes.
 
@@ -1903,10 +1903,9 @@ O staging fica como está: sem variável nova no `.env` dele, o compose e as rot
 #### Rede, borda e memória
 
 - Nenhum container publica porta. Só a borda publica 80 e 443; SSH só por chave. Access log desligado, porque o JWT vai na URL do WebSocket.
-- **(a)** A borda é o Traefik do Coolify, que ganha a rede `edge-limiar-prod` com IP fixo. Mudar as redes dele recria o proxy e derruba por instantes **todos** os projetos da VPS. O IP vive na configuração do proxy e se perde se alguém a redefinir no painel.
-- **(b)** A borda é o Caddy de `infra/proxy`, só do Limiar, sem Coolify.
-- **IPv6 (P-691):** o domínio só ganha `AAAA` com a borda em IPv6 conferida. A rede do `infra/proxy` é só IPv4, então em (b) o domínio nasce **sem** `AAAA`.
-- **Memória:** os limites da tabela do §7 valem **por ambiente**. (a) Dois ambientes e o site somam 2 × (900 + 512) + 64 = **2.888 MB**, fora o Coolify, os outros projetos e o build do .NET, que o staging repete a cada merge: medir a sobra antes. (b) 900 + 512 + 128 (Caddy) = **1.540 MB**, ou 1.604 MB se o site for junto. Cabe em 2 GB com swap, mas o build roda com a api no ar: 4 GB dão folga.
+- A borda é o Traefik do Coolify, que entra na rede `edge-limiar-prod` com IP fixo. Mudar as redes dele recria o proxy e derruba por instantes **todos** os projetos da VPS: fazer fora do horário de jogo. O IP vive na configuração do proxy e se perde se alguém a redefinir no painel; aí caem os dois ambientes.
+- **IPv6 (P-691):** a borda já foi conferida no staging, mas ganha uma rede nova. Repetir a conferência antes de o domínio ganhar `AAAA`.
+- **Memória:** os limites da tabela do §7 valem **por ambiente**. Os dois e o site somam 2 × (900 + 512) + 64 = **2.888 MB**, fora o Coolify, os outros projetos e o build do .NET, que o staging repete a cada merge que mexe no servidor. **Medir a memória livre antes de montar**, também durante um build. Se não couber, a decisão volta ao PO.
 
 #### Backup, exclusões e alerta
 
@@ -1915,39 +1914,50 @@ Os mesmos scripts do staging, com destino e avisos próprios:
 - **Lista de exclusões** de hora em hora, no mesmo remoto (P-541).
 - **Três monitores separados** dos do staging: backup, lista de exclusões e silêncio do alerta.
 - **Alerta no Telegram** (P-190): bot próprio. A mensagem leva o domínio, então dá para ver de qual ambiente veio.
-- **Cópia da hospedagem:** ela traz a VPS **inteira** de volta. Em (a), restaurar por causa do staging também volta a produção no tempo, com as compras feitas desde então. A Política (§4.7 e §9) diz que o servidor e essas cópias ficam **no Brasil** e que elas são semanais: em (b), a VPS nova cumpre isso ou a Política muda antes.
+- **Cópia da hospedagem:** ela traz a VPS **inteira** de volta. Restaurá-la por causa do staging também volta a produção no tempo, com as compras feitas desde então. Por isso, com a produção no ar, problema só do staging se resolve pelo dump dele, nunca por essa cópia.
 
 #### Trava de restauração
 
 É a mesma (§3.8.6), e cada banco tem a sua. Na produção:
 - api parada por mais de 1 hora só volta com liberação registrada do operador; nenhum script a libera;
 - o ensaio de fechar e liberar é feito no staging (P-653) antes de a produção receber jogadores;
-- dump de um ambiente nunca é restaurado no outro. Os remotos separados fazem o do staging nem abrir com a senha da produção.
+- dump de um ambiente nunca é restaurado no outro. Os remotos separados reduzem o engano, mas os dois ficam na mesma máquina: conferir o nome do remoto antes de restaurar.
 
 #### Como uma versão chega à produção
 
 O merge na `main` atualiza **só** o staging. Para a produção, o PO escolhe a versão e roda um comando na VPS:
 
 1. A versão é um commit da `main` que já rodou no staging. O script não consegue provar esse uso; ele pergunta, e o PO responde.
-2. Na VPS de produção, o PO roda `infra/deploy-producao.sh <commit>` (M4-T46).
+2. Na VPS, em `/srv/limiar-prod`, o PO roda `infra/deploy-producao.sh <commit>` (M4-T46).
 3. O script **recusa** se: não houver um terminal com alguém digitando; o ambiente não for `Production`; o commit não estiver na `main`, comparada pelo nome completo e sem tags (D-250); for mais velho que o que está no ar; o `ci-backend` não tiver aprovado aqueles arquivos; ou houver arquivo alterado à mão.
 4. Ele mostra a versão no ar, a nova, os commits entre elas e as migrações que vão rodar. **A aprovação é o PO digitar o começo do commit novo.** Não há opção para pular.
 5. Segue a ordem do staging: backup terminado, código, imagens, drain, monitor, api parada, migração, api nova, papéis do banco e `smoke.sh`. Falhou antes de parar a api, a antiga continua. Falhou depois, volta a imagem anterior, e vale o prazo de 1 hora da trava.
 6. **Diferença do staging:** se o monitor alertar, o script guarda o log e pede nova confirmação. Sem ela, reinicia a api antiga e para.
 
-O GitHub não tem chave, segredo nem workflow da produção, e o `infra/deploy.sh` continua respondendo `RECUSADO` nela (`04` A6). Mudança no `.env`, na borda ou no cron é feita à mão, com o PO.
+O GitHub não tem chave, segredo nem workflow da produção, e o `infra/deploy.sh` continua respondendo `RECUSADO` na pasta dela (`04` A6). **Isso barra engano, não ataque:** a chave do staging leva a root na mesma máquina (P-752 e P-798, abaixo). Mudança no `.env`, na borda ou no cron é feita à mão, com o PO.
 
-#### Mesma VPS ou VPS separada
+#### Decisão: mesma VPS do staging (P-797)
 
-| | (a) Mesma VPS do staging | (b) VPS separada |
+| | (a) Mesma VPS do staging: **escolhida pelo PO** | (b) VPS separada: recomendada na comparação |
 |---|---|---|
-| **Risco** | **Alto.** Quem faz merge na `main` manda no staging como root, e portanto na produção: a P-752 reabre como Alta e o risco aceito deixa de valer. O item do `04` A6 também exige que a VPS de produção não tenha a chave do Actions, o que aqui **não se cumpre** com o deploy automático ligado (P-798). Um build, um disco cheio, uma mudança no proxy ou uma restauração por causa do staging atinge quem joga | O staging e os outros projetos ficam fora do alcance. A P-752 continua aceita. Sobra o risco da própria máquina |
-| **Trabalho** | Sem máquina nova. Mexer no proxy de todos os projetos, medir a memória e resolver a P-752 e a P-798 antes | Preparar uma máquina (SSH, firewall, Docker, swap, Caddy) e manter dois sistemas atualizados. A borda Caddy não tem uso real desde a mudança para o Traefik: o `smoke.sh` tem de passar nela |
-| **Custo** | Nenhuma mensalidade nova, se a memória couber | Mais uma mensalidade de VPS; o PO vê o preço no site da hospedagem |
+| **Risco** | **Alto.** Quem faz merge na `main` manda no staging como root, e portanto na produção. Um build, um disco cheio, uma mudança no proxy ou uma restauração por causa do staging atinge quem joga | O staging e os outros projetos ficam fora do alcance |
+| **Trabalho** | Sem máquina nova. Mexer no proxy de todos os projetos e cumprir as condições abaixo | Preparar uma máquina e manter dois sistemas atualizados |
+| **Custo** | Nenhuma mensalidade nova, se a memória couber | Mais uma mensalidade de VPS |
 
-**Recomendação: (b)**, na mesma hospedagem, em data center no Brasil, com 4 GB (mínimo de 2 GB). A produção guarda compras com dinheiro real, e em (a) a segurança dela passa a depender de cada merge na `main`. **A escolha é do PO (P-797).** Começar em (a) e mudar depois é possível: o domínio é o mesmo, então o app não muda, mas a mudança exige parar a api, levar o banco e liberar a trava.
+O PO escolheu (a) em 2026-12-27, sabendo da recomendação por (b). **Condições antes de montar (M4-T47):**
+1. **P-752 reaberta como Alta:** o risco aceito em D-249 não vale com a produção nesta VPS.
+2. **P-798 resolvida pelo Security:** o `04` A6 exige a VPS de produção sem a chave do Actions, e a do staging a tem.
+3. **Memória livre medida**, com folga para os 1.412 MB da produção.
 
-O site público (`limiar.mastsoft.tech`) não entra nesta escolha: a M4-T41 o publica na VPS do staging. Se ele deve acompanhar a produção em (b) é a P-799.
+**Opções para a P-798** (o Security decide; a ordem não é preferência):
+
+| Opção | O que muda | O que sobra |
+|---|---|---|
+| Aprovação do PO no ambiente `staging` do GitHub, sem que administrador a pule | Nenhum merge chega à VPS sem um toque do PO. Responde também à P-752 | A chave continua na VPS, então o texto do A6 teria de mudar. O commit aprovado ainda roda como root ao lado da produção |
+| Desligar o deploy automático e tirar a chave da VPS | Cumpre o A6 como está escrito. O staging passa a ser atualizado à mão | Mais trabalho a cada versão. O código da `main` ainda roda como root quando o PO atualiza. Só pausar pela variável `DEPLOY_STAGING` não basta: a chave fica, e quem controla o repositório religa |
+| Isolar o staging na mesma máquina, sem root e com Docker próprio | O deploy automático continua, e a chave deixa de levar a root | Desenho e task novos, a provar com a borda do Coolify. O texto do A6 também teria de mudar. As falhas de disco e de memória continuam comuns |
+
+**Mudança futura para uma VPS separada:** o domínio e os nomes são os mesmos, então o app não muda. É preciso preparar a máquina e a borda dela, parar a api, levar o banco, liberar a trava de restauração e trocar o DNS. A hospedagem no Brasil e as cópias semanais têm de continuar como a Política diz (§4.7 e §9), ou ela muda antes. Pede task própria.
 
 ## Changelog
 | Data | ID | Resumo | Autor |
@@ -2021,4 +2031,4 @@ O site público (`limiar.mastsoft.tech`) não entra nesta escolha: a M4-T41 o pu
 | 2026-12-27 | D-250 | §7 (Security revisa): correções da revisão do deploy automático (P-753, P-754): nomes completos no git, espera do backup, pasta de estado e prazo dos logs, texto neutro do monitor, botão preso ao `ci-backend` verde e à pausa, fila sem cancelamento; PR com destino fora da `main` roda todo o CI | Backend & Engine Dev |
 | 2026-12-27 | D-255 | §3.9.6, §3.9.9, §3.9.10, §3.9.15 e §5.2 (Security revisa): compra anulada sem conta que a Apple volta a dar por paga vira compra em dúvida, e o `compra creditar` a resolve (P-661); `compra creditar --trocar-de` troca a conta de um crédito manual, com dívida para a conta errada que já gastou (P-662; decisão do PO, D-259); IAP-54 a IAP-57. `protocolVersion` igual | Backend & Engine Dev |
 | 2026-12-27 | D-261 | Estrutura do monorepo: o `ci-backend` monta as imagens `api` e `migrate` pelo compose, migra um PostgreSQL novo e exige `/health` 200 (`infra/ci-imagens.sh`, P-780). Sem mudança no contrato nem no servidor | Backend & Engine Dev |
-| 2026-12-27 | D-267 | §7.1 nova (P-793; Security revisa): desenho do servidor de produção: nomes, rede, rota, banco e segredos próprios, memória, backup, alerta, trava de restauração e versão que só entra por comando do PO na VPS; comparação entre mesma VPS e VPS separada, com a escolha aberta (P-797). Só spec: nada montado. Sem mudança no contrato | Backend & Engine Dev (pedido do PO) |
+| 2026-12-27 | D-267 | §7.1 nova (P-793; Security revisa): desenho do servidor de produção: nomes, rede, rota, banco e segredos próprios, memória, backup, alerta, trava de restauração e versão que só entra por comando do PO na VPS; produção na mesma VPS do staging e api em `api.limiar.mastsoft.tech` (decisão do PO, P-797), com as condições e as opções para a P-798. Só spec: nada montado. Sem mudança no contrato | Backend & Engine Dev (pedido do PO) |
