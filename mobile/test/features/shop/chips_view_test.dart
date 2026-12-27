@@ -300,7 +300,7 @@ void main() {
     };
     await tapKey(tester, 'chips-buy-chips_5k');
     expectText(
-      'Compra confirmada: +5.000 fichas. 1.200 fichas abateram a dívida de um reembolso.',
+      'Compra confirmada: +5.000 fichas. 1.200 fichas abateram sua dívida de fichas.',
     );
   });
 
@@ -366,7 +366,7 @@ void main() {
     expect(rig.shop.launches, isEmpty);
   });
 
-  testWidgets('recusa ao abrir mostra o texto do servidor e relê o estado', (
+  testWidgets('recusa por dívida usa o texto do app e relê o estado', (
     tester,
   ) async {
     final rig = Rig();
@@ -376,10 +376,23 @@ void main() {
       ..reason = 'CHIP_DEBT'
       ..chipDebt = 1200;
     await tapKey(tester, 'chips-buy-chips_5k');
-    expectText('recado CHIP_DEBT');
+    expect(find.text('recado CHIP_DEBT', skipOffstage: false), findsNothing);
     expectText(kDebtNotice);
     expectText(debtRemaining(1200));
     expect(rig.shop.launches, isEmpty);
+  });
+
+  test('CHIP_DEBT ignora a message do servidor (P-784)', () {
+    expect(
+      refusalText(
+        const PurchaseNotice(
+          PurchaseNoticeKind.refused,
+          code: 'CHIP_DEBT',
+          message: 'Há fichas a devolver de um reembolso.',
+        ),
+      ),
+      kDebtNotice,
+    );
   });
 
   testWidgets('textos de reembolsada e de outra conta (SEC-R253-05)', (
@@ -667,6 +680,38 @@ void main() {
   });
 
   group('layout', () {
+    testWidgets('textos de dívida em 360×640 texto 1,3 (P-784)', (
+      tester,
+    ) async {
+      const size = Size(360, 640);
+      final rig = Rig();
+      await show(tester, rig, textScale: 1.3);
+      rig.server.nextConfirm = <String, Object?>{
+        'status': 'credited',
+        'chips': 35000,
+        'debtPaid': 34000,
+        'balance': 1000,
+        'finish': true,
+      };
+      await tapKey(tester, 'chips-buy-chips_5k');
+      expectText(
+        'Compra confirmada: +35.000 fichas. 34.000 fichas abateram sua dívida de fichas.',
+      );
+      expectFits(tester, size);
+      rig.server
+        ..refuseIntent = (
+          409,
+          'CHIP_DEBT',
+          <String, Object?>{'chipDebt': 1000000},
+        )
+        ..reason = 'CHIP_DEBT'
+        ..chipDebt = 1000000;
+      await tapKey(tester, 'chips-buy-chips_5k');
+      expectText(kDebtNotice);
+      expectText(debtRemaining(1000000));
+      expectFits(tester, size);
+    });
+
     for (final (name, size, scale) in kScreens) {
       testWidgets(name, (tester) async {
         final rig = Rig(store: PurchaseStoreKind.apple);
