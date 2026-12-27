@@ -5,7 +5,7 @@ import Testing
 struct RunnerTests {
 
   /// MOB-08 (iOS): a tabela do docs/05 §4.9.3. A mesma lista está em `AgeSignalRuleTest.kt`.
-  /// O CI não compila iOS: rodar no Xcode, no Mac, e anexar a saída (docs/04 A6).
+  /// Roda no `ci-ios`, no simulador; a saída para o docs/04 A6 é o log dessa execução.
   @Test func ageSignalTable() {
     let table: [(lower: Int?, upper: Int?, expected: String)] = [
       // Google
