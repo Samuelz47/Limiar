@@ -1893,10 +1893,10 @@ Hoje o `infra/` só comporta um Limiar por máquina. Uma segunda cópia com os m
 
 O staging fica como está: sem variável nova no `.env` dele, o compose e as rotas gerados têm de sair iguais aos de antes.
 
-**Linha esquecida no `.env` da produção não pode passar em silêncio** (SEC-R308-03). Sem `COMPOSE_PROJECT_NAME`, o compose usa o projeto e o **banco do staging**. Sem `ASPNETCORE_ENVIRONMENT`, a api sobe como `Staging`. E um `COMPOSE_PROJECT_NAME` no terminal vence o do arquivo. Por isso, uma conferência única (M4-T45) roda antes de todo script e de todo cron da produção, e antes do primeiro `up`:
-- limpa as variáveis `COMPOSE_*` herdadas do terminal;
-- recusa se faltar ambiente, nome do projeto, imagens, rede, alias, IPs, `BACKUP_DIR`, `ALERT_STATE_DIR` ou `ALERT_LOG`, ou se algum for igual ao do staging;
-- confere o nome do projeto e do volume no resultado do `docker compose config`.
+**Linha esquecida no `.env` da produção não pode passar em silêncio** (SEC-R308-03). Sem `COMPOSE_PROJECT_NAME`, o compose usa o projeto e o **banco do staging**. Sem `ASPNETCORE_ENVIRONMENT`, a api sobe como `Staging`. E qualquer variável do terminal vence a do arquivo, não só as `COMPOSE_*`. Por isso, uma conferência única (M4-T45) roda antes de todo script e de todo cron da produção, e antes do primeiro `up`:
+- roda **dentro** do script que a chama (incluída por ele, ou chamando-o com o ambiente limpo), e descarta do terminal toda variável que o compose lê, não só as `COMPOSE_*`. Um script separado não limparia as variáveis de quem o chamou;
+- recusa se faltar ambiente, `LIMIAR_DOMAIN`, nome do projeto, imagens, rede, alias, IPs, `BACKUP_DIR`, `ALERT_STATE_DIR`, `ALERT_LOG`, a pasta de estado ou o log do deploy, ou se algum for igual ao do staging. `BACKUP_RCLONE_REMOTE` é exigido só nos scripts de backup e de exclusões, porque nasce na M4-T48;
+- confere no resultado do `docker compose config`, **sem mostrá-lo** (ele tem segredos): projeto, volume, ambiente, tokens de tester desligados, imagens, rede, alias e IPs.
 
 Do outro lado, o `deploy.sh` passa a exigir `Staging` **escrito** no `.env` (hoje aceita vazio) e a limpar só as imagens do próprio projeto. Antes desse merge, conferir que o `.env` do staging tem a linha: sem ela, o deploy recusa.
 
@@ -1905,7 +1905,7 @@ Do outro lado, o `deploy.sh` passa a exigir `Staging` **escrito** no `.env` (hoj
 - **Banco vazio e próprio**, criado pelas migrações. Nada do staging é copiado: contas, fichas e compras de teste ficam lá.
 - **Gerados na VPS de produção, nunca iguais aos do staging:** `JWT_KEY`, `PLAYER_DIRECTORY_SECRET`, `DEVICE_PEPPER` e as três senhas do banco. `DEVICE_PEPPER` e senhas vão também para o cofre do PO: perder o pepper quebra os vínculos com as lojas.
 - **`.env` de produção:** `ASPNETCORE_ENVIRONMENT=Production`, `TESTER_TOKENS_ENABLED=false`, `COMPOSE_PROFILES=db`. Dono `root`, modo `600`.
-- **Compra de fichas:** as chaves das lojas são **novas** na produção (conta de serviço do Google e chave de In-App Purchase da Apple). As que passaram pelo staging são **revogadas na loja**, e não só apagadas do `.env`: quem já leu uma chave continua com ela (SEC-R308-02, P-803). A assinatura do Pub/Sub sai do staging (§3.9.13). Loja sem chave fica com a venda fechada, e o resto funciona: serve para lançar numa loja só ou sem vender.
+- **Compra de fichas:** as chaves das lojas são **novas** na produção (conta de serviço do Google e chave de In-App Purchase da Apple). As que passaram pelo staging são **revogadas na loja**, e não só apagadas do `.env`: quem já leu uma chave continua com ela (SEC-R308-02, P-803). O mesmo vale para o segredo do Google da conta salva na loja (`GOOGLE_WEB_CLIENT_SECRET`): novo na produção, e o que passou pelo staging é desativado. A assinatura do Pub/Sub sai do staging (§3.9.13). Loja sem chave fica com a venda fechada, e o resto funciona: serve para lançar numa loja só ou sem vender.
 - **Anúncios:** os blocos reais ficam só na produção, e a URL do SSV deles aponta para o domínio dela (P-113). Sem os blocos, a produção recusa todo anúncio.
 
 #### Rede, borda e memória
@@ -1942,13 +1942,15 @@ branch da task ──PR──► staging ──CI verde──► staging atualiz
 - **A branch padrão do GitHub passa a ser a `staging`.** O deploy é disparado por `workflow_run`, que [só existe e só roda pela versão do arquivo na branch padrão](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run), com a referência dela. O ambiente `staging` do GitHub [confere essa referência](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#deployment-branches-and-tags): com a `main` de padrão, um ambiente que só aceita `staging` recusaria todo deploy. Além disso, PR novo já nasce apontado para o lugar certo. O clone da produção precisa pedir a `main` por extenso.
 - **PR de `staging` para `main`: só por merge commit**, imposto por uma regra do GitHub na `main` (o repositório aceita os três tipos). Squash e rebase dão o mesmo conteúdo, mas a `main` perde a ligação com a `staging`, e o PR seguinte repete commits antigos e entra em conflito.
 - **O app de produção** (`FLAVOR=prod`) sai de um commit da `main`; o de teste, da `staging`. O site é conteúdo de produção: depois da M4-T47, é publicado a partir de `/srv/limiar-prod`.
-- **Duas barreiras no disparo** (SEC-R308-05): com a `staging` de padrão, `github.ref` é ela em **todo** `workflow_run`, inclusive no que veio de um push na `main`. Além do filtro `branches:`, o job do deploy exige `github.event.workflow_run.head_branch == 'staging'`.
+- **Duas barreiras no disparo** (SEC-R308-05): com a `staging` de padrão, `github.ref` é ela em **todo** `workflow_run`, inclusive no que veio de um push na `main`. Além do filtro `branches:`, no ramo `workflow_run` do `if`, o job exige também `github.event.workflow_run.head_branch == 'staging'`. O ramo do botão continua exigindo `github.ref` na `staging` e o job `botao` verde.
 - **Trocar o destino de um PR** não roda o CI de novo (SEC-R287-01). Os três workflows passam a rodar também na troca de destino.
 
-**Deploy do staging, antes e depois da M4-T47** (MV-3; **proposta que o PO confirma no merge deste PR**, D-269). É o caminho mais simples e sem custo:
+**Deploy do staging, antes e depois da M4-T47** (MV-3; **decisão do PO**, D-269). É o caminho mais simples e sem custo:
 - **Até a M4-T47:** continua automático, como hoje.
 - **Antes de a produção subir:** o automático é desligado de vez. A chave sai da VPS, os segredos saem do GitHub e o `deploy-staging.yml` sai do repositório. Só pausar pela variável não basta.
 - **Depois:** o PO atualiza o staging na VPS com o mesmo `deploy.sh <commit da staging>`. Chamado por alguém num terminal, ele confere sozinho se o `ci-backend` aprovou aqueles arquivos, mostra o que muda e pede confirmação: sem o Actions, ninguém mais faz isso.
+- **Depois da M4-T47, sem terminal o `deploy.sh` recusa:** o modo do Actions sai do script junto com o workflow.
+- **A conferência do CI na VPS**, no staging e na produção, usa a consulta pública do GitHub, sem token na máquina. Sem resposta, recusa. O `conferir-ci.sh` não serve ali: ele pede token e obedece à pausa do automático.
 - **O registro do que rodou no staging é escrito pelo `deploy.sh`**, e não pelo Actions, então a conferência da produção vale nos dois modos. Por isso o staging nunca é atualizado por fora dele.
 - O código da `staging` continua rodando como root nessa hora: o PO lê o que mudou antes de confirmar.
 
@@ -1960,13 +1962,13 @@ branch da task ──PR──► staging ──CI verde──► staging atualiz
 **Ordem da virada** (sem deploy indevido e sem perder PR aberto; o PO confirma cada mudança no GitHub e na VPS):
 1. Combinar uma pausa nos merges, listar os PRs abertos e esperar a fila do deploy esvaziar. Pôr `DEPLOY_STAGING` diferente de `ligado`.
 2. Merge do PR da M4-T50 na `main`, com o deploy pausado.
-3. Criar **primeiro a regra de proteção** para o nome `staging`, igual à da `main`, e só então a branch, **nesse mesmo commit**: assim ela nunca existe desprotegida. Na `main`, acrescentar a regra que só aceita merge commit.
+3. Criar **primeiro a regra de proteção** para o nome `staging`, igual à da `main`, e só então a branch, **nesse mesmo commit**: assim ela nunca existe desprotegida. Se a regra impedir criar a branch, ajustar só a exceção de criação, nunca tirar a proteção. Na `main`, acrescentar a regra que só aceita merge commit.
 4. Trocar a branch padrão para `staging`. No ambiente `staging`, aceitar só a branch `staging`.
 5. Apontar cada PR aberto para a `staging` e conferir com a lista do passo 1. As duas branches são iguais nesse momento, então a diferença de nenhum PR muda.
 6. Na VPS, rodar o `deploy.sh` à mão com esse commit. O script antigo, que está lá, ainda confere contra a `main`, e o commit está nas duas: ele o aceita e deixa no lugar o script novo. Sem este passo, o primeiro deploy da `staging` seria recusado. Depois, pôr o clone do staging na branch `staging`.
 7. Religar `DEPLOY_STAGING` e provar com um merge pequeno na `staging`, que tem de subir, e com o PR seguinte para a `main`, que **não** pode disparar nada. O botão do deploy recusa até o `ci-backend` ficar verde uma vez na `staging`.
 
-**Desfazer a virada**, se algo der errado: pausar `DEPLOY_STAGING`; voltar a branch padrão e o ambiente `staging` para a `main`; levar à `main` o que só a `staging` tiver; apontar os PRs abertos de volta; reverter na `main` o PR da M4-T50; e atualizar a VPS à mão. O script que está lá só aceita commit da `staging`, então esta atualização segue o roteiro "Atualizar" do README.
+**Desfazer a virada**, se algo der errado: pausar `DEPLOY_STAGING`; voltar a branch padrão e o ambiente `staging` para a `main`; levar à `main` o que só a `staging` tiver; apontar os PRs abertos de volta; reverter na `main` o PR da M4-T50; e atualizar a VPS à mão. O script que está lá só aceita commit da `staging`, então é preciso pôr o clone do staging de volta na `main` e seguir o roteiro "Atualizar" do README. É a única exceção à regra de só atualizar o staging pelo `deploy.sh`.
 
 #### Como uma versão chega à produção
 
@@ -1986,11 +1988,11 @@ O merge na `staging` leva ao staging (sozinho ou por comando do PO, acima). O me
    - **Rodou lá:** o `deploy.sh` passa a registrar cada commit que ficou no ar no staging, e um deles tem de ter iguais todos os arquivos que o `ci-backend` olha. Como as duas cópias estão na mesma VPS, o script lê esse registro direto, **só como dado**: arquivo comum, linhas de 40 letras, nunca executado nem incluído. As conferências de git usam o clone da produção, nunca o do staging. Um commit que só mudou docs ou o app não gera deploy e passa pelo anterior.
 4. Com `--urgente "<motivo>"`, só as duas conferências do item 3 são dispensadas. O motivo é obrigatório, sem quebra de linha nem caractere de controle, e fica no registro da VPS. O script lembra de devolver a correção para a `staging`.
 5. Ele mostra a versão no ar, a nova, os commits entre elas e as migrações que vão rodar. **A aprovação final é o PO comparar o commit com o da tela do GitHub e digitar o começo dele.** Não há opção para pular.
-6. Segue a ordem do staging: backup terminado, código, imagens, drain, monitor, api parada, migração, api nova, papéis do banco e `smoke.sh`. Falhou antes de parar a api, a antiga continua. Falhou depois, volta a imagem anterior, e vale o prazo de 1 hora da trava.
+6. Segue a ordem do staging: backup terminado, código, imagens, drain, monitor, api parada, migração, api nova, papéis do banco e `smoke.sh`. Falhou antes de parar a api, a antiga continua. Falhou depois, volta a imagem anterior, no banco já migrado.
 7. **Diferença do staging:** se o monitor alertar, o script guarda o log e pede nova confirmação. Sem ela, reinicia a api antiga e para.
 8. **Aviso no Telegram a cada versão**, com o commit e se foi urgente (SEC-R308-08). Se o Telegram não aceitar, a versão fica e o script diz que o aviso não saiu.
 
-**Versão ruim que passou em tudo** (SEC-R308-09): o script não aceita commit mais velho, nem com `--urgente`. O PO volta a imagem anterior pelo roteiro "Voltar para a imagem anterior da api" (vale até 1 hora, pela trava) e, em seguida, faz um PR de reversão para a `main` e o sobe com `--urgente`. A reversão também volta para a `staging`.
+**Versão ruim que passou em tudo** (SEC-R308-09): o script não aceita commit mais velho, nem com `--urgente`. O PO volta a imagem anterior pelo roteiro "Voltar para a imagem anterior da api" (o limite de 1 hora vale para a api **parada**, ou para uma imagem anterior à trava) e, em seguida, faz um PR de reversão para a `main` e o sobe com `--urgente`. A reversão também volta para a `staging`. As migrações não voltam; a imagem anterior roda no banco novo.
 
 **O que é barreira e o que é cuidado.** O terminal, a confirmação e o registro do staging barram **engano**: um programa com a chave SSH do PO também abre um terminal e digita, e quem tem root escreve no registro. A barreira é o acesso: a chave que entra na produção exige toque ou biometria **a cada uso** (MV-4, SEC-R308-04).
 
@@ -2010,13 +2012,26 @@ O PO escolheu (a) em 2026-12-27 e a confirmou no mesmo dia, em definitivo, **por
 
 | | Condição | Onde |
 |---|---|---|
-| MV-1 | Só o PO chega a root: inventário de contas, chaves, painéis e serviços com poder de administrador ou controle do Docker, sem nenhum de outra pessoa nem de automação | M4-T51 |
+| MV-1 | Só o PO chega a root: inventário de contas, chaves, painéis e serviços com poder de administrador ou controle do Docker, sem nenhum de outra pessoa nem de automação | M4-T51; repetida na abertura da M4-T47 |
 | MV-2 | O código de outros projetos, ou de outra pessoa, não escolhe o que roda com poder sobre a máquina: nem disco montado, nem modo privilegiado, nem acesso ao Docker | M4-T51 |
 | MV-3 | O staging não recebe root pelo GitHub: deploy automático desligado e chave retirada | abertura da M4-T47 |
 | MV-4 | Acesso do PO por chave com toque a cada uso, uma chave reserva guardada e o console da hospedagem testado | M4-T51 |
 | MV-5 | O painel da borda é só do PO, com segundo fator e fora da internet aberta | M4-T51 |
 | MV-6 | Memória medida e limite em todos os projetos | M4-T51 |
 | MV-7 | **Aceite por escrito do PO** do que sobra: o sistema é o mesmo, então uma falha dele, da borda ou da conta da hospedagem atinge tudo; e uma máquina que já foi compartilhada não pode ser provada limpa sem reinstalar. **Ainda falta:** escolher a VPS não é esse aceite | PO |
+
+**As condições valem enquanto a produção estiver nesta máquina.** Conta, chave, projeto ou acesso ao painel novo passa antes pelo Security, e a M4-T16 confere de novo.
+
+**Abertura da M4-T47, nesta ordem:**
+1. Pausar o deploy automático e esperar a fila esvaziar.
+2. Tirar a chave da VPS e os segredos do GitHub.
+3. Remover o workflow e o modo do Actions do `deploy.sh`.
+4. Provar o deploy do staging à mão.
+5. Repetir o inventário da MV-1 e comparar com o da M4-T51: contas, grupos e regras de administrador; chaves SSH de todas as contas e configuração do SSH; tarefas agendadas e serviços; containers (modo privilegiado, discos, acesso ao Docker, portas); contas e tokens do painel da borda; o clone do staging; e os deploys do intervalo, cada um ligado a um merge que o PO reconhece.
+6. O Security confere MV-1 a MV-7.
+7. Só então montar a produção.
+
+Os passos 5 e 6 se repetem se passarem **mais de 7 dias** entre a conferência e o primeiro container da produção, ou se algum acesso mudar.
 
 Aprovar o deploy no ambiente do GitHub **não** substitui nenhuma delas: a aprovação e a mudança dessa regra podem ser feitas com a mesma credencial que faz o merge. As evidências vão ao Security fora do repositório, que é público.
 
@@ -2096,3 +2111,4 @@ Aprovar o deploy no ambiente do GitHub **não** substitui nenhuma delas: a aprov
 | 2026-12-27 | D-261 | Estrutura do monorepo: o `ci-backend` monta as imagens `api` e `migrate` pelo compose, migra um PostgreSQL novo e exige `/health` 200 (`infra/ci-imagens.sh`, P-780). Sem mudança no contrato nem no servidor | Backend & Engine Dev |
 | 2026-12-27 | D-267 | §7.1 nova (P-793; Security revisa): desenho do servidor de produção: nomes, rede, rota, banco e segredos próprios, memória, backup, alerta, trava de restauração e versão que só entra por comando do PO na VPS; produção na mesma VPS do staging e api em `api.limiar.mastsoft.tech` (decisão do PO, P-797), com as condições e as opções para a P-798; branch `staging` protegida para o staging e `main` para a produção (decisão do PO), com a ordem da virada e a correção urgente. Só spec: nada montado. Sem mudança no contrato | Backend & Engine Dev (pedido do PO) |
 | 2026-12-27 | D-269 | §7 e §7.1 (P-801, P-802; Security revisa): produção na mesma VPS em definitivo, por custo (decisão do PO), com o veto da D-268 até MV-1 a MV-7 conferidas; proposta para a MV-3 (deploy automático do staging desligado antes de a produção subir; depois, por comando do PO). Correções SEC-R308-02 a 09: chaves das lojas novas, conferência do `.env` da produção, segunda barreira no disparo, ordem e volta da virada, aviso no Telegram a cada versão e o que é barreira ou só cuidado. Sem mudança no contrato | Backend & Engine Dev (pedido do PO) |
+| 2026-12-27 | D-270 | §7.1: condições C1 a C8 da revisão do Security do #311: conferência do ambiente da produção dentro do script que a chama, segunda barreira só no ramo `workflow_run`, `deploy.sh` sem modo do Actions depois da M4-T47, consulta pública do CI, ordem da abertura da M4-T47 com o inventário repetido, condições permanentes, segredo do Google da conta, virada e limite de 1 hora da trava corrigidos. A MV-3 passa de proposta a decisão do PO (D-269); a MV-7 ainda falta. Sem mudança no contrato | Backend & Engine Dev (Security revisa) |
