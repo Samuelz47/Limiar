@@ -13,7 +13,8 @@ namespace Limiar.Persistence;
 /// muda o estado da compra, o ledger e a dívida numa transação só; quem fala com a loja é o servidor, antes de abrir a transação.
 /// <para>
 /// Ordem das travas (03 §5.2): transação da loja (ou aparelhos, na abertura) → dia de teste → <c>users</c> <c>FOR SHARE</c> →
-/// carteira → linhas de <c>purchases</c> em ordem de id, sempre relidas depois da carteira. O escrow é só lido, sem trava.
+/// carteira (na troca de conta, as duas, em ordem) → linhas de <c>purchases</c> em ordem de id, sempre relidas depois da carteira. O
+/// escrow é só lido, sem trava.
 /// </para>
 /// </summary>
 public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
@@ -22,7 +23,7 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
         id, user_id, intent_id, store, store_transaction_id, purchase_token, sku, chips, is_test, state, reject_reason, refund_via,
         refund_count, refund_debited, debt, device_mark, store_checked_at, created_at, pending_seen_at, credited_at, consumed_at,
         refunded_at, store_refunded_at, partial_refund, price_micros, currency, purchased_at, released_at,
-        presented_by, presented_at, presented_by_others
+        presented_by, presented_at, presented_by_others, swapped_from, swapped_at, swap_count, swap_debt
         """;
 
     private readonly NpgsqlDataSource _db = dataSource ?? throw new ArgumentNullException(nameof(dataSource));
@@ -31,7 +32,8 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
         bool IsTest, string State, string? RejectReason, string? RefundVia, int RefundCount, long RefundDebited, long Debt, byte[]? DeviceMark,
         DateTimeOffset CheckedAt, DateTimeOffset CreatedAt, DateTimeOffset? PendingSeenAt, DateTimeOffset? CreditedAt, DateTimeOffset? ConsumedAt,
         DateTimeOffset? RefundedAt, DateTimeOffset? StoreRefundedAt, int? PartialRefund, long? PriceMicros, string? Currency, DateTimeOffset? PurchasedAt,
-        DateTimeOffset? ReleasedAt, Guid? PresentedBy, DateTimeOffset? PresentedAt, bool PresentedByOthers)
+        DateTimeOffset? ReleasedAt, Guid? PresentedBy, DateTimeOffset? PresentedAt, bool PresentedByOthers,
+        Guid? SwappedFrom, DateTimeOffset? SwappedAt, int SwapCount, long SwapDebt)
     {
         public string Ref => $"iap:{Id}";
         public bool ViaStore => RefundVia == "store";
@@ -40,7 +42,7 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
         {
             PurchasedAt = PurchasedAt, PriceMicros = PriceMicros, Currency = Currency, StoreRefundedAt = StoreRefundedAt, ReleasedAt = ReleasedAt,
             PresentedBy = PresentedBy, PresentedAt = PresentedAt, PresentedByOthers = PresentedByOthers, PartialRefund = PartialRefund,
-            InDoubt = Open,
+            InDoubt = Open, SwappedFrom = SwappedFrom, SwappedAt = SwappedAt, SwapDebt = SwapDebt,
         };
 
         /// <summary>Recusa que pode ser erro nosso com dinheiro cobrado (03 §3.9.6). Com a marca do aparelho, a abertura foi achada: a conta saiu.</summary>
@@ -49,6 +51,15 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
 
         /// <summary>Dúvida ainda sem decisão: a loja não devolveu e o PO não liberou.</summary>
         public bool Open => Doubtful && StoreRefundedAt is null && ReleasedAt is null;
+
+        /// <summary>Devolvida antes do crédito e sem conta conhecida: se a Apple desfizer, vira dúvida (P-661).</summary>
+        public bool VoidedWithoutAccount => Store == StorePurchase.Apple && State == "voided" && UserId is null && DeviceMark is null && !IsTest;
+
+        /// <summary>Creditada na conta que o PO escolheu: a que o app abriu guarda a abertura enquanto tem conta (P-662).</summary>
+        public bool Manual => Store == StorePurchase.Apple && UserId is not null && IntentId is null && DeviceMark is null;
+
+        /// <summary>Quando as fichas chegaram à conta de agora.</summary>
+        public DateTimeOffset? DeliveredAt => SwappedAt ?? CreditedAt;
     }
 
     private sealed record Intent(Guid Id, Guid UserId, byte[] DeviceMark, DateTimeOffset CreatedAt);
@@ -146,9 +157,12 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
         return new PurchaseGates(debt, suspended, true, needed < releases.Length ? releases[needed] : null);
     }
 
+    /// <summary>Dívida de reembolso e a que uma troca de conta deixou.</summary>
     private static Task<long> DebtAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid userId, long? exclude, CancellationToken ct) =>
-        ScalarAsync<long>(c, tx, "SELECT COALESCE(sum(debt), 0)::bigint FROM purchases WHERE user_id = @u AND debt > 0 AND id <> @x",
-            ct, P("u", userId), P("x", exclude ?? 0));
+        ScalarAsync<long>(c, tx, """
+            SELECT ((SELECT COALESCE(sum(debt), 0) FROM purchases WHERE user_id = @u AND debt > 0 AND id <> @x)
+                  + (SELECT COALESCE(sum(swap_debt), 0) FROM purchases WHERE swapped_from = @u AND swap_debt > 0 AND id <> @x))::bigint
+            """, ct, P("u", userId), P("x", exclude ?? 0));
 
     /// <summary>N reembolsos que contam dentro da janela, em qualquer época: só a revisão do PO libera (02 §8.7).</summary>
     private static Task<bool> IsSuspendedAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid? userId, byte[][] marks, PurchaseLimits limits, CancellationToken ct) =>
@@ -184,18 +198,18 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
             // Travada antes de carteira e compra, como toda conta (03 §5.2): a exclusão dela não passa entre a leitura e a gravação.
             var seen = p.Store == StorePurchase.Apple && presenter is { } a && await LockReceivingAsync(c, tx, a, ct) ? presenter : null;
             var r = await ApplyOnceAsync(c, tx, p, now, limits, ct);
-            if (seen is { } account && r is { Outcome: ChipPurchaseOutcome.Rejected, Id: { } id }) await PresentAsync(c, tx, id, account, now, ct);
+            if (seen is { } account && r is { Outcome: ChipPurchaseOutcome.Rejected or ChipPurchaseOutcome.Refunded, Id: { } id }) await PresentAsync(c, tx, id, account, now, ct);
             return r;
         }, _ => true, ct);
     }
 
     /// <summary>
-    /// Grava quem apresentou a compra em dúvida: só o aparelho que comprou tem o número da transação, então é o melhor sinal de quem pagou
+    /// Grava quem apresentou a compra em dúvida, ou a anulada que pode virar uma (o app a finaliza e não a reenvia, SEC-R300-02): só o aparelho que comprou tem o número da transação, então é o melhor sinal de quem pagou
     /// (SEC-R262-01). Vale a primeira conta; de outra, fica só que houve.
     /// </summary>
     private static async Task PresentAsync(NpgsqlConnection c, NpgsqlTransaction tx, long id, Guid account, DateTimeOffset now, CancellationToken ct)
     {
-        if (await ReadLockedAsync(c, tx, id, ct) is not { Open: true } row) return;
+        if (await ReadLockedAsync(c, tx, id, ct) is not { } row || !(row.Open || row.VoidedWithoutAccount)) return;
         if (row.PresentedAt is null) await SetAsync(c, tx, row, "presented_by = @u, presented_at = @now", ct, P("u", account), P("now", now));
         else if (row.PresentedBy != account && !row.PresentedByOthers) await SetAsync(c, tx, row, "presented_by_others = true", ct);
     }
@@ -328,10 +342,12 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
 
     private static async Task<ChipPurchaseResult> RejectAsync(NpgsqlConnection c, NpgsqlTransaction tx, Row row, string reason, CancellationToken ct)
     {
-        if (row.State == "voided") // Apple desfez o reembolso, mas não há a quem creditar: o estado fica, e o PO sabe uma vez
+        if (row.State == "voided")
         {
-            await SetAsync(c, tx, row, row.IsTest ? "alerts_due = alerts_due" : DueOnce(PurchaseAlerts.NotCredited), ct);
-            return new ChipPurchaseResult(ChipPurchaseOutcome.Refunded, row.Id, row.UserId, Reason: reason);
+            if (row.IsTest) return new ChipPurchaseResult(ChipPurchaseOutcome.Refunded, row.Id, row.UserId, Reason: reason);
+            // A Apple desfez o reembolso, mas não há a quem creditar: vira recusa, e a sem conta fica em dúvida para o PO (P-661). Avisa uma vez.
+            await SetAsync(c, tx, row, "state = 'rejected', reject_reason = @r, refunded_at = NULL, store_refunded_at = NULL, " + DueOnce(PurchaseAlerts.NotCredited), ct, P("r", reason));
+            return new ChipPurchaseResult(ChipPurchaseOutcome.Rejected, row.Id, row.UserId, Reason: reason);
         }
         await SetAsync(c, tx, row, "state = 'rejected', reject_reason = @r" + (row.IsTest ? "" : ", " + Due(PurchaseAlerts.NotCredited)), ct, P("r", reason));
         return new ChipPurchaseResult(ChipPurchaseOutcome.Rejected, row.Id, row.UserId, Reason: reason);
@@ -469,7 +485,7 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
             // Até 23:59:59 do 7º dia depois do dia da entrega, em Brasília (IAP-30).
             var within = await ScalarAsync<bool>(c, tx, """
                 SELECT @r < (((@c AT TIME ZONE 'America/Sao_Paulo')::date + @d + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo')
-                """, ct, P("r", requestedAt), P("c", row.CreditedAt!.Value), P("d", limits.NoQuestionsDays));
+                """, ct, P("r", requestedAt), P("c", row.DeliveredAt!.Value), P("d", limits.NoQuestionsDays));
             var seated = await HasEscrowAsync(c, tx, user, ct);
             var lowest = await LowestCountedAsync(c, tx, user, row, balance.Value, ct);
             if (!within && seated) return new RefundResult(RefundStatus.Seated, row.Info(), lowest);
@@ -512,19 +528,69 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
             if (row.StoreRefundedAt is not null) return new RefundResult(RefundStatus.StoreRefunded, row.Info());
             if (row.UserId is null ? row.DeviceMark is not null : row.UserId != account) return new RefundResult(RefundStatus.OtherAccount, row.Info());
             if (balance is not { } before) return new RefundResult(RefundStatus.AccountClosed, row.Info());
-            // Só avisos para quem decide: nada disto recusa o crédito.
-            var debt = await DebtAsync(c, tx, account, id, ct);
-            var suspended = await IsSuspendedAsync(c, tx, account, await DeviceMarksAsync(c, tx, account, ct), limits, ct);
-            var banned = await ScalarAsync<bool>(c, tx, "SELECT status = 'banned' FROM users WHERE id = @u", ct, P("u", account));
+            var warnings = await ReceiverWarningsAsync(c, tx, row, account, limits, ct);
             if (!await ScalarAsync<bool>(c, tx, "SELECT limiar_credit_doubtful_purchase(@id, @u, @now)", ct, P("id", id), P("u", account), P("now", now)))
                 return new RefundResult(RefundStatus.FinalRefusal, row.Info());
             await MoveAsync(c, tx, account, row.Chips, before + row.Chips, LedgerReason.ChipPurchase, row, row.Ref, ct);
             var after = await SettleDebtAsync(c, tx, account, row.Ref, ct);
+            // "Paga e não creditada" (4802) que ainda não saiu perdeu o sentido: a consulta deste comando pode tê-la descoberto (SEC-R300-03).
+            await SetAsync(c, tx, row, $"alerts_sent = alerts_sent | (alerts_due & {(int)PurchaseAlerts.NotCredited})", ct);
             // Já gravada, a consulta seguinte não a veria como novidade: o 4810 sai com o crédito.
             if (row.PartialRefund is not null) await SetAsync(c, tx, row, Due(PurchaseAlerts.PartialRefund), ct);
-            var early = row.PurchasedAt is { } paid && await ScalarAsync<bool>(c, tx, "SELECT created_at > @p FROM users WHERE id = @u", ct, P("p", paid), P("u", account));
-            return new RefundResult(RefundStatus.Ok, Balance: after) { DebtPaid = before + row.Chips - after, PaidBeforeAccount = early, DebtBefore = debt, PurchasesSuspended = suspended, AccountBanned = banned };
+            return warnings with { Balance = after, DebtPaid = before + row.Chips - after };
         }, ct, account);
+
+    /// <summary>
+    /// Tira de <paramref name="from"/> um crédito que o PO fez na conta errada e o dá a <paramref name="account"/> (03 §3.9.9, P-662). O que
+    /// falta na carteira errada vira dívida dela, como no reembolso, então a compra rende um crédito líquido só. Quem chama já consultou a
+    /// Apple. Com <paramref name="from"/> na compra, a troca repetida ou simultânea encontra outra conta e recusa.
+    /// </summary>
+    public Task<RefundResult> SwapManualCreditAsync(long id, Guid from, Guid account, PurchaseOperator by, bool confirm, DateTimeOffset now, PurchaseLimits limits, CancellationToken ct = default) =>
+        CommandAsync(id, by, "creditar", confirm, now, async (c, tx, row, balance) =>
+        {
+            RefundResult Refuse(RefundStatus why) => new(why, row.Info());
+            if (row.IsTest) return Refuse(RefundStatus.TestPurchase);
+            if (row.State != "credited") return Refuse(row.StoreRefundedAt is null ? RefundStatus.WrongState : RefundStatus.StoreRefunded);
+            if (row.UserId is null) return Refuse(RefundStatus.NoAccount);
+            if (!row.Manual) return Refuse(RefundStatus.NotManual);
+            if (row.UserId != from || from == account) return Refuse(RefundStatus.OtherAccount);
+            if (row.SwapDebt > 0) return Refuse(RefundStatus.SwapPending);
+            if (balance is not { } before) return Refuse(RefundStatus.AccountClosed);
+            var wrong = await LockWalletAsync(c, tx, from, ct) ?? throw new InvalidOperationException("Compra com conta e sem carteira."); // já travada acima
+            var warnings = await ReceiverWarningsAsync(c, tx, row, account, limits, ct);
+            var debited = Math.Min(row.Chips, wrong);
+            var debt = row.Chips - debited; // o que já foi gasto não é perdoado (02 §8.6.3, D-259)
+            if (!await ScalarAsync<bool>(c, tx, "SELECT limiar_swap_manual_credit(@id, @from, @to, @debt, @now)", ct,
+                    P("id", id), P("from", from), P("to", account), P("debt", debt), P("now", now)))
+                return Refuse(RefundStatus.NotManual);
+            var key = $"iapswap:{id}:{row.SwapCount + 1}";
+            if (debited > 0) await MoveAsync(c, tx, from, -debited, wrong - debited, LedgerReason.PurchaseRefund, row, key + ":out", ct);
+            await MoveAsync(c, tx, account, row.Chips, before + row.Chips, LedgerReason.ChipPurchase, row, key + ":in", ct);
+            var after = await SettleDebtAsync(c, tx, account, key + ":in", ct);
+            return warnings with
+            {
+                Balance = after, DebtPaid = before + row.Chips - after,
+                Swap = new AccountSwap(from, debited, debt, await HasEscrowAsync(c, tx, from, ct)),
+            };
+        }, ct, account, from);
+
+    /// <summary>Só avisos para quem decide: nada disto recusa o crédito.</summary>
+    private static async Task<RefundResult> ReceiverWarningsAsync(NpgsqlConnection c, NpgsqlTransaction tx, Row row, Guid account, PurchaseLimits limits, CancellationToken ct) =>
+        new(RefundStatus.Ok)
+        {
+            DebtBefore = await DebtAsync(c, tx, account, row.Id, ct),
+            PurchasesSuspended = await IsSuspendedAsync(c, tx, account, await DeviceMarksAsync(c, tx, account, ct), limits, ct),
+            AccountBanned = await ScalarAsync<bool>(c, tx, "SELECT status = 'banned' FROM users WHERE id = @u", ct, P("u", account)),
+            PaidBeforeAccount = row.PurchasedAt is { } paid
+                && await ScalarAsync<bool>(c, tx, "SELECT created_at > @p FROM users WHERE id = @u", ct, P("p", paid), P("u", account)),
+        };
+
+    /// <summary>A compra é um crédito manual que está nesta conta?</summary>
+    public async Task<bool> IsManualCreditOfAsync(long id, Guid account, CancellationToken ct = default)
+    {
+        await using var c = await _db.OpenConnectionAsync(ct);
+        return (await ReadAsync(c, null, "id = @id AND user_id = @u", ct, P("id", id), P("u", account))) is [{ Manual: true }];
+    }
 
     /// <summary>Encerra a dúvida sem ficha: o app passa a poder finalizar, e a Apple volta a vender o pacote (03 §3.9.9).</summary>
     public Task<RefundResult> ReleaseDoubtfulAsync(long id, PurchaseOperator by, bool confirm, DateTimeOffset now, CancellationToken ct = default) =>
@@ -538,6 +604,7 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
 
     private static RefundStatus? RefusesDoubt(Row row) =>
         row.Store != StorePurchase.Apple ? RefundStatus.GoogleReturnsIt
+        : row.State == "voided" ? row.IsTest ? RefundStatus.TestPurchase : RefundStatus.StoreRefunded // se a loja dissesse "paga", já não seria anulada
         : row.State != "rejected" ? RefundStatus.WrongState
         : row.Doubtful ? null
         : row.RejectReason == "no_account" ? RefundStatus.OtherAccount : RefundStatus.FinalRefusal;
@@ -599,21 +666,28 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
         return await ReadSettingsAsync(c, null, ct);
     }
 
-    /// <summary><paramref name="receiver"/>: a conta que vai receber a compra, travada antes da carteira como em todo crédito; sem poder receber, o saldo vem nulo.</summary>
+    /// <summary><paramref name="receiver"/>: a conta que vai receber a compra, travada antes da carteira como em todo crédito; sem poder receber, o saldo vem nulo.
+    /// <paramref name="giver"/>: a que perde a compra numa troca; a carteira dela é travada junto.</summary>
     private Task<RefundResult> CommandAsync(long id, PurchaseOperator by, string command, bool confirm, DateTimeOffset now,
-        Func<NpgsqlConnection, NpgsqlTransaction, Row, long?, Task<RefundResult>> body, CancellationToken ct, Guid? receiver = null) => RunAsync(async (c, tx) =>
+        Func<NpgsqlConnection, NpgsqlTransaction, Row, long?, Task<RefundResult>> body, CancellationToken ct, Guid? receiver = null, Guid? giver = null) => RunAsync(async (c, tx) =>
     {
         var seen = (await ReadAsync(c, tx, "id = @id", ct, P("id", id))).FirstOrDefault();
         if (seen is null) return new RefundResult(RefundStatus.NotFound);
         await LockKeyAsync(c, tx, LockName(seen.Store, seen.TransactionId, seen.Token is null ? null : TokenHash(seen.Token)), ct);
+        // Relida com a chave: uma troca de conta que passou na frente muda a carteira a travar (P-662).
+        seen = (await ReadAsync(c, tx, "id = @id", ct, P("id", id))).FirstOrDefault();
+        if (seen is null) return new RefundResult(RefundStatus.NotFound);
         var mayReceive = receiver is not { } to || await LockReceivingAsync(c, tx, to, ct);
         var owner = receiver ?? seen.UserId;
+        if (mayReceive && receiver is { } a && giver is { } b) // as duas carteiras, sempre na mesma ordem
+            await ExecAsync(c, tx, "SELECT 1 FROM wallets WHERE user_id = ANY (@w) ORDER BY user_id FOR UPDATE", ct, P("w", new[] { a, b }));
         var balance = mayReceive && owner is { } u ? await LockWalletAsync(c, tx, u, ct) : null;
-        var row = (await LockWithDebtsAsync(c, tx, id, owner, ct))!;
+        var row = (await LockWithDebtsAsync(c, tx, id, owner, ct, giver))!;
         var r = await body(c, tx, row, receiver is null && row.UserId is null ? null : balance);
         if (r.Status != RefundStatus.Ok) return r;
         row = (await ReadLockedAsync(c, tx, id, ct))!;
-        await AdminAsync(c, tx, row.UserId, by, command, row, seen.RejectReason is { } refused ? new { recusa = refused } : null, now, ct);
+        await AdminAsync(c, tx, row.UserId, by, command, row,
+            r.Swap is { } s ? new { trocada_de = s.From, retiradas = s.Debited, divida = s.Debt } : seen.RejectReason is { } refused ? new { recusa = refused } : null, now, ct);
         return r with { Purchase = row.Info() };
     }, r => confirm && r.Status == RefundStatus.Ok, ct);
 
@@ -643,6 +717,7 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
             }
 
         var left = EmptyExits(rows, empty);
+        var swapped = $"iapswap:{row.Id}:";
         long lowest = long.MaxValue, inPlay = 0;
         var counting = false;
         for (var i = 0; i < rows.Count; i++)
@@ -655,7 +730,8 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
                 "table_cashout" or "crash_refund" => 0,
                 _ => inPlay,
             };
-            counting |= e.Key == row.Ref;
+            // Com troca de conta, valem as fichas que chegaram por último a esta (P-662).
+            if (e.Key == row.Ref || (e.Key.StartsWith(swapped, StringComparison.Ordinal) && e.Key.EndsWith(":in", StringComparison.Ordinal))) (counting, lowest) = (true, long.MaxValue);
             if (counting) lowest = Math.Min(lowest, e.Balance + inPlay);
             if (!left.Contains(i)) continue;
             inPlay = 0;
@@ -774,9 +850,10 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
     {
         await using var c = await _db.OpenConnectionAsync(ct);
         await using var cmd = Command(c, null, purchaseId is null
-            ? "SELECT user_id, min(credited_at), sum(chips)::bigint FROM purchases WHERE user_id IS NOT NULL AND NOT is_test AND credited_at > @s GROUP BY 1"
+            ? "SELECT user_id, min(COALESCE(swapped_at, credited_at)), sum(chips)::bigint FROM purchases WHERE user_id IS NOT NULL AND NOT is_test AND (credited_at > @s OR swapped_at > @s) GROUP BY 1"
             : """
-              SELECT p.user_id, x.credited_at, sum(p.chips)::bigint FROM purchases x JOIN purchases p ON p.user_id = x.user_id AND NOT p.is_test AND p.credited_at >= x.credited_at
+              SELECT p.user_id, COALESCE(x.swapped_at, x.credited_at), sum(p.chips)::bigint
+                FROM purchases x JOIN purchases p ON p.user_id = x.user_id AND NOT p.is_test AND COALESCE(p.swapped_at, p.credited_at) >= COALESCE(x.swapped_at, x.credited_at)
                WHERE x.id = @id AND x.credited_at IS NOT NULL GROUP BY 1, 2
               """, P("s", since), P("id", purchaseId ?? 0));
         await using var r = await cmd.ExecuteReaderAsync(ct);
@@ -862,9 +939,11 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
     /// A compra e as dívidas da conta, travadas juntas em ordem de id: o abate no fim da operação vai travar as dívidas, e pegá-las depois
     /// da compra (mais nova) fecharia ciclo com quem trava várias em ordem (<c>revisar</c>, prazos).
     /// </summary>
-    private static async Task<Row?> LockWithDebtsAsync(NpgsqlConnection c, NpgsqlTransaction tx, long id, Guid? user, CancellationToken ct)
+    private static async Task<Row?> LockWithDebtsAsync(NpgsqlConnection c, NpgsqlTransaction tx, long id, Guid? user, CancellationToken ct, Guid? other = null)
     {
-        await ExecAsync(c, tx, "SELECT 1 FROM purchases WHERE id = @id OR (user_id = @u AND debt > 0) ORDER BY id FOR UPDATE", ct, P("id", id), Nullable("u", user));
+        await ExecAsync(c, tx, """
+            SELECT 1 FROM purchases WHERE id = @id OR (user_id = ANY (@u) AND debt > 0) OR (swapped_from = ANY (@u) AND swap_debt > 0) ORDER BY id FOR UPDATE
+            """, ct, P("id", id), P("u", new[] { user, other }.OfType<Guid>().ToArray()));
         return await ReadLockedAsync(c, tx, id, ct);
     }
 
@@ -888,7 +967,8 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
                 r.GetBoolean(8), r.GetString(9), Ref<string>(10), Ref<string>(11), r.GetInt32(12), r.GetInt64(13), r.GetInt64(14), Ref<byte[]>(15),
                 r.GetFieldValue<DateTimeOffset>(16), r.GetFieldValue<DateTimeOffset>(17), Val<DateTimeOffset>(18), Val<DateTimeOffset>(19),
                 Val<DateTimeOffset>(20), Val<DateTimeOffset>(21), Val<DateTimeOffset>(22), Val<int>(23), Val<long>(24), Ref<string>(25),
-                Val<DateTimeOffset>(26), Val<DateTimeOffset>(27), Val<Guid>(28), Val<DateTimeOffset>(29), r.GetBoolean(30)));
+                Val<DateTimeOffset>(26), Val<DateTimeOffset>(27), Val<Guid>(28), Val<DateTimeOffset>(29), r.GetBoolean(30),
+                Val<Guid>(31), Val<DateTimeOffset>(32), r.GetInt32(33), r.GetInt64(34)));
         return list;
     }
 

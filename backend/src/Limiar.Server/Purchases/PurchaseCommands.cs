@@ -23,7 +23,8 @@ public static class PurchaseCommands
         compra reembolso concluir  --id <n> --por loja|fora
         compra reembolso desfazer  --id <n>
         compra creditar --id <n> --conta <uuid>                                (compra em duvida, so Apple)
-        compra liberar  --id <n>                                               (idem, sem credito)
+        compra creditar --id <n> --conta <certa> --trocar-de <errada>           (credito manual feito na conta errada)
+        compra liberar  --id <n>                                               (compra em duvida, sem credito)
         compra conferir --dias <1..90>
         compra revisar --conta <uuid>
         compra venda ligar|desligar
@@ -84,7 +85,7 @@ public static class PurchaseCommands
         {
             if (!args[i].StartsWith("--", StringComparison.Ordinal)) { words.Add(args[i]); continue; }
             var name = args[i][2..];
-            if (name is not ("loja" or "recibo" or "id" or "pedido-em" or "por" or "dias" or "conta" or "operador" or "motivo" or "confirmar")) return (words, options, $"opção desconhecida: --{name}");
+            if (name is not ("loja" or "recibo" or "id" or "pedido-em" or "por" or "dias" or "conta" or "trocar-de" or "operador" or "motivo" or "confirmar")) return (words, options, $"opção desconhecida: --{name}");
             var value = name == "confirmar" ? "SIM" : ++i < args.Length ? args[i] : null;
             if (value is null || !options.TryAdd(name, value)) return (words, options, $"--{name} sem valor ou repetida");
         }
@@ -184,15 +185,28 @@ public static class PurchaseCommands
         public async Task<int> CreditAsync()
         {
             if (Id() is not { } id || !Guid.TryParse(Get("conta"), out var account) || Operator() is not { } by) return await BadAsync("creditar precisa de --id, --conta <uuid>, --operador e --motivo");
+            var swap = Get("trocar-de") is not null;
+            var wrong = Guid.Empty;
+            if (swap && (!Guid.TryParse(Get("trocar-de"), out wrong) || wrong == account)) return await BadAsync("--trocar-de é a conta errada, e --conta, a certa: duas contas diferentes");
             // Só credita dinheiro que a Apple confirma agora; no Google não há dúvida a resolver, e o comando recusa sem perguntar.
             if ((await _store.GetRefAsync(id, ct))?.Store == StorePurchase.Apple && await QueryAsync(id) is { } failed) return failed;
-            var r = await _store.CreditDoubtfulAsync(id, account, by, Confirm, Now, _purchases.Limits, ct);
+            // O repasse é o da conta errada: calculado antes de a compra sair dela.
+            var suspects = swap && await _store.IsManualCreditOfAsync(id, wrong, ct) ? await services.GetRequiredService<TransferSuspect>().FindAsync(Now, id, ct) : [];
+            var r = swap ? await _store.SwapManualCreditAsync(id, wrong, account, by, Confirm, Now, _purchases.Limits, ct)
+                : await _store.CreditDoubtfulAsync(id, account, by, Confirm, Now, _purchases.Limits, ct);
             if (r.Purchase is { } p) await ShowAsync(p);
+            if (r is { Status: RefundStatus.Ok, Swap: { } s })
+            {
+                await SayAsync($"Troca: saem {s.Debited} fichas da conta {s.From}, que fica devendo {s.Debt}.");
+                if (s.Debt > 0) await SayAsync($"ATENÇÃO: a conta errada já não tem {s.Debt} fichas deste crédito. O que ela ganhar abate essa dívida, e ela não compra enquanto dever.");
+                if (s.Seated) await SayAsync("ATENÇÃO: a conta errada está em mesa. O que está na mesa não é tocado; a dívida é cobrada quando ela sair.");
+                foreach (var f in suspects) await SayAsync($"ATENÇÃO: repasse suspeito de {f.Details["net"]} fichas da conta errada para a conta {f.Details["to"]}{(f.Details["to"] is Guid to && to == account ? ", a MESMA que vai receber" : "")}. Na dúvida, não confirme.");
+            }
             if (r is { Status: RefundStatus.Ok, Purchase: { } credited })
             {
                 await SayAsync($"Crédito: {credited.Chips} fichas na conta {account}. Abateu de dívida: {r.DebtPaid}. Saldo: {r.Balance}.");
                 if (credited.PartialRefund is { } part) await SayAsync($"ATENÇÃO: a Apple já devolveu {Percent(part)} do valor desta compra, e o comando credita o pacote inteiro.");
-                if (credited.PresentedAt is null) await SayAsync("ATENÇÃO: nenhum app apresentou esta transação desde que isso é gravado. Peça ao jogador para abrir o app nessa conta e rode o ensaio de novo.");
+                if (credited.PresentedAt is null) await SayAsync("ATENÇÃO: nenhum app apresentou esta transação desde que isso é gravado. Peça ao jogador para abrir o app nessa conta e rode o ensaio de novo. Se a compra já tinha sido devolvida, o app pode tê-la encerrado e não a reenvia: decida pelo recibo.");
                 else if (credited.PresentedBy != account) await SayAsync($"ATENÇÃO: quem apresentou a transação foi {Presenter(credited)}, e não a conta indicada.");
                 if (credited.PresentedByOthers) await SayAsync("ATENÇÃO: mais de uma conta apresentou esta transação.");
                 if (r.DebtBefore > 0) await SayAsync($"ATENÇÃO: a conta tinha dívida de {r.DebtBefore} fichas de reembolso; depois do crédito, resta {r.DebtBefore - r.DebtPaid}.");
@@ -200,6 +214,7 @@ public static class PurchaseCommands
                 if (r.AccountBanned) await SayAsync("ATENÇÃO: a conta está suspensa. Ela recebe as fichas, mas não entra no jogo.");
             }
             if (r.PaidBeforeAccount) await SayAsync("ATENÇÃO: o pagamento é anterior à criação desta conta. Pode ser um aparelho restaurado, ou o recibo de outra pessoa.");
+            if (swap && r.Status == RefundStatus.WrongState) await SayAsync("A troca só vale para compra creditada. Se ela está EM DÚVIDA, use compra creditar sem --trocar-de.");
             return await EndAsync(r.Status, "Quando o jogador abrir o app, a transação é finalizada e o pacote volta à venda.");
         }
 
@@ -268,6 +283,7 @@ public static class PurchaseCommands
             $"  criada {p.CreatedAt:yyyy-MM-dd HH:mm} · creditada {p.CreditedAt?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "-"} (UTC) · fichas já retiradas: {p.RefundDebited} · dívida: {p.Debt}\n" +
             $"  paga {Date(p.PurchasedAt)} · valor {(p.PriceMicros is { } m ? (m / 1_000_000m).ToString("0.00", CultureInfo.InvariantCulture) + " " + p.Currency : "-")} · devolvida pela loja {Date(p.StoreRefundedAt)} · liberada {Date(p.ReleasedAt)}" +
             (p.InDoubt || p.PresentedAt is not null ? $"\n  apresentada por: {(p.PresentedAt is null ? "nenhum app ainda (ou antes de isto ser gravado)" : $"{Presenter(p)} em {Date(p.PresentedAt)}{(p.PresentedByOthers ? " · OUTRA conta também a apresentou" : "")}")}" : "") +
+            (p.SwappedAt is null ? "" : $"\n  trocada de {(p.SwappedFrom is { } old ? $"conta: saiu de {old}" : "uma conta já excluída")} em {Date(p.SwappedAt)} · dívida que ficou nela: {p.SwapDebt}") +
             (p.PartialRefund is { } part ? $"\n  devolução PARCIAL pela loja: {Percent(part)} do valor" : "") +
             (p.InDoubt ? "\n  EM DÚVIDA: confira o caso e use compra creditar ou compra liberar (infra/README.md)" : ""));
 
@@ -295,6 +311,8 @@ public static class PurchaseCommands
                     RefundStatus.FinalRefusal => "esta recusa é definitiva, não uma dúvida; o app já pode finalizar.",
                     RefundStatus.OtherAccount => "a compra é de outra conta, ou de uma conta que saiu.",
                     RefundStatus.AccountClosed => "a conta indicada não existe, está saindo ou foi excluída.",
+                    RefundStatus.NotManual => "o crédito não foi feito por compra creditar com conta escolhida: é de quem comprou no app, e ficha de quem comprou não muda de conta.",
+                    RefundStatus.SwapPending => "a troca anterior desta compra ainda tem dívida; chame o Security.",
                     RefundStatus.AlreadyReleased => "o pacote já está liberado.",
                     _ => "nada a liberar.",
                 });

@@ -286,17 +286,113 @@ internal static class PurchaseModel
           ADD CONSTRAINT ck_purchases_presented CHECK (presented_at IS NOT NULL OR (presented_by IS NULL AND NOT presented_by_others));
         CREATE INDEX ix_purchases_presented ON purchases (presented_by) WHERE presented_by IS NOT NULL;
         """,
-        SupportGuard.Replace(DeviceRule, DeviceRule + """
+        PresenterGuard, PresenterFinalize);
+
+    private static string PresenterGuard => SupportGuard.Replace(DeviceRule, DeviceRule + """
 
                      OR (OLD.presented_at IS NOT NULL AND (NEW.presented_at IS DISTINCT FROM OLD.presented_at
                          OR (NEW.presented_by IS NOT NULL AND NEW.presented_by IS DISTINCT FROM OLD.presented_by)))
-            """),
-        Finalize.Replace(LockOwn, """
+            """);
+
+    private static string PresenterFinalize => Finalize.Replace(LockOwn, """
             PERFORM 1 FROM purchases WHERE user_id = p_user OR presented_by = p_user ORDER BY id FOR UPDATE;
                       UPDATE purchases SET presented_by = NULL WHERE presented_by = p_user;
-            """));
+            """);
 
     public static string PresenterDown => string.Join("\n\n", Finalize, SupportGuard, """
         ALTER TABLE purchases DROP COLUMN presented_by, DROP COLUMN presented_at, DROP COLUMN presented_by_others;
         """);
+
+    // ------------------------------------------------------------------ troca da conta de um crédito manual (P-662, D-255)
+
+    /// <summary>
+    /// A passagem que o trigger e a função aceitam: compra creditada pelo comando. Sem abertura e com conta, só o <c>compra creditar</c> a
+    /// põe; a que o app abriu guarda <c>intent_id</c> enquanto tem conta.
+    /// </summary>
+    private static string SwapGuard
+    {
+        get
+        {
+            const string doubt = "AND NEW.state = 'credited', false))";
+            var guard = PresenterGuard.Replace(doubt, """
+                AND NEW.state = 'credited', false)
+                           AND NOT COALESCE(OLD.user_id IS NOT NULL AND OLD.intent_id IS NULL AND OLD.device_mark IS NULL AND OLD.store = 'apple' AND NOT OLD.is_test
+                           AND OLD.state = 'credited' AND NEW.state = 'credited' AND OLD.swap_debt = 0
+                           AND NEW.swapped_from = OLD.user_id AND NEW.swap_count = OLD.swap_count + 1, false))
+                """);
+            return guard.Replace(DeviceRule, DeviceRule + """
+
+                         OR (NEW.user_id IS NOT DISTINCT FROM OLD.user_id AND (NEW.swap_count, NEW.swapped_at) IS DISTINCT FROM (OLD.swap_count, OLD.swapped_at))
+                         OR (NEW.swap_count = OLD.swap_count AND (NEW.swap_debt > OLD.swap_debt
+                             OR (NEW.swapped_from IS NOT NULL AND NEW.swapped_from IS DISTINCT FROM OLD.swapped_from)))
+                """);
+        }
+    }
+
+    /// <summary>O mesmo abate, também sobre a dívida que uma troca deixou. A mesma compra nunca deve das duas formas à mesma conta.</summary>
+    private const string SwapSettle = """
+        CREATE OR REPLACE FUNCTION limiar_settle_chip_debt(p_user uuid, p_credit_key text) RETURNS bigint
+          LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
+        DECLARE v_balance bigint; v record; v_owed bigint; v_pay bigint; v_key text;
+        BEGIN
+          SELECT balance INTO v_balance FROM wallets WHERE user_id = p_user FOR UPDATE;
+          IF NOT FOUND THEN RETURN NULL; END IF;
+          FOR v IN SELECT id, debt, swap_debt, COALESCE(user_id = p_user, false) AS own FROM purchases
+                    WHERE (user_id = p_user AND debt > 0) OR (swapped_from = p_user AND swap_debt > 0) ORDER BY id FOR UPDATE LOOP
+            EXIT WHEN v_balance = 0;
+            v_owed := CASE WHEN v.own THEN v.debt ELSE v.swap_debt END;
+            v_pay := least(v_owed, v_balance);
+            v_balance := v_balance - v_pay;
+            v_key := 'debt:' || p_credit_key || ':' || v.id;
+            IF length(v_key) > 100 THEN
+              v_key := 'debt:h:' || encode(sha256(convert_to(p_credit_key, 'UTF8')), 'hex') || ':' || v.id;
+            END IF;
+            UPDATE wallets SET balance = v_balance, updated_at = now() WHERE user_id = p_user;
+            INSERT INTO chip_ledger (user_id, delta, balance_after, reason, ref_id, idempotency_key)
+            VALUES (p_user, -v_pay, v_balance, 'purchase_refund', 'iap:' || v.id, v_key);
+            IF v.own THEN
+              UPDATE purchases SET debt = debt - v_pay, refund_debited = refund_debited + v_pay WHERE id = v.id;
+            ELSE
+              UPDATE purchases SET swap_debt = swap_debt - v_pay WHERE id = v.id;
+            END IF;
+          END LOOP;
+          RETURN v_balance;
+        END $$;
+        """;
+
+    private static string OrReplace(string function) => function.Replace("CREATE FUNCTION", "CREATE OR REPLACE FUNCTION");
+
+    public static string SwapUp => string.Join("\n\n",
+        """
+        ALTER TABLE purchases
+          ADD COLUMN swapped_from uuid REFERENCES users(id),
+          ADD COLUMN swapped_at timestamptz,
+          ADD COLUMN swap_count integer NOT NULL DEFAULT 0,
+          ADD COLUMN swap_debt bigint NOT NULL DEFAULT 0,
+          ADD CONSTRAINT ck_purchases_swap CHECK (swap_debt BETWEEN 0 AND chips AND (swap_debt = 0 OR swapped_from IS NOT NULL)
+            AND swapped_from IS DISTINCT FROM COALESCE(user_id, '00000000-0000-0000-0000-000000000000') AND (swap_count > 0) = (swapped_at IS NOT NULL)
+            AND (swapped_from IS NULL OR swap_count > 0));
+        CREATE INDEX ix_purchases_swapped ON purchases (swapped_from, id) WHERE swapped_from IS NOT NULL;
+        """,
+        SwapGuard, SwapSettle,
+        PresenterFinalize.Replace("OR presented_by = p_user ORDER BY id FOR UPDATE;", """
+            OR presented_by = p_user OR swapped_from = p_user ORDER BY id FOR UPDATE;
+                      UPDATE purchases SET swapped_from = NULL, swap_debt = 0 WHERE swapped_from = p_user;
+            """),
+        OrReplace(Purge).Replace("AND debt = 0 AND state", "AND debt = 0 AND swap_debt = 0 AND state"),
+        """
+        CREATE FUNCTION limiar_swap_manual_credit(p_id bigint, p_from uuid, p_to uuid, p_debt bigint, p_now timestamptz) RETURNS boolean
+          LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+        BEGIN
+          UPDATE purchases SET user_id = p_to, swapped_from = p_from, swapped_at = p_now, swap_count = swap_count + 1, swap_debt = p_debt
+           WHERE id = p_id AND user_id = p_from AND p_to <> p_from AND store = 'apple' AND state = 'credited' AND NOT is_test
+             AND intent_id IS NULL AND device_mark IS NULL AND swap_debt = 0 AND p_debt IS NOT NULL AND p_now IS NOT NULL;
+          RETURN FOUND;
+        END $$;
+        REVOKE EXECUTE ON FUNCTION limiar_swap_manual_credit(bigint, uuid, uuid, bigint, timestamptz) FROM PUBLIC;
+        """);
+
+    public static string SwapDown => string.Join("\n\n",
+        "DROP FUNCTION limiar_swap_manual_credit(bigint, uuid, uuid, bigint, timestamptz);", OrReplace(Purge), PresenterFinalize, OrReplace(Settle), PresenterGuard,
+        "ALTER TABLE purchases DROP COLUMN swapped_from, DROP COLUMN swapped_at, DROP COLUMN swap_count, DROP COLUMN swap_debt;");
 }
