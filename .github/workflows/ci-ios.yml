@@ -1,0 +1,61 @@
+# Compila o iOS e roda o MOB-08 em Swift sem o Mac do PO (P-549, P-631). Não é exigido no merge.
+# Só runner macOS padrão (gratuito em repositório público): nada de `large` nem `xlarge`. Sem segredo e sem assinatura.
+name: ci-ios
+on:
+  push:
+    branches: [main]
+    paths: &caminhos
+      - "mobile/ios/**"
+      - "mobile/pubspec.*"
+      - "mobile/lib/**"
+      - "tools/check_ios_libs.sh"
+      - ".github/workflows/ci-ios.yml"
+  pull_request:
+    paths: *caminhos
+permissions:
+  contents: read
+concurrency:
+  group: ci-ios-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      # O `DeclaredAgeRange` pede Xcode 26.2 ou mais novo (docs/05 §4.9.3). Versões da imagem:
+      # https://github.com/actions/runner-images/blob/main/images/macos/macos-26-arm64-Readme.md
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      SIMULADOR: "platform=iOS Simulator,name=iPhone 17 Pro,OS=26.5"
+    defaults:
+      run:
+        shell: bash
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - name: Autoteste da conferência do inventário (P-549)
+        working-directory: .
+        run: tools/check_ios_libs.sh --self-test
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0 (tag v2)
+        with:
+          channel: stable
+          cache: true
+      - name: Versões
+        run: |
+          flutter --version
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+      - run: flutter pub get
+      - name: Build de release sem assinatura
+        run: flutter build ios --release --no-codesign
+      - name: MOB-08 em Swift (RunnerTests no simulador)
+        run: |
+          flutter build ios --config-only --debug --simulator
+          cd ios
+          xcodebuild test -workspace Runner.xcworkspace -scheme Runner \
+            -destination "$SIMULADOR" -only-testing:RunnerTests | tee "$RUNNER_TEMP/xcodebuild.log"
+          # `TEST SUCCEEDED` também sai com zero testes: o MOB-08 tem de ter rodado.
+          grep -E 'ageSignalTable\(\).*passed' "$RUNNER_TEMP/xcodebuild.log"
+      - name: Bibliotecas iOS iguais ao inventário (P-549)
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: tools/check_ios_libs.sh

@@ -144,9 +144,11 @@ O Flutter registra sozinho as licenças dos pacotes Dart. As das bibliotecas nat
 | Error Prone (Android) | `error_prone_annotations` 2.50.0 (POM) | Apache 2.0 | idem |
 | Guava, Gson e outras (Android) | `guava`, `failureaccess`, `listenablefuture`, `gson`, `jsr305`, `j2objc-annotations`, `jspecify`, `okio`, `relinker` e `org.jetbrains:annotations` | Apache 2.0 (POMs) | idem |
 | Checker Framework (Android) | `checker-qual` 3.12.0 | MIT (POM) | `META-INF/LICENSE.txt` de dentro do jar |
-| AdMob (iOS) | pod `Google-Mobile-Ads-SDK` 13.13.0 | Copyright Google (podspec); avisos no `LICENSE` do pod | `LICENSE` dentro do pacote publicado pelo CocoaPods |
-| UMP (iOS) | pod `GoogleUserMessagingPlatform` 3.1.0 | Copyright Google (podspec) | o pacote não traz arquivo de licença |
+| AdMob (iOS) | `GoogleMobileAds` 13.13.0, por Swift Package Manager | Copyright Google (podspec); avisos no `LICENSE` do pacote | `LICENSE` dentro do pacote que o Google publica para o CocoaPods (mesma versão; o zip do SPM não traz arquivo de licença) |
+| UMP (iOS) | `UserMessagingPlatform` 3.1.0 (pacote `GoogleUserMessagingPlatform`), por Swift Package Manager | Copyright Google (podspec) | o pacote não traz arquivo de licença |
 
 **Inventário do release Android (P-549, D-221; conferido em 2026-12-26):** `tools/android_release_libs.txt` lista as 142 dependências externas que o release resolve, transitivas inclusive, e as 4 bibliotecas nativas do APK (`libapp.so`, `libflutter.so`, `libdartjni.so` e `libdatastore_shared_counter.so`), cada uma com a licença declarada no POM e a entrada da tela que a mostra. O `ci-mobile` compara a lista com o build (`tools/check_apk.py libs`) e um teste confere que cada linha está na tela. O motor do Flutter e os pacotes Dart entram sozinhos pelo `LicenseRegistry`. A lista é a do Gradle (antes do R8), então pode citar código que o R8 tira do APK.
 
-**O que não foi conferido:** o inventário transitivo dos pods do iOS (precisa de um build no macOS). O SDK `ads-mobile-sdk` ("next gen") não vai no build padrão e não está listado.
+**Inventário do iOS (P-549):** o build usa Swift Package Manager, sem CocoaPods. Os pacotes externos resolvidos, transitivos inclusive, estão em `mobile/ios/Runner.xcworkspace/xcshareddata/swiftpm/Package.resolved`, e o `ci-ios` falha se as versões mudarem (`tools/check_ios_libs.sh`). Os frameworks da Apple (GameKit, StoreKit, Declared Age Range) são do sistema.
+
+O SDK `ads-mobile-sdk` ("next gen") não vai no build padrão e não está listado.

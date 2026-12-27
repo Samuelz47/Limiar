@@ -4088,7 +4088,7 @@ const String kAndroidSdkTerms =
     'R+Ve+Ag5WF6JUdRahjFw4NttWPRVvuT35PzlrTWIcW5KNxYUrKUD00rU9S8tdf3j9bv/BULIEZ4O'
     'QwAA';
 
-/// `LICENSE` do pod Google-Mobile-Ads-SDK 13.13.0.
+/// `LICENSE` do pacote CocoaPods Google-Mobile-Ads-SDK 13.13.0 (o app leva o AdMob pelo SPM).
 const String kIosAdsNotices =
     'H4sIAAAAAAAC/8Vc63LbRpb+HT1FV2q3SqyCZDuX2Z2dvcm2nHBiSx5Jjif5BwJNsiMQzaABycyv'
     'vMZW7b5cnmTPd07fAFKyp2ampipJhWSj+/S5fucCXWut1n2/df/25EltK3e6snbV6NPKbvB52Oi2'
