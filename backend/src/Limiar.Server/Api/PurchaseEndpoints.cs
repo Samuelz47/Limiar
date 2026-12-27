@@ -145,7 +145,7 @@ public static partial class PurchaseEndpoints
             case OpenStatus.Disabled: return Disabled();
             case OpenStatus.Seated: return Seated();
             case OpenStatus.Debt:
-                return Results.Json(new { error = new { code = "CHIP_DEBT", message = "Há fichas a devolver de um reembolso." }, chipDebt = r.Debt }, statusCode: 409);
+                return Results.Json(new { error = new { code = "CHIP_DEBT", message = "Sua conta tem uma dívida de fichas." }, chipDebt = r.Debt }, statusCode: 409);
             case OpenStatus.Suspended:
                 return Error(403, "PURCHASES_SUSPENDED", "Compras novas suspensas depois de reembolsos repetidos. Fale com o suporte.");
             case OpenStatus.Limit:

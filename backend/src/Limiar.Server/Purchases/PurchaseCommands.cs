@@ -209,7 +209,7 @@ public static class PurchaseCommands
                 if (credited.PresentedAt is null) await SayAsync("ATENÇÃO: nenhum app apresentou esta transação desde que isso é gravado. Peça ao jogador para abrir o app nessa conta e rode o ensaio de novo. Se a compra já tinha sido devolvida, o app pode tê-la encerrado e não a reenvia: decida pelo recibo.");
                 else if (credited.PresentedBy != account) await SayAsync($"ATENÇÃO: quem apresentou a transação foi {Presenter(credited)}, e não a conta indicada.");
                 if (credited.PresentedByOthers) await SayAsync("ATENÇÃO: mais de uma conta apresentou esta transação.");
-                if (r.DebtBefore > 0) await SayAsync($"ATENÇÃO: a conta tinha dívida de {r.DebtBefore} fichas de reembolso; depois do crédito, resta {r.DebtBefore - r.DebtPaid}.");
+                if (r.DebtBefore > 0) await SayAsync($"ATENÇÃO: a conta tinha uma dívida de {r.DebtBefore} fichas; depois do crédito, resta {r.DebtBefore - r.DebtPaid}.");
                 if (r.PurchasesSuspended) await SayAsync("ATENÇÃO: a conta, ou um aparelho dela, está com compras suspensas por reembolsos repetidos. O crédito não libera compras novas (compra revisar).");
                 if (r.AccountBanned) await SayAsync("ATENÇÃO: a conta está suspensa. Ela recebe as fichas, mas não entra no jogo.");
             }

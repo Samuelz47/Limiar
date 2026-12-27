@@ -777,6 +777,8 @@ public sealed class PurchaseApiTests(ManualAdjustFixture fx) : IClassFixture<Man
         Assert.Equal((0, 7_000), (await BalanceAsync(wrong), await BalanceAsync(right)));
         var wallet = await wrong.Http.GetAsync("/api/wallet", wrong.Access);
         Assert.Equal(3_800, wallet.Body.GetProperty("chipDebt").GetInt64());
+        var blocked = await OpenAsync(wrong, "apple"); // P-789: a dívida veio de troca de conta, não de reembolso
+        Assert.Equal(("409 CHIP_DEBT", "Sua conta tem uma dívida de fichas."), (blocked.Code(), blocked.Body.GetProperty("error").GetProperty("message").GetString()));
         Assert.Equal(("already_credited", "other_account"), (Status(await ConfirmAsync(right, sale)), Status(await ConfirmAsync(wrong, sale))));
         Assert.Equal(0, await CommandAsync("achar", "--loja", "apple", "--recibo", sale.Proof));
         Assert.Contains($"saiu de {wrong.UserId}", _output.ToString());
