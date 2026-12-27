@@ -3,12 +3,12 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:limiar/app/content_width.dart';
-import 'package:limiar/app/flavor.dart';
 import 'package:limiar/core/pixel/pixel.dart';
 import 'package:limiar/core/purchases/billing_gateway.dart';
 import 'package:limiar/core/purchases/purchase_api.dart';
@@ -40,8 +40,6 @@ class Rig {
   Rig({
     PurchaseStoreKind store = PurchaseStoreKind.google,
     this.guest = true,
-    this.flavor = Flavor.dev,
-    this.seller = const SellerInfo(),
     bool cleared = true,
     DateTime Function()? now,
   }) : shop = FakeStore(store: store),
@@ -61,8 +59,10 @@ class Rig {
       api: PurchaseApi(authedFor(server)),
       coordinator: coordinator,
       isGuest: () => guest,
-      flavor: flavor,
-      seller: seller,
+      openUrl: (url) {
+        opened.add(url);
+        return onOpen();
+      },
     );
     final shopClient = authedFor(FakeShopServer());
     equipped = EquippedStore();
@@ -74,11 +74,12 @@ class Rig {
     );
   }
 
+  /// Endereços pedidos ao navegador falso, e o que ele responde.
+  final List<Uri> opened = <Uri>[];
+  Future<bool> Function() onOpen = () async => true;
   final FakeStore shop;
   final FakeAgeGate gate;
   bool guest;
-  final Flavor flavor;
-  final SellerInfo seller;
   late final FakePurchaseServer server;
   late final PurchaseCoordinator coordinator;
   late final ChipsController controller;
@@ -186,11 +187,9 @@ void main() {
       guestNotice(PurchaseStoreKind.google),
       kRefundNotice,
       refundStoreNotice(PurchaseStoreKind.google),
-      'Termos: $kTermsUrl',
+      kTermsButton,
       'Suporte: $kSupportEmail',
       'Vendedor: $kSellerName',
-      'CPF: $kSellerNotDefined',
-      'Endereço: $kSellerNotDefined',
     ]) {
       expectText(text);
       expect(
@@ -265,6 +264,9 @@ void main() {
     );
     final rig = Rig();
     await show(tester, rig);
+    // o endereço dos Termos só aparece para copiar se o navegador não abrir
+    rig.onOpen = () async => false;
+    await tapKey(tester, 'chips-terms-open');
     await tapKey(tester, 'chips-copy-terms');
     await tapKey(tester, 'chips-copy-support');
     expect(copied, <String>[kTermsUrl, kSupportEmail]);
@@ -653,29 +655,68 @@ void main() {
     });
   });
 
-  group('vendedor em prod (P-569)', () {
-    testWidgets('sem CPF e endereço no build, não vende', (tester) async {
-      final rig = Rig(flavor: Flavor.prod);
+  group('termos e dados do vendedor (D-265)', () {
+    testWidgets('tocar abre a página publicada, na seção da compra', (
+      tester,
+    ) async {
+      final rig = Rig();
       await show(tester, rig);
-      expectText(kChipsBuildUnavailable);
+      expect(rig.opened, isEmpty);
+      final button = find.byKey(const Key('chips-terms-open'));
+      expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
+      await tapKey(tester, 'chips-terms-open');
+      expect(rig.opened, <Uri>[
+        Uri.parse('https://limiar.mastsoft.tech/termos#5-compra-de-fichas'),
+      ]);
       expect(
-        find.byKey(const Key('chips-pack-chips_5k'), skipOffstage: false),
+        find.byKey(const Key('chips-copy-terms'), skipOffstage: false),
         findsNothing,
       );
     });
 
-    testWidgets('com os dados, mostra e vende', (tester) async {
-      final rig = Rig(
-        flavor: Flavor.prod,
-        seller: const SellerInfo(document: '000', address: 'Rua X, 1'),
-      );
+    test('a âncora existe na página publicada', () {
+      final page = File('../site/public/termos/index.html').readAsStringSync();
+      expect(page, contains('id="${Uri.parse(kTermsUrl).fragment}"'));
+    });
+
+    for (final (name, onOpen) in <(String, Future<bool> Function())>[
+      ('recusa', () async => false),
+      ('lança', () async => throw PlatformException(code: 'x')),
+    ]) {
+      testWidgets('o navegador $name: mostra o endereço com COPIAR', (
+        tester,
+      ) async {
+        const size = Size(360, 640);
+        final rig = Rig()..onOpen = onOpen;
+        await show(tester, rig, textScale: 1.3);
+        await tapKey(tester, 'chips-terms-open');
+        expectText(kTermsOpenFailed);
+        expectText('Termos: $kTermsUrl');
+        expect(
+          find.byKey(const Key('chips-copy-terms'), skipOffstage: false),
+          findsOneWidget,
+        );
+        expectFits(tester, size);
+        // abriu na segunda tentativa: o aviso sai
+        rig.onOpen = () async => true;
+        await tapKey(tester, 'chips-terms-open');
+        expect(find.text(kTermsOpenFailed, skipOffstage: false), findsNothing);
+      });
+    }
+
+    testWidgets('CPF e endereço não aparecem na aba, só o nome', (
+      tester,
+    ) async {
+      final rig = Rig();
       await show(tester, rig);
-      expectText('CPF: 000');
-      expectText('Endereço: Rua X, 1');
-      expect(
-        find.byKey(const Key('chips-buy-chips_5k'), skipOffstage: false),
-        findsOneWidget,
-      );
+      expectText('Vendedor: $kSellerName');
+      for (final label in <String>['CPF', 'CNPJ', 'Endereço:']) {
+        expect(
+          find.textContaining(label, skipOffstage: false),
+          findsNothing,
+          reason: label,
+        );
+      }
     });
   });
 

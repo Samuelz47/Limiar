@@ -7,19 +7,17 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../../app/flavor.dart';
+import '../../core/browser/external_browser.dart';
 import '../../core/purchases/billing_gateway.dart';
 import '../../core/purchases/purchase_api.dart';
 import '../../core/purchases/purchase_coordinator.dart';
 import 'chips_texts.dart';
-import 'seller_info.dart';
 
 enum ChipsPhase { loading, ready, failed }
 
 /// O que impede comprar, na ordem em que se mostra.
 enum ChipsBlock {
   none,
-  buildUnavailable,
   disabled,
   noStore,
   age,
@@ -36,8 +34,7 @@ class ChipsController extends ChangeNotifier {
     required this.coordinator,
     bool Function()? isGuest,
     this._guestSource,
-    this.flavor = Flavor.dev,
-    this.seller = SellerInfo.current,
+    this.openUrl = openExternalBrowser,
   }) : _isGuest = isGuest ?? (() => true) {
     coordinator.addListener(_notify);
     _guestSource?.addListener(_notify);
@@ -48,8 +45,7 @@ class ChipsController extends ChangeNotifier {
   final PurchaseCoordinator coordinator;
   final bool Function() _isGuest;
   final Listenable? _guestSource;
-  final Flavor flavor;
-  final SellerInfo seller;
+  final UrlOpener openUrl;
   late final StreamSubscription<PurchaseDelivery> _deliveries;
 
   ChipsPhase _phase = ChipsPhase.loading;
@@ -70,13 +66,20 @@ class ChipsController extends ChangeNotifier {
   /// Preço que a loja devolveu para [sku], ou `null` se ela não o conhece.
   String? priceOf(String sku) => _prices[sku];
 
-  /// A venda está fora para este build ou no servidor: não há o que mostrar.
-  bool get hidesPacks =>
-      block == ChipsBlock.buildUnavailable || block == ChipsBlock.disabled;
+  /// A venda está fora no servidor: não há o que mostrar.
+  bool get hidesPacks => block == ChipsBlock.disabled;
+
+  /// Abre os Termos no navegador; `false` se o aparelho não abriu.
+  Future<bool> openTerms() async {
+    try {
+      return await openUrl(Uri.parse(kTermsUrl));
+    } on Object {
+      return false;
+    }
+  }
 
   ChipsBlock get block {
     final o = _offers;
-    if (!seller.allowsSale(flavor)) return ChipsBlock.buildUnavailable;
     if (o != null && o.reason == 'PURCHASES_DISABLED') {
       return ChipsBlock.disabled;
     }
@@ -134,9 +137,7 @@ class ChipsController extends ChangeNotifier {
     var available = true;
     var prices = <String, String>{};
     final sells =
-        offers.reason != 'PURCHASES_DISABLED' &&
-        seller.allowsSale(flavor) &&
-        offers.packs.isNotEmpty;
+        offers.reason != 'PURCHASES_DISABLED' && offers.packs.isNotEmpty;
     if (sells) {
       try {
         final billing = coordinator.billing;
@@ -194,7 +195,6 @@ class ChipsController extends ChangeNotifier {
   /// Texto do impedimento atual (e a segunda linha, quando há).
   List<String> blockLines() => switch (block) {
     ChipsBlock.none => const <String>[],
-    ChipsBlock.buildUnavailable => const <String>[kChipsBuildUnavailable],
     ChipsBlock.disabled => const <String>[kChipsDisabled],
     ChipsBlock.noStore => const <String>[kChipsNoStore],
     ChipsBlock.age => <String>[ageNotice(store)],

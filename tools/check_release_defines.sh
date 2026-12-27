@@ -3,14 +3,9 @@
 #   - FLAVOR=prod, exatamente uma vez (nada de `Prod`, `production`, ausente ou repetido);
 #   - SERVER_URL=https://…, exatamente uma vez (sem ele o `prod` abre sem servidor);
 #   - nenhum ACCESS_TOKEN;
-#   - SELLER_DOCUMENT e SELLER_ADDRESS, cada um exatamente uma vez, com pelo menos uma letra ou
-#     número e sem marcador por preencher (`{{…}}`, `<…>`): sem eles o `prod` sai com a venda de
-#     fichas desligada, sem aviso (`seller_info.dart`; P-655). SELLER_NAME é opcional (o app tem um
-#     padrão), mas, se vier, segue a mesma regra: vazio também desliga a venda. Documento e endereço
-#     seguem ainda os formatos de `site/marcadores.json`, e documento só de zeros é recusado
-#     (SEC-R258-01). São dados pessoais:
-#     nenhuma recusa imprime o valor. **Use um arquivo JSON fora do repositório**, para eles não
-#     ficarem no histórico do terminal;
+#   - nenhum SELLER_DOCUMENT nem SELLER_ADDRESS: o CPF e o endereço ficam só na página dos Termos
+#     e não entram no binário (D-265). SELLER_NAME é opcional (o app tem um padrão); se vier, é um
+#     só, com pelo menos uma letra ou número e sem marcador por preencher (`{{…}}`, `<…>`);
 #   - ADMOB_REWARDED_ANDROID e ADMOB_REWARDED_IOS, cada um exatamente uma vez, no formato de bloco
 #     `ca-app-pub-<16 dígitos>/<10 dígitos>` e **fora** do publisher de teste do Google
 #     (3940256099942544): sem eles o prod fica sem vídeo; com um de teste, o anúncio credita sem
@@ -80,8 +75,7 @@ add_define() {
     ADMOB_REWARDED_ANDROID) ad_android+=("$value") ;;
     ADMOB_REWARDED_IOS) ad_ios+=("$value") ;;
     SELLER_NAME) seller_name+=("$value") ;;
-    SELLER_DOCUMENT) seller_document+=("$value") ;;
-    SELLER_ADDRESS) seller_address+=("$value") ;;
+    SELLER_DOCUMENT|SELLER_ADDRESS) has_seller_data=1 ;;
   esac
 }
 
@@ -127,7 +121,7 @@ check_play_client_id() {
 
 check() {
   local flavors=() servers=() ad_android=() ad_ios=() has_token=0 arg
-  local seller_name=() seller_document=() seller_address=()
+  local seller_name=() has_seller_data=0
   while [[ $# -gt 0 ]]; do
     arg="$1"; shift
     case "$arg" in
@@ -154,6 +148,9 @@ check() {
   if [[ $has_token -eq 1 ]]; then
     refuse "build de release com ACCESS_TOKEN (o token de tester não vai para o binário)."; return 1
   fi
+  if [[ $has_seller_data -eq 1 ]]; then
+    refuse "build de release com SELLER_DOCUMENT ou SELLER_ADDRESS: o CPF e o endereço ficam só na página dos Termos (D-265). Tire os dois."; return 1
+  fi
   if [[ ${#flavors[@]} -ne 1 || "${flavors[0]:-}" != "prod" ]]; then
     refuse "o release exige --dart-define=FLAVOR=prod exatamente uma vez (vieram ${#flavors[@]}, ou o valor não é prod)."; return 1
   fi
@@ -163,34 +160,22 @@ check() {
   fi
   check_ad_unit ANDROID ${ad_android[@]+"${ad_android[@]}"} || return 1
   check_ad_unit IOS ${ad_ios[@]+"${ad_ios[@]}"} || return 1
-  check_seller SELLER_DOCUMENT ${seller_document[@]+"${seller_document[@]}"} || return 1
-  check_seller SELLER_ADDRESS ${seller_address[@]+"${seller_address[@]}"} || return 1
-  [[ ${#seller_name[@]} -eq 0 ]] || check_seller SELLER_NAME "${seller_name[@]}" || return 1
+  [[ ${#seller_name[@]} -eq 0 ]] || check_seller_name "${seller_name[@]}" || return 1
 }
 
-# Dado do vendedor: exatamente um. O app faz `trim()` (que tira também espaços fora do ASCII) e
-# desliga a venda se sobrar vazio; exigir uma letra ou número ASCII cobre isso em qualquer locale.
-# A mensagem nunca imprime o valor (CPF e endereço são dados pessoais).
-check_seller() {
-  local key="$1" LC_ALL=C; shift
+# Nome do vendedor, se vier: exatamente um, com letra ou número ASCII (o que cobre, em qualquer
+# locale, o nome só de espaços fora do ASCII) e sem marcador. A mensagem nunca imprime o valor.
+check_seller_name() {
+  local LC_ALL=C
   if [[ $# -ne 1 ]]; then
-    refuse "o release exige --dart-define=$key=<valor> exatamente uma vez (vieram $#)."; return 1
+    refuse "--dart-define=SELLER_NAME=<nome> no máximo uma vez (vieram $#)."; return 1
   fi
   if [[ ! "$1" =~ [A-Za-z0-9] ]]; then
-    refuse "$key vazio ou sem letra nem número: o app sairia com a venda de fichas desligada."; return 1
+    refuse "SELLER_NAME vazio ou sem letra nem número."; return 1
   fi
   if [[ "$1" == *'{{'* || "$1" == '<'* ]]; then
-    refuse "$key ainda é o marcador; preencha com o dado real."; return 1
+    refuse "SELLER_NAME ainda é o marcador; preencha com o nome ou tire o argumento."; return 1
   fi
-  # Mesmos formatos de `site/marcadores.json`; o do endereço conta caracteres, não bytes de UTF-8.
-  local document='^[0-9A-Z./-]{11,18}$' zeros='^[0./-]+$' cont=$'[\x80-\xbf]' chars
-  chars="${1//$cont/}"
-  case "$key" in
-    SELLER_DOCUMENT)
-      [[ "$1" =~ $document && ! "$1" =~ $zeros ]] || { refuse "$key fora do formato de CPF ou CNPJ (000.000.000-00 ou 00.000.000/0000-00), ou só de zeros."; return 1; } ;;
-    SELLER_ADDRESS)
-      [[ ${#chars} -ge 10 && ${#chars} -le 200 && "$1" != *[{}\<\>]* && "$1" != *'['* && "$1" != *']'* ]] || { refuse "$key fora do formato: de 10 a 200 caracteres, sem chaves, colchetes nem <>."; return 1; } ;;
-  esac
 }
 
 # Um ID de bloco Rewarded por plataforma: exatamente um, real (nunca o publisher de teste).
@@ -223,26 +208,26 @@ self_test() {
     if (check "$@") >/dev/null 2>&1; then got=ok; else got=err; fi
     if [[ "$got" != "$want" ]]; then echo "FALHA: esperado $want com: $*" >&2; fail=1; fi
   }
-  # Vendedor fictício (P-655); nunca dado real aqui.
+  # Vendedor fictício; nunca dado real aqui. Os dois são recusados (D-265).
   local D='--dart-define=SELLER_DOCUMENT=111.111.111-11'
   local E='--dart-define=SELLER_ADDRESS=Rua Ficticia, 0, Cidade Exemplo'
   # `ok3` leva tudo o que o release exige; cada `err` abaixo muda uma coisa só.
-  local ok3=("$F" "$S" "$A" "$I" "$D" "$E")
+  local ok3=("$F" "$S" "$A" "$I")
   expect ok  --release "${ok3[@]}"
-  expect ok  --dart-define FLAVOR=prod --dart-define SERVER_URL=https://x "$A" "$I" "$D" "$E"
-  expect err --release "$S" "$A" "$I" "$D" "$E"
+  expect ok  --dart-define FLAVOR=prod --dart-define SERVER_URL=https://x "$A" "$I"
+  expect err --release "$S" "$A" "$I"
   local v
-  for v in Prod production staging dev; do expect err "--dart-define=FLAVOR=$v" "$S" "$A" "$I" "$D" "$E"; done
+  for v in Prod production staging dev; do expect err "--dart-define=FLAVOR=$v" "$S" "$A" "$I"; done
   expect err "${ok3[@]}" --dart-define=FLAVOR=dev
   expect err "${ok3[@]}" --dart-define=FLAVOR
   expect err "${ok3[@]}" --dart-define=ACCESS_TOKEN=abc
   expect err "${ok3[@]}" --dart-define ACCESS_TOKEN=abc
   expect err "${ok3[@]}" --dart-define=ACCESS_TOKEN=
   # SERVER_URL: ausente, repetido, sem TLS, vazio e sem host.
-  expect err "$F" "$A" "$I" "$D" "$E"
+  expect err "$F" "$A" "$I"
   expect err "${ok3[@]}" "$S"
   for v in http://api.example.test '' https:// https:///x api.example.test 'https://a b'; do
-    expect err "$F" "--dart-define=SERVER_URL=$v" "$A" "$I" "$D" "$E"
+    expect err "$F" "--dart-define=SERVER_URL=$v" "$A" "$I"
   done
   # Outras formas que o flutter aceita (SEC-R135-01).
   expect err "${ok3[@]}" -DFLAVOR=dev
@@ -260,7 +245,7 @@ self_test() {
   expect err "${ok3[@]}" --android-project-args dart-defines=x
   expect err "${ok3[@]}" -PadmobAppId=x,dart-defines=x
   expect err "${ok3[@]}" -Pextra-front-end-options=-DFLAVOR=dev
-  expect err "$S" "$A" "$I" "$D" "$E" -- "$F"
+  expect err "$S" "$A" "$I" -- "$F"
   expect ok  "${ok3[@]}" -PadmobAppId=ca-app-pub-1111111111111111~2222222222
   expect ok  "${ok3[@]}" --android-project-arg admobAppId=ca-app-pub-1111111111111111~2222222222
   # Ids do Play Games (M4-T34): só conferidos se vierem; fictício do CI e formato errado são recusados.
@@ -278,46 +263,35 @@ self_test() {
   expect err "${ok3[@]}" --android-project-args playGamesAppId=000000000000
   expect err "${ok3[@]}" -PadmobAppId=x,playGamesAppId=000000000000
   # IDs do AdMob (P-196, P-209 b): falta, teste, formato, repetição.
-  expect err "$F" "$S" "$D" "$E"
-  expect err "$F" "$S" "$A" "$D" "$E"
-  expect err "$F" "$S" "$I" "$D" "$E"
-  expect err "$F" "$S" --dart-define=ADMOB_REWARDED_ANDROID= "$I" "$D" "$E"
-  expect err "$F" "$S" "$TA" "$TI" "$D" "$E"
-  expect err "$F" "$S" "$TA" "$I" "$D" "$E"
-  expect err "$F" "$S" "$A" "$TI" "$D" "$E"
-  expect err "$F" "$S" --dart-define ADMOB_REWARDED_ANDROID=ca-app-pub-3940256099942544/9999999999 "$I" "$D" "$E"
-  expect err "$F" "$S" --dart-define=ADMOB_REWARDED_ANDROID=ca-app-pub-1111111111111111~2222222222 "$I" "$D" "$E"
-  expect err "$F" "$S" --dart-define=ADMOB_REWARDED_ANDROID=qualquer-coisa "$I" "$D" "$E"
-  expect err "$F" "$S" "$A" "$A" "$I" "$D" "$E"
-  # Vendedor (P-655): falta um, falta o outro, vazio, em branco, marcador, repetido.
-  local base4=("$F" "$S" "$A" "$I") key
-  expect err "${base4[@]}"
-  expect err "${base4[@]}" "$D"
-  expect err "${base4[@]}" "$E"
-  expect err "${ok3[@]}" "$D"
-  expect err "${ok3[@]}" "$E"
-  expect err "${ok3[@]}" --dart-define SELLER_DOCUMENT=outro
-  for v in '' '   ' $'\t\n' $'\xc2\xa0' $'\xe3\x80\x80' '-' '{{DOCUMENTO_DO_VENDEDOR}}' '<CPF ou CNPJ>'; do
-    expect err "${base4[@]}" "--dart-define=SELLER_DOCUMENT=$v" "$E"
-    expect err "${base4[@]}" "$D" "--dart-define=SELLER_ADDRESS=$v"
-    expect err "${ok3[@]}" "--dart-define=SELLER_NAME=$v"
+  expect err "$F" "$S"
+  expect err "$F" "$S" "$A"
+  expect err "$F" "$S" "$I"
+  expect err "$F" "$S" --dart-define=ADMOB_REWARDED_ANDROID= "$I"
+  expect err "$F" "$S" "$TA" "$TI"
+  expect err "$F" "$S" "$TA" "$I"
+  expect err "$F" "$S" "$A" "$TI"
+  expect err "$F" "$S" --dart-define ADMOB_REWARDED_ANDROID=ca-app-pub-3940256099942544/9999999999 "$I"
+  expect err "$F" "$S" --dart-define=ADMOB_REWARDED_ANDROID=ca-app-pub-1111111111111111~2222222222 "$I"
+  expect err "$F" "$S" --dart-define=ADMOB_REWARDED_ANDROID=qualquer-coisa "$I"
+  expect err "$F" "$S" "$A" "$A" "$I"
+  # Vendedor (D-265): CPF e endereço são recusados em qualquer forma, até vazios; o nome é opcional.
+  local v2
+  for v2 in "$D" "$E" --dart-define=SELLER_DOCUMENT= --dart-define=SELLER_ADDRESS= \
+    --dart-define=SELLER_DOCUMENT --dart-define=SELLER_ADDRESS; do
+    expect err "${ok3[@]}" "$v2"
   done
-  expect err "${base4[@]}" --dart-define=SELLER_DOCUMENT "$E"
+  expect err "${ok3[@]}" "$D" "$E"
+  expect err "${ok3[@]}" --dart-define SELLER_DOCUMENT=111.111.111-11
+  expect err "${ok3[@]}" --dart-define 'SELLER_ADDRESS=Rua Ficticia, 0'
   expect ok  "${ok3[@]}" '--dart-define=SELLER_NAME=Pessoa Ficticia'
   expect err "${ok3[@]}" '--dart-define=SELLER_NAME=Pessoa A' '--dart-define=SELLER_NAME=Pessoa B'
-  # Formatos do site (SEC-R258-01).
-  for v in x 1234567890 000.000.000-00 00.000.000/0000-00 '111.111.111-11 x' 1111111111111111111; do
-    expect err "${base4[@]}" "--dart-define=SELLER_DOCUMENT=$v" "$E"
+  for v in '' '   ' $'\t\n' $'\xc2\xa0' $'\xe3\x80\x80' '-' '{{NOME_DO_VENDEDOR}}' '<nome>'; do
+    expect err "${ok3[@]}" "--dart-define=SELLER_NAME=$v"
   done
-  for v in x 'Rua A, 1' '[PO] endereco a preencher' 'Rua Ficticia {0}' 'Rua Ficticia <0>' a$'\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9' "$(printf 'a%.0s' {1..201})"; do
-    expect err "${base4[@]}" "$D" "--dart-define=SELLER_ADDRESS=$v"
-  done
-  expect ok  "${base4[@]}" --dart-define=SELLER_DOCUMENT=11.111.111/1111-11 "$E"
-  expect ok  "${base4[@]}" "$D" "--dart-define=SELLER_ADDRESS=a$(printf '\xc3\xa9%.0s' {1..199})"
   # Nenhuma recusa imprime o valor, nem quando ele cai no argumento errado.
   local secret=segredo-000 out
-  for v in "--dart-define=SELLER_DOCUMENT=$secret" "--dart-define=SELLER_ADDRESS=<$secret" "--dart-define-from-file=SELLER_ADDRESS=$secret" "-DSELLER_DOCUMENT=$secret"; do
-    out="$( (check "${ok3[@]}" "$v") 2>&1 )" && { echo "FALHA: passou com valor repetido ou mal posto" >&2; fail=1; }
+  for v in "--dart-define=SELLER_DOCUMENT=$secret" "--dart-define=SELLER_ADDRESS=<$secret" "--dart-define=SELLER_NAME=<$secret" "--dart-define-from-file=SELLER_ADDRESS=$secret" "-DSELLER_DOCUMENT=$secret"; do
+    out="$( (check "${ok3[@]}" "$v") 2>&1 )" && { echo "FALHA: passou com dado do vendedor ou argumento mal posto" >&2; fail=1; }
     [[ "$out" != *"$secret"* ]] || { echo "FALHA: a recusa imprimiu o valor" >&2; fail=1; }
   done
   # Arquivo de defines: só objeto JSON em UTF-8.
@@ -326,8 +300,7 @@ self_test() {
   local ui='"ADMOB_REWARDED_IOS":"ca-app-pub-1111111111111111/3333333333"'
   local ud='"SELLER_DOCUMENT":"111.111.111-11"'
   local ue='"SELLER_ADDRESS":"Rua Ficticia, 0"'
-  local seller="$ud,$ue"
-  local base="\"FLAVOR\":\"prod\",\"SERVER_URL\":\"https://x\",$ua,$ui,$seller"
+  local base="\"FLAVOR\":\"prod\",\"SERVER_URL\":\"https://x\",$ua,$ui"
   write() { printf '%s' "$2" > "$tmp/$1"; }
   write ok.json "{$base}"
   write extra.json '{"APP_VERSION":"1.0.0+1","N":1,"B":true,"O":{"FLAVOR":"dev"}}'
@@ -336,20 +309,19 @@ self_test() {
   write flavor_esc.json "{$base,\"FL\\u0041VOR\":\"dev\"}"
   write repetida.json "{\"FLAVOR\":\"dev\",$base}"
   write chave_igual.json "{$base,\"FLAVOR=dev\":\"x\"}"
-  write staging.json "{\"FLAVOR\":\"staging\",\"SERVER_URL\":\"https://x\",$ua,$ui,$seller}"
-  write sem_url.json "{\"FLAVOR\":\"prod\",$ua,$ui,$seller}"
-  write http.json "{\"FLAVOR\":\"prod\",\"SERVER_URL\":\"http://x\",$ua,$ui,$seller}"
-  write sem_ids.json "{\"FLAVOR\":\"prod\",\"SERVER_URL\":\"https://x\",$seller}"
-  local core="\"FLAVOR\":\"prod\",\"SERVER_URL\":\"https://x\",$ua,$ui"
-  write vendedor.json "{$seller}"
-  write sem_vendedor.json "{$core}"
-  write sem_documento.json "{$core,$ue}"
-  write sem_endereco.json "{$core,$ud}"
-  write documento_vazio.json "{$core,\"SELLER_DOCUMENT\":\"\",$ue}"
-  write endereco_branco.json "{$core,$ud,\"SELLER_ADDRESS\":\"\\u00a0 \"}"
-  write documento_numero.json "{$core,\"SELLER_DOCUMENT\":1,$ue}"
-  write documento_duplo.json "{$base,$ud}"
-  write teste.json "{\"FLAVOR\":\"prod\",\"SERVER_URL\":\"https://x\",\"ADMOB_REWARDED_ANDROID\":\"ca-app-pub-3940256099942544/5224354917\",\"ADMOB_REWARDED_IOS\":\"ca-app-pub-3940256099942544/1712485313\",$seller}"
+  write staging.json "{\"FLAVOR\":\"staging\",\"SERVER_URL\":\"https://x\",$ua,$ui}"
+  write sem_url.json "{\"FLAVOR\":\"prod\",$ua,$ui}"
+  write http.json "{\"FLAVOR\":\"prod\",\"SERVER_URL\":\"http://x\",$ua,$ui}"
+  write sem_ids.json "{\"FLAVOR\":\"prod\",\"SERVER_URL\":\"https://x\"}"
+  write vendedor_nome.json '{"SELLER_NAME":"Pessoa Ficticia"}'
+  write nome_numero.json "{$base,\"SELLER_NAME\":1}"
+  write com_documento.json "{$base,$ud}"
+  write com_endereco.json "{$base,$ue}"
+  write documento_vazio.json "{$base,\"SELLER_DOCUMENT\":\"\"}"
+  write documento_numero.json "{$base,\"SELLER_DOCUMENT\":1}"
+  write so_documento.json "{$ud}"
+  write documento_esc.json "{$base,\"SELLER\\u005fDOCUMENT\":\"111.111.111-11\"}"
+  write teste.json "{\"FLAVOR\":\"prod\",\"SERVER_URL\":\"https://x\",\"ADMOB_REWARDED_ANDROID\":\"ca-app-pub-3940256099942544/5224354917\",\"ADMOB_REWARDED_IOS\":\"ca-app-pub-3940256099942544/1712485313\"}"
   write nao_texto.json "{$base,\"SERVER_URL\":1}"
   write lista.json "[{$base}]"
   write quebrado.json "{$base"
@@ -360,13 +332,11 @@ for n,e in (("utf16.json","utf-16"),("utf16le.json","utf-16-le"),("bom.json","ut
   expect ok  --dart-define-from-file="$tmp/ok.json"
   expect ok  --dart-define-from-file "$tmp/ok.json" --dart-define-from-file="$tmp/extra.json"
   for v in token token_esc flavor_esc repetida chave_igual staging sem_url http sem_ids teste nao_texto lista quebrado vazio utf16 utf16le bom inexistente \
-    sem_vendedor sem_documento sem_endereco documento_vazio endereco_branco documento_numero documento_duplo vendedor; do
+    nome_numero com_documento com_endereco documento_vazio documento_numero documento_esc so_documento vendedor_nome; do
     expect err --dart-define-from-file="$tmp/$v.json"
   done
-  write core.json "{$core}"
-  expect ok  --dart-define-from-file="$tmp/core.json" --dart-define-from-file="$tmp/vendedor.json"
-  expect ok  --dart-define-from-file="$tmp/core.json" "$D" "$E"
-  expect err --dart-define-from-file="$tmp/ok.json" --dart-define-from-file="$tmp/vendedor.json"
+  expect ok  --dart-define-from-file="$tmp/ok.json" --dart-define-from-file="$tmp/vendedor_nome.json"
+  expect err --dart-define-from-file="$tmp/ok.json" --dart-define-from-file="$tmp/so_documento.json"
   expect err --dart-define-from-file="$tmp/ok.json" "$D"
   expect err "${ok3[@]}" --dart-define-from-file "$tmp/release.env"
   expect err "${ok3[@]}" --dart-define-from-file="$tmp/extra.json,$tmp/token.json"

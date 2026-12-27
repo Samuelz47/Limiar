@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:limiar/app/flavor.dart';
 import 'package:limiar/core/auth/rest_client.dart';
 import 'package:limiar/core/purchases/billing_gateway.dart';
 import 'package:limiar/core/audio/sfx_service.dart';
@@ -57,7 +58,7 @@ void main() {
   }
 
   /// O lobby como no app: a loja de cosméticos num servidor falso e a compra noutro.
-  Future<void> open(WidgetTester tester) async {
+  Future<void> open(WidgetTester tester, {Flavor? flavor}) async {
     SharedPreferences.setMockInitialValues(<String, Object>{
       JuiceSettingsStore.soundKey: true,
     });
@@ -103,6 +104,7 @@ void main() {
               Routed(FakeShopServer(balance: 3150), purchaseServer),
             ),
             purchases: coordinator,
+            flavor: flavor,
             sfxBackend: sounds,
           ),
         ),
@@ -144,6 +146,17 @@ void main() {
     expect(balanceOf(tester, 'shop-balance'), formatChips(15100));
     expect(sounds.sounds, contains(Sfx.purchase));
     await tap(tester, find.text('VOLTAR'));
+  });
+
+  testWidgets('em prod a aba vende sem dados do vendedor no build (D-265)', (
+    tester,
+  ) async {
+    await open(tester, flavor: Flavor.prod);
+    await tap(tester, find.text('LOJA'));
+    await tap(tester, find.byKey(const Key('shop-tab-chips')));
+    await tap(tester, find.byKey(const Key('chips-buy-chips_15k')));
+    expect(purchaseServer.intentCalls, 1);
+    expect(balanceOf(tester, 'shop-balance'), formatChips(15100));
   });
 
   testWidgets('com a cobrança abrindo não se entra em sala (SEC-R253-03)', (
