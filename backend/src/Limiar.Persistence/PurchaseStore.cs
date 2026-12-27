@@ -559,7 +559,7 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
             var wrong = await LockWalletAsync(c, tx, from, ct) ?? throw new InvalidOperationException("Compra com conta e sem carteira."); // já travada acima
             var warnings = await ReceiverWarningsAsync(c, tx, row, account, limits, ct);
             var debited = Math.Min(row.Chips, wrong);
-            var debt = row.Chips - debited; // regra PROVISÓRIA, à espera do PO (03 §3.9.9): perdoar seria 0 aqui
+            var debt = row.Chips - debited; // o que já foi gasto não é perdoado (02 §8.6.3, D-259)
             if (!await ScalarAsync<bool>(c, tx, "SELECT limiar_swap_manual_credit(@id, @from, @to, @debt, @now)", ct,
                     P("id", id), P("from", from), P("to", account), P("debt", debt), P("now", now)))
                 return Refuse(RefundStatus.NotManual);
