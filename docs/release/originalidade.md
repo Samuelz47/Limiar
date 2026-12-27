@@ -56,8 +56,8 @@ Foram lidos os 20 SKUs: Grafite, Néon Noturno, Cobre & Carvão, Aurora Austral,
 | 3 | ~~Licença do LoRA `nerijs/pixel-art-xl`~~ resolvida em 2026-12-24: declarada como CreativeML Open RAIL-M (§3) | — | — | — |
 | 4 | ~~Tela de "Licenças" no app~~ feita (P-65): Perfil → Licenças; o que falta é o item P-548 | — | — | — |
 | 5 | Nomes de sala divergem entre `docs/02` (Iniciante/High Roller) e o app (Novato/Alta) | Baixa | Game Designer | nada |
-| P-548 | **A tela de Licenças não mostra os avisos das bibliotecas nativas** (§6.2). Os AARs do AdMob e do UMP trazem `third_party_licenses.txt`, e AndroidX, Kotlin e Tink (Apache-2.0) entram no APK sem aparecer. Proposta: registrar esses textos no `LicenseRegistry` (como as fontes), gerados no build, sem pacote novo; fazer o mesmo no iOS com os avisos dos pods | Média | Mobile | publicação |
-| P-549 | **Inventário das bibliotecas nativas incompleto** (§6.3): só as declaradas pelos plugins foram conferidas; as transitivas do Gradle e os pods dependem de um build com Android SDK e Xcode. Proposta: gerar a lista no 1º build de release (`./gradlew :app:dependencies --configuration releaseRuntimeClasspath` e `Podfile.lock`) e conferir as licenças antes do envio | Baixa | Mobile + PO (Mac) | publicação |
+| P-548 | **A tela de Licenças não mostra os avisos das bibliotecas nativas** (§6.2). Os AARs do AdMob e do UMP trazem `third_party_licenses.txt`, e AndroidX, Kotlin e Tink (Apache-2.0) entram no APK sem aparecer. Proposta: registrar esses textos no `LicenseRegistry` (como as fontes), gerados no build, sem pacote novo; fazer o mesmo no iOS com os avisos das bibliotecas de lá | Média | Mobile | publicação |
+| P-549 | **Inventário das bibliotecas nativas incompleto** (§6.3): só as declaradas pelos plugins foram conferidas; as transitivas do Gradle e do iOS dependem de um build com Android SDK e Xcode. Proposta: gerar a lista no 1º build de release (`./gradlew :app:dependencies --configuration releaseRuntimeClasspath` e, no iOS, o `Package.resolved` do Swift Package Manager) e conferir as licenças antes do envio | Baixa | Mobile + PO (Mac) | publicação |
 
 ## 6. Licenças das dependências (M4-T32)
 
@@ -80,15 +80,15 @@ Conferida em `mobile/lib/features/profile/licenses_screen.dart` e no `NOTICES.Z`
 
 **Android:** a lista completa e resolvida, com as transitivas, a versão e a licença de cada uma, é [`tools/android_release_libs.txt`](../../tools/android_release_libs.txt), conferida pelo CI contra o APK de release (P-677, P-549). Ela vale sobre a tabela abaixo, que é só um resumo das declaradas pelos plugins, sem repetir versões do Android. O `ads-mobile-sdk` **não está nessa lista, porque não vai no build** (P-669): o `google_mobile_ads` só o usa no lugar do `play-services-ads` com `--dart-define=USE_NEXT_GEN_SDK=true`, que o projeto não passa, e sem isso o plugin o exclui. Se um dia for ligado, a biblioteca entra na lista e a licença tem de ser conferida.
 
-**iOS:** as versões são as **declaradas** no podspec; o CocoaPods pode resolver uma mais nova, e as transitivas não estão aqui (P-549). Licença lida no podspec.
+**iOS:** o build usa **Swift Package Manager, sem CocoaPods**. As versões são as resolvidas, transitivas inclusive, versionadas no [`Package.resolved`](../../mobile/ios/Runner.xcworkspace/xcshareddata/swiftpm/Package.resolved) e conferidas pelo `ci-ios` (P-549). Licença lida no podspec da mesma versão.
 
-| Biblioteca | Versão declarada (iOS) | Licença | Link | Plugin |
+| Biblioteca | Versão (iOS) | Licença | Link | Plugin |
 |---|---|---|---|---|
 | `com.google.android.gms:play-services-ads` | ver a lista | Android SDK License (proprietária) | https://developer.android.com/studio/terms | `google_mobile_ads` |
 | `com.google.android.libraries.ads.mobile.sdk:ads-mobile-sdk` | não vai no build (acima) | Android SDK License (proprietária) | https://developer.android.com/studio/terms | `google_mobile_ads` |
 | `com.google.android.ump:user-messaging-platform` | ver a lista | Android SDK License (proprietária) | https://developer.android.com/studio/terms | `google_mobile_ads` |
-| `Google-Mobile-Ads-SDK` (iOS) | ~> 13.13 | Proprietária ("Copyright Google LLC"), termos do AdMob | https://developers.google.com/admob/terms | `google_mobile_ads` |
-| `GoogleUserMessagingPlatform` (iOS) | >= 1.1 | Proprietária ("Copyright Google LLC"), termos do AdMob | https://developers.google.com/admob/terms | via o SDK acima |
+| `GoogleMobileAds` (iOS) | 13.13.0 | Proprietária ("Copyright Google LLC"), termos do AdMob | https://developers.google.com/admob/terms | `google_mobile_ads` |
+| `UserMessagingPlatform` (iOS) | 3.1.0 | Proprietária ("Copyright Google LLC"), termos do AdMob | https://developers.google.com/admob/terms | via o SDK acima |
 | `androidx.core:core-ktx` | ver a lista | Apache-2.0 | https://www.apache.org/licenses/LICENSE-2.0 | `audioplayers_android` |
 | `androidx.constraintlayout:constraintlayout` | ver a lista | Apache-2.0 | idem | `google_mobile_ads` |
 | `androidx.lifecycle:lifecycle-process` | ver a lista | Apache-2.0 | idem | `google_mobile_ads` |

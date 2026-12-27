@@ -91,8 +91,9 @@ CHECKER = (
     "ff10785ac2a357ec5de9c293cb982a2cbb605c0309ea4cc1cb9b9bc6dbe7f3cb",
 )
 
-# O pod do AdMob publicado em https://cdn.cocoapods.org (Google-Mobile-Ads-SDK); o `LICENSE` dele
-# traz os avisos. O do UMP (GoogleUserMessagingPlatform) não traz arquivo de licença.
+# O app leva o AdMob pelo Swift Package Manager, e o zip de lá não traz licença. Os avisos saem do
+# `LICENSE` do pacote CocoaPods da mesma versão (https://cdn.cocoapods.org, Google-Mobile-Ads-SDK).
+# O UMP não traz arquivo de licença em nenhum dos dois.
 IOS_ADS = (
     "https://dl.google.com/dl/cpdc/9f8f92c1c50e3a89/Google-Mobile-Ads-SDK-13.13.0.tar.gz",
     "f5f9506ebff906f1bbdd2c4fc199eb6d30a374c1252b033a62ba767aabb506ae",
@@ -173,7 +174,7 @@ def android_notices(aars):
 
 def ios_ads_notices():
     url, sha = IOS_ADS
-    archive = tarfile.open(fileobj=io.BytesIO(checked(fetch(url), sha, "pod do AdMob")))
+    archive = tarfile.open(fileobj=io.BytesIO(checked(fetch(url), sha, "pacote do AdMob para iOS")))
     return archive.extractfile("./LICENSE").read().decode("utf-8", "replace")
 
 
@@ -224,7 +225,7 @@ def main():
         "/// `META-INF/LICENSE.txt` do checker-qual (MIT).\n"
         + packed("kAndroidCheckerNotice", json.dumps([[["checker-qual"], checker_notice()]], ensure_ascii=False)),
         f"/// {ANDROID_SDK_TERMS_URL}\n" + packed("kAndroidSdkTerms", android_sdk_terms()),
-        "/// `LICENSE` do pod Google-Mobile-Ads-SDK 13.13.0.\n"
+        "/// `LICENSE` do pacote CocoaPods Google-Mobile-Ads-SDK 13.13.0 (o app leva o AdMob pelo SPM).\n"
         + packed("kIosAdsNotices", ios_ads_notices()),
     ]
     OUT.write_text("\n".join(parts), encoding="utf-8")
