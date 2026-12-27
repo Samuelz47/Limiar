@@ -2,7 +2,7 @@ name: ci-backend
 on:
   push:
     branches: [main]
-    paths: ["backend/**", "infra/monitor/**", "infra/backup/**", "infra/postgres/**", "infra/docker-compose.yml", "infra/deploy.sh", "infra/test-deploy.sh", "infra/conferir-ci.sh", "infra/smoke.sh", "tools/check_coverage.py", ".github/workflows/ci-backend.yml", ".github/workflows/ci-mobile.yml", ".github/workflows/ci-site.yml", ".github/workflows/deploy-staging.yml"]
+    paths: ["backend/**", "infra/monitor/**", "infra/backup/**", "infra/postgres/**", "infra/docker-compose.yml", "infra/deploy.sh", "infra/test-deploy.sh", "infra/conferir-ci.sh", "infra/smoke.sh", "infra/ci-imagens.sh", "tools/check_coverage.py", ".github/workflows/ci-backend.yml", ".github/workflows/ci-mobile.yml", ".github/workflows/ci-site.yml", ".github/workflows/deploy-staging.yml"]
   # Sem `paths` aqui: um PR em que o workflow nem começa deixaria o `ci-backend-ok`, exigido no merge, esperando para sempre.
   # Quem decide se há o que testar é o job `mudou`, com a mesma lista do push (D-243).
   pull_request:
@@ -33,6 +33,7 @@ jobs:
             ':(glob)infra/test-deploy.sh'
             ':(glob)infra/conferir-ci.sh'
             ':(glob)infra/smoke.sh'
+            ':(glob)infra/ci-imagens.sh'
             ':(glob)tools/check_coverage.py'
             ':(glob).github/workflows/ci-backend.yml'
             ':(glob).github/workflows/ci-mobile.yml'
@@ -80,6 +81,16 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (tag v4)
       - run: bash infra/test-deploy.sh
+  # As imagens como a VPS monta, a migração num PostgreSQL novo e a api respondendo /health (P-780). Sem segredo do GitHub:
+  # o script gera senhas descartáveis e apaga tudo no fim.
+  imagens:
+    needs: mudou
+    if: needs.mudou.outputs.roda == 'sim'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (tag v4)
+      - run: bash infra/ci-imagens.sh
   build-test:
     needs: mudou
     if: needs.mudou.outputs.roda == 'sim'
@@ -139,7 +150,7 @@ jobs:
 
   # O que a proteção da `main` exige (D-243): verde se tudo passou, ou se o PR não mexe nesta parte.
   ci-backend-ok:
-    needs: [mudou, monitor, backup, deploy-script, build-test]
+    needs: [mudou, monitor, backup, deploy-script, imagens, build-test]
     if: always()
     runs-on: ubuntu-latest
     steps:

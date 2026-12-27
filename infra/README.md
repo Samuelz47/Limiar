@@ -973,9 +973,10 @@ pelo `packages.lock.json` de cada projeto. **Correção de segurança deixa de c
 da 2ª terça (quando saem as correções do .NET), e logo que houver aviso de segurança do .NET, do Alpine ou do PostgreSQL.
 
 - **Digest:** `docker buildx imagetools inspect <imagem:tag>` mostra a linha `Digest:`, a do índice multi-arquitetura (confira que
-  há `linux/amd64` na lista). Troque em **todos** os `FROM` da mesma `tag` (o SDK aparece nos dois Dockerfiles), num PR: o CI não
-  constrói as imagens, então rode `docker compose build api migrate` antes. O `postgres` do `docker-compose.yml` segue pela tag e
-  não é tocado aqui: trocá-lo recria o banco.
+  há `linux/amd64` na lista). Troque em **todos** os `FROM` da mesma `tag` (o SDK aparece nos dois Dockerfiles), num PR: o job
+  `imagens` do `ci-backend` monta as duas imagens, migra um banco novo e exige `/health` 200 (`infra/ci-imagens.sh`, que também
+  roda à mão numa máquina de desenvolvimento, nunca na VPS). O `postgres` do `docker-compose.yml` segue pela tag e não é tocado
+  aqui: trocá-lo recria o banco.
 - **Pacotes:** `dotnet list package --vulnerable --include-transitive`, em `backend/`. Para mudar uma versão, edite o `.csproj`,
   rode `dotnet restore` e inclua os `packages.lock.json` alterados no commit. O CI e a imagem usam `--locked-mode` e reprovam
   (`NU1004`) se o lock ficou para trás.

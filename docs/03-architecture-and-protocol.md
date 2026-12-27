@@ -1824,12 +1824,13 @@ O `limiar_app` tem só `SELECT` em `server_heartbeat` e nada em `restore_release
 │   ├── limiar.caddy                     # site do Limiar na borda Caddy (modelo; install-site.sh instala e recarrega)
 │   ├── install-site.sh
 │   ├── deploy.sh                        # deploy automático do staging, chamado pelo GitHub Actions (D-240)
+│   ├── ci-imagens.sh                    # CI: monta as imagens, migra um banco novo e exige /health 200 (D-261)
 │   ├── conferir-ci.sh                   # trava do botão do deploy: só o que o ci-backend aprovou (D-250)
 │   ├── proxy/                           # borda Caddy, para VPS sem Coolify (D-033): 80/443, redes edge-<projeto>
 │   │   ├── docker-compose.yml
 │   │   └── Caddyfile
 │   └── backup/                          # pg_dump.sh (diário, cópia fora da VPS), lista de exclusões (de hora em hora) e restauração
-└── .github/workflows/                   # ci-backend.yml (testes + simulador), ci-mobile.yml, deploy-staging.yml
+└── .github/workflows/                   # ci-backend.yml (testes, simulador e imagens: ci-imagens.sh, D-261), ci-mobile.yml, deploy-staging.yml
 ```
 
 ---
@@ -1939,3 +1940,4 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 | 2026-12-27 | D-245 | §7: sai o perfil de 1 GB, que não comporta o site e a borda (P-663); o mínimo é 2 GB. Os limites do compose não mudam | Orquestrador (decisão do PO) |
 | 2026-12-27 | D-250 | §7 (Security revisa): correções da revisão do deploy automático (P-753, P-754): nomes completos no git, espera do backup, pasta de estado e prazo dos logs, texto neutro do monitor, botão preso ao `ci-backend` verde e à pausa, fila sem cancelamento; PR com destino fora da `main` roda todo o CI | Backend & Engine Dev |
 | 2026-12-27 | D-255 | §3.9.6, §3.9.9, §3.9.10, §3.9.15 e §5.2 (Security revisa): compra anulada sem conta que a Apple volta a dar por paga vira compra em dúvida, e o `compra creditar` a resolve (P-661); `compra creditar --trocar-de` troca a conta de um crédito manual, com dívida para a conta errada que já gastou (P-662; decisão do PO, D-259); IAP-54 a IAP-57. `protocolVersion` igual | Backend & Engine Dev |
+| 2026-12-27 | D-261 | Estrutura do monorepo: o `ci-backend` monta as imagens `api` e `migrate` pelo compose, migra um PostgreSQL novo e exige `/health` 200 (`infra/ci-imagens.sh`, P-780). Sem mudança no contrato nem no servidor | Backend & Engine Dev |
