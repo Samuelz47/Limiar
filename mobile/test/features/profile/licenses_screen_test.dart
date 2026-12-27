@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:limiar/app/licenses.dart';
@@ -26,6 +27,11 @@ void main() {
       ),
     ),
   );
+
+  // P-741: o `rootBundle` guarda o `Future` do `loadString`, e ele fica preso à zona do teste que o
+  // criou (o `FakeAsync` de um `testWidgets`). No teste seguinte o `await` desse `Future` nunca
+  // volta, e a tela para em "Carregando...". Só passava porque o 1º teste enchia o cache fora dela.
+  setUp(rootBundle.clear);
 
   test(
     'toda família do pubspec tem licença registrada, com o texto da OFL',

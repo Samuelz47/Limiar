@@ -99,6 +99,9 @@ void main() {
           if (openLeave) {
             await tester.tap(find.byKey(kTableBackKey));
             await tester.pump();
+            // P-741: o ícone do diálogo só existe depois do toque; sem decodificá-lo aqui, ele só
+            // aparecia se um teste anterior já o tivesse deixado no cache de imagem.
+            await settleImages(tester);
           }
           expect(tester.takeException(), isNull);
           await expectLater(
