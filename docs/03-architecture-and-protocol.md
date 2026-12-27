@@ -958,7 +958,8 @@ Não consultamos revogação de certificado: a consulta vem por TLS da própria 
 | `refunding` | `refunded` / `external` | O PO conclui por fora | Nenhuma ficha |
 | `refunding`, `refunded` / `external` | `credited` | Só o comando de desfazer | Volta |
 | `refunded` / `store`, **sem conta** | `credited` | Apple diz "paga" | Só o estado, nenhuma ficha |
-| `voided`, **sem conta** | igual | Apple diz "paga" | Nada: não há a quem creditar; alerta 4802, uma vez por compra |
+| `voided` que não pode creditar (sem conta, ou outra recusa abaixo), fora teste | `rejected` | Apple diz "paga" | Nenhuma ficha; guarda o motivo da recusa e apaga `store_refunded_at`; alerta 4802, uma vez por compra. Com `no_account`, vira compra em dúvida (3.9.9, D-255) |
+| `credited`, creditada por `compra creditar` | `credited` em outra conta | Comando `compra creditar --trocar-de` (3.9.9) | Retirada da conta errada e crédito na certa (D-255) |
 | `refunded` / `external` | igual | A loja também reembolsa | Alerta 4806, uma vez |
 
 Toda outra combinação não muda nada. (IAP-17, IAP-32)
@@ -995,6 +996,7 @@ Fora `test` e `test_cap`, a recusa gera o alerta 4802: alguém pagou e não rece
 |---|---|---|---|
 | Creditada agora ou antes, inclusive de conta depois excluída | Sim | Sim | `true` |
 | Reembolsada, em `refunding` ou anulada (`voided`) | Sim | Sim; se a Apple desfizer, o aviso devolve ou credita sem o aparelho | `true` |
+| Anulada (`voided`) sem conta que a Apple voltou a dar por paga (D-255) | Sim | **Dúvida**, como `no_account` abaixo: o dinheiro está conosco e ninguém recebeu. Se o app já a finalizou, nada muda no aparelho | `false` |
 | Recusa em dúvida que o PO creditou (`compra creditar`) | Sim | Sim: é uma creditada como as outras; para outra conta, `other_account` | `true` |
 | Recusa em dúvida que o PO liberou (`compra liberar`) | Sim | Sim: segue `rejected`, sem ficha; `released_at` encerra a dúvida, mesmo que a Apple devolva e depois desfaça | `true` |
 | Qualquer recusa cujo dinheiro a Apple já devolveu | Sim | Sim, enquanto a Apple não desfizer | `true` |
@@ -1091,6 +1093,7 @@ Na VPS, com `docker compose exec api`, no mesmo programa da api em modo de coman
 | `compra reembolso concluir --id --por loja\|fora` | `loja`: consulta; só conclui se ela já confirma, senão segue `refunding` e a varredura conclui. `fora`: estado final | Estado diferente de `refunding` |
 | `compra reembolso desfazer --id` | Consulta a loja e volta | A loja já devolveu o dinheiro, ou **não respondeu** |
 | `compra creditar --id --conta` | Compra em dúvida (abaixo): consulta a Apple e credita a conta indicada | A Apple não respondeu, não reconhece ou já devolveu; não é uma dúvida; é de outra conta; a conta não existe, está saindo ou saiu |
+| `compra creditar --id --conta --trocar-de` | Crédito manual feito na conta errada (abaixo): consulta a Apple, tira de `--trocar-de` e credita `--conta`, na mesma transação | A Apple não respondeu, não reconhece ou já devolveu; a conta da compra não é a de `--trocar-de`; o crédito não foi escolha do PO; a troca anterior ainda tem dívida; a conta certa não existe, está saindo ou saiu |
 | `compra liberar --id` | Compra em dúvida: nenhuma ficha; o app passa a poder finalizar, e o pacote volta à venda | Não é uma dúvida, ou já está liberada |
 | `compra conferir --dias N` | Reconsulta todas as creditadas do período; para depois de restaurar um backup (§5.2) | — |
 | `compra revisar --conta` | Libera a suspensão: apaga os `refund_strike` da conta e dos aparelhos dela, e grava `flag_review` | Nada a liberar |
@@ -1113,10 +1116,66 @@ Na VPS, com `docker compose exec api`, no mesmo programa da api em modo de coman
 - **Depois de creditada**, é uma compra como as outras: o app recebe `already_credited` e finaliza; o reembolso que chegar retira as fichas ou cria dívida (3.9.8); os 7 dias contam do crédito; ela conta na trava do comprador novo. As travas 6 a 8 não são reavaliadas: o PO já olhou o caso.
 - **`liberar` não consulta a loja** e não devolve dinheiro: o jogador ainda pede o reembolso à Apple. Serve quando não dá para saber de quem é a compra. Uma compra liberada ainda pode ser creditada.
 - **No Google não há dúvida a resolver:** a compra recusada não é consumida e o dinheiro volta em 3 dias. Os dois comandos recusam.
-- **De quem é a compra** é decisão do PO, e o servidor não tem como provar. O número do pedido (recibo) e o código da conta vêm do jogador; `infra/README.md` diz o que conferir. Fora daqui: compra anulada (`voided`) sem conta que a Apple voltou a dar por paga.
+- **De quem é a compra** é decisão do PO, e o servidor não tem como provar. O número do pedido (recibo) e o código da conta vêm do jogador; `infra/README.md` diz o que conferir.
 - **Quem apresentou** (P-695, SEC-R262-01): quando o app manda `confirm` de uma compra em dúvida, o servidor grava a primeira conta que a trouxe e a hora; se outra conta também a trouxer, só fica marcado que houve. Aviso, varredura e comando não contam. `compra achar` mostra a conta e o ensaio do `creditar` avisa se ela não é a indicada, se há mais de uma ou se nenhuma foi gravada. É sinal, não prova: não recusa nada, e a resposta ao app não muda.
 - **Outros avisos do ensaio** (SEC-R262-02), que também não recusam: devolução parcial já feita pela Apple (o pacote é creditado inteiro, e o alerta 4810 sai com o crédito), dívida da conta antes e depois, compras suspensas na conta ou num aparelho dela, e conta suspensa.
 - **Registro:** quem, quando, por quê, o motivo da recusa e a conta ficam em `security_flags` (`purchase_admin`), na mesma transação. Nada vai ao log além do que já ia. A lista que sai da VPS (§5.2) leva a conta também em `creditar`.
+
+**Compra devolvida que voltou a valer** (D-255, P-661). A Apple devolveu o dinheiro antes do crédito, a compra ficou `voided` sem conta, e depois a Apple desfez a devolução. Não há comando novo: quando a consulta diz "paga", a compra passa de `voided` a `rejected` com `no_account` e vira uma compra em dúvida, com as regras acima. Vale para o aviso, a varredura e a consulta do próprio `creditar`, então também resolve as que já estavam paradas. (IAP-54)
+
+Ex.: compra 7, de 5.000 fichas. O reembolso chega primeiro: `voided`, 0 fichas. A Apple desfaz: `rejected`, 0 fichas, alerta 4802. O PO confere o recibo e roda `compra creditar --id 7 --conta B`: B vai de 300 a 5.300, com a chave `iap:7`.
+
+| Caso | `compra creditar --id 7 --conta B` |
+|---|---|
+| Apple diz "paga"; B `active` ou `banned`, sentada ou não | **Aceito**: credita na carteira; a mesa não muda |
+| B tem dívida de 2.000 | **Aceito**: +5.000, −2.000 de abate, sobram 3.000 |
+| A Apple ainda diz "reembolsada" | Recusado: a loja já devolveu |
+| A Apple não respondeu | Recusado: tente de novo |
+| Compra de teste | Recusado: ninguém pagou. Continua `voided` |
+| Compra de conta que saiu (sem conta, com a marca do aparelho) | Recusado: é de uma conta que saiu |
+| Recusa definitiva (`quantity`, preço 0) | Recusado |
+| B `deleting`, `deleted` ou inexistente | Recusado |
+| Já creditada, inclusive por outro comando ao mesmo tempo | Recusado: 1 crédito só |
+| Google | Recusado: lá a anulada nunca volta a valer |
+
+**Crédito na conta errada** (D-255, P-662). `compra creditar --id 7 --conta B --trocar-de A` faz, numa transação: a retirada de A, como a do reembolso (3.9.8); a mudança da conta da compra; e o crédito em B, com abate. `--trocar-de` é obrigatório para trocar e tem de ser a conta que está na compra: repetir o comando, ou rodar duas trocas ao mesmo tempo, faz uma só. (IAP-55 a IAP-57)
+
+**Só vale para conta que o PO escolheu**, isto é, compra creditada pelo `compra creditar` sem abertura conhecida. O banco sabe disso sem confiar em registro: toda compra que o app abriu guarda a abertura (`intent_id`) enquanto tem conta, e a do comando não tem. Compra creditada pelo app, e `not_paid` com abertura (que só credita a conta dela), são de quem comprou e nunca trocam.
+
+Ex.: compra 7, de 5.000 fichas. O PO creditou A por engano; A tinha 0, gastou 3.800 e está com 1.200. B tem 300.
+
+| Lançamento (`ref_id` = `iap:7`) | Conta | Motivo | Valor | Saldo | Dívida de A |
+|---|---|---|---|---|---|
+| `iap:7` (o engano) | A | `chip_purchase` | +5.000 | 5.000 | 0 |
+| `iapswap:7:1:out` | A | `purchase_refund` | −1.200 | 0 | 3.800 |
+| `iapswap:7:1:in` | B | `chip_purchase` | +5.000 | 5.300 | 3.800 |
+| `login:…` e `debt:login:…:7` | A | `daily_login`, `purchase_refund` | +250, −250 | 0 | 3.550 |
+
+- **A conta errada já gastou:** sai `min(N, saldo)` e o resto vira dívida **de A**, abatida pelo mesmo caminho do reembolso, e que impede compra nova enquanto existir. Assim a compra rende um crédito líquido só: o de B. Não é reembolso, então não há `refund_strike`, nem conta para os 3 em 180 dias, nem alerta 4804: o ensaio mostra a dívida ao PO. Saldo 0 não gera o lançamento `out`; a dívida é de 5.000.
+- **Se A for excluída** depois, a dívida dela acaba, como a de reembolso (IAP-21); a compra de B não muda. **Se a compra de B for reembolsada**, B devolve o que recebeu, e a dívida de A continua.
+- **Os 7 dias e as "fichas não gastas"** de B contam da troca, que é quando as fichas chegaram a ela.
+- **Mais de uma troca** é aceita (chaves `:2:`, `:3:`), desde que a anterior não tenha deixado dívida em aberto: a compra guarda a dívida de uma conta errada por vez.
+
+| Caso | `compra creditar --id 7 --conta B --trocar-de A` |
+|---|---|
+| A tem 5.000 ou mais | **Aceito**: −5.000 em A, +5.000 em B, sem dívida |
+| A gastou parte ou tudo | **Aceito**: dívida em A pelo que faltar |
+| A sentada à mesa | **Aceito**: o stack não é tocado; o que faltar na carteira vira dívida, cobrada na saída. O ensaio avisa |
+| A `banned` ou `deleting` | **Aceito** enquanto a carteira existir |
+| B `active` ou `banned`, sentada ou não, com ou sem dívida | **Aceito**, como em todo crédito |
+| Compra reembolsada e depois desfeita pela Apple | **Aceito**: está `credited` |
+| B `deleting`, `deleted` ou inexistente | Recusado: A não perde nada |
+| A já excluída (a compra ficou sem conta) | Recusado: compra de conta excluída nunca vai para outra (3.8.6). O dinheiro só volta pela Apple |
+| A conta da compra não é A, inclusive porque a troca já foi feita | Recusado |
+| Creditada pelo app, ou com abertura conhecida; Google | Recusado: ficha de quem comprou não muda de conta |
+| Compra de teste | Recusado (nunca tem crédito manual) |
+| Ainda em dúvida | Recusado: use sem `--trocar-de` |
+| `refunding` ou `refunded` | Recusado: não há ficha a trocar |
+| A Apple não respondeu | Recusado: tente de novo |
+| A troca anterior desta compra ainda tem dívida | Recusado |
+
+- **Ensaio:** não grava nada do comando. O que a Apple responde à consulta é gravado, com ou sem `--confirmar`, como em todo comando que consulta: é a verdade da loja, a mesma que a varredura traria. Mostra o que sai, a dívida que fica, os avisos do `creditar` sobre B e, se A perdeu as fichas para uma mesma conta, o repasse suspeito.
+- **Registro:** `purchase_admin` com o comando `creditar`, na conta B, e `trocada_de`, `retiradas` e `divida` no detalhe. A lista que sai da VPS mostra então dois `creditar` da mesma compra: ao refazer depois de restaurar um backup (§5.2), vale a conta do último.
 
 - `concluir --por loja` não aceita só a palavra do PO: se aceitasse, a consulta seguinte, ainda dizendo "paga", devolveria as fichas.
 - `iniciar` confere "sentado" e "não gastas" com a carteira **já travada**, na transação da retirada.
@@ -1134,6 +1193,7 @@ Na VPS, com `docker compose exec api`, no mesmo programa da api em modo de coman
 | Compras sem número de transação (pendentes) | Apagadas |
 | Demais compras | `user_id`, `purchase_token`, `token_hash`, `country` e `partial_refund` viram nulos; `debt` vira 0; a marca do aparelho vence em 180 dias, contados do pedido de exclusão |
 | Compra em dúvida que a conta apresentou | `presented_by` vira nulo; a hora fica, e nenhuma outra conta ocupa o lugar |
+| Compra que saiu da conta numa troca (D-255) | `swapped_from` vira nulo e `swap_debt`, 0; a compra segue com a conta certa |
 
 Ficam loja, SKU, número da transação, valor, moeda, fichas, datas e estado, pelo prazo de 3.8.7. O `UNIQUE` do número impede creditar a mesma transação em outra conta. Reembolso depois da exclusão muda só o estado, com `refund_strike` pela marca do aparelho. (IAP-12, IAP-21)
 
@@ -1234,8 +1294,12 @@ IAP-01 e IAP-06 a IAP-33 são os do `02` §8.9, todos em PostgreSQL real com o p
 | IAP-51 | `compra liberar`: 0 fichas, `finish: true` também depois de a Apple devolver e desfazer; repetir → recusa; creditar depois ainda funciona |
 | IAP-52 | Corrida: dois `creditar` (também para contas diferentes), app, aviso, varredura, reembolso e exclusão da conta ao mesmo tempo → no máximo 1 crédito, sem deadlock, `Σ ledger = carteira`; o `limiar_app` não põe conta numa compra por fora da função |
 | IAP-53 | Quem apresentou: a 1ª conta fica, a 2ª só marca; só em dúvida aberta da Apple; exclusão tira a conta; corrida entre apresentar, creditar e excluir sem deadlock; o ensaio avisa conta diferente, devolução parcial, dívida e suspensão |
+| IAP-54 | P-661: `voided` sem conta que volta a "paga" → `rejected`/`no_account`, um alerta 4802, `finish: false`; `creditar` dá 1 crédito; linha parada de antes também; cada recusa da tabela; anulada de novo → 0 fichas |
+| IAP-55 | P-662: cada caso aceito e recusado da tabela da troca, com os lançamentos do exemplo, a dívida abatida por login, vídeo e cash-out, a compra nova recusada, o reembolso depois da troca, os 7 dias e as fichas não gastas contados da troca, exclusão de A e de B; ensaio sem gravar |
+| IAP-56 | Corrida: duas trocas para contas diferentes, a mesma duas vezes, trocas cruzadas de duas compras, reembolso, varredura, login, `reembolso iniciar` e exclusão ao mesmo tempo → no máximo 1 crédito líquido, sem deadlock, `Σ ledger = carteira` |
+| IAP-57 | O `limiar_app` não troca a conta de uma compra, nem aumenta a dívida da troca, por fora da função; a função recusa compra com abertura, de teste, do Google ou não creditada |
 
-**Auditoria** (em `economy-queries.sql`, junto da compra na conservação do `02` §5): para cada compra com conta, Σ do ledger com `ref_id = iap:{id}` = (fichas, se creditada alguma vez) − `refund_debited`; dívida > 0 ⇒ saldo 0. (P-570)
+**Auditoria** (em `economy-queries.sql`, junto da compra na conservação do `02` §5): para cada compra com conta, Σ do ledger com `ref_id = iap:{id}` = (fichas, se creditada alguma vez) − `refund_debited` + `swap_debt` (o que a conta errada de uma troca ainda deve, D-255); dívida > 0, de reembolso ou de troca, ⇒ saldo 0. (P-570)
 
 ---
 
@@ -1610,7 +1674,7 @@ CREATE TABLE purchase_settings (              -- uma linha só (§3.9.9)
 );
 ```
 
-A migração cria a linha única de `purchase_settings`. A conta, o SKU, as fichas, a loja, o aparelho, a marca de teste e o número da transação não mudam depois de gravados. O número só passa de nulo a um valor, e `credited_at` também; um trigger do `limiar_owner` recusa o resto. Quem anula `user_id` é só a exclusão; quem o preenche depois é só o `compra creditar` (abaixo).
+A migração cria a linha única de `purchase_settings`. A conta, o SKU, as fichas, a loja, o aparelho, a marca de teste e o número da transação não mudam depois de gravados. O número só passa de nulo a um valor, e `credited_at` também; um trigger do `limiar_owner` recusa o resto. Quem anula `user_id` é só a exclusão; quem o preenche ou troca depois é só o `compra creditar` (abaixo).
 
 **Ordem das travas.** A compra entra **no fim** da ordem da §5 regra 5, sem mudar o que já existe:
 1. a trava de quem chama. Na compra, **uma chave por loja**: `iaptx:google:{hash do token}` e `iaptx:apple:{número}`, a mesma para app, aviso, lista e comando; as marcas de aparelho, em ordem, na abertura; a chave de sempre no resto;
@@ -1651,6 +1715,13 @@ Quem precisa da conta antes de travar a carteira lê a compra sem trava e confer
 - `purchases.presented_by uuid REFERENCES users(id)`, `presented_at timestamptz` e `presented_by_others boolean NOT NULL DEFAULT false` (P-695, D-229; migração `PurchasePresenter`, só aditiva: linha antiga fica sem ninguém até o app reenviar). O `limiar_app` pode gravá-las; o trigger não deixa trocar a conta nem a hora depois de gravadas, só anular a conta, que é o que a `limiar_finalize_deletion` faz.
 - Trava: a conta que apresenta é travada em `users` (`FOR SHARE`) logo depois da chave da transação da loja, antes de carteira e compra.
 - `partial_refund` de uma recusa em dúvida acompanha o que a Apple diz, sem alerta.
+
+**Troca da conta de um crédito manual** (D-255, migração `PurchaseSwap`, só aditiva; a versão anterior da api roda sobre ela). A migração é necessária porque o banco proíbe mudar a conta de uma compra creditada, e porque a dívida da conta errada não cabe na linha, que passa a ser da certa.
+- `purchases.swapped_from uuid REFERENCES users(id)`, `swapped_at timestamptz`, `swap_count integer NOT NULL DEFAULT 0` e `swap_debt bigint NOT NULL DEFAULT 0`: a conta errada da última troca, quando, quantas, e o que ela ainda deve. `CHECK`: `swap_debt` entre 0 e `chips`, só com `swapped_from`, que nunca é a própria conta da compra.
+- `limiar_swap_manual_credit(id, from, to, debt, now)`: troca a conta e devolve `false` se a compra não for `credited`, da Apple, fora de teste, da conta `from`, sem abertura nem marca de aparelho, e sem dívida de troca. `SECURITY DEFINER`, só para o `limiar_app`, que continua **sem** `UPDATE` de `user_id`. O trigger confere a mesma passagem e só deixa `swap_debt` **subir** nela. O ledger é de quem chama, na mesma transação.
+- `limiar_settle_chip_debt` abate também as compras com `swapped_from` = conta e `swap_debt > 0`, na mesma ordem de `id`. O `limiar_app` ganha `UPDATE` de `swap_debt`. A dívida da conta (`chipDebt`, travas) soma as duas.
+- `limiar_finalize_deletion`: §3.9.10. `limiar_purge_purchases`: compra com `swap_debt` espera, como a com `debt`.
+- **Travas:** a chave da loja; `users` da conta certa; as **duas** carteiras, em ordem de id da conta; as compras (a trocada e as com dívida das duas contas), em ordem de `id`. É a única transação que trava duas carteiras. Como a conta de uma compra agora pode mudar, todo comando a lê **depois** da chave da loja.
 
 ### 5.3 Trava de restauração (P-572, D-214)
 
@@ -1867,3 +1938,4 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 | 2026-12-26 | D-240 | §6 e §7 (Security revisa): deploy automático do staging pelo GitHub Actions, com chave SSH restrita a `infra/deploy.sh`; produção continua à mão. O merge do PO vale como a confirmação dos passos no staging | Backend & Engine Dev (pedido do PO) |
 | 2026-12-27 | D-245 | §7: sai o perfil de 1 GB, que não comporta o site e a borda (P-663); o mínimo é 2 GB. Os limites do compose não mudam | Orquestrador (decisão do PO) |
 | 2026-12-27 | D-250 | §7 (Security revisa): correções da revisão do deploy automático (P-753, P-754): nomes completos no git, espera do backup, pasta de estado e prazo dos logs, texto neutro do monitor, botão preso ao `ci-backend` verde e à pausa, fila sem cancelamento; PR com destino fora da `main` roda todo o CI | Backend & Engine Dev |
+| 2026-12-27 | D-255 | §3.9.6, §3.9.9, §3.9.10, §3.9.15 e §5.2 (Security revisa): compra anulada sem conta que a Apple volta a dar por paga vira compra em dúvida, e o `compra creditar` a resolve (P-661); `compra creditar --trocar-de` troca a conta de um crédito manual, com dívida para a conta errada que já gastou (P-662); IAP-54 a IAP-57. `protocolVersion` igual | Backend & Engine Dev |
