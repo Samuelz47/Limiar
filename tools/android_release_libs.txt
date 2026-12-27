@@ -5,8 +5,8 @@
 # A versão `*` é só dos artefatos do motor do Flutter (é o hash do motor).
 #
 # coordenada | licença | entrada em Perfil > Licenças (`auto`: o Flutter registra sozinho) | texto que a entrada cita
-androidx.activity:activity-ktx:1.8.1 | Apache-2.0 | AndroidX | activity
-androidx.activity:activity:1.8.1 | Apache-2.0 | AndroidX | activity
+androidx.activity:activity-ktx:1.9.0 | Apache-2.0 | AndroidX | activity
+androidx.activity:activity:1.9.0 | Apache-2.0 | AndroidX | activity
 androidx.annotation:annotation-experimental:1.4.1 | Apache-2.0 | AndroidX | annotation
 androidx.annotation:annotation-jvm:1.10.0 | Apache-2.0 | AndroidX | annotation
 androidx.annotation:annotation:1.10.0 | Apache-2.0 | AndroidX | annotation
@@ -15,7 +15,7 @@ androidx.appcompat:appcompat:1.2.0 | Apache-2.0 | AndroidX | appcompat
 androidx.arch.core:core-common:2.2.0 | Apache-2.0 | AndroidX | arch.core
 androidx.arch.core:core-runtime:2.2.0 | Apache-2.0 | AndroidX | arch.core
 androidx.asynclayoutinflater:asynclayoutinflater:1.0.0 | Apache-2.0 | AndroidX | asynclayoutinflater
-androidx.browser:browser:1.8.0 | Apache-2.0 | AndroidX | browser
+androidx.browser:browser:1.9.0 | Apache-2.0 | AndroidX | browser
 androidx.collection:collection-jvm:1.5.0 | Apache-2.0 | AndroidX | collection
 androidx.collection:collection-ktx:1.5.0 | Apache-2.0 | AndroidX | collection
 androidx.collection:collection:1.5.0 | Apache-2.0 | AndroidX | collection
@@ -23,9 +23,9 @@ androidx.concurrent:concurrent-futures:1.1.0 | Apache-2.0 | AndroidX | concurren
 androidx.constraintlayout:constraintlayout-core:1.1.2 | Apache-2.0 | AndroidX | constraintlayout
 androidx.constraintlayout:constraintlayout:2.2.2 | Apache-2.0 | AndroidX | constraintlayout
 androidx.coordinatorlayout:coordinatorlayout:1.0.0 | Apache-2.0 | AndroidX | coordinatorlayout
-androidx.core:core-ktx:1.15.0 | Apache-2.0 | AndroidX | core
+androidx.core:core-ktx:1.17.0 | Apache-2.0 | AndroidX | core
 androidx.core:core-viewtree:1.0.0 | Apache-2.0 | AndroidX | core
-androidx.core:core:1.15.0 | Apache-2.0 | AndroidX | core
+androidx.core:core:1.17.0 | Apache-2.0 | AndroidX | core
 androidx.cursoradapter:cursoradapter:1.0.0 | Apache-2.0 | AndroidX | cursoradapter
 androidx.customview:customview:1.1.0 | Apache-2.0 | AndroidX | customview
 androidx.datastore:datastore-android:1.2.1 | Apache-2.0 | AndroidX | datastore

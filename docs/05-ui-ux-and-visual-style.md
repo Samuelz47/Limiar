@@ -697,7 +697,7 @@ Regra em `02` §8; contrato em `03` §3.9. Sem asset novo: texto e o ícone de f
 
 **Dependência nova, D-215.** `in_app_purchase` 3.3.2 (flutter.dev, BSD-3-Clause), com `in_app_purchase_android` 0.5.5, `in_app_purchase_storekit` 0.4.17+1 e `in_app_purchase_platform_interface` 1.4.1, versões fixas. No Android traz `com.android.billingclient:billing:9.1.0` (Android SDK License), que acrescenta a permissão `com.android.vending.BILLING` e puxa bibliotecas do Google Play services (entre elas `play-services-location` 19.0.0, que **não** pede permissão de localização nem `AD_ID`) e o DataTransport (envio de métricas do próprio Google; o manifesto dele pede `INTERNET` e `ACCESS_NETWORK_STATE`). No iOS usa o StoreKit 2 do sistema. Só `core/purchases/in_app_purchase_gateway.dart` importa esses pacotes.
 
-**Dependência nova, D-265.** `url_launcher` 6.3.3 (flutter.dev, BSD-3-Clause), para abrir os Termos no navegador. No Android traz `androidx.browser` 1.9.0 e sobe o `androidx.core` para 1.17.0, sem permissão nova nem `<queries>` (o app não chama `canLaunchUrl`); no iOS usa o sistema, com manifesto de privacidade próprio e vazio, sem chave no `Info.plist`. Só `core/browser/external_browser.dart` o importa.
+**Dependência nova, D-265.** `url_launcher` 6.3.3 (flutter.dev, BSD-3-Clause), para abrir os Termos no navegador. No Android sobe `androidx.browser` para 1.9.0, `androidx.core` para 1.17.0 e `androidx.activity` para 1.9.0 (todas Apache 2.0, já no inventário), sem permissão nova nem `<queries>` (o app não chama `canLaunchUrl`); no iOS usa o sistema, com manifesto de privacidade próprio e vazio, sem chave no `Info.plist`. Só `core/browser/external_browser.dart` o importa.
 
 #### 4.10.1 Onde fica
 
