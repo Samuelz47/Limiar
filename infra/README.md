@@ -923,7 +923,7 @@ e, como à mão, fecha as mesas no fim da mão. **Produção fica de fora**: o s
 | Quero | Como |
 |---|---|
 | Disparar à mão | GitHub → Actions → `deploy-staging` → Run workflow (branch `main`) |
-| Pausar | GitHub → Settings → Secrets and variables → Actions → Variables: `DEPLOY_STAGING` diferente de `ligado`. Vale para o botão também |
+| Pausar | GitHub → Settings → Secrets and variables → Actions → Variables: `DEPLOY_STAGING` diferente de `ligado`. Vale para o botão também. Quem já está na fila ou rodando **não** é garantido pela pausa: cancele no Actions. Cancelar um que já chegou à VPS não o interrompe lá |
 | Saber se deu certo | o próprio Actions (falha manda e-mail ao dono). `cat /var/lib/limiar-deploy/no-ar` diz o commit no ar |
 | Ver o detalhe | na VPS, como root: `/var/log/limiar-deploy.log`. O log do Actions é **público** e só mostra o andamento |
 

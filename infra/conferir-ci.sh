@@ -17,7 +17,8 @@ sha=${1:-}
 
 lista=$(git show "$sha:.github/workflows/ci-backend.yml" | sed -n 's/^ *paths: \(\[.*\]\) *$/\1/p' | head -1 | jq -r '.[]') || lista=""
 [[ -n $lista ]] || recusar "não li a lista de caminhos do ci-backend.yml"
-caminhos=()
+# O próprio ci-backend.yml conta sempre: sem isso, encolher a lista liberaria arquivo não testado (SEC-R295-02).
+caminhos=(':(glob).github/workflows/ci-backend.yml')
 while IFS= read -r c; do caminhos+=(":(glob)$c"); done <<<"$lista"
 
 testado=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci-backend.yml/runs?branch=main&event=push&status=success&per_page=1" |

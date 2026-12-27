@@ -2,7 +2,7 @@ name: ci-backend
 on:
   push:
     branches: [main]
-    paths: ["backend/**", "infra/monitor/**", "infra/backup/**", "infra/postgres/**", "infra/docker-compose.yml", "infra/deploy.sh", "infra/test-deploy.sh", "infra/conferir-ci.sh", "infra/smoke.sh", "tools/check_coverage.py", ".github/workflows/ci-backend.yml", ".github/workflows/deploy-staging.yml"]
+    paths: ["backend/**", "infra/monitor/**", "infra/backup/**", "infra/postgres/**", "infra/docker-compose.yml", "infra/deploy.sh", "infra/test-deploy.sh", "infra/conferir-ci.sh", "infra/smoke.sh", "tools/check_coverage.py", ".github/workflows/ci-backend.yml", ".github/workflows/ci-mobile.yml", ".github/workflows/ci-site.yml", ".github/workflows/deploy-staging.yml"]
   # Sem `paths` aqui: um PR em que o workflow nem começa deixaria o `ci-backend-ok`, exigido no merge, esperando para sempre.
   # Quem decide se há o que testar é o job `mudou`, com a mesma lista do push (D-243).
   pull_request:
@@ -35,6 +35,8 @@ jobs:
             ':(glob)infra/smoke.sh'
             ':(glob)tools/check_coverage.py'
             ':(glob).github/workflows/ci-backend.yml'
+            ':(glob).github/workflows/ci-mobile.yml'
+            ':(glob).github/workflows/ci-site.yml'
             ':(glob).github/workflows/deploy-staging.yml'
           )
           rc=0

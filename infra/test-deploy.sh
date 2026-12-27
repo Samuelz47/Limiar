@@ -174,10 +174,79 @@ botao "$verde" "";  ok "botão: sem execução verde, recusa" '[[ $rc == 1 ]]'
 botao "$verde" erro; ok "botão: sem resposta do GitHub, recusa" '[[ $rc == 1 ]]'
 botao "$verde" 0000000000000000000000000000000000000000; ok "botão: commit verde que não está no clone, recusa" '[[ $rc == 1 ]]'
 botao main;         ok "botão: pedido que não é um commit é recusado" '[[ $rc == 1 ]]'
+# SEC-R295-02: encolher a lista não libera o que saiu dela; lista que não dá para ler recusa.
+printf 'on:\n  push:\n    paths: ["backend/**"]\n' > "$r/.github/workflows/ci-backend.yml"
+echo 5 > "$r/infra/smoke.sh"; encolhida=$(salva encolhida)
+botao "$encolhida"; ok "botão: lista que deixou de citar o ci-backend.yml não libera" '[[ $rc == 1 && $out == *"ainda não aprovou"* ]]'
+printf 'on:\n  push:\n    paths:\n      - backend/**\n' > "$r/.github/workflows/ci-backend.yml"; ilegivel=$(salva ilegivel)
+echo 9 > "$r/backend/a"; depois=$(salva depois)
+botao "$depois" "$ilegivel"; ok "botão: lista ilegível recusa" '[[ $rc == 1 && $out == *"não li a lista"* ]]'
 # A lista que o botão lê é a mesma do push e do `mudou` de verdade.
 w="$here/../.github/workflows/ci-backend.yml"
 ok "ci-backend: a lista do push e a do mudou são iguais" '
   diff <(sed -n "s/^ *paths: \(\[.*\]\) *$/\1/p" "$w" | jq -r ".[]") <(sed -n "s/^ *\x27:(glob)\(.*\)\x27$/\1/p" "$w")'
+}
+
+# SEC-R295-01: as proteções dos workflows. (a) O script do passo `ver` (job `mudou`) dos três, rodado de verdade.
+wf="$here/../.github/workflows"
+m="$t/mudou"; rm -rf "$m"; git init -q "$m"; git -C "$m" commit -q --allow-empty -m base
+mkdir "$m/docs"; echo x > "$m/docs/x"; git -C "$m" add -A; git -C "$m" commit -qm docs
+mudou() { # script evento destino
+  out=$(cd "$m" && EVENTO=$2 DESTINO=$3 GITHUB_OUTPUT=/dev/null bash -e "$1" 2>&1); rc=$?
+}
+# shellcheck disable=SC2016
+for n in backend mobile site; do
+  awk '/- id: ver$/ { passo = 1 }
+       passo && /^ +run: \|$/ { match($0, /^ +/); base = RLENGTH; corpo = 1; next }
+       corpo { if ($0 != "" && (match($0, /^ +/) ? RLENGTH : 0) <= base) exit; print substr($0, base + 3) }' \
+    "$wf/ci-$n.yml" > "$t/ver.sh"
+  mudou "$t/ver.sh" pull_request main;  ok "ci-$n: PR para a main só com docs não roda" '[[ $rc == 0 && $out == "roda=nao" ]]'
+  mudou "$t/ver.sh" pull_request outra; ok "ci-$n: PR para outra branch roda tudo" '[[ $rc == 0 && $out == "roda=sim" ]]'
+  mudou "$t/ver.sh" push "";            ok "ci-$n: push roda" '[[ $rc == 0 && $out == "roda=sim" ]]'
+done
+
+# (b) O que não pode sumir do deploy-staging.yml, com o texto exato. Mudou de propósito? Mude aqui junto.
+d="$wf/deploy-staging.yml"
+# bloco <job> <chave>: a chave do job e as linhas mais fundas que ela, sem os comentários.
+bloco() {
+  awk -v job="  $1:" -v chave="    $2:" '
+    $0 == job { dentro = 1; next }
+    dentro && /^  [^ ]/ { exit }
+    dentro && index($0, chave) == 1 { b = 1; print; next }
+    b { if ($0 !~ /^      /) exit; if ($0 !~ /^ +#/) print }' "$d"
+}
+# shellcheck disable=SC2034
+esperado_if=$(cat <<'FIM'
+    if: >-
+      !cancelled() &&
+      github.ref == 'refs/heads/main' &&
+      vars.DEPLOY_STAGING == 'ligado' &&
+      ((github.event_name == 'workflow_dispatch' && needs.botao.result == 'success') ||
+       (github.event_name == 'workflow_run' && needs.botao.result == 'skipped' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+FIM
+)
+# shellcheck disable=SC2034
+esperado_fila=$(cat <<'FIM'
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+      queue: max
+FIM
+)
+# shellcheck disable=SC2016
+{
+out=$(bloco deploy if); ok "deploy-staging: o if do deploy é o esperado" '[[ $out == "$esperado_if" ]]'
+out=$(bloco deploy concurrency); ok "deploy-staging: fila sem cancelamento" '[[ $out == "$esperado_fila" ]]'
+out=$(bloco deploy needs); ok "deploy-staging: o deploy depende do botao" '[[ $out == "    needs: botao" ]]'
+ok "deploy-staging: sem permissão no topo" 'grep -qx "permissions: {}" "$d"'
+out=$(bloco deploy environment | sed "s/ *#.*//"); ok "deploy-staging: segredos só no ambiente staging" '[[ $out == "    environment: staging" ]]'
+# shellcheck disable=SC2034
+esperado_botao="    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'"
+out=$(bloco botao if); ok "deploy-staging: o botao só na main" '[[ $out == "$esperado_botao" ]]'
+ok "deploy-staging: o botao confere o CI" 'grep -qx "        run: bash infra/conferir-ci.sh \"\$GITHUB_SHA\"" "$d"'
 }
 
 (( fails == 0 )) && echo "Tudo ok." || { echo "$fails falha(s)"; exit 1; }
