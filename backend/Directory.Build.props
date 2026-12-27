@@ -5,5 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <LangVersion>latest</LangVersion>
+    <!-- packages.lock.json versionado (SEC-R282-07). O CI e o build da imagem restauram com o modo travado; na máquina,
+         o restore comum atualiza o lock sozinho (infra/README.md, "Imagens base e pacotes"). -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
 </Project>

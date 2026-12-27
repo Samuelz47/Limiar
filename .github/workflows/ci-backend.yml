@@ -92,7 +92,8 @@ jobs:
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1 (tag v4)
         with:
           dotnet-version: 10.0.x
-      - run: dotnet restore
+      # Travado no packages.lock.json: pacote diferente do versionado reprova (SEC-R282-07).
+      - run: dotnet restore --locked-mode
       - run: dotnet build --no-restore -c Release
       - name: Schemas do contrato em dia (M2-T2)
         run: git diff --exit-code -- src/Limiar.Contracts/schemas
