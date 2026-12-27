@@ -190,7 +190,7 @@ def extra_notices(aars, ads):
     found = android_notices(aars)
     repeated = sorted(
         {name for names, text in found if " ".join(text.split()).lower() in known for name in names},
-        key=str.lower,
+        key=lambda name: (name.lower(), name.swapcase()),
     )
     new = [item for item in found if " ".join(item[1].split()).lower() not in known]
     return {"repeated": repeated, "new": new}
@@ -228,7 +228,7 @@ def main():
         "/// `LICENSE` do pacote CocoaPods Google-Mobile-Ads-SDK 13.13.0 (o app leva o AdMob pelo SPM).\n"
         + packed("kIosAdsNotices", ios_ads_notices()),
     ]
-    OUT.write_text("\n".join(parts), encoding="utf-8")
+    OUT.write_text("\n".join(parts), encoding="utf-8", newline="\n")
     print(f"ok: {OUT} ({OUT.stat().st_size} bytes)")
 
 
