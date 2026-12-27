@@ -21,6 +21,7 @@ import '../widgets/leave_confirm.dart';
 import '../widgets/settings_sheet.dart';
 import 'hand_fan.dart';
 import 'opponent_seat.dart';
+import 'seat_cards_panel.dart';
 import 'table_center.dart';
 import 'table_geometry.dart';
 import 'table_layout.dart';
@@ -224,6 +225,8 @@ class TableScreen extends ConsumerWidget {
             actionBar: actionBar ?? const ActionBar(),
           ),
         ),
+        // abaixo dos sheets: uma oferta de recompra ou a confirmação de sair cobrem o painel
+        const Positioned.fill(child: SeatCardsPanelHost()),
         Positioned.fill(child: TableSheets(onLeave: onLeave)),
         const Positioned.fill(child: SettingsSheetHost()),
         Positioned.fill(child: LeaveConfirmHost(onLeave: onLeave)),
@@ -250,8 +253,8 @@ class TableScreen extends ConsumerWidget {
 }
 
 /// Voltar do sistema (Android) na mesa (`docs/05` §4.4, P-502): nunca fecha o app com o jogador
-/// sentado. Fecha o que estiver por cima (confirmação, ajustes, sheet de aposta) e, sem nada
-/// aberto, abre a mesma confirmação do `←`. Não manda nada ao servidor.
+/// sentado. Fecha o que estiver por cima (confirmação, ajustes, sheet de aposta, cartas de um
+/// oponente) e, sem nada aberto, abre a mesma confirmação do `←`. Não manda nada ao servidor.
 class _SystemBack extends ConsumerWidget {
   const _SystemBack({
     required this.child,
@@ -286,6 +289,8 @@ class _SystemBack extends ConsumerWidget {
       return;
     } else if (ref.read(betSheetProvider) != null) {
       ref.read(actionControllerProvider.notifier).closeBetSheet();
+    } else if (ref.read(openSeatCardsProvider) != null) {
+      ref.read(openSeatCardsProvider.notifier).close();
     } else if (onLeave != null) {
       // `null`: já está saindo (o `←` também fica desligado)
       ref.read(leaveConfirmOpenProvider.notifier).open();

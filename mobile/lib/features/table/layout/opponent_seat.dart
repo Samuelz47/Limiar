@@ -17,11 +17,13 @@ import '../../../core/time/server_clock.dart';
 import '../fx/card_choreography.dart';
 import '../fx/pop_digits.dart';
 import '../fx/seat_prizes.dart';
+import '../fx/table_fx.dart';
 import '../state/table_store.dart';
 import '../widgets/card_sprite.dart'
     show CardBackFallback, CardSize, CardSprites, dimColor;
 import '../widgets/settings_sheet.dart' show IconSprite;
 import 'avatar_sprite.dart';
+import 'seat_cards_panel.dart' show openSeatCardsProvider;
 import 'seat_name.dart';
 import 'seat_tags.dart';
 import 'table_clock.dart';
@@ -44,8 +46,8 @@ abstract final class SeatMetrics {
   /// vão entre dois nomes.
   static const double nameBleedAp = 0.5;
 
-  /// Dígitos do stack. `docs/05` §2.3 pede escala 2, mas 5 assentos em 180 ap deixam 34 ap por
-  /// coluna e um stack de 3 dígitos em escala 2 já ocupa 34 ap (os vizinhos encostam): escala 1.
+  /// Dígitos do stack, em escala 1 (`docs/05` §2.3, D-249): 5 assentos em 180 ap deixam 34 ap
+  /// por coluna, e um stack de 3 dígitos em escala 2 já ocupa 34 ap (os vizinhos encostam).
   static const int stackScale = 1;
   static const int stackHeightAp = 7 * stackScale;
 
@@ -96,6 +98,13 @@ class OpponentSeat extends ConsumerWidget {
       flipDelay: ref.watch(flipDelayProvider(seat)),
       bestHand: ref.watch(isBestHandProvider(seat)),
       prizes: ref.watch(seatPrizesProvider(seat)),
+      // Só com compradas resumidas em `+k` o assento vira botão (`docs/05` §4.4, D-252).
+      onOpenCards: seatCardsOverflow(dto.cards ?? const <CardDto>[])
+          ? () {
+              FxScope.maybeOf(context)?.selection(); // `docs/05` §5.4
+              ref.read(openSeatCardsProvider.notifier).open(seat);
+            }
+          : null,
     );
   }
 }
@@ -109,6 +118,7 @@ class _SeatView extends StatelessWidget {
     required this.flipDelay,
     required this.bestHand,
     required this.prizes,
+    required this.onOpenCards,
   });
 
   final SeatDto dto;
@@ -124,10 +134,10 @@ class _SeatView extends StatelessWidget {
   /// Prêmios do assento no `PotsAwarded` (vazio = não ganhou): moldura, coroa e `+valor`.
   final SeatPrizes prizes;
 
-  bool get _out =>
-      dto.status == SeatStatus.folded ||
-      dto.status == SeatStatus.sittingOut ||
-      dto.status == SeatStatus.waiting;
+  /// Abre o painel com todas as cartas; `null` = nada escondido, o assento não recebe toque.
+  final VoidCallback? onOpenCards;
+
+  bool get _out => seatCardsDimmed(dto.status);
 
   @override
   Widget build(BuildContext context) {
@@ -233,7 +243,18 @@ class _SeatView extends StatelessWidget {
           '${cardsLabel.isEmpty ? '' : ', $cardsLabel'}'
           '${prizes.isEmpty ? '' : ', ganhou ${prizes.amounts.join(' e ')}'}',
       excludeSemantics: true,
-      child: seatBody,
+      button: onOpenCards != null,
+      onTap: onOpenCards,
+      onTapHint: onOpenCards == null ? null : 'ver todas as cartas',
+      child: onOpenCards == null
+          ? seatBody
+          : GestureDetector(
+              key: Key('opponent-tap-${dto.seat}'),
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              onTap: onOpenCards,
+              child: seatBody,
+            ),
     );
   }
 
@@ -409,6 +430,29 @@ final class SeatCardSlot {
   final int width;
 }
 
+/// Ordem das cartas na tela (`docs/05` §4.4), como índices de [cards]: a revelada, as outras
+/// iniciais e as compradas, na ordem do servidor dentro de cada grupo.
+List<int> seatCardOrder(List<SeatCard> cards) {
+  bool revealed(int i) => cards[i].origin == CardOrigin.reveal;
+  bool bought(int i) => cards[i].origin == CardOrigin.hit;
+  final all = <int>[for (var i = 0; i < cards.length; i++) i];
+  return <int>[
+    ...all.where(revealed),
+    ...all.where((i) => !revealed(i) && !bought(i)),
+    ...all.where(bought),
+  ];
+}
+
+/// O assento não mostra todas as [cards] (há compradas em `+k`).
+bool seatCardsOverflow(List<CardDto> cards) =>
+    SeatCardsPlan.of(SeatCards.planInput(cards)).overflow > 0;
+
+/// Cartas apagadas a 55%: quem está fora da mão (`docs/05` §4.4, "Desistiu").
+bool seatCardsDimmed(SeatStatus status) =>
+    status == SeatStatus.folded ||
+    status == SeatStatus.sittingOut ||
+    status == SeatStatus.waiting;
+
 /// Onde cada carta vai (`docs/05` §4.4), sempre no mesmo estilo: a revelada, as outras duas
 /// iniciais (o verso enquanto fechadas) e as compradas. Uma fileira se couber; senão as compradas
 /// descem; senão tudo corre em duas fileiras, com os versos encaixados, e as compradas mais antigas
@@ -417,14 +461,10 @@ class SeatCardsPlan {
   const SeatCardsPlan(this.slots, {this.overflow = 0, this.overflowSlot});
 
   factory SeatCardsPlan.of(List<SeatCard> cards) {
-    bool revealed(int i) => cards[i].origin == CardOrigin.reveal;
+    final order = seatCardOrder(cards);
     bool bought(int i) => cards[i].origin == CardOrigin.hit;
-    final all = <int>[for (var i = 0; i < cards.length; i++) i];
-    final initial = <int>[
-      ...all.where(revealed),
-      ...all.where((i) => !revealed(i) && !bought(i)),
-    ];
-    final hits = all.where(bought).toList();
+    final initial = order.where((i) => !bought(i)).toList();
+    final hits = order.where(bought).toList();
     int width(int i) => seatCardWidthAp(cards[i].value);
 
     final oneRow = <int>[...initial, ...hits];
@@ -543,6 +583,11 @@ class SeatCards extends StatefulWidget {
     _ => null,
   };
 
+  /// O que o [SeatCardsPlan] precisa de cada carta.
+  static List<SeatCard> planInput(List<CardDto> cards) => <SeatCard>[
+    for (final c in cards) (value: faceValue(c), origin: _origin(c)),
+  ];
+
   static CardOrigin? _origin(CardDto c) => switch (c) {
     PublicCardDto(:final origin) => origin,
     OwnCardDto(:final origin) => origin,
@@ -647,10 +692,7 @@ class SeatCardsState extends State<SeatCards>
     if (_shown.isEmpty) return const SizedBox.shrink();
     final grid = PixelGrid.of(context);
     final brightness = widget.dimmed ? 0.55 : 1.0;
-    final plan = SeatCardsPlan.of(<SeatCard>[
-      for (final c in _shown)
-        (value: SeatCards.faceValue(c), origin: SeatCards._origin(c)),
-    ]);
+    final plan = SeatCardsPlan.of(SeatCards.planInput(_shown));
     return Stack(
       clipBehavior: Clip.none,
       children: <Widget>[
