@@ -21,6 +21,7 @@ jobs:
       - id: ver
         env:
           EVENTO: ${{ github.event_name }}
+          DESTINO: ${{ github.base_ref }}
         run: |
           caminhos=(
             ':(glob)site/**'
@@ -33,7 +34,11 @@ jobs:
             ':(glob).github/workflows/ci-site.yml'
           )
           rc=0
-          [[ $EVENTO != pull_request ]] || git diff --quiet HEAD^1 HEAD -- "${caminhos[@]}" || rc=$?
+          # PR com destino fora da main roda tudo (SEC-R287-01): o resultado fica preso ao commit, e se o destino virar
+          # main ele leva junto o que a branch de destino já tinha, sem o GitHub rodar o CI de novo.
+          if [[ $EVENTO == pull_request && $DESTINO != main ]]; then rc=1
+          elif [[ $EVENTO == pull_request ]]; then git diff --quiet HEAD^1 HEAD -- "${caminhos[@]}" || rc=$?
+          fi
           case "$EVENTO:$rc" in
             pull_request:0) roda=nao ;;
             pull_request:1|push:0) roda=sim ;;

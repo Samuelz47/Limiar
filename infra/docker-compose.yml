@@ -27,7 +27,7 @@ services:
       Jwt__Key: "${JWT_KEY:?defina JWT_KEY no .env, com 32 bytes ou mais}"
       # Segredo do playerId opaco (>= 32 bytes; base64 de 32 bytes serve). Sem ele a api não sobe (fail-fast).
       PlayerDirectory__Secret: "${PLAYER_DIRECTORY_SECRET:?defina PLAYER_DIRECTORY_SECRET no .env (openssl rand -base64 32)}"
-      # 03 §7: heap de 768 MB na VPS de 2 GB. Na de 1 GB: API_HEAP_LIMIT=0x1C200000 (450 MB) e API_MEM_LIMIT=600m.
+      # 03 §7: heap de 768 MB. O mínimo é a VPS de 2 GB (D-245).
       DOTNET_GCHeapHardLimit: ${API_HEAP_LIMIT:-0x30000000}
       # O IP real do cliente chega no X-Forwarded-For do proxy (rate limit, exclusão por rede). A api só aceita o
       # cabeçalho vindo do IP fixo do proxy na edge-limiar (ProxyTrust do Program; SEC-T12-06). O

@@ -2,7 +2,7 @@ name: ci-backend
 on:
   push:
     branches: [main]
-    paths: ["backend/**", "infra/monitor/**", "infra/backup/**", "infra/postgres/**", "infra/docker-compose.yml", "infra/deploy.sh", "infra/test-deploy.sh", "tools/check_coverage.py", ".github/workflows/ci-backend.yml"]
+    paths: ["backend/**", "infra/monitor/**", "infra/backup/**", "infra/postgres/**", "infra/docker-compose.yml", "infra/deploy.sh", "infra/test-deploy.sh", "infra/conferir-ci.sh", "infra/smoke.sh", "tools/check_coverage.py", ".github/workflows/ci-backend.yml", ".github/workflows/ci-mobile.yml", ".github/workflows/ci-site.yml", ".github/workflows/deploy-staging.yml"]
   # Sem `paths` aqui: um PR em que o workflow nem começa deixaria o `ci-backend-ok`, exigido no merge, esperando para sempre.
   # Quem decide se há o que testar é o job `mudou`, com a mesma lista do push (D-243).
   pull_request:
@@ -15,12 +15,13 @@ jobs:
     outputs:
       roda: ${{ steps.ver.outputs.roda }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (tag v4)
         with:
           fetch-depth: 2      # no PR, HEAD é o merge com a main e HEAD^1 é a main
       - id: ver
         env:
           EVENTO: ${{ github.event_name }}
+          DESTINO: ${{ github.base_ref }}
         run: |
           caminhos=(
             ':(glob)backend/**'
@@ -30,11 +31,20 @@ jobs:
             ':(glob)infra/docker-compose.yml'
             ':(glob)infra/deploy.sh'
             ':(glob)infra/test-deploy.sh'
+            ':(glob)infra/conferir-ci.sh'
+            ':(glob)infra/smoke.sh'
             ':(glob)tools/check_coverage.py'
             ':(glob).github/workflows/ci-backend.yml'
+            ':(glob).github/workflows/ci-mobile.yml'
+            ':(glob).github/workflows/ci-site.yml'
+            ':(glob).github/workflows/deploy-staging.yml'
           )
           rc=0
-          [[ $EVENTO != pull_request ]] || git diff --quiet HEAD^1 HEAD -- "${caminhos[@]}" || rc=$?
+          # PR com destino fora da main roda tudo (SEC-R287-01): o resultado fica preso ao commit, e se o destino virar
+          # main ele leva junto o que a branch de destino já tinha, sem o GitHub rodar o CI de novo.
+          if [[ $EVENTO == pull_request && $DESTINO != main ]]; then rc=1
+          elif [[ $EVENTO == pull_request ]]; then git diff --quiet HEAD^1 HEAD -- "${caminhos[@]}" || rc=$?
+          fi
           case "$EVENTO:$rc" in
             pull_request:0) roda=nao ;;
             pull_request:1|push:0) roda=sim ;;
@@ -48,7 +58,7 @@ jobs:
     if: needs.mudou.outputs.roda == 'sim'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (tag v4)
       - name: Teste do integrity-watch.sh (bash puro)
         run: bash infra/monitor/test-integrity-watch.sh
   # Backup só para destino cifrado (P-118): rclone de verdade sobre um diretório local; compose e curl falsos.
@@ -57,7 +67,7 @@ jobs:
     if: needs.mudou.outputs.roda == 'sim'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (tag v4)
       - name: Instalar o rclone
         run: sudo apt-get update -qq && sudo apt-get install -y -qq rclone
       - name: Teste do pg_dump.sh
@@ -68,7 +78,7 @@ jobs:
     if: needs.mudou.outputs.roda == 'sim'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (tag v4)
       - run: bash infra/test-deploy.sh
   build-test:
     needs: mudou
@@ -78,8 +88,8 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (tag v4)
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1 (tag v4)
         with:
           dotnet-version: 10.0.x
       - run: dotnet restore
@@ -119,7 +129,7 @@ jobs:
             --hands 1000 --seed random --out sim/sim-report-random.json
       - name: Publicar relatórios do simulador
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2 (tag v4)
         with:
           name: sim-reports
           path: |
