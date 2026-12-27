@@ -965,6 +965,22 @@ No GitHub: ambiente `staging` só para a branch `main`, com os segredos `VPS_DEP
 **Falhou?** A mensagem diz o que ficou no ar. Com a versão anterior de volta, vale o prazo de 1 hora de "Voltar para a imagem anterior
 da api". A trava de restauração fechada nunca é liberada sozinha: siga "A api não abre". O teste do script é `./test-deploy.sh`.
 
+## Imagens base e pacotes (P-756)
+
+As imagens dos dois Dockerfiles (`backend/Dockerfile` e `postgres/migrate/Dockerfile`) são presas por digest, e os pacotes NuGet
+pelo `packages.lock.json` de cada projeto. **Correção de segurança deixa de chegar sozinha.** Confira **uma vez por mês**, depois
+da 2ª terça (quando saem as correções do .NET), e logo que houver aviso de segurança do .NET, do Alpine ou do PostgreSQL.
+
+- **Digest:** `docker buildx imagetools inspect <imagem:tag>` mostra a linha `Digest:`, a do índice multi-arquitetura (confira que
+  há `linux/amd64` na lista). Troque em **todos** os `FROM` da mesma `tag` (o SDK aparece nos dois Dockerfiles), num PR: o CI não
+  constrói as imagens, então rode `docker compose build api migrate` antes. O `postgres` do `docker-compose.yml` segue pela tag e
+  não é tocado aqui: trocá-lo recria o banco.
+- **Pacotes:** `dotnet list package --vulnerable --include-transitive`, em `backend/`. Para mudar uma versão, edite o `.csproj`,
+  rode `dotnet restore` e inclua os `packages.lock.json` alterados no commit. O CI e a imagem usam `--locked-mode` e reprovam
+  (`NU1004`) se o lock ficou para trás.
+- **Publicar com RID** (`-r linux-x64`, AOT, self-contained) exige `<RuntimeIdentifiers>` no `.csproj` e lock novo. Hoje a imagem
+  publica sem RID.
+
 ## Decisões de borda
 - **Só WebSocket:** a borda deixa passar só `POST /hubs/*/negotiate` e requisições com `Upgrade: websocket`. Long polling
   e Server-Sent Events recebem `403` com `X-Limiar-Edge: transport-blocked`. A api também precisa restringir o transporte
