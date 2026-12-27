@@ -102,7 +102,7 @@ const String _ios =
     '--dart-define=ADMOB_REWARDED_IOS=ca-app-pub-1111111111111111/3333333333';
 const String _server = '--dart-define=SERVER_URL=https://api.example.test';
 
-/// Vendedor fictício (P-655).
+/// Vendedor fictício: o release recusa os dois (D-265).
 const String _document = '--dart-define=SELLER_DOCUMENT=111.111.111-11';
 const String _address = '--dart-define=SELLER_ADDRESS=Rua Ficticia, 0';
 
@@ -195,8 +195,6 @@ void main() {
           _server,
           _android,
           _ios,
-          _document,
-          _address,
         ]).exitCode,
         0,
       );
@@ -229,13 +227,39 @@ void main() {
           _server,
           _android,
           _ios,
-          _document,
-          _address,
           ...extra,
         ]);
         expect(r.exitCode, 1, reason: '$extra');
       }
     });
+
+    test(
+      'D_265: CPF e endereço no build são recusados, sem imprimir o valor',
+      () {
+        final dir = Directory.systemTemp.createTempSync('limiar-d265-');
+        addTearDown(() => dir.deleteSync(recursive: true));
+        final json = File('${dir.path}/d.json')
+          ..writeAsStringSync('{"SELLER_ADDRESS":"Rua Ficticia, 0"}');
+        for (final extra in <String>[
+          _document,
+          _address,
+          '--dart-define-from-file=${json.path}',
+        ]) {
+          final r = _run('check_release_defines.sh', <String>[
+            _prod,
+            _server,
+            _android,
+            _ios,
+            extra,
+          ]);
+          expect(r.exitCode, 1, reason: extra);
+          final out = '${r.stdout}${r.stderr}';
+          expect(out, contains('D-265'), reason: extra);
+          expect(out, isNot(contains('111.111.111-11')));
+          expect(out, isNot(contains('Rua Ficticia')));
+        }
+      },
+    );
 
     test('nenhuma recusa imprime o token nem o ID do bloco', () {
       final dir = Directory.systemTemp.createTempSync('limiar-r135-');
@@ -248,8 +272,6 @@ void main() {
           _server,
           _android,
           _ios,
-          _document,
-          _address,
           '--dart-define=ACCESS_TOKEN=segredo-xyz',
         ],
         <String>[
@@ -257,16 +279,12 @@ void main() {
           _server,
           _android,
           _ios,
-          _document,
-          _address,
           '--dart-define-from-file=${json.path}',
         ],
         <String>[
           _prod,
           _server,
           _android,
-          _document,
-          _address,
           '--dart-define=ADMOB_REWARDED_IOS=segredo-xyz',
         ],
       ]) {

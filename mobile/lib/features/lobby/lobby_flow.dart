@@ -254,7 +254,6 @@ class _LobbyFlowState extends State<LobbyFlow> {
       coordinator: purchases,
       isGuest: () => widget.account?.state != LinkState.linked,
       guestSource: widget.account,
-      flavor: widget.flavor ?? Flavor.current,
     );
     _deliveries = purchases.deliveries.listen(_onDelivery);
     _detachPurchases = purchases.attach();

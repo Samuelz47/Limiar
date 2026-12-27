@@ -7,15 +7,18 @@ import '../../core/purchases/purchase_coordinator.dart';
 
 const String kChipsTabName = 'FICHAS';
 
-const String kTermsUrl = 'https://limiar.mastsoft.tech/termos';
+/// A seção §5 da página publicada, onde estão os dados do vendedor (D-265).
+const String kTermsUrl =
+    'https://limiar.mastsoft.tech/termos#5-compra-de-fichas';
+const String kTermsButton = 'TERMOS E DADOS DO VENDEDOR';
+const String kTermsOpenFailed =
+    'Não foi possível abrir o navegador. Copie o endereço:';
 const String kSupportEmail = 'mastsoftware.contato@gmail.com';
 
 const String kChipsLoading = 'Abrindo a loja de fichas...';
 const String kChipsNetwork = 'Sem conexão com o servidor. Tente de novo.';
 const String kChipsDisabled =
     'A compra de fichas está indisponível no momento.';
-const String kChipsBuildUnavailable =
-    'A compra de fichas está indisponível nesta versão.';
 const String kChipsNoStore = 'Não foi possível acessar a loja deste aparelho.';
 const String kChipsUnavailableInStore = 'Indisponível na loja';
 
@@ -39,8 +42,6 @@ String refundStoreNotice(PurchaseStoreKind store) =>
           'Depois, escreva para o suporte.'
     : 'Na App Store, o pedido é à Apple, em reportaproblem.apple.com. Se ela negar um pedido '
           'feito nos 7 dias, escreva para o suporte.';
-
-const String kSellerNotDefined = '(definido no build de produção)';
 
 const String kAgeNotice =
     'Não foi possível confirmar sua idade pela loja. A compra fica indisponível.';

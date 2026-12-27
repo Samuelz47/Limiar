@@ -15,6 +15,7 @@ import '../lobby/lobby_screen.dart' show LobbyButton;
 import '../table/widgets/settings_sheet.dart' show IconSprite;
 import 'chips_controller.dart';
 import 'chips_texts.dart';
+import 'seller_info.dart';
 
 class ChipsView extends StatefulWidget {
   const ChipsView({super.key, required this.controller});
@@ -181,8 +182,6 @@ class _ChipsViewState extends State<ChipsView> {
 
   /// Vêm antes dos botões de compra (`02` §8.8).
   List<Widget> _terms(ChipsController c) {
-    final seller = c.seller;
-    String or(String value) => value.isEmpty ? kSellerNotDefined : value;
     return <Widget>[
       PixelPanel(
         key: const Key('chips-terms'),
@@ -207,7 +206,7 @@ class _ChipsViewState extends State<ChipsView> {
             const SizedBox(height: 4),
             Text(refundStoreNotice(c.store), style: LimiarText.caption),
             const SizedBox(height: 8),
-            const _CopyLine(id: 'terms', label: 'Termos', value: kTermsUrl),
+            _TermsButton(controller: c),
             const SizedBox(height: 8),
             const _CopyLine(
               id: 'support',
@@ -215,9 +214,7 @@ class _ChipsViewState extends State<ChipsView> {
               value: kSupportEmail,
             ),
             const SizedBox(height: 8),
-            Text('Vendedor: ${seller.name}', style: LimiarText.caption),
-            Text('CPF: ${or(seller.document)}', style: LimiarText.caption),
-            Text('Endereço: ${or(seller.address)}', style: LimiarText.caption),
+            Text('Vendedor: $kSellerName', style: LimiarText.caption),
           ],
         ),
       ),
@@ -300,7 +297,47 @@ class _Pack extends StatelessWidget {
   }
 }
 
-/// Endereço por extenso, para ler e copiar: o app não abre o navegador.
+/// Abre os Termos, com os dados do vendedor, no navegador (D-265). Se o aparelho não abrir, o
+/// endereço aparece para copiar.
+class _TermsButton extends StatefulWidget {
+  const _TermsButton({required this.controller});
+
+  final ChipsController controller;
+
+  @override
+  State<_TermsButton> createState() => _TermsButtonState();
+}
+
+class _TermsButtonState extends State<_TermsButton> {
+  bool _failed = false;
+
+  Future<void> _open() async {
+    final opened = await widget.controller.openTerms();
+    if (mounted) setState(() => _failed = !opened);
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      LobbyButton(
+        key: const Key('chips-terms-open'),
+        label: kTermsButton,
+        onTap: () => unawaited(_open()),
+      ),
+      if (_failed) ...<Widget>[
+        const SizedBox(height: 8),
+        Semantics(
+          liveRegion: true,
+          child: Text(kTermsOpenFailed, style: LimiarText.caption),
+        ),
+        const _CopyLine(id: 'terms', label: 'Termos', value: kTermsUrl),
+      ],
+    ],
+  );
+}
+
+/// Endereço por extenso, para ler e copiar.
 class _CopyLine extends StatefulWidget {
   const _CopyLine({required this.id, required this.label, required this.value});
 
