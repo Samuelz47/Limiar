@@ -15,7 +15,7 @@ jobs:
     outputs:
       roda: ${{ steps.ver.outputs.roda }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (tag v4)
         with:
           fetch-depth: 2      # no PR, HEAD é o merge com a main e HEAD^1 é a main
       - id: ver
@@ -51,7 +51,7 @@ jobs:
     if: needs.mudou.outputs.roda == 'sim'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (tag v4)
       - run: python3 site/build.py --check
       - run: python3 -m unittest discover -s site/tests
   # M4-T41: rota, serviço, publicar/voltar e smoke, com Traefik e emissor de certificado locais.
@@ -61,7 +61,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (tag v4)
       - run: bash infra/site/test-site.sh
 
   # O que a proteção da `main` exige (D-243): verde se tudo passou, ou se o PR não mexe nesta parte.
