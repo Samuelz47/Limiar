@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Deploy automático do STAGING (D-240): o roteiro "Atualizar" do README, sem ninguém digitando. Quem chama é o GitHub Actions
-# (.github/workflows/deploy-staging.yml), por uma chave SSH que só consegue rodar este arquivo, ou alguém à mão, como root:
-#   ./deploy.sh <commit de 40 letras da main>
+# Deploy do STAGING (D-240). Dois modos (03 §7.1):
+#   - pelo GitHub Actions (.github/workflows/deploy-staging.yml), por uma chave SSH que só consegue rodar este arquivo;
+#   - à mão, num terminal, como root: confere o ci-backend pela consulta pública do GitHub (sem token), mostra o que muda e
+#     pede confirmação.
+#   ./deploy.sh <commit de 40 letras da staging>
 #
 # Ordem: backup, código, imagens, drain, monitor, api parada, migração, api nova, conferência. Falhou antes de parar a api: a antiga
 # segue no ar. Falhou depois: volta a imagem anterior (o banco fica como está; as migrações só acrescentam).
 # Nunca libera a trava de restauração (03 §3.8.6) nem mexe no .env, na borda ou no site. Recusa produção.
-# Só recebe um commit, e só aceita o que já está na main do GitHub.
+# Só recebe um commit, e só aceita o que já está na staging do GitHub.
 # O log do Actions é PÚBLICO: para lá vão só as linhas do `diz`. Todo o resto (backup, migração, monitor, smoke) fica em
 # /var/log/limiar-deploy.log, que só o root lê.
 # Saída: 0 = no ar (ou já estava); 1 = falhou, a mensagem diz o que ficou no ar; 2 = pedido recusado, nada mudou.
@@ -50,18 +52,61 @@ preparar() {
   [[ -f .env ]] || recusar "falta infra/.env"
   local ambiente; ambiente=$(env_get ASPNETCORE_ENVIRONMENT)
   [[ -z $ambiente || $ambiente == Staging ]] || recusar "este deploy é só do staging (ASPNETCORE_ENVIRONMENT=$ambiente)"
-  # Nomes por extenso (SEC-R282-02): o git prefere uma tag com o mesmo nome de `main` ou de `origin/main`.
-  git fetch -q --no-tags origin +refs/heads/main:refs/remotes/origin/main || falhar "git fetch; a api não foi tocada"
-  git merge-base --is-ancestor "$sha" refs/remotes/origin/main 2>/dev/null || recusar "o commit não está na main"
+  # Nomes por extenso (SEC-R282-02): o git prefere uma tag com o mesmo nome de `staging` ou de `origin/staging`.
+  git fetch -q --no-tags origin +refs/heads/staging:refs/remotes/origin/staging || falhar "git fetch; a api não foi tocada"
+  git merge-base --is-ancestor "$sha" refs/remotes/origin/staging 2>/dev/null || recusar "o commit não está na staging"
   if [[ $(cat "$estado/no-ar" 2>/dev/null) == "$sha" ]]; then diz "este commit já está no ar"; exit 0; fi
   git merge-base --is-ancestor HEAD "$sha" || { diz "a VPS já tem um commit mais novo que esse: nada a fazer"; exit 0; }
   [[ -z $(git status --porcelain --untracked-files=no) ]] || recusar "há arquivo do repositório alterado à mão na VPS"
+  # Com alguém no terminal não há Actions para conferir o CI nem registro do que sobe: o script faz os dois.
+  [[ ! -t 0 ]] || { conferir_ci "$sha"; confirmar "$sha"; }
 
-  # Antes do código novo (SEC-R259-01): o pg_dump.sh da main pode recusar o banco que ainda não migrou.
+  # Antes do código novo (SEC-R259-01): o pg_dump.sh novo pode recusar o banco que ainda não migrou.
   diz "backup"
   # Com outro backup rodando (o diário), espera e faz o próprio dump; sem dump terminado, para aqui (SEC-R282-03).
   BACKUP_LOCK_WAIT=${DEPLOY_BACKUP_WAIT:-600} ./backup/pg_dump.sh || falhar "o backup não saiu; nada mudou"
   git merge -q --ff-only "$sha" || falhar "git merge; a api não foi tocada"
+}
+
+# Mesma pergunta do botão (conferir-ci.sh): os arquivos que o ci-backend olha estão, neste commit, iguais aos do último em
+# que ele ficou verde na staging? Consulta pública, sem token na VPS. Sem resposta, recusa.
+conferir_ci() {
+  local sha=$1 lista c resposta testado rc=0
+  # `top`: o script roda dentro de infra/, e sem ele os caminhos valeriam a partir daqui.
+  local -a caminhos=(':(top,glob).github/workflows/ci-backend.yml')   # conta sempre (SEC-R295-02)
+  lista=$(git show "$sha:.github/workflows/ci-backend.yml" | sed -n 's/^ *paths: \[\(.*\)\] *$/\1/p' | head -1 |
+    grep -oE '"[^"]+"' | tr -d '"')
+  [[ -n $lista ]] || recusar "não li a lista de caminhos do ci-backend.yml"
+  while IFS= read -r c; do caminhos+=(":(top,glob)$c"); done <<<"$lista"
+  resposta=$(curl -q -fsS --max-time 30 -H 'Accept: application/vnd.github+json' \
+    'https://api.github.com/repos/Samuelz47/Limiar/actions/workflows/ci-backend.yml/runs?branch=staging&event=push&status=success&per_page=1') ||
+    recusar "o GitHub não respondeu sobre o ci-backend; nada mudou"
+  testado=$(grep -oE '"head_sha": *"[0-9a-f]{40}"' <<<"$resposta" | head -1 | grep -oE '[0-9a-f]{40}')
+  [[ -n $testado ]] || recusar "não há execução verde do ci-backend na staging"
+  git diff --quiet "$testado" "$sha" -- "${caminhos[@]}" || rc=$?
+  case $rc in
+    0) diz "ci-backend verde em $testado" ;;
+    1) recusar "o commit muda arquivos que o ci-backend ainda não aprovou (último verde: $testado)" ;;
+    *) recusar "não consegui comparar com o último commit verde (git diff saiu $rc)" ;;
+  esac
+}
+
+confirmar() { # mostra o que muda (só no terminal) e pede o começo do commit
+  local sha=$1 base resposta=""
+  base=$(cat "$estado/no-ar" 2>/dev/null)
+  git merge-base --is-ancestor "$base" "$sha" 2>/dev/null || base=$(git rev-parse HEAD)
+  # Sem caracteres de controle: texto de commit não pode redesenhar o terminal de quem está aprovando.
+  {
+    printf '\nNo ar: %s\nNovo:  %s\n\nCommits:\n' "$base" "$sha"
+    git log --oneline --no-decorate "$base..$sha"
+    printf '\nArquivos:\n'
+    git diff --stat "$base" "$sha"
+    printf '\nMigrações novas:\n'
+    git diff --name-only --diff-filter=A "$base" "$sha" -- ':(top,glob)backend/**/Migrations/*.cs' | grep -v '\.Designer\.cs$' || echo "(nenhuma)"
+  } | LC_ALL=C tr -d '\000-\010\013-\037\177' >&3
+  printf '\nO código deste commit vai rodar como root. Para continuar, digite os 7 primeiros caracteres dele: ' >&3
+  IFS= read -r resposta
+  [[ $resposta == "${sha:0:7}" ]] || recusar "a confirmação não confere; nada mudou"
 }
 
 saudavel() { # espera a api responder ao healthcheck

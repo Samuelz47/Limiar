@@ -1,7 +1,7 @@
 name: ci-mobile
 on:
   push:
-    branches: [main]
+    branches: [main, staging]
     paths:
       - "mobile/**"
       - ".github/workflows/ci-mobile.yml"
@@ -20,6 +20,9 @@ on:
   # Sem `paths` aqui: um PR em que o workflow nem começa deixaria o `ci-mobile-ok`, exigido no merge, esperando para sempre.
   # Quem decide se há o que testar é o job `mudou`, com a mesma lista do push (D-243).
   pull_request:
+    # `edited`: trocar o destino do PR roda o CI de novo (SEC-R287-01). Editar título ou texto também roda: pular os jobs
+    # marcaria o `ci-mobile-ok` como pulado, que a proteção aceita, por cima de um resultado vermelho.
+    types: [opened, synchronize, reopened, edited]
 # SEC-R135-03: token só com leitura, sem depender do padrão do repositório.
 permissions:
   contents: read
@@ -31,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (tag v4)
         with:
-          fetch-depth: 2      # no PR, HEAD é o merge com a main e HEAD^1 é a main
+          fetch-depth: 2      # no PR, HEAD é o merge com o destino e HEAD^1 é o destino
       - id: ver
         env:
           EVENTO: ${{ github.event_name }}
@@ -54,9 +57,9 @@ jobs:
             ':(glob)docs/05-ui-ux-and-visual-style.md'
           )
           rc=0
-          # PR com destino fora da main roda tudo (SEC-R287-01): o resultado fica preso ao commit, e se o destino virar
-          # main ele leva junto o que a branch de destino já tinha, sem o GitHub rodar o CI de novo.
-          if [[ $EVENTO == pull_request && $DESTINO != main ]]; then rc=1
+          # PR com destino fora da staging e da main roda tudo (SEC-R287-01): o resultado fica preso ao commit, e a
+          # branch de destino pode carregar código que nenhuma das duas tem.
+          if [[ $EVENTO == pull_request && $DESTINO != main && $DESTINO != staging ]]; then rc=1
           elif [[ $EVENTO == pull_request ]]; then git diff --quiet HEAD^1 HEAD -- "${caminhos[@]}" || rc=$?
           fi
           case "$EVENTO:$rc" in
@@ -129,7 +132,7 @@ jobs:
       # P-397: guarda as dependências e o wrapper do Gradle, para não baixar tudo de novo (429 do Maven Central).
       # Sem saída de build (build-cache, transforms): o APK continua sendo compilado de verdade.
       # P-412 (D-203): cerca de 1,6 GB por chave no limite de 10 GB do repositório. O PR só restaura;
-      # quem grava é a main (no fim deste job), e o cache dela vale para todos.
+      # quem grava é a staging, a branch padrão (no fim deste job), e o cache dela vale para todos.
       - name: Restaurar o cache do Gradle (dependências e wrapper)
         id: gradle-cache
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0 (tag v4)
@@ -188,9 +191,9 @@ jobs:
           depois=$(find ~/.gradle/caches/modules-2/files-2.1 -type f | wc -l)
           echo "restauradas: $antes; baixadas agora: $((depois - antes))"
           du -sh ~/.gradle/caches/modules-2 ~/.gradle/wrapper/dists
-      # Só na main e só quando a chave ainda não existe.
+      # Só na staging (branch padrão) e só quando a chave ainda não existe.
       - name: Gravar o cache do Gradle
-        if: github.ref == 'refs/heads/main' && steps.gradle-cache.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/staging' && steps.gradle-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0 (tag v4)
         with:
           path: |
@@ -198,7 +201,7 @@ jobs:
             ~/.gradle/wrapper/dists
           key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
 
-  # O que a proteção da `main` exige (D-243): verde se tudo passou, ou se o PR não mexe nesta parte.
+  # O que a proteção da `staging` e da `main` exige (D-243): verde se tudo passou, ou se o PR não mexe nesta parte.
   ci-mobile-ok:
     needs: [mudou, analyze-test, android-apk]
     if: always()

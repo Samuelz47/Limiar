@@ -53,7 +53,7 @@ do proxy (`10.89.10.2`, SEC-T12-06).
    fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
    echo '/swapfile none swap sw 0 0' >> /etc/fstab
    ```
-5. **Código:** `git clone https://github.com/Samuelz47/Limiar.git /srv/limiar`
+5. **Código:** `git clone -b staging https://github.com/Samuelz47/Limiar.git /srv/limiar`
 6. **Borda Caddy** (uma vez por VPS; **não** na VPS do staging, que já tem o Traefik do Coolify):
    ```bash
    cp -r /srv/limiar/infra/proxy /srv/proxy && cd /srv/proxy
@@ -123,8 +123,8 @@ dona das tabelas ou puder criar objetos.
    ```bash
    docker compose run --rm --build migrate        # termina listando as migrações aplicadas
    ```
-   A api **nunca** migra (`Persistence__MigrateOnStartup=false` e o perfil de produção). Esquema novo = `git pull`, este
-   passo e só depois `docker compose up -d --build api`.
+   A api **nunca** migra (`Persistence__MigrateOnStartup=false` e o perfil de produção). Esquema novo entra pelo `deploy.sh`,
+   que faz o backup, este passo e a troca ("Atualizar").
 4. **Api** (agora com `ConnectionStrings__Limiar` montada do `LIMIAR_APP_PASSWORD`, como `limiar_app`). Se a api já está no ar,
    isto troca o container: faça antes os passos 1 a 3 de "Atualizar" (build, drain e monitor).
    ```bash
@@ -142,14 +142,9 @@ dona das tabelas ou puder criar objetos.
    só `limiar_app`.
 
 ### Atualizar com o banco no ar
-É o roteiro da seção "Atualizar", com o backup **antes** do `git pull` e a migração no passo 1, depois dele:
-```bash
-./backup/pg_dump.sh; echo "saiu $?"              # tem de sair 0; senão, pare aqui
-git pull --ff-only
-docker compose run --rm --build migrate          # só é preciso se o esquema mudou; sem mudança, não faz nada
-```
-**Por que nessa ordem** (SEC-R259-01): o `git pull` troca também o `pg_dump.sh`, e o novo recusa um banco que ainda não tem a trava de
-restauração. Quem puxa o código primeiro fica sem backup logo antes de migrar.
+No staging, o `deploy.sh` faz isto ("Atualizar"), nesta ordem: **backup, código, imagens, drain, monitor, migração e troca**.
+**Por que o backup vem antes do código** (SEC-R259-01): o código novo troca também o `pg_dump.sh`, e o novo pode recusar um banco que
+ainda não migrou. Quem puxa o código primeiro fica sem backup logo antes de migrar.
 
 Task nova que cria tabela ou escreve em coluna nova **precisa** conceder em `postgres/grants.sql` (a tabela nasce sem acesso
 para a api) e na matriz do `DbRolesTests`.
@@ -576,7 +571,7 @@ O teste do script roda sem a VPS e sem Docker: `./monitor/test-integrity-watch.s
 
 **3. Guardar o token na VPS** (terminal da VPS, depois do merge desta mudança):
 ```bash
-cd /srv/limiar/infra && git pull --ff-only
+cd /srv/limiar/infra        # o código já está no ar: o staging só é atualizado pelo deploy.sh ("Atualizar")
 sed -i '/^TELEGRAM_BOT_TOKEN=/d;/^TELEGRAM_CHAT_ID=/d' .env
 ```
 Agora cole **a linha abaixo sozinha** (junto com outra, o terminal pode engolir o comando e o token apareceria na tela), aperte
@@ -788,39 +783,21 @@ Faça na ordem e **só passe adiante com a conferência certa**: o servidor é a
 servidor ainda não faz (P-574). O passo 2 derruba as mesas: escolha uma hora sem ninguém jogando. **Nunca cole no chat o `.env`, o
 `limiar-site.env` nem a página dos Termos.**
 
-**1. Backup**, antes de qualquer `git pull` (o porquê está em "Atualizar com o banco no ar")
+**1. Backup**, antes do deploy (o porquê está em "Atualizar com o banco no ar")
 ```bash
 cd /srv/limiar/infra && ./backup/pg_dump.sh; echo "saiu $?"
 ```
 - **Certo:** `cópia remota conferida` e `saiu 0`.
 - **Falhou:** pare aqui; nada mudou. Veja "Backup diário".
 
-**2. Atualizar o staging com a `main`**
+**2. Atualizar o staging com a `staging`**
 ```bash
 grep -E '^ASPNETCORE_ENVIRONMENT=' .env                  # tem de ser Staging ou não aparecer nada
-docker tag limiar-api:local limiar-api:antes             # guarda a api atual, para voltar
 ```
-Se aparecer `Production`, troque por `Staging` no `.env`: com `Production` a api recusa os anúncios de teste. Agora siga
-**"Atualizar"**, passos 1 a 3 (build, drain e monitor). No lugar do passo 4, faça a troca assim, porque há tabelas novas e a trava de
-restauração estreia aqui:
-```bash
-docker compose stop api
-docker compose run --rm --build migrate; echo "saiu $?"  # lista as migrações, com a RestoreHold e, por último, a PurchaseSupport; "saiu 0"
-./backup/release-restore-hold.sh parada --operador po --motivo 'primeiro deploy da trava' --sem-conferir
-docker compose up -d api
-```
-A liberação responde `LIBERADA` ou "A trava está aberta: nada a liberar"; as duas servem. Conferir:
-```bash
-docker compose ps api                                    # healthy
-docker compose logs api | grep "conectou como"           # limiar_app
-./postgres/verify-roles.sh && ./smoke.sh                 # tudo "recusado"; "Tudo ok."
-```
-- **A migração falhou:** ponha a api antiga de volta com `LIMIAR_API_IMAGE=limiar-api:antes docker compose up -d api` e mande a
-  mensagem de erro ao Orquestrador.
-- **A api nova não ficou `healthy` ou o `smoke.sh` falhou:** guarde o log (`docker compose logs api > /root/limiar-api-falha.log`) e
-  volte a imagem com `LIMIAR_API_IMAGE=limiar-api:antes docker compose up -d api && ./smoke.sh`. O banco fica como está: as
-  migrações só acrescentam. Não publique o site e chame o Orquestrador: com
-  a api antiga por mais de 1 hora, a lista de excluídas para de sair ("Voltar para a imagem anterior da api").
+Se aparecer `Production`, troque por `Staging` no `.env`: com `Production` a api recusa os anúncios de teste e o `deploy.sh` recusa.
+Depois siga **"Atualizar"**: o `deploy.sh` faz o backup, o drain, a migração, a troca, as conferências e a volta se algo falhar. Se
+este for o primeiro deploy com a trava de restauração num banco que já tem contas, leia antes "Primeiro deploy da trava" (abaixo,
+em "A api não abre"). Não publique o site se o deploy falhar.
 
 **3. Ligar a lista de contas excluídas** (P-541): seção "Lista de contas excluídas, de hora em hora", com um monitor **só dela**.
 - **Certo:** o primeiro envio diz `cópia remota conferida`, `crontab -l | grep export-deletions` mostra **uma** linha e, depois do
@@ -868,8 +845,10 @@ Na primeira publicação ainda não há versão anterior: só o segundo comando 
 
 ### Atualizar o site
 ```bash
-cd /srv/limiar/infra && git pull --ff-only && ./site/publicar.sh && ./smoke-site.sh      # deu errado: ./site/publicar.sh voltar
+cd /srv/limiar/infra && ./site/publicar.sh && ./smoke-site.sh      # deu errado: ./site/publicar.sh voltar
 ```
+- Antes, o código novo entra pelo `deploy.sh` ("Atualizar"), mesmo que só o site tenha mudado: o staging não se atualiza por `git pull`.
+  O deploy reinicia a api e fecha as mesas no fim da mão.
 - Texto que promete função nova do servidor: atualize o servidor antes.
 - Mudou o `traefik/limiar-site.yaml`: repita o `cp` do passo 4. Mudou o `site/Caddyfile`: `docker compose -f site/docker-compose.yml up -d
   --force-recreate`.
@@ -892,17 +871,40 @@ para `/srv/proxy` (o `.env` e o `sites/` são da VPS) e rode `docker compose up 
 
 ## Atualizar
 
-No staging isto roda sozinho (seção seguinte). À mão, ou em produção:
+### Código novo no staging: sempre pelo `deploy.sh`
+Ele roda sozinho no merge na `staging` (seção seguinte). À mão, como root, num terminal:
+```bash
+cd /srv/limiar/infra
+git fetch -q --no-tags origin +refs/heads/staging:refs/remotes/origin/staging && git log --oneline HEAD..refs/remotes/origin/staging
+```
+```bash
+./deploy.sh <commit de 40 letras da staging>
+```
+Num terminal, o script confere pela consulta pública do GitHub (sem token) se o `ci-backend` aprovou aqueles arquivos, mostra os
+commits, os arquivos e as migrações, e só segue se você digitar os 7 primeiros caracteres do commit. **Sem resposta do GitHub ou com
+o CI vermelho, ele recusa.** A pausa `DEPLOY_STAGING` é só do GitHub: não vale para este caminho. **Não atualize o staging com
+`git pull`**; a única exceção é "Desfazer a virada", abaixo.
 
+### Desfazer a virada (M4-T50; só se a virada der errado)
+Com o repositório de volta na `main` (`03` §7.1, "Desfazer a virada"), o `deploy.sh` que está na VPS só aceita commit da `staging`.
+Então, uma vez, à mão:
+```bash
+cd /srv/limiar/infra && ./backup/pg_dump.sh; echo "saiu $?"    # tem de sair 0; senão, pare aqui
+```
+```bash
+git fetch origin && git switch main && git pull --ff-only
+```
+Depois, os passos abaixo, de 1 a 4.
+
+### Trocar o container da api
 Trocar o container da api **derruba as mesas em curso e apaga o log e os contadores** do container antigo. Por isso a ordem é:
-build, drain, monitor e só então a troca.
+build, drain, monitor e só então a troca. Vale para as trocas sem código novo (e para o "Desfazer a virada"):
 
-1. **Código e imagem**, com a api antiga ainda no ar:
+1. **Imagem**, com a api antiga ainda no ar:
    ```bash
    cd /srv/limiar/infra
-   ./backup/pg_dump.sh; echo "saiu $?"   # com o banco: antes do git pull, e só siga com "saiu 0"
-   git pull --ff-only
-   docker compose build api   # com o banco, a migração vem aqui ("Atualizar com o banco no ar")
+   docker compose build api
+   docker compose run --rm --build migrate   # com o banco; sem mudança de esquema, não faz nada
    ```
 2. **Drain** (só de dentro do container da api): sem assento novo, e as mesas fecham no fim da mão. Espere elas fecharem (máx. 5 min; o que
    restar é do crash recovery; `03` §7):
@@ -928,29 +930,30 @@ Vale para qualquer outra troca do container (senha de papel, `JWT_KEY`, IP fixo,
 
 ## Deploy automático do staging (D-240)
 
-Merge na `main` que mexe no servidor e fica com o `ci-backend` verde → o GitHub Actions (`deploy-staging`) entra na VPS e roda
-`deploy.sh`: o roteiro "Atualizar", com backup, migração, conferência e volta à versão anterior se algo falhar. Leva alguns minutos
-e, como à mão, fecha as mesas no fim da mão. **Produção fica de fora**: o script recusa. O site, a borda, o `.env` e os crons também.
+Merge na `staging` que mexe no servidor e fica com o `ci-backend` verde → o GitHub Actions (`deploy-staging`) entra na VPS e roda
+`deploy.sh`: backup, código, imagens, drain, monitor, migração, conferência e volta à versão anterior se algo falhar. Leva alguns
+minutos e fecha as mesas no fim da mão. Merge na `main` não dispara nada. **Produção fica de fora**: o script recusa. O site, a
+borda, o `.env` e os crons também.
 
 | Quero | Como |
 |---|---|
-| Disparar à mão | GitHub → Actions → `deploy-staging` → Run workflow (branch `main`) |
+| Disparar à mão | GitHub → Actions → `deploy-staging` → Run workflow (branch `staging`) |
 | Pausar | GitHub → Settings → Secrets and variables → Actions → Variables: `DEPLOY_STAGING` diferente de `ligado`. Vale para o botão também. Quem já está na fila ou rodando **não** é garantido pela pausa: cancele no Actions. Cancelar um que já chegou à VPS não o interrompe lá |
 | Saber se deu certo | o próprio Actions (falha manda e-mail ao dono). `cat /var/lib/limiar-deploy/no-ar` diz o commit no ar |
 | Ver o detalhe | na VPS, como root: `/var/log/limiar-deploy.log`. O log do Actions é **público** e só mostra o andamento |
 
-**O botão só sobe o que o CI aprovou.** Antes de usar a chave, `conferir-ci.sh` compara o topo da `main` com o último commit em que o
+**O botão só sobe o que o CI aprovou.** Antes de usar a chave, `conferir-ci.sh` compara o topo da `staging` com o último commit em que o
 `ci-backend` ficou verde: os arquivos que o CI olha têm de ser iguais. Um topo que só mudou docs ou o app passa. Se o CI ainda roda,
 ficou vermelho ou foi pulado (`[skip ci]`), o botão recusa: espere, ou rode de novo o CI que falhou. Com o deploy pausado ele também
-recusa. Para subir à mão nessa hora, use "Atualizar", na VPS.
+recusa. Para subir à mão nessa hora, use o `deploy.sh` num terminal ("Atualizar").
 
 **Fila.** Só um deploy por vez. Os outros esperam (`queue: max`), sem cancelar uns aos outros; o de um commit já velho não faz nada.
 
 **Na VPS**, o script espera até 10 min por um backup que já esteja rodando; sem dump terminado, para antes de mexer em qualquer coisa.
 Os logs da api que ele guarda ficam em `/var/lib/limiar-deploy` (`700`, só root) e saem depois de 30 dias, no deploy seguinte.
 
-**Segurança.** A chave do Actions só roda `deploy.sh` com um commit que já esteja na `main`: não abre terminal, não encaminha porta, não
-escolhe outro comando. Ela só existe no ambiente `staging` do GitHub, que só aceita a `main`. Quem faz merge na `main` passa a mandar no
+**Segurança.** A chave do Actions só roda `deploy.sh` com um commit que já esteja na `staging`: não abre terminal, não encaminha porta, não
+escolhe outro comando. Ela só existe no ambiente `staging` do GitHub, que só aceita a branch `staging`. Quem faz merge na `staging` passa a mandar no
 staging: mantenha a conta do GitHub com segundo fator.
 
 **Ligar (uma vez, depois de um deploy à mão que já tenha a trava de restauração):**
@@ -959,7 +962,7 @@ ssh-keygen -t ed25519 -N '' -C limiar-deploy-actions -f ./limiar_deploy         
 # na VPS, uma linha a mais em ~deploy/.ssh/authorized_keys (tudo numa linha só):
 restrict,command="sudo -n /srv/limiar/infra/deploy.sh \"$SSH_ORIGINAL_COMMAND\"" ssh-ed25519 AAAA… limiar-deploy-actions
 ```
-No GitHub: ambiente `staging` só para a branch `main`, com os segredos `VPS_DEPLOY_KEY` (a chave privada), `VPS_HOST` (o IP) e
+No GitHub: branch padrão `staging`; ambiente `staging` só para a branch `staging`, com os segredos `VPS_DEPLOY_KEY` (a chave privada), `VPS_HOST` (o IP) e
 `VPS_HOST_KEY` (`ssh-ed25519 AAAA…`, a chave **do servidor**, de `/etc/ssh/ssh_host_ed25519_key.pub`); variável `DEPLOY_STAGING` =
 `ligado`. Depois apague a chave privada do disco. **Trocar ou revogar:** tire a linha do `authorized_keys`.
 

@@ -3,7 +3,7 @@
 name: ci-ios
 on:
   push:
-    branches: [main]
+    branches: [main, staging]
     paths: &caminhos
       - "mobile/ios/**"
       - "mobile/pubspec.*"
