@@ -390,6 +390,14 @@ Soma dos débitos: 1.000 + 3.500 + 300 + 200 = 5.000, igual ao pacote.
 - Os Termos **não podem** dizer que ficha gasta perde o direito nos 7 dias.
 - O PO não faz reembolso parcial: não há regra de fichas para ele na v1.0. E devolve sempre com a opção de **revogar** a compra: sem ela, a lista de compras anuladas do Google não mostra a devolução, e as fichas ficariam com o jogador.
 
+#### 8.6.3 Crédito manual feito na conta errada (decisão do PO em 2026-12-27)
+
+Quando o PO credita uma compra à mão e erra a conta, um comando a troca (`03` §3.9.9): a conta certa recebe o pacote inteiro, e a errada devolve o que tem. **O que a errada já gastou vira dívida dela**, abatida como em §8.6.2; enquanto dever, ela não compra. Assim, uma compra rende um pacote só. (IAP-55)
+
+- Ex.: 5.000 fichas foram para A por engano; A gastou 3.800 e tem 1.200. Saem as 1.200, A fica com 0 e dívida de 3.800; B recebe 5.000.
+- **Não conta como reembolso repetido** (§8.7): A não pediu nada, e o dinheiro não voltou.
+- Só vale para crédito manual. Ficha que o app entregou a quem comprou nunca muda de conta.
+
 ### 8.7 Abuso
 
 | Vetor | Regra | Exemplo |
@@ -499,3 +507,4 @@ Na tela de compra, antes do botão: quantidade e preço da loja; "Fichas são vi
 | 2026-12-25 | D-216 | §8.5: compra recusada pode ser finalizada na Apple, para não prender o pacote (P-620); no Google nada muda | Game Designer & Economista |
 | 2026-12-26 | D-225 | Regras paradas: §3.5, vídeo não confirmado aceito na v1.0 (P-197); §7.1, bônus em reinstalação no Android aceito (P-89); §7.2, atendimento não mexe em vínculo de conta (P-639). Nenhum valor, limite ou código muda | Game Designer & Economista |
 | 2026-12-26 | D-238 | §4: versos Losangos e Ondas redesenhados (Ondas passa a se chamar Maré; SKU, preço e posse não mudam) e dois novos, Eclipse (Rara, 6.000) e Portal (Épica, 15.000); a loja lista por preço (P-750) | Game Designer & Economista (decisão do PO) |
+| 2026-12-27 | D-259 | §8.6.3 (nova): crédito manual na conta errada (P-662); o que ela já gastou vira dívida dela, sem contar como reembolso repetido | Backend & Engine Dev (decisão do PO) |
