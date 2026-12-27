@@ -726,7 +726,7 @@ Coluna rolável (no iPad, no máximo 600 dp, §4.7). Os textos obrigatórios de 
 | Sem loja | cobrança da loja indisponível no aparelho | `Não foi possível acessar a loja deste aparelho.` | `TENTAR DE NOVO` |
 | Idade não confirmada | a liberação de idade está fechada (§4.9) | ver abaixo | `CONFERIR DE NOVO` |
 | Sentado | sentado, na fila ou `reason = SEATED` | `Saia da mesa para comprar fichas.` | nada |
-| Dívida | `reason = CHIP_DEBT` | `Há fichas a devolver de um reembolso.` e `Faltam <N> fichas. Até quitar, toda ficha que entrar abate a dívida.` | nada |
+| Dívida | `reason = CHIP_DEBT` | `Sua conta tem uma dívida de fichas.` e `Faltam <N> fichas. Até quitar, toda ficha que entrar abate a dívida.` | nada |
 | Suspensa | `reason = PURCHASES_SUSPENDED` | `Compras novas suspensas depois de reembolsos repetidos. Fale com o suporte.` | nada |
 | Limite | `reason = PURCHASE_LIMIT` | `Limite de compras da primeira semana.` e `Libera em <dd/mm> às <hh:mm>.` (hora do aparelho; sem contagem regressiva) ou, sem hora, `Libera quando uma compra pendente terminar.` | nada |
 | Abrindo | entre o toque e a resposta da loja (no máximo 60 s depois de pedir a cobrança, §4.10.1) | botão `ABRINDO...` | nada (sem toque duplo, sala, troca ou exclusão de conta) |
@@ -734,7 +734,7 @@ Coluna rolável (no iPad, no máximo 600 dp, §4.7). Os textos obrigatórios de 
 | Falhou | a loja devolveu erro ou não abriu | `A compra não foi concluída. Se a loja cobrou, as fichas entram quando ela confirmar.` | comprar de novo |
 | Pendente | loja ou servidor dizem pendente | `Pagamento pendente. As fichas entram quando a loja confirmar, mesmo com o app fechado.` | o mesmo pacote fica apagado. Na Apple, a pendência sem recibo ("Pedir para comprar" ou verificação do banco) libera o pacote ao reabrir a aba: negada, a loja não avisa; aprovada, chega como compra. O **aviso** continua por até 24 h, mesmo fechando o app (§4.10.6) |
 | Em conferência | compra feita, sem resposta definitiva (rede, `503`, `429`, `INVALID_RECEIPT`) | `Compra em conferência. Ela não se perde: o app confere de novo.` Depois de 3 `INVALID_RECEIPT` do mesmo recibo, mais `Se continuar assim, fale com o suporte: mastsoftware.contato@gmail.com.` | `CONFERIR AGORA`; o mesmo pacote fica apagado |
-| Creditada | `status = credited` | `Compra confirmada: +<N> fichas.` e, com `debtPaid > 0`, `<N> fichas abateram a dívida de um reembolso.` (SFX `purchase` + haptic médio) | comprar de novo |
+| Creditada | `status = credited` | `Compra confirmada: +<N> fichas.` e, com `debtPaid > 0`, `<N> fichas abateram sua dívida de fichas.` (SFX `purchase` + haptic médio) | comprar de novo |
 | Já entregue | `status = already_credited` | `Essa compra já está na sua conta.` | comprar de novo |
 | Reembolsada | `status = refunded` | `Essa compra foi cancelada ou reembolsada.` | comprar de novo |
 | Outra conta | `status = other_account` | `Essa compra é de outra conta do Limiar. Fale com o suporte.` No Google, com `finish: true` (a outra recebeu): `Essa compra é de outra conta do Limiar. As fichas entram na conta que comprou.` Na Apple `finish` não diz se houve crédito, então vale o primeiro texto | na Apple com `finish: true`, o app finaliza e o pacote volta; sem `finish`, o pacote fica apagado |
@@ -752,7 +752,7 @@ Coluna rolável (no iPad, no máximo 600 dp, §4.7). Os textos obrigatórios de 
 
 | Recusa ao abrir (`error.code`) | O que o app mostra |
 |---|---|
-| `PURCHASES_DISABLED`, `AGE_NOT_CONFIRMED`, `SEATED`, `CHIP_DEBT`, `PURCHASES_SUSPENDED`, `PURCHASE_LIMIT` | a `message` do servidor; `CHIP_DEBT` e `PURCHASE_LIMIT` com os dados do estado correspondente |
+| `PURCHASES_DISABLED`, `AGE_NOT_CONFIRMED`, `SEATED`, `CHIP_DEBT`, `PURCHASES_SUSPENDED`, `PURCHASE_LIMIT` | a `message` do servidor, **menos em `CHIP_DEBT`**, que usa o texto da linha "Dívida" (§4.10.3: a dívida também nasce de crédito na conta errada, `02` §8.6.3, e o app não sabe a origem); `CHIP_DEBT` e `PURCHASE_LIMIT` com os dados do estado correspondente |
 | `RATE_LIMITED` | `Muitos pedidos. Tente de novo em instantes.` |
 | `UNAUTHORIZED`, `UNKNOWN_ITEM`, `INVALID_REQUEST` e outros | `Não foi possível abrir a compra. Tente de novo.` |
 | sem resposta | `Sem conexão com o servidor. Tente de novo.` |
@@ -920,3 +920,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior da mesa; fora dela, n
 | 2026-12-26 | D-244 | §4.1: a recompra para no saldo da carteira e mostra o saldo (antes ia até o teto da sala e o servidor recusava com o tempo correndo). Sem mudança de contrato: o `walletBalance` já vinha na oferta. No mesmo PR: barra de navegação do Android escura e prévia do verso sem achatar no iPad | Mobile & Game Feel Dev |
 | 2026-12-27 | D-249 | §2.3: stack do oponente em escala 1, como o app já desenha (P-36). O PO confirmou no iPhone que dá para ler; nada muda na tela | Orquestrador (decisão do PO) |
 | 2026-12-27 | D-252 | §4.4: com `+k`, tocar no assento do oponente abre um painel com todas as cartas dele na mão (só o que o snapshot traz como público), e o voltar do sistema o fecha (M4-T44; P-342). Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev (decisão do PO) |
+| 2026-12-27 | D-262 | §4.10 (P-784, SEC-R300-06): os textos de dívida deixam de citar reembolso, porque a dívida também nasce de troca de conta (`02` §8.6.3); na recusa `CHIP_DEBT` o app usa o próprio texto, não a `message` do servidor. Sem contrato novo, sem asset | Mobile & Game Feel Dev |
