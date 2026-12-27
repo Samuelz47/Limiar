@@ -5,6 +5,8 @@
 #   ./smoke.sh staging.seudominio.com
 #   ACCESS_TOKEN=<jwt> ./smoke.sh    # exige 101 Switching Protocols no wss://…/hubs/table (hub do M2-T5)
 #
+# O `deploy.sh` roda este script no fim de cada atualização do staging, que sai da branch `staging` (D-271).
+#
 # Teste local com a CA interna do Caddy (domínio *.localhost):
 #   CACERT=./root.crt RESOLVE=127.0.0.1 ./smoke.sh staging.localhost
 set -euo pipefail
