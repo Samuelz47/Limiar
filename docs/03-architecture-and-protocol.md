@@ -1858,7 +1858,7 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 
 **Deploy sem perder fichas**: `POST /admin/drain` (só de dentro do container da api, por `127.0.0.1` ou `::1`; P-690) → `ServerNotice DRAINING`, recusa novos assentos e encerra as mesas no próximo `HandCleanup` (cash-out de todos). Quando não houver mais mesas, ou após 5 min, o container é trocado; antes da troca o monitor da INV-02 roda uma vez à mão (abaixo), porque o log e os contadores somem com o container (`infra/README.md`, "Atualizar"; D-115). O que restar é tratado pelo crash recovery. A api nova só sobe depois que a antiga soltou a trava de instância única (§5 regra 4): deploy lado a lado ou réplica falha a partida de propósito.
 
-**Deploy automático do staging** (D-240): merge na `main` com o `ci-backend` verde faz o GitHub Actions chamar `infra/deploy.sh` na VPS, por uma chave SSH que só roda esse arquivo e só com um commit da `main`. Segue a mesma ordem do roteiro à mão, com backup antes da migração, e volta a imagem anterior se a api nova não passar na conferência. O log do Actions é público e leva só o andamento, sem dizer se o monitor alertou. Regras (D-250): o commit é conferido contra `refs/remotes/origin/main` por extenso, sem tags; com outro backup em andamento o script espera até 10 min e faz o próprio dump, e sem dump terminado para antes do código, da migração e da api (o cron diário segue saindo 0 sem esperar); a pasta de estado é `700` e as cópias de log saem depois de 30 dias. O botão **Run workflow** obedece à pausa `DEPLOY_STAGING` e só sobe o topo da `main` se os arquivos que o `ci-backend` olha forem iguais aos do último commit em que ele ficou verde (`infra/conferir-ci.sh`). Só um deploy roda por vez, e os da fila não são cancelados (`queue: max`, no job). Produção é recusada pelo script e continua à mão (`infra/README.md`, "Deploy automático do staging").
+**Deploy automático do staging** (D-240): merge na `main` com o `ci-backend` verde faz o GitHub Actions chamar `infra/deploy.sh` na VPS, por uma chave SSH que só roda esse arquivo e só com um commit da `main`. Segue a mesma ordem do roteiro à mão, com backup antes da migração, e volta a imagem anterior se a api nova não passar na conferência. O log do Actions é público e leva só o andamento, sem dizer se o monitor alertou. Regras (D-250): o commit é conferido contra `refs/remotes/origin/main` por extenso, sem tags; com outro backup em andamento o script espera até 10 min e faz o próprio dump, e sem dump terminado para antes do código, da migração e da api (o cron diário segue saindo 0 sem esperar); a pasta de estado é `700` e as cópias de log saem depois de 30 dias. O botão **Run workflow** obedece à pausa `DEPLOY_STAGING` e só sobe o topo da `main` se os arquivos que o `ci-backend` olha forem iguais aos do último commit em que ele ficou verde (`infra/conferir-ci.sh`). Só um deploy roda por vez, e os da fila não são cancelados (`queue: max`, no job). Produção é recusada pelo script: ela só muda por um comando do PO na VPS (§7.1; `infra/README.md`, "Deploy automático do staging").
 
 **Contadores da reação à INV-02 fora do processo** (M4-T27, P-150, D-091): `GET /admin/integrity` (mesma barreira do `POST /admin/drain`: só loopback, de dentro do container da api; `404` com corpo vazio para qualquer outra origem, inclusive outro container da rede do Docker e o proxy; P-690; a borda não publica `/admin`) devolve JSON só com números, sem mesa, usuário, carta nem token: `conservationViolationsActiveTables` (soma de `TableActor.ConservationViolations` das mesas ainda ativas; cai quando a mesa suspensa fecha, então é só observação), `conservationViolations` (gatilho 1 **acumulado desde o boot** no Matchmaker, somado a cada lote e no encerramento de cada mesa; não cai; P-192, D-100), `ledgerViolations`, `cashOutRefusals`, `suspendedTables`, `cashOutReplays`, `uncertainRebuys`, `uncertainBuyIns`, `quarantinedSeats`, `retainedSeats` (os de `04` A7.4), `longHeldSeats` (assentos que passaram 5 min em quarentena ou retidos, desde o boot; SEC-M4L2-07, D-167), `draining` e `bootedAtMs` (quando o processo subiu, epoch ms UTC do relógio do servidor: o nascimento do Matchmaker; muda a cada reinício; P-204). Os totais valem desde o boot do processo (voltam a 0 no reinício). O alerta de produção é `infra/monitor/integrity-watch.sh` (cron a cada minuto no host): lê o log da api atrás dos `EventId` 4401, 4402 e 4404 (`Critical`; e do 4405, mesa travada, P-362, §4) e compara **um a um** com a rodada anterior os contadores "sempre 0" (`ledgerViolations`, `cashOutRefusals`, `suspendedTables`, `cashOutReplays`, `conservationViolations`) e o `longHeldSeats` (o `conservationViolationsActiveTables` fica de fora): qualquer um que sobe alerta. `bootedAtMs` diferente do da rodada anterior é reinício e a base volta a 0 (numa api sem o campo, um contador que caiu faz o mesmo). O canal é o Telegram (M4-T36, D-186): `sendMessage` do Bot API, form-urlencoded, com `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID` lidos só do `infra/.env`. A URL do Telegram (que contém o token), o chat id e a URL do heartbeat vão ao `curl` pelo stdin (`-q -K -`), fora da linha de comando (SEC-R127-02); o token não entra em log nem em mensagem de erro. `quarantinedSeats` ou `retainedSeats` > 0 por 5 rodadas seguidas viram uma linha de aviso no log do cron, sem Telegram (SEC-R127-03). O teste do script (`infra/monitor/test-integrity-watch.sh`, só bash) roda no job `monitor` do `ci-backend.yml` (P-194). Notifica pelo canal configurado no `infra/.env` (`infra/README.md`, "Alerta da reação à INV-02"). Sem dependência nova (regra de ouro 11).
 
@@ -1868,6 +1868,86 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 - **Leituras com prazo** (P-288): `docker compose logs` e a leitura dos contadores têm no máximo 10 s cada (`timeout` no host; `wget -T` no container). Uma api que aceita a conexão e não responde vale como api fora do ar, e não segura o alerta já lido no log. A trava da rodada (`$ALERT_STATE_DIR/.lock`) que não abre é falha da rodada (sai 2), não "outra rodada em andamento".
 - **Telegram que não aceita:** o alerta fica em `$ALERT_STATE_DIR/pending` e vai de novo a cada rodada, inclusive nas que falham, até o canal aceitar. Só resposta `2xx` com `"ok":true` é entrega: `4xx`, `5xx` e `3xx` (o redirecionamento não é seguido) deixam o alerta pendente (P-288). Enquanto houver pendente não há heartbeat e a rodada sai 1 (2 em toda rodada sem o log, inclusive a que só reenvia). O pendente é um registro único (contagem por `EventId`; valor e quanto subiu por contador), somado a cada alerta novo, então não cresce e o canal que volta recebe uma mensagem. É gravado (arquivo temporário, relido e conferido, e `mv`) antes de o estado avançar; se não puder ser gravado (disco cheio), o estado não avança. Ilegível, o aviso sai dizendo isso. A entrega é pelo menos uma vez: queda entre o envio e a retirada do pendente repete a mensagem. Sem Telegram configurado (nenhuma das duas variáveis; só uma conta como canal quebrado e o alerta fica pendente) não se cria pendente (log local, syslog e aviso no log do cron), mas o que já existe é mantido, soma os alertas novos e é registrado no log local uma vez, até o canal voltar (P-289).
 - **Deploy:** `integrity-watch.sh --wait` entre o drain e a troca do container; o `--wait` espera a rodada do cron em vez de sair 0 sem rodar.
+
+### 7.1 Servidor de produção (P-793, D-267)
+
+**Estado:** desenho pronto, nada montado. As tasks são a M4-T45 a M4-T49 (`06`). **Decisão aberta do PO (P-797):** produção na mesma VPS do staging ou numa VPS separada. O desenho vale nos dois casos; o que muda está marcado com **(a)** mesma VPS e **(b)** VPS separada.
+
+#### Nomes próprios
+
+Hoje o `infra/` só comporta um Limiar por máquina. Uma segunda cópia com os mesmos nomes não sobe ao lado do staging, ela o **substitui**: o compose reconhece o ambiente pelo nome do projeto, então um `up` na segunda pasta recriaria os containers do staging com o `.env` da produção, em cima do banco do staging. Os nomes de produção valem também em (b), onde não há colisão: o comando de um ambiente não funciona no outro por engano, e mudar de VPS depois não troca nome nenhum.
+
+| O quê | Staging (não muda) | Produção | Como se separa |
+|---|---|---|---|
+| Domínio | `staging.limiar.mastsoft.tech` | `api.limiar.mastsoft.tech` (proposta; o PO confirma na M4-T47) | `LIMIAR_DOMAIN` |
+| Pasta do código e `.env` | `/srv/limiar` | `/srv/limiar-prod` | um clone por ambiente |
+| Projeto do compose | `limiar` | `limiar-prod` | `COMPOSE_PROJECT_NAME` no `.env`, que vence o `name:` do arquivo. Separa também o volume `pgdata` e a rede `internal` |
+| Imagens | `limiar-api`, `limiar-migrate` | `limiar-prod-api`, `limiar-prod-migrate` | `LIMIAR_API_IMAGE` e `LIMIAR_MIGRATE_IMAGE` já existem; **falta** o `deploy.sh` deixar de citar `limiar-api` por extenso. Com a mesma etiqueta em (a), um build do staging entraria na produção no próximo `up` |
+| Rede da borda | `edge-limiar` | `edge-limiar-prod`, com sub-rede própria | **falta:** o nome é fixo no compose e no `infra/proxy` |
+| IPs fixos (borda e api) | os de hoje | outros, na sub-rede nova | `PROXY_IP` e `API_EDGE_IP` já existem. `PROXY_IP` errado junta todos os jogadores num IP só |
+| Alias da api | `limiar-api` | `limiar-prod-api` | **falta:** fixo no compose e nas rotas. Repetido na mesma rede, a borda dividiria os jogadores entre os dois servidores |
+| Rota | `limiar.yaml` | `limiar-prod.yaml` no Traefik, `limiar-prod.caddy` no Caddy | **falta:** só o domínio é trocado no modelo. No Traefik, os nomes de rota, serviço e middleware também têm de ser outros, porque valem para todos os arquivos da pasta |
+| Backup, estado do monitor e do deploy, logs | `/var/backups/limiar`, `/var/lib/limiar-*`, `/var/log/limiar-*` | os mesmos com `limiar-prod` | `BACKUP_DIR`, `ALERT_STATE_DIR` e `ALERT_LOG` já existem; os do deploy só valem por variável de ambiente |
+| Cron | crontab do `root` | `/etc/cron.d/limiar-prod` | arquivo próprio: o roteiro atual do alerta apaga do crontab toda linha do `integrity-watch.sh`, e em (a) apagaria a do outro ambiente |
+
+O staging fica como está: sem variável nova no `.env` dele, o compose e as rotas gerados têm de sair iguais aos de antes.
+
+#### Banco e segredos
+
+- **Banco vazio e próprio**, criado pelas migrações. Nada do staging é copiado: contas, fichas e compras de teste ficam lá.
+- **Gerados na VPS de produção, nunca iguais aos do staging:** `JWT_KEY`, `PLAYER_DIRECTORY_SECRET`, `DEVICE_PEPPER` e as três senhas do banco. `DEVICE_PEPPER` e senhas vão também para o cofre do PO: perder o pepper quebra os vínculos com as lojas.
+- **`.env` de produção:** `ASPNETCORE_ENVIRONMENT=Production`, `TESTER_TOKENS_ENABLED=false`, `COMPOSE_PROFILES=db`. Dono `root`, modo `600`.
+- **Compra de fichas:** as chaves das lojas e a assinatura do Pub/Sub saem do staging quando entram na produção (§3.9.13). Loja sem chave fica com a venda fechada, e o resto funciona: serve para lançar numa loja só ou sem vender.
+- **Anúncios:** os blocos reais ficam só na produção, e a URL do SSV deles aponta para o domínio dela (P-113). Sem os blocos, a produção recusa todo anúncio.
+
+#### Rede, borda e memória
+
+- Nenhum container publica porta. Só a borda publica 80 e 443; SSH só por chave. Access log desligado, porque o JWT vai na URL do WebSocket.
+- **(a)** A borda é o Traefik do Coolify, que ganha a rede `edge-limiar-prod` com IP fixo. Mudar as redes dele recria o proxy e derruba por instantes **todos** os projetos da VPS. O IP vive na configuração do proxy e se perde se alguém a redefinir no painel.
+- **(b)** A borda é o Caddy de `infra/proxy`, só do Limiar, sem Coolify.
+- **IPv6 (P-691):** o domínio só ganha `AAAA` com a borda em IPv6 conferida. A rede do `infra/proxy` é só IPv4, então em (b) o domínio nasce **sem** `AAAA`.
+- **Memória:** os limites da tabela do §7 valem **por ambiente**. (a) Dois ambientes e o site somam 2 × (900 + 512) + 64 = **2.888 MB**, fora o Coolify, os outros projetos e o build do .NET, que o staging repete a cada merge: medir a sobra antes. (b) 900 + 512 + 128 (Caddy) = **1.540 MB**, ou 1.604 MB se o site for junto. Cabe em 2 GB com swap, mas o build roda com a api no ar: 4 GB dão folga.
+
+#### Backup, exclusões e alerta
+
+Os mesmos scripts do staging, com destino e avisos próprios:
+- **Backup diário:** bucket, conta de serviço e remoto `crypt` próprios, com outra senha e outro sal, guardados no cofre. As regras do bucket são as da D-192, que a Política §9 descreve. RPO de até 24 h (aceito pelo PO, P-98).
+- **Lista de exclusões** de hora em hora, no mesmo remoto (P-541).
+- **Três monitores separados** dos do staging: backup, lista de exclusões e silêncio do alerta.
+- **Alerta no Telegram** (P-190): bot próprio. A mensagem leva o domínio, então dá para ver de qual ambiente veio.
+- **Cópia da hospedagem:** ela traz a VPS **inteira** de volta. Em (a), restaurar por causa do staging também volta a produção no tempo, com as compras feitas desde então. A Política (§4.7 e §9) diz que o servidor e essas cópias ficam **no Brasil** e que elas são semanais: em (b), a VPS nova cumpre isso ou a Política muda antes.
+
+#### Trava de restauração
+
+É a mesma (§3.8.6), e cada banco tem a sua. Na produção:
+- api parada por mais de 1 hora só volta com liberação registrada do operador; nenhum script a libera;
+- o ensaio de fechar e liberar é feito no staging (P-653) antes de a produção receber jogadores;
+- dump de um ambiente nunca é restaurado no outro. Os remotos separados fazem o do staging nem abrir com a senha da produção.
+
+#### Como uma versão chega à produção
+
+O merge na `main` atualiza **só** o staging. Para a produção, o PO escolhe a versão e roda um comando na VPS:
+
+1. A versão é um commit da `main` que já rodou no staging. O script não consegue provar esse uso; ele pergunta, e o PO responde.
+2. Na VPS de produção, o PO roda `infra/deploy-producao.sh <commit>` (M4-T46).
+3. O script **recusa** se: não houver um terminal com alguém digitando; o ambiente não for `Production`; o commit não estiver na `main`, comparada pelo nome completo e sem tags (D-250); for mais velho que o que está no ar; o `ci-backend` não tiver aprovado aqueles arquivos; ou houver arquivo alterado à mão.
+4. Ele mostra a versão no ar, a nova, os commits entre elas e as migrações que vão rodar. **A aprovação é o PO digitar o começo do commit novo.** Não há opção para pular.
+5. Segue a ordem do staging: backup terminado, código, imagens, drain, monitor, api parada, migração, api nova, papéis do banco e `smoke.sh`. Falhou antes de parar a api, a antiga continua. Falhou depois, volta a imagem anterior, e vale o prazo de 1 hora da trava.
+6. **Diferença do staging:** se o monitor alertar, o script guarda o log e pede nova confirmação. Sem ela, reinicia a api antiga e para.
+
+O GitHub não tem chave, segredo nem workflow da produção, e o `infra/deploy.sh` continua respondendo `RECUSADO` nela (`04` A6). Mudança no `.env`, na borda ou no cron é feita à mão, com o PO.
+
+#### Mesma VPS ou VPS separada
+
+| | (a) Mesma VPS do staging | (b) VPS separada |
+|---|---|---|
+| **Risco** | **Alto.** Quem faz merge na `main` manda no staging como root, e portanto na produção: a P-752 reabre como Alta e o risco aceito deixa de valer. O item do `04` A6 também exige que a VPS de produção não tenha a chave do Actions, o que aqui **não se cumpre** com o deploy automático ligado (P-798). Um build, um disco cheio, uma mudança no proxy ou uma restauração por causa do staging atinge quem joga | O staging e os outros projetos ficam fora do alcance. A P-752 continua aceita. Sobra o risco da própria máquina |
+| **Trabalho** | Sem máquina nova. Mexer no proxy de todos os projetos, medir a memória e resolver a P-752 e a P-798 antes | Preparar uma máquina (SSH, firewall, Docker, swap, Caddy) e manter dois sistemas atualizados. A borda Caddy não tem uso real desde a mudança para o Traefik: o `smoke.sh` tem de passar nela |
+| **Custo** | Nenhuma mensalidade nova, se a memória couber | Mais uma mensalidade de VPS; o PO vê o preço no site da hospedagem |
+
+**Recomendação: (b)**, na mesma hospedagem, em data center no Brasil, com 4 GB (mínimo de 2 GB). A produção guarda compras com dinheiro real, e em (a) a segurança dela passa a depender de cada merge na `main`. **A escolha é do PO (P-797).** Começar em (a) e mudar depois é possível: o domínio é o mesmo, então o app não muda, mas a mudança exige parar a api, levar o banco e liberar a trava.
+
+O site público (`limiar.mastsoft.tech`) não entra nesta escolha: a M4-T41 o publica na VPS do staging. Se ele deve acompanhar a produção em (b) é a P-799.
 
 ## Changelog
 | Data | ID | Resumo | Autor |
@@ -1941,3 +2021,4 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 | 2026-12-27 | D-250 | §7 (Security revisa): correções da revisão do deploy automático (P-753, P-754): nomes completos no git, espera do backup, pasta de estado e prazo dos logs, texto neutro do monitor, botão preso ao `ci-backend` verde e à pausa, fila sem cancelamento; PR com destino fora da `main` roda todo o CI | Backend & Engine Dev |
 | 2026-12-27 | D-255 | §3.9.6, §3.9.9, §3.9.10, §3.9.15 e §5.2 (Security revisa): compra anulada sem conta que a Apple volta a dar por paga vira compra em dúvida, e o `compra creditar` a resolve (P-661); `compra creditar --trocar-de` troca a conta de um crédito manual, com dívida para a conta errada que já gastou (P-662; decisão do PO, D-259); IAP-54 a IAP-57. `protocolVersion` igual | Backend & Engine Dev |
 | 2026-12-27 | D-261 | Estrutura do monorepo: o `ci-backend` monta as imagens `api` e `migrate` pelo compose, migra um PostgreSQL novo e exige `/health` 200 (`infra/ci-imagens.sh`, P-780). Sem mudança no contrato nem no servidor | Backend & Engine Dev |
+| 2026-12-27 | D-267 | §7.1 nova (P-793; Security revisa): desenho do servidor de produção: nomes, rede, rota, banco e segredos próprios, memória, backup, alerta, trava de restauração e versão que só entra por comando do PO na VPS; comparação entre mesma VPS e VPS separada, com a escolha aberta (P-797). Só spec: nada montado. Sem mudança no contrato | Backend & Engine Dev (pedido do PO) |
