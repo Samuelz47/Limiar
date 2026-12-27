@@ -165,6 +165,9 @@ tipo `crypt` com os dados cifrados: caminho local, remoto inexistente ou ilegív
 `:crypt,…:`, `nome,opção=…:`), `alias` (mesmo apontando para um `crypt`), `crypt` com `no_data_encryption = true` e variável
 de ambiente `RCLONE_CRYPT_*` ou `RCLONE_CONFIG_<NOME>_*` (com o hífen do nome, como o rclone lê). Não há variável para pular a checagem.
 
+**Dois ao mesmo tempo:** o segundo diz `outro backup em andamento` e sai 0 sem dump. Para exigir um dump terminado (é o que o deploy
+automático faz), rode `BACKUP_LOCK_WAIT=600 ./backup/pg_dump.sh`: espera até esse tanto de segundos e faz o próprio, ou sai 1.
+
 **Banco preso não tem backup** (P-654). Com a trava de restauração fechada, o dump teria a data de hoje e o conteúdo velho. O script falha,
 o monitor avisa e nenhuma cópia antiga é apagada, nem na VPS nem no destino. O log diz o motivo:
 
@@ -919,10 +922,20 @@ e, como à mão, fecha as mesas no fim da mão. **Produção fica de fora**: o s
 
 | Quero | Como |
 |---|---|
-| Disparar à mão | GitHub → Actions → `deploy-staging` → Run workflow |
-| Pausar | GitHub → Settings → Secrets and variables → Actions → Variables: `DEPLOY_STAGING` diferente de `ligado` |
+| Disparar à mão | GitHub → Actions → `deploy-staging` → Run workflow (branch `main`) |
+| Pausar | GitHub → Settings → Secrets and variables → Actions → Variables: `DEPLOY_STAGING` diferente de `ligado`. Vale para o botão também |
 | Saber se deu certo | o próprio Actions (falha manda e-mail ao dono). `cat /var/lib/limiar-deploy/no-ar` diz o commit no ar |
 | Ver o detalhe | na VPS, como root: `/var/log/limiar-deploy.log`. O log do Actions é **público** e só mostra o andamento |
+
+**O botão só sobe o que o CI aprovou.** Antes de usar a chave, `conferir-ci.sh` compara o topo da `main` com o último commit em que o
+`ci-backend` ficou verde: os arquivos que o CI olha têm de ser iguais. Um topo que só mudou docs ou o app passa. Se o CI ainda roda,
+ficou vermelho ou foi pulado (`[skip ci]`), o botão recusa: espere, ou rode de novo o CI que falhou. Com o deploy pausado ele também
+recusa. Para subir à mão nessa hora, use "Atualizar", na VPS.
+
+**Fila.** Só um deploy por vez. Os outros esperam (`queue: max`), sem cancelar uns aos outros; o de um commit já velho não faz nada.
+
+**Na VPS**, o script espera até 10 min por um backup que já esteja rodando; sem dump terminado, para antes de mexer em qualquer coisa.
+Os logs da api que ele guarda ficam em `/var/lib/limiar-deploy` (`700`, só root) e saem depois de 30 dias, no deploy seguinte.
 
 **Segurança.** A chave do Actions só roda `deploy.sh` com um commit que já esteja na `main`: não abre terminal, não encaminha porta, não
 escolhe outro comando. Ela só existe no ambiente `staging` do GitHub, que só aceita a `main`. Quem faz merge na `main` passa a mandar no

@@ -146,6 +146,38 @@ novo; SAI_integrity_watch=1 roda "$dois"
 ok "o log público não diz se o monitor alertou" '[[ $(publico) == "$sem" ]] && grep -q "o monitor saiu 1" "$DEPLOY_LOG"'
 novo; SAI_integrity_watch=2 roda "$dois"
 ok "nem quando o monitor não lê o log" '[[ $out != *monitor\ não* && $out != *"o monitor saiu"* ]]'
+
+# SEC-R282-05: o botão (conferir-ci.sh) só passa o que o ci-backend aprovou. `gh` falso: devolve o commit do último verde.
+cat > "$t/bin/gh" <<'FAKE'
+#!/usr/bin/env bash
+[[ ${VERDE-} != erro ]] || exit 1
+[[ $* == *"workflows/ci-backend.yml/runs?branch=main&event=push&status=success"* ]] || exit 1
+if [[ -n ${VERDE-} ]]; then echo "{\"workflow_runs\":[{\"head_sha\":\"$VERDE\"}]}"; else echo '{"workflow_runs":[]}'; fi
+FAKE
+chmod +x "$t/bin/gh"
+r="$t/ci"; rm -rf "$r"; git init -q "$r"; mkdir -p "$r/.github/workflows" "$r/backend" "$r/infra" "$r/docs"
+printf 'on:\n  push:\n    paths: ["backend/**", "infra/smoke.sh", ".github/workflows/ci-backend.yml"]\n' > "$r/.github/workflows/ci-backend.yml"
+salva() { git -C "$r" add -A; git -C "$r" commit -qm "$1"; git -C "$r" rev-parse HEAD; }
+echo 1 > "$r/backend/a"; verde=$(salva um)
+echo 2 > "$r/docs/b"; docs=$(salva docs)
+echo 3 > "$r/backend/a"; codigo=$(salva codigo)
+echo 1 > "$r/backend/a"; revertido=$(salva revertido)
+echo 4 > "$r/infra/smoke.sh"; smoke=$(salva smoke)
+botao() { out=$(cd "$r" && GITHUB_REPOSITORY=dono/repo DEPLOY_STAGING=${PAUSA-ligado} VERDE=${2-$verde} bash "$here/conferir-ci.sh" "$1" 2>&1); rc=$?; }
+botao "$verde";     ok "botão: o commit verde passa" '[[ $rc == 0 ]]'
+botao "$docs";      ok "botão: topo sem execução própria, só com docs, passa" '[[ $rc == 0 ]]'
+botao "$codigo";    ok "botão: código sem CI verde (rodando, vermelho ou [skip ci]) é recusado" '[[ $rc == 1 && $out == *"ainda não aprovou"* ]]'
+botao "$revertido"; ok "botão: código revertido para o que foi testado passa" '[[ $rc == 0 ]]'
+botao "$smoke";     ok "botão: arquivo novo da lista também conta" '[[ $rc == 1 ]]'
+PAUSA=desligado botao "$verde"; ok "botão: obedece à pausa" '[[ $rc == 1 && $out == *pausado* ]]'
+botao "$verde" "";  ok "botão: sem execução verde, recusa" '[[ $rc == 1 ]]'
+botao "$verde" erro; ok "botão: sem resposta do GitHub, recusa" '[[ $rc == 1 ]]'
+botao "$verde" 0000000000000000000000000000000000000000; ok "botão: commit verde que não está no clone, recusa" '[[ $rc == 1 ]]'
+botao main;         ok "botão: pedido que não é um commit é recusado" '[[ $rc == 1 ]]'
+# A lista que o botão lê é a mesma do push e do `mudou` de verdade.
+w="$here/../.github/workflows/ci-backend.yml"
+ok "ci-backend: a lista do push e a do mudou são iguais" '
+  diff <(sed -n "s/^ *paths: \(\[.*\]\) *$/\1/p" "$w" | jq -r ".[]") <(sed -n "s/^ *\x27:(glob)\(.*\)\x27$/\1/p" "$w")'
 }
 
 (( fails == 0 )) && echo "Tudo ok." || { echo "$fails falha(s)"; exit 1; }
