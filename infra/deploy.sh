@@ -20,9 +20,13 @@ main() {
   cd "$(dirname "$(readlink -f "$0")")" || exit 2
   estado=${DEPLOY_STATE_DIR:-/var/lib/limiar-deploy}; registro=${DEPLOY_LOG:-/var/log/limiar-deploy.log}
   compose=(${COMPOSE_CMD:-docker compose})
+  # Só o root lê a pasta: ela guarda log da api, com dado de mesa (SEC-R282-04). Fora do `if`: no 1º deploy depois desta mudança, a
+  # fase de início ainda é a do script antigo. Sem `umask 077` no script inteiro: o `git merge` criaria arquivos que os
+  # containers não leem.
+  install -d -m 700 "$estado" || exit 2
+  find "$estado" -maxdepth 1 -type f -name 'api-*.log' -mmin +43200 -delete   # cópia de log com mais de 30 dias
 
   if [[ $fase == inicio ]]; then
-    mkdir -p "$estado" || exit 2
     # A conexão pode cair no meio, com a api parada: o deploy segue até o fim, e o log fica na VPS.
     trap '' HUP PIPE
     ( umask 077; : >> "$registro" ) || exit 2
@@ -46,15 +50,17 @@ preparar() {
   [[ -f .env ]] || recusar "falta infra/.env"
   local ambiente; ambiente=$(env_get ASPNETCORE_ENVIRONMENT)
   [[ -z $ambiente || $ambiente == Staging ]] || recusar "este deploy é só do staging (ASPNETCORE_ENVIRONMENT=$ambiente)"
-  git fetch -q origin main || falhar "git fetch; a api não foi tocada"
-  git merge-base --is-ancestor "$sha" origin/main 2>/dev/null || recusar "o commit não está na main"
+  # Nomes por extenso (SEC-R282-02): o git prefere uma tag com o mesmo nome de `main` ou de `origin/main`.
+  git fetch -q --no-tags origin +refs/heads/main:refs/remotes/origin/main || falhar "git fetch; a api não foi tocada"
+  git merge-base --is-ancestor "$sha" refs/remotes/origin/main 2>/dev/null || recusar "o commit não está na main"
   if [[ $(cat "$estado/no-ar" 2>/dev/null) == "$sha" ]]; then diz "este commit já está no ar"; exit 0; fi
   git merge-base --is-ancestor HEAD "$sha" || { diz "a VPS já tem um commit mais novo que esse: nada a fazer"; exit 0; }
   [[ -z $(git status --porcelain --untracked-files=no) ]] || recusar "há arquivo do repositório alterado à mão na VPS"
 
   # Antes do código novo (SEC-R259-01): o pg_dump.sh da main pode recusar o banco que ainda não migrou.
   diz "backup"
-  ./backup/pg_dump.sh || falhar "o backup não saiu; nada mudou"
+  # Com outro backup rodando (o diário), espera e faz o próprio dump; sem dump terminado, para aqui (SEC-R282-03).
+  BACKUP_LOCK_WAIT=${DEPLOY_BACKUP_WAIT:-600} ./backup/pg_dump.sh || falhar "o backup não saiu; nada mudou"
   git merge -q --ff-only "$sha" || falhar "git merge; a api não foi tocada"
 }
 
@@ -104,11 +110,12 @@ trocar() {
   rc=0; ./monitor/integrity-watch.sh --wait || rc=$?
   if (( rc != 0 )); then            # a troca apaga o log do container: fica uma cópia (tem dado de mesa, só root lê)
     ( umask 077; "${compose[@]}" logs --no-color api > "$estado/api-$(date -u +%Y%m%dT%H%M%SZ).log" 2>&1 )
-    diz "o monitor saiu $rc; log da api guardado em $estado"
+    echo "o monitor saiu $rc; log da api guardado em $estado"
   fi
+  diz "monitor conferido"           # igual com ou sem alerta: o log é público (SEC-R282-08)
   if (( rc > 1 )); then             # sem o log lido não se troca; reiniciar o mesmo container mantém o log e desfaz o drain
     "${compose[@]}" restart api
-    falhar "o monitor não leu o log; a api antiga foi reiniciada e segue no ar"
+    falhar "a conferência antes da troca não terminou; a api antiga foi reiniciada e segue no ar"
   fi
 
   diz "troca"

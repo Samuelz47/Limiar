@@ -35,6 +35,7 @@ jobs:
       - id: ver
         env:
           EVENTO: ${{ github.event_name }}
+          DESTINO: ${{ github.base_ref }}
         run: |
           caminhos=(
             ':(glob)mobile/**'
@@ -53,7 +54,11 @@ jobs:
             ':(glob)docs/05-ui-ux-and-visual-style.md'
           )
           rc=0
-          [[ $EVENTO != pull_request ]] || git diff --quiet HEAD^1 HEAD -- "${caminhos[@]}" || rc=$?
+          # PR com destino fora da main roda tudo (SEC-R287-01): o resultado fica preso ao commit, e se o destino virar
+          # main ele leva junto o que a branch de destino já tinha, sem o GitHub rodar o CI de novo.
+          if [[ $EVENTO == pull_request && $DESTINO != main ]]; then rc=1
+          elif [[ $EVENTO == pull_request ]]; then git diff --quiet HEAD^1 HEAD -- "${caminhos[@]}" || rc=$?
+          fi
           case "$EVENTO:$rc" in
             pull_request:0) roda=nao ;;
             pull_request:1|push:0) roda=sim ;;
@@ -150,7 +155,9 @@ jobs:
         run: ./gradlew :app:testDebugUnitTest
       - name: APK de release
         id: apk
-        run: flutter build apk --release $IDS_FICTICIOS
+        run: |
+          # shellcheck disable=SC2086  # vários argumentos, de propósito
+          flutter build apk --release $IDS_FICTICIOS
       # D-221: o que o APK de release leva de fato. Os três passos rodam mesmo que um deles reprove.
       - name: APK só com Rewarded no snapshot Dart (P-172)
         working-directory: .
@@ -170,6 +177,7 @@ jobs:
         if: ${{ !cancelled() && steps.apk.outcome == 'success' }}
         working-directory: mobile/android
         run: |
+          # shellcheck disable=SC2086  # vários argumentos, de propósito
           ./gradlew -q -I ../../tools/android_release_deps.gradle :app:limiarReleaseDeps \
             -PlimiarDepsOut="$RUNNER_TEMP/release-deps.txt" $IDS_FICTICIOS
           python3 ../../tools/check_apk.py libs ../build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/release-deps.txt"

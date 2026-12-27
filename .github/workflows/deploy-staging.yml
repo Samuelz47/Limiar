@@ -1,5 +1,6 @@
 # Deploy automático do STAGING (D-240). Merge na main com o ci-backend verde → a VPS roda infra/deploy.sh.
-# Também à mão: aba Actions → deploy-staging → Run workflow. Produção fica de fora.
+# Também à mão: aba Actions → deploy-staging → Run workflow, só com o que o ci-backend já aprovou e sem pausa (SEC-R282-05).
+# Produção fica de fora.
 # Ligar, desligar e trocar a chave: infra/README.md, "Deploy automático do staging".
 name: deploy-staging
 on:
@@ -9,19 +10,43 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions: {}
-concurrency:
-  group: deploy-staging
-  cancel-in-progress: false
 jobs:
+  # Só no botão: confere a pausa e o ci-backend antes de chegar perto da chave. Este job não tem segredo nem ambiente.
+  botao:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (tag v4)
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_STAGING: ${{ vars.DEPLOY_STAGING }}
+        run: bash infra/conferir-ci.sh "$GITHUB_SHA"
   deploy:
+    needs: botao
     # `event == 'push'`: um PR de fork com uma branch chamada main também dispara o workflow_run, e não pode chegar aqui.
+    # `!cancelled()`: sem uma função de estado, o `botao` pulado (disparo pelo CI) pularia este job junto.
     if: >-
+      !cancelled() &&
       github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'workflow_dispatch') ||
-       (vars.DEPLOY_STAGING == 'ligado' &&
+      vars.DEPLOY_STAGING == 'ligado' &&
+      ((github.event_name == 'workflow_dispatch' && needs.botao.result == 'success') ||
+       (github.event_name == 'workflow_run' && needs.botao.result == 'skipped' &&
         github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.head_repository.full_name == github.repository))
+    # A fila fica no job, e não no workflow, e `queue: max` não cancela quem espera (SEC-R282-06): antes, uma execução
+    # nova, mesmo pulada, podia derrubar um deploy bom. Dois ao mesmo tempo nunca; um commit já velho não faz nada na VPS.
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 40
     environment: staging      # os segredos só existem neste ambiente, que só aceita a main
