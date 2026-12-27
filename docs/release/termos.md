@@ -31,6 +31,7 @@ Ao instalar ou usar o Limiar ("o jogo"), você aceita estes Termos. Como tratamo
 - O "dia" do jogo vira à meia-noite em UTC (21h no horário de Brasília).
 - Podemos mudar os valores das fichas grátis para manter o jogo equilibrado; o valor novo aparece no jogo. Isso não tira fichas que você já tem.
 - Podemos corrigir saldos que venham de erro técnico, e explicamos o motivo se você perguntar.
+- Se o nosso suporte creditar por engano na sua conta as fichas de uma compra que era de outra conta, retiramos essas fichas. O que você já tiver gasto fica como **fichas a devolver**, como na seção 5.1: elas são descontadas das próximas fichas que você receber e, até zerar, não é possível fazer nova compra. Não há cobrança em dinheiro, e isso não conta para o limite de reembolsos.
 
 ## 5. Compra de fichas
 
