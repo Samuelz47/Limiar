@@ -706,6 +706,38 @@ public sealed class PurchaseApiTests(ManualAdjustFixture fx) : IClassFixture<Man
         Assert.Contains("ATENÇÃO", _output.ToString());
     }
 
+    /// <summary>P-661: devolvida antes do crédito e sem conta; a Apple desfaz, e o PO credita quem pagou.</summary>
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task IAP_54_a_returned_purchase_without_account_that_is_paid_again_is_credited_by_the_command(bool notice)
+    {
+        var p = await PlayerAsync();
+        var sale = Stores.Sell("apple", null, edit: s => s.Refunded = true);
+        Assert.Equal(HttpStatusCode.NoContent, await AppleAsync(PurchaseStores.Notification("REFUND", sale)));
+        var id = await _db.ScalarAsync($"SELECT id FROM purchases WHERE store_transaction_id = '{sale.Number}'");
+        string[] credit = ["creditar", "--id", $"{id}", "--conta", p.UserId, "--operador", "po", "--motivo", "recibo e conta conferidos"];
+        Assert.Equal(1, await CommandAsync([.. credit, "--confirmar"]));
+        Assert.Contains("a loja já devolveu o dinheiro", _output.ToString());
+        Assert.Equal(1, await RecordedAsync(sale, "state = 'voided'"));
+
+        sale.Refunded = false;
+        if (notice)
+        {
+            for (var i = 0; i < 2; i++) Assert.Equal(HttpStatusCode.NoContent, await AppleAsync(PurchaseStores.Notification("REFUND_REVERSED", sale)));
+            Assert.Equal(1, _app.Count(4802, id));
+            Assert.Equal(Held, Raw(await ConfirmAsync(p, sale)));
+            Assert.Equal(0, await CommandAsync("achar", "--loja", "apple", "--recibo", sale.Proof));
+            Assert.Contains("EM DÚVIDA", _output.ToString());
+        }
+        Stores.Intercept = _ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        Assert.Equal(3, await CommandAsync([.. credit, "--confirmar"]));
+        Stores.Intercept = null;
+        Assert.Equal(0, await CommandAsync(credit)); // sem aviso, a consulta do próprio comando descobre
+        Assert.Equal(2_000, await BalanceAsync(p));
+        Assert.Equal((0, 1), (await CommandAsync([.. credit, "--confirmar"]), await CommandAsync([.. credit, "--confirmar"])));
+        await Sweep.RunOnceAsync(default);
+        Assert.Equal((7_000, "already_credited"), (await BalanceAsync(p), Status(await ConfirmAsync(p, sale))));
+    }
+
     /// <summary>O binário de verdade, com a api no ar: não pede a trava de instância, não abre porta e deixa o alerta para a api escrever.</summary>
     [Fact]
     public async Task The_command_runs_as_its_own_process_beside_the_api()

@@ -328,10 +328,12 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
 
     private static async Task<ChipPurchaseResult> RejectAsync(NpgsqlConnection c, NpgsqlTransaction tx, Row row, string reason, CancellationToken ct)
     {
-        if (row.State == "voided") // Apple desfez o reembolso, mas não há a quem creditar: o estado fica, e o PO sabe uma vez
+        if (row.State == "voided")
         {
-            await SetAsync(c, tx, row, row.IsTest ? "alerts_due = alerts_due" : DueOnce(PurchaseAlerts.NotCredited), ct);
-            return new ChipPurchaseResult(ChipPurchaseOutcome.Refunded, row.Id, row.UserId, Reason: reason);
+            if (row.IsTest) return new ChipPurchaseResult(ChipPurchaseOutcome.Refunded, row.Id, row.UserId, Reason: reason);
+            // A Apple desfez o reembolso, mas não há a quem creditar: vira recusa, e a sem conta fica em dúvida para o PO (P-661). Avisa uma vez.
+            await SetAsync(c, tx, row, "state = 'rejected', reject_reason = @r, refunded_at = NULL, store_refunded_at = NULL, " + DueOnce(PurchaseAlerts.NotCredited), ct, P("r", reason));
+            return new ChipPurchaseResult(ChipPurchaseOutcome.Rejected, row.Id, row.UserId, Reason: reason);
         }
         await SetAsync(c, tx, row, "state = 'rejected', reject_reason = @r" + (row.IsTest ? "" : ", " + Due(PurchaseAlerts.NotCredited)), ct, P("r", reason));
         return new ChipPurchaseResult(ChipPurchaseOutcome.Rejected, row.Id, row.UserId, Reason: reason);
@@ -538,6 +540,7 @@ public sealed class PgPurchaseStore(NpgsqlDataSource dataSource)
 
     private static RefundStatus? RefusesDoubt(Row row) =>
         row.Store != StorePurchase.Apple ? RefundStatus.GoogleReturnsIt
+        : row.State == "voided" ? row.IsTest ? RefundStatus.TestPurchase : RefundStatus.StoreRefunded // se a loja dissesse "paga", já não seria anulada
         : row.State != "rejected" ? RefundStatus.WrongState
         : row.Doubtful ? null
         : row.RejectReason == "no_account" ? RefundStatus.OtherAccount : RefundStatus.FinalRefusal;
