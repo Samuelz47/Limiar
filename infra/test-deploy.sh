@@ -23,6 +23,12 @@ case $sub in
   *Health*) if [[ -n ${DOENTE:-} && $(grep -c "docker compose up -d api" "$CHAMADAS") == 1 ]]; then echo starting; else echo healthy; fi ;;
   *admin/drain*) n=$(grep -c admin/drain "$CHAMADAS"); echo "{\"draining\":true,\"tables\":$(( n < 3 ? 3 - n : 0 )),\"notified\":1}" ;;
   *logs*) echo "log com dado de mesa" ;;
+  # Só para o pg_dump.sh de verdade (backup ocupado).
+  *"pg_restore --list"*) cat >/dev/null
+    for tb in chip_ledger house_ledger wallets table_escrow wallet_operations; do echo "1; 0 0 TABLE public $tb limiar_owner"; done ;;
+  *to_regprocedure*) echo t ;;
+  *limiar_restore_hold*) echo aberta ;;
+  *" pg_dump "*) echo PGDMP-de-teste ;;
 esac
 FAKE
 cat > "$t/passo" <<'FAKE'
@@ -91,5 +97,55 @@ novo; DOENTE=1 roda "$dois"; ok "api nova doente: volta a anterior" "$volta"
 novo; SAI_verify_roles=1 roda "$dois"; ok "papéis errados: volta a anterior" "$volta"
 novo; SAI_smoke=1 roda "$dois"; ok "smoke falhou: volta a anterior" "$volta"
 : > "$CHAMADAS"; roda "$dois"; ok "e o mesmo commit pode ser tentado de novo" '[[ $rc == 0 && $(no_ar) == "$dois" ]]'
+
+# As variáveis são lidas dentro das condições em aspas simples (o `eval` do `ok`).
+# shellcheck disable=SC2016,SC2034
+{
+# SEC-R282-02: tags com o nome da branch não enganam nem travam o deploy.
+novo; git -C "$t/origem" tag main "$um"; roda "$dois"
+ok "uma tag main no repositório não trava o deploy" '[[ $rc == 0 && $(no_ar) == "$dois" ]]'
+novo; git -C "$t/origem" checkout -q -b outra; echo x > "$t/origem/x"; git -C "$t/origem" add -A; git -C "$t/origem" commit -qm fora
+fora=$(git -C "$t/origem" rev-parse HEAD); git -C "$t/vps" fetch -q origin outra; git -C "$t/vps" tag origin/main "$fora"
+roda "$fora"; ok "uma tag origin/main na VPS não aprova commit de fora" '[[ $rc == 2 && ! -s "$CHAMADAS" && $(git -C "$t/vps" rev-parse HEAD) == "$um" ]]'
+
+# SEC-R282-03: com o pg_dump.sh de verdade e outro backup segurando a trava.
+com_backup() { # prazo da espera do deploy, segundos que o outro backup dura
+  novo
+  cp "$here/backup/pg_dump.sh" "$here/backup/restore-hold.sh" "$t/origem/infra/backup/"
+  git -C "$t/origem" add -A; git -C "$t/origem" commit -qm backup; tres=$(git -C "$t/origem" rev-parse HEAD)
+  git -C "$t/vps" pull -q --ff-only     # a VPS já tem o pg_dump.sh de verdade
+  echo quatro > "$t/origem/quatro"; git -C "$t/origem" add -A; git -C "$t/origem" commit -qm quatro; quatro=$(git -C "$t/origem" rev-parse HEAD)
+  rm -rf "$t/backups" "$t/trava-pega"; mkdir -p "$t/backups"
+  ( flock 9; : > "$t/trava-pega"; exec sleep "$2" ) 9>"$t/backups/.lock" &
+  until [[ -e $t/trava-pega ]]; do sleep .05; done
+  BACKUP_DIR="$t/backups" BACKUP_ALLOW_LOCAL_ONLY=1 DEPLOY_BACKUP_WAIT=$1 roda "$quatro"
+  wait
+}
+dumps() { find "$t/backups" -name 'limiar-*.dump' | wc -l; }
+com_backup 30 2
+ok "backup ocupado: espera e faz o dump antes de migrar" '[[ $rc == 0 && $(dumps) == 1 && $(no_ar) == "$quatro" && $(linha " pg_dump ") -lt $(linha "run --rm -T migrate") ]]'
+com_backup 1 4
+ok "backup que não termina no prazo: nada muda" '
+  [[ $rc == 1 && $(dumps) == 0 && -z $(no_ar) && $(git -C "$t/vps" rev-parse HEAD) == "$tres" ]] && ! chamou " build " && ! chamou "run --rm -T migrate" && ! chamou "stop api"'
+
+# SEC-R282-04: pasta só do root (também a que já existia com 755) e cópias de log com prazo.
+novo; roda "$dois"; ok "pasta de estado nova é 700" '[[ $(stat -c %a "$t/estado") == 700 ]]'
+novo; mkdir -p "$t/estado"; chmod 755 "$t/estado"
+for f in api-20200101T000000Z.log api-falha.log; do echo velho > "$t/estado/$f"; touch -d '31 days ago' "$t/estado/$f"; done
+echo novo > "$t/estado/api-20990101T000000Z.log"; touch -d '29 days ago' "$t/estado/api-20990101T000000Z.log"
+echo "$um" > "$t/estado/outro"; touch -d '90 days ago' "$t/estado/outro"
+roda "$dois"
+ok "pasta de estado que era 755 vira 700" '[[ $(stat -c %a "$t/estado") == 700 ]]'
+ok "cópias de log com mais de 30 dias saem; o resto fica" '
+  [[ ! -e $t/estado/api-20200101T000000Z.log && ! -e $t/estado/api-falha.log && -e $t/estado/api-20990101T000000Z.log && -e $t/estado/outro ]]'
+
+# SEC-R282-08: o log público é o mesmo com e sem alerta do monitor.
+publico() { sed -E 's/^[0-9TZ:-]+ //; s/[0-9a-f]{40}/C/g' <<<"$out"; }
+novo; roda "$dois"; sem=$(publico)
+novo; SAI_integrity_watch=1 roda "$dois"
+ok "o log público não diz se o monitor alertou" '[[ $(publico) == "$sem" ]] && grep -q "o monitor saiu 1" "$DEPLOY_LOG"'
+novo; SAI_integrity_watch=2 roda "$dois"
+ok "nem quando o monitor não lê o log" '[[ $out != *monitor\ não* && $out != *"o monitor saiu"* ]]'
+}
 
 (( fails == 0 )) && echo "Tudo ok." || { echo "$fails falha(s)"; exit 1; }

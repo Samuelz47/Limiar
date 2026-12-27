@@ -244,6 +244,19 @@ rm -f "$t"/local/limiar-*; emptied "esvaziado, sem dump local"
 with_old; mkdir -p "$t/local/exclusoes"; : > "$t/local/exclusoes/exclusoes-20260101T004100Z.csv"
 emptied "esvaziado, só com lista de exclusões"
 
+# Outro backup rodando (SEC-R282-03): o cron sai 0 sem dump; com BACKUP_LOCK_WAIT (o deploy), espera e faz o dump, ou sai 1.
+busy() { mkdir -p "$t/local"; rm -f "$t/trava-pega"; ( flock 9; : > "$t/trava-pega"; exec sleep "$1" ) 9>"$t/local/.lock" & until [[ -e $t/trava-pega ]]; do sleep .05; done; }
+dumps() { find "$t/local" -name 'limiar-*.dump' | wc -l; }
+reset; busy 3
+check "ocupado, cron: sai 0" 0 "$(BACKUP_RCLONE_REMOTE=limiar-crypt:dumps run)"
+check "ocupado, cron: nenhum dump" 0 "$(dumps)"
+check "ocupado, prazo curto: sai 1" 1 "$(BACKUP_LOCK_WAIT=1 BACKUP_RCLONE_REMOTE=limiar-crypt:dumps run)"
+check "ocupado, prazo curto: nenhum dump" 0 "$(dumps)"
+wait; reset; busy 2
+check "ocupado, espera o outro: sai 0" 0 "$(BACKUP_LOCK_WAIT=30 BACKUP_RCLONE_REMOTE=limiar-crypt:dumps run)"
+check "ocupado, espera o outro: dump feito" 1 "$(dumps)"
+wait
+
 # A lista de contas excluídas usa a mesma checagem de destino (P-541). Roda daqui para entrar no mesmo job do CI.
 echo "== test-deletions.sh"
 PATH="${PATH#"$t/bin:"}" bash "$here/test-deletions.sh" || fails=$((fails + 1))

@@ -18,6 +18,9 @@
 # marca $BACKUP_DIR/.com-contas, que a limpeza não apaga, ou uma lista do export-deletions.sh), elas sumiram: falha, avisa o monitor
 # e não faz dump (P-685).
 #
+# Outro backup em andamento: sai 0 sem fazer nada. Com BACKUP_LOCK_WAIT=<segundos> no ambiente (o deploy.sh), espera e faz o
+# próprio dump; se o prazo acabar, sai 1.
+#
 # Configuração (infra/.env, todas opcionais exceto o destino):
 #   BACKUP_RCLONE_REMOTE       remoto `crypt` do rclone, ex.: limiar-crypt:dumps (sem isto o script FALHA, a menos que
 #                              BACKUP_ALLOW_LOCAL_ONLY=1: backup só na própria VPS não é backup)
@@ -92,7 +95,15 @@ require_crypt() {
 [[ -z $remote ]] || require_crypt
 
 mkdir -p "$dir"; chmod 700 "$dir"
-exec 9>"$dir/.lock"; flock -n 9 || { log "outro backup em andamento"; exit 0; }
+exec 9>"$dir/.lock"
+if ! flock -n 9; then
+  # O cron sai 0: o backup que está rodando cobre o dia. O deploy manda BACKUP_LOCK_WAIT (segundos) e precisa de um dump
+  # terminado ANTES da migração (SEC-R282-03): espera e faz o dele, ou falha. Só do ambiente, nunca do .env.
+  wait_s=${BACKUP_LOCK_WAIT:-}
+  [[ -n $wait_s ]] || { log "outro backup em andamento"; exit 0; }
+  log "outro backup em andamento; esperando até ${wait_s}s"
+  flock -w "$wait_s" 9 || { log "FALHOU (rc=1). O outro backup não terminou em ${wait_s}s: nenhum dump feito"; exit 1; }
+fi
 
 # require_open <o que não foi feito>: sai aqui mesmo, como o refuse. Deixa o estado em `hold`.
 require_open() {
