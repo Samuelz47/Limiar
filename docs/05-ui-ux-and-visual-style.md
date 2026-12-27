@@ -333,6 +333,7 @@ Vêm do playtest da M3-T15 (P-54, P-55, P-59, P-60, P-61). Tudo é desenhado em 
 | Sheet de ajustes | fecha só o sheet (§5.5) |
 | Sheet de recompra | nada: a oferta é do servidor e tem `RECOMPRAR`/`SAIR` próprios |
 | Sheet de aposta | fecha só o sheet |
+| Painel das cartas de um oponente (§4.4, D-252) | fecha só o painel |
 | Só a mesa (ou "Sincronizando a mesa...") | abre a **mesma** confirmação do `←`; se o `←` está desligado (já saindo), nada |
 
 Com uma tela cheia por cima da mesa (conexão encerrada pelo servidor, §4.3; sessão encerrada ou conta bloqueada, §4.5), o voltar fica com o sistema. A confirmação não sobrevive à mesa: se o jogador é removido com ela aberta, a próxima mesa abre sem ela.
@@ -394,6 +395,20 @@ A "melhor mão" do showdown (§5.1) continua só nas cartas e só para quem cheg
 - **Nome que não cabe (P-544, D-200).** O nome ocupa uma linha de 35 ap (0,5 ap além do assento de cada lado, 1 ap de vão entre vizinhos) e **nunca** corta o fim, onde está o número. Cabendo, aparece inteiro. Não cabendo, o nome gerado (`Adjetivo_Animal_NNN`, `03` §3.5) vira três letras de cada palavra e o número (`Valente_Morcego_227` → `Val_Mor_227`); três letras bastam para nenhuma das 400 combinações de palavras virar o mesmo rótulo (um teste lê as listas do servidor). Outro formato guarda o começo e os 4 últimos caracteres (`Inter…_999`). O que ainda sobrar (texto ampliado) encolhe a fonte, sem reticências. O leitor de tela lê o nome inteiro.
 - Leitor de tela: "N fechadas, M à mostra" (grupo vazio omitido), com M contando todas, inclusive as resumidas em `+k`.
 - Sem asset novo: papel, número e sombra em código; o verso é o sprite que já existe.
+
+**Cartas antigas ao toque (M4-T44, D-252; P-342).** As compradas que o assento resume em `+k` aparecem num painel.
+
+| Item | Especificação |
+|---|---|
+| Quando | Só com `+k` no assento: é o sinal de que há carta escondida, e sem ele o painel só repetiria o que já se vê |
+| Alvo | O assento inteiro (34 ap de largura, ≥ 48 dp). Toque com `selectionClick` (§5.4). Os assentos não tinham outro toque |
+| Conteúdo | O nome do oponente, **todas** as cartas dele na mão, na ordem de cima (revelada, fechadas, compradas), e `FECHAR` (≥ 48 dp). As mesmas cartinhas do assento com o dobro do tamanho, em quantas linhas precisar; fechada = o verso equipado. Melhor mão e desistência iguais às do assento |
+| Nunca | Soma, total, contagem na tela, estouro, ranking ou dica sobre a mão alheia; valor de carta fechada (nem na semântica). O painel só mostra o que o assento já recebeu no snapshot (`AGENTS.md` §4, regras 1 e 3) |
+| Lugar | Entre a barra superior e a zona do polegar: **não cobre** a barra de ações nem a tira do turno (o seu relógio). No máximo 600 dp de largura (§4.7). O véu escurece só essa faixa |
+| Atualização | Segue o snapshot: carta comprada entra, fechada aberta pelo servidor troca de lado (sem giro). A sua vez pode chegar com ele aberto |
+| Fecha | Toque fora dele ou em `FECHAR`; voltar do sistema (§4.4, tabela acima); quando a mão acaba (as cartas saem da mesa ou começa outra mão; no showdown elas ainda estão na mesa e o painel continua); quando o assento esvazia ou troca de jogador. Um toque na barra de ações ou na barra superior fecha o painel **e vale** como sempre |
+| Movimento | Aparece e some sem animação, então "Reduzir movimento" não muda nada |
+| Leitor de tela | O assento com `+k` é um botão ("ver todas as cartas"); no painel, cada carta é "carta N" ou "carta fechada", na ordem |
 
 ---
 
@@ -904,3 +919,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior da mesa; fora dela, n
 | 2026-12-26 | D-242 | §4.2: a tela de procura vai até a primeira mão começar. Antes só aparecia na fila de mesa cheia, e a espera pelos bots era numa mesa vazia (playtest do PO). Sem mudança de contrato | Mobile & Game Feel Dev |
 | 2026-12-26 | D-244 | §4.1: a recompra para no saldo da carteira e mostra o saldo (antes ia até o teto da sala e o servidor recusava com o tempo correndo). Sem mudança de contrato: o `walletBalance` já vinha na oferta. No mesmo PR: barra de navegação do Android escura e prévia do verso sem achatar no iPad | Mobile & Game Feel Dev |
 | 2026-12-27 | D-249 | §2.3: stack do oponente em escala 1, como o app já desenha (P-36). O PO confirmou no iPhone que dá para ler; nada muda na tela | Orquestrador (decisão do PO) |
+| 2026-12-27 | D-252 | §4.4: com `+k`, tocar no assento do oponente abre um painel com todas as cartas dele na mão (só o que o snapshot traz como público), e o voltar do sistema o fecha (M4-T44; P-342). Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev (decisão do PO) |
