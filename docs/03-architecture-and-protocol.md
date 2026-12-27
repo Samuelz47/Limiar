@@ -1151,7 +1151,7 @@ Ex.: compra 7, de 5.000 fichas. O PO creditou A por engano; A tinha 0, gastou 3.
 | `iapswap:7:1:in` | B | `chip_purchase` | +5.000 | 5.300 | 3.800 |
 | `login:…` e `debt:login:…:7` | A | `daily_login`, `purchase_refund` | +250, −250 | 0 | 3.550 |
 
-- **A conta errada já gastou:** sai `min(N, saldo)` e o resto vira dívida **de A**, abatida pelo mesmo caminho do reembolso, e que impede compra nova enquanto existir. Assim a compra rende um crédito líquido só: o de B. Não é reembolso, então não há `refund_strike`, nem conta para os 3 em 180 dias, nem alerta 4804: o ensaio mostra a dívida ao PO. Saldo 0 não gera o lançamento `out`; a dívida é de 5.000.
+- **A conta errada já gastou** (regra provisória: segue a do reembolso, e o PO ainda vai confirmar ou perdoar a dívida)**:** sai `min(N, saldo)` e o resto vira dívida **de A**, abatida pelo mesmo caminho do reembolso, e que impede compra nova enquanto existir. Assim a compra rende um crédito líquido só: o de B. Não é reembolso, então não há `refund_strike`, nem conta para os 3 em 180 dias, nem alerta 4804: o ensaio mostra a dívida ao PO. Saldo 0 não gera o lançamento `out`; a dívida é de 5.000.
 - **Se A for excluída** depois, a dívida dela acaba, como a de reembolso (IAP-21); a compra de B não muda. **Se a compra de B for reembolsada**, B devolve o que recebeu, e a dívida de A continua.
 - **Os 7 dias e as "fichas não gastas"** de B contam da troca, que é quando as fichas chegaram a ela.
 - **Mais de uma troca** é aceita (chaves `:2:`, `:3:`), desde que a anterior não tenha deixado dívida em aberto: a compra guarda a dívida de uma conta errada por vez.
@@ -1299,7 +1299,7 @@ IAP-01 e IAP-06 a IAP-33 são os do `02` §8.9, todos em PostgreSQL real com o p
 | IAP-56 | Corrida: duas trocas para contas diferentes, a mesma duas vezes, trocas cruzadas de duas compras, reembolso, varredura, login, `reembolso iniciar` e exclusão ao mesmo tempo → no máximo 1 crédito líquido, sem deadlock, `Σ ledger = carteira` |
 | IAP-57 | O `limiar_app` não troca a conta de uma compra, nem aumenta a dívida da troca, por fora da função; a função recusa compra com abertura, de teste, do Google ou não creditada |
 
-**Auditoria** (em `economy-queries.sql`, junto da compra na conservação do `02` §5): para cada compra com conta, Σ do ledger com `ref_id = iap:{id}` = (fichas, se creditada alguma vez) − `refund_debited` + `swap_debt` (o que a conta errada de uma troca ainda deve, D-255); dívida > 0, de reembolso ou de troca, ⇒ saldo 0. (P-570)
+**Auditoria** (em `economy-queries.sql`, junto da compra na conservação do `02` §5): para cada compra com conta, Σ do ledger **dessa conta** com `ref_id = iap:{id}` = (fichas, se creditada alguma vez) − `refund_debited`; na conta errada de uma troca, a mesma soma = `swap_debt` (D-255); dívida > 0, de reembolso ou de troca, ⇒ saldo 0. (P-570)
 
 ---
 

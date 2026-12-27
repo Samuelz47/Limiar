@@ -74,7 +74,11 @@ public sealed class PurchaseStoreTests(ManualAdjustFixture fx) : IClassFixture<M
         Assert.Equal(0, await _db.ScalarAsync($"""
             SELECT count(*) FROM purchases p WHERE user_id = '{b.Id}' AND
               (CASE WHEN credited_at IS NULL THEN 0 ELSE chips END) - refund_debited <>
-              (SELECT COALESCE(sum(delta), 0) FROM chip_ledger WHERE ref_id = 'iap:' || p.id)
+              (SELECT COALESCE(sum(delta), 0) FROM chip_ledger WHERE ref_id = 'iap:' || p.id AND user_id = p.user_id)
+            """));
+        Assert.Equal(0, await _db.ScalarAsync($"""
+            SELECT count(*) FROM purchases p WHERE swapped_from = '{b.Id}' AND
+              swap_debt <> (SELECT COALESCE(sum(delta), 0) FROM chip_ledger WHERE ref_id = 'iap:' || p.id AND user_id = p.swapped_from)
             """));
         if (debt > 0) Assert.Equal(0, balance);
     }
@@ -1037,6 +1041,375 @@ public sealed class PurchaseStoreTests(ManualAdjustFixture fx) : IClassFixture<M
         await AssertNoDeadlocksAsync();
     }
 
+    // ------------------------------------------------------------------ crédito na conta errada (P-662, D-255)
+
+    private async Task<RefundStatus> SwapAsync(long id, Buyer from, Buyer to, bool confirm = true) =>
+        (await Store.SwapManualCreditAsync(id, from.User, to.User, Po, confirm, _now, Limits)).Status;
+
+    /// <summary>Uma compra em dúvida que o PO creditou em <paramref name="wrong"/>, que ficou com <paramref name="left"/> na carteira.</summary>
+    private async Task<(StorePurchase Sale, long Id)> ManualAsync(Buyer wrong, long? left = null)
+    {
+        var (sale, id) = await DoubtAsync();
+        Assert.Equal(RefundStatus.Ok, await CreditAsync(id, wrong.User));
+        if (left is { } l) await _db.SetBalanceAsync(wrong.Id, l);
+        return (sale, id);
+    }
+
+    private Task<long> EntryAsync(string key, Buyer b, string reason) =>
+        _db.ScalarAsync($"SELECT COALESCE(sum(delta), 0) FROM chip_ledger WHERE idempotency_key = '{key}' AND user_id = '{b.Id}' AND reason = '{reason}'");
+
+    [Fact]
+    public async Task IAP_55_the_example_of_the_spec_line_by_line()
+    {
+        var (a, b) = (await BuyerAsync(), await BuyerAsync(300));
+        var (_, id) = await ManualAsync(a, 1_200);
+        var rows = await _db.ScalarAsync("SELECT count(*) FROM chip_ledger");
+
+        var rehearsal = await Store.SwapManualCreditAsync(id, a.User, b.User, Po, false, _now, Limits);
+        Assert.Equal((RefundStatus.Ok, new AccountSwap(a.User, 1_200, 3_800, false), 5_300L), (rehearsal.Status, rehearsal.Swap, rehearsal.Balance));
+        Assert.Equal(b.User, rehearsal.Purchase!.UserId);
+        await AuditAsync(a, 1_200, 0); // ensaio não grava
+        await AuditAsync(b, 300, 0);
+        Assert.Equal((rows, 0L, 1L), (await _db.ScalarAsync("SELECT count(*) FROM chip_ledger"), await FlagsAsync(b, "purchase_admin"), await RowsAsync(id, $"user_id = '{a.Id}' AND swap_count = 0")));
+
+        Assert.Equal(RefundStatus.Ok, await SwapAsync(id, a, b));
+        await AuditAsync(a, 0, 3_800);
+        await AuditAsync(b, 5_300, 0);
+        Assert.Equal((-1_200L, 5_000L), (await EntryAsync($"iapswap:{id}:1:out", a, "purchase_refund"), await EntryAsync($"iapswap:{id}:1:in", b, "chip_purchase")));
+        Assert.Equal(1, await _db.ScalarAsync($"SELECT count(*) FROM security_flags WHERE user_id = '{b.Id}' AND kind = 'purchase_admin' AND details->>'comando' = 'creditar' AND details->>'compra' = '{id}' AND details->>'operador' = 'po-teste' AND details->>'motivo' = '{Po.Reason}' AND details->'extra'->>'trocada_de' = '{a.Id}' AND details->'extra'->>'retiradas' = '1200' AND details->'extra'->>'divida' = '3800'"));
+        Assert.Equal(1, await RowsAsync(id, "NOT refund_strike AND refund_count = 0 AND debt = 0 AND alerts_due & 4 = 0"));
+
+        Assert.Equal(OpenStatus.Debt, (await OpenAsync(a)).Status); // como em toda dívida
+        Assert.Equal(OpenStatus.Opened, (await OpenAsync(b)).Status);
+        Assert.Equal(0, await LoginAsync(a, new DateOnly(2026, 12, 7))); // 200 do dia 1
+        await AuditAsync(a, 0, 3_600);
+        Assert.Equal(RefundStatus.OtherAccount, await SwapAsync(id, a, b)); // repetido
+        Assert.Equal(RefundStatus.OtherAccount, await SwapAsync(id, a, await BuyerAsync()));
+        await AuditAsync(a, 0, 3_600);
+        await AuditAsync(b, 5_300, 0);
+    }
+
+    [Fact]
+    public async Task IAP_55_the_wrong_account_pays_what_it_has_and_the_table_is_not_touched()
+    {
+        // Tem tudo, com outra dívida zerada: sai o pacote inteiro. B, com dívida e suspensa, recebe e abate.
+        var (rich, b) = (await BuyerAsync(700), await BuyerAsync());
+        var (_, id) = await ManualAsync(rich);
+        var (old, _) = await BuyAsync(b, "apple");
+        await _db.SetBalanceAsync(b.Id, 3_000);
+        await RefundAsync(old);
+        await fx.SuperuserAsync($"UPDATE users SET status = 'banned' WHERE id IN ('{b.Id}', '{rich.Id}')");
+        var r = await Store.SwapManualCreditAsync(id, rich.User, b.User, Po, true, _now, Limits);
+        Assert.Equal((RefundStatus.Ok, 2_000L, 2_000L, 3_000L, true), (r.Status, r.DebtBefore, r.DebtPaid, r.Balance, r.AccountBanned));
+        await AuditAsync(rich, 700, 0);
+        await AuditAsync(b, 3_000, 0);
+
+        // Gastou tudo e está em mesa; a certa também. Saldo 0 não gera lançamento, e a saída paga.
+        var (broke, seated) = (await BuyerAsync(), await BuyerAsync(1_000));
+        (_, id) = await ManualAsync(broke);
+        var table = "S" + broke.Id[..8];
+        await _db.Ledger.BuyInAsync(table, 0, RoomTier.Mid, LedgerOwner.User(broke.User), 1_000, "buyin:s0:" + broke.Id);
+        await _db.Ledger.BuyInAsync(table, 1, RoomTier.Mid, LedgerOwner.User(seated.User), 1_000, "buyin:s1:" + broke.Id);
+        await _db.SetBalanceAsync(broke.Id, 0);
+        r = await Store.SwapManualCreditAsync(id, broke.User, seated.User, Po, true, _now, Limits);
+        Assert.Equal((RefundStatus.Ok, new AccountSwap(broke.User, 0, 5_000, true)), (r.Status, r.Swap));
+        Assert.Equal(0, await _db.ScalarAsync($"SELECT count(*) FROM chip_ledger WHERE idempotency_key = 'iapswap:{id}:1:out'"));
+        Assert.Equal(2, await _db.ScalarAsync($"SELECT count(*) FROM table_escrow WHERE table_id = '{table}' AND stack = 1000"));
+        await AuditAsync(broke, 0, 5_000);
+        await AuditAsync(seated, 5_000, 0);
+        await _db.Ledger.CashOutAsync(table, 0, 1_000, "cashout:s0:" + broke.Id);
+        await AuditAsync(broke, 0, 4_000);
+        var ads = new PgAdsStore(_db.DataSource);
+        var limits = new AdLimits(3, 300, TimeSpan.Zero, TimeSpan.FromMinutes(30));
+        var session = await ads.CreateSessionAsync(broke.User, _now, limits);
+        await ads.CreditAsync(new AdCreditClaim("i55-" + broke.Id, broke.User, session.Nonce), _now, limits);
+        await AuditAsync(broke, 0, 3_700);
+        await _db.Ledger.CashOutAsync(table, 1, 1_000, "cashout:s1:" + broke.Id);
+
+        // Duas dívidas na mesma conta, de reembolso e de troca, saem da mais antiga para a mais nova.
+        var both = await BuyerAsync();
+        var (refunded, refundedId) = await BuyAsync(both, "apple");
+        (_, id) = await ManualAsync(both, 0);
+        await RefundAsync(refunded);
+        Assert.Equal(RefundStatus.Ok, await SwapAsync(id, both, seated));
+        await AuditAsync(both, 0, 10_000);
+        await _db.ExecAsync($"UPDATE wallets SET balance = 6000 WHERE user_id = '{both.Id}'; INSERT INTO chip_ledger (user_id, delta, balance_after, reason, idempotency_key) VALUES ('{both.Id}', 6000, 6000, 'admin_adjust', 'i55:{both.Id}'); SELECT limiar_settle_chip_debt('{both.Id}', 'i55:{both.Id}')");
+        await AuditAsync(both, 0, 4_000);
+        Assert.Equal((1L, 1L), (await RowsAsync(refundedId, "debt = 0"), await RowsAsync(id, "swap_debt = 4000")));
+    }
+
+    [Fact]
+    public async Task IAP_55_only_a_credited_purchase_whose_account_the_operator_chose_can_change_hands()
+    {
+        var (a, b) = (await BuyerAsync(), await BuyerAsync());
+        Assert.Equal(RefundStatus.NotFound, await SwapAsync(long.MaxValue, a, b));
+
+        // Ficha de quem comprou no app não muda de conta, nas duas lojas, nem a oferta paga que o comando creditou na conta da abertura.
+        foreach (var store in new[] { "google", "apple" })
+        {
+            var buyer = await BuyerAsync();
+            var (_, bought) = await BuyAsync(buyer, store);
+            Assert.Equal(RefundStatus.NotManual, await SwapAsync(bought, buyer, b));
+            await AuditAsync(buyer, 5_000, 0);
+        }
+        var offer = await BuyerAsync();
+        var (_, offerId) = await DoubtAsync(offer);
+        Assert.Equal(RefundStatus.Ok, await CreditAsync(offerId, offer.User));
+        Assert.Equal(RefundStatus.NotManual, await SwapAsync(offerId, offer, b));
+
+        var (sale, id) = await DoubtAsync();
+        Assert.Equal(RefundStatus.WrongState, await SwapAsync(id, a, b)); // ainda em dúvida
+        await CreditAsync(id, a.User);
+        Assert.Equal((RefundStatus.OtherAccount, RefundStatus.OtherAccount), (await SwapAsync(id, b, a), await SwapAsync(id, a, a)));
+        Assert.Equal(RefundStatus.AccountClosed, (await Store.SwapManualCreditAsync(id, a.User, Guid.NewGuid(), Po, true, _now, Limits)).Status);
+        var leaving = await BuyerAsync();
+        await LeaveAsync(leaving);
+        Assert.Equal(RefundStatus.AccountClosed, await SwapAsync(id, a, leaving));
+        await FinishAsync(leaving);
+        Assert.Equal(RefundStatus.AccountClosed, await SwapAsync(id, a, leaving));
+        await AuditAsync(a, 5_000, 0); // recusado: a conta errada não perde nada
+
+        await RefundAsync(sale); // devolvida pela loja
+        Assert.Equal(RefundStatus.StoreRefunded, await SwapAsync(id, a, b));
+        await ApplyAsync(sale with { CheckedAt = _now }); // desfeito: está creditada de novo
+        await Store.StartRefundAsync(id, _now, Po, true, _now, Limits);
+        Assert.Equal(RefundStatus.WrongState, await SwapAsync(id, a, b)); // em curso
+        await Store.ConcludeExternalAsync(id, Po, true, _now);
+        Assert.Equal(RefundStatus.WrongState, await SwapAsync(id, a, b));
+        await Store.UndoRefundAsync(id, Po, true, _now);
+        await AuditAsync(b, 0, 0);
+        Assert.Equal(RefundStatus.Ok, await SwapAsync(id, a, b));
+        await AuditAsync(a, 0, 0);
+        await AuditAsync(b, 5_000, 0);
+
+        // De teste nunca tem crédito manual; a linha à mão prova a recusa.
+        var test = await _db.ScalarAsync($"INSERT INTO purchases (user_id, store, store_transaction_id, sku, chips, is_test, state, store_checked_at, credited_at) VALUES ('{a.Id}', 'apple', 'T55{a.Id[..8]}', 'chips_5k', 5000, true, 'credited', now(), now()) RETURNING id");
+        Assert.Equal(RefundStatus.TestPurchase, await SwapAsync(test, a, b));
+        Assert.Equal(0, await _db.ScalarAsync($"SELECT limiar_swap_manual_credit({test}, '{a.Id}', '{b.Id}', 0, now())::int"));
+        await fx.SuperuserAsync($"DELETE FROM purchases WHERE id = {test}");
+    }
+
+    [Fact]
+    public async Task IAP_55_swapping_again_needs_the_previous_debt_paid()
+    {
+        var (a, b, c) = (await BuyerAsync(), await BuyerAsync(), await BuyerAsync());
+        var (_, id) = await ManualAsync(a);
+        Assert.Equal((RefundStatus.Ok, RefundStatus.Ok), (await SwapAsync(id, a, b), await SwapAsync(id, b, a))); // desfaz a troca
+        await AuditAsync(a, 5_000, 0);
+        await AuditAsync(b, 0, 0);
+        await _db.SetBalanceAsync(a.Id, 4_900);
+        Assert.Equal(RefundStatus.Ok, await SwapAsync(id, a, b));
+        Assert.Equal(-4_900, await EntryAsync($"iapswap:{id}:3:out", a, "purchase_refund"));
+        Assert.Equal(RefundStatus.SwapPending, await SwapAsync(id, b, c));
+        await LoginAsync(a, new DateOnly(2026, 12, 7));
+        await AuditAsync(a, 100, 0);
+        Assert.Equal(RefundStatus.Ok, await SwapAsync(id, b, c));
+        foreach (var (who, balance) in new[] { (a, 100L), (b, 0L), (c, 5_000L) }) await AuditAsync(who, balance, 0);
+    }
+
+    [Fact]
+    public async Task IAP_55_after_the_swap_the_purchase_belongs_to_the_right_account()
+    {
+        // Reembolso: B devolve o que recebeu; a dívida de A continua, e o desfeito volta para B.
+        var (a, b) = (await BuyerAsync(), await BuyerAsync());
+        var (sale, id) = await ManualAsync(a, 1_000);
+        await SwapAsync(id, a, b);
+        Assert.Equal((ChipPurchaseOutcome.AlreadyCredited, b.User), ((await ApplyAsync(sale)).Outcome, (await ApplyAsync(sale)).UserId!.Value));
+        for (var i = 0; i < 2; i++) await RefundAsync(sale);
+        await AuditAsync(a, 0, 4_000);
+        await AuditAsync(b, 0, 0);
+        await ApplyAsync(sale with { CheckedAt = _now });
+        await AuditAsync(b, 5_000, 0);
+        await AuditAsync(a, 0, 4_000);
+
+        // Os 7 dias e as fichas não gastas contam da troca.
+        var (wrong, right) = (await BuyerAsync(), await BuyerAsync(8_000));
+        (_, id) = await ManualAsync(wrong);
+        await _db.SetBalanceAsync(right.Id, 100); // antes da troca: não gasta o pacote
+        _now += TimeSpan.FromDays(6);
+        Assert.Equal(RefundStatus.Ok, await SwapAsync(id, wrong, right));
+        _now += TimeSpan.FromDays(6);
+        var early = await Store.StartRefundAsync(id, _now, Po, false, _now, Limits);
+        Assert.Equal((RefundStatus.Ok, true, 5_100L), (early.Status, early.WithinNoQuestions, early.Lowest));
+        _now += TimeSpan.FromDays(3);
+        var late = await Store.StartRefundAsync(id, _now, Po, false, _now, Limits);
+        Assert.Equal((RefundStatus.Ok, false), (late.Status, late.WithinNoQuestions));
+        await _db.SetBalanceAsync(right.Id, 4_999);
+        await _db.SetBalanceAsync(right.Id, 9_000);
+        Assert.Equal((RefundStatus.Spent, 4_999L), ((await Store.StartRefundAsync(id, _now, Po, true, _now, Limits)).Status, (await Store.StartRefundAsync(id, _now, Po, true, _now, Limits)).Lowest));
+        Assert.Contains(await Store.ListBuyersAsync(_now.AddDays(-10), id), x => x.UserId == right.User && x.Bought == 5_000 && x.Since == _now.AddDays(-9));
+
+        // A saindo ainda paga; excluída, a dívida acaba e B não muda.
+        var (gone, keeps) = (await BuyerAsync(), await BuyerAsync());
+        (_, id) = await ManualAsync(gone, 1_000);
+        await LeaveAsync(gone);
+        Assert.Equal(RefundStatus.Ok, await SwapAsync(id, gone, keeps));
+        await AuditAsync(gone, 0, 4_000);
+        Assert.Equal(1, await RowsAsync(id, $"swapped_from = '{gone.Id}'"));
+        await FinishAsync(gone);
+        Assert.Equal(1, await RowsAsync(id, $"user_id = '{keeps.Id}' AND swapped_from IS NULL AND swap_debt = 0 AND state = 'credited'"));
+        await AuditAsync(keeps, 5_000, 0);
+        // B excluída: a compra fica sem conta e não vai para mais ninguém; a dívida de A continua.
+        (_, id) = await ManualAsync(a = await BuyerAsync(), 1_000);
+        await SwapAsync(id, a, keeps);
+        await LeaveAsync(keeps);
+        await FinishAsync(keeps);
+        Assert.Equal((RefundStatus.NoAccount, RefundStatus.WrongState), (await SwapAsync(id, keeps, b), await CreditAsync(id, b.User)));
+        await AuditAsync(a, 0, 4_000);
+        await LoginAsync(a, new DateOnly(2026, 12, 7));
+        await AuditAsync(a, 0, 3_800);
+        // A conta errada excluída antes da troca: recusado.
+        var (_, orphan) = await ManualAsync(a = await BuyerAsync());
+        await LeaveAsync(a);
+        await FinishAsync(a);
+        Assert.Equal(RefundStatus.NoAccount, await SwapAsync(orphan, a, b));
+    }
+
+    [Fact]
+    public async Task IAP_56_racing_swaps_with_everything_else_leaves_at_most_one_net_credit()
+    {
+        for (var round = 0; round < 12; round++)
+        {
+            var (a, b, d) = (await BuyerAsync(), await BuyerAsync(1_000), await BuyerAsync(1_000));
+            var (sale, id) = await ManualAsync(a, round % 2 == 0 ? 5_000 : 1_200);
+            var (other, otherId) = await ManualAsync(b, 3_000); // troca cruzada: as mesmas duas carteiras, ao contrário
+            _now += TimeSpan.FromMinutes(1);
+            var kind = round % 4;
+            var leaver = round % 8 < 4 ? a : b;
+            Func<Task>[] work =
+            [
+                () => SwapAsync(id, a, b), () => SwapAsync(id, a, b), () => SwapAsync(id, a, d), () => SwapAsync(id, a, b, confirm: false),
+                () => SwapAsync(otherId, b, a), () => SwapAsync(otherId, b, d),
+                () => CreditAsync(id, d.User),
+                () => ApplyAsync(sale with { CheckedAt = _now }), () => ApplyAsync(other with { CheckedAt = _now }),
+                () => LoginAsync(a, new DateOnly(2026, 12, 7)), () => LoginAsync(b, new DateOnly(2026, 12, 7)),
+                () => kind == 1 ? RefundAsync(sale) : Task.CompletedTask, () => kind == 1 ? RefundAsync(sale) : Task.CompletedTask,
+                () => kind == 2 ? Store.StartRefundAsync(id, _now, Po, true, _now, Limits) : Task.CompletedTask,
+                async () =>
+                {
+                    if (kind != 3) return;
+                    await LeaveAsync(leaver);
+                    await FinishAsync(leaver);
+                },
+                () => _db.ExecAsync("SELECT * FROM limiar_purge_purchases(500)"),
+            ];
+            await Task.WhenAll(work.OrderBy(_ => Random.Shared.Next()).Select(w => Task.Run(w)));
+            foreach (var x in new[] { a, b, d })
+            {
+                if (kind == 3 && x == leaver) Assert.Equal(0, await _db.ScalarAsync($"SELECT COALESCE(sum(delta), 0) FROM chip_ledger WHERE user_id = '{x.Id}'"));
+                else await AuditAsync(x, await BalanceAsync(x), await DebtAsync(x));
+            }
+            // Um crédito líquido: tudo o que a compra pôs, menos o que tirou e o que ainda se deve por ela, é um pacote, ou zero se devolvida.
+            if (kind != 3)
+                foreach (var n in new[] { id, otherId })
+                    Assert.Equal(0, await _db.ScalarAsync($"""
+                        SELECT (SELECT sum(delta) FROM chip_ledger WHERE ref_id = 'iap:' || p.id) - p.debt - p.swap_debt
+                             - CASE WHEN p.state = 'credited' THEN p.chips ELSE 0 END FROM purchases p WHERE id = {n}
+                        """));
+            var swaps = await _db.ScalarAsync($"SELECT swap_count FROM purchases WHERE id = {id}");
+            Assert.InRange(swaps, kind == 0 ? 1 : 0, 1);
+            Assert.Equal(swaps + 1, await _db.ScalarAsync($"SELECT count(*) FROM security_flags WHERE kind = 'purchase_admin' AND details->>'comando' = 'creditar' AND details->>'compra' = '{id}'"));
+        }
+        await AssertNoDeadlocksAsync();
+    }
+
+    /// <summary>
+    /// O reembolso que esperava a chave da compra enquanto a troca passava retira da conta certa: a conta lida antes da chave já não vale.
+    /// </summary>
+    [Fact]
+    public async Task IAP_56_a_command_that_waited_for_the_swap_acts_on_the_new_account()
+    {
+        var (a, b) = (await BuyerAsync(), await BuyerAsync());
+        var (sale, id) = await ManualAsync(a);
+        await using var other = await _db.DataSource.OpenConnectionAsync();
+        await using var tx = await other.BeginTransactionAsync();
+        async Task HoldAsync(string sql)
+        {
+            await using var cmd = new NpgsqlCommand(sql, other, tx);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        await HoldAsync($"SELECT pg_advisory_xact_lock(hashtextextended('iaptx:apple:{sale.TransactionId}', 0))");
+        async Task WaitAsync(int waiting)
+        {
+            for (var i = 0; await _db.ScalarAsync("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted") < waiting; i++)
+            {
+                Assert.True(i < 200, "o comando não esperou pela transação da loja");
+                await Task.Delay(50);
+            }
+        }
+        var swap = SwapAsync(id, a, b);
+        await WaitAsync(1);
+        var refund = Store.StartRefundAsync(id, _now, Po, true, _now, Limits); // na fila, atrás da troca
+        await WaitAsync(2);
+        await tx.CommitAsync();
+        Assert.Equal((RefundStatus.Ok, RefundStatus.Ok), (await swap, (await refund).Status));
+        await AuditAsync(a, 0, 0);
+        await AuditAsync(b, 0, 0);
+        Assert.Equal(1, await RowsAsync(id, $"user_id = '{b.Id}' AND state = 'refunding' AND refund_debited = 5000 AND debt = 0"));
+        Assert.Equal(-5_000, await EntryAsync($"iapref:{id}:1", b, "purchase_refund"));
+    }
+
+    /// <summary>Duas trocas cruzadas travam as mesmas carteiras: se cada uma começasse pela sua, fechariam ciclo.</summary>
+    [Fact]
+    public async Task IAP_56_the_two_wallets_are_always_locked_in_the_same_order()
+    {
+        var two = new[] { await BuyerAsync(), await BuyerAsync() };
+        var first = await _db.ScalarAsync($"SELECT CASE WHEN '{two[0].Id}'::uuid < '{two[1].Id}'::uuid THEN 0 ELSE 1 END");
+        var (low, high) = (two[first], two[1 - first]);
+        foreach (var (from, to) in new[] { (low, high), (high, low) })
+        {
+            var (_, id) = await ManualAsync(from);
+            await using var other = await _db.DataSource.OpenConnectionAsync();
+            await using var tx = await other.BeginTransactionAsync();
+            async Task<object?> InOtherAsync(string sql)
+            {
+                await using var cmd = new NpgsqlCommand(sql, other, tx);
+                return await cmd.ExecuteScalarAsync();
+            }
+            await InOtherAsync($"SELECT 1 FROM wallets WHERE user_id = '{low.Id}' FOR UPDATE");
+            var swap = SwapAsync(id, from, to);
+            for (var i = 0; await _db.ScalarAsync($"SELECT count(*) FROM pg_stat_activity WHERE {(int)other.ProcessID} = ANY(pg_blocking_pids(pid))") == 0; i++)
+            {
+                Assert.True(i < 200, "a troca não esperou pela carteira");
+                await Task.Delay(50);
+            }
+            Assert.Equal(1, await InOtherAsync($"SELECT 1 FROM wallets WHERE user_id = '{high.Id}' FOR UPDATE SKIP LOCKED"));
+            await tx.CommitAsync();
+            Assert.Equal(RefundStatus.Ok, await swap);
+        }
+    }
+
+    [Fact]
+    public async Task IAP_57_the_database_itself_only_moves_a_manual_credit_and_never_raises_the_debt()
+    {
+        var (a, b) = (await BuyerAsync(), await BuyerAsync());
+        var (_, id) = await ManualAsync(a, 1_000);
+        async Task DeniedAsync(string set) => Assert.Equal("42501", (await Assert.ThrowsAsync<PostgresException>(() => _db.ExecAsync($"UPDATE purchases SET {set} WHERE id = {id}"))).SqlState);
+        async Task GuardedAsync(string set, long row) => Assert.Contains("não muda", (await Assert.ThrowsAnyAsync<Exception>(() => fx.SuperuserAsync($"UPDATE purchases SET {set} WHERE id = {row}"))).ToString());
+        foreach (var set in new[] { $"user_id = '{b.Id}'", $"swapped_from = '{b.Id}'", "swap_count = 1", "swapped_at = now()" }) await DeniedAsync(set);
+        var swap = $"user_id = '{b.Id}', swapped_from = '{a.Id}', swap_count = swap_count + 1, swapped_at = now()";
+        await GuardedAsync($"user_id = '{b.Id}'", id);
+        await GuardedAsync("swap_count = 1, swapped_at = now()", id);
+
+        var buyer = await BuyerAsync();
+        var (_, bought) = await BuyAsync(buyer, "apple");
+        var google = await BuyerAsync();
+        var (_, googleId) = await BuyAsync(google);
+        var (_, doubt) = await DoubtAsync();
+        foreach (var (row, owner) in new[] { (bought, buyer), (googleId, google), (doubt, a) })
+        {
+            Assert.Equal(0, await _db.ScalarAsync($"SELECT limiar_swap_manual_credit({row}, '{owner.Id}', '{b.Id}', 0, now())::int"));
+            await GuardedAsync(swap.Replace(a.Id, owner.Id, StringComparison.Ordinal), row);
+        }
+        Assert.Equal("23514", (await Assert.ThrowsAsync<PostgresException>(() => _db.ScalarAsync($"SELECT limiar_swap_manual_credit({id}, '{a.Id}', '{b.Id}', 5001, now())::int"))).SqlState);
+        Assert.Equal(0, await _db.ScalarAsync($"SELECT limiar_swap_manual_credit({id}, '{b.Id}', '{a.Id}', 0, now())::int"));
+
+        Assert.Equal(RefundStatus.Ok, await SwapAsync(id, a, b));
+        Assert.Equal("23001", (await Assert.ThrowsAsync<PostgresException>(() => _db.ExecAsync($"UPDATE purchases SET swap_debt = swap_debt + 1 WHERE id = {id}"))).SqlState);
+        await GuardedAsync($"swapped_from = '{buyer.Id}'", id);
+        await AuditAsync(a, 0, 4_000);
+    }
+
     private Task LeaveAsync(Buyer b) => _db.ExecAsync($"SELECT limiar_request_deletion('{b.Id}', 'app', NULL, NULL)");
     private Task FinishAsync(Buyer b) => _db.ExecAsync($"SELECT limiar_finalize_deletion('{b.Id}')");
 
@@ -1336,13 +1709,14 @@ public sealed class PurchaseStoreTests(ManualAdjustFixture fx) : IClassFixture<M
         var year = DateTime.UtcNow.Year;
         await RowAsync("P.velha", "state, credited_at, purchased_at", $"'credited', now(), '{year - 6}-12-31T23:59:59Z'");
         await RowAsync("P.nova", "state, credited_at, purchased_at", $"'credited', now(), '{year - 5}-01-01T00:00:00Z'");
+        await RowAsync("P.troca", "user_id, state, credited_at, purchased_at, swapped_from, swapped_at, swap_count, swap_debt", $"'{b.Id}', 'credited', now(), '{year - 9}-05-05', '{(await BuyerAsync()).Id}', now(), 1, 1");
         await RowAsync("P.divida", "user_id, state, refund_via, debt, credited_at, purchased_at", $"'{b.Id}', 'refunded', 'store', 5000, now(), '{year - 9}-05-05'");
         await RowAsync("P.marca", "state, credited_at, purchased_at, device_mark, device_release_on", "'credited', now(), now(), sha256('a'), (now() AT TIME ZONE 'UTC')::date");
         await RowAsync("P.marca2", "state, credited_at, purchased_at, device_mark, device_release_on", "'credited', now(), now(), sha256('b'), (now() AT TIME ZONE 'UTC')::date + 1");
         await _db.ExecAsync($"INSERT INTO purchase_intents (user_id, store, sku, device_mark, created_at) VALUES ('{b.Id}', 'google', 'chips_5k', sha256('c'), now() - interval '181 days'), ('{b.Id}', 'google', 'chips_5k', sha256('c'), now() - interval '179 days')");
         Assert.True((await new PgAccountStore(_db.DataSource).PurgeAsync(500)).Purchases >= 1);
         Assert.Equal(0, await _db.ScalarAsync("SELECT count(*) FROM purchases WHERE store_transaction_id = 'P.velha'"));
-        Assert.Equal(4, await _db.ScalarAsync("SELECT count(*) FROM purchases WHERE store_transaction_id IN ('P.nova', 'P.divida', 'P.marca', 'P.marca2')"));
+        Assert.Equal(5, await _db.ScalarAsync("SELECT count(*) FROM purchases WHERE store_transaction_id IN ('P.troca', 'P.nova', 'P.divida', 'P.marca', 'P.marca2')"));
         Assert.Equal(1, await _db.ScalarAsync("SELECT count(*) FROM purchases WHERE store_transaction_id IN ('P.marca', 'P.marca2') AND device_mark IS NULL"));
         Assert.Equal(1, await _db.ScalarAsync($"SELECT count(*) FROM purchase_intents WHERE user_id = '{b.Id}'"));
     }

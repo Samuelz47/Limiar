@@ -320,17 +320,29 @@ ORDER BY dia DESC, user_id;
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- A4 · Compras x ledger (03 §3.9.15; deve voltar vazio)
---   lancamentos: Σ do ledger com ref_id = iap:<id> tem de ser as fichas creditadas - o que já foi retirado
---   divida:      conta com dívida de fichas não pode ter saldo
+--   lancamentos: Σ do ledger da conta da compra com ref_id = iap:<id> tem de ser as fichas creditadas - o que já foi retirado
+--   troca:       na conta errada de um crédito manual trocado (P-662), a mesma soma tem de ser o que ela ainda deve
+--   outra conta: nenhuma outra conta pode ter ficado com ficha da compra (a excluída fica fora: o saldo dela saiu do jogo)
+--   divida:      conta com dívida de fichas, de reembolso ou de troca, não pode ter saldo
 -- Compra de conta excluída fica fora: a conta saiu dela, e o ledger não muda.
 -- ---------------------------------------------------------------------------------------------------------------------
 \echo '== A4 · compras que nao batem com o ledger, ou divida com saldo (esperado: nenhuma linha) =='
 SELECT 'lancamentos' AS problema, p.id AS compra, p.user_id,
        (CASE WHEN p.credited_at IS NULL THEN 0 ELSE p.chips END) - p.refund_debited AS esperado,
-       (SELECT COALESCE(sum(l.delta), 0) FROM chip_ledger l WHERE l.ref_id = 'iap:' || p.id) AS no_ledger
+       (SELECT COALESCE(sum(l.delta), 0) FROM chip_ledger l WHERE l.ref_id = 'iap:' || p.id AND l.user_id = p.user_id) AS no_ledger
 FROM purchases p
 WHERE p.user_id IS NOT NULL
-  AND (CASE WHEN p.credited_at IS NULL THEN 0 ELSE p.chips END) - p.refund_debited <> (SELECT COALESCE(sum(l.delta), 0) FROM chip_ledger l WHERE l.ref_id = 'iap:' || p.id)
+  AND (CASE WHEN p.credited_at IS NULL THEN 0 ELSE p.chips END) - p.refund_debited <> (SELECT COALESCE(sum(l.delta), 0) FROM chip_ledger l WHERE l.ref_id = 'iap:' || p.id AND l.user_id = p.user_id)
+UNION ALL
+SELECT 'troca', p.id, p.swapped_from, p.swap_debt, (SELECT COALESCE(sum(l.delta), 0) FROM chip_ledger l WHERE l.ref_id = 'iap:' || p.id AND l.user_id = p.swapped_from)
+FROM purchases p
+WHERE p.swapped_from IS NOT NULL
+  AND p.swap_debt <> (SELECT COALESCE(sum(l.delta), 0) FROM chip_ledger l WHERE l.ref_id = 'iap:' || p.id AND l.user_id = p.swapped_from)
+UNION ALL
+SELECT 'outra conta', p.id, l.user_id, 0, sum(l.delta)
+FROM purchases p JOIN chip_ledger l ON l.ref_id = 'iap:' || p.id JOIN users u ON u.id = l.user_id AND u.status <> 'deleted'
+WHERE l.user_id IS DISTINCT FROM p.user_id AND l.user_id IS DISTINCT FROM p.swapped_from
+GROUP BY p.id, l.user_id HAVING sum(l.delta) <> 0
 UNION ALL
 SELECT 'divida', NULL, w.user_id, 0, w.balance FROM wallets w
-WHERE w.balance > 0 AND EXISTS (SELECT 1 FROM purchases p WHERE p.user_id = w.user_id AND p.debt > 0);
+WHERE w.balance > 0 AND EXISTS (SELECT 1 FROM purchases p WHERE (p.user_id = w.user_id AND p.debt > 0) OR (p.swapped_from = w.user_id AND p.swap_debt > 0));

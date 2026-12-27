@@ -59,6 +59,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "purchases", "ck_purchases_orphan_debt", "user_id IS NOT NULL OR debt = 0" },
         { "purchases", "ck_purchases_refund_sum", "refund_debited + debt" },
         { "purchases", "ck_purchases_presented", "presented_at IS NOT NULL" },
+        { "purchases", "ck_purchases_swap", "swapped_from IS NOT NULL" }, // P-662 (D-255)
         { "purchase_settings", "purchase_settings_id_check", "id" },
         { "purchase_settings", "ck_purchase_settings_sandbox", "14 days" },
         { "server_heartbeat", "server_heartbeat_id_check", "id" },                                       // P-572 (D-214)
@@ -254,6 +255,37 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         await Count($"WITH d AS (DELETE FROM purchases WHERE id = {id} RETURNING 1) SELECT count(*) FROM d");
     }
 
+    /// <summary>P-662: a migração da troca desce às funções anteriores, sobe de novo e não mexe na compra que já existia.</summary>
+    [Fact]
+    public async Task Purchase_swap_migration_goes_down_and_up_and_keeps_old_rows()
+    {
+        const string functions = "SELECT string_agg(prosrc, '|' ORDER BY proname) FROM pg_proc WHERE proname IN ('limiar_purchases_guard', 'limiar_settle_chip_debt', 'limiar_finalize_deletion', 'limiar_purge_purchases')";
+        async Task<long> Count(string sql) => Assert.Single(await pg.QueryAsync(sql, r => r.GetInt64(0)));
+        async Task<string> Source() => Assert.Single(await pg.QueryAsync(functions, r => r.GetString(0)));
+        const string objects = """
+            SELECT (SELECT count(*) FROM information_schema.columns WHERE table_name = 'purchases' AND column_name LIKE 'swap%')
+                 + (SELECT count(*) FROM pg_proc WHERE proname = 'limiar_swap_manual_credit')
+            """;
+
+        await using var db = pg.NewContext();
+        var migrator = db.GetService<IMigrator>();
+        var latest = await Source();
+        Assert.Equal(5, await Count(objects));
+        foreach (var part in new[] { "OLD.swap_debt = 0", "NEW.swap_debt > OLD.swap_debt", "OLD.presented_at", "SET swap_debt = swap_debt - v_pay", "SET swapped_from = NULL", "SET presented_by = NULL", "AND swap_debt = 0 AND state" })
+            Assert.Contains(part, latest); // os trechos entram por troca de texto: um que não casasse sumiria calado
+        await migrator.MigrateAsync("20261226200000_NewCardBacks");
+        Assert.Equal(0, await Count(objects));
+        Assert.DoesNotContain("swap", await Source());
+        var id = await Count("""
+            INSERT INTO purchases (store, store_transaction_id, sku, chips, state, credited_at, store_checked_at)
+            VALUES ('apple', '662', 'chips_5k', 5000, 'credited', now(), now()) RETURNING id
+            """);
+        await migrator.MigrateAsync();
+        Assert.Equal(latest, await Source());
+        Assert.Equal(1, await Count($"SELECT count(*) FROM purchases WHERE id = {id} AND state = 'credited' AND swap_count = 0 AND swap_debt = 0 AND swapped_from IS NULL"));
+        await Count($"WITH d AS (DELETE FROM purchases WHERE id = {id} RETURNING 1) SELECT count(*) FROM d");
+    }
+
     [Fact]
     public async Task Tables_are_exactly_those_of_section_5()
     {
@@ -297,6 +329,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "ad_sessions", "user_id", "users" }, { "security_flags", "user_id", "users" },
         { "wallet_operations", "user_id", "users" }, // M4-T2 (D-051)
         { "purchase_intents", "user_id", "users" }, { "purchases", "user_id", "users" }, { "purchases", "presented_by", "users" }, // M4-T39; intent_id não tem FK (SEC-R244-04)
+            { "purchases", "swapped_from", "users" }, // P-662 (D-255)
         { "refresh_tokens", "replaced_by", "refresh_tokens" }, // M4-T25 (D-053, D-057): sucessor da rotação
     };
 

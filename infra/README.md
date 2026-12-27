@@ -364,8 +364,19 @@ lc liberar  --id 7 --operador po --motivo 'não deu para saber de quem é'      
 - `a conta tinha dívida`: o crédito paga a dívida primeiro, e o jogador vê menos fichas do que comprou. Avise-o.
 - `compras suspensas` ou `a conta está suspensa`: o que foi pago é entregue assim mesmo, mas olhe o histórico antes.
 - `a loja já devolveu o dinheiro`: não há o que creditar, e o pacote já está solto.
-- Creditou e o reembolso chegou depois: o servidor retira as fichas sozinho. Creditou na conta errada: não há comando que troque a conta;
-  chame o Security antes de mexer.
+- Creditou e o reembolso chegou depois: o servidor retira as fichas sozinho. Creditou na conta errada: troque (abaixo).
+
+**Creditou na conta errada (P-662).** O mesmo comando tira as fichas da conta errada e credita a certa, de uma vez. Só vale para crédito
+que você fez com `lc creditar`; compra que o app creditou é de quem comprou e nunca troca de conta.
+```bash
+lc creditar --id 7 --conta <uuid certa> --trocar-de <uuid errada> --operador po --motivo 'uuid trocado no comando de ontem'   # repita com --confirmar
+```
+- Se a conta errada já gastou, sai o que ela tem e o resto vira dívida dela: tudo o que ganhar abate, e ela não compra enquanto dever. O
+  ensaio mostra quanto. Avise as duas pessoas.
+- `repasse suspeito … a MESMA que vai receber`: as fichas podem já ter ido para a conta certa pela mesa. Não confirme; chame o Security.
+- `a compra não tem mais conta`: a conta errada foi excluída. Só resta o jogador pedir o reembolso à Apple.
+- Ao refazer os comandos depois de restaurar um backup, dois `creditar` da mesma compra são uma troca: vale a conta do último. Se a tela
+  do `lc achar` ainda mostra a compra em dúvida, faça só ele, sem `--trocar-de`.
 
 ### Restaurar (roteiro, e teste em máquina limpa)
 > **Nunca restaure uma cópia com mais de 40 dias**, nem do nosso backup nem da hospedagem: a lista de contas excluídas só cobre

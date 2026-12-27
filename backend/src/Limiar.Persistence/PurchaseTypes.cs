@@ -103,11 +103,21 @@ public sealed record PurchaseInfo(long Id, Guid? UserId, string Store, string? T
     public bool PresentedByOthers { get; init; }
     /// <summary>Milésimos de %, se a loja devolveu só parte.</summary>
     public int? PartialRefund { get; init; }
+    /// <summary>A conta errada da última troca (03 §3.9.9, P-662); nula com <see cref="SwappedAt"/> = essa conta foi excluída.</summary>
+    public Guid? SwappedFrom { get; init; }
+    public DateTimeOffset? SwappedAt { get; init; }
+    /// <summary>O que a conta errada ainda deve.</summary>
+    public long SwapDebt { get; init; }
 }
+
+/// <summary>O que a troca tirou da conta errada (P-662).</summary>
+public sealed record AccountSwap(Guid From, long Debited, long Debt, bool Seated);
 
 public enum RefundStatus { Ok, NotFound, WrongState, NoAccount, Seated, Spent, StoreRefunded, NothingToClear,
     // Compra em dúvida (03 §3.9.9)
-    GoogleReturnsIt, TestPurchase, FinalRefusal, OtherAccount, AccountClosed, AlreadyReleased }
+    GoogleReturnsIt, TestPurchase, FinalRefusal, OtherAccount, AccountClosed, AlreadyReleased,
+    // Troca de conta (P-662)
+    NotManual, SwapPending }
 
 /// <summary><c>Lowest</c>: menor valor contado desde o crédito (02 §8.6.1).</summary>
 public sealed record RefundResult(RefundStatus Status, PurchaseInfo? Purchase = null, long Lowest = 0, bool WithinNoQuestions = false,
@@ -121,6 +131,7 @@ public sealed record RefundResult(RefundStatus Status, PurchaseInfo? Purchase = 
     /// <summary>Compras suspensas por reembolsos repetidos, na conta ou num aparelho dela (02 §8.7).</summary>
     public bool PurchasesSuspended { get; init; }
     public bool AccountBanned { get; init; }
+    public AccountSwap? Swap { get; init; }
 }
 
 /// <summary>Quem fez e por quê, gravado com cada comando do PO.</summary>

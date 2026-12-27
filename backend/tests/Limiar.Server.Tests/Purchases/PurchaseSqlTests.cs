@@ -68,6 +68,50 @@ public sealed class PurchaseSqlTests(ManualAdjustFixture fx, ITestOutputHelper o
         Assert.Matches(@"(?s)== A4 .*?lancamentos", await RunAsync("economy-queries.sql"));
     }
 
+    /// <summary>P-662: com a dívida da troca aberta, os motivos de lançamento são os de sempre e as contas fecham.</summary>
+    [Fact]
+    public async Task Conservation_stays_closed_while_the_wrong_account_of_a_swap_still_owes()
+    {
+        await using var db = new PgDatabase(fx.AppConnectionString);
+        var (wrong, right) = (await db.NewUserAsync(0), await db.NewUserAsync(300));
+        var store = new PgPurchaseStore(db.DataSource);
+        var (now, by) = (DateTimeOffset.UtcNow, new PurchaseOperator("po", "conta trocada no comando"));
+        var sale = new StorePurchase("apple", "2000000662", null, "chips_5k", StoreMoney.Paid, now) { PaidAt = now, PriceMicros = 4_900_000, Currency = "BRL" };
+        var id = (await store.ApplyAsync(sale, now, Limits)).Id!.Value;
+        Assert.Equal(RefundStatus.Ok, (await store.CreditDoubtfulAsync(id, Guid.Parse(wrong), by, true, now, Limits)).Status);
+        await db.SetBalanceAsync(wrong, 1_200);
+        Assert.Equal(RefundStatus.Ok, (await store.SwapManualCreditAsync(id, Guid.Parse(wrong), Guid.Parse(right), by, true, now, Limits)).Status);
+        Assert.Equal(3_800, await store.GetDebtAsync(Guid.Parse(wrong)));
+
+        async Task CheckAsync()
+        {
+            var queries = await RunAsync("economy-queries.sql");
+            Assert.Matches(@"(?s)== A1 .*?\| +t\s", queries);
+            Assert.Matches(@"(?s)== A4 .*?\(0 rows\)", queries);
+            Assert.Contains("ok=true", await RunAsync("conservation.sql"));
+            Assert.Matches(@"(?s)== D9 .*?\| t", await RunAsync("ajuste-manual-diagnostico.sql"));
+        }
+        await CheckAsync();
+
+        // E o quadro acusa de verdade: dívida que sumiu sem lançamento, crédito que não saiu de uma terceira conta, saldo de quem deve.
+        async Task AccusesAsync(string problem, string breaks, string repairs)
+        {
+            await fx.SuperuserAsync(breaks);
+            Assert.Matches($@"(?s)== A4 .*?\n +{problem} +\|", await RunAsync("economy-queries.sql"));
+            await fx.SuperuserAsync(repairs);
+        }
+        await AccusesAsync("troca", $"UPDATE purchases SET swap_debt = 0 WHERE id = {id}",
+            $"ALTER TABLE purchases DISABLE TRIGGER purchases_guard; UPDATE purchases SET swap_debt = 3800 WHERE id = {id}; ALTER TABLE purchases ENABLE TRIGGER purchases_guard");
+        await AccusesAsync("outra conta", $"UPDATE purchases SET swapped_from = NULL, swap_debt = 0 WHERE id = {id}",
+            $"ALTER TABLE purchases DISABLE TRIGGER purchases_guard; UPDATE purchases SET swapped_from = '{wrong}', swap_debt = 3800 WHERE id = {id}; ALTER TABLE purchases ENABLE TRIGGER purchases_guard");
+        await AccusesAsync("divida", $"UPDATE wallets SET balance = 1 WHERE user_id = '{wrong}'", $"UPDATE wallets SET balance = 0 WHERE user_id = '{wrong}'");
+        await CheckAsync();
+        // Quitada: o banco é dos outros testes também.
+        await db.ExecAsync($"UPDATE wallets SET balance = 3800 WHERE user_id = '{wrong}'; INSERT INTO chip_ledger (user_id, delta, balance_after, reason, idempotency_key) VALUES ('{wrong}', 3800, 3800, 'admin_adjust', 'troca:{wrong}'); SELECT limiar_settle_chip_debt('{wrong}', 'troca:{wrong}')");
+        Assert.Equal(0, await store.GetDebtAsync(Guid.Parse(wrong)));
+        await CheckAsync();
+    }
+
     [Fact]
     public async Task IAP_41_the_receipt_is_a_fact_only_for_the_account_that_bought()
     {
