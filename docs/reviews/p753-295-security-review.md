@@ -1,10 +1,10 @@
 # Revisão do Security: correções do deploy automático (#295, P-753 e P-754)
 
-**Agente:** Security & Anti-Cheat · **Data:** 2026-12-27 · **Decisão:** D-251 · **Resultado:** **em andamento**. Sem veto na primeira leitura, nenhum achado Médio ou maior; três correções pedidas ao autor
+**Agente:** Security & Anti-Cheat · **Data:** 2026-12-27 · **Decisão:** D-251 · **Resultado:** **aprovado, sem veto**. Nenhum achado Médio ou maior; os três achados novos foram corrigidos neste PR
 
 | PR | Entrega | Veredito | SHA revisto |
 |---|---|---|---|
-| #295 | Correções da revisão D-246 (`p751-deploy-security-review.md`) no `deploy.sh`, no `pg_dump.sh` e nos workflows (D-250) | **Pendente** das correções abaixo | 1ª leitura em `f7a6b94`; correções ainda não conferidas |
+| #295 | Correções da revisão D-246 (`p751-deploy-security-review.md`) no `deploy.sh`, no `pg_dump.sh` e nos workflows (D-250) | **Aprovado** | 1ª leitura em `f7a6b94`; correções conferidas em `e425bd2`; depois dele só entrou este documento |
 
 A P-752 (aprovação manual) foi aceita como risco pelo PO (D-249) e não foi reaberta.
 
@@ -25,9 +25,9 @@ A P-752 (aprovação manual) foi aceita como risco pelo PO (D-249) e não foi re
 
 | ID | Sev. | Achado e cenário | Situação |
 |---|---|---|---|
-| SEC-R295-01 | Baixo | As proteções dos workflows não tinham teste. Tirar do `if` do deploy a conferência do botão ou o `event == 'push'`, ou desfazer a regra do destino no `mudou`, deixava o CI verde. O `deploy-staging.yml` dispara o `ci-backend`, mas nenhum job olhava para ele | aberto: teste pedido neste PR |
-| SEC-R295-02 | Info | O `conferir-ci.sh` lê a lista de caminhos do commit pedido. Se ela deixasse de citar o próprio `ci-backend.yml`, uma lista encolhida liberaria arquivo não testado (reproduzido). Exige merge na `main` | aberto: correção pedida neste PR |
-| SEC-R295-03 | Baixo | Com a fila no job, a pausa `DEPLOY_STAGING` pode não segurar quem já espera: o `if` pode ser lido antes da fila, e a documentação não diz a ordem | aberto: aviso no README pedido neste PR |
+| SEC-R295-01 | Baixo | As proteções dos workflows não tinham teste. Tirar do `if` do deploy a conferência do botão ou o `event == 'push'`, ou desfazer a regra do destino no `mudou`, deixava o CI verde. O `deploy-staging.yml` dispara o `ci-backend`, mas nenhum job olhava para ele | fechado: o `test-deploy.sh` roda o `mudou` dos três workflows e fixa os blocos do `deploy-staging.yml`. Limite: ver "Prova e leitura" |
+| SEC-R295-02 | Info | O `conferir-ci.sh` lê a lista de caminhos do commit pedido. Se ela deixasse de citar o próprio `ci-backend.yml`, uma lista encolhida liberaria arquivo não testado (reproduzido). Exige merge na `main` | fechado: o `ci-backend.yml` é sempre comparado, com teste da lista encolhida e da ilegível |
+| SEC-R295-03 | Baixo | Com a fila no job, a pausa `DEPLOY_STAGING` pode não segurar quem já espera: o `if` pode ser lido antes da fila, e a documentação não diz a ordem | fechado no README: quem está na fila ou rodando tem de ser cancelado no Actions, e cancelar não interrompe o que já chegou à VPS |
 
 ## O botão (`conferir-ci.sh`)
 
@@ -66,10 +66,14 @@ Ensaiada com o `deploy.sh` e o `pg_dump.sh` da `main`, pasta `755` e um log de 4
 
 | Provado nesta revisão | Só lido, ou pela documentação |
 |---|---|
-| `test-deploy.sh` verde e 31 mutações nos scripts e workflows: 23 pegas e 8 não. Das 8, três são o SEC-R295-01, uma é a lista ilegível (teste pedido junto do SEC-R295-02) e quatro não mudam o resultado, porque outra barreira cobre | `queue: max` em execução real: dois merges seguidos |
+| `test-deploy.sh` (67 casos) e `test-pg-dump.sh` verdes. Em `f7a6b94`, 31 mutações: 23 pegas; das outras 8, três eram o SEC-R295-01, uma a lista ilegível, e quatro não mudam o resultado, porque outra barreira cobre. Em `e425bd2`, 15 mutações: 13 pegas, inclusive aquelas quatro primeiras | `queue: max` em execução real: dois merges seguidos |
 | `conferir-ci.sh` contra a API de verdade: libera a `main` atual e recusa o commit deste PR | O caminho automático com o job `botao` pulado, no GitHub: só se vê no merge |
 | `if`, `mudou`, SHAs das actions e primeira atualização, como descrito acima | Ordem entre o `if` e a fila |
 | | Tudo o que está dentro da VPS |
+
+**Limite dos testes dos workflows:** eles pegam o que some, não tudo o que se acrescenta. As 2 mutações não pegas foram dar permissão ao job da chave e pôr `continue-on-error` no `botao`. O PO deve seguir lendo a diferença de todo PR que mexa no `deploy-staging.yml`.
+
+**Efeito novo:** o `ci-mobile.yml` e o `ci-site.yml` entraram na lista do `ci-backend`. Um merge que mude só um deles agora também atualiza e reinicia o staging. Aceito: é o preço de testar a regra do SEC-R287-01 nos três.
 
 Nada foi feito na VPS, nenhum deploy foi disparado e nenhuma configuração do GitHub mudou.
 
