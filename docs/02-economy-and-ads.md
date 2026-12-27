@@ -440,7 +440,7 @@ Quando o PO credita uma compra à mão e erra a conta, um comando a troca (`03` 
 
 ### 8.8 Textos obrigatórios
 
-Na tela de compra, antes do botão: quantidade e preço da loja; "Fichas são virtuais: não valem dinheiro, não podem ser sacadas nem trocadas por prêmio."; "Somente para maiores de 18 anos."; como pedir reembolso, e que as fichas são retiradas; links para os Termos e o suporte. Também os dados do vendedor, que pelos contratos das lojas é o PO: nome, CPF ou CNPJ e endereço (Decreto 7.962 art. 2º; a forma final depende da P-569). A redação final é da M4-T37 e da M4-T40.
+Na tela de compra, antes do botão: quantidade e preço da loja; "Fichas são virtuais: não valem dinheiro, não podem ser sacadas nem trocadas por prêmio."; "Somente para maiores de 18 anos."; como pedir reembolso, e que as fichas são retiradas; o suporte; o nome do vendedor, que pelos contratos das lojas é o PO; e o botão "Termos e dados do vendedor", que abre os Termos (§5), onde ficam o CPF ou CNPJ e o endereço (Decreto 7.962 art. 2º; decisão do PO, D-265). O CPF e o endereço não aparecem na tela nem entram no app. A redação final é da M4-T37 e da M4-T40.
 
 ### 8.9 Pedidos à M4-T39 (servidor), M4-T40 (app) e ao Security
 
@@ -508,3 +508,4 @@ Na tela de compra, antes do botão: quantidade e preço da loja; "Fichas são vi
 | 2026-12-26 | D-225 | Regras paradas: §3.5, vídeo não confirmado aceito na v1.0 (P-197); §7.1, bônus em reinstalação no Android aceito (P-89); §7.2, atendimento não mexe em vínculo de conta (P-639). Nenhum valor, limite ou código muda | Game Designer & Economista |
 | 2026-12-26 | D-238 | §4: versos Losangos e Ondas redesenhados (Ondas passa a se chamar Maré; SKU, preço e posse não mudam) e dois novos, Eclipse (Rara, 6.000) e Portal (Épica, 15.000); a loja lista por preço (P-750) | Game Designer & Economista (decisão do PO) |
 | 2026-12-27 | D-259 | §8.6.3 (nova): crédito manual na conta errada (P-662); o que ela já gastou vira dívida dela, sem contar como reembolso repetido | Backend & Engine Dev (decisão do PO) |
+| 2026-12-27 | D-265 | §8.8: CPF ou CNPJ e endereço do vendedor saem da tela de compra e ficam nos Termos, a um toque (P-795) | Orquestrador (decisão do PO) |
