@@ -27,8 +27,8 @@
 | Item | Definição |
 |---|---|
 | Missão | Quebrar o roadmap em tarefas, distribuir aos agentes, resolver conflitos entre specs e garantir que nada saia do escopo da v1.0. |
-| Obrigação ao começar cada lote | **Ler `docs/STATUS.md`** (etapa, pendências, próximo lote) e **reconciliar com o GitHub**: PR mergeado → `fechada`; pendência resolvida sai da tabela (§7.4, passo 0). Sem ler o `STATUS.md`, o Orquestrador não monta o lote. |
-| Obrigação ao começar cada task | Atualizar a `main` e criar a branch da task (§8). Nunca trabalhar direto na `main`. Se a task exigir **imagem ou asset binário** (§4, regra 13), avisar o PO **antes de iniciar** e esperar a decisão de quem produz. |
+| Obrigação ao começar cada lote | **Ler `docs/STATUS.md`** (etapa, pendências, próximo lote) e **reconciliar com o GitHub**: PR mergeado na `staging` → `fechada`; pendência resolvida sai da tabela (§7.4, passo 0). Sem ler o `STATUS.md`, o Orquestrador não monta o lote. |
+| Obrigação ao começar cada task | Atualizar a `staging` e criar a branch da task (§8). Nunca trabalhar direto na `staging` nem na `main`. Se a task exigir **imagem ou asset binário** (§4, regra 13), avisar o PO **antes de iniciar** e esperar a decisão de quem produz. |
 | Obrigação ao fim de cada task | Abrir o PR para aprovação do PO (§8), **juntar as linhas de `docs/STATUS.md` que as sessões mandaram no PR único de STATUS do lote** (§8.4) e emitir o **Relatório de Fechamento** (§7.4): até 3 tasks paralelas, o modelo e o effort de cada uma, e o modelo recomendado para orquestrar o próximo lote. |
 | É dono de | `AGENTS.md`, roadmap (seção 5), registro de decisões `D-xxx` em cada doc. |
 | Entradas | Pedidos do Product Owner (humano), relatórios dos demais agentes. |
@@ -124,7 +124,7 @@
 | Orquestrador → todos | Ticket com seção de spec + critério de aceite | Início de marco |
 | Game Designer → Backend | Seção de `01`/`02` aprovada + `economy.json`/`bots.json` | Regra ou número novo |
 | Game Designer → QA | Exemplos numéricos a virar testes | Regra nova |
-| Backend → QA | Build do engine + simulador | Merge em `main` |
+| Backend → QA | Build do engine + simulador | Merge na `staging` |
 | QA → Backend | Bug com `seed`, `handId` e passos | Teste ou invariante falhou |
 | QA → Game Designer | `sim-report.json` (winrate por perfil, fluxo de fichas) | Toda alteração em bots/economia |
 | Backend → Mobile | `03` atualizado + JSON Schemas versionados | Contrato muda |
@@ -260,12 +260,12 @@ Regras complementares:
 ### 7.4 Relatório de Fechamento (obrigatório ao fim de toda task)
 
 Seleção do lote paralelo:
-0. **Ler `docs/STATUS.md` e reconciliar** (PR mergeado → `fechada`; pendência resolvida sai de §3). Pendência da tabela que **bloqueia** uma task tira a task das candidatas e entra em "Bloqueadas" no relatório. Pendência `sem task` não pode ficar assim: o Orquestrador propõe ao PO uma task no `06` ou um prazo.
+0. **Ler `docs/STATUS.md` e reconciliar** (PR mergeado na `staging` → `fechada`; pendência resolvida sai de §3). Pendência da tabela que **bloqueia** uma task tira a task das candidatas e entra em "Bloqueadas" no relatório. Pendência `sem task` não pode ficar assim: o Orquestrador propõe ao PO uma task no `06` ou um prazo.
 1. **Candidatas** = tasks do milestone atual que ainda não começaram e cujas dependências ("Depende de") estão fechadas. Tasks do próximo milestone só entram depois do gate.
 2. **Exclusão por conflito**: duas tasks com sobreposição na coluna "Arquivos" não entram no mesmo lote.
 3. **Prioridade**: (a) a que destrava mais tasks seguintes (caminho crítico); (b) revisões do Security pendentes; (c) a mais barata.
 4. **No máximo 3.** Menos é permitido e obrigatório quando não há 3 candidatas sem conflito. O relatório diz o motivo.
-5. Cada task paralela roda na própria sessão, no próprio worktree e na própria branch criada a partir da `main` atualizada (§8).
+5. Cada task paralela roda na própria sessão, no próprio worktree e na própria branch criada a partir da `staging` atualizada (§8).
 
 Formato (copiar exatamente):
 
@@ -318,12 +318,20 @@ Fica para o próximo lote: M1-T10 (GD, Sonnet 5.5 · medium), pois não está no
 
 ## 8. Fluxo Git (obrigatório em toda task)
 
-Repositório: `https://github.com/Samuelz47/Limiar` · branch protegida: `main`. O GitHub só aceita mudança na `main` por PR, também do dono do repositório, sem force-push, e com `ci-backend-ok`, `ci-mobile-ok` e `ci-site-ok` verdes (D-243). Esses três respondem em todo PR: ficam verdes na hora quando ele não mexe na parte deles.
+Repositório: `https://github.com/Samuelz47/Limiar`. Uma branch por ambiente (D-269, D-271; `03` §7.1, "Branches"):
+
+| Branch | O que é | Quem põe coisa lá | O que acontece no merge |
+|---|---|---|---|
+| `staging` (branch padrão) | o que está no staging | PR de cada task | o staging sobe sozinho (até a M4-T47; depois, por comando do PO) |
+| `main` | a versão aprovada para a produção | PR da `staging` para a `main`, e correção urgente | nada sobe: quem põe no ar é o PO, por comando na VPS |
+
+As duas são protegidas do mesmo jeito: só por PR, com `ci-backend-ok`, `ci-mobile-ok` e `ci-site-ok` verdes, sem force-push e sem apagar, também para o dono do repositório (D-243). Esses três respondem em todo PR: ficam verdes na hora quando ele não mexe na parte deles.
 
 ### 8.1 Começo da task
 ```bash
-git checkout main
-git pull --ff-only origin main
+git fetch origin
+git checkout staging
+git pull --ff-only origin staging
 git checkout -b <branch>
 ```
 
@@ -338,9 +346,9 @@ Antes de codar: se a task exige imagem/asset (§4, regra 13), pare e pergunte ao
 | Ajuste de infra, CI ou processo | `chore/<slug>` | `chore/fluxo-git-branch-pr` |
 | Correção de bug fora de task | `fix/<slug>` | `fix/pote-ficha-impar` |
 
-- **Sempre** a partir da `main` atualizada. Nunca a partir da branch de outra task em aberto. Se a task depende de um PR ainda não aprovado, ela fica em "Bloqueadas" no relatório.
-- Tasks paralelas usam worktrees separados (`git worktree add ../limiar-<branch> -b <branch> origin/main`).
-- **Nunca** commitar nem fazer push direto na `main`.
+- **Sempre** a partir da `staging` atualizada. Nunca a partir da branch de outra task em aberto. Se a task depende de um PR ainda não aprovado, ela fica em "Bloqueadas" no relatório. A única exceção é a correção urgente (§8.6), que sai da `main`.
+- Tasks paralelas usam worktrees separados (`git worktree add ../limiar-<branch> -b <branch> origin/staging`).
+- **Nunca** commitar nem fazer push direto na `staging` ou na `main`.
 
 ### 8.2 Durante a task
 - Commits pequenos, mensagem `<ID>: <o que mudou>` (ex.: `M1-T2: DeckFactory com composição de 01 §2`).
@@ -350,7 +358,7 @@ Antes de codar: se a task exige imagem/asset (§4, regra 13), pare e pergunte ao
 ### 8.3 Fim da task
 ```bash
 git push -u origin <branch>
-gh pr create --base main --head <branch> --title "<ID>: <título da task>" --body-file <corpo>
+gh pr create --base staging --head <branch> --title "<ID>: <título da task>" --body-file <corpo>
 ```
 
 Corpo do PR (obrigatório):
@@ -378,18 +386,33 @@ Corpo do PR (obrigatório):
 - O Orquestrador **não faz merge**: só o PO aprova e faz o merge.
 - Revisões obrigatórias (Security, `04`) são pedidas no PR.
 - Ajuste pedido no PR → novos commits na **mesma** branch.
-- O link do PR vai no Relatório de Fechamento (§7.4). A task só conta como "fechada" para destravar dependências **depois do merge**.
+- O link do PR vai no Relatório de Fechamento (§7.4). A task só conta como "fechada" para destravar dependências **depois do merge na `staging`**. A passagem para a `main` (§8.5) é à parte e não reabre nem fecha task; a exceção é a task cujo DoD pede algo na `main`.
 
 ### 8.4 `docs/STATUS.md` só no PR do Orquestrador (D-102)
 Todo PR de task mexia nas mesmas linhas do `STATUS.md` e cada merge deixava os outros PRs em conflito. Por isso:
 
 - **PR de task não toca o `docs/STATUS.md`.** Ao abrir o PR, a sessão manda ao Orquestrador (mensagem entre sessões) as linhas prontas: a da task (`em PR #N`) e as das pendências novas ou resolvidas.
 - O Orquestrador junta essas linhas numa branch `chore/status-<AAAA-MM-DD>` e abre **um PR de STATUS por lote**, no fim, que vale também como a reconciliação do lote seguinte (§7.4, passo 0). Linha nova de task no `06` vai no mesmo PR.
+- O PR de STATUS também vai para a `staging`.
 - Ordem de merge: os PRs das tasks primeiro, o PR de STATUS por último. Sessão que achar o PR de STATUS desatualizado manda a correção ao Orquestrador; não abre outro PR de STATUS.
 - Os docs de spec (`03`, `04`, `05`, `06` e `docs/reviews/`) continuam no PR da task que os muda (regra de ouro 9), com um dono por doc por lote para não colidirem.
 - **Prevenir conflito na montagem do lote:** além da coluna "Arquivos" (§7.4, passo 2), o brief de cada sessão diz em texto que ela **não toca o `docs/STATUS.md`** e lista quais docs `.md` compartilhados (`03`, `04`, `05`, `06`, `AGENTS.md`, `CHANGELOG`s) ela pode mudar; cada um desses tem **um só dono no lote**.
-- **Se um PR de task entrar em conflito** depois de outro merge: o Orquestrador (ou a sessão da task) faz `git merge origin/main` na branch da task e resolve; nunca rebase nem force-push. Se o conflito for só no `STATUS.md`, fica a versão da `main` e as linhas vão para o PR de STATUS.
-- **PR mergeado antes de um commit previsto** (ex.: o código que esperava a spec): o resto vai numa branch nova a partir da `main`, num PR seguinte da mesma task; nunca push numa branch já mergeada.
+- **Se um PR de task entrar em conflito** depois de outro merge: o Orquestrador (ou a sessão da task) faz `git merge origin/staging` na branch da task e resolve; nunca rebase nem force-push. Se o conflito for só no `STATUS.md`, fica a versão da `staging` e as linhas vão para o PR de STATUS.
+- **PR mergeado antes de um commit previsto** (ex.: o código que esperava a spec): o resto vai numa branch nova a partir da `staging`, num PR seguinte da mesma task; nunca push numa branch já mergeada.
+
+### 8.5 Da `staging` para a `main`
+Quando o PO quer aprovar para a produção o que já rodou no staging:
+```bash
+gh pr create --base main --head staging --title "<o que vai para a produção>" --body-file <corpo>
+```
+- **Só por merge commit** (uma regra do GitHub na `main` impõe). Squash e rebase fariam o PR seguinte repetir commits e conflitar.
+- O PO faz o merge. O merge **não atualiza nada**: a versão vai ao ar quando o PO roda o comando na VPS (`03` §7.1, "Como uma versão chega à produção").
+
+### 8.6 Correção urgente em produção
+Só para o que não pode esperar a `staging`:
+1. Branch `fix/<slug>` a partir da `origin/main`, PR **direto para a `main`**, CI verde e merge do PO.
+2. O PO sobe a versão na VPS como urgente, com o motivo (`03` §7.1).
+3. **Logo depois, PR da `main` para a `staging`**, também por merge commit. Com conflito, resolver numa branch criada a partir da `staging`. Enquanto a correção não voltar, o script da produção recusa a versão normal seguinte.
 
 ## Changelog
 | Data | ID | Resumo | Autor |
@@ -408,3 +431,4 @@ Todo PR de task mexia nas mesmas linhas do `STATUS.md` e cada merge deixava os o
 | 2026-12-24 | D-184 | Regra de ouro 10: a compra de fichas com dinheiro real entra na v1.0 (sem saque; só pela cobrança da App Store e do Google Play). Spec e código nas M4-T38 a M4-T40 | Orquestrador (decisão do PO) |
 | 2026-12-26 | D-243 | §8: proteção da `main` no GitHub ligada (PR obrigatório, CI verde, sem force-push), porque o que entra nela passou a ir sozinho para o staging (D-240) | Orquestrador (decisão do PO) |
 | 2026-12-27 | D-245 | Regra de ouro 11: o perfil passa de 1–2 GB para 2 GB; com o site e a borda Caddy, os limites somam 1.092 MB no perfil de 1 GB e não cabem (P-663) | Orquestrador (decisão do PO) |
+| 2026-12-27 | D-271 | §8: `staging` é a branch padrão e a base de toda task; a `main` é a versão aprovada para a produção e só recebe PR da `staging` (merge commit) ou correção urgente, que volta por PR da `main` para a `staging`; task fechada = PR mergeado na `staging` (§2.1, §7.4 e §8, com §8.5 e §8.6 novas). Vale na virada da M4-T50 (D-269) | Backend & Engine Dev (decisão do PO) |

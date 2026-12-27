@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Trava do botão Run workflow do deploy-staging (SEC-R282-05): só passa um commit da main que o ci-backend já testou.
+# Trava do botão Run workflow do deploy-staging (SEC-R282-05): só passa um commit da staging que o ci-backend já testou.
 # Uso: conferir-ci.sh <commit>, num clone com o histórico inteiro, com GH_TOKEN (actions: read), GITHUB_REPOSITORY e
 # DEPLOY_STAGING (a variável do repositório: a pausa vale para o botão também).
 #
-# O ci-backend só roda no push quando um caminho dele muda, então o topo da main pode não ter execução própria. Por isso a
+# O ci-backend só roda no push quando um caminho dele muda, então o topo da staging pode não ter execução própria. Por isso a
 # pergunta não é "este commit ficou verde?", e sim "os arquivos que o ci-backend olha estão, neste commit, iguais aos do
 # último commit que ele aprovou?". Vale mesmo com execução ainda não criada, rodando, vermelha, cancelada ou pulada com
 # `[skip ci]`: nesses casos os arquivos diferem e o botão recusa. A lista vem do próprio ci-backend.yml do commit.
@@ -21,9 +21,9 @@ lista=$(git show "$sha:.github/workflows/ci-backend.yml" | sed -n 's/^ *paths: \
 caminhos=(':(glob).github/workflows/ci-backend.yml')
 while IFS= read -r c; do caminhos+=(":(glob)$c"); done <<<"$lista"
 
-testado=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci-backend.yml/runs?branch=main&event=push&status=success&per_page=1" |
+testado=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci-backend.yml/runs?branch=staging&event=push&status=success&per_page=1" |
   jq -r '.workflow_runs[0].head_sha // ""') || recusar "não consegui perguntar ao GitHub pelo ci-backend"
-[[ $testado =~ ^[0-9a-f]{40}$ ]] || recusar "não há execução verde do ci-backend na main"
+[[ $testado =~ ^[0-9a-f]{40}$ ]] || recusar "não há execução verde do ci-backend na staging"
 echo "último ci-backend verde: $testado; pedido: $sha"
 rc=0
 git diff --quiet "$testado" "$sha" -- "${caminhos[@]}" || rc=$?

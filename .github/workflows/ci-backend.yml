@@ -1,11 +1,14 @@
 name: ci-backend
 on:
   push:
-    branches: [main]
+    branches: [main, staging]
     paths: ["backend/**", "infra/monitor/**", "infra/backup/**", "infra/postgres/**", "infra/docker-compose.yml", "infra/deploy.sh", "infra/test-deploy.sh", "infra/conferir-ci.sh", "infra/smoke.sh", "infra/ci-imagens.sh", "tools/check_coverage.py", ".github/workflows/ci-backend.yml", ".github/workflows/ci-mobile.yml", ".github/workflows/ci-site.yml", ".github/workflows/deploy-staging.yml"]
   # Sem `paths` aqui: um PR em que o workflow nem começa deixaria o `ci-backend-ok`, exigido no merge, esperando para sempre.
   # Quem decide se há o que testar é o job `mudou`, com a mesma lista do push (D-243).
   pull_request:
+    # `edited`: trocar o destino do PR roda o CI de novo (SEC-R287-01). Editar título ou texto também roda: pular os jobs
+    # marcaria o `ci-backend-ok` como pulado, que a proteção aceita, por cima de um resultado vermelho.
+    types: [opened, synchronize, reopened, edited]
 # SEC-R135-03: token só com leitura, sem depender do padrão do repositório.
 permissions:
   contents: read
@@ -17,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (tag v4)
         with:
-          fetch-depth: 2      # no PR, HEAD é o merge com a main e HEAD^1 é a main
+          fetch-depth: 2      # no PR, HEAD é o merge com o destino e HEAD^1 é o destino
       - id: ver
         env:
           EVENTO: ${{ github.event_name }}
@@ -41,9 +44,9 @@ jobs:
             ':(glob).github/workflows/deploy-staging.yml'
           )
           rc=0
-          # PR com destino fora da main roda tudo (SEC-R287-01): o resultado fica preso ao commit, e se o destino virar
-          # main ele leva junto o que a branch de destino já tinha, sem o GitHub rodar o CI de novo.
-          if [[ $EVENTO == pull_request && $DESTINO != main ]]; then rc=1
+          # PR com destino fora da staging e da main roda tudo (SEC-R287-01): o resultado fica preso ao commit, e a
+          # branch de destino pode carregar código que nenhuma das duas tem.
+          if [[ $EVENTO == pull_request && $DESTINO != main && $DESTINO != staging ]]; then rc=1
           elif [[ $EVENTO == pull_request ]]; then git diff --quiet HEAD^1 HEAD -- "${caminhos[@]}" || rc=$?
           fi
           case "$EVENTO:$rc" in
@@ -148,7 +151,7 @@ jobs:
             backend/sim/*.json
           if-no-files-found: ignore
 
-  # O que a proteção da `main` exige (D-243): verde se tudo passou, ou se o PR não mexe nesta parte.
+  # O que a proteção da `staging` e da `main` exige (D-243): verde se tudo passou, ou se o PR não mexe nesta parte.
   ci-backend-ok:
     needs: [mudou, monitor, backup, deploy-script, imagens, build-test]
     if: always()
