@@ -97,7 +97,8 @@ Todos os estilos desligam a ligadura `liga` (`FontFeature.disable('liga')`): no 
 |---|---|
 | Limite no centro da mesa | 4 |
 | Pote | 3 |
-| Stack do oponente, timer | 2 |
+| Seu stack, timer | 2 |
+| Stack do oponente (com 5 no arco, a coluna tem 36 ap: em escala 2, 3 dígitos ocupam 34 ap e os vizinhos encostam) | 1 |
 | Canto das cartas mini | 1 |
 
 Exceção (D-019): o valor das faces em tamanho normal vem **desenhado no sprite** (`faces/face_<v>.png`, §3.3), com glifo próprio de 7×11 px de sprite ampliado por Scale2x, cor dourada (ou `jade400` no −1) sobre canto escurecido com dither. Não passa por `PixelDigits`.
@@ -902,3 +903,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior da mesa; fora dela, n
 | 2026-12-26 | D-239 | §5.2 e §2.1: o anel do timer é `jade400` acima de 5 s (era `gold300`); os avisos de 5 s (âmbar) e 3 s (carmesim, com pulso) ficam como estavam (P-73) | Mobile & Game Feel Dev (decisão do PO) |
 | 2026-12-26 | D-242 | §4.2: a tela de procura vai até a primeira mão começar. Antes só aparecia na fila de mesa cheia, e a espera pelos bots era numa mesa vazia (playtest do PO). Sem mudança de contrato | Mobile & Game Feel Dev |
 | 2026-12-26 | D-244 | §4.1: a recompra para no saldo da carteira e mostra o saldo (antes ia até o teto da sala e o servidor recusava com o tempo correndo). Sem mudança de contrato: o `walletBalance` já vinha na oferta. No mesmo PR: barra de navegação do Android escura e prévia do verso sem achatar no iPad | Mobile & Game Feel Dev |
+| 2026-12-27 | D-249 | §2.3: stack do oponente em escala 1, como o app já desenha (P-36). O PO confirmou no iPhone que dá para ler; nada muda na tela | Orquestrador (decisão do PO) |
