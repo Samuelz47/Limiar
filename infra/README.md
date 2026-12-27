@@ -77,7 +77,7 @@ do proxy (`10.89.10.2`, SEC-T12-06).
 
 O `postgres` (17-alpine) é um serviço do compose no perfil **`db`**: sem `COMPOSE_PROFILES=db` no `.env` ele não sobe, e
 a api sobe sem banco (sem `/api/auth/*`, carteira em memória). Só na rede `internal` (nenhuma porta publicada),
-limite de 512 MB (03 §7; perfil de 1 GB: `PG_MEM_LIMIT=300m` e `PG_SHARED_BUFFERS=64MB`), volume `pgdata`, logs rotacionados.
+limite de 512 MB (03 §7), volume `pgdata`, logs rotacionados.
 
 | Papel | Quem usa | O que pode |
 |---|---|---|
@@ -700,7 +700,7 @@ Cuidados:
 
 Memória: o padrão do `.env` é o perfil de 2 GB do `03` §7 (api com 900 MB, heap de 768 MB), **mesmo numa VPS
 maior**. Não aumente: a meta de capacidade e o teste de carga (M4-T14) medem esse teto, e ele protege os outros
-projetos da máquina. Perfil de 1 GB: `API_HEAP_LIMIT=0x1C200000` e `API_MEM_LIMIT=600m`.
+projetos da máquina.
 
 ## Staging: borda do Coolify (D-181)
 
