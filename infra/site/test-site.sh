@@ -36,7 +36,7 @@ passo "Borda, api de mentira e emissor ACME"
 docker network create --subnet "$net.0/24" --ip-range "$net.128/25" "$id" > /dev/null
 mkdir -p "$tmp/dynamic" "$tmp/pebble"
 cp ../traefik/edge-common.yaml ../traefik/limiar-site.yaml "$tmp/dynamic/"
-sed 's|__LIMIAR_DOMAIN__|staging.limiar.mastsoft.tech|g' ../traefik/limiar.yaml > "$tmp/dynamic/limiar.yaml"
+sed -e 's|__LIMIAR_DOMAIN__|staging.limiar.mastsoft.tech|g' -e 's|__LIMIAR_ROTA__|limiar|g' -e 's|__LIMIAR_API_ALIAS__|limiar-api|g' ../traefik/limiar.yaml > "$tmp/dynamic/limiar.yaml"
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=pebble -addext subjectAltName=DNS:pebble,IP:127.0.0.1 \
   -keyout "$tmp/pebble/key.pem" -out "$tmp/pebble/cert.pem" 2> /dev/null
 cat > "$tmp/pebble/config.json" <<'J'

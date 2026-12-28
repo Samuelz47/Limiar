@@ -2,7 +2,7 @@ name: ci-backend
 on:
   push:
     branches: [main, staging]
-    paths: ["backend/**", "infra/monitor/**", "infra/backup/**", "infra/postgres/**", "infra/docker-compose.yml", "infra/deploy.sh", "infra/test-deploy.sh", "infra/conferir-ci.sh", "infra/smoke.sh", "infra/ci-imagens.sh", "tools/check_coverage.py", ".github/workflows/ci-backend.yml", ".github/workflows/ci-mobile.yml", ".github/workflows/ci-site.yml", ".github/workflows/deploy-staging.yml"]
+    paths: ["backend/**", "infra/monitor/**", "infra/backup/**", "infra/postgres/**", "infra/docker-compose.yml", "infra/deploy.sh", "infra/test-deploy.sh", "infra/conferir-ci.sh", "infra/smoke.sh", "infra/ci-imagens.sh", "infra/conferir-ambiente.sh", "infra/test-conferir-ambiente.sh", "infra/.env*.example", "infra/traefik/**", "infra/cron/**", "infra/install-site.sh", "tools/check_coverage.py", ".github/workflows/ci-backend.yml", ".github/workflows/ci-mobile.yml", ".github/workflows/ci-site.yml", ".github/workflows/deploy-staging.yml"]
   # Sem `paths` aqui: um PR em que o workflow nem começa deixaria o `ci-backend-ok`, exigido no merge, esperando para sempre.
   # Quem decide se há o que testar é o job `mudou`, com a mesma lista do push (D-243).
   pull_request:
@@ -37,6 +37,12 @@ jobs:
             ':(glob)infra/conferir-ci.sh'
             ':(glob)infra/smoke.sh'
             ':(glob)infra/ci-imagens.sh'
+            ':(glob)infra/conferir-ambiente.sh'
+            ':(glob)infra/test-conferir-ambiente.sh'
+            ':(glob)infra/.env*.example'
+            ':(glob)infra/traefik/**'
+            ':(glob)infra/cron/**'
+            ':(glob)infra/install-site.sh'
             ':(glob)tools/check_coverage.py'
             ':(glob).github/workflows/ci-backend.yml'
             ':(glob).github/workflows/ci-mobile.yml'
@@ -84,8 +90,16 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (tag v4)
       - run: bash infra/test-deploy.sh
-  # As imagens como a VPS monta, a migração num PostgreSQL novo e a api respondendo /health (P-780). Sem segredo do GitHub:
-  # o script gera senhas descartáveis e apaga tudo no fim.
+  # Staging e produção na mesma VPS (M4-T45): a conferência do .env da produção, linha por linha, e as duas rotas.
+  ambientes:
+    needs: mudou
+    if: needs.mudou.outputs.roda == 'sim'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (tag v4)
+      - run: bash infra/test-conferir-ambiente.sh
+  # As imagens como a VPS monta, a migração num PostgreSQL novo e a api respondendo /health (P-780), com staging e produção no ar
+  # juntos, atrás do mesmo Traefik (M4-T45). Sem segredo do GitHub: o script gera senhas descartáveis e apaga tudo no fim.
   imagens:
     needs: mudou
     if: needs.mudou.outputs.roda == 'sim'
@@ -153,7 +167,7 @@ jobs:
 
   # O que a proteção da `staging` e da `main` exige (D-243): verde se tudo passou, ou se o PR não mexe nesta parte.
   ci-backend-ok:
-    needs: [mudou, monitor, backup, deploy-script, imagens, build-test]
+    needs: [mudou, monitor, backup, deploy-script, ambientes, imagens, build-test]
     if: always()
     runs-on: ubuntu-latest
     steps:

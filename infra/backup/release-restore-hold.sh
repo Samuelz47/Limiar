@@ -12,6 +12,7 @@
 #   parada     --sem-conferir          pula toda a comparação com as listas: vale a sua palavra
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. ./conferir-ambiente.sh; conferir_ambiente
 
 usage() {
   echo "uso: $0 restaurado --operador <quem> --motivo '<por quê, sem dado pessoal>' [--sem-lista-mais-nova]" >&2

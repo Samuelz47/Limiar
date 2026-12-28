@@ -8,6 +8,9 @@
 # Se o Caddy recusar a configuração nova, o arquivo anterior volta e nada é recarregado.
 set -euo pipefail
 cd "$(dirname "$0")"
+. ./conferir-ambiente.sh; conferir_ambiente
+# O limiar.caddy tem o alias do staging por extenso: instalado daqui, levaria os jogadores da produção para ele.
+[[ $(ambiente_do_env) != Production ]] || { echo "RECUSADO: a borda da produção é o Traefik (infra/traefik/gerar-rota.sh)" >&2; exit 2; }
 
 domain=${1:-${LIMIAR_DOMAIN:-}}
 if [[ -z $domain && -f .env ]]; then

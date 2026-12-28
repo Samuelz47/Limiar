@@ -7,7 +7,8 @@
 #
 # Ordem: backup, código, imagens, drain, monitor, api parada, migração, api nova, conferência. Falhou antes de parar a api: a antiga
 # segue no ar. Falhou depois: volta a imagem anterior (o banco fica como está; as migrações só acrescentam).
-# Nunca libera a trava de restauração (03 §3.8.6) nem mexe no .env, na borda ou no site. Recusa produção.
+# Nunca libera a trava de restauração (03 §3.8.6) nem mexe no .env, na borda ou no site. Só roda com `Staging` ESCRITO no .env: vazio,
+# produção ou o clone da produção são recusados (SEC-R308-03). Projeto e imagem saem do .env, então a limpeza não alcança outro Limiar.
 # Só recebe um commit, e só aceita o que já está na staging do GitHub.
 # O log do Actions é PÚBLICO: para lá vão só as linhas do `diz`. Todo o resto (backup, migração, monitor, smoke) fica em
 # /var/log/limiar-deploy.log, que só o root lê.
@@ -21,6 +22,13 @@ main() {
   [[ $sha =~ ^[0-9a-f]{40}$ ]] || { echo "RECUSADO: o pedido tem de ser só um commit (40 letras)" >&2; exit 2; }
   cd "$(dirname "$(readlink -f "$0")")" || exit 2
   estado=${DEPLOY_STATE_DIR:-/var/lib/limiar-deploy}; registro=${DEPLOY_LOG:-/var/log/limiar-deploy.log}
+  # Antes de tocar em qualquer pasta: na produção, as de estado e de log padrão são as do staging.
+  . ./conferir-ambiente.sh || exit 2
+  local motivo; motivo=$(nao_e_staging)
+  if [[ -n $motivo && $fase == inicio ]]; then echo "RECUSADO: $motivo" >&2; exit 2; fi
+  # Aqui só se chega com o script antigo tendo aceitado o .env: o código já é o novo, os containers ainda não.
+  [[ -z $motivo ]] || falhar "$motivo; a api antiga segue no ar"
+  conferir_ambiente                    # descarta do terminal o que o compose lê
   compose=(${COMPOSE_CMD:-docker compose})
   # Só o root lê a pasta: ela guarda log da api, com dado de mesa (SEC-R282-04). Fora do `if`: no 1º deploy depois desta mudança, a
   # fase de início ainda é a do script antigo. Sem `umask 077` no script inteiro: o `git merge` criaria arquivos que os
@@ -46,12 +54,18 @@ recusar() { diz "RECUSADO: $1"; exit 2; }
 falhar() { diz "FALHOU: $1. Detalhe na VPS: $registro"; exit 1; }
 env_get() { grep -E "^$1=" .env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d "\"'\r"; }
 
+nao_e_staging() { # escreve o motivo da recusa; nada = é staging
+  local ambiente; ambiente=$(ambiente_do_env)
+  if pasta_de_producao; then echo "este deploy é só do staging, e esta é a pasta da produção"
+  elif [[ ! -f .env ]]; then echo "falta infra/.env"
+  elif [[ -z $ambiente ]]; then echo "falta a linha ASPNETCORE_ENVIRONMENT=Staging no infra/.env"
+  elif [[ $ambiente != Staging ]]; then echo "este deploy é só do staging (ASPNETCORE_ENVIRONMENT não é Staging)"
+  fi
+}
+
 preparar() {
   local sha=$1
   diz "pedido: $sha"
-  [[ -f .env ]] || recusar "falta infra/.env"
-  local ambiente; ambiente=$(env_get ASPNETCORE_ENVIRONMENT)
-  [[ -z $ambiente || $ambiente == Staging ]] || recusar "este deploy é só do staging (ASPNETCORE_ENVIRONMENT=$ambiente)"
   # Nomes por extenso (SEC-R282-02): o git prefere uma tag com o mesmo nome de `staging` ou de `origin/staging`.
   git fetch -q --no-tags origin +refs/heads/staging:refs/remotes/origin/staging || falhar "git fetch; a api não foi tocada"
   git merge-base --is-ancestor "$sha" refs/remotes/origin/staging 2>/dev/null || recusar "o commit não está na staging"
@@ -123,7 +137,7 @@ voltar() { # motivo. A api nova não serviu: põe a anterior no ar e sai 1
   diz "FALHOU: $1. Voltando à versão anterior"
   "${compose[@]}" logs --no-color api > "$estado/api-falha.log" 2>&1; chmod 600 "$estado/api-falha.log"
   # A etiqueta também volta, senão o próximo `up` traria de novo a imagem ruim.
-  if "${docker[@]}" tag limiar-api:antes limiar-api:local && "${compose[@]}" up -d api && saudavel; then
+  if "${docker[@]}" tag "$antes" "$imagem" && "${compose[@]}" up -d api && saudavel; then
     diz "a versão anterior está no ar. Log da que falhou: $estado/api-falha.log. Em até 1 hora, corrija ou veja \"Voltar para a imagem anterior\" no README"
   else
     diz "ATENÇÃO: a versão anterior também não subiu. O STAGING ESTÁ FORA DO AR"
@@ -134,11 +148,16 @@ voltar() { # motivo. A api nova não serviu: põe a anterior no ar e sai 1
 trocar() {
   local sha=$1 mesas i rc
   docker=(${DOCKER_CMD:-docker})
+  # A mesma etiqueta que o compose usa; a guardada fica ao lado dela (limiar-api:antes).
+  imagem=$(env_get LIMIAR_API_IMAGE); imagem=${imagem:-limiar-api:local}
+  [[ ${imagem##*/} == *:* ]] || imagem+=:latest
+  antes=${imagem%:*}:antes
+  projeto=$(env_get COMPOSE_PROJECT_NAME); projeto=${projeto:-limiar}
   # A api que está no ar, e não a etiqueta: num deploy que falhou no meio, a etiqueta já pode ser outra.
   local id atual=""; id=$("${compose[@]}" ps -q api 2>/dev/null)
   [[ -z $id ]] || atual=$("${docker[@]}" inspect --format '{{.Image}}' "$id")
   [[ -n $atual ]] || falhar "a api não está no ar; suba à mão antes do deploy automático"
-  "${docker[@]}" tag "$atual" limiar-api:antes || falhar "não guardou a imagem atual; a api antiga segue no ar"
+  "${docker[@]}" tag "$atual" "$antes" || falhar "não guardou a imagem atual; a api antiga segue no ar"
 
   diz "imagens"
   # Sem `--profile`: ele desligaria o COMPOSE_PROFILES=db do .env, e o migrate depende do postgres.
@@ -171,7 +190,7 @@ trocar() {
   ./postgres/verify-roles.sh || voltar "os papéis do banco"
   ./smoke.sh || voltar "o smoke"
   echo "$sha" > "$estado/no-ar"
-  "${docker[@]}" image prune -f --filter label=com.docker.compose.project=limiar >/dev/null   # só as imagens velhas do Limiar
+  "${docker[@]}" image prune -f --filter "label=com.docker.compose.project=$projeto" >/dev/null   # só as imagens velhas deste projeto
   diz "no ar: $sha"
 }
 

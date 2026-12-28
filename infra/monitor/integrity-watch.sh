@@ -68,6 +68,7 @@ set -uo pipefail
 wait_lock=0; [[ ${1:-} == --wait ]] && wait_lock=1
 mode=${1:-}
 cd "$(dirname "$0")/.."
+. ./conferir-ambiente.sh; conferir_ambiente
 
 env_file=${INTEGRITY_ENV_FILE:-.env} # outro arquivo: só nos testes
 env_get() { [[ -f $env_file ]] && grep -E "^$1=" "$env_file" | tail -1 | cut -d= -f2- || true; }

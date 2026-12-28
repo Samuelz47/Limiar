@@ -53,7 +53,7 @@ novo() {
   rm -rf "$t/origem" "$t/vps" "$t/estado"; : > "$t/chamadas"; export CHAMADAS="$t/chamadas" DEPLOY_STATE_DIR="$t/estado" DEPLOY_LOG="$t/deploy.log"
   rm -f "$DEPLOY_LOG"
   git init -q "$t/origem"; mkdir -p "$t/origem/infra"/{backup,monitor,postgres}
-  cp "$here/deploy.sh" "$t/origem/infra/"
+  cp "$here/deploy.sh" "$here/conferir-ambiente.sh" "$here/docker-compose.yml" "$t/origem/infra/"
   for f in backup/pg_dump.sh monitor/integrity-watch.sh postgres/verify-roles.sh smoke.sh; do cp "$t/passo" "$t/origem/infra/$f"; done
   echo .env > "$t/origem/.gitignore"
   mkdir -p "$t/origem/.github/workflows"
@@ -90,7 +90,18 @@ git -C "$t/origem" checkout -q -b outra; echo x > "$t/origem/x"; git -C "$t/orig
 fora=$(git -C "$t/origem" rev-parse HEAD); git -C "$t/vps" fetch -q origin outra
 roda "$fora"; ok "recusa commit fora da staging" '[[ $rc == 2 && ! -s "$CHAMADAS" ]]'
 echo mexido >> "$t/vps/infra/smoke.sh"; roda "$dois"; ok "recusa arquivo alterado à mão" '[[ $rc == 2 && ! -s "$CHAMADAS" ]]'
-novo Production; roda "$dois"; ok "recusa produção" '[[ $rc == 2 && ! -s "$CHAMADAS" ]]'
+# Fora do staging nem a pasta de estado, a trava ou o log são tocados: os caminhos padrão são os do staging.
+recusado='[[ $rc == 2 && $out == RECUSADO* && ! -s "$CHAMADAS" && ! -e $t/estado && ! -e $DEPLOY_LOG && $(git -C "$t/vps" rev-parse HEAD) == "$um" ]]'
+novo Production; roda "$dois"; ok "recusa produção" "$recusado"
+novo; : > "$t/vps/infra/.env"; roda "$dois"; ok "recusa .env sem a linha do ambiente" "$recusado"
+novo; echo ASPNETCORE_ENVIRONMENT= > "$t/vps/infra/.env"; roda "$dois"; ok "recusa ambiente vazio" "$recusado"
+novo; rm -f "${t:?}/vps/infra/.env"; roda "$dois"; ok "recusa sem .env" "$recusado"
+novo; : > "$t/vps/infra/.env"; ASPNETCORE_ENVIRONMENT=Staging roda "$dois"; ok "o ambiente do terminal não vale pelo do .env" "$recusado"
+novo; mkdir -p "$t/prod"; mv "$t/vps" "$t/prod/limiar-prod"; out=$("$t/prod/limiar-prod/infra/deploy.sh" "$dois" 2>&1 </dev/null); rc=$?; mv "$t/prod/limiar-prod" "$t/vps"
+ok "recusa a pasta da produção, mesmo com Staging no .env" "$recusado"
+# No primeiro deploy desta versão, quem aceitou o .env vazio foi o script antigo: o novo para antes de tocar nos containers.
+novo; : > "$t/vps/infra/.env"; out=$("$t/vps/infra/deploy.sh" --continuar "$dois" 3>&1 2>&1 </dev/null); rc=$?
+ok "ambiente vazio na 2ª fase: não toca nos containers" '[[ $rc == 1 && $out == *"api antiga segue no ar"* && ! -s "$CHAMADAS" ]]'
 novo; mkdir -p "$t/estado"; ( flock 9; sleep 3 ) 9>"$t/estado/.trava" & sleep .5; roda "$dois"
 ok "recusa dois deploys ao mesmo tempo" '[[ $rc == 2 && ! -s "$CHAMADAS" ]]'; wait
 
@@ -110,6 +121,12 @@ novo; QUEBRA="run --rm -T migrate" roda "$dois"; ok "migração falhou: volta a 
 novo; DOENTE=1 roda "$dois"; ok "api nova doente: volta a anterior" "$volta"
 novo; SAI_verify_roles=1 roda "$dois"; ok "papéis errados: volta a anterior" "$volta"
 novo; SAI_smoke=1 roda "$dois"; ok "smoke falhou: volta a anterior" "$volta"
+novo; printf 'LIMIAR_API_IMAGE=registro:5000/outra-api:v1\nCOMPOSE_PROJECT_NAME=outro\n' >> "$t/vps/infra/.env"; SAI_smoke=1 roda "$dois"
+ok "o nome da imagem vem do .env" '[[ $rc == 1 ]] && chamou "tag sha256:antiga registro:5000/outra-api:antes" && chamou "tag registro:5000/outra-api:antes registro:5000/outra-api:v1" && ! chamou limiar-api'
+: > "$CHAMADAS"; roda "$dois"; ok "a limpeza é só do projeto do .env" '[[ $rc == 0 && $(grep -c "image prune" "$CHAMADAS") == 1 ]] && grep -qx "docker image prune -f --filter label=com.docker.compose.project=outro" "$CHAMADAS"'
+novo; COMPOSE_PROJECT_NAME=limiar-prod LIMIAR_API_IMAGE=limiar-prod-api:local roda "$dois"
+ok "o terminal não troca o projeto nem a imagem" '[[ $rc == 0 ]] && grep -qx "docker image prune -f --filter label=com.docker.compose.project=limiar" "$CHAMADAS" && chamou "tag sha256:antiga limiar-api:antes" && ! chamou limiar-prod'
+novo; SAI_smoke=1 roda "$dois"
 : > "$CHAMADAS"; roda "$dois"; ok "e o mesmo commit pode ser tentado de novo" '[[ $rc == 0 && $(no_ar) == "$dois" ]]'
 
 # As variáveis são lidas dentro das condições em aspas simples (o `eval` do `ok`).
