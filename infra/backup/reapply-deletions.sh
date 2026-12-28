@@ -37,7 +37,7 @@ fi
 
 # restarting: a api presa pela trava de restauração fica reiniciando.
 if [[ -n $("${compose[@]}" ps --status running --status restarting -q api) ]]; then
-  echo "a api está no ar ou reiniciando: pare-a antes (docker compose stop api). A lista é reaplicada antes de ela abrir" >&2; exit 2
+  echo "a api está no ar ou reiniciando: pare-a antes (./conferir-ambiente.sh docker compose stop api). A lista é reaplicada antes de ela abrir" >&2; exit 2
 fi
 
 echo "Lista gerada em $made, com $got conta(s). Exclusões feitas depois disso não estão nela."

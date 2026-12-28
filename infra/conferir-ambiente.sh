@@ -3,15 +3,18 @@
 # esquecida no .env da produção faria o compose usar o projeto, a imagem ou o BANCO do staging, sem erro nenhum.
 #
 # Dentro dos scripts, logo depois do `cd` para infra/ e antes de ler qualquer variável:
-#   . ./conferir-ambiente.sh; conferir_ambiente            # nos de backup e de exclusões: conferir_ambiente backup
+#   . ./conferir-ambiente.sh; conferir_ambiente            # nos de backup e de exclusões: conferir_ambiente backup <MONITOR>
+#   <MONITOR> = nome da variável do .env com o monitor do cron: a recusa avisa o /fail dele (SEC-R320-03)
 # À mão, na produção, todo comando do compose passa por aqui, porque um script separado não limpa o terminal de quem o chamou:
 #   ./conferir-ambiente.sh                                 # só confere
 #   ./conferir-ambiente.sh docker compose up -d api        # confere e roda o comando com o ambiente limpo
 #
 # É produção quando o .env diz Production ou quando o clone se chama limiar-prod: assim a falta da própria linha do ambiente também é vista.
 # Na produção: descarta as variáveis do terminal (só passam as da lista `limpar_terminal`), exige cada linha do .env com valor
-# diferente do staging e confere o resultado do `docker compose config`, que tem segredos e NUNCA é mostrado.
-# No staging: só descarta do terminal o que o docker-compose.yml lê. .env sem ambiente, ou com nome desconhecido, é recusado.
+# diferente do staging e confere o resultado do `docker compose config`, que tem segredos e NUNCA é mostrado. Com o .env do staging
+# ao lado, segredos, monitores e bot também não podem se repetir (SEC-R320-02).
+# No staging: descarta do terminal o que o docker-compose.yml lê e as variáveis de backup, alerta e deploy, e recusa no .env nome,
+# pasta, endereço ou remoto da produção (SEC-R320-01). .env sem ambiente, ou com nome desconhecido, é recusado.
 # Saída: 2 = recusado, com uma linha para cada problema (nome da variável, nunca o valor).
 
 _ca_pasta=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
@@ -21,6 +24,34 @@ _ca_erro() { printf '%s conferir-ambiente: RECUSADO: %s\n' "$(date -u +%FT%TZ)" 
 # Valor cru: aspas, espaço e CR aparecem, e quem valida os recusa. A última linha vence, como no compose.
 _ca_cru() { [[ -f $1 ]] && grep -E "^$2=" "$1" | tail -1 | cut -d= -f2- || true; }
 _ca_limpo() { _ca_cru "$1" "$2" | tr -d "\"'\r"; }
+# Valor solto, para ACHAR repetição entre os ambientes: lê também o que o compose aceita (`export`, espaço, aspas, comentário).
+_ca_solto() { # arquivo, nome
+  [[ -f $1 ]] || return 0
+  grep -E "^[[:space:]]*(export[[:space:]]+)?$2[[:space:]]*[=:]" "$1" 2>/dev/null | tail -1 | tr -d '\r' |
+    sed -E 's/^[^=:]*[=:][[:space:]]*//' |   # à parte: o `t` de baixo pula quando qualquer troca anterior valeu
+    sed -E -e 's/^"([^"]*)".*$/\1/' -e t -e "s/^'([^']*)'.*\$/\1/" -e t -e 's/[[:space:]]+#.*$//' -e 's/[[:space:]]+$//' || true
+}
+# Imagem sem etiqueta e sem o que o Docker Hub acrescenta: docker.io/library/x é a x (SEC-R320-07).
+_ca_repo() {
+  local r=$1
+  [[ ${r##*/} != *:* ]] || r=${r%:*}
+  r=${r#docker.io/}; r=${r#index.docker.io/}; r=${r#registry-1.docker.io/}
+  echo "${r#library/}"
+}
+_ca_real() { readlink -m -- "$1" 2>/dev/null || printf '%s\n' "$1"; }   # o caminho de verdade, com os links seguidos
+# 0 = os dois valores apontam para o mesmo lugar. Vazio não aponta para nada.
+_ca_mesmo() { # tipo, um, outro
+  local a=$2 b=$3
+  [[ -n $a && -n $b ]] || return 1
+  case $1 in
+    imagem) [[ $(_ca_repo "$a") == "$(_ca_repo "$b")" ]] ;;
+    remoto | bot) [[ ${a%%:*} == "${b%%:*}" ]] ;;
+    url) [[ ${a%/} == "${b%/}" ]] ;;
+    # Uma pasta dentro da outra também não: a limpeza de um ambiente alcançaria o outro.
+    caminho) a=$(_ca_real "$a"); b=$(_ca_real "$b"); [[ $a/ == "${b%/}"/* || $b/ == "${a%/}"/* ]] ;;
+    *) [[ $a == "$b" ]] ;;
+  esac
+}
 
 ambiente_do_env() { _ca_limpo "$_ca_pasta/.env" ASPNETCORE_ENVIRONMENT; }
 pasta_de_producao() { [[ $(basename "$(dirname "$_ca_pasta")") == limiar-prod ]]; }
@@ -53,7 +84,7 @@ _ca_limpar_compose() {
 # Os valores do staging: o padrão daqui e, se o clone dele está ao lado (/srv/limiar), o que o .env dele diz. Lido só como texto.
 _ca_do_staging() { # nome, padrão
   echo "$2"
-  _ca_limpo "$_ca_pasta/../../limiar/infra/.env" "$1"
+  _ca_solto "$_ca_pasta/../../limiar/infra/.env" "$1"
 }
 
 _ca_exige() { # nome, formato, valor do staging, tipo (igual | imagem | caminho | remoto)
@@ -62,15 +93,69 @@ _ca_exige() { # nome, formato, valor do staging, tipo (igual | imagem | caminho 
   [[ -n $v ]] || { _ca_erro "falta $nome no infra/.env"; return 0; }
   [[ $v =~ $2 ]] || { _ca_erro "$nome fora do formato esperado (sem aspas, espaço nem comentário na linha)"; return 0; }
   while IFS= read -r s; do
-    [[ -n $s ]] || continue
-    case $tipo in
-      imagem) [[ ${v%:*} != "${s%:*}" ]] ;;
-      remoto) [[ ${v%%:*} != "${s%%:*}" ]] ;;
-      # Uma pasta dentro da outra também não: a limpeza de um ambiente alcançaria o outro.
-      caminho) s=${s%/}; [[ $v/ != "$s"/* && $s/ != "$v"/* && ! $v -ef $s ]] ;;
-      *) [[ $v != "$s" ]] ;;
-    esac || { _ca_erro "$nome é o do staging"; return 0; }
+    ! _ca_mesmo "$tipo" "$v" "$s" || { _ca_erro "$nome é o do staging"; return 0; }
   done <<<"$(_ca_do_staging "$nome" "$3")"
+}
+
+# Segredos, monitores e bot: com o .env do staging ao lado, nenhum pode se repetir (SEC-R320-02; 03 §7.1). Só o nome é mostrado.
+_ca_conferir_segredos() {
+  local f=$_ca_pasta/../../limiar/infra/.env nome outro v
+  [[ -f $f ]] || return 0
+  for nome in JWT_KEY PLAYER_DIRECTORY_SECRET DEVICE_PEPPER POSTGRES_PASSWORD LIMIAR_OWNER_PASSWORD LIMIAR_APP_PASSWORD \
+    GOOGLE_WEB_CLIENT_SECRET GOOGLE_PURCHASES_SERVICE_ACCOUNT APPLE_PURCHASES_PRIVATE_KEY; do
+    ! _ca_mesmo igual "$(_ca_solto "$_ca_pasta/.env" $nome)" "$(_ca_solto "$f" $nome)" || _ca_erro "$nome é o do staging"
+  done
+  for nome in BACKUP_PING_URL BACKUP_DELETIONS_PING_URL ALERT_HEARTBEAT_URL; do
+    v=$(_ca_solto "$_ca_pasta/.env" $nome)
+    for outro in BACKUP_PING_URL BACKUP_DELETIONS_PING_URL ALERT_HEARTBEAT_URL; do
+      ! _ca_mesmo url "$v" "$(_ca_solto "$f" $outro)" || { _ca_erro "$nome é um monitor do staging"; break; }
+    done
+  done
+  # Token novo do mesmo bot também não serve: o que vem antes do `:` é o bot.
+  ! _ca_mesmo bot "$(_ca_solto "$_ca_pasta/.env" TELEGRAM_BOT_TOKEN)" "$(_ca_solto "$f" TELEGRAM_BOT_TOKEN)" ||
+    _ca_erro "TELEGRAM_BOT_TOKEN é do bot do staging"
+}
+
+# Staging: nada daqui pode ser o da produção (SEC-R320-01, SEC-R324-05). Os dela: os do modelo (.env.producao.example, que o
+# test-conferir-ambiente.sh compara com esta lista) e, se o clone dela está ao lado, os do .env dele. Linha que falta vale o
+# padrão do staging, e não é conferida.
+_ca_conferir_staging() {
+  local f=$_ca_pasta/../../limiar-prod/infra/.env nome tipo padrao v s
+  while read -r nome tipo padrao; do
+    v=$(_ca_solto "$_ca_pasta/.env" "$nome")
+    [[ -n $v ]] || continue
+    while IFS= read -r s; do
+      ! _ca_mesmo "$tipo" "$v" "$s" || { _ca_erro "$nome é o da produção"; break; }
+    done <<<"$(echo "$padrao"; _ca_solto "$f" "$nome")"
+    [[ $nome != *_IP* || $v != 10.89.20.* ]] || _ca_erro "$nome está na sub-rede da produção (10.89.20.0/24)"
+  done <<'DA_PRODUCAO'
+LIMIAR_DOMAIN igual api.limiar.mastsoft.tech
+COMPOSE_PROJECT_NAME igual limiar-prod
+LIMIAR_API_IMAGE imagem limiar-prod-api:local
+LIMIAR_MIGRATE_IMAGE imagem limiar-prod-migrate:local
+LIMIAR_EDGE_NETWORK igual edge-limiar-prod
+LIMIAR_API_ALIAS igual limiar-prod-api
+PROXY_IP igual 10.89.20.2
+API_EDGE_IP igual 10.89.20.10
+BACKUP_DIR caminho /var/backups/limiar-prod
+ALERT_STATE_DIR caminho /var/lib/limiar-prod-monitor
+ALERT_LOG caminho /var/log/limiar-prod-integrity.alerts
+DEPLOY_STATE_DIR caminho /var/lib/limiar-prod-deploy
+DEPLOY_LOG caminho /var/log/limiar-prod-deploy.log
+BACKUP_RCLONE_REMOTE remoto limiar-prod-crypt:dumps
+DA_PRODUCAO
+}
+
+# Staging: a variável de outro ambiente que ficou no terminal mandaria o dump, o alerta ou o registro para o lugar errado. Vale o
+# .env. Passa só o BACKUP_LOCK_WAIT, com que o deploy manda esperar o backup em andamento.
+_ca_limpar_scripts() {
+  local v
+  for v in $(compgen -e); do
+    case $v in
+      BACKUP_LOCK_WAIT) ;;
+      BACKUP_* | ALERT_* | DEPLOY_STATE_DIR | DEPLOY_LOG) unset "$v" 2>/dev/null || true ;;
+    esac
+  done
 }
 
 _ca_conferir_env() { # [backup]
@@ -101,6 +186,7 @@ _ca_conferir_env() { # [backup]
   if [[ ${1:-} == backup || -n $(_ca_cru "$_ca_pasta/.env" BACKUP_RCLONE_REMOTE) ]]; then
     _ca_exige BACKUP_RCLONE_REMOTE '^[A-Za-z0-9_][A-Za-z0-9_-]*:' limiar-crypt:dumps remoto
   fi
+  _ca_conferir_segredos
 }
 
 # YAML do `docker compose config` → uma linha `caminho=valor` por chave, `caminho[]=valor` por item de lista.
@@ -144,22 +230,37 @@ _ca_conferir_config() {
   _ca_igual "o IP da borda" services.api.environment.ForwardedHeaders__KnownProxies__0 "$(_ca_cru "$_ca_pasta/.env" PROXY_IP)"
 }
 
-conferir_ambiente() { # [backup]
+# A recusa não pode ser calada para um cron (SEC-R320-03): avisa o /fail do monitor dele, lido só do .env. O endereço vai ao curl
+# pelo stdin, fora da linha de comando.
+_ca_recusar() { # [nome da variável do monitor]
+  local url=""
+  [[ -z ${1:-} ]] || url=$(_ca_solto "$_ca_pasta/.env" "$1")
+  [[ -z $url ]] || curl -q -fsS -m 10 -o /dev/null -K - <<<"url = \"${url%/}/fail\"" >/dev/null 2>&1 || true
+  exit 2
+}
+
+conferir_ambiente() { # [backup] [monitor]
+  set +x # o `bash -x` de um diagnóstico escreveria o resultado do compose, com os segredos (SEC-R320-06)
+  _ca_erros=0
   if ! pasta_de_producao; then
     # Sem .env (máquina de desenvolvimento, testes) não há ambiente a confundir: o próprio compose recusa subir.
     [[ -f $_ca_pasta/.env ]] || return 0
     case $(ambiente_do_env) in
-      Staging | Development) _ca_limpar_compose; return 0 ;;
+      Staging | Development)
+        _ca_limpar_compose
+        [[ $(ambiente_do_env) != Staging ]] || _ca_limpar_scripts
+        _ca_conferir_staging
+        (( _ca_erros == 0 )) || _ca_recusar "${2:-}"
+        return 0 ;;
       Production) ;;
-      "") _ca_erro "falta ASPNETCORE_ENVIRONMENT no infra/.env (Staging ou Production)"; exit 2 ;;
-      *) _ca_erro "ASPNETCORE_ENVIRONMENT desconhecido no infra/.env: os nomes são Staging e Production"; exit 2 ;;
+      "") _ca_erro "falta ASPNETCORE_ENVIRONMENT no infra/.env (Staging ou Production)"; _ca_recusar "${2:-}" ;;
+      *) _ca_erro "ASPNETCORE_ENVIRONMENT desconhecido no infra/.env: os nomes são Staging e Production"; _ca_recusar "${2:-}" ;;
     esac
   fi
   limpar_terminal
-  _ca_erros=0
   _ca_conferir_env "${1:-}"
   (( _ca_erros )) || _ca_conferir_config
-  (( _ca_erros == 0 )) || exit 2
+  (( _ca_erros == 0 )) || _ca_recusar "${2:-}"
 }
 
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then

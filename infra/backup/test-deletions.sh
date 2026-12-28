@@ -250,7 +250,7 @@ check "restaurado, destino ilegível: registra que não conferiu" 1 "$(grep -c '
 for st in running restarting; do
   for k in parada restaurado; do
     reset; list_at "$beat"; refused "$k com a api $st" 3 "$(FAKE_API_STATE=$st release "$k" "${who[@]}")"
-    says "$k com a api $st: manda parar" "O que fazer: docker compose stop api"
+    says "$k com a api $st: manda parar" "O que fazer: ./conferir-ambiente.sh docker compose stop api"
   done
 done
 reset; refused "restaurado com --sem-conferir" 2 "$(release restaurado "${who[@]}" --sem-conferir)"

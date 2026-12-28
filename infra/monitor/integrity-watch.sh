@@ -69,7 +69,9 @@ set -uo pipefail
 wait_lock=0; [[ ${1:-} == --wait ]] && wait_lock=1
 mode=${1:-}
 cd "$(dirname "$0")/.."
-. ./conferir-ambiente.sh; conferir_ambiente
+# `|| exit`: sem `set -e`, a rodada seguiria com os padrões do staging se o arquivo faltasse (SEC-R320-04).
+. ./conferir-ambiente.sh || exit 2
+conferir_ambiente "" ALERT_HEARTBEAT_URL
 
 env_file=${INTEGRITY_ENV_FILE:-.env} # outro arquivo: só nos testes
 env_get() { [[ -f $env_file ]] && grep -E "^$1=" "$env_file" | tail -1 | cut -d= -f2- || true; }
@@ -264,7 +266,7 @@ compose_msg() {
   (( m_unread )) && notes+="(contadores não lidos: /admin/integrity sem resposta) "
   (( m_corrupt )) && notes+="(havia alerta pendente ilegível: confira o log local de alertas) "
   (( m_late )) && notes+="(atrasado: envio anterior não confirmado) "
-  printf '%s' "ALERTA INV-02 [$name] ${logs_part:+log: ${logs_part}}${counters_part:+contadores: ${counters_part}}${notes}(detalhe no log da api: docker compose logs api | grep 'ALERTA INV-02')"
+  printf '%s' "ALERTA INV-02 [$name] ${logs_part:+log: ${logs_part}}${counters_part:+contadores: ${counters_part}}${notes}(detalhe no log da api: ./conferir-ambiente.sh docker compose logs api | grep 'ALERTA INV-02')"
 }
 
 # Soma o que esta rodada achou ao registro.
