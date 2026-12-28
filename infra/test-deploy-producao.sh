@@ -101,9 +101,12 @@ novo() {
 roda() { grava_falso; out=$("$prod/infra/deploy-producao.sh" "$@" 2>&1 </dev/null); rc=$?; }
 a_mao() { # respostas, argumentos…
   local r=$1 cmd; shift; grava_falso
-  cmd=$(printf '%q ' "$prod/infra/deploy-producao.sh" "$@")
+  # O código de saída é gravado pelo próprio terminal: o do `script` não é o do comando em todo Linux.
+  cmd="$(printf '%q ' "$prod/infra/deploy-producao.sh" "$@"); echo \$? > $(printf %q "$t/saiu")"
+  rm -f "$t/saiu"
   # Substituição de processo, e não pipe: o teste não espera o `sleep` que segura a entrada aberta.
-  out=$(SHELL=$bash_real script -qec "$cmd" /dev/null < <(exec 2>/dev/null; printf '%s\n' "$r"; sleep 20) 2>&1); rc=$?; out=${out//$'\r'/}
+  SHELL=$bash_real script -qec "$cmd" /dev/null > "$t/tela" 2>&1 < <(exec 2>/dev/null; [[ -n ${SEM_DIGITAR:-} ]] || printf '%s\n' "$r"; exec sleep 20)
+  rc=$(cat "$t/saiu" 2>/dev/null || echo sem-saida); out=$(cat "$t/tela"); out=${out//$'\r'/}
 }
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1 (rc=$rc)"; sed 's/^/     /' <<<"$out"; fails=$((fails + 1)); fi; }
 chamou() { grep -qF -- "$1" "$t/chamadas"; }
@@ -166,8 +169,7 @@ prazo_curto() { sed 's/^PRAZO_CONFIRMACAO=600/PRAZO_CONFIRMACAO=2/' "$o/infra/de
 novo; prazo_curto; tres=$(salva prazo); no_staging "$tres"; m3=$(promove)
 git -C "$prod" fetch -q origin main; git -C "$prod" merge -q --ff-only "$m3"; um=$m3
 echo x > "$o/backend/b"; quatro=$(salva quatro); no_staging "$quatro"; m4=$(promove); VERDE_STAGING=$quatro; : > "$t/chamadas"; grava_falso
-# O código de saída é gravado pelo próprio terminal: o do `script` sem nada digitado não é o do comando em todo Linux.
-out=$({ sleep 8; } | SHELL=$bash_real script -qec "$(printf '%q ' "$prod/infra/deploy-producao.sh" "$m4"); echo \$? > $(printf %q "$t/saiu")" /dev/null 2>&1); rc=$(cat "$t/saiu")
+SEM_DIGITAR=1 a_mao x "$m4"
 recusa "sem resposta no prazo: recusa" "sem resposta em"
 grava_falso; ok "e a trava é solta" 'flock -n "$t/estado/.trava" true'
 
