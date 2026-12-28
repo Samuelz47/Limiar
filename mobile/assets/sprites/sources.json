@@ -99,13 +99,10 @@
   },
   "icons/allin.png": {
     "trilha": "C",
-    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
-    "seed": 2863877524,
-    "variacao": "r2 v3",
-    "prompt": "pixel art game item icon of a tall tower of gold poker chips with an arrow pointing up, single isolated object, front view, detailed, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels",
-    "negativo": "person, character, figure, people, hood, face, body, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
-    "render": "1024x1024",
-    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+    "modelo": "OpenAI Image Generation",
+    "variacao": "A",
+    "descricao": "Coroa e pilhas de fichas vermelhas",
+    "pos": "Recorte individual, redução Lanczos para 64×64 com alpha binário e quantização para as 24 cores do jogo."
   },
   "icons/back.png": {
     "trilha": "C",
@@ -120,25 +117,17 @@
   },
   "icons/bet.png": {
     "trilha": "C",
-    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
-    "seed": 2852270152,
-    "variacao": "p57 v2",
-    "prompt": "pixel art game item icon of a short stack of gold poker chips with a bold plus sign above it, single isolated object, front view, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels, readable at small size",
-    "negativo": "person, character, figure, people, hood, face, body, creature, animal, robot, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
-    "render": "1024x1024",
-    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900",
-    "retoque": "'+' esmeralda no lugar da espada desenhado por código (scripts/p57_symbols.py do pipeline de assets)"
+    "modelo": "OpenAI Image Generation",
+    "variacao": "A",
+    "descricao": "Seta dourada para cima sobre fichas verdes",
+    "pos": "Recorte individual, redução Lanczos para 64×64 com alpha binário e quantização para as 24 cores do jogo."
   },
   "icons/call.png": {
     "trilha": "C",
-    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
-    "seed": 4118115358,
-    "variacao": "p57 v2",
-    "prompt": "pixel art game item icon of two equal stacks of gold poker chips side by side with a small equals sign between them, single isolated object, front view, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels, readable at small size",
-    "negativo": "person, character, figure, people, hood, face, body, creature, animal, robot, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
-    "render": "1024x1024",
-    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900",
-    "retoque": "'=' dourado no centro da ficha desenhado por código (scripts/p57_symbols.py do pipeline de assets)"
+    "modelo": "OpenAI Image Generation",
+    "variacao": "A",
+    "descricao": "Sinal de igual dourado sobre fichas verdes",
+    "pos": "Recorte individual, redução Lanczos para 64×64 com alpha binário e quantização para as 24 cores do jogo."
   },
   "icons/check.png": {
     "trilha": "C",
@@ -163,13 +152,10 @@
   },
   "icons/coin.png": {
     "trilha": "C",
-    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
-    "seed": 3385050740,
-    "variacao": "r1 v1",
-    "prompt": "pixel art, game asset, flat shading, limited palette, dark graphite and deep emerald green with matte gold accents, clean 1px dark outline, light from top-left, crisp pixels, no anti-aliasing, no gradients, centered, plain flat background, tiny UI icon, round gold coin seen from the front with a notch rim, single object, bold simple silhouette, readable at 16x16, isolated on solid flat medium gray background",
-    "negativo": "photo, realistic, 3d render, blurry, smooth gradient, anti-aliasing, glow, neon, rainbow, text, letters, watermark, signature, logo, frame border, brand, character, face, hands, busy background, noise, jpeg artifacts",
-    "render": "1024x1024",
-    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+    "modelo": "OpenAI Image Generation",
+    "variacao": "B",
+    "descricao": "Moeda dourada com gema verde",
+    "pos": "Recorte individual, redução Lanczos para 64×64 com alpha binário e quantização para as 24 cores do jogo."
   },
   "icons/confirm.png": {
     "trilha": "C",
@@ -224,13 +210,10 @@
   },
   "icons/half_pot.png": {
     "trilha": "C",
-    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
-    "seed": 2803118218,
-    "variacao": "p57 v1",
-    "prompt": "pixel art game item icon of a round gold pot of coins cut exactly in half, only the left half visible, flat side clean and straight, single isolated object, front view, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels, readable at small size",
-    "negativo": "person, character, figure, people, hood, face, body, creature, animal, robot, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
-    "render": "1024x1024",
-    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+    "modelo": "OpenAI Image Generation",
+    "variacao": "A",
+    "descricao": "Caldeirão verde com poucas moedas",
+    "pos": "Recorte individual, redução Lanczos para 64×64 com alpha binário e quantização para as 24 cores do jogo."
   },
   "icons/hit.png": {
     "trilha": "C",
@@ -275,13 +258,10 @@
   },
   "icons/pot.png": {
     "trilha": "C",
-    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
-    "seed": 4225286104,
-    "variacao": "p57 v1",
-    "prompt": "pixel art game item icon of a round gold pot overflowing with coins, single isolated object, front view, bold simple shapes, thick dark outline, centered, muted palette of dark graphite, deep emerald green and matte gold, light from top left, plain flat light gray background, sharp pixels, readable at small size",
-    "negativo": "person, character, figure, people, hood, face, body, creature, animal, robot, sprite sheet, multiple objects, collection, set, grid, tiles, ground shadow, drop shadow, scenery, frame, border, text, letters, numbers, watermark, logo, 3d render, realistic, photo, blurry, gradient background",
-    "render": "1024x1024",
-    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+    "modelo": "OpenAI Image Generation",
+    "variacao": "A",
+    "descricao": "Caldeirão verde cheio de moedas",
+    "pos": "Recorte individual, redução Lanczos para 64×64 com alpha binário e quantização para as 24 cores do jogo."
   },
   "icons/rebuy.png": {
     "trilha": "C",
@@ -348,13 +328,10 @@
   },
   "icons/stay.png": {
     "trilha": "C",
-    "modelo": "SDXL base 1.0 + LoRA nerijs/pixel-art-xl + VAE sdxl-vae-fp16-fix (ComfyUI, 30 steps, CFG 7, dpmpp_2m karras)",
-    "seed": 3265516213,
-    "variacao": "r1 v1",
-    "prompt": "pixel art, game asset, flat shading, limited palette, dark graphite and deep emerald green with matte gold accents, clean 1px dark outline, light from top-left, crisp pixels, no anti-aliasing, no gradients, centered, plain flat background, tiny UI icon, open hand palm facing forward, flat, stop gesture, single object, bold simple silhouette, readable at 16x16, isolated on solid flat medium gray background",
-    "negativo": "photo, realistic, 3d render, blurry, smooth gradient, anti-aliasing, glow, neon, rainbow, text, letters, watermark, signature, logo, frame border, brand, character, face, busy background, noise, jpeg artifacts",
-    "render": "1024x1024",
-    "pos": "padrão D: unsharp + redução BOX direto ao tamanho final, quantizado p/ paleta (24 tokens), alpha 0/255, contorno ink900"
+    "modelo": "OpenAI Image Generation",
+    "variacao": "D",
+    "descricao": "Luva verde com losango dourado",
+    "pos": "Recorte individual, redução Lanczos para 64×64 com alpha binário e quantização para as 24 cores do jogo."
   },
   "icons/timer.png": {
     "trilha": "C",
@@ -441,5 +418,68 @@
     "trilha": "B",
     "metodo": "script Pillow (scripts/m4t6_rewards.py do pipeline de assets)",
     "variacao": "selo A (o B, carimbo vazado, foi descartado pelo PO)"
+  },
+  "avatars/avatar_phoenix.png": {
+    "trilha": "C",
+    "modelo": "OpenAI Image Generation",
+    "variacao": "A",
+    "descricao": "Fênix de frente com asas de fogo",
+    "pos": "Recorte individual, redução Lanczos para 64×64 com alpha binário e quantização para as 24 cores do jogo."
+  },
+  "avatars/avatar_dragon.png": {
+    "trilha": "C",
+    "modelo": "OpenAI Image Generation",
+    "variacao": "A",
+    "descricao": "Dragão de origami de frente com chifres dourados e dobras vermelhas",
+    "pos": "Recorte individual, redução Lanczos para 64×64 com alpha binário e quantização para as 24 cores do jogo."
+  },
+  "avatars/avatar_astronaut.png": {
+    "trilha": "C",
+    "modelo": "OpenAI Image Generation",
+    "variacao": "B",
+    "descricao": "Capacete de astronauta com o Portal refletido no visor",
+    "pos": "Recorte individual, redução Lanczos para 64×64 com alpha binário e quantização para as 24 cores do jogo."
+  },
+  "backs/back_matte_gold.png": {
+    "trilha": "C",
+    "modelo": "OpenAI Image Generation",
+    "variacao": "D",
+    "descricao": "Dragão dourado ao redor de uma estrela",
+    "pos": "Recorte individual, redução Lanczos para 112×160 e quantização para as 24 cores do jogo."
+  },
+  "backs/back_matte_gold_mini.png": {
+    "trilha": "C",
+    "modelo": "OpenAI Image Generation",
+    "variacao": "D",
+    "descricao": "Dragão dourado ao redor de uma estrela",
+    "pos": "Recorte individual, redução Lanczos para 56×80 e quantização para as 24 cores do jogo."
+  },
+  "backs/back_stained_glass.png": {
+    "trilha": "C",
+    "modelo": "OpenAI Image Generation",
+    "variacao": "D",
+    "descricao": "Rosa vermelha com espinhos dourados em vitral oval",
+    "pos": "Recorte individual, redução Lanczos para 112×160 e quantização para as 24 cores do jogo."
+  },
+  "backs/back_stained_glass_mini.png": {
+    "trilha": "C",
+    "modelo": "OpenAI Image Generation",
+    "variacao": "D",
+    "descricao": "Rosa vermelha com espinhos dourados em vitral oval",
+    "pos": "Recorte individual, redução Lanczos para 56×80 e quantização para as 24 cores do jogo."
+  },
+  "backs/back_constellation.png": {
+    "trilha": "C",
+    "modelo": "OpenAI Image Generation",
+    "variacao": "D",
+    "descricao": "Rosa dos ventos com estrelas conectadas e órbitas verdes",
+    "pos": "Recorte individual, redução Lanczos para 112×160 e quantização para as 24 cores do jogo."
+  },
+  "backs/back_constellation_mini.png": {
+    "trilha": "C",
+    "modelo": "OpenAI Image Generation",
+    "variacao": "D",
+    "descricao": "Rosa dos ventos com estrelas conectadas e órbitas verdes",
+    "pos": "Recorte individual, redução Lanczos para 56×80 e quantização para as 24 cores do jogo."
   }
 }

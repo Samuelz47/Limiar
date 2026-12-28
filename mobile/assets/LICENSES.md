@@ -5,8 +5,7 @@
 | Arquivos | Origem |
 |---|---|
 | `sprites/faces/face_<v>.png`, `face_<v>_mini.png` | Montados em código a partir de 1 moldura e 1 lua gerados por IA; fase da lua, halo do 7, anel do −1 e numerais (fonte bitmap 7×11 própria) desenhados em código |
-| `sprites/backs/back_constellation*`, `back_stained_glass*`, `back_matte_gold*` | Gerados por IA e pós-processados |
-| `sprites/avatars/avatar_*.png` (8) | Gerados por IA e pós-processados |
+| `sprites/avatars/avatar_{cat,fox,owl,robot,wolf}.png` (5) | Gerados por IA e pós-processados |
 
 - Modelo: Stable Diffusion XL Base 1.0 (Stability AI, licença CreativeML Open RAIL++-M) + VAE `madebyollin/sdxl-vae-fp16-fix`.
 - LoRA: `nerijs/pixel-art-xl` (Hugging Face; o [card](https://huggingface.co/nerijs/pixel-art-xl) declara CreativeML Open RAIL-M). VAE: o [card](https://huggingface.co/madebyollin/sdxl-vae-fp16-fix) declara MIT. Texto e exigências das duas RAIL em "Licenças dos modelos de imagem", abaixo.
@@ -97,11 +96,21 @@ As imagens também não devem servir de dado de treino para outro modelo que imi
 | `sprites/backs/back_diamonds*`, `back_waves*`, `back_eclipse*`, `back_portal*` | Trilha B: desenhados por código neste repositório (`tools/gen_card_backs.py`) |
 | `sprites/backs/back_plain*`, `chips/*`, `table/felt_border_9slice.png`, `fx/*`, `brand/wordmark_limiar.png` | Trilha B: desenhados por código (script Pillow do pipeline externo de assets) |
 | `sprites/rewards/*` (8) | Trilha B: desenhados por código (`scripts/m4t6_rewards.py` do pipeline externo); as luas reaproveitam a lua gerada por IA das faces, com a fase feita em código |
-| `sprites/icons/*` (22) | Trilha C: gerados por IA em 1024 px, reduzidos e retocados; 64×64 px ("padrão D", 2× o `docs/05`) |
+| Demais ícones em `sprites/icons/` (22) | Trilha C: gerados por IA em 1024 px, reduzidos e retocados; 64×64 px ("padrão D", 2× o `docs/05`) |
 | `sprites/brand/app_icon_32.png`, `art/app_icon_1024.png` | Trilha C, **exceção aprovada pelo PO**: imagem comum, sem pixelar nem quantizar (64×64 por Lanczos); fora das checagens de paleta/alpha |
 
-- Seed, prompt e pós-processamento por arquivo: `sprites/sources.json` (fora do bundle do app). Validação: `tools/check_sprites.py` (CI).
+- Dados de geração disponíveis e pós-processamento por arquivo: `sprites/sources.json` (fora do bundle do app). Validação: `tools/check_sprites.py` (CI).
 - Paleta: `palette.gpl` (24 tokens de `docs/05` §2.1 + 6 cinzas de rampa para a borda da mesa e `fx/`).
+
+## Artes selecionadas para a mesa e a loja
+
+As imagens abaixo foram geradas com OpenAI Image Generation a partir de referências do Limiar. Os recortes foram reduzidos com Lanczos e quantizados para as 24 cores do jogo. As variantes e descrições ficam em `sprites/sources.json`. A ferramenta não forneceu sementes.
+
+| Arquivos | Dimensões |
+|---|---|
+| `sprites/icons/{stay,coin,allin,pot,half_pot,bet,call}.png` | 64×64 |
+| `sprites/avatars/avatar_{phoenix,dragon,astronaut}.png` | 64×64 |
+| `sprites/backs/back_{matte_gold,stained_glass,constellation}.png` e respectivos `_mini.png` | 112×160 e 56×80 |
 
 ## SFX gerados por IA (M3-T14)
 
