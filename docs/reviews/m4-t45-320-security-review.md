@@ -12,13 +12,30 @@ Os dois Médios só causam dano quando a produção existir na VPS. Hoje ela nã
 
 ## Antes do merge
 
-1. **A M4-T41 terminou na VPS.** O merge dispara o deploy do staging.
-2. **O PO confere a linha do ambiente** no `.env` do staging:
+1. **Ninguém está mexendo na VPS na hora do merge.** A M4-T41 pode ficar para depois, desde que a sessão dela confirme que está parada **antes do passo 4** do roteiro "Site público", sem comando rodando. Ela só retoma quando o deploy terminar com `no ar: <commit>`. Se o deploy falhar, o site não é publicado até o staging ser conferido (o motivo está em "Por que não precisa esperar a M4-T41").
+2. **A linha do ambiente está no `.env` do staging:** `ASPNETCORE_ENVIRONMENT=Staging`. Conferida em 2026-12-28 pelo Orquestrador, só com leitura; esta revisão não acessou a VPS. Se alguém mudar o `.env` antes do merge, conferir de novo:
    ```bash
    grep -E '^ASPNETCORE_ENVIRONMENT=' /srv/limiar/infra/.env
    ```
-   Tem de sair `ASPNETCORE_ENVIRONMENT=Staging`. Se não sair nada, acrescentar a linha antes do merge.
 3. **CI verde no commit que entra.** Está verde em `fb330ed`; commit novo pede CI novo e a leitura do que mudou.
+
+## Por que não precisa esperar a M4-T41
+
+A primeira versão desta revisão pedia a M4-T41 terminada. A condição mudou no mesmo dia, depois da leitura do roteiro do site com o código do #320:
+
+| Ponto | Com o #320 no staging |
+|---|---|
+| Passos 4 a 6 do roteiro | O texto não muda |
+| `publicar.sh`, `smoke-site.sh`, compose e rota do site | O #320 não altera nenhum deles, e nenhum chama a conferência |
+| `COMPOSE_PROFILES` e o resto do `infra/.env` | Não chegam ao site: ele é outro projeto (`limiar-site`), na pasta `infra/site`, com valores em `~/limiar-site.env` |
+| Rede e IP do site | `edge-limiar` e `10.89.10.11`, os mesmos |
+| `limiar.yaml` já instalado na borda | O deploy não mexe nele, e a rota gerada é idêntica: não precisa reinstalar |
+| `install-site.sh` | Não faz parte deste roteiro. É da borda Caddy, e não se usa no staging |
+| `smoke.sh` (passo 5) e lista de exclusões (passo 3) | Passam a exigir a linha do ambiente, que está lá |
+
+O ensaio completo do site (`site/test-site.sh`) está verde no CI do #320. O PR não muda o servidor nem traz migração.
+
+O risco que sobra é de **simultaneidade**: o deploy troca o código da pasta e reinicia a api. No meio dos passos 4 e 5, uma versão do site poderia sair de código misturado, ou o `smoke.sh` falhar sem defeito real. A condição 1 cobre isso.
 
 ## Se a linha faltar e o merge acontecer
 
