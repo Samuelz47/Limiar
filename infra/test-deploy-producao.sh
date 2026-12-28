@@ -166,7 +166,8 @@ prazo_curto() { sed 's/^PRAZO_CONFIRMACAO=600/PRAZO_CONFIRMACAO=2/' "$o/infra/de
 novo; prazo_curto; tres=$(salva prazo); no_staging "$tres"; m3=$(promove)
 git -C "$prod" fetch -q origin main; git -C "$prod" merge -q --ff-only "$m3"; um=$m3
 echo x > "$o/backend/b"; quatro=$(salva quatro); no_staging "$quatro"; m4=$(promove); VERDE_STAGING=$quatro; : > "$t/chamadas"; grava_falso
-out=$(SHELL=$bash_real script -qec "$(printf '%q ' "$prod/infra/deploy-producao.sh" "$m4")" /dev/null < <(exec 2>/dev/null; sleep 8) 2>&1); rc=$?
+# O código de saída é gravado pelo próprio terminal: o do `script` sem nada digitado não é o do comando em todo Linux.
+out=$({ sleep 8; } | SHELL=$bash_real script -qec "$(printf '%q ' "$prod/infra/deploy-producao.sh" "$m4"); echo \$? > $(printf %q "$t/saiu")" /dev/null 2>&1); rc=$(cat "$t/saiu")
 recusa "sem resposta no prazo: recusa" "sem resposta em"
 grava_falso; ok "e a trava é solta" 'flock -n "$t/estado/.trava" true'
 
