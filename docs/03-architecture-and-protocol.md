@@ -1871,11 +1871,11 @@ Estimativas (devem ser validadas no teste de carga em `04`): mesa ≈ 30 KB, con
 
 ### 7.1 Servidor de produção (P-793, D-267)
 
-**Estado:** desenho pronto, nada montado. As tasks são a M4-T45 a M4-T51 (`06`). **Decisão do PO em 2026-12-27 (P-797, confirmada na P-802):** produção na **mesma VPS do staging**, com a api em `api.limiar.mastsoft.tech`, e uma branch para cada ambiente: `staging` protegida para o staging, `main` para a produção. **Há veto do Security a montar a produção ali** até as condições do fim desta seção estarem conferidas (D-268). O que foi comparado e as condições dessa escolha estão no fim desta seção.
+**Estado:** o repositório já comporta os dois ambientes (M4-T45); na VPS, nada montado. As tasks são a M4-T45 a M4-T51 (`06`). **Decisão do PO em 2026-12-27 (P-797, confirmada na P-802):** produção na **mesma VPS do staging**, com a api em `api.limiar.mastsoft.tech`, e uma branch para cada ambiente: `staging` protegida para o staging, `main` para a produção. **Há veto do Security a montar a produção ali** até as condições do fim desta seção estarem conferidas (D-268). O que foi comparado e as condições dessa escolha estão no fim desta seção.
 
 #### Nomes próprios
 
-Hoje o `infra/` só comporta um Limiar por máquina. Uma segunda cópia com os mesmos nomes não sobe ao lado do staging, ela o **substitui**: o compose reconhece o ambiente pelo nome do projeto, então um `up` na segunda pasta recriaria os containers do staging com o `.env` da produção, em cima do banco do staging. Ter uma branch por ambiente **não** evita isso: a colisão é na máquina, não no git (M4-T45). Por isso tudo tem nome próprio, que continua valendo se a produção mudar de VPS um dia.
+Uma segunda cópia do Limiar na mesma máquina, com os mesmos nomes, não sobe ao lado do staging, ela o **substitui**: o compose reconhece o ambiente pelo nome do projeto, então um `up` na segunda pasta recriaria os containers do staging com o `.env` da produção, em cima do banco do staging. Ter uma branch por ambiente **não** evita isso: a colisão é na máquina, não no git (M4-T45). Por isso tudo tem nome próprio, que continua valendo se a produção mudar de VPS um dia.
 
 | O quê | Staging (não muda) | Produção | Como se separa |
 |---|---|---|---|
@@ -1883,22 +1883,22 @@ Hoje o `infra/` só comporta um Limiar por máquina. Uma segunda cópia com os m
 | Pasta do código e `.env` | `/srv/limiar` | `/srv/limiar-prod` | um clone por ambiente |
 | Branch do GitHub | `staging` (M4-T50) | `main` | cada pasta segue a sua |
 | Projeto do compose | `limiar` | `limiar-prod` | `COMPOSE_PROJECT_NAME` no `.env`, que vence o `name:` do arquivo. Separa também o volume `pgdata` e a rede `internal` |
-| Imagens | `limiar-api`, `limiar-migrate` | `limiar-prod-api`, `limiar-prod-migrate` | `LIMIAR_API_IMAGE` e `LIMIAR_MIGRATE_IMAGE` já existem; **falta** o `deploy.sh` deixar de citar `limiar-api` por extenso. Com a mesma etiqueta, um build do staging entraria na produção no próximo `up` |
-| Rede da borda | `edge-limiar` | `edge-limiar-prod`, com sub-rede própria | **falta:** o nome é fixo no compose |
+| Imagens | `limiar-api`, `limiar-migrate` | `limiar-prod-api`, `limiar-prod-migrate` | `LIMIAR_API_IMAGE` e `LIMIAR_MIGRATE_IMAGE` no `.env`; o `deploy.sh` lê o nome dali. Com a mesma etiqueta, um build do staging entraria na produção no próximo `up` |
+| Rede da borda | `edge-limiar` | `edge-limiar-prod`, com sub-rede própria | `LIMIAR_EDGE_NETWORK` (sem a linha, `edge-limiar`) |
 | IPs fixos (borda e api) | os de hoje | outros, na sub-rede nova | `PROXY_IP` e `API_EDGE_IP` já existem. `PROXY_IP` errado junta todos os jogadores num IP só |
-| Alias da api | `limiar-api` | `limiar-prod-api` | **falta:** fixo no compose e nas rotas. Repetido na mesma rede, a borda dividiria os jogadores entre os dois servidores |
-| Rota | `limiar.yaml` | `limiar-prod.yaml` | **falta:** só o domínio é trocado no modelo. Os nomes de rota, serviço e middleware também têm de ser outros, porque valem para todos os arquivos da pasta |
+| Alias da api | `limiar-api` | `limiar-prod-api` | `LIMIAR_API_ALIAS` (sem a linha, `limiar-api`), no compose e na rota. Repetido na mesma rede, a borda dividiria os jogadores entre os dois servidores |
+| Rota | `limiar.yaml` | `limiar-prod.yaml` | `traefik/gerar-rota.sh` preenche o modelo com o `.env` do clone. Os nomes de rota, serviço e middleware começam pelo nome do projeto, porque valem para todos os arquivos da pasta |
 | Backup, estado do monitor e do deploy, logs | `/var/backups/limiar`, `/var/lib/limiar-*`, `/var/log/limiar-*` | os mesmos com `limiar-prod` | `BACKUP_DIR`, `ALERT_STATE_DIR` e `ALERT_LOG` já existem; os do deploy só valem por variável de ambiente |
 | Cron | crontab do `root` | `/etc/cron.d/limiar-prod` | arquivo próprio: o roteiro atual do alerta apaga do crontab toda linha do `integrity-watch.sh`, inclusive a do outro ambiente |
 
 O staging fica como está: sem variável nova no `.env` dele, o compose e as rotas gerados têm de sair iguais aos de antes.
 
-**Linha esquecida no `.env` da produção não pode passar em silêncio** (SEC-R308-03). Sem `COMPOSE_PROJECT_NAME`, o compose usa o projeto e o **banco do staging**. Sem `ASPNETCORE_ENVIRONMENT`, a api sobe como `Staging`. E qualquer variável do terminal vence a do arquivo, não só as `COMPOSE_*`. Por isso, uma conferência única (M4-T45) roda antes de todo script e de todo cron da produção, e antes do primeiro `up`:
+**Linha esquecida no `.env` da produção não pode passar em silêncio** (SEC-R308-03). Sem `COMPOSE_PROJECT_NAME`, o compose usa o projeto e o **banco do staging**. Sem `ASPNETCORE_ENVIRONMENT`, a api sobe como `Staging`. E qualquer variável do terminal vence a do arquivo, não só as `COMPOSE_*`. Por isso, uma conferência única (`infra/conferir-ambiente.sh`, M4-T45) roda antes de todo script e de todo cron da produção, e antes do primeiro `up`:
 - roda **dentro** do script que a chama (incluída por ele, ou chamando-o com o ambiente limpo), e descarta do terminal toda variável que o compose lê, não só as `COMPOSE_*`. Um script separado não limparia as variáveis de quem o chamou;
 - recusa se faltar ambiente, `LIMIAR_DOMAIN`, nome do projeto, imagens, rede, alias, IPs, `BACKUP_DIR`, `ALERT_STATE_DIR`, `ALERT_LOG`, a pasta de estado ou o log do deploy, ou se algum for igual ao do staging. `BACKUP_RCLONE_REMOTE` é exigido só nos scripts de backup e de exclusões, porque nasce na M4-T48;
 - confere no resultado do `docker compose config`, **sem mostrá-lo** (ele tem segredos): projeto, volume, ambiente, tokens de tester desligados, imagens, rede, alias e IPs.
 
-Do outro lado, o `deploy.sh` passa a exigir `Staging` **escrito** no `.env` (hoje aceita vazio) e a limpar só as imagens do próprio projeto. Antes desse merge, conferir que o `.env` do staging tem a linha: sem ela, o deploy recusa.
+Do outro lado, o `deploy.sh` exige `Staging` **escrito** no `.env` e limpa só as imagens do próprio projeto. Antes do merge da M4-T45, conferir que o `.env` do staging tem a linha: sem ela, o deploy recusa.
 
 #### Banco e segredos
 
@@ -2113,3 +2113,4 @@ Aprovar o deploy no ambiente do GitHub **não** substitui nenhuma delas: a aprov
 | 2026-12-27 | D-269 | §7 e §7.1 (P-801, P-802; Security revisa): produção na mesma VPS em definitivo, por custo (decisão do PO), com o veto da D-268 até MV-1 a MV-7 conferidas; proposta para a MV-3 (deploy automático do staging desligado antes de a produção subir; depois, por comando do PO). Correções SEC-R308-02 a 09: chaves das lojas novas, conferência do `.env` da produção, segunda barreira no disparo, ordem e volta da virada, aviso no Telegram a cada versão e o que é barreira ou só cuidado. Sem mudança no contrato | Backend & Engine Dev (pedido do PO) |
 | 2026-12-27 | D-270 | §7.1: condições C1 a C8 da revisão do Security do #311: conferência do ambiente da produção dentro do script que a chama, segunda barreira só no ramo `workflow_run`, `deploy.sh` sem modo do Actions depois da M4-T47, consulta pública do CI, ordem da abertura da M4-T47 com o inventário repetido, condições permanentes, segredo do Google da conta, virada e limite de 1 hora da trava corrigidos. A MV-3 passa de proposta a decisão do PO (D-269); a MV-7 ainda falta. Sem mudança no contrato | Backend & Engine Dev (Security revisa) |
 | 2026-12-27 | D-271 | §7 (deploy automático do staging): a branch é a `staging`, e o `deploy.sh` num terminal confere o CI e pede confirmação (M4-T50; desenho já na §7.1). Sem mudança no contrato | Backend & Engine Dev |
+| 2026-12-28 | D-272 | §7.1 (M4-T45): a tabela de nomes diz como rede da borda, alias da api, rota e imagens se separam no repositório (`LIMIAR_EDGE_NETWORK`, `LIMIAR_API_ALIAS`, `traefik/gerar-rota.sh`), e a conferência ganha o nome do script. Descreve o que foi feito; sem regra nova e sem mudança no contrato | Backend & Engine Dev |
