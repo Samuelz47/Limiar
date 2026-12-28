@@ -15,8 +15,12 @@ cat > "$t/bin/docker" <<'FAKE'
 echo "docker $*" >> "$CHAMADAS"
 sub="$*"
 [[ -z ${QUEBRA:-} || $sub != *"$QUEBRA"* ]] || { echo "segredo-da-saida-do-docker"; exit 1; }
+# Ponto em que o teste aperta Ctrl+C: como o docker compose (Go), volta a tratar o INT mesmo que o tenha herdado ignorado.
+ponto() { perl -e '$SIG{INT} = $SIG{QUIT} = "DEFAULT"; open my $f, ">", $ARGV[0]; close $f; sleep 2' "${CHAMADAS%/*}/no-ponto" || exit 1; }
 # Como no compose de verdade: `--profile` na linha de comando desliga o COMPOSE_PROFILES=db do .env, e o migrate depende do postgres.
 [[ $sub != *--profile* || $sub == *"--profile db"* ]] || { echo "service \"migrate\" depends on undefined service \"postgres\""; exit 1; }
+if [[ $sub == *admin/drain* && ${PONTO:-} == drain ]]; then ponto; fi
+if [[ $sub == *"stop api"* ]]; then perl -e 'print join(" ", map { $SIG{$_} // "-" } qw(INT QUIT TSTP)), "\n"' > "${CHAMADAS%/*}/sinais"; fi
 case $sub in
   *"ps -q api") echo c1 ;;
   *".Image}}"*) echo sha256:antiga ;;
@@ -34,6 +38,9 @@ FAKE
 cat > "$t/passo" <<'FAKE'
 #!/usr/bin/env bash
 echo "$(basename "$0")" >> "$CHAMADAS"; echo "detalhe-interno de $(basename "$0")"
+if [[ $(basename "$0") == smoke.sh && ${PONTO:-} == smoke ]]; then
+  perl -e '$SIG{INT} = $SIG{QUIT} = "DEFAULT"; open my $f, ">", $ARGV[0]; close $f; sleep 2' "${CHAMADAS%/*}/no-ponto" || exit 1
+fi
 v="SAI_$(basename "$0" .sh | tr - _)"; exit "${!v:-0}"
 FAKE
 # Consulta pública do ci-backend, só usada por quem roda o deploy.sh num terminal. VERDE: commit do último verde.
@@ -49,8 +56,11 @@ chmod +x "$t/bin/docker" "$t/bin/curl" "$t/passo"
 export PATH="$t/bin:$PATH" DEPLOY_SLEEP=0 DEPLOY_DRAIN_SLEEP=0 DEPLOY_HEALTH_TRIES=3
 
 # Origem com 2 commits; a "VPS" parada no 1º.
+# DEPLOY_STATE_DIR e DEPLOY_LOG são só do teste: o deploy os lê do .env, e nunca do terminal.
+do_env() { printf 'DEPLOY_STATE_DIR=%s\nDEPLOY_LOG=%s\n' "$t/estado" "$t/deploy.log" >> "$t/vps/infra/.env"; }
+so_env() { printf '%s\n' "$1" > "$t/vps/infra/.env"; do_env; }   # o .env com uma linha só, mais as pastas do teste
 novo() {
-  rm -rf "$t/origem" "$t/vps" "$t/estado"; : > "$t/chamadas"; export CHAMADAS="$t/chamadas" DEPLOY_STATE_DIR="$t/estado" DEPLOY_LOG="$t/deploy.log"
+  rm -rf "$t/origem" "$t/vps" "$t/estado"; : > "$t/chamadas"; export CHAMADAS="$t/chamadas"; DEPLOY_STATE_DIR="$t/estado" DEPLOY_LOG="$t/deploy.log"
   rm -f "$DEPLOY_LOG"
   git init -q "$t/origem"; mkdir -p "$t/origem/infra"/{backup,monitor,postgres}
   cp "$here/deploy.sh" "$here/deploy-comum.sh" "$here/conferir-ambiente.sh" "$here/docker-compose.yml" "$t/origem/infra/"
@@ -59,7 +69,7 @@ novo() {
   mkdir -p "$t/origem/.github/workflows"
   printf 'on:\n  push:\n    paths: ["infra/**", "backend/**", ".github/workflows/ci-backend.yml"]\n' > "$t/origem/.github/workflows/ci-backend.yml"
   git -C "$t/origem" add -A; git -C "$t/origem" commit -qm um; um=$(git -C "$t/origem" rev-parse HEAD)
-  git clone -q "$t/origem" "$t/vps"; echo "ASPNETCORE_ENVIRONMENT=${1:-Staging}" > "$t/vps/infra/.env"
+  git clone -q "$t/origem" "$t/vps"; so_env "ASPNETCORE_ENVIRONMENT=${1:-Staging}"
   echo dois > "$t/origem/dois"; git -C "$t/origem" add -A; git -C "$t/origem" commit -qm dois; dois=$(git -C "$t/origem" rev-parse HEAD)
 }
 # Sem terminal, como o Actions chama; o `</dev/null` vale também quando o teste roda num terminal.
@@ -71,6 +81,16 @@ no_terminal() { # comando
   rm -f "$t/saiu"; out=$(script -qec "$1; echo \$? > $t/saiu" /dev/null 2>&1); rc=$(cat "$t/saiu" 2>/dev/null || echo sem-saida); out=${out//$'\r'/}
 }
 a_mao() { no_terminal "$t/vps/infra/deploy.sh $2" < <(exec 2>/dev/null; printf '%s\n' "$1"; exec sleep 3); }
+# Como a_mao, e depois aperta Ctrl+C e Ctrl+\ quando o arquivo $2 tiver o texto $3. `modos` é o terminal que sobrou.
+ctrl_c() { # resposta, arquivo, texto
+  local r=$1 onde=$2 texto=$3; rm -f "$t/saiu" "$t/no-ponto" "$t/sinais" "$t/modos" "$t/tela"; : > "$t/tela"
+  script -qec "trap : INT QUIT; $t/vps/infra/deploy.sh $dois; echo \$? > $t/saiu; stty -a > $t/modos" /dev/null > "$t/tela" 2>&1 < <(
+    exec 2>/dev/null; printf '%s\n' "$r"
+    for _ in $(seq 150); do grep -q "$texto" "$onde" 2>/dev/null || [[ -z $texto && -e $onde ]] && break; sleep .1; done
+    printf '\003\034'; exec sleep 6)
+  rc=$(cat "$t/saiu" 2>/dev/null || echo sem-saida); out=$(cat "$t/tela"); out=${out//$'\r'/}
+}
+terminal_voltou() { grep -q -- ' isig\|^isig' "$t/modos" && ! grep -q -- '-isig' "$t/modos"; }
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1 (rc=$rc)"; echo "$out" | sed 's/^/     /'; fails=$((fails + 1)); fi; }
 chamou() { grep -qF -- "$1" "$CHAMADAS"; }
 linha() { grep -nF -- "$1" "$CHAMADAS" | "${2:-head}" -1 | cut -d: -f1; }
@@ -100,21 +120,31 @@ echo mexido >> "$t/vps/infra/smoke.sh"; roda "$dois"; ok "recusa arquivo alterad
 # Fora do staging nem a pasta de estado, a trava ou o log são tocados: os caminhos padrão são os do staging.
 recusado='[[ $rc == 2 && $out == RECUSADO* && ! -s "$CHAMADAS" && ! -e $t/estado && ! -e $DEPLOY_LOG && $(git -C "$t/vps" rev-parse HEAD) == "$um" ]]'
 novo Production; roda "$dois"; ok "recusa produção" "$recusado"
-novo; : > "$t/vps/infra/.env"; roda "$dois"; ok "recusa .env sem a linha do ambiente" "$recusado"
-novo; echo ASPNETCORE_ENVIRONMENT= > "$t/vps/infra/.env"; roda "$dois"; ok "recusa ambiente vazio" "$recusado"
+novo; so_env ""; roda "$dois"; ok "recusa .env sem a linha do ambiente" "$recusado"
+novo; so_env ASPNETCORE_ENVIRONMENT=; roda "$dois"; ok "recusa ambiente vazio" "$recusado"
 novo; rm -f "${t:?}/vps/infra/.env"; roda "$dois"; ok "recusa sem .env" "$recusado"
-novo; : > "$t/vps/infra/.env"; ASPNETCORE_ENVIRONMENT=Staging roda "$dois"; ok "o ambiente do terminal não vale pelo do .env" "$recusado"
+novo; so_env ""; ASPNETCORE_ENVIRONMENT=Staging roda "$dois"; ok "o ambiente do terminal não vale pelo do .env" "$recusado"
 novo; mkdir -p "$t/prod"; mv "$t/vps" "$t/prod/limiar-prod"; out=$("$t/prod/limiar-prod/infra/deploy.sh" "$dois" 2>&1 </dev/null); rc=$?; mv "$t/prod/limiar-prod" "$t/vps"
 ok "recusa a pasta da produção, mesmo com Staging no .env" "$recusado"
 # No primeiro deploy desta versão, quem aceitou o .env vazio foi o script antigo: o novo para antes de tocar nos containers.
-novo; : > "$t/vps/infra/.env"; out=$("$t/vps/infra/deploy.sh" --continuar "$dois" 3>&1 2>&1 </dev/null); rc=$?
+novo; so_env ""; out=$("$t/vps/infra/deploy.sh" --continuar "$dois" 3>&1 2>&1 </dev/null); rc=$?
 ok "ambiente vazio na 2ª fase: não toca nos containers" '[[ $rc == 1 && $out == *"api antiga segue no ar"* && ! -s "$CHAMADAS" ]]'
 novo; mkdir -p "$t/estado"; ( flock 9; sleep 3 ) 9>"$t/estado/.trava" & sleep .5; roda "$dois"
 ok "recusa dois deploys ao mesmo tempo" '[[ $rc == 2 && ! -s "$CHAMADAS" ]]'; wait
 
 novo; printf 'DEPLOY_STATE_DIR=%s\nDEPLOY_LOG=%s\n' "$t/do-env" "$t/do-env.log" >> "$t/vps/infra/.env"; rm -rf "$t/do-env" "$t/do-env.log"
-out=$(env -u DEPLOY_STATE_DIR -u DEPLOY_LOG "$t/vps/infra/deploy.sh" "$dois" 2>&1 </dev/null); rc=$?
+roda "$dois"
 ok "a pasta de estado e o log vêm do .env (P-834)" '[[ $rc == 0 && $(cat "$t/do-env/no-ar") == "$dois" && -s $t/do-env.log && ! -e $t/estado ]]'
+novo; DEPLOY_STATE_DIR="$t/do-terminal" DEPLOY_LOG="$t/do-terminal.log" roda "$dois"
+ok "a pasta de estado e o log do terminal não valem (SEC-R324-05)" '[[ $rc == 0 && $(no_ar) == "$dois" && ! -e $t/do-terminal && ! -e $t/do-terminal.log ]]'
+# Aqui quem recusa é a conferência do ambiente, que abre a linha com a hora.
+conferencia='[[ $rc == 2 && $out == *"RECUSADO: "*"é o da produção"* && ! -s "$CHAMADAS" && ! -e $t/estado && ! -e $DEPLOY_LOG && $(git -C "$t/vps" rev-parse HEAD) == "$um" ]]'
+novo; echo COMPOSE_PROJECT_NAME=limiar-prod >> "$t/vps/infra/.env"; roda "$dois"
+ok "staging com o projeto da produção no .env: recusa antes de tocar em qualquer coisa (SEC-R320-01)" "$conferencia"
+novo; echo "DEPLOY_STATE_DIR=/var/lib/limiar-prod-deploy" >> "$t/vps/infra/.env"; roda "$dois"
+ok "staging com a pasta de estado da produção no .env: recusa (SEC-R324-05)" "$conferencia"
+novo; echo COMPOSE_PROJECT_NAME=limiar-prod >> "$t/vps/infra/.env"; out=$("$t/vps/infra/deploy.sh" --continuar "$dois" 3>&1 2>&1 </dev/null); rc=$?
+ok "a mesma recusa na 2ª fase diz o que ficou no ar e não toca nos containers" '[[ $rc == 1 && $out == *"api antiga segue no ar"* && ! -s "$CHAMADAS" ]]'
 novo; SAI_pg_dump=1 roda "$dois"
 ok "sem backup, nada muda" '[[ $rc == 1 && $(git -C "$t/vps" rev-parse HEAD) == "$um" ]] && ! chamou docker'
 novo; QUEBRA=" build " roda "$dois"
@@ -194,6 +224,18 @@ VERDE=$sujo a_mao nao "$sujo"
 ok "à mão: título sem direção de texto, largura zero nem controle C1, com acento (P-809)" '[[ $out == *"abcd ação — ok"* ]]'
 novo; roda "$dois"; ok "sem terminal (Actions): não consulta o CI nem pede confirmação" '[[ $rc == 0 ]] && ! chamou "curl "'
 
+# P-855 (SEC-R324-01): antes da confirmação o Ctrl+C cancela; depois, o deploy vai até o fim.
+novo; VERDE=$dois ctrl_c "" "$t/tela" "primeiros caracteres"
+ok "Ctrl+C antes da confirmação cancela, sem mexer em nada" '[[ $rc != 0 ]] && eval "$intacto"'
+ok "e solta a trava" 'flock -n "$t/estado/.trava" true'
+for ponto in drain smoke; do
+  novo; VERDE=$dois PONTO=$ponto ctrl_c "${dois:0:7}" "$t/no-ponto" ""
+  ok "Ctrl+C no $ponto, depois da confirmação, não interrompe o deploy" '
+    [[ $rc == 0 && $(no_ar) == "$dois" && $out == *"até o fim"* && -e $t/no-ponto ]] && ! chamou "restart api"'
+  ok "e o terminal volta a aceitar Ctrl+C depois ($ponto)" terminal_voltou
+done
+ok "os comandos depois da confirmação ignoram INT, QUIT e TSTP" '[[ $(cat "$t/sinais") == "IGNORE IGNORE IGNORE" ]]'
+
 # SEC-R282-03: com o pg_dump.sh de verdade e outro backup segurando a trava.
 com_backup() { # prazo da espera do deploy, segundos que o outro backup dura
   novo
@@ -204,7 +246,8 @@ com_backup() { # prazo da espera do deploy, segundos que o outro backup dura
   rm -rf "$t/backups" "$t/trava-pega"; mkdir -p "$t/backups"
   ( flock 9; : > "$t/trava-pega"; exec sleep "$2" ) 9>"$t/backups/.lock" &
   until [[ -e $t/trava-pega ]]; do sleep .05; done
-  BACKUP_DIR="$t/backups" BACKUP_ALLOW_LOCAL_ONLY=1 DEPLOY_BACKUP_WAIT=$1 roda "$quatro"
+  printf 'BACKUP_DIR=%s\nBACKUP_ALLOW_LOCAL_ONLY=1\n' "$t/backups" >> "$t/vps/infra/.env"
+  DEPLOY_BACKUP_WAIT=$1 roda "$quatro"
   wait
 }
 dumps() { find "$t/backups" -name 'limiar-*.dump' | wc -l; }

@@ -18,8 +18,8 @@ restore_hold_sql() { "${compose[@]}" exec -T postgres psql -X -q -t -A -v ON_ERR
 # restore_hold_why <estado>: o que houve e o que fazer, para o log.
 restore_hold_why() {
   case $1 in
-    sem-trava) echo "o banco não tem a trava de restauração, então não há como saber se ele voltou no tempo. Aplique a migração (docker compose run --rm --build migrate) e rode de novo. Se ele acabou de ser restaurado, siga antes o infra/README.md, \"Restaurar\"" ;;
-    ilegivel) echo "não deu para ler a trava de restauração (o postgres está no ar? docker compose ps postgres)" ;;
+    sem-trava) echo "o banco não tem a trava de restauração, então não há como saber se ele voltou no tempo. Aplique a migração (./conferir-ambiente.sh docker compose run --rm --build migrate) e rode de novo. Se ele acabou de ser restaurado, siga antes o infra/README.md, \"Restaurar\"" ;;
+    ilegivel) echo "não deu para ler a trava de restauração (o postgres está no ar? ./conferir-ambiente.sh docker compose ps postgres)" ;;
     *) echo "trava de restauração fechada ($1): a api está parada há mais de 1 h ou o banco voltou no tempo. Libere (infra/README.md, \"A api não abre\") e rode de novo" ;;
   esac
 }

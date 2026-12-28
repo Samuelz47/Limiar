@@ -24,16 +24,21 @@ main() {
   cd "$(dirname "$(readlink -f "$0")")" || exit 2
   . ./deploy-comum.sh || exit 2
   rotulo=deploy; fora_do_ar="O STAGING"
-  # Do terminal, do .env ou o padrão (P-834).
-  estado=${DEPLOY_STATE_DIR:-$(env_get DEPLOY_STATE_DIR)}; estado=${estado:-/var/lib/limiar-deploy}
-  registro=${DEPLOY_LOG:-$(env_get DEPLOY_LOG)}; registro=${registro:-/var/log/limiar-deploy.log}
+  [[ $fase == inicio ]] || ate_o_fim
+  # Do .env ou o padrão, nunca do terminal: com as pastas da produção nele, o registro do staging iria para lá (SEC-R324-05).
+  estado=$(env_get DEPLOY_STATE_DIR); estado=${estado:-/var/lib/limiar-deploy}
+  registro=$(env_get DEPLOY_LOG); registro=${registro:-/var/log/limiar-deploy.log}
   # Antes de tocar em qualquer pasta: na produção, as de estado e de log padrão são as do staging.
   . ./conferir-ambiente.sh || exit 2
   local motivo; motivo=$(nao_e_staging)
   if [[ -n $motivo && $fase == inicio ]]; then echo "RECUSADO: $motivo" >&2; exit 2; fi
   # Aqui só se chega com o script antigo tendo aceitado o .env: o código já é o novo, os containers ainda não.
   [[ -z $motivo ]] || falhar "$motivo; a api antiga segue no ar"
-  conferir_ambiente                    # descarta do terminal o que o compose lê
+  # Na 2ª fase vale a conferência do commit novo, e a recusa precisa chegar ao terminal ou ao Actions.
+  if [[ $fase == continuar ]]; then
+    ( conferir_ambiente ) || falhar "a conferência do ambiente recusou o commit novo; a api antiga segue no ar"
+  fi
+  conferir_ambiente                    # descarta do terminal o que o compose e os scripts leem
   # Só o root lê a pasta: ela guarda log da api, com dado de mesa (SEC-R282-04). Fora do `if`: no 1º deploy depois desta mudança, a
   # fase de início ainda é a do script antigo. Sem `umask 077` no script inteiro: o `git merge` criaria arquivos que os
   # containers não leem.

@@ -52,6 +52,15 @@ conferir_ci() { # commit, branch, quantos
   recusar "o commit muda arquivos que o ci-backend ainda não aprovou (último verde: ${testados%%$'\n'*})"
 }
 
+# Da confirmação aceita em diante o deploy vai até o fim (SEC-R324-01): um Ctrl+C no drain deixava a api recusando assentos, e na
+# conferência, a versão nova sem volta. Os scripts e os comandos deles ignoram INT, QUIT e TSTP, e o terminal deixa de gerá-los,
+# porque o docker compose liga de volta o INT que herdou ignorado. Chamada de novo depois do `exec`, que perde o `trap EXIT`.
+ate_o_fim() {
+  trap '' INT QUIT TSTP
+  [[ -t 0 ]] || return 0                       # pelo Actions não há teclado
+  stty -isig 2>/dev/null && trap 'stty isig 2>/dev/null' EXIT
+}
+
 # Uma linha digitada no terminal, com prazo. Fora do prazo ou com o terminal fechado, devolve 1.
 perguntar() { RESPOSTA=""; IFS= read -r -t "$PRAZO_CONFIRMACAO" RESPOSTA; }
 
@@ -70,6 +79,8 @@ confirmar() { # commit, texto antes do pedido. Mostra o que muda (só no termina
   printf '\n%sO código deste commit vai rodar como root. Para continuar, digite os 7 primeiros caracteres dele: ' "$aviso" >&3
   perguntar || recusar "sem resposta em $((PRAZO_CONFIRMACAO / 60)) min; nada mudou"
   [[ $RESPOSTA == "${sha:0:7}" ]] || recusar "a confirmação não confere; nada mudou"
+  ate_o_fim
+  printf 'Daqui em diante o deploy vai até o fim: Ctrl+C não cancela mais. Não feche a janela.\n' >&3
 }
 
 # Backup terminado e só então o código novo.

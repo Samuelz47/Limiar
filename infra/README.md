@@ -729,12 +729,14 @@ deploy é o `docker compose` de `/srv/limiar/infra`, como no resto deste arquivo
 | `/data/coolify/proxy/dynamic/limiar.yaml` | As rotas do Limiar: cópia de `traefik/limiar.yaml` com o domínio. O Traefik relê a pasta sozinho, sem reiniciar |
 | `/data/coolify/proxy/dynamic/edge-common.yaml` | Regras de **todos** os projetos; `traefik/edge-common.yaml` é só referência |
 
-Mudou o `traefik/limiar.yaml`: gere, compare e só então grave (com cópia do anterior), e rode o `./smoke.sh`:
+Mudou o `traefik/limiar.yaml`: gere, compare e só então grave (com cópia do anterior), e rode o `./smoke.sh`. São sequências únicas
+de propósito: se o `gerar-rota.sh` recusar, o arquivo sai vazio, e gravá-lo tira o staging do ar.
 ```bash
-cd /srv/limiar/infra && D=/data/coolify/proxy/dynamic/limiar.yaml
-traefik/gerar-rota.sh > /root/limiar.yaml.novo
-diff "$D" /root/limiar.yaml.novo
-cp "$D" /root/limiar.yaml.antes && cp /root/limiar.yaml.novo "$D" && ./smoke.sh     # deu errado: cp /root/limiar.yaml.antes "$D"
+cd /srv/limiar/infra && D=/data/coolify/proxy/dynamic/limiar.yaml && N=/root/limiar.yaml.novo && traefik/gerar-rota.sh > "$N" && test -s "$N" && { diff "$D" "$N"; echo; }
+```
+Se o comando parou sem mostrar o motivo, a rota não mudou. Com a diferença certa na tela:
+```bash
+test -s /root/limiar.yaml.novo && cp "$D" /root/limiar.yaml.antes && cp /root/limiar.yaml.novo "$D" && ./smoke.sh     # deu errado: cp /root/limiar.yaml.antes "$D"
 ```
 
 - **Não ligue o access log do Traefik** (`--accesslog`): o JWT do jogador vai na URL do WebSocket.
@@ -839,11 +841,15 @@ cd /srv/limiar-prod/infra
 ```
 **6. Rota.** O arquivo é outro, e os nomes de rota de dentro dele também:
 ```bash
-traefik/gerar-rota.sh > /root/limiar-prod.yaml.novo && diff /data/coolify/proxy/dynamic/limiar.yaml /root/limiar-prod.yaml.novo   # só nomes, domínio e IP
-cp /root/limiar-prod.yaml.novo /data/coolify/proxy/dynamic/limiar-prod.yaml
-./smoke.sh && /srv/limiar/infra/smoke.sh                     # os dois com "Tudo ok." (o certificado leva até 1 minuto)
+traefik/gerar-rota.sh > /root/limiar-prod.yaml.novo && test -s /root/limiar-prod.yaml.novo && { diff /data/coolify/proxy/dynamic/limiar.yaml /root/limiar-prod.yaml.novo; echo; }   # só nomes, domínio e IP
 ```
-**7. Crons** (M4-T48, depois de criar o remoto, os monitores e o bot da produção). Rode os três à mão antes; só então:
+Se o comando parou sem mostrar o motivo, nada foi gravado. Com a diferença certa na tela:
+```bash
+test -s /root/limiar-prod.yaml.novo && cp /root/limiar-prod.yaml.novo /data/coolify/proxy/dynamic/limiar-prod.yaml && ./smoke.sh && /srv/limiar/infra/smoke.sh   # os dois com "Tudo ok." (o certificado leva até 1 minuto)
+```
+**7. Crons** (M4-T48, depois de criar o remoto, os monitores e o bot da produção). O `ALERT_HEARTBEAT_URL` é **obrigatório** aqui:
+quando a conferência recusa, os três crons avisam o `/fail` do monitor de cada um, e sem o do alerta um `.env` quebrado calaria o
+aviso de fichas. Os monitores e o bot não podem ser os do staging. Rode os três à mão antes; só então:
 ```bash
 install -m 644 -o root -g root cron/limiar-prod /etc/cron.d/limiar-prod
 ```
@@ -867,7 +873,9 @@ git fetch -q --no-tags origin +refs/heads/main:refs/remotes/origin/main && git l
 ```
 O script confere o `.env`, se o commit veio da `staging` e rodou no staging, e o `ci-backend` (consulta pública, sem token). Depois mostra
 a versão no ar, a nova, os commits e as migrações. **Compare o commit com o da tela do GitHub** e digite os 7 primeiros caracteres
-dele (10 min de prazo; não há opção para pular). Se o monitor alertar antes da troca, ele pede outra confirmação (`TROCAR`); sem ela,
+dele (10 min de prazo; não há opção para pular). Antes disso, o `Ctrl+C` cancela. **Depois de confirmar, o deploy vai até o fim:**
+`Ctrl+C`, `Ctrl+\` e `Ctrl+Z` não fazem nada, e vale o mesmo no `deploy.sh` à mão. Não feche a janela. Se ela ficar sem responder ao
+`Ctrl+C` depois do deploy, rode `stty isig`. Se o monitor alertar antes da troca, ele pede outra confirmação (`TROCAR`); sem ela,
 a api antiga é reiniciada e nada muda. No fim avisa no Telegram. Detalhe: o caminho do `DEPLOY_LOG` do `.env`.
 
 **Correção urgente** (já com merge na `main`): `./deploy-producao.sh --urgente "<motivo>" <commit>`. Dispensa só as duas conferências do
@@ -925,6 +933,8 @@ em "A api não abre"). Não publique o site se o deploy falhar.
   com ⏳), mas resolva antes do release.
 
 **4. Preencher os dados e publicar**
+**Não tire print nem compartilhe a tela a partir daqui:** o editor mostra o documento e o endereço do vendedor, que são dados
+pessoais.
 ```bash
 [ -e ~/limiar-site.env ] || install -m 600 /dev/null ~/limiar-site.env
 nano ~/limiar-site.env
@@ -935,6 +945,13 @@ DOCUMENTO_DO_VENDEDOR=
 ENDERECO_DO_VENDEDOR=
 ID_DO_EDITOR_ADMOB=
 ```
+Para salvar e sair do `nano`: `Ctrl+X`, depois `Y`, depois `Enter`. Confira que o arquivo não ficou vazio:
+```bash
+stat -c %s ~/limiar-site.env                             # não pode dar 0
+```
+Entrou na VPS como outro usuário e usa `sudo`? O `~` pode apontar para outra pasta. Crie e edite com `sudo` em
+`/root/limiar-site.env` e publique, na primeira linha do bloco abaixo, com o caminho explícito:
+`sudo SITE_VALORES=/root/limiar-site.env ./site/publicar.sh`.
 ```bash
 ./site/publicar.sh                                       # "No ar: <versão>": o serviço responde, ainda sem endereço público
 D=/data/coolify/proxy/dynamic

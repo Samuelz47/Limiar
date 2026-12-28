@@ -50,7 +50,7 @@ hold=${BASH_REMATCH[1]}; beat=${BASH_REMATCH[2]}; applied=${BASH_REMATCH[3]}
 
 # Em loop de reinício ela quase sempre aparece como restarting. Liberada assim, abriria antes de as suspensões serem refeitas.
 if [[ -n $("${compose[@]}" ps --status running --status restarting -q api) ]]; then
-  refuse "a api está no ar ou reiniciando, e abriria assim que a trava fosse liberada" "docker compose stop api, e repita este comando"
+  refuse "a api está no ar ou reiniciando, e abriria assim que a trava fosse liberada" "./conferir-ambiente.sh docker compose stop api, e repita este comando"
 fi
 [[ $hold != missing ]] || [[ $kind == restaurado ]] ||
   refuse "este banco tem contas e está sem a marca da última batida: não dá para saber se ele voltou no tempo" \
@@ -123,7 +123,7 @@ if [[ $kind == restaurado ]]; then
       "confira o BACKUP_RCLONE_REMOTE e a senha e o sal do crypt com os do cofre; fora do ar, espere voltar. Só se o destino se perdeu de vez, tire BACKUP_RCLONE_REMOTE do .env e repita"
     echo "AVISO: sem lista nenhuma, toda conta excluída depois da cópia VOLTA à vida: procure os pedidos nos e-mails e refaça-os."
     echo "AVISO: a venda de fichas NÃO foi desligada (quem a desliga é a reaplicação). Desligue antes de subir a api:"
-    echo "  docker compose exec -T postgres psql -U limiar_owner -d limiar -c \"UPDATE purchase_settings SET sales_enabled = false, sandbox_until = NULL, updated_at = now()\""
+    echo "  ./conferir-ambiente.sh docker compose exec -T postgres psql -U limiar_owner -d limiar -c \"UPDATE purchase_settings SET sales_enabled = false, sandbox_until = NULL, updated_at = now()\""
   elif [[ $forced == true ]]; then :
   elif [[ -n $made ]]; then
     (( made <= applied )) ||
@@ -135,4 +135,4 @@ if [[ $kind == restaurado ]]; then
 fi
 
 sql -v kind="$kind" -v checked="$checked" -v forced="$forced" -v operator="$operator" -v reason="$reason" -f - < backup/release-restore-hold.sql
-echo "LIBERADA ($kind). Suba a api em até 1 hora: docker compose up -d api"
+echo "LIBERADA ($kind). Suba a api em até 1 hora: ./conferir-ambiente.sh docker compose up -d api"

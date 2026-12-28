@@ -24,7 +24,11 @@ FAKE
 cat >> "$t/bin/docker" <<'FAKE'
 echo "docker $*" >> "$t/chamadas"
 sub="$*"
+# Ponto em que o teste aperta Ctrl+C: como o docker compose (Go), volta a tratar o INT mesmo que o tenha herdado ignorado.
+ponto() { perl -e '$SIG{INT} = $SIG{QUIT} = "DEFAULT"; open my $f, ">", $ARGV[0]; close $f; sleep 2' "$t/no-ponto" || exit 1; }
 [[ -z ${QUEBRA:-} || $sub != *"$QUEBRA"* ]] || { echo "saida-do-docker"; exit 1; }
+if [[ $sub == *admin/drain* && ${PONTO:-} == drain ]]; then ponto; fi
+if [[ $sub == *"stop api"* ]]; then perl -e 'print join(" ", map { $SIG{$_} // "-" } qw(INT QUIT TSTP)), "\n"' > "$t/sinais"; fi
 case $sub in
   *"ps -q api") echo c1 ;;
   *".Image}}"*) echo sha256:antiga ;;
@@ -51,6 +55,9 @@ FAKE
 printf '#!%s\ncase ${1:-} in 2|20) exit 0 ;; esac\nexec %q "$@"\n' "$bash_real" "$sleep_real" > "$t/bin/sleep"
 falso > "$t/passo" <<'FAKE'
 n=$(basename "$0"); echo "$n" >> "$t/chamadas"; echo "detalhe-interno de $n"
+if [[ $n == smoke.sh && ${PONTO:-} == smoke ]]; then
+  perl -e '$SIG{INT} = $SIG{QUIT} = "DEFAULT"; open my $f, ">", $ARGV[0]; close $f; sleep 2' "$t/no-ponto" || exit 1
+fi
 v="SAI_$(basename "$0" .sh | tr - _)"; exit "${!v:-0}"
 FAKE
 { printf '#!%s\n[[ ${1:-} != --avisar ]] || exec "$(dirname "$0")/real.sh" "$@"\n' "$bash_real"; sed 1d "$t/passo"; } > "$t/monitor"
@@ -60,7 +67,7 @@ export PATH="$t/bin:$PATH"
 stag=$t/srv/limiar; prod=$t/srv/limiar-prod; o=$t/origem
 grava_falso() {
   local v
-  for v in VERDE_STAGING VERDE_MAIN QUEBRA DOENTE TG_FALHA SAI_pg_dump SAI_integrity_watch SAI_verify_roles SAI_smoke; do
+  for v in VERDE_STAGING VERDE_MAIN QUEBRA DOENTE TG_FALHA PONTO SAI_pg_dump SAI_integrity_watch SAI_verify_roles SAI_smoke; do
     [[ -z ${!v+x} ]] || printf '%s=%q\n' "$v" "${!v}"
   done > "$t/falso.env"
 }
@@ -108,6 +115,16 @@ a_mao() { # respostas, argumentos…
   SHELL=$bash_real script -qec "$cmd" /dev/null > "$t/tela" 2>&1 < <(exec 2>/dev/null; [[ -n ${SEM_DIGITAR:-} ]] || printf '%s\n' "$r"; exec sleep 20)
   rc=$(cat "$t/saiu" 2>/dev/null || echo sem-saida); out=$(cat "$t/tela"); out=${out//$'\r'/}
 }
+# Como a_mao, e depois aperta Ctrl+C e Ctrl+\ quando o arquivo $2 tiver o texto $3 (ou, sem texto, existir).
+ctrl_c() { # resposta, arquivo, texto
+  local r=$1 onde=$2 texto=$3; grava_falso; rm -f "$t/saiu" "$t/no-ponto" "$t/sinais" "$t/modos"; : > "$t/tela"
+  SHELL=$bash_real script -qec "trap : INT QUIT; $(printf '%q ' "$prod/infra/deploy-producao.sh" "$m"); echo \$? > $(printf %q "$t/saiu"); stty -a > $(printf %q "$t/modos")" /dev/null > "$t/tela" 2>&1 < <(
+    exec 2>/dev/null; printf '%s\n' "$r"
+    for _ in $(seq 150); do grep -q "$texto" "$onde" 2>/dev/null || [[ -z $texto && -e $onde ]] && break; "$sleep_real" .1; done
+    printf '\003\034'; exec "$sleep_real" 6)
+  rc=$(cat "$t/saiu" 2>/dev/null || echo sem-saida); out=$(cat "$t/tela"); out=${out//$'\r'/}
+}
+terminal_voltou() { grep -q -- ' isig\|^isig' "$t/modos" && ! grep -q -- '-isig' "$t/modos"; }
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1 (rc=$rc)"; sed 's/^/     /' <<<"$out"; fails=$((fails + 1)); fi; }
 chamou() { grep -qF -- "$1" "$t/chamadas"; }
 linha() { grep -nF -- "$1" "$t/chamadas" | head -1 | cut -d: -f1; }
@@ -258,6 +275,32 @@ novo; a_mao "${m:0:7}" --urgente "$m"; recusa "--urgente sem motivo recusa" "uso
 novo; TG_FALHA=1; a_mao "${m:0:7}" "$m"; unset TG_FALHA
 ok "o Telegram recusar não derruba a versão, e o script diz" '[[ $rc == 0 && $(no_ar) == "$m" && $out == *"aviso do Telegram NÃO saiu"* ]] && chamou telegram'
 novo; a_mao x --continuar "$m"; recusa "--continuar chamado à mão não pula as conferências" "é do próprio script"
+
+# P-856 (SEC-R324-02): a aprovação que sobra não serve. Ela leva o número do processo, e some antes de qualquer recusa.
+sobra() { mkdir -p "$t/estado"; echo "$1" > "$t/estado/.aprovado"; git -C "$prod" fetch -q origin main; git -C "$prod" merge -q --ff-only "$m"; }
+so_pasta='[[ $rc == 2 && -z $(no_ar) && ! -e $t/estado/.aprovado ]] && ! chamou "stop api" && ! chamou telegram'
+for antes in "" "999999 "; do   # o formato sem o número do processo (o de antes) e o de outro processo; o `$m` é o de cada `novo`
+  novo; sobra "$antes$m 0"; a_mao x --continuar "$m"
+  ok "aprovação que sobrou ('$antes<commit> 0') não sobe a versão no --continuar à mão" '[[ $out == *"é do próprio script"* ]] && eval "$so_pasta"'
+done
+novo; sobra "999999 $m 0"; roda --continuar "$m"; ok "recusa sem terminal também apaga a aprovação" '[[ $out == *"só num terminal"* ]] && eval "$so_pasta"'
+novo; sobra "999999 $m 0"; grep -v '^COMPOSE_PROJECT_NAME=' "$prod/infra/.env" > "$t/e"; cp "$t/e" "$prod/infra/.env"; a_mao x --continuar "$m"
+ok "recusa do ambiente na 2ª fase também apaga a aprovação" '[[ $rc == 1 && ! -e $t/estado/.aprovado && -z $(no_ar) ]] && ! chamou "stop api"'
+# A recusa que acontece na 1ª fase deixa a aprovação velha: ela continua sem servir, pelo número do processo.
+novo; sobra "999999 $m 0"; a_mao x --continuar "$m"; a_mao x --continuar "$m"
+ok "e a segunda tentativa à mão também recusa" '[[ $out == *"é do próprio script"* && -z $(no_ar) ]]'
+
+# P-855 (SEC-R324-01): antes da confirmação o Ctrl+C cancela; depois, o deploy vai até o fim.
+novo; ctrl_c "" "$t/tela" "primeiros caracteres"
+ok "Ctrl+C antes da confirmação cancela, sem mexer em nada" '[[ $rc != 0 ]] && eval "$intacto"'
+ok "e solta a trava" 'flock -n "$t/estado/.trava" true'
+for ponto in drain smoke; do
+  novo; PONTO=$ponto ctrl_c "${m:0:7}" "$t/no-ponto" ""; unset PONTO
+  ok "Ctrl+C no $ponto, depois da confirmação, não interrompe o deploy" '
+    [[ $rc == 0 && $(no_ar) == "$m" && $out == *"até o fim"* && -e $t/no-ponto ]] && ! chamou "restart api" && chamou telegram'
+  ok "e o terminal volta a aceitar Ctrl+C depois ($ponto)" terminal_voltou
+done
+ok "os comandos depois da confirmação ignoram INT, QUIT e TSTP" '[[ $(cat "$t/sinais") == "IGNORE IGNORE IGNORE" ]]'
 novo; mkdir -p "$t/estado"; grava_falso; ( flock 9; "$sleep_real" 8 ) 9>"$t/estado/.trava" & "$sleep_real" .5; a_mao "${m:0:7}" "$m"
 recusa "recusa dois deploys ao mesmo tempo" "outro deploy"; wait
 

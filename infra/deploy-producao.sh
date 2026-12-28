@@ -27,6 +27,13 @@ main() {
   [[ $fase == inicio ]] || { true >&3; } 2>/dev/null || exec 3>&1
   cd "$(dirname "$(readlink -f "$0")")" || exit 2
   . ./deploy-comum.sh || exit 2
+  local aprovado="" pasta=""
+  if [[ $fase == continuar ]]; then
+    # A aprovação é lida e apagada antes de qualquer recusa: uma que sobrasse serviria depois, sem confirmação (SEC-R324-02).
+    pasta=$(env_get DEPLOY_STATE_DIR)
+    if [[ -n $pasta ]]; then aprovado=$(cat "$pasta/.aprovado" 2>/dev/null); rm -f "$pasta/.aprovado"; fi
+    ate_o_fim
+  fi
   # Sem alguém no teclado e vendo a tela, não há aprovação. Na 2ª fase a saída já vai para o log.
   [[ -t 0 && ( $fase == continuar || -t 1 ) ]] || nao "só num terminal, com alguém digitando"
   if (( urgente )); then
@@ -60,10 +67,9 @@ main() {
     exec ./deploy-producao.sh --continuar "$sha"   # daqui em diante vale o script do commit novo; a trava (fd 8) segue
   fi
 
-  # A 2ª fase só segue a aprovação que a 1ª acabou de gravar: chamada direto, não pula nenhuma conferência.
-  local aprovado; aprovado=$(cat "$estado/.aprovado" 2>/dev/null)
-  rm -f "$estado/.aprovado"
-  [[ ${aprovado%% *} == "$sha" && $(git rev-parse HEAD) == "$sha" ]] || recusar "--continuar é do próprio script; chame sem ele"
+  # A 2ª fase só segue a aprovação que a 1ª acabou de gravar, no mesmo processo (o `exec` mantém o número): chamada à mão,
+  # o número é outro, e nenhuma conferência é pulada.
+  [[ $aprovado == "$$ $sha "[01] && $(git rev-parse HEAD) == "$sha" ]] || recusar "--continuar é do próprio script; chame sem ele"
   URGENTE=${aprovado##* }
   trocar "$sha"
 }
@@ -94,7 +100,7 @@ preparar() {
     confirmar "$sha" "Compare o commit com o da tela do GitHub. "
   fi
   backup_e_codigo "$sha"
-  echo "$sha $urgente" > "$estado/.aprovado" || falhar "não gravei a aprovação; a api não foi tocada"
+  echo "$$ $sha $urgente" > "$estado/.aprovado" || falhar "não gravei a aprovação; a api não foi tocada"
 }
 
 # O conteúdo inteiro (a tree) é o de um commit da linha principal da staging. Conteúdo, e não commit: o do PR para a main é novo.

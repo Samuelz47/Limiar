@@ -146,7 +146,7 @@ check "T10b assento parado: sai 1" 1 "$(run)"; check "T10b fica pendente" 1 "$(g
 rm "$t/curl.fail"; : > "$t/sent"; check "T10b pendente reenviado" 1 "$(run)"
 check "T10b texto" 1 "$(grep -c 'longHeldSeats=1 (+1) (longHeldSeats: assento há mais de 5 min' "$t/sent")"
 check "T10b mesmo valor: silêncio" 0 "$(run)"
-reset; sed -i 's/,"longHeldSeats":0//' "$t/counters"; check "T10b api sem o contador: sai 0" 0 "$(run)"
+reset; sed -i.bak 's/,"longHeldSeats":0//' "$t/counters"; check "T10b api sem o contador: sai 0" 0 "$(run)"
 
 # T11: estado antigo (soma dos contadores) não vira alerta falso na 1ª rodada depois da atualização.
 reset; mkdir -p "$t/state"; echo 1 > "$t/state/counters"; counters suspendedTables 1
@@ -300,7 +300,7 @@ check "T22 reenvio recusado sem o log: sai 2" 2 "$(run)"
 rm "$t/curl.fail"; : > "$t/sent"; check "T22 canal volta: entrega" 2 "$(run)"
 check "T22 entregue o contador" 1 "$(lines 'suspendedTables=1 \(\+1\)' "$t/sent")"
 # T23 (M4-T36): curl DE VERDADE contra um Telegram falso local: formato do sendMessage, recusa, fila pendente e o token
-# fora do argv (lido do /proc enquanto o curl roda), da saída e dos arquivos que o monitor grava.
+# fora do argv (lido com o ps enquanto o curl roda), da saída e dos arquivos que o monitor grava.
 cat > "$t/telegram.py" <<'FAKE'
 import http.server, pathlib, subprocess, sys, urllib.parse
 d = pathlib.Path(sys.argv[1])
@@ -308,10 +308,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def answer(self):
         body = self.rfile.read(int(self.headers.get('Content-Length', 0))).decode()
-        ps = b''
-        for p in pathlib.Path('/proc').glob('[0-9]*/cmdline'):
-            try: ps += p.read_bytes().replace(b'\0', b' ') + b'\n'
-            except OSError: pass
+        ps = subprocess.run(['ps', '-ww', '-A', '-o', 'args='], capture_output=True).stdout
         (d / 'tg.ps').write_bytes(ps)
         f = urllib.parse.parse_qs(body)
         with open(d / 'tg.req', 'a') as r:

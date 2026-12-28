@@ -153,4 +153,133 @@ novo; out=$("$prod/install-site.sh" 2>&1); rc=$?; ok "install-site.sh não serve
 ok "os três crons da produção chamam scripts que conferem o ambiente" '
   n=0; for s in $(grep -oE "/srv/limiar-prod/infra/[^ ]+" "$here/cron/limiar-prod"); do n=$((n + 1)); grep -q "conferir_ambiente" "$here/${s#/srv/limiar-prod/infra/}" || n=99; done; [[ $n == 3 ]]'
 
+# SEC-R320-01 e R324-05: o outro sentido. Um .env do STAGING com um nome, pasta, endereço ou remoto da produção é recusado.
+rm -f "${prod:?}/.env"
+base_stag() { printf 'ASPNETCORE_ENVIRONMENT=Staging\nLIMIAR_DOMAIN=staging.limiar.mastsoft.tech\nJWT_KEY=%s-stag\n' "$S" > "$stag/.env"; }
+confere_stag() { out=$("$stag/conferir-ambiente.sh" "$@" 2>&1); rc=$?; }
+da_prod='[[ $rc == 2 && $out == *" é o da produção"* ]] && eval "$sem_segredo"'
+nomes_prod='LIMIAR_DOMAIN COMPOSE_PROJECT_NAME LIMIAR_API_IMAGE LIMIAR_MIGRATE_IMAGE LIMIAR_EDGE_NETWORK LIMIAR_API_ALIAS PROXY_IP API_EDGE_IP
+  BACKUP_DIR ALERT_STATE_DIR ALERT_LOG DEPLOY_STATE_DIR DEPLOY_LOG BACKUP_RCLONE_REMOTE'
+for nome in $nomes_prod; do   # os valores saem do modelo versionado, e não de uma cópia no teste
+  valor=$(sed -n "s/^#\{0,1\} \{0,1\}$nome=//p" "$here/.env.producao.example" | head -1)
+  base_stag; echo "$nome=$valor" >> "$stag/.env"; confere_stag
+  ok "staging com $nome da produção (o do modelo)" '[[ -n $valor && $out == *"$nome é o da produção"* ]] && eval "$da_prod"'
+done
+ln -s /var/backups/limiar-prod "$t/link-prod"
+while IFS= read -r linha; do
+  base_stag; echo "$linha" >> "$stag/.env"; confere_stag
+  ok "staging recusa $linha" '[[ $rc == 2 && $out == *"produção"* ]]'
+done <<LINHAS
+export COMPOSE_PROJECT_NAME=limiar-prod
+COMPOSE_PROJECT_NAME="limiar-prod"   # comentário
+  LIMIAR_API_IMAGE = 'docker.io/library/limiar-prod-api:local'
+LIMIAR_API_IMAGE=limiar-prod-api:outra
+BACKUP_DIR=$t/link-prod
+BACKUP_DIR=/var/backups/limiar-prod/dumps
+DEPLOY_LOG=/var/log//limiar-prod-deploy.log
+PROXY_IP=10.89.20.77
+BACKUP_RCLONE_REMOTE=limiar-prod-crypt:outra
+LINHAS
+# Com o clone da produção ao lado, vale também o que está no .env dele.
+printf 'ASPNETCORE_ENVIRONMENT=Production\nBACKUP_DIR=/dados/prod\n' > "$prod/.env"
+base_stag; echo BACKUP_DIR=/dados/prod >> "$stag/.env"; confere_stag
+ok "staging com um valor mudado no .env da produção" '[[ $rc == 2 && $out == *"BACKUP_DIR é o da produção"* ]]'
+rm -f "${prod:?}/.env"
+# O .env que o staging tem hoje (o do .env.example, com o que o README manda acrescentar) continua passando.
+base_stag; cat >> "$stag/.env" <<'ENV'
+PROXY_IP=10.89.10.2
+API_EDGE_IP=10.89.10.10
+COMPOSE_PROFILES=db
+TESTER_TOKENS_ENABLED=true
+BACKUP_DIR=/var/backups/limiar
+BACKUP_RCLONE_REMOTE=limiar-crypt:dumps
+BACKUP_REMOTE_KEEP_DAYS=3650
+BACKUP_PING_URL=https://hc-ping.invalid/a
+ALERT_HEARTBEAT_URL=https://hc-ping.invalid/c
+ALERT_LOG=/var/log/limiar-integrity.alerts
+ENV
+confere_stag; ok "o .env de um staging completo passa" '[[ $rc == 0 ]]'
+# As variáveis de backup, alerta e deploy do terminal não valem no staging. O BACKUP_LOCK_WAIT, do deploy, vale.
+ver='cd "$1" && . ./conferir-ambiente.sh && conferir_ambiente && echo "[${BACKUP_DIR:-}${BACKUP_RCLONE_REMOTE:-}${BACKUP_PING_URL:-}${ALERT_STATE_DIR:-}${ALERT_LOG:-}${DEPLOY_STATE_DIR:-}${DEPLOY_LOG:-}] ${BACKUP_LOCK_WAIT:-}"'
+terminal=(BACKUP_DIR=/x BACKUP_RCLONE_REMOTE=x: BACKUP_PING_URL=x ALERT_STATE_DIR=/x ALERT_LOG=/x DEPLOY_STATE_DIR=/x DEPLOY_LOG=/x BACKUP_LOCK_WAIT=7)
+out=$(env "${terminal[@]}" bash -c "$ver" _ "$stag" 2>&1); rc=$?
+ok "staging: o terminal não manda no backup, no alerta nem no deploy" '[[ $rc == 0 && $out == "[] 7" ]]'
+printf 'ASPNETCORE_ENVIRONMENT=Development\n' > "$stag/.env"
+out=$(BACKUP_DIR=/x bash -c "$ver" _ "$stag" 2>&1); rc=$?
+ok "em desenvolvimento, o terminal continua valendo" '[[ $rc == 0 && $out == "[/x] " ]]'
+# SEC-R320-07: a imagem escrita de outro jeito, e o link para dentro da pasta do staging.
+for imagem in docker.io/library/limiar-api:local index.docker.io/library/limiar-api:v2 library/limiar-api:local; do
+  novo; troca LIMIAR_API_IMAGE "$imagem"; confere; ok "a produção recusa $imagem" '[[ $rc == 2 && $out == *"LIMIAR_API_IMAGE é o do staging"* ]]'
+done
+ln -s /var/backups/limiar/dentro "$t/link-stag"; novo; troca BACKUP_DIR "$t/link-stag"; confere
+ok "a produção recusa um link para dentro da pasta do staging" '[[ $rc == 2 && $out == *"BACKUP_DIR é o do staging"* ]]'
+
+# SEC-R320-02: segredos, monitores e bot iguais aos do staging.
+segredos='JWT_KEY PLAYER_DIRECTORY_SECRET DEVICE_PEPPER POSTGRES_PASSWORD LIMIAR_OWNER_PASSWORD LIMIAR_APP_PASSWORD
+  GOOGLE_WEB_CLIENT_SECRET GOOGLE_PURCHASES_SERVICE_ACCOUNT APPLE_PURCHASES_PRIVATE_KEY'
+stag_com_segredos() {
+  printf 'ASPNETCORE_ENVIRONMENT=Staging\n' > "$stag/.env"
+  local s; for s in $segredos; do echo "$s=$S-igual-$s" >> "$stag/.env"; done
+  printf 'BACKUP_PING_URL=https://hc.invalid/VALOR-b\nBACKUP_DELETIONS_PING_URL="https://hc.invalid/VALOR-d"\nALERT_HEARTBEAT_URL=https://hc.invalid/VALOR-a\nTELEGRAM_BOT_TOKEN=111:VALOR-token\nTELEGRAM_CHAT_ID=42\n' >> "$stag/.env"
+}
+poe() { sed -i "/^$1=/d" "$prod/.env"; echo "$1=$2" >> "$prod/.env"; }
+sem_valor='eval "$sem_segredo" && [[ $out != *VALOR-* ]]'
+for v in $segredos; do
+  novo; stag_com_segredos; poe "$v" "$S-igual-$v"; confere
+  ok "a produção recusa o mesmo $v do staging, sem mostrá-lo" '[[ $rc == 2 && $out == *"$v é o do staging"* ]] && eval "$sem_valor"'
+done
+while read -r nome valor; do
+  novo; stag_com_segredos; poe "$nome" "$valor"; confere
+  ok "a produção recusa $nome que é do staging" '[[ $rc == 2 && $out == *"$nome "*"do staging"* ]] && eval "$sem_valor"'
+done <<'LINHAS'
+BACKUP_PING_URL https://hc.invalid/VALOR-b
+BACKUP_PING_URL https://hc.invalid/VALOR-b/
+BACKUP_DELETIONS_PING_URL https://hc.invalid/VALOR-d
+ALERT_HEARTBEAT_URL https://hc.invalid/VALOR-b
+TELEGRAM_BOT_TOKEN 111:VALOR-token
+TELEGRAM_BOT_TOKEN 111:VALOR-outro-token-do-mesmo-bot
+LINHAS
+novo; stag_com_segredos; poe BACKUP_PING_URL https://hc.invalid/p1; poe BACKUP_DELETIONS_PING_URL https://hc.invalid/p2
+poe ALERT_HEARTBEAT_URL https://hc.invalid/p3; poe TELEGRAM_BOT_TOKEN 222:outro; poe TELEGRAM_CHAT_ID 42; confere
+ok "com segredos, monitores e bot próprios passa (a conversa pode ser a mesma)" '[[ $rc == 0 ]]'
+
+# SEC-R320-06: o rastreio do bash não leva segredo à saída.
+rm -f "${stag:?}/.env"; novo
+out=$(bash -x "$prod/conferir-ambiente.sh" 2>&1); rc=$?
+ok "bash -x na conferência não mostra segredo" '[[ $rc == 0 ]] && eval "$sem_segredo"'
+out=$(bash -xc 'cd "$1" && . ./conferir-ambiente.sh && conferir_ambiente && echo passou' _ "$prod" 2>&1); rc=$?
+ok "nem num script chamado com o rastreio ligado" '[[ $rc == 0 && $out == *passou* ]] && eval "$sem_segredo"'
+
+# SEC-R320-03: a recusa de um cron avisa o /fail do monitor dele, com o endereço fora da linha de comando.
+printf '#!/bin/sh\necho "curl $*" >> "%s"\ncat >> "%s"\n' "$t/chamadas" "$t/curl.stdin" > "$t/bin/curl"
+printf 'ASPNETCORE_ENVIRONMENT=Staging\nBACKUP_PING_URL=https://hc.invalid/b\nBACKUP_DELETIONS_PING_URL=https://hc.invalid/d\nALERT_HEARTBEAT_URL=https://hc.invalid/a\n' > "$t/monitores"
+while read -r script url; do
+  for caso in produção staging; do
+    : > "$t/chamadas"; : > "$t/curl.stdin"
+    if [[ $caso == produção ]]; then novo; tira COMPOSE_PROJECT_NAME; grep _URL "$t/monitores" >> "$prod/.env"; alvo=$prod
+    else cp "$t/monitores" "$stag/.env"; echo COMPOSE_PROJECT_NAME=limiar-prod >> "$stag/.env"; alvo=$stag; fi
+    out=$(cd "$t" && PATH="$t/bin:$PATH" "$alvo/$script" 2>&1 </dev/null); rc=$?
+    ok "$script recusado ($caso): avisa $url/fail, fora da linha de comando" '
+      [[ $rc == 2 && $(cat "$t/curl.stdin") == "url = \"$url/fail\"" ]] && ! grep -q hc.invalid "$t/chamadas" && ! grep -q "^docker" "$t/chamadas"'
+  done
+done <<'SCRIPTS'
+backup/pg_dump.sh https://hc.invalid/b
+backup/export-deletions.sh https://hc.invalid/d
+monitor/integrity-watch.sh https://hc.invalid/a
+SCRIPTS
+: > "$t/chamadas"; : > "$t/curl.stdin"; out=$(cd "$t" && PATH="$t/bin:$PATH" "$stag/postgres/verify-roles.sh" 2>&1); rc=$?
+ok "o que não é cron não avisa monitor nenhum" '[[ $rc == 2 && ! -s $t/curl.stdin ]]'
+
+# SEC-R320-04: sem o arquivo da conferência, o monitor para (ele não usa `set -e`).
+rm -f "${stag:?}/.env"; cp -R "$stag" "$t/sem-arquivo"; rm "$t/sem-arquivo/conferir-ambiente.sh"; : > "$t/chamadas"
+out=$(cd "$t" && PATH="$t/bin:$PATH" ALERT_STATE_DIR="$t/estado-m" ALERT_LOG="$t/alertas-m" "$t/sem-arquivo/monitor/integrity-watch.sh" 2>&1 </dev/null); rc=$?
+ok "monitor sem o conferir-ambiente.sh: sai 2 sem chamar docker nem curl" '[[ $rc == 2 && ! -s $t/chamadas && ! -e $t/estado-m ]]'
+
+# SEC-R320-05: as mensagens de emergência passam pela conferência, e o roteiro da rota não grava arquivo vazio.
+out=$(grep -rh "docker compose" "$here"/backup/*.sh "$here"/monitor/integrity-watch.sh --exclude='test-*' | grep -v '^ *#' |
+  grep -v 'COMPOSE_CMD' | grep -v 'broken "' | sed 's|\./conferir-ambiente\.sh docker compose||g' | grep 'docker compose' || true); rc=0
+ok "nenhuma mensagem manda rodar docker compose sem a conferência" '[[ -z $out ]]'
+out=$(grep -E 'gerar-rota\.sh *> ' "$here/README.md"); rc=0
+ok "todo gerar-rota.sh do README confere o arquivo antes de qualquer cp" '[[ -n $out && -z $(grep -v "test -s" <<<"$out") ]]'
+
 (( fails == 0 )) && echo "Tudo ok." || { echo "$fails falha(s)"; exit 1; }
