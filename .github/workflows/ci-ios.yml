@@ -35,10 +35,27 @@ jobs:
       - name: Autoteste da conferência do inventário (P-549)
         working-directory: .
         run: tools/check_ios_libs.sh --self-test
+      # P-783: o cache embutido do flutter-action chama `actions/cache` por tag; aqui ele é nosso, por SHA.
+      # A 1ª chamada (`dry-run`) só diz a versão do `stable` e as chaves: versão nova, chave nova.
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0 (tag v2)
+        id: flutter-chaves
+        with:
+          channel: stable
+          dry-run: true
+      - name: Cache do SDK do Flutter
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0 (tag v5)
+        with:
+          path: ${{ steps.flutter-chaves.outputs.CACHE-PATH }}
+          key: ${{ steps.flutter-chaves.outputs.CACHE-KEY }}
+      - name: Cache do pub
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0 (tag v5)
+        with:
+          path: ${{ steps.flutter-chaves.outputs.PUB-CACHE-PATH }}
+          key: ${{ steps.flutter-chaves.outputs.PUB-CACHE-KEY }}-${{ hashFiles('**/pubspec.lock') }}
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0 (tag v2)
         with:
           channel: stable
-          cache: true
+          flutter-version: ${{ steps.flutter-chaves.outputs.VERSION }}
       - name: Versões
         run: |
           flutter --version

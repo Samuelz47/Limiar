@@ -77,10 +77,27 @@ jobs:
         working-directory: mobile
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (tag v4)
+      # P-783: o cache embutido do flutter-action chama `actions/cache` por tag; aqui ele é nosso, por SHA.
+      # A 1ª chamada (`dry-run`) só diz a versão do `stable` e as chaves: versão nova, chave nova.
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0 (tag v2)
+        id: flutter-chaves
+        with:
+          channel: stable
+          dry-run: true
+      - name: Cache do SDK do Flutter
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0 (tag v5)
+        with:
+          path: ${{ steps.flutter-chaves.outputs.CACHE-PATH }}
+          key: ${{ steps.flutter-chaves.outputs.CACHE-KEY }}
+      - name: Cache do pub
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0 (tag v5)
+        with:
+          path: ${{ steps.flutter-chaves.outputs.PUB-CACHE-PATH }}
+          key: ${{ steps.flutter-chaves.outputs.PUB-CACHE-KEY }}-${{ hashFiles('**/pubspec.lock') }}
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0 (tag v2)
         with:
           channel: stable
-          cache: true
+          flutter-version: ${{ steps.flutter-chaves.outputs.VERSION }}
       - name: Sprites válidos (paleta, dimensões, alpha, nomes)
         working-directory: .
         run: |
@@ -124,11 +141,28 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      # P-783: o cache embutido do flutter-action chama `actions/cache` por tag; aqui ele é nosso, por SHA.
+      # A 1ª chamada (`dry-run`) só diz a versão do `stable` e as chaves: versão nova, chave nova.
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0 (tag v2)
+        id: flutter-chaves
+        with:
+          channel: stable
+          dry-run: true
+      - name: Cache do SDK do Flutter
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0 (tag v5)
+        with:
+          path: ${{ steps.flutter-chaves.outputs.CACHE-PATH }}
+          key: ${{ steps.flutter-chaves.outputs.CACHE-KEY }}
+      - name: Cache do pub
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0 (tag v5)
+        with:
+          path: ${{ steps.flutter-chaves.outputs.PUB-CACHE-PATH }}
+          key: ${{ steps.flutter-chaves.outputs.PUB-CACHE-KEY }}-${{ hashFiles('**/pubspec.lock') }}
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0 (tag v2)
         id: flutter
         with:
           channel: stable
-          cache: true
+          flutter-version: ${{ steps.flutter-chaves.outputs.VERSION }}
       # P-397: guarda as dependências e o wrapper do Gradle, para não baixar tudo de novo (429 do Maven Central).
       # Sem saída de build (build-cache, transforms): o APK continua sendo compilado de verdade.
       # P-412 (D-203): cerca de 1,6 GB por chave no limite de 10 GB do repositório. O PR só restaura;
