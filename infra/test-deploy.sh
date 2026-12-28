@@ -65,7 +65,12 @@ novo() {
 # Sem terminal, como o Actions chama; o `</dev/null` vale também quando o teste roda num terminal.
 roda() { out=$("$t/vps/infra/deploy.sh" "$@" 2>&1 </dev/null); rc=$?; }
 # Num terminal de verdade (`script` abre um pty), com a resposta já digitada. O `sleep` segura a entrada aberta.
-a_mao() { out=$({ printf '%s\n' "$1"; sleep 3; } | script -qec "$t/vps/infra/deploy.sh $2" /dev/null 2>&1); rc=$?; out=${out//$'\r'/}; }
+# O código de saída é gravado pelo próprio terminal: o `script` do util-linux às vezes devolve 0 no lugar do código do comando.
+# Sem o arquivo, falha; ele é apagado antes, para não valer o do caso anterior.
+no_terminal() { # comando
+  rm -f "$t/saiu"; out=$(script -qec "$1; echo \$? > $t/saiu" /dev/null 2>&1); rc=$(cat "$t/saiu" 2>/dev/null || echo sem-saida); out=${out//$'\r'/}
+}
+a_mao() { no_terminal "$t/vps/infra/deploy.sh $2" < <(exec 2>/dev/null; printf '%s\n' "$1"; exec sleep 3); }
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1 (rc=$rc)"; echo "$out" | sed 's/^/     /'; fails=$((fails + 1)); fi; }
 chamou() { grep -qF -- "$1" "$CHAMADAS"; }
 linha() { grep -nF -- "$1" "$CHAMADAS" | "${2:-head}" -1 | cut -d: -f1; }
@@ -175,7 +180,7 @@ ok "o prazo da confirmação é de 10 min" 'grep -qx "PRAZO_CONFIRMACAO=600 .*" 
 novo; sed 's/^PRAZO_CONFIRMACAO=600/PRAZO_CONFIRMACAO=2/' "$t/origem/infra/deploy-comum.sh" > "$t/e"; cp "$t/e" "$t/origem/infra/deploy-comum.sh"
 git -C "$t/origem" add -A; git -C "$t/origem" commit -qm prazo; prazo=$(git -C "$t/origem" rev-parse HEAD); git -C "$t/vps" pull -q --ff-only; um=$prazo
 echo tres > "$t/origem/tres"; git -C "$t/origem" add -A; git -C "$t/origem" commit -qm tres; tres=$(git -C "$t/origem" rev-parse HEAD)
-out=$({ sleep 5; } | VERDE=$tres script -qec "$t/vps/infra/deploy.sh $tres" /dev/null 2>&1); rc=$?
+VERDE=$tres no_terminal "$t/vps/infra/deploy.sh $tres" < <(exec 2>/dev/null; exec sleep 5)
 ok "à mão: sem resposta no prazo recusa" '[[ $rc == 2 && $out == *"sem resposta em"* ]] && eval "$intacto"'
 ok "e a trava é solta" 'flock -n "$t/estado/.trava" true'
 for resposta in "" sim "${um:0:7}" "${dois:0:6}" "$dois"; do

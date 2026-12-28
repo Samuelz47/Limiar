@@ -137,7 +137,9 @@ ok "recusa commit mais velho que o código da pasta, mesmo sem registro do que e
 # Cada recusa do 03 §7.1.
 novo; roda "$m"; recusa "recusa sem terminal" "só num terminal"
 ok "sem terminal não cria pasta de estado nem log" '[[ ! -e $t/estado && ! -e $t/deploy.log ]]'
-novo; grava_falso; out=$({ sleep 2; } | SHELL=$bash_real script -qec "$(printf '%q ' "$prod/infra/deploy-producao.sh" "$m") > $t/saida 2>&1" /dev/null 2>&1); rc=$?; out=$(cat "$t/saida")
+novo; grava_falso; rm -f "$t/saiu"
+SHELL=$bash_real script -qec "$(printf '%q ' "$prod/infra/deploy-producao.sh" "$m") > $t/saida 2>&1; echo \$? > $(printf %q "$t/saiu")" /dev/null >/dev/null 2>&1 < <(exec 2>/dev/null; exec sleep 2)
+rc=$(cat "$t/saiu" 2>/dev/null || echo sem-saida); out=$(cat "$t/saida")
 recusa "recusa com a saída fora do terminal" "só num terminal"
 for amb in Staging "" Development; do
   novo; sed "s/^ASPNETCORE_ENVIRONMENT=.*/ASPNETCORE_ENVIRONMENT=$amb/" "$prod/infra/.env" > "$t/e"; cp "$t/e" "$prod/infra/.env"
@@ -203,7 +205,9 @@ recusa "conteúdo da staging que nunca rodou lá recusa" "nunca ficou no ar"
 novo; echo doc > "$o/docs/a"; docs=$(salva docs); m3=$(promove); a_mao "${m3:0:7}" "$m3"
 ok "commit só de docs passa pelo que rodou antes" '[[ $rc == 0 && $(no_ar) == "$m3" ]]'
 novo; echo 3 > "$o/backend/a"; tres=$(salva tres); VERDE_STAGING=$tres
-grava_falso; out=$({ printf '%s\n' "${tres:0:7}"; sleep 6; } | SHELL=$bash_real script -qec "$(printf '%q ' "$stag/infra/deploy.sh" "$tres")" /dev/null 2>&1); rc=$?
+grava_falso; rm -f "$t/saiu"
+SHELL=$bash_real script -qec "$(printf '%q ' "$stag/infra/deploy.sh" "$tres"); echo \$? > $(printf %q "$t/saiu")" /dev/null > "$t/tela" 2>&1 < <(exec 2>/dev/null; printf '%s\n' "${tres:0:7}"; exec sleep 6)
+rc=$(cat "$t/saiu" 2>/dev/null || echo sem-saida); out=$(cat "$t/tela")
 ok "o staging sobe à mão, num terminal, e registra" '[[ $rc == 0 ]] && grep -qx "$tres" "$t/estado-staging/no-ar-historico"'
 m3=$(promove); : > "$t/chamadas"; a_mao "${m3:0:7}" "$m3"
 ok "registro escrito à mão vale igual ao do Actions" '[[ $rc == 0 && $(no_ar) == "$m3" ]]'
