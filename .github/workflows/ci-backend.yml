@@ -2,7 +2,7 @@ name: ci-backend
 on:
   push:
     branches: [main, staging]
-    paths: ["backend/**", "infra/monitor/**", "infra/backup/**", "infra/postgres/**", "infra/docker-compose.yml", "infra/deploy.sh", "infra/test-deploy.sh", "infra/conferir-ci.sh", "infra/smoke.sh", "infra/ci-imagens.sh", "infra/conferir-ambiente.sh", "infra/test-conferir-ambiente.sh", "infra/.env*.example", "infra/traefik/**", "infra/cron/**", "infra/install-site.sh", "tools/check_coverage.py", ".github/workflows/ci-backend.yml", ".github/workflows/ci-mobile.yml", ".github/workflows/ci-site.yml", ".github/workflows/deploy-staging.yml"]
+    paths: ["backend/**", "infra/monitor/**", "infra/backup/**", "infra/postgres/**", "infra/docker-compose.yml", "infra/deploy.sh", "infra/deploy-producao.sh", "infra/deploy-comum.sh", "infra/test-deploy.sh", "infra/test-deploy-producao.sh", "infra/site/test-site.sh", "infra/conferir-ci.sh", "infra/smoke.sh", "infra/ci-imagens.sh", "infra/conferir-ambiente.sh", "infra/test-conferir-ambiente.sh", "infra/.env*.example", "infra/traefik/**", "infra/cron/**", "infra/install-site.sh", "tools/check_coverage.py", ".github/workflows/ci-backend.yml", ".github/workflows/ci-mobile.yml", ".github/workflows/ci-site.yml", ".github/workflows/deploy-staging.yml"]
   # Sem `paths` aqui: um PR em que o workflow nem começa deixaria o `ci-backend-ok`, exigido no merge, esperando para sempre.
   # Quem decide se há o que testar é o job `mudou`, com a mesma lista do push (D-243).
   pull_request:
@@ -25,6 +25,8 @@ jobs:
         env:
           EVENTO: ${{ github.event_name }}
           DESTINO: ${{ github.base_ref }}
+          # Só vem quando o `edited` trocou o destino do PR.
+          DESTINO_ANTERIOR: ${{ github.event.changes.base.ref.from }}
         run: |
           caminhos=(
             ':(glob)backend/**'
@@ -33,7 +35,11 @@ jobs:
             ':(glob)infra/postgres/**'
             ':(glob)infra/docker-compose.yml'
             ':(glob)infra/deploy.sh'
+            ':(glob)infra/deploy-producao.sh'
+            ':(glob)infra/deploy-comum.sh'
             ':(glob)infra/test-deploy.sh'
+            ':(glob)infra/test-deploy-producao.sh'
+            ':(glob)infra/site/test-site.sh'
             ':(glob)infra/conferir-ci.sh'
             ':(glob)infra/smoke.sh'
             ':(glob)infra/ci-imagens.sh'
@@ -52,7 +58,9 @@ jobs:
           rc=0
           # PR com destino fora da staging e da main roda tudo (SEC-R287-01): o resultado fica preso ao commit, e a
           # branch de destino pode carregar código que nenhuma das duas tem.
-          if [[ $EVENTO == pull_request && $DESTINO != main && $DESTINO != staging ]]; then rc=1
+          # Destino trocado também: o verde antigo vale até esta rodada terminar, e o merge ref pode ainda ser o do destino
+          # anterior (SEC-R314-01).
+          if [[ $EVENTO == pull_request && ( -n ${DESTINO_ANTERIOR:-} || $DESTINO != main && $DESTINO != staging ) ]]; then rc=1
           elif [[ $EVENTO == pull_request ]]; then git diff --quiet HEAD^1 HEAD -- "${caminhos[@]}" || rc=$?
           fi
           case "$EVENTO:$rc" in
@@ -90,6 +98,8 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (tag v4)
       - run: bash infra/test-deploy.sh
+      # A versão na produção (M4-T46): git de verdade, o resto falso, e o `docker compose config` do runner.
+      - run: bash infra/test-deploy-producao.sh
   # Staging e produção na mesma VPS (M4-T45): a conferência do .env da produção, linha por linha, e as duas rotas.
   ambientes:
     needs: mudou

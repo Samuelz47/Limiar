@@ -56,9 +56,10 @@
 #                       assento em quarentena/retido, alerta pendente)
 #   ALERT_FIRST_WINDOW  janela da 1ª rodada, padrão 5m
 #   ALERT_HEARTBEAT_URL GET no fim de cada rodada OK (healthchecks.io etc.): o silêncio do cron também vira alerta lá
-# Uso: integrity-watch.sh [--wait | --test | --chat-id]
+# Uso: integrity-watch.sh [--wait | --test | --chat-id | --avisar <texto>]
 #   --wait     espera até 2 min a rodada do cron terminar (para o deploy, infra/README.md)
 #   --test     só manda uma mensagem de teste ao Telegram (sai 0 se entregou, 2 se não)
+#   --avisar   manda o texto ao Telegram, para o aviso de versão do deploy-producao.sh (sai 0 se entregou, 2 se não)
 #   --chat-id  lista os ids das conversas que escreveram ao bot há menos de 24 h (getUpdates)
 # Saída: 0 = nada a alertar; 1 = alerta disparado ou ainda pendente, com o log lido; 2 = o log não foi lido (haja ou não
 # alerta, novo ou reenviado; P-317, P-338), OU a própria rodada falhou sem alerta (compose/contador ilegível ou fora do
@@ -140,6 +141,11 @@ if [[ $mode == --test ]]; then
   telegram "Limiar [$name]: mensagem de teste do monitor. Se você leu isto, o canal de alerta funciona." &&
     { log "mensagem de teste entregue"; exit 0; }
   fail "o Telegram não aceitou a mensagem de teste ($why)"
+fi
+# Aviso de versão nova na produção (M4-T46): o mesmo canal, com o token fora da linha de comando. Não toca em estado nem pendente.
+if [[ $mode == --avisar ]]; then
+  telegram "Limiar [$name]: ${2:?falta o texto}" && { log "aviso entregue"; exit 0; }
+  fail "o Telegram não aceitou o aviso ($why)"
 fi
 if [[ $mode == --chat-id ]]; then
   tg_check token || fail "$why"

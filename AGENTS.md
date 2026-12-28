@@ -386,6 +386,7 @@ Corpo do PR (obrigatório):
 - O Orquestrador **não faz merge**: só o PO aprova e faz o merge.
 - Revisões obrigatórias (Security, `04`) são pedidas no PR.
 - Ajuste pedido no PR → novos commits na **mesma** branch.
+- **Trocou o destino de um PR?** Só faça o merge depois que a rodada nova dos três CIs terminar: até lá, o verde que aparece é o do destino anterior (SEC-R314-01).
 - O link do PR vai no Relatório de Fechamento (§7.4). A task só conta como "fechada" para destravar dependências **depois do merge na `staging`**. A passagem para a `main` (§8.5) é à parte e não reabre nem fecha task; a exceção é a task cujo DoD pede algo na `main`.
 
 ### 8.4 `docs/STATUS.md` só no PR do Orquestrador (D-102)
@@ -432,3 +433,4 @@ Só para o que não pode esperar a `staging`:
 | 2026-12-26 | D-243 | §8: proteção da `main` no GitHub ligada (PR obrigatório, CI verde, sem force-push), porque o que entra nela passou a ir sozinho para o staging (D-240) | Orquestrador (decisão do PO) |
 | 2026-12-27 | D-245 | Regra de ouro 11: o perfil passa de 1–2 GB para 2 GB; com o site e a borda Caddy, os limites somam 1.092 MB no perfil de 1 GB e não cabem (P-663) | Orquestrador (decisão do PO) |
 | 2026-12-27 | D-271 | §8: `staging` é a branch padrão e a base de toda task; a `main` é a versão aprovada para a produção e só recebe PR da `staging` (merge commit) ou correção urgente, que volta por PR da `main` para a `staging`; task fechada = PR mergeado na `staging` (§2.1, §7.4 e §8, com §8.5 e §8.6 novas). Vale na virada da M4-T50 (D-269) | Backend & Engine Dev (decisão do PO) |
+| 2026-12-28 | D-278 | §8.3: ao trocar o destino de um PR, o merge espera a rodada nova dos três CIs (SEC-R314-01, P-808) | Backend & Engine Dev |

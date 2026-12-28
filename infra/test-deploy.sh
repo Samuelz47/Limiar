@@ -53,7 +53,7 @@ novo() {
   rm -rf "$t/origem" "$t/vps" "$t/estado"; : > "$t/chamadas"; export CHAMADAS="$t/chamadas" DEPLOY_STATE_DIR="$t/estado" DEPLOY_LOG="$t/deploy.log"
   rm -f "$DEPLOY_LOG"
   git init -q "$t/origem"; mkdir -p "$t/origem/infra"/{backup,monitor,postgres}
-  cp "$here/deploy.sh" "$here/conferir-ambiente.sh" "$here/docker-compose.yml" "$t/origem/infra/"
+  cp "$here/deploy.sh" "$here/deploy-comum.sh" "$here/conferir-ambiente.sh" "$here/docker-compose.yml" "$t/origem/infra/"
   for f in backup/pg_dump.sh monitor/integrity-watch.sh postgres/verify-roles.sh smoke.sh; do cp "$t/passo" "$t/origem/infra/$f"; done
   echo .env > "$t/origem/.gitignore"
   mkdir -p "$t/origem/.github/workflows"
@@ -65,7 +65,12 @@ novo() {
 # Sem terminal, como o Actions chama; o `</dev/null` vale também quando o teste roda num terminal.
 roda() { out=$("$t/vps/infra/deploy.sh" "$@" 2>&1 </dev/null); rc=$?; }
 # Num terminal de verdade (`script` abre um pty), com a resposta já digitada. O `sleep` segura a entrada aberta.
-a_mao() { out=$({ printf '%s\n' "$1"; sleep 3; } | script -qec "$t/vps/infra/deploy.sh $2" /dev/null 2>&1); rc=$?; out=${out//$'\r'/}; }
+# O código de saída é gravado pelo próprio terminal: o `script` do util-linux às vezes devolve 0 no lugar do código do comando.
+# Sem o arquivo, falha; ele é apagado antes, para não valer o do caso anterior.
+no_terminal() { # comando
+  rm -f "$t/saiu"; out=$(script -qec "$1; echo \$? > $t/saiu" /dev/null 2>&1); rc=$(cat "$t/saiu" 2>/dev/null || echo sem-saida); out=${out//$'\r'/}
+}
+a_mao() { no_terminal "$t/vps/infra/deploy.sh $2" < <(exec 2>/dev/null; printf '%s\n' "$1"; exec sleep 3); }
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1 (rc=$rc)"; echo "$out" | sed 's/^/     /'; fails=$((fails + 1)); fi; }
 chamou() { grep -qF -- "$1" "$CHAMADAS"; }
 linha() { grep -nF -- "$1" "$CHAMADAS" | "${2:-head}" -1 | cut -d: -f1; }
@@ -79,6 +84,8 @@ ok "ordem: backup, imagens, drain, monitor, para, migra, sobe, confere" '
 ok "esperou as mesas fecharem" '[[ $(grep -c admin/drain "$CHAMADAS") == 3 ]]'
 ok "nada interno sai para o log público" '[[ $out != *detalhe-interno* ]] && grep -q detalhe-interno "$DEPLOY_LOG"'
 ok "o log da VPS é só do dono" '[[ $(stat -c %a "$DEPLOY_LOG") == 600 ]]'
+ok "registra cada commit que ficou no ar" 'grep -qx "$dois" "$t/estado/no-ar-historico"'
+
 : > "$CHAMADAS"; roda "$dois"
 ok "o mesmo commit de novo não faz nada" '[[ $rc == 0 && ! -s "$CHAMADAS" ]]'
 roda "$um"; ok "commit mais velho não faz nada" '[[ $rc == 0 && ! -s "$CHAMADAS" ]]'
@@ -105,6 +112,9 @@ ok "ambiente vazio na 2ª fase: não toca nos containers" '[[ $rc == 1 && $out =
 novo; mkdir -p "$t/estado"; ( flock 9; sleep 3 ) 9>"$t/estado/.trava" & sleep .5; roda "$dois"
 ok "recusa dois deploys ao mesmo tempo" '[[ $rc == 2 && ! -s "$CHAMADAS" ]]'; wait
 
+novo; printf 'DEPLOY_STATE_DIR=%s\nDEPLOY_LOG=%s\n' "$t/do-env" "$t/do-env.log" >> "$t/vps/infra/.env"; rm -rf "$t/do-env" "$t/do-env.log"
+out=$(env -u DEPLOY_STATE_DIR -u DEPLOY_LOG "$t/vps/infra/deploy.sh" "$dois" 2>&1 </dev/null); rc=$?
+ok "a pasta de estado e o log vêm do .env (P-834)" '[[ $rc == 0 && $(cat "$t/do-env/no-ar") == "$dois" && -s $t/do-env.log && ! -e $t/estado ]]'
 novo; SAI_pg_dump=1 roda "$dois"
 ok "sem backup, nada muda" '[[ $rc == 1 && $(git -C "$t/vps" rev-parse HEAD) == "$um" ]] && ! chamou docker'
 novo; QUEBRA=" build " roda "$dois"
@@ -116,7 +126,7 @@ ok "monitor sem ler o log: guarda o log, desfaz o drain e não troca" '[[ $rc ==
 novo; SAI_integrity_watch=1 roda "$dois"
 ok "monitor com alerta: guarda o log e segue" '[[ $rc == 0 && $(stat -c %a "$t"/estado/api-2*.log) == 600 ]]'
 
-volta='[[ $rc == 1 && -z $(no_ar) ]] && chamou "tag sha256:antiga limiar-api:antes" && chamou "tag limiar-api:antes limiar-api:local" && [[ $out == *"a versão anterior está no ar"* && $out != *segredo* ]]'
+volta='[[ $rc == 1 && -z $(no_ar) && ! -e $t/estado/no-ar-historico ]] && chamou "tag sha256:antiga limiar-api:antes" && chamou "tag limiar-api:antes limiar-api:local" && [[ $out == *"a versão anterior está no ar"* && $out != *segredo* ]]'
 novo; QUEBRA="run --rm -T migrate" roda "$dois"; ok "migração falhou: volta a anterior" "$volta"
 novo; DOENTE=1 roda "$dois"; ok "api nova doente: volta a anterior" "$volta"
 novo; SAI_verify_roles=1 roda "$dois"; ok "papéis errados: volta a anterior" "$volta"
@@ -165,12 +175,23 @@ novo; VERDE=erro a_mao "${dois:0:7}" "$dois"
 ok "à mão: sem resposta do GitHub recusa" '[[ $rc == 2 && $out == *"não respondeu"* ]] && eval "$intacto"'
 novo; VERDE='' a_mao "${dois:0:7}" "$dois"
 ok "à mão: sem execução verde na staging recusa" '[[ $rc == 2 && $out == *"não há execução verde"* ]] && eval "$intacto"'
+# P-809: a confirmação tem prazo de 10 min, e a trava é solta. O teste encurta o prazo na cópia do repositório falso.
+ok "o prazo da confirmação é de 10 min" 'grep -qx "PRAZO_CONFIRMACAO=600 .*" "$here/deploy-comum.sh"'
+novo; sed 's/^PRAZO_CONFIRMACAO=600/PRAZO_CONFIRMACAO=2/' "$t/origem/infra/deploy-comum.sh" > "$t/e"; cp "$t/e" "$t/origem/infra/deploy-comum.sh"
+git -C "$t/origem" add -A; git -C "$t/origem" commit -qm prazo; prazo=$(git -C "$t/origem" rev-parse HEAD); git -C "$t/vps" pull -q --ff-only; um=$prazo
+echo tres > "$t/origem/tres"; git -C "$t/origem" add -A; git -C "$t/origem" commit -qm tres; tres=$(git -C "$t/origem" rev-parse HEAD)
+VERDE=$tres no_terminal "$t/vps/infra/deploy.sh $tres" < <(exec 2>/dev/null; exec sleep 5)
+ok "à mão: sem resposta no prazo recusa" '[[ $rc == 2 && $out == *"sem resposta em"* ]] && eval "$intacto"'
+ok "e a trava é solta" 'flock -n "$t/estado/.trava" true'
 for resposta in "" sim "${um:0:7}" "${dois:0:6}" "$dois"; do
   novo; VERDE=$dois a_mao "$resposta" "$dois"
   ok "à mão: confirmação errada ($(printf %q "$resposta")) recusa" '[[ $rc == 2 && $out == *"não confere"* ]] && eval "$intacto"'
 done
 novo; git -C "$t/origem" commit -q --allow-empty -m "$(printf 'limpa\033[2Jtela')"; sujo=$(git -C "$t/origem" rev-parse HEAD)
 VERDE=$sujo a_mao nao "$sujo"; ok "à mão: texto de commit não manda no terminal" '[[ $out == *"limpa[2Jtela"* && $out != *$'"'"'\033'"'"'* ]]'
+novo; git -C "$t/origem" commit -q --allow-empty -m "$(printf 'a\xe2\x80\xaeb\xe2\x80\x8bc\xc2\x9bd ação — ok')"; sujo=$(git -C "$t/origem" rev-parse HEAD)
+VERDE=$sujo a_mao nao "$sujo"
+ok "à mão: título sem direção de texto, largura zero nem controle C1, com acento (P-809)" '[[ $out == *"abcd ação — ok"* ]]'
 novo; roda "$dois"; ok "sem terminal (Actions): não consulta o CI nem pede confirmação" '[[ $rc == 0 ]] && ! chamou "curl "'
 
 # SEC-R282-03: com o pg_dump.sh de verdade e outro backup segurando a trava.
@@ -256,8 +277,8 @@ ok "ci-backend: a lista do push e a do mudou são iguais" '
 wf="$here/../.github/workflows"
 m="$t/mudou"; rm -rf "$m"; git init -q "$m"; git -C "$m" commit -q --allow-empty -m base
 mkdir "$m/docs"; echo x > "$m/docs/x"; git -C "$m" add -A; git -C "$m" commit -qm docs
-mudou() { # script evento destino
-  out=$(cd "$m" && EVENTO=$2 DESTINO=$3 GITHUB_OUTPUT=/dev/null bash -e "$1" 2>&1); rc=$?
+mudou() { # script evento destino [destino anterior]
+  out=$(cd "$m" && EVENTO=$2 DESTINO=$3 DESTINO_ANTERIOR=${4:-} GITHUB_OUTPUT=/dev/null bash -e "$1" 2>&1); rc=$?
 }
 # shellcheck disable=SC2016
 for n in backend mobile site; do
@@ -270,6 +291,8 @@ for n in backend mobile site; do
   ok "ci-$n: push nas duas branches e CI de novo na troca de destino" '
     grep -qx "    branches: \[main, staging\]" "$wf/ci-$n.yml" && grep -qx "    types: \[opened, synchronize, reopened, edited\]" "$wf/ci-$n.yml"'
   mudou "$t/ver.sh" pull_request outra; ok "ci-$n: PR para outra branch roda tudo" '[[ $rc == 0 && $out == "roda=sim" ]]'
+  mudou "$t/ver.sh" pull_request staging main; ok "ci-$n: destino trocado roda tudo, mesmo só com docs (SEC-R314-01)" '[[ $rc == 0 && $out == "roda=sim" ]]'
+  ok "ci-$n: o destino anterior vem do evento" 'grep -qxF "          DESTINO_ANTERIOR: \${{ github.event.changes.base.ref.from }}" "$wf/ci-$n.yml"'
   mudou "$t/ver.sh" push "";            ok "ci-$n: push roda" '[[ $rc == 0 && $out == "roda=sim" ]]'
 done
 ok "ci-ios: push nas duas branches" 'grep -qx "    branches: \[main, staging\]" "$wf/ci-ios.yml"'

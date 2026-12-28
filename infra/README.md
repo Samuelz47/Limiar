@@ -855,6 +855,33 @@ rm /data/coolify/proxy/dynamic/limiar-prod.yaml; rm -f /etc/cron.d/limiar-prod
 cd /srv/limiar-prod/infra && ./conferir-ambiente.sh docker compose down
 ```
 
+## Versão na produção (M4-T46; `03` §7.1, "Como uma versão chega à produção")
+
+O merge na `main` não atualiza nada. Quem põe no ar é o PO, **num terminal**, como root:
+```bash
+cd /srv/limiar-prod/infra
+git fetch -q --no-tags origin +refs/heads/main:refs/remotes/origin/main && git log --oneline HEAD..refs/remotes/origin/main
+```
+```bash
+./deploy-producao.sh <commit de 40 letras da main>
+```
+O script confere o `.env`, se o commit veio da `staging` e rodou no staging, e o `ci-backend` (consulta pública, sem token). Depois mostra
+a versão no ar, a nova, os commits e as migrações. **Compare o commit com o da tela do GitHub** e digite os 7 primeiros caracteres
+dele (10 min de prazo; não há opção para pular). Se o monitor alertar antes da troca, ele pede outra confirmação (`TROCAR`); sem ela,
+a api antiga é reiniciada e nada muda. No fim avisa no Telegram. Detalhe: o caminho do `DEPLOY_LOG` do `.env`.
+
+**Correção urgente** (já com merge na `main`): `./deploy-producao.sh --urgente "<motivo>" <commit>`. Dispensa só as duas conferências do
+staging, e o CI passa a ser o da `main`. **Logo depois, abra o PR da `main` para a `staging`** (merge commit): até lá a próxima versão é recusada.
+
+**Versão ruim em produção.** O script não aceita commit mais velho, nem com `--urgente`:
+1. volte a imagem anterior ("Voltar para a imagem anterior da api", em "A api não abre"; o limite de 1 hora vale para a api **parada** ou para
+   uma imagem anterior à trava). Na produção, todo `docker compose` passa por `./conferir-ambiente.sh`;
+2. faça um PR de reversão para a `main` e suba com `--urgente`;
+3. leve a reversão também para a `staging`. As migrações não voltam: a imagem anterior roda no banco novo.
+
+**O que isto protege.** O terminal, a confirmação e o registro do staging barram engano, não ataque: um programa com a chave SSH do PO também
+abre um terminal e digita, e quem tem root escreve no registro. A barreira é o acesso à máquina (chave com toque a cada uso, MV-4).
+
 ## Site público: `limiar.mastsoft.tech` (M4-T41)
 
 O site ([`site/README.md`](../site/README.md)) roda num serviço separado da api: projeto `limiar-site` do compose, com rota própria no
@@ -973,9 +1000,10 @@ git fetch -q --no-tags origin +refs/heads/staging:refs/remotes/origin/staging &&
 ./deploy.sh <commit de 40 letras da staging>
 ```
 Num terminal, o script confere pela consulta pública do GitHub (sem token) se o `ci-backend` aprovou aqueles arquivos, mostra os
-commits, os arquivos e as migrações, e só segue se você digitar os 7 primeiros caracteres do commit. **Sem resposta do GitHub ou com
+commits, os arquivos e as migrações, e só segue se você digitar os 7 primeiros caracteres do commit, em até 10 minutos. **Sem resposta do GitHub ou com
 o CI vermelho, ele recusa.** A pausa `DEPLOY_STAGING` é só do GitHub: não vale para este caminho. **Não atualize o staging com
 `git pull`**; a única exceção é "Desfazer a virada", abaixo.
+Cada commit que ficou no ar é anotado em `/var/lib/limiar-deploy/no-ar-historico`: é o que o `deploy-producao.sh` lê para saber o que rodou no staging. **Não edite nem apague.**
 
 ### Desfazer a virada (M4-T50; só se a virada der errado)
 Com o repositório de volta na `main` (`03` §7.1, "Desfazer a virada"), o `deploy.sh` que está na VPS só aceita commit da `staging`.
