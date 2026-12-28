@@ -297,7 +297,13 @@ O cliente não decide nada disso (`AGENTS.md` §4, regra 1): ele só reage ao qu
 | Estado | Gatilho (`03`) | Título | Texto | Ação |
 |---|---|---|---|---|
 | Sessão em outro aparelho | `SessionReplaced` | `Sessão em outro aparelho` | `Sua conta foi aberta em outro aparelho. Só um aparelho joga por vez.` | Botão `JOGAR AQUI`: reconecta e assume a sessão (a outra é que cai). Nunca reconecta sozinho: brigar pela sessão derrubaria o outro aparelho em loop |
-| App desatualizado | `ClientOutdated` (`pv` abaixo do mínimo) | `Atualização necessária` | `Esta versão do Limiar é antiga demais para jogar. Atualize o app na loja e abra de novo.` | **Sem botão** na v1.0: reconectar não adianta (o servidor recusaria de novo) e o app ainda não tem link de loja nem como abri-lo. Quando houver listagem nas lojas, ganha `ATUALIZAR` (abre a loja) |
+| App desatualizado | `ClientOutdated` (`pv` abaixo do mínimo) | `Atualização necessária` | `Esta versão do Limiar é antiga demais para jogar. Atualize o app na loja e abra de novo.` | Botão `ATUALIZAR` (D-275): abre a página do app na loja, fora do app (ver abaixo). Não há reconexão: o servidor recusaria de novo |
+
+**Botão `ATUALIZAR`** (D-275). Já vai na primeira versão publicada: uma instalação sem ele nunca o ganha depois de ficar antiga demais.
+
+- Android: `https://play.google.com/store/apps/details?id=tech.mastsoft.limiar` (o `applicationId`).
+- iOS: `https://apps.apple.com/app/id<ID Apple>`. O ID numérico (App Store Connect, Informações do app, "ID Apple") entra no build por `--dart-define=APP_STORE_ID=<ID>`. Sem ele, ou fora do formato (só dígitos), a tela do iOS fica **sem botão**. `tools/check_release_defines.sh` recusa o release sem o ID.
+- Se a loja não abrir, a tela fica como está, o botão continua valendo e aparece abaixo dele, como região "viva": `Não foi possível abrir a loja. Abra a loja do aparelho e atualize o Limiar.`
 
 Depois do `JOGAR AQUI`, o cliente pede o estado de novo (o servidor manda o `TableSnapshot` ao conectar se o jogador ainda está sentado; senão vale o aviso abaixo).
 
@@ -924,3 +930,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior da mesa; fora dela, n
 | 2026-12-27 | D-252 | §4.4: com `+k`, tocar no assento do oponente abre um painel com todas as cartas dele na mão (só o que o snapshot traz como público), e o voltar do sistema o fecha (M4-T44; P-342). Sem asset novo e sem mudança de contrato | Mobile & Game Feel Dev (decisão do PO) |
 | 2026-12-27 | D-262 | §4.10 (P-784, SEC-R300-06): os textos de dívida deixam de citar reembolso, porque a dívida também nasce de troca de conta (`02` §8.6.3); na recusa `CHIP_DEBT` o app usa o próprio texto, não a `message` do servidor. Sem contrato novo, sem asset | Mobile & Game Feel Dev |
 | 2026-12-27 | D-265 | §4.10 (P-794): na aba de fichas saem o CPF e o endereço do vendedor; o botão `TERMOS E DADOS DO VENDEDOR` abre os Termos no navegador (`url_launcher` 6.3.3, flutter.dev, BSD-3-Clause), com o `COPIAR` só se não abrir. Troca a D-217, que punha documento e endereço também na tela de compra | Mobile & Game Feel Dev (decisão do PO) |
+| 2026-12-28 | D-275 | §4.3 (P-44): a tela de `ClientOutdated` ganha o botão `ATUALIZAR`, que abre a página do app na loja (Android pelo `applicationId`; iOS pelo `APP_STORE_ID` do build, sem botão se faltar), com aviso se a loja não abrir. Sem asset, pacote nem mudança de contrato | Mobile & Game Feel Dev (decisão do PO) |

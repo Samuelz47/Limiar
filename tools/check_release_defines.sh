@@ -10,6 +10,9 @@
 #     `ca-app-pub-<16 dígitos>/<10 dígitos>` e **fora** do publisher de teste do Google
 #     (3940256099942544): sem eles o prod fica sem vídeo; com um de teste, o anúncio credita sem
 #     receita e é tráfego inválido (SEC-R121-02, P-196, P-209 b; M4-T30);
+#   - APP_STORE_ID, exatamente uma vez, só dígitos: o "ID Apple" do app (App Store Connect). Sem
+#     ele o iOS sai sem o botão ATUALIZAR e essa instalação nunca o ganha (D-275). Vale também no
+#     build Android, como os IDs do AdMob: o guarda não sabe a plataforma;
 #   - os ids do Google Play Games (`-PplayGamesAppId` e `-PplayGamesServerClientId`), **se** vierem
 #     na linha: no formato e sem o projeto só de zeros, que é o fictício do CI (M4-T34, D-209). Quem
 #     exige que existam no release Android é o `build.gradle.kts`; o guarda não sabe se o build é de
@@ -37,7 +40,7 @@ READ_DEFINES='
 import json, sys
 
 KEYS = ("FLAVOR", "SERVER_URL", "ACCESS_TOKEN", "ADMOB_REWARDED_ANDROID", "ADMOB_REWARDED_IOS",
-        "SELLER_NAME", "SELLER_DOCUMENT", "SELLER_ADDRESS")
+        "APP_STORE_ID", "SELLER_NAME", "SELLER_DOCUMENT", "SELLER_ADDRESS")
 
 class Obj(list):
     pass
@@ -74,6 +77,7 @@ add_define() {
     ACCESS_TOKEN) has_token=1 ;;
     ADMOB_REWARDED_ANDROID) ad_android+=("$value") ;;
     ADMOB_REWARDED_IOS) ad_ios+=("$value") ;;
+    APP_STORE_ID) store_id+=("$value") ;;
     SELLER_NAME) seller_name+=("$value") ;;
     SELLER_DOCUMENT|SELLER_ADDRESS) has_seller_data=1 ;;
   esac
@@ -121,7 +125,7 @@ check_play_client_id() {
 
 check() {
   local flavors=() servers=() ad_android=() ad_ios=() has_token=0 arg
-  local seller_name=() has_seller_data=0
+  local seller_name=() has_seller_data=0 store_id=()
   while [[ $# -gt 0 ]]; do
     arg="$1"; shift
     case "$arg" in
@@ -160,6 +164,10 @@ check() {
   fi
   check_ad_unit ANDROID ${ad_android[@]+"${ad_android[@]}"} || return 1
   check_ad_unit IOS ${ad_ios[@]+"${ad_ios[@]}"} || return 1
+  local store='^[1-9][0-9]*$'
+  if [[ ${#store_id[@]} -ne 1 ]] || ! [[ "${store_id[0]}" =~ $store ]]; then
+    refuse "o release exige --dart-define=APP_STORE_ID=<ID Apple, só dígitos> exatamente uma vez (vieram ${#store_id[@]}, ou o valor não é um número)."; return 1
+  fi
   [[ ${#seller_name[@]} -eq 0 ]] || check_seller_name "${seller_name[@]}" || return 1
 }
 
@@ -203,6 +211,7 @@ self_test() {
   local TI='--dart-define=ADMOB_REWARDED_IOS=ca-app-pub-3940256099942544/1712485313'
   local F='--dart-define=FLAVOR=prod'
   local S='--dart-define=SERVER_URL=https://api.example.test'
+  local P='--dart-define=APP_STORE_ID=1234567890'
   expect() { # expect ok|err args...
     local want="$1" got; shift
     if (check "$@") >/dev/null 2>&1; then got=ok; else got=err; fi
@@ -212,9 +221,14 @@ self_test() {
   local D='--dart-define=SELLER_DOCUMENT=111.111.111-11'
   local E='--dart-define=SELLER_ADDRESS=Rua Ficticia, 0, Cidade Exemplo'
   # `ok3` leva tudo o que o release exige; cada `err` abaixo muda uma coisa só.
-  local ok3=("$F" "$S" "$A" "$I")
+  local ok3=("$F" "$S" "$A" "$I" "$P")
   expect ok  --release "${ok3[@]}"
-  expect ok  --dart-define FLAVOR=prod --dart-define SERVER_URL=https://x "$A" "$I"
+  expect ok  --dart-define FLAVOR=prod --dart-define SERVER_URL=https://x "$A" "$I" "$P"
+  # APP_STORE_ID (D-275): falta, repetido, vazio e fora do formato.
+  expect err "$F" "$S" "$A" "$I"
+  expect err "${ok3[@]}" "$P"
+  local p
+  for p in '' 0 id123 ' 123' '123 ' 12a; do expect err "$F" "$S" "$A" "$I" "--dart-define=APP_STORE_ID=$p"; done
   expect err --release "$S" "$A" "$I"
   local v
   for v in Prod production staging dev; do expect err "--dart-define=FLAVOR=$v" "$S" "$A" "$I"; done
@@ -300,7 +314,7 @@ self_test() {
   local ui='"ADMOB_REWARDED_IOS":"ca-app-pub-1111111111111111/3333333333"'
   local ud='"SELLER_DOCUMENT":"111.111.111-11"'
   local ue='"SELLER_ADDRESS":"Rua Ficticia, 0"'
-  local base="\"FLAVOR\":\"prod\",\"SERVER_URL\":\"https://x\",$ua,$ui"
+  local base="\"FLAVOR\":\"prod\",\"SERVER_URL\":\"https://x\",$ua,$ui,\"APP_STORE_ID\":\"1234567890\""
   write() { printf '%s' "$2" > "$tmp/$1"; }
   write ok.json "{$base}"
   write extra.json '{"APP_VERSION":"1.0.0+1","N":1,"B":true,"O":{"FLAVOR":"dev"}}'
