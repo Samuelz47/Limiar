@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:limiar/contracts/contracts.dart';
 import 'package:limiar/core/lifecycle/lifecycle_host.dart';
+import 'package:limiar/core/lifecycle/store_link.dart';
 import 'package:limiar/core/lifecycle/terminal_screen.dart';
 import 'package:limiar/core/net/hub_client.dart';
 import 'package:limiar/core/time/server_clock.dart';
@@ -108,7 +109,7 @@ void main() {
     expect(find.byKey(kTerminalScreenKey), findsNothing);
   });
 
-  testWidgets('ClientOutdated: tela com texto e sem botão; nunca reconecta', (
+  testWidgets('ClientOutdated: tela com texto e ATUALIZAR; nunca reconecta', (
     tester,
   ) async {
     await open(tester);
@@ -117,13 +118,105 @@ void main() {
     expect(hub.closeReason, HubCloseReason.clientOutdated);
     expect(find.text(kClientOutdatedTitle), findsOneWidget);
     expect(find.text(kClientOutdatedText), findsOneWidget);
-    expect(find.byKey(kTerminalActionKey), findsNothing);
+    expect(find.text(kClientOutdatedAction), findsOneWidget);
     expect(find.text(kSessionReplacedAction), findsNothing);
 
     await tester.pump(const Duration(seconds: 60));
     expect(transport.connectCalls, 1);
     expect(hub.status, HubStatus.closed);
     expect(find.byKey(kTerminalScreenKey), findsOneWidget);
+  });
+
+  group('ClientOutdated: ATUALIZAR abre a loja (D-275)', () {
+    final opened = <Uri>[];
+    setUp(opened.clear);
+
+    Future<void> show(
+      WidgetTester tester, {
+      String appStoreId = '',
+      Future<bool> Function()? result,
+    }) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(360, 640);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: MediaQuery(
+            data: const MediaQueryData(size: Size(360, 640)),
+            child: TerminalScreen(
+              reason: HubCloseReason.clientOutdated,
+              appStoreId: appStoreId,
+              openUrl: (url) {
+                opened.add(url);
+                return result?.call() ?? Future<bool>.value(true);
+              },
+            ),
+          ),
+        ),
+      );
+    }
+
+    Future<void> tapUpdate(WidgetTester tester) async {
+      await tester.tap(find.byKey(kTerminalActionKey));
+      await tester.pump();
+    }
+
+    testWidgets('Android: a página do Google Play', (tester) async {
+      await show(tester);
+      await tapUpdate(tester);
+      expect(opened, <Uri>[
+        Uri.parse(
+          'https://play.google.com/store/apps/details?id=tech.mastsoft.limiar',
+        ),
+      ]);
+      expect(find.text(kStoreOpenFailed), findsNothing);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+    testWidgets('iOS com ID: a página da App Store', (tester) async {
+      await show(tester, appStoreId: '1234567890');
+      await tapUpdate(tester);
+      expect(opened, <Uri>[
+        Uri.parse('https://apps.apple.com/app/id1234567890'),
+      ]);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('iOS sem ID (ou fora do formato): sem botão', (tester) async {
+      for (final id in <String>['', 'id123', '0', ' 123', '123/x']) {
+        await show(tester, appStoreId: id);
+        expect(find.text(kClientOutdatedText), findsOneWidget);
+        expect(find.byKey(kTerminalActionKey), findsNothing, reason: '"$id"');
+      }
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    for (final (name, result) in <(String, Future<bool> Function())>[
+      ('devolve false', () async => false),
+      ('lança erro', () async => throw StateError('sem loja')),
+    ]) {
+      testWidgets('a loja não abre ($name): avisa e o botão segue', (
+        tester,
+      ) async {
+        var fail = true;
+        await show(
+          tester,
+          result: () => fail ? result() : Future<bool>.value(true),
+        );
+        await tapUpdate(tester);
+        expect(tester.takeException(), isNull);
+        expect(find.text(kStoreOpenFailed), findsOneWidget);
+        expect(find.text(kClientOutdatedText), findsOneWidget);
+
+        fail = false;
+        await tapUpdate(tester);
+        expect(opened, hasLength(2));
+        expect(find.text(kStoreOpenFailed), findsNothing);
+      });
+    }
+
+    test('sem página em outras plataformas', () {
+      expect(storeUrl(TargetPlatform.macOS, appStoreId: '123'), isNull);
+    });
   });
 
   testWidgets(

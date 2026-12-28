@@ -101,6 +101,7 @@ const String _android =
 const String _ios =
     '--dart-define=ADMOB_REWARDED_IOS=ca-app-pub-1111111111111111/3333333333';
 const String _server = '--dart-define=SERVER_URL=https://api.example.test';
+const String _storeId = '--dart-define=APP_STORE_ID=1234567890';
 
 /// Vendedor fictício: o release recusa os dois (D-265).
 const String _document = '--dart-define=SELLER_DOCUMENT=111.111.111-11';
@@ -195,6 +196,7 @@ void main() {
           _server,
           _android,
           _ios,
+          _storeId,
         ]).exitCode,
         0,
       );
@@ -227,6 +229,7 @@ void main() {
           _server,
           _android,
           _ios,
+          _storeId,
           ...extra,
         ]);
         expect(r.exitCode, 1, reason: '$extra');
@@ -250,6 +253,7 @@ void main() {
             _server,
             _android,
             _ios,
+            _storeId,
             extra,
           ]);
           expect(r.exitCode, 1, reason: extra);
@@ -272,6 +276,7 @@ void main() {
           _server,
           _android,
           _ios,
+          _storeId,
           '--dart-define=ACCESS_TOKEN=segredo-xyz',
         ],
         <String>[
@@ -279,6 +284,7 @@ void main() {
           _server,
           _android,
           _ios,
+          _storeId,
           '--dart-define-from-file=${json.path}',
         ],
         <String>[
@@ -286,6 +292,7 @@ void main() {
           _server,
           _android,
           '--dart-define=ADMOB_REWARDED_IOS=segredo-xyz',
+          _storeId,
         ],
       ]) {
         final r = _run('check_release_defines.sh', args);
