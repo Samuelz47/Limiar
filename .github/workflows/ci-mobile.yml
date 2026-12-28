@@ -39,6 +39,8 @@ jobs:
         env:
           EVENTO: ${{ github.event_name }}
           DESTINO: ${{ github.base_ref }}
+          # Só vem quando o `edited` trocou o destino do PR.
+          DESTINO_ANTERIOR: ${{ github.event.changes.base.ref.from }}
         run: |
           caminhos=(
             ':(glob)mobile/**'
@@ -59,7 +61,9 @@ jobs:
           rc=0
           # PR com destino fora da staging e da main roda tudo (SEC-R287-01): o resultado fica preso ao commit, e a
           # branch de destino pode carregar código que nenhuma das duas tem.
-          if [[ $EVENTO == pull_request && $DESTINO != main && $DESTINO != staging ]]; then rc=1
+          # Destino trocado também: o verde antigo vale até esta rodada terminar, e o merge ref pode ainda ser o do destino
+          # anterior (SEC-R314-01).
+          if [[ $EVENTO == pull_request && ( -n ${DESTINO_ANTERIOR:-} || $DESTINO != main && $DESTINO != staging ) ]]; then rc=1
           elif [[ $EVENTO == pull_request ]]; then git diff --quiet HEAD^1 HEAD -- "${caminhos[@]}" || rc=$?
           fi
           case "$EVENTO:$rc" in
