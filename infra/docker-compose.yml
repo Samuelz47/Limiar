@@ -12,6 +12,8 @@
 #
 # A borda (TLS, 80/443) é o proxy COMPARTILHADO da VPS (D-033, D-181), que fica na rede edge-limiar com o IP 10.89.10.2.
 # Nenhum container daqui publica porta. A api fica na edge-limiar (com o proxy e o site público, infra/site) e na internal (com o postgres).
+# Staging e produção na mesma máquina (03 §7.1): o COMPOSE_PROJECT_NAME do .env vence esta linha. Sem ele, é o staging. Na produção,
+# todo comando passa pelo ./conferir-ambiente.sh.
 name: limiar
 
 services:
@@ -77,7 +79,8 @@ services:
     networks:
       internal: {}
       edge:
-        aliases: [limiar-api]   # upstream da borda (infra/traefik/limiar.yaml, infra/limiar.caddy); nome único na VPS
+        # upstream da borda (infra/traefik/limiar.yaml, infra/limiar.caddy); nome único na VPS
+        aliases: ["${LIMIAR_API_ALIAS:-limiar-api}"]
         # IP fixo, longe do .2 do proxy (P-16): sem ele a api podia ganhar o .2 num reboot e a borda da VPS não subiria.
         ipv4_address: ${API_EDGE_IP:-10.89.10.10}
     read_only: true
@@ -190,5 +193,5 @@ volumes:
 networks:
   internal: {}
   edge:
-    name: edge-limiar
-    external: true   # criada pelo proxy (infra/proxy/docker-compose.yml), com a sub-rede 10.89.10.0/24
+    name: ${LIMIAR_EDGE_NETWORK:-edge-limiar}
+    external: true   # criada pelo proxy (infra/proxy/docker-compose.yml), com a sub-rede 10.89.10.0/24; a da produção, à mão (README)

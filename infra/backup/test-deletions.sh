@@ -12,6 +12,7 @@ for v in $(compgen -e); do [[ $v == RCLONE_* || $v == BACKUP_* || $v == FAKE_* |
 
 mkdir -p "$t/infra/backup" "$t/bin"
 cp "$here/export-deletions.sh" "$here/restore-hold.sh" "$here"/reapply-deletions.* "$here"/release-restore-hold.* "$t/infra/backup/"
+cp "$here/../conferir-ambiente.sh" "$here/../docker-compose.yml" "$t/infra/"
 cat > "$t/compose" <<'FAKE'
 #!/usr/bin/env bash
 echo "$*" >> "$FAKE_ARGV"

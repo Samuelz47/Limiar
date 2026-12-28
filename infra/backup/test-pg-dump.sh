@@ -14,6 +14,7 @@ for v in $(compgen -e); do [[ $v == RCLONE_* || $v == BACKUP_* ]] && unset "$v";
 # Cópia do script numa árvore própria: ele lê o `.env` da pasta de cima, e o de verdade não pode entrar.
 mkdir -p "$t/infra/backup" "$t/bin"
 cp "$here/pg_dump.sh" "$here/restore-hold.sh" "$t/infra/backup/"
+cp "$here/../conferir-ambiente.sh" "$here/../docker-compose.yml" "$t/infra/"
 
 cat > "$t/compose" <<'FAKE'
 #!/usr/bin/env bash
@@ -131,7 +132,7 @@ printf '# Encrypted rclone configuration File\n\nRCLONE_ENCRYPT_V0:\nYWJj\n' > "
 RCLONE_CONFIG="$t/rclone.enc" refused "rclone.conf ilegível" "limiar-crypt:dumps" "não deu para ler"
 
 # O destino vindo do .env (como na VPS) passa pela mesma checagem, mesmo com BACKUP_ALLOW_LOCAL_ONLY=1.
-reset; printf 'BACKUP_RCLONE_REMOTE=base:%s\nBACKUP_ALLOW_LOCAL_ONLY=1\n' "$t/dest-recusado" > "$t/infra/.env"
+reset; printf 'ASPNETCORE_ENVIRONMENT=Staging\nBACKUP_RCLONE_REMOTE=base:%s\nBACKUP_ALLOW_LOCAL_ONLY=1\n' "$t/dest-recusado" > "$t/infra/.env"
 check "destino do .env sem cifra é recusado" 1 "$([[ $(run) != 0 ]] && echo 1 || echo 0)"
 check "destino do .env: nada enviado" 0 "$(find "$t"/dest* -type f 2>/dev/null | wc -l)"
 

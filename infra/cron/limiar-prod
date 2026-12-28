@@ -1,0 +1,10 @@
+# Crons da PRODUÇÃO (M4-T45; 03 §7.1). Vai para /etc/cron.d/limiar-prod (dono root, modo 644; infra/README.md, "Montar a produção").
+# Arquivo próprio, fora do crontab do root: o roteiro do alerta do staging apaga de lá toda linha do integrity-watch.sh.
+# Cada script confere o ambiente antes de agir (infra/conferir-ambiente.sh). Os dois de backup recusam até existir o
+# BACKUP_RCLONE_REMOTE da produção (M4-T48): só instale este arquivo quando os três rodarem à mão sem erro.
+# Horários longe dos do staging (04:17 e minuto 41), para os dois backups não disputarem o disco.
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+* * * * * root /srv/limiar-prod/infra/monitor/integrity-watch.sh >> /var/log/limiar-prod-integrity.log 2>&1
+47 4 * * * root /srv/limiar-prod/infra/backup/pg_dump.sh >> /var/log/limiar-prod-backup.log 2>&1
+11 * * * * root /srv/limiar-prod/infra/backup/export-deletions.sh >> /var/log/limiar-prod-exclusoes.log 2>&1

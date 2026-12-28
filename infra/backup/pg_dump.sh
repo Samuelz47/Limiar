@@ -30,6 +30,7 @@
 #   BACKUP_PING_URL            URL de monitor (healthchecks.io etc.): GET no fim com sucesso, GET <url>/fail na falha
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. ./conferir-ambiente.sh; conferir_ambiente backup
 
 env_get() { [[ -f .env ]] && grep -E "^$1=" .env | tail -1 | cut -d= -f2- || true; }
 cfg() { local v="${!1:-}"; [[ -n $v ]] || v=$(env_get "$1"); echo "${v:-${2:-}}"; }

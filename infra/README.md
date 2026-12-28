@@ -6,6 +6,7 @@ O Limiar sobe a `api` (`Limiar.Server`) e, com o perfil `db`, o `postgres` (seç
 | Onde | Borda | Rotas do Limiar |
 |---|---|---|
 | **Staging** (VPS compartilhada, desde 2026-12) | **Traefik do Coolify** (container `coolify-proxy`), administrado no painel do Coolify | `traefik/limiar.yaml`, instalado à mão (seção "Staging: borda do Coolify") |
+| **Produção** (na mesma VPS, ainda não montada; `03` §7.1) | O mesmo Traefik, com rede própria | A mesma rota, com outros nomes (seção "Montar a produção") |
 | VPS sem Coolify | Caddy de `proxy/`, copiado para `/srv/proxy` | `limiar.caddy`, instalado pelo `install-site.sh` |
 
 > ⚠️ **No staging, não suba `/srv/proxy` nem `/opt/proxy` e não rode `install-site.sh`:** são sobras do Caddy antigo. Um
@@ -28,7 +29,7 @@ do proxy (`10.89.10.2`, SEC-T12-06).
 
 | Arquivo | Para quê |
 |---|---|
-| `traefik/` | Borda do staging: `limiar.yaml` (as mesmas regras do `limiar.caddy`, modelo com `__LIMIAR_DOMAIN__`) e `edge-common.yaml` (referência); `limiar-site.yaml` é a rota do site público |
+| `traefik/` | Borda do staging: `limiar.yaml` (modelo, as mesmas regras do `limiar.caddy`), `gerar-rota.sh` (o modelo com os valores do `.env` deste clone) e `edge-common.yaml` (referência); `limiar-site.yaml` é a rota do site público |
 | `site/`, `smoke-site.sh` | O site público, `limiar.mastsoft.tech` (seção "Site público") |
 | `proxy/docker-compose.yml` | Borda Caddy (VPS sem Coolify): o Caddy compartilhado, as redes `edge-<projeto>` (sub-rede e IP do proxy fixos) e o volume dos certificados |
 | `proxy/Caddyfile` | Opções globais (e-mail ACME, admin só no localhost do container, h1/h2) e `import` dos sites |
@@ -40,6 +41,9 @@ do proxy (`10.89.10.2`, SEC-T12-06).
 | `limiar.caddy` | O site do Limiar na borda Caddy: TLS, hub **só WebSocket**, `/admin/*` fechado na borda. É modelo: `__LIMIAR_DOMAIN__` |
 | `install-site.sh` | Só na borda Caddy. Gera o site com o `LIMIAR_DOMAIN`, instala em `/srv/proxy/sites/`, valida e recarrega o Caddy |
 | `.env.example` | Variáveis do Limiar (`LIMIAR_DOMAIN`, `JWT_KEY`, `PLAYER_DIRECTORY_SECRET`, senhas do banco, backup). O `.env` nunca vai para o git |
+| `.env.producao.example` | O `.env` da produção, com os nomes próprios dela e sem nenhum valor secreto |
+| `conferir-ambiente.sh` | Recusa um `.env` de produção com linha faltando ou com valor do staging. Roda dentro dos scripts e na frente de todo comando à mão na produção; teste em `test-conferir-ambiente.sh` |
+| `cron/limiar-prod` | Os crons da produção, para `/etc/cron.d/limiar-prod` |
 | `smoke.sh` | Verifica TLS, redirecionamento, bloqueio de long polling/SSE, negotiate e Upgrade WebSocket |
 
 ## Primeiro deploy (VPS Ubuntu 24.04/Debian 12, x86)
@@ -109,7 +113,7 @@ dona das tabelas ou puder criar objetos.
      echo "DEVICE_PEPPER=$(openssl rand -base64 32)"
    } >> .env && chmod 600 .env
    ```
-   Em **produção** acrescente `ASPNETCORE_ENVIRONMENT=Production` e `TESTER_TOKENS_ENABLED=false`. Só existem três nomes:
+   Em **produção** o `.env` sai do `.env.producao.example` ("Montar a produção"). Só existem três nomes de ambiente:
    `Production`, `Staging` e `Development`. Com outro (`Prod`), a api vale o perfil de produção do banco e avisa no log
    `AMBIENTE DESCONHECIDO` (P-694): corrija o `.env`. Guarde o `DEVICE_PEPPER`
    (trocá-lo "esquece" os aparelhos que já receberam bônus) e as senhas (cofre do PO). As senhas só valem no **primeiro boot
@@ -650,6 +654,8 @@ contador depois da violação injetada (INV02-R1). `./smoke.sh` confere que `/ad
 | `api` | `10.89.10.10` (`API_EDGE_IP`) | Fora do `.2`: sem IP fixo, num reboot a api podia ganhar o `.2`, e a borda de todos os projetos não subiria |
 | Site público | `10.89.10.11` (`SITE_EDGE_IP`) | O mesmo motivo |
 
+Na produção, a rede é a `edge-limiar-prod`: borda em `10.89.20.2` e api em `10.89.20.10`.
+
 Não é preciso recriar a rede: a api pega o IP fixo na próxima troca do container ("Atualizar"). Conferir:
 ```bash
 docker network inspect edge-limiar --format '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}'
@@ -726,7 +732,7 @@ deploy é o `docker compose` de `/srv/limiar/infra`, como no resto deste arquivo
 Mudou o `traefik/limiar.yaml`: gere, compare e só então grave (com cópia do anterior), e rode o `./smoke.sh`:
 ```bash
 cd /srv/limiar/infra && D=/data/coolify/proxy/dynamic/limiar.yaml
-sed "s|__LIMIAR_DOMAIN__|$(grep -E '^LIMIAR_DOMAIN=' .env | cut -d= -f2-)|g" traefik/limiar.yaml > /root/limiar.yaml.novo
+traefik/gerar-rota.sh > /root/limiar.yaml.novo
 diff "$D" /root/limiar.yaml.novo
 cp "$D" /root/limiar.yaml.antes && cp /root/limiar.yaml.novo "$D" && ./smoke.sh     # deu errado: cp /root/limiar.yaml.antes "$D"
 ```
@@ -764,6 +770,91 @@ docker compose start api
 docker logs --since 5m coolify-proxy 2>&1 | grep -c 'MARCA-P524'     # esperado: 0
 ```
 
+## Montar a produção (M4-T45; quem executa é a M4-T47, com o PO)
+
+> ⛔ **Não comece sem a conferência do Security** (`03` §7.1, "Decisão": MV-1 a MV-7, há no máximo 7 dias). O veto da D-268 vale até lá.
+
+A produção fica na **mesma VPS do staging**, em `/srv/limiar-prod`, com nomes próprios para tudo. O que separa os dois é o `.env`.
+
+**Regra desta pasta: nenhum `docker compose` direto.** Uma variável esquecida no terminal vence o `.env` e levaria o comando para o staging.
+Todo comando passa pela conferência, que limpa o terminal, confere o `.env` e só então o roda:
+```bash
+cd /srv/limiar-prod/infra && ./conferir-ambiente.sh docker compose ps
+```
+Os roteiros deste arquivo foram escritos para o staging. Na produção, troque `/srv/limiar/` por `/srv/limiar-prod/`, `docker compose …` por
+`./conferir-ambiente.sh docker compose …` e os caminhos de log e de backup pelos do `.env`. Os scripts (`pg_dump.sh`, `smoke.sh` e os outros)
+já conferem sozinhos. Cada `RECUSADO` diz a linha do `.env` com problema, sem mostrar o valor.
+
+**1. Antes** (só leitura). Nada pode aparecer nos dois primeiros; se a sub-rede já estiver em uso, escolha outra e troque os dois IPs no `.env`:
+```bash
+docker network inspect $(docker network ls -q) --format '{{.Name}} {{range .IPAM.Config}}{{.Subnet}}{{end}}' | grep '10\.89\.20\.'
+docker ps -a --format '{{.Names}}' | grep '^limiar-prod'; ls -d /srv/limiar-prod /var/backups/limiar-prod 2>/dev/null
+free -m; df -h /                                             # folga para 1.412 MB da produção, medida também num build (MV-6)
+```
+**2. DNS:** registro `A` de `api.limiar.mastsoft.tech` para o IP da VPS. **Sem `AAAA`** até repetir a conferência do IPv6 (P-691).
+
+**3. Código e `.env`.** O clone pede a `main` por extenso, porque a branch padrão é a `staging`:
+```bash
+git clone -b main https://github.com/Samuelz47/Limiar.git /srv/limiar-prod
+```
+```bash
+cd /srv/limiar-prod/infra && install -m 600 .env.producao.example .env
+gera() { sed -i "s|^$1=\$|$1=$2|" .env; }                     # só preenche linha vazia: rodar de novo não troca segredo
+gera JWT_KEY "$(openssl rand -base64 48 | tr -d '\n')"; gera PLAYER_DIRECTORY_SECRET "$(openssl rand -base64 32)"; gera DEVICE_PEPPER "$(openssl rand -base64 32)"
+for v in POSTGRES_PASSWORD LIMIAR_OWNER_PASSWORD LIMIAR_APP_PASSWORD; do gera $v "$(openssl rand -hex 24)"; done
+./conferir-ambiente.sh                                       # "ok: ambiente de produção conferido"
+```
+Guarde `DEVICE_PEPPER` e as três senhas no cofre. **Nunca copie um valor do `.env` do staging.** Só siga com o `ok`.
+
+**4. Rede própria e borda.** ⚠️ Mudar as redes do Traefik o recria e **derruba por instantes todos os projetos da VPS**: faça fora do horário de jogo.
+```bash
+docker network create --subnet 10.89.20.0/24 --ip-range 10.89.20.128/25 edge-limiar-prod
+cp /data/coolify/proxy/docker-compose.yml /root/coolify-proxy.antes.yml
+```
+No painel do Coolify, na configuração do proxy, acrescente a rede ao lado da `edge-limiar`, sem mexer nela, e reinicie o proxy:
+```yaml
+services:
+  traefik:
+    networks:
+      edge-limiar-prod:
+        ipv4_address: 10.89.20.2      # = PROXY_IP do .env da produção
+networks:
+  edge-limiar-prod:
+    external: true
+```
+```bash
+docker inspect coolify-proxy --format '{{range $n, $r := .NetworkSettings.Networks}}{{$n}} {{$r.IPAddress}}{{"\n"}}{{end}}'   # as duas redes, .2 em cada
+/srv/limiar/infra/smoke.sh                                   # o staging voltou
+```
+Deu errado: volte a configuração do proxy à cópia em `/root` e reinicie-o.
+
+**5. Banco, migração e api.** O volume nasce vazio, e as senhas só valem no primeiro boot dele:
+```bash
+cd /srv/limiar-prod/infra
+./conferir-ambiente.sh docker compose up -d --wait postgres
+./conferir-ambiente.sh docker compose run --rm --build migrate
+./conferir-ambiente.sh docker compose up -d --wait --build api
+./conferir-ambiente.sh docker compose logs api | grep -E "conectou como|AMBIENTE"    # "conectou como 'limiar_app'", sem aviso de ambiente
+./postgres/verify-roles.sh
+```
+**6. Rota.** O arquivo é outro, e os nomes de rota de dentro dele também:
+```bash
+traefik/gerar-rota.sh > /root/limiar-prod.yaml.novo && diff /data/coolify/proxy/dynamic/limiar.yaml /root/limiar-prod.yaml.novo   # só nomes, domínio e IP
+cp /root/limiar-prod.yaml.novo /data/coolify/proxy/dynamic/limiar-prod.yaml
+./smoke.sh && /srv/limiar/infra/smoke.sh                     # os dois com "Tudo ok." (o certificado leva até 1 minuto)
+```
+**7. Crons** (M4-T48, depois de criar o remoto, os monitores e o bot da produção). Rode os três à mão antes; só então:
+```bash
+install -m 644 -o root -g root cron/limiar-prod /etc/cron.d/limiar-prod
+```
+Não ponha linha da produção no `crontab -e`: o roteiro do alerta do staging apaga de lá toda linha do `integrity-watch.sh`.
+
+**Tirar a produção do ar** sem tocar no staging (o banco fica no volume). **Nunca use `down -v`**: ele apaga o banco.
+```bash
+rm /data/coolify/proxy/dynamic/limiar-prod.yaml; rm -f /etc/cron.d/limiar-prod
+cd /srv/limiar-prod/infra && ./conferir-ambiente.sh docker compose down
+```
+
 ## Site público: `limiar.mastsoft.tech` (M4-T41)
 
 O site ([`site/README.md`](../site/README.md)) roda num serviço separado da api: projeto `limiar-site` do compose, com rota própria no
@@ -792,9 +883,10 @@ cd /srv/limiar/infra && ./backup/pg_dump.sh; echo "saiu $?"
 
 **2. Atualizar o staging com a `staging`**
 ```bash
-grep -E '^ASPNETCORE_ENVIRONMENT=' .env                  # tem de ser Staging ou não aparecer nada
+grep -E '^ASPNETCORE_ENVIRONMENT=' .env                  # tem de ser Staging
 ```
-Se aparecer `Production`, troque por `Staging` no `.env`: com `Production` a api recusa os anúncios de teste e o `deploy.sh` recusa.
+Se não aparecer nada, ou aparecer `Production`, ponha `ASPNETCORE_ENVIRONMENT=Staging` no `.env`: sem isso o `deploy.sh`, o backup e o
+monitor recusam.
 Depois siga **"Atualizar"**: o `deploy.sh` faz o backup, o drain, a migração, a troca, as conferências e a volta se algo falhar. Se
 este for o primeiro deploy com a trava de restauração num banco que já tem contas, leia antes "Primeiro deploy da trava" (abaixo,
 em "A api não abre"). Não publique o site se o deploy falhar.
@@ -932,7 +1024,8 @@ Vale para qualquer outra troca do container (senha de papel, `JWT_KEY`, IP fixo,
 
 Merge na `staging` que mexe no servidor e fica com o `ci-backend` verde → o GitHub Actions (`deploy-staging`) entra na VPS e roda
 `deploy.sh`: backup, código, imagens, drain, monitor, migração, conferência e volta à versão anterior se algo falhar. Leva alguns
-minutos e fecha as mesas no fim da mão. Merge na `main` não dispara nada. **Produção fica de fora**: o script recusa. O site, a
+minutos e fecha as mesas no fim da mão. Merge na `main` não dispara nada. **Produção fica de fora**: o script só aceita `Staging` escrito no
+`.env`, e recusa a pasta `limiar-prod`. O site, a
 borda, o `.env` e os crons também.
 
 | Quero | Como |
@@ -977,7 +1070,7 @@ da 2ª terça (quando saem as correções do .NET), e logo que houver aviso de s
 
 - **Digest:** `docker buildx imagetools inspect <imagem:tag>` mostra a linha `Digest:`, a do índice multi-arquitetura (confira que
   há `linux/amd64` na lista). Troque em **todos** os `FROM` da mesma `tag` (o SDK aparece nos dois Dockerfiles), num PR: o job
-  `imagens` do `ci-backend` monta as duas imagens, migra um banco novo e exige `/health` 200 (`infra/ci-imagens.sh`, que também
+  `imagens` do `ci-backend` monta as duas imagens, migra dois bancos novos e exige `/health` 200, com staging e produção juntos (`infra/ci-imagens.sh`, que também
   roda à mão numa máquina de desenvolvimento, nunca na VPS). O `postgres` do `docker-compose.yml` segue pela tag e não é tocado
   aqui: trocá-lo recria o banco.
 - **Pacotes:** `dotnet list package --vulnerable --include-transitive`, em `backend/`. Para mudar uma versão, edite o `.csproj`,

@@ -18,6 +18,7 @@ if [[ $(head -c 6 "$list") == RCLONE ]]; then
 fi
 list=$(cd "$(dirname "$list")" && pwd)/$(basename "$list")
 cd "$here/.."
+. ./conferir-ambiente.sh; conferir_ambiente
 compose=(${COMPOSE_CMD:-docker compose})
 
 header=$(head -1 "$list")

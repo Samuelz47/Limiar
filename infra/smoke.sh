@@ -11,6 +11,7 @@
 #   CACERT=./root.crt RESOLVE=127.0.0.1 ./smoke.sh staging.localhost
 set -euo pipefail
 cd "$(dirname "$0")"
+. ./conferir-ambiente.sh; conferir_ambiente
 
 domain=${1:-${LIMIAR_DOMAIN:-}}
 if [[ -z $domain && -f .env ]]; then

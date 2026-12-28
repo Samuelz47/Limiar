@@ -5,6 +5,7 @@
 # código 1 se alguma passar. Não altera nada (as tentativas que passariam ficam numa transação com ROLLBACK).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. ./conferir-ambiente.sh; conferir_ambiente
 
 env_get() { grep -E "^$1=" .env | tail -1 | cut -d= -f2-; }
 [[ -f .env ]] || { echo "falta infra/.env" >&2; exit 2; }
