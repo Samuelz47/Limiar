@@ -366,7 +366,7 @@ void main() {
     await tester.tap(find.text('PRÓXIMO'));
     await tester.pump();
     expect(currentPage(tester), 1);
-    expect(find.text('SUAS CARTAS'), findsOneWidget);
+    expect(find.text('O BARALHO'), findsOneWidget);
     expect(find.text('O OBJETIVO'), findsNothing);
     // um quadro a mais: a barra de rolagem da página nova se redesenha (não é animação)
     await tester.pump();
@@ -429,7 +429,7 @@ void main() {
     await open(tester);
     for (var i = 0; i < kTutorialPages.length; i++) {
       final page = kTutorialPages[i];
-      expect(find.bySemanticsLabel('Página ${i + 1} de 7'), findsOneWidget);
+      expect(find.bySemanticsLabel('Página ${i + 1} de 8'), findsOneWidget);
       expect(find.text(page.title), findsOneWidget);
       for (final print in page.blocks.whereType<TutorialPrint>()) {
         await tester.ensureVisible(find.bySemanticsLabel(print.description));
@@ -450,5 +450,40 @@ void main() {
         .toList();
     expect(cards.map((c) => c.value), <int>[4, 3, 1]);
     expect(cards.every((c) => !c.idle && c.onTap == null), isTrue);
+  });
+
+  testWidgets('leitor de tela: cada carta do baralho e cada mão numa frase', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await open(tester);
+    await tap(tester, find.text('PRÓXIMO'));
+    for (final (name, copies) in <(String, int)>[
+      ('−1', 7),
+      ('1', 7),
+      ('2', 6),
+      ('3', 5),
+      ('4', 4),
+      ('5', 3),
+      ('6', 2),
+      ('7', 1),
+    ]) {
+      expect(
+        find.bySemanticsLabel('Carta $name: $copies no baralho'),
+        findsOneWidget,
+      );
+    }
+    for (var i = 1; i < kTutorialPages.length - 1; i++) {
+      await tap(tester, find.text('PRÓXIMO'));
+    }
+    expect(
+      find.bySemanticsLabel('Você: cartas 4, 3, 2; soma 9'),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel('Nuvem: cartas 3, 3, 2; soma 8'),
+      findsOneWidget,
+    );
+    handle.dispose();
   });
 }
