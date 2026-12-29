@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Confere o APK de release que o CI compila (P-198, P-656, P-549; D-221). Só biblioteca padrão.
+"""Confere o APK de release que o CI compila (P-198, P-656, P-549; D-221) e a assinatura do AAB
+(P-905). Só biblioteca padrão.
 
     python3 tools/check_apk.py permissions <app.apk>
         Compara as permissões do manifesto mesclado do APK com `tools/android_permissions.txt`.
@@ -10,6 +11,9 @@
         Compara as dependências resolvidas do release (geradas por `tools/android_release_deps.gradle`)
         e as bibliotecas `.so` do APK com `tools/android_release_libs.txt`, e confere que os avisos que
         os AARs publicam (`third_party_licenses`) estão em `native_licenses.g.dart`.
+    python3 tools/check_apk.py signature <app.aab> [--sha1 <SHA-1 da chave de upload>]
+        Recusa o AAB sem assinatura ou assinado com a chave de debug do Android. Com `--sha1`, exige
+        que o certificado seja o da chave de upload. Precisa do `keytool` (JAVA_HOME ou PATH).
     python3 tools/check_apk.py --self-test
 """
 
@@ -214,6 +218,44 @@ def check_notices(coordinates, cache, dart):
     return errors
 
 
+# --- assinatura (P-905) ---
+
+
+def keytool_certificates(output):
+    """[(dono, SHA-1)] a partir de `keytool -printcert -jarfile` em inglês."""
+    owners = re.findall(r"^Owner: (.+)$", output, re.MULTILINE)
+    prints = re.findall(r"^\s*SHA1: ([0-9A-F:]{59})\s*$", output, re.MULTILINE)
+    if not prints or len(owners) != len(prints):
+        raise Unreadable("nenhum certificado lido: o arquivo não está assinado ou o keytool não foi entendido")
+    return list(zip(owners, prints))
+
+
+def check_signature(certificates, expected=None):
+    errors = []
+    if any("CN=Android Debug" in owner for owner, _ in certificates):
+        errors.append("assinado com a chave de DEBUG do Android")
+    if expected is not None:
+        wanted = expected.replace(":", "").strip().upper()
+        if not re.fullmatch(r"[0-9A-F]{40}", wanted):
+            raise Unreadable("--sha1 não é um SHA-1 (40 dígitos hexadecimais, com ou sem dois-pontos)")
+        if any(sha1.replace(":", "") != wanted for _, sha1 in certificates):
+            errors.append("o certificado não é o da chave esperada")
+    return errors
+
+
+def read_signature(aab):
+    with zipfile.ZipFile(aab) as archive:
+        if "BundleConfig.pb" not in archive.namelist():
+            raise Unreadable(f"{aab} não é um AAB")
+    home = os.environ.get("JAVA_HOME")
+    keytool = str(pathlib.Path(home) / "bin/keytool") if home else "keytool"
+    run = subprocess.run([keytool, "-J-Duser.language=en", "-printcert", "-jarfile", str(aab)],
+                         capture_output=True, text=True, errors="replace")
+    if run.returncode != 0:
+        raise Unreadable(f"keytool falhou em {aab}: {(run.stderr or run.stdout).strip()}")
+    return keytool_certificates(run.stdout)
+
+
 def report(errors, ok):
     for error in errors:
         print(f"ERRO: {error}", file=sys.stderr)
@@ -238,6 +280,11 @@ def run(argv):
                                     NOTICES.read_text(encoding="utf-8"))
             return report(errors, f"{len(coordinates)} dependências e {len(native)} bibliotecas "
                                   "nativas iguais ao inventário")
+        if argv[:1] == ["signature"] and (len(argv) == 2 or len(argv) == 4 and argv[2] == "--sha1"):
+            certificates = read_signature(argv[1])
+            expected = argv[3] if len(argv) == 4 else None
+            return report(check_signature(certificates, expected),
+                          f"AAB assinado por {certificates[0][0]}, SHA-1 {certificates[0][1]}")
     except (Unreadable, OSError, zipfile.BadZipFile) as error:
         print(f"ERRO: {error}", file=sys.stderr)
         return 2
@@ -348,6 +395,21 @@ def self_test():
         with contextlib.redirect_stderr(io.StringIO()):
             expect("APK que não existe sai com 2", run(["libs", str(tmp / "nao.apk"), str(tmp / "n")]) == 2)
             expect("uso errado sai com 2", run(["permissions"]) == 2)
+
+    sha1 = ":".join(["AB"] * 20)
+    printed = lambda owner: f"Signer #1:\n\nCertificate #1:\nOwner: {owner}\nIssuer: {owner}\n\t SHA1: {sha1}\n"
+    upload = keytool_certificates(printed("CN=Upload Ficticio"))
+    debug = keytool_certificates(printed("C=US, O=Android, CN=Android Debug"))
+    expect("chave de upload passa", check_signature(upload) == [])
+    expect("chave de debug reprova", check_signature(debug) != [])
+    expect("SHA-1 esperado passa, sem dois-pontos e minúsculo", check_signature(upload, "ab" * 20) == [])
+    expect("outro SHA-1 reprova", check_signature(upload, "cd" * 20) != [])
+    unreadable("SHA-1 malformado", check_signature, upload, "abc")
+    unreadable("jar sem assinatura", keytool_certificates, "Not a signed jar file\n")
+    with tempfile.TemporaryDirectory() as tmp:
+        with zipfile.ZipFile(pathlib.Path(tmp) / "a.apk", "w") as z:
+            z.writestr("classes.dex", "x")
+        unreadable("assinatura só de AAB", read_signature, pathlib.Path(tmp) / "a.apk")
 
     # as listas versionadas se leem
     rows(PERMISSIONS_LIST.read_text(encoding="utf-8"), 4)
