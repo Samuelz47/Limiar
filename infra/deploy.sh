@@ -1,26 +1,27 @@
 #!/usr/bin/env bash
-# Deploy do STAGING (D-240). Dois modos (03 §7.1):
-#   - pelo GitHub Actions (.github/workflows/deploy-staging.yml), por uma chave SSH que só consegue rodar este arquivo;
-#   - à mão, num terminal, como root: confere o ci-backend pela consulta pública do GitHub (sem token), mostra o que muda e
-#     pede confirmação.
+# Deploy do STAGING (03 §7.1). Só à mão, num terminal, como root: sem terminal, recusa (MV-3, M4-T47; o GitHub não chega aqui).
 #   ./deploy.sh <commit de 40 letras da staging>
 #
+# Confere o ci-backend pela consulta pública do GitHub (sem token), mostra o que muda e pede o começo do commit.
 # Ordem: backup, código, imagens, drain, monitor, api parada, migração, api nova, conferência. Falhou antes de parar a api: a antiga
 # segue no ar. Falhou depois: volta a imagem anterior (o banco fica como está; as migrações só acrescentam).
 # Nunca libera a trava de restauração (03 §3.8.6) nem mexe no .env, na borda ou no site. Só roda com `Staging` ESCRITO no .env: vazio,
 # produção ou o clone da produção são recusados (SEC-R308-03). Projeto e imagem saem do .env, então a limpeza não alcança outro Limiar.
 # Só recebe um commit, e só aceita o que já está na staging do GitHub.
 # O que é igual na produção (CI, confirmação, troca e volta) está no deploy-comum.sh.
-# O log do Actions é PÚBLICO: para lá vão só as linhas do `diz`. Todo o resto (backup, migração, monitor, smoke) fica em
-# /var/log/limiar-deploy.log, que só o root lê.
+# No terminal saem só as linhas do `diz`. Todo o resto (backup, migração, monitor, smoke) fica em /var/log/limiar-deploy.log, que
+# só o root lê.
 # Saída: 0 = no ar (ou já estava); 1 = falhou, a mensagem diz o que ficou no ar; 2 = pedido recusado, nada mudou.
 set -uo pipefail
 
 main() {
-  # O pedido é texto de fora (a chave do Actions o repassa num argumento só): passa apenas um hash.
+  # Passa apenas um hash.
   local fase=inicio sha=${1:-}
   if [[ ${1:-} == --continuar ]]; then fase=continuar; sha=${2:-}; fi
   [[ $sha =~ ^[0-9a-f]{40}$ ]] || { echo "RECUSADO: o pedido tem de ser só um commit (40 letras)" >&2; exit 2; }
+  # Sem alguém no teclado e vendo a tela, não há confirmação. Na 2ª fase a saída já vai para o log; o teclado é conferido abaixo.
+  [[ $fase == continuar || ( -t 0 && -t 1 ) ]] || { echo "RECUSADO: só num terminal, com alguém digitando" >&2; exit 2; }
+  [[ $fase == inicio ]] || { true >&3; } 2>/dev/null || exec 3>&1
   cd "$(dirname "$(readlink -f "$0")")" || exit 2
   . ./deploy-comum.sh || exit 2
   rotulo=deploy; fora_do_ar="O STAGING"
@@ -34,7 +35,9 @@ main() {
   if [[ -n $motivo && $fase == inicio ]]; then echo "RECUSADO: $motivo" >&2; exit 2; fi
   # Aqui só se chega com o script antigo tendo aceitado o .env: o código já é o novo, os containers ainda não.
   [[ -z $motivo ]] || falhar "$motivo; a api antiga segue no ar"
-  # Na 2ª fase vale a conferência do commit novo, e a recusa precisa chegar ao terminal ou ao Actions.
+  # O terminal pode ter fechado durante o backup, ou alguém chamou o --continuar sem terminal: os containers não foram tocados.
+  [[ $fase == inicio || -t 0 ]] || falhar "sem terminal antes da troca; a api antiga segue no ar. Rode de novo o mesmo comando, num terminal"
+  # Na 2ª fase vale a conferência do commit novo, e a recusa precisa chegar ao terminal.
   if [[ $fase == continuar ]]; then
     ( conferir_ambiente ) || falhar "a conferência do ambiente recusou o commit novo; a api antiga segue no ar"
   fi
@@ -53,7 +56,9 @@ main() {
     exec 8>"$estado/.trava"
     flock -n 8 || recusar "outro deploy está em andamento"
     preparar "$sha"
+    shopt -s execfail                         # sem isto, um `exec` que falha sai sem religar o Ctrl+C (SEC-R327-03)
     exec ./deploy.sh --continuar "$sha"       # daqui em diante vale o script do commit novo; a trava (fd 8) segue
+    falhar "o script do commit novo não rodou; a api antiga segue no ar"
   fi
   trocar "$sha"
 }
@@ -76,8 +81,8 @@ preparar() {
   if [[ $(cat "$estado/no-ar" 2>/dev/null) == "$sha" ]]; then diz "este commit já está no ar"; exit 0; fi
   git merge-base --is-ancestor HEAD "$sha" || { diz "a VPS já tem um commit mais novo que esse: nada a fazer"; exit 0; }
   [[ -z $(git status --porcelain --untracked-files=no) ]] || recusar "há arquivo do repositório alterado à mão na VPS"
-  # Com alguém no terminal não há Actions para conferir o CI nem registro do que sobe: o script faz os dois.
-  [[ ! -t 0 ]] || { conferir_ci "$sha" staging 1; confirmar "$sha"; }
+  conferir_ci "$sha" staging 1
+  confirmar "$sha"
   backup_e_codigo "$sha"
 }
 

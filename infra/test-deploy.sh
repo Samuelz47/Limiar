@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Teste do deploy.sh sem VPS: git de verdade em pasta temporária; docker, backup, monitor, papéis e smoke falsos.
-# Uso: ./test-deploy.sh  (sai 0 se passar). Precisa de git e flock (Linux): roda no CI.
+# Uso: ./test-deploy.sh  (sai 0 se passar). Precisa de git, flock, perl e `script` (Linux): roda no CI.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
 fails=0
+export SHELL; SHELL=$(command -v bash)   # o `script` roda os comandos nele
 export GIT_CONFIG_GLOBAL="$t/gitconfig" GIT_CONFIG_NOSYSTEM=1
 git config --global user.name teste; git config --global user.email teste@teste.invalid
 git config --global init.defaultBranch staging; git config --global advice.detachedHead false
@@ -20,7 +21,7 @@ ponto() { perl -e '$SIG{INT} = $SIG{QUIT} = "DEFAULT"; open my $f, ">", $ARGV[0]
 # Como no compose de verdade: `--profile` na linha de comando desliga o COMPOSE_PROFILES=db do .env, e o migrate depende do postgres.
 [[ $sub != *--profile* || $sub == *"--profile db"* ]] || { echo "service \"migrate\" depends on undefined service \"postgres\""; exit 1; }
 if [[ $sub == *admin/drain* && ${PONTO:-} == drain ]]; then ponto; fi
-if [[ $sub == *"stop api"* ]]; then perl -e 'print join(" ", map { $SIG{$_} // "-" } qw(INT QUIT TSTP)), "\n"' > "${CHAMADAS%/*}/sinais"; fi
+if [[ $sub == *"stop api"* ]]; then stty -a < /dev/tty > "${CHAMADAS%/*}/modos-durante" 2>/dev/null; perl -e 'print join(" ", map { $SIG{$_} // "-" } qw(INT QUIT TSTP)), "\n"' > "${CHAMADAS%/*}/sinais"; fi
 case $sub in
   *"ps -q api") echo c1 ;;
   *".Image}}"*) echo sha256:antiga ;;
@@ -43,7 +44,7 @@ if [[ $(basename "$0") == smoke.sh && ${PONTO:-} == smoke ]]; then
 fi
 v="SAI_$(basename "$0" .sh | tr - _)"; exit "${!v:-0}"
 FAKE
-# Consulta pública do ci-backend, só usada por quem roda o deploy.sh num terminal. VERDE: commit do último verde.
+# Consulta pública do ci-backend. VERDE: commit do último verde.
 cat > "$t/bin/curl" <<'FAKE'
 #!/usr/bin/env bash
 echo "curl $*" >> "$CHAMADAS"
@@ -72,25 +73,30 @@ novo() {
   git clone -q "$t/origem" "$t/vps"; so_env "ASPNETCORE_ENVIRONMENT=${1:-Staging}"
   echo dois > "$t/origem/dois"; git -C "$t/origem" add -A; git -C "$t/origem" commit -qm dois; dois=$(git -C "$t/origem" rev-parse HEAD)
 }
-# Sem terminal, como o Actions chama; o `</dev/null` vale também quando o teste roda num terminal.
-roda() { out=$("$t/vps/infra/deploy.sh" "$@" 2>&1 </dev/null); rc=$?; }
+# Sem terminal, como um programa chamaria; o `</dev/null` vale também quando o teste roda num terminal.
+sem_terminal() { out=$("$t/vps/infra/deploy.sh" "$@" 2>&1 </dev/null); rc=$?; }
 # Num terminal de verdade (`script` abre um pty), com a resposta já digitada. O `sleep` segura a entrada aberta.
 # O código de saída é gravado pelo próprio terminal: o `script` do util-linux às vezes devolve 0 no lugar do código do comando.
 # Sem o arquivo, falha; ele é apagado antes, para não valer o do caso anterior.
 no_terminal() { # comando
-  rm -f "$t/saiu"; out=$(script -qec "$1; echo \$? > $t/saiu" /dev/null 2>&1); rc=$(cat "$t/saiu" 2>/dev/null || echo sem-saida); out=${out//$'\r'/}
+  rm -f "$t/saiu" "$t/modos"; out=$(script -qec "$1; echo \$? > $t/saiu; stty -a > $t/modos" /dev/null 2>&1); rc=$(cat "$t/saiu" 2>/dev/null || echo sem-saida); out=${out//$'\r'/}
 }
 a_mao() { no_terminal "$t/vps/infra/deploy.sh $2" < <(exec 2>/dev/null; printf '%s\n' "$1"; exec sleep 3); }
-# Como a_mao, e depois aperta Ctrl+C e Ctrl+\ quando o arquivo $2 tiver o texto $3. `modos` é o terminal que sobrou.
-ctrl_c() { # resposta, arquivo, texto
-  local r=$1 onde=$2 texto=$3; rm -f "$t/saiu" "$t/no-ponto" "$t/sinais" "$t/modos" "$t/tela"; : > "$t/tela"
-  script -qec "trap : INT QUIT; $t/vps/infra/deploy.sh $dois; echo \$? > $t/saiu; stty -a > $t/modos" /dev/null > "$t/tela" 2>&1 < <(
+# O caso comum: num terminal, com o ci-backend verde no commit pedido (ou no que VERDE disser) e a confirmação certa.
+roda() { VERDE=${VERDE-$1} no_terminal "$(printf '%q ' "${SCRIPT:-$t/vps/infra/deploy.sh}" "$@")" < <(exec 2>/dev/null; printf '%s\n' "${1:0:7}"; exec sleep 3); }
+# A 2ª fase chamada à mão, num terminal.
+continua() { no_terminal "$t/vps/infra/deploy.sh --continuar $1" < <(exec sleep 3); }
+# Como a_mao, e depois aperta Ctrl+C e Ctrl+\ (ou as teclas $4) quando o arquivo $2 tiver o texto $3. `modos` é o terminal que
+# sobrou. O `timeout` é para o deploy que congela com o Ctrl+S: sem ele, o teste esperaria para sempre.
+ctrl_c() { # resposta, arquivo, texto, teclas
+  local r=$1 onde=$2 texto=$3 teclas=${4:-'\003\034'}; rm -f "$t/saiu" "$t/no-ponto" "$t/sinais" "$t/modos" "$t/tela"; : > "$t/tela"
+  timeout 40 script -qec "trap : INT QUIT; $t/vps/infra/deploy.sh $dois; echo \$? > $t/saiu; stty -a > $t/modos" /dev/null > "$t/tela" 2>&1 < <(
     exec 2>/dev/null; printf '%s\n' "$r"
     for _ in $(seq 150); do grep -q "$texto" "$onde" 2>/dev/null || [[ -z $texto && -e $onde ]] && break; sleep .1; done
-    printf '\003\034'; exec sleep 6)
+    printf "$teclas"; exec sleep 6)
   rc=$(cat "$t/saiu" 2>/dev/null || echo sem-saida); out=$(cat "$t/tela"); out=${out//$'\r'/}
 }
-terminal_voltou() { grep -q -- ' isig\|^isig' "$t/modos" && ! grep -q -- '-isig' "$t/modos"; }
+terminal_voltou() { grep -qE '(^| )isig' "$t/modos" && grep -qE '(^| )ixon' "$t/modos"; }
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1 (rc=$rc)"; echo "$out" | sed 's/^/     /'; fails=$((fails + 1)); fi; }
 chamou() { grep -qF -- "$1" "$CHAMADAS"; }
 linha() { grep -nF -- "$1" "$CHAMADAS" | "${2:-head}" -1 | cut -d: -f1; }
@@ -102,7 +108,7 @@ ok "ordem: backup, imagens, drain, monitor, para, migra, sobe, confere" '
   a=($(linha pg_dump.sh) $(linha " build ") $(linha admin/drain) $(linha integrity-watch.sh) $(linha "stop api") $(linha "run --rm -T migrate") $(linha "up -d api") $(linha verify-roles.sh) $(linha smoke.sh))
   [[ ${#a[@]} == 9 && "${a[*]}" == "$(printf "%s\n" "${a[@]}" | sort -n | xargs)" ]]'
 ok "esperou as mesas fecharem" '[[ $(grep -c admin/drain "$CHAMADAS") == 3 ]]'
-ok "nada interno sai para o log público" '[[ $out != *detalhe-interno* ]] && grep -q detalhe-interno "$DEPLOY_LOG"'
+ok "nada interno sai no terminal" '[[ $out != *detalhe-interno* ]] && grep -q detalhe-interno "$DEPLOY_LOG"'
 ok "o log da VPS é só do dono" '[[ $(stat -c %a "$DEPLOY_LOG") == 600 ]]'
 ok "registra cada commit que ficou no ar" 'grep -qx "$dois" "$t/estado/no-ar-historico"'
 
@@ -118,16 +124,16 @@ fora=$(git -C "$t/origem" rev-parse HEAD); git -C "$t/vps" fetch -q origin outra
 roda "$fora"; ok "recusa commit fora da staging" '[[ $rc == 2 && ! -s "$CHAMADAS" ]]'
 echo mexido >> "$t/vps/infra/smoke.sh"; roda "$dois"; ok "recusa arquivo alterado à mão" '[[ $rc == 2 && ! -s "$CHAMADAS" ]]'
 # Fora do staging nem a pasta de estado, a trava ou o log são tocados: os caminhos padrão são os do staging.
-recusado='[[ $rc == 2 && $out == RECUSADO* && ! -s "$CHAMADAS" && ! -e $t/estado && ! -e $DEPLOY_LOG && $(git -C "$t/vps" rev-parse HEAD) == "$um" ]]'
+recusado='grep -q "^RECUSADO: " <<<"$out" && [[ $rc == 2 && ! -s "$CHAMADAS" && ! -e $t/estado && ! -e $DEPLOY_LOG && $(git -C "$t/vps" rev-parse HEAD) == "$um" ]]'
 novo Production; roda "$dois"; ok "recusa produção" "$recusado"
 novo; so_env ""; roda "$dois"; ok "recusa .env sem a linha do ambiente" "$recusado"
 novo; so_env ASPNETCORE_ENVIRONMENT=; roda "$dois"; ok "recusa ambiente vazio" "$recusado"
 novo; rm -f "${t:?}/vps/infra/.env"; roda "$dois"; ok "recusa sem .env" "$recusado"
 novo; so_env ""; ASPNETCORE_ENVIRONMENT=Staging roda "$dois"; ok "o ambiente do terminal não vale pelo do .env" "$recusado"
-novo; mkdir -p "$t/prod"; mv "$t/vps" "$t/prod/limiar-prod"; out=$("$t/prod/limiar-prod/infra/deploy.sh" "$dois" 2>&1 </dev/null); rc=$?; mv "$t/prod/limiar-prod" "$t/vps"
+novo; mkdir -p "$t/prod"; mv "$t/vps" "$t/prod/limiar-prod"; SCRIPT=$t/prod/limiar-prod/infra/deploy.sh roda "$dois"; mv "$t/prod/limiar-prod" "$t/vps"
 ok "recusa a pasta da produção, mesmo com Staging no .env" "$recusado"
-# No primeiro deploy desta versão, quem aceitou o .env vazio foi o script antigo: o novo para antes de tocar nos containers.
-novo; so_env ""; out=$("$t/vps/infra/deploy.sh" --continuar "$dois" 3>&1 2>&1 </dev/null); rc=$?
+# Quem aceitou o .env foi o script antigo: o novo confere de novo e para antes de tocar nos containers.
+novo; so_env ""; continua "$dois"
 ok "ambiente vazio na 2ª fase: não toca nos containers" '[[ $rc == 1 && $out == *"api antiga segue no ar"* && ! -s "$CHAMADAS" ]]'
 novo; mkdir -p "$t/estado"; ( flock 9; sleep 3 ) 9>"$t/estado/.trava" & sleep .5; roda "$dois"
 ok "recusa dois deploys ao mesmo tempo" '[[ $rc == 2 && ! -s "$CHAMADAS" ]]'; wait
@@ -143,7 +149,7 @@ novo; echo COMPOSE_PROJECT_NAME=limiar-prod >> "$t/vps/infra/.env"; roda "$dois"
 ok "staging com o projeto da produção no .env: recusa antes de tocar em qualquer coisa (SEC-R320-01)" "$conferencia"
 novo; echo "DEPLOY_STATE_DIR=/var/lib/limiar-prod-deploy" >> "$t/vps/infra/.env"; roda "$dois"
 ok "staging com a pasta de estado da produção no .env: recusa (SEC-R324-05)" "$conferencia"
-novo; echo COMPOSE_PROJECT_NAME=limiar-prod >> "$t/vps/infra/.env"; out=$("$t/vps/infra/deploy.sh" --continuar "$dois" 3>&1 2>&1 </dev/null); rc=$?
+novo; echo COMPOSE_PROJECT_NAME=limiar-prod >> "$t/vps/infra/.env"; continua "$dois"
 ok "a mesma recusa na 2ª fase diz o que ficou no ar e não toca nos containers" '[[ $rc == 1 && $out == *"api antiga segue no ar"* && ! -s "$CHAMADAS" ]]'
 novo; SAI_pg_dump=1 roda "$dois"
 ok "sem backup, nada muda" '[[ $rc == 1 && $(git -C "$t/vps" rev-parse HEAD) == "$um" ]] && ! chamou docker'
@@ -222,7 +228,15 @@ VERDE=$sujo a_mao nao "$sujo"; ok "à mão: texto de commit não manda no termin
 novo; git -C "$t/origem" commit -q --allow-empty -m "$(printf 'a\xe2\x80\xaeb\xe2\x80\x8bc\xc2\x9bd ação — ok')"; sujo=$(git -C "$t/origem" rev-parse HEAD)
 VERDE=$sujo a_mao nao "$sujo"
 ok "à mão: título sem direção de texto, largura zero nem controle C1, com acento (P-809)" '[[ $out == *"abcd ação — ok"* ]]'
-novo; roda "$dois"; ok "sem terminal (Actions): não consulta o CI nem pede confirmação" '[[ $rc == 0 ]] && ! chamou "curl "'
+# MV-3 (M4-T47): sem alguém no terminal, recusa, com tudo o mais certo.
+novo; VERDE=$dois sem_terminal "$dois"
+ok "sem terminal recusa, sem tocar em nada" '[[ $out == *"só num terminal"* ]] && eval "$recusado"'
+novo; VERDE=$dois a_mao "${dois:0:7}" "$dois > $t/saida 2>&1"; out=$(cat "$t/saida")
+ok "com a saída fora do terminal recusa, sem tocar em nada" '[[ $out == *"só num terminal"* ]] && eval "$recusado"'
+novo; VERDE=$dois no_terminal "$t/vps/infra/deploy.sh $dois < /dev/null" < /dev/null
+ok "com a entrada fora do terminal recusa, sem tocar em nada" '[[ $out == *"só num terminal"* ]] && eval "$recusado"'
+novo; VERDE=$dois sem_terminal --continuar "$dois"
+ok "o --continuar sem terminal também não toca nos containers" '[[ $rc == 1 && $out == *"sem terminal"*"api antiga segue no ar"* && ! -s "$CHAMADAS" && -z $(no_ar) ]]'
 
 # P-855 (SEC-R324-01): antes da confirmação o Ctrl+C cancela; depois, o deploy vai até o fim.
 novo; VERDE=$dois ctrl_c "" "$t/tela" "primeiros caracteres"
@@ -235,6 +249,20 @@ for ponto in drain smoke; do
   ok "e o terminal volta a aceitar Ctrl+C depois ($ponto)" terminal_voltou
 done
 ok "os comandos depois da confirmação ignoram INT, QUIT e TSTP" '[[ $(cat "$t/sinais") == "IGNORE IGNORE IGNORE" ]]'
+ok "e o terminal não gera sinal nem congela a tela durante a troca" 'grep -q -- "-isig" "$t/modos-durante" && grep -q -- "-ixon" "$t/modos-durante"'
+# P-880 (SEC-R327-01): o Ctrl+S congelava a tela, e o deploy parava na linha seguinte do andamento.
+for ponto in drain smoke; do
+  novo; VERDE=$dois PONTO=$ponto ctrl_c "${dois:0:7}" "$t/no-ponto" "" '\023'
+  ok "Ctrl+S no $ponto, depois da confirmação, não para o deploy" '[[ $rc == 0 && $(no_ar) == "$dois" && -e $t/no-ponto ]]'
+  ok "e o terminal volta a aceitar Ctrl+C e Ctrl+S depois ($ponto)" terminal_voltou
+done
+# P-882 (SEC-R327-03): o commit novo sem o script, ou com ele sem permissão. O terminal não pode ficar sem Ctrl+C.
+for caso in ausente "sem permissão"; do
+  novo; if [[ $caso == ausente ]]; then git -C "$t/origem" rm -q infra/deploy.sh; else git -C "$t/origem" update-index --chmod=-x infra/deploy.sh; fi
+  git -C "$t/origem" commit -qm quebrado; ruim=$(git -C "$t/origem" rev-parse HEAD); roda "$ruim"
+  ok "script do commit novo $caso: diz o que ficou no ar e não toca nos containers" '[[ $rc == 1 && $out == *"não rodou; a api antiga segue no ar"* ]] && ! chamou docker'
+  ok "e o terminal volta ao normal" terminal_voltou
+done
 
 # SEC-R282-03: com o pg_dump.sh de verdade e outro backup segurando a trava.
 com_backup() { # prazo da espera do deploy, segundos que o outro backup dura
@@ -268,52 +296,19 @@ ok "pasta de estado que era 755 vira 700" '[[ $(stat -c %a "$t/estado") == 700 ]
 ok "cópias de log com mais de 30 dias saem; o resto fica" '
   [[ ! -e $t/estado/api-20200101T000000Z.log && ! -e $t/estado/api-falha.log && -e $t/estado/api-20990101T000000Z.log && -e $t/estado/outro ]]'
 
-# SEC-R282-08: o log público é o mesmo com e sem alerta do monitor.
-publico() { sed -E 's/^[0-9TZ:-]+ //; s/[0-9a-f]{40}/C/g' <<<"$out"; }
+# SEC-R282-08: o andamento é o mesmo com e sem alerta do monitor.
+publico() { grep -E "^[0-9TZ:-]+ deploy: " <<<"$out" | sed -E 's/^[0-9TZ:-]+ //; s/[0-9a-f]{40}/C/g'; }
 novo; roda "$dois"; sem=$(publico)
 novo; SAI_integrity_watch=1 roda "$dois"
-ok "o log público não diz se o monitor alertou" '[[ $(publico) == "$sem" ]] && grep -q "o monitor saiu 1" "$DEPLOY_LOG"'
+ok "o andamento não diz se o monitor alertou" '[[ -n $sem && $(publico) == "$sem" ]] && grep -q "o monitor saiu 1" "$DEPLOY_LOG"'
 novo; SAI_integrity_watch=2 roda "$dois"
 ok "nem quando o monitor não lê o log" '[[ $out != *monitor\ não* && $out != *"o monitor saiu"* ]]'
 
-# SEC-R282-05: o botão (conferir-ci.sh) só passa o que o ci-backend aprovou. `gh` falso: devolve o commit do último verde.
-cat > "$t/bin/gh" <<'FAKE'
-#!/usr/bin/env bash
-[[ ${VERDE-} != erro ]] || exit 1
-[[ $* == *"workflows/ci-backend.yml/runs?branch=staging&event=push&status=success"* ]] || exit 1
-if [[ -n ${VERDE-} ]]; then echo "{\"workflow_runs\":[{\"head_sha\":\"$VERDE\"}]}"; else echo '{"workflow_runs":[]}'; fi
-FAKE
-chmod +x "$t/bin/gh"
-r="$t/ci"; rm -rf "$r"; git init -q "$r"; mkdir -p "$r/.github/workflows" "$r/backend" "$r/infra" "$r/docs"
-printf 'on:\n  push:\n    paths: ["backend/**", "infra/smoke.sh", ".github/workflows/ci-backend.yml"]\n' > "$r/.github/workflows/ci-backend.yml"
-salva() { git -C "$r" add -A; git -C "$r" commit -qm "$1"; git -C "$r" rev-parse HEAD; }
-echo 1 > "$r/backend/a"; verde=$(salva um)
-echo 2 > "$r/docs/b"; docs=$(salva docs)
-echo 3 > "$r/backend/a"; codigo=$(salva codigo)
-echo 1 > "$r/backend/a"; revertido=$(salva revertido)
-echo 4 > "$r/infra/smoke.sh"; smoke=$(salva smoke)
-botao() { out=$(cd "$r" && GITHUB_REPOSITORY=dono/repo DEPLOY_STAGING=${PAUSA-ligado} VERDE=${2-$verde} bash "$here/conferir-ci.sh" "$1" 2>&1); rc=$?; }
-botao "$verde";     ok "botão: o commit verde passa" '[[ $rc == 0 ]]'
-botao "$docs";      ok "botão: topo sem execução própria, só com docs, passa" '[[ $rc == 0 ]]'
-botao "$codigo";    ok "botão: código sem CI verde (rodando, vermelho ou [skip ci]) é recusado" '[[ $rc == 1 && $out == *"ainda não aprovou"* ]]'
-botao "$revertido"; ok "botão: código revertido para o que foi testado passa" '[[ $rc == 0 ]]'
-botao "$smoke";     ok "botão: arquivo novo da lista também conta" '[[ $rc == 1 ]]'
-PAUSA=desligado botao "$verde"; ok "botão: obedece à pausa" '[[ $rc == 1 && $out == *pausado* ]]'
-botao "$verde" "";  ok "botão: sem execução verde, recusa" '[[ $rc == 1 ]]'
-botao "$verde" erro; ok "botão: sem resposta do GitHub, recusa" '[[ $rc == 1 ]]'
-botao "$verde" 0000000000000000000000000000000000000000; ok "botão: commit verde que não está no clone, recusa" '[[ $rc == 1 ]]'
-botao main;         ok "botão: pedido que não é um commit é recusado" '[[ $rc == 1 ]]'
-# SEC-R295-02: encolher a lista não libera o que saiu dela; lista que não dá para ler recusa.
-printf 'on:\n  push:\n    paths: ["backend/**"]\n' > "$r/.github/workflows/ci-backend.yml"
-echo 5 > "$r/infra/smoke.sh"; encolhida=$(salva encolhida)
-botao "$encolhida"; ok "botão: lista que deixou de citar o ci-backend.yml não libera" '[[ $rc == 1 && $out == *"ainda não aprovou"* ]]'
-printf 'on:\n  push:\n    paths:\n      - backend/**\n' > "$r/.github/workflows/ci-backend.yml"; ilegivel=$(salva ilegivel)
-echo 9 > "$r/backend/a"; depois=$(salva depois)
-botao "$depois" "$ilegivel"; ok "botão: lista ilegível recusa" '[[ $rc == 1 && $out == *"não li a lista"* ]]'
-# A lista que o botão lê é a mesma do push e do `mudou` de verdade.
+# O deploy.sh lê a lista do push (caminhos_do_ci): ela tem de ser a mesma do `mudou`, e cobrir o README, que os testes leem (P-857).
 w="$here/../.github/workflows/ci-backend.yml"
 ok "ci-backend: a lista do push e a do mudou são iguais" '
   diff <(sed -n "s/^ *paths: \(\[.*\]\) *$/\1/p" "$w" | jq -r ".[]") <(sed -n "s/^ *\x27:(glob)\(.*\)\x27$/\1/p" "$w")'
+ok "ci-backend: o README do infra está na lista" 'grep "^    paths: " "$w" | grep -qF "\"infra/README.md\""'
 }
 
 # SEC-R295-01: as proteções dos workflows. (a) O script do passo `ver` (job `mudou`) dos três, rodado de verdade.
@@ -340,73 +335,13 @@ for n in backend mobile site; do
 done
 ok "ci-ios: push nas duas branches" 'grep -qx "    branches: \[main, staging\]" "$wf/ci-ios.yml"'
 
-# (b) O que não pode sumir do deploy-staging.yml, com o texto exato. Mudou de propósito? Mude aqui junto.
-d="$wf/deploy-staging.yml"
-# bloco <job> <chave>: a chave do job e as linhas mais fundas que ela, sem os comentários.
-bloco() {
-  awk -v job="  $1:" -v chave="    $2:" '
-    $0 == job { dentro = 1; next }
-    dentro && /^  [^ ]/ { exit }
-    dentro && index($0, chave) == 1 { b = 1; print; next }
-    b { if ($0 !~ /^      /) exit; if ($0 !~ /^ +#/) print }' "$d"
-}
-# shellcheck disable=SC2034
-esperado_if=$(cat <<'FIM'
-    if: >-
-      !cancelled() &&
-      github.ref == 'refs/heads/staging' &&
-      vars.DEPLOY_STAGING == 'ligado' &&
-      ((github.event_name == 'workflow_dispatch' && needs.botao.result == 'success') ||
-       (github.event_name == 'workflow_run' && needs.botao.result == 'skipped' &&
-        github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.event == 'push' &&
-        github.event.workflow_run.head_branch == 'staging' &&
-        github.event.workflow_run.head_repository.full_name == github.repository))
-FIM
-)
-# shellcheck disable=SC2034
-esperado_fila=$(cat <<'FIM'
-    concurrency:
-      group: deploy-staging
-      cancel-in-progress: false
-      queue: max
-FIM
-)
+# (b) MV-3: o GitHub não chega à VPS. Nenhum workflow roda script de deploy, usa segredo, abre SSH ou dispara por outro workflow.
+sem_comentario() { sed -E 's/(^| )#.*//' "$wf"/*.yml; }
 # shellcheck disable=SC2016
 {
-out=$(bloco deploy if); ok "deploy-staging: o if do deploy é o esperado" '[[ $out == "$esperado_if" ]]'
-out=$(bloco deploy concurrency); ok "deploy-staging: fila sem cancelamento" '[[ $out == "$esperado_fila" ]]'
-out=$(bloco deploy needs); ok "deploy-staging: o deploy depende do botao" '[[ $out == "    needs: botao" ]]'
-ok "deploy-staging: sem permissão no topo" 'grep -qx "permissions: {}" "$d"'
-out=$(bloco deploy environment | sed "s/ *#.*//"); ok "deploy-staging: segredos só no ambiente staging" '[[ $out == "    environment: staging" ]]'
-# shellcheck disable=SC2034
-esperado_botao="    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/staging'"
-out=$(bloco botao if); ok "deploy-staging: o botao só na staging" '[[ $out == "$esperado_botao" ]]'
-ok "deploy-staging: só a staging dispara" '[[ $(grep -E "^ +branches:" "$d") == "    branches: [staging]" ]]'
-ok "deploy-staging: o botao confere o CI" 'grep -qx "        run: bash infra/conferir-ci.sh \"\$GITHUB_SHA\"" "$d"'
+ok "o deploy-staging.yml e o conferir-ci.sh não existem" '[[ ! -e $wf/deploy-staging.yml && ! -e $here/conferir-ci.sh ]]'
+ok "nenhum workflow roda um script de deploy" '! sem_comentario | grep -E "run:|bash |sh " | grep -E "(^|[ /])deploy(-producao)?\.sh"'
+ok "nenhum workflow usa segredo, ambiente, SSH ou workflow_run" '! sem_comentario | grep -nE "secrets[.[]|^ +environment:|\bssh\b|workflow_run"'
 }
-
-# (c) O `if` do deploy avaliado de verdade: a sintaxe é a do Python, trocados os operadores. O `ref` é o da branch padrão
-# em todo workflow_run, então quem barra uma execução vinda da main é o `head_branch`.
-bloco deploy if | sed 1d > "$t/se"
-cat > "$t/se.py" <<'FIM'
-import sys
-from types import SimpleNamespace as N
-texto, evento, ref, branch, botao, conclusao, pausa, origem = sys.argv[1:9]
-texto = open(texto).read().replace("!cancelled()", "True").replace("&&", " and ").replace("||", " or ")
-run = N(conclusion=conclusao, event=origem, head_branch=branch, head_repository=N(full_name="dono/repo"))
-github = N(event_name=evento, ref="refs/heads/" + ref, repository="dono/repo", event=N(workflow_run=run))
-print(eval("(" + " ".join(texto.split()) + ")", {"github": github, "vars": N(DEPLOY_STAGING=pausa), "needs": N(botao=N(result=botao))}))
-FIM
-se() { out=$(python3 "$t/se.py" "$t/se" "$@" 2>&1); rc=$?; }
-se workflow_run staging staging skipped success ligado push;      ok "if: CI verde de push na staging sobe" '[[ $out == True ]]'
-se workflow_run staging main skipped success ligado push;         ok "if: execução vinda da main é recusada" '[[ $out == False ]]'
-se workflow_run main staging skipped success ligado push;         ok "if: com a main de branch padrão, nada sobe" '[[ $out == False ]]'
-se workflow_run staging staging skipped failure ligado push;      ok "if: CI vermelho não sobe" '[[ $out == False ]]'
-se workflow_run staging staging skipped success ligado pull_request; ok "if: CI de PR não sobe" '[[ $out == False ]]'
-se workflow_run staging staging skipped success desligado push;   ok "if: pausado não sobe" '[[ $out == False ]]'
-se workflow_dispatch staging "" success "" ligado "";             ok "if: o botão na staging continua passando" '[[ $out == True ]]'
-se workflow_dispatch staging "" failure "" ligado "";             ok "if: o botão sem a conferência não passa" '[[ $out == False ]]'
-se workflow_dispatch main "" success "" ligado "";                ok "if: o botão na main não passa" '[[ $out == False ]]'
 
 (( fails == 0 )) && echo "Tudo ok." || { echo "$fails falha(s)"; exit 1; }
