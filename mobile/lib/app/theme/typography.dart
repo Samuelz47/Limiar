@@ -62,6 +62,13 @@ abstract final class LimiarText {
   /// Chips de status ("ALL-IN", "PAROU").
   static final TextStyle label = _silkscreen(12, 400);
 
+  /// [base] em Silkscreen, para os algarismos no meio de uma frase em Pixelify Sans, onde o 5
+  /// se lê "S" (`docs/05` §4.11.1, tutorial).
+  static TextStyle digitsIn(TextStyle base) => base.copyWith(
+    fontFamily: LimiarFonts.silkscreen,
+    fontSize: base.fontSize! - 1,
+  );
+
   static final Map<String, TextStyle> byName = <String, TextStyle>{
     'display': display,
     'title': title,

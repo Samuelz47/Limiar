@@ -259,10 +259,7 @@ class _Prose extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final digits = TextStyle(
-      fontFamily: LimiarFonts.silkscreen,
-      fontSize: style.fontSize! - 1,
-    );
+    final digits = LimiarText.digitsIn(style);
     final spans = <TextSpan>[];
     var from = 0;
     for (final m in _digits.allMatches(text)) {
