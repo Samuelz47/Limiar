@@ -129,14 +129,15 @@ Atualização é o mesmo caminho com `N` maior; os testadores recebem sozinhos. 
 
 ## 6. Os SHA-1 do Play Games e do login do Google
 
-São **dois certificados**, e os dois precisam ser cadastrados ([Google](https://support.google.com/googleplay/android-developer/answer/9842756)). Só aparecem depois do primeiro envio.
+São **quatro certificados** ([Google](https://support.google.com/googleplay/android-developer/answer/9842756), conferido em 2026-12-29). O app novo entra sozinho na assinatura **híbrida pós-quântica**, com **três** chaves guardadas pelo Google, e o Google manda cadastrar as três; a quarta é a sua, de upload. Aparecem assim que o AAB sobe ao console, sem esperar a revisão.
 
 | Certificado | Vale para | Onde pegar |
 |---|---|---|
-| **Assinatura do app** (a chave do Google) | O app instalado pela Play, ou seja, os testadores | Play Console, *Protected with Play → Play Store protection → Manage Play app signing*, seção *App signing key*: copie o SHA-1 |
+| **Assinatura do app, clássica anterior** | O app instalado pela Play em aparelho **abaixo do Android 17**: quase todos os testadores de hoje | Play Console, *Protected with Play → Play Store protection → Manage Play app signing*, seção *App signing key*: copie o SHA-1 de **cada** chave |
+| **Assinatura do app, clássica nova** e **pós-quântica** (ML-DSA-65) | O app instalado pela Play no **Android 17 em diante** | A mesma seção |
 | **Chave de upload** (a sua) | Um APK seu instalado por fora da Play | A mesma página, seção *Upload key certificate* |
 
-Para cada SHA-1, crie uma credencial **Android** do pacote `tech.mastsoft.limiar` ([passos](https://developer.android.com/games/pgs/console/setup#create-credential)). **Sem a do certificado de assinatura do app, o login falha para quem instalou pela Play.** Não precisa montar o app de novo: o build só usa o id do projeto e o client id Web.
+Para cada SHA-1, crie uma credencial **Android** do pacote `tech.mastsoft.limiar` ([passos](https://developer.android.com/games/pgs/console/setup#create-credential)). O mesmo pacote pode ter várias credenciais, uma por SHA-1. **Sem as dos certificados de assinatura do app, o login falha para quem instalou pela Play.** Não precisa montar o app de novo: o build só usa o id do projeto e o client id Web.
 
 Enquanto a configuração do Play Games não for publicada, cadastre também os testadores **dentro do Play Games Services** (*Testers*), ou o login deles falha. O resto do login (chaves no servidor) está em `docs/03` §3.8.10.
 
@@ -182,7 +183,7 @@ ARGS=(--release --build-name=0.1.0 --build-number=$N
 ## 9. O que ainda não dá para provar
 
 - Nenhum AAB foi montado nem instalado por este roteiro: a primeira vez é a sua.
-- O login do Google só se prova num app **instalado pela Play**, depois do primeiro envio e dos SHA-1 (item 6).
+- O login do Google só se prova num app **instalado pela Play**, depois de cadastrar os SHA-1 (item 6) e da liberação do teste.
 - O vídeo de teste creditar fichas no staging (P-173): os blocos de teste do Google não são da sua conta, então a confirmação não deve chegar ao nosso servidor.
 - Compra de fichas (P-621): fica para depois.
 - A passagem do staging para a produção, inclusive a tela `Sessão encerrada`: ela vem da leitura do código, e só a troca de verdade prova.
