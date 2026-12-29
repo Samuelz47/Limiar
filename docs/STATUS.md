@@ -152,7 +152,7 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 | M4-T53 | Imagens da loja do Google Play | MOB | fechada (#339) | D-292, D-294; 5 capturas e 2 versões do recurso gráfico, só com a arte que já existe |
 | M4-T54 | Taxa reduzida na App Store (Small Business Program) | PO + ORQ | a iniciar | D-293; depois do contrato de apps pagos (P-571) e antes de ligar a venda. Não trava o teste fechado |
 | M4-T55 | Taxa de 15% no Google Play | PO + ORQ | a iniciar | D-293; depois do perfil de pagamentos (P-571; o endereço fica público, P-538) e antes de ligar a venda. Não trava o teste fechado |
-| M4-T56 | Ícone novo do app (Portal) | MOB | em PR #342 | D-296, arte do PO; o 1º AAB do teste fechado espera |
+| M4-T56 | Ícone novo do app (Portal) | MOB | fechada (#342) | D-296, arte do PO |
 
 ## 3. Pendências abertas
 
@@ -263,7 +263,7 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 
 ## 4. Próximo lote
 
-*Em curso (D-296): **M4-T56**, ícone novo (Sonnet 5.6 · medium); cadastro do app no Play Console, com o PO em outra sessão. **Para o 1º AAB do teste fechado:** merge do #341 (baralho e todos passarem no tutorial, D-295) e da M4-T56; a ficha da loja já está completa no console. **Esperam o PO:** **M4-T51** (Opus 5.6 · medium) e **MV-7**. **Depois, nesta ordem:** abertura da M4-T47 com o PO na VPS (os 10 passos do #331, sem outro merge entre o 1 e o 8), PR com P-883, P-895, P-896 e P-897 (Opus 5.6 · medium, com revisão do Security), PR da `staging` para a `main`, conferência do Security (MV-1 a MV-7) e só então a montagem da produção. Próximos números livres: D-297 e P-930.*
+*Em curso (D-296): 1º AAB do teste fechado, montado na sessão do Play Console a partir da `staging`; cadastro do app no Play Console, com o PO em outra sessão. **Para o 1º AAB do teste fechado:** tudo mergeado (tutorial #338 e #341, ícone #342); a ficha da loja já está completa no console. Falta o PO conferir a assinatura e guardar a chave fora do Mac. **Esperam o PO:** **M4-T51** (Opus 5.6 · medium) e **MV-7**. **Depois, nesta ordem:** abertura da M4-T47 com o PO na VPS (os 10 passos do #331, sem outro merge entre o 1 e o 8), PR com P-883, P-895, P-896 e P-897 (Opus 5.6 · medium, com revisão do Security), PR da `staging` para a `main`, conferência do Security (MV-1 a MV-7) e só então a montagem da produção. Próximos números livres: D-297 e P-930.*
 
 **Lembrete mensal do Orquestrador:** conferir digests e pacotes depois da 2ª terça do mês (`infra/README.md`, "Imagens base e pacotes"); o CI já monta as imagens (D-261).
 
@@ -419,3 +419,4 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | 2026-12-29 | D-293 | Nascem a M4-T54 e a M4-T55 (taxas reduzidas da Apple e do Google). Fecham a M4-T52 e a P-925 (#338); fecha a P-906 (#337); entra a P-920. Projeto do Play Games criado; testadores só no Brasil | Orquestrador (pedido do PO) |
 | 2026-12-29 | D-294 | Fecham a M4-T53 e a P-926 (#339); entra a P-927. **Medição do lote:** nenhum escalonamento (Sonnet · low na P-910/P-911; Sonnet · medium na P-906, na M4-T52 e na M4-T53); a M4-T52 teve uma rodada de ajuste visual pedida na revisão | Orquestrador |
 | 2026-12-29 | D-296 | Nasce a M4-T56 (ícone novo). Tutorial com a página do baralho e o exemplo de todos passarem (D-295, #341). Fecha a P-927: o PO escolheu o recurso gráfico A e aprovou a ficha, salva no console e não enviada | Orquestrador (decisões do PO) |
+| 2026-12-29 | D-296 | Fecha a M4-T56 (#342); entram P-928 e P-929. Nenhum escalonamento (Sonnet · medium) | Orquestrador |
