@@ -356,7 +356,8 @@ for n,e in (("utf16.json","utf-16"),("utf16le.json","utf-16-le"),("bom.json","ut
   expect err "${ok3[@]}" --dart-define-from-file="$tmp/extra.json,$tmp/token.json"
   # Sem python3 o guarda não lê o arquivo: falha, com a mensagem certa.
   local msg
-  msg="$( (PATH="$tmp/sem-nada" check --dart-define-from-file="$tmp/ok.json") 2>&1 )" && { echo "FALHA: passou sem python3" >&2; fail=1; }
+  # `PATH=…;` e não `PATH=… check`: o bash 3.2 do macOS não limpa o hash na segunda forma (P-836).
+  msg="$( (PATH="$tmp/sem-nada"; check --dart-define-from-file="$tmp/ok.json") 2>&1 )" && { echo "FALHA: passou sem python3" >&2; fail=1; }
   [[ "$msg" == *"python3 não encontrado"* ]] || { echo "FALHA: sem python3, mensagem inesperada: $msg" >&2; fail=1; }
   rm -rf "$tmp"
   [[ $fail -eq 0 ]] && echo "self-test ok"
