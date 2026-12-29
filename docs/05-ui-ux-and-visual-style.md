@@ -790,13 +790,13 @@ Na Apple, a compra que espera a aprovação do responsável ou a verificação d
 - **O que fica no aparelho:** no armazenamento protegido (Keychain), só o identificador da conta, o produto e a hora. Sem recibo, token, número de transação, preço nem dado pessoal, e nada vai ao servidor. Conteúdo ilegível é ignorado, sem afetar a loja.
 - **Google:** nada muda (a pendência tem recibo e é registrada no servidor).
 
-### 4.11 Como jogar (M4-T52, D-291)
+### 4.11 Como jogar (M4-T52, D-291, D-295)
 
 Tutorial para quem nunca viu o jogo entender em menos de um minuto o que fazer na primeira mão. Só **explica** as regras do `01`, que continuam valendo se divergirem. Os exemplos são **fixos** (texto e imagem): nada no app soma cartas, compara mãos ou decide vencedor (`AGENTS.md` §4, regra 1). Nada vai ao servidor e o contrato não muda.
 
 #### 4.11.1 A tela
 
-Tela cheia, opaca (`felt900`), no máximo 600 dp de largura (§4.7). De cima para baixo: indicador de página (7 quadrados de 2 ap, o atual em `gold500`; região viva "Página N de 7") · a página (desliza para os lados; se não couber, rola e mostra uma barra de rolagem sempre visível) · na zona do polegar, `VOLTAR` (desabilitado na primeira) e `PRÓXIMO` (primário) lado a lado, com `PULAR` embaixo. Na última página o `PRÓXIMO` vira `ENTENDI` e o `PULAR` some (faria o mesmo); o lugar dele fica, para os botões não mudarem de posição. O voltar do sistema volta uma página e, na primeira, pula. Com "Reduzir movimento", os botões trocam de página sem animar. Em 360×640 com texto 1,0 **nenhuma página rola** (há teste): regra nova que não couber ganha outra página. Os algarismos dos textos usam Silkscreen, porque no Pixelify Sans o 5 se lê "S"; o leitor de tela segue lendo a frase inteira.
+Tela cheia, opaca (`felt900`), no máximo 600 dp de largura (§4.7). De cima para baixo: indicador de página (8 quadrados de 2 ap, o atual em `gold500`; região viva "Página N de 8") · a página (desliza para os lados; se não couber, rola e mostra uma barra de rolagem sempre visível) · na zona do polegar, `VOLTAR` (desabilitado na primeira) e `PRÓXIMO` (primário) lado a lado, com `PULAR` embaixo. Na última página o `PRÓXIMO` vira `ENTENDI` e o `PULAR` some (faria o mesmo); o lugar dele fica, para os botões não mudarem de posição. O voltar do sistema volta uma página e, na primeira, pula. Com "Reduzir movimento", os botões trocam de página sem animar. Em 360×640 com texto 1,0 **nenhuma página rola** (há teste): regra nova que não couber ganha outra página. Os algarismos dos textos usam Silkscreen, porque no Pixelify Sans o 5 se lê "S"; o leitor de tela segue lendo a frase inteira.
 
 #### 4.11.2 As páginas
 
@@ -804,13 +804,16 @@ Texto sempre em widget (cresce com a escala de texto, lido pelo leitor de tela).
 
 | Página | Título | Print | O que ensina (`01`) |
 |---|---|---|---|
-| 1 | `O OBJETIVO` | `limite` (centro da mesa, limite 9) e 3 cartas | Maior soma sem passar do limite, sorteado de 5 a 12 a cada mão; cartas de −1 a 7 (§1–3) |
-| 2 | `SUAS CARTAS` | `escolha` (suas 3 cartas e `MOSTRAR`) | Recebe 3, mostra 1; as outras 2 só você vê (§5.1) |
-| 3 | `AS APOSTAS` | `apostar` (barra de ações) | Ante; duas rodadas, antes e depois das compras; `PASSAR` e `APOSTAR`, com os rótulos de §4.1 (§5, §5.2) |
-| 4 | `ALGUÉM APOSTOU` | `pagar` (barra de ações) | `PAGAR`, `AUMENTAR` e `DESISTIR` (§5.2) |
-| 5 | `PUXAR OU PARAR` | `puxar` (limite 6, mão 3 + 2 + 2 = 7) | A carta comprada fica aberta; a −1 pode salvar quem passou; passar não tira da mão (§5.3, RANK-01) |
-| 6 | `QUEM VENCE` | `resultado` (6 com 4 cartas vence 6 com 3) | Maior soma válida e desempate por quantidade de cartas (§6) |
-| 7 | `EMPATES E TEMPO` | — | Todos passados = maior soma; empate total divide; 10 s por jogada e saída na 2ª seguida sem responder (§6, §7) |
+| 1 | `O OBJETIVO` | `limite` (centro da mesa, limite 9) e 3 cartas | Maior soma sem passar do limite, sorteado de 5 a 12 a cada mão (§1, §3) |
+| 2 | `O BARALHO` | — (as 8 cartas, com a quantidade de cada) | 35 cartas, embaralhadas a cada mão: −1 ×7, 1 ×7, 2 ×6, 3 ×5, 4 ×4, 5 ×3, 6 ×2, 7 ×1; o número ao lado do monte, na mesa, é quantas restam (§2) |
+| 3 | `SUAS CARTAS` | `escolha` (suas 3 cartas e `MOSTRAR`) | Recebe 3, mostra 1; as outras 2 só você vê (§5.1) |
+| 4 | `AS APOSTAS` | `apostar` (barra de ações) | Ante; duas rodadas, antes e depois das compras; `PASSAR` e `APOSTAR`, com os rótulos de §4.1 (§5, §5.2) |
+| 5 | `ALGUÉM APOSTOU` | `pagar` (barra de ações) | `PAGAR`, `AUMENTAR` e `DESISTIR` (§5.2) |
+| 6 | `PUXAR OU PARAR` | `puxar` (limite 6, mão 3 + 2 + 2 = 7) | A carta comprada fica aberta; a −1 pode salvar quem passou; passar não tira da mão (§5.3, RANK-01) |
+| 7 | `QUEM VENCE` | `resultado` (6 com 4 cartas vence 6 com 3) | Maior soma válida e desempate por quantidade de cartas (§6) |
+| 8 | `TODOS PASSARAM?` | — (limite 6: você 4 + 3 + 2 = 9, Nuvem 3 + 3 + 2 = 8) | Entre quem não desistiu, se todos passarem vence a maior soma; basta um dentro do limite para vencer quem passou; empate total divide; 10 s por jogada e saída na 2ª seguida sem responder (§6, §7) |
+
+As cartas das páginas 2 e 8 são o `CardWidget` do jogo, paradas, com constantes; cada carta do baralho e cada mão são lidas pelo leitor de tela como uma frase só.
 
 #### 4.11.3 Prints do próprio app
 
@@ -973,3 +976,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior da mesa; fora dela, n
 | 2026-12-27 | D-265 | §4.10 (P-794): na aba de fichas saem o CPF e o endereço do vendedor; o botão `TERMOS E DADOS DO VENDEDOR` abre os Termos no navegador (`url_launcher` 6.3.3, flutter.dev, BSD-3-Clause), com o `COPIAR` só se não abrir. Troca a D-217, que punha documento e endereço também na tela de compra | Mobile & Game Feel Dev (decisão do PO) |
 | 2026-12-28 | D-275 | §4.3 (P-44): a tela de `ClientOutdated` ganha o botão `ATUALIZAR`, que abre a página do app na loja (Android pelo `applicationId`; iOS pelo `APP_STORE_ID` do build, sem botão se faltar), com aviso se a loja não abrir. Sem asset, pacote nem mudança de contrato | Mobile & Game Feel Dev (decisão do PO) |
 | 2026-12-29 | D-291 | §4.11 (nova) e §4.2: tutorial "Como jogar" na primeira entrada (M4-T52), com prints reais do próprio app em `assets/tutorial/` (decisão do PO na regra 13, só para prints do app; nenhuma arte, som ou fonte nova), `?` no lobby e `COMO JOGAR` no Perfil; no mesmo PR, links da Política e dos Termos no Perfil (§4.2, P-925). Sem pacote nem mudança de contrato | Mobile & Game Feel Dev (decisão do PO) |
+| 2026-12-29 | D-295 | §4.11: página nova `O BARALHO` (35 cartas e quantas de cada) e a última vira `TODOS PASSARAM?`, com exemplo em cartas (pedido do PO, antes do teste fechado); 8 páginas; sem asset novo, `tutorial.seenVersion` segue 1 | Mobile & Game Feel Dev (decisão do PO) |
