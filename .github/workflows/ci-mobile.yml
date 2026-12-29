@@ -203,6 +203,15 @@ jobs:
           # O CI não tem a chave de upload: a saída só vale na linha de comando, com os ids fictícios (P-905).
           # shellcheck disable=SC2086  # vários argumentos, de propósito
           flutter build apk --release $IDS_FICTICIOS -PlimiarReleaseComChaveDeDebug=true
+      # O 1º AAB do teste fechado fechava na abertura: o R8 tirou construtores usados por reflexão.
+      - name: Construtores usados por reflexão ficam no release
+        if: ${{ !cancelled() && steps.apk.outcome == 'success' }}
+        run: |
+          seeds=build/app/outputs/mapping/release/seeds.txt
+          for classe in androidx.work.impl.WorkDatabase_Impl androidx.work.OverwritingInputMerger; do
+            grep -qxF "$classe: ${classe##*.}()" "$seeds" \
+              || { echo "ERRO: o R8 removeu o construtor de $classe (proguard-rules.pro)" >&2; exit 1; }
+          done
       # P-905: sem a chave de upload o release para, e a saída do CI não serve para um build oficial.
       - name: Release sem a chave de upload falha (P-905)
         if: ${{ !cancelled() && steps.apk.outcome == 'success' }}
