@@ -199,7 +199,7 @@ Ferramenta: Aseprite ou LibreSprite. Fontes `.aseprite` em `art/` (fora do bundl
 | Ícones UI | `icons/<nome>.png`: `coin`, `deck`, `limit`, `timer`, `hit`, `stay`, `fold`, `check`, `allin`, `reveal`, `shop`, `gift`, `video`, `settings`, `sound_on`, `sound_off`, `back`, `close`, `lock`, `crown`, `warning`, `wifi_off` | 16×16 | 22 |
 | Borda da mesa | `table/felt_border_9slice.png` (escala de cinza, tingida pelo tema) | 24×24 | 1 |
 | Partículas | `fx/spark.png`, `fx/glint.png`, `fx/dust.png` | 5×5, 3×3, 2×2 | 3 |
-| Marca | `brand/wordmark_limiar.png`, `brand/app_icon_32.png` (ampliado ×32 para os ícones da loja) | 96×24, 32×32 | 2 |
+| Marca | `brand/wordmark_limiar.png`, `brand/app_icon_32.png` (64×64, ícone do site). Ícone do app e tela de abertura: arte "Portal" (`art/app_icon_*`, D-296), com fundo `#031A17` | 96×24, 64×64 | 2 |
 | Recompensas (M4-T6, D-061) | `rewards/moon_day_<d>.png`, `d` ∈ 1…7: a lua das faces com a fase do dia da sequência (dia 7 = cheia + halo dourado); `rewards/stamp_claimed.png`: selo de cera `jade700`/`jade400` com ✓ `paper100` (dia resgatado e vídeo assistido) | 64×64 px (32×32 ap) e 40×40 px (20×20 ap) | 8 |
 | **Total** | | | **72** (+ 7 da P-57 + 8 da M4-T6) |
 
@@ -973,3 +973,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior da mesa; fora dela, n
 | 2026-12-27 | D-265 | §4.10 (P-794): na aba de fichas saem o CPF e o endereço do vendedor; o botão `TERMOS E DADOS DO VENDEDOR` abre os Termos no navegador (`url_launcher` 6.3.3, flutter.dev, BSD-3-Clause), com o `COPIAR` só se não abrir. Troca a D-217, que punha documento e endereço também na tela de compra | Mobile & Game Feel Dev (decisão do PO) |
 | 2026-12-28 | D-275 | §4.3 (P-44): a tela de `ClientOutdated` ganha o botão `ATUALIZAR`, que abre a página do app na loja (Android pelo `applicationId`; iOS pelo `APP_STORE_ID` do build, sem botão se faltar), com aviso se a loja não abrir. Sem asset, pacote nem mudança de contrato | Mobile & Game Feel Dev (decisão do PO) |
 | 2026-12-29 | D-291 | §4.11 (nova) e §4.2: tutorial "Como jogar" na primeira entrada (M4-T52), com prints reais do próprio app em `assets/tutorial/` (decisão do PO na regra 13, só para prints do app; nenhuma arte, som ou fonte nova), `?` no lobby e `COMO JOGAR` no Perfil; no mesmo PR, links da Política e dos Termos no Perfil (§4.2, P-925). Sem pacote nem mudança de contrato | Mobile & Game Feel Dev (decisão do PO) |
+| 2026-12-29 | D-296 | §2.7 (Marca): o ícone do app passa a ser o "Portal" (M4-T56), arte gerada pelo PO no Codex (regra 13, opção a); primeiro plano adaptativo e abertura só com recorte e redução dele, fundo `#031A17` tirado da arte | Mobile & Game Feel Dev (decisão do PO) |
