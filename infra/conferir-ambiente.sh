@@ -31,9 +31,9 @@ _ca_solto() { # arquivo, nome
     sed -E 's/^[^=:]*[=:][[:space:]]*//' |   # à parte: o `t` de baixo pula quando qualquer troca anterior valeu
     sed -E -e 's/^"([^"]*)".*$/\1/' -e t -e "s/^'([^']*)'.*\$/\1/" -e t -e 's/[[:space:]]+#.*$//' -e 's/[[:space:]]+$//' || true
 }
-# Imagem sem etiqueta e sem o que o Docker Hub acrescenta: docker.io/library/x é a x (SEC-R320-07).
+# Imagem sem etiqueta, sem digest (`@sha256:…`, SEC-R327-04) e sem o que o Docker Hub acrescenta: docker.io/library/x é a x (SEC-R320-07).
 _ca_repo() {
-  local r=$1
+  local r=${1%%@*}
   [[ ${r##*/} != *:* ]] || r=${r%:*}
   r=${r#docker.io/}; r=${r#index.docker.io/}; r=${r#registry-1.docker.io/}
   echo "${r#library/}"
@@ -119,30 +119,34 @@ _ca_conferir_segredos() {
 # Staging: nada daqui pode ser o da produção (SEC-R320-01, SEC-R324-05). Os dela: os do modelo (.env.producao.example, que o
 # test-conferir-ambiente.sh compara com esta lista) e, se o clone dela está ao lado, os do .env dele. Linha que falta vale o
 # padrão do staging, e não é conferida.
+# Se o valor no .env da produção é o do staging por padrão (a última coluna), o erro é dela, e quem recusa é a conferência dela
+# (_ca_conferir_env, com a mesma comparação): recusar aqui pararia o staging por um engano no outro arquivo (SEC-R327-02).
 _ca_conferir_staging() {
-  local f=$_ca_pasta/../../limiar-prod/infra/.env nome tipo padrao v s
-  while read -r nome tipo padrao; do
+  local f=$_ca_pasta/../../limiar-prod/infra/.env nome tipo padrao daqui v s
+  while read -r nome tipo padrao daqui; do
     v=$(_ca_solto "$_ca_pasta/.env" "$nome")
     [[ -n $v ]] || continue
-    while IFS= read -r s; do
-      ! _ca_mesmo "$tipo" "$v" "$s" || { _ca_erro "$nome é o da produção"; break; }
-    done <<<"$(echo "$padrao"; _ca_solto "$f" "$nome")"
+    # O compose trocaria `${P}` pelo valor de outra linha, que esta comparação não vê (SEC-R327-04).
+    [[ $v != *'$'* ]] || { _ca_erro "$nome usa \$: escreva o valor por extenso"; continue; }
+    s=$(_ca_solto "$f" "$nome")
+    if _ca_mesmo "$tipo" "$v" "$padrao"; then _ca_erro "$nome é o da produção"
+    elif _ca_mesmo "$tipo" "$v" "$s" && ! _ca_mesmo "$tipo" "$s" "$daqui"; then _ca_erro "$nome é o da produção"; fi
     [[ $nome != *_IP* || $v != 10.89.20.* ]] || _ca_erro "$nome está na sub-rede da produção (10.89.20.0/24)"
   done <<'DA_PRODUCAO'
-LIMIAR_DOMAIN igual api.limiar.mastsoft.tech
-COMPOSE_PROJECT_NAME igual limiar-prod
-LIMIAR_API_IMAGE imagem limiar-prod-api:local
-LIMIAR_MIGRATE_IMAGE imagem limiar-prod-migrate:local
-LIMIAR_EDGE_NETWORK igual edge-limiar-prod
-LIMIAR_API_ALIAS igual limiar-prod-api
-PROXY_IP igual 10.89.20.2
-API_EDGE_IP igual 10.89.20.10
-BACKUP_DIR caminho /var/backups/limiar-prod
-ALERT_STATE_DIR caminho /var/lib/limiar-prod-monitor
-ALERT_LOG caminho /var/log/limiar-prod-integrity.alerts
-DEPLOY_STATE_DIR caminho /var/lib/limiar-prod-deploy
-DEPLOY_LOG caminho /var/log/limiar-prod-deploy.log
-BACKUP_RCLONE_REMOTE remoto limiar-prod-crypt:dumps
+LIMIAR_DOMAIN igual api.limiar.mastsoft.tech staging.limiar.mastsoft.tech
+COMPOSE_PROJECT_NAME igual limiar-prod limiar
+LIMIAR_API_IMAGE imagem limiar-prod-api:local limiar-api:local
+LIMIAR_MIGRATE_IMAGE imagem limiar-prod-migrate:local limiar-migrate:local
+LIMIAR_EDGE_NETWORK igual edge-limiar-prod edge-limiar
+LIMIAR_API_ALIAS igual limiar-prod-api limiar-api
+PROXY_IP igual 10.89.20.2 10.89.10.2
+API_EDGE_IP igual 10.89.20.10 10.89.10.10
+BACKUP_DIR caminho /var/backups/limiar-prod /var/backups/limiar
+ALERT_STATE_DIR caminho /var/lib/limiar-prod-monitor /var/lib/limiar-monitor
+ALERT_LOG caminho /var/log/limiar-prod-integrity.alerts /var/log/limiar-integrity.alerts
+DEPLOY_STATE_DIR caminho /var/lib/limiar-prod-deploy /var/lib/limiar-deploy
+DEPLOY_LOG caminho /var/log/limiar-prod-deploy.log /var/log/limiar-deploy.log
+BACKUP_RCLONE_REMOTE remoto limiar-prod-crypt:dumps limiar-crypt:dumps
 DA_PRODUCAO
 }
 
