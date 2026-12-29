@@ -152,7 +152,7 @@ Dentro do milestone, a ordem segue a coluna "Depende de" do `06`. `aguarda T-x` 
 | M4-T53 | Imagens da loja do Google Play | MOB | fechada (#339) | D-292, D-294; 5 capturas e 2 versões do recurso gráfico, só com a arte que já existe |
 | M4-T54 | Taxa reduzida na App Store (Small Business Program) | PO + ORQ | a iniciar | D-293; depois do contrato de apps pagos (P-571) e antes de ligar a venda. Não trava o teste fechado |
 | M4-T55 | Taxa de 15% no Google Play | PO + ORQ | a iniciar | D-293; depois do perfil de pagamentos (P-571; o endereço fica público, P-538) e antes de ligar a venda. Não trava o teste fechado |
-| M4-T56 | Ícone novo do app (Portal) | MOB | em andamento | D-296, arte do PO; o 1º AAB do teste fechado espera |
+| M4-T56 | Ícone novo do app (Portal) | MOB | em PR #342 | D-296, arte do PO; o 1º AAB do teste fechado espera |
 
 ## 3. Pendências abertas
 
@@ -255,13 +255,15 @@ Tudo o que foi achado e **ainda não está fechado**: findings do Security, bugs
 | P-917 | Na troca do staging para a produção, o app deve mostrar `Sessão encerrada` e abrir conta nova: vem da leitura do código, e só a troca prova | #337 | Baixo | MOB + PO | — | aberta: conferir na troca |
 | P-918 | Antes de convidar os testadores: pôr as três `GOOGLE_*` do login no staging e conferir backup, limpeza diária e lista de exclusões (junto da P-908) | #337 | Médio | PO + BE | convite dos testadores | aberta **2026-12-29:** projeto do Play Games e cliente OAuth Web criados; o segredo está só com o PO. Falta: o PO digitar as variáveis na VPS. Tela de consentimento **publicada** com o OK do PO, só com os escopos do Play Games; a configuração do Play Games segue em rascunho (testadores em *Testers*). A credencial Android sai depois do 1º envio do AAB |
 | P-920 | Conferir o tutorial num aparelho: os prints e os testes não rodam em celular (nem o fundo animado da mesa nem a área segura aparecem) | #338 | Baixo | PO | convite dos testadores | aberta: no 1º AAB do teste fechado |
+| P-928 | Conferir o ícone e a tela de abertura num aparelho Android (as prévias são simuladas) | #342 | Baixo | MOB + PO | — | aberta: no 1º AAB do teste fechado |
+| P-929 | Falta o ícone monocromático (ícones com tema do Android 13 em diante); exige arte própria (regra 13) | #342 | Baixo | PO | — | aberta: depois do lançamento |
 | P-907 | O Mac do PO está quase sem disco: o AAB pede cerca de 10 GB livres (estimativa), e builds de iOS já pararam por isso | #332, #333 | Médio | **PO** | 1º AAB e builds locais de iOS | aberta |
 | P-908 | O teste fechado roda no staging (D-289): avisar os testadores de que o progresso zera; confirmar na VPS a limpeza diária, o backup e a lista de exclusões; conferir se o log da borda do staging bate com a Política; apagar as contas de teste depois da troca | #332 | Médio | PO + BE | — | aberta: junto da P-918 |
 | P-909 | No primeiro AAB real: rodar os guardas e a conferência da assinatura, cadastrar os dois SHA-1 (assinatura do app e upload) e provar o login num app instalado pela Play | #332 | Médio | PO + MOB | contar com o teste fechado | aberta |
 
 ## 4. Próximo lote
 
-*Em curso (D-296): **M4-T56**, ícone novo (Sonnet 5.6 · medium); cadastro do app no Play Console, com o PO em outra sessão. **Para o 1º AAB do teste fechado:** merge do #341 (baralho e todos passarem no tutorial, D-295) e da M4-T56; a ficha da loja já está completa no console. **Esperam o PO:** **M4-T51** (Opus 5.6 · medium) e **MV-7**. **Depois, nesta ordem:** abertura da M4-T47 com o PO na VPS (os 10 passos do #331, sem outro merge entre o 1 e o 8), PR com P-883, P-895, P-896 e P-897 (Opus 5.6 · medium, com revisão do Security), PR da `staging` para a `main`, conferência do Security (MV-1 a MV-7) e só então a montagem da produção. Próximos números livres: D-297 e P-930 (P-928 e P-929 reservados).*
+*Em curso (D-296): **M4-T56**, ícone novo (Sonnet 5.6 · medium); cadastro do app no Play Console, com o PO em outra sessão. **Para o 1º AAB do teste fechado:** merge do #341 (baralho e todos passarem no tutorial, D-295) e da M4-T56; a ficha da loja já está completa no console. **Esperam o PO:** **M4-T51** (Opus 5.6 · medium) e **MV-7**. **Depois, nesta ordem:** abertura da M4-T47 com o PO na VPS (os 10 passos do #331, sem outro merge entre o 1 e o 8), PR com P-883, P-895, P-896 e P-897 (Opus 5.6 · medium, com revisão do Security), PR da `staging` para a `main`, conferência do Security (MV-1 a MV-7) e só então a montagem da produção. Próximos números livres: D-297 e P-930.*
 
 **Lembrete mensal do Orquestrador:** conferir digests e pacotes depois da 2ª terça do mês (`infra/README.md`, "Imagens base e pacotes"); o CI já monta as imagens (D-261).
 
