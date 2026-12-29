@@ -55,32 +55,29 @@ void main() {
     expect(_text(1), contains('o jogo sorteia uma'));
   });
 
-  test('pág. 3: 2 rodadas (§5) e os botões de cada situação (§5.2)', () {
+  test('págs. 3 e 4: 2 rodadas (§5) e os botões de cada situação (§5.2)', () {
     expect(_text(2), contains('2 rodadas de apostas'));
     final check = sceneCheck().view.turn!.legal;
     final call = sceneCall().view.turn!.legal;
     expect(check.toString(), contains('canCheck: true'));
     expect(call.toString(), contains('callAmount: 20'));
-    for (final label in <String>[
-      'PASSAR',
-      'APOSTAR',
-      'PAGAR 20',
-      'AUMENTAR',
-      'DESISTIR',
-    ]) {
+    for (final label in <String>['PASSAR', 'APOSTAR']) {
       expect(_text(2), contains(label));
+    }
+    for (final label in <String>['PAGAR 20', 'AUMENTAR', 'DESISTIR']) {
+      expect(_text(3), contains(label));
     }
   });
 
-  test('pág. 4: 3 + 2 + 2 = 7 passa de 6; com um −1 volta a 6 (§5.3)', () {
+  test('pág. 5: 3 + 2 + 2 = 7 passa de 6; com um −1 volta a 6 (§5.3)', () {
     expect(kYourHandB.initial, <int>[3, 2, 2]);
     expect(kLimitB, 6);
     expect(kYourBoughtB, <int>[-1]);
-    expect(_text(3), contains('tem 7 e o limite é 6'));
-    expect(_text(3), contains('volta para 6'));
+    expect(_text(4), contains('tem 7 e o limite é 6'));
+    expect(_text(4), contains('volta para 6'));
   });
 
-  test('pág. 5: 6 com 4 cartas ganha de 6 com 3; 5 perde; 8 passou (§6)', () {
+  test('pág. 6: 6 com 4 cartas ganha de 6 com 3; 5 perde; 8 passou (§6)', () {
     // Nuvem 1+1+4 = 6, Pipa 5+2+1 = 8 (passou), Seixo 2+2+1 = 5; você 3+2+2−1 = 6
     expect(
       <List<int>>[for (final h in kOthersB) h.initial],
@@ -104,18 +101,24 @@ void main() {
     final pot = result.awards!.pots.single;
     expect(pot.winners.single.seat, kYouSeat);
     expect(pot.amount, 120);
-    expect(_text(4), contains('6 com 4 cartas ganha do 6 com 3 cartas'));
-    expect(_text(4), contains('quem tem mais cartas'));
-    expect(_text(4), contains('todos passarem do limite, vence a maior soma'));
-    expect(_text(4), contains('divide o pote'));
+    expect(_text(5), contains('6 com 4 cartas ganha do 6 com 3 cartas'));
+    expect(_text(5), contains('quem tem mais cartas'));
   });
 
   test(
-    'pág. 5: 10 s por jogada e saída na 2ª ação automática seguida (§7)',
+    'pág. 7: 10 s por jogada e saída na 2ª ação automática seguida (§7)',
     () {
-      expect(_text(4), contains('10 segundos'));
-      expect(_text(4), contains('passa, desiste ou para por você'));
-      expect(_text(4), contains('Na 2ª seguida, você sai da mesa'));
+      expect(
+        _text(6),
+        contains('todos passarem do limite, vence a maior soma'),
+      );
+      expect(_text(6), contains('Empate total divide o pote'));
+      expect(_text(6), contains('10 segundos'));
+      expect(_text(6), contains('passa, desiste ou para por você'));
+      expect(
+        _text(6),
+        contains('Na 2ª seguida sem responder, você sai da mesa'),
+      );
     },
   );
 

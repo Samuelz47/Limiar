@@ -12,6 +12,7 @@ import 'package:limiar/features/table/state/table_state.dart';
 import 'package:limiar/features/table/layout/hand_fan.dart';
 import 'package:limiar/features/table/layout/opponent_seat.dart';
 import 'package:limiar/features/table/widgets/action_bar.dart';
+import 'package:limiar/features/table/widgets/card_sprite.dart';
 
 import '../../support/screen_capture.dart';
 import '../../support/table_harness.dart';
@@ -104,7 +105,16 @@ void main() {
       'escolha',
       band(hand.top, button.bottom + 2 * _pad),
       focus: <Rect>[
-        tester.getRect(find.byKey(cardTouchKey(0))).inflate(_pad),
+        // a carta escolhida sobe acima do alvo de toque: a moldura segue o desenho dela
+        tester
+            .getRect(
+              find.descendant(
+                of: find.byKey(cardTouchKey(0)),
+                // o desenho (dentro da transformação da mola), não a caixa parada
+                matching: find.byType(CardSprite),
+              ),
+            )
+            .inflate(_pad),
         button.inflate(_pad),
       ],
     );

@@ -1,5 +1,5 @@
 /// Tela cheia do "Como jogar" (`docs/05` §4.11.1): uma ideia por página, `VOLTAR`, `PRÓXIMO` /
-/// `ENTENDI` e `PULAR` na zona do polegar. Só explica: não lê estado de jogo nem calcula nada.
+/// `ENTENDI` e `PULAR` (menos na última) na zona do polegar. Só explica: não lê estado de jogo nem calcula nada.
 library;
 
 import 'dart:async';
@@ -118,7 +118,15 @@ class _TutorialScreenState extends State<TutorialScreen> {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  LobbyButton(label: 'PULAR', onTap: _close),
+                  // na última o `ENTENDI` já fecha; o lugar fica, para os botões
+                  // não pularem de posição
+                  Visibility(
+                    visible: !_last,
+                    maintainSize: true,
+                    maintainAnimation: true,
+                    maintainState: true,
+                    child: LobbyButton(label: 'PULAR', onTap: _close),
+                  ),
                 ],
               ),
             ),
@@ -222,11 +230,7 @@ class _PageBodyState extends State<_PageBody> {
                 for (final block in page.blocks) ...<Widget>[
                   const SizedBox(height: 8),
                   switch (block) {
-                    TutorialText() => Text(
-                      block.text,
-                      textAlign: TextAlign.center,
-                      style: LimiarText.body,
-                    ),
+                    TutorialText() => _Prose(block.text, LimiarText.body),
                     TutorialPrint() => _Print(
                       print: block,
                       maxHeight: maxPrint,
@@ -239,6 +243,39 @@ class _PageBodyState extends State<_PageBody> {
           ),
         );
       },
+    );
+  }
+}
+
+/// Frase do tutorial, com os algarismos em Silkscreen: no Pixelify Sans o 5 se lê "S"
+/// (`docs/05` §4.11.1). Continua um texto só para o leitor de tela.
+class _Prose extends StatelessWidget {
+  const _Prose(this.text, this.style);
+
+  final String text;
+  final TextStyle style;
+
+  static final RegExp _digits = RegExp(r'\d+');
+
+  @override
+  Widget build(BuildContext context) {
+    final digits = TextStyle(
+      fontFamily: LimiarFonts.silkscreen,
+      fontSize: style.fontSize! - 1,
+    );
+    final spans = <TextSpan>[];
+    var from = 0;
+    for (final m in _digits.allMatches(text)) {
+      spans
+        ..add(TextSpan(text: text.substring(from, m.start)))
+        ..add(TextSpan(text: m[0], style: digits));
+      from = m.end;
+    }
+    spans.add(TextSpan(text: text.substring(from)));
+    return Text.rich(
+      TextSpan(children: spans),
+      textAlign: TextAlign.center,
+      style: style,
     );
   }
 }
@@ -299,10 +336,9 @@ class _Cards extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        Text(
+        _Prose(
           cards.caption,
-          textAlign: TextAlign.center,
-          style: LimiarText.body.copyWith(color: LimiarColors.gold300),
+          LimiarText.body.copyWith(color: LimiarColors.gold300),
         ),
       ],
     );

@@ -1,4 +1,4 @@
-/// As cinco páginas do "Como jogar" (`docs/05` §4.11.2). Só **constantes**: texto, imagem e carta.
+/// As sete páginas do "Como jogar" (`docs/05` §4.11.2). Só **constantes**: texto, imagem e carta.
 /// Nada aqui soma cartas, compara mãos ou decide vencedor (`AGENTS.md` §4, regra 1); o teste
 /// confere cada número contra o `docs/01`.
 library;
@@ -93,17 +93,18 @@ const List<TutorialPage> kTutorialPages = <TutorialPage>[
       'Sua vez, com os botões PASSAR e APOSTAR.',
     ),
     TutorialText('PASSAR segue sem pagar. APOSTAR põe fichas no pote.'),
-    TutorialText('Alguém apostou 20:'),
+  ]),
+  TutorialPage('ALGUÉM APOSTOU', <TutorialBlock>[
+    TutorialText('Se alguém apostou 20, na sua vez aparece:'),
     TutorialPrint(
       'pagar',
       720,
       288,
       'Sua vez, com os botões DESISTIR, PAGAR 20 e AUMENTAR.',
     ),
-    TutorialText(
-      'PAGAR 20 cobre a aposta. AUMENTAR sobe o valor. DESISTIR sai da mão; o '
-      'que você já pôs fica no pote.',
-    ),
+    TutorialText('PAGAR 20 cobre a aposta.'),
+    TutorialText('AUMENTAR sobe o valor.'),
+    TutorialText('DESISTIR sai da mão; o que você já pôs fica no pote.'),
   ]),
   TutorialPage('PUXAR OU PARAR', <TutorialBlock>[
     TutorialText(
@@ -137,13 +138,14 @@ const List<TutorialPage> kTutorialPages = <TutorialPage>[
     TutorialText(
       'Você puxou o −1: seu 6 com 4 cartas ganha do 6 com 3 cartas de Nuvem.',
     ),
-    TutorialText(
-      'Se todos passarem do limite, vence a maior soma. Empate total divide o '
-      'pote.',
-    ),
+  ]),
+  TutorialPage('EMPATES E TEMPO', <TutorialBlock>[
+    TutorialText('Se todos passarem do limite, vence a maior soma.'),
+    TutorialText('Empate total divide o pote.'),
     TutorialText(
       'Cada jogada tem 10 segundos. Sem resposta, o jogo escolhe a carta, '
-      'passa, desiste ou para por você. Na 2ª seguida, você sai da mesa.',
+      'passa, desiste ou para por você.',
     ),
+    TutorialText('Na 2ª seguida sem responder, você sai da mesa.'),
   ]),
 ];

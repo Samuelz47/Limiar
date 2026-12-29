@@ -796,7 +796,7 @@ Tutorial para quem nunca viu o jogo entender em menos de um minuto o que fazer n
 
 #### 4.11.1 A tela
 
-Tela cheia, opaca (`felt900`), no máximo 600 dp de largura (§4.7). De cima para baixo: indicador de página (5 quadrados de 2 ap, o atual em `gold500`; região viva "Página N de 5") · a página (desliza para os lados; se não couber, rola e mostra uma barra de rolagem sempre visível) · na zona do polegar, `VOLTAR` (desabilitado na primeira) e `PRÓXIMO` (primário) lado a lado, com `PULAR` embaixo, sempre visível. Na última página o `PRÓXIMO` vira `ENTENDI`. O voltar do sistema volta uma página e, na primeira, pula. Com "Reduzir movimento", os botões trocam de página sem animar.
+Tela cheia, opaca (`felt900`), no máximo 600 dp de largura (§4.7). De cima para baixo: indicador de página (7 quadrados de 2 ap, o atual em `gold500`; região viva "Página N de 7") · a página (desliza para os lados; se não couber, rola e mostra uma barra de rolagem sempre visível) · na zona do polegar, `VOLTAR` (desabilitado na primeira) e `PRÓXIMO` (primário) lado a lado, com `PULAR` embaixo. Na última página o `PRÓXIMO` vira `ENTENDI` e o `PULAR` some (faria o mesmo); o lugar dele fica, para os botões não mudarem de posição. O voltar do sistema volta uma página e, na primeira, pula. Com "Reduzir movimento", os botões trocam de página sem animar. Em 360×640 com texto 1,0 **nenhuma página rola** (há teste): regra nova que não couber ganha outra página. Os algarismos dos textos usam Silkscreen, porque no Pixelify Sans o 5 se lê "S"; o leitor de tela segue lendo a frase inteira.
 
 #### 4.11.2 As páginas
 
@@ -806,9 +806,11 @@ Texto sempre em widget (cresce com a escala de texto, lido pelo leitor de tela).
 |---|---|---|---|
 | 1 | `O OBJETIVO` | `limite` (centro da mesa, limite 9) e 3 cartas | Maior soma sem passar do limite, sorteado de 5 a 12 a cada mão; cartas de −1 a 7 (§1–3) |
 | 2 | `SUAS CARTAS` | `escolha` (suas 3 cartas e `MOSTRAR`) | Recebe 3, mostra 1; as outras 2 só você vê (§5.1) |
-| 3 | `AS APOSTAS` | `apostar` e `pagar` (barra de ações) | Duas rodadas, antes e depois das compras; ante; `PASSAR`, `APOSTAR`, `PAGAR`, `AUMENTAR`, `DESISTIR` com os rótulos de §4.1 (§5, §5.2) |
-| 4 | `PUXAR OU PARAR` | `puxar` (limite 6, mão 3 + 2 + 2 = 7) | A carta comprada fica aberta; a −1 pode salvar quem passou; passar não tira da mão (§5.3, RANK-01) |
-| 5 | `QUEM VENCE` | `resultado` (6 com 4 cartas vence 6 com 3) | Maior soma válida, desempate por quantidade de cartas, todos passados = maior soma; 10 s por jogada e saída na 2ª jogada seguida sem responder (§6, §7) |
+| 3 | `AS APOSTAS` | `apostar` (barra de ações) | Ante; duas rodadas, antes e depois das compras; `PASSAR` e `APOSTAR`, com os rótulos de §4.1 (§5, §5.2) |
+| 4 | `ALGUÉM APOSTOU` | `pagar` (barra de ações) | `PAGAR`, `AUMENTAR` e `DESISTIR` (§5.2) |
+| 5 | `PUXAR OU PARAR` | `puxar` (limite 6, mão 3 + 2 + 2 = 7) | A carta comprada fica aberta; a −1 pode salvar quem passou; passar não tira da mão (§5.3, RANK-01) |
+| 6 | `QUEM VENCE` | `resultado` (6 com 4 cartas vence 6 com 3) | Maior soma válida e desempate por quantidade de cartas (§6) |
+| 7 | `EMPATES E TEMPO` | — | Todos passados = maior soma; empate total divide; 10 s por jogada e saída na 2ª seguida sem responder (§6, §7) |
 
 #### 4.11.3 Prints do próprio app
 

@@ -139,13 +139,18 @@ void main() {
     await open(tester);
     for (var i = 0; i < kTutorialPages.length - 1; i++) {
       expect(currentPage(tester), i);
-      expect(find.text('PULAR'), findsOneWidget);
+      expect(find.text('PULAR').hitTestable(), findsOneWidget);
       expect(find.text('VOLTAR'), findsOneWidget);
       expect(find.text('ENTENDI'), findsNothing);
       await tap(tester, find.text('PRÓXIMO'));
     }
     expect(find.text('PRÓXIMO'), findsNothing);
-    expect(find.text('PULAR'), findsOneWidget);
+    // o ENTENDI já fecha: sem um segundo botão fazendo o mesmo
+    expect(find.text('PULAR').hitTestable(), findsNothing);
+    final semantics = tester.ensureSemantics();
+    await tester.pump();
+    expect(find.semantics.byLabel('PULAR'), findsNothing);
+    semantics.dispose();
     expect(await seen(), isNull);
     await tap(tester, find.text('ENTENDI'));
     expect(find.byKey(_tutorial), findsNothing);
@@ -384,7 +389,7 @@ void main() {
         for (final label in <String>[
           'VOLTAR',
           i == kTutorialPages.length - 1 ? 'ENTENDI' : 'PRÓXIMO',
-          'PULAR',
+          if (i < kTutorialPages.length - 1) 'PULAR',
         ]) {
           final rect = tester.getRect(find.text(label));
           expect(rect.bottom, lessThanOrEqualTo(size.height));
@@ -400,6 +405,23 @@ void main() {
     });
   }
 
+  testWidgets('360x640, texto 1,0: nenhuma página rola', (tester) async {
+    await open(tester);
+    for (var i = 0; i < kTutorialPages.length; i++) {
+      await settleImages(tester);
+      final scroll = tester.state<ScrollableState>(
+        find.descendant(
+          of: find.byKey(Key('tutorial-page-$i')),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(scroll.position.maxScrollExtent, 0, reason: 'página ${i + 1}');
+      if (i < kTutorialPages.length - 1) {
+        await tap(tester, find.text('PRÓXIMO'));
+      }
+    }
+  });
+
   testWidgets('leitor de tela: página, título e descrição de cada print', (
     tester,
   ) async {
@@ -407,7 +429,7 @@ void main() {
     await open(tester);
     for (var i = 0; i < kTutorialPages.length; i++) {
       final page = kTutorialPages[i];
-      expect(find.bySemanticsLabel('Página ${i + 1} de 5'), findsOneWidget);
+      expect(find.bySemanticsLabel('Página ${i + 1} de 7'), findsOneWidget);
       expect(find.text(page.title), findsOneWidget);
       for (final print in page.blocks.whereType<TutorialPrint>()) {
         await tester.ensureVisible(find.bySemanticsLabel(print.description));
