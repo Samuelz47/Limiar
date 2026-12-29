@@ -166,44 +166,76 @@ class _Indicator extends StatelessWidget {
   }
 }
 
-class _PageBody extends StatelessWidget {
+class _PageBody extends StatefulWidget {
   const _PageBody({required this.index, required this.page});
 
   final int index;
   final TutorialPage page;
 
   @override
+  State<_PageBody> createState() => _PageBodyState();
+}
+
+class _PageBodyState extends State<_PageBody> {
+  final ScrollController _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final page = widget.page;
     return LayoutBuilder(
       builder: (context, box) {
         final share = box.maxHeight * _printShare;
         final maxPrint = share < _printMinHeight ? _printMinHeight : share;
-        return SingleChildScrollView(
-          key: Key('tutorial-page-$index'),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Semantics(
-                header: true,
-                child: Text(
-                  page.title,
-                  textAlign: TextAlign.center,
-                  style: LimiarText.title.copyWith(color: LimiarColors.gold300),
-                ),
-              ),
-              for (final block in page.blocks) ...<Widget>[
-                const SizedBox(height: 8),
-                switch (block) {
-                  TutorialText() => Text(
-                    block.text,
+        // a barra só existe quando a página não cabe: avisa que há mais texto abaixo
+        return RawScrollbar(
+          controller: _scroll,
+          thumbVisibility: true,
+          // "Reduzir movimento": a barra aparece sem esmaecer
+          fadeDuration: (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
+              ? Duration.zero
+              : const Duration(milliseconds: 300),
+          thickness: 4,
+          thumbColor: LimiarColors.graphite400,
+          child: SingleChildScrollView(
+            key: Key('tutorial-page-${widget.index}'),
+            controller: _scroll,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Semantics(
+                  header: true,
+                  child: Text(
+                    page.title,
                     textAlign: TextAlign.center,
-                    style: LimiarText.body,
+                    style: LimiarText.title.copyWith(
+                      color: LimiarColors.gold300,
+                    ),
                   ),
-                  TutorialPrint() => _Print(print: block, maxHeight: maxPrint),
-                  TutorialCards() => _Cards(block),
-                },
+                ),
+                for (final block in page.blocks) ...<Widget>[
+                  const SizedBox(height: 8),
+                  switch (block) {
+                    TutorialText() => Text(
+                      block.text,
+                      textAlign: TextAlign.center,
+                      style: LimiarText.body,
+                    ),
+                    TutorialPrint() => _Print(
+                      print: block,
+                      maxHeight: maxPrint,
+                    ),
+                    TutorialCards() => _Cards(block),
+                  },
+                ],
               ],
-            ],
+            ),
           ),
         );
       },

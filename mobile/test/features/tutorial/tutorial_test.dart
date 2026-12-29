@@ -363,6 +363,8 @@ void main() {
     expect(currentPage(tester), 1);
     expect(find.text('SUAS CARTAS'), findsOneWidget);
     expect(find.text('O OBJETIVO'), findsNothing);
+    // um quadro a mais: a barra de rolagem da página nova se redesenha (não é animação)
+    await tester.pump();
     expect(tester.hasRunningAnimations, isFalse);
   });
 

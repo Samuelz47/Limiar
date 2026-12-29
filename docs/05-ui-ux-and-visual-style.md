@@ -796,7 +796,7 @@ Tutorial para quem nunca viu o jogo entender em menos de um minuto o que fazer n
 
 #### 4.11.1 A tela
 
-Tela cheia, opaca (`felt900`), no máximo 600 dp de largura (§4.7). De cima para baixo: indicador de página (5 quadrados de 2 ap, o atual em `gold500`; região viva "Página N de 5") · a página (desliza para os lados e rola se não couber) · na zona do polegar, `VOLTAR` (desabilitado na primeira) e `PRÓXIMO` (primário) lado a lado, com `PULAR` embaixo, sempre visível. Na última página o `PRÓXIMO` vira `ENTENDI`. O voltar do sistema volta uma página e, na primeira, pula. Com "Reduzir movimento", os botões trocam de página sem animar.
+Tela cheia, opaca (`felt900`), no máximo 600 dp de largura (§4.7). De cima para baixo: indicador de página (5 quadrados de 2 ap, o atual em `gold500`; região viva "Página N de 5") · a página (desliza para os lados; se não couber, rola e mostra uma barra de rolagem sempre visível) · na zona do polegar, `VOLTAR` (desabilitado na primeira) e `PRÓXIMO` (primário) lado a lado, com `PULAR` embaixo, sempre visível. Na última página o `PRÓXIMO` vira `ENTENDI`. O voltar do sistema volta uma página e, na primeira, pula. Com "Reduzir movimento", os botões trocam de página sem animar.
 
 #### 4.11.2 As páginas
 
@@ -814,7 +814,7 @@ Texto sempre em widget (cresce com a escala de texto, lido pelo leitor de tela).
 
 Decisão do PO (regra de ouro 13), **só para prints do próprio Limiar**: nenhuma arte, som ou fonte nova. Os prints saem da `TableScreen` de verdade, com fontes e sprites reais, a partir de estados montados à mão (possíveis pelas regras do `01`, com apelidos fictícios, sem dado de conta nem endereço). Recorte e destaque (moldura `gold500`, resto escurecido) são feitos pelo próprio gerador. Ficam em `mobile/assets/tutorial/`, a 720 px de largura para uma tela de 360 dp, mostrados com `FilterQuality.medium` (são capturas, não sprites; exceção a §2.4). Total ≤ 500 KB.
 
-**Como refazer** (sempre que a mesa mudar de cara; o teste falha se o print ficar velho), em `mobile/`:
+**Como refazer** (sempre que a mesa mudar de cara; o teste falha se mais de 2% do print ficar diferente da mesa de hoje; a folga cobre o antialias entre sistemas), em `mobile/`:
 
 ```bash
 flutter test --update-goldens test/features/tutorial/tutorial_prints_test.dart
