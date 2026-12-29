@@ -97,10 +97,22 @@ As imagens também não devem servir de dado de treino para outro modelo que imi
 | `sprites/backs/back_plain*`, `chips/*`, `table/felt_border_9slice.png`, `fx/*`, `brand/wordmark_limiar.png` | Trilha B: desenhados por código (script Pillow do pipeline externo de assets) |
 | `sprites/rewards/*` (8) | Trilha B: desenhados por código (`scripts/m4t6_rewards.py` do pipeline externo); as luas reaproveitam a lua gerada por IA das faces, com a fase feita em código |
 | Demais ícones em `sprites/icons/` (22) | Trilha C: gerados por IA em 1024 px, reduzidos e retocados; 64×64 px ("padrão D", 2× o `docs/05`) |
-| `sprites/brand/app_icon_32.png`, `art/app_icon_1024.png` | Trilha C, **exceção aprovada pelo PO**: imagem comum, sem pixelar nem quantizar (64×64 por Lanczos); fora das checagens de paleta/alpha |
+| `sprites/brand/app_icon_32.png`, `art/app_icon_*.png` | Arte "Portal", gerada pelo PO no Codex (OpenAI), fora do SDXL (ver "Ícone do app", abaixo). **Exceção aprovada pelo PO**: imagem comum, sem pixelar nem quantizar (64×64 por Lanczos); fora das checagens de paleta/alpha |
 
 - Dados de geração disponíveis e pós-processamento por arquivo: `sprites/sources.json` (fora do bundle do app). Validação: `tools/check_sprites.py` (CI).
 - Paleta: `palette.gpl` (24 tokens de `docs/05` §2.1 + 6 cinzas de rampa para a borda da mesa e `fx/`).
+
+## Ícone do app (M4-T56, D-296; termos consultados em 2026-12-29)
+
+A arte "Portal" foi gerada pelo PO no Codex (OpenAI) e entregue pronta (1024×1024, sem alfa). `art/app_icon_master.png` e `art/app_icon_1024.png` são o arquivo entregue, sem alteração; o primeiro plano do Android é só recorte e redução dele (`tools/cut_app_icon_foreground.py`), e os demais tamanhos são redução (`tools/gen_app_icons.py`). O prompt não foi registrado no repositório.
+
+Termos de Uso da OpenAI, "Effective: January 1, 2026": https://openai.com/policies/row-terms-of-use/ . Cópia literal:
+
+> **Ownership of content.** As between you and OpenAI, and to the extent permitted by applicable law, you (a) retain your ownership rights in Input and (b) own the Output. We hereby assign to you all our right, title, and interest, if any, in and to Output.
+>
+> **Similarity of content.** Due to the nature of our Services and artificial intelligence generally, output may not be unique and other users may receive similar output from our Services. Our assignment above does not extend to other users' output or any Third Party Output.
+
+Esses são os termos para pessoas físicas fora do Espaço Econômico Europeu; o tipo de conta usada pelo PO não foi conferido. A cessão vale entre o usuário e a OpenAI: não garante exclusividade nem proteção por direito autoral.
 
 ## Artes selecionadas para a mesa e a loja
 
