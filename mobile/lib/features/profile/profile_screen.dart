@@ -8,6 +8,7 @@ import '../../app/content_width.dart';
 import '../../app/theme/theme.dart';
 import '../../core/auth/account_controller.dart';
 import '../../core/ads/rewarded_service.dart';
+import '../../core/browser/external_browser.dart';
 import '../../core/pixel/pixel.dart';
 import '../lobby/lobby_screen.dart' show LobbyButton;
 import '../shop/shop_api.dart';
@@ -17,6 +18,7 @@ import '../table/widgets/settings_sheet.dart'
     show IconSpriteButton, SettingsKeys;
 import 'account_panel.dart';
 import 'equipped_store.dart';
+import 'legal_links.dart';
 import 'wallet_store.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -30,8 +32,10 @@ class ProfileScreen extends StatelessWidget {
     this.onShop,
     this.rewarded,
     this.onLicenses,
+    this.onTutorial,
     this.onSettings,
     this.account,
+    this.openUrl = openExternalBrowser,
   });
 
   /// Nome gerado da conta (`/api/me`); vazio mostra "Jogador".
@@ -50,6 +54,12 @@ class ProfileScreen extends StatelessWidget {
 
   /// Abre a tela de Licenças (P-65).
   final VoidCallback? onLicenses;
+
+  /// Abre o "Como jogar" (`docs/05` §4.11).
+  final VoidCallback? onTutorial;
+
+  /// Abre a Política e os Termos no navegador (P-925).
+  final UrlOpener openUrl;
 
   /// Abre os ajustes Som / Vibração / Reduzir movimento (P-422).
   final VoidCallback? onSettings;
@@ -178,6 +188,12 @@ class ProfileScreen extends StatelessWidget {
         const SizedBox(height: 8),
         AdPrivacyButton(service: rewarded!),
       ],
+      if (onTutorial != null) ...<Widget>[
+        const SizedBox(height: 8),
+        LobbyButton(label: 'COMO JOGAR', onTap: onTutorial),
+      ],
+      const SizedBox(height: 8),
+      LegalLinks(openUrl: openUrl),
       if (onShop != null || onLicenses != null) ...<Widget>[
         const SizedBox(height: 8),
         _footer(),

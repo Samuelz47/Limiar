@@ -76,6 +76,7 @@ class LobbyScreen extends StatefulWidget {
     this.onShop,
     this.onProfile,
     this.onClick,
+    this.onTutorial,
     this.backSku = CardSprites.defaultBack,
   });
 
@@ -90,6 +91,9 @@ class LobbyScreen extends StatefulWidget {
 
   /// `sfx_ui` (`docs/05` §6), uma vez por toque num botão habilitado.
   final VoidCallback? onClick;
+
+  /// Abre o "Como jogar" (`docs/05` §4.11), pelo `?` da linha do título.
+  final VoidCallback? onTutorial;
 
   /// Verso equipado, mostrado na tela de procura de mesa.
   final String backSku;
@@ -209,6 +213,14 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                     style: LimiarText.title,
                                   ),
                                 ),
+                                if (widget.onTutorial != null) ...<Widget>[
+                                  _HelpButton(
+                                    onTap: _clicking(
+                                      busy ? null : widget.onTutorial,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                ],
                                 if (widget.wallet != null)
                                   _Balance(wallet: widget.wallet!),
                               ],
@@ -256,6 +268,44 @@ class _LobbyScreenState extends State<LobbyScreen> {
           ),
         );
       },
+    );
+  }
+}
+
+/// `?` quadrado, com alvo de 48 dp, que abre o "Como jogar".
+class _HelpButton extends StatelessWidget {
+  const _HelpButton({required this.onTap});
+
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = onTap == null
+        ? PixelPanelStyle.disabled
+        : PixelPanelStyle.button;
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      label: 'Como jogar',
+      excludeSemantics: true,
+      child: GestureDetector(
+        key: const Key('lobby-help'),
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox.square(
+          dimension: kMinTouchTargetDp,
+          child: PixelPanel(
+            style: style,
+            paddingAp: 0,
+            child: Center(
+              child: Text(
+                '?',
+                style: LimiarText.button.copyWith(color: style.onFill),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

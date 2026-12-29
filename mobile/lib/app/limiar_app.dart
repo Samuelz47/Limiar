@@ -16,6 +16,7 @@ import '../core/net/hub_client.dart';
 import '../core/purchases/purchase_coordinator.dart';
 import '../features/lobby/lobby_flow.dart';
 import '../features/table/fx/juice_settings.dart';
+import '../features/tutorial/tutorial_store.dart';
 import 'flavor.dart';
 
 /// Orientacoes permitidas: somente retrato (docs/05 §4).
@@ -35,6 +36,7 @@ class LimiarApp extends StatelessWidget {
     this.account,
     this.purchases,
     this.age,
+    this.tutorial,
   }) : assert(
          hub == null || age != null,
          'com servidor, o jogo só abre depois da checagem de idade',
@@ -56,6 +58,9 @@ class LimiarApp extends StatelessWidget {
 
   /// Ajustes já carregados do aparelho; `null` deixa os ajustes só em memória.
   final JuiceSettingsStore? settings;
+
+  /// Marca do "Como jogar" (M4-T52); `null` não o abre sozinho.
+  final TutorialStore? tutorial;
 
   /// Vínculo, conflito e exclusão da conta (M4-T34).
   final AccountController? account;
@@ -110,6 +115,7 @@ class LimiarApp extends StatelessWidget {
       settings: settings,
       account: account,
       purchases: purchases,
+      tutorial: tutorial,
     );
     final session = auth;
     if (session == null) return flow(null);
