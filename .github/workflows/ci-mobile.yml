@@ -110,6 +110,9 @@ jobs:
       - name: Guard de release (FLAVOR=prod, sem ACCESS_TOKEN, IDs reais do AdMob; P-27, P-196)
         working-directory: .
         run: tools/check_release_defines.sh --self-test
+      - name: Trava do APP_STORE_ID no Xcode (P-837)
+        working-directory: .
+        run: mobile/ios/check_app_store_id.sh --self-test
       - name: Guarda de anúncios (só Rewarded; SEC-R121-01, P-195, P-209 a)
         working-directory: .
         run: |

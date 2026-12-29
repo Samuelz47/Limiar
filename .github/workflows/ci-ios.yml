@@ -63,7 +63,8 @@ jobs:
           xcrun --sdk iphoneos --show-sdk-version
       - run: flutter pub get
       - name: Build de release sem assinatura
-        run: flutter build ios --release --no-codesign
+        # FLAVOR=dev: este Release só compila; sem ele a trava do APP_STORE_ID recusa o build (P-837, P-911).
+        run: flutter build ios --release --no-codesign --dart-define=FLAVOR=dev
       - name: MOB-08 em Swift (RunnerTests no simulador)
         run: |
           flutter build ios --config-only --debug --simulator
