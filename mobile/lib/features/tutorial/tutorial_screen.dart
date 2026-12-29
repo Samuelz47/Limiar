@@ -1,0 +1,278 @@
+/// Tela cheia do "Como jogar" (`docs/05` §4.11.1): uma ideia por página, `VOLTAR`, `PRÓXIMO` /
+/// `ENTENDI` e `PULAR` na zona do polegar. Só explica: não lê estado de jogo nem calcula nada.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import '../../app/content_width.dart';
+import '../../app/theme/theme.dart';
+import '../../core/pixel/pixel.dart';
+import '../lobby/lobby_screen.dart' show LobbyButton;
+import '../table/widgets/card_widget.dart';
+import 'tutorial_pages.dart';
+
+const Duration _turnPage = Duration(milliseconds: 200);
+
+/// Maior fatia da área da página que um print ocupa, e o piso em dp.
+const double _printShare = 0.62;
+const double _printMinHeight = 200;
+
+class TutorialScreen extends StatefulWidget {
+  const TutorialScreen({
+    super.key,
+    required this.onClose,
+    this.onClick,
+    this.canHandleBack,
+  });
+
+  /// Concluído (`ENTENDI`) ou pulado.
+  final VoidCallback onClose;
+
+  /// `sfx_ui`.
+  final VoidCallback? onClick;
+
+  /// `false` enquanto houver algo por cima: o voltar do sistema não é do tutorial.
+  final bool Function()? canHandleBack;
+
+  @override
+  State<TutorialScreen> createState() => _TutorialScreenState();
+}
+
+class _TutorialScreenState extends State<TutorialScreen> {
+  final PageController _pages = PageController();
+  int _page = 0;
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  bool get _last => _page == kTutorialPages.length - 1;
+
+  void _go(int page) {
+    widget.onClick?.call();
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      _pages.jumpToPage(page);
+    } else {
+      unawaited(
+        _pages.animateToPage(page, duration: _turnPage, curve: Curves.easeOut),
+      );
+    }
+  }
+
+  void _close() {
+    widget.onClick?.call();
+    widget.onClose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || !(widget.canHandleBack?.call() ?? true)) return;
+        _page == 0 ? _close() : _go(_page - 1);
+      },
+      child: ColoredBox(
+        key: const Key('tutorial'),
+        color: LimiarColors.felt900,
+        child: SafeArea(
+          child: ContentWidth(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  _Indicator(page: _page),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: PageView(
+                      controller: _pages,
+                      onPageChanged: (p) => setState(() => _page = p),
+                      children: <Widget>[
+                        for (var i = 0; i < kTutorialPages.length; i++)
+                          _PageBody(index: i, page: kTutorialPages[i]),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: LobbyButton(
+                          label: 'VOLTAR',
+                          onTap: _page == 0 ? null : () => _go(_page - 1),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: LobbyButton(
+                          label: _last ? 'ENTENDI' : 'PRÓXIMO',
+                          style: PixelPanelStyle.primary,
+                          onTap: _last ? _close : () => _go(_page + 1),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  LobbyButton(label: 'PULAR', onTap: _close),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Um quadrado por página; o atual em dourado.
+class _Indicator extends StatelessWidget {
+  const _Indicator({required this.page});
+
+  final int page;
+
+  @override
+  Widget build(BuildContext context) {
+    final side = PixelGrid.of(context).toDp(3);
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      label: 'Página ${page + 1} de ${kTutorialPages.length}',
+      child: SizedBox(
+        height: side,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            for (var i = 0; i < kTutorialPages.length; i++) ...<Widget>[
+              if (i > 0) SizedBox(width: side),
+              SizedBox.square(
+                key: Key('tutorial-dot-$i'),
+                dimension: side,
+                child: ColoredBox(
+                  color: i == page
+                      ? LimiarColors.gold500
+                      : LimiarColors.graphite400,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PageBody extends StatelessWidget {
+  const _PageBody({required this.index, required this.page});
+
+  final int index;
+  final TutorialPage page;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final share = box.maxHeight * _printShare;
+        final maxPrint = share < _printMinHeight ? _printMinHeight : share;
+        return SingleChildScrollView(
+          key: Key('tutorial-page-$index'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Semantics(
+                header: true,
+                child: Text(
+                  page.title,
+                  textAlign: TextAlign.center,
+                  style: LimiarText.title.copyWith(color: LimiarColors.gold300),
+                ),
+              ),
+              for (final block in page.blocks) ...<Widget>[
+                const SizedBox(height: 8),
+                switch (block) {
+                  TutorialText() => Text(
+                    block.text,
+                    textAlign: TextAlign.center,
+                    style: LimiarText.body,
+                  ),
+                  TutorialPrint() => _Print(print: block, maxHeight: maxPrint),
+                  TutorialCards() => _Cards(block),
+                },
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Captura de tela do próprio app: inteira, sem passar da largura nem de [maxHeight].
+class _Print extends StatelessWidget {
+  const _Print({required this.print, required this.maxHeight});
+
+  final TutorialPrint print;
+  final double maxHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      image: true,
+      label: print.description,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxHeight),
+          child: AspectRatio(
+            aspectRatio: print.width / print.height,
+            child: Image.asset(
+              print.asset,
+              fit: BoxFit.contain,
+              // captura, não sprite (`docs/05` §4.11.3): reduzir sem filtro perderia linhas
+              filterQuality: FilterQuality.medium,
+              excludeFromSemantics: true,
+              gaplessPlayback: true,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Cartas de exemplo, paradas, com a conta escrita embaixo.
+class _Cards extends StatelessWidget {
+  const _Cards(this.cards);
+
+  final TutorialCards cards;
+
+  @override
+  Widget build(BuildContext context) {
+    final gap = PixelGrid.of(context).toDp(Spacing.s2);
+    return Column(
+      children: <Widget>[
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              for (var i = 0; i < cards.values.length; i++) ...<Widget>[
+                if (i > 0) SizedBox(width: gap),
+                CardWidget(value: cards.values[i]),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          cards.caption,
+          textAlign: TextAlign.center,
+          style: LimiarText.body.copyWith(color: LimiarColors.gold300),
+        ),
+      ],
+    );
+  }
+}

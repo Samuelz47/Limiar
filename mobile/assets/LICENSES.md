@@ -161,3 +161,7 @@ O Flutter registra sozinho as licenças dos pacotes Dart. As das bibliotecas nat
 **Inventário do iOS (P-549):** o build usa Swift Package Manager, sem CocoaPods. Os pacotes externos resolvidos, transitivos inclusive, estão em `mobile/ios/Runner.xcworkspace/xcshareddata/swiftpm/Package.resolved`, e o `ci-ios` falha se as versões mudarem (`tools/check_ios_libs.sh`). Os frameworks da Apple (GameKit, StoreKit, Declared Age Range) são do sistema.
 
 O SDK `ads-mobile-sdk` ("next gen") não vai no build padrão e não está listado.
+
+## Prints do próprio app (M4-T52, D-291)
+
+`tutorial/*.png` são capturas da tela de mesa do próprio Limiar, geradas pelo teste `test/features/tutorial/tutorial_prints_test.dart` a partir dos sprites e das fontes já listados aqui, com apelidos fictícios, recorte e moldura feitos em código. Nenhuma arte nova. Decisão do PO (regra de ouro 13), só para prints do app.

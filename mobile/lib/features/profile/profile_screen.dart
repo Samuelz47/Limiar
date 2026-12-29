@@ -30,6 +30,7 @@ class ProfileScreen extends StatelessWidget {
     this.onShop,
     this.rewarded,
     this.onLicenses,
+    this.onTutorial,
     this.onSettings,
     this.account,
   });
@@ -50,6 +51,9 @@ class ProfileScreen extends StatelessWidget {
 
   /// Abre a tela de Licenças (P-65).
   final VoidCallback? onLicenses;
+
+  /// Abre o "Como jogar" (`docs/05` §4.11).
+  final VoidCallback? onTutorial;
 
   /// Abre os ajustes Som / Vibração / Reduzir movimento (P-422).
   final VoidCallback? onSettings;
@@ -177,6 +181,10 @@ class ProfileScreen extends StatelessWidget {
       if (rewarded != null) ...<Widget>[
         const SizedBox(height: 8),
         AdPrivacyButton(service: rewarded!),
+      ],
+      if (onTutorial != null) ...<Widget>[
+        const SizedBox(height: 8),
+        LobbyButton(label: 'COMO JOGAR', onTap: onTutorial),
       ],
       if (onShop != null || onLicenses != null) ...<Widget>[
         const SizedBox(height: 8),
