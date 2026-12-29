@@ -115,6 +115,8 @@ Na linha do `SHA1=`, o `keytool` pede a senha: digite e dê Enter. Não use `--o
 
 O `--release` do guarda de anúncios vale também para este AAB: ele confere os formatos de anúncio e recusa o **id de app** de teste no manifesto, e o seu build leva o id de app real. Ele **não** olha os blocos de anúncio nem diz para qual servidor o AAB aponta: quem garante isso é o guarda do item anterior.
 
+**Abra o app antes de enviar.** O AAB com `N=1` fechava sozinho na abertura em qualquer Android, e nenhum guarda viu: o defeito só existe no build de release. Instale o próprio AAB num aparelho ou emulador (com o [`bundletool`](https://developer.android.com/tools/bundletool), `build-apks` e `install-apks`) e confira que ele passa da tela de abertura.
+
 ## 5. Enviar ao teste fechado
 
 ([Google](https://support.google.com/googleplay/android-developer/answer/9845334))
@@ -182,7 +184,6 @@ ARGS=(--release --build-name=0.1.0 --build-number=$N
 
 ## 9. O que ainda não dá para provar
 
-- Nenhum AAB foi montado nem instalado por este roteiro: a primeira vez é a sua.
 - O login do Google só se prova num app **instalado pela Play**, depois de cadastrar os SHA-1 (item 6) e da liberação do teste.
 - O vídeo de teste creditar fichas no staging (P-173): os blocos de teste do Google não são da sua conta, então a confirmação não deve chegar ao nosso servidor.
 - Compra de fichas (P-621): fica para depois.
