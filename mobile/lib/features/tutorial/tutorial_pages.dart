@@ -1,4 +1,4 @@
-/// As sete páginas do "Como jogar" (`docs/05` §4.11.2). Só **constantes**: texto, imagem e carta.
+/// As oito páginas do "Como jogar" (`docs/05` §4.11.2). Só **constantes**: texto, imagem e carta.
 /// Nada aqui soma cartas, compara mãos ou decide vencedor (`AGENTS.md` §4, regra 1); o teste
 /// confere cada número contra o `docs/01`.
 library;
@@ -40,6 +40,29 @@ final class TutorialCards extends TutorialBlock {
   final String caption;
 }
 
+/// O baralho do `01` §2: cada valor e quantas cópias tem, escritos à mão.
+final class TutorialDeck extends TutorialBlock {
+  const TutorialDeck(this.cards);
+
+  final List<(int value, int copies)> cards;
+}
+
+/// Mãos de exemplo, uma por linha, com a soma escrita (o app não soma).
+final class TutorialHands extends TutorialBlock {
+  const TutorialHands(this.hands);
+
+  final List<TutorialHand> hands;
+}
+
+@immutable
+final class TutorialHand {
+  const TutorialHand(this.name, this.values, this.total);
+
+  final String name;
+  final List<int> values;
+  final int total;
+}
+
 @immutable
 final class TutorialPage {
   const TutorialPage(this.title, this.blocks);
@@ -60,8 +83,27 @@ const List<TutorialPage> kTutorialPages = <TutorialPage>[
       248,
       'Centro da mesa: a placa LIMITE 9 em destaque, com o baralho e o pote.',
     ),
-    TutorialText('As cartas valem −1 ou de 1 a 7. Exemplo com limite 9:'),
+    TutorialText('Exemplo com limite 9:'),
     TutorialCards(<int>[4, 3, 1], '4 + 3 + 1 = 8: dentro do limite.'),
+  ]),
+  TutorialPage('O BARALHO', <TutorialBlock>[
+    TutorialText(
+      'São 35 cartas, de −1 a 7, embaralhadas de novo a cada mão. Quanto maior '
+      'o valor, mais rara a carta.',
+    ),
+    TutorialDeck(<(int, int)>[
+      (-1, 7),
+      (1, 7),
+      (2, 6),
+      (3, 5),
+      (4, 4),
+      (5, 3),
+      (6, 2),
+      (7, 1),
+    ]),
+    TutorialText(
+      'Na mesa, o número ao lado do monte mostra quantas cartas restam.',
+    ),
   ]),
   TutorialPage('SUAS CARTAS', <TutorialBlock>[
     TutorialText(
@@ -139,13 +181,21 @@ const List<TutorialPage> kTutorialPages = <TutorialPage>[
       'Você puxou o −1: seu 6 com 4 cartas ganha do 6 com 3 cartas de Nuvem.',
     ),
   ]),
-  TutorialPage('EMPATES E TEMPO', <TutorialBlock>[
-    TutorialText('Se todos passarem do limite, vence a maior soma.'),
-    TutorialText('Empate total divide o pote.'),
+  TutorialPage('TODOS PASSARAM?', <TutorialBlock>[
+    TutorialText('Limite 6. Entre quem não desistiu:'),
+    TutorialHands(<TutorialHand>[
+      TutorialHand('Você', <int>[4, 3, 2], 9),
+      TutorialHand('Nuvem', <int>[3, 3, 2], 8),
+    ]),
+    TutorialText('Os dois passaram: vence você, com a maior soma.'),
+    TutorialText(
+      'Basta uma pessoa dentro do limite para ela vencer quem passou. Empate '
+      'total divide o pote.',
+    ),
     TutorialText(
       'Cada jogada tem 10 segundos. Sem resposta, o jogo escolhe a carta, '
-      'passa, desiste ou para por você.',
+      'passa, desiste ou para por você. Na 2ª seguida sem responder, você sai da '
+      'mesa.',
     ),
-    TutorialText('Na 2ª seguida sem responder, você sai da mesa.'),
   ]),
 ];
