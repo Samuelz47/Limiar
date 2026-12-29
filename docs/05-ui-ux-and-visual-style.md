@@ -281,11 +281,11 @@ Posições dos oponentes por tamanho de mesa (o jogador local fica sempre embaix
 
 | Tela | Estrutura (topo → polegar) |
 |---|---|
-| Lobby | Saldo (`PixelDigits`) no canto superior · 3 cartões de sala (ante e buy-in; vêm do servidor; **sem** o número de pessoas jogando, D-237) · seletor de buy-in · fileira `PRÊMIOS` / `LOJA` / `PERFIL` (3 atalhos, M4-T10) logo acima do `JOGAR` · `JOGAR` (primário, na zona do polegar). Com texto ampliado, as 3 salas e o buy-in cabem em 360×640. Com texto ampliado **e** tela com menos de 700 dp de altura (P-462), o lobby aperta o que não é toque: margem vertical de 8 dp, menos vão entre os blocos, e o rótulo `Buy-in` na mesma linha do valor (em `PixelDigits` escala 3 no lugar de 4), para `MÍN`/`MEIO`/`MÁX` ficarem visíveis sem rolar mesmo com as barras do sistema. Quando não cabe (aviso de erro, ou barras do sistema tirando altura), a parte de cima rola e os atalhos, o aviso e o `JOGAR` ficam fixos no pé. Na volta da mesa (botão, fim da mesa, expulsão ou `NOT_SEATED`), relê `/api/me`, `/api/wallet` e `/api/rooms`; como o cash-out termina depois do ack, o `/api/wallet` é relido 1 s depois e, enquanto vier `inPlay` > 0 ou a rede falhar, mais vezes (2, 4, 8 e 16 s depois). O saldo na tela é sempre o que o servidor devolveu (P-483) |
+| Lobby | Saldo (`PixelDigits`) no canto superior · botão `?` ("Como jogar", §4.11) à esquerda do saldo, na linha do título · 3 cartões de sala (ante e buy-in; vêm do servidor; **sem** o número de pessoas jogando, D-237) · seletor de buy-in · fileira `PRÊMIOS` / `LOJA` / `PERFIL` (3 atalhos, M4-T10) logo acima do `JOGAR` · `JOGAR` (primário, na zona do polegar). Com texto ampliado, as 3 salas e o buy-in cabem em 360×640. Com texto ampliado **e** tela com menos de 700 dp de altura (P-462), o lobby aperta o que não é toque: margem vertical de 8 dp, menos vão entre os blocos, e o rótulo `Buy-in` na mesma linha do valor (em `PixelDigits` escala 3 no lugar de 4), para `MÍN`/`MEIO`/`MÁX` ficarem visíveis sem rolar mesmo com as barras do sistema. Quando não cabe (aviso de erro, ou barras do sistema tirando altura), a parte de cima rola e os atalhos, o aviso e o `JOGAR` ficam fixos no pé. Na volta da mesa (botão, fim da mesa, expulsão ou `NOT_SEATED`), relê `/api/me`, `/api/wallet` e `/api/rooms`; como o cash-out termina depois do ack, o `/api/wallet` é relido 1 s depois e, enquanto vier `inPlay` > 0 ou a rede falhar, mais vezes (2, 4, 8 e 16 s depois). O saldo na tela é sempre o que o servidor devolveu (P-483) |
 | Procurando mesa | Tela inteira do `JOGAR` até a primeira mão começar (D-237, D-242): no lugar do lobby enquanto o jogador está na fila e, como o servidor senta na hora e só depois chama os bots (`03` §4), por cima da mesa enquanto ela está em `WaitingForPlayers` sem nenhuma mão desde a entrada. Entre duas mãos, ao entrar numa mesa com mão em curso e ao reabrir o app, a mesa aparece direto. Mostra 3 cartas com o verso equipado subindo em onda (paradas com "Reduzir movimento"), `Procurando mesa...`, a sala e o buy-in pedidos e `CANCELAR` na zona do polegar (já sentado, envia `LeaveTable`, sem confirmação; o voltar do sistema faz o mesmo). Não diz quando nem com quem a mesa começa. Sem asset novo |
 | Recompensas | Calendário de 7 dias da sequência (cada dia é uma fase da lua, `rewards/moon_day_<d>`; resgatado = selo `stamp_claimed` sobre a lua em painel `felt800`; hoje = borda `gold500` piscando; futuro = sprite em tons de grafite por `ColorFilter` com cadeado, mas o halo dourado do dia 7 fica aceso) · `RESGATAR` · 3 slots de vídeo (`ASSISTIR +300`) · contagem regressiva até `nextResetUtc` |
 | Loja | Abas Mesa / Verso / Avatar / Fichas (a compra com dinheiro real, §4.10) · grade 2 colunas com prévia viva (a do verso é o `CardWidget` em idle) · preço numa linha (moeda + fichas) acima de `COMPRAR` / `EQUIPAR` |
-| Perfil | Botão de ajustes (`icons/settings`, o mesmo da mesa) no canto do título: abre o sheet Som / Vibração / Reduzir movimento da mesa (`§5.5`); o voltar do sistema fecha o sheet antes de sair da tela. Rola só quando não cabe (360×640 com texto grande) · avatar, nome gerado, saldo (`PixelDigits`), itens equipados (Mesa / Verso / Avatar) · painel **Conta** (§4.8: os dois vínculos, estado, `SALVAR`, código da conta, `EXCLUIR CONTA`) · `Privacidade dos anúncios` (só onde o UMP exige, §4.6) · fileira `LICENÇAS` (abre a tela de Licenças) / `IR PARA A LOJA` (atalho para a Loja) |
+| Perfil | Botão de ajustes (`icons/settings`, o mesmo da mesa) no canto do título: abre o sheet Som / Vibração / Reduzir movimento da mesa (`§5.5`); o voltar do sistema fecha o sheet antes de sair da tela. Rola só quando não cabe (360×640 com texto grande) · avatar, nome gerado, saldo (`PixelDigits`), itens equipados (Mesa / Verso / Avatar) · painel **Conta** (§4.8: os dois vínculos, estado, `SALVAR`, código da conta, `EXCLUIR CONTA`) · `Privacidade dos anúncios` (só onde o UMP exige, §4.6) · `COMO JOGAR` (reabre o tutorial, §4.11) · `POLÍTICA DE PRIVACIDADE` (`https://limiar.mastsoft.tech/privacidade/`) e `TERMOS DE USO` (`https://limiar.mastsoft.tech/termos`), no navegador; se não abrir, o endereço aparece embaixo, como região viva (P-925: o Google Play exige o link no app; `Privacidade dos anúncios` é outra coisa e não muda) · fileira `LICENÇAS` (abre a tela de Licenças) / `IR PARA A LOJA` (atalho para a Loja) |
 | Licenças | `VOLTAR` e título · "Fontes (SIL OFL 1.1)": um botão por família empacotada · "Bibliotecas": um botão por pacote, em ordem alfabética · o toque abre o texto completo da licença (`LicenseRegistry`); o voltar (botão ou sistema) vai do texto à lista e da lista ao Perfil |
 
 ### 4.3 Conexão encerrada pelo servidor e dessincronia (D-043)
@@ -790,6 +790,47 @@ Na Apple, a compra que espera a aprovação do responsável ou a verificação d
 - **O que fica no aparelho:** no armazenamento protegido (Keychain), só o identificador da conta, o produto e a hora. Sem recibo, token, número de transação, preço nem dado pessoal, e nada vai ao servidor. Conteúdo ilegível é ignorado, sem afetar a loja.
 - **Google:** nada muda (a pendência tem recibo e é registrada no servidor).
 
+### 4.11 Como jogar (M4-T52, D-291)
+
+Tutorial para quem nunca viu o jogo entender em menos de um minuto o que fazer na primeira mão. Só **explica** as regras do `01`, que continuam valendo se divergirem. Os exemplos são **fixos** (texto e imagem): nada no app soma cartas, compara mãos ou decide vencedor (`AGENTS.md` §4, regra 1). Nada vai ao servidor e o contrato não muda.
+
+#### 4.11.1 A tela
+
+Tela cheia, opaca (`felt900`), no máximo 600 dp de largura (§4.7). De cima para baixo: indicador de página (7 quadrados de 2 ap, o atual em `gold500`; região viva "Página N de 7") · a página (desliza para os lados; se não couber, rola e mostra uma barra de rolagem sempre visível) · na zona do polegar, `VOLTAR` (desabilitado na primeira) e `PRÓXIMO` (primário) lado a lado, com `PULAR` embaixo. Na última página o `PRÓXIMO` vira `ENTENDI` e o `PULAR` some (faria o mesmo); o lugar dele fica, para os botões não mudarem de posição. O voltar do sistema volta uma página e, na primeira, pula. Com "Reduzir movimento", os botões trocam de página sem animar. Em 360×640 com texto 1,0 **nenhuma página rola** (há teste): regra nova que não couber ganha outra página. Os algarismos dos textos usam Silkscreen, porque no Pixelify Sans o 5 se lê "S"; o leitor de tela segue lendo a frase inteira.
+
+#### 4.11.2 As páginas
+
+Texto sempre em widget (cresce com a escala de texto, lido pelo leitor de tela). Cada imagem tem descrição própria em `Semantics`.
+
+| Página | Título | Print | O que ensina (`01`) |
+|---|---|---|---|
+| 1 | `O OBJETIVO` | `limite` (centro da mesa, limite 9) e 3 cartas | Maior soma sem passar do limite, sorteado de 5 a 12 a cada mão; cartas de −1 a 7 (§1–3) |
+| 2 | `SUAS CARTAS` | `escolha` (suas 3 cartas e `MOSTRAR`) | Recebe 3, mostra 1; as outras 2 só você vê (§5.1) |
+| 3 | `AS APOSTAS` | `apostar` (barra de ações) | Ante; duas rodadas, antes e depois das compras; `PASSAR` e `APOSTAR`, com os rótulos de §4.1 (§5, §5.2) |
+| 4 | `ALGUÉM APOSTOU` | `pagar` (barra de ações) | `PAGAR`, `AUMENTAR` e `DESISTIR` (§5.2) |
+| 5 | `PUXAR OU PARAR` | `puxar` (limite 6, mão 3 + 2 + 2 = 7) | A carta comprada fica aberta; a −1 pode salvar quem passou; passar não tira da mão (§5.3, RANK-01) |
+| 6 | `QUEM VENCE` | `resultado` (6 com 4 cartas vence 6 com 3) | Maior soma válida e desempate por quantidade de cartas (§6) |
+| 7 | `EMPATES E TEMPO` | — | Todos passados = maior soma; empate total divide; 10 s por jogada e saída na 2ª seguida sem responder (§6, §7) |
+
+#### 4.11.3 Prints do próprio app
+
+Decisão do PO (regra de ouro 13), **só para prints do próprio Limiar**: nenhuma arte, som ou fonte nova. Os prints saem da `TableScreen` de verdade, com fontes e sprites reais, a partir de estados montados à mão (possíveis pelas regras do `01`, com apelidos fictícios, sem dado de conta nem endereço). Recorte e destaque (moldura `gold500`, resto escurecido) são feitos pelo próprio gerador. Ficam em `mobile/assets/tutorial/`, a 720 px de largura para uma tela de 360 dp, mostrados com `FilterQuality.medium` (são capturas, não sprites; exceção a §2.4). Total ≤ 500 KB.
+
+**Como refazer** (sempre que a mesa mudar de cara; o teste falha se mais de 2% do print ficar diferente da mesa de hoje; a folga cobre o antialias entre sistemas), em `mobile/`:
+
+```bash
+flutter test --update-goldens test/features/tutorial/tutorial_prints_test.dart
+```
+
+As cenas estão em `mobile/test/support/tutorial_scenes.dart`. Os prints são feitos com "Reduzir movimento" ligado (cartas paradas e sem o relógio do feltro); no aparelho a mesa se mexe.
+
+#### 4.11.4 Quando aparece
+
+- Sozinho **uma vez por aparelho**, no lobby, depois da checagem de idade (§4.9) e com a conta criada, quando o `/api/me` confirma que o jogador **não está sentado**. Não aparece enquanto houver algo por cima ou no lugar do lobby: bloqueio de idade, sessão perdida ou conta bloqueada (§4.5), telas da conta (§4.8), conexão encerrada (§4.3), aviso de mesa, aviso de erro do lobby, fila ou mesa. Se a mesa chegar com ele aberto, ele sai sem contar como visto e volta depois. **Nunca** fica por cima da mesa.
+- A marca de "já visto" fica em `shared_preferences` (`tutorial.seenVersion`, versão atual 1), gravada ao concluir **ou** pular. Falha de leitura vale "não visto"; falha de gravação não trava: nesta abertura ele não volta sozinho.
+- Reabrir quando quiser: `?` no lobby e `COMO JOGAR` no Perfil (§4.2). Fechar volta para a tela de onde veio. O `?` vai na linha do título porque ela já existe: no 360×640 com texto ampliado, uma linha nova empurraria o buy-in para fora (P-462).
+- **Não** há botão no sheet de ajustes da mesa: a tela cheia esconderia o turno e o relógio de uma jogada de 10 s.
+
 ---
 
 ## 5. Game feel e movimento
@@ -931,3 +972,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior da mesa; fora dela, n
 | 2026-12-27 | D-262 | §4.10 (P-784, SEC-R300-06): os textos de dívida deixam de citar reembolso, porque a dívida também nasce de troca de conta (`02` §8.6.3); na recusa `CHIP_DEBT` o app usa o próprio texto, não a `message` do servidor. Sem contrato novo, sem asset | Mobile & Game Feel Dev |
 | 2026-12-27 | D-265 | §4.10 (P-794): na aba de fichas saem o CPF e o endereço do vendedor; o botão `TERMOS E DADOS DO VENDEDOR` abre os Termos no navegador (`url_launcher` 6.3.3, flutter.dev, BSD-3-Clause), com o `COPIAR` só se não abrir. Troca a D-217, que punha documento e endereço também na tela de compra | Mobile & Game Feel Dev (decisão do PO) |
 | 2026-12-28 | D-275 | §4.3 (P-44): a tela de `ClientOutdated` ganha o botão `ATUALIZAR`, que abre a página do app na loja (Android pelo `applicationId`; iOS pelo `APP_STORE_ID` do build, sem botão se faltar), com aviso se a loja não abrir. Sem asset, pacote nem mudança de contrato | Mobile & Game Feel Dev (decisão do PO) |
+| 2026-12-29 | D-291 | §4.11 (nova) e §4.2: tutorial "Como jogar" na primeira entrada (M4-T52), com prints reais do próprio app em `assets/tutorial/` (decisão do PO na regra 13, só para prints do app; nenhuma arte, som ou fonte nova), `?` no lobby e `COMO JOGAR` no Perfil; no mesmo PR, links da Política e dos Termos no Perfil (§4.2, P-925). Sem pacote nem mudança de contrato | Mobile & Game Feel Dev (decisão do PO) |

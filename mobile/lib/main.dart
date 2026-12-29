@@ -6,6 +6,7 @@ import 'app/flavor.dart';
 import 'app/licenses.dart';
 import 'app/limiar_app.dart';
 import 'features/table/fx/juice_settings.dart';
+import 'features/tutorial/tutorial_store.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,6 +28,7 @@ Future<void> main() async {
       account: services.account,
       purchases: services.purchases,
       age: services.age,
+      tutorial: TutorialStore(),
     ),
   );
 }

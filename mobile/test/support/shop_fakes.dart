@@ -1,3 +1,5 @@
+import 'dart:io' show SocketException;
+
 import 'package:limiar/core/auth/auth_session.dart';
 import 'package:limiar/core/auth/authed_rest_client.dart';
 import 'package:limiar/core/auth/rest_client.dart';
@@ -82,6 +84,12 @@ class FakeShopServer implements RestClient {
   /// Se `true`, `GET /api/me` devolve o `equipped` (P-211).
   bool meReturnsEquipped = true;
 
+  /// Mesa em que o `GET /api/me` diz que o jogador está sentado.
+  String? seatedTableId;
+
+  /// `GET /api/me` sem rede.
+  bool failMe = false;
+
   /// Falhas de rede a injetar nas próximas chamadas de compra.
   int dropPurchaseResponses = 0;
 
@@ -158,11 +166,12 @@ class FakeShopServer implements RestClient {
           'inPlay': inPlay,
         });
       case 'GET /api/me':
+        if (failMe) throw const SocketException('sem rede');
         return RestResponse(200, <String, Object?>{
           'userId': 'u-1',
           'displayName': 'Jogador_482',
           'equipped': meReturnsEquipped ? equipped : <String, Object?>{},
-          'seatedTableId': null,
+          'seatedTableId': seatedTableId,
         });
       case 'GET /api/rooms':
         return RestResponse(200, rooms);

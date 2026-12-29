@@ -46,6 +46,8 @@ import '../table/state/sync_probe.dart';
 import '../table/state/table_store.dart';
 import '../table/widgets/leave_confirm.dart';
 import '../table/widgets/settings_sheet.dart';
+import '../tutorial/tutorial_screen.dart';
+import '../tutorial/tutorial_store.dart';
 import 'lobby_controller.dart';
 import 'lobby_screen.dart';
 import 'queue_screen.dart';
@@ -66,7 +68,7 @@ const List<Duration> kCashOutRechecks = <Duration>[
 ];
 
 /// Telas fora da mesa que o lobby abre (M4-T10, P-121).
-enum LobbyPage { lobby, rewards, shop, profile, licenses }
+enum LobbyPage { lobby, rewards, shop, profile, licenses, tutorial }
 
 class LobbyFlow extends StatefulWidget {
   const LobbyFlow({
@@ -79,6 +81,7 @@ class LobbyFlow extends StatefulWidget {
     this.account,
     this.purchases,
     this.flavor,
+    this.tutorial,
   });
 
   final HubClient hub;
@@ -101,6 +104,9 @@ class LobbyFlow extends StatefulWidget {
 
   /// Ajustes guardados no aparelho (P-45).
   final JuiceSettingsStore? settings;
+
+  /// Marca do "Como jogar" (M4-T52). Sem ela, o tutorial só abre pelos botões.
+  final TutorialStore? tutorial;
 
   /// Saída de som (testes). Padrão: a de [sfxBackendProvider].
   final SfxBackend? sfxBackend;
@@ -133,6 +139,15 @@ class _LobbyFlowState extends State<LobbyFlow> {
   String _displayName = '';
   LobbyPage _page = LobbyPage.lobby;
   bool _wasInLobby = true;
+
+  /// O "Como jogar" ainda não foi visto neste aparelho.
+  bool _tutorialDue = false;
+
+  /// O `/api/me` desta ida ao lobby confirmou que o jogador não está numa mesa.
+  bool _seatFree = false;
+
+  /// Tela de onde o tutorial foi aberto e para onde ele volta.
+  LobbyPage _tutorialReturn = LobbyPage.lobby;
 
   /// Próxima consulta do saldo depois da volta da mesa e a volta a que ela pertence.
   Timer? _recheck;
@@ -177,8 +192,10 @@ class _LobbyFlowState extends State<LobbyFlow> {
     _controller = LobbyController(hub: widget.hub)
       ..addListener(_onSeatChange)
       ..addListener(_forgetTable)
-      ..addListener(_ensureTable);
-    _notices = TableNotices(hub: widget.hub, lobby: _controller);
+      ..addListener(_ensureTable)
+      ..addListener(_maybeShowTutorial);
+    _notices = TableNotices(hub: widget.hub, lobby: _controller)
+      ..addListener(_maybeShowTutorial);
     _statusSub = widget.hub.statusChanges.listen((s) {
       if (s == HubStatus.connected) _ensureTable();
       // `closed` e a volta dele mudam quem atende o voltar do sistema na mesa.
@@ -189,6 +206,12 @@ class _LobbyFlowState extends State<LobbyFlow> {
     // Snapshot que chegou antes de este fluxo existir (o hub sobe antes do app): o stream não
     // repete, mas o hub lembra a mesa. Pede o estado de novo (P-34).
     _ensureTable(widget.hub.tableId);
+    unawaited(
+      widget.tutorial?.shouldShow().then((due) {
+        _tutorialDue = due;
+        _maybeShowTutorial();
+      }),
+    );
   }
 
   @override
@@ -201,7 +224,42 @@ class _LobbyFlowState extends State<LobbyFlow> {
   }
 
   void _onCoverChange() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    // um aviso chegou com o tutorial aberto: ele sai sem contar como visto e volta depois
+    setState(() {
+      if (_covered && _page == LobbyPage.tutorial) _page = _tutorialReturn;
+    });
+    _maybeShowTutorial();
+  }
+
+  /// Abre o "Como jogar" sozinho, uma vez por aparelho (`docs/05` §4.11.4): só no lobby parado,
+  /// com a conta pronta, fora de mesa e sem nada por cima. Senão, espera a próxima mudança.
+  void _maybeShowTutorial() {
+    if (!mounted || !_tutorialDue || !_seatFree) return;
+    final auth = _auth;
+    if (_page != LobbyPage.lobby ||
+        _controller.phase != LobbyPhase.idle ||
+        _controller.error != null ||
+        _notices.current != null ||
+        _covered ||
+        (auth != null && auth.status != AuthStatus.signedIn)) {
+      return;
+    }
+    _openTutorial();
+  }
+
+  void _openTutorial() {
+    _closeSettings();
+    setState(() {
+      _tutorialReturn = _page;
+      _page = LobbyPage.tutorial;
+    });
+  }
+
+  void _closeTutorial() {
+    _tutorialDue = false;
+    unawaited(widget.tutorial?.markSeen());
+    setState(() => _page = _tutorialReturn);
   }
 
   /// Há uma tela cheia por cima: a do estado terminal do hub (`docs/05` §4.3) ou um aviso da conta
@@ -287,6 +345,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
     try {
       final me = await profile.me();
       if (!mounted) return;
+      _seatFree = me.seatedTableId == null;
       _equipped.applyFromServer(me.equipped);
       setState(() => _displayName = me.displayName);
       widget.account?.applyMe(
@@ -295,6 +354,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
         deletionScheduledFor: me.deletionScheduledFor,
         seated: me.seatedTableId != null || !_controller.inLobby,
       );
+      _maybeShowTutorial();
     } on Object {
       // sem rede: tenta de novo na próxima abertura do lobby
     }
@@ -317,6 +377,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
     _closeSettings();
     _container.read(leaveConfirmOpenProvider.notifier).close();
     _recheck?.cancel();
+    _seatFree = false;
     final visit = ++_tableVisit;
     if (!_wasInLobby) return;
     unawaited(_loadHome(wallet: false));
@@ -390,11 +451,14 @@ class _LobbyFlowState extends State<LobbyFlow> {
     unawaited(_statusSub?.cancel());
     _auth?.removeListener(_onCoverChange);
     _recheck?.cancel();
-    _notices.dispose();
+    _notices
+      ..removeListener(_maybeShowTutorial)
+      ..dispose();
     _controller
       ..removeListener(_onSeatChange)
       ..removeListener(_forgetTable)
       ..removeListener(_ensureTable)
+      ..removeListener(_maybeShowTutorial)
       ..dispose();
     _shop?.dispose();
     _lifecycle?.dispose();
@@ -528,11 +592,19 @@ class _LobbyFlowState extends State<LobbyFlow> {
     final shop = _shop;
     final rewards = _rewards;
     final wallet = _wallet;
+    if (_page == LobbyPage.tutorial) {
+      return TutorialScreen(
+        onClose: _closeTutorial,
+        onClick: _click,
+        canHandleBack: () => !_covered && _notices.current == null,
+      );
+    }
     if (shop == null || rewards == null || wallet == null) {
       return LobbyScreen(
         controller: _controller,
         rooms: _rooms,
         onClick: _click,
+        onTutorial: _openTutorial,
       );
     }
     void back() => _go(LobbyPage.lobby);
@@ -566,6 +638,10 @@ class _LobbyFlowState extends State<LobbyFlow> {
             onShop: () => _go(LobbyPage.shop),
             rewarded: widget.rewarded,
             onLicenses: () => _go(LobbyPage.licenses),
+            onTutorial: () {
+              _click();
+              _openTutorial();
+            },
             account: widget.account,
             onSettings: () {
               _click();
@@ -576,6 +652,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
       case LobbyPage.licenses:
         // a própria tela trata o voltar do sistema (texto da licença → lista → Perfil)
         return LicensesScreen(onBack: () => _go(LobbyPage.profile));
+      case LobbyPage.tutorial: // já tratada acima
       case LobbyPage.lobby:
         return LobbyScreen(
           controller: _controller,
@@ -585,6 +662,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
           onShop: () => _go(LobbyPage.shop),
           onProfile: () => _go(LobbyPage.profile),
           onClick: _click,
+          onTutorial: _openTutorial,
           backSku: _equipped.skuOf(CosmeticType.cardBack),
         );
     }
