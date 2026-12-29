@@ -236,6 +236,8 @@ class _PageBodyState extends State<_PageBody> {
                       maxHeight: maxPrint,
                     ),
                     TutorialCards() => _Cards(block),
+                    TutorialDeck() => _Deck(block),
+                    TutorialHands() => _Hands(block),
                   },
                 ],
               ],
@@ -250,10 +252,11 @@ class _PageBodyState extends State<_PageBody> {
 /// Frase do tutorial, com os algarismos em Silkscreen: no Pixelify Sans o 5 se lê "S"
 /// (`docs/05` §4.11.1). Continua um texto só para o leitor de tela.
 class _Prose extends StatelessWidget {
-  const _Prose(this.text, this.style);
+  const _Prose(this.text, this.style, {this.align = TextAlign.center});
 
   final String text;
   final TextStyle style;
+  final TextAlign align;
 
   static final RegExp _digits = RegExp(r'\d+');
 
@@ -271,7 +274,7 @@ class _Prose extends StatelessWidget {
     spans.add(TextSpan(text: text.substring(from)));
     return Text.rich(
       TextSpan(children: spans),
-      textAlign: TextAlign.center,
+      textAlign: align,
       style: style,
     );
   }
@@ -337,6 +340,120 @@ class _Cards extends StatelessWidget {
           cards.caption,
           LimiarText.body.copyWith(color: LimiarColors.gold300),
         ),
+      ],
+    );
+  }
+}
+
+/// Os 8 valores do baralho em duas fileiras, cada um com a quantidade.
+class _Deck extends StatelessWidget {
+  const _Deck(this.deck);
+
+  final TutorialDeck deck;
+
+  @override
+  Widget build(BuildContext context) {
+    final gap = PixelGrid.of(context).toDp(Spacing.s2);
+    Widget card((int, int) entry) {
+      final (value, copies) = entry;
+      final name = CardSprites.valueText(value);
+      return Semantics(
+        container: true,
+        label: 'Carta $name: $copies no baralho',
+        excludeSemantics: true,
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: gap / 2),
+          child: Column(
+            children: <Widget>[
+              CardWidget(value: value),
+              _Prose('×$copies', LimiarText.body),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Column(
+        children: <Widget>[
+          for (var row = 0; row < deck.cards.length; row += 4) ...<Widget>[
+            if (row > 0) SizedBox(height: gap),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                for (final entry in deck.cards.skip(row).take(4)) card(entry),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Uma linha por mão: nome, cartas e a soma escrita.
+class _Hands extends StatelessWidget {
+  const _Hands(this.hands);
+
+  final TutorialHands hands;
+
+  /// Altura de cada linha, para as duas mãos caberem em 360×640.
+  static const double _rowHeight = 60;
+
+  @override
+  Widget build(BuildContext context) {
+    final gap = PixelGrid.of(context).toDp(Spacing.s1);
+    return Column(
+      children: <Widget>[
+        for (final hand in hands.hands)
+          Semantics(
+            container: true,
+            label:
+                '${hand.name}: cartas ${hand.values.join(', ')}; '
+                'soma ${hand.total}',
+            excludeSemantics: true,
+            child: Padding(
+              padding: EdgeInsets.only(bottom: gap),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      hand.name,
+                      textAlign: TextAlign.right,
+                      style: LimiarText.body,
+                    ),
+                  ),
+                  SizedBox(width: gap * 2),
+                  SizedBox(
+                    height: _rowHeight,
+                    child: FittedBox(
+                      child: Row(
+                        children: <Widget>[
+                          for (
+                            var i = 0;
+                            i < hand.values.length;
+                            i++
+                          ) ...<Widget>[
+                            if (i > 0) SizedBox(width: gap),
+                            CardWidget(value: hand.values[i]),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: gap * 2),
+                  Expanded(
+                    child: _Prose(
+                      '= ${hand.total}',
+                      LimiarText.title.copyWith(color: LimiarColors.gold300),
+                      align: TextAlign.left,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
       ],
     );
   }
