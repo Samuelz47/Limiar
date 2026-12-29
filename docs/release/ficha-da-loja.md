@@ -75,24 +75,69 @@ Fonte: `docs/02` §8.1. São produtos **consumíveis**, só no Brasil. Os preço
 | Loja | Resposta | Faixa |
 |---|---|---|
 | App Store | Jogo de azar simulado **frequente**; anúncios; compras no app | **18+** ([valores da Apple](https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions/)) |
-| Google Play (IARC, no Brasil ClassInd) | Respostas verdadeiras (`formulario-de-dados.md` §6) | A que o questionário der; o esperado é **18** (`politica-das-lojas.md` §1.2). Público-alvo: **só 18+** |
+| Google Play (IARC, no Brasil ClassInd) | Respostas verdadeiras (`formulario-de-dados.md` §6) | Saiu em 2026-12-29: ClassInd **14**, PEGI **18**, Coreia do Sul bloqueada (`formulario-de-dados.md` §6). Público-alvo: **só 18+** |
 
 Os Termos pedem 18 anos em qualquer caso.
 
-## Capturas de tela e arte (falta produzir)
+## Texto durante o teste fechado (sem venda de fichas)
 
-**Nenhuma imagem foi gerada nesta task.** Falta, e precisa da decisão do PO sobre quem produz (`AGENTS.md`, regra 13):
+Os textos acima são os do lançamento, com a venda ligada. Enquanto a venda estiver **desligada**, colar a descrição longa com estas três mudanças. A frase das compras só volta quando a venda for ligada.
+
+1. Em **Fichas virtuais**, trocar o parágrafo por:
+
+> As fichas não valem dinheiro, não podem ser sacadas e não se trocam por prêmios. Você começa com fichas de boas-vindas, ganha mais com o bônus diário e, se quiser, assistindo a vídeos.
+
+2. Em **Jogo justo**, apagar a última frase ("Comprar fichas não muda as suas cartas nem as suas chances.").
+3. Não cadastrar nem citar os produtos de compra. O selo "compras no app" do Play é automático; não escrever isso no texto.
+
+## Imagens do Google Play (M4-T53)
+
+As imagens ficam em `art/loja/play/`. Nenhuma entra no app nem no `pubspec.yaml`.
+
+| Arquivo | O que mostra | Formato |
+|---|---|---|
+| `01_puxar_ou_parar.png` | mesa na sua vez de **Puxar** ou **Parar** | 1080×1920 |
+| `02_showdown.png` | showdown: a mesma mão, o pote é seu | 1080×1920 |
+| `03_salas.png` | lobby com as três salas | 1080×1920 |
+| `04_loja.png` | loja de itens, aba Avatar | 1080×1920 |
+| `05_recompensas.png` | login diário e vídeos | 1080×1920 |
+| `destaque_a.png` | recurso gráfico: três cartas somam o limite (recomendado) | 1024×500 |
+| `destaque_b.png` | recurso gráfico: os personagens em volta do limite | 1024×500 |
+
+Todas em PNG de 24 bits, sem transparência. Enviar as capturas nesta ordem e **um** dos dois recursos gráficos.
+
+**Sem legenda nas capturas.** O Google aceita uma frase curta, só quando necessária e em até 20% da imagem, e proíbe nela preço, promoção, ranking e chamada para instalar ([regras](https://support.google.com/googleplay/android-developer/answer/9866151)). "Fichas grátis todo dia" não passaria. As telas vão limpas.
+
+**Texto alternativo** (campo do console, até 140 caracteres), na ordem da tabela:
+
+1. Mesa do Limiar com limite 10: sua mão soma 8 e os botões Puxar e Parar.
+2. Fim da mão: sua mão soma exatamente 10, o limite, e leva o pote.
+3. Escolha entre as salas Novato, Intermediária e Alta.
+4. Loja de itens com avatares de raposa, coruja, gato e autômato.
+5. Calendário de sete dias em fases da lua e vídeos opcionais.
+6. Recurso gráfico A: Limiar. Pare no limite. Cartas 3, 4 e 2 somam 9.
+7. Recurso gráfico B: Limiar, com quatro personagens em volta do limite 10.
+
+**Como as imagens diferem do aparelho:** saem de um teste, não de um celular. Não há barra de status nem de navegação; a tela é de 360×640 dp a 3×; o feltro animado aparece parado num instante (o mesmo shader, pintado no teste); cartas e efeitos estão parados ("Reduzir movimento"). Em Recompensas, a lista está rolada para nada ficar pela metade.
+
+**Como refazer** (quando a mesa, o lobby, a loja ou as recompensas mudarem de cara), em `mobile/`:
+
+```bash
+flutter test tool/store_images/screenshots_test.dart tool/store_images/feature_graphic_test.dart
+```
+
+O gerador fica em `mobile/tool/store_images/`, fora de `test/`: o `flutter test` comum e o CI não o rodam. Depois de refazer, **abrir cada imagem** e conferir com `sips -g pixelWidth -g pixelHeight -g hasAlpha -g format ../art/loja/play/*.png`. As cenas estão em `store_scenes.dart`, com a conta da mesa.
+
+## Outras imagens (falta produzir)
 
 | Item | Formato | Quantidade |
 |---|---|---|
 | Ícone do Google Play | PNG 512×512 (já há arte do ícone; só exportar) | 1 |
-| Imagem de destaque do Google Play | 1024×500, sem transparência (conferir no console) | 1 |
-| Capturas de celular (Play) | JPEG ou PNG de 24 bits sem transparência, cada lado entre 320 e 3840 px, de preferência 1080×1920; [regras](https://support.google.com/googleplay/android-developer/answer/9866151) | 4 a 8 (mínimo 2) |
 | Capturas de iPhone com Dynamic Island (App Store) | tamanhos da [tabela da Apple](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) | pelo menos 1; usar 5 |
 | Capturas de iPad de 13" (App Store) | O app sai também para iPad (PO): tiradas no **simulador de iPad de 13" do Xcode**, no Mac do PO (roteiro abaixo). O layout foi conferido por teste (M4-T42) | 5, as mesmas telas do iPhone (mínimo 1) ⏳ |
 | Captura da tela de compra (revisão de cada produto na Apple) | 1 por produto de compra, do app real | 4 ⏳ |
 
-Telas a capturar, nesta ordem, com a legenda: (1) mesa em "Puxar ou Parar" — "Chegue ao limite, sem passar"; (2) showdown — "Revele e leve o pote"; (3) lobby e salas — "Três salas, seu ritmo"; (4) loja de itens — "Personalize sua mesa"; (5) recompensas — "Fichas grátis todo dia". Em 1 e 2, **evitar o seletor de valor de aposta aberto** (a Apple pede imagens que sirvam a todas as idades, regra 2.3.8). A Apple também pede que as imagens deixem claro o que é pago (2.3.2): a captura da loja de fichas, se usada, mostra "compra no app".
+Telas a capturar na Apple, na mesma ordem das do Play; se usar legenda: (1) "Chegue ao limite, sem passar"; (2) "Revele e leve o pote"; (3) "Três salas, seu ritmo"; (4) "Personalize sua mesa"; (5) "Fichas grátis todo dia". Em 1 e 2, **evitar o seletor de valor de aposta aberto** (a Apple pede imagens que sirvam a todas as idades, regra 2.3.8). A Apple também pede que as imagens deixem claro o que é pago (2.3.2): a captura da loja de fichas, se usada, mostra "compra no app".
 
 ## Roteiro: capturas de 13" no simulador do Xcode
 
@@ -113,3 +158,8 @@ Para o PO, no Mac, depois do merge da M4-T42.
 8. No App Store Connect, enviar os `.jpg` em **iPad 13" Display**. Se algo sair cortado ou estranho, mandar a imagem ao Orquestrador em vez de publicar.
 
 Ao terminar: `xcrun simctl status_bar booted clear`.
+
+## Changelog
+| Data | ID | Resumo | Autor |
+|---|---|---|---|
+| 2026-12-29 | D-294 | Imagens do Google Play em `art/loja/play/` e como refazer; texto da loja no teste fechado, sem a frase das compras; capturas sem legenda; classificação que saiu no Play (M4-T53) | Mobile & Game Feel Dev (decisão do PO) |

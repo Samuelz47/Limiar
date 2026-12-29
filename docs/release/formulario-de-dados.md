@@ -129,12 +129,25 @@ Responda com a verdade; a faixa sai do questionário.
 | É possível ganhar dinheiro ou prêmios reais? | **Não** | Sem saque, sem prêmio |
 | Há compras digitais? | **Sim** (4 pacotes de fichas; nada aleatório) | D-184; `02` §8.1 |
 | Há itens de sorte ou "caixas"? | **Não** | A loja de itens tem preço fixo e item escolhido |
-| Os usuários interagem entre si? | **Sim** (jogam na mesma mesa; veem nome, avatar e jogadas) | Sem chat, sem texto livre, sem mensagens |
+| Os usuários interagem entre si? (**Google Play**) | **Não** (respondido em 2026-12-29) | A pergunta é sobre trocar **conteúdo** criado pelo usuário. A ajuda do Google: responder sim "if users can freely exchange content they have created", e "multiplayer functionality by itself (with no means for communication or sharing) would not require indicating \"Yes\"" ([Online Interaction or Content Exchange](https://support.google.com/googleplay/android-developer/answer/6161115?hl=en), para onde vai o link `answer/536`). Não há chat, texto, voz nem imagem; o nome é gerado pelo servidor e o avatar é escolhido entre os do jogo |
+| Conteúdo de usuário e mensagens (**Apple**, itens `User-Generated Content` e `Messaging and Chat`) | **Não** nos dois | Na Apple, mensagens é "Users can directly communicate with one another through features within the app", e conteúdo de usuário é o criado por eles e amplamente distribuído ([definições](https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions/)). Jogar na mesma mesa não é nenhum dos dois |
 | Há anúncios? | **Sim** (vídeo premiado opcional) | `02` §3.3 |
 | Violência, sexo, drogas, palavrão | **Não** | — |
 | Compartilha localização? | **Não** (o kit pode estimar a região pelo IP) | §1 |
 
-Na Apple, a resposta de jogo de azar frequente dá **18+**. No Play, a faixa é a que sair; o público-alvo declarado em "Público-alvo e conteúdo" é **somente 18+**, e os Termos pedem 18 anos em qualquer faixa. Com o questionário alterado, a Apple e o Google podem pedir nova resposta: reenviar ao mudar compra, anúncio ou chat.
+Na Apple, a resposta de jogo de azar frequente dá **18+**.
+
+**O que saiu no Google Play (2026-12-29):**
+
+| Região | Classificação |
+|---|---|
+| Brasil (ClassInd) | **14** |
+| Europa (PEGI) | **18** |
+| Coreia do Sul | **Bloqueada** até análise local |
+
+O público-alvo segue **18+**. A opção de restringir o acesso de menores ficou **desmarcada**, por decisão do PO.
+
+No Play, o público-alvo declarado em "Público-alvo e conteúdo" é **somente 18+**, e os Termos pedem 18 anos em qualquer faixa. Com o questionário alterado, a Apple e o Google podem pedir nova resposta: reenviar ao mudar compra, anúncio ou chat.
 
 ## 7. O que falta (não é código do app)
 
@@ -149,6 +162,7 @@ Na Apple, a resposta de jogo de azar frequente dá **18+**. No Play, a faixa é 
 ## Changelog
 | Data | ID | Resumo | Autor |
 |---|---|---|---|
+| 2026-12-29 | D-294 | §6: "os usuários interagem" separada por loja (Play: **Não**, com a fonte; Apple: sem conteúdo de usuário nem mensagens) e a classificação que saiu no Play: ClassInd 14, PEGI 18, Coreia do Sul bloqueada; público-alvo 18+, sem a opção de restringir menores (M4-T53, P-926) | Mobile & Game Feel Dev (decisão do PO) |
 | 2026-12-26 | D-232 | §2, linha das compras: quem apresentou a compra em dúvida (P-720); respostas das lojas iguais | Game Designer & Economista |
 | 2026-12-26 | D-221 | §5 refeita com o manifesto mesclado do APK de release: entram `WAKE_LOCK`, `FOREGROUND_SERVICE` e a permissão interna do androidx; sai `ACCESS_ADSERVICES_CUSTOM_AUDIENCE`, que não está no APK; a lista passa a ser conferida no CI (P-198, P-656) | Mobile & Game Feel Dev |
 | 2026-12-26 | D-215 | Compra no build (M4-T40): kit de cobrança na introdução, linha própria de uso e diagnóstico (obrigatória), `com.android.vending.BILLING` na §5, pedido de compra na §2; saem os ⏳ da compra (SEC-R253-02, P-624) | Mobile & Game Feel Dev |
