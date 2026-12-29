@@ -17,7 +17,8 @@
 #     na linha: no formato e sem o projeto só de zeros, que é o fictício do CI (M4-T34, D-209). Quem
 #     exige que existam no release Android é o `build.gradle.kts`; o guarda não sabe se o build é de
 #     iOS, que não usa nenhum dos dois. **No release, os dois vão na linha de comando**: o que vier de
-#     `gradle.properties` este guarda não vê.
+#     `gradle.properties` este guarda não vê;
+#   - nenhum `-PlimiarReleaseComChaveDeDebug`, a saída do CI que assina com a chave de debug (P-905).
 #
 # Formas aceitas (SEC-R135-01, P-258): `--dart-define=CHAVE=valor`, `--dart-define CHAVE=valor` e
 # `--dart-define-from-file` com um objeto JSON em UTF-8 (precisa de `python3`). As outras formas
@@ -105,6 +106,8 @@ check_project_args() {
         refuse "-P/--android-project-arg com ${item%%=*} passa por cima dos defines; use --dart-define."; return 1 ;;
       playGamesAppId) check_play_app_id "${item#*=}" || return 1 ;;
       playGamesServerClientId) check_play_client_id "${item#*=}" || return 1 ;;
+      limiarReleaseComChaveDeDebug)
+        refuse "-PlimiarReleaseComChaveDeDebug é só do CI; o release oficial assina com a chave de upload (P-905)."; return 1 ;;
     esac
   done
 }
@@ -276,6 +279,11 @@ self_test() {
   expect err "${ok3[@]}" -P playGamesAppId=000000000000
   expect err "${ok3[@]}" --android-project-args playGamesAppId=000000000000
   expect err "${ok3[@]}" -PadmobAppId=x,playGamesAppId=000000000000
+  # Chave de debug (P-905): a saída do CI nunca vai num release oficial, com qualquer valor.
+  expect err "${ok3[@]}" -PlimiarReleaseComChaveDeDebug=true
+  expect err "${ok3[@]}" -P limiarReleaseComChaveDeDebug=false
+  expect err "${ok3[@]}" --android-project-arg=limiarReleaseComChaveDeDebug=true
+  expect err "${ok3[@]}" -PadmobAppId=x,limiarReleaseComChaveDeDebug=true
   # IDs do AdMob (P-196, P-209 b): falta, teste, formato, repetição.
   expect err "$F" "$S"
   expect err "$F" "$S" "$A"

@@ -1,4 +1,5 @@
 import com.android.build.api.artifact.SingleArtifact
+import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -29,6 +30,41 @@ val playGamesReady: Boolean =
     Regex("^[0-9]{8,20}$").matches(playGamesAppId) &&
         Regex("^[0-9]+-[A-Za-z0-9_]+\\.apps\\.googleusercontent\\.com$").matches(playGamesServerClientId)
 
+// Assinatura do release (P-905, D-286): a chave de UPLOAD do PO (o Play assina o que o jogador instala,
+// com a chave dele: Play App Signing). Vem de `mobile/android/key.properties`, fora do git:
+//   storeFile=/caminho/absoluto/limiar-upload.jks
+//   storePassword=…
+//   keyAlias=…
+//   keyPassword=…
+// Sem ele o release FALHA; nunca cai na chave de debug. Roteiro: docs/release/teste-fechado-android.md.
+val uploadKeyFields = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+val uploadKey = Properties().apply {
+    val file = rootProject.file("key.properties")
+    if (file.isFile) file.reader(Charsets.UTF_8).use { load(it) }
+}
+
+// O que falta para assinar, ou `null`. A mensagem nunca leva valor nenhum do arquivo.
+val uploadKeyProblem: String? = run {
+    val missing = uploadKeyFields.filter { uploadKey.getProperty(it).isNullOrBlank() }
+    when {
+        !rootProject.file("key.properties").isFile -> "mobile/android/key.properties não existe"
+        missing.isNotEmpty() -> "faltam campos no key.properties: ${missing.joinToString()}"
+        !rootProject.file(uploadKey.getProperty("storeFile")).isFile ->
+            "o arquivo de storeFile não existe (use o caminho completo, sem ~)"
+        uploadKey.getProperty("keyAlias").equals("androiddebugkey", ignoreCase = true) ->
+            "keyAlias é o da chave de debug do Android"
+        else -> null
+    }
+}
+
+// Saída do CI, que só compila o APK e não tem a chave. Vale **só na linha de comando**
+// (`-PlimiarReleaseComChaveDeDebug=true`): num `gradle.properties` ou em variável de ambiente é ignorada.
+// Só passa com os ids fictícios do CI e nunca para o AAB, então não serve para um build oficial.
+val debugSignedRelease: Boolean =
+    gradle.startParameter.projectProperties["limiarReleaseComChaveDeDebug"] == "true"
+val fictitiousIds: Boolean =
+    admobAppId.startsWith("ca-app-pub-0000000000000000~") && Regex("^0+$").matches(playGamesAppId)
+
 // SEC-R121-02 (P-196): um build de RELEASE com o ID de app de teste **falha**: o release sairia sem
 // receita (e, com `Ads__AdMob__AdUnitIds` vazio no servidor, creditando anúncio de teste em prod).
 gradle.taskGraph.whenReady {
@@ -48,6 +84,21 @@ gradle.taskGraph.whenReady {
             "Build de release sem os ids do Google Play Games (ausentes ou fora do formato). " +
                 "Passe -PplayGamesAppId=<id do projeto> e " +
                 "-PplayGamesServerClientId=<client id Web>.apps.googleusercontent.com (docs/05 §4.8.5).",
+        )
+    }
+    if (release && debugSignedRelease) {
+        val bundle = allTasks.any { it.project == project && it.name == "bundleRelease" }
+        if (bundle || !fictitiousIds) {
+            throw GradleException(
+                "-PlimiarReleaseComChaveDeDebug é só do CI: vale para o APK com os ids fictícios, " +
+                    "nunca para o AAB nem com ids reais (P-905). Tire a propriedade.",
+            )
+        }
+        logger.warn("ATENÇÃO: release assinado com a chave de DEBUG (só CI). Este APK não se publica.")
+    } else if (release && uploadKeyProblem != null) {
+        throw GradleException(
+            "Build de release sem a chave de upload: $uploadKeyProblem. " +
+                "Siga docs/release/teste-fechado-android.md (P-905).",
         )
     }
 }
@@ -79,10 +130,24 @@ android {
         resValues = true
     }
 
+    signingConfigs {
+        if (uploadKeyProblem == null) {
+            create("upload") {
+                storeFile = rootProject.file(uploadKey.getProperty("storeFile"))
+                storePassword = uploadKey.getProperty("storePassword")
+                keyAlias = uploadKey.getProperty("keyAlias")
+                keyPassword = uploadKey.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO(M4-T10/T11): assinatura de release com keystore própria (fora do git).
-            signingConfig = signingConfigs.getByName("debug")
+            // `null` (sem chave) nunca chega a gerar pacote: a trava acima para o build antes.
+            signingConfig = when {
+                debugSignedRelease -> signingConfigs.getByName("debug")
+                else -> signingConfigs.findByName("upload")
+            }
         }
     }
 }

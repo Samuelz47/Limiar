@@ -197,8 +197,52 @@ jobs:
       - name: APK de release
         id: apk
         run: |
+          # O CI não tem a chave de upload: a saída só vale na linha de comando, com os ids fictícios (P-905).
           # shellcheck disable=SC2086  # vários argumentos, de propósito
-          flutter build apk --release $IDS_FICTICIOS
+          flutter build apk --release $IDS_FICTICIOS -PlimiarReleaseComChaveDeDebug=true
+      # P-905: sem a chave de upload o release para, e a saída do CI não serve para um build oficial.
+      - name: Release sem a chave de upload falha (P-905)
+        if: ${{ !cancelled() && steps.apk.outcome == 'success' }}
+        working-directory: mobile/android
+        run: |
+          recusa() { # recusa <trecho esperado> <argumentos do gradlew>
+            local esperado="$1" saida rc=0; shift
+            saida=$(./gradlew "$@" --dry-run 2>&1) || rc=$?
+            if [[ $rc -eq 0 || $saida != *"$esperado"* ]]; then
+              printf '%s\n' "$saida" | tail -30
+              echo "ERRO: '$*' devia falhar com: $esperado (saiu $rc)" >&2; exit 1
+            fi
+          }
+          sem_chave="Build de release sem a chave de upload"
+          so_ci="é só do CI"
+          # shellcheck disable=SC2086  # vários argumentos, de propósito
+          {
+            recusa "$sem_chave" :app:assembleRelease $IDS_FICTICIOS
+            recusa "$sem_chave" :app:bundleRelease $IDS_FICTICIOS
+            recusa "$so_ci" :app:bundleRelease $IDS_FICTICIOS -PlimiarReleaseComChaveDeDebug=true
+            recusa "$so_ci" :app:assembleRelease $IDS_FICTICIOS -PlimiarReleaseComChaveDeDebug=true \
+              -PadmobAppId=ca-app-pub-1111111111111111~2222222222
+            # Fora da linha de comando a saída é ignorada.
+            ORG_GRADLE_PROJECT_limiarReleaseComChaveDeDebug=true recusa "$sem_chave" :app:assembleRelease $IDS_FICTICIOS
+          }
+      # P-905: o caminho do PO, com uma chave descartável gerada aqui (nada de segredo no GitHub).
+      - name: AAB assinado com a chave do key.properties (P-905)
+        if: ${{ !cancelled() && steps.apk.outcome == 'success' }}
+        run: |
+          chave="$RUNNER_TEMP/descartavel.jks"
+          senha=$(openssl rand -hex 16)
+          trap 'rm -f "$chave" android/key.properties' EXIT
+          keytool -genkeypair -keystore "$chave" -storetype PKCS12 -alias upload -keyalg RSA -keysize 2048 \
+            -validity 2 -dname "CN=Chave descartavel do CI" -storepass "$senha" -keypass "$senha"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=upload\nkeyPassword=%s\n' \
+            "$chave" "$senha" "$senha" > android/key.properties
+          git check-ignore -q android/key.properties
+          sha1=$(keytool -J-Duser.language=en -list -v -keystore "$chave" -storepass "$senha" -alias upload \
+            | sed -n 's/^[[:space:]]*SHA1: //p')
+          [[ -n $sha1 ]]
+          # shellcheck disable=SC2086  # vários argumentos, de propósito
+          flutter build appbundle --release $IDS_FICTICIOS
+          python3 ../tools/check_apk.py signature build/app/outputs/bundle/release/app-release.aab --sha1 "$sha1"
       # D-221: o que o APK de release leva de fato. Os três passos rodam mesmo que um deles reprove.
       - name: APK só com Rewarded no snapshot Dart (P-172)
         working-directory: .
