@@ -1,6 +1,6 @@
 # Clareira · prévia de som e fim de mão
 
-**Prévia 3.** O PO aprovou a trilha e os 17 efeitos e pediu para manter as cartas atuais do app. A distribuição do tempo e a leitura dos números estão em avaliação. Roteiro do teste fechado sobre a versão 0.1.1+3, base `431312d`. Esta proposta não altera as regras vigentes. O protótipo local usa cenários fixos, não se conecta a uma mesa e não movimenta fichas.
+**Prévia 3.** O PO aprovou a trilha e os 17 efeitos e pediu para manter as cartas atuais do app. O PO aprovou também o visual e os tempos da terceira prévia (D-305). Roteiro do teste fechado sobre a versão 0.1.1+3, base `431312d`. Esta proposta não altera as regras vigentes. O protótipo local usa cenários fixos, não se conecta a uma mesa e não movimenta fichas.
 
 ## O que testar na prévia
 
@@ -17,7 +17,7 @@
 | Derrota | 0 | 120 | −120 | 580 |
 | Vitória por desistência dos adversários | 240 | 60 | +180 | 880 |
 
-## Tempos em avaliação
+## Tempos aprovados
 
 | Situação | Hoje | Prévia 3 | Critério |
 |---|---|---|---|
@@ -48,7 +48,7 @@ A confirmação da saída programada exige contrato próprio. Chamar `LeaveTable
 - 15 efeitos substitutos e 2 novos, `phase.ogg` e `reveal.ogg`, para mudança de fase e revelação. OGG Vorbis mono, 44,1 kHz, 130.402 bytes no total. Conferir a decodificação pelo player nativo nos dois sistemas.
 - **Luz na mata**, instrumental de 60 s em estéreo, 48 kHz. Piano, violão, percussão de madeira e ambiência de floresta. Trilha e efeitos têm controles independentes. Sem variação de música para pressionar o jogador a iniciar outra mão.
 - Fontes geradas por descrição original no Sound, sem gravações de terceiros fornecidas como referência. Edição local de cortes, níveis, sobreposição, ambiência e loop. Registrar a origem e os termos aplicáveis em `mobile/assets/LICENSES.md` ao integrar.
-- Com o arquivo AAC de teste (732.800 bytes), a árvore de assets passa de 1.816.926 para 2.565.116 bytes. A proposta é reservar até 800 KB para música além do limite atual de 2 MB em `05` §7. A alteração de orçamento depende de aprovação.
+- Com o arquivo AAC de teste (732.800 bytes), a árvore de assets passa de 1.816.926 para 2.565.116 bytes. A D-305 reserva até 800 KB para música além dos 2 MB em `05` §7.
 
 ## Changelog
 
@@ -57,3 +57,4 @@ A confirmação da saída programada exige contrato próprio. Chamar `LeaveTable
 | 2026-12-30 | Prévia 1 | Roteiro para avaliação de som, apresentação do resultado, ritmo e saída pelo PO | Orquestrador e Mobile |
 | 2026-12-30 | Prévia 2 | Áudio aprovado pelo PO. Aviso menor com nome e cor por desfecho, saída discreta e 5 s para leitura do resultado | Orquestrador e Mobile |
 | 2026-12-30 | Prévia 3 | Revelação de 3 s antes do resultado de 3 s. Cartas como no app, limite em duas linhas e número da rodada em destaque | Orquestrador e Mobile |
+| 2026-12-30 | D-305 | Prévia 3 aprovada pelo PO para integração | Orquestrador |
