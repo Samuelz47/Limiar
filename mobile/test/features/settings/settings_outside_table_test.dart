@@ -32,8 +32,16 @@ void main() {
   setUpAll(loadAppFonts);
 
   late RecordingSfxBackend sfx;
+  late RecordingMusicBackend music;
   late JuiceSettingsStore store;
   late FakeTransport transport;
+
+  Future<void> flushMusic(WidgetTester tester) async {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump();
+  }
 
   Future<void> open(
     WidgetTester tester, {
@@ -48,6 +56,7 @@ void main() {
     store = JuiceSettingsStore();
     await store.load();
     sfx = RecordingSfxBackend();
+    music = RecordingMusicBackend();
     transport = FakeTransport();
     final hub = HubClient(
       transport: transport,
@@ -77,6 +86,7 @@ void main() {
                       : FakeShopServer(balance: 100),
                 ),
                 sfxBackend: sfx,
+                musicBackend: music,
               ),
             ),
           ),
@@ -85,8 +95,7 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('lobby-profile')));
     await tester.pump();
-    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-    await tester.pump();
+    await flushMusic(tester);
     sfx.played.clear();
   }
 
@@ -323,5 +332,101 @@ void main() {
       expect(tester.takeException(), isNull);
       expectOnScreen(tester, 'Sair da fila');
     });
+  });
+
+  group('Música no sheet (D-305)', () {
+    testWidgets('liga/desliga e persiste sem desligar o Som nem os efeitos', (
+      tester,
+    ) async {
+      await open(tester);
+      expect(music.playing, isTrue);
+      await tap(tester, SettingsKeys.open);
+      await tap(tester, SettingsKeys.music);
+      await flushMusic(tester);
+      expect(find.text('SOM: LIGADO'), findsOneWidget);
+      expect(find.text('MÚSICA: DESLIGADO'), findsOneWidget);
+      expect(music.playing, isFalse);
+      expect(sfx.sounds, <Sfx>[Sfx.ui, Sfx.ui]);
+
+      final reopened = JuiceSettingsStore();
+      await reopened.load();
+      expect(reopened.current, const JuiceSettings(music: false));
+
+      await tap(tester, SettingsKeys.music);
+      await flushMusic(tester);
+      expect(find.text('MÚSICA: LIGADO'), findsOneWidget);
+      expect(music.playing, isTrue);
+    });
+
+    testWidgets('Som desligado pausa a trilha e preserva Música ligada', (
+      tester,
+    ) async {
+      await open(tester);
+      expect(music.playing, isTrue);
+      await tap(tester, SettingsKeys.open);
+      await tap(tester, SettingsKeys.sound);
+      await flushMusic(tester);
+      expect(find.text('SOM: DESLIGADO'), findsOneWidget);
+      expect(find.text('MÚSICA: LIGADO'), findsOneWidget);
+      expect(music.playing, isFalse);
+
+      await tap(tester, SettingsKeys.sound);
+      await flushMusic(tester);
+      expect(find.text('SOM: LIGADO'), findsOneWidget);
+      expect(find.text('MÚSICA: LIGADO'), findsOneWidget);
+      expect(music.playing, isTrue);
+    });
+
+    testWidgets(
+      'Música desligada permanece desligada quando Som desliga e religa',
+      (tester) async {
+        await open(tester);
+        await tap(tester, SettingsKeys.open);
+        await tap(tester, SettingsKeys.music);
+        await flushMusic(tester);
+        expect(music.playing, isFalse);
+        sfx.played.clear();
+
+        await tap(tester, SettingsKeys.sound);
+        await flushMusic(tester);
+        expect(music.playing, isFalse);
+        expect(sfx.sounds, isEmpty);
+
+        await tap(tester, SettingsKeys.sound);
+        await flushMusic(tester);
+        expect(find.text('MÚSICA: DESLIGADO'), findsOneWidget);
+        expect(music.playing, isFalse);
+        expect(sfx.sounds, <Sfx>[Sfx.ui]);
+      },
+    );
+
+    testWidgets(
+      'abre com Som desligado: trilha muda mesmo mudando Música, e ao religar Som respeita Música',
+      (tester) async {
+        await open(tester, sound: false);
+        expect(music.calls, isEmpty);
+        await tap(tester, SettingsKeys.open);
+        expect(find.text('SOM: DESLIGADO'), findsOneWidget);
+        expect(find.text('MÚSICA: LIGADO'), findsOneWidget);
+
+        await tap(tester, SettingsKeys.music);
+        await flushMusic(tester);
+        expect(find.text('MÚSICA: DESLIGADO'), findsOneWidget);
+        expect(music.calls, isEmpty);
+        expect(sfx.sounds, isEmpty);
+
+        final reopened = JuiceSettingsStore();
+        await reopened.load();
+        expect(
+          reopened.current,
+          const JuiceSettings(sound: false, music: false),
+        );
+
+        await tap(tester, SettingsKeys.sound);
+        await flushMusic(tester);
+        expect(music.calls, isEmpty);
+        expect(sfx.sounds, <Sfx>[Sfx.ui]);
+      },
+    );
   });
 }

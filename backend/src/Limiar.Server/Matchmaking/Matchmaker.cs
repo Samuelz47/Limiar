@@ -104,7 +104,7 @@ public sealed record MatchmakerServices(
 public sealed class Matchmaker : IAsyncDisposable
 {
     /// <summary>Espera, desde o 1º humano sentado, antes de completar a mesa com bots (03 §2.2, §4 passo 4).</summary>
-    public const long BotFillDelayMs = 5_000;
+    public const long BotFillDelayMs = 3_000;
 
     /// <summary>Tentativas de uma chamada de carteira/escrow dentro do laço (SEC-M4L-01).</summary>
     public const int WalletAttempts = 3;
@@ -220,6 +220,16 @@ public sealed class Matchmaker : IAsyncDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
         return Ask<MatchmakingResult>(reply => new LeaveMessage(userId, reply));
+    }
+
+    /// <summary>
+    /// <c>LeaveSettledHand</c> (D-305): sai só se <paramref name="handId"/> é a mão liquidada e ainda não limpa da mesa. Com a
+    /// mão em curso dá <c>WRONG_PHASE</c>, e com outra mão <c>STALE_TURN</c>; nunca desiste de uma mão.
+    /// </summary>
+    public Task<MatchmakingResult> LeaveSettledHandAsync(string userId, string tableId, string playerId, Guid handId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+        return Ask<MatchmakingResult>(reply => new LeaveSettledHandMessage(userId, tableId, playerId, handId, reply));
     }
 
     /// <summary>
@@ -420,6 +430,9 @@ public sealed class Matchmaker : IAsyncDisposable
                 break;
             case CancelMessage m:
                 m.Reply.TrySetResult(Cancel(m.UserId));
+                break;
+            case LeaveSettledHandMessage m:
+                m.Reply.TrySetResult(await LeaveSettledHandCoreAsync(m).ConfigureAwait(false));
                 break;
             case LeaveMessage m:
                 m.Reply.TrySetResult(await LeaveCoreAsync(m.UserId).ConfigureAwait(false));
@@ -843,6 +856,28 @@ public sealed class Matchmaker : IAsyncDisposable
         if (timedOut)
             return MatchmakingResult.Fail(ErrorCodes.WrongPhase); // P-08: cancelada, ele continua sentado; pode pedir de novo
         return r is { Ok: true } ? MatchmakingResult.Success(slot.Actor.Current.StateVersion) : MatchmakingResult.Fail(r?.Code ?? ErrorCodes.NotSeated);
+    }
+
+    /// <summary>
+    /// D-305: mesmo caminho e mesmo <see cref="TableClaim"/> da saída normal; mão, fase e ocupante são conferidos na fila da mesa.
+    /// </summary>
+    private async Task<MatchmakingResult> LeaveSettledHandCoreAsync(LeaveSettledHandMessage m)
+    {
+        if (!_s.Registry.TryGetSeat(m.UserId, out var a) || a.TableId != m.TableId || a.PlayerId != m.PlayerId
+            || !_tables.TryGetValue(a.TableId, out var slot))
+            return MatchmakingResult.Fail(ErrorCodes.NotSeated);
+        try
+        {
+            var (r, timedOut) = await AskTableAsync(slot, "saída no intervalo",
+                claim => slot.Actor.LeaveSettledHandAsync(a.Seat, a.PlayerId, m.HandId, claim)).ConfigureAwait(false);
+            if (timedOut)
+                return MatchmakingResult.Fail(ErrorCodes.WrongPhase); // P-08: cancelada, ele continua sentado
+            return r is { Ok: true } ? MatchmakingResult.Success(slot.Actor.Current.StateVersion) : MatchmakingResult.Fail(r?.Code ?? ErrorCodes.NotSeated);
+        }
+        catch (TableBusyException)
+        {
+            return MatchmakingResult.Fail(ErrorCodes.RateLimited); // teto da fila (P-03 b): a mesa não viu o pedido
+        }
     }
 
     /// <summary>
@@ -2522,6 +2557,8 @@ public sealed class Matchmaker : IAsyncDisposable
 
     private sealed record JoinMessage(JoinRequest Request, TaskCompletionSource<JoinResult> Reply) : AskMessage<JoinResult>(Reply);
     private sealed record CancelMessage(string UserId, TaskCompletionSource<MatchmakingResult> Reply) : AskMessage<MatchmakingResult>(Reply);
+    private sealed record LeaveSettledHandMessage(
+        string UserId, string TableId, string PlayerId, Guid HandId, TaskCompletionSource<MatchmakingResult> Reply) : AskMessage<MatchmakingResult>(Reply);
     private sealed record LeaveMessage(string UserId, TaskCompletionSource<MatchmakingResult> Reply) : AskMessage<MatchmakingResult>(Reply);
     private sealed record RebuyMessage(string UserId, long Amount, string Key, TaskCompletionSource<MatchmakingResult> Reply) : AskMessage<MatchmakingResult>(Reply);
     private sealed record ReturnOrphanMessage(string UserId, TaskCompletionSource<bool> Reply) : AskMessage<bool>(Reply);

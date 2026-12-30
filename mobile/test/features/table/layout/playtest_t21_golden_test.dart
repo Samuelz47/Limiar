@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:limiar/contracts/contracts.dart';
 import 'package:limiar/features/table/layout/table_screen.dart';
 import 'package:limiar/features/table/layout/table_top_bar.dart';
+import 'package:limiar/features/table/state/table_reducer.dart';
 import 'package:limiar/features/table/state/table_state.dart';
 
 import '../../../support/table_harness.dart';
@@ -40,32 +41,60 @@ void main() {
     return base.copyWith(view: base.view.copyWith(seats: seats));
   }
 
-  TableState awarded() => stateAfter('04-aposta-call-compra', 43);
+  TableState awarded() {
+    final s = stateAfter('04-aposta-call-compra', 43);
+    return s.copyWith(
+      view: s.view.copyWith(phase: TablePhases.payout, leaveAfterHand: null),
+    );
+  }
 
-  TableState youWon() => awarded().copyWith(
-    awards: const PotsAwardedPayload(
-      byForfeit: false,
-      pots: <PotAwardDto>[
-        PotAwardDto(
-          index: 0,
-          amount: 80,
-          eligibleSeats: <int>[0, 3],
-          winners: <UncalledReturnedDto>[
-            UncalledReturnedDto(seat: 3, amount: 50),
-          ],
-        ),
-        PotAwardDto(
-          index: 1,
-          amount: 30,
-          eligibleSeats: <int>[3],
-          winners: <UncalledReturnedDto>[
-            UncalledReturnedDto(seat: 3, amount: 30),
-          ],
-        ),
-      ],
-      stacks: <StackDto>[],
-    ),
-  );
+  TableState youWon() {
+    final base = awarded();
+    return base.copyWith(
+      view: base.view.copyWith(
+        results: const <HandResultDto>[
+          HandResultDto(
+            seat: 0,
+            contributed: 50,
+            received: 0,
+            net: -50,
+            stackBeforePayout: 950,
+            outcome: 'Loss',
+          ),
+          HandResultDto(
+            seat: 3,
+            contributed: 30,
+            received: 80,
+            net: 50,
+            stackBeforePayout: 970,
+            outcome: 'Win',
+          ),
+        ],
+      ),
+      awards: const PotsAwardedPayload(
+        byForfeit: false,
+        pots: <PotAwardDto>[
+          PotAwardDto(
+            index: 0,
+            amount: 80,
+            eligibleSeats: <int>[0, 3],
+            winners: <UncalledReturnedDto>[
+              UncalledReturnedDto(seat: 3, amount: 50),
+            ],
+          ),
+          PotAwardDto(
+            index: 1,
+            amount: 30,
+            eligibleSeats: <int>[3],
+            winners: <UncalledReturnedDto>[
+              UncalledReturnedDto(seat: 3, amount: 30),
+            ],
+          ),
+        ],
+        stacks: <StackDto>[],
+      ),
+    );
+  }
 
   final cases = <(String, TableState Function(), bool)>[
     ('escolha_revelada', choosingState, false),

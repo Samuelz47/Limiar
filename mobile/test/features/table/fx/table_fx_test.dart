@@ -95,11 +95,24 @@ void main() {
       await live.replay(tester, fixtureEvents('03-showdown-sem-apostas'));
       final s = live.sfx.sounds;
       expect(s.first, Sfx.shuffle);
-      expect(s, containsAll(<Sfx>[Sfx.deal, Sfx.flip, Sfx.check, Sfx.turn]));
-      expect(s.indexOf(Sfx.win), greaterThan(s.lastIndexOf(Sfx.check)));
+      expect(
+        s,
+        containsAll(<Sfx>[
+          Sfx.deal,
+          Sfx.flip,
+          Sfx.check,
+          Sfx.turn,
+          Sfx.phase,
+          Sfx.reveal,
+          Sfx.chipsCollect,
+        ]),
+      );
+      expect(
+        s.lastIndexOf(Sfx.chipsCollect),
+        greaterThan(s.lastIndexOf(Sfx.check)),
+      );
       expect(live.fx(tester).queue.fastForwards, 0);
       expect(live.haptics.fired, contains(HapticKind.medium)); // seu turno
-      expect(live.haptics.fired, contains(HapticKind.heavy)); // vitória
       await live.close(tester);
     },
   );

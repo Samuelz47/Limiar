@@ -86,6 +86,8 @@ TableState _apply(TableState s, ServerEventPayload p) => switch (p) {
         legal: p.legal,
       ),
     ),
+    bettingRound: p.bettingRound ??
+        (p.phase == TablePhases.betting ? s.bettingRound : null),
   ),
   BetPlacedPayload() => _betPlaced(s, p),
   BettingRoundEndedPayload() => _bettingRoundEnded(s, p),
@@ -223,9 +225,12 @@ TableState _endHand(TableState s) {
       reveal: null,
       currentBet: 0,
       ending: null,
+      results: null,
+      leaveAfterHand: ended.view.leaveAfterHand == null ? null : false,
     ),
     participants: const <int>[],
     stayedSeats: const <int>{},
+    bettingRound: null,
     potTotal: null,
     showdown: null,
     awards: null,
@@ -258,9 +263,12 @@ TableState _handStarted(TableState s, HandStartedPayload p) {
       reveal: null,
       currentBet: 0,
       ending: null,
+      results: null,
+      leaveAfterHand: st.view.leaveAfterHand == null ? null : false,
     ),
     participants: List<int>.unmodifiable(p.participants),
     stayedSeats: const <int>{},
+    bettingRound: null,
     potTotal: null,
     showdown: null,
     awards: null,
@@ -379,6 +387,7 @@ TableState _cardsRevealed(TableState s, CardsRevealedPayload p) {
       step: null,
       reveal: null,
     ),
+    bettingRound: 1,
   );
 }
 
@@ -440,6 +449,7 @@ TableState _bettingRoundEnded(TableState s, BettingRoundEndedPayload p) {
       currentBet: 0,
       turn: null,
     ),
+    bettingRound: null,
     potTotal: null,
   );
 }
@@ -488,6 +498,7 @@ TableState _hitPhaseEnded(TableState s) {
   return st.copyWith(
     view: st.view.copyWith(phase: TablePhases.betting, turn: null),
     stayedSeats: Set<int>.unmodifiable(stayed),
+    bettingRound: 2,
   );
 }
 
@@ -524,6 +535,7 @@ TableState _showdown(TableState s, ShowdownRevealedPayload p) {
       turn: null,
       currentBet: 0,
     ),
+    bettingRound: null,
     showdown: p,
   );
 }
@@ -545,7 +557,9 @@ TableState _potsAwarded(TableState s, PotsAwardedPayload p) {
       phase: p.byForfeit ? TablePhases.payout : null,
       turn: null,
       currentBet: 0,
+      results: p.results,
     ),
+    bettingRound: null,
     awards: p,
     potTotal: null,
   );
@@ -586,4 +600,11 @@ TableState recordRevealChoice(TableState s, int slot) {
       ),
     ),
   );
+}
+
+/// Confirmação (ack `ok`) do `SetLeaveAfterHand` para a mão [handId] (D-305).
+/// Não aplica se a mão mudou ou se o servidor não expõe `leaveAfterHand`.
+TableState recordLeaveAfterHand(TableState s, String handId, bool enabled) {
+  if (s.handId != handId || s.view.leaveAfterHand == null) return s;
+  return s.copyWith(view: s.view.copyWith(leaveAfterHand: enabled));
 }

@@ -26,8 +26,8 @@ public interface ITableGateway
     ValueTask<SeatLocation?> FindSeatAsync(string userId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Envia um comando de jogador à mesa de <paramref name="seat"/> (<see cref="LeaveTable"/>, <see cref="Rebuy"/>
-    /// ou <see cref="PlayHand"/> com <c>ChooseReveal</c>/<c>PlaceBet</c>/<c>HitOrStay</c>), com o assento já
+    /// Envia um comando de jogador à mesa de <paramref name="seat"/> (<see cref="LeaveTable"/>, <see cref="SetLeaveAfterHand"/>,
+    /// <see cref="LeaveSettledHand"/>, <see cref="Rebuy"/> ou <see cref="PlayHand"/> com <c>ChooseReveal</c>/<c>PlaceBet</c>/<c>HitOrStay</c>), com o assento já
     /// preenchido pelo hub a partir de <paramref name="seat"/> (nunca do payload, 04 A1 regra 5). O <see cref="PlayHand"/>
     /// vem montado de <c>Tables/ClientHandCommands</c> (o hub não vê o comando do motor, 04 A2.2 item 3).
     /// </summary>

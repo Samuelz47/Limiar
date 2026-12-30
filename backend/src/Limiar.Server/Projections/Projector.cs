@@ -126,7 +126,9 @@ public sealed class Projector
             CurrentBet: inHand ? hand!.Betting?.CurrentBet ?? 0 : 0,
             Ending: state.Phase == TablePhase.HandComplete
                 ? new HandEndingDto(PayoutAt(state.NextHandAtMs), state.NextHandAtMs)
-                : null);
+                : null,
+            Results: state.Phase == TablePhase.HandComplete ? Results(hand!.Results) : null,
+            LeaveAfterHand: occupant.LeaveAfterHand);
 
         var ctx = new Ctx(table.TableId, state, table.StateVersion, serverTimeMs, hand?.HandId);
         return Frame(new FrameRecipient.Player(seat, occupant.PlayerId), Envelope(ctx, EventTypes.TableSnapshot, payload));
@@ -208,7 +210,8 @@ public sealed class Projector
             p.ByForfeit,
             [.. p.Pots.Select(a => new PotAwardDto(a.Index, a.Amount, a.EligibleSeats,
                 [.. a.Winners.Select(w => new PotWinnerDto(w.Seat, w.Amount))]))],
-            [.. p.Stacks.Select(s => new StackDto(s.Seat, s.Amount))])),
+            [.. p.Stacks.Select(s => new StackDto(s.Seat, s.Amount))],
+            Results(p.Results))),
         HandEnded e => Envelope(c, EventTypes.HandEnded, new HandEndedPayload(
             e.NextHandAtMs, PayoutAt(e.NextHandAtMs))),
         AfkStrikeChanged a => Envelope(c, EventTypes.AfkStrike, new AfkStrikePayload(a.Seat, a.Strikes)),
@@ -331,7 +334,7 @@ public sealed class Projector
         TablePhase.WaitingForPlayers => ("WaitingForPlayers", null),
         TablePhase.InHand when state.Hand!.Phase == HandPhase.ChoosingReveal => ("Dealing", nameof(HandPhase.ChoosingReveal)),
         TablePhase.InHand => (state.Hand!.Phase.ToString(), null),
-        // Mão liquidada: Showdown (3 s de animação, só se houve showdown) e depois Payout (2 s), 03 §2.2.
+        // Mão liquidada: Showdown (3 s de contagem, só se houve showdown) e depois Payout (3 s), 03 §2.2.
         _ => (state.Hand!.Players.Values.Count(p => !p.Folded) >= 2 && serverTimeMs < PayoutAt(state.NextHandAtMs)
             ? nameof(HandPhase.Showdown)
             : nameof(HandPhase.Payout), null),
@@ -339,6 +342,14 @@ public sealed class Projector
 
     private static IReadOnlyList<PotDto> Pots(ImmutableArray<Pot> pots) =>
         [.. pots.Select((p, i) => new PotDto(i, p.Amount, p.EligibleSeats))];
+
+    /// <summary>
+    /// <c>results</c> do evento e do snapshot (D-305): cópia do resumo congelado na liquidação, igual para todos. Só fichas e
+    /// desfecho, nunca cartas (PROJ-10). Sem resumo, o campo fica ausente.
+    /// </summary>
+    private static IReadOnlyList<HandResultDto>? Results(ImmutableArray<SeatResult> results) => results.IsEmpty
+        ? null
+        : [.. results.Select(r => new HandResultDto(r.Seat, r.Contributed, r.Received, r.Net, r.StackBeforePayout, r.Outcome.ToString()))];
 
     private static WireBetAction Map(EngineBetAction a) => a switch
     {

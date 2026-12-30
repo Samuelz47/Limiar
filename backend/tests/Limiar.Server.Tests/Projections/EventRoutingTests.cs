@@ -51,7 +51,10 @@ public sealed class EventRoutingTests
         new PlayerRebought(4, 400, 400),
         new ShowdownRevealed(9, [new ShowdownHand(0, [C(2), C(5), C(1)], 1, [C(1)], 9, false, 4, 1)]),
         new PotsAwarded(false, [new PotAward(0, 250, [0, 1], [new SeatAmount(0, 125), new SeatAmount(1, 125)])],
-            [new SeatAmount(0, 505), new SeatAmount(1, 125)]),
+            [new SeatAmount(0, 505), new SeatAmount(1, 125)])
+        {
+            Results = [new SeatResult(0, 125, 125, 380, SeatOutcome.Split), new SeatResult(1, 125, 125, 0, SeatOutcome.Split)],
+        },
         new HandEnded(Guid.NewGuid(), 1_796_320_861_000),
         new HandCleared(Guid.NewGuid(), 0),
     }.ToDictionary(e => e.GetType());

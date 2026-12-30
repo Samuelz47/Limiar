@@ -36,6 +36,11 @@ final tableStoreProvider = NotifierProvider<TableStore, TableState?>(
 
 class TableStore extends Notifier<TableState?> {
   Timer? _payout;
+  int _snapshotEpoch = 0;
+
+  /// Increments on every `TableSnapshot` (and `clear`), so delayed command acks from before a
+  /// resync/reconnect never overwrite the snapshot's `leaveAfterHand` (docs/03 §3.3, D-305).
+  int get snapshotEpoch => _snapshotEpoch;
 
   @override
   TableState? build() {
@@ -47,7 +52,16 @@ class TableStore extends Notifier<TableState?> {
 
   /// Aplica um evento já ordenado (ou um snapshot, que substitui tudo).
   void apply(EventEnvelope e) {
-    final next = reducer.reduceTable(state, e);
+    if (e.payload is TableSnapshotPayload) _snapshotEpoch++;
+    var next = reducer.reduceTable(state, e);
+    if (e.payload is TableSnapshotPayload &&
+        next != null &&
+        next.view.phase == reducer.TablePhases.showdown &&
+        next.view.ending != null &&
+        ref.read(serverClockProvider).remaining(next.view.ending!.payoutAt) ==
+            Duration.zero) {
+      next = reducer.enterPayout(next);
+    }
     if (!identical(next, state)) state = next;
     _watchPayout();
   }
@@ -77,8 +91,21 @@ class TableStore extends Notifier<TableState?> {
     if (s != null) state = reducer.recordRevealChoice(s, slot);
   }
 
+  /// Registra a saída ao fim depois do ack `ok` do `SetLeaveAfterHand`, somente se nenhum
+  /// `TableSnapshot` chegou depois de o comando sair (D-305).
+  void confirmLeaveAfterHand({
+    required String handId,
+    required bool enabled,
+    required int epoch,
+  }) {
+    if (epoch != _snapshotEpoch) return;
+    final s = state;
+    if (s != null) state = reducer.recordLeaveAfterHand(s, handId, enabled);
+  }
+
   /// Esquece a mesa (saiu, foi removido, `Resync` → `NOT_SEATED`).
   void clear() {
+    _snapshotEpoch++;
     state = null;
     _watchPayout();
   }
@@ -168,4 +195,46 @@ final awardsProvider = Provider<PotsAwardedPayload?>(
 /// Oferta de recompra para este assento.
 final rebuyOfferProvider = Provider<RebuyOfferPayload?>(
   (ref) => ref.watch(tableStoreProvider.select((s) => s?.rebuyOffer)),
+);
+
+/// Horários de fim de mão (`payoutAt` e `nextHandAt`) enviados pelo servidor.
+final endingProvider = Provider<HandEndingDto?>(
+  (ref) => ref.watch(tableStoreProvider.select((s) => s?.view.ending)),
+);
+
+/// Resumos congelados da mão liquidada (`TableSnapshot.results` / `PotsAwarded.results`).
+final resultsProvider = Provider<List<HandResultDto>?>(
+  (ref) => ref.watch(tableStoreProvider.select((s) => s?.view.results)),
+);
+
+/// Resultado do próprio jogador, somente na fase `Payout` e nunca inferido sem `results`.
+final localHandResultProvider = Provider<HandResultDto?>((ref) {
+  return ref.watch(
+    tableStoreProvider.select((s) {
+      if (s == null || s.view.phase != reducer.TablePhases.payout) return null;
+      return handResultFor(s, s.yourSeat);
+    }),
+  );
+});
+
+/// Marca privada de saída ao fim da mão (`null` = servidor antigo sem suporte).
+final leaveAfterHandProvider = Provider<bool?>(
+  (ref) => ref.watch(tableStoreProvider.select((s) => s?.view.leaveAfterHand)),
+);
+
+/// `true` se o jogador local participa da mão atual (D-305, SEC-D305-01).
+final localInCurrentHandProvider = Provider<bool>(
+  (ref) => ref.watch(tableStoreProvider.select(isLocalInCurrentHand)),
+);
+
+/// Rodada de apostas atual (1 ou 2), ou `null`.
+final bettingRoundProvider = Provider<int?>(
+  (ref) => ref.watch(tableStoreProvider.select((s) => s?.bettingRound)),
+);
+
+/// Stack a exibir para o assento [seat]: `stackBeforePayout` na contagem do Showdown, `stack` final
+/// em Payout e nas demais fases (D-305).
+final displayStackProvider = Provider.family<int?, int>(
+  (ref, seat) =>
+      ref.watch(tableStoreProvider.select((s) => displayStackFor(s, seat))),
 );

@@ -234,6 +234,10 @@ class HubClient {
       _command('CancelMatchmaking', c.toJson());
   Future<CommandAck> leaveTable(LeaveTableCommand c) =>
       _command('LeaveTable', c.toJson());
+  Future<CommandAck> setLeaveAfterHand(SetLeaveAfterHandCommand c) =>
+      _command('SetLeaveAfterHand', c.toJson());
+  Future<CommandAck> leaveSettledHand(LeaveSettledHandCommand c) =>
+      _command('LeaveSettledHand', c.toJson());
   Future<CommandAck> chooseReveal(ChooseRevealCommand c) =>
       _command('ChooseReveal', c.toJson());
   Future<CommandAck> placeBet(PlaceBetCommand c) =>

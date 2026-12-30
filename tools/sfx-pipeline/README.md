@@ -1,5 +1,7 @@
 # Pipeline de SFX (M3-T14)
 
+> **Fora de uso (D-305):** os SFX do app agora vêm prontos do OpenAI Sound (`mobile/assets/LICENSES.md`). Não rode `process.py --install`: ele voltaria os 15 antigos por cima e apagaria o `sources.json` atual.
+
 Gera os 15 SFX de `docs/05` §6 na GPU local com **Stable Audio 3 Small-SFX** e pós-processa com **ffmpeg**. Decisão do PO (regra de ouro 13, P-12): os SFX saem da GPU do PO; a curadoria (escolha da take) é humana.
 
 ```text

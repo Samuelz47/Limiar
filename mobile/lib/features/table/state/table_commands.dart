@@ -42,6 +42,13 @@ abstract interface class TableCommands {
     required String tableId,
     required int amount,
   });
+
+  Future<CommandAck> setLeaveAfterHand({
+    required String commandId,
+    required String tableId,
+    required String handId,
+    required bool enabled,
+  });
 }
 
 /// Comandos pelo [HubClient], todos via [CommandOutbox.send]. Cada método monta o comando **uma
@@ -118,6 +125,24 @@ final class HubTableCommands implements TableCommands {
       amount: amount,
     );
     return outbox.send(commandId, () => hub.rebuy(cmd));
+  }
+
+  @override
+  Future<CommandAck> setLeaveAfterHand({
+    required String commandId,
+    required String tableId,
+    required String handId,
+    required bool enabled,
+  }) {
+    // Não passa pelo CommandOutbox: na reconexão o snapshot já traz o estado real
+    // de `leaveAfterHand` e prevalece sobre um ack atrasado (docs/03 §3.3, D-305).
+    final cmd = SetLeaveAfterHandCommand(
+      commandId: commandId,
+      tableId: tableId,
+      handId: handId,
+      enabled: enabled,
+    );
+    return hub.setLeaveAfterHand(cmd);
   }
 }
 

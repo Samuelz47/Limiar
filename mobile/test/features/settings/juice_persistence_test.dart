@@ -12,7 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/hub_fakes.dart' hide Invocation;
 
-/// P-45: os três ajustes ficam no aparelho.
+/// P-45: os ajustes ficam no aparelho.
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
@@ -35,6 +35,14 @@ void main() {
   for (final (name, change, expected)
       in <(String, void Function(JuiceSettingsNotifier), JuiceSettings)>[
         ('Som', (n) => n.setSound(false), const JuiceSettings(sound: false)),
+        ('Música', (n) => n.setMusic(false), const JuiceSettings(music: false)),
+        (
+          'Música desligada e Som desligado',
+          (n) => n
+            ..setMusic(false)
+            ..setSound(false),
+          const JuiceSettings(sound: false, music: false),
+        ),
         (
           'Vibração',
           (n) => n.setVibration(false),

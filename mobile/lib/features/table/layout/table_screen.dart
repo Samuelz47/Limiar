@@ -15,6 +15,7 @@ import '../background/table_backdrop.dart';
 import '../fx/draw_flight.dart';
 import '../fx/fx_overlay.dart';
 import '../fx/table_fx.dart';
+import '../state/table_reducer.dart' show TablePhases;
 import '../state/table_store.dart';
 import '../widgets/action_bar.dart';
 import '../widgets/action_bar_controller.dart';
@@ -62,6 +63,7 @@ class TableScreen extends ConsumerStatefulWidget {
   const TableScreen({
     super.key,
     this.onLeave,
+    this.onLeaveSettledHand,
     this.error,
     this.actionBar,
     this.onCardTap,
@@ -71,6 +73,9 @@ class TableScreen extends ConsumerStatefulWidget {
 
   /// Sair da mesa (`LeaveTable`). `null` desabilita o botão (ex.: saindo).
   final VoidCallback? onLeave;
+
+  /// Sair em um toque no intervalo de mão liquidada (`LeaveSettledHand`, D-305).
+  final ValueChanged<String>? onLeaveSettledHand;
 
   /// Mensagem de erro (PT-BR) do último comando, num painel sobre a mesa.
   final String? error;
@@ -97,6 +102,7 @@ class _TableScreenState extends ConsumerState<TableScreen> {
   final GlobalKey _deck = GlobalKey(debugLabel: 'deck');
 
   VoidCallback? get onLeave => widget.onLeave;
+  ValueChanged<String>? get onLeaveSettledHand => widget.onLeaveSettledHand;
   String? get error => widget.error;
   Widget? get actionBar => widget.actionBar;
   ValueChanged<int>? get onCardTap => widget.onCardTap;
@@ -107,17 +113,67 @@ class _TableScreenState extends ConsumerState<TableScreen> {
   Widget build(BuildContext context) {
     final seating = ref.watch(tableSeatingProvider);
     final title = ref.watch(_tableTitleProvider);
+    final phase = ref.watch(phaseProvider);
+    final handId = ref.watch(tableStoreProvider.select((s) => s?.handId));
+    final leaveAfterHand = ref.watch(leaveAfterHandProvider);
+    final inCurrentHand = ref.watch(localInCurrentHandProvider);
+    final leavePending = ref.watch(
+      actionControllerProvider.select((u) => u.leaveAfterHandPending),
+    );
     // o erro do lobby (sair da mesa) tem prioridade sobre o toast do último comando
     final message =
         error ?? ref.watch(actionControllerProvider.select((u) => u.toast));
     final grid = PixelGrid.of(context);
 
-    // `←` pede confirmação antes do `LeaveTable` (`docs/05` §4.4, P-54)
+    // Saída protegida (D-305, docs/05 §4.4, SEC-D305-01):
+    // - Servidor antigo (`leaveAfterHand == null`), fora de mão (`handId == null`) ou jogador
+    //   local fora da mão atual (ex.: `waiting`, `sittingOut`, ausente de `results`):
+    //   mantém o `←` legado com confirmação (`LeaveConfirmHost` → `LeaveTable`).
+    // - Com suporte do servidor numa mão em curso da qual participa: "Sair ao fim" /
+    //   "Cancelar saída" via `SetLeaveAfterHand` (sem repetir enquanto espera ack).
+    // - No intervalo de mão liquidada (`Showdown`/`Payout`) da qual participou: "Sair" em um
+    //   toque via `LeaveSettledHand(handId)` (ou "Cancelar saída" se já estava agendado).
+    final bool protectedExit =
+        leaveAfterHand != null && handId != null && inCurrentHand;
+    final bool settledPhase =
+        phase?.phase == TablePhases.showdown ||
+        phase?.phase == TablePhases.payout;
+    String? backLabel;
+    String? backSemanticsLabel;
+    VoidCallback? onBack;
+    if (!protectedExit) {
+      onBack = onLeave == null
+          ? null
+          : ref.read(leaveConfirmOpenProvider.notifier).open;
+    } else if (leaveAfterHand) {
+      backLabel = 'Cancelar saída';
+      backSemanticsLabel = 'Cancelar saída';
+      onBack = leavePending || onLeave == null
+          ? null
+          : () => ref
+                .read(actionControllerProvider.notifier)
+                .setLeaveAfterHand(false);
+    } else if (settledPhase) {
+      backLabel = 'Sair';
+      backSemanticsLabel = 'Sair da mesa';
+      final settled = onLeaveSettledHand;
+      onBack = settled == null || leavePending ? null : () => settled(handId);
+    } else {
+      backLabel = 'Sair ao fim';
+      backSemanticsLabel = 'Sair ao fim da mão';
+      onBack = leavePending || onLeave == null
+          ? null
+          : () => ref
+                .read(actionControllerProvider.notifier)
+                .setLeaveAfterHand(true);
+    }
+
     final topBar = TableTopBar(
       title: title ?? '',
-      onBack: onLeave == null
-          ? null
-          : ref.read(leaveConfirmOpenProvider.notifier).open,
+      onBack: onBack,
+      backLabel: backLabel,
+      backHighlighted: protectedExit && leaveAfterHand,
+      backSemanticsLabel: backSemanticsLabel,
       trailing: const TableTopBarActions(),
       trailingSlots: 2,
     );

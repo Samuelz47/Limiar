@@ -1,4 +1,4 @@
-/// Efeitos sonoros do MVP (`docs/05` §6): 15 `.ogg` em `assets/sfx/`, sem música.
+/// Efeitos sonoros (`docs/05` §6): 17 `.ogg` em `assets/sfx/`. A trilha é do `MusicService`.
 ///
 /// O serviço só **toca**: quem decide o gatilho é a camada de juice da mesa (`features/table/fx`),
 /// que reage aos eventos do servidor. "Som" desligado (`docs/05` §6, ícone na barra superior) não
@@ -12,7 +12,9 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show PlatformException;
 
-/// Os 15 SFX de `docs/05` §6, com arquivo e faixa de pitch.
+import 'audio_session.dart';
+
+/// Os 17 SFX de `docs/05` §6, com arquivo e faixa de pitch.
 enum Sfx {
   shuffle('shuffle.ogg'),
   deal('deal.ogg', pitchMin: 0.95, pitchMax: 1.05),
@@ -28,7 +30,9 @@ enum Sfx {
   bust('bust.ogg'),
   save('save.ogg'),
   ui('ui_click.ogg'),
-  purchase('purchase.ogg');
+  purchase('purchase.ogg'),
+  phase('phase.ogg'),
+  reveal('reveal.ogg');
 
   const Sfx(
     this.file, {
@@ -105,24 +109,18 @@ class SfxService {
 }
 
 /// Backend real (`audioplayers`, `docs/05` §6): um `AudioPlayer` por voz, em modo
-/// `lowLatency`, criado na primeira vez. O contexto de áudio é "ambient" no iOS (respeita o modo
-/// silencioso) e não pede foco no Android (não pausa a música de outro app).
+/// `lowLatency`, criado na primeira vez, no [kAmbientAudioContext].
 class AudioplayersSfxBackend implements SfxBackend {
   AudioplayersSfxBackend();
 
   final Map<(Sfx, int), AudioPlayer> _players = <(Sfx, int), AudioPlayer>{};
   bool _contextSet = false;
 
-  static final AudioContext _context = AudioContextConfig(
-    respectSilence: true,
-    focus: AudioContextConfigFocus.mixWithOthers,
-  ).build();
-
   Future<AudioPlayer> _player(Sfx sfx, int voice) async {
     if (!_contextSet) {
       _contextSet = true;
       try {
-        await AudioPlayer.global.setAudioContext(_context);
+        await AudioPlayer.global.setAudioContext(kAmbientAudioContext);
       } on PlatformException catch (e) {
         debugPrint('SfxService: contexto de áudio: $e');
       }

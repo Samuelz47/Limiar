@@ -15,6 +15,7 @@ import 'package:limiar/features/table/layout/table_screen.dart';
 import 'package:limiar/features/table/layout/table_top_bar.dart';
 import 'package:limiar/features/table/layout/timer_ring.dart';
 import 'package:limiar/features/table/layout/turn_strip.dart';
+import 'package:limiar/features/table/state/table_reducer.dart' show TablePhases;
 import 'package:limiar/features/table/state/table_state.dart';
 import 'package:limiar/features/table/widgets/leave_confirm.dart';
 
@@ -48,8 +49,15 @@ void main() {
     return base.copyWith(view: base.view.copyWith(seats: seats));
   }
 
-  /// Fim da mão da fixture 04 (linha 43, `PotsAwarded`): o assento 0 ganhou 80.
-  TableState awardedState() => stateAfter('04-aposta-call-compra', 43);
+  /// Fim da mão da fixture 04 (linha 43, `PotsAwarded`) já em `Payout` (D-305: prêmios só
+  /// aparecem a partir do pagamento; `leaveAfterHand: null` para testar a saída legada com
+  /// confirmação da P-54).
+  TableState awardedState() {
+    final s = stateAfter('04-aposta-call-compra', 43);
+    return s.copyWith(
+      view: s.view.copyWith(phase: TablePhases.payout, leaveAfterHand: null),
+    );
+  }
 
   TableState withAwards(TableState s, List<PotAwardDto> pots) => s.copyWith(
     awards: PotsAwardedPayload(
@@ -535,7 +543,16 @@ void main() {
         ),
       );
       expect(prizesFor(wo, 0).amounts, <int>[80]);
-      expect(prizesFor(s.copyWith(awards: null), 0), SeatPrizes.none);
+      expect(
+        prizesFor(
+          s.copyWith(
+            awards: null,
+            view: s.view.copyWith(phase: TablePhases.dealing, results: null),
+          ),
+          0,
+        ),
+        SeatPrizes.none,
+      );
       expect(prizesFor(null, 0), SeatPrizes.none);
     });
 

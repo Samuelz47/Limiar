@@ -47,9 +47,13 @@ Regras do hub:
 | `total`, `busted`, `rank` | ❌ (o cliente do dono pode somar as próprias para exibir) | ❌ | Só no showdown |
 | `legal` (ações permitidas) | ✅ quando é o turno | ❌ (`null`) | — |
 | Ordem do baralho / próxima carta | ❌ | ❌ | **Nunca** |
+| `leaveAfterHand` | ✅ | ❌ | Privado no snapshot. Sem frame nem mudança de versão ao marcar ou cancelar |
+| `results` | ✅ | ✅ | Após a liquidação, apenas assento, contribuição, prêmio, variação, stack antes do prêmio e desfecho. Nunca dados de cartas ou identidade |
 | `deckCount` | ✅ | ✅ | Público |
 | Perfil de bot / "é bot" | ❌ | ❌ | **Nunca** sai do servidor |
 | Nome na mesa (`03` §3.5, D-178) | ✅ | ✅ | Humano: o nome da conta. Bot: nome do mesmo gerador, no mesmo formato |
+
+**Saída protegida (D-305).** A fila do actor valida o ocupante da conexão, a mão e a fase, inclusive ao sair pelo Matchmaker. Aplicar o limite de fila e o rate limit do hub. A marca só vive até a remoção ou limpeza, sobrevive à reconexão e não passa para outro ocupante. Antes de aplicar a limpeza, ainda em `HandComplete`, processar uma única remoção por jogador marcado pelo mesmo caminho de cash-out, inclusive se houver troca de bot. O drain já remove todos. Não converter erro de `LeaveSettledHand` em `LeaveTable`.
 
 ### A2.2 Implementação obrigatória
 
@@ -330,6 +334,8 @@ Framework: xUnit + FluentAssertions + FsCheck. Todo teste usa `SeededRandomSourc
 | CASH-02 | Mesa | Recompra acima do máximo | `INVALID_AMOUNT` |
 | CASH-03 | Mesa | Entrar no meio da mão | Status `waiting` até a próxima mão |
 | CASH-04 | Mesa | Stack 0 sem recompra em 10 s | Removido (`broke`) |
+| CASH-05 | Saída ao fim | Marcar, repetir, cancelar, sair no intervalo e cruzar a limpeza | Uma remoção e um cash-out, sem ante indevido, inclusive com stack zero, AFK e drain. Pedido tardio nunca dá fold |
+| CASH-06 | Resumo | Exemplos de `01` §10, devolução, pote paralelo e ficha ímpar | `Σ net = 0`, `stackBeforePayout + received = stack` por assento e `net = received − contributed`, mesmo com ganho de pote e prejuízo líquido |
 | BOT-01 | Bots | Exemplo de `01` §9.4 | `P_bust` = 16/29, `H` ≈ 0,749, decisões por perfil |
 | BOT-02 | Bots | Mesma entrada + mesma seed | Mesma decisão (stateless/determinístico) |
 | BOT-03 | Bots | 100.000 contextos aleatórios | 0 ações ilegais (0 `BOT_FALLBACK`) |
@@ -362,6 +368,8 @@ Framework: xUnit + FluentAssertions + FsCheck. Todo teste usa `SeededRandomSourc
 **Conta salva na loja e exclusão:** ACC-01..14 e DEL-01..10, definidos em `03` §3.8.11 (M4-T33, #240).
 
 **Compra de fichas:** IAP-01 e IAP-06..33 (`02` §8.9; 02 a 05 não são usados) e IAP-34..57 (`03` §3.9.15), no servidor (M4-T39, #246; 50 a 52, #262; 54 a 57, D-255). A IAP-08 (a compra não muda a sugestão do lobby) não tem teste próprio: a regra é a do `/api/rooms` e do app, que a compra não toca. O lado do app de IAP-06 e IAP-07 (sinal de idade e nunca vender sentado) é da M4-T40. Tudo com lojas falsas: a prova real é a P-621. A IAP-49 (D-216) prova quando a Apple pode finalizar uma compra não creditada. As IAP-50 a 52 (D-218, P-659) provam os comandos `compra creditar` e `compra liberar`: 1 crédito no máximo, também em corrida, e só para uma recusa em dúvida da Apple. A IAP-54 (P-661) prova a compra devolvida e sem conta que a Apple volta a dar por paga; as IAP-55 a 57 (P-662), a troca da conta de um crédito manual: 1 crédito líquido, dívida na conta errada que já gastou, corrida com reembolso, varredura e exclusão, e o banco recusando a troca por fora do comando.
+
+**D-305. PROJ-10 e PROJ-11.** PROJ-10 verifica que o resumo congelado na liquidação é idêntico no evento e na reconexão, mesmo após recompra ou saída, ausente após a limpeza e independente das cartas fechadas por W.O. PROJ-11 verifica que marcar e cancelar não altera o snapshot alheio nem a versão e que um novo ocupante não herda a marca.
 
 ## B3. Simulador bot-vs-bot (`Limiar.Simulator`)
 
@@ -459,6 +467,8 @@ Violação → o simulador para, grava `failure-<seed>-<handNumber>.json` (estad
 | MOB-13 | Unit/integração | Contrato da D-228 e D-231: o app copia `stack`, `handContrib` e `status`; `handCleared` limpa a mesa; `Showdown` → `Payout` no `payoutAt` pelo `ServerClock`, ao vivo e depois de reconectar; sem os campos novos (servidor antigo) as 20 fixtures ainda chegam ao snapshot final (`table_contract_test`, `table_replay_test`) |
 | MOB-14 | Widget/golden | Aviso de mesa (`05` §4.3): `TABLE_SUSPENDED` e `DRAINING` uma vez por mesa, também depois do snapshot e antes de o app existir; código desconhecido ignorado; o voltar do sistema só fecha o aviso (`table_notice_test`) |
 
+**MOB-15 (D-305).** Durante a contagem, sem mostrar resultados por texto, cartas destacadas, fichas, som ou vibração. Exibir no pagamento, sem repetir na reconexão. Conferir o relógio do servidor, W.O., divisão com lucro, modo silencioso, redução de movimento, saída confirmada pelo servidor e snapshot que prevalece sobre resposta antiga.
+
 ## Changelog
 | Data | ID | Resumo | Autor |
 |---|---|---|---|
@@ -517,3 +527,4 @@ Violação → o simulador para, grava `failure-<seed>-<handNumber>.json` (estad
 | 2026-12-27 | D-255 | B2: IAP-54 a IAP-57, compra devolvida que voltou a valer (P-661) e troca de crédito manual feito na conta errada (P-662). Nenhum item marcado | Backend & Engine Dev (Security revisa) |
 | 2026-12-27 | D-258 | Revisão do Security, antes do merge, do #300 (P-661 e P-662), sem veto (`docs/reviews/p661-300-security-review.md`). **A6**, item da compra: a faixa de testes passa a IAP-34..57. Nenhum item marcado | Security & Anti-Cheat |
 | 2026-12-27 | D-268 | Revisão pós-merge do #308 (servidor de produção, P-793) e decisão da P-798 (`docs/reviews/p798-producao-security-review.md`): spec aprovada com condições; **veto** à produção na mesma VPS do staging sem as condições MV-1 a MV-7; recomendada a VPS própria. **A6**: o item do deploy automático passa a exigir que só o PO chegue a root na máquina da produção, acesso com toque e chaves das lojas novas. Findings SEC-R308-01..09. Nenhum item marcado | Security & Anti-Cheat |
+| 2026-12-30 | D-305 | A2 e B1, B2 e B5. Privacidade da saída, resumo da mão, corridas e tempo de apresentação | Security e QA |

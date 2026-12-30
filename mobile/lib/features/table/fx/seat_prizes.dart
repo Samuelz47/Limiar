@@ -8,6 +8,7 @@ library;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../state/table_reducer.dart' show TablePhases;
 import '../state/table_state.dart';
 import '../state/table_store.dart';
 
@@ -33,18 +34,26 @@ final class SeatPrizes {
   int get hashCode => Object.hashAll(amounts);
 }
 
-/// Prêmios de [seat] no último `PotsAwarded` de [s] (até o início da próxima mão).
+/// Prêmios de [seat] no pagamento (nunca durante a contagem do Showdown, D-305).
 SeatPrizes prizesFor(TableState? s, int seat) {
-  final awards = s?.awards;
-  if (awards == null) return SeatPrizes.none;
-  final ordered = awards.pots.toList()
-    ..sort((a, b) => a.index.compareTo(b.index));
-  final amounts = <int>[
-    for (final pot in ordered)
-      for (final w in pot.winners)
-        if (w.seat == seat) w.amount,
-  ];
-  return amounts.isEmpty ? SeatPrizes.none : SeatPrizes(amounts);
+  if (s == null || isCountingShowdown(s)) return SeatPrizes.none;
+  final awards = s.awards;
+  if (awards != null) {
+    final ordered = awards.pots.toList()
+      ..sort((a, b) => a.index.compareTo(b.index));
+    final amounts = <int>[
+      for (final pot in ordered)
+        for (final w in pot.winners)
+          if (w.seat == seat) w.amount,
+    ];
+    return amounts.isEmpty ? SeatPrizes.none : SeatPrizes(amounts);
+  }
+  // Reconexão em Payout: `TableSnapshot` traz `results` (com `received` do servidor).
+  if (s.view.phase == TablePhases.payout) {
+    final r = handResultFor(s, seat);
+    if (r != null && r.received > 0) return SeatPrizes(<int>[r.received]);
+  }
+  return SeatPrizes.none;
 }
 
 /// Prêmios do assento [seat] (ver [prizesFor]).

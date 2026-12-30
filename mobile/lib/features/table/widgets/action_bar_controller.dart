@@ -72,6 +72,7 @@ final class ActionUiState {
     this.sheetTurn,
     this.sending,
     this.actedTurn,
+    this.leaveAfterHandPending = false,
     this.toast,
   });
 
@@ -88,6 +89,9 @@ final class ActionUiState {
   /// mudar (o evento seguinte pode chegar depois do ack).
   final HandTurn? actedTurn;
 
+  /// `SetLeaveAfterHand` enviado e aguardando ack do servidor (evita repetir o comando, D-305).
+  final bool leaveAfterHandPending;
+
   /// Mensagem curta de erro, ou `null`.
   final String? toast;
 
@@ -96,6 +100,7 @@ final class ActionUiState {
     Object? sheetTurn = _keep,
     Object? sending = _keep,
     Object? actedTurn = _keep,
+    bool? leaveAfterHandPending,
     Object? toast = _keep,
   }) => ActionUiState(
     pendingReveal: identical(pendingReveal, _keep)
@@ -108,6 +113,8 @@ final class ActionUiState {
     actedTurn: identical(actedTurn, _keep)
         ? this.actedTurn
         : actedTurn as HandTurn?,
+    leaveAfterHandPending:
+        leaveAfterHandPending ?? this.leaveAfterHandPending,
     toast: identical(toast, _keep) ? this.toast : toast as String?,
   );
 }
@@ -228,6 +235,58 @@ class ActionController extends Notifier<ActionUiState> {
       (id, cmds) =>
           cmds.rebuy(commandId: id, tableId: t.tableId, amount: amount),
     );
+  }
+
+  /// `SetLeaveAfterHand`: agenda (`enabled: true`) ou cancela (`enabled: false`) a saída ao fim
+  /// da mão identificada (D-305). Não repete enquanto aguarda ack; só confirma após ack `ok`, e
+  /// um `TableSnapshot` recebido no meio prevalece sobre ack atrasado. Erro nunca vira `LeaveTable`.
+  Future<void> setLeaveAfterHand(bool enabled) async {
+    final cmds = ref.read(tableCommandsProvider);
+    final store = ref.read(tableStoreProvider.notifier);
+    final t = ref.read(tableStoreProvider);
+    final handId = t?.handId;
+    if (cmds == null ||
+        t == null ||
+        handId == null ||
+        t.view.leaveAfterHand == null ||
+        state.leaveAfterHandPending) {
+      return;
+    }
+    final epoch = store.snapshotEpoch;
+    final id = newCommandId();
+    state = state.copyWith(leaveAfterHandPending: true, toast: null);
+    CommandAck? ack;
+    String? error;
+    try {
+      ack = await cmds.setLeaveAfterHand(
+        commandId: id,
+        tableId: t.tableId,
+        handId: handId,
+        enabled: enabled,
+      );
+    } on CommandNotConfirmedException {
+      error = kNotConfirmedText;
+    } catch (_) {
+      error = kConnectionText;
+    }
+    if (!ref.mounted) return;
+    final ok = ack != null && ack.ok;
+    var duration = kToastDuration;
+    if (!ok && error == null) {
+      final reason = actionReasonText(ack?.error?.reason);
+      if (reason != null) duration = kReasonToastDuration;
+      error = reason ?? actionErrorText(ack?.error?.code ?? '');
+    }
+    state = state.copyWith(leaveAfterHandPending: false);
+    if (ok) {
+      store.confirmLeaveAfterHand(
+        handId: handId,
+        enabled: enabled,
+        epoch: epoch,
+      );
+    } else if (error != null) {
+      _showToast(error, duration);
+    }
   }
 
   // ------------------------------------------------------------------ envio

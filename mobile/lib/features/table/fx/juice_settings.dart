@@ -1,12 +1,13 @@
-/// Ajustes de juice da mesa (`docs/05` §5.5 e §6): "Som", "Vibração" e "Reduzir movimento".
+/// Ajustes de juice (`docs/05` §5.5 e §6): "Som", "Música", "Vibração" e "Reduzir movimento".
 ///
-/// - **Som** (padrão ligado): desligado, nenhum SFX toca.
+/// - **Som** (padrão ligado): interruptor geral; desligado, nem SFX nem trilha.
+/// - **Música** (padrão ligado): só a trilha. Desligar o Som não muda essa preferência.
 /// - **Vibração** (padrão ligado): desligada, nenhum haptic dispara (`docs/05` §5.5).
 /// - **Reduzir movimento** (padrão = `MediaQuery.disableAnimations`): desliga idle, shake, tilt e
 ///   `uTime`; molas viram transições de 150 ms. A mesa aplica o ajuste reescrevendo
 ///   `MediaQuery.disableAnimations` para a subárvore (as cartas e o feltro já leem esse valor).
 ///
-/// Os três ficam guardados no aparelho ([JuiceSettingsStore], P-45); nada vai ao servidor.
+/// Os quatro ficam guardados no aparelho ([JuiceSettingsStore], P-45); nada vai ao servidor.
 library;
 
 import 'dart:async';
@@ -17,6 +18,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/audio/music_service.dart';
 import '../../../core/audio/sfx_service.dart';
 import 'haptics.dart';
 
@@ -24,12 +26,16 @@ import 'haptics.dart';
 final class JuiceSettings {
   const JuiceSettings({
     this.sound = true,
+    this.music = true,
     this.vibration = true,
     this.reduceMotion,
   });
 
   /// "Som" (ícone na barra superior).
   final bool sound;
+
+  /// "Música" (a trilha, sob o [sound]).
+  final bool music;
 
   /// "Vibração".
   final bool vibration;
@@ -43,10 +49,12 @@ final class JuiceSettings {
 
   JuiceSettings copyWith({
     bool? sound,
+    bool? music,
     bool? vibration,
     Object? reduceMotion = _keep,
   }) => JuiceSettings(
     sound: sound ?? this.sound,
+    music: music ?? this.music,
     vibration: vibration ?? this.vibration,
     reduceMotion: identical(reduceMotion, _keep)
         ? this.reduceMotion
@@ -57,11 +65,12 @@ final class JuiceSettings {
   bool operator ==(Object other) =>
       other is JuiceSettings &&
       other.sound == sound &&
+      other.music == music &&
       other.vibration == vibration &&
       other.reduceMotion == reduceMotion;
 
   @override
-  int get hashCode => Object.hash(sound, vibration, reduceMotion);
+  int get hashCode => Object.hash(sound, music, vibration, reduceMotion);
 }
 
 const Object _keep = Object();
@@ -75,6 +84,7 @@ class JuiceSettingsStore {
     : _open = open ?? SharedPreferences.getInstance;
 
   static const String soundKey = 'juice.sound';
+  static const String musicKey = 'juice.music';
   static const String vibrationKey = 'juice.vibration';
 
   /// Ausente = segue o sistema.
@@ -101,6 +111,7 @@ class JuiceSettingsStore {
       const defaults = JuiceSettings();
       _current = JuiceSettings(
         sound: read(soundKey) ?? defaults.sound,
+        music: read(musicKey) ?? defaults.music,
         vibration: read(vibrationKey) ?? defaults.vibration,
         reduceMotion: read(reduceMotionKey),
       );
@@ -117,6 +128,7 @@ class JuiceSettingsStore {
       final prefs = await _open();
       await <Future<bool>>[
         if (next.sound != before.sound) prefs.setBool(soundKey, next.sound),
+        if (next.music != before.music) prefs.setBool(musicKey, next.music),
         if (next.vibration != before.vibration)
           prefs.setBool(vibrationKey, next.vibration),
         if (next.reduceMotion != before.reduceMotion)
@@ -145,6 +157,8 @@ class JuiceSettingsNotifier extends Notifier<JuiceSettings> {
 
   void setSound(bool on) => _set(state.copyWith(sound: on));
 
+  void setMusic(bool on) => _set(state.copyWith(music: on));
+
   void setVibration(bool on) => _set(state.copyWith(vibration: on));
 
   /// [on] `null` volta a seguir o sistema.
@@ -166,6 +180,12 @@ final sfxBackendProvider = Provider<SfxBackend>((ref) {
   ref.onDispose(backend.dispose);
   return backend;
 });
+
+/// Onde a trilha sai. Padrão: `audioplayers`; nos testes, mudo. Quem cuida do `dispose` é o
+/// `MusicService` dono do backend.
+final musicBackendProvider = Provider<MusicBackend>(
+  (ref) => _underTest ? const SilentMusicBackend() : AudioplayersMusicBackend(),
+);
 
 /// Onde os haptics saem. Padrão: `HapticFeedback` do sistema.
 final hapticsSinkProvider = Provider<HapticsSink>(

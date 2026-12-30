@@ -63,7 +63,7 @@ public sealed class FinalValuesTests
         var ended = Payload(Assert.Single(t.HandFrames, f => f.Type == EventTypes.HandEnded));
         var payoutAt = ended.GetProperty("payoutAt").GetInt64();
         Assert.Equal(t.Clock.NowMs + 3_000, payoutAt);
-        Assert.Equal(payoutAt + 2_000, ended.GetProperty("nextHandAt").GetInt64());
+        Assert.Equal(payoutAt + 3_000, ended.GetProperty("nextHandAt").GetInt64());
 
         await t.AdvanceToAsync(payoutAt - 1);
         Assert.Equal("Showdown", Payload(await t.SnapshotAsync(0)).GetProperty("phase").GetString());
@@ -78,7 +78,9 @@ public sealed class FinalValuesTests
         await t.StartSixHandedAsync();
         await t.PlayHandAsync(HandScript.WalkOver());
         var frame = Assert.Single(t.HandFrames, f => f.Type == EventTypes.HandEnded);
-        Assert.Equal(frame.Envelope.GetProperty("serverTime").GetInt64(), Payload(frame).GetProperty("payoutAt").GetInt64());
+        var payoutAt = Payload(frame).GetProperty("payoutAt").GetInt64();
+        Assert.Equal(frame.Envelope.GetProperty("serverTime").GetInt64(), payoutAt);
+        Assert.Equal(payoutAt + 3_000, Payload(frame).GetProperty("nextHandAt").GetInt64());
     }
 
     [Fact]

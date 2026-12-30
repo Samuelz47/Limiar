@@ -18,6 +18,8 @@ public sealed class TableActorApiTests
         new StartHand(Guid.NewGuid()),
         new RebuyTimeout(0),
         new SitDown(0, "bot-0", 1000, IsBot: true),
+        new SetLeaveAfterHand(0, Guid.NewGuid(), true),
+        new LeaveSettledHand(0, Guid.NewGuid()),
     };
 
     [Theory]

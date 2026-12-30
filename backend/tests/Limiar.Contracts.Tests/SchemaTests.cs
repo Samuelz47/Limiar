@@ -38,7 +38,7 @@ public class SchemaTests
     [Fact]
     public void Catalog_covers_every_command_and_event_type()
     {
-        foreach (var name in new[] { "JoinMatchmaking", "CancelMatchmaking", "LeaveTable", "ChooseReveal", "PlaceBet", "HitOrStay", "Rebuy", "Resync", "SyncClock" })
+        foreach (var name in new[] { "JoinMatchmaking", "CancelMatchmaking", "LeaveTable", "SetLeaveAfterHand", "LeaveSettledHand", "ChooseReveal", "PlaceBet", "HitOrStay", "Rebuy", "Resync", "SyncClock" })
             Assert.Contains($"command.{name}", ContractSchemas.Catalog.Keys);
 
         var eventTypes = typeof(EventTypes).GetFields().Select(f => (string)f.GetRawConstantValue()!).ToList();

@@ -86,6 +86,7 @@ class HandZone extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final you = ref.watch(yourSeatProvider);
     final seat = you == null ? null : ref.watch(seatProvider(you));
+    final stack = you == null ? null : ref.watch(displayStackProvider(you));
     final reveal = ref.watch(revealProvider);
     final limit = ref.watch(limitProvider);
     final folded = seat?.status == SeatStatus.folded;
@@ -125,7 +126,7 @@ class HandZone extends ConsumerWidget {
             HandInfo(
               sum: cards.isEmpty ? null : _sum(cards),
               limit: limit,
-              stack: seat?.stack,
+              stack: stack,
               // a aposta da rodada como o servidor mandou: o cliente não soma nada (P-60)
               bet: seat?.roundContrib,
               prizes: prizes,

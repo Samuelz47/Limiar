@@ -331,7 +331,7 @@ Depois do `JOGAR AQUI`, o cliente pede o estado de novo (o servidor manda o `Tab
 
 Vêm do playtest da M3-T15 (P-54, P-55, P-59, P-60, P-61). Tudo é desenhado em código, mais a `ficha` da Clareira. O cliente só **exibe** o que o servidor mandou (`AGENTS.md` §4, regra 1): nada aqui soma apostas, compara mãos ou decide quem ganhou.
 
-**Sair da mesa (P-54).** Um toque atrasado ou repetido não pode tirar o jogador da mesa. `SAIR DA MESA` **sai da barra de ações** (a zona do polegar, onde o jogador toca sem olhar, deixa de ter essa ação). O único caminho passa a ser o `←` da barra superior (alvo de 48 dp, fora da zona do polegar), e ele **sempre pede confirmação**:
+**Sair da mesa (P-54, D-305).** Alvo discreto de pelo menos 48 dp no alto, sem moldura, fora da barra de ações. Na mão em curso, **Sair ao fim** programa a saída depois do pagamento, antes do novo ante. Mostrar **Cancelar saída** só com a programação confirmada pelo servidor. A opção acompanha o assento na reconexão. Enquanto aguarda resposta, não repetir o comando. Se a mão já acabou, **Sair** sai em um toque por comando condicionado àquela mão. A resposta tardia nunca deve desistir da mão seguinte. O caminho para desistir imediatamente durante a mão continua pedindo a confirmação abaixo. Na falta de suporte do servidor, preservar a saída com confirmação e não simular o agendamento no aparelho.
 
 | Elemento | Especificação |
 |---|---|
@@ -373,7 +373,14 @@ Um grupo vazio some (e o vão com ele). Os dois grupos usam o mesmo passo entre 
 
 Só aparece com `roundContrib > 0` (zero é "ainda não apostou nesta rodada" e some junto com o fim da rodada, que o servidor zera). Leitor de tela: "apostou N na rodada".
 
-**Quem ganhou a mão (P-61).** Além das fichas voando, o assento premiado (todo `seat` em `PotsAwarded.pots[*].winners`, inclusive vitória por W.O.) ganha, até o início da próxima mão:
+**Leitura da mesa e fim de mão (D-305, prévia 3 aprovada).** Manter os valores das cartas abertas em papel e os versos nas fechadas (§4.4). O centro mostra o título `LIMITE` e o número grande abaixo em `PixelDigits`. Ao entrar em cada rodada de apostas, mostrar `Apostas` com o algarismo 1 ou 2 em destaque sobre fundo dourado. Na passagem para compras e na revelação, sinalizar a mudança sem interceptar as ações.
+
+- **Showdown** (3 s para contar). Abrir as cartas autorizadas e deixar o limite livre. Mostrar uma barra de tempo por `ending.payoutAt`. Preservar os stacks anteriores à premiação. Ainda não indicar o vencedor por cor, ordem, valor, destaque das cartas, moldura, texto, som, vibração ou voo de fichas. Não somar cartas alheias.
+- **Payout** (3 s). Somente agora mostrar os stacks pagos, os destaques dos assentos e um aviso central compacto de cerca de 70% da largura, com o desfecho do próprio jogador por extenso e o valor líquido com sinal. **Vitória** em verde, **Derrota** em coral, **Empate** em azul, desistência local em tom neutro. Mostrar o tempo restante para a próxima mão por `ending.nextHandAt`. Por W.O., ir direto ao pagamento sem expor cartas. O resultado não cobre o limite nem as cartas. O prazo é do servidor nas duas fases, inclusive na reconexão.
+- Copiar o resultado e a variação enviados pelo servidor. Exemplo para o mesmo pote de 360 e contribuição efetiva de 120: ganhar tudo dá **+240**, dividir em duas partes iguais dá **+60** e não receber nada dá **−120**. Resultado e variação são independentes. Sem resumo, não inferir o líquido a partir dos potes ou stacks.
+- Tocar a comemoração e vibração de vitória apenas para vitória com ganho positivo. Ao sincronizar, restaurar o estado visível sem repetir sons ou movimento do prêmio. Com movimento reduzido, manter rótulos e valores sem voos nem partículas. A fila de efeitos não segura uma mudança de fase.
+
+**Quem ganhou a mão (P-61).** A partir do pagamento, além das fichas voando, o assento premiado (todo `seat` em `PotsAwarded.pots[*].winners`, inclusive vitória por W.O.) ganha, até o início da próxima mão:
 
 | Elemento | Especificação |
 |---|---|
@@ -861,7 +868,7 @@ Física: `SpringSimulation` + `AnimationController.animateWith` (sem pacote extr
 | **Tilt pseudo-3D** (tocar/arrastar) | `Matrix4.identity()..setEntry(3, 2, 0.0015)..rotateX(-dy·θ)..rotateY(dx·θ)`, com `dx, dy` ∈ [−1, 1] (posição do dedo em relação ao centro da carta) e `θ` máx. 14°. Uma faixa de brilho de 1 ap (`paper100` → branco 30%) desliza na direção oposta. Ao soltar: volta com mola `stiffness 300, damping 16` (1 balanço visível) |
 | **Desistir** | As cartas deslizam 12 ap para baixo, inclinam 8° e somem (220 ms, easeIn). As cartas do oponente ficam a 55% de brilho no lugar (§4.4). Quem entra na mesa já desistido (snapshot, reconexão) vê as cartas apagadas, sem animar |
 | **Revelação simultânea** | Todas as reveladas viram juntas, 40 ms de diferença em ordem horária a partir do jogador local, que não entra na conta (só cosmético; o evento é único) |
-| **Showdown** | As fechadas viram em sequência por assento (120 ms), na mesma ordem horária. A melhor mão sobe 4 ap com borda `gold500` (1 ap, por fora da carta); no assento do oponente, só a borda (§4.4). **"Melhor mão" é decisão do servidor** (`AGENTS.md` §4, regra 1): os vencedores do pote principal (`PotsAwarded.pots[0].winners`) que chegaram ao showdown; empate acende todos; vitória por W.O. (`byForfeit`) não acende ninguém. O cliente nunca compara mãos |
+| **Showdown** | As fechadas viram em sequência por assento (120 ms), na mesma ordem horária. Só no pagamento, a melhor mão sobe 4 ap com borda `gold500` (1 ap, por fora da carta); no assento do oponente, só a borda (§4.4). **"Melhor mão" é decisão do servidor** (`AGENTS.md` §4, regra 1): os vencedores do pote principal (`PotsAwarded.pots[0].winners`) que chegaram ao showdown; empate acende todos; vitória por W.O. (`byForfeit`) não acende ninguém. O cliente nunca compara mãos |
 
 ### 5.2 Números, fichas e tela
 
@@ -896,15 +903,17 @@ Física: `SpringSimulation` + `AnimationController.animateWith` (sem pacote extr
 ### 5.5 Acessibilidade de movimento
 - O ajuste "Reduzir movimento" (padrão = `MediaQuery.disableAnimations`) desliga idle, shake, tilt e `uTime`. Molas viram transições de 150 ms.
 - Ajuste "Vibração" (padrão ligado) desliga todos os haptics.
-- "Som", "Vibração" e "Reduzir movimento" valem no app inteiro (mesa, lobby e telas internas) e ficam guardados no aparelho (`shared_preferences`, nada vai ao servidor; o backup e a transferência entre aparelhos do Android ficam desligados, então eles não são restaurados num aparelho novo). São lidos antes do 1º quadro (espera máxima de 2 s); falha de leitura ou de gravação vale o padrão, sem travar o app. "Reduzir movimento" nunca mudado segue o sistema.
+- "Som", "Música", "Vibração" e "Reduzir movimento" valem no app inteiro (mesa, lobby e telas internas) e ficam guardados no aparelho (`shared_preferences`, nada vai ao servidor; o backup e a transferência entre aparelhos do Android ficam desligados, então eles não são restaurados num aparelho novo). São lidos antes do 1º quadro (espera máxima de 2 s); falha de leitura ou de gravação vale o padrão, sem travar o app. "Reduzir movimento" nunca mudado segue o sistema.
 - O sheet de ajustes é um só: abre pela barra superior da mesa e, fora dela, pelo Perfil. Não passa aberto de uma tela para a outra. Com ele aberto, o voltar do sistema (Android) fecha só o sheet, nos dois lugares: não sai da tela nem manda nada ao servidor.
 - Escala de texto limitada a 1,0–1,3 (`TextScaler.clamp`). O layout é testado nos dois extremos (MOB-03).
 
 ---
 
-## 6. Efeitos sonoros (SFX) do MVP
+## 6. Efeitos sonoros (SFX) e música
 
-Formato: OGG Vorbis, mono, 44,1 kHz, pico −1 dBFS, normalizado por volume percebido. Cada arquivo < 40 KB, total < 600 KB. Criados de forma original (síntese em geradores tipo sfxr/ChipTone + foley gravado). Licença e origem de cada um em `mobile/assets/LICENSES.md`. Reprodução com `audioplayers` (`AudioPool` para os sons repetitivos). Sem música no MVP.
+Formato: OGG Vorbis, mono, 44,1 kHz, pico −1 dBFS, normalizado por volume percebido. Cada arquivo < 40 KB, total < 600 KB. Os 17 efeitos originais aprovados pelo PO (D-305) substituem os 15 anteriores e acrescentam duas transições. Licença e origem em `mobile/assets/LICENSES.md`. Reprodução com `audioplayers`.
+
+**Luz na mata** (D-305). Trilha instrumental original, AAC estéreo, 48 kHz, em loop de 60 s, em volume de fundo. O ajuste persistente “Música” controla a trilha independentemente dos efeitos, sob o interruptor geral “Som”. Silenciar tudo preserva a preferência musical. Respeitar modo silencioso, pausar em segundo plano e retomar apenas se habilitada, sem sobrepor duas reproduções. Manter o clima tranquilo sem intensificar a música em função de perdas ou ganhos.
 
 | ID | Arquivo | Gatilho | Caráter | Variação |
 |---|---|---|---|---|
@@ -918,11 +927,13 @@ Formato: OGG Vorbis, mono, 44,1 kHz, pico −1 dBFS, normalizado por volume perc
 | `sfx_allin` | `allin.ogg` | All-in | Baque grave + fichas | — |
 | `sfx_turn` | `turn.ogg` | Início do seu turno | Ping curto de 2 notas | — |
 | `sfx_tick` | `tick.ogg` | 3, 2, 1 s do **seu** turno | Tique de relógio retrô | Pitch sobe a cada segundo (1,0 → 1,12 → 1,25) |
-| `sfx_win` | `win.ogg` | Você vence um pote | Arpejo chiptune de 900 ms | — |
+| `sfx_win` | `win.ogg` | Vitória local com ganho líquido positivo, no pagamento | Arpejo de madeira e vidro | — |
 | `sfx_bust` | `bust.ogg` | Seu estouro | Zumbido grave descendente, 400 ms | — |
 | `sfx_save` | `save.ogg` | −1 salva você do estouro | Sino suave ascendente | — |
 | `sfx_ui` | `ui_click.ogg` | Botões de UI fora da mesa | Clique de 30 ms | — |
 | `sfx_purchase` | `purchase.ogg` | Compra na loja / recompensa | Moeda + brilho | — |
+| `sfx_phase` | `phase.ogg` | Entrada em fase de apostas ou compras | Folhas e toque de madeira | — |
+| `sfx_reveal` | `reveal.ogg` | Revelação final em disputa | Folhas e brilho breve | — |
 
 No lobby, `sfx_ui` toca uma vez por toque em cada botão habilitado (salas, buy-in, atalhos, `JOGAR`, `CANCELAR`).
 
@@ -939,6 +950,7 @@ Ajustes: "Som" liga/desliga tudo (no sheet aberto pela engrenagem da mesa ou do 
 | Shader | ≤ 3 ms de GPU por frame |
 | Sprites decodificados | < 8 MB |
 | Assets do app (sprites + fontes + SFX) | < 2 MB |
+| Trilha musical (D-305) | Até 800 KB adicionais |
 | Rebuild por evento | Só os widgets do assento ou da área afetada (seletores Riverpod por assento) |
 
 ## Changelog
@@ -990,3 +1002,4 @@ Ajustes: "Som" liga/desliga tudo (no sheet aberto pela engrenagem da mesa ou do 
 | 2026-12-29 | D-296 | §2.7 (Marca): o ícone do app passa a ser o "Portal" (M4-T56), arte gerada pelo PO no Codex (regra 13, opção a); primeiro plano adaptativo e abertura só com recorte e redução dele, fundo `#031A17` tirado da arte | Mobile & Game Feel Dev (decisão do PO) |
 | 2026-12-30 | D-299 | Clareira aprovada pelo PO. Atualiza os cenários, a entrada por faixa de fichas, os retratos e as telas em §1, §2.2, §4.2 e §4.11. Tira a arte anterior (§3.3, §4.4 e §6): fichas, avatares, ícones dos botões, borda e partículas em sprite, a coroa do premiado e o botão de som da barra da mesa. | Mobile |
 | 2026-12-30 | D-302 | §4.7: no iPad, floresta, loja e lago deixam de esticar | Mobile & Game Feel Dev (pedido do PO) |
+| 2026-12-30 | D-305 | §§4.4, 5–7: anúncio de fase, revelação antes do resultado, saída por mão, 17 SFX e trilha da Clareira com ajuste próprio | Mobile & Game Feel Dev (prévia 3 aprovada pelo PO) |

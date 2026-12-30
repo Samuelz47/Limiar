@@ -19,6 +19,9 @@ public class RoundTripTests
         { "JoinMatchmaking", typeof(JoinMatchmakingCommand), $$"""{"commandId":"{{C}}","tier":"rookie","buyIn":600}""" },
         { "CancelMatchmaking", typeof(CancelMatchmakingCommand), $$"""{"commandId":"{{C}}"}""" },
         { "LeaveTable", typeof(LeaveTableCommand), $$"""{"commandId":"{{C}}","tableId":"tbl_8f3k2q"}""" },
+        { "SetLeaveAfterHand true (D-305)", typeof(SetLeaveAfterHandCommand), $$"""{"commandId":"{{C}}","tableId":"tbl_8f3k2q","handId":"{{H}}","enabled":true}""" },
+        { "SetLeaveAfterHand false (D-305)", typeof(SetLeaveAfterHandCommand), $$"""{"commandId":"{{C}}","tableId":"tbl_8f3k2q","handId":"{{H}}","enabled":false}""" },
+        { "LeaveSettledHand (D-305)", typeof(LeaveSettledHandCommand), $$"""{"commandId":"{{C}}","tableId":"tbl_8f3k2q","handId":"{{H}}"}""" },
         { "ChooseReveal", typeof(ChooseRevealCommand), $$"""{"commandId":"{{C}}","tableId":"tbl_8f3k2q","handId":"{{H}}","slot":2}""" },
         { "PlaceBet raise", typeof(PlaceBetCommand), $$"""{"commandId":"{{C}}","tableId":"tbl_8f3k2q","handId":"{{H}}","turnId":57,"action":"raise","amount":120}""" },
         { "PlaceBet allIn (amount omitido)", typeof(PlaceBetCommand), $$"""{"commandId":"{{C}}","tableId":"tbl_8f3k2q","handId":"{{H}}","turnId":57,"action":"allIn"}""" },
@@ -67,7 +70,9 @@ public class RoundTripTests
           """{"limit":9,"hands":[{"seat":0,"cards":[{"faceUp":true,"value":2,"origin":"showdown"},{"faceUp":true,"value":5,"origin":"reveal"},{"faceUp":true,"value":1,"origin":"showdown"},{"faceUp":true,"value":1,"origin":"hit"}],"total":9,"busted":false,"cardCount":4,"rank":1}]}""" },
         { "PotsAwarded", typeof(PotsAwardedPayload),
           """{"byForfeit":false,"pots":[{"index":0,"amount":250,"eligibleSeats":[0,1],"winners":[{"seat":0,"amount":125},{"seat":1,"amount":125}]}],"stacks":[{"seat":0,"stack":505},{"seat":1,"stack":125}]}""" },
-        { "HandEnded", typeof(HandEndedPayload), """{"nextHandAt":1796320861000,"payoutAt":1796320859000}""" },
+        { "PotsAwarded com results (D-305)", typeof(PotsAwardedPayload),
+          """{"byForfeit":false,"pots":[{"index":0,"amount":250,"eligibleSeats":[0,1],"winners":[{"seat":0,"amount":125},{"seat":1,"amount":125}]}],"stacks":[{"seat":0,"stack":505},{"seat":1,"stack":125}],"results":[{"seat":0,"contributed":125,"received":125,"net":0,"stackBeforePayout":380,"outcome":"Split"},{"seat":1,"contributed":125,"received":125,"net":0,"stackBeforePayout":0,"outcome":"Split"}]}""" },
+        { "HandEnded", typeof(HandEndedPayload), """{"nextHandAt":1796320861000,"payoutAt":1796320858000}""" },
         { "AfkStrike", typeof(AfkStrikePayload), """{"seat":3,"strikes":1}""" },
         { "PlayerRemoved", typeof(PlayerRemovedPayload), """{"seat":3,"reason":"sessionReplaced"}""" },
         { "RebuyOffer", typeof(RebuyOfferPayload), """{"deadline":1796320871000,"min":200,"max":1000,"walletBalance":3150}""" },
@@ -94,12 +99,20 @@ public class RoundTripTests
            "reveal":{"deadline":1796320810123,"readySeats":[0,3],"yourChoice":{"slot":1}},
            "currentBet":0,"ending":null}
           """ },
-        // P-710 (§3.6 ending): mão liquidada.
+        // P-710 (§3.6 ending) e D-305 (results + leaveAfterHand): mão liquidada.
         { "TableSnapshot Showdown", typeof(TableSnapshotPayload),
           """
           {"protocolVersion":1,"tier":"rookie","ante":10,"phase":"Showdown","step":null,"buttonSeat":4,"handNumber":418,"limit":9,"deckCount":14,"yourSeat":0,
            "seats":[{"seat":2,"status":"empty"}],"pots":[],"turn":null,"reveal":null,"currentBet":0,
-           "ending":{"payoutAt":1796320803000,"nextHandAt":1796320805000}}
+           "ending":{"payoutAt":1796320803000,"nextHandAt":1796320806000}}
+          """ },
+        { "TableSnapshot Showdown D-305", typeof(TableSnapshotPayload),
+          """
+          {"protocolVersion":1,"tier":"rookie","ante":10,"phase":"Showdown","step":null,"buttonSeat":4,"handNumber":418,"limit":9,"deckCount":14,"yourSeat":0,
+           "seats":[{"seat":2,"status":"empty"}],"pots":[],"turn":null,"reveal":null,"currentBet":0,
+           "ending":{"payoutAt":1796320803000,"nextHandAt":1796320806000},
+           "results":[{"seat":0,"contributed":125,"received":125,"net":0,"stackBeforePayout":380,"outcome":"Split"},{"seat":1,"contributed":125,"received":125,"net":0,"stackBeforePayout":0,"outcome":"Split"}],
+           "leaveAfterHand":true}
           """ },
         { "reveal sem escolha ainda", typeof(RevealWindowDto), """{"deadline":1796320810123,"readySeats":[3],"yourChoice":{"slot":null}}""" },
         { "reveal fora da mão", typeof(RevealWindowDto), """{"deadline":1796320810123,"readySeats":[],"yourChoice":null}""" },

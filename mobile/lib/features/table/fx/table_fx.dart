@@ -17,6 +17,7 @@ import '../../../contracts/contracts.dart';
 import '../../../core/audio/sfx_service.dart';
 import '../../../core/pixel/pixel.dart';
 import '../layout/table_clock.dart';
+import '../state/table_reducer.dart' show TablePhases;
 import '../state/table_state.dart';
 import '../state/table_store.dart';
 import 'animation_queue.dart';
@@ -194,11 +195,22 @@ class TableFxState extends ConsumerState<TableFx>
       return;
     }
     final e = after.lastEvent;
-    if (e == null || identical(e, before?.lastEvent)) return;
-    if (e.payload is TableSnapshotPayload) {
+    if (e != null &&
+        !identical(e, before?.lastEvent) &&
+        e.payload is TableSnapshotPayload) {
+      // Reconexão/Resync: restaura o visual sem repetir som nem movimento.
       queue.clear();
       return;
     }
+    // Passagem ao vivo de Showdown → Payout quando o relógio do servidor atinge `payoutAt`
+    // (não há evento novo; a fila de animação nunca segura a mudança de fase, D-305).
+    if (before != null &&
+        before.view.phase == TablePhases.showdown &&
+        after.view.phase == TablePhases.payout) {
+      queue.add(payoutBeatFor(after, immediate: true));
+      return;
+    }
+    if (e == null || identical(e, before?.lastEvent)) return;
     final beat = beatFor(before, after);
     if (beat != null) queue.add(beat);
   }
@@ -234,11 +246,10 @@ class TableFxState extends ConsumerState<TableFx>
         if (!controller.reduceMotion) _startShake(cue);
       case PulseCue():
         _startPulse(cue);
-      case ChipFlightCue() ||
-          SparksCue() ||
-          LimitRollCue() ||
-          ToastCue() ||
-          SavedGlowCue():
+      case ChipFlightCue() || SparksCue():
+        // Com movimento reduzido, sem voos de ficha nem partículas (docs/05 §4.4, D-305).
+        if (!controller.reduceMotion) controller.emit(cue);
+      case LimitRollCue() || ToastCue() || SavedGlowCue():
         controller.emit(cue);
     }
   }

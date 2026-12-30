@@ -14,6 +14,8 @@ namespace Limiar.Server.Hubs;
 /// dele). <c>Queued</c> é sucesso sem <c>stateVersion</c>: o snapshot chega quando o Matchmaker sentar (listener).</item>
 /// <item><c>LeaveTable</c> e <c>Rebuy</c> → Matchmaker (cash-out e débito na carteira pelo ledger; recompra direta no
 /// actor criaria fichas sem débito). A recompra leva o <c>commandId</c> como chave até o ledger (M4-T18).</item>
+/// <item><c>LeaveSettledHand</c> → Matchmaker, como a saída normal; <c>SetLeaveAfterHand</c> → actor. Mão, fase e ocupante
+/// são conferidos na fila da mesa (D-305), sem a janela descrita abaixo.</item>
 /// <item><c>ChooseReveal</c>/<c>PlaceBet</c>/<c>HitOrStay</c> → actor da mesa, depois de conferir que o <c>handId</c> é
 /// o da mão atual (<c>STALE_TURN</c> sem efeito, 04 A1 regra 3) e que o assento ainda é do mesmo ocupante.</item>
 /// </list>
@@ -50,6 +52,14 @@ public sealed class TableGateway(Matchmaker matchmaker, TableRegistry tables, Sn
                     return UserOf(seat) is { } leaving
                         ? From(await matchmaker.LeaveAsync(leaving).ConfigureAwait(false))
                         : GatewayResult.Fail(ErrorCodes.NotSeated);
+
+                case LeaveSettledHand settled:
+                    return UserOf(seat) is { } user
+                        ? From(await matchmaker.LeaveSettledHandAsync(user, seat.TableId, seat.PlayerId, settled.HandId).ConfigureAwait(false))
+                        : GatewayResult.Fail(ErrorCodes.NotSeated);
+
+                case SetLeaveAfterHand mark:
+                    return await SetLeaveAfterHandAsync(seat, mark).ConfigureAwait(false);
 
                 case Rebuy rebuy:
                     // C1 (M4-T18): o commandId tipado do hub vira a chave da recompra no ledger, montada no Matchmaker.
@@ -134,6 +144,21 @@ public sealed class TableGateway(Matchmaker matchmaker, TableRegistry tables, Sn
         catch (TableBusyException)
         {
             return GatewayResult.Fail(ErrorCodes.RateLimited); // teto da fila (P-03 b): a mesa não viu o comando
+        }
+    }
+
+    private async Task<GatewayResult> SetLeaveAfterHandAsync(SeatLocation seat, SetLeaveAfterHand mark)
+    {
+        if (tables.GetActor(seat.TableId) is not { } actor)
+            return GatewayResult.Fail(ErrorCodes.NotSeated);
+        try
+        {
+            var result = await actor.SetLeaveAfterHandAsync(seat.Seat, seat.PlayerId, mark.HandId, mark.Enabled).ConfigureAwait(false);
+            return GatewayResult.FromTable(result, actor.Current.StateVersion);
+        }
+        catch (TableBusyException)
+        {
+            return GatewayResult.Fail(ErrorCodes.RateLimited);
         }
     }
 

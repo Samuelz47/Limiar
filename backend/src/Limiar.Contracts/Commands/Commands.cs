@@ -9,6 +9,10 @@ public sealed record CancelMatchmakingCommand(Guid CommandId);
 
 public sealed record LeaveTableCommand(Guid CommandId, string TableId);
 
+public sealed record SetLeaveAfterHandCommand(Guid CommandId, string TableId, Guid HandId, bool Enabled);
+
+public sealed record LeaveSettledHandCommand(Guid CommandId, string TableId, Guid HandId);
+
 public sealed record ChooseRevealCommand(Guid CommandId, string TableId, Guid HandId, int Slot);
 
 /// <param name="Amount">`bet`/`raise`: total da aposta do jogador na rodada. Omitido nas demais ações.</param>

@@ -180,8 +180,34 @@ public static class Invariants
                     var stateSum = h.Pots.Sum(p => p.Amount);
                     if (stateSum != contrib)
                         v.Add(new("INV-03", $"Potes da mão liquidada ({stateSum}) ≠ Σ handContrib ({contrib})."));
+                    CheckResults(a, h, v);
                     break;
             }
+        }
+    }
+
+    /// <summary>CASH-06 (01 §10, D-305): resumo congelado na liquidação, <c>Σ net = 0</c> e conservação por assento.</summary>
+    private static void CheckResults(PotsAwarded a, HandState h, List<Violation> v)
+    {
+        if (!a.Results.SequenceEqual(h.Results))
+            v.Add(new("CASH-06", "PotsAwarded.Results difere de HandState.Results."));
+        if (!a.Results.Select(r => r.Seat).SequenceEqual(h.ActionOrder))
+            v.Add(new("CASH-06", "Ordem dos assentos em Results ≠ ActionOrder."));
+        var netSum = a.Results.Sum(r => r.Net);
+        if (netSum != 0)
+            v.Add(new("CASH-06", $"Σ net ({netSum}) ≠ 0."));
+        var finalStacks = a.Stacks.ToDictionary(s => s.Seat, s => s.Amount);
+        foreach (var r in a.Results)
+        {
+            var p = h.Players[r.Seat];
+            if (r.Contributed != p.HandContrib || r.StackBeforePayout != p.Stack)
+                v.Add(new("CASH-06", $"Assento {r.Seat}: contributed/stackBeforePayout não batem com PlayerHand."));
+            if (r.Net != r.Received - r.Contributed)
+                v.Add(new("CASH-06", $"Assento {r.Seat}: net ({r.Net}) ≠ received ({r.Received}) - contributed ({r.Contributed})."));
+            if (r.StackBeforePayout + r.Received != finalStacks[r.Seat])
+                v.Add(new("CASH-06", $"Assento {r.Seat}: stackBeforePayout ({r.StackBeforePayout}) + received ({r.Received}) ≠ stack final ({finalStacks[r.Seat]})."));
+            if (p.Folded && r.Outcome != SeatOutcome.Fold)
+                v.Add(new("CASH-06", $"Assento {r.Seat} desistiu, mas outcome = {r.Outcome}."));
         }
     }
 

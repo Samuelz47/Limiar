@@ -57,8 +57,11 @@ flutter:
     - assets/sprites/rewards/
     # Prints do próprio app no tutorial (docs/05 §4.11.3, M4-T52).
     - assets/tutorial/
-    # Os 15 SFX do MVP (docs/05 §6, M3-T14), tocados pelo SfxService (M3-T10). Um por arquivo para
-    # `sources.json` (origem de cada take) ficar fora do bundle.
+    # Trilha "Luz na mata" (docs/05 §6, D-305), tocada pelo MusicService. Listada por arquivo para
+    # `sources.json` ficar fora do bundle.
+    - assets/music/luz_na_mata.m4a
+    # Os 17 SFX (docs/05 §6, D-305), tocados pelo SfxService. Um por arquivo para `sources.json`
+    # (origem de cada um) ficar fora do bundle.
     - assets/sfx/shuffle.ogg
     - assets/sfx/deal.ogg
     - assets/sfx/flip.ogg
@@ -74,3 +77,5 @@ flutter:
     - assets/sfx/save.ogg
     - assets/sfx/ui_click.ogg
     - assets/sfx/purchase.ogg
+    - assets/sfx/phase.ogg
+    - assets/sfx/reveal.ogg

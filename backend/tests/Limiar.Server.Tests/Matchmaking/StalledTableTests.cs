@@ -231,8 +231,8 @@ public abstract class StalledTableScenarios
     [Fact]
     public async Task Table_coming_back_exactly_at_the_deadline_has_one_outcome()
     {
-        // espera curta: as 12 voltas terminam antes de os bots entrarem (`Matchmaker.BotFillDelayMs`)
-        const long shortWaitMs = 400;
+        // espera curta: as 12 voltas terminam antes de os bots entrarem (`Matchmaker.BotFillDelayMs` = 3 s)
+        const long shortWaitMs = 200;
         await using var rig = await CreateAsync(options: new MatchmakingOptions { TableWaitMs = (int)shortWaitMs });
         var h = rig.H;
         var a = await h.SeatAsync(NewUser(), buyIn: 200);

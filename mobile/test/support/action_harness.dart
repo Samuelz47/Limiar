@@ -108,6 +108,18 @@ class FakeCommands implements TableCommands {
     'tableId': tableId,
     'amount': amount,
   });
+
+  @override
+  Future<CommandAck> setLeaveAfterHand({
+    required String commandId,
+    required String tableId,
+    required String handId,
+    required bool enabled,
+  }) => _answer('setLeaveAfterHand', commandId, <String, Object?>{
+    'tableId': tableId,
+    'handId': handId,
+    'enabled': enabled,
+  });
 }
 
 class _FixedStore extends TableStore {

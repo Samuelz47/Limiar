@@ -23,7 +23,7 @@ namespace Limiar.Server.Tables;
 /// automático da mão com ≥ 4 prontos.</item>
 /// </list>
 /// Os eventos de cada comando aplicado saem, na ordem, por <see cref="ITableEventSink"/>. Fluxos de dinheiro
-/// (sair, recompra, livro de fichas) ficam em <c>TableActor.Cash.cs</c>; o teto do que vem do cliente, em
+/// (sair, recompra, livro de fichas) ficam em <c>TableActor.Cash.cs</c>; a saída por mão, em <c>TableActor.Leave.cs</c>; o teto do que vem do cliente, em
 /// <c>TableActor.Inbox.cs</c>.
 /// </summary>
 public sealed partial class TableActor : IAsyncDisposable
@@ -335,6 +335,7 @@ public sealed partial class TableActor : IAsyncDisposable
         var state = _current.State;
         if (state.Phase != TablePhase.HandComplete || state.HandNumber != due.HandNumber)
             return;
+        LeaveMarked(At(due.DueAtMs)); // D-305: antes da limpeza, em todos os caminhos (drain e troca de bot também)
         if (_draining)
         {
             Apply(new HandCleanup(), At(due.DueAtMs));
@@ -425,6 +426,7 @@ public sealed partial class TableActor : IAsyncDisposable
         var result = TableEngine.Apply(_current.State, command, EngineContext.Create(_services.GameRng, nowMs));
         if (!result.Ok)
             return result;
+        result = result with { State = DropDeadMarks(result.State) };
 
         var firstVersion = _current.StateVersion + 1;
         Volatile.Write(ref _current, _current with

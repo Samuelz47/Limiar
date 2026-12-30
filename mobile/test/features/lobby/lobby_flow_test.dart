@@ -73,9 +73,13 @@ void main() {
     await tester.pump();
   }
 
-  /// Senta numa mesa com mão em curso (jogador no assento 0).
+  /// Senta numa mesa com mão em curso (jogador no assento 0). Sem `leaveAfterHand` para exercitar
+  /// o fluxo legado de confirmação (`LeaveTable`, P-54); o fluxo protegido da D-305 tem cobertura
+  /// dedicada em `mob15_d305_test.dart`.
   Future<void> seat(WidgetTester tester) async {
-    transport.push(playingFrame(1));
+    final frame = playingFrame(1);
+    (frame['payload'] as Map<String, dynamic>).remove('leaveAfterHand');
+    transport.push(frame);
     await tester.pump();
   }
 

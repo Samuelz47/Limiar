@@ -60,6 +60,7 @@ NESTED_NAMES = {
     "event.PotsAwarded.pots[]": "PotAwardDto",
     "event.PotsAwarded.pots[].winners[]": "PotWinnerDto",
     "event.PotsAwarded.stacks[]": "StackDto",
+    "event.PotsAwarded.results[]": "HandResultDto",
     "event.ShowdownRevealed.hands[]": "ShowdownHandDto",
     "event.TableSnapshot.private.turn": "TurnDto",
     "event.TableSnapshot.private.reveal": "RevealWindowDto",

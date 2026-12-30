@@ -131,6 +131,8 @@ pote         = Σ handContrib de todos (antes + apostas, inclusive as da rodada 
 - Revela as 2 cartas fechadas de todos os não desistentes, ao mesmo tempo.
 - Status de estouro e totais **nunca** são enviados antes do showdown (dependem de cartas ocultas).
 
+**Ritmo da mão (D-305).** O servidor liquida a mão assim que termina a decisão. Durante 3 s as cartas reveladas ficam disponíveis para contar, sem soma alheia, destaque do vencedor, som de vitória ou fichas finais na tela. Depois o resultado fica visível por 3 s. Exemplo: se a última ação ocorreu às 12:00:00, o resultado aparece às 12:00:03 e a limpeza ocorre às 12:00:06. Por desistência dos adversários, não há revelação. O resultado aparece às 12:00:00 e a limpeza ocorre às 12:00:03. Os prazos de ação e recompra permanecem iguais.
+
 ### 5.5 Baralho vazio
 - Se o baralho acabar durante as compras, a fase termina imediatamente e quem não parou é tratado como `Stay`.
 
@@ -178,6 +180,8 @@ key(p) = ( T ≤ L ? 0 : 1,          // válidas antes de estouradas
 | Evento | Regra |
 |---|---|
 | Entrar | Buy-in entre o mínimo e o máximo da sala (`02`). Joga a partir da próxima mão |
+| Sair ao fim (D-305) | O jogador continua na mão, inclusive se estiver all-in. Pode marcar ou desmarcar até a limpeza, enquanto for o ocupante da mesma mão. Marcado, recebe o resultado e sai com o stack final antes do próximo ante, mesmo se tiver zerado. A marca vale só para essa mão e não suspende a regra de AFK |
+| Sair no intervalo (D-305) | Saída imediata vinculada à mão liquidada. Pedido que chegue durante outra mão não causa desistência e não movimenta fichas |
 | Sair entre mãos | Stack volta para a carteira na hora |
 | Sair durante a mão | Fold imediato se ainda não desistiu. O stack restante volta para a carteira. O assento fica livre ao fim da mão |
 | Stack 0 ao fim da mão | Fica "sentado fora" e recebe `RebuyOffer` (10 s). Sem recompra → removido da mesa |
@@ -265,7 +269,7 @@ Regras de arredondamento e segurança:
 
 ### 9.5 Tempo dos bots: o que se aceita (P-06, D-225)
 
-**Fica como está na v1.0:** o bot age entre 2,0 e 4,0 s (`bots.json` `thinkTimeMs`), não estoura o tempo, e a mesa só recebe bots 5 s depois do 1º humano sentado (até 4 assentos, `03` §4).
+**Fica como está na v1.0:** o bot age entre 2,0 e 4,0 s (`bots.json` `thinkTimeMs`), não estoura o tempo, e a mesa só recebe bots 3 s depois do 1º humano sentado (até 4 assentos, `03` §4).
 
 Um jogador atento pode desconfiar de quais assentos são bots (ex.: um assento que em 20 ações nunca passou de 4,0 s nem agiu antes de 2,0 s). Aceitamos porque o jogo já diz que há bots (`docs/release/faq.md`), nenhuma informação oculta vaza (o bot vê só a projeção do assento) e disfarçar exigiria código, com AFK falso ou esperas longas que atrasam a mesa de todos.
 
@@ -306,6 +310,10 @@ function Distribute(pots, ranking):
 Invariante: `Σ pots.amount == Σ handContrib` e `Σ pagamentos == Σ pots.amount`.
 
 **Quem sai da mão fora da vez** (sair durante a mão ou remoção AFK, §7–§8, D-016): dá fold mesmo com Check disponível e as fichas já colocadas ficam no pote como dinheiro morto. A aposta dele nunca volta como "não paga". Se ele era o maior contribuinte, `BuildPots` inclui também o nível da maior contribuição não desistente; o que passar desse nível entra no último pote (ramo `eligible is empty`). Na janela de escolha, ele ainda mostra 1 carta (escolhida ou aleatória, sem strike). Se a ação automática que deu o 2º strike encerrou a mão, a mão é liquidada antes e o cash-out leva o stack final.
+
+**Resumo por assento (D-305).** A variação da mão é o recebido em todos os potes menos a contribuição efetiva, depois das devoluções. Quem desistiu tem resultado `Fold`. Quem venceu ao menos um pote sozinho tem `Win`. Quem só ganhou em divisão tem `Split`. Os demais têm `Loss`. É uma classificação para apresentação, sem alterar ranking ou distribuição. Ganhar um pote não implica lucro. No exemplo 1, D ganha 200, contribuiu com 260 e termina com −60 (`Win`). No exemplo 2, A recebe 103 e fica com +58 (`Split`), B recebe 327 e fica com +207 (`Win`) e E fica com −25 (`Fold`).
+
+**Exemplo de saída ao fim.** Com 700, colocando 120 e recebendo 360, o jogador termina com 940 (+240). Se marcou a saída, as 940 voltam à carteira antes do próximo ante de 10. Se cancelou a tempo e a mesa está pronta, começa a mão seguinte com 940 e paga o ante normalmente.
 
 ### Exemplo 1 — 4 jogadores, dois all-ins (teste POT-01)
 Ante 10, `L = 10`. Stacks iniciais: A 60, B 160, C 400, D 400. Contribuições finais na mão: A 60 (all-in), B 160 (all-in), C 260, D 260.
@@ -373,3 +381,4 @@ Apostas 2: C aposta 300. D (stack 120) dá all-in de 120. Todos os outros desist
 | 2026-12-26 | D-228 | §5.2.1: conta dos atalhos ½ POTE e POTE (P-40), com exemplo numérico (BET-11). Proposta do Backend, vale com o merge do PO; nenhuma regra de aposta muda | Backend & Engine Dev |
 | 2026-12-26 | D-225 | Regras paradas: §8 e §8.1, mão anulada com saída não devolve a contribuição de quem saiu (P-79); §9.5, tempo dos bots e preenchimento aceitos na v1.0 (P-06). Nenhuma regra muda no código | Game Designer |
 | 2026-12-26 | D-237 | Espera antes dos bots: de 10 s para 5 s (decisão do PO) | Game Designer (decisão do PO) |
+| 2026-12-30 | D-305 | §§5.4, 8, 9 e 10. Espera de 3 s pelos bots, contagem de 3 s e resultado de 3 s, resumo por assento e saída protegida por mão | Game Designer (prévia 3 aprovada pelo PO) |
