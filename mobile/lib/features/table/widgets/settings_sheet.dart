@@ -1,4 +1,4 @@
-/// Ajustes da mesa (`docs/05` §5.5 e §6): "Som", "Vibração" e "Reduzir movimento", num sheet que
+/// Ajustes (`docs/05` §5.5 e §6): "Som", "Música", "Vibração" e "Reduzir movimento", num sheet que
 /// sobe do pé da tela sobre um véu (mesmo padrão dos sheets de aposta). Abre pelo botão de ajustes
 /// da barra superior da mesa e, fora dela, pelo do Perfil (P-422): o mesmo sheet nos dois lugares.
 library;
@@ -20,6 +20,7 @@ abstract final class SettingsKeys {
   static const Key sheet = Key('settings-sheet');
   static const Key scrim = Key('settings-scrim');
   static const Key sound = Key('settings-sound');
+  static const Key music = Key('settings-music');
   static const Key vibration = Key('settings-vibration');
   static const Key reduceMotion = Key('settings-reduce-motion');
   static const Key close = Key('settings-close');
@@ -110,6 +111,12 @@ class SettingsSheet extends ConsumerWidget {
             key: SettingsKeys.sound,
             label: 'SOM: ${onOff(s.sound)}',
             onTap: () => tap(() => ctl.setSound(!s.sound)),
+          ),
+          gap,
+          ActionButton(
+            key: SettingsKeys.music,
+            label: 'MÚSICA: ${onOff(s.music)}',
+            onTap: () => tap(() => ctl.setMusic(!s.music)),
           ),
           gap,
           ActionButton(

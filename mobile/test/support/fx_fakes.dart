@@ -1,4 +1,5 @@
 import 'package:limiar/contracts/contracts.dart';
+import 'package:limiar/core/audio/music_service.dart';
 import 'package:limiar/core/audio/sfx_service.dart';
 import 'package:limiar/features/table/fx/haptics.dart';
 import 'package:limiar/features/table/fx/juice_cues.dart';
@@ -21,6 +22,26 @@ class RecordingSfxBackend implements SfxBackend {
 
   @override
   Future<void> dispose() async {}
+}
+
+/// Backend da trilha que grava os pedidos e permite simular áudio de outro app.
+class RecordingMusicBackend implements MusicBackend {
+  final List<String> calls = <String>[];
+  bool otherAudio = false;
+
+  bool get playing => calls.lastOrNull == 'start';
+
+  @override
+  Future<void> start() async => calls.add('start');
+
+  @override
+  Future<void> pause() async => calls.add('pause');
+
+  @override
+  Future<bool> otherAudioPlaying() async => otherAudio;
+
+  @override
+  Future<void> dispose() async => calls.add('dispose');
 }
 
 /// Saída de haptics que grava cada impacto.

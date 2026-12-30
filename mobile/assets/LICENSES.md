@@ -129,18 +129,16 @@ As imagens abaixo foram geradas com OpenAI Image Generation a partir de referên
 |---|---|
 | `sprites/backs/back_{matte_gold,stained_glass,constellation}.png` e respectivos `_mini.png` | 112×160 e 56×80 |
 
-## SFX gerados por IA (M3-T14)
+## Efeitos sonoros e trilha (D-305, 2026-12-30)
 
 | Arquivos | Origem |
 |---|---|
-| `sfx/*.ogg` (15) | Gerados na GPU do PO com o pipeline `tools/sfx-pipeline/` e escolhidos por curadoria humana |
+| `sfx/*.ogg` (17) | Gerados com o OpenAI Sound a partir de descrições originais, sem gravação de terceiros como referência; aprovados pelo PO. Substituem os 15 SFX da M3-T14 (Stable Audio 3), que não vão mais no app |
+| `music/luz_na_mata.m4a` ("Luz na mata", 60 s em loop) | Idem |
 
-- Modelo: Stable Audio 3 Small-SFX (`stabilityai/stable-audio-3-small-sfx`, Stability AI, **Stability AI Community License**). As saídas do modelo pertencem ao Limiar (§4.c.iii) e não são "Derivative Work" (§5): o app não redistribui o modelo, então não leva NOTICE nem "Powered by Stability AI". Uso comercial exige registro em stability.ai/community-license e receita anual < US$ 1 milhão. Código de inferência: `Stability-AI/stable-audio-3`, commit fixado no `tools/sfx-pipeline/pyproject.toml`.
-- Licença oficial: https://stability.ai/community-license-agreement
-- **Registro do uso comercial: feito pelo PO em 2026-12-24** (D-194; a página confirmou "Community License has been successfully activated"; o PO guarda o print, fora do repositório).
-- Prompts originais (`tools/sfx-pipeline/sfx_manifest.json`), sem marca, jogo ou programa existente.
-- Origem por arquivo (seed, prompt, take, commit): `sfx/sources.json`, gravado por `process.py --install`.
-- Pós-processamento: ffmpeg (mono, 44,1 kHz, corte de silêncio, volume percebido BS.1770, pico −1 dBFS, OGG Vorbis).
+- Edição local: cortes, filtros, níveis, sobreposição, ambiência e emenda do loop. SFX em OGG Vorbis mono, 44,1 kHz; trilha em AAC estéreo, 48 kHz.
+- Termos: os Termos de Uso da OpenAI citados em "Ícone do app", acima ("Ownership of content" e "Similarity of content"): a OpenAI cede ao usuário os direitos que tiver sobre o Output, e o mesmo ou parecido pode ser gerado para outras pessoas. **Não há promessa de exclusividade** nem de proteção por direito autoral. O tipo de conta usada pelo PO e eventuais termos próprios do Sound não foram conferidos.
+- Origem por arquivo (gatilho, duração, tamanho, SHA-256): `sfx/sources.json` e `music/sources.json`, fora do bundle. As descrições usadas não foram registradas no repositório.
 
 ## Fontes (M3-T2)
 

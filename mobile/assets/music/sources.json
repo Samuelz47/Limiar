@@ -1,0 +1,15 @@
+{
+  "luz_na_mata.m4a": {
+    "id": "luz_na_mata",
+    "title": "Luz na mata",
+    "trigger": "trilha em loop",
+    "tool": "OpenAI Sound",
+    "origin": "Gerado a partir de descrição original, sem gravação de terceiros como referência. Aprovado pelo PO (D-305).",
+    "prompt_record": "não registrado no repositório",
+    "license": "ver mobile/assets/LICENSES.md (sem garantia de exclusividade)",
+    "processing": "edição local: níveis, filtros, ambiência de floresta e emenda do loop; AAC estéreo 48 kHz",
+    "duration_ms": 60000,
+    "size_bytes": 732800,
+    "sha256": "97680d818c579a368285ad455ee18cc87dbad8bf32f358573f307ae7077651f0"
+  }
+}
