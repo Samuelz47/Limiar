@@ -82,6 +82,17 @@ const List<_Target> _storeTargets = <_Target>[
     height: 2868,
   ),
   _Target(
+    label: 'iphone-medio',
+    dir: '../art/loja/apple/iphone-medio',
+    spec: CaptureSpec(
+      Size(402, 874),
+      3,
+      safe: EdgeInsets.only(top: 62, bottom: 34),
+    ),
+    width: 1206,
+    height: 2622,
+  ),
+  _Target(
     label: 'ipad',
     dir: '../art/loja/apple/ipad',
     spec: CaptureSpec(

@@ -8,7 +8,7 @@
 
 | Campo | Texto | Limite |
 |---|---|---|
-| Nome | **Limiar** | 30 caracteres |
+| Nome | **Limiar** no Google Play; **Limiar: Pare no Limite** na App Store, onde "Limiar" já está em uso (decisão do PO). No aparelho, o app se chama Limiar nas duas | 30 caracteres |
 | Desenvolvedor (nome de estúdio) | **Mast Studio** (na Apple e no Play, a conta pessoal mostra o nome legal, não o do estúdio: P-538) | — |
 | Subtítulo (App Store) | Pare no limite. Blefe na mesa. | 30 |
 | Descrição curta (Google Play) | Jogo de cartas online: arrisque, blefe e pare no limite. Só maiores de 18. | 80 |
@@ -116,7 +116,8 @@ As mesmas 6 telas do Play (`01_puxar_ou_parar.png` a `06_mesas.png`), na mesma o
 
 | Pasta | Dispositivo | Formato | Área segura simulada |
 |---|---|---|---|
-| `art/loja/apple/iphone/` | iPhone de 6,9" (440×956 dp a 3×) | 1320×2868 | 62 dp topo, 34 dp base |
+| `art/loja/apple/iphone-medio/` | iPhone de 6,3" (402×874 dp a 3×), **o tamanho obrigatório** no App Store Connect | 1206×2622 | 62 dp topo, 34 dp base |
+| `art/loja/apple/iphone/` | iPhone de 6,9", tamanho grande, opcional (440×956 dp a 3×) | 1320×2868 | 62 dp topo, 34 dp base |
 | `art/loja/apple/ipad/` | iPad de 13" (1032×1376 dp a 2×) | 2064×2752 | 24 dp topo, 20 dp base |
 
 ### Site (`art/loja/site/`)
@@ -142,7 +143,7 @@ Versões reduzidas e nítidas (360×640 dp a 1,5×), geradas pelo mesmo gerador:
 7. Recurso gráfico A: floresta com o portal, logo Limiar, frase Pare no limite e cartas 3, 4 e 2 somando 9.
 8. Recurso gráfico B: logo Limiar e quatro guardiões em volta da mesa de pedra com limite 10.
 
-**Como as imagens diferem do aparelho:** saem do gerador em teste, não de um aparelho real. Não há barra de status nem barra de navegação do sistema; no iPhone (440×956 dp a 3×) e no iPad (1032×1376 dp a 2×), a área segura é simulada por `MediaQuery` (no Play e no site é 360×640 dp a 3× e 1,5×, sem recortes). Os cenários da Clareira (água, portal, velas, partículas) e as cartas ficam parados ("Reduzir movimento"). Os nomes dos jogadores e o saldo vêm de cenas fixas em `store_scenes.dart`, sem dados pessoais.
+**Como as imagens diferem do aparelho:** saem do gerador em teste, não de um aparelho real. Não há barra de status nem barra de navegação do sistema; no iPhone (402×874 e 440×956 dp a 3×) e no iPad (1032×1376 dp a 2×), a área segura é simulada por `MediaQuery` (no Play e no site é 360×640 dp a 3× e 1,5×, sem recortes). Os cenários da Clareira (água, portal, velas, partículas) e as cartas ficam parados ("Reduzir movimento"). Os nomes dos jogadores e o saldo vêm de cenas fixas em `store_scenes.dart`, sem dados pessoais.
 
 **Como refazer** (quando a mesa, o lobby, a loja ou as recompensas mudarem de cara), em `mobile/`:
 
@@ -156,7 +157,7 @@ Para refazer o ícone de 512×512 a partir da arte-mestre:
 sips -z 512 512 ../art/app_icon_master.png --out ../art/loja/play/icone_512.png
 ```
 
-O gerador fica em `mobile/tool/store_images/`, fora de `test/`: o `flutter test` comum e o CI não o rodam. Depois de refazer, **abrir cada imagem** e conferir com `sips -g pixelWidth -g pixelHeight -g hasAlpha ../art/loja/play/*.png ../art/loja/apple/iphone/*.png ../art/loja/apple/ipad/*.png ../art/loja/site/*.png`. As cenas estão em `store_scenes.dart`, com a conta da mesa.
+O gerador fica em `mobile/tool/store_images/`, fora de `test/`: o `flutter test` comum e o CI não o rodam. Depois de refazer, **abrir cada imagem** e conferir com `sips -g pixelWidth -g pixelHeight -g hasAlpha ../art/loja/play/*.png ../art/loja/apple/iphone*/*.png ../art/loja/apple/ipad/*.png ../art/loja/site/*.png`. As cenas estão em `store_scenes.dart`, com a conta da mesa.
 
 ## Outras imagens (falta produzir)
 
@@ -164,7 +165,7 @@ O gerador fica em `mobile/tool/store_images/`, fora de `test/`: o `flutter test`
 |---|---|---|
 | Captura da tela de compra (revisão de cada produto na Apple) | 1 por produto de compra, do app real (regra 2.3.2: mostrar "compra no app") | 4 ⏳ |
 
-As capturas de iPhone 6,9", iPad 13", Google Play e o ícone de 512×512 já estão em `art/loja/`. Em 1 e 2, **evitar o seletor de valor de aposta aberto** (a Apple pede imagens que sirvam a todas as idades, regra 2.3.8). A Apple também pede que as imagens deixem claro o que é pago (2.3.2): a captura da loja de fichas, se usada, mostra "compra no app".
+As capturas de iPhone 6,3" e 6,9", iPad 13", Google Play e o ícone de 512×512 já estão em `art/loja/`. Em 1 e 2, **evitar o seletor de valor de aposta aberto** (a Apple pede imagens que sirvam a todas as idades, regra 2.3.8). A Apple também pede que as imagens deixem claro o que é pago (2.3.2): a captura da loja de fichas, se usada, mostra "compra no app".
 
 ## Roteiro opcional: capturas de 13" no simulador do Xcode
 
@@ -193,3 +194,4 @@ Ao terminar: `xcrun simctl status_bar booted clear`.
 | 2026-12-29 | D-294 | Imagens do Google Play em `art/loja/play/` e como refazer; texto da loja no teste fechado, sem a frase das compras; capturas sem legenda; classificação que saiu no Play (M4-T53) | Mobile & Game Feel Dev (decisão do PO) |
 | 2026-12-30 | D-301 | Imagens da Clareira para Play (6 telas, 2 destaques, ícone 512), App Store (iPhone 6,9" e iPad 13") e site; descrição e novidades sem nomes de sala; roteiro do simulador opcional | Mobile & Game Feel Dev |
 | 2026-12-30 | D-302 | Capturas de iPad refeitas: lobby, loja e recompensas sem o cenário esticado | Mobile & Game Feel Dev (pedido do PO) |
+| 2026-12-30 | D-303 | Nome na App Store: "Limiar: Pare no Limite"; capturas do iPhone médio (1206×2622), agora o tamanho obrigatório da Apple | Mobile & Game Feel Dev (decisão do PO) |
