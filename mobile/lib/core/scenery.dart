@@ -80,24 +80,103 @@ class _SceneryState extends State<Scenery> with SingleTickerProviderStateMixin {
     if (!moving && _time.isAnimating) {
       _time.stop();
     }
+    final wide =
+        const {'forest', 'shop', 'lake'}.contains(scene) &&
+        MediaQuery.sizeOf(context).shortestSide >= 600;
     return IgnorePointer(
-      child: Stack(
-        alignment: Alignment.center,
-        fit: StackFit.expand,
-        children: [
-          Image.asset(
-            'assets/clareira/$scene.png',
-            filterQuality: FilterQuality.none,
-            fit: BoxFit.fill,
-            excludeFromSemantics: true,
-            gaplessPlayback: true,
-          ),
-          if (moving)
-            RepaintBoundary(child: CustomPaint(painter: _Motion(scene, _time))),
-        ],
-      ),
+      child: wide
+          ? LayoutBuilder(
+              builder: (context, box) {
+                // Tablet: a arte guarda a proporção e as bordas continuam espelhadas.
+                final lake = scene == 'lake';
+                final width = box.maxHeight * 200 / (lake ? 176 : 400);
+                if (width >= box.maxWidth) return _layers(scene, moving);
+                if (lake) {
+                  // O lago cobre a largura; corta céu e água, com o horizonte no lugar.
+                  return DecoratedBox(
+                    position: DecorationPosition.foreground,
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0x0004120e), Color(0xff04120e)],
+                        stops: [.7, 1],
+                      ),
+                    ),
+                    child: ClipRect(
+                      child: OverflowBox(
+                        alignment: const Alignment(0, -.31),
+                        minHeight: 0,
+                        maxHeight: box.maxWidth * 176 / 200,
+                        child: SizedBox(
+                          height: box.maxWidth * 176 / 200,
+                          child: _layers(scene, moving),
+                        ),
+                      ),
+                    ),
+                  );
+                }
+                return ClipRect(
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      for (final side in [-1.0, 1.0])
+                        Positioned(
+                          left: (box.maxWidth - width) / 2 + side * width,
+                          width: width,
+                          top: 0,
+                          bottom: 0,
+                          child: Transform.flip(
+                            flipX: true,
+                            child: _layers(scene, false),
+                          ),
+                        ),
+                      SizedBox(
+                        width: width,
+                        height: box.maxHeight,
+                        child: _layers(scene, moving),
+                      ),
+                      if (scene == 'shop')
+                        // Esconde nas pontas o mercador espelhado.
+                        const Positioned.fill(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [
+                                  Color(0xff04120e),
+                                  Color(0x0004120e),
+                                  Color(0x0004120e),
+                                  Color(0xff04120e),
+                                ],
+                                stops: [.02, .14, .86, .98],
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+              },
+            )
+          : _layers(scene, moving),
     );
   }
+
+  Widget _layers(String scene, bool moving) => Stack(
+    alignment: Alignment.center,
+    fit: StackFit.expand,
+    children: [
+      Image.asset(
+        'assets/clareira/$scene.png',
+        filterQuality: FilterQuality.none,
+        fit: BoxFit.fill,
+        excludeFromSemantics: true,
+        gaplessPlayback: true,
+      ),
+      if (moving)
+        RepaintBoundary(child: CustomPaint(painter: _Motion(scene, _time))),
+    ],
+  );
 }
 
 class _Motion extends CustomPainter {
