@@ -64,7 +64,10 @@ main() {
     flock -n 8 || recusar "outro deploy está em andamento"
     rm -f "$estado/.aprovado"
     preparar "$sha" "$urgente" "$motivo"
+    shopt -s execfail                              # sem isto, um `exec` que falha sai sem religar o Ctrl+C (SEC-R327-03)
     exec ./deploy-producao.sh --continuar "$sha"   # daqui em diante vale o script do commit novo; a trava (fd 8) segue
+    rm -f "$estado/.aprovado"
+    falhar "o script do commit novo não rodou; a api antiga segue no ar"
   fi
 
   # A 2ª fase só segue a aprovação que a 1ª acabou de gravar, no mesmo processo (o `exec` mantém o número): chamada à mão,

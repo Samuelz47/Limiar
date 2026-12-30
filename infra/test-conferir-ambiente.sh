@@ -184,7 +184,57 @@ LINHAS
 printf 'ASPNETCORE_ENVIRONMENT=Production\nBACKUP_DIR=/dados/prod\n' > "$prod/.env"
 base_stag; echo BACKUP_DIR=/dados/prod >> "$stag/.env"; confere_stag
 ok "staging com um valor mudado no .env da produção" '[[ $rc == 2 && $out == *"BACKUP_DIR é o da produção"* ]]'
+# P-881 (SEC-R327-02): o valor do staging posto por engano no .env da produção é erro dela: quem recusa é a conferência dela.
+base_stag; while read -r nome valor; do
+  base_stag; sed -i "/^$nome=/d" "$stag/.env"; echo "$nome=$valor" >> "$stag/.env"
+  novo_stag=$(cat "$stag/.env"); novo; printf '%s\n' "$novo_stag" > "$stag/.env"; sed -i "/^#* *$nome=/d" "$prod/.env"; echo "$nome=$valor" >> "$prod/.env"
+  confere_stag; ok "$nome do staging no .env da produção não para o staging" '[[ $rc == 0 ]]'
+  confere; ok "e quem recusa é a produção ($nome)" '[[ $rc == 2 && $out == *"$nome é o do staging"* ]] && eval "$sem_segredo"'
+done <<'LINHAS'
+LIMIAR_DOMAIN staging.limiar.mastsoft.tech
+COMPOSE_PROJECT_NAME limiar
+LIMIAR_API_IMAGE limiar-api:local
+LIMIAR_MIGRATE_IMAGE limiar-migrate:local
+LIMIAR_EDGE_NETWORK edge-limiar
+LIMIAR_API_ALIAS limiar-api
+PROXY_IP 10.89.10.2
+API_EDGE_IP 10.89.10.10
+BACKUP_DIR /var/backups/limiar
+ALERT_STATE_DIR /var/lib/limiar-monitor
+ALERT_LOG /var/log/limiar-integrity.alerts
+DEPLOY_STATE_DIR /var/lib/limiar-deploy
+DEPLOY_LOG /var/log/limiar-deploy.log
+BACKUP_RCLONE_REMOTE limiar-crypt:dumps
+LINHAS
+# Valor próprio da produção, diferente do modelo, continua recusado: em cada linha, e não só no BACKUP_DIR de cima.
+while read -r nome valor; do
+  base_stag; sed -i "/^$nome=/d" "$stag/.env"; echo "$nome=$valor" >> "$stag/.env"
+  printf 'ASPNETCORE_ENVIRONMENT=Production\n%s=%s\n' "$nome" "$valor" > "$prod/.env"; confere_stag
+  ok "staging com $nome mudado só na produção continua recusado" '[[ $rc == 2 && $out == *"$nome é o da produção"* ]]'
+done <<'LINHAS'
+LIMIAR_DOMAIN outra.limiar.mastsoft.tech
+COMPOSE_PROJECT_NAME limiar-p2
+LIMIAR_API_IMAGE limiar-p2-api:local
+LIMIAR_EDGE_NETWORK edge-p2
+PROXY_IP 10.89.30.2
+DEPLOY_STATE_DIR /dados/estado
+BACKUP_RCLONE_REMOTE p2-crypt:dumps
+LINHAS
 rm -f "${prod:?}/.env"
+# P-882 (SEC-R327-04): valor montado com outra variável, e imagem presa por digest.
+digest=sha256:0000000000000000000000000000000000000000000000000000000000000000
+while IFS= read -r linha; do
+  base_stag; printf 'P=limiar-prod\n%s\n' "$linha" >> "$stag/.env"; confere_stag
+  ok "staging recusa ${linha:0:60}" '[[ $rc == 2 && $out == *"${linha%%=*} "* ]] && eval "$sem_segredo"'
+done <<LINHAS
+COMPOSE_PROJECT_NAME=\${P}
+COMPOSE_PROJECT_NAME=\$P
+BACKUP_DIR="/var/backups/\${P:-limiar-prod}"
+LIMIAR_API_IMAGE=limiar-prod-api@$digest
+LIMIAR_MIGRATE_IMAGE=docker.io/library/limiar-prod-migrate:local@$digest
+LINHAS
+base_stag; printf 'LIMIAR_API_IMAGE=limiar-api@%s\nOUTRA=${P}\n' "$digest" >> "$stag/.env"; confere_stag
+ok "imagem do próprio staging com digest, e \$ em linha que não é conferida, passam" '[[ $rc == 0 ]]'
 # O .env que o staging tem hoje (o do .env.example, com o que o README manda acrescentar) continua passando.
 base_stag; cat >> "$stag/.env" <<'ENV'
 PROXY_IP=10.89.10.2

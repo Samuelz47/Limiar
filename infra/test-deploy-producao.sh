@@ -28,7 +28,7 @@ sub="$*"
 ponto() { perl -e '$SIG{INT} = $SIG{QUIT} = "DEFAULT"; open my $f, ">", $ARGV[0]; close $f; sleep 2' "$t/no-ponto" || exit 1; }
 [[ -z ${QUEBRA:-} || $sub != *"$QUEBRA"* ]] || { echo "saida-do-docker"; exit 1; }
 if [[ $sub == *admin/drain* && ${PONTO:-} == drain ]]; then ponto; fi
-if [[ $sub == *"stop api"* ]]; then perl -e 'print join(" ", map { $SIG{$_} // "-" } qw(INT QUIT TSTP)), "\n"' > "$t/sinais"; fi
+if [[ $sub == *"stop api"* ]]; then stty -a < /dev/tty > "$t/modos-durante" 2>/dev/null; perl -e 'print join(" ", map { $SIG{$_} // "-" } qw(INT QUIT TSTP)), "\n"' > "$t/sinais"; fi
 case $sub in
   *"ps -q api") echo c1 ;;
   *".Image}}"*) echo sha256:antiga ;;
@@ -74,7 +74,17 @@ grava_falso() {
 salva() { git -C "$o" add -A; git -C "$o" commit -qm "$1"; git -C "$o" rev-parse HEAD; }
 # Na origem: o que o PR da staging para a main faz (só por merge commit).
 promove() { git -C "$o" checkout -q main; git -C "$o" merge -q --no-ff -m "staging na main" staging; git -C "$o" rev-parse HEAD; git -C "$o" checkout -q staging; }
-no_staging() { grava_falso; out=$("$stag/infra/deploy.sh" "$1" 2>&1 </dev/null); rc=$?; }
+# O deploy.sh do staging, num terminal, com o ci-backend verde no commit pedido e a confirmação certa.
+no_staging() { local VERDE_STAGING=$1; grava_falso; no_pty "${1:0:7}" "$stag/infra/deploy.sh" "$1"; }
+no_pty() { # respostas, comando…
+  local r=$1 cmd; shift
+  # O código de saída é gravado pelo próprio terminal: o do `script` não é o do comando em todo Linux.
+  cmd="$(printf '%q ' "$@"); echo \$? > $(printf %q "$t/saiu"); stty -a > $(printf %q "$t/modos")"
+  rm -f "$t/saiu" "$t/modos"
+  # Substituição de processo, e não pipe: o teste não espera o `sleep` que segura a entrada aberta.
+  SHELL=$bash_real script -qec "$cmd" /dev/null > "$t/tela" 2>&1 < <(exec 2>/dev/null; [[ -n ${SEM_DIGITAR:-} ]] || printf '%s\n' "$r"; exec sleep 20)
+  rc=$(cat "$t/saiu" 2>/dev/null || echo sem-saida); out=$(cat "$t/tela"); out=${out//$'\r'/}
+}
 
 env_producao() {
   sed -E -e "s/^(JWT_KEY|PLAYER_DIRECTORY_SECRET|DEVICE_PEPPER|POSTGRES_PASSWORD|LIMIAR_OWNER_PASSWORD|LIMIAR_APP_PASSWORD)=\$/\1=SEGREDO-\1/" \
@@ -107,24 +117,19 @@ novo() {
 # Sem terminal. A num terminal de verdade (`script` abre um pty), com as respostas já digitadas, uma por linha.
 roda() { grava_falso; out=$("$prod/infra/deploy-producao.sh" "$@" 2>&1 </dev/null); rc=$?; }
 a_mao() { # respostas, argumentos…
-  local r=$1 cmd; shift; grava_falso
-  # O código de saída é gravado pelo próprio terminal: o do `script` não é o do comando em todo Linux.
-  cmd="$(printf '%q ' "$prod/infra/deploy-producao.sh" "$@"); echo \$? > $(printf %q "$t/saiu")"
-  rm -f "$t/saiu"
-  # Substituição de processo, e não pipe: o teste não espera o `sleep` que segura a entrada aberta.
-  SHELL=$bash_real script -qec "$cmd" /dev/null > "$t/tela" 2>&1 < <(exec 2>/dev/null; [[ -n ${SEM_DIGITAR:-} ]] || printf '%s\n' "$r"; exec sleep 20)
-  rc=$(cat "$t/saiu" 2>/dev/null || echo sem-saida); out=$(cat "$t/tela"); out=${out//$'\r'/}
+  local r=$1; shift; grava_falso; no_pty "$r" "$prod/infra/deploy-producao.sh" "$@"
 }
-# Como a_mao, e depois aperta Ctrl+C e Ctrl+\ quando o arquivo $2 tiver o texto $3 (ou, sem texto, existir).
-ctrl_c() { # resposta, arquivo, texto
-  local r=$1 onde=$2 texto=$3; grava_falso; rm -f "$t/saiu" "$t/no-ponto" "$t/sinais" "$t/modos"; : > "$t/tela"
-  SHELL=$bash_real script -qec "trap : INT QUIT; $(printf '%q ' "$prod/infra/deploy-producao.sh" "$m"); echo \$? > $(printf %q "$t/saiu"); stty -a > $(printf %q "$t/modos")" /dev/null > "$t/tela" 2>&1 < <(
+# Como a_mao, e depois aperta Ctrl+C e Ctrl+\ (ou as teclas $4) quando o arquivo $2 tiver o texto $3 (ou, sem texto, existir).
+# O `timeout` é para o deploy que congela com o Ctrl+S: sem ele, o teste esperaria para sempre.
+ctrl_c() { # resposta, arquivo, texto, teclas
+  local r=$1 onde=$2 texto=$3 teclas=${4:-'\003\034'}; grava_falso; rm -f "$t/saiu" "$t/no-ponto" "$t/sinais" "$t/modos"; : > "$t/tela"
+  SHELL=$bash_real timeout 40 script -qec "trap : INT QUIT; $(printf '%q ' "$prod/infra/deploy-producao.sh" "$m"); echo \$? > $(printf %q "$t/saiu"); stty -a > $(printf %q "$t/modos")" /dev/null > "$t/tela" 2>&1 < <(
     exec 2>/dev/null; printf '%s\n' "$r"
     for _ in $(seq 150); do grep -q "$texto" "$onde" 2>/dev/null || [[ -z $texto && -e $onde ]] && break; "$sleep_real" .1; done
-    printf '\003\034'; exec "$sleep_real" 6)
+    printf "$teclas"; exec "$sleep_real" 6)
   rc=$(cat "$t/saiu" 2>/dev/null || echo sem-saida); out=$(cat "$t/tela"); out=${out//$'\r'/}
 }
-terminal_voltou() { grep -q -- ' isig\|^isig' "$t/modos" && ! grep -q -- '-isig' "$t/modos"; }
+terminal_voltou() { grep -qE '(^| )isig' "$t/modos" && grep -qE '(^| )ixon' "$t/modos"; }
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1 (rc=$rc)"; sed 's/^/     /' <<<"$out"; fails=$((fails + 1)); fi; }
 chamou() { grep -qF -- "$1" "$t/chamadas"; }
 linha() { grep -nF -- "$1" "$t/chamadas" | head -1 | cut -d: -f1; }
@@ -227,7 +232,7 @@ SHELL=$bash_real script -qec "$(printf '%q ' "$stag/infra/deploy.sh" "$tres"); e
 rc=$(cat "$t/saiu" 2>/dev/null || echo sem-saida); out=$(cat "$t/tela")
 ok "o staging sobe à mão, num terminal, e registra" '[[ $rc == 0 ]] && grep -qx "$tres" "$t/estado-staging/no-ar-historico"'
 m3=$(promove); : > "$t/chamadas"; a_mao "${m3:0:7}" "$m3"
-ok "registro escrito à mão vale igual ao do Actions" '[[ $rc == 0 && $(no_ar) == "$m3" ]]'
+ok "e a produção aceita esse registro" '[[ $rc == 0 && $(no_ar) == "$m3" ]]'
 
 # O registro do staging é só dado.
 h() { printf '%s' "$t/estado-staging/no-ar-historico"; }
@@ -301,14 +306,29 @@ for ponto in drain smoke; do
   ok "e o terminal volta a aceitar Ctrl+C depois ($ponto)" terminal_voltou
 done
 ok "os comandos depois da confirmação ignoram INT, QUIT e TSTP" '[[ $(cat "$t/sinais") == "IGNORE IGNORE IGNORE" ]]'
+ok "e o terminal não gera sinal nem congela a tela durante a troca" 'grep -q -- "-isig" "$t/modos-durante" && grep -q -- "-ixon" "$t/modos-durante"'
+# P-880 (SEC-R327-01): o Ctrl+S congelava a tela, e o deploy parava na linha seguinte do andamento.
+for ponto in drain smoke; do
+  novo; PONTO=$ponto ctrl_c "${m:0:7}" "$t/no-ponto" "" '\023'; unset PONTO
+  ok "Ctrl+S no $ponto, depois da confirmação, não para o deploy" '[[ $rc == 0 && $(no_ar) == "$m" && -e $t/no-ponto ]] && chamou telegram'
+  ok "e o terminal volta a aceitar Ctrl+C e Ctrl+S depois ($ponto)" terminal_voltou
+done
+# P-882 (SEC-R327-03): o commit novo sem este script, ou com ele sem permissão. A aprovação também não pode sobrar.
+for caso in ausente "sem permissão"; do
+  novo; if [[ $caso == ausente ]]; then git -C "$o" rm -q infra/deploy-producao.sh; else git -C "$o" update-index --chmod=-x infra/deploy-producao.sh; fi
+  git -C "$o" commit -qm quebrado; git -C "$o" checkout -q -f staging; ruim=$(git -C "$o" rev-parse HEAD); no_staging "$ruim"; m=$(promove); VERDE_STAGING=$ruim
+  : > "$t/chamadas"; a_mao "${m:0:7}" "$m"
+  ok "script do commit novo $caso: diz o que ficou no ar e não toca nos containers" '
+    [[ $rc == 1 && $out == *"não rodou; a api antiga segue no ar"* && -z $(no_ar) && ! -e $t/estado/.aprovado ]] && ! chamou "stop api" && ! chamou " build "'
+  ok "e o terminal volta ao normal" terminal_voltou
+done
 novo; mkdir -p "$t/estado"; grava_falso; ( flock 9; "$sleep_real" 8 ) 9>"$t/estado/.trava" & "$sleep_real" .5; a_mao "${m:0:7}" "$m"
 recusa "recusa dois deploys ao mesmo tempo" "outro deploy"; wait
 
-# O que não pode aparecer no GitHub (MV-3): nenhum workflow nem segredo novo para a produção.
+# O que não pode aparecer no GitHub (MV-3): workflow ou segredo que chegue à VPS. O resto está no test-deploy.sh.
 w=$(cd "$here/../.github/workflows" && ls)
-ok "nenhum workflow novo" '[[ $(echo $w) == "ci-backend.yml ci-ios.yml ci-mobile.yml ci-site.yml deploy-staging.yml" ]]'
-ok "nenhum segredo novo" '[[ $(grep -ho "secrets\.[A-Z_]*" "$here/../.github/workflows/"*.yml | sort -u | xargs) == "secrets.VPS_DEPLOY_KEY secrets.VPS_HOST secrets.VPS_HOST_KEY" ]]'
-ok "nenhum workflow chama o deploy da produção" '! grep -rq "deploy-producao.sh\b" "$here/../.github/workflows/deploy-staging.yml"'
+ok "nenhum workflow novo" '[[ $(echo $w) == "ci-backend.yml ci-ios.yml ci-mobile.yml ci-site.yml" ]]'
+ok "nenhum segredo" '[[ $(grep -ho "secrets\.[A-Z_]*" "$here/../.github/workflows/"*.yml | sort -u | xargs) == "" ]]'
 ok "o README diz como desfazer uma versão ruim e que o terminal barra engano, não ataque" '
   grep -q "Versão ruim em produção" "$here/README.md" && grep -q "barram engano, não ataque" "$here/README.md"'
 

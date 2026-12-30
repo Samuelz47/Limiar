@@ -44,6 +44,7 @@ do proxy (`10.89.10.2`, SEC-T12-06).
 | `.env.producao.example` | O `.env` da produção, com os nomes próprios dela e sem nenhum valor secreto |
 | `conferir-ambiente.sh` | Recusa um `.env` de produção com linha faltando ou com valor do staging. Roda dentro dos scripts e na frente de todo comando à mão na produção; teste em `test-conferir-ambiente.sh` |
 | `cron/limiar-prod` | Os crons da produção, para `/etc/cron.d/limiar-prod` |
+| `deploy.sh`, `deploy-producao.sh` | Põem uma versão no ar, só num terminal: staging ("Atualizar") e produção ("Versão na produção"). A parte igual é o `deploy-comum.sh`; testes em `test-deploy.sh` e `test-deploy-producao.sh` |
 | `smoke.sh` | Verifica TLS, redirecionamento, bloqueio de long polling/SSE, negotiate e Upgrade WebSocket |
 
 ## Primeiro deploy (VPS Ubuntu 24.04/Debian 12, x86)
@@ -164,8 +165,8 @@ tipo `crypt` com os dados cifrados: caminho local, remoto inexistente ou ilegív
 `:crypt,…:`, `nome,opção=…:`), `alias` (mesmo apontando para um `crypt`), `crypt` com `no_data_encryption = true` e variável
 de ambiente `RCLONE_CRYPT_*` ou `RCLONE_CONFIG_<NOME>_*` (com o hífen do nome, como o rclone lê). Não há variável para pular a checagem.
 
-**Dois ao mesmo tempo:** o segundo diz `outro backup em andamento` e sai 0 sem dump. Para exigir um dump terminado (é o que o deploy
-automático faz), rode `BACKUP_LOCK_WAIT=600 ./backup/pg_dump.sh`: espera até esse tanto de segundos e faz o próprio, ou sai 1.
+**Dois ao mesmo tempo:** o segundo diz `outro backup em andamento` e sai 0 sem dump. Para exigir um dump terminado (é o que o
+`deploy.sh` faz), rode `BACKUP_LOCK_WAIT=600 ./backup/pg_dump.sh`: espera até esse tanto de segundos e faz o próprio, ou sai 1.
 
 **Banco preso não tem backup** (P-654). Com a trava de restauração fechada, o dump teria a data de hoje e o conteúdo velho. O script falha,
 o monitor avisa e nenhuma cópia antiga é apagada, nem na VPS nem no destino. O log diz o motivo:
@@ -442,11 +443,25 @@ api, repita `conta-suspender.sql` para cada uma (`docs/release/ajuste-manual-de-
 guardou fora do banco. Se a flag também não existe mais no backup, o comando recusa: chame o
 Security antes de abrir a api. Reativação feita depois do backup também se perde: repita `conta-reativar.sql`.
 
-**Cópia semanal da hospedagem (a VPS inteira):** ela sobe os containers sozinha. A api percebe que o banco voltou no tempo e **não abre**
+**Cópia semanal da hospedagem (a VPS inteira):** com a produção no ar, ela volta os **dois** ambientes no tempo: problema só do staging se
+resolve pelo dump dele. Os acessos à máquina também voltam: confira-os de novo antes de abrir qualquer api (MV-1, `03` §7.1). Faça o
+roteiro abaixo em cada ambiente. A cópia sobe os containers sozinha. A api percebe que o banco voltou no tempo e **não abre**
 (próxima seção). Mesmo assim, comece por `cd /srv/limiar/infra && docker compose stop api`, porque duas cópias escapam da trava: a
-de menos de 1 hora e a feita **antes** de a trava estar no ar. Nesta última, com a api parada, atualize o código e rode o `migrate`
-antes de reaplicar a lista: a trava passa a existir ali. Depois: exclusões, suspensões, liberar como `restaurado` e
-`docker compose up -d api`. A regra dos 40 dias vale igual.
+de menos de 1 hora e a feita **antes** de a trava estar no ar (staging, até 2026-12-27; a produção já nasce com ela). Depois: exclusões,
+suspensões, liberar como `restaurado` e `docker compose up -d api`. A regra dos 40 dias vale igual.
+
+**Cópia de antes da trava, só no staging:** o `deploy.sh` não serve aqui. O da cópia é o antigo, e nenhuma versão dele atualiza com a api
+parada: ele para em `a api não está no ar`. É uma das exceções à regra de só atualizar por ele. Com a api parada, antes das exclusões:
+```bash
+cd /srv/limiar/infra && docker compose stop api
+git status --porcelain --untracked-files=no                  # tem de sair vazio
+git fetch -q --no-tags origin +refs/heads/staging:refs/remotes/origin/staging
+git merge --ff-only <commit de 40 letras da staging>         # o ci-backend dele tem de estar verde no GitHub: aqui ninguém confere por você
+./conferir-ambiente.sh                                       # "ok: Staging"; se recusar, corrija a linha do .env que ele disser
+docker compose run --rm --build migrate                      # a trava passa a existir aqui
+```
+Siga com exclusões, suspensões e liberação, e suba com `docker compose up -d --build api`. Por fim, com a api no ar, rode
+`./deploy.sh <o mesmo commit>`: ele refaz as conferências e anota o commit, que sem isso a produção não reconheceria como já rodado ali.
 
 ### A api não abre: trava de restauração (P-572, `docs/03` §3.8.6)
 O log (`docker compose logs --tail 20 api`) diz `TRAVA DE RESTAURAÇÃO`: a última batida da api neste banco tem mais de 1 hora. Ou o banco
@@ -808,6 +823,14 @@ for v in POSTGRES_PASSWORD LIMIAR_OWNER_PASSWORD LIMIAR_APP_PASSWORD; do gera $v
 ```
 Guarde `DEVICE_PEPPER` e as três senhas no cofre. **Nunca copie um valor do `.env` do staging.** Só siga com o `ok`.
 
+**A cada mudança no `.env` da produção, agora ou depois, rode a conferência nos dois clones.** Os dois são comparados, e um engano num
+pode fazer o outro recusar deploy, backup e alerta:
+```bash
+/srv/limiar-prod/infra/conferir-ambiente.sh && /srv/limiar/infra/conferir-ambiente.sh   # "ok: ambiente de produção conferido" e "ok: Staging"
+```
+Um valor do staging posto na produção é recusado só nela. Um valor igual nos dois, que não é o padrão de nenhum, é recusado nos dois:
+corrija o que mudou por último.
+
 **4. Rede própria e borda.** ⚠️ Mudar as redes do Traefik o recria e **derruba por instantes todos os projetos da VPS**: faça fora do horário de jogo.
 ```bash
 docker network create --subnet 10.89.20.0/24 --ip-range 10.89.20.128/25 edge-limiar-prod
@@ -874,8 +897,8 @@ git fetch -q --no-tags origin +refs/heads/main:refs/remotes/origin/main && git l
 O script confere o `.env`, se o commit veio da `staging` e rodou no staging, e o `ci-backend` (consulta pública, sem token). Depois mostra
 a versão no ar, a nova, os commits e as migrações. **Compare o commit com o da tela do GitHub** e digite os 7 primeiros caracteres
 dele (10 min de prazo; não há opção para pular). Antes disso, o `Ctrl+C` cancela. **Depois de confirmar, o deploy vai até o fim:**
-`Ctrl+C`, `Ctrl+\` e `Ctrl+Z` não fazem nada, e vale o mesmo no `deploy.sh` à mão. Não feche a janela. Se ela ficar sem responder ao
-`Ctrl+C` depois do deploy, rode `stty isig`. Se o monitor alertar antes da troca, ele pede outra confirmação (`TROCAR`); sem ela,
+`Ctrl+C`, `Ctrl+\`, `Ctrl+Z` e `Ctrl+S` não fazem nada, e vale o mesmo no `deploy.sh`. Não feche a janela. Se ela ficar sem responder ao
+`Ctrl+C` depois do deploy, rode `stty isig ixon`. **Um deploy de cada vez:** não comece com um do staging em andamento. Se o monitor alertar antes da troca, ele pede outra confirmação (`TROCAR`); sem ela,
 a api antiga é reiniciada e nada muda. No fim avisa no Telegram. Detalhe: o caminho do `DEPLOY_LOG` do `.env`.
 
 **Correção urgente** (já com merge na `main`): `./deploy-producao.sh --urgente "<motivo>" <commit>`. Dispensa só as duas conferências do
@@ -1008,7 +1031,7 @@ para `/srv/proxy` (o `.env` e o `sites/` são da VPS) e rode `docker compose up 
 ## Atualizar
 
 ### Código novo no staging: sempre pelo `deploy.sh`
-Ele roda sozinho no merge na `staging` (seção seguinte). À mão, como root, num terminal:
+Como root, num terminal, sem outro deploy em andamento, nem o da produção ("Deploy do staging, à mão"):
 ```bash
 cd /srv/limiar/infra
 git fetch -q --no-tags origin +refs/heads/staging:refs/remotes/origin/staging && git log --oneline HEAD..refs/remotes/origin/staging
@@ -1018,8 +1041,8 @@ git fetch -q --no-tags origin +refs/heads/staging:refs/remotes/origin/staging &&
 ```
 Num terminal, o script confere pela consulta pública do GitHub (sem token) se o `ci-backend` aprovou aqueles arquivos, mostra os
 commits, os arquivos e as migrações, e só segue se você digitar os 7 primeiros caracteres do commit, em até 10 minutos. **Sem resposta do GitHub ou com
-o CI vermelho, ele recusa.** A pausa `DEPLOY_STAGING` é só do GitHub: não vale para este caminho. **Não atualize o staging com
-`git pull`**; a única exceção é "Desfazer a virada", abaixo.
+o CI vermelho, ele recusa.** **Não atualize o staging com `git pull`**; as exceções são "Desfazer a virada", abaixo, e uma cópia da
+hospedagem de antes da trava ("Cópia semanal da hospedagem"), com a api parada, caso que o `deploy.sh` não aceita.
 Cada commit que ficou no ar é anotado em `/var/lib/limiar-deploy/no-ar-historico`: é o que o `deploy-producao.sh` lê para saber o que rodou no staging. **Não edite nem apague.**
 
 ### Desfazer a virada (M4-T50; só se a virada der errado)
@@ -1065,44 +1088,28 @@ build, drain, monitor e só então a troca. Vale para as trocas sem código novo
 
 Vale para qualquer outra troca do container (senha de papel, `JWT_KEY`, IP fixo, ligar o PostgreSQL): drain e monitor antes.
 
-## Deploy automático do staging (D-240)
+## Deploy do staging, à mão (M4-T47, MV-3)
 
-Merge na `staging` que mexe no servidor e fica com o `ci-backend` verde → o GitHub Actions (`deploy-staging`) entra na VPS e roda
-`deploy.sh`: backup, código, imagens, drain, monitor, migração, conferência e volta à versão anterior se algo falhar. Leva alguns
-minutos e fecha as mesas no fim da mão. Merge na `main` não dispara nada. **Produção fica de fora**: o script só aceita `Staging` escrito no
-`.env`, e recusa a pasta `limiar-prod`. O site, a
-borda, o `.env` e os crons também.
+O merge na `staging` **não atualiza nada**, e o da `main` também não. O GitHub não tem chave, segredo nem workflow que chegue à VPS: quem
+atualiza é o PO, num terminal, com o `deploy.sh` ("Atualizar"). Sem terminal, ele recusa. **Produção fica de fora**: o script só aceita
+`Staging` escrito no `.env`, e recusa a pasta `limiar-prod`. O site, a borda, o `.env` e os crons também.
+
+> ⚠️ **Um deploy de cada vez, staging ou produção** (SEC-R324-06). Cada script só trava a si mesmo: os dois juntos montariam imagem ao
+> mesmo tempo e poderiam acabar com a memória da VPS. Antes de começar um, espere o `no ar` ou o `FALHOU` do outro.
 
 | Quero | Como |
 |---|---|
-| Disparar à mão | GitHub → Actions → `deploy-staging` → Run workflow (branch `staging`) |
-| Pausar | GitHub → Settings → Secrets and variables → Actions → Variables: `DEPLOY_STAGING` diferente de `ligado`. Vale para o botão também. Quem já está na fila ou rodando **não** é garantido pela pausa: cancele no Actions. Cancelar um que já chegou à VPS não o interrompe lá |
-| Saber se deu certo | o próprio Actions (falha manda e-mail ao dono). `cat /var/lib/limiar-deploy/no-ar` diz o commit no ar |
-| Ver o detalhe | na VPS, como root: `/var/log/limiar-deploy.log`. O log do Actions é **público** e só mostra o andamento |
+| Saber o que falta subir | o `git log` de "Atualizar", ou comparar `cat /var/lib/limiar-deploy/no-ar` com o topo da `staging` no GitHub |
+| Saber se deu certo | a última linha da tela: `no ar: <commit>` |
+| Ver o detalhe | `/var/log/limiar-deploy.log`, só root. A tela mostra só o andamento, sem dizer se o monitor alertou: o alerta vai ao Telegram e a esse log |
+| Cancelar | `Ctrl+C`, só **antes** de confirmar. Depois, o deploy vai até o fim |
 
-**O botão só sobe o que o CI aprovou.** Antes de usar a chave, `conferir-ci.sh` compara o topo da `staging` com o último commit em que o
-`ci-backend` ficou verde: os arquivos que o CI olha têm de ser iguais. Um topo que só mudou docs ou o app passa. Se o CI ainda roda,
-ficou vermelho ou foi pulado (`[skip ci]`), o botão recusa: espere, ou rode de novo o CI que falhou. Com o deploy pausado ele também
-recusa. Para subir à mão nessa hora, use o `deploy.sh` num terminal ("Atualizar").
-
-**Fila.** Só um deploy por vez. Os outros esperam (`queue: max`), sem cancelar uns aos outros; o de um commit já velho não faz nada.
-
-**Na VPS**, o script espera até 10 min por um backup que já esteja rodando; sem dump terminado, para antes de mexer em qualquer coisa.
-Os logs da api que ele guarda ficam em `/var/lib/limiar-deploy` (`700`, só root) e saem depois de 30 dias, no deploy seguinte.
-
-**Segurança.** A chave do Actions só roda `deploy.sh` com um commit que já esteja na `staging`: não abre terminal, não encaminha porta, não
-escolhe outro comando. Ela só existe no ambiente `staging` do GitHub, que só aceita a branch `staging`. Quem faz merge na `staging` passa a mandar no
-staging: mantenha a conta do GitHub com segundo fator.
-
-**Ligar (uma vez, depois de um deploy à mão que já tenha a trava de restauração):**
-```bash
-ssh-keygen -t ed25519 -N '' -C limiar-deploy-actions -f ./limiar_deploy          # na sua máquina, fora do repositório
-# na VPS, uma linha a mais em ~deploy/.ssh/authorized_keys (tudo numa linha só):
-restrict,command="sudo -n /srv/limiar/infra/deploy.sh \"$SSH_ORIGINAL_COMMAND\"" ssh-ed25519 AAAA… limiar-deploy-actions
-```
-No GitHub: branch padrão `staging`; ambiente `staging` só para a branch `staging`, com os segredos `VPS_DEPLOY_KEY` (a chave privada), `VPS_HOST` (o IP) e
-`VPS_HOST_KEY` (`ssh-ed25519 AAAA…`, a chave **do servidor**, de `/etc/ssh/ssh_host_ed25519_key.pub`); variável `DEPLOY_STAGING` =
-`ligado`. Depois apague a chave privada do disco. **Trocar ou revogar:** tire a linha do `authorized_keys`.
+- **O CI manda.** Os arquivos que o `ci-backend` olha têm de ser iguais aos do último commit em que ele ficou verde na `staging`. Um topo que
+  só mudou outros docs ou o app passa. Se ele ainda roda ou ficou vermelho, espere ou rode de novo o que falhou.
+- **Não feche a janela.** Se ela fechar antes da troca, o script pode parar com `sem terminal antes da troca`: a api antiga segue no ar.
+  Rode de novo o mesmo comando.
+- **Backup.** O script espera até 10 min por um que já esteja rodando; sem dump terminado, para antes de mexer em qualquer coisa.
+- Os logs da api que ele guarda ficam em `/var/lib/limiar-deploy` (`700`, só root) e saem depois de 30 dias, no deploy seguinte.
 
 **Falhou?** A mensagem diz o que ficou no ar. Com a versão anterior de volta, vale o prazo de 1 hora de "Voltar para a imagem anterior
 da api". A trava de restauração fechada nunca é liberada sozinha: siga "A api não abre". O teste do script é `./test-deploy.sh`.

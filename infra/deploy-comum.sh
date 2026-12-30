@@ -3,7 +3,7 @@
 #   rotulo      o nome que abre cada linha do andamento
 #   fora_do_ar  o nome do ambiente na mensagem de queda ("O STAGING", "A PRODUÇÃO")
 #   estado, registro   a pasta de estado e o log
-# e usa o fd 3 como o terminal (ou o log do Actions) e o fd 1/2 como o log da VPS.
+# e usa o fd 3 como o terminal e o fd 1/2 como o log da VPS.
 # Pode redefinir, depois de incluir: alerta_do_monitor (antes da troca) e depois_de_subir (versão no ar).
 
 PRAZO_CONFIRMACAO=600 # segundos: sem resposta, recusa e solta a trava (P-809, SEC-R314-03)
@@ -54,11 +54,13 @@ conferir_ci() { # commit, branch, quantos
 
 # Da confirmação aceita em diante o deploy vai até o fim (SEC-R324-01): um Ctrl+C no drain deixava a api recusando assentos, e na
 # conferência, a versão nova sem volta. Os scripts e os comandos deles ignoram INT, QUIT e TSTP, e o terminal deixa de gerá-los,
-# porque o docker compose liga de volta o INT que herdou ignorado. Chamada de novo depois do `exec`, que perde o `trap EXIT`.
+# porque o docker compose liga de volta o INT que herdou ignorado. Sem o `-ixon`, um Ctrl+S congelaria a tela e, com ela, o deploy
+# (SEC-R327-01). Chamada de novo depois do `exec`, que perde o `trap EXIT`.
 ate_o_fim() {
   trap '' INT QUIT TSTP
-  [[ -t 0 ]] || return 0                       # pelo Actions não há teclado
-  stty -isig 2>/dev/null && trap 'stty isig 2>/dev/null' EXIT
+  [[ -t 0 ]] || return 0                       # a janela fechou: não há terminal para ajustar
+  trap 'stty isig ixon 2>/dev/null' EXIT
+  stty -isig -ixon 2>/dev/null
 }
 
 # Uma linha digitada no terminal, com prazo. Fora do prazo ou com o terminal fechado, devolve 1.
@@ -80,7 +82,7 @@ confirmar() { # commit, texto antes do pedido. Mostra o que muda (só no termina
   perguntar || recusar "sem resposta em $((PRAZO_CONFIRMACAO / 60)) min; nada mudou"
   [[ $RESPOSTA == "${sha:0:7}" ]] || recusar "a confirmação não confere; nada mudou"
   ate_o_fim
-  printf 'Daqui em diante o deploy vai até o fim: Ctrl+C não cancela mais. Não feche a janela.\n' >&3
+  printf 'Daqui em diante o deploy vai até o fim: Ctrl+C não cancela mais, e Ctrl+S não para a tela. Não feche a janela.\n' >&3
 }
 
 # Backup terminado e só então o código novo.
@@ -150,7 +152,7 @@ trocar() { # commit, já no código novo
     ( umask 077; "${compose[@]}" logs --no-color api > "$estado/api-$(date -u +%Y%m%dT%H%M%SZ).log" 2>&1 )
     echo "o monitor saiu $rc; log da api guardado em $estado"
   fi
-  diz "monitor conferido"           # igual com ou sem alerta: o log do Actions é público (SEC-R282-08)
+  diz "monitor conferido"           # igual com ou sem alerta (SEC-R282-08): o alerta vai ao canal dele e ao log da VPS
   if (( rc > 1 )); then             # sem o log lido não se troca; reiniciar o mesmo container mantém o log e desfaz o drain
     "${compose[@]}" restart api
     falhar "a conferência antes da troca não terminou; a api antiga foi reiniciada e segue no ar"

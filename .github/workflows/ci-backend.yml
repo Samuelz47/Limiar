@@ -2,7 +2,7 @@ name: ci-backend
 on:
   push:
     branches: [main, staging]
-    paths: ["backend/**", "infra/monitor/**", "infra/backup/**", "infra/postgres/**", "infra/docker-compose.yml", "infra/deploy.sh", "infra/deploy-producao.sh", "infra/deploy-comum.sh", "infra/test-deploy.sh", "infra/test-deploy-producao.sh", "infra/site/test-site.sh", "infra/conferir-ci.sh", "infra/smoke.sh", "infra/ci-imagens.sh", "infra/conferir-ambiente.sh", "infra/test-conferir-ambiente.sh", "infra/.env*.example", "infra/traefik/**", "infra/cron/**", "infra/install-site.sh", "tools/check_coverage.py", ".github/workflows/ci-backend.yml", ".github/workflows/ci-mobile.yml", ".github/workflows/ci-site.yml", ".github/workflows/deploy-staging.yml"]
+    paths: ["backend/**", "infra/monitor/**", "infra/backup/**", "infra/postgres/**", "infra/docker-compose.yml", "infra/deploy.sh", "infra/deploy-producao.sh", "infra/deploy-comum.sh", "infra/test-deploy.sh", "infra/test-deploy-producao.sh", "infra/site/test-site.sh", "infra/README.md", "infra/smoke.sh", "infra/ci-imagens.sh", "infra/conferir-ambiente.sh", "infra/test-conferir-ambiente.sh", "infra/.env*.example", "infra/traefik/**", "infra/cron/**", "infra/install-site.sh", "tools/check_coverage.py", ".github/workflows/ci-backend.yml", ".github/workflows/ci-mobile.yml", ".github/workflows/ci-site.yml"]
   # Sem `paths` aqui: um PR em que o workflow nem começa deixaria o `ci-backend-ok`, exigido no merge, esperando para sempre.
   # Quem decide se há o que testar é o job `mudou`, com a mesma lista do push (D-243).
   pull_request:
@@ -40,7 +40,7 @@ jobs:
             ':(glob)infra/test-deploy.sh'
             ':(glob)infra/test-deploy-producao.sh'
             ':(glob)infra/site/test-site.sh'
-            ':(glob)infra/conferir-ci.sh'
+            ':(glob)infra/README.md'
             ':(glob)infra/smoke.sh'
             ':(glob)infra/ci-imagens.sh'
             ':(glob)infra/conferir-ambiente.sh'
@@ -53,7 +53,6 @@ jobs:
             ':(glob).github/workflows/ci-backend.yml'
             ':(glob).github/workflows/ci-mobile.yml'
             ':(glob).github/workflows/ci-site.yml'
-            ':(glob).github/workflows/deploy-staging.yml'
           )
           rc=0
           # PR com destino fora da staging e da main roda tudo (SEC-R287-01): o resultado fica preso ao commit, e a
@@ -90,7 +89,7 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq rclone
       - name: Teste do pg_dump.sh
         run: bash infra/backup/test-pg-dump.sh
-  # Deploy automático do staging (D-240): o roteiro inteiro com docker, banco e VPS falsos.
+  # Deploy do staging, à mão: o roteiro inteiro com docker, banco e VPS falsos. O README está na lista porque os testes o leem (P-857).
   deploy-script:
     needs: mudou
     if: needs.mudou.outputs.roda == 'sim'
