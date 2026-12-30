@@ -38,8 +38,12 @@ void main() {
     equipped.dispose();
   });
 
-  Future<void> show(WidgetTester tester) async {
-    useScreen(tester, logical: const Size(360, 640), dpr: 2);
+  Future<void> show(
+    WidgetTester tester, {
+    Size size = const Size(360, 640),
+    double textScale = 1,
+  }) async {
+    useScreen(tester, logical: size, dpr: 2, textScale: textScale);
     await tester.pumpWidget(screenHarness(ShopScreen(controller: shop)));
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pump();
@@ -51,74 +55,133 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
   }
 
-  Finder button(String label) => find.text(label);
-
-  testWidgets('abre na aba Mesa com saldo do servidor e 4 temas', (
-    tester,
-  ) async {
-    await show(tester);
-    expect(find.byKey(const Key('shop-balance')), findsOneWidget);
-    for (final sku in <String>[
-      'theme_graphite',
-      'theme_night_neon',
-      'theme_copper',
-      'theme_aurora',
-    ]) {
-      expect(find.byKey(Key('shop-item-$sku')), findsOneWidget, reason: sku);
-    }
-    expect(find.byKey(const Key('shop-item-back_waves')), findsNothing);
-    // o tema padrão já é seu e está equipado; os outros custam
-    expect(button('EQUIPADO'), findsOneWidget);
-    expect(button('COMPRAR'), findsNWidgets(3));
-    expect(find.byKey(const Key('shop-price')), findsNWidgets(3));
-  });
-
-  testWidgets('abas Verso e Avatar mostram os 8 versos e os 8 avatares', (
-    tester,
-  ) async {
-    await show(tester);
-    await tester.tap(find.text('VERSO'));
+  Future<void> tapKey(WidgetTester tester, String key) async {
+    final finder = find.byKey(Key(key));
+    await tester.ensureVisible(finder);
     await tester.pump();
-    expect(find.byKey(const Key('shop-item-back_matte_gold')), findsOneWidget);
-    expect(find.byKey(const Key('preview-back_waves')), findsOneWidget);
-    expect(find.byKey(const Key('preview-back_eclipse')), findsOneWidget);
-    expect(find.byKey(const Key('preview-back_portal')), findsOneWidget);
-    await tester.tap(find.text('AVATAR'));
-    await tester.pump();
-    expect(find.byKey(const Key('shop-item-avatar_phoenix')), findsOneWidget);
-    expect(find.byKey(const Key('preview-avatar_owl')), findsOneWidget);
-  });
-
-  testWidgets('comprar verso: saldo cai, vira EQUIPAR; equipar vira EQUIPADO', (
-    tester,
-  ) async {
-    await show(tester);
-    await tester.tap(find.text('VERSO'));
-    await tester.pump();
-    await tester.tap(button('COMPRAR').first);
+    await tester.tap(finder);
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  int purchases() =>
+      server.requests.where((r) => r.path == '/api/shop/purchase').length;
+
+  testWidgets(
+    'abre em Mesas com o saldo, a prateleira e o equipado escolhido',
+    (tester) async {
+      await show(tester);
+      expect(find.byKey(const Key('shop-balance')), findsOneWidget);
+      for (final sku in <String>[
+        'theme_graphite',
+        'theme_night_neon',
+        'theme_copper',
+        'theme_aurora',
+      ]) {
+        expect(find.byKey(Key('shop-item-$sku')), findsOneWidget, reason: sku);
+      }
+      expect(find.byKey(const Key('shop-item-back_waves')), findsNothing);
+      expect(find.byKey(const Key('piece-theme_graphite')), findsOneWidget);
+      expect(find.text('Clássica'), findsOneWidget);
+      expect(find.text('Na sua coleção'), findsOneWidget);
+      expect(find.text('Equipado'), findsOneWidget);
+
+      await tapKey(tester, 'shop-item-theme_night_neon');
+      expect(find.byKey(const Key('piece-theme_night_neon')), findsOneWidget);
+      expect(find.text('Cratera Lunar'), findsOneWidget);
+      expect(find.text('6.000'), findsOneWidget);
+      expect(find.text('Comprar'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Cratera Lunar, Raro, preço 6.000 fichas'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('Versos mostra os 8; Avatares esconde Dragão e Fênix', (
+    tester,
+  ) async {
+    await show(tester);
+    await tapKey(tester, 'shop-tab-card_back');
+    for (final sku in <String>['waves', 'eclipse', 'portal', 'matte_gold']) {
+      expect(find.byKey(Key('preview-back_$sku')), findsOneWidget);
+    }
+    await tapKey(tester, 'shop-tab-avatar');
+    expect(find.byKey(const Key('preview-avatar_owl')), findsOneWidget);
+    expect(find.byKey(const Key('shop-item-avatar_astronaut')), findsOneWidget);
+    expect(find.byKey(const Key('shop-item-avatar_dragon')), findsNothing);
+    expect(find.byKey(const Key('shop-item-avatar_phoenix')), findsNothing);
+  });
+
+  testWidgets('Dragão some até para quem o tem; a vitrine cai no primeiro', (
+    tester,
+  ) async {
+    server.owned.add('avatar_dragon');
+    server.equipped['avatar'] = 'avatar_dragon';
+    await show(tester);
+    await tapKey(tester, 'shop-tab-avatar');
+    expect(find.byKey(const Key('shop-item-avatar_dragon')), findsNothing);
+    expect(find.byKey(const Key('preview-avatar_fox')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('comprar pede confirmação; saldo cai, vira Equipar e Equipado', (
+    tester,
+  ) async {
+    await show(tester);
+    await tapKey(tester, 'shop-tab-card_back');
+    await tapKey(tester, 'shop-item-back_diamonds');
+    await tapKey(tester, 'shop-action');
+    expect(find.text('Losangos · 2.500 fichas'), findsOneWidget);
+    expect(purchases(), 0);
+    await tapKey(tester, 'shop-confirm-cancel');
+    expect(find.byKey(const Key('shop-confirm')), findsNothing);
+    expect(purchases(), 0);
+
+    await tapKey(tester, 'shop-action');
+    await tapKey(tester, 'shop-confirm-buy');
+    expect(purchases(), 1);
     expect(server.balance, 650);
     expect(find.byKey(const Key('shop-notice')), findsOneWidget);
-    expect(button('EQUIPAR'), findsOneWidget);
-    await tester.tap(button('EQUIPAR'));
-    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-    await tester.pump();
+    expect(find.text('Equipar'), findsOneWidget);
+    await tapKey(tester, 'shop-action');
     expect(server.equipped['card_back'], 'back_diamonds');
     expect(equipped.skuOf('card_back'), 'back_diamonds');
-    expect(button('EQUIPADO'), findsNWidgets(1));
+    expect(find.text('Equipado'), findsOneWidget);
+  });
+
+  testWidgets('experimentar mostra a mesa sem comprar nem equipar', (
+    tester,
+  ) async {
+    await show(tester);
+    await tapKey(tester, 'shop-item-theme_copper');
+    final before = server.requests.length;
+    await tapKey(tester, 'shop-try');
+    expect(find.byKey(const Key('shop-trying')), findsOneWidget);
+    expect(server.requests.length, before);
+    expect(server.equipped['table_theme'], 'theme_graphite');
+
+    // o voltar fecha primeiro a confirmação, depois a mesa, e só então sai da Loja
+    shop.askBuy('theme_copper');
+    await tester.pump();
+    expect(shop.closeOverlay(), isTrue);
+    await tester.pump();
+    expect(find.byKey(const Key('shop-confirm')), findsNothing);
+    expect(find.byKey(const Key('shop-trying')), findsOneWidget);
+    await tapKey(tester, 'scene-back');
+    expect(find.byKey(const Key('shop-trying')), findsNothing);
+    expect(shop.closeOverlay(), isFalse);
+    // tocar na mesa flutuante faz o mesmo que o botão
+    await tapKey(tester, 'piece-theme_copper');
+    expect(find.byKey(const Key('shop-trying')), findsOneWidget);
   });
 
   testWidgets('saldo insuficiente mostra o erro do servidor', (tester) async {
     await show(tester);
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('shop-item-theme_night_neon')),
-        matching: find.text('COMPRAR'),
-      ),
-    );
-    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-    await tester.pump();
+    await tapKey(tester, 'shop-item-theme_night_neon');
+    await tapKey(tester, 'shop-action');
+    await tapKey(tester, 'shop-confirm-buy');
+    expect(purchases(), 1);
     expect(find.byKey(const Key('shop-error')), findsOneWidget);
     expect(find.text(kShopInsufficient), findsOneWidget);
   });
@@ -135,38 +198,62 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pump();
     expect(find.text(kShopNetworkError), findsWidgets);
-    expect(find.text('TENTAR DE NOVO'), findsOneWidget);
+    expect(find.text('Tentar de novo'), findsOneWidget);
   });
 
   group('goldens', () {
-    for (final tab in <(String, String)>[
-      ('MESA', 'mesa'),
-      ('VERSO', 'verso'),
-      ('AVATAR', 'avatar'),
+    Future<void> decode(WidgetTester tester) async {
+      await tester.runAsync(() async {
+        for (final e in find.byType(Image).evaluate().toList()) {
+          await precacheImage((e.widget as Image).image, e);
+        }
+      });
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    for (final (tab, name) in <(String, String)>[
+      ('table_theme', 'mesa'),
+      ('card_back', 'verso'),
+      ('avatar', 'avatar'),
     ]) {
-      testWidgets('loja, aba ${tab.$1}', (tester) async {
+      testWidgets('loja, aba $name', (tester) async {
         server.balance = 7000;
         server.owned.addAll(<String>['theme_night_neon', 'back_waves']);
         server.equipped['card_back'] = 'back_waves';
         equipped.applyFromServer(server.equipped);
         await show(tester);
-        if (tab.$1 != 'MESA') {
-          await tester.tap(find.text(tab.$1));
-          await tester.pump();
-          await tester.runAsync(() async {
-            for (final e in find.byType(Image).evaluate().toList()) {
-              await precacheImage((e.widget as Image).image, e);
-            }
-          });
-          await tester.pump(const Duration(milliseconds: 50));
-        }
+        await tapKey(tester, 'shop-tab-$tab');
+        await decode(tester);
         expect(tester.takeException(), isNull);
         await expectLater(
           find.byType(ShopScreen),
-          matchesGoldenFile('goldens/loja_${tab.$2}.png'),
+          matchesGoldenFile('goldens/loja_$name.png'),
         );
       });
     }
+
+    testWidgets('confirmar e experimentar, texto 1.3', (tester) async {
+      await show(tester, size: const Size(390, 844), textScale: 1.3);
+      await tapKey(tester, 'shop-item-theme_aurora');
+      await decode(tester);
+      await expectLater(
+        find.byType(ShopScreen),
+        matchesGoldenFile('goldens/loja_390x844_texto1_3.png'),
+      );
+      await tapKey(tester, 'shop-action');
+      await expectLater(
+        find.byType(ShopScreen),
+        matchesGoldenFile('goldens/loja_confirmar.png'),
+      );
+      await tapKey(tester, 'shop-confirm-cancel');
+      await tapKey(tester, 'shop-try');
+      await decode(tester);
+      expect(tester.takeException(), isNull);
+      await expectLater(
+        find.byType(ShopScreen),
+        matchesGoldenFile('goldens/loja_experimentar.png'),
+      );
+    });
   });
 }
 

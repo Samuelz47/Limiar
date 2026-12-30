@@ -16,6 +16,7 @@ import 'package:limiar/features/rewards/rewards_api.dart'
     show RewardsFormatException;
 import 'package:limiar/features/rewards/rewards_controller.dart';
 import 'package:limiar/features/rewards/rewards_screen.dart';
+import 'package:limiar/features/shop/clareira_kit.dart';
 import 'package:limiar/features/table/fx/haptics.dart';
 
 import '../../support/ads_fakes.dart';
@@ -314,38 +315,53 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
 
-    Future<void> tapSlot(WidgetTester tester, int i) async {
-      final finder = find.byKey(Key('slot-$i-watch'));
-      await tester.ensureVisible(finder);
+    final watch = find.byKey(const Key('rewards-watch'));
+    bool enabled(WidgetTester tester) =>
+        tester.widget<StoneButton>(watch).onTap != null;
+
+    Future<void> tapWatch(WidgetTester tester) async {
+      await tester.ensureVisible(watch);
       await tester.pump();
-      await tester.tap(finder);
+      await tester.tap(watch);
     }
 
-    testWidgets('só o próximo slot tem ação; assistido e futuro não', (
+    testWidgets('um traço por vídeo e o botão vale para o próximo', (
       tester,
     ) async {
       api.statuses.add(status(adsUsed: 1));
       await show(tester);
-      expect(find.byKey(const Key('slot-0-watch')), findsNothing);
-      expect(find.byKey(const Key('slot-1-watch')), findsOneWidget);
-      expect(find.byKey(const Key('slot-2-watch')), findsNothing);
-      expect(find.text('ASSISTIDO'), findsOneWidget);
-      expect(find.text('ASSISTIR +300'), findsNWidgets(2));
+      expect(find.byKey(const Key('slot-0-done')), findsOneWidget);
+      expect(find.byKey(const Key('slot-1-open')), findsOneWidget);
+      expect(find.byKey(const Key('slot-2-open')), findsOneWidget);
+      expect(find.text('Vídeos · 1/3'), findsOneWidget);
+      expect(find.text('+300 fichas por vídeo'), findsOneWidget);
+      expect(enabled(tester), isTrue);
+      expect(
+        find.bySemanticsLabel('Assistir ao vídeo 2 para ganhar 300 fichas'),
+        findsOneWidget,
+      );
     });
 
-    testWidgets('sem serviço (build sem vídeo) nenhum slot tem ação', (
+    testWidgets('todos assistidos: concluído, sem ação', (tester) async {
+      api.statuses.add(status(adsUsed: 3));
+      await show(tester);
+      expect(find.text('Concluído'), findsOneWidget);
+      expect(enabled(tester), isFalse);
+      await tapWatch(tester);
+      expect(adsApi.openCalls, 0);
+    });
+
+    testWidgets('sem serviço (build sem vídeo) o botão não tem ação', (
       tester,
     ) async {
       controller.dispose();
       controller = build(service: false);
       api.statuses.add(status(adsUsed: 1));
       await show(tester);
-      for (var i = 0; i < 3; i++) {
-        expect(find.byKey(Key('slot-$i-watch')), findsNothing);
-      }
+      expect(enabled(tester), isFalse);
     });
 
-    testWidgets('tocar assiste, confirma pelo servidor e marca o slot', (
+    testWidgets('tocar assiste, confirma pelo servidor e marca o traço', (
       tester,
     ) async {
       api.statuses.add(status(adsUsed: 1));
@@ -353,15 +369,16 @@ void main() {
       api.statuses
         ..clear()
         ..add(status(adsUsed: 2, balance: 3450));
-      await tapSlot(tester, 1);
+      await tapWatch(tester);
       await tester.pump();
       await tester.pump();
       expect(gateway.calls.single.customData, 'n_test');
       expect(gateway.calls.single.userId, 'user-1');
       expect(find.byKey(const Key('rewards-notice')), findsOneWidget);
       expect(find.text('Vídeo confirmado: +300 fichas.'), findsOneWidget);
-      expect(find.text('ASSISTIDO'), findsNWidgets(2));
-      expect(find.byKey(const Key('slot-2-watch')), findsOneWidget);
+      expect(find.byKey(const Key('slot-1-done')), findsOneWidget);
+      expect(find.byKey(const Key('slot-2-open')), findsOneWidget);
+      expect(enabled(tester), isTrue);
       expect(controller.balance, 3450);
     });
 
@@ -371,34 +388,34 @@ void main() {
       api.statuses.add(status(adsUsed: 1));
       await show(tester);
       gateway.hold = Completer<void>();
-      await tapSlot(tester, 1);
+      await tapWatch(tester);
       await tester.pump();
-      expect(find.text('ABRINDO VÍDEO...'), findsOneWidget);
-      expect(
-        find.byKey(const Key('slot-1-watch')),
-        findsNothing,
-        reason: 'sem toque duplo',
-      );
+      expect(find.text('Abrindo vídeo...'), findsOneWidget);
+      expect(enabled(tester), isFalse, reason: 'sem toque duplo');
       gateway.hold!.complete();
       await tester.pump();
       await tester.pump();
-      expect(find.text('ABRINDO VÍDEO...'), findsNothing);
+      expect(find.text('Abrindo vídeo...'), findsNothing);
     });
 
     testWidgets(
-      'intervalo do servidor: slot trava com a contagem e libera sozinho',
+      'intervalo do servidor: trava com a contagem e libera sozinho',
       (tester) async {
         api.statuses.add(status(adsUsed: 1, nextAvailableAt: localNow + 3000));
         await show(tester);
-        expect(find.text('LIBERA EM 00:00:03'), findsOneWidget);
-        expect(find.byKey(const Key('slot-1-watch')), findsNothing);
+        expect(find.text('Em 00:00:03'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel('Vídeo 2, libera em 00:00:03'),
+          findsOneWidget,
+        );
+        expect(enabled(tester), isFalse);
         localNow += 2000;
         await tester.pump(const Duration(seconds: 1));
-        expect(find.text('LIBERA EM 00:00:01'), findsOneWidget);
+        expect(find.text('Em 00:00:01'), findsOneWidget);
         localNow += 2000;
         await tester.pump(const Duration(seconds: 1));
-        expect(find.text('LIBERA EM 00:00:01'), findsNothing);
-        expect(find.byKey(const Key('slot-1-watch')), findsOneWidget);
+        expect(find.text('Assistir'), findsOneWidget);
+        expect(enabled(tester), isTrue);
       },
     );
 
@@ -406,7 +423,7 @@ void main() {
       api.statuses.add(status(adsUsed: 1));
       await show(tester);
       adsApi.sessions.add(const AdSessionRefused(AdRefusal.seated));
-      await tapSlot(tester, 1);
+      await tapWatch(tester);
       await tester.pump();
       await tester.pump();
       expect(find.text(kVideoSeated), findsOneWidget);

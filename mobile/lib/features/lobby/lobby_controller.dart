@@ -36,9 +36,9 @@ enum LobbyPhase {
 /// Texto PT-BR de um código de erro do contrato (`docs/03` §3.4). Texto próprio do app: a
 /// mensagem do servidor não vai direto para a tela.
 String lobbyErrorText(String code) => switch (code) {
-  ErrorCodes.insufficientBalance => 'Fichas insuficientes para esse buy-in. Escolha um valor menor ou outra sala.',
+  ErrorCodes.insufficientBalance => 'Fichas insuficientes para essa entrada. Escolha um valor menor ou outra faixa.',
   ErrorCodes.invalidBuyIn =>
-    'Buy-in fora dos limites da sala. Ajuste o valor e tente de novo.',
+    'Entrada fora dos limites da faixa. Ajuste o valor e tente de novo.',
   ErrorCodes.alreadySeated => 'Você já está em uma mesa.',
   ErrorCodes.notSeated => kNotSeatedNotice,
   ErrorCodes.rateLimited => 'Calma! Muitos toques seguidos. Tente de novo.',

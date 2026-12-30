@@ -42,6 +42,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(ActionKeysUi.bet));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 230)); // o sheet sobe
     expect(tester.takeException(), isNull);
     return commands;
   }
@@ -52,16 +53,16 @@ void main() {
     await open(tester, kLegalCheck);
     expect(find.byKey(SheetKeys.bet), findsOneWidget);
     expect(_shown(tester), '10'); // minBet
-    expect(find.text('1/2 POTE'), findsOneWidget);
+    expect(find.text('1/2 pote'), findsOneWidget);
     expect(
       find.descendant(
         of: find.byKey(SheetKeys.bet),
-        matching: find.text('POTE'),
+        matching: find.text('Pote'),
       ),
       findsOneWidget,
     );
-    expect(find.text('ALL-IN'), findsOneWidget);
-    expect(find.text('CONFIRMAR'), findsOneWidget);
+    expect(find.text('All-in'), findsOneWidget);
+    expect(find.text('Confirmar'), findsOneWidget);
     // o sheet fica na zona do polegar e o alvo do slider tem >= 48 dp
     expect(
       tester.getSize(find.byKey(SheetKeys.slider)).height,
@@ -212,6 +213,46 @@ void main() {
     },
   );
 
+  testWidgets('− e + andam um ante, sem sair da faixa do servidor', (
+    tester,
+  ) async {
+    await open(tester, kLegalCheck); // ante 10, de 10 a 590
+    expect(buttonByKey(tester, SheetKeys.minus).onTap, isNull);
+    await tester.tap(find.byKey(SheetKeys.plus));
+    await tester.pump();
+    expect(_shown(tester), '20');
+    await tester.tap(find.byKey(SheetKeys.minus));
+    await tester.pump();
+    expect(_shown(tester), '10');
+    await tester.drag(find.byKey(SheetKeys.slider), const Offset(5000, 0));
+    await tester.pump();
+    expect(buttonByKey(tester, SheetKeys.plus).onTap, isNull);
+  });
+
+  testWidgets('o X fecha o sheet sem enviar nada', (tester) async {
+    final cmds = await open(tester, kLegalCheck);
+    await tester.tap(find.byKey(SheetKeys.close));
+    await tester.pump();
+    expect(find.byKey(SheetKeys.bet), findsNothing);
+    expect(cmds.sent, isEmpty);
+  });
+
+  testWidgets('os atalhos mostram o valor do servidor e o escolhido acende', (
+    tester,
+  ) async {
+    await open(tester, kLegalShortcuts);
+    expect(buttonByKey(tester, SheetKeys.halfPot).amount, 137);
+    expect(buttonByKey(tester, SheetKeys.fullPot).amount, 421);
+    await tester.tap(find.byKey(SheetKeys.halfPot));
+    await tester.pump();
+    expect(buttonByKey(tester, SheetKeys.halfPot).selected, isTrue);
+    expect(buttonByKey(tester, SheetKeys.fullPot).selected, isFalse);
+    await tester.tap(find.byKey(SheetKeys.allIn));
+    await tester.pump();
+    expect(buttonByKey(tester, SheetKeys.allIn).selected, isTrue);
+    expect(find.text('Confirmar all-in'), findsOneWidget);
+  });
+
   testWidgets('arrastar para baixo fecha o sheet', (tester) async {
     await open(tester, kLegalCheck);
     await tester.drag(find.byKey(SheetKeys.value), const Offset(0, 120));
@@ -328,6 +369,7 @@ void main() {
         actionHarness(state: s, commands: commands, onLeave: onLeave),
       );
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 230)); // o sheet sobe
       expect(tester.takeException(), isNull);
       return commands;
     }

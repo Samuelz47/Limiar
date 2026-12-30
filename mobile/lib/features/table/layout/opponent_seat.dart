@@ -1,8 +1,9 @@
-/// Assento de oponente no arco do topo (`docs/05` §4): avatar com anel do timer, cartinhas,
-/// nome e stack. Só exibe o que o servidor mandou no [SeatDto] (`AGENTS.md` §4, regra 1; MOB-07).
+/// Assento de oponente em volta da mesa (`docs/05` §4): avatar com anel do timer, nome, stack e
+/// cartas. Só exibe o que o servidor mandou no [SeatDto] (`AGENTS.md` §4, regra 1; MOB-07).
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/widgets.dart';
@@ -15,13 +16,14 @@ import '../../../contracts/contracts.dart';
 import '../../../core/pixel/pixel.dart';
 import '../../../core/time/server_clock.dart';
 import '../fx/card_choreography.dart';
+import '../fx/draw_flight.dart';
 import '../fx/pop_digits.dart';
 import '../fx/seat_prizes.dart';
 import '../fx/table_fx.dart';
 import '../state/table_store.dart';
 import '../widgets/card_sprite.dart'
     show CardBackFallback, CardSize, CardSprites, dimColor;
-import '../widgets/settings_sheet.dart' show IconSprite;
+import '../widgets/clareira.dart';
 import 'avatar_sprite.dart';
 import 'seat_cards_panel.dart' show openSeatCardsProvider;
 import 'seat_name.dart';
@@ -30,33 +32,27 @@ import 'table_clock.dart';
 import 'table_geometry.dart';
 import 'timer_ring.dart';
 
-/// Medidas do assento em ap (a altura total soma a linha do nome, que cresce com a escala de
-/// texto: ver [OpponentSeat.heightDp]).
+/// Medidas do assento em ap: avatar com anel à esquerda, nome e stack à direita, as cartas embaixo
+/// e a última linha com o estado e a aposta (ou o prêmio).
 abstract final class SeatMetrics {
-  /// Avatar (32) + anel (1 de cada lado).
-  static const int ringAp = kAvatarAp + 2;
+  static const int avatarAp = 18;
 
-  /// Faixa das cartinhas (`docs/05` §4.4): até duas fileiras de 9 ap + 1 ap de sombra. A de cima
-  /// só encosta na borda do avatar; uma fileira sozinha fica centrada, abaixo dele.
-  static const int cardsTopAp = 32;
-  static const int cardsHeightAp = 2 * kSeatCardRowAp;
-  static const int nameTopAp = cardsTopAp + cardsHeightAp;
+  /// Avatar + anel (1 de cada lado).
+  static const int ringAp = avatarAp + 2;
 
-  /// Quanto o nome passa do assento de cada lado: a coluna do arco tem 36 ap, e sobra 1 ap de
-  /// vão entre dois nomes.
-  static const double nameBleedAp = 0.5;
+  /// Início da coluna do nome e do stack.
+  static const int textLeftAp = ringAp + 1;
 
-  /// Dígitos do stack, em escala 1 (`docs/05` §2.3, D-249): 5 assentos em 180 ap deixam 34 ap
-  /// por coluna, e um stack de 3 dígitos em escala 2 já ocupa 34 ap (os vizinhos encostam).
+  /// Dígitos do stack, em escala 1 (`docs/05` §2.3, D-249).
   static const int stackScale = 1;
-  static const int stackHeightAp = 7 * stackScale;
+  static const int stackHeightAp = 8;
 
-  /// Linha da aposta da rodada ou do prêmio, abaixo do stack (`docs/05` §4.4).
-  static const int tagGapAp = 1;
+  /// Faixa das cartas (`docs/05` §4.4): uma fileira grande ou até duas de cartinhas.
+  static const int cardsGapAp = 1;
+  static const int cardsHeightAp = 2 * kSeatCardRowAp;
+
+  /// Linha do estado e da aposta da rodada (ou do prêmio), abaixo das cartas.
   static const int tagHeightAp = kSeatTagHeightAp;
-
-  /// Coroa do premiado, no canto superior direito do avatar.
-  static const int crownAp = 16;
 }
 
 class OpponentSeat extends ConsumerWidget {
@@ -68,19 +64,28 @@ class OpponentSeat extends ConsumerWidget {
   /// Altura natural do assento em dp com a escala de texto atual.
   static double heightDp(BuildContext context) {
     final grid = PixelGrid.of(context);
-    return grid.toDp(
-          SeatMetrics.nameTopAp +
-              1 +
-              SeatMetrics.stackHeightAp +
-              SeatMetrics.tagGapAp +
+    return _headHeightDp(context) +
+        grid.toDp(
+          SeatMetrics.cardsGapAp +
+              SeatMetrics.cardsHeightAp +
               SeatMetrics.tagHeightAp,
-        ) +
-        _nameHeightDp(context);
+        );
   }
 
+  /// Bloco do avatar, nome e stack: cresce com a escala de texto.
+  static double _headHeightDp(BuildContext context) {
+    final grid = PixelGrid.of(context);
+    return math.max(
+      grid.toDp(SeatMetrics.ringAp),
+      _nameHeightDp(context) + grid.toDp(1 + SeatMetrics.stackHeightAp),
+    );
+  }
+
+  static final TextStyle _nameStyle = Clareira.text(12);
+
   static double _nameHeightDp(BuildContext context) =>
-      MediaQuery.textScalerOf(context).scale(LimiarText.caption.fontSize!) *
-      (LimiarText.caption.height ?? 1.2);
+      MediaQuery.textScalerOf(context).scale(_nameStyle.fontSize!) *
+      (_nameStyle.height ?? 1.2);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -144,7 +149,7 @@ class _SeatView extends StatelessWidget {
     final grid = PixelGrid.of(context);
     final width = grid.toDp(TableGeometry.seatWidthAp);
     final height = OpponentSeat.heightDp(context);
-    final nameH = OpponentSeat._nameHeightDp(context);
+    final headH = OpponentSeat._headHeightDp(context);
     final name = dto.displayName ?? '';
     final stack = dto.stack ?? 0;
     final chip = _statusChip(dto.status);
@@ -164,17 +169,36 @@ class _SeatView extends StatelessWidget {
                 clock: clock,
                 deadline: deadline,
                 prize: prizes.isNotEmpty,
-                child: AvatarSprite(
-                  sku: dto.avatarSku,
-                  name: name,
-                  brightness: _out ? 0.55 : 1,
+                child: ColoredBox(
+                  color: const Color(0xFF142921),
+                  child: AvatarSprite(
+                    sku: dto.avatarSku,
+                    sizeAp: SeatMetrics.avatarAp,
+                    brightness: _out ? 0.55 : 1,
+                  ),
                 ),
+              ),
+            ),
+            Positioned(
+              left: grid.toDp(SeatMetrics.textLeftAp),
+              // 1 ap além do assento, no vão entre as colunas
+              right: -grid.toDp(1),
+              top: 0,
+              height: headH,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  _SeatName(seat: dto.seat, name: name),
+                  SizedBox(height: grid.toDp(1)),
+                  _StackDigits(stack: stack),
+                ],
               ),
             ),
             Positioned(
               left: 0,
               right: 0,
-              top: grid.toDp(SeatMetrics.cardsTopAp),
+              top: headH + grid.toDp(SeatMetrics.cardsGapAp),
               height: grid.toDp(SeatMetrics.cardsHeightAp),
               child: SeatCards(
                 backSku: dto.cardBackSku ?? CardSprites.defaultBack,
@@ -184,53 +208,13 @@ class _SeatView extends StatelessWidget {
                 bestHand: bestHand,
               ),
             ),
-            // o nome usa a coluna inteira do arco (36 ap), 1 ap além do assento de cada lado
-            Positioned(
-              left: -grid.toDp(SeatMetrics.nameBleedAp),
-              right: -grid.toDp(SeatMetrics.nameBleedAp),
-              top: grid.toDp(SeatMetrics.nameTopAp),
-              height: nameH,
-              child: _SeatName(seat: dto.seat, name: name),
-            ),
             Positioned(
               left: 0,
               right: 0,
-              top: grid.toDp(SeatMetrics.nameTopAp + 1) + nameH,
-              child: Center(child: _StackDigits(stack: stack)),
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              top:
-                  grid.toDp(
-                    SeatMetrics.nameTopAp +
-                        1 +
-                        SeatMetrics.stackHeightAp +
-                        SeatMetrics.tagGapAp,
-                  ) +
-                  nameH,
+              bottom: 0,
               height: grid.toDp(SeatMetrics.tagHeightAp),
-              child: _tag(),
+              child: _footer(grid, chip),
             ),
-            if (prizes.isNotEmpty)
-              Positioned(
-                left: grid.toDp(
-                  TableGeometry.seatWidthAp - SeatMetrics.crownAp + 2,
-                ),
-                top: -grid.toDp(2),
-                child: IconSprite(
-                  'crown',
-                  key: Key('prize-crown-${dto.seat}'),
-                  sizeAp: SeatMetrics.crownAp,
-                ),
-              ),
-            if (chip != null)
-              Positioned(
-                left: 0,
-                right: 0,
-                top: grid.toDp(1),
-                child: Center(child: _StatusChip(chip)),
-              ),
           ],
         ),
       ),
@@ -258,20 +242,26 @@ class _SeatView extends StatelessWidget {
     );
   }
 
-  /// Prêmio da mão (se ganhou) ou aposta da rodada (se `roundContrib > 0`), como o servidor
-  /// mandou. Zero ou ausente = nada na linha.
-  Widget _tag() {
-    if (prizes.isNotEmpty) {
-      return Center(
-        child: PrizeTag(key: prizeTagKey(dto.seat), prizes: prizes),
-      );
-    }
+  /// Estado (se houver) e, ao lado, o prêmio da mão ou a aposta da rodada, como o servidor mandou.
+  Widget _footer(PixelGridData grid, _Chip? chip) {
     final bet = dto.roundContrib ?? 0;
-    if (bet <= 0) return const SizedBox.shrink();
+    final tag = prizes.isNotEmpty
+        ? PrizeTag(key: prizeTagKey(dto.seat), prizes: prizes)
+        : bet > 0
+        ? BetTag(key: betTagKey(dto.seat), amount: bet)
+        : null;
+    if (chip == null && tag == null) return const SizedBox.shrink();
     return Center(
       child: FittedBox(
         fit: BoxFit.scaleDown,
-        child: BetTag(key: betTagKey(dto.seat), amount: bet),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            if (chip != null) _StatusChip(chip),
+            if (chip != null && tag != null) SizedBox(width: grid.toDp(2)),
+            ?tag,
+          ],
+        ),
       ),
     );
   }
@@ -311,19 +301,18 @@ class _StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final grid = PixelGrid.of(context);
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxWidth: grid.toDp(TableGeometry.seatWidthAp),
-      ),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: PixelPanel(
-          style: chip.style,
-          paddingAp: 1,
-          child: Text(
-            chip.text,
-            maxLines: 1,
-            style: LimiarText.label.copyWith(color: chip.style.onFill),
+    // desistiu ou fora da mão: texto claro sobre grafite (o `text500` do botão desligado some
+    // em cima do cenário)
+    final off = chip.style == PixelPanelStyle.disabled;
+    return ColoredBox(
+      color: chip.style.fill,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: grid.toDp(2)),
+        child: Text(
+          chip.text,
+          maxLines: 1,
+          style: LimiarText.label.copyWith(
+            color: off ? LimiarColors.text300 : chip.style.onFill,
           ),
         ),
       ),
@@ -341,7 +330,7 @@ class _SeatName extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = LimiarText.caption.copyWith(color: LimiarColors.text100);
+    final style = OpponentSeat._nameStyle;
     final scaler = MediaQuery.textScalerOf(context);
     return LayoutBuilder(
       builder: (context, box) {
@@ -359,6 +348,7 @@ class _SeatName extends StatelessWidget {
 
         return FittedBox(
           fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
           child: Text(
             seatNameLabel(name, fits),
             key: Key('opponent-name-$seat'),
@@ -372,7 +362,7 @@ class _SeatName extends StatelessWidget {
   }
 }
 
-/// Stack em `PixelDigits` ([SeatMetrics.stackScale]), dourado, centrado.
+/// Ficha e stack em `PixelDigits` ([SeatMetrics.stackScale]).
 class _StackDigits extends StatelessWidget {
   const _StackDigits({required this.stack});
 
@@ -380,20 +370,34 @@ class _StackDigits extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final grid = PixelGrid.of(context);
     return SizedBox(
-      height: PixelGrid.of(context).toDp(SeatMetrics.stackHeightAp),
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: PopDigits(
-          stack,
-          scale: SeatMetrics.stackScale,
-          color: LimiarColors.gold300,
-          shadowColor: LimiarColors.ink900,
+      height: grid.toDp(SeatMetrics.stackHeightAp),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            const ClareiraIcon('ficha', sizeAp: 7),
+            SizedBox(width: grid.toDp(1)),
+            PopDigits(
+              stack,
+              scale: SeatMetrics.stackScale,
+              color: Clareira.gold,
+              shadowColor: LimiarColors.ink900,
+            ),
+          ],
         ),
       ),
     );
   }
 }
+
+/// Carta grande do assento, quando todas cabem numa fileira de até [kLargeSeatCards].
+const int kLargeSeatCardWidthAp = 12;
+const int kLargeSeatCardHeightAp = 17;
+const int kLargeSeatCards = 4;
 
 /// Cartinha do assento (`docs/05` §4.4): 9 ap de altura e 1 ap de sombra; 1 ap entre vizinhas.
 const int kSeatCardHeightAp = 9;
@@ -453,15 +457,33 @@ bool seatCardsDimmed(SeatStatus status) =>
     status == SeatStatus.sittingOut ||
     status == SeatStatus.waiting;
 
-/// Onde cada carta vai (`docs/05` §4.4), sempre no mesmo estilo: a revelada, as outras duas
-/// iniciais (o verso enquanto fechadas) e as compradas. Uma fileira se couber; senão as compradas
+/// Onde cada carta vai (`docs/05` §4.4): a revelada, as outras duas iniciais (o verso enquanto
+/// fechadas) e as compradas. Até [kLargeSeatCards], cartas grandes. Depois, uma fileira se couber; senão as compradas
 /// descem; senão tudo corre em duas fileiras, com os versos encaixados, e as compradas mais antigas
 /// viram `+k`. Nada cobre um valor. Pura: o teste confere sem montar widget.
 class SeatCardsPlan {
-  const SeatCardsPlan(this.slots, {this.overflow = 0, this.overflowSlot});
+  const SeatCardsPlan(
+    this.slots, {
+    this.overflow = 0,
+    this.overflowSlot,
+    this.large = false,
+  });
 
   factory SeatCardsPlan.of(List<SeatCard> cards) {
     final order = seatCardOrder(cards);
+    if (cards.length <= kLargeSeatCards) {
+      const step = kLargeSeatCardWidthAp + kSeatCardGapAp;
+      final left = (_seatW - step * cards.length + kSeatCardGapAp) ~/ 2;
+      final slots = List<SeatCardSlot?>.filled(cards.length, null);
+      for (var i = 0; i < order.length; i++) {
+        slots[order[i]] = SeatCardSlot(
+          left + step * i,
+          1,
+          kLargeSeatCardWidthAp,
+        );
+      }
+      return SeatCardsPlan(slots, large: true);
+    }
     bool bought(int i) => cards[i].origin == CardOrigin.hit;
     final initial = order.where((i) => !bought(i)).toList();
     final hits = order.where(bought).toList();
@@ -500,6 +522,9 @@ class SeatCardsPlan {
   /// Quantas compradas ficaram fora (`+k`), e onde vai a etiqueta.
   final int overflow;
   final SeatCardSlot? overflowSlot;
+
+  /// Cartas grandes ([kLargeSeatCardWidthAp] × [kLargeSeatCardHeightAp]).
+  final bool large;
 
   /// Marca a etiqueta `+k` no meio dos índices das cartas.
   static const int _overflow = -1;
@@ -613,6 +638,9 @@ class SeatCardsState extends State<SeatCards>
   Timer? _delay;
   int _generation = 0;
 
+  /// A partir deste índice, as cartas chegaram agora: voam do baralho.
+  int _fresh = 1 << 30;
+
   /// Cartas ainda desenhadas como fechadas.
   @visibleForTesting
   int get debugClosed =>
@@ -625,6 +653,9 @@ class SeatCardsState extends State<SeatCards>
   void didUpdateWidget(SeatCards oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (identical(oldWidget.cards, widget.cards)) return;
+    if (widget.cards.length > oldWidget.cards.length) {
+      _fresh = oldWidget.cards.length;
+    }
     final opened = <int>{
       if (widget.cards.length >= _shown.length)
         for (var i = 0; i < _shown.length; i++)
@@ -704,11 +735,19 @@ class SeatCardsState extends State<SeatCards>
               top: grid.toDp(slot.top),
               child: _turned(
                 i,
-                SeatCardTile(
-                  value: SeatCards.faceValue(_shown[i]),
-                  backSku: widget.backSku,
-                  brightness: brightness,
-                  bestHand: widget.bestHand,
+                DrawFlight(
+                  animate: i >= _fresh,
+                  delay: i >= _fresh ? dealDelay(i - _fresh) : Duration.zero,
+                  child: Transform.rotate(
+                    angle: plan.large ? _lean(slot, plan) : 0,
+                    child: SeatCardTile(
+                      value: SeatCards.faceValue(_shown[i]),
+                      backSku: widget.backSku,
+                      brightness: brightness,
+                      bestHand: widget.bestHand,
+                      large: plan.large,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -724,6 +763,15 @@ class SeatCardsState extends State<SeatCards>
           ),
       ],
     );
+  }
+
+  /// A primeira e a última carta da fileira grande abrem em leque.
+  static double _lean(SeatCardSlot slot, SeatCardsPlan plan) {
+    final lefts = plan.slots.map((s) => s!.left);
+    if (lefts.length < 2) return 0;
+    if (slot.left == lefts.reduce(math.min)) return -0.1;
+    if (slot.left == lefts.reduce(math.max)) return 0.1;
+    return 0;
   }
 
   Widget _turned(int i, Widget tile) => _turning.contains(i)
@@ -748,11 +796,15 @@ class SeatCardTile extends StatelessWidget {
     this.backSku = CardSprites.defaultBack,
     this.brightness = 1,
     this.bestHand = false,
+    this.large = false,
   });
 
   final int? value;
   final String backSku;
   final double brightness;
+
+  /// 12 × 17 ap com borda, em vez da cartinha de 9 ap.
+  final bool large;
 
   /// Melhor mão do showdown: contorno `gold500`.
   final bool bestHand;
@@ -761,7 +813,7 @@ class SeatCardTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final grid = PixelGrid.of(context);
     final v = value;
-    final width = seatCardWidthAp(v);
+    final width = large ? kLargeSeatCardWidthAp : seatCardWidthAp(v);
     Color dim(Color c) => dimColor(c, brightness);
     Widget box(int left, int top, int w, int h, Color color) => Positioned(
       left: grid.toDp(left),
@@ -770,9 +822,16 @@ class SeatCardTile extends StatelessWidget {
       height: grid.toDp(h),
       child: ColoredBox(color: color),
     );
-    // o meio do glifo de 7 ap, depois de 1 ap de margem
-    const middle = 4;
-    const h = kSeatCardHeightAp;
+    final h = large ? kLargeSeatCardHeightAp : kSeatCardHeightAp;
+    // o valor fica no meio da carta (na cartinha, a 1 ap da borda)
+    final glyphTop = (h - PixelGlyphs.glyphHeight) ~/ 2;
+    final glyphLeft = large
+        ? (width -
+                  PixelGlyphs.glyphWidth -
+                  (v != null && v < 0 ? kSeatSignAp : 0)) ~/
+              2
+        : 1;
+    final middle = glyphTop + 3;
 
     final shadow = <Widget>[
       if (bestHand)
@@ -791,13 +850,18 @@ class SeatCardTile extends StatelessWidget {
       final ink = dim(v < 0 ? LimiarColors.jade700 : LimiarColors.cardInk);
       parts = <Widget>[
         ...shadow,
-        box(1, 0, width - 2, h, paper),
-        box(0, 1, width, h - 2, paper),
-        if (v < 0) box(2, middle + 1, kSeatSignAp, 1, shade),
-        if (v < 0) box(1, middle, kSeatSignAp, 1, ink),
+        if (large) ...<Widget>[
+          box(0, 0, width, h, dim(Clareira.cardEdge)),
+          box(1, 1, width - 2, h - 2, dim(Clareira.cardPaper)),
+        ] else ...<Widget>[
+          box(1, 0, width - 2, h, paper),
+          box(0, 1, width, h - 2, paper),
+        ],
+        if (v < 0) box(glyphLeft + 1, middle + 1, kSeatSignAp, 1, shade),
+        if (v < 0) box(glyphLeft, middle, kSeatSignAp, 1, ink),
         Positioned(
-          left: grid.toDp(v < 0 ? kSeatSignAp + 1 : 1),
-          top: grid.toDp(1),
+          left: grid.toDp(glyphLeft + (v < 0 ? kSeatSignAp : 0)),
+          top: grid.toDp(glyphTop),
           child: PixelDigits('${v.abs()}', color: ink, shadowColor: shade),
         ),
       ];

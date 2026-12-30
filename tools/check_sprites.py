@@ -20,13 +20,6 @@ BUDGET = 600 * 1024
 FACES = ["m1", "1", "2", "3", "4", "5", "6", "7"]
 BACKS = ["back_plain", "back_diamonds", "back_waves", "back_constellation",
          "back_eclipse", "back_stained_glass", "back_portal", "back_matte_gold"]
-AVATARS = ["astronaut", "cat", "dragon", "fox", "owl", "phoenix", "robot", "wolf"]
-ICONS = ["coin", "deck", "limit", "timer", "hit", "stay", "fold", "check", "allin", "reveal",
-         "shop", "gift", "video", "settings", "sound_on", "sound_off", "back", "close", "lock",
-         "crown", "warning", "wifi_off",
-         # P-57 (D-045): ícones dos botões de aposta e da mesa
-         "bet", "call", "leave", "confirm", "rebuy", "half_pot", "pot"]
-CHIPS = ["graphite", "jade", "crimson", "gold"]
 # M4-T6 (D-061): tela de Recompensas, padrão D (2x a grade em ap)
 REWARDS = {**{f"moon_day_{d}": (64, 64) for d in range(1, 8)}, "stamp_claimed": (40, 40)}
 
@@ -40,19 +33,8 @@ def expected():
     for b in BACKS:
         e[f"backs/{b}.png"] = (112, 160)
         e[f"backs/{b}_mini.png"] = (56, 80)
-    for c in CHIPS:
-        e[f"chips/chip_{c}_top.png"] = (12, 12)
-        e[f"chips/chip_{c}_side.png"] = (12, 3)
-    for a in AVATARS:
-        e[f"avatars/avatar_{a}.png"] = (64, 64)
-    for i in ICONS:
-        # EXCECAO aprovada pelo PO (commit 27cd6ef, "padrão D", 2x o docs/05): 64x64 em vez de 16x16.
-        e[f"icons/{i}.png"] = (64, 64)
     for r, size in REWARDS.items():
         e[f"rewards/{r}.png"] = size
-    e["table/felt_border_9slice.png"] = (24, 24)
-    for n, s in (("spark", 5), ("glint", 3), ("dust", 2)):
-        e[f"fx/{n}.png"] = (s, s)
     e["brand/wordmark_limiar.png"] = (96, 24)
     # EXCECAO aprovada pelo PO (27cd6ef): imagem comum, sem pixelar, 64x64 (spec: 32x32).
     e["brand/app_icon_32.png"] = (64, 64)
@@ -198,15 +180,15 @@ def make_png(w, h, px, ct=6):
 
 def self_test():
     pal = {(10, 15, 14), (198, 156, 69)}
-    exp = {"fx/spark.png": (2, 2)}
+    exp = {"rewards/stamp_claimed.png": (2, 2)}
     ok = [(10, 15, 14, 255), (198, 156, 69, 255), (0, 0, 0, 0), (10, 15, 14, 255)]
     cases = [
-        ("valido", "fx/spark.png", make_png(2, 2, ok), 0),
-        ("cor fora da paleta", "fx/spark.png", make_png(2, 2, [(1, 2, 3, 255)] + ok[1:]), 1),
-        ("alpha parcial", "fx/spark.png", make_png(2, 2, [(10, 15, 14, 128)] + ok[1:]), 1),
-        ("dimensao errada", "fx/spark.png", make_png(3, 2, ok + ok[:2]), 1),
-        ("nome desconhecido", "fx/outro.png", make_png(2, 2, ok), 1),
-        ("transparente ignora cor", "fx/spark.png", make_png(2, 2, [(1, 2, 3, 0)] + ok[1:]), 0),
+        ("valido", "rewards/stamp_claimed.png", make_png(2, 2, ok), 0),
+        ("cor fora da paleta", "rewards/stamp_claimed.png", make_png(2, 2, [(1, 2, 3, 255)] + ok[1:]), 1),
+        ("alpha parcial", "rewards/stamp_claimed.png", make_png(2, 2, [(10, 15, 14, 128)] + ok[1:]), 1),
+        ("dimensao errada", "rewards/stamp_claimed.png", make_png(3, 2, ok + ok[:2]), 1),
+        ("nome desconhecido", "rewards/outro.png", make_png(2, 2, ok), 1),
+        ("transparente ignora cor", "rewards/stamp_claimed.png", make_png(2, 2, [(1, 2, 3, 0)] + ok[1:]), 0),
     ]
     fail = 0
     for label, name, data, n in cases:

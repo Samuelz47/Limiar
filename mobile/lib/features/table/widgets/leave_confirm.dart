@@ -13,6 +13,7 @@ import '../../../app/theme/tokens.dart';
 import '../../../app/theme/typography.dart';
 import '../../../core/pixel/pixel.dart';
 import 'action_bar.dart';
+import 'clareira.dart';
 
 /// Chaves, para os testes.
 abstract final class LeaveConfirmKeys {
@@ -70,19 +71,19 @@ class LeaveConfirmHost extends ConsumerWidget {
                   explicitChildNodes: true,
                   liveRegion: true,
                   label: 'Sair da mesa?',
-                  child: PixelPanel(
+                  child: ClareiraPanel(
                     key: LeaveConfirmKeys.panel,
-                    style: PixelPanelStyle.sheet,
-                    paddingAp: Spacing.s2,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
                         Text(
-                          'SAIR DA MESA?',
+                          'Sair da mesa?',
                           textAlign: TextAlign.center,
-                          style: LimiarText.title.copyWith(
-                            color: LimiarColors.text100,
+                          style: Clareira.text(
+                            25,
+                            weight: 600,
+                            color: Clareira.gold,
                           ),
                         ),
                         SizedBox(height: grid.toDp(Spacing.s2)),
@@ -109,7 +110,6 @@ class LeaveConfirmHost extends ConsumerWidget {
                               child: ActionButton(
                                 key: LeaveConfirmKeys.leave,
                                 label: 'SAIR',
-                                icon: 'leave',
                                 onTap: leave == null
                                     ? null
                                     : () {

@@ -1814,7 +1814,7 @@ O `limiar_app` tem só `SELECT` em `server_heartbeat` e nada em `restore_release
 │   │       ├── lobby/  table/  shop/  rewards/  profile/
 │   │       └── table/                   # state/, layout/, widgets/, fx/, background/
 │   ├── shaders/felt_waves.frag          # único shader do MVP (05 §3.2)
-│   ├── assets/                          # fonts/, sprites/{backs,chips,avatars,icons,table,fx,brand}/, sfx/, palette.gpl, LICENSES.md
+│   ├── assets/                          # fonts/, clareira/, sprites/{faces,backs,rewards,brand}/, sfx/, palette.gpl, LICENSES.md
 │   └── test/
 ├── art/                                 # fontes .aseprite (não vão para o bundle)
 ├── tools/                               # gen_contracts.sh, check_sprites.py

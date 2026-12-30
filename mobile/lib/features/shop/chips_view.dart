@@ -11,16 +11,19 @@ import '../../app/theme/theme.dart';
 import '../../core/pixel/pixel.dart';
 import '../../core/purchases/purchase_api.dart';
 import '../../core/purchases/purchase_coordinator.dart';
-import '../lobby/lobby_screen.dart' show LobbyButton;
-import '../table/widgets/settings_sheet.dart' show IconSprite;
 import 'chips_controller.dart';
 import 'chips_texts.dart';
+import 'clareira_kit.dart';
+import 'coin_pile.dart';
 import 'seller_info.dart';
 
 class ChipsView extends StatefulWidget {
-  const ChipsView({super.key, required this.controller});
+  const ChipsView({super.key, required this.controller, this.topSpace = 0});
 
   final ChipsController controller;
+
+  /// Cenário livre acima do primeiro painel; some ao rolar.
+  final double topSpace;
 
   @override
   State<ChipsView> createState() => _ChipsViewState();
@@ -42,25 +45,27 @@ class _ChipsViewState extends State<ChipsView> {
   Widget _body(ChipsController c) {
     if (c.phase != ChipsPhase.ready) {
       final failed = c.phase == ChipsPhase.failed;
-      return Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Text(
-            failed ? kChipsNetwork : kChipsLoading,
-            key: const Key('chips-placeholder'),
-            textAlign: TextAlign.center,
-            style: LimiarText.body,
-          ),
-          if (failed) ...<Widget>[
-            const SizedBox(height: 12),
-            LobbyButton(
-              key: const Key('chips-retry'),
-              label: 'TENTAR DE NOVO',
-              onTap: () => unawaited(c.load()),
+      return SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            SizedBox(height: widget.topSpace + 16),
+            Text(
+              failed ? kChipsNetwork : kChipsLoading,
+              key: const Key('chips-placeholder'),
+              textAlign: TextAlign.center,
+              style: LimiarText.body,
             ),
+            if (failed) ...<Widget>[
+              const SizedBox(height: 12),
+              StoneButton(
+                key: const Key('chips-retry'),
+                label: 'Tentar de novo',
+                onTap: () => unawaited(c.load()),
+              ),
+            ],
           ],
-        ],
+        ),
       );
     }
     final packs = c.offers?.packs ?? const <ChipPack>[];
@@ -69,13 +74,15 @@ class _ChipsViewState extends State<ChipsView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
+          SizedBox(height: widget.topSpace),
           ..._banners(c),
           ..._terms(c),
           if (!c.hidesPacks)
-            for (final p in packs) ...<Widget>[
+            for (final (i, p) in packs.indexed) ...<Widget>[
               const SizedBox(height: 8),
-              _Pack(pack: p, controller: c),
+              _Pack(pack: p, controller: c, index: i),
             ],
+          const SizedBox(height: 12),
         ],
       ),
     );
@@ -90,7 +97,7 @@ class _ChipsViewState extends State<ChipsView> {
     void add(
       String id,
       List<String> lines, {
-      PixelPanelStyle style = PixelPanelStyle.surface,
+      PixelPanelStyle style = Clareira.panel,
       Widget? action,
     }) {
       final fresh = lines.where((l) => !shown.contains(l)).toList();
@@ -106,9 +113,9 @@ class _ChipsViewState extends State<ChipsView> {
       add(
         'confirming',
         <String>[kConfirmingNotice, if (co.needsSupport) kConfirmingSupport],
-        action: LobbyButton(
+        action: StoneButton(
           key: const Key('chips-confirm-now'),
-          label: 'CONFERIR AGORA',
+          label: 'Conferir agora',
           onTap: () => unawaited(c.confirmNow()),
         ),
       );
@@ -130,9 +137,9 @@ class _ChipsViewState extends State<ChipsView> {
         <String>[rejectedNotice(c.store)],
         style: PixelPanelStyle.danger,
         action: co.canAcknowledgeRejected
-            ? LobbyButton(
+            ? StoneButton(
                 key: const Key('chips-ack-rejected'),
-                label: 'ENTENDI',
+                label: 'Entendi',
                 onTap: () => unawaited(co.acknowledgeRejected()),
               )
             : null,
@@ -145,14 +152,14 @@ class _ChipsViewState extends State<ChipsView> {
     final block = c.block;
     if (block != ChipsBlock.none) {
       final Widget? action = switch (block) {
-        ChipsBlock.age => LobbyButton(
+        ChipsBlock.age => StoneButton(
           key: const Key('chips-recheck-age'),
-          label: c.checkingAge ? 'CONFERINDO...' : 'CONFERIR DE NOVO',
+          label: c.checkingAge ? 'Conferindo...' : 'Conferir de novo',
           onTap: c.checkingAge ? null : () => unawaited(c.recheckAge()),
         ),
-        ChipsBlock.noStore || ChipsBlock.seated => LobbyButton(
+        ChipsBlock.noStore || ChipsBlock.seated => StoneButton(
           key: const Key('chips-retry'),
-          label: 'TENTAR DE NOVO',
+          label: 'Tentar de novo',
           onTap: () => unawaited(c.load()),
         ),
         _ => null,
@@ -175,7 +182,7 @@ class _ChipsViewState extends State<ChipsView> {
           notice.kind == PurchaseNoticeKind.alreadyCredited;
       add('notice', <String>[
         noticeText(notice, c.store),
-      ], style: good ? PixelPanelStyle.positive : PixelPanelStyle.surface);
+      ], style: good ? PixelPanelStyle.positive : Clareira.panel);
     }
     return out;
   }
@@ -185,7 +192,7 @@ class _ChipsViewState extends State<ChipsView> {
     return <Widget>[
       PixelPanel(
         key: const Key('chips-terms'),
-        style: PixelPanelStyle.surface,
+        style: Clareira.panel,
         paddingAp: Spacing.s3,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -223,9 +230,14 @@ class _ChipsViewState extends State<ChipsView> {
 }
 
 class _Pack extends StatelessWidget {
-  const _Pack({required this.pack, required this.controller});
+  const _Pack({
+    required this.pack,
+    required this.controller,
+    required this.index,
+  });
 
   final ChipPack pack;
+  final int index;
   final ChipsController controller;
 
   @override
@@ -251,16 +263,22 @@ class _Pack extends StatelessWidget {
     final quantity = '${fullChips(pack.chips)} fichas';
     return PixelPanel(
       key: Key('chips-pack-${pack.sku}'),
-      style: PixelPanelStyle.surface,
+      style: Clareira.panel,
       paddingAp: Spacing.s3,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Row(
             children: <Widget>[
-              const IconSprite('coin', sizeAp: 8),
+              CoinPile(index, width: 56),
               const SizedBox(width: 8),
-              Expanded(child: Text(quantity, style: LimiarText.body)),
+              Expanded(
+                child: Text(
+                  quantity,
+                  style: LimiarText.digitsIn(LimiarText.body)
+                      .copyWith(color: Clareira.cream),
+                ),
+              ),
               if (price != null) ...<Widget>[
                 const SizedBox(width: 8),
                 Flexible(
@@ -268,9 +286,8 @@ class _Pack extends StatelessWidget {
                     price,
                     key: Key('chips-price-${pack.sku}'),
                     textAlign: TextAlign.right,
-                    style: LimiarText.body.copyWith(
-                      color: LimiarColors.gold300,
-                    ),
+                    style: LimiarText.digitsIn(LimiarText.body)
+                        .copyWith(color: Clareira.title),
                   ),
                 ),
               ],
@@ -284,10 +301,10 @@ class _Pack extends StatelessWidget {
           Semantics(
             container: true,
             label: price == null ? quantity : '$quantity por $price',
-            child: LobbyButton(
+            child: StoneButton(
               key: Key('chips-buy-${pack.sku}'),
-              label: launching == pack.sku ? 'ABRINDO...' : 'COMPRAR',
-              style: PixelPanelStyle.primary,
+              label: launching == pack.sku ? 'Abrindo...' : 'Comprar',
+              kind: StoneKind.primary,
               onTap: canBuy ? () => unawaited(controller.buy(pack.sku)) : null,
             ),
           ),
@@ -320,7 +337,7 @@ class _TermsButtonState extends State<_TermsButton> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: <Widget>[
-      LobbyButton(
+      StoneButton(
         key: const Key('chips-terms-open'),
         label: kTermsButton,
         onTap: () => unawaited(_open()),
@@ -363,9 +380,9 @@ class _CopyLineState extends State<_CopyLine> {
     children: <Widget>[
       Text('${widget.label}: ${widget.value}', style: LimiarText.caption),
       const SizedBox(height: 4),
-      LobbyButton(
+      StoneButton(
         key: Key('chips-copy-${widget.id}'),
-        label: _copied ? 'COPIADO' : 'COPIAR ${widget.label.toUpperCase()}',
+        label: _copied ? 'Copiado' : 'Copiar ${widget.label.toLowerCase()}',
         onTap: () => unawaited(_copy()),
       ),
     ],

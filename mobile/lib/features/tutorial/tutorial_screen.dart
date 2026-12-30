@@ -1,15 +1,15 @@
-/// Tela cheia do "Como jogar" (`docs/05` §4.11.1): uma ideia por página, `VOLTAR`, `PRÓXIMO` /
-/// `ENTENDI` e `PULAR` (menos na última) na zona do polegar. Só explica: não lê estado de jogo nem calcula nada.
+/// Popup do "Como jogar" (`docs/05` §4.11.1): uma ideia por página, com `Próximo` / `Entendi`,
+/// `Pular` na primeira (`Voltar` nas outras) e o X, que pula de qualquer página. Só explica: não lê
+/// estado de jogo nem calcula nada.
 library;
 
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../../app/content_width.dart';
 import '../../app/theme/theme.dart';
 import '../../core/pixel/pixel.dart';
-import '../lobby/lobby_screen.dart' show LobbyButton;
+import '../lobby/clareira.dart';
 import '../table/widgets/card_widget.dart';
 import 'tutorial_pages.dart';
 
@@ -19,6 +19,9 @@ const Duration _turnPage = Duration(milliseconds: 200);
 const double _printShare = 0.62;
 const double _printMinHeight = 200;
 
+/// Altura do popup em tela alta; nas baixas, ocupa o que houver.
+const double _popupHeight = 640;
+
 class TutorialScreen extends StatefulWidget {
   const TutorialScreen({
     super.key,
@@ -27,7 +30,7 @@ class TutorialScreen extends StatefulWidget {
     this.canHandleBack,
   });
 
-  /// Concluído (`ENTENDI`) ou pulado.
+  /// Concluído (`Entendi`) ou pulado.
   final VoidCallback onClose;
 
   /// `sfx_ui`.
@@ -76,102 +79,81 @@ class _TutorialScreenState extends State<TutorialScreen> {
         if (didPop || !(widget.canHandleBack?.call() ?? true)) return;
         _page == 0 ? _close() : _go(_page - 1);
       },
-      child: ColoredBox(
+      child: ClareiraPopup(
         key: const Key('tutorial'),
-        color: LimiarColors.felt900,
-        child: SafeArea(
-          child: ContentWidth(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+        title: 'Como jogar',
+        showTitle: false,
+        closeKey: const Key('tutorial-close'),
+        onClose: _close,
+        height: _popupHeight,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Expanded(
+              child: PageView(
+                controller: _pages,
+                onPageChanged: (p) => setState(() => _page = p),
                 children: <Widget>[
-                  _Indicator(page: _page),
-                  const SizedBox(height: 8),
-                  Expanded(
-                    child: PageView(
-                      controller: _pages,
-                      onPageChanged: (p) => setState(() => _page = p),
-                      children: <Widget>[
-                        for (var i = 0; i < kTutorialPages.length; i++)
-                          _PageBody(index: i, page: kTutorialPages[i]),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: LobbyButton(
-                          label: 'VOLTAR',
-                          onTap: _page == 0 ? null : () => _go(_page - 1),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: LobbyButton(
-                          label: _last ? 'ENTENDI' : 'PRÓXIMO',
-                          style: PixelPanelStyle.primary,
-                          onTap: _last ? _close : () => _go(_page + 1),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  // na última o `ENTENDI` já fecha; o lugar fica, para os botões
-                  // não pularem de posição
-                  Visibility(
-                    visible: !_last,
-                    maintainSize: true,
-                    maintainAnimation: true,
-                    maintainState: true,
-                    child: LobbyButton(label: 'PULAR', onTap: _close),
-                  ),
+                  for (var i = 0; i < kTutorialPages.length; i++)
+                    _PageBody(index: i, page: kTutorialPages[i]),
                 ],
               ),
             ),
-          ),
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: ClareiraButton(
+                label: _last ? 'Entendi' : 'Próximo',
+                onTap: _last ? _close : () => _go(_page + 1),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: <Widget>[
+                _TextButton(
+                  label: _page == 0 ? 'Pular' : 'Voltar',
+                  onTap: _page == 0 ? _close : () => _go(_page - 1),
+                ),
+                Semantics(
+                  liveRegion: true,
+                  container: true,
+                  label: 'Página ${_page + 1} de ${kTutorialPages.length}',
+                  excludeSemantics: true,
+                  child: DigitText(
+                    '${_page + 1} / ${kTutorialPages.length}',
+                    key: const Key('tutorial-count'),
+                    style: LimiarText.body.copyWith(
+                      color: LimiarColors.text300,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// Um quadrado por página; o atual em dourado.
-class _Indicator extends StatelessWidget {
-  const _Indicator({required this.page});
+class _TextButton extends StatelessWidget {
+  const _TextButton({required this.label, required this.onTap});
 
-  final int page;
+  final String label;
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final side = PixelGrid.of(context).toDp(3);
-    return Semantics(
-      liveRegion: true,
-      container: true,
-      label: 'Página ${page + 1} de ${kTutorialPages.length}',
-      child: SizedBox(
-        height: side,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            for (var i = 0; i < kTutorialPages.length; i++) ...<Widget>[
-              if (i > 0) SizedBox(width: side),
-              SizedBox.square(
-                key: Key('tutorial-dot-$i'),
-                dimension: side,
-                child: ColoredBox(
-                  color: i == page
-                      ? LimiarColors.gold500
-                      : LimiarColors.graphite400,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ClareiraTap(
+    label: label,
+    onTap: onTap,
+    child: Align(
+      alignment: Alignment.centerLeft,
+      widthFactor: 1,
+      heightFactor: 1,
+      child: Text(label, style: LimiarText.body.copyWith(fontSize: 18)),
+    ),
+  );
 }
 
 class _PageBody extends StatefulWidget {
@@ -230,7 +212,10 @@ class _PageBodyState extends State<_PageBody> {
                 for (final block in page.blocks) ...<Widget>[
                   const SizedBox(height: 8),
                   switch (block) {
-                    TutorialText() => _Prose(block.text, LimiarText.body),
+                    TutorialText() => DigitText(
+                      block.text,
+                      style: LimiarText.body,
+                    ),
                     TutorialPrint() => _Print(
                       print: block,
                       maxHeight: maxPrint,
@@ -245,37 +230,6 @@ class _PageBodyState extends State<_PageBody> {
           ),
         );
       },
-    );
-  }
-}
-
-/// Frase do tutorial, com os algarismos em Silkscreen: no Pixelify Sans o 5 se lê "S"
-/// (`docs/05` §4.11.1). Continua um texto só para o leitor de tela.
-class _Prose extends StatelessWidget {
-  const _Prose(this.text, this.style, {this.align = TextAlign.center});
-
-  final String text;
-  final TextStyle style;
-  final TextAlign align;
-
-  static final RegExp _digits = RegExp(r'\d+');
-
-  @override
-  Widget build(BuildContext context) {
-    final digits = LimiarText.digitsIn(style);
-    final spans = <TextSpan>[];
-    var from = 0;
-    for (final m in _digits.allMatches(text)) {
-      spans
-        ..add(TextSpan(text: text.substring(from, m.start)))
-        ..add(TextSpan(text: m[0], style: digits));
-      from = m.end;
-    }
-    spans.add(TextSpan(text: text.substring(from)));
-    return Text.rich(
-      TextSpan(children: spans),
-      textAlign: align,
-      style: style,
     );
   }
 }
@@ -336,9 +290,9 @@ class _Cards extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        _Prose(
+        DigitText(
           cards.caption,
-          LimiarText.body.copyWith(color: LimiarColors.gold300),
+          style: LimiarText.body.copyWith(color: LimiarColors.gold300),
         ),
       ],
     );
@@ -366,7 +320,7 @@ class _Deck extends StatelessWidget {
           child: Column(
             children: <Widget>[
               CardWidget(value: value),
-              _Prose('×$copies', LimiarText.body),
+              DigitText('×$copies', style: LimiarText.body),
             ],
           ),
         ),
@@ -444,9 +398,11 @@ class _Hands extends StatelessWidget {
                   ),
                   SizedBox(width: gap * 2),
                   Expanded(
-                    child: _Prose(
+                    child: DigitText(
                       '= ${hand.total}',
-                      LimiarText.title.copyWith(color: LimiarColors.gold300),
+                      style: LimiarText.title.copyWith(
+                        color: LimiarColors.gold300,
+                      ),
                       align: TextAlign.left,
                     ),
                   ),

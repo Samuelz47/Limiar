@@ -25,6 +25,8 @@ import '../layout/turn_strip.dart';
 import '../state/table_store.dart';
 import 'action_bar.dart';
 import 'action_bar_controller.dart';
+import '../../lobby/clareira.dart' show DigitText;
+import 'clareira.dart';
 
 /// Chaves dos sheets, para os testes.
 abstract final class SheetKeys {
@@ -40,6 +42,9 @@ abstract final class SheetKeys {
   static const Key rebuyLeave = Key('sheet-rebuy-leave');
   static const Key rebuyBalance = Key('sheet-rebuy-balance');
   static const Key scrim = Key('sheet-scrim');
+  static const Key close = Key('sheet-close');
+  static const Key minus = Key('sheet-minus');
+  static const Key plus = Key('sheet-plus');
 }
 
 /// Arrastar o sheet para baixo por esta distância (dp) fecha.
@@ -106,12 +111,21 @@ class TableSheets extends ConsumerWidget {
           height: turnStripHeightDp(context),
           child: const TurnStrip(),
         ),
+        pot: _potShown(ref),
+        step: ref.watch(tableStoreProvider.select((s) => s?.view.ante ?? 1)),
         onClose: ctl.closeBetSheet,
         onConfirm: (action, amount) =>
             ctl.placeBet(ActionKeys.bet, action, amount: amount),
       ),
     );
   }
+}
+
+/// O pote como a mesa mostra, ou `null` com potes paralelos (o cliente não os soma).
+int? _potShown(WidgetRef ref) {
+  final live = ref.watch(potTotalProvider);
+  final pots = ref.watch(potsProvider);
+  return live ?? (pots.length == 1 ? pots.first.amount : null);
 }
 
 /// `selectionClick` a cada 10% do range do slider (`docs/05` §5.4): dispara quando o valor
@@ -168,12 +182,13 @@ class _OfferHeader extends ConsumerWidget {
                 overflow: TextOverflow.ellipsis,
                 style: LimiarText.label.copyWith(color: LimiarColors.text100),
               ),
-              Text(
+              DigitText(
                 _rebuyMax(offer) >= offer.min
                     ? balance
                     : '$balance. A recompra mínima é ${formatChips(offer.min)}.',
                 key: SheetKeys.rebuyBalance,
                 style: LimiarText.caption,
+                align: TextAlign.left,
               ),
             ],
           ),
@@ -208,7 +223,7 @@ class _Anchored extends StatelessWidget {
           left: inset,
           right: inset,
           bottom: MediaQuery.paddingOf(context).bottom + inset,
-          child: child,
+          child: SheetRise(child: child),
         ),
       ],
     );
@@ -225,7 +240,15 @@ class _SheetFrame extends StatelessWidget {
     required this.slider,
     required this.shortcuts,
     required this.actions,
+    this.range,
+    this.onStep,
   });
+
+  /// Mínimo e máximo, sob o slider.
+  final (int, int)? range;
+
+  /// `−` e `+` ao lado do valor (−1 ou 1); `null` = sem botões.
+  final ValueChanged<int>? Function(int direction)? onStep;
 
   final Widget? header;
   final int value;
@@ -238,30 +261,63 @@ class _SheetFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final grid = PixelGrid.of(context);
     final gap = SizedBox(height: grid.toDp(Spacing.s2));
-    return PixelPanel(
-      style: PixelPanelStyle.sheet,
-      paddingAp: Spacing.s2,
+    final range = this.range;
+    final onStep = this.onStep;
+    Widget step(Key key, String label, int direction) {
+      final act = onStep!(direction);
+      return SizedBox(
+        width: kMinTouchTargetDp,
+        height: kMinTouchTargetDp,
+        child: Semantics(
+          label: direction < 0 ? 'Diminuir' : 'Aumentar',
+          child: ActionButton(
+            key: key,
+            label: label,
+            framed: false,
+            onTap: act == null ? null : () => act(direction),
+          ),
+        ),
+      );
+    }
+
+    return ClareiraPanel(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           if (header != null) ...<Widget>[header!, gap],
-          Center(
-            child: Semantics(
-              label: '$valueLabel ${formatChips(value)}',
-              child: ExcludeSemantics(
-                child: PixelDigits.chips(
-                  value,
-                  key: SheetKeys.value,
-                  scale: 3,
-                  color: LimiarColors.gold300,
-                  shadowColor: LimiarColors.ink900,
+          Row(
+            mainAxisAlignment: onStep == null
+                ? MainAxisAlignment.center
+                : MainAxisAlignment.spaceBetween,
+            children: <Widget>[
+              if (onStep != null) step(SheetKeys.minus, '−', -1),
+              Semantics(
+                label: '$valueLabel ${formatChips(value)}',
+                child: ExcludeSemantics(
+                  child: PixelDigits.chips(
+                    value,
+                    key: SheetKeys.value,
+                    scale: 3,
+                    color: Clareira.gold,
+                    shadowColor: LimiarColors.ink900,
+                  ),
                 ),
               ),
-            ),
+              if (onStep != null) step(SheetKeys.plus, '+', 1),
+            ],
           ),
-          gap,
           slider,
+          if (range != null)
+            ExcludeSemantics(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: <Widget>[
+                  for (final v in <int>[range.$1, range.$2])
+                    PixelDigits.chips(v, color: const Color(0xFFC2D1AB)),
+                ],
+              ),
+            ),
           gap,
           if (shortcuts != null) ...<Widget>[shortcuts!, gap],
           actions,
@@ -283,7 +339,15 @@ class BetSheet extends StatefulWidget {
     this.header,
     this.halfPotTo,
     this.potTo,
+    this.pot,
+    this.step = 1,
   });
+
+  /// Pote mostrado no alto (`null` = não mostra).
+  final int? pot;
+
+  /// Passo dos botões `−` e `+` (o ante da mesa), sempre dentro da faixa do servidor.
+  final int step;
 
   final BettingLegalDto legal;
 
@@ -337,6 +401,12 @@ class _BetSheetState extends State<BetSheet> {
     _allIn = false;
   });
 
+  ValueChanged<int>? _stepper(int direction) {
+    if (!_sliderOn) return null;
+    final next = (_value + direction * widget.step).clamp(_min!, _max!);
+    return next == _value ? null : (_) => _pick(next);
+  }
+
   void _pickAllIn() => setState(() {
     _allIn = true;
     if (_hasRange) _value = _max!;
@@ -353,6 +423,76 @@ class _BetSheetState extends State<BetSheet> {
 
   bool get _canConfirm =>
       !widget.sending && (_allIn || (_action != null && _hasRange));
+
+  Widget _header(PixelGridData grid) {
+    final info = <String>[
+      if (widget.pot case final p?) 'Pote ${formatChips(p)}',
+      if (_legal.allInAmount case final a?) 'Disponível ${formatChips(a)}',
+    ].join(' · ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        SizedBox(
+          height: kMinTouchTargetDp,
+          child: Stack(
+            alignment: Alignment.center,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: kMinTouchTargetDp,
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    children: <Widget>[
+                      Text(
+                        _action == BetAction.raise ? 'Aumentar' : 'Apostar',
+                        style: Clareira.text(
+                          23,
+                          weight: 600,
+                          color: Clareira.gold,
+                        ),
+                      ),
+                      if (info.isNotEmpty)
+                        Text(
+                          info,
+                          style: LimiarText.digitsIn(
+                            Clareira.text(
+                              14,
+                              color: const Color(0xFFCCDDBF),
+                              onScene: false,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Semantics(
+                  button: true,
+                  label: 'Fechar',
+                  excludeSemantics: true,
+                  child: GestureDetector(
+                    key: SheetKeys.close,
+                    behavior: HitTestBehavior.opaque,
+                    onTap: widget.onClose,
+                    child: const SizedBox(
+                      width: kMinTouchTargetDp,
+                      height: kMinTouchTargetDp,
+                      child: Center(child: ClareiraIcon('fechar', sizeAp: 9)),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        ?widget.header,
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -372,9 +512,11 @@ class _BetSheetState extends State<BetSheet> {
       },
       child: _SheetFrame(
         key: SheetKeys.bet,
-        header: widget.header,
+        header: _header(grid),
         value: _value,
         valueLabel: 'Aposta',
+        range: _hasRange ? (_min!, _max!) : null,
+        onStep: _stepper,
         slider: PixelSlider(
           key: SheetKeys.slider,
           min: _hasRange ? _min! : 0,
@@ -393,8 +535,10 @@ class _BetSheetState extends State<BetSheet> {
             Expanded(
               child: ActionButton(
                 key: SheetKeys.halfPot,
-                label: '1/2 POTE',
-                icon: 'half_pot',
+                label: '1/2 pote',
+                framed: false,
+                amount: half,
+                selected: !_allIn && half == _value,
                 onTap: _inRange(half) ? () => _pick(half!) : null,
               ),
             ),
@@ -402,8 +546,10 @@ class _BetSheetState extends State<BetSheet> {
             Expanded(
               child: ActionButton(
                 key: SheetKeys.fullPot,
-                label: 'POTE',
-                icon: 'pot',
+                label: 'Pote',
+                framed: false,
+                amount: pot,
+                selected: !_allIn && pot == _value && pot != half,
                 onTap: _inRange(pot) ? () => _pick(pot!) : null,
               ),
             ),
@@ -411,9 +557,10 @@ class _BetSheetState extends State<BetSheet> {
             Expanded(
               child: ActionButton(
                 key: SheetKeys.allIn,
-                label: 'ALL-IN',
-                icon: 'allin',
-                style: _allIn ? PixelPanelStyle.danger : PixelPanelStyle.button,
+                label: 'All-in',
+                framed: false,
+                amount: _legal.allInAmount,
+                selected: _allIn,
                 onTap: _legal.allInAmount != null ? _pickAllIn : null,
               ),
             ),
@@ -421,8 +568,7 @@ class _BetSheetState extends State<BetSheet> {
         ),
         actions: ActionButton(
           key: SheetKeys.confirm,
-          label: 'CONFIRMAR',
-          icon: 'confirm',
+          label: _allIn ? 'Confirmar all-in' : 'Confirmar',
           style: PixelPanelStyle.primary,
           pressed: widget.sending,
           onTap: _canConfirm ? _confirm : null,
@@ -488,7 +634,6 @@ class _RebuySheetState extends State<RebuySheet> {
             child: ActionButton(
               key: SheetKeys.rebuyLeave,
               label: 'SAIR',
-              icon: 'leave',
               onTap: widget.sending ? null : widget.onLeave,
             ),
           ),
@@ -497,7 +642,6 @@ class _RebuySheetState extends State<RebuySheet> {
             child: ActionButton(
               key: SheetKeys.rebuyConfirm,
               label: 'RECOMPRAR',
-              icon: 'rebuy',
               style: PixelPanelStyle.primary,
               pressed: widget.sending,
               onTap: ok && !widget.sending

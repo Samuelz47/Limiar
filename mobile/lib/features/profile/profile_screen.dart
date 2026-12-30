@@ -10,12 +10,12 @@ import '../../core/auth/account_controller.dart';
 import '../../core/ads/rewarded_service.dart';
 import '../../core/browser/external_browser.dart';
 import '../../core/pixel/pixel.dart';
+import '../../core/scenery.dart';
 import '../lobby/lobby_screen.dart' show LobbyButton;
 import '../shop/shop_api.dart';
-import '../shop/shop_screen.dart' show ThemeSwatch;
+
 import '../table/widgets/card_sprite.dart';
-import '../table/widgets/settings_sheet.dart'
-    show IconSpriteButton, SettingsKeys;
+import '../table/widgets/settings_sheet.dart' show SettingsButton, SettingsKeys;
 import 'account_panel.dart';
 import 'equipped_store.dart';
 import 'legal_links.dart';
@@ -93,18 +93,13 @@ class ProfileScreen extends StatelessWidget {
           ],
           Expanded(child: Text('Perfil', style: LimiarText.title)),
           if (onSettings != null)
-            IconSpriteButton(
-              key: SettingsKeys.open,
-              icon: 'settings',
-              label: 'Ajustes',
-              onTap: onSettings,
-            ),
+            SettingsButton(key: SettingsKeys.open, onTap: onSettings),
         ],
       ),
       const SizedBox(height: 16),
       Center(
         child: Image.asset(
-          'assets/sprites/avatars/$avatar.png',
+          portraitAsset(avatar),
           key: const Key('profile-avatar'),
           width: 96,
           height: 96,
@@ -144,7 +139,13 @@ class ProfileScreen extends StatelessWidget {
             child: _Slot(
               label: 'Mesa',
               name: _name(equipped.skuOf(CosmeticType.tableTheme)),
-              child: ThemeSwatch(theme: equipped.theme),
+              child: SizedBox.square(
+                dimension: 64,
+                child: Scenery(
+                  scene: sceneForTheme(equipped.theme.sku),
+                  animate: false,
+                ),
+              ),
             ),
           ),
           const SizedBox(width: 8),
@@ -165,7 +166,7 @@ class ProfileScreen extends StatelessWidget {
               label: 'Avatar',
               name: _name(avatar),
               child: Image.asset(
-                'assets/sprites/avatars/$avatar.png',
+                portraitAsset(avatar),
                 width: 64,
                 height: 64,
                 fit: BoxFit.fill,
@@ -244,7 +245,7 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  String _name(String sku) => nameOf?.call(sku) ?? sku;
+  String _name(String sku) => cosmeticName(sku, nameOf?.call(sku) ?? sku);
 }
 
 /// `Privacidade dos anúncios` (M4-T30, P-208): entrada permanente para rever a escolha do UMP.

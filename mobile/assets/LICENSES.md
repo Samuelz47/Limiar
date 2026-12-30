@@ -5,7 +5,6 @@
 | Arquivos | Origem |
 |---|---|
 | `sprites/faces/face_<v>.png`, `face_<v>_mini.png` | Montados em código a partir de 1 moldura e 1 lua gerados por IA; fase da lua, halo do 7, anel do −1 e numerais (fonte bitmap 7×11 própria) desenhados em código |
-| `sprites/avatars/avatar_{cat,fox,owl,robot,wolf}.png` (5) | Gerados por IA e pós-processados |
 
 - Modelo: Stable Diffusion XL Base 1.0 (Stability AI, licença CreativeML Open RAIL++-M) + VAE `madebyollin/sdxl-vae-fp16-fix`.
 - LoRA: `nerijs/pixel-art-xl` (Hugging Face; o [card](https://huggingface.co/nerijs/pixel-art-xl) declara CreativeML Open RAIL-M). VAE: o [card](https://huggingface.co/madebyollin/sdxl-vae-fp16-fix) declara MIT. Texto e exigências das duas RAIL em "Licenças dos modelos de imagem", abaixo.
@@ -94,13 +93,12 @@ As imagens também não devem servir de dado de treino para outro modelo que imi
 | Arquivos | Origem |
 |---|---|
 | `sprites/backs/back_diamonds*`, `back_waves*`, `back_eclipse*`, `back_portal*` | Trilha B: desenhados por código neste repositório (`tools/gen_card_backs.py`) |
-| `sprites/backs/back_plain*`, `chips/*`, `table/felt_border_9slice.png`, `fx/*`, `brand/wordmark_limiar.png` | Trilha B: desenhados por código (script Pillow do pipeline externo de assets) |
+| `sprites/backs/back_plain*`, `brand/wordmark_limiar.png` | Trilha B: desenhados por código (script Pillow do pipeline externo de assets) |
 | `sprites/rewards/*` (8) | Trilha B: desenhados por código (`scripts/m4t6_rewards.py` do pipeline externo); as luas reaproveitam a lua gerada por IA das faces, com a fase feita em código |
-| Demais ícones em `sprites/icons/` (22) | Trilha C: gerados por IA em 1024 px, reduzidos e retocados; 64×64 px ("padrão D", 2× o `docs/05`) |
 | `sprites/brand/app_icon_32.png`, `art/app_icon_*.png` | Arte "Portal", gerada pelo PO no Codex (OpenAI), fora do SDXL (ver "Ícone do app", abaixo). **Exceção aprovada pelo PO**: imagem comum, sem pixelar nem quantizar (64×64 por Lanczos); fora das checagens de paleta/alpha |
 
 - Dados de geração disponíveis e pós-processamento por arquivo: `sprites/sources.json` (fora do bundle do app). Validação: `tools/check_sprites.py` (CI).
-- Paleta: `palette.gpl` (24 tokens de `docs/05` §2.1 + 6 cinzas de rampa para a borda da mesa e `fx/`).
+- Paleta: `palette.gpl` (24 tokens de `docs/05` §2.1 + 6 cinzas de rampa).
 
 ## Ícone do app (M4-T56, D-296; termos consultados em 2026-12-29)
 
@@ -114,14 +112,21 @@ Termos de Uso da OpenAI, "Effective: January 1, 2026": https://openai.com/polici
 
 Esses são os termos para pessoas físicas fora do Espaço Econômico Europeu; o tipo de conta usada pelo PO não foi conferido. A cessão vale entre o usuário e a OpenAI: não garante exclusividade nem proteção por direito autoral.
 
-## Artes selecionadas para a mesa e a loja
+## Clareira (D-299, 2026-12-30)
+
+| Arquivos | Origem |
+|---|---|
+| `clareira/{forest,shop,lake,classic,lunar,sequoia,horizon,jade,spring}.png` | Cenários desenhados por código (canvas, pixel a pixel) no protótipo aprovado pelo PO e exportados em PNG |
+| `clareira/avatar_*.png` (6) e `clareira/{ajuda,ajustes,bau,fechar,ficha,loja,seta}.png` | Vetores SVG escritos em código no mesmo protótipo e exportados em 64×64 px |
+
+O código do protótipo foi escrito pelo PO com o Codex (OpenAI; termos em "Ícone do app", acima). Nenhum modelo de imagem, imagem de terceiros ou fonte nova.
+
+## Artes selecionadas para a loja
 
 As imagens abaixo foram geradas com OpenAI Image Generation a partir de referências do Limiar. Os recortes foram reduzidos com Lanczos e quantizados para as 24 cores do jogo. As variantes e descrições ficam em `sprites/sources.json`. A ferramenta não forneceu sementes.
 
 | Arquivos | Dimensões |
 |---|---|
-| `sprites/icons/{stay,coin,allin,pot,half_pot,bet,call}.png` | 64×64 |
-| `sprites/avatars/avatar_{phoenix,dragon,astronaut}.png` | 64×64 |
 | `sprites/backs/back_{matte_gold,stained_glass,constellation}.png` e respectivos `_mini.png` | 112×160 e 56×80 |
 
 ## SFX gerados por IA (M3-T14)

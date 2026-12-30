@@ -8,8 +8,7 @@ import 'package:flutter/widgets.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../core/pixel/pixel.dart';
 import '../../profile/equipped_store.dart' show TableThemeScope;
-import '../background/felt_background.dart';
-import '../fx/table_fx.dart';
+import '../background/table_backdrop.dart';
 import 'table_geometry.dart';
 
 /// Chaves das regiões, para os testes localizarem as caixas.
@@ -54,7 +53,9 @@ class TableLayout extends StatelessWidget {
 
   /// Altura natural de um assento de oponente em dp (inclui a escala de texto).
   final double seatHeight;
-  final Widget center;
+
+  /// Limite, baralho e potes; recebe a altura (dp) do topo da região até a faixa do pote.
+  final Widget Function(double potTop) center;
   final Widget hand;
 
   /// Texto do turno + timer, no alto da zona do polegar.
@@ -94,26 +95,21 @@ class TableLayout extends StatelessWidget {
           children: <Widget>[
             _fill(TableKeys.topBar, r.topBar, topBar),
             _fill(TableKeys.opponents, r.opponents, const SizedBox.expand()),
-            for (final o in opponents) _seat(o, r.opponents, grid),
-            _fill(TableKeys.center, r.center, center),
+            _fill(
+              TableKeys.center,
+              r.center,
+              center(r.opponents.bottom - r.center.top),
+            ),
+            // por cima do centro: as laterais dividem a altura com o círculo do limite
+            for (final o in opponents) _seat(o, r.opponents, grid, size.height),
             _fill(TableKeys.hand, r.hand, hand),
             _fill(TableKeys.actions, r.actions, const SizedBox.expand()),
             _fill(TableKeys.turnStrip, stripRect, turnStrip),
             _fill(TableKeys.actionSlot, slotRect, actionBar),
           ],
         );
-        // `uPulse` do juice (estouro, vitória), quando a mesa tem `TableFx` acima.
-        final pulse = FxScope.maybeOf(context)?.pulse;
-        final theme = TableThemeScope.of(context);
-        if (pulse == null) return FeltBackground(theme: theme, child: stack);
-        return ValueListenableBuilder<FeltPulse>(
-          valueListenable: pulse,
-          builder: (context, p, child) => FeltBackground(
-            theme: theme,
-            pulse: p.value.clamp(0.0, 1.0),
-            pulseColor: p.color,
-            child: child!,
-          ),
+        return TableBackdrop(
+          sku: TableThemeScope.of(context).sku,
           child: stack,
         );
       },
@@ -127,12 +123,18 @@ class TableLayout extends StatelessWidget {
   Widget _fill(Key key, Rect rect, Widget child) =>
       Positioned.fromRect(key: key, rect: rect, child: child);
 
-  Widget _seat(OpponentSlotChild o, Rect region, PixelGridData grid) {
+  Widget _seat(
+    OpponentSlotChild o,
+    Rect region,
+    PixelGridData grid,
+    double screenHeight,
+  ) {
     final rect = TableGeometry.slotRect(
       slot: o.slot,
       opponents: region,
       grid: grid,
       seatHeight: seatHeight,
+      screenHeight: screenHeight,
     );
     return Positioned.fromRect(
       key: TableKeys.opponentSlot(o.slot),

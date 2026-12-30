@@ -102,8 +102,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.text('Jogador_482'), findsOneWidget);
     expect(find.text('Maré'), findsOneWidget);
-    expect(find.text('Néon Noturno'), findsOneWidget);
-    expect(find.text('Coruja'), findsOneWidget);
+    expect(find.text('Cratera Lunar'), findsOneWidget);
+    expect(find.text('Náira'), findsOneWidget);
     expect(find.byKey(kAccountPanelKey), findsOneWidget);
     expect(find.text('Google Play Games: não salva'), findsOneWidget);
     expect(find.text('Game Center: não salva'), findsOneWidget);
@@ -119,8 +119,8 @@ void main() {
     // equipar na loja atualiza o perfil sem recarregar
     equipped.didEquip('avatar', 'avatar_fox');
     await tester.pump();
-    expect(find.text('Raposa'), findsOneWidget);
-    expect(find.text('Coruja'), findsNothing);
+    expect(find.text('Ivo'), findsOneWidget);
+    expect(find.text('Náira'), findsNothing);
   });
 
   group('Privacidade dos anúncios (M4-T30, P-208)', () {

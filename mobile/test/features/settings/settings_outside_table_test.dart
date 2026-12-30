@@ -83,7 +83,7 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.text('PERFIL'));
+    await tester.tap(find.byKey(const Key('lobby-profile')));
     await tester.pump();
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pump();
@@ -93,6 +93,8 @@ void main() {
   Future<void> tap(WidgetTester tester, Key key) async {
     await tester.tap(find.byKey(key));
     await tester.pump();
+    // o painel sobe em 220 ms
+    await tester.pump(const Duration(milliseconds: 300));
   }
 
   Future<bool> systemBack(WidgetTester tester) async {
@@ -276,19 +278,16 @@ void main() {
     testWidgets('texto 1,3: sem estouro, sem cortar texto', (tester) async {
       await openLobby(tester, 1.3);
       expect(tester.takeException(), isNull);
-      for (final t in <String>['JOGAR', 'PERFIL', 'MÁX', 'Escolha uma sala']) {
+      for (final t in <String>['JOGAR', 'Loja', 'Recompensas']) {
         expectOnScreen(tester, t);
       }
-      // nenhum texto da parte que rola fica fora dela em repouso
-      final visible = tester.getRect(scroll).bottom;
-      for (final t in <String>['MÍN', 'MEIO', 'MÁX']) {
-        expect(tester.getRect(find.text(t)).bottom, lessThanOrEqualTo(visible));
-      }
-      // as 3 salas e o buy-in cabem sem rolar, e nenhum nome quebra no meio
       expect(extent(tester), 0);
-      final oneLine = tester.getSize(find.text('Novato')).height;
-      for (final r in kRooms) {
-        expect(tester.getSize(find.text(r.name)).height, oneLine);
+      // a escolha da entrada também cabe
+      await tester.tap(find.text('JOGAR'));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      for (final t in <String>['Mínima', 'Média', 'Máxima', 'Entrar']) {
+        expectOnScreen(tester, t);
       }
     });
 
@@ -303,6 +302,8 @@ void main() {
       };
       await tester.tap(find.text('JOGAR'));
       await tester.pump();
+      await tester.tap(find.text('Entrar'));
+      await tester.pump();
       await tester.pump();
       expect(tester.takeException(), isNull);
       expect(find.byKey(const Key('lobby-error')), findsOneWidget);
@@ -316,9 +317,11 @@ void main() {
       };
       await tester.tap(find.text('JOGAR'));
       await tester.pump();
+      await tester.tap(find.text('Entrar'));
+      await tester.pump();
       await tester.pump();
       expect(tester.takeException(), isNull);
-      expectOnScreen(tester, 'CANCELAR');
+      expectOnScreen(tester, 'Sair da fila');
     });
   });
 }

@@ -158,7 +158,7 @@ void main() {
       expect(rig.server.requests, isEmpty);
       await tapKey(tester, 'shop-tab-chips');
       expect(find.byKey(const Key('chips-terms')), findsOneWidget);
-      await tester.tap(find.text('MESA'));
+      await tester.tap(find.text('Mesas'));
       await settle(tester);
       expect(find.byKey(const Key('chips-terms')), findsNothing);
     },
@@ -270,7 +270,7 @@ void main() {
     await tapKey(tester, 'chips-copy-terms');
     await tapKey(tester, 'chips-copy-support');
     expect(copied, <String>[kTermsUrl, kSupportEmail]);
-    expect(find.text('COPIADO', skipOffstage: false), findsNWidgets(2));
+    expect(find.text('Copiado', skipOffstage: false), findsNWidgets(2));
   });
 
   testWidgets('comprar: abrindo, confirmada com o número do servidor', (
@@ -280,14 +280,14 @@ void main() {
     await show(tester, rig);
     rig.server.holdIntent = Completer<void>();
     await tapKey(tester, 'chips-buy-chips_5k');
-    expectText('ABRINDO...');
+    expectText('Abrindo...');
     // enquanto abre, outro pacote não abre
     await tapKey(tester, 'chips-buy-chips_15k');
     rig.server.holdIntent!.complete();
     await settle(tester);
     expect(rig.server.intentCalls, 1);
     expectText('Compra confirmada: +5.000 fichas.');
-    expect(find.text('ABRINDO...', skipOffstage: false), findsNothing);
+    expect(find.text('Abrindo...', skipOffstage: false), findsNothing);
   });
 
   testWidgets('dívida abatida aparece no aviso da compra', (tester) async {
@@ -474,7 +474,7 @@ void main() {
         return BillingLaunch.opened;
       };
       Future<void> reopen() async {
-        await tester.tap(find.text('MESA'));
+        await tester.tap(find.text('Mesas'));
         await settle(tester);
         await tester.tap(find.byKey(const Key('shop-tab-chips')));
         await settle(tester);
@@ -584,7 +584,7 @@ void main() {
       rig.gate.holdRecheck = Completer<void>();
       await tapKey(tester, 'chips-recheck-age');
       expectText(kAgeChecking);
-      expectText('CONFERINDO...');
+      expectText('Conferindo...');
       rig.gate.holdRecheck!.complete();
       await settle(tester);
       expect(rig.gate.rechecks, 1);
@@ -775,6 +775,20 @@ void main() {
         expectFits(tester, size);
       });
     }
+  });
+
+  testWidgets('golden: aba Fichas', (tester) async {
+    await show(tester, Rig(), size: const Size(390, 844));
+    await tester.runAsync(() async {
+      for (final e in find.byType(Image).evaluate().toList()) {
+        await precacheImage((e.widget as Image).image, e);
+      }
+    });
+    await tester.pump(const Duration(milliseconds: 300));
+    await expectLater(
+      find.byType(ShopScreen),
+      matchesGoldenFile('goldens/loja_fichas.png'),
+    );
   });
 
   test('os textos não vendem com pressa nem promessa (02 §8.4)', () {

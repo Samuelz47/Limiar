@@ -3,15 +3,17 @@
 /// da barra superior da mesa e, fora dela, pelo do Perfil (P-422): o mesmo sheet nos dois lugares.
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/tokens.dart';
-import '../../../app/theme/typography.dart';
 import '../../../core/pixel/pixel.dart';
 import '../fx/juice_settings.dart';
 import '../fx/table_fx.dart';
 import 'action_bar.dart';
+import 'clareira.dart';
 
 /// Chaves, para os testes.
 abstract final class SettingsKeys {
@@ -22,8 +24,7 @@ abstract final class SettingsKeys {
   static const Key reduceMotion = Key('settings-reduce-motion');
   static const Key close = Key('settings-close');
 
-  /// Botões da barra superior.
-  static const Key soundToggle = Key('table-sound');
+  /// Engrenagem da barra superior.
   static const Key open = Key('table-settings');
 }
 
@@ -94,17 +95,15 @@ class SettingsSheet extends ConsumerWidget {
       fx != null ? fx.uiClick() : onClick?.call();
     }
 
-    return PixelPanel(
-      style: PixelPanelStyle.sheet,
-      paddingAp: Spacing.s2,
+    return ClareiraPanel(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Text(
-            'AJUSTES',
+            'Ajustes',
             textAlign: TextAlign.center,
-            style: LimiarText.label.copyWith(color: LimiarColors.text100),
+            style: Clareira.text(23, weight: 600, color: Clareira.gold),
           ),
           gap,
           ActionButton(
@@ -137,63 +136,39 @@ class SettingsSheet extends ConsumerWidget {
   }
 }
 
-/// Som e ajustes, no `trailing` da barra superior (`docs/05` §6: "ícone na barra superior").
+/// Ajustes, no `trailing` da barra superior (o Som se liga e desliga dentro do sheet).
 class TableTopBarActions extends ConsumerWidget {
   const TableTopBarActions({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final sound = ref.watch(juiceSettingsProvider.select((s) => s.sound));
     final fx = FxScope.maybeOf(context);
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: <Widget>[
-        IconSpriteButton(
-          key: SettingsKeys.soundToggle,
-          icon: sound ? 'sound_on' : 'sound_off',
-          label: sound ? 'Desligar o som' : 'Ligar o som',
-          onTap: () {
-            ref.read(juiceSettingsProvider.notifier).setSound(!sound);
-            fx?.uiClick();
-          },
-        ),
-        IconSpriteButton(
-          key: SettingsKeys.open,
-          icon: 'settings',
-          label: 'Ajustes',
-          onTap: () {
-            fx?.uiClick();
-            ref.read(settingsSheetOpenProvider.notifier).open();
-          },
-        ),
-      ],
+    return Align(
+      alignment: Alignment.centerRight,
+      child: SettingsButton(
+        key: SettingsKeys.open,
+        onTap: () {
+          fx?.uiClick();
+          ref.read(settingsSheetOpenProvider.notifier).open();
+        },
+      ),
     );
   }
 }
 
-/// Ícone da M3-T13 (`assets/sprites/icons/<nome>.png`, 16×16 ap) num alvo de toque de 48 dp.
-class IconSpriteButton extends StatelessWidget {
-  const IconSpriteButton({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
+/// Engrenagem num alvo de toque de 48 dp: abre os Ajustes (mesa e Perfil).
+class SettingsButton extends StatelessWidget {
+  const SettingsButton({super.key, required this.onTap});
 
-  final String icon;
-  final String label;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final grid = PixelGrid.of(context);
-    final side = grid.toDp(16) > kMinTouchTargetDp
-        ? grid.toDp(16)
-        : kMinTouchTargetDp;
+    final side = math.max(PixelGrid.of(context).toDp(16), kMinTouchTargetDp);
     return Semantics(
       button: true,
       enabled: onTap != null,
-      label: label,
+      label: 'Ajustes',
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -201,39 +176,9 @@ class IconSpriteButton extends StatelessWidget {
         child: SizedBox(
           width: side,
           height: side,
-          child: Center(child: IconSprite(icon, sizeAp: 16)),
+          child: const Center(child: ClareiraIcon('ajustes', sizeAp: 13)),
         ),
       ),
-    );
-  }
-}
-
-/// Sprite de ícone em [sizeAp] × [sizeAp] ap, sem filtro (`docs/05` §2.4).
-class IconSprite extends StatelessWidget {
-  const IconSprite(this.name, {super.key, this.sizeAp = 8, this.color});
-
-  /// Nome do ícone (`fold`, `check`, `hit`…), sem extensão.
-  final String name;
-  final int sizeAp;
-
-  /// Tinge o sprite (botão desabilitado).
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) {
-    final side = PixelGrid.of(context).toDp(sizeAp);
-    return Image.asset(
-      'assets/sprites/icons/$name.png',
-      key: Key('icon-$name'),
-      width: side,
-      height: side,
-      fit: BoxFit.fill,
-      filterQuality: FilterQuality.none,
-      isAntiAlias: false,
-      gaplessPlayback: true,
-      excludeFromSemantics: true,
-      color: color,
-      colorBlendMode: color == null ? null : BlendMode.modulate,
     );
   }
 }

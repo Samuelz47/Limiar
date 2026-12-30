@@ -8,7 +8,7 @@
 
 ## 1. Direção de arte
 
-**Conceito: "Mesa à meia-luz".** Pixel art nítida, neo-retrô arcade, sobre um feltro grafite-esmeralda quase preto. Dourado fosco marca o que é valioso (pote, limite, vitória). Carmesim é reservado para perigo (estouro, timer acabando, all-in). A sensação é de jogo de cartas tátil e sério, sem neon de cassino, sem caça-níquel, sem dourado brilhante.
+**Clareira (D-299).** O jogador vê a floresta de cima, com o portal junto ao rio e a lua sobre a cachoeira. As cartas permanecem em primeiro plano. A câmera passa para uma vista superior da mesa quando a partida começa. Os retratos mostram o rosto e parte dos ombros. Ivo começa como viajante comum. O lobby, a fila, as mesas, o tutorial, o perfil, a loja e as recompensas seguem o protótipo aprovado pelo PO em 2026-12-30; no perfil só mudam os retratos e os nomes. As descrições anteriores de composição e fundo cedem à Clareira nas telas redesenhadas. Dourado fosco marca o que é valioso (pote, limite, vitória). Carmesim é reservado para perigo (estouro, timer acabando, all-in). A sensação é de jogo de cartas tátil e sério, sem neon de cassino, sem caça-níquel, sem dourado brilhante.
 
 | Pilar | Faz | Não faz |
 |---|---|---|
@@ -23,7 +23,7 @@ A referência de **sensação** é um roguelike de cartas pixelado do mercado (B
 - Fontes, layout de HUD (painel lateral), molduras de carta, ícones, curingas ou qualquer asset.
 - Qualquer texto, nome ou símbolo de terceiros (`AGENTS.md`, regra 12).
 
-O que nos diferencia: fundo de **ondas de feltro com dither ordenado** em tons escuros, cartas **só numéricas** (−1 a 7) com **faces lunares** (a fase da lua cresce com o valor; −1 = eclipse com anel `jade400`, 7 = lua cheia com halo dourado), borda de mesa em feltro e a paleta grafite/esmeralda/dourado fosco.
+O que nos diferencia: cenários da floresta em pixel art, cartas **só numéricas** (−1 a 7) com **faces lunares** (a fase da lua cresce com o valor; −1 = eclipse com anel `jade400`, 7 = lua cheia com halo dourado), borda de mesa em feltro e a paleta grafite/esmeralda/dourado fosco.
 
 ---
 
@@ -67,7 +67,19 @@ Regras:
 - Paleta-mestre de sprites: os 24 tokens acima + até 8 cores extras de rampa (documentadas em `mobile/assets/palette.gpl`). Total ≤ 32 cores.
 
 ### 2.2 Temas de mesa (cosméticos `table_theme` de `02` §4)
-Um tema troca **só** as cores (uniforms do shader + tint da borda). Não há sprite extra por tema.
+O cenário inclui piso, tampo e borda. As cores da tabela abaixo continuam como referência do shader legado. Os itens equipados conservam seus identificadores e o servidor continua responsável pelo catálogo, pelos preços e pela posse.
+
+| Identificador | Aparência na Clareira |
+|---|---|
+| `theme_graphite` | Clássica, com vento e pedra cinza |
+| `theme_night_neon` | Cratera Lunar |
+| `theme_copper` | Sequoia |
+| `theme_aurora` | Horizonte |
+| `theme_jade` e `theme_spring` | Jade e Nascente, com venda condicionada à inclusão no catálogo do servidor |
+
+Os retratos são Ivo (`avatar_fox`), Cerne (`avatar_wolf`), Náira (`avatar_owl`), Dólmen (`avatar_robot`), Minguim (`avatar_cat`) e Vélar (`avatar_astronaut`). Dragão e Fênix saíram do jogo: a Loja não os mostra, e uma conta que os tenha equipados aparece com o Ivo, como qualquer avatar sem retrato. O cliente usa o nome do catálogo para itens desconhecidos.
+
+A arte da Clareira fica em `mobile/assets/clareira/`. Cenários de 200 × 400 px (lago de 200 × 176 px) e retratos e ícones de 64 × 64 px têm paleta própria, fora da paleta e das medidas de §3.3. São os retratos dos seis avatares e os ícones `ajuda`, `ajustes`, `bau`, `fechar`, `ficha`, `loja` e `seta`. A camada de movimento respeita a preferência de reduzir animações.
 
 | SKU | `uColorDeep` | `uColorMid` | `uColorHi` | Tint da borda |
 |---|---|---|---|---|
@@ -186,22 +198,19 @@ Regras do shader:
 - Para (sem `uTime` avançando) com o app em background, com "Reduzir movimento" ligado e em telas sem animação (Loja).
 - **Fallback**: se o tempo médio de raster for > 12 ms em 120 frames, `uTime` congela e o shader só redesenha em `uPulse`. Se `FragmentProgram` falhar ao carregar, usa um `Container` com `felt900` + `RadialGradient` de vinheta.
 
-### 3.3 Sprites pixel art 2D (lista mínima do MVP)
+### 3.3 Sprites pixel art 2D
 
-Ferramenta: Aseprite ou LibreSprite. Fontes `.aseprite` em `art/` (fora do bundle). Faces, versos ilustrados e avatares (D-019) vêm de um pipeline de IA (SDXL 1.0 + LoRA pixel art, renderizado fora do app) com pós-processamento em código: recorte, redução, quantização para a paleta §2.1, alpha binário e contorno; as faces são montadas a partir de **uma** moldura e **uma** lua, com a fase de cada valor feita em código. Modelos e licenças em `mobile/assets/LICENSES.md`. Export: PNG-32, só 1×, sem anti-aliasing, paleta §2.1, contorno de 1 ap `ink900`, luz vinda do topo-esquerda. Caminho: `mobile/assets/sprites/<categoria>/<nome>.png`.
+Faces, versos, recompensas e marca. Avatares, ícones e ficha são os da Clareira (§2.2). A ficha que voa é `assets/clareira/ficha.png` e a faísca da vitória é desenhada em código (D-299).
+
+Ferramenta: Aseprite ou LibreSprite. Fontes `.aseprite` em `art/` (fora do bundle). Faces e versos ilustrados (D-019) vêm de um pipeline de IA (SDXL 1.0 + LoRA pixel art, renderizado fora do app) com pós-processamento em código: recorte, redução, quantização para a paleta §2.1, alpha binário e contorno; as faces são montadas a partir de **uma** moldura e **uma** lua, com a fase de cada valor feita em código. Modelos e licenças em `mobile/assets/LICENSES.md`. Export: PNG-32, só 1×, sem anti-aliasing, paleta §2.1, contorno de 1 ap `ink900`, luz vinda do topo-esquerda. Caminho: `mobile/assets/sprites/<categoria>/<nome>.png`.
 
 | Categoria | Arquivos | Tamanho (ap) | Qtde |
 |---|---|---|---|
 | Faces de carta (D-019) | `faces/face_<v>.png` + `faces/face_<v>_mini.png`, `v` ∈ `m1`, `1`…`7` (`m1` = −1) | 112×160 e 56×80 px (28×40 e 14×20 ap) | 16 |
 | Versos de carta (`card_back`, `02` §4) | `backs/<sku>.png` + `backs/<sku>_mini.png` para os 8 SKUs; Losangos, Maré, Eclipse e Portal são desenhados por `tools/gen_card_backs.py` (D-238) | 112×160 e 56×80 px (28×40 e 14×20 ap) | 16 |
-| Fichas | `chips/chip_<cor>_top.png` e `chips/chip_<cor>_side.png` para 4 cores (`graphite`, `jade`, `crimson`, `gold`) | 12×12 e 12×3 | 8 |
-| Avatares (`avatar`, `02` §4) | `avatars/<sku>.png` para os 8 SKUs | 64×64 px (32×32 ap) | 8 |
-| Ícones UI | `icons/<nome>.png`: `coin`, `deck`, `limit`, `timer`, `hit`, `stay`, `fold`, `check`, `allin`, `reveal`, `shop`, `gift`, `video`, `settings`, `sound_on`, `sound_off`, `back`, `close`, `lock`, `crown`, `warning`, `wifi_off` | 16×16 | 22 |
-| Borda da mesa | `table/felt_border_9slice.png` (escala de cinza, tingida pelo tema) | 24×24 | 1 |
-| Partículas | `fx/spark.png`, `fx/glint.png`, `fx/dust.png` | 5×5, 3×3, 2×2 | 3 |
 | Marca | `brand/wordmark_limiar.png`, `brand/app_icon_32.png` (64×64, ícone do site). Ícone do app e tela de abertura: arte "Portal" (`art/app_icon_*`, D-296), com fundo `#031A17` | 96×24, 64×64 | 2 |
 | Recompensas (M4-T6, D-061) | `rewards/moon_day_<d>.png`, `d` ∈ 1…7: a lua das faces com a fase do dia da sequência (dia 7 = cheia + halo dourado); `rewards/stamp_claimed.png`: selo de cera `jade700`/`jade400` com ✓ `paper100` (dia resgatado e vídeo assistido) | 64×64 px (32×32 ap) e 40×40 px (20×20 ap) | 8 |
-| **Total** | | | **72** (+ 7 da P-57 + 8 da M4-T6) |
+| **Total** | | | **42** |
 
 Validação automática (`tools/check_sprites.py`, task M3-T13): toda cor ∈ `palette.gpl`, dimensões iguais às da tabela, sem pixels semitransparentes (alpha ∈ {0, 255}), nome igual a um SKU do catálogo de `02` (faces: `face_<v>`).
 
@@ -281,11 +290,11 @@ Posições dos oponentes por tamanho de mesa (o jogador local fica sempre embaix
 
 | Tela | Estrutura (topo → polegar) |
 |---|---|
-| Lobby | Saldo (`PixelDigits`) no canto superior · botão `?` ("Como jogar", §4.11) à esquerda do saldo, na linha do título · 3 cartões de sala (ante e buy-in; vêm do servidor; **sem** o número de pessoas jogando, D-237) · seletor de buy-in · fileira `PRÊMIOS` / `LOJA` / `PERFIL` (3 atalhos, M4-T10) logo acima do `JOGAR` · `JOGAR` (primário, na zona do polegar). Com texto ampliado, as 3 salas e o buy-in cabem em 360×640. Com texto ampliado **e** tela com menos de 700 dp de altura (P-462), o lobby aperta o que não é toque: margem vertical de 8 dp, menos vão entre os blocos, e o rótulo `Buy-in` na mesma linha do valor (em `PixelDigits` escala 3 no lugar de 4), para `MÍN`/`MEIO`/`MÁX` ficarem visíveis sem rolar mesmo com as barras do sistema. Quando não cabe (aviso de erro, ou barras do sistema tirando altura), a parte de cima rola e os atalhos, o aviso e o `JOGAR` ficam fixos no pé. Na volta da mesa (botão, fim da mesa, expulsão ou `NOT_SEATED`), relê `/api/me`, `/api/wallet` e `/api/rooms`; como o cash-out termina depois do ack, o `/api/wallet` é relido 1 s depois e, enquanto vier `inPlay` > 0 ou a rede falhar, mais vezes (2, 4, 8 e 16 s depois). O saldo na tela é sempre o que o servidor devolveu (P-483) |
-| Procurando mesa | Tela inteira do `JOGAR` até a primeira mão começar (D-237, D-242): no lugar do lobby enquanto o jogador está na fila e, como o servidor senta na hora e só depois chama os bots (`03` §4), por cima da mesa enquanto ela está em `WaitingForPlayers` sem nenhuma mão desde a entrada. Entre duas mãos, ao entrar numa mesa com mão em curso e ao reabrir o app, a mesa aparece direto. Mostra 3 cartas com o verso equipado subindo em onda (paradas com "Reduzir movimento"), `Procurando mesa...`, a sala e o buy-in pedidos e `CANCELAR` na zona do polegar (já sentado, envia `LeaveTable`, sem confirmação; o voltar do sistema faz o mesmo). Não diz quando nem com quem a mesa começa. Sem asset novo |
-| Recompensas | Calendário de 7 dias da sequência (cada dia é uma fase da lua, `rewards/moon_day_<d>`; resgatado = selo `stamp_claimed` sobre a lua em painel `felt800`; hoje = borda `gold500` piscando; futuro = sprite em tons de grafite por `ColorFilter` com cadeado, mas o halo dourado do dia 7 fica aceso) · `RESGATAR` · 3 slots de vídeo (`ASSISTIR +300`) · contagem regressiva até `nextResetUtc` |
-| Loja | Abas Mesa / Verso / Avatar / Fichas (a compra com dinheiro real, §4.10) · grade 2 colunas com prévia viva (a do verso é o `CardWidget` em idle) · preço numa linha (moeda + fichas) acima de `COMPRAR` / `EQUIPAR` |
-| Perfil | Botão de ajustes (`icons/settings`, o mesmo da mesa) no canto do título: abre o sheet Som / Vibração / Reduzir movimento da mesa (`§5.5`); o voltar do sistema fecha o sheet antes de sair da tela. Rola só quando não cabe (360×640 com texto grande) · avatar, nome gerado, saldo (`PixelDigits`), itens equipados (Mesa / Verso / Avatar) · painel **Conta** (§4.8: os dois vínculos, estado, `SALVAR`, código da conta, `EXCLUIR CONTA`) · `Privacidade dos anúncios` (só onde o UMP exige, §4.6) · `COMO JOGAR` (reabre o tutorial, §4.11) · `POLÍTICA DE PRIVACIDADE` (`https://limiar.mastsoft.tech/privacidade/`) e `TERMOS DE USO` (`https://limiar.mastsoft.tech/termos`), no navegador; se não abrir, o endereço aparece embaixo, como região viva (P-925: o Google Play exige o link no app; `Privacidade dos anúncios` é outra coisa e não muda) · fileira `LICENÇAS` (abre a tela de Licenças) / `IR PARA A LOJA` (atalho para a Loja) |
+| Lobby | Perfil, saldo e ajustes no topo. Logo e leque de cartas sobre a clareira. Setas alternam a faixa de entrada em fichas, sem exibir nomes de sala. Jogar abre o seletor de entrada. Como jogar abre o tutorial em janela. Loja e Recompensas ficam no rodapé. Na volta da mesa (botão, fim da mesa, expulsão ou `NOT_SEATED`), relê `/api/me`, `/api/wallet` e `/api/rooms`; como o cash-out termina depois do ack, o `/api/wallet` é relido 1 s depois e, enquanto vier `inPlay` > 0 ou a rede falhar, mais vezes (2, 4, 8 e 16 s depois). O saldo na tela é sempre o que o servidor devolveu (P-483) |
+| Procurando mesa | Tela inteira do `JOGAR` até a primeira mão começar (D-237, D-242): no lugar do lobby enquanto o jogador está na fila e, como o servidor senta na hora e só depois chama os bots (`03` §4), por cima da mesa enquanto ela está em `WaitingForPlayers` sem nenhuma mão desde a entrada. Entre duas mãos, ao entrar numa mesa com mão em curso e ao reabrir o app, a mesa aparece direto. Mostra 3 cartas com o verso equipado subindo em onda (paradas com "Reduzir movimento"), `Procurando mesa...`, o valor de entrada e `Sair da fila` na zona do polegar (já sentado, envia `LeaveTable`, sem confirmação; o voltar do sistema faz o mesmo). Não diz quando nem com quem a mesa começa. Sem asset novo |
+| Recompensas | A lua do dia ilumina o lago. Calendário de sete dias com selo de resgate, destaque para hoje e halo no sétimo dia. Resgate manual, vídeos e contagem até a renovação do servidor. |
+| Loja | Mercador na mata. O item selecionado flutua sobre o balcão. Abas de mesas, versos, avatares e fichas (§4.10). Prateleira horizontal, prévia de mesa e confirmação antes de comprar. |
+| Perfil | Botão de ajustes (a engrenagem, a mesma da mesa) no canto do título: abre o sheet Som / Vibração / Reduzir movimento da mesa (`§5.5`); o voltar do sistema fecha o sheet antes de sair da tela. Rola só quando não cabe (360×640 com texto grande) · avatar, nome gerado, saldo (`PixelDigits`), itens equipados (Mesa / Verso / Avatar) · painel **Conta** (§4.8: os dois vínculos, estado, `SALVAR`, código da conta, `EXCLUIR CONTA`) · `Privacidade dos anúncios` (só onde o UMP exige, §4.6) · `COMO JOGAR` (reabre o tutorial, §4.11) · `POLÍTICA DE PRIVACIDADE` (`https://limiar.mastsoft.tech/privacidade/`) e `TERMOS DE USO` (`https://limiar.mastsoft.tech/termos`), no navegador; se não abrir, o endereço aparece embaixo, como região viva (P-925: o Google Play exige o link no app; `Privacidade dos anúncios` é outra coisa e não muda) · fileira `LICENÇAS` (abre a tela de Licenças) / `IR PARA A LOJA` (atalho para a Loja) |
 | Licenças | `VOLTAR` e título · "Fontes (SIL OFL 1.1)": um botão por família empacotada · "Bibliotecas": um botão por pacote, em ordem alfabética · o toque abre o texto completo da licença (`LicenseRegistry`); o voltar (botão ou sistema) vai do texto à lista e da lista ao Perfil |
 
 ### 4.3 Conexão encerrada pelo servidor e dessincronia (D-043)
@@ -320,7 +329,7 @@ Depois do `JOGAR AQUI`, o cliente pede o estado de novo (o servidor manda o `Tab
 
 ### 4.4 Ajustes de mesa do playtest (D-049)
 
-Vêm do playtest da M3-T15 (P-54, P-55, P-59, P-60, P-61). Tudo é desenhado em código e com os sprites que já existem (`icons/coin`, `icons/crown`), sem asset novo. O cliente só **exibe** o que o servidor mandou (`AGENTS.md` §4, regra 1): nada aqui soma apostas, compara mãos ou decide quem ganhou.
+Vêm do playtest da M3-T15 (P-54, P-55, P-59, P-60, P-61). Tudo é desenhado em código, mais a `ficha` da Clareira. O cliente só **exibe** o que o servidor mandou (`AGENTS.md` §4, regra 1): nada aqui soma apostas, compara mãos ou decide quem ganhou.
 
 **Sair da mesa (P-54).** Um toque atrasado ou repetido não pode tirar o jogador da mesa. `SAIR DA MESA` **sai da barra de ações** (a zona do polegar, onde o jogador toca sem olhar, deixa de ter essa ação). O único caminho passa a ser o `←` da barra superior (alvo de 48 dp, fora da zona do polegar), e ele **sempre pede confirmação**:
 
@@ -359,7 +368,7 @@ Um grupo vazio some (e o vão com ele). Os dois grupos usam o mesmo passo entre 
 
 | Quem | Onde | Forma |
 |---|---|---|
-| Oponente | Última linha do assento, abaixo do stack (+8 ap na altura do assento) | `icons/coin` de 6 ap + `PixelDigits` escala 1, `text100` |
+| Oponente | Última linha do assento, abaixo do stack (+8 ap na altura do assento) | `ficha` de 7 ap + `PixelDigits` escala 1, `text100` |
 | Você | Terceiro bloco da coluna à direita do leque, abaixo de `STACK`, com o rótulo `APOSTA` | `PixelDigits` escala 2, `text100` |
 
 Só aparece com `roundContrib > 0` (zero é "ainda não apostou nesta rodada" e some junto com o fim da rodada, que o servidor zera). Leitor de tela: "apostou N na rodada".
@@ -369,11 +378,10 @@ Só aparece com `roundContrib > 0` (zero é "ainda não apostou nesta rodada" e 
 | Elemento | Especificação |
 |---|---|
 | Moldura | O anel em volta do avatar vira sólido `gold500` (1 ap), sem timer |
-| Coroa | `icons/crown` de 16 ap (14 ap ao lado do seu valor) no canto superior direito do avatar (oponente) ou ao lado do valor (você) |
 | Valor ganho | Etiqueta dourada (`PixelPanelStyle.primary`) com `+{amount}`, no lugar da linha da aposta. O `amount` é o do `winners[]` do servidor, um por pote em que o assento ganhou, na ordem do pote (`index`): o cliente **não soma** prêmios de potes diferentes |
 | Movimento | Nenhum: o destaque é estático (vale com "Reduzir movimento"). As fichas e o pop do stack (§5.2) seguem como estão |
 
-A "melhor mão" do showdown (§5.1) continua só nas cartas e só para quem chegou ao showdown; a moldura, a coroa e o valor valem para qualquer premiado.
+A "melhor mão" do showdown (§5.1) continua só nas cartas e só para quem chegou ao showdown; a moldura e o valor valem para qualquer premiado.
 
 ---
 
@@ -796,7 +804,7 @@ Tutorial para quem nunca viu o jogo entender em menos de um minuto o que fazer n
 
 #### 4.11.1 A tela
 
-Tela cheia, opaca (`felt900`), no máximo 600 dp de largura (§4.7). De cima para baixo: indicador de página (8 quadrados de 2 ap, o atual em `gold500`; região viva "Página N de 8") · a página (desliza para os lados; se não couber, rola e mostra uma barra de rolagem sempre visível) · na zona do polegar, `VOLTAR` (desabilitado na primeira) e `PRÓXIMO` (primário) lado a lado, com `PULAR` embaixo. Na última página o `PRÓXIMO` vira `ENTENDI` e o `PULAR` some (faria o mesmo); o lugar dele fica, para os botões não mudarem de posição. O voltar do sistema volta uma página e, na primeira, pula. Com "Reduzir movimento", os botões trocam de página sem animar. Em 360×640 com texto 1,0 **nenhuma página rola** (há teste): regra nova que não couber ganha outra página. Os algarismos dos textos usam Silkscreen, porque no Pixelify Sans o 5 se lê "S"; o leitor de tela segue lendo a frase inteira.
+Janela sobre a tela de origem (lobby ou Perfil), no máximo 600 dp de largura (§4.7), com `X` no canto. De cima para baixo: a página (desliza para os lados; se não couber, rola e mostra uma barra de rolagem sempre visível) · `Próximo` (primário), que na última página vira `Entendi` · embaixo, `Pular` à esquerda (na segunda página em diante vira `Voltar`) e o contador `1 / 8` à direita (região viva "Página N de 8"). O voltar do sistema volta uma página e, na primeira, fecha. Com "Reduzir movimento", os botões trocam de página sem animar. Em 360×640 com texto 1,0 **nenhuma página rola** (há teste): regra nova que não couber ganha outra página. Os algarismos dos textos usam Silkscreen, porque no Pixelify Sans o 5 se lê "S"; o leitor de tela segue lendo a frase inteira.
 
 #### 4.11.2 As páginas
 
@@ -916,7 +924,7 @@ Formato: OGG Vorbis, mono, 44,1 kHz, pico −1 dBFS, normalizado por volume perc
 
 No lobby, `sfx_ui` toca uma vez por toque em cada botão habilitado (salas, buy-in, atalhos, `JOGAR`, `CANCELAR`).
 
-Ajustes: "Som" liga/desliga tudo (ícone na barra superior da mesa; fora dela, no sheet aberto pelo Perfil, onde cada toque toca `sfx_ui` se o Som estiver ligado). Por padrão respeita o modo silencioso do iOS (`AVAudioSession` ambient).
+Ajustes: "Som" liga/desliga tudo (no sheet aberto pela engrenagem da mesa ou do Perfil; no Perfil, cada toque toca `sfx_ui` se o Som estiver ligado). Por padrão respeita o modo silencioso do iOS (`AVAudioSession` ambient).
 
 ---
 
@@ -978,3 +986,4 @@ Ajustes: "Som" liga/desliga tudo (ícone na barra superior da mesa; fora dela, n
 | 2026-12-29 | D-291 | §4.11 (nova) e §4.2: tutorial "Como jogar" na primeira entrada (M4-T52), com prints reais do próprio app em `assets/tutorial/` (decisão do PO na regra 13, só para prints do app; nenhuma arte, som ou fonte nova), `?` no lobby e `COMO JOGAR` no Perfil; no mesmo PR, links da Política e dos Termos no Perfil (§4.2, P-925). Sem pacote nem mudança de contrato | Mobile & Game Feel Dev (decisão do PO) |
 | 2026-12-29 | D-295 | §4.11: página nova `O BARALHO` (35 cartas e quantas de cada) e a última vira `TODOS PASSARAM?`, com exemplo em cartas (pedido do PO, antes do teste fechado); 8 páginas; sem asset novo, `tutorial.seenVersion` segue 1 | Mobile & Game Feel Dev (decisão do PO) |
 | 2026-12-29 | D-296 | §2.7 (Marca): o ícone do app passa a ser o "Portal" (M4-T56), arte gerada pelo PO no Codex (regra 13, opção a); primeiro plano adaptativo e abertura só com recorte e redução dele, fundo `#031A17` tirado da arte | Mobile & Game Feel Dev (decisão do PO) |
+| 2026-12-30 | D-299 | Clareira aprovada pelo PO. Atualiza os cenários, a entrada por faixa de fichas, os retratos e as telas em §1, §2.2, §4.2 e §4.11. Tira a arte anterior (§3.3, §4.4 e §6): fichas, avatares, ícones dos botões, borda e partículas em sprite, a coroa do premiado e o botão de som da barra da mesa. | Mobile |

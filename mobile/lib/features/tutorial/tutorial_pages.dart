@@ -77,12 +77,7 @@ const List<TutorialPage> kTutorialPages = <TutorialPage>[
       'Cada mão sorteia um limite de 5 a 12. Vence a maior soma das cartas '
       'sem passar dele.',
     ),
-    TutorialPrint(
-      'limite',
-      720,
-      248,
-      'Centro da mesa: a placa LIMITE 9 em destaque, com o baralho e o pote.',
-    ),
+    TutorialPrint('limite', 720, 254, 'Centro da mesa: LIMITE 9 em destaque.'),
     TutorialText('Exemplo com limite 9:'),
     TutorialCards(<int>[4, 3, 1], '4 + 3 + 1 = 8: dentro do limite.'),
   ]),
@@ -113,7 +108,7 @@ const List<TutorialPage> kTutorialPages = <TutorialPage>[
     TutorialPrint(
       'escolha',
       720,
-      562,
+      532,
       'Suas cartas 4, 3 e 1, com o 4 escolhido, a soma 8 de 9 e o botão '
           'MOSTRAR.',
     ),
@@ -131,7 +126,7 @@ const List<TutorialPage> kTutorialPages = <TutorialPage>[
     TutorialPrint(
       'apostar',
       720,
-      288,
+      244,
       'Sua vez, com os botões PASSAR e APOSTAR.',
     ),
     TutorialText('PASSAR segue sem pagar. APOSTAR põe fichas no pote.'),
@@ -141,7 +136,7 @@ const List<TutorialPage> kTutorialPages = <TutorialPage>[
     TutorialPrint(
       'pagar',
       720,
-      288,
+      244,
       'Sua vez, com os botões DESISTIR, PAGAR 20 e AUMENTAR.',
     ),
     TutorialText('PAGAR 20 cobre a aposta.'),
@@ -156,7 +151,7 @@ const List<TutorialPage> kTutorialPages = <TutorialPage>[
     TutorialPrint(
       'puxar',
       720,
-      562,
+      532,
       'Limite 6: suas cartas 2, 2 e 3 somam 7. Embaixo, os botões PUXAR e '
           'PARAR.',
     ),
@@ -173,7 +168,7 @@ const List<TutorialPage> kTutorialPages = <TutorialPage>[
     TutorialPrint(
       'resultado',
       720,
-      888,
+      944,
       'Fim da mão, limite 6. Suas cartas 2, 2, 3 e −1 somam 6 e levam o pote '
           'de 120. Nuvem tem 1, 1 e 4; Pipa tem 5, 2 e 1; Seixo tem 2, 2 e 1.',
     ),

@@ -48,6 +48,7 @@ import '../table/widgets/leave_confirm.dart';
 import '../table/widgets/settings_sheet.dart';
 import '../tutorial/tutorial_screen.dart';
 import '../tutorial/tutorial_store.dart';
+import 'clareira.dart';
 import 'lobby_controller.dart';
 import 'lobby_screen.dart';
 import 'queue_screen.dart';
@@ -529,13 +530,12 @@ class _LobbyFlowState extends State<LobbyFlow> {
 
   void _click() => _sfx.play(Sfx.ui);
 
-  /// Procura de mesa por cima da mesa que ainda não começou. `CANCELAR` e o voltar do sistema
+  /// Procura de mesa por cima da mesa que ainda não começou. `Sair da fila` e o voltar do sistema
   /// levantam sem confirmação: não há mão em jogo, e o buy-in volta pelo servidor.
   Widget _searching() {
     final leave = _controller.phase == LobbyPhase.leaving
         ? null
         : _controller.leave;
-    final tier = _controller.requestedTier;
     return PopScope(
       canPop: _covered,
       onPopInvokedWithResult: (didPop, _) {
@@ -549,14 +549,11 @@ class _LobbyFlowState extends State<LobbyFlow> {
           excludeFromSemantics: true,
           child: QueueScreen(
             content: QueueContent(
-              roomName: _rooms
-                  .firstWhere((r) => r.tier == tier, orElse: () => _rooms.first)
-                  .name,
               buyIn: _controller.requestedBuyIn,
               backSku: _equipped.skuOf(CosmeticType.cardBack),
               error: _controller.error,
-              cancel: LobbyButton(
-                label: 'CANCELAR',
+              cancel: ClareiraButton(
+                label: 'Sair da fila',
                 onTap: leave == null
                     ? null
                     : () {
@@ -571,14 +568,20 @@ class _LobbyFlowState extends State<LobbyFlow> {
     );
   }
 
-  /// [page] com o sheet de ajustes por cima (P-422). O voltar do sistema fecha primeiro o sheet.
-  Widget _withSettings(VoidCallback back, Widget page) => PopScope(
-    canPop: false,
-    onPopInvokedWithResult: (didPop, _) {
-      // a tela de conta e o aviso de mesa por cima tratam o voltar deles
-      if (didPop || _accountCovers || _notices.current != null) return;
-      _container.read(settingsSheetOpenProvider) ? _closeSettings() : back();
-    },
+  /// [page] com o sheet de ajustes por cima (P-422). O voltar do sistema fecha primeiro o sheet;
+  /// sem [back] (lobby), com o sheet fechado ele segue para o sistema.
+  Widget _withSettings(VoidCallback? back, Widget page) => Consumer(
+    builder: (context, ref, child) => PopScope(
+      canPop: back == null && !ref.watch(settingsSheetOpenProvider),
+      onPopInvokedWithResult: (didPop, _) {
+        // a tela de conta, o aviso de mesa e o tutorial por cima tratam o voltar deles
+        if (didPop || _pageCovered) return;
+        _container.read(settingsSheetOpenProvider)
+            ? _closeSettings()
+            : back?.call();
+      },
+      child: child!,
+    ),
     child: Stack(
       fit: StackFit.expand,
       children: <Widget>[
@@ -588,39 +591,73 @@ class _LobbyFlowState extends State<LobbyFlow> {
     ),
   );
 
+  /// Algo por cima da tela aberta fica com o voltar do sistema.
+  bool get _pageCovered =>
+      _accountCovers || _notices.current != null || _page == LobbyPage.tutorial;
+
+  void _openSettings() {
+    _click();
+    _container.read(settingsSheetOpenProvider.notifier).open();
+  }
+
+  /// A tela aberta, com o popup do tutorial por cima de onde ele foi chamado.
   Widget _lobbyPage() {
+    final tutorial = _page == LobbyPage.tutorial;
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        // por baixo do popup, a tela fica parada
+        TickerMode(
+          enabled: !tutorial,
+          child: _pageOf(tutorial ? _tutorialReturn : _page),
+        ),
+        if (tutorial)
+          TutorialScreen(
+            onClose: _closeTutorial,
+            onClick: _click,
+            canHandleBack: () => !_covered && _notices.current == null,
+          ),
+      ],
+    );
+  }
+
+  Widget _pageOf(LobbyPage page) {
     final shop = _shop;
     final rewards = _rewards;
     final wallet = _wallet;
-    if (_page == LobbyPage.tutorial) {
-      return TutorialScreen(
-        onClose: _closeTutorial,
-        onClick: _click,
-        canHandleBack: () => !_covered && _notices.current == null,
-      );
-    }
     if (shop == null || rewards == null || wallet == null) {
-      return LobbyScreen(
-        controller: _controller,
-        rooms: _rooms,
-        onClick: _click,
-        onTutorial: _openTutorial,
+      return _withSettings(
+        null,
+        LobbyScreen(
+          controller: _controller,
+          rooms: _rooms,
+          onClick: _click,
+          onTutorial: _openTutorial,
+          onSettings: _container.read(settingsSheetOpenProvider.notifier).open,
+          canHandleBack: () => !_pageCovered,
+        ),
       );
     }
     void back() => _go(LobbyPage.lobby);
     // Voltar do sistema (Android) nas telas internas volta ao lobby em vez de sair do app.
-    Widget inner(Widget page) => PopScope(
+    Widget inner(Widget page, {VoidCallback? systemBack}) => PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && !_accountCovers && _notices.current == null) back();
+        if (!didPop && !_pageCovered) (systemBack ?? back)();
       },
       child: page,
     );
-    switch (_page) {
+    switch (page) {
       case LobbyPage.rewards:
         return inner(RewardsScreen(controller: rewards, onBack: back));
       case LobbyPage.shop:
-        return inner(ShopScreen(controller: shop, onBack: back, chips: _chips));
+        return inner(
+          ShopScreen(controller: shop, onBack: back, chips: _chips),
+          // a confirmação de compra e a mesa experimentada fecham antes de sair (SEC-1)
+          systemBack: () {
+            if (!shop.closeOverlay()) back();
+          },
+        );
       case LobbyPage.profile:
         return _withSettings(
           back,
@@ -643,27 +680,33 @@ class _LobbyFlowState extends State<LobbyFlow> {
               _openTutorial();
             },
             account: widget.account,
-            onSettings: () {
-              _click();
-              _container.read(settingsSheetOpenProvider.notifier).open();
-            },
+            onSettings: _openSettings,
           ),
         );
       case LobbyPage.licenses:
         // a própria tela trata o voltar do sistema (texto da licença → lista → Perfil)
         return LicensesScreen(onBack: () => _go(LobbyPage.profile));
-      case LobbyPage.tutorial: // já tratada acima
+      case LobbyPage.tutorial: // é um popup sobre a tela de origem
       case LobbyPage.lobby:
-        return LobbyScreen(
-          controller: _controller,
-          rooms: _rooms,
-          wallet: wallet,
-          onRewards: () => _go(LobbyPage.rewards),
-          onShop: () => _go(LobbyPage.shop),
-          onProfile: () => _go(LobbyPage.profile),
-          onClick: _click,
-          onTutorial: _openTutorial,
-          backSku: _equipped.skuOf(CosmeticType.cardBack),
+        return _withSettings(
+          null,
+          LobbyScreen(
+            controller: _controller,
+            rooms: _rooms,
+            wallet: wallet,
+            displayName: _displayName,
+            avatarSku: _equipped.skuOf(CosmeticType.avatar),
+            onRewards: () => _go(LobbyPage.rewards),
+            onShop: () => _go(LobbyPage.shop),
+            onProfile: () => _go(LobbyPage.profile),
+            onSettings: _container
+                .read(settingsSheetOpenProvider.notifier)
+                .open,
+            onClick: _click,
+            onTutorial: _openTutorial,
+            canHandleBack: () => !_pageCovered,
+            backSku: _equipped.skuOf(CosmeticType.cardBack),
+          ),
         );
     }
   }

@@ -11,6 +11,7 @@ import 'package:limiar/core/auth/auth_gate.dart';
 import 'package:limiar/core/auth/auth_session.dart';
 import 'package:limiar/core/net/hub_client.dart';
 import 'package:limiar/core/time/server_clock.dart';
+import 'package:limiar/features/lobby/clareira.dart';
 import 'package:limiar/features/lobby/lobby_flow.dart';
 import 'package:limiar/features/table/widgets/card_widget.dart';
 import 'package:limiar/features/tutorial/tutorial_pages.dart';
@@ -21,6 +22,7 @@ import '../../support/auth_fakes.dart';
 import '../../support/hub_fakes.dart';
 import '../../support/shop_fakes.dart';
 import '../../support/table_harness.dart';
+import '../lobby/back_button.dart';
 
 const Key _tutorial = Key('tutorial');
 
@@ -101,18 +103,10 @@ void main() {
   }
 
   int currentPage(WidgetTester tester) {
-    final dots = <Color>[
-      for (var i = 0; i < kTutorialPages.length; i++)
-        tester
-            .widget<ColoredBox>(
-              find.descendant(
-                of: find.byKey(Key('tutorial-dot-$i')),
-                matching: find.byType(ColoredBox),
-              ),
-            )
-            .color,
-    ];
-    return dots.indexWhere((c) => dots.where((d) => d == c).length == 1);
+    final count = tester.widget<DigitText>(
+      find.byKey(const Key('tutorial-count')),
+    );
+    return int.parse(count.text.split(' / ').first) - 1;
   }
 
   Future<int?> seen() async =>
@@ -123,7 +117,7 @@ void main() {
     expect(find.byKey(_tutorial), findsOneWidget);
     expect(find.text('O OBJETIVO'), findsOneWidget);
     expect(await seen(), isNull);
-    await tap(tester, find.text('PULAR'));
+    await tap(tester, find.text('Pular'));
     expect(find.byKey(_tutorial), findsNothing);
     expect(find.text('JOGAR'), findsOneWidget);
     expect(await seen(), kTutorialVersion);
@@ -133,44 +127,54 @@ void main() {
     expect(find.text('JOGAR'), findsOneWidget);
   });
 
-  testWidgets('concluir: PRÓXIMO até o ENTENDI, que grava a marca', (
+  testWidgets('concluir: Próximo até o Entendi, que grava a marca', (
     tester,
   ) async {
     await open(tester);
     for (var i = 0; i < kTutorialPages.length - 1; i++) {
       expect(currentPage(tester), i);
-      expect(find.text('PULAR').hitTestable(), findsOneWidget);
-      expect(find.text('VOLTAR'), findsOneWidget);
-      expect(find.text('ENTENDI'), findsNothing);
-      await tap(tester, find.text('PRÓXIMO'));
+      expect(find.text('Pular'), i == 0 ? findsOneWidget : findsNothing);
+      expect(find.text('Voltar'), i == 0 ? findsNothing : findsOneWidget);
+      expect(find.text('Entendi'), findsNothing);
+      await tap(tester, find.text('Próximo'));
     }
-    expect(find.text('PRÓXIMO'), findsNothing);
-    // o ENTENDI já fecha: sem um segundo botão fazendo o mesmo
-    expect(find.text('PULAR').hitTestable(), findsNothing);
-    final semantics = tester.ensureSemantics();
-    await tester.pump();
-    expect(find.semantics.byLabel('PULAR'), findsNothing);
-    semantics.dispose();
+    expect(find.text('Próximo'), findsNothing);
     expect(await seen(), isNull);
-    await tap(tester, find.text('ENTENDI'));
+    await tap(tester, find.text('Entendi'));
     expect(find.byKey(_tutorial), findsNothing);
     expect(await seen(), kTutorialVersion);
   });
 
-  testWidgets('deslizar troca de página e VOLTAR volta', (tester) async {
+  testWidgets('deslizar troca de página e Voltar volta', (tester) async {
     await open(tester);
     await tester.drag(find.byKey(_tutorial), const Offset(-300, 0));
     await settle(tester);
     expect(currentPage(tester), 1);
-    await tap(tester, find.text('VOLTAR'));
+    await tap(tester, find.text('Voltar'));
     expect(currentPage(tester), 0);
+  });
+
+  testWidgets('o X pula de qualquer página; o lobby segue por baixo', (
+    tester,
+  ) async {
+    await open(tester);
+    expect(find.text('JOGAR'), findsOneWidget);
+    // nenhum toque passa para o lobby
+    await tester.tap(find.text('Loja'), warnIfMissed: false);
+    await settle(tester);
+    expect(find.byKey(_tutorial), findsOneWidget);
+    expect(await seen(), isNull);
+    await tap(tester, find.text('Próximo'));
+    await tap(tester, find.byKey(const Key('tutorial-close')));
+    expect(find.byKey(_tutorial), findsNothing);
+    expect(await seen(), kTutorialVersion);
   });
 
   testWidgets('voltar do sistema: volta uma página e, na primeira, pula', (
     tester,
   ) async {
     await open(tester);
-    await tap(tester, find.text('PRÓXIMO'));
+    await tap(tester, find.text('Próximo'));
     await back(tester);
     expect(currentPage(tester), 0);
     expect(await seen(), isNull);
@@ -319,10 +323,10 @@ void main() {
     await open(tester, store: broken);
     // leitura falhou: vale "não visto"; a gravação falha e ele não volta nesta abertura
     expect(find.byKey(_tutorial), findsOneWidget);
-    await tap(tester, find.text('PULAR'));
+    await tap(tester, find.text('Pular'));
     expect(find.text('JOGAR'), findsOneWidget);
-    await tap(tester, find.text('LOJA'));
-    await tap(tester, find.text('VOLTAR'));
+    await tap(tester, find.text('Loja'));
+    await tap(tester, backButton());
     expect(find.byKey(_tutorial), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -334,11 +338,11 @@ void main() {
     await open(tester);
     expect(find.byKey(_tutorial), findsNothing);
     final help = find.byKey(const Key('lobby-help'));
-    expect(tester.getSize(help), const Size(48, 48));
+    expect(tester.getSize(help).height, greaterThanOrEqualTo(48));
     expect(find.bySemanticsLabel('Como jogar'), findsOneWidget);
     await tap(tester, help);
     expect(find.byKey(_tutorial), findsOneWidget);
-    await tap(tester, find.text('PULAR'));
+    await tap(tester, find.text('Pular'));
     expect(find.text('JOGAR'), findsOneWidget);
   });
 
@@ -347,7 +351,7 @@ void main() {
       TutorialStore.seenKey: kTutorialVersion,
     });
     await open(tester);
-    await tap(tester, find.text('PERFIL'));
+    await tap(tester, find.byKey(const Key('lobby-profile')));
     await tester.ensureVisible(find.text('COMO JOGAR'));
     await tap(tester, find.text('COMO JOGAR'));
     expect(find.byKey(_tutorial), findsOneWidget);
@@ -363,7 +367,7 @@ void main() {
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     await open(tester);
-    await tester.tap(find.text('PRÓXIMO'));
+    await tester.tap(find.text('Próximo'));
     await tester.pump();
     expect(currentPage(tester), 1);
     expect(find.text('O BARALHO'), findsOneWidget);
@@ -387,9 +391,8 @@ void main() {
         await settleImages(tester);
         expect(tester.takeException(), isNull, reason: 'página ${i + 1}');
         for (final label in <String>[
-          'VOLTAR',
-          i == kTutorialPages.length - 1 ? 'ENTENDI' : 'PRÓXIMO',
-          if (i < kTutorialPages.length - 1) 'PULAR',
+          i == 0 ? 'Pular' : 'Voltar',
+          i == kTutorialPages.length - 1 ? 'Entendi' : 'Próximo',
         ]) {
           final rect = tester.getRect(find.text(label));
           expect(rect.bottom, lessThanOrEqualTo(size.height));
@@ -397,10 +400,10 @@ void main() {
           expect(rect.top, greaterThan(size.height / 2));
         }
         if (i < kTutorialPages.length - 1) {
-          await tap(tester, find.text('PRÓXIMO'));
+          await tap(tester, find.text('Próximo'));
         }
       }
-      await tap(tester, find.text('ENTENDI'));
+      await tap(tester, find.text('Entendi'));
       expect(tester.takeException(), isNull);
     });
   }
@@ -417,7 +420,7 @@ void main() {
       );
       expect(scroll.position.maxScrollExtent, 0, reason: 'página ${i + 1}');
       if (i < kTutorialPages.length - 1) {
-        await tap(tester, find.text('PRÓXIMO'));
+        await tap(tester, find.text('Próximo'));
       }
     }
   });
@@ -435,7 +438,7 @@ void main() {
         await tester.ensureVisible(find.bySemanticsLabel(print.description));
       }
       if (i < kTutorialPages.length - 1) {
-        await tap(tester, find.text('PRÓXIMO'));
+        await tap(tester, find.text('Próximo'));
       }
     }
     handle.dispose();
@@ -457,7 +460,7 @@ void main() {
   ) async {
     final handle = tester.ensureSemantics();
     await open(tester);
-    await tap(tester, find.text('PRÓXIMO'));
+    await tap(tester, find.text('Próximo'));
     for (final (name, copies) in <(String, int)>[
       ('−1', 7),
       ('1', 7),
@@ -474,7 +477,7 @@ void main() {
       );
     }
     for (var i = 1; i < kTutorialPages.length - 1; i++) {
-      await tap(tester, find.text('PRÓXIMO'));
+      await tap(tester, find.text('Próximo'));
     }
     expect(
       find.bySemanticsLabel('Você: cartas 4, 3, 2; soma 9'),

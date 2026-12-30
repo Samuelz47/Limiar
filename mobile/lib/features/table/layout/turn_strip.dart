@@ -6,12 +6,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/tokens.dart';
-import '../../../app/theme/typography.dart';
 import '../../../contracts/contracts.dart';
 import '../../../core/pixel/pixel.dart';
 import '../state/table_reducer.dart' show TablePhases;
 import '../state/table_store.dart';
 import '../../../core/time/server_clock.dart';
+import '../widgets/clareira.dart';
 import 'table_clock.dart';
 import 'timer_ring.dart';
 
@@ -29,10 +29,10 @@ final class TurnStatus {
   final bool mine;
 }
 
-/// Tira na escolha da revelada (`docs/05` §4.1, D-049). A dica "TOQUE NUMA CARTA" mora sob o
+/// Tira na escolha da revelada (`docs/05` §4.1, D-049). A dica "Toque numa carta" mora sob o
 /// leque (`hand_fan.dart`), perto do que o jogador precisa tocar.
-const String kChooseRevealText = 'ESCOLHA A CARTA PARA MOSTRAR';
-const String kWaitOthersText = 'AGUARDANDO OS OUTROS JOGADORES';
+const String kChooseRevealText = 'Escolha a carta para mostrar';
+const String kWaitOthersText = 'Aguardando os outros jogadores';
 
 /// Texto e prazo da tira, a partir de campos já prontos do snapshot.
 TurnStatus describeTurn({
@@ -48,7 +48,7 @@ TurnStatus describeTurn({
   if (reveal != null) {
     // `yourChoice == null`: o servidor diz que você não participa da mão (`docs/03` §3.6)
     if (!inHand || reveal.yourChoice == null) {
-      return TurnStatus('AGUARDANDO A PRÓXIMA MÃO', deadline: reveal.deadline);
+      return TurnStatus('Aguardando a próxima mão', deadline: reveal.deadline);
     }
     // `yourChoice.slot == null` = participa e ainda não escolheu (`docs/03` §3.6); com `slot` o
     // servidor já registrou a escolha e só resta esperar os outros.
@@ -63,28 +63,30 @@ TurnStatus describeTurn({
   }
   if (turn != null) {
     if (turn.seat == yourSeat) {
-      return TurnStatus('SUA VEZ', deadline: turn.deadline, mine: true);
+      return TurnStatus('Sua vez', deadline: turn.deadline, mine: true);
     }
     final who = (turnName == null || turnName.isEmpty) ? '' : ' $turnName';
-    return TurnStatus('VEZ DE${who.toUpperCase()}', deadline: turn.deadline);
+    return TurnStatus('Vez de$who', deadline: turn.deadline);
   }
   if (yourStatus == SeatStatus.folded) {
-    return const TurnStatus('VOCÊ DESISTIU');
+    return const TurnStatus('Você desistiu');
   }
   return switch (phase) {
-    TablePhases.waitingForPlayers => const TurnStatus('AGUARDANDO JOGADORES'),
+    TablePhases.waitingForPlayers => const TurnStatus('Aguardando jogadores'),
     TablePhases.showdown ||
-    TablePhases.payout => const TurnStatus('FIM DA MÃO'),
-    _ => const TurnStatus('AGUARDANDO'),
+    TablePhases.payout => const TurnStatus('Fim da mão'),
+    _ => const TurnStatus('Aguardando'),
   };
 }
+
+final TextStyle _style = Clareira.text(17);
 
 /// Altura da tira: o anel de 14 ap ou duas linhas do texto (escala de texto incluída).
 double turnStripHeightDp(BuildContext context) {
   final grid = PixelGrid.of(context);
   final line =
-      MediaQuery.textScalerOf(context).scale(LimiarText.label.fontSize!) *
-      (LimiarText.label.height ?? 1.2);
+      MediaQuery.textScalerOf(context).scale(_style.fontSize!) *
+      (_style.height ?? 1.2);
   return (2 * line > grid.toDp(18) ? 2 * line : grid.toDp(18)) +
       grid.toDp(Spacing.s1);
 }
@@ -119,21 +121,20 @@ class TurnStrip extends ConsumerWidget {
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: grid.toDp(Spacing.s2)),
       child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
           if (deadline != null) ...<Widget>[
             _Seconds(clock: clock, deadline: deadline),
             SizedBox(width: grid.toDp(Spacing.s2)),
           ],
-          Expanded(
+          Flexible(
             child: Text(
               status.text,
               key: kTurnTextKey,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: LimiarText.label.copyWith(
-                color: status.mine
-                    ? LimiarColors.gold300
-                    : LimiarColors.text100,
+              style: _style.copyWith(
+                color: status.mine ? Clareira.gold : Clareira.cream,
               ),
             ),
           ),

@@ -14,6 +14,7 @@ import '../../../core/pixel/pixel.dart';
 import '../fx/card_choreography.dart' show isBestHandProvider;
 import '../state/table_state.dart';
 import '../state/table_store.dart';
+import '../widgets/clareira.dart';
 import '../widgets/action_bar.dart';
 import '../widgets/card_sprite.dart' show CardSprites;
 import 'opponent_seat.dart';
@@ -198,10 +199,8 @@ class _Panel extends ConsumerWidget {
       explicitChildNodes: true,
       liveRegion: true,
       label: 'Cartas de $name',
-      child: PixelPanel(
+      child: ClareiraPanel(
         key: SeatCardsPanelKeys.panel,
-        style: PixelPanelStyle.sheet,
-        paddingAp: Spacing.s2,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

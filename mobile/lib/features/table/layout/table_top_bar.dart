@@ -7,8 +7,9 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../../../app/theme/tokens.dart';
-import '../../../app/theme/typography.dart';
 import '../../../core/pixel/pixel.dart';
+import '../../lobby/clareira.dart' show DigitText;
+import '../widgets/clareira.dart';
 
 /// Chave do botão voltar (alvo de toque de 48 dp).
 const Key kTableBackKey = Key('table-back');
@@ -22,7 +23,7 @@ class TableTopBar extends StatelessWidget {
     this.trailingSlots = 1,
   }) : assert(trailingSlots >= 1);
 
-  /// "NOVATO · ANTE 10".
+  /// "Ante 10".
   final String title;
 
   /// Sair da mesa (`LeaveTable`). `null` desabilita (saindo).
@@ -61,13 +62,12 @@ class TableTopBar extends StatelessWidget {
                     width: side,
                     height: side,
                     child: Center(
-                      child: CustomPaint(
-                        size: Size.square(grid.toDp(14)),
-                        painter: _ArrowPainter(
-                          apDp: grid.ap,
-                          color: onBack == null
-                              ? LimiarColors.text500
-                              : LimiarColors.text100,
+                      child: Transform.flip(
+                        flipX: true, // o sprite aponta para a direita
+                        child: ClareiraIcon(
+                          'seta',
+                          sizeAp: 12,
+                          dimmed: onBack == null,
                         ),
                       ),
                     ),
@@ -80,11 +80,11 @@ class TableTopBar extends StatelessWidget {
             child: Center(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(
+                child: DigitText(
                   title,
                   key: const Key('table-title'),
                   maxLines: 1,
-                  style: LimiarText.label,
+                  style: Clareira.text(17),
                 ),
               ),
             ),
@@ -94,41 +94,4 @@ class TableTopBar extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Seta para a esquerda: 7×7 pixels de glifo, 2 ap cada (14 ap).
-class _ArrowPainter extends CustomPainter {
-  const _ArrowPainter({required this.apDp, required this.color});
-
-  final double apDp;
-  final Color color;
-
-  static const List<String> _rows = <String>[
-    '...X...',
-    '..XX...',
-    '.XXXXXX',
-    'XXXXXXX',
-    '.XXXXXX',
-    '..XX...',
-    '...X...',
-  ];
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..isAntiAlias = false;
-    final px = apDp * 2;
-    for (var y = 0; y < _rows.length; y++) {
-      for (var x = 0; x < _rows[y].length; x++) {
-        if (_rows[y][x] == 'X') {
-          canvas.drawRect(Rect.fromLTWH(x * px, y * px, px, px), paint);
-        }
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_ArrowPainter old) =>
-      old.apDp != apDp || old.color != color;
 }

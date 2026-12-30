@@ -143,7 +143,7 @@ void main() {
       await tester.pump();
       await tester.tap(find.byKey(kTableBackKey));
       await tester.pump();
-      expect(find.text('SAIR DA MESA?'), findsOneWidget);
+      expect(find.text('Sair da mesa?'), findsOneWidget);
       // toque repetido no véu e onde ficava o botão da barra: nada acontece
       await tester.tapAt(const Offset(10, 300));
       await tester.tapAt(tester.getCenter(find.byKey(TableKeys.actionSlot)));
@@ -179,12 +179,12 @@ void main() {
       await tester.pumpWidget(tableHarness(state: s, clock: clockFor(s)));
       await tester.pump();
       final strip = tester.widget<Text>(find.byKey(kTurnTextKey)).data;
-      expect(strip, 'ESCOLHA A CARTA PARA MOSTRAR');
-      expect(strip, isNot(contains('AGUARDANDO')));
+      expect(strip, 'Escolha a carta para mostrar');
+      expect(strip, isNot(contains('Aguardando')));
       // a dica de tocar numa carta ocupa o lugar da legenda `NA MÃO`
       expect(
         tester.widget<Text>(find.byKey(kHandCaptionKey)).data,
-        'TOQUE NUMA CARTA',
+        'Toque numa carta',
       );
     });
 
@@ -197,7 +197,7 @@ void main() {
       await tester.pump();
       await tester.tap(find.byKey(cardTouchKey(1)));
       await tester.pump();
-      expect(tester.widget<Text>(find.byKey(kHandCaptionKey)).data, 'NA MÃO');
+      expect(tester.widget<Text>(find.byKey(kHandCaptionKey)).data, 'Na mão');
     });
 
     testWidgets('com a escolha registrada pelo servidor: espera os outros', (
@@ -218,9 +218,9 @@ void main() {
       await tester.pump();
       expect(
         tester.widget<Text>(find.byKey(kTurnTextKey)).data,
-        'AGUARDANDO OS OUTROS JOGADORES',
+        'Aguardando os outros jogadores',
       );
-      expect(tester.widget<Text>(find.byKey(kHandCaptionKey)).data, 'NA MÃO');
+      expect(tester.widget<Text>(find.byKey(kHandCaptionKey)).data, 'Na mão');
     });
   });
 
@@ -372,7 +372,7 @@ void main() {
     });
 
     test('a faixa da mão tem o mínimo da legenda (docs/05 §4.4)', () {
-      expect(TableMinimums.handAp, 66);
+      expect(TableMinimums.handAp, 74);
     });
   });
 
@@ -399,10 +399,10 @@ void main() {
       }
       // sem aposta na rodada: sem etiqueta
       expect(find.byKey(betTagKey(2)), findsNothing);
-      // a sua aparece na coluna à direita do leque
+      // a sua aparece na linha sob o leque
       expect(find.byKey(betTagKey(3)), findsOneWidget);
       expect(digitsUnder(tester, find.byKey(betTagKey(3))), <String>['10']);
-      expect(find.text('APOSTA'), findsOneWidget);
+      expect(find.text('Aposta'), findsOneWidget);
     });
 
     testWidgets('mostra o valor de cada assento como veio; nenhuma soma', (
@@ -460,7 +460,7 @@ void main() {
   });
 
   group('(e) P-61: destaque de quem ganhou a mão', () {
-    testWidgets('moldura, coroa e +valor no assento premiado, só nele', (
+    testWidgets('moldura e +valor no assento premiado, só nele', (
       tester,
     ) async {
       screen(tester);
@@ -474,18 +474,13 @@ void main() {
         findsOneWidget,
       );
       expect(digitsUnder(tester, find.byKey(prizeTagKey(0))), <String>['+80']);
-      expect(find.byKey(const Key('prize-crown-0')), findsOneWidget);
       for (final seat in <int>[1, 2]) {
         expect(find.byKey(prizeTagKey(seat)), findsNothing);
-        expect(find.byKey(Key('prize-crown-$seat')), findsNothing);
       }
-      expect(find.byKey(const Key('prize-crown-you')), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('você ganhou: coroa e valor na coluna à direita do leque', (
-      tester,
-    ) async {
+    testWidgets('você ganhou: valor na linha sob o leque', (tester) async {
       screen(tester);
       final s = withAwards(awardedState(), const <PotAwardDto>[
         PotAwardDto(
@@ -499,7 +494,6 @@ void main() {
       ]);
       await tester.pumpWidget(tableHarness(state: s, clock: clockFor(s)));
       await settleImages(tester);
-      expect(find.byKey(const Key('prize-crown-you')), findsOneWidget);
       expect(digitsUnder(tester, find.byKey(prizeTagKey(3))), <String>['+80']);
       expect(find.byKey(prizeTagKey(0)), findsNothing);
     });

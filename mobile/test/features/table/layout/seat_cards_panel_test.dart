@@ -428,7 +428,7 @@ void main() {
       for (final t in tester.widgetList<Text>(
         find.descendant(of: panel, matching: find.byType(Text)),
       ))
-        t.data!,
+        t.data ?? t.textSpan!.toPlainText(),
     ];
     expect(texts, <String>[name, 'FECHAR']);
     // só há um número por carta à mostra, o valor dela

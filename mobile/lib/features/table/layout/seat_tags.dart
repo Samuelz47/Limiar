@@ -7,7 +7,7 @@ import 'package:flutter/widgets.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../core/pixel/pixel.dart';
 import '../fx/seat_prizes.dart';
-import '../widgets/settings_sheet.dart' show IconSprite;
+import '../widgets/clareira.dart';
 
 /// Chave da etiqueta de aposta do assento [seat] (oponentes e você).
 Key betTagKey(int seat) => Key('bet-tag-$seat');
@@ -35,7 +35,7 @@ class BetTag extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          IconSprite('coin', sizeAp: scale == 1 ? 6 : 8),
+          ClareiraIcon('ficha', sizeAp: scale == 1 ? 7 : 8),
           SizedBox(width: grid.toDp(1)),
           PixelDigits.chips(
             amount,
