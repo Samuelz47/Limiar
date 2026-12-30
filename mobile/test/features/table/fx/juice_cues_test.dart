@@ -44,13 +44,34 @@ void main() {
       'ShowdownRevealed',
     });
     final reveal = all.firstWhere((b) => b.event.type == 'CardsRevealed');
-    final flips = reveal.beat.cues.whereType<SfxCue>().toList();
+    final flips = reveal.beat.cues
+        .whereType<SfxCue>()
+        .where((c) => c.sfx == Sfx.flip)
+        .toList();
     expect(flips[1].delay, kRevealStagger); // 40 ms em ordem horária
     final sd = all.firstWhere((b) => b.event.type == 'ShowdownRevealed');
-    expect(
-      sd.beat.cues.whereType<SfxCue>().elementAt(1).delay,
-      kShowdownStagger,
-    ); // 120 ms por assento
+    final sdFlips = sd.beat.cues
+        .whereType<SfxCue>()
+        .where((c) => c.sfx == Sfx.flip)
+        .toList();
+    expect(sdFlips[1].delay, kShowdownStagger); // 120 ms por assento
+  });
+
+  test('sfx_phase: entrada em apostas 1, compras e apostas 2 (D-305)', () {
+    expect(typesWith(Sfx.phase), <String>{
+      'CardsRevealed',
+      'BettingRoundEnded',
+      'HitPhaseEnded',
+    });
+    for (final b in withSound(Sfx.phase).where(
+      (b) => b.event.type == 'BettingRoundEnded',
+    )) {
+      expect((b.event.payload as BettingRoundEndedPayload).round, 1);
+    }
+  });
+
+  test('sfx_reveal: revelação final em disputa (D-305)', () {
+    expect(typesWith(Sfx.reveal), <String>{'ShowdownRevealed'});
   });
 
   test('sfx_chip: ficha batendo (bet, call, raise)', () {
@@ -123,22 +144,52 @@ void main() {
   );
 
   test(
-    'sfx_win: só quando você está entre os vencedores (faíscas, pulso dourado)',
+    'sfx_win: só com results do servidor, vitória local (Win) e net > 0 (D-305)',
     () {
-      final wins = withSound(Sfx.win).toList();
-      expect(wins, isNotEmpty);
-      for (final b in all.where((b) => b.event.type == 'PotsAwarded')) {
-        final p = b.event.payload as PotsAwardedPayload;
-        final youWon = p.pots.any(
-          (pot) => pot.winners.any((w) => w.seat == b.after.yourSeat),
-        );
-        expect(b.beat.sounds.contains(Sfx.win), youWon);
-        expect(b.beat.cues.whereType<SparksCue>().isNotEmpty, youWon);
-        if (youWon) {
-          expect(b.beat.haptics, contains(HapticKind.heavy));
-          expect(b.beat.cues.whereType<PulseCue>().single.peak, 0.35);
-        }
-      }
+      // Sem `results` (servidor antigo / fixtures legadas), nunca infere vitória nem ganho líquido.
+      expect(withSound(Sfx.win), isEmpty);
+
+      final base = stateAfter('03-showdown-sem-apostas', 1);
+      final you = base.yourSeat;
+      TableState withResult(String outcome, int net, int received) =>
+          base.copyWith(
+            view: base.view.copyWith(
+              phase: 'Payout',
+              results: <HandResultDto>[
+                HandResultDto(
+                  seat: you,
+                  contributed: 120,
+                  received: received,
+                  net: net,
+                  stackBeforePayout: 580,
+                  outcome: outcome,
+                ),
+              ],
+            ),
+          );
+
+      // Vitória com net > 0: toca sfx_win, heavy, faíscas e pulso dourado.
+      final winBeat = payoutBeatFor(withResult('Win', 240, 360));
+      expect(winBeat.sounds, contains(Sfx.win));
+      expect(winBeat.haptics, contains(HapticKind.heavy));
+      expect(winBeat.cues.whereType<SparksCue>(), isNotEmpty);
+      expect(winBeat.cues.whereType<PulseCue>().single.peak, 0.35);
+
+      // Empate com lucro (net > 0): sem comemoração de vitória.
+      final splitBeat = payoutBeatFor(withResult('Split', 60, 180));
+      expect(splitBeat.sounds, isNot(contains(Sfx.win)));
+      expect(splitBeat.haptics, isNot(contains(HapticKind.heavy)));
+      expect(splitBeat.cues.whereType<SparksCue>(), isEmpty);
+
+      // Vitória com net == 0 ou Derrota: sem comemoração.
+      expect(
+        payoutBeatFor(withResult('Win', 0, 120)).sounds,
+        isNot(contains(Sfx.win)),
+      );
+      expect(
+        payoutBeatFor(withResult('Loss', -120, 0)).sounds,
+        isNot(contains(Sfx.win)),
+      );
     },
   );
 
@@ -267,9 +318,9 @@ void main() {
     }
   });
 
-  group('os 15 SFX', () {
+  group('os 17 SFX', () {
     test('cada um aponta para um .ogg que existe', () {
-      expect(Sfx.values, hasLength(15));
+      expect(Sfx.values, hasLength(17));
       for (final s in Sfx.values) {
         expect(File(s.asset).existsSync(), isTrue, reason: s.asset);
       }
@@ -284,9 +335,9 @@ void main() {
       expect(pubspec, isNot(contains('- assets/sfx/\n')));
     });
 
-    test('as 13 da mesa têm gatilho nas fixtures ou num teste acima', () {
+    test('as 15 da mesa têm gatilho nas fixtures ou num teste acima', () {
       final heard = <Sfx>{for (final b in all) ...b.beat.sounds};
-      // save: teste sintético acima; tick: table_fx_test (relógio); ui: ajustes;
+      // win e save: testes sintéticos acima; tick: table_fx_test (relógio); ui: ajustes;
       // purchase: loja/recompensas (M4)
       expect(
         heard,
@@ -300,8 +351,9 @@ void main() {
           Sfx.fold,
           Sfx.allin,
           Sfx.turn,
-          Sfx.win,
           Sfx.bust,
+          Sfx.phase,
+          Sfx.reveal,
         }),
       );
     });

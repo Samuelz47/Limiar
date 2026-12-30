@@ -20,6 +20,7 @@ final class TableState {
     required this.view,
     this.participants = const <int>[],
     this.stayedSeats = const <int>{},
+    this.bettingRound,
     this.potTotal,
     this.showdown,
     this.awards,
@@ -50,6 +51,7 @@ final class TableState {
         for (final s in snap.seats)
           if (s.status == SeatStatus.stayed) s.seat,
       },
+      bettingRound: snap.turn?.bettingRound,
       nextHandAt: snap.ending?.nextHandAt,
       rebuyOffer: keepRebuyOffer,
       lastEvent: e,
@@ -71,6 +73,9 @@ final class TableState {
   /// Assentos que pararam nesta mão (`PlayerStayed`). Só para o `status` voltar a `stayed` quando a
   /// aposta não paga devolve fichas a quem estava `allIn` (docs/03 §3.5, ordem do `status`).
   final Set<int> stayedSeats;
+
+  /// Rodada de apostas atual (1 ou 2), copiada da fase/turno do servidor (`null` fora de `Betting`).
+  final int? bettingRound;
 
   /// Último `BetPlaced.potTotal` da rodada em curso (fichas na mesa, incluindo as apostas ainda
   /// fora dos potes). `null` fora de uma rodada de apostas ou depois de um snapshot.
@@ -121,6 +126,7 @@ final class TableState {
     TableSnapshotPayload? view,
     List<int>? participants,
     Set<int>? stayedSeats,
+    Object? bettingRound = _keep,
     Object? potTotal = _keep,
     Object? showdown = _keep,
     Object? awards = _keep,
@@ -136,6 +142,7 @@ final class TableState {
     view: view ?? this.view,
     participants: participants ?? this.participants,
     stayedSeats: stayedSeats ?? this.stayedSeats,
+    bettingRound: _or(bettingRound, this.bettingRound),
     potTotal: _or(potTotal, this.potTotal),
     showdown: _or(showdown, this.showdown),
     awards: _or(awards, this.awards),
@@ -156,6 +163,7 @@ final class TableState {
           other.view == view &&
           listEquals(other.participants, participants) &&
           setEquals(other.stayedSeats, stayedSeats) &&
+          other.bettingRound == bettingRound &&
           other.potTotal == potTotal &&
           other.showdown == showdown &&
           other.awards == awards &&
@@ -172,6 +180,7 @@ final class TableState {
     view,
     Object.hashAll(participants),
     Object.hashAllUnordered(stayedSeats),
+    bettingRound,
     potTotal,
     showdown,
     awards,
@@ -206,6 +215,8 @@ extension TableSnapshotCopy on TableSnapshotPayload {
     Object? reveal = _keep,
     int? currentBet,
     Object? ending = _keep,
+    Object? results = _keep,
+    Object? leaveAfterHand = _keep,
   }) => TableSnapshotPayload(
     protocolVersion: protocolVersion,
     tier: tier,
@@ -223,7 +234,66 @@ extension TableSnapshotCopy on TableSnapshotPayload {
     reveal: _or(reveal, this.reveal),
     currentBet: currentBet ?? this.currentBet,
     ending: _or(ending, this.ending),
+    results: _or(results, this.results),
+    leaveAfterHand: _or(leaveAfterHand, this.leaveAfterHand),
   );
+}
+
+/// Resumo congelado do assento [seat] na mão liquidada, copiado de `view.results` (D-305).
+/// Nunca calcula nem infere quando `results` está ausente.
+HandResultDto? handResultFor(TableState? s, int seat) {
+  final results = s?.view.results;
+  if (results == null) return null;
+  for (final r in results) {
+    if (r.seat == seat) return r;
+  }
+  return null;
+}
+
+/// `true` quando o jogador local participa da mão atual (`handId != null`).
+///
+/// Em `Showdown`/`Payout`, quem sentou durante o intervalo (`waiting`) ou não consta em `results`
+/// não pertence à mão liquidada; nas demais fases com mão, apenas assentos que não estão
+/// `waiting`/`sittingOut`/`empty` participam (`docs/03` §3.3, D-305, SEC-D305-01).
+bool isLocalInCurrentHand(TableState? s) {
+  if (s == null || s.handId == null) return false;
+  final you = s.you;
+  if (you == null) return false;
+  final settledPhase = s.view.phase == 'Showdown' || s.view.phase == 'Payout';
+  if (settledPhase) {
+    final results = s.view.results;
+    if (results != null) {
+      return handResultFor(s, you.seat) != null;
+    }
+    return you.status != SeatStatus.waiting &&
+        you.status != SeatStatus.sittingOut &&
+        you.status != SeatStatus.empty &&
+        ((you.cards?.isNotEmpty ?? false) || you.status == SeatStatus.folded);
+  }
+  return you.status != SeatStatus.waiting &&
+      you.status != SeatStatus.sittingOut &&
+      you.status != SeatStatus.empty;
+}
+
+/// `true` durante a janela de contagem do Showdown (antes de `payoutAt`), quando nenhum sinal
+/// do desfecho nem alteração de stack pode aparecer (`docs/05` §4.4, `docs/03` §3.6, D-305).
+bool isCountingShowdown(TableState? s) =>
+    s != null &&
+    s.view.phase == 'Showdown' &&
+    (s.view.ending != null ||
+        s.view.results != null ||
+        (s.awards != null && !s.awards!.byForfeit));
+
+/// Stack a exibir para o assento [seat]: durante a contagem do Showdown mostra
+/// `stackBeforePayout` do servidor; a partir de `Payout` (ou nas demais fases), `seat.stack`.
+int? displayStackFor(TableState? s, int seat) {
+  final dto = s?.seat(seat);
+  if (dto == null) return null;
+  if (isCountingShowdown(s)) {
+    final result = handResultFor(s, seat);
+    if (result != null) return result.stackBeforePayout;
+  }
+  return dto.stack;
 }
 
 /// `copyWith` do assento gerado.

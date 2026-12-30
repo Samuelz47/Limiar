@@ -17,6 +17,7 @@ import '../fx/pop_digits.dart';
 import '../state/table_store.dart';
 import '../widgets/card_sprite.dart';
 import '../widgets/clareira.dart';
+import 'hand_banners.dart';
 import 'table_geometry.dart';
 
 class TableCenter extends ConsumerWidget {
@@ -31,6 +32,7 @@ class TableCenter extends ConsumerWidget {
     final deck = ref.watch(deckCountProvider);
     final pots = ref.watch(potsProvider);
     final live = ref.watch(potTotalProvider);
+    final hasOutcome = ref.watch(localHandResultProvider) != null;
     final grid = PixelGrid.of(context);
     final side = grid.toDp(_deckAp);
     return Builder(
@@ -57,26 +59,34 @@ class TableCenter extends ConsumerWidget {
                 ),
               ),
             ),
-            Positioned(
-              left: grid.toDp(6),
-              width: side,
-              top: potTop,
-              bottom: 0,
-              child: Center(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: DeckStack(count: deck),
+            if (!hasOutcome)
+              Positioned(
+                left: grid.toDp(6),
+                width: side,
+                top: potTop,
+                bottom: 0,
+                child: Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: DeckStack(count: deck),
+                  ),
                 ),
               ),
-            ),
+            // Aviso central de desfecho (Payout) ou anúncio breve de troca de fase (que
+            // substitui a pílula de potes enquanto visível para nada vazar por trás):
+            // sempre na faixa abaixo do limite e acima das cartas, sem interceptar toques.
             Positioned(
-              left: side + grid.toDp(6),
-              right: side + grid.toDp(6),
+              left: hasOutcome ? 0 : side + grid.toDp(6),
+              right: hasOutcome ? 0 : side + grid.toDp(6),
               top: potTop,
               bottom: 0,
-              child: Center(
-                child: PotsRow(pots: pots, liveTotal: live),
-              ),
+              child: hasOutcome
+                  ? const HandOutcomeBanner()
+                  : PhaseAnnouncementBanner(
+                      fallback: Center(
+                        child: PotsRow(pots: pots, liveTotal: live),
+                      ),
+                    ),
             ),
           ],
         );
@@ -104,19 +114,23 @@ class LimitPlate extends StatelessWidget {
       excludeSemantics: true,
       child: SizedBox(
         key: const Key('limit-plate'),
-        width: grid.toDp(50),
+        width: grid.toDp(54),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             Text(
               'LIMITE',
               maxLines: 1,
-              style: Clareira.text(17, color: Clareira.gold),
+              style: Clareira.text(
+                13,
+                weight: 600,
+                color: Clareira.gold,
+              ).copyWith(letterSpacing: 1.0),
             ),
             SizedBox(height: grid.toDp(1)),
             PixelDigits(
               limit == null ? '−' : '$limit',
-              scale: 3,
+              scale: 4,
               color: Clareira.cream,
               shadowColor: LimiarColors.ink900,
             ),

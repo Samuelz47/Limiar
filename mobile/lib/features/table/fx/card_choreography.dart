@@ -8,6 +8,7 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../contracts/contracts.dart';
+import '../state/table_reducer.dart' show TablePhases;
 import '../state/table_state.dart';
 import '../state/table_store.dart';
 import 'juice_cues.dart';
@@ -43,19 +44,33 @@ Duration flipDelayFor(TableState? s, int seat) {
   return stagger * ahead;
 }
 
-/// Os assentos da "melhor mão" do showdown: quem o servidor premiou no pote principal. Vazio sem
-/// showdown (todos desistiram: `byForfeit`) e antes do `PotsAwarded`.
+/// Os assentos da "melhor mão" do showdown: quem o servidor premiou no pote principal. Vazio
+/// durante a contagem do Showdown (D-305), sem showdown (`byForfeit`) e antes do pagamento.
 Set<int> bestHandSeats(TableState? s) {
-  final awards = s?.awards;
-  final showdown = s?.showdown;
-  if (awards == null || showdown == null || awards.byForfeit) return const {};
-  if (awards.pots.isEmpty) return const {};
-  final main = awards.pots.reduce((a, b) => a.index <= b.index ? a : b);
-  final shown = <int>{for (final h in showdown.hands) h.seat};
-  return <int>{
-    for (final w in main.winners)
-      if (shown.contains(w.seat)) w.seat,
-  };
+  if (s == null || isCountingShowdown(s)) return const {};
+  final awards = s.awards;
+  final showdown = s.showdown;
+  if (awards != null && showdown != null && !awards.byForfeit) {
+    if (awards.pots.isEmpty) return const {};
+    final main = awards.pots.reduce((a, b) => a.index <= b.index ? a : b);
+    final shown = <int>{for (final h in showdown.hands) h.seat};
+    return <int>{
+      for (final w in main.winners)
+        if (shown.contains(w.seat)) w.seat,
+    };
+  }
+  // Reconexão em Payout: sem `awards`/`showdown` em memória, usa `results` do snapshot se houve
+  // disputa (mais de um participante não desistiu).
+  final results = s.view.results;
+  if (s.view.phase == TablePhases.payout && results != null) {
+    final contenders = results.where((r) => r.outcome != 'Fold').length;
+    if (contenders < 2) return const {};
+    return <int>{
+      for (final r in results)
+        if (r.outcome == 'Win' || r.outcome == 'Split') r.seat,
+    };
+  }
+  return const {};
 }
 
 /// Atraso de flip do assento [seat] (ver [flipDelayFor]).

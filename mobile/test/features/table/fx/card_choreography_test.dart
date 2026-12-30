@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:limiar/contracts/contracts.dart';
 import 'package:limiar/features/table/fx/card_choreography.dart';
 import 'package:limiar/features/table/fx/juice_cues.dart';
+import 'package:limiar/features/table/state/table_reducer.dart';
 import 'package:limiar/features/table/state/table_state.dart';
 
 import '../../../support/fx_fakes.dart';
@@ -88,29 +89,64 @@ void main() {
 
   group('bestHandSeats', () {
     test(
-      'só com showdown: os premiados no pote principal que chegaram nele',
+      'vazio durante Showdown; em Payout destaca os premiados no pote principal que chegaram nele',
       () {
-        final awards = of('PotsAwarded');
-        expect(awards, isNotEmpty);
         var sawShowdown = false;
-        for (final b in awards) {
-          final p = b.event.payload as PotsAwardedPayload;
-          final best = bestHandSeats(b.after);
-          if (p.byForfeit || b.after.showdown == null) {
-            expect(best, isEmpty, reason: 'sem showdown não há melhor mão');
-            continue;
+        var sawForfeit = false;
+        for (final name in fixtureNames()) {
+          TableState? s;
+          for (final e in fixtureEvents(name)) {
+            s = reduceTable(s, e);
+            if (s == null) continue;
+            if (e.payload is PotsAwardedPayload) {
+              final p = e.payload as PotsAwardedPayload;
+              if (p.byForfeit || s.showdown == null) {
+                sawForfeit = true;
+                expect(
+                  bestHandSeats(s),
+                  isEmpty,
+                  reason: '$name: sem showdown não há melhor mão',
+                );
+              } else {
+                // D-305: durante a contagem do Showdown não antecipa o vencedor.
+                expect(
+                  bestHandSeats(s),
+                  isEmpty,
+                  reason: '$name: em Showdown (PotsAwarded) fica vazio',
+                );
+              }
+            } else if (e.payload is HandEndedPayload) {
+              final awards = s.awards;
+              if (awards == null) continue;
+              if (awards.byForfeit || s.showdown == null) {
+                expect(bestHandSeats(s), isEmpty);
+                expect(bestHandSeats(enterPayout(s)), isEmpty);
+                continue;
+              }
+              sawShowdown = true;
+              expect(
+                bestHandSeats(s),
+                isEmpty,
+                reason: '$name: em Showdown (HandEnded) ainda fica vazio',
+              );
+              final inPayout = enterPayout(s);
+              expect(inPayout.view.phase, TablePhases.payout);
+              final best = bestHandSeats(inPayout);
+              final main = awards.pots.reduce(
+                (a, c) => a.index <= c.index ? a : c,
+              );
+              expect(best, isNotEmpty, reason: '$name: Payout destaca vencedor');
+              expect(
+                best,
+                <int>{for (final w in main.winners) w.seat}.intersection(<int>{
+                  for (final h in s.showdown!.hands) h.seat,
+                }),
+              );
+            }
           }
-          sawShowdown = true;
-          final main = p.pots.reduce((a, c) => a.index <= c.index ? a : c);
-          expect(best, isNotEmpty);
-          expect(
-            best,
-            <int>{for (final w in main.winners) w.seat}.intersection(<int>{
-              for (final h in b.after.showdown!.hands) h.seat,
-            }),
-          );
         }
         expect(sawShowdown, isTrue);
+        expect(sawForfeit, isTrue);
       },
     );
 

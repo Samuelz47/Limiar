@@ -15,6 +15,7 @@ import 'package:limiar/features/rewards/rewards_controller.dart';
 import 'package:limiar/features/rewards/rewards_screen.dart';
 import 'package:limiar/features/table/fx/haptics.dart';
 import 'package:limiar/features/table/layout/table_top_bar.dart';
+import 'package:limiar/features/table/state/table_reducer.dart' show TablePhases;
 import 'package:limiar/features/table/state/table_state.dart';
 import 'package:limiar/features/table/widgets/action_bar.dart';
 import 'package:limiar/features/table/widgets/leave_confirm.dart';
@@ -203,7 +204,15 @@ void main() {
         ),
         (
           'premiado',
-          () => stateAfter('04-aposta-call-compra', 43),
+          () {
+            final s = stateAfter('04-aposta-call-compra', 43);
+            return s.copyWith(
+              view: s.view.copyWith(
+                phase: TablePhases.payout,
+                leaveAfterHand: null,
+              ),
+            );
+          },
           () => find.byKey(kTableBackKey),
         ),
         (

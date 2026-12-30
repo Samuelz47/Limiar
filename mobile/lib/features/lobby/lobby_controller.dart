@@ -41,6 +41,8 @@ String lobbyErrorText(String code) => switch (code) {
     'Entrada fora dos limites da faixa. Ajuste o valor e tente de novo.',
   ErrorCodes.alreadySeated => 'Você já está em uma mesa.',
   ErrorCodes.notSeated => kNotSeatedNotice,
+  ErrorCodes.staleTurn => 'Essa mão já encerrou.',
+  ErrorCodes.wrongPhase => 'Essa saída só vale no fim da mão.',
   ErrorCodes.rateLimited => 'Calma! Muitos toques seguidos. Tente de novo.',
   ErrorCodes.serverDraining =>
     'O servidor está em manutenção. Tente de novo em instantes.',
@@ -168,6 +170,42 @@ class LobbyController extends ChangeNotifier {
       _backToLobby();
     } else if (ack?.error?.code == ErrorCodes.notSeated) {
       _backToLobby(); // já não estava na mesa: o lobby é o lugar certo
+    } else {
+      _phase = LobbyPhase.seated;
+      _error = _errorFrom(ack);
+    }
+    _notify();
+  }
+
+  /// Sai em um toque no intervalo de uma mão liquidada (`HandComplete`), condicionado a [handId]
+  /// (`docs/03` §3.3, D-305). Erro ou ack perdido NUNCA dispara `LeaveTable`.
+  Future<void> leaveSettledHand(String handId) async {
+    final table = _tableId;
+    if (_phase != LobbyPhase.seated || table == null) return;
+    _phase = LobbyPhase.leaving;
+    _notify();
+    final ack = await _send(
+      () => _hub.leaveSettledHand(
+        LeaveSettledHandCommand(
+          commandId: _newId(),
+          tableId: table,
+          handId: handId,
+        ),
+      ),
+    );
+    if (_phase != LobbyPhase.leaving) return;
+    if (ack != null && ack.ok) {
+      _backToLobby();
+    } else if (ack?.error?.code == ErrorCodes.notSeated) {
+      // `NOT_SEATED` em `LeaveSettledHand` pode significar apenas que o jogador não participou
+      // da mão liquidada (ex.: sentou como `waiting`), continuando sentado com fichas na mesa
+      // (SEC-D305-01). Nunca ejeta ao lobby nem chama `LeaveTable`: mantém sentado e pede
+      // `Resync` para que só o servidor confirme o estado autoritativo.
+      _phase = LobbyPhase.seated;
+      _error = _errorFrom(ack);
+      if (_hub.status == HubStatus.connected) {
+        unawaited(_hub.resync(table).then<void>((_) {}, onError: (Object _) {}));
+      }
     } else {
       _phase = LobbyPhase.seated;
       _error = _errorFrom(ack);

@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/flavor.dart';
 import '../../core/ads/rewarded_service.dart';
+import '../../core/audio/music_service.dart';
 import '../../core/audio/sfx_service.dart';
 import '../../core/auth/account_controller.dart';
 import '../../core/auth/auth_gate.dart';
@@ -79,6 +80,7 @@ class LobbyFlow extends StatefulWidget {
     this.rewarded,
     this.settings,
     this.sfxBackend,
+    this.musicBackend,
     this.account,
     this.purchases,
     this.flavor,
@@ -112,6 +114,9 @@ class LobbyFlow extends StatefulWidget {
   /// Saída de som (testes). Padrão: a de [sfxBackendProvider].
   final SfxBackend? sfxBackend;
 
+  /// Saída da trilha (testes). Padrão: a de [musicBackendProvider].
+  final MusicBackend? musicBackend;
+
   @override
   State<LobbyFlow> createState() => _LobbyFlowState();
 }
@@ -127,6 +132,8 @@ class _LobbyFlowState extends State<LobbyFlow> {
 
   final EquippedStore _equipped = EquippedStore();
   late final SfxService _sfx;
+  late final MusicService _music;
+  late final AppLifecycleListener _musicLifecycle;
   late final Haptics _haptics;
   WalletStore? _wallet;
   ProfileApi? _profile;
@@ -166,6 +173,8 @@ class _LobbyFlowState extends State<LobbyFlow> {
         juiceSettingsStoreProvider.overrideWithValue(widget.settings),
         if (widget.sfxBackend != null)
           sfxBackendProvider.overrideWithValue(widget.sfxBackend!),
+        if (widget.musicBackend != null)
+          musicBackendProvider.overrideWithValue(widget.musicBackend!),
         tableEventsProvider.overrideWithValue(widget.hub.events),
         serverClockProvider.overrideWithValue(widget.hub.clock),
         // comandos de mesa por `CommandOutbox`: o reenvio repete o mesmo `commandId` (M3-T12)
@@ -180,8 +189,17 @@ class _LobbyFlowState extends State<LobbyFlow> {
     // Som e vibração do lobby, da Loja e das Recompensas seguem os ajustes.
     _sfx = SfxService(backend: _container.read(sfxBackendProvider));
     _haptics = Haptics(_container.read(hapticsSinkProvider));
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _music = MusicService(
+      _container.read(musicBackendProvider),
+    )..foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    // A trilha para fora do primeiro plano e só volta se continuar ligada.
+    _musicLifecycle = AppLifecycleListener(
+      onStateChange: (s) => _music.foreground = s == AppLifecycleState.resumed,
+    );
     _container.listen(juiceSettingsProvider, (_, s) {
       _sfx.enabled = s.sound;
+      _music.enabled = s.sound && s.music;
       _haptics.enabled = s.vibration;
     }, fireImmediately: true);
     // `listen` mantém o store vivo e inscrito nos eventos mesmo antes da mesa ser mostrada.
@@ -293,10 +311,13 @@ class _LobbyFlowState extends State<LobbyFlow> {
       sfx: _sfx,
       haptics: _haptics,
       rewarded: widget.rewarded,
-    );
+    )..addListener(_onVideo);
     _initPurchases(rest);
     unawaited(_loadHome());
   }
+
+  /// A trilha sai enquanto o vídeo recompensado abre e fica na tela.
+  void _onVideo() => _music.adShowing = _rewards?.video == VideoPhase.opening;
 
   /// Compra de fichas (M4-T40): este é o ponto em que o app está no lobby, com a conta e a
   /// checagem de idade prontas, então a retomada pode começar.
@@ -468,6 +489,8 @@ class _LobbyFlowState extends State<LobbyFlow> {
     unawaited(_deliveries?.cancel());
     _chips?.dispose();
     _rewards?.dispose();
+    _musicLifecycle.dispose();
+    unawaited(_music.dispose());
     _wallet?.dispose();
     _equipped.dispose();
     _haptics.dispose();
@@ -506,6 +529,9 @@ class _LobbyFlowState extends State<LobbyFlow> {
                       onLeave: _controller.phase == LobbyPhase.leaving
                           ? null
                           : _controller.leave,
+                      onLeaveSettledHand: _controller.phase == LobbyPhase.leaving
+                          ? null
+                          : _controller.leaveSettledHand,
                     );
                     final probe = _probe;
                     return Stack(

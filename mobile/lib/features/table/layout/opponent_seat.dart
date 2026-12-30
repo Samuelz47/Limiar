@@ -95,9 +95,11 @@ class OpponentSeat extends ConsumerWidget {
     }
     final turn = ref.watch(seatTurnProvider(seat));
     final clock = ref.watch(serverClockProvider);
+    final stack = ref.watch(displayStackProvider(seat)) ?? 0;
     return _SeatView(
       key: ValueKey<String>('opponent-$seat'),
       dto: dto,
+      displayStack: stack,
       deadline: turn?.deadline,
       clock: clock,
       flipDelay: ref.watch(flipDelayProvider(seat)),
@@ -118,6 +120,7 @@ class _SeatView extends StatelessWidget {
   const _SeatView({
     super.key,
     required this.dto,
+    required this.displayStack,
     required this.deadline,
     required this.clock,
     required this.flipDelay,
@@ -127,6 +130,7 @@ class _SeatView extends StatelessWidget {
   });
 
   final SeatDto dto;
+  final int displayStack;
   final int? deadline;
   final ServerClock clock;
 
@@ -151,7 +155,7 @@ class _SeatView extends StatelessWidget {
     final height = OpponentSeat.heightDp(context);
     final headH = OpponentSeat._headHeightDp(context);
     final name = dto.displayName ?? '';
-    final stack = dto.stack ?? 0;
+    final stack = displayStack;
     final chip = _statusChip(dto.status);
     final cardsLabel = _cardsLabel(dto.cards ?? const <CardDto>[]);
 

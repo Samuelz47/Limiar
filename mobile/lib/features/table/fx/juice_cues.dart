@@ -206,6 +206,7 @@ JuiceBeat? beatFor(TableState? before, TableState after) {
     CardsDealtPayload() => _dealt(before, after, p),
     CardsRevealedPayload() => JuiceBeat(
       <JuiceCue>[
+        const SfxCue(Sfx.phase),
         for (var i = 0; i < p.reveals.length && i < 6; i++)
           SfxCue(Sfx.flip, delay: kRevealStagger * i),
       ],
@@ -218,23 +219,34 @@ JuiceBeat? beatFor(TableState? before, TableState after) {
       label: 'TurnStarted',
     ),
     BetPlacedPayload() => _bet(after, p, you),
-    BettingRoundEndedPayload() when p.pots.isNotEmpty => const JuiceBeat(
-      <JuiceCue>[SfxCue(Sfx.chipsCollect)],
-      occupancy: Duration(milliseconds: 300),
-      label: 'BettingRoundEnded',
-    ),
+    BettingRoundEndedPayload() when p.pots.isNotEmpty || p.round == 1 =>
+      JuiceBeat(
+        <JuiceCue>[
+          if (p.pots.isNotEmpty) const SfxCue(Sfx.chipsCollect),
+          if (p.round == 1) const SfxCue(Sfx.phase),
+        ],
+        occupancy: const Duration(milliseconds: 300),
+        label: 'BettingRoundEnded',
+      ),
     PlayerHitPayload() => _hit(before, after, p, you),
+    HitPhaseEndedPayload() => const JuiceBeat(
+      <JuiceCue>[SfxCue(Sfx.phase)],
+      immediate: true,
+      label: 'HitPhaseEnded',
+    ),
     ShowdownRevealedPayload() => JuiceBeat(
       <JuiceCue>[
+        const SfxCue(Sfx.reveal),
         for (var i = 0; i < p.hands.length && i < 6; i++)
           SfxCue(Sfx.flip, delay: kShowdownStagger * i),
       ],
-      occupancy:
-          kShowdownStagger * p.hands.length.clamp(1, 6) +
-          const Duration(milliseconds: 200),
+      immediate: true,
       label: 'ShowdownRevealed',
     ),
-    PotsAwardedPayload() => _awarded(p, you),
+    // Durante a contagem do Showdown (D-305), nenhum sinal do desfecho toca no PotsAwarded:
+    // a batida de pagamento só dispara ao cruzar `payoutAt` (ou direto por W.O.).
+    PotsAwardedPayload() =>
+      isCountingShowdown(after) ? null : payoutBeatFor(after),
     _ => null,
   };
 }
@@ -374,17 +386,31 @@ int? ownSum(TableState s) {
   return sum;
 }
 
-JuiceBeat _awarded(PotsAwardedPayload p, int you) {
-  final winners = <int>{
-    for (final pot in p.pots)
-      for (final w in pot.winners) w.seat,
-  };
-  final youWon = winners.contains(you);
+/// Batida de pagamento (`Payout`, D-305): fichas voando para os premiados, `chipsCollect` e —
+/// somente quando o servidor enviou `results` com vitória local (`outcome == 'Win'`) e ganho
+/// líquido positivo (`net > 0`) — `Sfx.win`, vibração forte, faíscas e pulso dourado. Sem
+/// `results`, nunca infere vitória nem ganho líquido.
+JuiceBeat payoutBeatFor(TableState after, {bool immediate = false}) {
+  final winners = <int>{};
+  final awards = after.awards;
+  if (awards != null) {
+    for (final pot in awards.pots) {
+      for (final w in pot.winners) {
+        winners.add(w.seat);
+      }
+    }
+  } else if (after.view.results case final results?) {
+    for (final r in results) {
+      if (r.received > 0) winners.add(r.seat);
+    }
+  }
+  final local = handResultFor(after, after.yourSeat);
+  final celebrate = local != null && local.outcome == 'Win' && local.net > 0;
   return JuiceBeat(
     <JuiceCue>[
       for (final w in winners) ChipFlightCue(toSeat: w, count: 3),
       const SfxCue(Sfx.chipsCollect),
-      if (youWon) ...const <JuiceCue>[
+      if (celebrate) ...const <JuiceCue>[
         SfxCue(Sfx.win, delay: kChipFlight),
         HapticCue(HapticKind.heavy, delay: kChipFlight),
         SparksCue(),
@@ -392,6 +418,7 @@ JuiceBeat _awarded(PotsAwardedPayload p, int you) {
       ],
     ],
     occupancy: const Duration(milliseconds: 600),
+    immediate: immediate,
     label: 'PotsAwarded',
   );
 }
