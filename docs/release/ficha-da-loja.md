@@ -192,3 +192,4 @@ Ao terminar: `xcrun simctl status_bar booted clear`.
 |---|---|---|---|
 | 2026-12-29 | D-294 | Imagens do Google Play em `art/loja/play/` e como refazer; texto da loja no teste fechado, sem a frase das compras; capturas sem legenda; classificação que saiu no Play (M4-T53) | Mobile & Game Feel Dev (decisão do PO) |
 | 2026-12-30 | D-301 | Imagens da Clareira para Play (6 telas, 2 destaques, ícone 512), App Store (iPhone 6,9" e iPad 13") e site; descrição e novidades sem nomes de sala; roteiro do simulador opcional | Mobile & Game Feel Dev |
+| 2026-12-30 | D-302 | Capturas de iPad refeitas: lobby, loja e recompensas sem o cenário esticado | Mobile & Game Feel Dev (pedido do PO) |

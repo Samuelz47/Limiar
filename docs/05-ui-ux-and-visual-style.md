@@ -533,6 +533,8 @@ O app sai também para iPad, **só em retrato** e em tela cheia: `Info.plist` de
 
 No telefone nada muda (a largura nunca passa de 600 dp). O texto continua no tamanho do sistema (não cresce com o `ap`). Na grade da Loja, um preço que não caiba na coluna encolhe.
 
+**Cenários (D-302):** em tela com lado menor ≥ 600 dp, a floresta e a loja mantêm a proporção da arte (200 × 400), centradas na altura toda, e as laterais continuam com a mesma arte espelhada; na loja, as pontas escurecem. O lago cobre a largura, cortando céu e água. A mesa continua esticada até as bordas, porque o tampo acompanha os assentos. No celular nada muda.
+
 Conferido por teste em 1032×1376 dp (iPad de 13"), 834×1210 dp (11") e 744×1133 dp (mini), texto 1,0 e 1,3. A conferência em simulador é a das capturas (`docs/release/ficha-da-loja.md`).
 
 ### 4.8 Conta: salvar na loja, recuperar e excluir (M4-T34, D-209)
@@ -987,3 +989,4 @@ Ajustes: "Som" liga/desliga tudo (no sheet aberto pela engrenagem da mesa ou do 
 | 2026-12-29 | D-295 | §4.11: página nova `O BARALHO` (35 cartas e quantas de cada) e a última vira `TODOS PASSARAM?`, com exemplo em cartas (pedido do PO, antes do teste fechado); 8 páginas; sem asset novo, `tutorial.seenVersion` segue 1 | Mobile & Game Feel Dev (decisão do PO) |
 | 2026-12-29 | D-296 | §2.7 (Marca): o ícone do app passa a ser o "Portal" (M4-T56), arte gerada pelo PO no Codex (regra 13, opção a); primeiro plano adaptativo e abertura só com recorte e redução dele, fundo `#031A17` tirado da arte | Mobile & Game Feel Dev (decisão do PO) |
 | 2026-12-30 | D-299 | Clareira aprovada pelo PO. Atualiza os cenários, a entrada por faixa de fichas, os retratos e as telas em §1, §2.2, §4.2 e §4.11. Tira a arte anterior (§3.3, §4.4 e §6): fichas, avatares, ícones dos botões, borda e partículas em sprite, a coroa do premiado e o botão de som da barra da mesa. | Mobile |
+| 2026-12-30 | D-302 | §4.7: no iPad, floresta, loja e lago deixam de esticar | Mobile & Game Feel Dev (pedido do PO) |
