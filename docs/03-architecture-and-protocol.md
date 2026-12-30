@@ -45,7 +45,7 @@ Princípios:
                   ▼                                                            │
         ┌───────────────────┐  ≥4 prontos (humanos+bots)                       │
  ──────►│ WaitingForPlayers │─────────────────────────────┐                    │
-        └───────────────────┘  (após 5 s sem humanos     │                    │
+        └───────────────────┘  (após 3 s sem humanos     │                    │
                   ▲             suficientes: Matchmaker   ▼                    │
                   │             completa com bots)  ┌──────────────┐           │
                   │                                  │   Dealing    │           │
@@ -72,7 +72,7 @@ Princípios:
                   │   │                           └────────┬─────────┘          │
                   │   ▼                                    ▼                    │
                   │  ┌─────────────────────────────────────────────┐            │
-                  └──│ Payout (2 s) → HandCleanup                   │────────────┘
+                  └──│ Payout (3 s) → HandCleanup                   │────────────┘
        <4 prontos    └─────────────────────────────────────────────┘  ≥4 prontos
                                                                         → Dealing
 ```
@@ -82,7 +82,7 @@ Princípios:
 | De | Evento/guarda | Para | Ações |
 |---|---|---|---|
 | `WaitingForPlayers` | `readySeats ≥ 4` | `Dealing` | Gera `handId`, avança o botão |
-| `WaitingForPlayers` | 5 s desde o 1º humano sentado e `readySeats < 4` | `WaitingForPlayers` | Matchmaker adiciona bots até 4 |
+| `WaitingForPlayers` | 3 s desde o 1º humano sentado e `readySeats < 4` | `WaitingForPlayers` | Matchmaker adiciona bots até 4 |
 | `WaitingForPlayers` | 0 humanos sentados | (mesa destruída) | Bots devolvem stack à `house` |
 | `Dealing.PostingAntes` | automático | `RollingLimit` | Debita antes; all-in se stack < ante |
 | `Dealing.RollingLimit` | automático | `DealingCards` | `L = 5 + rng(0..7)` |
@@ -94,8 +94,8 @@ Princípios:
 | `Betting(r)` | `TurnTimeout(turnId)` | `Betting(r)` | Check ou Fold automático, +1 strike |
 | `HitOrStay` | todos parados **ou** baralho vazio | `Betting(2)` | — |
 | `HitOrStay` | `TurnTimeout(turnId)` | `HitOrStay` | Stay automático, +1 strike |
-| `Showdown` | automático (3 s de animação) | `Payout` | Ranking (`01` §6) |
-| `Payout` | automático (2 s) | `HandCleanup` | `Distribute`, persiste stacks e histórico |
+| `Showdown` | automático (3 s de contagem) | `Payout` | Exibe o resultado já liquidado (`01` §5.4 e §6) |
+| `Payout` | automático (3 s de resultado) | `HandCleanup` | Efetiva as saídas ao fim antes do próximo ante |
 | `HandCleanup` | — | `Dealing` ou `WaitingForPlayers` | Remove quem saiu/AFK, oferece recompra a quem zerou, troca bot por humano da fila, preenche com bots |
 
 Timeout de turno: **10.000 ms**. O `TableActor` agenda `TurnTimeout(turnId)`. Se o turno já mudou, o timeout é descartado (comparação por `turnId`).
@@ -181,7 +181,9 @@ Métodos do hub, chamados com `InvokeAsync`. Todos devolvem `CommandAck`. `comma
 |---|---|---|
 | `JoinMatchmaking` | `{ "commandId", "tier": "rookie", "buyIn": 600 }` | Não sentado, saldo ≥ exigido, `min ≤ buyIn ≤ max` |
 | `CancelMatchmaking` | `{ "commandId" }` | Na fila |
-| `LeaveTable` | `{ "commandId", "tableId" }` | Sentado |
+| `LeaveTable` | `{ "commandId", "tableId" }` | Sentado. Saída confirmada de sempre, com desistência se ainda estiver na mão |
+| `SetLeaveAfterHand` | `{ "commandId", "tableId", "handId", "enabled": true }` | Ocupante autenticado da mão identificada. Agenda ou cancela a saída. |
+| `LeaveSettledHand` | `{ "commandId", "tableId", "handId" }` | Saída imediata só no intervalo da mão identificada |
 | `ChooseReveal` | `{ "commandId", "tableId", "handId", "slot": 2 }` | `Dealing.ChoosingReveal`, `slot ∈ {0,1,2}` |
 | `PlaceBet` | `{ "commandId", "tableId", "handId", "turnId": 57, "action": "raise", "amount": 120 }` | `Betting`, é o turno do jogador |
 | `HitOrStay` | `{ "commandId", "tableId", "handId", "turnId": 63, "decision": "hit" }` | `HitOrStay`, é o turno do jogador |
@@ -192,6 +194,10 @@ Métodos do hub, chamados com `InvokeAsync`. Todos devolvem `CommandAck`. `comma
 `PlaceBet.action` ∈ `check | call | bet | raise | allIn | fold`. `amount`:
 - `bet` / `raise`: valor **total** da aposta do jogador na rodada ("aumentar para").
 - `check` / `call` / `allIn` / `fold`: omitido. O servidor calcula.
+
+**Saída protegida (D-305, `01` §8).** Em `SetLeaveAfterHand`, `enabled: true` agenda e `enabled: false` cancela, durante a mão ou no intervalo. A operação define um estado e repeti-la não o inverte. `LeaveSettledHand` passa pelo Matchmaker e só vale em `HandComplete`. Mão errada ou já limpa dá `STALE_TURN`, mão ainda em curso dá `WRONG_PHASE` e ocupante ausente ou saindo dá `NOT_SEATED`. O app só confirma a alteração depois do ack de sucesso. Rejeição ou perda do ack não dispara `LeaveTable` como alternativa. Ao ressincronizar, vale a opção do snapshot, inclusive contra um ack anterior que chegue depois. Sem o campo de suporte do servidor, manter a saída legada com confirmação.
+
+O actor confere na mesma operação a mesa, o ocupante, a participação, a mão e a fase. Rejeita comando obsoleto ou inválido sem efeito. A marca é privada e vinculada ao ocupante e àquela mão. Não interfere nas decisões, no AFK ou na liquidação. O actor processa as saídas marcadas no fim do intervalo, antes de oferecer recompra ou iniciar outra mão, pelo fluxo normal de `PlayerRemoved` e cash-out (§5), inclusive com stack zero. Saída anterior, troca de ocupante e limpeza invalidam a marca. A fila do actor ordena o cancelamento e a limpeza. Uma saída que perdeu essa corrida nunca dá fold na mão seguinte. Aplicam-se a idempotência e os limites de comandos da conexão e do usuário.
 
 Rate limit: 10 comandos/s por conexão (excesso → `RATE_LIMITED`; 3 excessos em 60 s → conexão fechada).
 
@@ -300,7 +306,7 @@ Depois que o estorno se resolve, a repetição do mesmo `commandId` devolve só 
 | `HitPhaseEnded` | Mesa | `{ "reason": "allStayed" }` ou `"deckEmpty"` |
 | `ShowdownRevealed` | Mesa | Abaixo |
 | `PotsAwarded` | Mesa | Abaixo |
-| `HandEnded` | Mesa | `{ "nextHandAt": 1796320861000, "payoutAt": 1796320859000 }` (regra 8) |
+| `HandEnded` | Mesa | `{ "nextHandAt": 1796320861000, "payoutAt": 1796320858000 }` (regra 8) |
 | `AfkStrike` | Mesa | `{ "seat": 3, "strikes": 1 }` |
 | `PlayerRemoved` | Mesa + individual | `{ "seat": 3, "reason": "afk" }` (`afk \| left \| broke \| sessionReplaced`). Entrega: regra 3 |
 | `RebuyOffer` | Individual (só o dono) | `{ "deadline": 1796320871000, "min": 200, "max": 1000, "walletBalance": 3150 }`. Os demais recebem `SeatChanged` na mesma versão (regra 2) |
@@ -356,7 +362,9 @@ Os campos da D-228 são **aditivos**: opcionais no schema, sempre enviados pelo 
 }
 ```
 
-- `ending` (P-710, D-231): `{ "payoutAt": 1796320859000, "nextHandAt": 1796320861000 }` com a mão liquidada (`phase` = `Showdown` ou `Payout`); `null` nas outras fases. São os mesmos valores do `HandEnded` daquela mão (regra 8), e nada além deles. Opcional no schema: o app antigo ignora, e o app novo em servidor antigo, sem o campo, fica como antes. Sem mudança de `protocolVersion`.
+- `leaveAfterHand` (D-305): booleano opcional, privado do ocupante de `yourSeat`. Indica se tem saída marcada para a mão identificada. Sem marca, o servidor envia `false`. Campo ausente indica servidor antigo. A marca não gera evento nem avanço de `stateVersion` e não é atributo de assento público.
+- `results` (D-305): lista opcional com os mesmos resumos de `PotsAwarded` para a mão liquidada, inclusive ao reconectar em `Showdown`. Ausente ou nula fora de `HandComplete`. Não inclui jogadores que entraram depois da distribuição.
+- `ending` (P-710, D-231): `{ "payoutAt": 1796320858000, "nextHandAt": 1796320861000 }` com a mão liquidada (`phase` = `Showdown` ou `Payout`); `null` nas outras fases. São os mesmos valores do `HandEnded` daquela mão (regra 8), e nada além deles. Opcional no schema: o app antigo ignora, e o app novo em servidor antigo, sem o campo, fica como antes. Sem mudança de `protocolVersion`.
 - `turn`: turno aberto em `Betting` ou `HitOrStay` (mesma forma do payload de `TurnStarted`; `legal` só se `turn.seat == yourSeat`). `null` nas outras fases, inclusive em `Dealing.ChoosingReveal`, que não tem turno por assento.
 - `reveal` (D-024): janela de escolha da carta revelada. Preenchido **só** com `phase: "Dealing"` e `step: "ChoosingReveal"`; `null` em qualquer outra fase. Serve para quem reconecta (ou chama `Resync`) durante a janela saber o prazo e se ainda precisa escolher:
 
@@ -388,9 +396,17 @@ Regra de ouro 3 / `04` A2.1: o snapshot de um assento nunca contém o slot nem a
 { "byForfeit": false,
   "pots": [ { "index": 0, "amount": 250, "eligibleSeats": [0,1],
               "winners": [ { "seat": 0, "amount": 125 }, { "seat": 1, "amount": 125 } ] } ],
-  "stacks": [ { "seat": 0, "stack": 505 }, { "seat": 1, "stack": 125 } ] }
+  "stacks": [ { "seat": 0, "stack": 505 }, { "seat": 1, "stack": 125 } ],
+  "results": [
+    { "seat": 0, "contributed": 125, "received": 125, "net": 0, "stackBeforePayout": 380, "outcome": "Split" },
+    { "seat": 1, "contributed": 125, "received": 125, "net": 0, "stackBeforePayout": 0, "outcome": "Split" }
+  ] }
 ```
 Com `byForfeit: true`, nenhuma carta fechada é revelada e não há `ShowdownRevealed`.
+
+**Resumo do servidor (D-305).** `results` é uma lista opcional de `HandResultDto`, um por participante, na ordem de ação. Somente informação pública da mão. `seat` é o índice do assento. Os quatro valores em fichas são inteiros de 64 bits. `contributed` é a contribuição depois das devoluções. `received` inclui todos os potes e fichas ímpares. `net` é a variação com sinal, `received − contributed`. `stackBeforePayout` é o stack logo antes de aplicar os prêmios. `outcome` é uma string (`Win`, `Split`, `Loss` ou `Fold` conforme `01` §10). Recompras e saídas posteriores não alteram o resumo.
+
+O servidor distribui e persiste pelo fluxo atual, sem esperar a animação. O app usa a regra 8 e os horários do servidor. Antes de `payoutAt`, exibe `stackBeforePayout` e as cartas permitidas, sem antecipar o desfecho por números, destaque, som ou animação. A partir de `payoutAt`, mostra os valores finais do servidor e o resultado do próprio participante até `nextHandAt`. Não soma fichas nem calcula o resultado quando faltar o resumo. Por W.O. a janela vai direto para o resultado. Os campos e o método são aditivos, com `protocolVersion` 1. Publicar o servidor antes do app.
 
 ### 3.7 REST (HTTPS, JWT Bearer exceto onde indicado)
 
@@ -1315,7 +1331,7 @@ JoinMatchmaking(tier, buyIn):
   3. Reserva o assento em memória (o Matchmaker é actor único, sem corrida) e executa UMA transação:
      debita a carteira (table_buyin) + INSERT table_escrow(table_id, seat, stack=buyIn).
      Sucesso → senta (status=waiting). Falha → libera a reserva e devolve o erro.
-  4. Mesa em WaitingForPlayers com < 4 prontos 5 s após o 1º humano → adiciona bots até 4.
+  4. Mesa em WaitingForPlayers com < 4 prontos 3 s após o 1º humano → adiciona bots até 4.
   5. Mesa cheia (6) com bot e humano na fila do tier → o bot sai no próximo HandCleanup e o humano entra.
   6. Bots só entram enquanto a mesa tiver < 4 jogadores: nunca ocupam a 5ª nem a 6ª vaga (reservadas a humanos).
 ```
@@ -2119,3 +2135,4 @@ Aprovar o deploy no ambiente do GitHub **não** substitui nenhuma delas: a aprov
 | 2026-12-28 | D-272 | §7.1 (M4-T45): a tabela de nomes diz como rede da borda, alias da api, rota e imagens se separam no repositório (`LIMIAR_EDGE_NETWORK`, `LIMIAR_API_ALIAS`, `traefik/gerar-rota.sh`), e a conferência ganha o nome do script. Descreve o que foi feito; sem regra nova e sem mudança no contrato | Backend & Engine Dev |
 | 2026-12-28 | D-278 | §7 e §7.1 (M4-T46; Security revisa): `deploy-producao.sh`, a parte comum em `deploy-comum.sh`, o registro `no-ar-historico`, o CI da produção entre os 100 últimos verdes, a segunda confirmação `TROCAR`; o prazo e os títulos só visíveis (P-809), o `mudou` na troca de destino (P-808) e as pastas do deploy no `.env` (P-834) | Backend & Engine Dev |
 | 2026-12-28 | D-281 | §7 e §7.1 (correções de segurança antes da M4-T47; Security revisa): o deploy vai até o fim depois da confirmação (SEC-R324-01), a aprovação da produção leva o número do processo (SEC-R324-02), a conferência do ambiente protege os dois sentidos e compara segredos, monitores e bot (SEC-R320-01, 02, 07 e SEC-R324-05), recusa de cron avisa o monitor (SEC-R320-03) | Backend & Engine Dev |
+| 2026-12-30 | D-305 | §§2, 3.3, 3.6 e 4. Bots em 3 s, contagem e pagamento de 3 s cada, `results` no evento e no snapshot, saída por mão e opção privada. Contrato aditivo, revisão do Security | Backend & Engine Dev |
