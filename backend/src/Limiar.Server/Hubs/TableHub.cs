@@ -10,6 +10,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Options;
 using EngineLeaveTable = Limiar.Engine.Table.LeaveTable;
+using EngineLeaveSettledHand = Limiar.Engine.Table.LeaveSettledHand;
+using EngineSetLeaveAfterHand = Limiar.Engine.Table.SetLeaveAfterHand;
 using EngineRebuy = Limiar.Engine.Table.Rebuy;
 
 namespace Limiar.Server.Hubs;
@@ -114,6 +116,16 @@ public sealed class TableHub(
     public Task<CommandAck> LeaveTable(LeaveTableCommand command) =>
         RunSeated(nameof(LeaveTable), command?.CommandId, command?.TableId, null,
             seat => new EngineLeaveTable(seat.Seat));
+
+    /// <summary>D-305: agenda ou cancela a saída ao fim da mão identificada. Nunca vira <see cref="LeaveTable"/>.</summary>
+    public Task<CommandAck> SetLeaveAfterHand(SetLeaveAfterHandCommand command) =>
+        RunSeated(nameof(SetLeaveAfterHand), command?.CommandId, command?.TableId, command?.HandId,
+            seat => new EngineSetLeaveAfterHand(seat.Seat, command!.HandId, command.Enabled));
+
+    /// <summary>D-305: sai no intervalo da mão identificada; com a mão em curso ou já limpa, é recusado sem efeito.</summary>
+    public Task<CommandAck> LeaveSettledHand(LeaveSettledHandCommand command) =>
+        RunSeated(nameof(LeaveSettledHand), command?.CommandId, command?.TableId, command?.HandId,
+            seat => new EngineLeaveSettledHand(seat.Seat, command!.HandId));
 
     public Task<CommandAck> Rebuy(RebuyCommand command) =>
         RunSeated(nameof(Rebuy), command?.CommandId, command?.TableId, null,

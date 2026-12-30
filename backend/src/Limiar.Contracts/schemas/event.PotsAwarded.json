@@ -67,6 +67,44 @@
           "stack"
         ]
       }
+    },
+    "results": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object",
+        "properties": {
+          "seat": {
+            "type": "integer"
+          },
+          "contributed": {
+            "type": "integer"
+          },
+          "received": {
+            "type": "integer"
+          },
+          "net": {
+            "type": "integer"
+          },
+          "stackBeforePayout": {
+            "type": "integer"
+          },
+          "outcome": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "seat",
+          "contributed",
+          "received",
+          "net",
+          "stackBeforePayout",
+          "outcome"
+        ]
+      },
+      "default": null
     }
   },
   "required": [

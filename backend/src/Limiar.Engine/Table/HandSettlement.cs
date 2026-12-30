@@ -62,12 +62,15 @@ internal static class HandSettlement
         if (stacks.Sum(s => s.Amount) != hand.TotalChips)
             throw new InvalidOperationException("Liquidação violou a conservação de fichas.");
 
-        events.Add(new PotsAwarded(byForfeit, distribution.Awards, stacks));
+        // Resumo por assento (D-305): vai no evento e fica na mão até a limpeza, para o snapshot.
+        var results = hand.PlayersInOrder.Select(p => SeatResult.Of(p, distribution.Awards)).ToImmutableArray();
+        events.Add(new PotsAwarded(byForfeit, distribution.Awards, stacks) { Results = results });
 
         var completed = hand with
         {
             Phase = HandPhase.Complete,
             Pots = pots,
+            Results = results,
             BettingRound = null,
             Betting = null,
             ToActSeat = null,

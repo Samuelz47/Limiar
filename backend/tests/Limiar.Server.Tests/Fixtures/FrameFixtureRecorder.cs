@@ -118,11 +118,13 @@ internal static class FrameFixtureRecorder
         }
         Assert.True(State() is { Phase: TablePhase.HandComplete, HandNumber: 1 }, $"{s.Slug}: mão não terminou");
 
-        // Recompra (RebuyOffer) só sai no HandCleanup: avança até o primeiro prazo (a limpeza), não até o timeout da oferta.
+        // Recompra (RebuyOffer) só sai no HandCleanup: avança até a limpeza, não até o timeout da oferta.
         if (s.ThroughCleanup)
         {
             await cap.SettleAsync();
-            host.Clock.AdvanceTo(host.Clock.NextDueMs ?? throw new InvalidOperationException($"{s.Slug}: sem HandCleanup agendado"));
+            var cleanupAt = State().NextHandAtMs;
+            Assert.True(cleanupAt > 0, $"{s.Slug}: sem HandCleanup agendado");
+            host.Clock.AdvanceTo(cleanupAt);
             await cap.SettleAsync();
         }
 

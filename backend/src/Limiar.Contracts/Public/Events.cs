@@ -74,8 +74,13 @@ public sealed record PotAwardDto(
 
 public sealed record StackDto(int Seat, long Stack);
 
+/// <summary>Valores públicos da liquidação, sem cartas, totais de mão ou identificação pessoal (D-305).</summary>
+public sealed record HandResultDto(int Seat, long Contributed, long Received, long Net, long StackBeforePayout, string Outcome);
+
 /// <summary>Com `ByForfeit = true`, nenhuma carta fechada é revelada.</summary>
-public sealed record PotsAwardedPayload(bool ByForfeit, IReadOnlyList<PotAwardDto> Pots, IReadOnlyList<StackDto> Stacks);
+public sealed record PotsAwardedPayload(
+    bool ByForfeit, IReadOnlyList<PotAwardDto> Pots, IReadOnlyList<StackDto> Stacks,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<HandResultDto>? Results = null);
 
 /// <summary>`PayoutAt`: a partir deste instante a fase é `Payout` (P-30); por W.O., o próprio fim da mão.</summary>
 public sealed record HandEndedPayload(long NextHandAt, long? PayoutAt = null);

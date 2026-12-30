@@ -19,6 +19,7 @@ internal sealed class RecordingSink : ITableEventSink
     private readonly ConcurrentQueue<TableUpdate> _updates = new();
     public IReadOnlyList<TableUpdate> Updates => [.. _updates];
     public void Publish(TableUpdate update) => _updates.Enqueue(update);
+    public void Clear() => _updates.Clear();
 }
 
 /// <summary>Uma mesa com relógio virtual, RNG semeado e eventos gravados.</summary>

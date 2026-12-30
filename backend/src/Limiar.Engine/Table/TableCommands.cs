@@ -14,6 +14,18 @@ public sealed record SitDown(int Seat, string PlayerId, long BuyIn, bool IsBot =
 /// <summary>Sair da mesa (01 §8). Durante a mão: fold imediato, cash-out e assento livre no cleanup (CASH-01).</summary>
 public sealed record LeaveTable(int Seat) : TableCommand;
 
+/// <summary>
+/// Agenda ou cancela a saída ao fim da mão <paramref name="HandId"/> (D-305, 01 §8). Só muda a marca privada do assento, sem
+/// evento: quem aplica é a fila da mesa no servidor, não o <see cref="TableEngine"/>.
+/// </summary>
+public sealed record SetLeaveAfterHand(int Seat, Guid HandId, bool Enabled) : TableCommand;
+
+/// <summary>
+/// Sair no intervalo da mão já liquidada <paramref name="HandId"/> (D-305, 01 §8). A mesa confere mão e fase e então aplica um
+/// <see cref="LeaveTable"/>; nunca vira desistência. Não é aplicado direto pelo <see cref="TableEngine"/>.
+/// </summary>
+public sealed record LeaveSettledHand(int Seat, Guid HandId) : TableCommand;
+
 /// <summary>Recompra/top-up (01 §8, 03 §3.3): só fora da mão; stack final ≤ buy-in máximo (CASH-02).</summary>
 public sealed record Rebuy(int Seat, long Amount) : TableCommand;
 

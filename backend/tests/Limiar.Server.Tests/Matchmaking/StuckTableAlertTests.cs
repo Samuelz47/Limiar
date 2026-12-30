@@ -24,6 +24,12 @@ public sealed class StuckTableAlertTests
         var limit = DateTime.UtcNow + Soon;
         while (h.Clock.NextDueMs != due)
         {
+            if (h.Clock.NextDueMs is { } earlier && earlier < due)
+            {
+                await Task.Delay(20);
+                h.Clock.AdvanceTo(earlier);
+                continue;
+            }
             Assert.True(DateTime.UtcNow < limit, "o Matchmaker não está esperando a mesa");
             await Task.Delay(1);
         }

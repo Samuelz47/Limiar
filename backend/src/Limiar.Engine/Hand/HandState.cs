@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Limiar.Engine.Betting;
 using Limiar.Engine.Cards;
 using Limiar.Engine.Pots;
+using Limiar.Engine.Table;
 
 namespace Limiar.Engine.Hand;
 
@@ -74,6 +75,11 @@ public sealed record HandState(
 
     /// <summary>Potes do último fim de rodada de apostas, já sem a aposta não paga. Vazio antes da 1ª rodada.</summary>
     public ImmutableArray<Pot> Pots { get; init; } = [];
+
+    /// <summary>
+    /// Resumo por participante, congelado na liquidação (D-305): recompra e saída posteriores não o alteram. Vazio antes dela.
+    /// </summary>
+    public ImmutableArray<SeatResult> Results { get; init; } = [];
 
     public int FirstToActSeat => ActionOrder[0];
 

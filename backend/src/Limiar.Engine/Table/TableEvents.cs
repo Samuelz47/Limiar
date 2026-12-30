@@ -52,7 +52,11 @@ public sealed record ShowdownRevealed(int Limit, ImmutableArray<ShowdownHand> Ha
 /// Pagamento (03 §3.6 <c>PotsAwarded</c>). <c>Stacks</c> = stack final de cada participante, na ordem de
 /// ação. <c>ByForfeit</c> = W.O. (sem showdown). Público.
 /// </summary>
-public sealed record PotsAwarded(bool ByForfeit, ImmutableArray<PotAward> Pots, ImmutableArray<SeatAmount> Stacks) : DomainEvent;
+public sealed record PotsAwarded(bool ByForfeit, ImmutableArray<PotAward> Pots, ImmutableArray<SeatAmount> Stacks) : DomainEvent
+{
+    /// <summary>Resumo por participante, na ordem de ação (01 §10, D-305); o mesmo de <c>HandState.Results</c>.</summary>
+    public ImmutableArray<SeatResult> Results { get; init; } = [];
+}
 
 /// <summary>
 /// <c>HandCleanup</c> aplicado: a mão <c>HandId</c> saiu da mesa (P-29). Um por cleanup, sempre o 1º evento dele, mesmo que

@@ -24,9 +24,9 @@ public static class TableRules
     /// <summary>Janela da <c>RebuyOffer</c> para quem zerou (01 §8).</summary>
     public const long RebuyWindowMs = 10_000;
 
-    /// <summary>Animação do showdown antes do pagamento (03 §2.2).</summary>
+    /// <summary>Contagem das cartas reveladas, antes de mostrar o resultado (01 §5.4, D-305). Não existe em W.O.</summary>
     public const long ShowdownMs = 3_000;
 
-    /// <summary>Pagamento antes do <c>HandCleanup</c> (03 §2.2).</summary>
-    public const long PayoutMs = 2_000;
+    /// <summary>Resultado visível antes do <c>HandCleanup</c> (01 §5.4, D-305).</summary>
+    public const long PayoutMs = 3_000;
 }

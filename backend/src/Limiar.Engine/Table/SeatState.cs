@@ -31,4 +31,8 @@ public sealed record SeatState(
     long Stack,
     SeatStatus Status,
     int AfkStrikes,
-    long? RebuyDeadlineMs);
+    long? RebuyDeadlineMs)
+{
+    /// <summary>Intenção privada do ocupante, válida só para esta mão (D-305).</summary>
+    public bool LeaveAfterHand { get; init; }
+}

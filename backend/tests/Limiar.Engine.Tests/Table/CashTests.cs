@@ -242,8 +242,8 @@ public class CashTests
         Assert.False(awarded.ByForfeit);
         Assert.Equal([new(0, 0), new(1, 1220), new(2, 990), new(3, 990)], awarded.Stacks.ToArray());
         Assert.Equal(420, Assert.Single(awarded.Pots).Amount);
-        Assert.Equal(new HandEnded(r.Hand().HandId, TableKit.Now + 5_000), r.Single<HandEnded>());
-        Assert.Equal(TableKit.Now + 5_000, r.State.NextHandAtMs);
+        Assert.Equal(new HandEnded(r.Hand().HandId, TableKit.Now + 6_000), r.Single<HandEnded>());
+        Assert.Equal(TableKit.Now + 6_000, r.State.NextHandAtMs);
         Assert.Equal(HandPhase.Complete, r.Hand().Phase);
         Assert.Equal(1220, r.Seat(1).Stack);
         Assert.Equal(3200, r.State.ChipsOnTable);
@@ -259,7 +259,7 @@ public class CashTests
         var awarded = r.Single<PotsAwarded>();
         Assert.True(awarded.ByForfeit);
         Assert.Equal(1030, awarded.Stacks.Single(s => s.Seat == 0).Amount);
-        Assert.Equal(TableKit.Now + 2_000, r.Single<HandEnded>().NextHandAtMs);
+        Assert.Equal(TableKit.Now + 3_000, r.Single<HandEnded>().NextHandAtMs);
         Assert.Equal(1030, r.Seat(0).Stack);
         Assert.Equal(4000, r.State.ChipsOnTable);
     }
