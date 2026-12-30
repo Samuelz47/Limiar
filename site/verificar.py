@@ -38,7 +38,7 @@ class Pagina(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
-        if tag in ("script", "iframe", "object", "embed", "form", "base"):
+        if tag in ("script", "iframe", "object", "embed", "form", "base", "style"):
             self.falhas.append(f"elemento proibido <{tag}>")
         self.falhas += [f"atributo proibido {k} em <{tag}>" for k in a if k.startswith("on") or k == "style"]
         if "id" in a:
@@ -57,8 +57,11 @@ class Pagina(HTMLParser):
             self.recursos.append(a.get("href") or "")
         if "src" in a or "srcset" in a:
             self.recursos.append(a.get("src") or a.get("srcset"))
-        if tag == "img" and not a.get("alt"):
-            self.falhas.append(f"imagem sem texto alternativo: {a.get('src')}")
+        if tag == "img":
+            if "alt" not in a:
+                self.falhas.append(f"imagem sem atributo alt: {a.get('src')}")
+            if not (a.get("width") and a.get("height")):
+                self.falhas.append(f"imagem sem largura/altura: {a.get('src')}")
 
 
 def verificar(pasta, publicacao=True):
@@ -91,8 +94,16 @@ def verificar(pasta, publicacao=True):
                 falhas.append(f"{nome}: fora do formato 'google.com, pub-…, DIRECT, f08c47fec0942fa0'")
             elif linha[1] == EDITOR_DE_TESTE:
                 falhas.append(f"{nome}: é o ID de teste do Google")
-        if arq.suffix == ".css" and re.search(r"@import|url\(\s*['\"]?(?:https?:|//)", texto):
-            falhas.append(f"{nome}: recurso de outro site")
+        if arq.suffix == ".css":
+            if re.search(r"@import|url\(\s*['\"]?(?:https?:|//|data:)", texto):
+                falhas.append(f"{nome}: recurso de outro site")
+            for u in re.findall(r"url\(\s*['\"]?([^)'\"\s]+)['\"]?\s*\)", texto):
+                if u.startswith(("https:", "http:", "//", "data:")):
+                    continue
+                if not u.startswith("/assets/"):
+                    falhas.append(f"{nome}: recurso CSS fora de /assets/: {u}")
+                elif not (pasta / u.lstrip("/")).is_file():
+                    falhas.append(f"{nome}: recurso CSS quebrado {u}")
         if arq.suffix == ".html":
             p = Pagina()
             p.feed(texto)

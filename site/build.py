@@ -31,10 +31,47 @@ COPIAS = {
     "OFL-Silkscreen.txt": "mobile/assets/fonts/OFL-Silkscreen.txt",
     "icone.png": "mobile/assets/sprites/brand/app_icon_32.png",
     "limiar.png": "mobile/assets/sprites/brand/wordmark_limiar.png",
+    "floresta.png": "mobile/assets/clareira/forest.png",
     "carta-m1.png": "mobile/assets/sprites/faces/face_m1.png",
     "carta-3.png": "mobile/assets/sprites/faces/face_3.png",
     "carta-7.png": "mobile/assets/sprites/faces/face_7.png",
+    "avatar-ivo.png": "mobile/assets/clareira/avatar_fox.png",
+    "avatar-cerne.png": "mobile/assets/clareira/avatar_wolf.png",
+    "avatar-naira.png": "mobile/assets/clareira/avatar_owl.png",
+    "avatar-dolmen.png": "mobile/assets/clareira/avatar_robot.png",
+    "avatar-minguim.png": "mobile/assets/clareira/avatar_cat.png",
+    "avatar-velar.png": "mobile/assets/clareira/avatar_astronaut.png",
+    "tela-mesa.png": "art/loja/site/mesa.png",
+    "tela-loja.png": "art/loja/site/loja.png",
+    "tela-recompensas.png": "art/loja/site/recompensas.png",
 }
+
+TELAS = [
+    (
+        "tela-mesa.png",
+        "Mesa do Limiar com jogadores ao redor do limite da rodada, cartas na mão e opções de ação",
+        "A mesa: puxe, pare ou blefe antes de estourar o limite.",
+    ),
+    (
+        "tela-loja.png",
+        "Loja do mercador na floresta com temas de mesa, versos de carta e avatares",
+        "A loja: temas de mesa, versos de carta e avatares.",
+    ),
+    (
+        "tela-recompensas.png",
+        "Tela de recompensas sobre o lago ao luar com calendário de sete dias em fases da lua",
+        "Recompensas: bônus diário em fases da lua e vídeos opcionais.",
+    ),
+]
+
+GUARDIOES = [
+    ("avatar-ivo.png", "Ivo", "Retrato de Ivo, viajante de cabelo verde-azulado e capuz ocre"),
+    ("avatar-cerne.png", "Cerne", "Retrato de Cerne, guardião de madeira e folhas com galhos"),
+    ("avatar-naira.png", "Náira", "Retrato de Náira, figura de manto azul luminoso"),
+    ("avatar-dolmen.png", "Dólmen", "Retrato de Dólmen, rosto de pedra antiga com musgo"),
+    ("avatar-minguim.png", "Minguim", "Retrato de Minguim, gato cinzento de óculos dourados"),
+    ("avatar-velar.png", "Vélar", "Retrato de Vélar, figura de capuz branco com detalhes dourados"),
+]
 
 MENU = [
     ("/", "Início"),
@@ -196,27 +233,31 @@ def pagina(caminho, titulo, corpo, classe="doc"):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#0E1B17">
+<meta name="theme-color" content="#061610">
 <title>{titulo}</title>
 {canonico}<link rel="icon" href="/assets/icone.png" type="image/png">
 <link rel="stylesheet" href="/assets/site.css">
 </head>
-<body>
+<body class="pagina-{classe}">
 <a class="pular" href="#conteudo">Pular para o conteúdo</a>
 <header>
+<div class="barra">
 <a class="marca" href="/"><img src="/assets/limiar.png" width="96" height="24" alt="Limiar, página inicial"></a>
 <nav aria-label="Principal">
 <ul>
 {menu}
 </ul>
 </nav>
+</div>
 </header>
 <main id="conteudo" class="{classe}">
 {corpo}
 </main>
 <footer>
+<div class="rodape">
 <p>Limiar · Mast Studio · Só para maiores de 18 anos.</p>
 <p>Este site não usa cookies, análise de acesso nem recursos de outros sites.</p>
+</div>
 </footer>
 </body>
 </html>
@@ -253,11 +294,61 @@ def inicio():
     # Cada **título** abre uma seção; as linhas "•" viram lista.
     md = [f"## {r[1]}" if (r := re.fullmatch(r"\*\*(.+)\*\*", l)) else l for l in citado[1:]]
     corpo, _ = markdown("\n".join(md))
+    partes = re.split(r"(?=<h2 )", corpo)
+    abertura = partes[0].strip() if partes and not partes[0].startswith("<h2 ") else ""
+    secoes_ficha = partes[1:] if abertura else partes
+
     cartas = "".join(
         f'<img src="/assets/carta-{v}.png" width="112" height="160" alt="Carta {n}">'
         for v, n in (("m1", "menos 1: eclipse"), ("3", "3: meia-lua"), ("7", "7: lua cheia")))
-    topo = (f'<div class="topo">\n<h1>{inline(m[1])}</h1>\n<div class="cartas">{cartas}</div>\n</div>')
-    return pagina("/", "Limiar: jogo de cartas online, só para maiores de 18", f"{topo}\n{corpo}", "inicio")
+    topo = (
+        '<section class="topo" aria-labelledby="titulo-inicio">\n'
+        '<div class="topo-conteudo">\n'
+        '<img class="logo-topo" src="/assets/limiar.png" width="96" height="24" alt="">\n'
+        f'<div class="cartas">{cartas}</div>\n'
+        f'<h1 id="titulo-inicio">{inline(m[1])}</h1>\n'
+        + (f'<div class="abertura">\n{abertura}\n</div>\n' if abertura else "")
+        + '</div>\n'
+        '</section>'
+    )
+
+    itens_telas = "\n".join(
+        '<figure class="tela">\n'
+        f'<div class="moldura-tela"><img src="/assets/{arq}" width="540" height="960" loading="lazy" alt="{html.escape(alt)}"></div>\n'
+        f'<figcaption>{html.escape(legenda)}</figcaption>\n'
+        '</figure>'
+        for arq, alt, legenda in TELAS
+    )
+    conheca = (
+        '<section class="secao-inicio secao-telas" aria-labelledby="conheca-o-jogo">\n'
+        '<h2 id="conheca-o-jogo">Conheça o jogo</h2>\n'
+        f'<div class="telas">\n{itens_telas}\n</div>\n'
+        '</section>'
+    )
+
+    itens_guardioes = "\n".join(
+        '<li class="guardiao">\n'
+        f'<div class="retrato"><img src="/assets/{arq}" width="64" height="64" loading="lazy" alt="{html.escape(alt)}"></div>\n'
+        f'<span class="nome-guardiao">{html.escape(nome)}</span>\n'
+        '</li>'
+        for arq, nome, alt in GUARDIOES
+    )
+    guardioes = (
+        '<section class="secao-inicio secao-guardioes" aria-labelledby="os-guardioes">\n'
+        '<h2 id="os-guardioes">Os guardiões</h2>\n'
+        f'<ul class="guardioes">\n{itens_guardioes}\n</ul>\n'
+        '</section>'
+    )
+
+    blocos = "\n".join(f'<section class="bloco">\n{s.strip()}\n</section>' for s in secoes_ficha if s.strip())
+    descricao = f'<div class="ficha-blocos">\n{blocos}\n</div>' if blocos else ""
+
+    return pagina(
+        "/",
+        "Limiar: jogo de cartas online, só para maiores de 18",
+        f"{topo}\n{conheca}\n{guardioes}\n{descricao}",
+        "inicio",
+    )
 
 
 def excluir_conta():
@@ -314,7 +405,10 @@ def gerar():
     }
     arquivos = {k: v.encode("utf-8") for k, v in paginas.items()}
     for destino, origem in COPIAS.items():
-        arquivos[f"assets/{destino}"] = (RAIZ / origem).read_bytes()
+        caminho = RAIZ / origem
+        if not caminho.is_file():
+            raise Erro(f"arquivo de asset não encontrado: {origem}")
+        arquivos[f"assets/{destino}"] = caminho.read_bytes()
     return arquivos
 
 

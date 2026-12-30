@@ -1,5 +1,5 @@
-/// As 5 capturas de telefone da ficha do Google Play (M4-T53): as telas reais do app, com estado
-/// fixo, em 1080×1920 sem alfa, gravadas em `art/loja/play/`.
+/// Capturas de tela das lojas (Google Play, App Store iPhone/iPad) e do site: telas reais do app,
+/// com estado fixo, em PNG RGB de 24 bits sem alfa, gravadas em `art/loja/`.
 ///
 /// Fica em `tool/`, fora de `test/`: o `flutter test` comum e o CI não rodam. Para refazer, em
 /// `mobile/`:
@@ -14,7 +14,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:limiar/core/audio/sfx_service.dart';
 import 'package:limiar/core/net/hub_client.dart';
-import 'package:limiar/core/pixel/pixel.dart';
+import 'package:limiar/core/auth/rest_client.dart';
 import 'package:limiar/core/time/server_clock.dart';
 import 'package:limiar/features/lobby/lobby_flow.dart';
 import 'package:limiar/features/profile/equipped_store.dart';
@@ -25,7 +25,6 @@ import 'package:limiar/features/rewards/rewards_screen.dart';
 import 'package:limiar/features/shop/shop_api.dart';
 import 'package:limiar/features/shop/shop_controller.dart';
 import 'package:limiar/features/shop/shop_screen.dart';
-import 'package:limiar/features/table/background/felt_background.dart';
 import 'package:limiar/features/table/fx/haptics.dart';
 import 'package:limiar/features/table/layout/table_screen.dart';
 import 'package:limiar/features/table/state/table_state.dart';
@@ -40,54 +39,80 @@ import '../../test/support/table_harness.dart';
 import 'png.dart';
 import 'store_scenes.dart';
 
-const CaptureSpec _spec = CaptureSpec.store;
-const String _out = '../art/loja/play';
 const int _balance = 6400;
 
-/// Segundos do feltro na foto (o fundo se mexe no aparelho).
-const double _feltTime = 7;
+/// Tema alternativo da captura `06_mesas` (`theme_copper` = Sequoia, `theme_aurora` = Horizonte,
+/// `theme_spring` = Nascente).
+const String _altTableThemeSku = 'theme_spring';
 
-/// O `flutter test` desliga o shader do feltro (`FeltShaderLoader.platformDefault`): aqui o mesmo
-/// `.frag` e o mesmo `FeltPainter` do app são ligados no fundo já montado.
-Future<void> _paintFelt(WidgetTester tester) async {
-  final felts = find.byType(FeltBackground);
-  if (felts.evaluate().isEmpty) return;
-  final program = (await tester.runAsync(FeltShaderLoader.asset))!;
-  for (final element in felts.evaluate().toList()) {
-    final felt = element.widget as FeltBackground;
-    final paint = find
-        .descendant(
-          of: find.byElementPredicate((e) => e == element),
-          matching: find.byType(CustomPaint),
-        )
-        .evaluate()
-        .first;
-    (paint.renderObject! as RenderCustomPaint).painter = FeltPainter(
-      shader: program.fragmentShader(),
-      time: ValueNotifier<double>(_feltTime),
-      apDp: PixelGrid.of(paint).ap,
-      theme: felt.theme,
-      intensity: felt.intensity,
-      vignette: felt.vignette,
-      pulse: felt.pulse,
-      pulseColor: felt.pulseColor,
-    );
-  }
-  await tester.pump();
+/// Alvo de captura: pasta de saída, dimensões lógicas, densidade e área segura.
+class _Target {
+  const _Target({
+    required this.label,
+    required this.dir,
+    required this.spec,
+    required this.width,
+    required this.height,
+  });
+
+  final String label;
+  final String dir;
+  final CaptureSpec spec;
+  final int width;
+  final int height;
 }
 
-Future<void> _save(WidgetTester tester, String name) async {
-  await _paintFelt(tester);
+const List<_Target> _storeTargets = <_Target>[
+  _Target(
+    label: 'play',
+    dir: '../art/loja/play',
+    spec: CaptureSpec.store,
+    width: 1080,
+    height: 1920,
+  ),
+  _Target(
+    label: 'iphone',
+    dir: '../art/loja/apple/iphone',
+    spec: CaptureSpec(
+      Size(440, 956),
+      3,
+      safe: EdgeInsets.only(top: 62, bottom: 34),
+    ),
+    width: 1320,
+    height: 2868,
+  ),
+  _Target(
+    label: 'ipad',
+    dir: '../art/loja/apple/ipad',
+    spec: CaptureSpec(
+      Size(1032, 1376),
+      2,
+      safe: EdgeInsets.only(top: 24, bottom: 20),
+    ),
+    width: 2064,
+    height: 2752,
+  ),
+];
+
+const _Target _siteTarget = _Target(
+  label: 'site',
+  dir: '../art/loja/site',
+  spec: CaptureSpec(Size(360, 640), 1.5),
+  width: 540,
+  height: 960,
+);
+
+Future<void> _save(WidgetTester tester, _Target target, String name) async {
   expect(tester.takeException(), isNull);
   final boundary = tester.renderObject<RenderRepaintBoundary>(
     find.byKey(const Key('capture-boundary')),
   );
   await tester.runAsync(() async {
-    final image = await boundary.toImage(pixelRatio: _spec.dpr);
+    final image = await boundary.toImage(pixelRatio: target.spec.dpr);
     final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
-    expect((image.width, image.height), (1080, 1920));
+    expect((image.width, image.height), (target.width, target.height));
     writeRgbPng(
-      '$_out/$name.png',
+      '${target.dir}/$name.png',
       data!.buffer.asUint8List(),
       image.width,
       image.height,
@@ -105,7 +130,42 @@ Future<void> _load(WidgetTester tester) async {
   await settleImages(tester);
 }
 
-FakeShopServer _server() => FakeShopServer(balance: _balance)
+/// Loja de teste com o catálogo à venda hoje (`docs/02` §4, D-300): entram Jade e Nascente, saem
+/// Dragão e Fênix.
+class _StoreServer extends FakeShopServer {
+  _StoreServer() : super(balance: _balance);
+
+  static const List<(String, String, String, String, int)> _new =
+      <(String, String, String, String, int)>[
+        ('theme_jade', 'table_theme', 'Jade', 'common', 2500),
+        ('theme_spring', 'table_theme', 'Nascente', 'rare', 6000),
+      ];
+
+  @override
+  Future<RestResponse> send(RestRequest r) async {
+    if ('${r.method} ${r.path}' != 'GET /api/shop/catalog') {
+      return super.send(r);
+    }
+    final items = <(String, String, String, String, int)>[
+      ...kSeedItems.where(
+        (i) => i.$1 != 'avatar_dragon' && i.$1 != 'avatar_phoenix',
+      ),
+    ]..insertAll(1, _new);
+    return RestResponse(200, <Object?>[
+      for (final i in items)
+        <String, Object?>{
+          'sku': i.$1,
+          'type': i.$2,
+          'name': i.$3,
+          'rarity': i.$4,
+          'price': i.$5,
+          'owned': owned.contains(i.$1),
+        },
+    ]);
+  }
+}
+
+FakeShopServer _server() => _StoreServer()
   ..rooms.add(<String, Object?>{
     'tier': 'high',
     'ante': 250,
@@ -114,120 +174,161 @@ FakeShopServer _server() => FakeShopServer(balance: _balance)
     'playersOnline': 6,
   });
 
+Future<void> _mountTable(
+  WidgetTester tester,
+  CaptureSpec spec,
+  TableState state, {
+  String? themeSku,
+}) {
+  Widget child = tableHarness(
+    state: state,
+    clock: clockFor(state),
+    // como no aparelho: o `←` fica ligado
+    screen: TableScreen(onLeave: () {}),
+  );
+  if (themeSku != null) {
+    final equipped = EquippedStore()
+      ..applyFromServer(<String, String>{CosmeticType.tableTheme: themeSku});
+    addTearDown(equipped.dispose);
+    child = TableThemeScope(store: equipped, child: child);
+  }
+  return mountForCapture(tester, spec, child);
+}
+
+Future<void> _mountLobby(WidgetTester tester, CaptureSpec spec) async {
+  final hub = HubClient(
+    transport: FakeTransport(),
+    clock: ServerClock(),
+    clockSamplesOnConnect: 0,
+  );
+  await tester.runAsync(hub.start);
+  addTearDown(hub.dispose);
+  await mountForCapture(
+    tester,
+    spec,
+    Directionality(
+      textDirection: TextDirection.ltr,
+      child: Builder(
+        builder: (context) => MediaQuery.fromView(
+          view: View.of(context),
+          child: LobbyFlow(hub: hub, rest: authedFor(_server())),
+        ),
+      ),
+    ),
+  );
+  await _load(tester);
+  // saldo 6.400: mostra a faixa intermediária (1.000 – 5.000), a mesma da mesa
+  await tester.tap(find.byKey(const Key('lobby-range-next')));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _mountShop(WidgetTester tester, CaptureSpec spec) async {
+  final server = _server()
+    ..owned.addAll(<String>['theme_copper', 'avatar_cat']);
+  final client = authedFor(server);
+  final equipped = EquippedStore()..applyFromServer(server.equipped);
+  final wallet = WalletStore(api: ProfileApi(client));
+  final shop = ShopController(
+    api: ShopApi(client),
+    equipped: equipped,
+    wallet: wallet,
+  );
+  addTearDown(() {
+    shop.dispose();
+    wallet.dispose();
+    equipped.dispose();
+  });
+  // sem `chips`: venda de fichas desligada nas capturas
+  await mountForCapture(
+    tester,
+    spec,
+    screenHarness(ShopScreen(controller: shop, onBack: () {})),
+  );
+  await _load(tester);
+  // aba Mesas com Nascente selecionada no balcão do mercador
+  await tester.tap(find.byKey(const Key('shop-item-theme_spring')));
+  await tester.pump();
+  await _load(tester);
+}
+
+Future<void> _mountRewards(WidgetTester tester, CaptureSpec spec) async {
+  final api = FakeRewardsApi()..statuses.add(status(balance: _balance));
+  final controller = RewardsController(
+    api: api,
+    clock: ServerClock(
+      localNow: () => kRewardsResetMs - const Duration(hours: 5).inMilliseconds,
+    ),
+    sfx: SfxService(backend: RecordingSfxBackend()),
+    haptics: Haptics(RecordingHaptics()),
+    rewarded: fakeRewarded(FakeAdsApi(), FakeAdGateway()),
+  );
+  addTearDown(controller.dispose);
+  await mountForCapture(
+    tester,
+    spec,
+    screenHarness(RewardsScreen(controller: controller, onBack: () {})),
+  );
+  await _load(tester);
+}
+
 void main() {
   setUpAll(loadAppFonts);
 
-  Future<void> table(WidgetTester tester, TableState state) => mountForCapture(
-    tester,
-    _spec,
-    tableHarness(
-      state: state,
-      clock: clockFor(state),
-      // como no aparelho: o `←` fica ligado
-      screen: TableScreen(onLeave: () {}),
-    ),
-  );
-
   test('a conta da mão fecha com o docs/01', checkStoreHand);
 
-  testWidgets('1: mesa, Puxar ou Parar', (tester) async {
-    await table(tester, sceneStorePlay());
-    await _save(tester, '01_puxar_ou_parar');
-  });
+  for (final target in _storeTargets) {
+    group(target.label, () {
+      testWidgets('1: mesa, Puxar ou Parar', (tester) async {
+        await _mountTable(tester, target.spec, sceneStorePlay());
+        await _save(tester, target, '01_puxar_ou_parar');
+      });
 
-  testWidgets('2: showdown', (tester) async {
-    await table(tester, sceneStoreShowdown());
-    await _save(tester, '02_showdown');
-  });
+      testWidgets('2: showdown', (tester) async {
+        await _mountTable(tester, target.spec, sceneStoreShowdown());
+        await _save(tester, target, '02_showdown');
+      });
 
-  testWidgets('3: lobby e salas', (tester) async {
-    final hub = HubClient(
-      transport: FakeTransport(),
-      clock: ServerClock(),
-      clockSamplesOnConnect: 0,
-    );
-    await tester.runAsync(hub.start);
-    addTearDown(hub.dispose);
-    await mountForCapture(
-      tester,
-      _spec,
-      Directionality(
-        textDirection: TextDirection.ltr,
-        child: Builder(
-          builder: (context) => MediaQuery.fromView(
-            view: View.of(context),
-            child: LobbyFlow(hub: hub, rest: authedFor(_server())),
-          ),
-        ),
-      ),
-    );
-    await _load(tester);
-    // saldo 6.400 ≥ 5 × 1.000: a sala sugerida é a Intermediária (`02` §2)
-    await tester.tap(find.text('Intermediária'));
-    await tester.pumpAndSettle();
-    await _save(tester, '03_salas');
-  });
+      testWidgets('3: lobby e faixa de entrada', (tester) async {
+        await _mountLobby(tester, target.spec);
+        await _save(tester, target, '03_entrada');
+      });
 
-  testWidgets('4: loja de itens, avatares', (tester) async {
-    final client = authedFor(_server());
-    final equipped = EquippedStore();
-    final wallet = WalletStore(api: ProfileApi(client));
-    final shop = ShopController(
-      api: ShopApi(client),
-      equipped: equipped,
-      wallet: wallet,
-    );
-    addTearDown(() {
-      shop.dispose();
-      wallet.dispose();
-      equipped.dispose();
+      testWidgets('4: loja', (tester) async {
+        await _mountShop(tester, target.spec);
+        await _save(tester, target, '04_loja');
+      });
+
+      testWidgets('5: recompensas', (tester) async {
+        await _mountRewards(tester, target.spec);
+        await _save(tester, target, '05_recompensas');
+      });
+
+      testWidgets('6: mesa com tema alternativo', (tester) async {
+        await _mountTable(
+          tester,
+          target.spec,
+          sceneStorePlay(),
+          themeSku: _altTableThemeSku,
+        );
+        await _save(tester, target, '06_mesas');
+      });
     });
-    // sem `chips`: nesta fase não há venda de fichas
-    await mountForCapture(
-      tester,
-      _spec,
-      screenHarness(ShopScreen(controller: shop)),
-    );
-    await _load(tester);
-    await tester.tap(find.text('AVATAR'));
-    await tester.pump();
-    await _load(tester);
-    await _save(tester, '04_loja');
-  });
+  }
 
-  testWidgets('5: recompensas', (tester) async {
-    final api = FakeRewardsApi()..statuses.add(status(balance: _balance));
-    final controller = RewardsController(
-      api: api,
-      clock: ServerClock(
-        localNow: () =>
-            kRewardsResetMs - const Duration(hours: 5).inMilliseconds,
-      ),
-      sfx: SfxService(backend: RecordingSfxBackend()),
-      haptics: Haptics(RecordingHaptics()),
-      rewarded: fakeRewarded(FakeAdsApi(), FakeAdGateway()),
-    );
-    addTearDown(controller.dispose);
-    await mountForCapture(
-      tester,
-      _spec,
-      screenHarness(RewardsScreen(controller: controller)),
-    );
-    await _load(tester);
-    // A tela rola. Parada no topo, o primeiro vídeo fica cortado ao meio: rola até a folga entre o
-    // título "Login diário" e os dias, e o pé da área cai na folga entre o segundo e o terceiro
-    // vídeo. Nada fica pela metade.
-    final scroll = tester.state<ScrollableState>(find.byType(Scrollable).first);
-    final viewport = tester.getRect(find.byType(SingleChildScrollView));
-    final title = tester.getRect(find.text('Login diário'));
-    final days = tester.getRect(find.byKey(const Key('day-1-claimed')));
-    final second = tester.getRect(find.byKey(const Key('slot-1')));
-    final third = tester.getRect(find.byKey(const Key('slot-2')));
-    final offset = (second.bottom + third.top) / 2 - viewport.bottom;
-    expect(offset, greaterThanOrEqualTo(title.bottom - viewport.top));
-    expect(offset, lessThanOrEqualTo(days.top - viewport.top));
-    scroll.position.jumpTo(offset);
-    await tester.pump();
-    await _save(tester, '05_recompensas');
+  group('site', () {
+    testWidgets('mesa', (tester) async {
+      await _mountTable(tester, _siteTarget.spec, sceneStorePlay());
+      await _save(tester, _siteTarget, 'mesa');
+    });
+
+    testWidgets('loja', (tester) async {
+      await _mountShop(tester, _siteTarget.spec);
+      await _save(tester, _siteTarget, 'loja');
+    });
+
+    testWidgets('recompensas', (tester) async {
+      await _mountRewards(tester, _siteTarget.spec);
+      await _save(tester, _siteTarget, 'recompensas');
+    });
   });
 }

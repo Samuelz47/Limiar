@@ -55,7 +55,7 @@ const List<String> _avatars = <String>[
   'avatar_cat',
   'avatar_wolf',
   'avatar_fox',
-  'avatar_dragon',
+  'avatar_robot',
   'avatar_astronaut',
 ];
 
