@@ -1,13 +1,14 @@
 # Clareira · prévia de som e fim de mão
 
-**Prévia 2.** O PO aprovou a trilha e os 17 efeitos. O visual, o ritmo e a saída continuam em avaliação. Roteiro do teste fechado sobre a versão 0.1.1+3, base `431312d`. Esta proposta não altera as regras vigentes. O protótipo local usa cenários fixos, não se conecta a uma mesa e não movimenta fichas.
+**Prévia 3.** O PO aprovou a trilha e os 17 efeitos e pediu para manter as cartas atuais do app. A distribuição do tempo e a leitura dos números estão em avaliação. Roteiro do teste fechado sobre a versão 0.1.1+3, base `431312d`. Esta proposta não altera as regras vigentes. O protótipo local usa cenários fixos, não se conecta a uma mesa e não movimenta fichas.
 
 ## O que testar na prévia
 
-1. Toque em **Vitória**, **Derrota**, **Empate** ou **Só você fica**. A prévia fica parada para comparar as mãos. O aviso central passou de 88% para 70% da largura da mesa. Leia primeiro o resultado, depois o placar e a variação de fichas.
-2. Compare **Vitória** (verde), **Derrota** (vermelho coral) e **Empate** (azul) com o som desligado. Os nomes devem distinguir os resultados mesmo sem cor. No empate, os dois fizeram 10 em quatro cartas e dividiram o pote. Os dois ganharam fichas porque outros jogadores também contribuíram. Apostas devolvidas por falta de cobertura ficam fora dos valores da tabela.
-3. Use **Ver rodada** para testar o tempo real da simulação. Durante as apostas, experimente **Sair ao fim** e depois **Cancelar saída**. Repita sem cancelar. Teste também **Sair** enquanto o resultado está visível. A saída fica no alto, sem moldura e com alvo de pelo menos 48 × 48 px na prévia. O toque único com a mão encerrada é uma proposta de exceção à confirmação de `05` §4.4.
-4. Repita com **Reduzir movimento** e com os dois controles de áudio desligados. O valor e o tempo devem continuar legíveis. Teste **Simular busca de mesa** e cancele antes de completar.
+1. Compare **Apostas 1** e **Apostas 2**. Preserve o nome e confira o algarismo destacado, o valor do pote e o número grande abaixo de **LIMITE**. Examine as cartinhas de papel dos adversários. A carta revelada vem primeiro, seguida das fechadas e das compradas. Só as abertas têm números. Na primeira rodada há três cartas por jogador.
+2. Use **Ver rodada** sem escolher o desfecho. A prévia alterna entre exemplos prontos. Quando os versos virarem, conte as cartas de Nuvem. Durante a revelação, nenhum total alheio, destaque de vencedor, texto lateral, som de vitória, voo de fichas ou saldo pós-pagamento deve entregar o resultado. A barra indica quanto tempo resta para contar. Para conferir sem relógio, toque em **Revelação**.
+3. Examine os quatro resultados abaixo. A vitória é verde, a derrota é coral e o empate é azul. O nome do resultado é legível mesmo sem cor. O empate pode render fichas se outros jogadores contribuíram. Apostas devolvidas por falta de cobertura ficam fora dos valores da tabela. Tocar em **Só você fica** e depois em **Ver rodada** testa a vitória sem revelação.
+4. Durante as apostas, experimente **Sair ao fim** e depois **Cancelar saída**. Repita sem cancelar. Teste também **Sair** na revelação e com o resultado visível. A saída fica no alto, sem moldura e com alvo de pelo menos 48 × 48 px na prévia. O toque único com a mão encerrada é uma proposta de exceção à confirmação de `05` §4.4.
+5. Repita com **Reduzir movimento** e com os dois controles de áudio desligados. O valor e o tempo devem continuar legíveis. Teste **Simular busca de mesa** e cancele antes de completar.
 
 | Cenário | Recebeu | Colocou | Variação | Fichas finais, começando com 700 |
 |---|---:|---:|---:|---:|
@@ -18,13 +19,19 @@
 
 ## Tempos em avaliação
 
-| Situação | Hoje | Prévia 2 | Critério |
+| Situação | Hoje | Prévia 3 | Critério |
 |---|---|---|---|
 | Menos de quatro prontos, desde o primeiro humano | 5 s | 3 s | Completar com bots só se ainda faltar gente. Com quatro prontos, começar imediatamente. |
-| Mão com revelação final | 3 s + 2 s | 1 s + 5 s | O aviso fica visível por 5 s completos após a revelação. A saída fica acessível durante os 6 s. |
-| Último jogador sem desistir | 2 s | 5 s | Mostrar o prêmio sem expor cartas fechadas. |
+| Mão com revelação final | 3 s + 2 s | 3 s + 3 s | Primeiro, 3 s para contar. Só então, 3 s de resultado. A saída fica acessível durante os 6 s. |
+| Último jogador sem desistir | 2 s | 3 s | Ir direto ao prêmio, sem revelar cartas ou aguardar a contagem. |
 
 O teste não muda o prazo de ação, escolha de carta ou recompra. Com menos jogadores disponíveis, o começo da próxima mão pode depender da composição da mesa. O contador da prévia ilustra o intervalo de liquidação.
+
+## Conferência no app atual
+
+Manter `SeatCardTile` em `mobile/lib/features/table/layout/opponent_seat.dart` e `LimitPlate` em `table_center.dart`. As miniaturas de face, sozinhas, não contêm os números. A prévia anterior usava apenas as imagens. O assento real já desenha os valores sobre papel com `PixelDigits` e o limite já usa o número abaixo do título. A prévia 3 reaproveita os glifos do app. Conferir a legibilidade com 4 a 6 jogadores, o −1, os fechados e as mãos longas em aparelho antes da aprovação final.
+
+Na integração, respeitar `ending.payoutAt` e `ending.nextHandAt` do servidor. Os eventos de prêmio podem chegar antes da hora de exibir o resultado. Preservar o estado recebido e adiar a apresentação dos sinais de vitória e das fichas finais até o pagamento. Testar reconexão nas duas fases sem reiniciar a contagem, atrasar a próxima mão ou repetir a comemoração. Não adicionar temporizador ao processamento das fichas.
 
 ## Antes de integrar
 
@@ -49,3 +56,4 @@ A confirmação da saída programada exige contrato próprio. Chamar `LeaveTable
 |---|---|---|---|
 | 2026-12-30 | Prévia 1 | Roteiro para avaliação de som, apresentação do resultado, ritmo e saída pelo PO | Orquestrador e Mobile |
 | 2026-12-30 | Prévia 2 | Áudio aprovado pelo PO. Aviso menor com nome e cor por desfecho, saída discreta e 5 s para leitura do resultado | Orquestrador e Mobile |
+| 2026-12-30 | Prévia 3 | Revelação de 3 s antes do resultado de 3 s. Cartas como no app, limite em duas linhas e número da rodada em destaque | Orquestrador e Mobile |
