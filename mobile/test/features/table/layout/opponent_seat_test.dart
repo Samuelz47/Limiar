@@ -9,6 +9,7 @@ import 'package:limiar/features/table/layout/opponent_seat.dart';
 import 'package:limiar/features/table/layout/table_clock.dart';
 import 'package:limiar/features/table/layout/table_geometry.dart';
 import 'package:limiar/features/table/layout/table_screen.dart';
+import 'package:limiar/features/table/state/table_reducer.dart';
 import 'package:limiar/features/table/state/table_state.dart';
 import 'package:limiar/features/table/state/table_store.dart';
 
@@ -155,7 +156,11 @@ const _screens = <(String, Size, double, EdgeInsets, double)>[
 
 /// Showdown premiado (fixture 04): todos abriram, menos o assento 1, que desistiu.
 TableState _showdown() {
-  var s = withPlayers(stateAfter('04-aposta-call-compra', 43), 6);
+  final base = stateAfter('04-aposta-call-compra', 43);
+  var s = withPlayers(
+    base.copyWith(view: base.view.copyWith(phase: TablePhases.payout)),
+    6,
+  );
   for (final seat in <int>[0, 2, 4, 5]) {
     s = _withCards(s, seat, <CardDto>[
       _open(2, CardOrigin.showdown),
