@@ -16,7 +16,8 @@ namespace Limiar.Persistence.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql(ShopSeed.ReadSeed());
-            migrationBuilder.Sql("UPDATE cosmetics SET active = false WHERE sku IN ('avatar_dragon', 'avatar_phoenix')");
+            // o `;` é obrigatório: o script idempotente do deploy põe isto dentro de um IF
+            migrationBuilder.Sql("UPDATE cosmetics SET active = false WHERE sku IN ('avatar_dragon', 'avatar_phoenix');");
         }
 
         protected override void Down(MigrationBuilder migrationBuilder)
