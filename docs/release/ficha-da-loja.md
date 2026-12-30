@@ -29,7 +29,7 @@
 > No Limiar, cada mão sorteia um limite entre 5 e 12. Você recebe três cartas, mostra uma delas e aposta. Depois escolhe: **Puxar** mais uma carta ou **Parar**. Quem chegar mais perto do limite sem estourar leva o pote.
 >
 > **Como funciona**
-> • Mesas de 4 a 6 jogadores, em salas para todo ritmo: Novato, Intermediária e Alta.
+> • Mesas de 4 a 6 jogadores, com três faixas de entrada, para todo ritmo.
 > • Cartas com valor de −1 a 7: uma carta pode salvar uma mão estourada.
 > • Aposte, aumente, pague ou desista. Blefar também faz parte.
 > • Rodadas rápidas.
@@ -68,7 +68,7 @@ Fonte: `docs/02` §8.1. São produtos **consumíveis**, só no Brasil. Os preço
 
 ## Novidades da primeira versão
 
-> Primeira versão do Limiar: mesas online de 4 a 6 jogadores, três salas, bônus diário, vídeos premiados e itens para personalizar a mesa.
+> Primeira versão do Limiar: mesas online de 4 a 6 jogadores com três faixas de entrada, bônus diário, vídeos premiados e itens para personalizar a mesa.
 
 ## Classificação etária
 
@@ -90,35 +90,59 @@ Os textos acima são os do lançamento, com a venda ligada. Enquanto a venda est
 2. Em **Jogo justo**, apagar a última frase ("Comprar fichas não muda as suas cartas nem as suas chances.").
 3. Não cadastrar nem citar os produtos de compra. O selo "compras no app" do Play é automático; não escrever isso no texto.
 
-## Imagens do Google Play (M4-T53)
+## Imagens das lojas e do site (M4-T53, D-301)
 
-As imagens ficam em `art/loja/play/`. Nenhuma entra no app nem no `pubspec.yaml`.
+As imagens ficam em `art/loja/`. Nenhuma entra no app nem no `pubspec.yaml`. Todas são PNG RGB de 24 bits, sem transparência (`hasAlpha: no`).
+
+### Google Play (`art/loja/play/`)
 
 | Arquivo | O que mostra | Formato |
 |---|---|---|
-| `01_puxar_ou_parar.png` | mesa na sua vez de **Puxar** ou **Parar** | 1080×1920 |
+| `icone_512.png` | ícone do app (portal dourado) | 512×512 |
+| `01_puxar_ou_parar.png` | mesa Clássica na sua vez de **Puxar** ou **Parar** | 1080×1920 |
 | `02_showdown.png` | showdown: a mesma mão, o pote é seu | 1080×1920 |
-| `03_salas.png` | lobby com as três salas | 1080×1920 |
-| `04_loja.png` | loja de itens, aba Avatar | 1080×1920 |
-| `05_recompensas.png` | login diário e vídeos | 1080×1920 |
-| `destaque_a.png` | recurso gráfico: três cartas somam o limite (recomendado) | 1024×500 |
-| `destaque_b.png` | recurso gráfico: os personagens em volta do limite | 1024×500 |
+| `03_entrada.png` | lobby na clareira com a faixa de entrada | 1080×1920 |
+| `04_loja.png` | loja com o mercador encapuzado, aba Mesas (Nascente) | 1080×1920 |
+| `05_recompensas.png` | recompensas no lago sob a lua, sequência de 7 dias e vídeos | 1080×1920 |
+| `06_mesas.png` | a mesma cena de mesa com o tema Nascente equipado | 1080×1920 |
+| `destaque_a.png` | recurso gráfico: floresta com o portal e três cartas somando o limite (recomendado) | 1024×500 |
+| `destaque_b.png` | recurso gráfico: os guardiões em volta da mesa de pedra e do limite | 1024×500 |
 
-Todas em PNG de 24 bits, sem transparência. Enviar as capturas nesta ordem e **um** dos dois recursos gráficos.
+Enviar as capturas nesta ordem e **um** dos dois recursos gráficos.
 
-**Sem legenda nas capturas.** O Google aceita uma frase curta, só quando necessária e em até 20% da imagem, e proíbe nela preço, promoção, ranking e chamada para instalar ([regras](https://support.google.com/googleplay/android-developer/answer/9866151)). "Fichas grátis todo dia" não passaria. As telas vão limpas.
+### App Store (`art/loja/apple/`)
 
-**Texto alternativo** (campo do console, até 140 caracteres), na ordem da tabela:
+As mesmas 6 telas do Play (`01_puxar_ou_parar.png` a `06_mesas.png`), na mesma ordem, geradas pelo mesmo gerador e sem alfa (prontas para envio no App Store Connect):
 
-1. Mesa do Limiar com limite 10: sua mão soma 8 e os botões Puxar e Parar.
-2. Fim da mão: sua mão soma exatamente 10, o limite, e leva o pote.
-3. Escolha entre as salas Novato, Intermediária e Alta.
-4. Loja de itens com avatares de raposa, coruja, gato e autômato.
-5. Calendário de sete dias em fases da lua e vídeos opcionais.
-6. Recurso gráfico A: Limiar. Pare no limite. Cartas 3, 4 e 2 somam 9.
-7. Recurso gráfico B: Limiar, com quatro personagens em volta do limite 10.
+| Pasta | Dispositivo | Formato | Área segura simulada |
+|---|---|---|---|
+| `art/loja/apple/iphone/` | iPhone de 6,9" (440×956 dp a 3×) | 1320×2868 | 62 dp topo, 34 dp base |
+| `art/loja/apple/ipad/` | iPad de 13" (1032×1376 dp a 2×) | 2064×2752 | 24 dp topo, 20 dp base |
 
-**Como as imagens diferem do aparelho:** saem de um teste, não de um celular. Não há barra de status nem de navegação; a tela é de 360×640 dp a 3×; o feltro animado aparece parado num instante (o mesmo shader, pintado no teste); cartas e efeitos estão parados ("Reduzir movimento"). Em Recompensas, a lista está rolada para nada ficar pela metade.
+### Site (`art/loja/site/`)
+
+Versões reduzidas e nítidas (360×640 dp a 1,5×), geradas pelo mesmo gerador:
+
+| Arquivo | Cena | Formato |
+|---|---|---|
+| `mesa.png` | cena `01_puxar_ou_parar` | 540×960 |
+| `loja.png` | cena `04_loja` | 540×960 |
+| `recompensas.png` | cena `05_recompensas` | 540×960 |
+
+**Sem legenda nas capturas.** O Google aceita uma frase curta, só quando necessária e em até 20% da imagem, e proíbe nela preço, promoção, ranking e chamada para instalar ([regras](https://support.google.com/googleplay/android-developer/answer/9866151)). "Fichas grátis todo dia" não passaria. As telas vão limpas, sem aba de compra de fichas e sem seletor de aposta aberto (regra 2.3.8 da Apple).
+
+**Texto alternativo** (campo do console, até 140 caracteres), na ordem das imagens do Play:
+
+1. Mesa de pedra do Limiar na floresta com limite 10: sua mão soma 8 e os botões Puxar e Parar.
+2. Fim da mão: todas as cartas abertas, sua mão soma 10, o limite, e leva o pote de 900 fichas.
+3. Lobby na clareira com o portal iluminado, leque de cartas, faixa de entrada 1.000 a 5.000 e botão Jogar.
+4. Loja com o mercador encapuzado mostrando a mesa Nascente sobre o balcão e as abas Mesas, Versos e Avatares.
+5. Tela de recompensas no lago sob a lua, calendário de sete dias em fases da lua e vídeos opcionais.
+6. A mesma mesa no tema Nascente, com água turquesa, vitórias-régias e botões em tons azuis.
+7. Recurso gráfico A: floresta com o portal, logo Limiar, frase Pare no limite e cartas 3, 4 e 2 somando 9.
+8. Recurso gráfico B: logo Limiar e quatro guardiões em volta da mesa de pedra com limite 10.
+
+**Como as imagens diferem do aparelho:** saem do gerador em teste, não de um aparelho real. Não há barra de status nem barra de navegação do sistema; no iPhone (440×956 dp a 3×) e no iPad (1032×1376 dp a 2×), a área segura é simulada por `MediaQuery` (no Play e no site é 360×640 dp a 3× e 1,5×, sem recortes). Os cenários da Clareira (água, portal, velas, partículas) e as cartas ficam parados ("Reduzir movimento"). Os nomes dos jogadores e o saldo vêm de cenas fixas em `store_scenes.dart`, sem dados pessoais.
 
 **Como refazer** (quando a mesa, o lobby, a loja ou as recompensas mudarem de cara), em `mobile/`:
 
@@ -126,33 +150,37 @@ Todas em PNG de 24 bits, sem transparência. Enviar as capturas nesta ordem e **
 flutter test tool/store_images/screenshots_test.dart tool/store_images/feature_graphic_test.dart
 ```
 
-O gerador fica em `mobile/tool/store_images/`, fora de `test/`: o `flutter test` comum e o CI não o rodam. Depois de refazer, **abrir cada imagem** e conferir com `sips -g pixelWidth -g pixelHeight -g hasAlpha -g format ../art/loja/play/*.png`. As cenas estão em `store_scenes.dart`, com a conta da mesa.
+Para refazer o ícone de 512×512 a partir da arte-mestre:
+
+```bash
+sips -z 512 512 ../art/app_icon_master.png --out ../art/loja/play/icone_512.png
+```
+
+O gerador fica em `mobile/tool/store_images/`, fora de `test/`: o `flutter test` comum e o CI não o rodam. Depois de refazer, **abrir cada imagem** e conferir com `sips -g pixelWidth -g pixelHeight -g hasAlpha ../art/loja/play/*.png ../art/loja/apple/iphone/*.png ../art/loja/apple/ipad/*.png ../art/loja/site/*.png`. As cenas estão em `store_scenes.dart`, com a conta da mesa.
 
 ## Outras imagens (falta produzir)
 
 | Item | Formato | Quantidade |
 |---|---|---|
-| Ícone do Google Play | PNG 512×512 (já há arte do ícone; só exportar) | 1 |
-| Capturas de iPhone com Dynamic Island (App Store) | tamanhos da [tabela da Apple](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) | pelo menos 1; usar 5 |
-| Capturas de iPad de 13" (App Store) | O app sai também para iPad (PO): tiradas no **simulador de iPad de 13" do Xcode**, no Mac do PO (roteiro abaixo). O layout foi conferido por teste (M4-T42) | 5, as mesmas telas do iPhone (mínimo 1) ⏳ |
-| Captura da tela de compra (revisão de cada produto na Apple) | 1 por produto de compra, do app real | 4 ⏳ |
+| Captura da tela de compra (revisão de cada produto na Apple) | 1 por produto de compra, do app real (regra 2.3.2: mostrar "compra no app") | 4 ⏳ |
 
-Telas a capturar na Apple, na mesma ordem das do Play; se usar legenda: (1) "Chegue ao limite, sem passar"; (2) "Revele e leve o pote"; (3) "Três salas, seu ritmo"; (4) "Personalize sua mesa"; (5) "Fichas grátis todo dia". Em 1 e 2, **evitar o seletor de valor de aposta aberto** (a Apple pede imagens que sirvam a todas as idades, regra 2.3.8). A Apple também pede que as imagens deixem claro o que é pago (2.3.2): a captura da loja de fichas, se usada, mostra "compra no app".
+As capturas de iPhone 6,9", iPad 13", Google Play e o ícone de 512×512 já estão em `art/loja/`. Em 1 e 2, **evitar o seletor de valor de aposta aberto** (a Apple pede imagens que sirvam a todas as idades, regra 2.3.8). A Apple também pede que as imagens deixem claro o que é pago (2.3.2): a captura da loja de fichas, se usada, mostra "compra no app".
 
-## Roteiro: capturas de 13" no simulador do Xcode
+## Roteiro opcional: capturas de 13" no simulador do Xcode
 
-Para o PO, no Mac, depois do merge da M4-T42.
+As capturas de iPad de 13" já saem prontas do gerador em `art/loja/apple/ipad/`. Este roteiro fica como alternativa opcional caso o PO queira tirar capturas direto no simulador do Xcode com a barra de status do iPadOS.
 
-1. Atualizar o código: `git checkout main && git pull`, depois `cd mobile && flutter pub get`.
+1. Atualizar o código: `git checkout staging && git pull`, depois `cd mobile && flutter pub get`.
 2. Abrir o simulador: `open -a Simulator`, menu **File → Open Simulator → iPad Pro 13-inch** (M4 ou M5; se não existir, criar em Xcode → Window → Devices and Simulators). Deixar em retrato.
 3. `flutter devices` para ver o nome exato do simulador, depois `flutter run -d "<nome>" --dart-define=FLAVOR=staging` (conta convidada, criada sozinha no staging). **Sem** `SYNC_PROBE` (o selo apareceria na imagem).
 4. Limpar a barra de status (outro terminal): `xcrun simctl status_bar booted override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3`.
 5. Capturar, nesta ordem, com `xcrun simctl io booted screenshot ~/Desktop/ipad-1.png` (mudando o número; ou ⌘S no Simulator):
    1. mesa na sua vez de **Puxar ou Parar**;
    2. **showdown** (dura poucos segundos: capturar várias vezes e ficar com a melhor);
-   3. **lobby** com as salas;
-   4. **loja** de itens, aba Mesa ou Avatar;
-   5. **recompensas**.
+   3. **lobby** na clareira com a faixa de entrada;
+   4. **loja** de itens com o mercador, aba Mesas ou Avatares;
+   5. **recompensas** no lago;
+   6. **mesa** com outro tema equipado.
 6. Conferir: 2064 × 2752 px, retrato, nada cortado, nenhum dado pessoal (o nome é o gerado), sem o seletor de valor de aposta aberto.
 7. A Apple não aceita transparência: converter para JPEG com `for f in ~/Desktop/ipad-*.png; do sips -s format jpeg -s formatOptions best "$f" --out "${f%.png}.jpg"; done`.
 8. No App Store Connect, enviar os `.jpg` em **iPad 13" Display**. Se algo sair cortado ou estranho, mandar a imagem ao Orquestrador em vez de publicar.
@@ -163,3 +191,4 @@ Ao terminar: `xcrun simctl status_bar booted clear`.
 | Data | ID | Resumo | Autor |
 |---|---|---|---|
 | 2026-12-29 | D-294 | Imagens do Google Play em `art/loja/play/` e como refazer; texto da loja no teste fechado, sem a frase das compras; capturas sem legenda; classificação que saiu no Play (M4-T53) | Mobile & Game Feel Dev (decisão do PO) |
+| 2026-12-30 | D-301 | Imagens da Clareira para Play (6 telas, 2 destaques, ícone 512), App Store (iPhone 6,9" e iPad 13") e site; descrição e novidades sem nomes de sala; roteiro do simulador opcional | Mobile & Game Feel Dev |

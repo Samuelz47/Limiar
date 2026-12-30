@@ -37,9 +37,14 @@ class Repositorio(unittest.TestCase):
             self.assertIn(chave, falhas)
 
     def test_texto_dos_documentos_chega_inteiro(self):
-        termos = build.gerar()["termos/index.html"].decode()
+        gerado = build.gerar()
+        termos = gerado["termos/index.html"].decode()
         self.assertIn("Vale a lei brasileira.", termos)
         self.assertNotIn("Nunca escrever CPF", termos)  # comentário do documento
+        inicio = gerado["index.html"].decode()
+        for trecho in ("Conheça o jogo", "Os guardiões", "Ivo", "Cerne", "Náira", "Dólmen", "Minguim", "Vélar",
+                       "/assets/tela-mesa.png", "/assets/tela-loja.png", "/assets/tela-recompensas.png"):
+            self.assertIn(trecho, inicio)
 
 
 class Publicacao(unittest.TestCase):
@@ -58,9 +63,22 @@ class Publicacao(unittest.TestCase):
         faq = self.saida / "faq/index.html"
         original = faq.read_text(encoding="utf-8")
         for ruim in ("[PO]", "{{OUTRO}}", '<a href="/nao-existe/">x</a>', '<a href="/faq/#nada">x</a>',
-                     '<img src="https://exemplo.com/x.png" alt="x">', "<script></script>"):
+                     '<img src="https://exemplo.com/x.png" alt="x" width="10" height="10">',
+                     '<img src="/assets/icone.png" width="10" height="10">',
+                     '<img src="/assets/icone.png" alt="x">',
+                     '<style>body{}</style>', '<p style="color:red">x</p>', "<script></script>"):
             faq.write_text(original.replace("</main>", ruim + "</main>"), encoding="utf-8")
             self.assertTrue(verificar.verificar(self.saida), ruim)
+        # Imagem decorativa com alt="" e dimensões explícitas é válida
+        faq.write_text(original.replace("</main>", '<img src="/assets/icone.png" width="16" height="16" alt=""></main>'),
+                       encoding="utf-8")
+        self.assertEqual([], verificar.verificar(self.saida))
+        # Recurso CSS apontando para arquivo inexistente é recusado
+        css = self.saida / "assets/site.css"
+        css_orig = css.read_text(encoding="utf-8")
+        css.write_text(css_orig + '\n.x { background: url("/assets/nao-existe.png"); }\n', encoding="utf-8")
+        self.assertTrue(verificar.verificar(self.saida))
+        css.write_text(css_orig, encoding="utf-8")
 
     def test_valores_ruins_nao_criam_a_pasta(self):
         for chave, ruim in (("ID_DO_EDITOR_ADMOB", "pub-3940256099942544"),

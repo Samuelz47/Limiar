@@ -12,7 +12,7 @@ python3 -m unittest discover -s site/tests     # testes do gerador e do verifica
 
 | Página | De onde sai |
 |---|---|
-| `/` | `ficha-da-loja.md`, "Descrição longa" |
+| `/` | `ficha-da-loja.md`, "Descrição longa" + cena da floresta, telas do app (`art/loja/site/`) e avatares (`mobile/assets/clareira/`) |
 | `/termos/` | `termos.md` |
 | `/privacidade/` | `politica-de-privacidade.md` |
 | `/faq/` | `faq.md` |
@@ -20,7 +20,7 @@ python3 -m unittest discover -s site/tests     # testes do gerador e do verifica
 | `/contato/` | `termos.md`, abertura (nome e e-mail) |
 | `/app-ads.txt` | `build.py` |
 
-Imagens e fontes são cópias das que o app já usa (`mobile/assets/`, licenças em `mobile/assets/LICENSES.md`).
+Imagens e fontes são cópias das que o app já usa (`mobile/assets/`, licenças em `mobile/assets/LICENSES.md`) e das capturas em `art/loja/site/`.
 
 ## Marcadores (preencher só na VPS)
 
