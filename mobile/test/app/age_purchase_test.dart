@@ -194,7 +194,7 @@ void main() {
 
   Future<void> openChips(WidgetTester tester) async {
     await network(tester, () => services.hub!.status == HubStatus.connected);
-    await tester.tap(find.text('LOJA'));
+    await tester.tap(find.text('Loja'));
     await tester.pump();
     await tapKey(tester, 'shop-tab-chips');
     await network(tester, () => shown('chips-buy-chips_5k'));

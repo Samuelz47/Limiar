@@ -207,13 +207,13 @@ void main() {
 
     test('vez de outro', () {
       final s = d(turn: turn, name: 'Corvo_221');
-      expect(s.text, 'VEZ DE CORVO_221');
+      expect(s.text, 'Vez de Corvo_221');
       expect(s.deadline, 123);
       expect(s.mine, isFalse);
     });
     test('sua vez', () {
       final s = d(turn: turn, you: 2);
-      expect(s.text, 'SUA VEZ');
+      expect(s.text, 'Sua vez');
       expect(s.mine, isTrue);
     });
     test('janela de revelação: escolher × esperar (P-55, D-049)', () {
@@ -224,7 +224,7 @@ void main() {
         yourChoice: RevealChoiceDto(slot: null),
       );
       final pick = d(reveal: choosing);
-      expect(pick.text, 'ESCOLHA A CARTA PARA MOSTRAR');
+      expect(pick.text, 'Escolha a carta para mostrar');
       expect(pick.mine, isTrue);
       expect(pick.deadline, 99);
 
@@ -234,7 +234,7 @@ void main() {
         readySeats: <int>[],
         yourChoice: RevealChoiceDto(slot: 1),
       );
-      expect(d(reveal: chosen).text, 'AGUARDANDO OS OUTROS JOGADORES');
+      expect(d(reveal: chosen).text, 'Aguardando os outros jogadores');
 
       // `yourChoice == null`: fora da mão
       const out = RevealWindowDto(
@@ -242,16 +242,16 @@ void main() {
         readySeats: <int>[],
         yourChoice: null,
       );
-      expect(d(reveal: out).text, 'AGUARDANDO A PRÓXIMA MÃO');
+      expect(d(reveal: out).text, 'Aguardando a próxima mão');
       expect(
         d(reveal: choosing, inHand: false).text,
-        'AGUARDANDO A PRÓXIMA MÃO',
+        'Aguardando a próxima mão',
       );
     });
     test('sem turno', () {
-      expect(d(phase: 'WaitingForPlayers').text, 'AGUARDANDO JOGADORES');
-      expect(d(phase: 'Showdown').text, 'FIM DA MÃO');
-      expect(d(status: SeatStatus.folded).text, 'VOCÊ DESISTIU');
+      expect(d(phase: 'WaitingForPlayers').text, 'Aguardando jogadores');
+      expect(d(phase: 'Showdown').text, 'Fim da mão');
+      expect(d(status: SeatStatus.folded).text, 'Você desistiu');
       expect(d(phase: 'Showdown').deadline, isNull);
     });
   });

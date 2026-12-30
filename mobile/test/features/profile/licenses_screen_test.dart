@@ -280,8 +280,11 @@ void main() {
         ),
       ),
     );
-    for (final text in <String>['PERFIL', 'LICENÇAS']) {
-      await tester.tap(find.text(text));
+    for (final target in <Finder>[
+      find.byKey(const Key('lobby-profile')),
+      find.text('LICENÇAS'),
+    ]) {
+      await tester.tap(target);
       await tester.pump();
     }
     expect(find.byType(LicensesScreen), findsOneWidget);

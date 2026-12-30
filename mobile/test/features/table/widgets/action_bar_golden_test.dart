@@ -87,8 +87,10 @@ void main() {
             actionHarness(state: state, commands: FakeCommands()),
           );
           await settleImages(tester);
+          await tester.pump(const Duration(milliseconds: 230)); // o sheet sobe
           if (act != null) await act(tester);
           await settleImages(tester);
+          await tester.pump(const Duration(milliseconds: 230)); // o sheet sobe
           expect(tester.takeException(), isNull);
           await expectLater(
             find.byKey(const Key('table-screen')),
@@ -127,6 +129,7 @@ void main() {
         actionHarness(state: s, commands: FakeCommands()),
       );
       await settleImages(tester);
+      await tester.pump(const Duration(milliseconds: 230)); // o sheet sobe
       expect(tester.takeException(), isNull);
       await expectLater(
         find.byKey(const Key('table-screen')),

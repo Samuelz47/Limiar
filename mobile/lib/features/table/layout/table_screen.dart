@@ -10,13 +10,16 @@ import '../../../app/theme/tokens.dart';
 import '../../../app/theme/typography.dart';
 import '../../../contracts/contracts.dart';
 import '../../../core/pixel/pixel.dart';
-import '../../lobby/rooms.dart';
+import '../../profile/equipped_store.dart' show TableThemeScope;
+import '../background/table_backdrop.dart';
+import '../fx/draw_flight.dart';
 import '../fx/fx_overlay.dart';
 import '../fx/table_fx.dart';
 import '../state/table_store.dart';
 import '../widgets/action_bar.dart';
 import '../widgets/action_bar_controller.dart';
 import '../widgets/bet_sheet.dart';
+import '../widgets/clareira.dart';
 import '../widgets/leave_confirm.dart';
 import '../widgets/settings_sheet.dart';
 import 'hand_fan.dart';
@@ -45,19 +48,17 @@ final tableSeatingProvider = Provider<TableSeating?>(
   ),
 );
 
-/// Sala e ante da mesa (`tier` do snapshot): só texto da barra superior.
+/// Ante da mesa, na barra superior. O nome da sala não aparece (D-299).
 final _tableTitleProvider = Provider<String?>(
   (ref) => ref.watch(
     tableStoreProvider.select((s) {
       if (s == null) return null;
-      final room = kRooms.where((r) => r.tier == s.view.tier);
-      final name = room.isEmpty ? s.view.tier : room.first.name;
-      return '${name.toUpperCase()} · ANTE ${s.view.ante}';
+      return 'Ante ${formatChips(s.view.ante)}';
     }),
   ),
 );
 
-class TableScreen extends ConsumerWidget {
+class TableScreen extends ConsumerStatefulWidget {
   const TableScreen({
     super.key,
     this.onLeave,
@@ -88,7 +89,22 @@ class TableScreen extends ConsumerWidget {
   final bool noticeOpen;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TableScreen> createState() => _TableScreenState();
+}
+
+class _TableScreenState extends ConsumerState<TableScreen> {
+  /// Onde está o baralho, para o voo das cartas.
+  final GlobalKey _deck = GlobalKey(debugLabel: 'deck');
+
+  VoidCallback? get onLeave => widget.onLeave;
+  String? get error => widget.error;
+  Widget? get actionBar => widget.actionBar;
+  ValueChanged<int>? get onCardTap => widget.onCardTap;
+  bool get covered => widget.covered;
+  bool get noticeOpen => widget.noticeOpen;
+
+  @override
+  Widget build(BuildContext context) {
     final seating = ref.watch(tableSeatingProvider);
     final title = ref.watch(_tableTitleProvider);
     // o erro do lobby (sair da mesa) tem prioridade sobre o toast do último comando
@@ -131,8 +147,8 @@ class TableScreen extends ConsumerWidget {
     );
     final seatHeight = OpponentSeat.heightDp(context);
 
-    // Pontos de partida/chegada das fichas: o centro do assento no arco, a coluna do stack na
-    // sua mão e o pote no centro. Mesma geometria do `TableLayout` (mesmo tamanho de tela).
+    // Pontos de partida/chegada das fichas: o centro do assento, a sua linha (nome e stack) e o
+    // pote. Mesma geometria do `TableLayout` (mesmo tamanho de tela).
     Offset? anchorFor(int? seat, Size size) {
       final r = TableGeometry.regions(
         size: size,
@@ -140,13 +156,13 @@ class TableScreen extends ConsumerWidget {
         grid: grid,
       );
       if (seat == null) {
-        return Offset(r.center.center.dx, r.center.bottom - grid.toDp(8));
+        return Offset(
+          r.center.center.dx,
+          (r.opponents.bottom + r.center.bottom) / 2,
+        );
       }
       if (seat == seating.you) {
-        return Offset(
-          r.hand.right - grid.toDp(HandInfo.widthAp ~/ 2 + Spacing.s2),
-          r.hand.center.dy,
-        );
+        return Offset(r.hand.center.dx, r.hand.bottom - grid.toDp(8));
       }
       for (final p in placements) {
         if (p.seat == seat) {
@@ -155,6 +171,7 @@ class TableScreen extends ConsumerWidget {
             opponents: r.opponents,
             grid: grid,
             seatHeight: seatHeight,
+            screenHeight: size.height,
           ).center;
         }
       }
@@ -167,28 +184,31 @@ class TableScreen extends ConsumerWidget {
       noticeOpen: noticeOpen,
       child: TableFx(
         overlay: FxOverlay(anchorFor: anchorFor),
-        child: _table(
-          context,
-          topBar: topBar,
-          placements: placements,
-          seatHeight: seatHeight,
-          message: message,
-          grid: grid,
+        child: DeckAnchor(
+          deckKey: _deck,
+          child: _table(
+            context,
+            topBar: topBar,
+            placements: placements,
+            seatHeight: seatHeight,
+            message: message,
+            grid: grid,
+          ),
         ),
       ),
     );
   }
 
-  Widget _loading(Widget topBar) => ColoredBox(
+  Widget _loading(Widget topBar) => TableBackdrop(
     key: const Key('table-loading'),
-    color: LimiarColors.felt900,
+    sku: TableThemeScope.of(context).sku,
     child: SafeArea(
       child: Column(
         children: <Widget>[
           SizedBox(height: kMinTouchTargetDp, child: topBar),
           Expanded(
             child: Center(
-              child: Text('Sincronizando a mesa...', style: LimiarText.caption),
+              child: Text('Sincronizando a mesa...', style: Clareira.text(17)),
             ),
           ),
         ],
@@ -218,7 +238,7 @@ class TableScreen extends ConsumerWidget {
                   child: OpponentSeat(seat: p.seat),
                 ),
             ],
-            center: const TableCenter(),
+            center: (potTop) => TableCenter(potTop: potTop),
             hand: _Hand(onCardTap: onCardTap),
             turnStrip: const TurnStrip(),
             turnStripHeight: turnStripHeightDp(context),

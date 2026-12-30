@@ -1,7 +1,7 @@
 name: limiar
 description: Limiar - app mobile (Flutter). Renderiza estado do servidor e envia intencoes.
 publish_to: "none"
-version: 0.1.0+1
+version: 0.1.1+3
 
 environment:
   sdk: ">=3.13.0 <4.0.0"
@@ -50,13 +50,9 @@ flutter:
     # Texto das licenças das fontes (SIL OFL 1.1), mostrado em Perfil > Licenças (P-65).
     - assets/fonts/OFL-PixelifySans.txt
     - assets/fonts/OFL-Silkscreen.txt
+    - assets/clareira/
     - assets/sprites/faces/
     - assets/sprites/backs/
-    - assets/sprites/avatars/
-    - assets/sprites/chips/
-    - assets/sprites/icons/
-    - assets/sprites/fx/
-    - assets/sprites/table/
     - assets/sprites/brand/
     - assets/sprites/rewards/
     # Prints do próprio app no tutorial (docs/05 §4.11.3, M4-T52).

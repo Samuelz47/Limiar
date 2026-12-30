@@ -12,6 +12,7 @@ import '../../../app/theme/motion.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../app/theme/typography.dart';
 import '../../../core/pixel/pixel.dart';
+import '../widgets/clareira.dart';
 import 'juice_cues.dart';
 import 'table_fx.dart';
 
@@ -26,12 +27,11 @@ abstract final class FxKeys {
   static const Key toast = Key('fx-toast');
 }
 
-/// Sprite da ficha que voa (`docs/05` §3.3: `chip_gold_top`, 12×12 ap).
-const String kFlyingChipSprite = 'assets/sprites/chips/chip_gold_top.png';
+/// Ficha que voa (12×12 ap): a mesma da interface.
+const String kFlyingChipSprite = 'assets/clareira/ficha.png';
 const int kFlyingChipAp = 12;
 
-/// Faísca da vitória (5×5 ap).
-const String kSparkSprite = 'assets/sprites/fx/spark.png';
+/// Faísca da vitória (5×5 ap), desenhada em código.
 const int kSparkAp = 5;
 
 /// Vida das faíscas e do toast.
@@ -189,7 +189,20 @@ class FxOverlayState extends State<FxOverlay>
           if (t <= 0) continue;
           final p = _arc(from, to, Curves.easeInOut.transform(t), grid.ap);
           children.add(
-            _sprite(FxKeys.chip, kFlyingChipSprite, p, chip, grid.ap),
+            _centered(
+              p,
+              chip,
+              grid.ap,
+              Image.asset(
+                kFlyingChipSprite,
+                key: FxKeys.chip,
+                fit: BoxFit.contain,
+                // 64 px que encolhem: `none` comeria linhas do desenho
+                filterQuality: FilterQuality.medium,
+                gaplessPlayback: true,
+                excludeFromSemantics: true,
+              ),
+            ),
           );
         }
         if (pot != null) {
@@ -200,13 +213,17 @@ class FxOverlayState extends State<FxOverlay>
             final d = grid.toDp(s.speedAp) * Curves.easeOut.transform(t);
             final p = pot + Offset(math.cos(s.angle), math.sin(s.angle)) * d;
             children.add(
-              _sprite(
-                FxKeys.spark,
-                kSparkSprite,
+              _centered(
                 p,
                 spark,
                 grid.ap,
-                opacity: 1 - t,
+                Opacity(
+                  opacity: 1 - t,
+                  child: CustomPaint(
+                    key: FxKeys.spark,
+                    painter: _SparkPainter(grid.ap),
+                  ),
+                ),
               ),
             );
           }
@@ -247,36 +264,40 @@ class FxOverlayState extends State<FxOverlay>
     return a * (u * u) + c * (2 * u * t) + b * (t * t);
   }
 
-  /// Sprite centrado em [p], com o canto em múltiplo de 1 ap.
-  static Widget _sprite(
-    Key key,
-    String asset,
-    Offset p,
-    double side,
-    double ap, {
-    double opacity = 1,
-  }) {
-    final left = ((p.dx - side / 2) / ap).roundToDouble() * ap;
-    final top = ((p.dy - side / 2) / ap).roundToDouble() * ap;
-    return Positioned(
-      left: left,
-      top: top,
-      width: side,
-      height: side,
-      child: Opacity(
-        opacity: opacity,
-        child: Image.asset(
-          asset,
-          key: key,
-          width: side,
-          height: side,
-          fit: BoxFit.fill,
-          filterQuality: FilterQuality.none,
-          isAntiAlias: false,
-          gaplessPlayback: true,
-          excludeFromSemantics: true,
-        ),
-      ),
-    );
+  /// [child] centrado em [p], com o canto em múltiplo de 1 ap.
+  static Widget _centered(Offset p, double side, double ap, Widget child) =>
+      Positioned(
+        left: ((p.dx - side / 2) / ap).roundToDouble() * ap,
+        top: ((p.dy - side / 2) / ap).roundToDouble() * ap,
+        width: side,
+        height: side,
+        child: child,
+      );
+}
+
+/// Estrela de quatro pontas: braços dourados de 1 ap e miolo claro.
+class _SparkPainter extends CustomPainter {
+  const _SparkPainter(this.ap);
+
+  final double ap;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final gold = Paint()
+      ..color = Clareira.gold
+      ..isAntiAlias = false;
+    final mid = (size.width / ap ~/ 2) * ap;
+    canvas
+      ..drawRect(Rect.fromLTWH(mid, 0, ap, size.height), gold)
+      ..drawRect(Rect.fromLTWH(0, mid, size.width, ap), gold)
+      ..drawRect(
+        Rect.fromLTWH(mid, mid, ap, ap),
+        Paint()
+          ..color = Clareira.cream
+          ..isAntiAlias = false,
+      );
   }
+
+  @override
+  bool shouldRepaint(_SparkPainter old) => ap != old.ap;
 }

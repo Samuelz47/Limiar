@@ -373,24 +373,16 @@ void main() {
     await live.close(tester);
   });
 
-  testWidgets('barra superior: som liga/desliga; ajustes abrem o sheet', (
-    tester,
-  ) async {
+  testWidgets('barra superior: ajustes abrem o sheet', (tester) async {
     final live = _Live();
     await live.mount(tester);
     live.events.add(fixtureEvents('03-showdown-sem-apostas').first);
     await tester.pump();
     final c = live.container(tester);
-    expect(find.byKey(const Key('icon-sound_on')), findsOneWidget);
-
-    await tester.tap(find.byKey(SettingsKeys.soundToggle));
-    await tester.pump();
-    expect(c.read(juiceSettingsProvider).sound, isFalse);
-    expect(find.byKey(const Key('icon-sound_off')), findsOneWidget);
-    await tester.tap(find.byKey(SettingsKeys.soundToggle));
-    await tester.pump();
-    expect(c.read(juiceSettingsProvider).sound, isTrue);
-
+    expect(
+      tester.getSize(find.byKey(SettingsKeys.open)).height,
+      greaterThanOrEqualTo(48),
+    );
     live.sfx.played.clear();
     await tester.tap(find.byKey(SettingsKeys.open));
     await tester.pump();
@@ -446,11 +438,7 @@ void main() {
         scoped(
           controller(h),
           Center(
-            child: ActionButton(
-              label: 'PUXAR',
-              icon: 'hit',
-              onTap: () => taps++,
-            ),
+            child: ActionButton(label: 'PUXAR', onTap: () => taps++),
           ),
         ),
       );

@@ -29,11 +29,11 @@ List<SeatCard> _cards(
     (value: values[i], origin: i == 0 ? CardOrigin.reveal : CardOrigin.hit),
 ];
 
-Rect _rect(SeatCardSlot s) => Rect.fromLTWH(
+Rect _rect(SeatCardSlot s, {bool large = false}) => Rect.fromLTWH(
   s.left.toDouble(),
   s.top.toDouble(),
   s.width.toDouble(),
-  kSeatCardHeightAp.toDouble(),
+  (large ? kLargeSeatCardHeightAp : kSeatCardHeightAp).toDouble(),
 );
 
 /// Valores de teste: tudo positivo, tudo −1, −1 alternado e um baralho misto.
@@ -53,7 +53,8 @@ void _check(List<SeatCard> cards) {
   expect(plan.slots.length, cards.length, reason: reason);
   final placed = <(bool, Rect)>[
     for (var i = 0; i < cards.length; i++)
-      if (plan.slots[i] case final slot?) (cards[i].value == null, _rect(slot)),
+      if (plan.slots[i] case final slot?)
+        (cards[i].value == null, _rect(slot, large: plan.large)),
     if (plan.overflowSlot case final slot?) (false, _rect(slot)),
   ];
   for (var i = 0; i < placed.length; i++) {
@@ -225,58 +226,44 @@ void main() {
         expect(lefts[1], lessThan(lefts[0]));
         expect(lefts[0], lessThan(lefts[2]));
         expect(lefts[2], lessThan(lefts[3]));
-        expect(plan.slots.map((s) => s!.top).toSet(), <int>{5});
+        expect(plan.slots.map((s) => s!.top).toSet(), hasLength(1));
+        expect(plan.large, isTrue);
       },
     );
 
-    test('a fileira única fica abaixo do avatar e do anel', () {
-      expect(
-        SeatMetrics.cardsTopAp + kSeatCardRowAp ~/ 2,
-        greaterThan(SeatMetrics.ringAp),
-      );
-    });
-
     test('sem caber numa fileira, as compradas descem', () {
-      final plan = SeatCardsPlan.of(_cards(2, <int>[3, -1, -1, -1]));
-      expect(plan.slots.map((s) => s!.top), <int>[0, 0, 0, 10, 10, 10]);
+      final plan = SeatCardsPlan.of(
+        _cards(2, <int>[3, ...List<int>.filled(5, -1)]),
+      );
+      expect(plan.slots.map((s) => s!.top), <int>[0, 0, 0, 10, 10, 10, 10, 10]);
     });
 
     test('`+k` resume as compradas mais antigas', () {
-      final plan = SeatCardsPlan.of(_cards(2, List<int>.filled(12, 1)));
+      final plan = SeatCardsPlan.of(_cards(2, List<int>.filled(18, 1)));
       expect(plan.overflow, 7);
       final bought = plan.slots.skip(3).toList();
       expect(bought.take(plan.overflow), everyElement(isNull));
       expect(bought.skip(plan.overflow), everyElement(isNotNull));
     });
 
-    test('mínimo à mostra com 2 fechadas, até 14 abertas e até 7 "−1"', () {
+    test('mínimo à mostra com 2 fechadas, até 23 abertas e até 7 "−1"', () {
       var least = 99;
-      var leastHuge = 99;
-      var leastPositive = 99;
-      for (var open = 1; open <= 14; open++) {
-        for (var mask = 0; mask < (1 << open); mask++) {
-          final minus = mask.toRadixString(2).replaceAll('0', '').length;
-          if (minus > 7) continue;
-          final plan = SeatCardsPlan.of(
-            _cards(2, <int>[
-              for (var i = 0; i < open; i++) mask & (1 << i) != 0 ? -1 : 3,
-            ]),
-          );
-          if (plan.overflow > 0) {
-            expect(open, greaterThan(5), reason: 'até 5 à mostra nada some');
-            if (plan.overflow < 10) {
-              least = math.min(least, open - plan.overflow);
-            } else {
-              leastHuge = math.min(leastHuge, open - plan.overflow);
-            }
-            if (minus == 0) leastPositive = open - plan.overflow;
+      for (var open = 1; open <= 23; open++) {
+        for (var minus = 0; minus <= math.min(7, open); minus++) {
+          for (final values in <List<int>>[
+            for (final first in <bool>[true, false])
+              <int>[
+                for (var i = 0; i < open; i++)
+                  (first ? i < minus : i >= open - minus) ? -1 : 3,
+              ],
+          ]) {
+            final plan = SeatCardsPlan.of(_cards(2, values));
+            if (plan.overflow == 0) continue;
+            least = math.min(least, open - plan.overflow);
           }
         }
       }
-      expect(leastPositive, 5);
-      expect(least, 4);
-      // `+k` de dois dígitos: só a partir de 12 à mostra
-      expect(leastHuge, 2);
+      expect(least, 8);
     });
   });
 
@@ -334,7 +321,7 @@ void main() {
         _hidden,
         _hidden,
         _open(5, CardOrigin.reveal),
-        for (var i = 0; i < 10; i++) _open(i.isEven ? 1 : -1),
+        for (var i = 0; i < 20; i++) _open(i.isEven ? 1 : -1),
       ]),
       'desistido': _allSeats(<CardDto>[
         _hidden,
@@ -446,7 +433,7 @@ void main() {
       final handle = tester.ensureSemantics();
       await pump(tester, cases['mistas_resumidas']!);
       expect(
-        find.bySemanticsLabel(RegExp('2 fechadas, 11 à mostra')),
+        find.bySemanticsLabel(RegExp('2 fechadas, 21 à mostra')),
         findsNWidgets(5),
       );
       await pump(tester, cases['fechadas']!);

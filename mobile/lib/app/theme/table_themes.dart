@@ -1,6 +1,6 @@
 import 'dart:ui' show Color;
 
-/// Tema de mesa (cosmético `table_theme`, `docs/05` §2.2): troca **só** as cores. As três
+/// Tema de mesa (cosmético `table_theme`, `docs/05` §2.2): o SKU seleciona o cenário. As três
 /// primeiras alimentam os uniforms `uColorDeep/Mid/Hi` do shader (M3-T9) e a quarta tinge a borda.
 final class TableThemeData {
   const TableThemeData({
@@ -50,6 +50,7 @@ final class TableThemeData {
     borderTint: Color(0xFF5E4A8C),
   );
 
+  // Paletas do shader legado, ainda usadas pelo benchmark.
   static const List<TableThemeData> all = <TableThemeData>[
     graphite,
     nightNeon,
@@ -58,6 +59,21 @@ final class TableThemeData {
   ];
 
   /// Tema pelo SKU do catálogo (`02` §4); SKU desconhecido cai no padrão.
-  static TableThemeData bySku(String sku) =>
-      all.firstWhere((t) => t.sku == sku, orElse: () => graphite);
+  static TableThemeData bySku(String sku) => switch (sku) {
+    'theme_jade' => const TableThemeData(
+      sku: 'theme_jade',
+      deep: Color(0xff10291f),
+      mid: Color(0xff174738),
+      hi: Color(0xff327969),
+      borderTint: Color(0xff79ae86),
+    ),
+    'theme_spring' => const TableThemeData(
+      sku: 'theme_spring',
+      deep: Color(0xff06232b),
+      mid: Color(0xff084454),
+      hi: Color(0xff168584),
+      borderTint: Color(0xff63dcd4),
+    ),
+    _ => all.firstWhere((t) => t.sku == sku, orElse: () => graphite),
+  };
 }

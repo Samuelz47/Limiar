@@ -119,20 +119,20 @@ void main() {
         await settle();
         expectCentered(tester, find.byKey(const Key('lobby-scroll')));
         await check(tester, golden: goldens ? 'lobby' : null);
-        await tap(find.text('LOJA'));
+        await tap(find.text('Loja'));
         await check(tester, golden: goldens ? 'loja' : null);
-        for (final tab in <String>['VERSO', 'AVATAR']) {
+        for (final tab in <String>['Versos', 'Avatares']) {
           await tap(find.text(tab));
           await check(tester);
-          if (tab != 'VERSO') continue;
+          if (tab != 'Versos') continue;
           // D-244: a prévia tinha 96 dp de altura e achatava a carta, que no iPad tem 160.
           final back = tester.getSize(
             find.byKey(const Key('preview-back_waves')),
           );
           expect(back.height / back.width, closeTo(40 / 28, 0.01));
         }
-        await tap(find.text('VOLTAR'));
-        await tap(find.text('PERFIL'));
+        await tap(find.byKey(const Key('scene-back')));
+        await tap(find.byKey(const Key('lobby-profile')));
         expectCentered(tester, find.byKey(kAccountPanelKey));
         await check(tester, golden: goldens ? 'perfil' : null);
         await tap(find.bySemanticsLabel('Ajustes'));
@@ -152,7 +152,7 @@ void main() {
           screenHarness(RewardsScreen(controller: rewards, onBack: () {})),
         );
         await tester.pump();
-        expectCentered(tester, find.text('RESGATAR +300'));
+        expectCentered(tester, find.text('Resgatar +300'));
         await check(tester, golden: goldens ? 'recompensas' : null);
         await tester.pumpWidget(screenHarness(LicensesScreen(onBack: () {})));
         await tester.runAsync(() => Future<void>.delayed(Duration.zero));

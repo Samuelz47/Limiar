@@ -1,16 +1,23 @@
-/// Tela Lobby (`docs/05` §4.2): cartões de sala, seletor de buy-in e `JOGAR` na zona do polegar.
-/// Com o REST ligado (M4-T10), mostra o saldo do servidor (`PixelDigits`) e os atalhos Recompensas,
-/// Loja e Perfil; sem ele, só o fluxo de entrada.
+/// Tela Lobby (`docs/05` §4.2): logo e leque de cartas sobre o portal, faixa de entrada em fichas e
+/// `JOGAR`, que abre a escolha do valor. As faixas são as salas do servidor, sem o nome delas.
+/// Com o REST ligado (M4-T10), mostra perfil, saldo do servidor (`PixelDigits`), Loja e
+/// Recompensas; sem ele, só o fluxo de entrada.
 library;
+
+import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
 import '../../app/content_width.dart';
 import '../../app/theme/theme.dart';
 import '../../core/pixel/pixel.dart';
-import '../table/background/felt_background.dart';
+import '../../core/scenery.dart';
+import '../shop/chips_texts.dart' show fullChips;
 import '../table/widgets/card_sprite.dart';
 import '../profile/wallet_store.dart';
+import 'buy_in_picker.dart';
+import 'clareira.dart';
 import 'lobby_controller.dart';
 import 'queue_screen.dart';
 import 'rooms.dart';
@@ -72,11 +79,15 @@ class LobbyScreen extends StatefulWidget {
     required this.controller,
     this.rooms = kRooms,
     this.wallet,
+    this.displayName = '',
+    this.avatarSku,
     this.onRewards,
     this.onShop,
     this.onProfile,
+    this.onSettings,
     this.onClick,
     this.onTutorial,
+    this.canHandleBack,
     this.backSku = CardSprites.defaultBack,
   });
 
@@ -85,17 +96,27 @@ class LobbyScreen extends StatefulWidget {
 
   /// Saldo do servidor; sem ele, nada é mostrado.
   final WalletStore? wallet;
+
+  /// Nome e avatar do botão de Perfil.
+  final String displayName;
+  final String? avatarSku;
   final VoidCallback? onRewards;
   final VoidCallback? onShop;
   final VoidCallback? onProfile;
 
+  /// Abre o sheet de ajustes.
+  final VoidCallback? onSettings;
+
   /// `sfx_ui` (`docs/05` §6), uma vez por toque num botão habilitado.
   final VoidCallback? onClick;
 
-  /// Abre o "Como jogar" (`docs/05` §4.11), pelo `?` da linha do título.
+  /// Abre o "Como jogar" (`docs/05` §4.11).
   final VoidCallback? onTutorial;
 
-  /// Verso equipado, mostrado na tela de procura de mesa.
+  /// `false` enquanto houver algo por cima: o voltar do sistema não é do popup de entrada.
+  final bool Function()? canHandleBack;
+
+  /// Verso equipado, no leque e na tela de procura de mesa.
   final String backSku;
 
   @override
@@ -106,11 +127,14 @@ class _LobbyScreenState extends State<LobbyScreen> {
   late RoomConfig _room = widget.rooms.first;
   late int _buyIn = _room.minBuyIn;
 
+  /// O popup de entrada está aberto.
+  bool _picking = false;
+
   @override
   void didUpdateWidget(LobbyScreen old) {
     super.didUpdateWidget(old);
     if (identical(old.rooms, widget.rooms)) return;
-    // A lista do servidor chegou: mantém a sala escolhida (e o buy-in, se ainda couber).
+    // A lista do servidor chegou: mantém a faixa escolhida (e a entrada, se ainda couber).
     final same = widget.rooms.where((r) => r.tier == _room.tier);
     if (same.isEmpty) {
       _room = widget.rooms.first;
@@ -129,42 +153,142 @@ class _LobbyScreenState extends State<LobbyScreen> {
           action();
         };
 
-  void _pickRoom(RoomConfig r) {
+  /// Faixa vizinha, dando a volta nas pontas.
+  void _shiftRoom(int by) {
+    final rooms = widget.rooms;
+    final at = rooms.indexWhere((r) => r.tier == _room.tier);
     setState(() {
-      _room = r;
-      _buyIn = r.minBuyIn;
+      _room = rooms[(at + by) % rooms.length];
+      _buyIn = _room.minBuyIn;
     });
   }
 
-  /// `RECOMPENSAS`, `LOJA` e `PERFIL` acima do `JOGAR`, na zona do polegar.
-  Widget _shortcuts(bool busy) {
-    Widget button(String label, VoidCallback? onTap) => Expanded(
-      child: LobbyButton(label: label, onTap: _clicking(busy ? null : onTap)),
-    );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        children: <Widget>[
-          button('PRÊMIOS', widget.onRewards),
-          const SizedBox(width: 8),
-          button('LOJA', widget.onShop),
-          const SizedBox(width: 8),
-          button('PERFIL', widget.onProfile),
-        ],
-      ),
-    );
+  void _setPicking(bool open) => setState(() => _picking = open);
+
+  void _enter() {
+    _setPicking(false);
+    unawaited(widget.controller.join(_room.tier, _buyIn));
   }
 
   Widget _queue(LobbyController c) {
     return QueueScreen(
       content: QueueContent(
-        roomName: _room.name,
-        buyIn: _buyIn,
+        // o valor pedido, não o do seletor: `/api/rooms` pode responder com a fila aberta (SEC-2)
+        buyIn: c.requestedBuyIn,
         backSku: widget.backSku,
         error: c.error,
-        cancel: LobbyButton(
-          label: 'CANCELAR',
+        cancel: ClareiraButton(
+          label: 'Sair da fila',
           onTap: _clicking(c.phase == LobbyPhase.queued ? c.cancel : null),
+        ),
+      ),
+    );
+  }
+
+  Widget _home(LobbyController c, bool busy) {
+    final media = MediaQuery.of(context);
+    VoidCallback? tap(VoidCallback? action) => _clicking(busy ? null : action);
+    final canShift = widget.rooms.length > 1;
+    // tela alta: folga entre o "Como jogar" e o rodapé, para o leque ficar junto do portal
+    final slack = ((media.size.height - 640) * 0.5).clamp(0.0, 340.0);
+    return SafeArea(
+      child: ContentWidth(
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final width = box.maxWidth;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                _Header(
+                  wallet: widget.wallet,
+                  displayName: widget.displayName,
+                  avatarSku: widget.avatarSku,
+                  onProfile: tap(widget.onProfile),
+                  showProfile: widget.onProfile != null,
+                  onSettings: tap(widget.onSettings),
+                  showSettings: widget.onSettings != null,
+                ),
+                // esta parte encolhe e, em último caso, rola; o `JOGAR` e o rodapé ficam (P-443)
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, area) => SingleChildScrollView(
+                      key: const Key('lobby-scroll'),
+                      child: SizedBox(
+                        height: math.max(
+                          area.maxHeight,
+                          kMinTouchTargetDp + 48 + media.textScaler.scale(24),
+                        ),
+                        child: Column(
+                          children: <Widget>[
+                            Expanded(
+                              child: _Hero(
+                                width: width,
+                                backSku: widget.backSku,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            _RangeSelector(
+                              key: const Key('lobby-range'),
+                              room: _room,
+                              onPrevious: tap(
+                                canShift ? () => _shiftRoom(-1) : null,
+                              ),
+                              onNext: tap(
+                                canShift ? () => _shiftRoom(1) : null,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (c.error != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                    child: _ErrorBanner(text: c.error!),
+                  ),
+                const SizedBox(height: 6),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: width * 0.15),
+                  child: ClareiraButton(
+                    label: 'JOGAR',
+                    large: true,
+                    onTap: tap(() => _setPicking(true)),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                if (widget.onTutorial != null)
+                  Center(
+                    child: ClareiraTap(
+                      key: const Key('lobby-help'),
+                      label: 'Como jogar',
+                      onTap: tap(widget.onTutorial),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            const ClareiraIcon('ajuda', size: 20),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Como jogar',
+                              style: LimiarText.body.copyWith(fontSize: 18),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                SizedBox(height: slack),
+                if (widget.onShop != null || widget.onRewards != null)
+                  _Footer(
+                    onShop: tap(widget.onShop),
+                    onRewards: tap(widget.onRewards),
+                  ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -176,95 +300,32 @@ class _LobbyScreenState extends State<LobbyScreen> {
       listenable: widget.controller,
       builder: (context, _) {
         final c = widget.controller;
-        // na fila, a tela de procura toma o lugar do lobby (a sala e o buy-in escolhidos ficam)
+        // na fila, a tela de procura toma o lugar do lobby (a faixa e a entrada escolhidas ficam)
         if (c.phase == LobbyPhase.queued || c.phase == LobbyPhase.cancelling) {
           return _queue(c);
         }
-        final busy = c.phase != LobbyPhase.idle;
-        final enlarged = MediaQuery.textScalerOf(context).scale(1) > 1;
-        // tela baixa com texto ampliado: aperta o que não é toque, para o buy-in caber (P-462)
-        final compact = enlarged && MediaQuery.sizeOf(context).height < 700;
-        return FeltBackground(
-          intensity: FeltBackground.lobbyIntensity,
-          fallbackColor: LimiarColors.abyss,
-          child: SafeArea(
-            child: ContentWidth(
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: compact ? 8 : 16,
+        return PopScope(
+          canPop: !_picking,
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop || !_picking) return;
+            if (widget.canHandleBack?.call() ?? true) _setPicking(false);
+          },
+          child: Stack(
+            fit: StackFit.expand,
+            children: <Widget>[
+              const ColoredBox(color: LimiarColors.abyss),
+              const Scenery(scene: 'forest'),
+              _home(c, c.phase != LobbyPhase.idle),
+              if (_picking)
+                BuyInPicker(
+                  room: _room,
+                  value: _buyIn,
+                  onChanged: (v) => setState(() => _buyIn = v),
+                  onConfirm: _enter,
+                  onClose: () => _setPicking(false),
+                  onClick: widget.onClick,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    // a parte de cima rola só quando não cabe (360×640 com texto grande, ou com
-                    // o aviso de erro); o pé, com o `JOGAR`, fica sempre na tela (P-443)
-                    Expanded(
-                      child: SingleChildScrollView(
-                        key: const Key('lobby-scroll'),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: <Widget>[
-                            Row(
-                              children: <Widget>[
-                                Expanded(
-                                  child: Text(
-                                    'Limiar',
-                                    style: LimiarText.title,
-                                  ),
-                                ),
-                                if (widget.onTutorial != null) ...<Widget>[
-                                  _HelpButton(
-                                    onTap: _clicking(
-                                      busy ? null : widget.onTutorial,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                ],
-                                if (widget.wallet != null)
-                                  _Balance(wallet: widget.wallet!),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text('Escolha uma sala', style: LimiarText.caption),
-                            SizedBox(height: compact ? 8 : 16),
-                            for (final r in widget.rooms) ...<Widget>[
-                              _RoomCard(
-                                room: r,
-                                selected: r.tier == _room.tier,
-                                onTap: _clicking(
-                                  busy ? null : () => _pickRoom(r),
-                                ),
-                              ),
-                              SizedBox(height: compact ? 4 : 8),
-                            ],
-                            // folga só no texto 1,0: ampliado, ela faria a tela rolar (P-443)
-                            if (!enlarged) const SizedBox(height: 8),
-                            _BuyInSelector(
-                              room: _room,
-                              value: _buyIn,
-                              enabled: !busy,
-                              compact: compact,
-                              onChanged: (v) => setState(() => _buyIn = v),
-                              clicking: _clicking,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (c.error != null) _ErrorBanner(text: c.error!),
-                    if (widget.onShop != null) _shortcuts(busy),
-                    LobbyButton(
-                      label: 'JOGAR',
-                      style: PixelPanelStyle.primary,
-                      onTap: _clicking(
-                        busy ? null : () => c.join(_room.tier, _buyIn),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            ],
           ),
         );
       },
@@ -272,39 +333,83 @@ class _LobbyScreenState extends State<LobbyScreen> {
   }
 }
 
-/// `?` quadrado, com alvo de 48 dp, que abre o "Como jogar".
-class _HelpButton extends StatelessWidget {
-  const _HelpButton({required this.onTap});
+/// Perfil à esquerda; saldo e ajustes à direita.
+class _Header extends StatelessWidget {
+  const _Header({
+    required this.wallet,
+    required this.displayName,
+    required this.avatarSku,
+    required this.onProfile,
+    required this.showProfile,
+    required this.onSettings,
+    required this.showSettings,
+  });
 
-  final VoidCallback? onTap;
+  final WalletStore? wallet;
+  final String displayName;
+  final String? avatarSku;
+  final VoidCallback? onProfile;
+  final bool showProfile;
+  final VoidCallback? onSettings;
+  final bool showSettings;
 
   @override
   Widget build(BuildContext context) {
-    final style = onTap == null
-        ? PixelPanelStyle.disabled
-        : PixelPanelStyle.button;
-    return Semantics(
-      button: true,
-      enabled: onTap != null,
-      label: 'Como jogar',
-      excludeSemantics: true,
-      child: GestureDetector(
-        key: const Key('lobby-help'),
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: SizedBox.square(
-          dimension: kMinTouchTargetDp,
-          child: PixelPanel(
-            style: style,
-            paddingAp: 0,
-            child: Center(
-              child: Text(
-                '?',
-                style: LimiarText.button.copyWith(color: style.onFill),
+    final sku = avatarSku;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: !showProfile
+                ? const SizedBox(height: kMinTouchTargetDp)
+                : Align(
+                    alignment: Alignment.centerLeft,
+                    child: ClareiraTap(
+                      key: const Key('lobby-profile'),
+                      label: displayName.isEmpty
+                          ? 'Perfil'
+                          : 'Perfil de $displayName',
+                      onTap: onProfile,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          if (sku != null)
+                            Image.asset(
+                              portraitAsset(sku),
+                              width: 40,
+                              height: 40,
+                              filterQuality: FilterQuality.none,
+                              gaplessPlayback: true,
+                              excludeFromSemantics: true,
+                            ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: DigitText(
+                              displayName.isEmpty ? 'Perfil' : displayName,
+                              align: TextAlign.left,
+                              maxLines: 1,
+                              style: LimiarText.body,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+          ),
+          if (wallet != null) _Balance(wallet: wallet!),
+          if (showSettings)
+            ClareiraTap(
+              key: const Key('lobby-settings'),
+              label: 'Ajustes',
+              onTap: onSettings,
+              child: const Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: ClareiraIcon('ajustes', size: 28),
               ),
             ),
-          ),
-        ),
+        ],
       ),
     );
   }
@@ -325,11 +430,20 @@ class _Balance extends StatelessWidget {
         return Semantics(
           label: 'Saldo ${formatChips(b)} fichas',
           child: ExcludeSemantics(
-            child: PixelDigits.chips(
-              b,
-              key: const Key('lobby-balance'),
-              scale: 3,
-              color: LimiarColors.gold300,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                const SizedBox(width: 8),
+                const ClareiraIcon('ficha', size: 22),
+                const SizedBox(width: 6),
+                PixelDigits.chips(
+                  b,
+                  key: const Key('lobby-balance'),
+                  scale: 1,
+                  color: LimiarColors.gold300,
+                ),
+                const SizedBox(width: 8),
+              ],
             ),
           ),
         );
@@ -338,134 +452,247 @@ class _Balance extends StatelessWidget {
   }
 }
 
-class _RoomCard extends StatelessWidget {
-  const _RoomCard({
-    required this.room,
-    required this.selected,
-    required this.onTap,
-  });
+/// Logo no alto e leque de cartas embaixo, flutuando de leve. Encolhe quando falta altura.
+class _Hero extends StatefulWidget {
+  const _Hero({required this.width, required this.backSku});
 
-  final RoomConfig room;
-  final bool selected;
-  final VoidCallback? onTap;
+  final double width;
+  final String backSku;
 
   @override
-  Widget build(BuildContext context) {
-    final ante = Text(
-      'Ante ${formatChips(room.ante)}',
-      style: LimiarText.label.copyWith(
-        color: selected ? PixelPanelStyle.primary.onFill : LimiarColors.gold300,
-      ),
-    );
-    return Semantics(
-      button: true,
-      selected: selected,
-      label:
-          'Sala ${room.name}, ante ${room.ante}, '
-          'buy-in de ${room.minBuyIn} a ${room.maxBuyIn}',
-      excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: PixelPanel(
-          style: selected ? PixelPanelStyle.primary : PixelPanelStyle.surface,
-          paddingAp: Spacing.s3,
-          child: Row(
-            children: <Widget>[
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      room.name,
-                      style: LimiarText.body.copyWith(
-                        color: selected
-                            ? PixelPanelStyle.primary.onFill
-                            : LimiarColors.text100,
-                      ),
-                    ),
-                    Text(
-                      'Buy-in ${formatChips(room.minBuyIn)} a '
-                      '${formatChips(room.maxBuyIn)}',
-                      style: LimiarText.caption.copyWith(
-                        color: selected
-                            ? PixelPanelStyle.primary.onFill
-                            : LimiarColors.text300,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              ante,
-            ],
+  State<_Hero> createState() => _HeroState();
+}
+
+class _HeroState extends State<_Hero> with SingleTickerProviderStateMixin {
+  late final AnimationController _float = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 6),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // "Reduzir movimento" (`docs/05` §5.5): tudo parado.
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _float
+        ..stop()
+        ..value = 0;
+    } else if (!_float.isAnimating) {
+      _float.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _float.dispose();
+    super.dispose();
+  }
+
+  Widget _card(int? value, double width, double turn) {
+    final size = CardSize.normal.sizeDp(PixelGrid.of(context));
+    return Transform.rotate(
+      angle: turn * math.pi / 180,
+      alignment: Alignment.bottomCenter,
+      child: SizedBox(
+        width: width,
+        height: width * size.height / size.width,
+        child: FittedBox(
+          child: CardSprite(
+            size: CardSize.normal,
+            value: value,
+            backSku: widget.backSku,
           ),
         ),
       ),
     );
   }
-}
-
-class _BuyInSelector extends StatelessWidget {
-  const _BuyInSelector({
-    required this.room,
-    required this.value,
-    required this.enabled,
-    required this.onChanged,
-    required this.clicking,
-    required this.compact,
-  });
-
-  final RoomConfig room;
-  final int value;
-  final bool enabled;
-
-  /// Rótulo e valor na mesma linha, com o valor menor (P-462).
-  final bool compact;
-  final ValueChanged<int> onChanged;
-  final VoidCallback? Function(VoidCallback?) clicking;
 
   @override
   Widget build(BuildContext context) {
-    final presets = room.buyInPresets;
-    const names = <String>['MÍN', 'MEIO', 'MÁX'];
-    final label = Text('Buy-in', style: LimiarText.caption);
-    final chosen = Semantics(
-      label: 'Buy-in escolhido ${formatChips(value)}',
-      child: ExcludeSemantics(
-        child: PixelDigits.chips(value, scale: compact ? 3 : 4),
-      ),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        if (compact)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: <Widget>[label, chosen],
-          )
-        else ...<Widget>[
-          label,
-          const SizedBox(height: 4),
-          Center(child: chosen),
-        ],
-        SizedBox(height: compact ? 4 : 8),
-        Row(
-          children: <Widget>[
-            for (var i = 0; i < presets.length; i++) ...<Widget>[
-              if (i > 0) const SizedBox(width: 8),
-              Expanded(
-                child: LobbyButton(
-                  label: names[i],
-                  style: presets[i] == value
-                      ? PixelPanelStyle.primary
-                      : PixelPanelStyle.button,
-                  onTap: clicking(enabled ? () => onChanged(presets[i]) : null),
+    return LayoutBuilder(
+      builder: (context, box) {
+        const sway = 6.0;
+        final logo = widget.width * 0.67;
+        final card = widget.width * 0.19;
+        // 1,43 é a proporção da carta; o resto é a sobra das duas inclinadas
+        final need = logo / 4 + card * 1.6 + 4 * sway;
+        final k = (box.maxHeight / need).clamp(0.0, 1.0);
+        final fanWidth = card * k * 3.2;
+        return ClipRect(
+          clipBehavior: k < 0.4 ? Clip.hardEdge : Clip.none,
+          child: AnimatedBuilder(
+            animation: _float,
+            builder: (context, child) {
+              final t = _float.value * 2 * math.pi;
+              return Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.topCenter,
+                children: <Widget>[
+                  Positioned(
+                    top: k * sway * (1 - math.sin(t)),
+                    child: LimiarLogo(width: logo * k),
+                  ),
+                  Positioned(
+                    bottom: k * sway * (1 + math.sin(t + 1.9)),
+                    child: child!,
+                  ),
+                ],
+              );
+            },
+            child: ExcludeSemantics(
+              child: SizedBox(
+                key: const Key('lobby-fan'),
+                width: fanWidth,
+                height: card * k * 1.6,
+                child: Stack(
+                  alignment: Alignment.bottomCenter,
+                  children: <Widget>[
+                    Align(
+                      alignment: const Alignment(-0.35, 1),
+                      child: _card(2, card * k, -23),
+                    ),
+                    Align(
+                      alignment: const Alignment(0.35, 1),
+                      child: _card(5, card * k, 23),
+                    ),
+                    Padding(
+                      padding: EdgeInsets.only(bottom: card * k * 0.17),
+                      child: _card(null, card * k, 0),
+                    ),
+                  ],
                 ),
               ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// `◀ 200 – 1.000 ▶`: a faixa de entrada da sala, sem o nome dela.
+class _RangeSelector extends StatelessWidget {
+  const _RangeSelector({
+    super.key,
+    required this.room,
+    required this.onPrevious,
+    required this.onNext,
+  });
+
+  final RoomConfig room;
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
+
+  Widget _arrow(Key key, String label, VoidCallback? onTap, bool flip) =>
+      ClareiraTap(
+        key: key,
+        label: label,
+        onTap: onTap,
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Transform.flip(
+            flipX: flip,
+            child: const ClareiraIcon('seta', size: 24),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final low = fullChips(room.minBuyIn);
+    final high = fullChips(room.maxBuyIn);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        ExcludeSemantics(
+          child: Text(
+            'Entrada em fichas',
+            style: LimiarText.body.copyWith(fontSize: 18),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Row(
+            children: <Widget>[
+              _arrow(
+                const Key('lobby-range-previous'),
+                'Faixa anterior',
+                onPrevious,
+                true,
+              ),
+              Expanded(
+                child: Semantics(
+                  liveRegion: true,
+                  label: 'Entrada de $low a $high fichas',
+                  excludeSemantics: true,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: DigitText(
+                      '$low – $high',
+                      style: LimiarText.title.copyWith(
+                        fontSize: 22,
+                        color: LimiarColors.gold300,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              _arrow(
+                const Key('lobby-range-next'),
+                'Próxima faixa',
+                onNext,
+                false,
+              ),
             ],
-          ],
+          ),
         ),
       ],
+    );
+  }
+}
+
+/// Loja e Recompensas, na zona do polegar.
+class _Footer extends StatelessWidget {
+  const _Footer({required this.onShop, required this.onRewards});
+
+  final VoidCallback? onShop;
+  final VoidCallback? onRewards;
+
+  Widget _item(String icon, String label, VoidCallback? onTap) => Expanded(
+    child: ClareiraTap(
+      label: label,
+      onTap: onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          ClareiraIcon(icon, size: 36),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(label, style: LimiarText.body),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final line = LimiarColors.gold700.withAlpha(0xAA);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(24, 0, 24, 6),
+      padding: const EdgeInsets.only(top: 6),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: line, width: 2)),
+      ),
+      child: Row(
+        children: <Widget>[
+          _item('loja', 'Loja', onShop),
+          Container(width: 2, height: 48, color: line),
+          _item('bau', 'Recompensas', onRewards),
+        ],
+      ),
     );
   }
 }

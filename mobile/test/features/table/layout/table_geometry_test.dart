@@ -61,27 +61,31 @@ void main() {
       expect(TableGeometry.slotsFor(2), <int>[2, 4]);
     });
 
-    test('colunas dos assentos nunca se sobrepõem na horizontal', () {
+    test('três colunas: nenhum assento encosta em outro', () {
       const grid = PixelGridData(artScale: 4, devicePixelRatio: 2);
-      const region = Rect.fromLTWH(0, 100, 360, 180);
+      const region = Rect.fromLTRB(0, 72, 360, 330);
       final rects = <Rect>[
         for (var s = 1; s <= 5; s++)
           TableGeometry.slotRect(
             slot: s,
             opponents: region,
             grid: grid,
-            seatHeight: 140,
+            seatHeight: 106,
+            screenHeight: 640,
           ),
       ];
-      for (var i = 0; i < 4; i++) {
-        expect(rects[i].right, lessThanOrEqualTo(rects[i + 1].left));
+      for (var i = 0; i < 5; i++) {
+        for (var j = i + 1; j < 5; j++) {
+          expect(rects[i].overlaps(rects[j]), isFalse, reason: '$i/$j');
+        }
+        expect(rects[i].top, greaterThanOrEqualTo(region.top));
+        expect(rects[i].bottom, lessThanOrEqualTo(region.bottom + 1e-6));
       }
-      // laterais mais baixas que o topo
-      expect(rects[0].top, greaterThan(rects[2].top));
+      // o topo é o mais alto, depois os cantos e as laterais; os lados são simétricos
+      expect(rects[2].top, lessThan(rects[1].top));
+      expect(rects[1].top, lessThan(rects[0].top));
       expect(rects[4].top, rects[0].top);
-      for (final r in rects) {
-        expect(r.bottom, lessThanOrEqualTo(region.bottom));
-      }
+      expect(rects[3].top, rects[1].top);
     });
   });
 
@@ -106,7 +110,10 @@ void main() {
           // empilhadas, sem buraco nem sobreposição, dentro da área útil
           expect(r.topBar.top, r.usable.top);
           expect(r.opponents.top, closeTo(r.topBar.bottom, 1e-6));
-          expect(r.center.top, closeTo(r.opponents.bottom, 1e-6));
+          // o centro divide a altura com as laterais do arco
+          expect(r.center.top, greaterThanOrEqualTo(r.topBar.bottom));
+          expect(r.center.top, lessThan(r.opponents.bottom));
+          expect(r.opponents.bottom, lessThan(r.center.bottom));
           expect(r.hand.top, closeTo(r.center.bottom, 1e-6));
           expect(r.actions.top, closeTo(r.hand.bottom, 1e-6));
           expect(r.actions.bottom, closeTo(r.usable.bottom, 1e-6));
@@ -122,7 +129,7 @@ void main() {
       );
     }
 
-    test('percentuais de docs/05 §4 em tela alta (sem mínimos ativos)', () {
+    test('tela alta: as faixas se ancoram no cenário', () {
       const size = Size(430, 1200);
       final grid = PixelGridData.fromPhysicalWidth(430 * 3, 3);
       final r = TableGeometry.regions(
@@ -130,13 +137,13 @@ void main() {
         padding: EdgeInsets.zero,
         grid: grid,
       );
-      expect(r.topBar.height / 1200, closeTo(0.06, 0.001));
-      expect(r.hand.height / 1200, closeTo(0.22, 0.001));
-      expect(r.actions.height / 1200, closeTo(0.26, 0.001));
+      expect(r.opponents.bottom / 1200, closeTo(0.516, 0.001));
+      expect(r.hand.top / 1200, closeTo(0.585, 0.001));
+      expect(r.actions.height / 1200, closeTo(0.16, 0.001));
     });
   });
 
-  test('o assento cabe na coluna: 34 ap de avatar com anel', () {
-    expect(SeatMetrics.ringAp, TableGeometry.seatWidthAp);
+  test('avatar com anel, nome e stack cabem no assento', () {
+    expect(SeatMetrics.textLeftAp + 30, lessThan(TableGeometry.seatWidthAp));
   });
 }

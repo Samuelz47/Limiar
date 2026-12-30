@@ -5,12 +5,12 @@ library;
 import '../../core/purchases/billing_gateway.dart';
 import '../../core/purchases/purchase_coordinator.dart';
 
-const String kChipsTabName = 'FICHAS';
+const String kChipsTabName = 'Fichas';
 
 /// A seção §5 da página publicada, onde estão os dados do vendedor (D-265).
 const String kTermsUrl =
     'https://limiar.mastsoft.tech/termos#5-compra-de-fichas';
-const String kTermsButton = 'TERMOS E DADOS DO VENDEDOR';
+const String kTermsButton = 'Termos e dados do vendedor';
 const String kTermsOpenFailed =
     'Não foi possível abrir o navegador. Copie o endereço:';
 const String kSupportEmail = 'mastsoftware.contato@gmail.com';

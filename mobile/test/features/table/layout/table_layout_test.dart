@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:limiar/features/table/layout/hand_fan.dart';
+import 'package:limiar/features/table/layout/table_center.dart';
 import 'package:limiar/features/table/layout/table_layout.dart';
 import 'package:limiar/features/table/layout/turn_strip.dart';
 import 'package:limiar/features/table/state/table_state.dart';
@@ -49,17 +50,15 @@ void main() {
                 slot,
           ];
           expect(present, expectedSlots[players]);
-          // um assento por coluna, da esquerda para a direita; laterais mais baixas
+          // nenhum assento encosta em outro
           final rects = <int, Rect>{
             for (final slot in present)
               slot: tester.getRect(find.byKey(TableKeys.opponentSlot(slot))),
           };
-          for (final slot in present.skip(1)) {
-            final prev = present[present.indexOf(slot) - 1];
-            expect(
-              rects[prev]!.right,
-              lessThanOrEqualTo(rects[slot]!.left + 1e-6),
-            );
+          for (final a in present) {
+            for (final b in present.where((s) => s > a)) {
+              expect(rects[a]!.overlaps(rects[b]!), isFalse, reason: '$a/$b');
+            }
           }
 
           final usable = Rect.fromLTRB(
@@ -95,7 +94,18 @@ void main() {
           expect(hand.top, greaterThanOrEqualTo(center.bottom - 1e-6));
           expect(actions.top, greaterThanOrEqualTo(hand.bottom - 1e-6));
           for (final r in rects.values) {
-            expect(r.bottom, lessThanOrEqualTo(center.top + 1e-6));
+            expect(r.bottom, lessThanOrEqualTo(hand.top));
+          }
+          // os assentos cercam o limite, o pote e o baralho sem cobrir nenhum deles
+          for (final f in <Finder>[
+            find.byKey(const Key('limit-plate')),
+            find.byKey(const Key('pots-row')),
+            find.byType(DeckStack),
+          ]) {
+            final box = tester.getRect(f);
+            for (final r in rects.values) {
+              expect(r.deflate(0.01).overlaps(box), isFalse, reason: '$f');
+            }
           }
 
           // 4 cartas suas visíveis no leque (3 iniciais + 1 comprada)
@@ -132,6 +142,6 @@ void main() {
     expect(find.byKey(cardTouchKey(3)), findsNothing);
     expect(find.byKey(const Key('hand-stack')), findsOneWidget);
     // "SUA VEZ": a vez é do assento local
-    expect(tester.widget<Text>(find.byKey(kTurnTextKey)).data, 'SUA VEZ');
+    expect(tester.widget<Text>(find.byKey(kTurnTextKey)).data, 'Sua vez');
   });
 }

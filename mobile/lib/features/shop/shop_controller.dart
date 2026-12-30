@@ -11,6 +11,7 @@ import '../../core/audio/sfx_service.dart';
 import '../../core/auth/auth_api.dart';
 import '../../core/auth/rest_client.dart';
 import '../../core/net/hub_client.dart' show newCommandId;
+import '../../core/scenery.dart' show cosmeticName;
 import '../profile/equipped_store.dart';
 import '../profile/wallet_store.dart';
 import '../table/fx/haptics.dart';
@@ -69,6 +70,8 @@ class ShopController extends ChangeNotifier {
   String? _busySku;
   String? _error;
   String? _notice;
+  String? _trying;
+  String? _confirming;
   bool _disposed = false;
 
   /// Chave de idempotência por item: uma falha de rede repete a **mesma** chave, então o servidor
@@ -83,12 +86,57 @@ class ShopController extends ChangeNotifier {
   String? get notice => _notice;
   int? get balance => _wallet.balance;
 
+  /// Mesa sendo experimentada (só a prévia do cenário: nada é enviado), ou `null`.
+  CatalogItem? get trying => _find(_trying);
+
+  /// Item esperando o jogador confirmar a compra, ou `null`.
+  CatalogItem? get confirming => _find(_confirming);
+
   /// Itens da aba atual, na ordem do servidor.
   List<CatalogItem> get visibleItems =>
       _items.where((i) => i.type == _tab).toList(growable: false);
 
   bool isEquipped(CatalogItem item) =>
       _equipped.isEquipped(item.type, item.sku);
+
+  void tryTable(String sku) {
+    if (_find(sku)?.type != CosmeticType.tableTheme) return;
+    _trying = sku;
+    _error = null;
+    _notice = null;
+    _notify();
+  }
+
+  /// Abre a confirmação; a intenção só sai em [confirmBuy].
+  void askBuy(String sku) {
+    final item = _find(sku);
+    if (_busySku != null || item == null || item.owned) return;
+    _confirming = sku;
+    _error = null;
+    _notice = null;
+    _notify();
+  }
+
+  Future<void> confirmBuy() async {
+    final sku = _confirming;
+    if (sku == null) return;
+    _confirming = null;
+    await buy(sku);
+  }
+
+  /// Fecha a confirmação ou, sem ela, a mesa experimentada. `false`: não havia nada aberto. O
+  /// voltar do sistema chama isto antes de sair da Loja.
+  bool closeOverlay() {
+    if (_confirming != null) {
+      _confirming = null;
+    } else if (_trying != null) {
+      _trying = null;
+    } else {
+      return false;
+    }
+    _notify();
+    return true;
+  }
 
   void selectTab(String type) {
     if (_tab == type) return;
@@ -99,6 +147,8 @@ class ShopController extends ChangeNotifier {
   }
 
   Future<void> load() async {
+    _trying = null;
+    _confirming = null;
     _error = null;
     _notice = null;
     if (_items.isEmpty) _phase = ShopPhase.loading;
@@ -138,7 +188,7 @@ class ShopController extends ChangeNotifier {
           _keys.remove(sku);
           _wallet.set(balance);
           _markOwned(sku);
-          _notice = '${item.name} é seu!';
+          _notice = '${cosmeticName(item.sku, item.name)} é seu!';
           _sfx?.play(Sfx.purchase);
           _haptics?.play(HapticKind.medium);
         case PurchaseAlreadyOwned():
@@ -196,7 +246,7 @@ class ShopController extends ChangeNotifier {
     }
   }
 
-  CatalogItem? _find(String sku) {
+  CatalogItem? _find(String? sku) {
     for (final i in _items) {
       if (i.sku == sku) return i;
     }

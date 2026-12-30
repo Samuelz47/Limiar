@@ -9,16 +9,17 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/tokens.dart';
-import '../../../app/theme/typography.dart';
 import '../../../contracts/contracts.dart';
 import '../../../core/pixel/pixel.dart';
 import '../fx/card_choreography.dart';
+import '../fx/draw_flight.dart';
 import '../fx/pop_digits.dart';
 import '../fx/saved_glow.dart';
 import '../fx/seat_prizes.dart';
 import '../state/table_store.dart';
+import '../widgets/card_sprite.dart' show CardSprite;
 import '../widgets/card_widget.dart';
-import '../widgets/settings_sheet.dart' show IconSprite;
+import '../widgets/clareira.dart';
 import 'seat_tags.dart';
 
 /// Elevação da carta selecionada (`docs/05` §5.1: sobe 6 ap), reservada acima do leque.
@@ -70,7 +71,7 @@ final class HandCard {
   final bool faceUp;
 }
 
-/// Faixa da mão: leque à esquerda, soma e stack à direita.
+/// Faixa da mão: o leque e, embaixo, a sua linha com stack e soma.
 class HandZone extends ConsumerWidget {
   const HandZone({super.key, this.onCardTap, this.pendingSlot});
 
@@ -102,26 +103,25 @@ class HandZone extends ConsumerWidget {
       alignment: Alignment.center,
       child: SizedBox(
         width: grid.toDp(PixelGridData.targetWidthAp - 2 * Spacing.s2),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Expanded(
-              child: HandFan(
-                cards: cards,
-                backSku: seat?.cardBackSku ?? CardSprites.defaultBack,
-                // a janela de revelação aberta: as outras escurecem depois da escolha
-                selectedSlot: pendingSlot ?? reveal?.yourChoice?.slot,
-                choosing: reveal != null,
-                folded: folded,
-                bestHand: best,
-                onCardTap: onCardTap,
-                // escolha aberta e sem carta tocada: a legenda vira a dica (P-55)
-                pickHint:
-                    reveal?.yourChoice != null &&
-                    (pendingSlot ?? reveal?.yourChoice?.slot) == null,
-              ),
+            HandFan(
+              cards: cards,
+              dealKey: ref.watch(tableStoreProvider.select((s) => s?.handId)),
+              backSku: seat?.cardBackSku ?? CardSprites.defaultBack,
+              // a janela de revelação aberta: as outras escurecem depois da escolha
+              selectedSlot: pendingSlot ?? reveal?.yourChoice?.slot,
+              choosing: reveal != null,
+              folded: folded,
+              bestHand: best,
+              onCardTap: onCardTap,
+              // escolha aberta e sem carta tocada: a legenda vira a dica (P-55)
+              pickHint:
+                  reveal?.yourChoice != null &&
+                  (pendingSlot ?? reveal?.yourChoice?.slot) == null,
             ),
-            SizedBox(width: grid.toDp(Spacing.s2)),
+            SizedBox(height: grid.toDp(Spacing.s1)),
             HandInfo(
               sum: cards.isEmpty ? null : _sum(cards),
               limit: limit,
@@ -144,7 +144,7 @@ class HandZone extends ConsumerWidget {
 
 /// Leque das cartas do jogador local. Cada carta tem um alvo de toque de pelo menos
 /// [kCardTouchDp] em largura e altura, mesmo quando o desenho é menor (P-23).
-class HandFan extends StatelessWidget {
+class HandFan extends StatefulWidget {
   const HandFan({
     super.key,
     required this.cards,
@@ -155,12 +155,16 @@ class HandFan extends StatelessWidget {
     this.bestHand = false,
     this.onCardTap,
     this.pickHint = false,
+    this.dealKey,
   });
+
+  /// Identifica a mão (`handId`): quando muda, as cartas são distribuídas de novo.
+  final Object? dealKey;
 
   final List<HandCard> cards;
   final String backSku;
 
-  /// Troca a legenda `NA MÃO` pela dica `TOQUE NUMA CARTA` (`docs/05` §4.4, P-55).
+  /// Troca a legenda `Na mão` pela dica `Toque numa carta` (`docs/05` §4.4, P-55).
   final bool pickHint;
 
   /// Slot da carta escolhida para mostrar (vem do servidor: `reveal.yourChoice`).
@@ -185,10 +189,47 @@ class HandFan extends StatelessWidget {
   }
 
   @override
+  State<HandFan> createState() => _HandFanState();
+}
+
+class _HandFanState extends State<HandFan> {
+  /// Quantas vezes cada posição recebeu uma carta nova: muda a chave e refaz o voo.
+  final Map<int, int> _arrivals = <int, int>{};
+
+  /// Primeira carta da última leva (o atraso da distribuição conta a partir dela).
+  int _first = 0;
+
+  @override
+  void didUpdateWidget(HandFan oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final old = oldWidget;
+    final now = widget.cards.length;
+    final fresh = old.dealKey != widget.dealKey || now < old.cards.length
+        ? 0
+        : old.cards.length;
+    if (fresh >= now) return;
+    _first = fresh;
+    for (var i = fresh; i < now; i++) {
+      _arrivals[i] = (_arrivals[i] ?? 0) + 1;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final HandFan(
+      :cards,
+      :backSku,
+      :selectedSlot,
+      :choosing,
+      :folded,
+      :bestHand,
+      :onCardTap,
+      :pickHint,
+    ) = widget;
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     if (cards.isEmpty) return const SizedBox.shrink();
     final grid = PixelGrid.of(context);
-    final captionStyle = LimiarText.label.copyWith(color: LimiarColors.text300);
+    final captionStyle = Clareira.text(14, onScene: false);
     final scaler = MediaQuery.textScalerOf(context);
     double captionDp(String text) {
       final tp = TextPainter(
@@ -197,12 +238,12 @@ class HandFan extends StatelessWidget {
         textScaler: scaler,
         maxLines: 1,
       )..layout();
-      return tp.width;
+      // respiro da placa, dos dois lados
+      return tp.width + grid.toDp(6);
     }
 
     final captionH =
-        scaler.scale(LimiarText.label.fontSize!) *
-        (LimiarText.label.height ?? 1.2);
+        scaler.scale(captionStyle.fontSize!) * (captionStyle.height ?? 1.2);
     return LayoutBuilder(
       builder: (context, box) {
         final availableAp = grid.toAp(box.maxWidth);
@@ -242,16 +283,18 @@ class HandFan extends StatelessWidget {
               width: grid.toDp(g.width) + 2 * extra,
               top: captionTop,
               child: ExcludeSemantics(
-                child: Text(
-                  text,
-                  key: key,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.visible,
-                  textAlign: TextAlign.center,
-                  style: color == null
-                      ? captionStyle
-                      : captionStyle.copyWith(color: color),
+                child: ScenePlate(
+                  child: Text(
+                    text,
+                    key: key,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    textAlign: TextAlign.center,
+                    style: color == null
+                        ? captionStyle
+                        : captionStyle.copyWith(color: color),
+                  ),
                 ),
               ),
             );
@@ -264,7 +307,11 @@ class HandFan extends StatelessWidget {
               clipBehavior: Clip.none,
               children: <Widget>[
                 for (var i = 0; i < cards.length; i++)
-                  Positioned(
+                  AnimatedPositioned(
+                    key: ValueKey<int>(i),
+                    // as que já estavam na mão abrem espaço para a que chega
+                    duration: reduce ? Duration.zero : kHandShift,
+                    curve: Curves.easeOut,
                     left: grid.toDp(plan.lefts[i]),
                     top: top,
                     width: touchW,
@@ -272,6 +319,8 @@ class HandFan extends StatelessWidget {
                     child: _CardSlot(
                       key: cardTouchKey(i),
                       card: cards[i],
+                      arrival: _arrivals[i] ?? 0,
+                      delay: dealDelay(math.max(0, i - _first)),
                       backSku: backSku,
                       selected:
                           cards[i].slot != null &&
@@ -288,7 +337,7 @@ class HandFan extends StatelessWidget {
                       // só as 3 cartas iniciais (com slot) podem ser escolhidas para mostrar
                       onTap: onCardTap == null || cards[i].slot == null
                           ? null
-                          : () => onCardTap!(cards[i].slot!),
+                          : () => onCardTap(cards[i].slot!),
                     ),
                   ),
                 if (plan.inHand case final g?)
@@ -296,7 +345,7 @@ class HandFan extends StatelessWidget {
                     kHandCaptionKey,
                     pickHint ? kPickHint : kHandCaption,
                     g,
-                    color: pickHint ? LimiarColors.gold300 : null,
+                    color: pickHint ? Clareira.gold : null,
                   ),
                 if (plan.onDisplay case final g?)
                   caption(kDisplayCaptionKey, kDisplayCaption, g),
@@ -319,11 +368,11 @@ class HandFan extends StatelessWidget {
 }
 
 /// Legendas dos dois grupos do leque (`docs/05` §4.4).
-const String kHandCaption = 'NA MÃO';
+const String kHandCaption = 'Na mão';
 
-/// No lugar de `NA MÃO`, enquanto você ainda não tocou numa carta na escolha da revelada (P-55).
-const String kPickHint = 'TOQUE NUMA CARTA';
-const String kDisplayCaption = 'À MOSTRA';
+/// No lugar de `Na mão`, enquanto você ainda não tocou numa carta na escolha da revelada (P-55).
+const String kPickHint = 'Toque numa carta';
+const String kDisplayCaption = 'À mostra';
 const Key kHandCaptionKey = Key('hand-caption-in-hand');
 const Key kDisplayCaptionKey = Key('hand-caption-on-display');
 const Key kHandSeparatorKey = Key('hand-separator');
@@ -462,6 +511,8 @@ class _CardSlot extends StatelessWidget {
   const _CardSlot({
     super.key,
     required this.card,
+    required this.arrival,
+    required this.delay,
     required this.backSku,
     required this.selected,
     required this.dimmed,
@@ -473,6 +524,10 @@ class _CardSlot extends StatelessWidget {
   });
 
   final HandCard card;
+
+  /// Vezes que esta posição recebeu carta com a mesa aberta (0 = já estava aqui: não voa).
+  final int arrival;
+  final Duration delay;
   final String backSku;
   final bool selected;
   final bool dimmed;
@@ -517,7 +572,13 @@ class _CardSlot extends StatelessWidget {
           clipBehavior: Clip.none,
           alignment: Alignment.center,
           children: <Widget>[
-            SavedGlow(enabled: glows, child: face),
+            DrawFlight(
+              key: ValueKey<int>(arrival),
+              animate: arrival > 0,
+              delay: delay,
+              back: CardSprite(size: CardSize.normal, backSku: backSku),
+              child: SavedGlow(enabled: glows, child: face),
+            ),
             if (marker != null)
               Positioned(
                 top: markerTop,
@@ -599,7 +660,8 @@ class _BitmapPainter extends CustomPainter {
       old.rows != rows || old.apDp != apDp || old.color != color;
 }
 
-/// Soma e stack, à direita do leque. [sum] e [stack] já vêm prontos (`null` = não mostra).
+/// Sua linha, sob o leque: stack, soma e a aposta da rodada (ou o prêmio). [sum] e [stack] já vêm
+/// prontos (`null` = não mostra).
 class HandInfo extends StatelessWidget {
   const HandInfo({
     super.key,
@@ -624,81 +686,64 @@ class HandInfo extends StatelessWidget {
   /// Seu assento, só para as chaves de teste das etiquetas.
   final int? youSeat;
 
-  /// Largura da coluna em ap.
-  static const int widthAp = 52;
-
   @override
   Widget build(BuildContext context) {
     final grid = PixelGrid.of(context);
-    final label = LimiarText.label.copyWith(color: LimiarColors.text300);
+    final label = Clareira.text(17);
+    final goldLabel = label.copyWith(color: Clareira.gold);
     final sum = this.sum;
     final stack = this.stack;
-    return SizedBox(
-      width: grid.toDp(widthAp),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.bottomLeft,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            if (sum != null) ...<Widget>[
-              Text('SOMA', style: label),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  PixelDigits.chips(
-                    sum,
-                    key: const Key('hand-sum'),
-                    scale: 2,
-                    color: LimiarColors.text100,
-                    shadowColor: LimiarColors.ink900,
-                  ),
-                  if (limit != null) ...<Widget>[
-                    Text(' / ', style: label),
-                    PixelDigits.chips(
-                      limit!,
-                      key: const Key('hand-limit'),
-                      scale: 2,
-                      color: LimiarColors.gold300,
-                      shadowColor: LimiarColors.ink900,
-                    ),
-                  ],
-                ],
-              ),
-              SizedBox(height: grid.toDp(Spacing.s1)),
-            ],
-            if (stack != null) ...<Widget>[
-              Text('STACK', style: label),
-              PopDigits(
-                stack,
-                key: const Key('hand-stack'),
-                scale: 2,
-                color: LimiarColors.gold300,
+    final small = SizedBox(width: grid.toDp(Spacing.s1));
+    final wide = SizedBox(width: grid.toDp(Spacing.s4));
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (stack != null) ...<Widget>[
+            Text('Você', style: label),
+            small,
+            const ClareiraIcon('ficha', sizeAp: 9),
+            small,
+            PopDigits(
+              stack,
+              key: const Key('hand-stack'),
+              scale: 1,
+              color: Clareira.gold,
+              shadowColor: LimiarColors.ink900,
+            ),
+          ],
+          if (sum != null) ...<Widget>[
+            wide,
+            Text('Soma', style: goldLabel),
+            small,
+            PopDigits(
+              sum,
+              key: const Key('hand-sum'),
+              scale: 1,
+              color: Clareira.cream,
+              shadowColor: LimiarColors.ink900,
+            ),
+            if (limit != null) ...<Widget>[
+              Text('/', style: goldLabel),
+              PixelDigits.chips(
+                limit!,
+                key: const Key('hand-limit'),
+                color: Clareira.gold,
                 shadowColor: LimiarColors.ink900,
               ),
             ],
-            if (prizes.isNotEmpty) ...<Widget>[
-              SizedBox(height: grid.toDp(Spacing.s1)),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  const IconSprite(
-                    'crown',
-                    key: Key('prize-crown-you'),
-                    sizeAp: 14,
-                  ),
-                  SizedBox(width: grid.toDp(1)),
-                  PrizeTag(key: prizeTagKey(youSeat ?? -1), prizes: prizes),
-                ],
-              ),
-            ] else if ((bet ?? 0) > 0) ...<Widget>[
-              SizedBox(height: grid.toDp(Spacing.s1)),
-              Text('APOSTA', style: label),
-              BetTag(key: betTagKey(youSeat ?? -1), amount: bet!, scale: 2),
-            ],
           ],
-        ),
+          if (prizes.isNotEmpty) ...<Widget>[
+            wide,
+            PrizeTag(key: prizeTagKey(youSeat ?? -1), prizes: prizes),
+          ] else if ((bet ?? 0) > 0) ...<Widget>[
+            wide,
+            Text('Aposta', style: label),
+            small,
+            BetTag(key: betTagKey(youSeat ?? -1), amount: bet!),
+          ],
+        ],
       ),
     );
   }

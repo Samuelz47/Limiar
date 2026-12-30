@@ -84,18 +84,19 @@ void main() {
   ) async {
     transport.autoReply['JoinMatchmaking'] = (_) => ok();
     await open(tester);
-    await tapText(tester, 'MEIO');
     await tapText(tester, 'JOGAR');
+    await tapText(tester, 'Média');
+    await tapText(tester, 'Entrar');
     await tester.pump();
     final call = transport.calls('JoinMatchmaking').single.argument;
     expect(call['tier'], 'rookie');
     expect(call['buyIn'], 600);
     expect(find.text('Procurando mesa...'), findsOneWidget);
-    expect(find.text('CANCELAR'), findsOneWidget);
+    expect(find.text('Sair da fila'), findsOneWidget);
     // a tela de procura toma o lugar do lobby, com o verso equipado e o que foi pedido
     expect(find.byType(QueueContent), findsOneWidget);
     expect(find.byType(CardWidget), findsNWidgets(3));
-    expect(find.text('Novato · buy-in 600'), findsOneWidget);
+    expect(find.bySemanticsLabel('Entrada de 600 fichas'), findsOneWidget);
     expect(find.text('JOGAR'), findsNothing);
   });
 
@@ -104,8 +105,9 @@ void main() {
     transport.autoReply['CancelMatchmaking'] = (_) => ok();
     await open(tester);
     await tapText(tester, 'JOGAR');
+    await tapText(tester, 'Entrar');
     await tester.pump();
-    await tapText(tester, 'CANCELAR');
+    await tapText(tester, 'Sair da fila');
     await tester.pump();
     expect(transport.calls('CancelMatchmaking'), hasLength(1));
     expect(find.text('JOGAR'), findsOneWidget);
@@ -119,6 +121,7 @@ void main() {
       transport.autoReply['LeaveTable'] = (_) => ok();
       await open(tester);
       await tapText(tester, 'JOGAR');
+      await tapText(tester, 'Entrar');
       await tester.pump();
       await seat(tester);
       expect(find.byKey(const Key('table-screen')), findsOneWidget);
@@ -139,8 +142,9 @@ void main() {
   Future<void> joinWaiting(WidgetTester tester) async {
     transport.autoReply['JoinMatchmaking'] = (_) => ok();
     await open(tester);
-    await tapText(tester, 'MEIO');
     await tapText(tester, 'JOGAR');
+    await tapText(tester, 'Média');
+    await tapText(tester, 'Entrar');
     await tester.pump();
     await seatWaiting(tester);
   }
@@ -149,7 +153,7 @@ void main() {
       'HandStarted e não volta entre as mãos', (tester) async {
     await joinWaiting(tester);
     expect(find.byType(QueueContent), findsOneWidget);
-    expect(find.text('Novato · buy-in 600'), findsOneWidget);
+    expect(find.bySemanticsLabel('Entrada de 600 fichas'), findsOneWidget);
     await seatWaiting(tester, version: 2); // Resync no meio da espera
     expect(find.byType(QueueContent), findsOneWidget);
     // nenhum toque chega ao `←` da mesa, que está por baixo
@@ -181,22 +185,23 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('D-242: CANCELAR na espera envia LeaveTable, sem confirmação', (
-    tester,
-  ) async {
-    transport.autoReply['LeaveTable'] = (_) => ok();
-    await joinWaiting(tester);
-    await tapText(tester, 'CANCELAR');
-    await tester.pump();
-    expect(transport.calls('LeaveTable').single.argument['tableId'], 'tbl_a');
-    expect(transport.calls('CancelMatchmaking'), isEmpty);
-    expect(find.text('JOGAR'), findsOneWidget);
-  });
+  testWidgets(
+    'D-242: Sair da fila na espera envia LeaveTable, sem confirmação',
+    (tester) async {
+      transport.autoReply['LeaveTable'] = (_) => ok();
+      await joinWaiting(tester);
+      await tapText(tester, 'Sair da fila');
+      await tester.pump();
+      expect(transport.calls('LeaveTable').single.argument['tableId'], 'tbl_a');
+      expect(transport.calls('CancelMatchmaking'), isEmpty);
+      expect(find.text('JOGAR'), findsOneWidget);
+    },
+  );
 
   testWidgets('D-242: erro ao cancelar aparece na procura', (tester) async {
     transport.autoReply['LeaveTable'] = (_) => fail(ErrorCodes.rateLimited);
     await joinWaiting(tester);
-    await tapText(tester, 'CANCELAR');
+    await tapText(tester, 'Sair da fila');
     await tester.pump();
     expect(find.byType(QueueContent), findsOneWidget);
     expect(
@@ -228,6 +233,7 @@ void main() {
       ),
     );
     await tapText(tester, 'JOGAR');
+    await tapText(tester, 'Entrar');
     await tester.pump();
     await seatWaiting(tester);
     await tester.binding.handlePopRoute();
@@ -254,6 +260,7 @@ void main() {
       transport.autoReply['LeaveTable'] = (_) => ok();
       await open(tester);
       await tapText(tester, 'JOGAR');
+      await tapText(tester, 'Entrar');
       await tester.pump();
       await seat(tester);
       await tester.tap(find.byKey(kTableBackKey));
@@ -280,6 +287,7 @@ void main() {
         fail(ErrorCodes.insufficientBalance);
     await open(tester);
     await tapText(tester, 'JOGAR');
+    await tapText(tester, 'Entrar');
     await tester.pump();
     expect(
       find.text(lobbyErrorText(ErrorCodes.insufficientBalance)),
@@ -294,8 +302,9 @@ void main() {
         fail(ErrorCodes.invalidBuyIn);
     await open(tester);
     await tapText(tester, 'JOGAR');
+    await tapText(tester, 'Entrar');
     await tester.pump();
-    expect(find.textContaining('Buy-in fora dos limites'), findsOneWidget);
+    expect(find.textContaining('Entrada fora dos limites'), findsOneWidget);
   });
 
   testWidgets('erro de LeaveTable fica na mesa e mostra a mensagem', (
@@ -305,6 +314,7 @@ void main() {
     transport.autoReply['LeaveTable'] = (_) => fail(ErrorCodes.rateLimited);
     await open(tester);
     await tapText(tester, 'JOGAR');
+    await tapText(tester, 'Entrar');
     await tester.pump();
     await seat(tester);
     await tapBack(tester);
@@ -316,8 +326,10 @@ void main() {
   testWidgets('trocar de sala reinicia o buy-in no mínimo', (tester) async {
     transport.autoReply['JoinMatchmaking'] = (_) => ok();
     await open(tester);
-    await tapText(tester, 'Intermediária');
+    await tester.tap(find.byKey(const Key('lobby-range-next')));
+    await tester.pump();
     await tapText(tester, 'JOGAR');
+    await tapText(tester, 'Entrar');
     await tester.pump();
     final call = transport.calls('JoinMatchmaking').single.argument;
     expect(call['tier'], 'mid');
@@ -331,6 +343,7 @@ void main() {
         transport.autoReply['JoinMatchmaking'] = (_) => ok();
         await open(tester);
         await tapText(tester, 'JOGAR');
+        await tapText(tester, 'Entrar');
         await tester.pump();
         await seat(tester);
         expect(find.byKey(const Key('table-screen')), findsOneWidget);
@@ -354,6 +367,7 @@ void main() {
       transport.autoReply['JoinMatchmaking'] = (_) => ok();
       await open(tester);
       await tapText(tester, 'JOGAR');
+      await tapText(tester, 'Entrar');
       await tester.pump();
       await seat(tester);
 
@@ -370,6 +384,7 @@ void main() {
         transport.autoReply['JoinMatchmaking'] = (_) => ok();
         await open(tester);
         await tapText(tester, 'JOGAR');
+        await tapText(tester, 'Entrar');
         await tester.pump();
         await seat(tester);
 

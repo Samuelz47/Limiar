@@ -10,14 +10,14 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/tokens.dart';
-import '../../../app/theme/typography.dart';
 import '../../../contracts/contracts.dart';
 import '../../../core/pixel/pixel.dart';
+import '../../lobby/clareira.dart' show DigitText;
 import '../state/table_reducer.dart' show TablePhases;
 import '../state/table_store.dart';
 import '../fx/table_fx.dart';
 import 'action_bar_controller.dart';
-import 'settings_sheet.dart' show IconSprite;
+import 'clareira.dart';
 
 /// Chaves dos botões, para os testes.
 abstract final class ActionKeysUi {
@@ -51,7 +51,9 @@ class ActionButton extends StatefulWidget {
     this.large = false,
     this.pressed = false,
     this.chevron = false,
-    this.icon,
+    this.amount,
+    this.selected = false,
+    this.framed = true,
   });
 
   final String label;
@@ -67,84 +69,177 @@ class ActionButton extends StatefulWidget {
   /// Seta para cima: o botão abre o sheet de aposta.
   final bool chevron;
 
-  /// Ícone da M3-T13 à esquerda do texto (`fold`, `check`, `hit`, `stay`, `reveal`, `allin`).
-  final String? icon;
+  /// Valor sob o texto (atalhos da aposta), como o servidor mandou.
+  final int? amount;
+
+  /// Atalho escolhido: borda dourada e fundo aceso.
+  final bool selected;
+
+  /// Moldura tripla do botão; `false` = borda simples (atalhos, − e +).
+  final bool framed;
 
   @override
   State<ActionButton> createState() => _ActionButtonState();
 }
 
-class _ActionButtonState extends State<ActionButton> {
+class _ActionButtonState extends State<ActionButton>
+    with SingleTickerProviderStateMixin {
   bool _down = false;
+
+  /// Salto ao soltar (275 ms): afunda, passa do tamanho e assenta.
+  late final AnimationController _pop = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 275),
+    value: 1,
+  );
+  static final Animatable<double> _scale = TweenSequence<double>(
+    <TweenSequenceItem<double>>[
+      TweenSequenceItem(tween: Tween(begin: .94, end: 1.045), weight: 45),
+      TweenSequenceItem(tween: Tween(begin: 1.045, end: .99), weight: 34),
+      TweenSequenceItem(tween: Tween(begin: .99, end: 1), weight: 21),
+    ],
+  );
+
+  bool get _reduce => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+  @override
+  void dispose() {
+    _pop.dispose();
+    super.dispose();
+  }
 
   void _setDown(bool v) {
     if (_down != v) setState(() => _down = v);
   }
 
+  void _tap(VoidCallback onTap) {
+    // `docs/05` §5.4: toque em botão
+    FxScope.maybeOf(context)?.selection();
+    if (!_reduce) _pop.forward(from: 0);
+    onTap();
+  }
+
   @override
   Widget build(BuildContext context) {
     final enabled = widget.onTap != null;
-    final panel = enabled || widget.pressed
-        ? widget.style
-        : PixelPanelStyle.disabled;
-    final color = panel.onFill;
-    final base = widget.large ? LimiarText.buttonLg : LimiarText.button;
+    final on = enabled || widget.pressed;
     final grid = PixelGrid.of(context);
+    final look = TablePalette.of(context)
+        .button(on ? widget.style : PixelPanelStyle.disabled);
+    final color = on ? look.text : LimiarColors.text300;
+    final down = widget.pressed || _down;
     final onTap = widget.onTap;
-    final icon = widget.icon;
+    final amount = widget.amount;
+    final framed = widget.framed;
+
+    final label = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        // em Pixelify Sans o 2 se lê "8": o valor da aposta vai em Silkscreen
+        DigitText(
+          widget.label,
+          maxLines: 1,
+          style: Clareira.text(
+            widget.large ? 25 : 18,
+            weight: framed ? 700 : 500,
+            color: color,
+            onScene: false,
+          ),
+        ),
+        if (widget.chevron) ...<Widget>[
+          SizedBox(width: grid.toDp(Spacing.s1)),
+          _Chevron(color: color),
+        ],
+      ],
+    );
+
+    final face = CustomPaint(
+      painter: framed
+          ? ClareiraFramePainter(
+              apDp: grid.ap,
+              // apertado: o degradê inverte e o botão parece afundar
+              top: down ? look.bottom : look.top,
+              bottom: down ? look.top : look.bottom,
+              edges: on
+                  ? const <Color>[
+                      Clareira.bronze,
+                      Clareira.bark,
+                      Clareira.goldEdge,
+                    ]
+                  : const <Color>[
+                      Clareira.bark,
+                      Clareira.night,
+                      LimiarColors.graphite400,
+                    ],
+              scanlines: on && widget.style == PixelPanelStyle.primary,
+            )
+          : ClareiraFramePainter(
+              apDp: grid.ap,
+              top: widget.selected
+                  ? const Color(0xFF315E3E)
+                  : const Color(0xFF0E3026),
+              bottom: widget.selected
+                  ? const Color(0xFF28513B)
+                  : const Color(0xFF0B251E),
+              edges: <Color>[
+                widget.selected ? Clareira.goldEdge : const Color(0xFF52745C),
+              ],
+            ),
+      child: Padding(
+        padding: EdgeInsets.all(grid.toDp(framed ? 4 : 2)),
+        child: Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: amount == null
+                ? label
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      label,
+                      SizedBox(height: grid.toDp(1)),
+                      PixelDigits.chips(
+                        amount,
+                        color: on ? Clareira.gold : LimiarColors.text300,
+                      ),
+                    ],
+                  ),
+          ),
+        ),
+      ),
+    );
+
     return Semantics(
       button: true,
       enabled: enabled,
-      label: widget.label,
+      selected: widget.selected ? true : null,
+      label: amount == null
+          ? widget.label
+          : '${widget.label}, ${formatChips(amount)}',
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: onTap == null
-            ? null
-            : () {
-                // `docs/05` §5.4: toque em botão
-                FxScope.maybeOf(context)?.selection();
-                onTap();
-              },
+        onTap: onTap == null ? null : () => _tap(onTap),
         onTapDown: enabled ? (_) => _setDown(true) : null,
         onTapUp: (_) => _setDown(false),
         onTapCancel: () => _setDown(false),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: kMinTouchTargetDp),
-          child: PixelPanel(
-            style: panel,
-            paddingAp: Spacing.s1,
-            pressed: widget.pressed || _down,
-            child: Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    if (icon != null) ...<Widget>[
-                      IconSprite(
-                        icon,
-                        // sprites de 64 px (P-41): 16 ap no botão grande, 12 ap no comum
-                        sizeAp: widget.large ? 16 : 12,
-                        color: enabled || widget.pressed
-                            ? null
-                            : LimiarColors.text500,
-                      ),
-                      SizedBox(width: grid.toDp(Spacing.s1)),
-                    ],
-                    Text(
-                      widget.label,
-                      maxLines: 1,
-                      style: base.copyWith(color: color),
-                    ),
-                    if (widget.chevron) ...<Widget>[
-                      SizedBox(width: grid.toDp(Spacing.s1)),
-                      _Chevron(color: color),
-                    ],
-                  ],
+          child: AnimatedBuilder(
+            animation: _pop,
+            child: face,
+            builder: (context, child) {
+              final sunk = _down && !_reduce;
+              final scale = sunk ? .95 : _scale.transform(_pop.value);
+              return Transform.translate(
+                offset: Offset(0, sunk ? 4 : 0),
+                transformHitTests: false,
+                child: Transform.scale(
+                  scale: scale,
+                  transformHitTests: false,
+                  child: child,
                 ),
-              ),
-            ),
+              );
+            },
           ),
         ),
       ),
@@ -247,18 +342,19 @@ class ActionBar extends ConsumerWidget {
       buttons = null;
     }
 
-    return PixelPanel(
-      style: PixelPanelStyle.sheet,
-      paddingAp: buttons == null ? Spacing.s2 : 0,
-      child: buttons == null
-          ? const SizedBox.expand()
-          : Padding(
-              padding: EdgeInsets.all(grid.toDp(Spacing.s1)),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: _spaced(buttons, grid.toDp(Spacing.s2)),
-              ),
-            ),
+    // sem moldura: os botões ficam direto sobre o cenário
+    if (buttons == null) return const SizedBox.expand();
+    return Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: grid.toDp(34)),
+        child: Padding(
+          padding: EdgeInsets.all(grid.toDp(1)),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: _spaced(buttons, grid.toDp(Spacing.s2)),
+          ),
+        ),
+      ),
     );
   }
 
@@ -288,7 +384,6 @@ class ActionBar extends ConsumerWidget {
         child: ActionButton(
           key: ActionKeysUi.reveal,
           label: 'MOSTRAR',
-          icon: 'reveal',
           style: PixelPanelStyle.primary,
           large: true,
           pressed: ui.sending == ActionKeys.reveal,
@@ -308,9 +403,7 @@ class ActionBar extends ConsumerWidget {
     if (legal == null) {
       // turno sem `legal` (superado no lote): layout neutro, tudo desabilitado
       return <Widget>[
-        const Expanded(
-          child: ActionButton(label: 'PASSAR', icon: 'check', onTap: null),
-        ),
+        const Expanded(child: ActionButton(label: 'PASSAR', onTap: null)),
         const Expanded(
           child: ActionButton(
             label: 'APOSTAR',
@@ -326,7 +419,6 @@ class ActionBar extends ConsumerWidget {
       child: ActionButton(
         key: ActionKeysUi.bet,
         label: legal.canCheck ? 'APOSTAR' : 'AUMENTAR',
-        icon: 'bet',
         style: PixelPanelStyle.primary,
         chevron: true,
         onTap: !busy && canOpen ? ctl.openBetSheet : null,
@@ -338,7 +430,6 @@ class ActionBar extends ConsumerWidget {
           child: ActionButton(
             key: ActionKeysUi.check,
             label: 'PASSAR',
-            icon: 'check',
             pressed: ui.sending == ActionKeys.check,
             onTap: !busy
                 ? () => ctl.placeBet(ActionKeys.check, BetAction.check)
@@ -353,7 +444,6 @@ class ActionBar extends ConsumerWidget {
         child: ActionButton(
           key: ActionKeysUi.fold,
           label: 'DESISTIR',
-          icon: 'fold',
           style: kFoldStyle,
           pressed: ui.sending == ActionKeys.fold,
           onTap: !busy && legal.canFold
@@ -365,7 +455,6 @@ class ActionBar extends ConsumerWidget {
         child: ActionButton(
           key: ActionKeysUi.call,
           label: 'PAGAR ${formatChips(legal.callAmount)}',
-          icon: 'call',
           pressed: ui.sending == ActionKeys.call,
           onTap: !busy
               ? () => ctl.placeBet(ActionKeys.call, BetAction.call)
@@ -388,7 +477,6 @@ class ActionBar extends ConsumerWidget {
         child: ActionButton(
           key: ActionKeysUi.hit,
           label: 'PUXAR',
-          icon: 'hit',
           large: true,
           style: PixelPanelStyle.primary,
           pressed: ui.sending == ActionKeys.hit,
@@ -401,7 +489,6 @@ class ActionBar extends ConsumerWidget {
         child: ActionButton(
           key: ActionKeysUi.stay,
           label: 'PARAR',
-          icon: 'stay',
           large: true,
           pressed: ui.sending == ActionKeys.stay,
           onTap: !busy && legal != null && legal.canStay

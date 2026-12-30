@@ -39,7 +39,7 @@ import 'flavor.dart';
 /// `--dart-define=APP_VERSION=`.
 const String kAppVersion = String.fromEnvironment(
   'APP_VERSION',
-  defaultValue: '0.1.0+1',
+  defaultValue: '0.1.1+3',
 );
 
 class AppServices {

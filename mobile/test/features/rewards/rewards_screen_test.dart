@@ -107,27 +107,28 @@ void main() {
     expect(formatCountdown(Duration.zero), '00:00:00');
   });
 
-  testWidgets(
-    'tiles: resgatado com selo, hoje disponível, futuro com cadeado',
-    (tester) async {
-      api.statuses.add(status());
-      await show(tester);
-      for (final d in <int>[1, 2]) {
-        expect(find.byKey(Key('day-$d-claimed')), findsOneWidget);
-        expect(find.byKey(Key('stamp-$d')), findsOneWidget);
-        expect(find.byKey(Key('lock-$d')), findsNothing);
-      }
-      expect(find.byKey(const Key('day-3-available')), findsOneWidget);
-      expect(find.byKey(const Key('stamp-3')), findsNothing);
-      expect(find.byKey(const Key('lock-3')), findsNothing);
-      for (final d in <int>[4, 5, 6, 7]) {
-        expect(find.byKey(Key('day-$d-future')), findsOneWidget);
-        expect(find.byKey(Key('lock-$d')), findsOneWidget);
-        expect(find.byKey(Key('moon-$d')), findsOneWidget);
-      }
-      expect(find.text('RESGATAR +300'), findsOneWidget);
-    },
-  );
+  testWidgets('tiles: resgatado com selo, hoje disponível, futuro bloqueado', (
+    tester,
+  ) async {
+    api.statuses.add(status());
+    await show(tester);
+    for (final d in <int>[1, 2]) {
+      expect(find.byKey(Key('day-$d-claimed')), findsOneWidget);
+      expect(find.byKey(Key('stamp-$d')), findsOneWidget);
+    }
+    expect(find.byKey(const Key('day-3-available')), findsOneWidget);
+    expect(find.byKey(const Key('stamp-3')), findsNothing);
+    for (final d in <int>[4, 5, 6, 7]) {
+      expect(find.byKey(Key('day-$d-future')), findsOneWidget);
+      expect(find.byKey(Key('moon-$d')), findsOneWidget);
+    }
+    expect(find.text('Hoje'), findsOneWidget);
+    expect(find.text('Dia 3 de 7 · Hoje'), findsOneWidget);
+    expect(find.bySemanticsLabel('Dia 4, bloqueado'), findsOneWidget);
+    // só o valor de hoje vem do servidor: os outros dias não inventam número
+    expect(find.text('300'), findsOneWidget);
+    expect(find.text('Resgatar +300'), findsOneWidget);
+  });
 
   testWidgets('contagem usa o ServerClock e avança com o relógio', (
     tester,
@@ -173,7 +174,7 @@ void main() {
     api.statuses
       ..clear()
       ..add(status(claimed: true, balance: 3450));
-    await tester.tap(find.text('RESGATAR +300'));
+    await tester.tap(find.text('Resgatar +300'));
     await tester.pump(); // resposta do claim
     await tester.pump(const Duration(milliseconds: 100)); // pop em andamento
 
@@ -187,13 +188,13 @@ void main() {
     expect(sfxBackend.sounds, <Sfx>[Sfx.purchase]);
     expect(hapticSink.fired, <HapticKind>[HapticKind.medium]);
     expect(find.byKey(const Key('day-3-claimed')), findsOneWidget);
-    expect(find.text('RESGATADO'), findsOneWidget);
+    expect(find.text('Resgatado'), findsOneWidget);
   });
 
-  testWidgets('RESGATADO não envia de novo', (tester) async {
+  testWidgets('Resgatado não envia de novo', (tester) async {
     api.statuses.add(status(claimed: true));
     await show(tester);
-    await tester.tap(find.text('RESGATADO'));
+    await tester.tap(find.text('Resgatado'));
     await tester.pump();
     expect(api.claimCalls, 0);
   });
@@ -208,10 +209,10 @@ void main() {
     api.statuses
       ..clear()
       ..add(status(claimed: true));
-    await tester.tap(find.text('RESGATAR +300'));
+    await tester.tap(find.text('Resgatar +300'));
     await tester.pump();
     await tester.pump();
-    expect(find.text('RESGATADO'), findsOneWidget);
+    expect(find.text('Resgatado'), findsOneWidget);
     expect(sfxBackend.played, isEmpty);
     expect(hapticSink.fired, isEmpty);
   });
@@ -221,11 +222,11 @@ void main() {
       ..statuses.add(status())
       ..claims.add(const ClaimFailed(true));
     await show(tester);
-    await tester.tap(find.text('RESGATAR +300'));
+    await tester.tap(find.text('Resgatar +300'));
     await tester.pump();
     await tester.pump();
     expect(find.text(kRewardsNetworkError), findsOneWidget);
-    expect(find.text('RESGATAR +300'), findsOneWidget);
+    expect(find.text('Resgatar +300'), findsOneWidget);
     expect(sfxBackend.played, isEmpty);
   });
 
@@ -235,7 +236,7 @@ void main() {
     api.statuses.add(const RestNetworkException('timeout'));
     await show(tester);
     expect(find.text(kRewardsNetworkError), findsOneWidget);
-    expect(find.text('TENTAR DE NOVO'), findsOneWidget);
+    expect(find.text('Tentar de novo'), findsOneWidget);
   });
 
   testWidgets('um toque duplo não envia dois resgates', (tester) async {
@@ -246,13 +247,27 @@ void main() {
       )
       ..holdClaim = Completer<void>();
     await show(tester);
-    await tester.tap(find.text('RESGATAR +300'));
+    await tester.tap(find.text('Resgatar +300'));
     await tester.pump();
-    await tester.tap(find.text('RESGATAR +300'), warnIfMissed: false);
+    await tester.tap(find.text('Resgatar +300'), warnIfMissed: false);
     await tester.pump();
     expect(api.claimCalls, 1);
     api.holdClaim!.complete();
     await tester.pump();
+  });
+
+  testWidgets('voltar chama o onBack', (tester) async {
+    api.statuses.add(status());
+    var backs = 0;
+    useScreen(tester, logical: const Size(360, 640), dpr: 2);
+    await tester.pumpWidget(
+      screenHarness(
+        RewardsScreen(controller: controller, onBack: () => backs++),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('scene-back')));
+    expect(backs, 1);
   });
 
   group('goldens', () {
@@ -274,22 +289,6 @@ void main() {
         });
       }
     }
-    testWidgets('recompensas rolada até os vídeos e a contagem 360x640', (
-      tester,
-    ) async {
-      api.statuses.add(status());
-      await show(tester);
-      await tester.drag(
-        find.byType(SingleChildScrollView),
-        const Offset(0, -2000),
-      );
-      await tester.pump(const Duration(milliseconds: 50));
-      await expectLater(
-        find.byType(RewardsScreen),
-        matchesGoldenFile('goldens/recompensas_rolada_360x640.png'),
-      );
-    });
-
     testWidgets('recompensas já resgatadas 360x640', (tester) async {
       api.statuses.add(status(claimed: true, streak: 7, adsUsed: 3));
       await show(tester);
