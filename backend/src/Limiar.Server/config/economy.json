@@ -17,6 +17,8 @@
     "rarityBasePrices": { "free": 0, "common": 2500, "rare": 6000, "epic": 15000, "legendary": 35000 },
     "items": [
       { "sku": "theme_graphite", "type": "table_theme", "rarity": "free", "price": 0 },
+      { "sku": "theme_jade", "type": "table_theme", "rarity": "common", "price": 2500 },
+      { "sku": "theme_spring", "type": "table_theme", "rarity": "rare", "price": 6000 },
       { "sku": "theme_night_neon", "type": "table_theme", "rarity": "rare", "price": 6000 },
       { "sku": "theme_copper", "type": "table_theme", "rarity": "epic", "price": 15000 },
       { "sku": "theme_aurora", "type": "table_theme", "rarity": "legendary", "price": 35000 },
@@ -33,9 +35,7 @@
       { "sku": "avatar_cat", "type": "avatar", "rarity": "common", "price": 2500 },
       { "sku": "avatar_robot", "type": "avatar", "rarity": "common", "price": 2500 },
       { "sku": "avatar_wolf", "type": "avatar", "rarity": "rare", "price": 6000 },
-      { "sku": "avatar_dragon", "type": "avatar", "rarity": "epic", "price": 15000 },
-      { "sku": "avatar_astronaut", "type": "avatar", "rarity": "epic", "price": 15000 },
-      { "sku": "avatar_phoenix", "type": "avatar", "rarity": "legendary", "price": 35000 }
+      { "sku": "avatar_astronaut", "type": "avatar", "rarity": "epic", "price": 15000 }
     ]
   },
   "chipStore": {

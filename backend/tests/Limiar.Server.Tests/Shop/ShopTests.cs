@@ -32,6 +32,8 @@ public sealed class ShopStoreTests(PgContainerFixture fx)
         var catalog = await shop.GetCatalogAsync(user);
         Assert.NotNull(catalog);
         Assert.Equal(20, catalog.Count);
+        Assert.DoesNotContain(catalog, i => i.Sku is "avatar_dragon" or "avatar_phoenix"); // fora de venda (D-300)
+        Assert.Equal((2_500L, 6_000L), (catalog.Single(i => i.Sku == "theme_jade").Price, catalog.Single(i => i.Sku == "theme_spring").Price));
         Assert.Equal(catalog.Select(i => i.Price).Order(), catalog.Select(i => i.Price)); // a loja lista por preço (02 §4)
         Assert.Equal(["avatar_fox", "avatar_owl", "back_plain", "theme_graphite"], catalog.Where(i => i.Owned).Select(i => i.Sku).Order());
         Assert.All(catalog.Where(i => i.Price == 0), i => Assert.True(i.Owned));

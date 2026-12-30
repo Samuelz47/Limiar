@@ -206,7 +206,29 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         await migrator.MigrateAsync();
 
         Assert.Equal(id, await WavesId("Maré"));
-        Assert.Equal(20, Assert.Single(await pg.QueryAsync("SELECT count(*) FROM cosmetics", r => r.GetInt64(0))));
+        Assert.Equal(22, Assert.Single(await pg.QueryAsync("SELECT count(*) FROM cosmetics", r => r.GetInt64(0))));
+        Assert.Equal(20, Assert.Single(await pg.QueryAsync("SELECT count(*) FROM cosmetics WHERE active", r => r.GetInt64(0))));
+    }
+
+    /// <summary>D-300: entram Jade e Nascente; Dragão e Fênix saem de venda sem mudar de id (a posse aponta para ele).</summary>
+    [Fact]
+    public async Task Redesign_catalog_migration_adds_two_tables_and_retires_two_avatars()
+    {
+        await using var db = pg.NewContext();
+        var migrator = db.GetService<IMigrator>();
+        async Task<long[]> RetiredIds(bool active) => [.. await pg.QueryAsync(
+            $"SELECT id::bigint FROM cosmetics WHERE sku IN ('avatar_dragon', 'avatar_phoenix') AND active = {active} ORDER BY id", r => r.GetInt64(0))];
+
+        await migrator.MigrateAsync("20261227120000_PurchaseSwap");
+        await db.Database.ExecuteSqlRawAsync(
+            "DELETE FROM cosmetics WHERE sku IN ('theme_jade', 'theme_spring'); UPDATE cosmetics SET active = true");
+        var before = await RetiredIds(active: true);
+        Assert.Equal(2, before.Length);
+        await migrator.MigrateAsync();
+
+        Assert.Equal(before, await RetiredIds(active: false));
+        Assert.Equal([2500L, 6000L], await pg.QueryAsync(
+            "SELECT price::bigint FROM cosmetics WHERE sku IN ('theme_jade', 'theme_spring') AND active ORDER BY sku", r => r.GetInt64(0)));
     }
 
     /// <summary>P-659: a migração da compra em dúvida desce (com o trigger de antes) e sobe de novo.</summary>

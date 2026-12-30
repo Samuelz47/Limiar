@@ -103,11 +103,13 @@ Tipos: `table_theme` (feltro e cor da mesa, visível só para quem equipou), `ca
 | Épica | 15.000 |
 | Lendária | 35.000 |
 
-### Catálogo inicial (v1.0 — 20 itens)
+### Catálogo (v1.0 — 20 itens)
 
 | SKU | Tipo | Nome | Raridade | Preço |
 |---|---|---|---|---|
 | `theme_graphite` | table_theme | Grafite | Grátis | 0 |
+| `theme_jade` | table_theme | Jade | Comum | 2.500 |
+| `theme_spring` | table_theme | Nascente | Rara | 6.000 |
 | `theme_night_neon` | table_theme | Néon Noturno | Rara | 6.000 |
 | `theme_copper` | table_theme | Cobre & Carvão | Épica | 15.000 |
 | `theme_aurora` | table_theme | Aurora Austral | Lendária | 35.000 |
@@ -124,13 +126,12 @@ Tipos: `table_theme` (feltro e cor da mesa, visível só para quem equipou), `ca
 | `avatar_cat` | avatar | Gato de Óculos | Comum | 2.500 |
 | `avatar_robot` | avatar | Autômato | Comum | 2.500 |
 | `avatar_wolf` | avatar | Lobo | Rara | 6.000 |
-| `avatar_dragon` | avatar | Dragão de Papel | Épica | 15.000 |
 | `avatar_astronaut` | avatar | Astronauta | Épica | 15.000 |
-| `avatar_phoenix` | avatar | Fênix | Lendária | 35.000 |
 
 Regras:
 - A compra é atômica numa transação: débito no ledger (`shop_purchase`) + insert em `user_cosmetics`. Item já possuído → `409 ALREADY_OWNED`, sem débito.
 - Só é possível comprar com fichas da **carteira** (nunca do stack em mesa).
+- **Fora de venda (D-300):** `avatar_dragon` e `avatar_phoenix`. Ficam no banco com `active = false`: a loja não os lista nem vende, e a posse de quem comprou não muda. O app os mostra como o Ivo (`05` §2.2).
 - Itens não são revendáveis nem reembolsáveis.
 - Toda arte é original. Nenhum asset de terceiros sem licença registrada em `mobile/assets/LICENSES.md`.
 
@@ -509,3 +510,4 @@ Na tela de compra, antes do botão: quantidade e preço da loja; "Fichas são vi
 | 2026-12-26 | D-238 | §4: versos Losangos e Ondas redesenhados (Ondas passa a se chamar Maré; SKU, preço e posse não mudam) e dois novos, Eclipse (Rara, 6.000) e Portal (Épica, 15.000); a loja lista por preço (P-750) | Game Designer & Economista (decisão do PO) |
 | 2026-12-27 | D-259 | §8.6.3 (nova): crédito manual na conta errada (P-662); o que ela já gastou vira dívida dela, sem contar como reembolso repetido | Backend & Engine Dev (decisão do PO) |
 | 2026-12-27 | D-265 | §8.8: CPF ou CNPJ e endereço do vendedor saem da tela de compra e ficam nos Termos, a um toque (P-795) | Orquestrador (decisão do PO) |
+| 2026-12-30 | D-300 | §4: entram as mesas Jade (Comum, 2.500) e Nascente (Rara, 6.000); os avatares Dragão e Fênix saem de venda, sem reembolso e sem mexer na posse | Game Designer & Economista (decisão do PO) |
