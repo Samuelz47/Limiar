@@ -33,4 +33,45 @@ struct RunnerTests {
     }
   }
 
+  /// S1-T9b (iOS): filtro nativo de Universal Links.
+  @Test func inviteLinkRule() {
+    let code = "K7Q2M9XR4T"
+    for valid in [
+      "https://limiar.mastsoft.tech/amigo#\(code)",
+      "https://limiar.mastsoft.tech/amigo/#\(code)",
+      "https://limiar.mastsoft.tech/sala#\(code)",
+      "https://limiar.mastsoft.tech/sala/#\(code)",
+    ] {
+      #expect(acceptInviteLink(valid) == valid, "devia aceitar \(valid)")
+    }
+    for invalid: String? in [
+      nil,
+      "",
+      "limiar://amigo#\(code)",
+      "limiar://sala#\(code)",
+      "http://limiar.mastsoft.tech/amigo#\(code)",
+      "https://outro.example/amigo#\(code)",
+      "https://limiar.mastsoft.tech.evil.test/amigo#\(code)",
+      "https://other@limiar.mastsoft.tech/amigo#\(code)",
+      "https://limiar.mastsoft.tech:443/amigo#\(code)",
+      "https://limiar.mastsoft.tech/amigo?x=1#\(code)",
+      "https://limiar.mastsoft.tech/amigo/?#\(code)",
+      "https://limiar.mastsoft.tech/amigo//#\(code)",
+      "https://limiar.mastsoft.tech/amigo/extra#\(code)",
+      "https://limiar.mastsoft.tech/termos#\(code)",
+      "https://limiar.mastsoft.tech/amigo",
+      "https://limiar.mastsoft.tech/amigo#",
+      "https://limiar.mastsoft.tech/sala/",
+      "https://limiar.mastsoft.tech/%61migo#\(code)",
+      "https://limiar.mastsoft.tech/amigo#\(code.lowercased())",
+      "https://limiar.mastsoft.tech/amigo#I7Q2M9XR4T",
+      "https://limiar.mastsoft.tech/amigo#K7Q2M9XR4U",
+      "https://limiar.mastsoft.tech/amigo#\(code)A",
+      "https://limiar.mastsoft.tech/amigo#\(code)\n",
+      " https://limiar.mastsoft.tech/amigo#\(code)",
+    ] {
+      #expect(acceptInviteLink(invalid) == nil, "devia rejeitar \(String(describing: invalid))")
+    }
+  }
+
 }

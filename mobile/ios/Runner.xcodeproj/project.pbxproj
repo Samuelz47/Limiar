@@ -16,6 +16,8 @@
 		A34C0DE12ED2AAAA00000004 /* AgeSignalChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A34C0DE12ED2AAAA00000005 /* AgeSignalChannel.swift */; };
 		A34C0DE12ED2AAAA00000014 /* PushChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A34C0DE12ED2AAAA00000015 /* PushChannel.swift */; };
 		A34C0DE12ED2AAAA00000016 /* InviteQrChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A34C0DE12ED2AAAA00000017 /* InviteQrChannel.swift */; };
+		A34C0DE12ED2AAAA00000018 /* InviteLinkRule.swift in Sources */ = {isa = PBXBuildFile; fileRef = A34C0DE12ED2AAAA00000019 /* InviteLinkRule.swift */; };
+		A34C0DE12ED2AAAA0000001A /* InviteLinkChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A34C0DE12ED2AAAA0000001B /* InviteLinkChannel.swift */; };
 		A34C0DE12ED2AAAA00000006 /* AgeSignalRule.swift in Sources */ = {isa = PBXBuildFile; fileRef = A34C0DE12ED2AAAA00000007 /* AgeSignalRule.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
@@ -59,6 +61,8 @@
 		A34C0DE12ED2AAAA00000005 /* AgeSignalChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgeSignalChannel.swift; sourceTree = "<group>"; };
 		A34C0DE12ED2AAAA00000015 /* PushChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushChannel.swift; sourceTree = "<group>"; };
 		A34C0DE12ED2AAAA00000017 /* InviteQrChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InviteQrChannel.swift; sourceTree = "<group>"; };
+		A34C0DE12ED2AAAA00000019 /* InviteLinkRule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InviteLinkRule.swift; sourceTree = "<group>"; };
+		A34C0DE12ED2AAAA0000001B /* InviteLinkChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InviteLinkChannel.swift; sourceTree = "<group>"; };
 		A34C0DE12ED2AAAA00000007 /* AgeSignalRule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgeSignalRule.swift; sourceTree = "<group>"; };
 		A34C0DE12ED2AAAA00000003 /* Runner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
 		78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FlutterGeneratedPluginSwiftPackage; path = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; sourceTree = "<group>"; };
@@ -138,6 +142,8 @@
 				A34C0DE12ED2AAAA00000005 /* AgeSignalChannel.swift */,
 				A34C0DE12ED2AAAA00000015 /* PushChannel.swift */,
 				A34C0DE12ED2AAAA00000017 /* InviteQrChannel.swift */,
+				A34C0DE12ED2AAAA00000019 /* InviteLinkRule.swift */,
+				A34C0DE12ED2AAAA0000001B /* InviteLinkChannel.swift */,
 				A34C0DE12ED2AAAA00000007 /* AgeSignalRule.swift */,
 				A34C0DE12ED2AAAA00000003 /* Runner.entitlements */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
@@ -321,6 +327,8 @@
 				A34C0DE12ED2AAAA00000004 /* AgeSignalChannel.swift in Sources */,
 				A34C0DE12ED2AAAA00000014 /* PushChannel.swift in Sources */,
 				A34C0DE12ED2AAAA00000016 /* InviteQrChannel.swift in Sources */,
+				A34C0DE12ED2AAAA00000018 /* InviteLinkRule.swift in Sources */,
+				A34C0DE12ED2AAAA0000001A /* InviteLinkChannel.swift in Sources */,
 				A34C0DE12ED2AAAA00000006 /* AgeSignalRule.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
