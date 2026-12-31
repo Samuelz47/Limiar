@@ -79,6 +79,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (tag v4)
       - name: Teste do integrity-watch.sh (bash puro)
         run: bash infra/monitor/test-integrity-watch.sh
+      - name: Teste do moderacao-aviso.sh (S1-T10)
+        run: bash infra/monitor/test-moderacao-aviso.sh
   # Backup só para destino cifrado (P-118): rclone de verdade sobre um diretório local; compose e curl falsos.
   backup:
     needs: mudou
