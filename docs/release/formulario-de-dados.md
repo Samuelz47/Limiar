@@ -191,7 +191,7 @@ O público-alvo segue **18+**. A opção de restringir o acesso de menores ficou
 
 No Play, o público-alvo declarado em "Público-alvo e conteúdo" é **somente 18+**, e os Termos pedem 18 anos em qualquer faixa. Com o questionário alterado, a Apple e o Google podem pedir nova resposta: reenviar ao mudar compra, anúncio ou chat.
 
-**Quando o lote S1 (nick, Amigos e sala privada) for ligado no app:** reavaliar e reenviar as perguntas de interação e conteúdo de usuário nas duas lojas (Google Play: "Os usuários interagem entre si?"; Apple: `User-Generated Content`). Continua sem chat, voz nem imagem, mas a justificativa atual ("o nome é gerado pelo servidor") muda porque o jogador passa a escolher um nick visível a amigos e a desconhecidos na sala privada por link (com filtro, bloqueio e denúncia).
+**Quando o lote S1 (nick, Amigos e sala privada) for ligado no app:** reavaliar e reenviar as perguntas de interação e conteúdo de usuário nas duas lojas (Google Play: "Os usuários interagem entre si?"; Apple: `User-Generated Content`). Continua sem chat, voz nem imagem, mas a justificativa atual ("o nome é gerado pelo servidor") muda porque o jogador passa a escolher um nick visível a amigos e a desconhecidos na sala privada por link (com filtro, bloqueio e denúncia). Reavaliar também a linha "palavrão": o filtro do nick passa a barrar ofensa a grupos, e não mais o palavrão comum (decisão do PO, 2026-12-31).
 
 ## 7. O que falta (não é código do app)
 
