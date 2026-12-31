@@ -10,7 +10,6 @@ namespace Limiar.Server.Push;
 internal sealed class PushTransport(PushSettings settings, TimeProvider time, HttpMessageHandler? handler = null, ILogger? log = null) : IDisposable
 {
     internal PushFailures Failures { get; } = new(time, log);
-    private const string Text = "Um amigo convidou você para jogar.";
     private const string OAuth = "https://oauth2.googleapis.com/token";
     private const string Scope = "https://www.googleapis.com/auth/firebase.messaging";
     // A URL da APNs contém o token. Sem log do HttpClientFactory, cookies ou redirecionamento.
@@ -39,19 +38,22 @@ internal sealed class PushTransport(PushSettings settings, TimeProvider time, Ht
                 Failures.Add(platform, PushFailure.Expired);
                 break;
             }
+            // Fora do try: falha do banco não é falha do provedor. A fila a conta e nada sai.
+            if (await invite.Text(ct) is not { } text) return PushResult.Canceled;
+            left = invite.Expires - time.GetUtcNow();
             TimeSpan delay;
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                timeout.CancelAfter(left < TimeSpan.FromSeconds(5) ? left : TimeSpan.FromSeconds(5));
+                timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(left.TotalSeconds, 0, 5)));
                 bool ios = platform == PushPlatform.Ios;
-                using var response = ios ? await AppleAsync(invite, timeout.Token) : await GoogleAsync(invite, timeout.Token);
+                using var response = ios ? await AppleAsync(invite, text, timeout.Token) : await GoogleAsync(invite, text, timeout.Token);
                 if (response is null) break; // já contado
                 if (response.StatusCode == HttpStatusCode.OK) return PushResult.Accepted;
                 int status = (int)response.StatusCode;
                 if (status != 429 && status < 500)
                 {
-                    bool invalid = status is 400 or 404 or 410 && await InvalidAsync(response, ios, timeout.Token);
+                    bool invalid = status is 400 or 404 or 410 && await InvalidAsync(response, ios, invite.Device.UsedAt, timeout.Token);
                     Failures.Add(platform, invalid ? PushFailure.InvalidToken
                         : status is 401 or 403 ? PushFailure.Unauthorized : PushFailure.Rejected);
                     if (invalid) return PushResult.InvalidToken;
@@ -76,7 +78,7 @@ internal sealed class PushTransport(PushSettings settings, TimeProvider time, Ht
         return PushResult.TemporaryFailure;
     }
 
-    private async Task<HttpResponseMessage?> AppleAsync(Invite invite, CancellationToken ct)
+    private async Task<HttpResponseMessage?> AppleAsync(Invite invite, string text, CancellationToken ct)
     {
         var apple = settings.Apple!;
         string jwt;
@@ -97,7 +99,7 @@ internal sealed class PushTransport(PushSettings settings, TimeProvider time, Ht
         using var request = new HttpRequestMessage(HttpMethod.Post, $"https://{host}/3/device/{invite.Device.Token}")
         {
             Version = HttpVersion.Version20, VersionPolicy = HttpVersionPolicy.RequestVersionExact,
-            Content = JsonContent.Create(new { aps = new { alert = Text }, type = "invite", inviteId = invite.Id }),
+            Content = JsonContent.Create(new { aps = new { alert = text }, type = "invite", inviteId = invite.Id }),
         };
         request.Headers.Authorization = new("bearer", jwt);
         request.Headers.Add("apns-topic", apple.BundleId);
@@ -113,7 +115,7 @@ internal sealed class PushTransport(PushSettings settings, TimeProvider time, Ht
         return null;
     }
 
-    private async Task<HttpResponseMessage?> GoogleAsync(Invite invite, CancellationToken ct)
+    private async Task<HttpResponseMessage?> GoogleAsync(Invite invite, string text, CancellationToken ct)
     {
         string token;
         await _login.WaitAsync(ct);
@@ -153,7 +155,7 @@ internal sealed class PushTransport(PushSettings settings, TimeProvider time, Ht
                 message = new
                 {
                     token = invite.Device.Token,
-                    notification = new { body = Text },
+                    notification = new { body = text },
                     data = new { type = "invite", inviteId = invite.Id.ToString() },
                     // O FCM ignora collapse_key para notification. A tag substitui o aviso visível da sala.
                     android = new { ttl = $"{ttl}s", collapse_key = invite.Group, notification = new { tag = invite.Group } },
@@ -184,11 +186,17 @@ internal sealed class PushTransport(PushSettings settings, TimeProvider time, Ht
         };
     }
 
-    private static async Task<bool> InvalidAsync(HttpResponseMessage response, bool ios, CancellationToken ct)
+    private static async Task<bool> InvalidAsync(HttpResponseMessage response, bool ios, DateTimeOffset? usedAt, CancellationToken ct)
     {
         using var json = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct));
-        if (ios) return ((int)response.StatusCode, json.RootElement.Text("reason")) is
-            (410, "Unregistered" or "ExpiredToken") or (400, "BadDeviceToken");
+        if (ios) return ((int)response.StatusCode, json.RootElement.Text("reason")) switch
+        {
+            (400, "BadDeviceToken") => true,
+            // O horário (ms) é de quando o token deixou de valer: registro mais novo é o app instalado de novo (SEC-S1-50).
+            (410, "Unregistered" or "ExpiredToken") => usedAt is not { } used
+                || json.RootElement.Number("timestamp") is { } gone && used.ToUnixTimeMilliseconds() < gone,
+            _ => false,
+        };
 
         // Um 404 de projeto ou INVALID_ARGUMENT genérico não autoriza apagar um vínculo.
         var error = json.RootElement.Object("error");
