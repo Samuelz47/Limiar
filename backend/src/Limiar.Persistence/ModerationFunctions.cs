@@ -47,13 +47,20 @@ internal static class ModerationFunctions
           UPDATE social_moderation SET nickname = NULL WHERE subject = p_user AND nickname IS NOT NULL;
         """);
 
-    // A decisão fica enquanto a suspensão ou a trava da conta valer: o motivo tem de existir para responder ao jogador.
-    public static string Purge => SocialFunctions.Purge.Replace("DELETE FROM social_reports WHERE id IN (", """
-        DELETE FROM social_moderation WHERE id IN (
+    // A denúncia sai antes, e a decisão só depois dela: senão a denúncia reabriria entre dois lotes (SEC-S1-57). Pelo mesmo motivo o
+    // "desfazer" só sai depois da decisão que desfez, que sem ele voltaria a valer. A decisão fica enquanto a suspensão ou a trava da
+    // conta valer: o motivo tem de existir para responder ao jogador.
+    public static string Purge => SocialFunctions.Purge.Replace(ReportsPurge, ReportsPurge + """
+
+          DELETE FROM social_moderation WHERE id IN (
             SELECT m.id FROM social_moderation m LEFT JOIN users u ON u.id = m.subject
              WHERE m.created_at < now() - interval '4320 hours'
+               AND NOT EXISTS (SELECT 1 FROM social_reports r WHERE r.id = m.report_id)
+               AND NOT EXISTS (SELECT 1 FROM social_moderation d WHERE d.id = m.undoes)
                AND coalesce(greatest(u.social_suspended_until, u.nickname_locked_until), '-infinity') <= now()
              ORDER BY m.id LIMIT p_batch FOR UPDATE OF m SKIP LOCKED);
-          DELETE FROM social_reports WHERE id IN (
         """);
+
+    private const string ReportsPurge =
+        "SELECT id FROM social_reports WHERE created_at < now() - interval '4320 hours' ORDER BY created_at LIMIT p_batch FOR UPDATE SKIP LOCKED);";
 }

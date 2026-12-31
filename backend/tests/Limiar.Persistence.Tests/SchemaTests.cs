@@ -384,6 +384,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         foreach (var part in new[] { "UPDATE social_moderation SET nickname = NULL", "social_suspended_until = NULL, nickname_locked_until = NULL",
             "DELETE FROM social_moderation", "DELETE FROM social_reports", "DELETE FROM friend_codes", "SET swapped_from = NULL", "purchase_admin" })
             Assert.Contains(part, latest);
+        Assert.True(latest.IndexOf("DELETE FROM social_reports", StringComparison.Ordinal) < latest.IndexOf("DELETE FROM social_moderation", StringComparison.Ordinal));
         Assert.Equal(2, await Views());
 
         await migrator.MigrateAsync(previous);
