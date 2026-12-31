@@ -94,9 +94,12 @@ check_source() {
 
 # Texto legível de um arquivo ($1) para $2: ASCII (`strings`) e UTF-16LE (que o AXML e alguns
 # plists usam). O UTF-16 sai pelo python3 porque o `strings` do macOS não tem `-e l`.
+# Usamos `LC_ALL=C strings -` (e não `-a`): no GNU `-` é sinônimo de `-a`; no macOS `-a` vaza
+# um byte não imprimível que esteja no fim do arquivo (ex.: 0x81 do snapshot), e `-` em locale
+# UTF-8 cola bytes 0xa0..0xff nos textos, o que faz o BSD grep ignorar a linha (P-930).
 # Qualquer leitura que falhe é erro.
 text_of() {
-  strings -a -n 6 "$1" > "$2" || return 1
+  LC_ALL=C strings - -n 6 -- "$1" > "$2" || return 1
   python3 -I -c '
 import re, sys
 with open(sys.argv[1], "rb") as f:
@@ -278,6 +281,15 @@ aBcDeFgH" "ca-app-pub-1111111111111111~2222222222"
   mk_bin $'RewardedAdR\nloadRewardedAd'; expect ok "RewardedAd colado no vizinho" check_binary "$tmp/r$i"
   mk_bin "RewardedAd"; expect err "sem loadRewardedAd" check_binary "$tmp/r$i"
   mk_bin "loadRewardedAd"; expect err "sem RewardedAd (ofuscado)" check_binary "$tmp/r$i"
+  # P-930: bytes não imprimíveis colados no texto e no fim do arquivo (como no snapshot real):
+  # no macOS, `strings -a` vazava o 0x81 final e `strings -` em UTF-8 colava 0xa0..0xff no nome.
+  mk_raw() { i=$((i + 1)); mkdir -p "$tmp/r$i/lib/arm64-v8a"; printf "$1" > "$tmp/r$i/lib/arm64-v8a/libapp.so"; }
+  mk_raw '\345RewardedAd\240loadRewardedAd\201'
+  expect ok  "snapshot com 0x81 no fim e bytes altos vizinhos" check_binary "$tmp/r$i"
+  mk_raw 'RewardedAd\201loadRewardedAd\201loadInterstitialAd\201'
+  expect err "loadInterstitialAd antes de 0x81 no fim" check_binary "$tmp/r$i"
+  mk_raw 'RewardedAd\201loadRewardedAd\201InterstitialAdR\201'
+  expect err "InterstitialAdR antes de 0x81 no fim" check_binary "$tmp/r$i"
   # D-117: o que o --source passa a ver.
   local gw=lib/core/ads/admob_gateway.dart
   mk_src "$tmp/g1"; echo "import 'package:google_mobile_ads/src/ad_instance_manager.dart';" > "$tmp/g1/$gw"
