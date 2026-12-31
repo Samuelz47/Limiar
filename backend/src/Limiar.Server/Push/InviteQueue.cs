@@ -21,6 +21,8 @@ public interface IInvitePush
         Func<CancellationToken, Task<string?>> text);
     /// <summary>Descartes por fila cheia, nos dois provedores.</summary>
     long Dropped { get; }
+    /// <summary><c>false</c>: nenhum canal ligado, e nem vale ler o convite no banco.</summary>
+    bool Enabled => true;
     long Failures(PushPlatform platform, PushFailure code);
 }
 
@@ -36,6 +38,7 @@ internal sealed class InviteQueue(PushTransport transport, TimeProvider time) : 
     internal const int Slots = 8;
     // Fila e vagas por provedor: a espera de um não ocupa o lugar do outro. Índice: PushPlatform.
     private readonly Channel<Invite>[] _queues = [Channel.CreateBounded<Invite>(Capacity), Channel.CreateBounded<Invite>(Capacity)];
+    public bool Enabled => transport.AnyEnabled;
     public long Dropped => Failures(PushPlatform.Ios, PushFailure.QueueFull) + Failures(PushPlatform.Android, PushFailure.QueueFull);
     public long Failures(PushPlatform platform, PushFailure code) => transport.Failures.Count(platform, code);
 

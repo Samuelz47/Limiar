@@ -40,7 +40,9 @@ internal static class SocialRegistration
                 Limit("Rooms:InviteMinutes", d.InviteMinutes), Limit("Rooms:InviteCooldownMinutes", d.InviteCooldownMinutes),
                 Limit("Rooms:InvitesPerPairPerDay", d.InvitesPerPairPerDay), Limit("Rooms:InvitesPerHour", d.InvitesPerHour),
                 Limit("Rooms:MemberDays", d.MemberDays), Limit("Rooms:EncountersPerDay", d.EncountersPerDay),
-                Limit("Rooms:Devices", d.Devices), Limit("Rooms:DeviceDays", d.DeviceDays), Limit("Rooms:RefreshSeconds", d.RefreshSeconds)));
+                Limit("Rooms:Devices", d.Devices), Limit("Rooms:DeviceDays", d.DeviceDays), Limit("Rooms:RefreshSeconds", d.RefreshSeconds),
+                Limit("Rooms:MaxRooms", d.MaxRooms), Limit("Rooms:PeoplePerRoom", d.PeoplePerRoom), Limit("Rooms:RoomsPerDay", d.RoomsPerDay),
+                Limit("Rooms:LinksPerDay", d.LinksPerDay)));
             services.AddSingleton<PgRoomStore>();
             services.AddSingleton<WaitingRooms>();
             services.AddSingleton<RoomInvitePush>();

@@ -12,17 +12,43 @@ internal sealed partial class RoomInvitePush(PgRoomStore store, WaitingRooms roo
 {
     public const string Anonymous = "Um amigo te chamou para jogar";
 
-    public void Send(DeliveredInvite invite) => _ = Task.Run(async () =>
+    // Convites cujo resultado ainda se espera, e quantos leem o banco ao mesmo tempo (SEC-S1-82).
+    public const int MaxPending = 500;
+    private const int Readers = 4;
+    private readonly SemaphoreSlim _readers = new(Readers);
+    private int _pending;
+
+    public void Send(DeliveredInvite invite)
     {
-        try { await SendAsync(invite, life.ApplicationStopping); }
-        catch (OperationCanceledException) when (life.ApplicationStopping.IsCancellationRequested) { }
-        catch (Exception ex) { Failed(log, ex.GetType().Name); }
-    });
+        if (!push.Enabled) return;
+        if (Interlocked.Increment(ref _pending) > MaxPending)
+        {
+            Interlocked.Decrement(ref _pending);
+            Failed(log, "QueueFull");
+            return;
+        }
+        _ = Task.Run(async () =>
+        {
+            try { await SendAsync(invite, life.ApplicationStopping); }
+            catch (OperationCanceledException) when (life.ApplicationStopping.IsCancellationRequested) { }
+            catch (Exception ex) { Failed(log, ex.GetType().Name); }
+            finally { Interlocked.Decrement(ref _pending); }
+        });
+    }
+
+    private async Task<T> ReadAsync<T>(Func<Task<T>> read, CancellationToken ct)
+    {
+        await _readers.WaitAsync(ct);
+        try { return await read(); }
+        finally { _readers.Release(); }
+    }
 
     private async Task SendAsync(DeliveredInvite invite, CancellationToken ct)
     {
-        if (await rooms.ReadForPushAsync(invite.Guest, invite.Id, ct) is not { } open) return;
-        await Task.WhenAll((await store.DevicesAsync(invite.Guest, ct)).Select(async device =>
+        var (open, devices) = await ReadAsync(async () => await rooms.ReadForPushAsync(invite.Guest, invite.Id, ct) is { } i
+            ? (i, await store.DevicesAsync(invite.Guest, ct)) : (null, []), ct);
+        if (open == null) return;
+        await Task.WhenAll(devices.Select(async device =>
         {
             var target = new PushDevice(device.Platform == "ios" ? PushPlatform.Ios : PushPlatform.Android, device.Token,
                 device.Environment == "sandbox" ? PushEnvironment.Sandbox : PushEnvironment.Production, device.LastUsedAt);

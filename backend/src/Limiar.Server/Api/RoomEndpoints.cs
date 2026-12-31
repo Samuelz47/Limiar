@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using Limiar.Persistence;
 using Limiar.Server.Hubs;
 using Limiar.Server.Social;
+using Npgsql;
 using static Limiar.Server.Api.AuthEndpoints;
 
 namespace Limiar.Server.Api;
@@ -68,10 +69,7 @@ internal static class RoomEndpoints
             With<Accept>(http, ct, async (me, req) => Reply(await rooms.AcceptAsync(me, req.InviteId, req.ConfirmBlocked, ct)))).RequireUtf8Charset();
         invites.MapPost("/decline", (HttpContext http, PgRoomStore store, CancellationToken ct) =>
             With<Decline>(http, ct, async (me, req) =>
-            {
-                await store.DeclineAsync(me.User, req.InviteId, ct);
-                return Results.NoContent();
-            })).RequireUtf8Charset();
+                Saved(await store.DeclineAsync(me.User, req.InviteId, ct)))).RequireUtf8Charset();
 
         api.MapPost("/friends/mute", (HttpContext http, PgSocialStore store, CancellationToken ct) =>
             With<Mute>(http, ct, async (me, req) => SocialEndpoints.Result(await store.ChangeAsync(me.User,
@@ -90,27 +88,33 @@ internal static class RoomEndpoints
                 MaxTokenBodyBytes)).RequireRateLimiting(SocialRegistration.PushPolicy).RequireUtf8Charset();
         push.MapPost("/remove", (HttpContext http, PgRoomStore store, CancellationToken ct) =>
             With<RemoveToken>(http, ct, async (me, req) =>
-            {
-                if (!ValidToken(req.Token)) return InvalidRequest();
-                await store.RemoveDeviceAsync(me.User, req.Token, ct);
-                return Results.NoContent();
-            }, MaxTokenBodyBytes)).RequireRateLimiting(SocialRegistration.PushPolicy).RequireUtf8Charset();
+                !ValidToken(req.Token) ? InvalidRequest() : Saved(await store.RemoveDeviceAsync(me.User, req.Token, ct)), MaxTokenBodyBytes)).RequireRateLimiting(SocialRegistration.PushPolicy).RequireUtf8Charset();
     }
 
     // ------------------------------------------------------------------ pedido
 
-    private static Task<IResult> With(HttpContext http, Func<RoomCaller, Task<IResult>> act) =>
-        Caller(http) is { } me ? act(me) : Task.FromResult(SocialEndpoints.Unauthorized());
+    private static async Task<IResult> With(HttpContext http, Func<RoomCaller, Task<IResult>> act)
+    {
+        if (Caller(http) is not { } me) return SocialEndpoints.Unauthorized();
+        try { return await act(me); }
+        // Outra transação segura uma das contas além do prazo (SEC-S1-82): nada mudou, e o app pode repetir.
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.LockNotAvailable)
+        {
+            return ErrorResult(503, "ROOM_BUSY", "Não deu agora. Tente de novo.");
+        }
+    }
 
     private static async Task<IResult> With<T>(HttpContext http, CancellationToken ct, Func<RoomCaller, T, Task<IResult>> act,
         int maxBytes = MaxBodyBytes) where T : class
     {
         if (Caller(http) is not { } me) return SocialEndpoints.Unauthorized();
-        return await ReadAsync<T>(http, ct, maxBytes) is { } req ? await act(me, req) : InvalidRequest();
+        return await ReadAsync<T>(http, ct, maxBytes) is { } req ? await With(http, _ => act(me, req)) : InvalidRequest();
     }
 
-    private static Task<IResult> WithoutBody(HttpContext http, Func<RoomCaller, Task<IResult>> act) =>
-        http.Request.ContentLength > 0 || http.Request.Headers.ContainsKey("Transfer-Encoding") ? Task.FromResult(InvalidRequest()) : With(http, act);
+    // Em HTTP/2 um corpo pode vir sem Content-Length nem Transfer-Encoding: só lendo se sabe.
+    private static async Task<IResult> WithoutBody(HttpContext http, Func<RoomCaller, Task<IResult>> act) =>
+        http.Request.ContentLength > 0 || http.Request.Headers.ContainsKey("Transfer-Encoding")
+            || await http.Request.Body.ReadAsync(new byte[1], http.RequestAborted) > 0 ? InvalidRequest() : await With(http, act);
 
     /// <summary>Sem aparelho no JWT (token de tester) não há como garantir "um aparelho, uma conta" na sala.</summary>
     private static RoomCaller? Caller(HttpContext http) =>
@@ -150,6 +154,7 @@ internal static class RoomEndpoints
         RoomStatus.SameDevice => ErrorResult(409, "SAME_DEVICE", "Outra conta deste aparelho já está na sala."),
         RoomStatus.BlockedPresent => ErrorResult(409, "BLOCKED_PRESENT", "Há na sala alguém que você bloqueou."),
         RoomStatus.RateLimited => ErrorResult(429, "RATE_LIMITED", "Muitas tentativas. Tente mais tarde."),
+        RoomStatus.NoRoomLeft => ErrorResult(503, "ROOMS_FULL", "Muitas salas abertas agora. Tente mais tarde."),
         _ => SocialEndpoints.Unauthorized(),
     };
 }

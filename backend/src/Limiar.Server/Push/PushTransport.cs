@@ -22,6 +22,7 @@ internal sealed class PushTransport(PushSettings settings, TimeProvider time, Ht
     private readonly SemaphoreSlim _login = new(1);
     private string? _jwt, _access;
     private DateTimeOffset _renewApple, _renewGoogle;
+    internal bool AnyEnabled => settings.Enabled && (settings.Apple != null || settings.Google != null);
     internal bool Enabled(PushDevice device) => settings.Enabled && Enum.IsDefined(device.Environment) &&
         (device.Platform == PushPlatform.Ios && settings.Apple != null ||
          device.Platform == PushPlatform.Android && settings.Google != null);
