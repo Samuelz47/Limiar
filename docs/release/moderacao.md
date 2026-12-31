@@ -70,8 +70,8 @@ Muitas denúncias de **uma** pessoa só não provam nada: pode ser briga entre d
 O que cada uma faz:
 
 - **`sem-acao`**: fecha a denúncia. A conta não muda e ninguém é avisado.
-- **`apagar-nick`**: o nick some na hora (o anterior também), e o jogador fica 7 dias sem poder escolher outro. Aparece como "Jogador sem apelido". Mude o tempo com `-v dias=30`.
-- **`suspender-social`**: o jogador não envia nem aceita pedido de amizade e não troca de nick. Some da lista dos amigos, que não ficam sabendo por quê. Ainda pode remover, bloquear e denunciar. **Continua jogando normalmente.**
+- **`apagar-nick`**: o nick some na hora (o anterior também), e o jogador fica 7 dias sem poder escolher outro. Aparece como "Jogador sem nick". Mude o tempo com `-v dias=30`.
+- **`suspender-social`**: o jogador não envia nem aceita pedido de amizade e não troca de nick. Os amigos continuam a vê-lo na lista, sem nenhum sinal da suspensão, e podem removê-lo, bloqueá-lo ou denunciá-lo. Os pedidos que ele já tinha enviado somem para quem os recebeu enquanto a suspensão durar. Ele ainda pode remover, bloquear e denunciar. **Continua jogando normalmente.**
 
 ## 4. Decidir
 
@@ -131,7 +131,7 @@ O app não avisa sozinho. Responda só a quem escrever para o e-mail de contato.
 
 **Nunca diga** quem denunciou, quantas pessoas foram nem se outra pessoa foi punida.
 
-> **Nick apagado.** Olá! Seu apelido foi removido porque não segue as regras de conduta de Amigos. Você poderá escolher outro a partir de [data]. Suas fichas, itens e partidas não mudaram. Se você acha que foi engano, responda a este e-mail e vamos rever.
+> **Nick apagado.** Olá! Seu nick foi removido porque não segue as regras de conduta de Amigos. Você poderá escolher outro a partir de [data]. Suas fichas, itens e partidas não mudaram. Se você acha que foi engano, responda a este e-mail e vamos rever.
 
 > **Social suspenso.** Olá! Seu acesso a Amigos está suspenso [até data / sem prazo definido] por conduta contra as regras. Você continua jogando normalmente, com suas fichas e itens. Se você discorda, responda a este e-mail contando o que aconteceu e vamos rever.
 
