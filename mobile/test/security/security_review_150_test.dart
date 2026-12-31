@@ -200,7 +200,7 @@ void main() {
       '--dart-define=SERVER_URL=https://api.example.test',
       '--dart-define=ADMOB_REWARDED_ANDROID=ca-app-pub-1111111111111111/2222222222',
       '--dart-define=ADMOB_REWARDED_IOS=ca-app-pub-1111111111111111/3333333333',
-      '--dart-define=APP_STORE_ID=1234567890',
+      '--dart-define=APP_STORE_ID=6854238569',
     ];
     ProcessResult check(List<String> extra) =>
         _run('check_release_defines.sh', <String>[...args, ...extra]);

@@ -37,7 +37,9 @@ bool isCanonicalFriendCode(String code) =>
     code.length == 10 && _canonicalCode.hasMatch(code);
 
 class FriendInviteLinks {
-  FriendInviteLinks(String siteHost) : _prefix = 'https://$siteHost/amigo#' {
+  final String siteHost;
+
+  FriendInviteLinks(this.siteHost) : _prefix = 'https://$siteHost/amigo#' {
     if (!_hostPattern.hasMatch(siteHost)) {
       throw ArgumentError('Host de convite inválido');
     }

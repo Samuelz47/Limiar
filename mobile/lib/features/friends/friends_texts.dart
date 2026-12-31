@@ -50,6 +50,8 @@ String socialErrorText(SocialFailure failure) => switch (failure) {
   SocialFailure.friendsFull =>
     'Sua lista está cheia. Remova alguém ou cancele um pedido enviado.',
   SocialFailure.notFound => 'Isso não está mais disponível.',
+  SocialFailure.suspended =>
+    'Os recursos sociais da sua conta estão suspensos.',
   SocialFailure.rateLimited => 'Muitas tentativas. Espere um pouco.',
   SocialFailure.invalidRequest => 'O servidor não aceitou o pedido.',
   SocialFailure.sessionUnavailable =>

@@ -14,6 +14,7 @@ import '../../app/theme/theme.dart';
 import '../../core/pixel/pixel.dart';
 import '../../core/scenery.dart';
 import '../../core/share/share_sheet.dart';
+import '../../core/social/room_store.dart';
 import '../../core/social/social_api.dart';
 import '../../core/social/social_invites.dart';
 import '../../core/social/social_models.dart';
@@ -21,6 +22,7 @@ import '../../core/social/social_store.dart';
 import '../lobby/clareira.dart';
 import '../lobby/lobby_screen.dart' show LobbyButton;
 import '../shop/clareira_kit.dart';
+import '../private_room/private_room.dart';
 import 'friends_parts.dart';
 import 'friends_texts.dart';
 
@@ -69,6 +71,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   final TextEditingController _input = TextEditingController();
   _View _view = _View.friends;
   _Dialog? _dialog;
+  bool _room = false;
 
   /// Última lista lida: fica na tela enquanto o store relê ou se a releitura falhar.
   FriendsSnapshot? _last;
@@ -220,6 +223,23 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     final target = SocialBlockTarget.friend(f.friendId);
     _ask(
       _Dialog(name, null, <(String, VoidCallback)>[
+        if (f.muted != null &&
+            ref.read(roomStoreProvider).invites?.value != null)
+          (
+            f.muted! ? 'Reativar avisos' : 'Silenciar convites',
+            () async {
+              _closeDialog();
+              final ok = await ref
+                  .read(roomStoreProvider.notifier)
+                  .setMuted(f.friendId, muted: !f.muted!);
+              if (!mounted) return;
+              if (ok) {
+                await _reload();
+              } else {
+                _say(kActionFailed, error: true);
+              }
+            },
+          ),
         ('Remover amigo', () => _confirmRemove(f)),
         ('Bloquear', () => _confirmBlock(name, target)),
         ('Denunciar', () => _askReason(name, target)),
@@ -330,6 +350,15 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
       _last = null; // antes da 1ª leitura, ou outra conta
     }
     final data = _last;
+    if (_room && data != null) {
+      return PrivateRoomScreen(
+        friends: data.friends,
+        share: widget.share,
+        onBack: () => setState(() => _room = false),
+        canHandleBack: widget.canHandleBack,
+        onClick: widget.onClick,
+      );
+    }
     final dialog = _dialog;
     final invite = data == null ? null : state.pendingInvite;
     final notice = _notice;
@@ -486,6 +515,8 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
       ),
       const SizedBox(height: 16),
       ..._nicknameCall(),
+      if (nickname != null)
+        RoomEntrance(onOpen: _clicking(() => setState(() => _room = true))),
       _pair(
         _button('Adicionar', () => _open(_View.add)),
         _button(

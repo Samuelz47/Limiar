@@ -313,7 +313,7 @@ O cliente não decide nada disso (`AGENTS.md` §4, regra 1): ele só reage ao qu
 **Botão `ATUALIZAR`** (D-275). Já vai na primeira versão publicada: uma instalação sem ele nunca o ganha depois de ficar antiga demais.
 
 - Android: `https://play.google.com/store/apps/details?id=tech.mastsoft.limiar` (o `applicationId`).
-- iOS: `https://apps.apple.com/app/id<ID Apple>`. O ID numérico (App Store Connect, Informações do app, "ID Apple") entra no build por `--dart-define=APP_STORE_ID=<ID>`. Sem ele, ou fora do formato (só dígitos), a tela do iOS fica **sem botão**. `tools/check_release_defines.sh` recusa o release sem o ID.
+- iOS: `https://apps.apple.com/app/id6854238569`. O ID numérico (App Store Connect, Informações do app, "ID Apple") é público e entra no build por `--dart-define=APP_STORE_ID=6854238569`. Sem ele, ou fora do formato (só dígitos), a tela do iOS fica **sem botão**. `tools/check_release_defines.sh` recusa o release de produção sem o ID ou com outro número (D-327); no teste fechado ele continua opcional.
 - Se a loja não abrir, a tela fica como está, o botão continua valendo e aparece abaixo dele, como região "viva": `Não foi possível abrir a loja. Abra a loja do aparelho e atualize o Limiar.`
 
 Depois do `JOGAR AQUI`, o cliente pede o estado de novo (o servidor manda o `TableSnapshot` ao conectar se o jogador ainda está sentado; senão vale o aviso abaixo).
@@ -1032,3 +1032,4 @@ Ajustes: "Som" liga/desliga tudo (no sheet aberto pela engrenagem da mesa ou do 
 | 2026-12-31 | D-319 | §4.2 e §4.12: tela Amigos com presença entre amigos, rodapé do lobby com Amigos quando o social está ligado, canal `limiar/share` e QR (S1-T8) | Dev Full Stack (prévia aprovada pelo PO) |
 | 2026-12-31 | D-321 | §4.2 e §4.12: tela Meu nick, `Editar nick` no Perfil e `Trocar código` em Amigos; "nick" como palavra única; duas regras de conduta no primeiro nick, texto aprovado pelo PO (S1-T15) | Dev Full Stack (decisão do PO) |
 | 2026-12-31 | D-323 | §4.2 e §4.12: Perfil na Clareira, compartilhamento por QR e seção Conta e privacidade (S1-T19) | Dev Full Stack (prévia aprovada pelo PO) |
+| 2026-12-31 | D-327 | §4.3 (P-835): o ID Apple `6854238569` entra no texto e nos comandos, e o release de produção recusa outro `APP_STORE_ID` | Dev Full Stack |
