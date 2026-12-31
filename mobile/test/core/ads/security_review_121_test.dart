@@ -9,8 +9,8 @@
 ///   `Release.xcconfig` saía com o ID de app de teste. **Invertidos na M4-T28 (D-096, P-196)**: os
 ///   testes `SEC_R121_02_*` agora exigem a recusa. O lado do CI/release (`check_release_defines.sh`,
 ///   `check_ads_formats.sh --binary --release` no `ci-mobile.yml`) fica para a M4-T16.
-/// - Permissões nativas: M4-T28 (P-198) declara `AD_ID` e o ATT (`NSUserTrackingUsageDescription`);
-///   qualquer outra permissão ou `NS*UsageDescription` continua pedindo revisão.
+/// - Permissões nativas: M4-T28 (P-198) declara `AD_ID` e o ATT (`NSUserTrackingUsageDescription`).
+///   S1-T17 declara câmera para leitura de QR sob toque. Novas permissões e descrições pedem revisão.
 /// - M4-T28 (D-096): o `consent_gateway.dart` (UMP) é o segundo arquivo que importa o SDK, com lista
 ///   fechada de símbolos própria (a revisão do Security do PR da M4-T28 aprova a lista).
 library;
@@ -218,7 +218,7 @@ void main() {
   });
 
   group('Permissões nativas (#121, M4-T28 / P-198)', () {
-    test('o manifesto do app declara INTERNET e AD_ID, mais nada (o resto vem do SDK)', () {
+    test('o manifesto do app declara INTERNET, CAMERA e AD_ID', () {
       // sem os comentários XML (o do AD_ID cita o `tools:node` para explicar)
       final manifest = File('android/app/src/main/AndroidManifest.xml')
           .readAsStringSync()
@@ -229,33 +229,37 @@ void main() {
           .toList();
       expect(perms, <String>[
         'android.permission.INTERNET',
+        'android.permission.CAMERA',
         // M4-T28 (P-198): declarada e mantida (pedido personalizado, com consentimento). Tirá-la
         // (`tools:node="remove"`) só com a decisão do PO de ser sempre não personalizado e o Security.
         'com.google.android.gms.permission.AD_ID',
       ]);
-      // Nada é removido do manifesto mesclado, salvo a activity exportada dos atalhos do Play Games,
-      // a pedido do Security (SEC-R243-04). Nenhuma permissão.
+      // Só as activities dos atalhos do Play Games (SEC-R243-04) e do leitor padrão do ZXing
+      // (S1-T17, que usa BarcodeView na tela interna).
       expect(
         RegExp(r'<([\w-]+)\s+android:name="([^"]+)"\s+tools:node="remove"')
             .allMatches(manifest)
             .map((m) => '${m[1]} ${m[2]}')
             .toList(),
         <String>[
+          'activity com.journeyapps.barcodescanner.CaptureActivity',
           'activity com.google.android.gms.games.internal.v2.appshortcuts.PlayGamesAppShortcutsActivity',
         ],
       );
-      expect('tools:node='.allMatches(manifest), hasLength(1));
+      expect('tools:node='.allMatches(manifest), hasLength(2));
       expect(manifest, isNot(contains('tools:remove')));
     });
 
-    test('o Info.plist só pede o rastreamento do ATT, nenhuma permissão de dispositivo', () {
+    test('o Info.plist só declara câmera e o rastreamento do ATT', () {
       final plist = File('ios/Runner/Info.plist').readAsStringSync();
       final usage = RegExp(r'<key>(NS[A-Za-z]+UsageDescription)</key>')
           .allMatches(plist)
           .map((m) => m.group(1))
           .toList();
-      // M4-T28 (D-096): o ATT, mostrado pelo UMP. Outra chave pede revisão do Security.
-      expect(usage, <String>['NSUserTrackingUsageDescription']);
+      expect(usage, <String>[
+        'NSCameraUsageDescription',
+        'NSUserTrackingUsageDescription',
+      ]);
     });
   });
 }
