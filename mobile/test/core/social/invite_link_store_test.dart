@@ -39,7 +39,12 @@ class FakeInviteLinkPlatform implements InviteLinkPlatform {
   }
 
   @override
-  void listen(void Function()? onReceived) => _listener = onReceived;
+  void Function() listen(void Function() onReceived) {
+    _listener = onReceived;
+    return () {
+      if (identical(_listener, onReceived)) _listener = null;
+    };
+  }
 
   @override
   Future<String?> takeLink() async {
@@ -75,6 +80,7 @@ void main() {
   late AgeController age;
   late AuthSession session;
   late ProviderContainer container;
+  late DateTime now;
 
   Future<void> flush() async {
     for (var i = 0; i < 4; i++) {
@@ -87,6 +93,7 @@ void main() {
     bool signIn = true,
     String? initialLink,
   }) async {
+    now = DateTime(2026, 12, 31, 18, 0);
     rest = _CountingRest();
     platform = FakeInviteLinkPlatform();
     if (initialLink != null) platform.queue(initialLink);
@@ -115,6 +122,7 @@ void main() {
           ),
         ),
         inviteLinkPlatformProvider.overrideWithValue(platform),
+        inviteLinkClockProvider.overrideWithValue(() => now),
       ],
     );
     final createdContainer = container;
@@ -165,19 +173,20 @@ void main() {
     await flush();
     expect(container.read(socialStoreProvider).pendingInvite?.code, _codeB);
 
-    // Link de sala substitui o de amigo e limpa pendência de amizade.
+    // Link de sala substitui o de amigo e limpa pendência de amizade (e marca fromSystemLink).
     platform.emit(_roomA);
     await flush();
     expect(container.read(socialStoreProvider).pendingInvite, isNull);
-    final roomEntry = container.read(roomStoreProvider).pendingEntry;
-    expect(roomEntry, isA<RoomLinkEntry>());
-    expect((roomEntry! as RoomLinkEntry).code, _codeA);
+    final roomEntry = container.read(roomStoreProvider).pendingEntry! as RoomLinkEntry;
+    expect(roomEntry.code, _codeA);
+    expect(roomEntry.fromSystemLink, isTrue);
 
     // Segundo link de sala (com barra) substitui o primeiro.
     platform.emit(_roomB);
     await flush();
-    final roomEntry2 = container.read(roomStoreProvider).pendingEntry;
-    expect((roomEntry2! as RoomLinkEntry).code, _codeB);
+    final roomEntry2 = container.read(roomStoreProvider).pendingEntry! as RoomLinkEntry;
+    expect(roomEntry2.code, _codeB);
+    expect(roomEntry2.fromSystemLink, isTrue);
 
     // Link de amigo de volta limpa a pendência de sala.
     platform.emit(_friendA);
@@ -187,12 +196,13 @@ void main() {
     expect(rest.calls, 0);
   });
 
-  test('o mesmo link não é processado duas vezes (inclusive com e sem barra)', () async {
+  test('SEC-S1-133: deduplica enquanto pendente, mas reabre após dispensar', () async {
     await mount();
     platform.emit(_friendA);
     await flush();
     final first = container.read(socialStoreProvider).pendingInvite!;
 
+    // Repetição imediata (com ou sem barra) enquanto pendente não duplica.
     platform.emit(_friendA);
     await flush();
     expect(container.read(socialStoreProvider).pendingInvite, same(first));
@@ -201,11 +211,33 @@ void main() {
     await flush();
     expect(container.read(socialStoreProvider).pendingInvite, same(first));
 
-    // Mesmo depois de dispensar, o mesmo link repetido não reabre a confirmação.
+    // Depois de "Agora não" (dispensar), o mesmo link volta a funcionar.
     container.read(socialStoreProvider.notifier).dismissInvite(first);
-    platform.emit(_friendA);
     await flush();
     expect(container.read(socialStoreProvider).pendingInvite, isNull);
+    platform.emit(_friendA);
+    await flush();
+    expect(container.read(socialStoreProvider).pendingInvite?.code, _codeA);
+  });
+
+  test('SEC-S1-132: link pendente vence após 10 minutos em memória', () async {
+    await mount(initialLink: _friendA);
+    expect(container.read(socialStoreProvider).pendingInvite?.code, _codeA);
+
+    now = now.add(const Duration(minutes: 9, seconds: 59));
+    expect(
+      container.read(inviteLinkStoreProvider.notifier).expireIfStale(),
+      isFalse,
+    );
+    expect(container.read(socialStoreProvider).pendingInvite?.code, _codeA);
+
+    now = now.add(const Duration(seconds: 1));
+    expect(
+      container.read(inviteLinkStoreProvider.notifier).expireIfStale(),
+      isTrue,
+    );
+    expect(container.read(socialStoreProvider).pendingInvite, isNull);
+    expect(container.read(inviteLinkStoreProvider).lastHandled, isNull);
   });
 
   test('link recebido antes do login sobrevive à entrada na primeira conta', () async {
@@ -270,6 +302,38 @@ void main() {
     expect(container.read(roomStoreProvider).pendingEntry, isNull);
   });
 
+  test('SEC-S1-136: dispose do lobby antigo não desliga o ouvinte do lobby novo', () async {
+    const channel = MethodChannel('limiar/invite_links_sec136');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final oldPlatform = ChannelInviteLinkPlatform(channel);
+    final newPlatform = ChannelInviteLinkPlatform(channel);
+
+    var oldCalls = 0;
+    var newCalls = 0;
+    final stopOld = oldPlatform.listen(() => oldCalls++);
+    final stopNew = newPlatform.listen(() => newCalls++);
+
+    // O lobby antigo faz dispose depois de o novo já ter assumido o canal.
+    stopOld();
+
+    await messenger.handlePlatformMessage(
+      channel.name,
+      const StandardMethodCodec().encodeMethodCall(const MethodCall('received')),
+      (_) {},
+    );
+    expect(oldCalls, 0);
+    expect(newCalls, 1);
+
+    stopNew();
+    await messenger.handlePlatformMessage(
+      channel.name,
+      const StandardMethodCodec().encodeMethodCall(const MethodCall('received')),
+      (_) {},
+    );
+    expect(newCalls, 1);
+  });
+
   test('ChannelInviteLinkPlatform consome takeLink, escuta received e tolera plugin ausente', () async {
     const channel = MethodChannel('limiar/invite_links_test');
     final messenger =
@@ -287,7 +351,7 @@ void main() {
 
     final chPlatform = ChannelInviteLinkPlatform(channel);
     var received = 0;
-    chPlatform.listen(() => received++);
+    final stop = chPlatform.listen(() => received++);
     expect(await chPlatform.takeLink(), _friendA);
     expect(await chPlatform.takeLink(), isNull);
 
@@ -303,6 +367,6 @@ void main() {
       const MethodChannel('limiar/invite_links_missing'),
     );
     expect(await missing.takeLink(), isNull);
-    chPlatform.listen(null);
+    stop();
   });
 }

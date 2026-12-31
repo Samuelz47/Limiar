@@ -14,6 +14,7 @@ import '../../app/theme/theme.dart';
 import '../../core/pixel/pixel.dart';
 import '../../core/scenery.dart';
 import '../../core/share/share_sheet.dart';
+import '../../core/social/invite_link_store.dart';
 import '../../core/social/room_models.dart';
 import '../../core/social/room_store.dart';
 import '../../core/social/social_api.dart';
@@ -109,11 +110,9 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     // sessão ou idade ficaram prontas depois de a tela abrir
     if (next.pendingInvite != null &&
         !identical(next.pendingInvite, previous?.pendingInvite)) {
-      if (_room || _dialog != null) {
-        setState(() {
-          _room = false;
-          _dialog = null;
-        });
+      // SEC-S1-137: nunca fecha a sala de espera; espera o jogador sair dela.
+      if (!_room && _dialog != null) {
+        setState(() => _dialog = null);
       }
       _say(null); // o aviso de antes não é da confirmação que se abre
     }
@@ -123,7 +122,8 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   }
 
   void _syncPendingRoom(RoomState next) {
-    final entry = next.pendingEntry;
+    ref.read(inviteLinkStoreProvider.notifier).expireIfStale();
+    final entry = ref.read(roomStoreProvider).pendingEntry;
     if (entry == null) return;
     final invites = next.invites;
     if (invites == null) {

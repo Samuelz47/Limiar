@@ -213,7 +213,10 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
       await store.refresh();
       if (!mounted) return;
       final entry = state.pendingEntry;
-      if (entry is RoomLinkEntry && state.preview == null) {
+      // SEC-S1-134: link vindo do sistema só consulta /preview depois do toque em "Ver sala".
+      if (entry is RoomLinkEntry &&
+          !entry.fromSystemLink &&
+          state.preview == null) {
         await _ensurePreview(entry);
       }
       if (!mounted || ref.read(pushServicesProvider) == null) return;
@@ -445,7 +448,9 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
             notice = null;
           });
         }
-        unawaited(_ensurePreview(entry));
+        if (!entry.fromSystemLink) {
+          unawaited(_ensurePreview(entry));
+        }
       }
     });
     final s = ref.watch(roomStoreProvider);
@@ -577,7 +582,18 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
         ),
       ] else if (state.busy)
         _textPanel('Consultando sala...')
-      else if (entry is RoomLinkEntry)
+      else if (entry is RoomLinkEntry && entry.fromSystemLink) ...[
+        _panel([
+          _text('Link de sala privada'),
+          _text(formatFriendCode(entry.code)!, gold: true),
+          _text('Toque em Ver sala para consultar este convite.'),
+        ]),
+        button(
+          'Ver sala',
+          () => unawaited(_ensurePreview(entry, force: true)),
+          gold: true,
+        ),
+      ] else if (entry is RoomLinkEntry)
         button(
           'Tentar de novo',
           () => unawaited(_ensurePreview(entry, force: true)),

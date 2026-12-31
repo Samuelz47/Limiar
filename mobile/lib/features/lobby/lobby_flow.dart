@@ -197,6 +197,9 @@ class _LobbyFlowState extends State<LobbyFlow> {
   /// Para onde ir depois de salvar o nick: quem veio de Amigos sem nick volta para Amigos.
   LobbyPage _nicknameReturn = LobbyPage.profile;
 
+  /// Entrada de sala cujo erro em `GET /api/invites` já disparou uma tentativa extra (SEC-S1-133).
+  RoomEntry? _invitesErrorRetriedFor;
+
   /// Próxima consulta do saldo depois da volta da mesa e a volta a que ela pertence.
   Timer? _recheck;
   int _tableVisit = 0;
@@ -323,7 +326,10 @@ class _LobbyFlowState extends State<LobbyFlow> {
 
   void _onSocial(SocialState? previous, SocialState next) {
     // desligado no servidor depois do `/api/me`: ao sair de Amigos, o rodapé volta ao de antes
-    if (next.unavailable) _social = false;
+    if (next.unavailable) {
+      _social = false;
+      _container.read(inviteLinkStoreProvider.notifier).clearPending();
+    }
     final saved = next.nickname;
     if (mounted &&
         saved is AsyncData<SocialNickname> &&
@@ -343,14 +349,19 @@ class _LobbyFlowState extends State<LobbyFlow> {
   }
 
   void _onRoom(RoomState? previous, RoomState next) {
-    if (next.pendingEntry != null) _maybeOpenInvite();
+    if (next.pendingEntry != null) {
+      final isNewEntry = !identical(next.pendingEntry, previous?.pendingEntry);
+      if (isNewEntry) _invitesErrorRetriedFor = null;
+      _maybeOpenInvite(retryOnError: isNewEntry);
+    }
   }
 
   /// Link de amizade ou sala aberto: leva a Amigos (e de lá à confirmação da sala), mas só com o
   /// lobby parado, fora de partida e nada por cima; senão, espera a próxima ida ao lobby.
-  /// Com social ou salas desligados, não navega e descarta a pendência em silêncio.
-  void _maybeOpenInvite() {
+  /// Com social ou salas desligados, descarta a pendência em silêncio e não navega.
+  void _maybeOpenInvite({bool retryOnError = false}) {
     if (!mounted || !_social || widget.social == null) return;
+    _container.read(inviteLinkStoreProvider.notifier).expireIfStale();
     if (_page != LobbyPage.lobby ||
         _controller.phase != LobbyPhase.idle ||
         _notices.current != null ||
@@ -367,6 +378,16 @@ class _LobbyFlowState extends State<LobbyFlow> {
     final invites = roomState.invites;
     if (invites == null) {
       if (roomState.ready) {
+        unawaited(_container.read(roomStoreProvider.notifier).refreshInvites());
+      }
+      return;
+    }
+    if (invites is AsyncError) {
+      // SEC-S1-133: tenta reler convites em nova ida ao lobby ou novo toque, sem laço infinito.
+      if (retryOnError &&
+          roomState.ready &&
+          !identical(_invitesErrorRetriedFor, entry)) {
+        _invitesErrorRetriedFor = entry;
         unawaited(_container.read(roomStoreProvider.notifier).refreshInvites());
       }
       return;
@@ -505,6 +526,10 @@ class _LobbyFlowState extends State<LobbyFlow> {
         }
         _social = widget.social != null && me.socialEnabled;
       });
+      if (widget.social != null && !me.socialEnabled) {
+        // SEC-S1-132: social confirmado desligado no /api/me descarta link pendente.
+        _container.read(inviteLinkStoreProvider.notifier).clearPending();
+      }
       widget.account?.applyMe(
         google: me.linkedGoogle,
         apple: me.linkedApple,
@@ -512,7 +537,8 @@ class _LobbyFlowState extends State<LobbyFlow> {
         seated: me.seatedTableId != null || !_controller.inLobby,
       );
       _maybeShowTutorial();
-      _maybeOpenInvite();
+      _invitesErrorRetriedFor = null;
+      _maybeOpenInvite(retryOnError: true);
     } on Object {
       // sem rede: tenta de novo na próxima abertura do lobby
     }

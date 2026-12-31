@@ -21,6 +21,7 @@ import '../../support/auth_fakes.dart';
 import '../../support/hub_fakes.dart';
 import '../../support/social_fakes.dart';
 import '../../support/table_harness.dart' show loadAppFonts, useScreen;
+import '../lobby/back_button.dart';
 
 const String _site = 'limiar.mastsoft.tech';
 const String _friendLink = 'https://$_site/amigo#$kOtherCode';
@@ -42,7 +43,12 @@ class _FakeLinkPlatform implements InviteLinkPlatform {
   }
 
   @override
-  void listen(void Function()? onReceived) => _listener = onReceived;
+  void Function() listen(void Function() onReceived) {
+    _listener = onReceived;
+    return () {
+      if (identical(_listener, onReceived)) _listener = null;
+    };
+  }
 
   @override
   Future<String?> takeLink() async {
@@ -54,6 +60,8 @@ class _FakeLinkPlatform implements InviteLinkPlatform {
 
 class _FakeSocialAndRoomServer extends FakeSocialServer {
   bool roomsEnabled = true;
+  int failInvites = 0;
+  int invitesCalls = 0;
   int previewCalls = 0;
   int joinCalls = 0;
   int friendRequestCalls = 0;
@@ -66,8 +74,13 @@ class _FakeSocialAndRoomServer extends FakeSocialServer {
       return super.send(r);
     }
     if (r.path == '/api/invites') {
+      invitesCalls++;
       requests.add(r);
       if (!enabled || !roomsEnabled) return const RestResponse(404, null);
+      if (failInvites > 0) {
+        failInvites--;
+        return const RestResponse(500, null);
+      }
       return const RestResponse(200, <Object?>[]);
     }
     if (r.path.startsWith('/api/rooms/private')) {
@@ -239,16 +252,25 @@ void main() {
     expect(server.friendRequestCalls, 1);
   });
 
-  testWidgets('app fechado com link de sala abre confirmação sem entrar sozinho', (
+  testWidgets('SEC-S1-134: link de sala do sistema só consulta /preview após tocar em Ver sala', (
     tester,
   ) async {
     await setup(tester, initialLink: _roomLink1);
     await pumpFlow(tester);
 
+    // Mostra confirmação com o código e botão "Ver sala", sem chamar /preview nem /join.
     expect(find.text('Confirmar entrada'), findsOneWidget);
-    expect(find.text('Pessoas na sala: 2'), findsOneWidget);
+    expect(find.text('M4P8W-2VN6R'), findsOneWidget);
+    expect(find.text('Ver sala'), findsOneWidget);
+    expect(server.previewCalls, 0);
+    expect(server.joinCalls, 0);
+
+    // Só ao tocar em "Ver sala" chama /preview, e ainda não entra.
+    await tester.tap(find.text('Ver sala'));
+    await settle(tester);
     expect(server.previewCalls, 1);
     expect(server.joinCalls, 0);
+    expect(find.text('Pessoas na sala: 2'), findsOneWidget);
 
     await tester.tap(find.text('Aceitar'));
     await settle(tester);
@@ -256,7 +278,7 @@ void main() {
     expect(find.text('Sala de espera'), findsOneWidget);
   });
 
-  testWidgets('social desligado: app abre normalmente e nada acontece', (
+  testWidgets('SEC-S1-132: social desligado no /api/me descarta link e não reabre depois', (
     tester,
   ) async {
     await setup(tester, socialEnabled: false, initialLink: _friendLink);
@@ -267,11 +289,14 @@ void main() {
     expect(server.socialCalls, isEmpty);
     expect(server.friendRequestCalls, 0);
 
-    links.emit(_roomLink1);
+    // Se o social ligar depois e o lobby recarregar (ex.: voltar de Loja), o link antigo foi descartado.
+    server.enabled = true;
+    await tester.tap(find.text('Loja'));
     await settle(tester);
-    expect(find.text('Confirmar entrada'), findsNothing);
-    expect(server.previewCalls, 0);
-    expect(server.joinCalls, 0);
+    await tester.tap(backButton());
+    await settle(tester);
+    expect(find.text('Amigos'), findsOneWidget);
+    expect(find.text('Pedir amizade?'), findsNothing);
   });
 
   testWidgets('salas desligadas: link /sala abre app normalmente e nada acontece', (
@@ -290,6 +315,41 @@ void main() {
     expect(find.text('Amigos'), findsOneWidget); // continua no lobby
     expect(server.previewCalls, 0);
     expect(server.joinCalls, 0);
+  });
+
+  testWidgets('SEC-S1-133: mesmo link reabre após Agora não', (tester) async {
+    await setup(tester, initialLink: _friendLink);
+    await pumpFlow(tester);
+
+    expect(find.text('Pedir amizade?'), findsOneWidget);
+    await tester.tap(find.text('Agora não'));
+    await settle(tester);
+    expect(find.text('Pedir amizade?'), findsNothing);
+
+    // Abrir o mesmo link novamente após dispensar funciona.
+    links.emit(_friendLink);
+    await settle(tester);
+    expect(find.text('Pedir amizade?'), findsOneWidget);
+  });
+
+  testWidgets('SEC-S1-133: falha ao ler convites não entra em laço infinito e relê no novo toque', (
+    tester,
+  ) async {
+    await setup(tester);
+    server.failInvites = 1;
+    await pumpFlow(tester);
+
+    links.emit(_roomLink1);
+    await settle(tester);
+    expect(server.invitesCalls, 1);
+    expect(find.text('Confirmar entrada'), findsNothing);
+
+    // Novo toque no mesmo link relê /api/invites e abre a confirmação (sem chamar /preview).
+    links.emit(_roomLink1);
+    await settle(tester);
+    expect(server.invitesCalls, 2);
+    expect(find.text('Confirmar entrada'), findsOneWidget);
+    expect(server.previewCalls, 0);
   });
 
   testWidgets('link durante uma partida não tira da mesa; abre só ao voltar ao lobby', (
@@ -317,38 +377,56 @@ void main() {
     expect(server.friendRequestCalls, 0);
   });
 
-  testWidgets('dois links seguidos (amigo e sala) e deduplicação do mesmo link', (
+  testWidgets('SEC-S1-137: link de amigo não fecha a sala de espera; espera sair dela', (
+    tester,
+  ) async {
+    await setup(tester, initialLink: _roomLink1);
+    await pumpFlow(tester);
+
+    await tester.tap(find.text('Ver sala'));
+    await settle(tester);
+    await tester.tap(find.text('Aceitar'));
+    await settle(tester);
+    expect(find.text('Sala de espera'), findsOneWidget);
+
+    // Link de amigo chega enquanto o jogador está na sala de espera: não fecha a sala.
+    links.emit(_friendLinkSlash);
+    await settle(tester);
+    expect(find.text('Sala de espera'), findsOneWidget);
+    expect(find.text('Pedir amizade?'), findsNothing);
+    expect(server.friendRequestCalls, 0);
+
+    // Quando o jogador sai da tela da sala para Amigos, a confirmação aparece.
+    await tester.tap(backButton());
+    await settle(tester);
+    expect(find.text('Pedir amizade?'), findsOneWidget);
+    expect(find.textContaining('B8R3N-0YS5V'), findsOneWidget);
+    expect(server.friendRequestCalls, 0);
+  });
+
+  testWidgets('dois links de sala seguidos atualizam o código sem consultar /preview sozinhos', (
     tester,
   ) async {
     await setup(tester);
     await pumpFlow(tester);
 
-    // Chega link de sala (app aberto).
     links.emit(_roomLink1);
     await settle(tester);
-    expect(find.text('Confirmar entrada'), findsOneWidget);
-    expect(server.previewCalls, 1);
+    expect(find.text('M4P8W-2VN6R'), findsOneWidget);
+    expect(server.previewCalls, 0);
 
-    // Mesmo link de novo: não chama preview outra vez.
-    links.emit(_roomLink1);
-    await settle(tester);
-    expect(server.previewCalls, 1);
-
-    // Segundo link de sala (com barra): atualiza a prévia.
     links.emit(_roomLink2);
     await settle(tester);
-    expect(server.previewCalls, 2);
+    expect(find.text('N5Q9X-3WP7S'), findsOneWidget);
+    expect(server.previewCalls, 0);
 
-    // Link de amigo logo em seguida: substitui a confirmação da sala.
-    links.emit(_friendLinkSlash);
+    await tester.tap(find.text('Ver sala'));
     await settle(tester);
-    expect(find.text('Pedir amizade?'), findsOneWidget);
-    expect(find.textContaining('B8R3N-0YS5V'), findsOneWidget);
-    expect(server.friendRequestCalls, 0);
+    expect(server.previewCalls, 1);
     expect(server.joinCalls, 0);
   });
 
-  testWidgets('link recebido antes da idade e troca de conta no LimiarApp', (
+  testWidgets('SEC-S1-136: após troca de conta no LimiarApp, o lobby novo continua ouvindo links', (
     tester,
   ) async {
     final delayed = _DelayedAgeSource();
@@ -402,7 +480,7 @@ void main() {
     await settle(tester);
     expect(find.text('Pedir amizade?'), findsOneWidget);
 
-    // Troca de conta recria o lobby e descarta o link pendente.
+    // Troca de conta recria o lobby, descarta o link pendente e mantém o canal ativo no lobby novo.
     await tester.runAsync(
       () => session.switchTo(
         'user-1',
@@ -412,5 +490,16 @@ void main() {
     );
     await settle(tester);
     expect(find.text('Pedir amizade?'), findsNothing);
+
+    // Um novo link chegando pelo canal nativo depois da troca de conta deve abrir no lobby novo!
+    nativeLink = _friendLinkSlash;
+    await messenger.handlePlatformMessage(
+      'limiar/invite_links',
+      const StandardMethodCodec().encodeMethodCall(const MethodCall('received')),
+      (_) {},
+    );
+    await settle(tester);
+    expect(find.text('Pedir amizade?'), findsOneWidget);
+    expect(find.textContaining('B8R3N-0YS5V'), findsOneWidget);
   });
 }

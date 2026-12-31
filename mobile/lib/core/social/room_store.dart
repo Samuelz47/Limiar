@@ -38,9 +38,13 @@ sealed class RoomEntry {
 }
 
 final class RoomLinkEntry extends RoomEntry {
-  const RoomLinkEntry._(this.code) : super._();
+  const RoomLinkEntry._(this.code, {this.fromSystemLink = false}) : super._();
 
   final String code;
+
+  /// `true` quando veio de App Link / Universal Link (sem toque dentro do app):
+  /// só consulta `/preview` depois que o jogador tocar em "Ver sala" (SEC-S1-134).
+  final bool fromSystemLink;
 }
 
 final class RoomInviteEntry extends RoomEntry {
@@ -166,13 +170,15 @@ class RoomStore extends Notifier<RoomState> {
   // --- entrada: preparar nunca fala com o servidor ---
 
   /// Link recebido. Só prepara a confirmação, inclusive na abertura do app.
-  bool receiveLink(String text) => _prepareCode(_services?.links.read(text));
+  bool receiveLink(String text, {bool fromSystemLink = false}) =>
+      _prepareCode(_services?.links.read(text), fromSystemLink: fromSystemLink);
 
   /// Código digitado ou colado.
   bool receiveCode(String input) => _prepareCode(normalizeFriendCode(input));
 
-  bool _prepareCode(String? code) =>
-      code != null && _prepare(RoomLinkEntry._(code));
+  bool _prepareCode(String? code, {bool fromSystemLink = false}) =>
+      code != null &&
+      _prepare(RoomLinkEntry._(code, fromSystemLink: fromSystemLink));
 
   bool prepareInvite(RoomInvite invite) => _prepare(RoomInviteEntry._(invite));
 
