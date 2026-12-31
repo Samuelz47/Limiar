@@ -17,15 +17,16 @@ import io.flutter.plugin.common.MethodChannel
 
 /** Lê só QR, sem criar arquivo. O Dart valida o texto antes de fechar o leitor. */
 internal class InviteQrChannel(private val activity: Activity) {
-    private lateinit var channel: MethodChannel
+    private var channel: MethodChannel? = null
     private var pending: MethodChannel.Result? = null
     private var dialog: Dialog? = null
     private var preview: BarcodeView? = null
     private var checking = false
 
     fun register(messenger: BinaryMessenger) {
-        channel = MethodChannel(messenger, "limiar/invite_qr")
-        channel.setMethodCallHandler { call, result ->
+        val created = MethodChannel(messenger, "limiar/invite_qr")
+        channel = created
+        created.setMethodCallHandler { call, result ->
             when {
                 call.method != "scan" -> result.notImplemented()
                 pending != null -> result.success(null)
@@ -57,6 +58,15 @@ internal class InviteQrChannel(private val activity: Activity) {
             finish()
             return
         }
+        try {
+            open()
+        } catch (_: RuntimeException) {
+            // Janela que já não existe ou câmera recusada pelo sistema: responde e solta tudo.
+            finish(error = "cameraUnavailable")
+        }
+    }
+
+    private fun open() {
         val scanner = BarcodeView(activity)
         val sheet = Dialog(activity)
         preview = scanner
@@ -76,7 +86,9 @@ internal class InviteQrChannel(private val activity: Activity) {
             })
         }
         sheet.setContentView(content)
-        sheet.setOnCancelListener { finish() }
+        // Vale para cancelar e para qualquer outro fechamento. O aviso chega depois, pela fila: só
+        // conta se este ainda for o leitor aberto.
+        sheet.setOnDismissListener { if (dialog === sheet) finish() }
         sheet.show()
         sheet.window?.setLayout(
             (activity.resources.displayMetrics.widthPixels * 0.9).toInt(),
@@ -97,7 +109,7 @@ internal class InviteQrChannel(private val activity: Activity) {
             val candidate = barcode.text ?: return@decodeContinuous
             if (preview !== scanner || checking) return@decodeContinuous
             checking = true
-            channel.invokeMethod("candidate", candidate, object : MethodChannel.Result {
+            channel?.invokeMethod("candidate", candidate, object : MethodChannel.Result {
                 override fun success(result: Any?) {
                     if (preview !== scanner) return
                     checking = false
@@ -117,7 +129,8 @@ internal class InviteQrChannel(private val activity: Activity) {
 
     fun unregister() {
         finish()
-        channel.setMethodCallHandler(null)
+        channel?.setMethodCallHandler(null)
+        channel = null
     }
 
     private fun finish(link: String? = null, error: String? = null) {
@@ -126,10 +139,12 @@ internal class InviteQrChannel(private val activity: Activity) {
         checking = false
         val scanner = preview
         preview = null
-        scanner?.stopDecoding()
-        scanner?.pause()
-        dialog?.dismiss()
+        val sheet = dialog
         dialog = null
+        // Uma falha ao fechar não pode impedir a resposta nem os passos seguintes.
+        runCatching { scanner?.stopDecoding() }
+        runCatching { scanner?.pause() }
+        runCatching { sheet?.dismiss() }
         if (error != null) result?.error(error, null, null) else result?.success(link)
     }
 
