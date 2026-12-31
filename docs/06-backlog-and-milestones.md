@@ -183,7 +183,7 @@ Decisão do PO: amizades internas (Android e iOS) e mesas privadas por convite, 
 | S1-T5 | QA | Médio | **Risco medido**: conluio contra bots e repasse, o que o simulador mede hoje e o que falta | análise | — | Plano reproduzível, com métrica e amostra |
 | S1-T6 | SEC | Alto | **Ameaças da mesa privada** e controles exigidos antes de ligar fichas | análise | — | Lista de controles obrigatórios, com veto explícito se houver |
 | S1-T7 | DEV | Alto | **Servidor: mesa privada** | a definir | T3 a T6, decisões do PO | a definir no contrato |
-| S1-T8 | DEV | Baixo | **UI:** lobby com Loja, Recompensas ao centro e Amigos; jogar com amigos só dentro de Amigos; perfil com nick | `mobile/lib/features/`, `05` | prévias aprovadas pelo PO, T2 | a definir com as prévias |
+| S1-T8 | DEV | Baixo | **UI** (navegação confirmada pelo PO): rodapé do lobby com Loja, Recompensas ao centro e Amigos, sem Perfil; avatar e nome no topo do lobby abrem o Perfil num toque, e o avatar e o nome próprios na tela Amigos abrem o mesmo Perfil; jogar com amigos só dentro de Amigos; Perfil com nick | `mobile/lib/features/`, `05` | prévias aprovadas pelo PO, T2 | a definir com as prévias |
 | S1-T9 | DEV | Médio | **Links que abrem o app** (App Links, Universal Links, página `/amigo`) e textos: privacidade, formulários das lojas, FAQ, Termos | `mobile/android`, `mobile/ios`, `site/`, `docs/release/` | T3, PO | a definir |
 
 ## Definition of Done global (vale para toda task)
