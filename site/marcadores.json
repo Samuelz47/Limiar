@@ -16,5 +16,19 @@
     "arquivos": ["app-ads.txt"],
     "formato": "pub-[0-9]{16}",
     "exemplo_do_formato": "pub- seguido de 16 algarismos"
+  },
+  "ANDROID_APP_LINKS_SHA256": {
+    "o_que_e": "Impressão(ões) SHA-256 da chave de assinatura Android para App Links (Play App Signing; várias separadas por vírgula)",
+    "arquivos": [".well-known/assetlinks.json"],
+    "formato": "[0-9A-F]{2}(:[0-9A-F]{2}){31}(,[0-9A-F]{2}(:[0-9A-F]{2}){31})*",
+    "exemplo_do_formato": "AA:BB:... (32 pares hexadecimais maiúsculos separados por ':', mais de uma por vírgula)",
+    "opcional": true
+  },
+  "APPLE_TEAM_ID": {
+    "o_que_e": "Team ID da conta Apple Developer para Universal Links (Membership details)",
+    "arquivos": [".well-known/apple-app-site-association"],
+    "formato": "[A-Z0-9]{10}",
+    "exemplo_do_formato": "10 letras maiúsculas e números (ex.: ABCDE12345)",
+    "opcional": true
   }
 }

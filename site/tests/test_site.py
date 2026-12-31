@@ -1,4 +1,5 @@
 """python3 -m unittest discover -s site/tests"""
+import json
 import shutil
 import sys
 import tempfile
@@ -16,6 +17,9 @@ FALSOS = {
     "ENDERECO_DO_VENDEDOR": "Rua de Exemplo, 1 & 2, Cidade/UF",
     "ID_DO_EDITOR_ADMOB": "pub-1111111111111111",
 }
+SHA256_1 = ":".join(["AA"] * 32)
+SHA256_2 = ":".join(["BB"] * 32)
+TEAM_ID = "ABCDE12345"
 
 
 class Repositorio(unittest.TestCase):
@@ -77,6 +81,51 @@ class Publicacao(unittest.TestCase):
         preencher.preencher(dict(FALSOS), self.saida)
         self.assertEqual([], verificar.verificar(self.saida))
         self.assertIn("1 &amp; 2", (self.saida / "termos/index.html").read_text(encoding="utf-8"))
+        # Sem os marcadores opcionais, os arquivos .well-known não são publicados.
+        self.assertFalse((self.saida / ".well-known").exists())
+
+    def test_well_known_com_marcadores_opcionais(self):
+        valores = {
+            **FALSOS,
+            "ANDROID_APP_LINKS_SHA256": f"{SHA256_1},{SHA256_2}",
+            "APPLE_TEAM_ID": TEAM_ID,
+        }
+        preencher.preencher(valores, self.saida)
+        self.assertEqual([], verificar.verificar(self.saida))
+        assetlinks = json.loads((self.saida / ".well-known/assetlinks.json").read_text(encoding="utf-8"))
+        self.assertEqual(assetlinks[0]["target"]["package_name"], "tech.mastsoft.limiar")
+        self.assertEqual(assetlinks[0]["target"]["sha256_cert_fingerprints"], [SHA256_1, SHA256_2])
+        aasa = json.loads((self.saida / ".well-known/apple-app-site-association").read_text(encoding="utf-8"))
+        det = aasa["applinks"]["details"][0]
+        self.assertEqual(det["appIDs"], [f"{TEAM_ID}.tech.mastsoft.limiar"])
+        self.assertEqual(
+            det["components"],
+            [{"/": "/amigo"}, {"/": "/amigo/"}, {"/": "/sala"}, {"/": "/sala/"}],
+        )
+
+    def test_well_known_so_um_sistema_publica_so_um_arquivo(self):
+        preencher.preencher({**FALSOS, "ANDROID_APP_LINKS_SHA256": SHA256_1, "APPLE_TEAM_ID": ""}, self.saida)
+        self.assertEqual([], verificar.verificar(self.saida))
+        self.assertTrue((self.saida / ".well-known/assetlinks.json").is_file())
+        self.assertFalse((self.saida / ".well-known/apple-app-site-association").exists())
+
+    def test_well_known_recusa_formato_ou_caminho_extra(self):
+        preencher.preencher({**FALSOS, "ANDROID_APP_LINKS_SHA256": SHA256_1, "APPLE_TEAM_ID": TEAM_ID}, self.saida)
+        aasa = self.saida / ".well-known/apple-app-site-association"
+        orig_aasa = aasa.read_text(encoding="utf-8")
+        aasa.write_text(orig_aasa.replace('"/sala/"', '"/*"'), encoding="utf-8")
+        self.assertTrue(verificar.verificar(self.saida))
+        aasa.write_text("nao-e-json", encoding="utf-8")
+        self.assertTrue(verificar.verificar(self.saida))
+        aasa.write_text(orig_aasa, encoding="utf-8")
+        self.assertEqual([], verificar.verificar(self.saida))
+
+        al = self.saida / ".well-known/assetlinks.json"
+        orig_al = al.read_text(encoding="utf-8")
+        al.write_text(orig_al.replace("tech.mastsoft.limiar", "outro.app"), encoding="utf-8")
+        self.assertTrue(verificar.verificar(self.saida))
+        al.write_text(orig_al, encoding="utf-8")
+        self.assertEqual([], verificar.verificar(self.saida))
 
     def test_recusas(self):
         preencher.preencher(dict(FALSOS), self.saida)
@@ -103,8 +152,13 @@ class Publicacao(unittest.TestCase):
     def test_valores_ruins_nao_criam_a_pasta(self):
         for chave, ruim in (("ID_DO_EDITOR_ADMOB", "pub-3940256099942544"),
                             ("ID_DO_EDITOR_ADMOB", "123"), ("ENDERECO_DO_VENDEDOR", "[PO]"),
-                            ("DOCUMENTO_DO_VENDEDOR", "")):
-            with self.assertRaises(build.Erro):
+                            ("DOCUMENTO_DO_VENDEDOR", ""),
+                            ("ANDROID_APP_LINKS_SHA256", "aa:bb"),
+                            ("ANDROID_APP_LINKS_SHA256", f"{SHA256_1},{SHA256_1}"),
+                            ("APPLE_TEAM_ID", "curto"),
+                            ("APPLE_TEAM_ID", "abcde12345"),
+                            ("MARCADOR_INEXISTENTE", "x")):
+            with self.assertRaises(build.Erro, msg=f"{chave}={ruim}"):
                 preencher.preencher({**FALSOS, chave: ruim}, self.saida)
             self.assertFalse(self.saida.exists())
         with self.assertRaises(build.Erro):
