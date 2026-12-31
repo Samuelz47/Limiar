@@ -119,7 +119,7 @@ public static partial class ShopEndpoints
     /// grava o texto do cliente no log. Envolve o delegate final do endpoint: roda depois da autenticação e do rate limit e
     /// antes de o corpo ser lido (um filtro de endpoint roda depois). Nada é logado.
     /// </summary>
-    private static RouteHandlerBuilder RequireUtf8Charset(this RouteHandlerBuilder route)
+    internal static RouteHandlerBuilder RequireUtf8Charset(this RouteHandlerBuilder route)
     {
         route.Finally(endpoint =>
         {

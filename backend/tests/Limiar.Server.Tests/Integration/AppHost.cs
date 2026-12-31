@@ -117,10 +117,10 @@ internal sealed class AppHost : WebApplicationFactory<Program>
         Services.GetRequiredService<ITokenIssuer>().Issue(userId, NameOf(userId)).AccessToken;
 
     /// <summary>Conexão real com <c>?access_token=…&amp;pv=1</c>, como o app (03 §3.1).</summary>
-    public HubConnection BuildConnection(string userId, IReadOnlyDictionary<string, string>? headers = null)
+    public HubConnection BuildConnection(string userId, IReadOnlyDictionary<string, string>? headers = null, string? accessToken = null)
     {
         var server = Server;
-        var url = new Uri(server.BaseAddress, $"{TableHub.Path}?access_token={Token(userId)}&pv=1");
+        var url = new Uri(server.BaseAddress, $"{TableHub.Path}?access_token={accessToken ?? Token(userId)}&pv=1");
         return new HubConnectionBuilder()
             .WithUrl(url, o =>
             {
@@ -139,9 +139,9 @@ internal sealed class AppHost : WebApplicationFactory<Program>
     }
 
     /// <summary>Conecta um cliente que joga sozinho (<see cref="GameClient.AutoPlay"/>).</summary>
-    public async Task<GameClient> ConnectAsync(string userId, bool autoPlay = true)
+    public async Task<GameClient> ConnectAsync(string userId, bool autoPlay = true, string? accessToken = null)
     {
-        var client = new GameClient(this, userId, BuildConnection(userId)) { AutoPlay = autoPlay };
+        var client = new GameClient(this, userId, BuildConnection(userId, accessToken: accessToken)) { AutoPlay = autoPlay };
         lock (_clients) _clients.Add(client);
         Connections.TryGet(userId, out var previous);
         await client.Connection.StartAsync();

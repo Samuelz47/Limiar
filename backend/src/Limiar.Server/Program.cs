@@ -1,3 +1,4 @@
+using Limiar.Server.Social;
 using System.Net;
 using System.Text;
 using Limiar.Server.Api;
@@ -87,6 +88,7 @@ builder.Services.AddLimiarHub(builder.Configuration);
 builder.Services.AddUserRateLimit(); builder.Services.AddShop(builder.Configuration); builder.Services.AddRewards(builder.Configuration); // M4-T5: login diário (só com ConnectionStrings:Limiar)
 builder.Services.AddAds(builder.Configuration); // M4-T7: Rewarded + SSV (só com ConnectionStrings:Limiar)
 builder.Services.AddPurchases(builder.Configuration); // M4-T39: compra de fichas (só com ConnectionStrings:Limiar)
+builder.Services.AddSocial(builder.Configuration, configDir);
 builder.Services.AddSecurityJobs(builder.Configuration); // M4-T13: jobs de 04 A5 de hora em hora (só com ConnectionStrings:Limiar)
 
 var app = builder.Build();
@@ -98,6 +100,7 @@ if (!app.Environment.IsKnown()) // P-694
 // Sem proxy configurado o middleware NÃO entra: com KnownProxies e KnownNetworks vazios ele confiaria em qualquer um.
 if (ProxyTrust.HasTrustedProxies(app.Services.GetRequiredService<IOptions<ForwardedHeadersOptions>>().Value))
     app.UseForwardedHeaders();
+app.UseSocialPrivacy();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
@@ -109,6 +112,7 @@ app.MapAdsEndpoints();
 app.MapPurchaseEndpoints();
 app.MapLobbyEndpoints();
 app.MapAccountEndpoints();
+app.MapSocialEndpoints();
 app.MapAdminEndpoints();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));

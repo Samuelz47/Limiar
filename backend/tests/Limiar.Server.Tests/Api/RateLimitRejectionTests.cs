@@ -3,6 +3,8 @@ using System.Net.Http.Headers;
 using System.Reflection;
 using System.Security.Claims;
 using Limiar.Server.Api;
+using Limiar.Server.Social;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
@@ -23,6 +25,7 @@ public sealed class RateLimitRejectionTests
     public static TheoryData<string, int> Policies => new()
     {
         { AuthEndpoints.RateLimitPolicy, 10 },
+        { SocialRegistration.Policy, 60 },
         { ShopEndpoints.UserRateLimitPolicy, AdsEndpoints.RequestsPerMinutePerUser },
         { LobbyEndpoints.RateLimitPolicy, LobbyEndpoints.RequestsPerMinutePerUser },
         { AdsEndpoints.RateLimitPolicy, AdsEndpoints.RequestsPerMinutePerUser },
@@ -47,7 +50,8 @@ public sealed class RateLimitRejectionTests
     [Fact]
     public async Task The_program_has_no_policy_outside_the_list()
     {
-        await using var app = new ServerFactory("Production"); // banco fictício: todas as rotas existem
+        await using var factory = new ServerFactory("Production");
+        await using var app = factory.WithWebHostBuilder(b => b.UseSetting("Social:Enabled", "true")); // banco fictício: todas as rotas existem
         var used = app.Services.GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>().Endpoints
             .SelectMany(e => e.Metadata.GetOrderedMetadata<EnableRateLimitingAttribute>()).Select(a => a.PolicyName).ToHashSet();
         Assert.Equal(Policies.Select(p => (string?)p[0]).Order(), used.Order());
@@ -67,6 +71,8 @@ public sealed class RateLimitRejectionTests
         {
             var fictitious = new ConfigurationBuilder().AddInMemoryCollection(
                 [KeyValuePair.Create("ConnectionStrings:Limiar", (string?)"Host=127.0.0.1;Port=1;Database=x;Username=x;Password=x")]).Build();
+            fictitious["Social:Enabled"] = "true";
+            builder.Services.AddSocial(fictitious, Path.Combine(AppContext.BaseDirectory, "config"));
             builder.Services.AddUserRateLimit().AddAds(fictitious).AddPurchases(new ConfigurationBuilder().Build());
         }
         var app = builder.Build();
