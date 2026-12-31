@@ -175,8 +175,7 @@ class _CodeFieldState extends State<CodeField> {
       ),
     );
     final room = widget.inputKey == CodeField._roomCodeInput;
-    if ((!room && widget.inputKey != CodeField._friendCodeInput) ||
-        (room && widget.onSubmit == null)) {
+    if (!room && widget.inputKey != CodeField._friendCodeInput) {
       return field;
     }
     return _InviteQrField(
