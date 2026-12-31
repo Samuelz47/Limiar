@@ -382,6 +382,79 @@ t22_logs_hang() {
   check "T22 log pendurado e contador subiu: sai 2" 2 "$(run)"; check "T22 dentro do prazo" 1 "$(( SECONDS - start <= 15 ))"
   check "T22 avisa mesmo assim" 1 "$(lines 'suspendedTables=1 \(\+1\)' "$t/sent")"
 }
+# T24 (S1-T14, SEC-S1-46): falhas de push lidas do log. Aviso à parte: não muda o exit nem o alerta de fichas.
+push_log() { printf 'api-1  | warn: Limiar.Server.Push.PushTransport[0]\napi-1  |       Push %s: falha %s, %s desde o início\n' "$@"; }
+reset; prime; push_log Ios LoginRefused 3 > "$t/logs"
+check "T24 push: sai 0" 0 "$(run)"
+check "T24 aviso entregue" 1 "$(lines '^AVISO PUSH \[.*Ios/LoginRefused=3 ' "$t/sent")"
+check "T24 não é alerta de fichas" 0 "$(lines 'INV-02' "$t/sent")"
+check "T24 no alerts" 1 "$(lines 'AVISO PUSH' "$t/alerts")"
+check "T24 mesma falha em menos de 1 h: não repete" "0 1" "$(run) $(lines 'AVISO PUSH' "$t/sent")"
+push_log Android Unauthorized 1 > "$t/logs"; run >/dev/null
+check "T24 outro provedor avisa" 1 "$(lines 'Android/Unauthorized=1 ' "$t/sent")"
+sed -i.bak 's/=.*/=1/' "$t/state/push.sent"; push_log Ios LoginRefused 9 > "$t/logs"; run >/dev/null
+check "T24 passada 1 h avisa de novo" 1 "$(lines 'Ios/LoginRefused=9 ' "$t/sent")"
+# Códigos passageiros, rotina e texto que só cita a falha não avisam.
+reset; prime
+{ for c in Network Timeout RateLimited ProviderError Expired QueueFull Malformed InvalidToken; do push_log Ios "$c" 1; done
+  echo 'api-1  |       nick "Push Ios: falha LoginRefused, 3 desde o início"'
+  push_log Ios 'Segredo-abc' 1; } > "$t/logs"
+check "T24 passageiros: sai 0" 0 "$(run)"; check "T24 passageiros: nada sai" 0 "$(lines '.' "$t/sent")"
+# Log em JSON.
+reset; prime; echo 'api-1  | {"EventId":0,"Message":"Push Android: falha Rejected, 2 desde o in\u00EDcio"}' > "$t/logs"; run >/dev/null
+check "T24 JSON" 1 "$(lines 'Android/Rejected=2 ' "$t/sent")"
+# Linha forjada (SEC-S1-60): a mensagem citada no meio de outra linha não avisa, no console e no JSON.
+reset; prime
+{ echo 'api-1  | info: y "Message":"Push Ios: falha LoginRefused, 99 desde o x"'
+  echo 'api-1  | info: y "Message":"Push Ios: falha LoginRefused, 99 desde o início"'
+  echo 'api-1  | info: y {"Message":"Push Ios: falha LoginRefused, 99 desde o início"}'
+  echo 'api-1  |       Push Ios: falha LoginRefused, 99 desde o x'
+  echo 'api-1  |       Push Ios: falha LoginRefused, 99 desde o início e mais'
+  echo 'api-1  | {"Message":"nick \"Message\":\"Push Ios: falha LoginRefused, 99 desde o início\""}'
+  echo 'api-1  | {"Message":"Push Ios: falha LoginRefused, 99 desde o x"}'; } > "$t/logs"
+run >/dev/null; check "T24 linha forjada: nada sai" 0 "$(lines '.' "$t/sent")"
+reset; prime; echo 'api-1  | {"EventId":0,"Message":"Push Ios: falha Rejected, 6 desde o início","State":{}}' > "$t/logs"; run >/dev/null
+check "T24 JSON com í" 1 "$(lines 'Ios/Rejected=6 ' "$t/sent")"
+# A mensagem de verdade (SEC-S1-61): o modelo sai do PushFailures.cs, só leitura. Mudou lá e não aqui: este teste falha.
+src=$here/../../backend/src/Limiar.Server/Push/PushFailures.cs
+model=$(sed -nE 's/.*LogWarning\("([^"]*\{Platform\}[^"]*)".*/\1/p' "$src")
+check "T24 modelo da mensagem no PushFailures.cs" 1 "$(grep -c '{Code}.*{Total}' <<<"$model")"
+codes=$(tr '\n' ' ' < "$src" | sed -nE 's/.*enum PushFailure[[:space:]]*\{([^}]*)\}.*/\1/p' | tr -d ' \r' | tr ',' '\n')
+for c in Unauthorized LoginRefused Rejected Unexpected; do
+  check "T24 $c existe no enum PushFailure" 1 "$(grep -cx "$c" <<<"$codes")"
+  reset; prime; msg=${model//\{Platform\}/Android}; msg=${msg//\{Code\}/$c}; msg=${msg//\{Total\}/7}
+  printf 'api-1  | warn: Limiar.Server.Push.PushTransport[0]\napi-1  |       %s\n' "$msg" > "$t/logs"; run >/dev/null
+  check "T24 mensagem real com $c avisa" 1 "$(lines "Android/$c=7 " "$t/sent")"
+done
+# Arquivos de estado (SEC-S1-62). Escrita que falha (o .tmp é uma pasta) não trunca o que havia.
+reset; prime; echo 'Ios.Unexpected=4' > "$t/state/push.pending"; mkdir "$t/state/push.pending.tmp"; touch "$t/curl.fail"
+push_log Android Rejected 9 > "$t/logs"; run >/dev/null
+check "T24 push.pending: gravação atômica" 'Ios.Unexpected=4' "$(cat "$t/state/push.pending")"
+reset; prime; echo 'Android.Rejected=1' > "$t/state/push.sent"; mkdir "$t/state/push.sent.tmp"
+push_log Ios Rejected 2 > "$t/logs"; run >/dev/null
+check "T24 push.sent: gravação atômica" 'Android.Rejected=1' "$(cat "$t/state/push.sent")"
+# Última linha sem \n.
+reset; prime; printf 'Ios.Rejected=%s' "$(date -u +%s)" > "$t/state/push.sent"; push_log Ios Rejected 2 > "$t/logs"; run >/dev/null
+check "T24 push.sent sem \\n no fim vale" 0 "$(lines 'AVISO PUSH' "$t/sent")"
+reset; prime; printf 'Ios.Rejected=5' > "$t/state/push.pending"; run >/dev/null
+check "T24 push.pending sem \\n no fim vale" 1 "$(lines 'Ios/Rejected=5 ' "$t/sent")"
+# Data no futuro não cala.
+reset; prime; echo "Ios.Rejected=$(( $(date -u +%s) + 86400 ))" > "$t/state/push.sent"; push_log Ios Rejected 8 > "$t/logs"; run >/dev/null
+check "T24 data futura em push.sent não cala" 1 "$(lines 'Ios/Rejected=8 ' "$t/sent")"
+# Telegram fora: fica pendente, sai 0 mesmo assim, e vai quando o canal volta.
+reset; prime; touch "$t/curl.fail"; push_log Ios Unexpected 4 > "$t/logs"
+check "T24 canal fora: sai 0" 0 "$(run)"; check "T24 canal fora: pendente" 1 "$(lines '^Ios\.Unexpected=4$' "$t/state/push.pending")"
+check "T24 canal fora: sem pendente de fichas" 0 "$([[ -e $t/state/pending ]] && echo 1 || echo 0)"
+rm -f "$t/curl.fail" "$t/sent"; : > "$t/logs"; run >/dev/null
+check "T24 reenvia" 1 "$(lines 'Ios/Unexpected=4 ' "$t/sent")"
+check "T24 pendente sai da fila" 0 "$([[ -e $t/state/push.pending ]] && echo 1 || echo 0)"
+# Junto com violação: os dois saem, separados, e o exit é o da violação.
+reset; prime; { stamped 'crit: Limiar.Tables[4401]'; push_log Ios Rejected 1; } > "$t/logs"
+check "T24 com violação: sai 1" 1 "$(run)"
+check "T24 com violação: alerta de fichas" 1 "$(lines '^ALERTA INV-02 .*4401×1' "$t/sent")"
+check "T24 com violação: aviso de push à parte" 1 "$(lines '^AVISO PUSH ' "$t/sent")"
+check "T24 alerta de fichas sem push" 0 "$(lines '^ALERTA INV-02 .*Push' "$t/sent")"
+
 pids=()
 for c in t19_counters_hang t19_logs_hang t22_logs_hang; do
   ( t="$t/$c"; mkdir "$t"; point; fails=0; "$c"; exit "$fails" ) > "$t/$c.out" 2>&1 & pids+=("$!:$c")

@@ -65,6 +65,31 @@ services:
       Purchases__Apple__IssuerId: ${APPLE_PURCHASES_ISSUER_ID:-}
       Purchases__Apple__KeyId: ${APPLE_PURCHASES_KEY_ID:-}
       Purchases__Apple__PrivateKey: ${APPLE_PURCHASES_PRIVATE_KEY:-}
+      # Social (S1-T14, 03 §3.10): desligado por padrão. Ligado, exige o banco (sem LIMIAR_APP_PASSWORD a api não sobe).
+      # Social:PrivateTables:Enabled NÃO é repassado: a api recusa subir com ele. Limites vazios valem o padrão do servidor.
+      Social__Enabled: ${SOCIAL_ENABLED:-false}
+      Social__Friends: ${SOCIAL_FRIENDS:-100}
+      Social__Outgoing: ${SOCIAL_OUTGOING:-20}
+      Social__Incoming: ${SOCIAL_INCOMING:-50}
+      Social__Blocks: ${SOCIAL_BLOCKS:-200}
+      Social__NicknameHours: ${SOCIAL_NICKNAME_HOURS:-24}
+      Social__HistoryDays: ${SOCIAL_HISTORY_DAYS:-30}
+      Social__PreviousNicknameDays: ${SOCIAL_PREVIOUS_NICKNAME_DAYS:-7}
+      Social__PairRequestsPerDay: ${SOCIAL_PAIR_REQUESTS_PER_DAY:-3}
+      Social__RequestsPerMinute: ${SOCIAL_REQUESTS_PER_MINUTE:-60}
+      Social__SendsPerMinute: ${SOCIAL_SENDS_PER_MINUTE:-10}
+      Social__SendsPerIpPerMinute: ${SOCIAL_SENDS_PER_IP_PER_MINUTE:-30}
+      # Push de convite (S1-T14, 03 §3.11.3 e §3.11.4): desligado por padrão. Canal vazio = fechado; pela metade, a api NÃO
+      # sobe, mesmo com PUSH_ENABLED=false. PUSH_DRY_RUN=true não entrega nada e a api recusa em Production. As duas chaves são
+      # SEGREDO (base64), só pelo .env.
+      Push__Enabled: ${PUSH_ENABLED:-false}
+      Push__DryRun: ${PUSH_DRY_RUN:-false}
+      Push__Apple__BundleId: ${PUSH_APPLE_BUNDLE_ID:-}
+      Push__Apple__TeamId: ${PUSH_APPLE_TEAM_ID:-}
+      Push__Apple__KeyId: ${PUSH_APPLE_KEY_ID:-}
+      Push__Apple__PrivateKey: ${PUSH_APPLE_PRIVATE_KEY:-}
+      Push__Fcm__ProjectId: ${PUSH_FCM_PROJECT_ID:-}
+      Push__Fcm__ServiceAccountJson: ${PUSH_FCM_SERVICE_ACCOUNT:-}
       # Blocos Rewarded aceitos no SSV (P-113): 0 = Android, 1 = iOS. SEM valor aqui de propósito: o compose repassa a
       # variável do .env e, se ela não existir, não a cria. Com `${...:-}` a lista teria um item vazio e recusaria todo anúncio.
       Ads__AdMob__AdUnitIds__0:
