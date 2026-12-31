@@ -26,6 +26,8 @@ class MeInfo {
     this.linkedGoogle = false,
     this.linkedApple = false,
     this.deletionScheduledFor,
+    this.nickname,
+    this.nicknameNextChangeAt,
   });
 
   final String userId;
@@ -42,6 +44,10 @@ class MeInfo {
 
   /// `deletion.scheduledFor`, em epoch ms: exclusão pedida pelo site.
   final int? deletionScheduledFor;
+
+  /// Campos aditivos, presentes quando o recurso social está ligado (`03` §3.10.2).
+  final String? nickname;
+  final int? nicknameNextChangeAt;
 }
 
 /// `GET /api/wallet`.
@@ -80,6 +86,8 @@ class ProfileApi {
         if (v is String && v.isNotEmpty) equipped[e.key] = v;
       }
     }
+    final nickname = j['nickname'];
+    final nicknameNextChangeAt = j['nicknameNextChangeAt'];
     final seated = j['seatedTableId'];
     final links = j['links'];
     final deletion = j['deletion'];
@@ -94,6 +102,10 @@ class ProfileApi {
       linkedGoogle: links is Map<String, dynamic> && links['google'] == true,
       linkedApple: links is Map<String, dynamic> && links['apple'] == true,
       deletionScheduledFor: due is int ? due : null,
+      nickname: nickname is String ? nickname : null,
+      nicknameNextChangeAt: nicknameNextChangeAt is int
+          ? nicknameNextChangeAt
+          : null,
     );
   }
 
