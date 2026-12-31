@@ -111,37 +111,55 @@ public sealed partial class PgSocialStore
                        (SELECT count(*) FROM friend_requests WHERE sender = @me AND expires_at > @now),
                        (SELECT count(*) FROM friend_requests WHERE sender = @peer AND expires_at > @now),
                        (SELECT count(*) FROM friend_requests WHERE recipient = @peer AND NOT hidden AND expires_at > @now),
+                       (SELECT count(*) FROM social_history WHERE owner = @peer AND peer = @me AND request AND created_at > @day),
                        address FROM friend_codes c WHERE user_id = @peer
-                """, Args());
+                """, Args(P("day", now.AddHours(-24))));
             Guid address;
-            bool hidden, crossed;
+            bool hidden, crossed, repeated;
             await using (var r = await cmd.ExecuteReaderAsync(ct))
             {
                 if (!await r.ReadAsync(ct)) return SocialStatus.InvalidCode;
                 if (r.GetBoolean(0)) return SocialStatus.BlockedByYou;
                 if (r.GetBoolean(2) && peerActive) return SocialStatus.AlreadyFriends;
-                if (r.GetBoolean(4)) return SocialStatus.Pending;
                 var outgoing = r.GetInt64(8);
-                if (r.GetInt64(6) + outgoing >= limits.Friends) return SocialStatus.Full;
-                crossed = peerActive && r.GetBoolean(5) && !r.GetBoolean(1);
-                if (!crossed && outgoing >= limits.Outgoing) return SocialStatus.Full;
+                // O teto de pedidos visíveis conta pelo par de contas: cancelar ou trocar de código não o zera (SEC-S1-43).
                 hidden = !peerActive || r.GetBoolean(1) || r.GetBoolean(3) ||
-                    r.GetInt64(7) + r.GetInt64(9) >= limits.Friends || r.GetInt64(10) >= limits.Incoming;
-                address = r.GetGuid(11);
+                    r.GetInt64(7) + r.GetInt64(9) >= limits.Friends || r.GetInt64(10) >= limits.Incoming ||
+                    r.GetInt64(11) >= limits.PairRequestsPerDay;
+                repeated = r.GetBoolean(4);
+                if (!repeated && r.GetInt64(6) + outgoing >= limits.Friends) return SocialStatus.Full;
+                crossed = peerActive && r.GetBoolean(5) && !r.GetBoolean(1);
+                if (!repeated && !crossed && outgoing >= limits.Outgoing) return SocialStatus.Full;
+                address = r.GetGuid(12);
+            }
+
+            if (repeated)
+            {
+                // Só o que a troca de código ocultou volta, e com o mesmo id e prazo: quem pediu não vê diferença (SEC-S1-44).
+                await Exec("""
+                    WITH reopened AS (
+                      UPDATE friend_requests SET hidden = false, rotated = false
+                       WHERE sender = @me AND recipient = @peer AND rotated AND expires_at > @now AND NOT @hidden
+                      RETURNING id, expires_at)
+                    INSERT INTO social_history(owner, peer, relation_id, request, refused, created_at, expires_at)
+                    SELECT @peer, @me, id, true, false, @now, expires_at + @history FROM reopened
+                    ON CONFLICT (owner, relation_id) DO UPDATE SET expires_at = excluded.expires_at
+                    """, P("hidden", hidden), P("history", TimeSpan.FromDays(limits.HistoryDays)));
+                return SocialStatus.Pending;
             }
 
             await Exec("UPDATE social_history SET refused = false WHERE owner = @me AND peer = @peer AND refused");
             if (crossed) return await BefriendAsync();
 
-            // Para conta inativa, só um recibo do remetente. O endereço aleatório não sobrevive na conta excluída.
+            // Conta inativa recebe só o pedido oculto, com o destinatário gravado para as limpezas o acharem (SEC-S1-41).
             await Exec("DELETE FROM friend_requests WHERE sender = @me AND address = @a AND expires_at <= @now", P("a", address));
             await Exec("""
                 WITH sent AS (
-                  INSERT INTO friend_requests(sender, recipient, address, created_at, expires_at, hidden)
-                  VALUES (@me, CASE WHEN @active THEN @peer END, @a, @now, @expires, @hidden) RETURNING id)
-                INSERT INTO social_history(owner, peer, relation_id, request, refused, expires_at)
-                SELECT @peer, @me, id, true, false, @end FROM sent WHERE NOT @hidden
-                """, P("a", address), P("active", peerActive), P("hidden", hidden),
+                  INSERT INTO friend_requests(sender, recipient, address, created_at, expires_at, hidden, rotated)
+                  VALUES (@me, @peer, @a, @now, @expires, @hidden, false) RETURNING id)
+                INSERT INTO social_history(owner, peer, relation_id, request, refused, created_at, expires_at)
+                SELECT @peer, @me, id, true, false, @now, @end FROM sent WHERE NOT @hidden
+                """, P("a", address), P("hidden", hidden),
                 P("expires", now.AddDays(30)), P("end", now.AddDays(30 + limits.HistoryDays)));
             return SocialStatus.Pending;
         }
@@ -163,9 +181,9 @@ public sealed partial class PgSocialStore
         private Task<int> EndFriendship(bool refused) => Exec("""
             WITH ended AS (
               DELETE FROM friendships WHERE first_user = least(@me, @peer) AND second_user = greatest(@me, @peer) RETURNING id)
-            INSERT INTO social_history(owner, peer, relation_id, request, refused, expires_at)
-            SELECT @me, @peer, id, false, @refused, @until FROM ended
-            UNION ALL SELECT @peer, @me, id, false, false, @until FROM ended
+            INSERT INTO social_history(owner, peer, relation_id, request, refused, created_at, expires_at)
+            SELECT @me, @peer, id, false, @refused, @now, @until FROM ended
+            UNION ALL SELECT @peer, @me, id, false, false, @now, @until FROM ended
             """, P("refused", refused));
 
         public async Task<SocialStatus> ChangeAsync(SocialAction action, Guid id, string? reason)
@@ -204,7 +222,7 @@ public sealed partial class PgSocialStore
                                 (sender = @me AND recipient = @peer OR sender = @peer AND recipient = @me))
                             """);
                         await Exec("DELETE FROM friend_requests WHERE sender = @me AND recipient = @peer");
-                        await Exec("UPDATE friend_requests SET hidden = true WHERE sender = @peer AND recipient = @me");
+                        await Exec("UPDATE friend_requests SET hidden = true, rotated = false WHERE sender = @peer AND recipient = @me");
                         await Exec("INSERT INTO user_blocks(blocker, blocked, created_at) VALUES (@me, @peer, @now)");
                     }
                     break;
@@ -217,8 +235,9 @@ public sealed partial class PgSocialStore
             }
             if (reason != null && action is SocialAction.Block or SocialAction.Report)
                 await Exec("""
-                    INSERT INTO social_reports(reporter, subject, nickname, reason, created_at)
-                    SELECT @me, @peer, nickname, @reason, @now FROM users WHERE id = @peer
+                    INSERT INTO social_reports(reporter, subject, nickname, previous_nickname, reason, created_at)
+                    SELECT @me, @peer, nickname, CASE WHEN previous_nickname_until > @now THEN previous_nickname END,
+                           @reason, @now FROM users WHERE id = @peer
                       AND NOT EXISTS (SELECT FROM social_reports
                         WHERE reporter = @me AND subject = @peer AND created_at > @since)
                     """, P("reason", reason), P("since", now.AddHours(-24)));

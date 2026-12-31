@@ -135,11 +135,11 @@ public sealed partial class SocialTests(PgContainerFixture pg) : IAsyncLifetime
             await Nick(a, new { nickname, rulesAccepted = true }, "409 NICKNAME_NOT_ALLOWED");
         var req = await Send(b, a);
         await Post(a, "requests/accept", new { requestId = req }, "409 NICKNAME_REQUIRED");
-        var own = (await a.Http.GetAsync("/api/me", a.Access)).Body.GetProperty("displayName").GetString()!;
-        await Nick(await _app.GuestAsync(), new { nickname = own, rulesAccepted = true },
-            own == "Feliz_Lobo_123" ? "200" : "409 NICKNAME_NOT_ALLOWED");
+        // Nome fixo: o sorteado pode passar das 16 letras do nick.
         var g = await _app.GuestAsync();
-        await Nick(g, new { nickname = (await g.Http.GetAsync("/api/me", g.Access)).Body.GetProperty("displayName").GetString(), rulesAccepted = true });
+        await _db.ExecAsync($"UPDATE users SET display_name = 'Calmo_Urso_456' WHERE id = '{g.UserId}'");
+        await Nick(await _app.GuestAsync(), new { nickname = "Calmo_Urso_456", rulesAccepted = true }, "409 NICKNAME_NOT_ALLOWED");
+        await Nick(g, new { nickname = "Calmo_Urso_456", rulesAccepted = true });
         var nick = await Nick(a, new { nickname = "Corvo_Azul", rulesAccepted = true });
         var next = nick.GetProperty("nextChangeAt").GetInt64();
         Assert.Equal(next, (await Nick(a, new { nickname = "Corvo_Azul" })).GetProperty("nextChangeAt").GetInt64());
@@ -150,11 +150,11 @@ public sealed partial class SocialTests(PgContainerFixture pg) : IAsyncLifetime
         await Nick(a, new { nickname = (string?)null });
         Assert.Equal(next, (await Nick(a, new { nickname = "Outro" }, "429 NICKNAME_COOLDOWN")).GetProperty("nextChangeAt").GetInt64());
         Assert.Equal(JsonValueKind.Null, Assert.Single(await Items(b, "friends")).GetProperty("nickname").ValueKind);
-        await _db.ExecAsync($"UPDATE users SET nickname_next_change_at = now() WHERE id = '{a.UserId}'");
+        await _db.ExecAsync($"UPDATE users SET nickname_next_change_at = now() - interval '1 minute' WHERE id = '{a.UserId}'");
         await Nick(a, new { nickname = "Botelho" });
         Assert.Equal("Corvo_Azul", Assert.Single(await Items(b, "friends")).GetProperty("previousNickname").GetString());
         Assert.Equal(1, await _db.ScalarAsync($"SELECT count(*) FROM users WHERE id = '{a.UserId}' AND rules_accepted_at IS NOT NULL"));
-        await _db.ExecAsync($"UPDATE users SET previous_nickname_until = now() WHERE id = '{a.UserId}'");
+        await _db.ExecAsync($"UPDATE users SET previous_nickname_until = now() - interval '1 minute' WHERE id = '{a.UserId}'");
         Assert.Equal(JsonValueKind.Null, Assert.Single(await Items(b, "friends")).GetProperty("previousNickname").ValueKind);
     }
 

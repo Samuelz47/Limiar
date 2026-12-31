@@ -4,29 +4,45 @@ using System.Text.RegularExpressions;
 
 namespace Limiar.Server.Social;
 
-/// <summary>03 §3.10.2. A normalização só serve para a recusa. O nick aceito fica exatamente como veio.</summary>
+/// <summary>03 §3.10.2. O nick aceito fica exatamente como veio.</summary>
 internal sealed partial class NicknamePolicy : INicknamePolicy
 {
-    private readonly HashSet<string> _blocked = new(StringComparer.Ordinal);
+    // Longas: também no começo ou no fim do nick. Curtas: só como palavra, senão barrariam Botelho e Modesto.
+    private static readonly string[] LongReserved = ["admin", "administrador", "administrator", "atendimento", "equipe", "moderacao",
+        "moderador", "moderation", "moderator", "oficial", "official", "suporte", "support"];
+    private static readonly string[] ShortReserved = ["adm", "bot", "mod", "robo", "sistema", "staff", "system"];
 
-    private NicknamePolicy(string[] words)
+    private static readonly Regex Brand = new(Pattern("limiar", true), Options);
+    private static readonly Regex Edges = new(string.Join('|', LongReserved.Select(w =>
+        $@"\A{Pattern(w, true)}|{Pattern(w, true)}[0-9]*\z")), Options);
+    private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+
+    private readonly Regex[] _anywhere;
+    private readonly Regex[] _exceptions;
+    private readonly Regex _words;
+
+    /// <summary>Conteúdo de <c>nickname-blocklist.json</c>: trecho em qualquer posição, palavra inteira e falso positivo do trecho.</summary>
+    private sealed record Blocklist(string[]? Anywhere, string[]? Words, string[]? Exceptions);
+
+    private NicknamePolicy(string[] anywhere, string[] words, string[] exceptions)
     {
-        foreach (var word in words)
-        {
-            if (word is not { Length: >= 3 and <= 16 } || !word.All(char.IsAsciiLetterLower) || !_blocked.Add(Fold(word)))
+        foreach (var list in new[] { anywhere, words, exceptions })
+            if (list.Any(w => w is not { Length: >= 2 and <= 16 } || !w.All(char.IsAsciiLetterLower)) || list.Distinct().Count() != list.Length)
                 throw InvalidList();
-        }
-        foreach (var word in new[] { "limiar", "admin", "administrador", "suporte", "support", "moderador",
-            "moderator", "mod", "oficial", "official", "bot", "robo", "staff", "equipe", "sistema", "system" })
-            _blocked.Add(Fold(word));
+        if (anywhere.Any(w => w.Length < 4)) throw InvalidList(); // trecho curto barraria nome comum
+        _anywhere = [.. anywhere.Select(w => new Regex(Pattern(w), Options))];
+        _exceptions = [.. exceptions.Select(w => new Regex(Pattern(w), Options))];
+        _words = new($@"\A(?:{string.Join('|', words.Concat(ShortReserved).Concat(LongReserved).Select(w => string.Concat(w.Select(c => Symbol(c, false)))))})[0-9]*\z", Options);
     }
 
     public static NicknamePolicy Load(string directory)
     {
         try
         {
-            var words = JsonSerializer.Deserialize<string[]>(File.ReadAllBytes(Path.Combine(directory, "nickname-blocklist.json")));
-            return words is { Length: > 0 } ? new(words) : throw InvalidList();
+            var list = JsonSerializer.Deserialize<Blocklist>(File.ReadAllBytes(Path.Combine(directory, "nickname-blocklist.json")),
+                JsonSerializerOptions.Web);
+            return list is { Anywhere.Length: > 0, Words: not null, Exceptions: not null }
+                ? new(list.Anywhere, list.Words, list.Exceptions) : throw InvalidList();
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
@@ -35,6 +51,29 @@ internal sealed partial class NicknamePolicy : INicknamePolicy
     }
 
     private static InvalidOperationException InvalidList() => new("nickname-blocklist.json ausente ou inválido.");
+
+    /// <summary>
+    /// A letra ou o número que a imita. <paramref name="lookalike"/> iguala também i e l, que se confundem na tela ("Iimiar"):
+    /// só para os reservados, porque numa ofensa barraria Vlado.
+    /// </summary>
+    private static string Symbol(char c, bool lookalike) => c switch
+    {
+        'i' or 'l' when lookalike => "[il1]",
+        'i' => "[i1]", 'l' => "[l1]", 'o' => "[o0]", 'z' => "[z2]", 'e' => "[e3]", 'a' => "[a4]",
+        's' => "[s5]", 'g' => "[g69]", 't' => "[t7]", 'b' => "[b8]", _ => c.ToString(),
+    };
+
+    // Letra repetida a mais também casa ("meerda"), mas nunca a menos: "porra" não barra Temporal. As pontas ficam justas.
+    private static string Pattern(string word, bool lookalike = false)
+    {
+        var text = "";
+        for (int i = 0, end; i < word.Length; i = end)
+        {
+            for (end = i + 1; end < word.Length && word[end] == word[i];) end++;
+            text += $"{Symbol(word[i], lookalike)}{{{end - i}{(i == 0 || end == word.Length ? "" : ",")}}}";
+        }
+        return text;
+    }
 
     public static bool Valid(string value) => value.Length is >= 3 and <= 16 && char.IsAsciiLetter(value[0])
         && value[^1] != '_' && !value.Contains("__", StringComparison.Ordinal)
@@ -48,25 +87,40 @@ internal sealed partial class NicknamePolicy : INicknamePolicy
     public bool Allowed(string value, string ownName)
     {
         // O formato gerado só vale para o nome da própria conta (03 §3.10.2).
-        if (value != ownName && GeneratedName().IsMatch(value)) return false;
-        // Palavras inteiras e blocos entre '_'. Também juntamos blocos para pegar a_d_m_i_n, sem barrar Botelho.
-        var parts = value.Split('_');
-        for (var i = 0; i < parts.Length; i++)
+        if (GeneratedName().IsMatch(value)) return value == ownName;
+
+        // Partes separadas por '_' ou pela maiúscula (CamelCase). starts[i]: uma parte começa na letra i do nome sem '_'.
+        var name = value.Replace("_", "");
+        var starts = new bool[name.Length + 1];
+        starts[0] = starts[^1] = true;
+        for (int i = 1, n = 1; i < value.Length; i++)
         {
-            var word = "";
-            for (var j = i; j < parts.Length; j++)
-            {
-                word += parts[j];
-                for (int n = word.Length; n >= 3; n--)
-                {
-                    if (_blocked.Contains(Fold(word[..n]))) return false;
-                    if (!char.IsAsciiDigit(word[n - 1])) break;
-                }
-            }
+            if (value[i] == '_') continue;
+            var upper = char.IsAsciiLetterUpper(value[i]);
+            starts[n++] = value[i - 1] == '_' || upper && (!char.IsAsciiLetterUpper(value[i - 1])
+                || i + 1 < value.Length && char.IsAsciiLetterLower(value[i + 1]));
         }
-        return true;
+
+        if (Brand.IsMatch(name) || Edges.IsMatch(name)) return false;
+        // Também juntamos partes seguidas, para pegar B_o_t.
+        for (var i = 0; i < name.Length; i++)
+            for (var j = i + 1; starts[i] && j <= name.Length; j++)
+                if (starts[j] && _words.IsMatch(name[i..j])) return false;
+
+        var harmless = _exceptions.SelectMany(x => x.Matches(name)).ToArray();
+        return !_anywhere.SelectMany(x => x.Matches(name)).Any(m =>
+        {
+            int start = m.Index, end = start + m.Length;
+            bool edge = starts[start] || starts[end];
+            // Atravessa duas partes sem encostar na ponta de nenhuma: coincidência, como em Ana_Zilda.
+            if (!edge && starts.AsSpan(start + 1, m.Length - 1).Contains(true)) return false;
+            // A exceção não vale se a ofensa está destacada dentro dela, como em DisPuta.
+            return !harmless.Any(x => x.Index <= start && x.Index + x.Length >= end
+                && !(starts[start] && x.Index < start) && !(starts[end] && x.Index + x.Length > end));
+        });
     }
 
+    // Chave de semelhança entre nicks de amigos, não a recusa.
     private static string Fold(string word) => string.Create(word.Length, word, (span, source) =>
     {
         for (int i = 0; i < source.Length; i++)

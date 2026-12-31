@@ -203,7 +203,7 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
         ["users"] = ("SELECT,INSERT", ["last_seen_at", "nickname", "nickname_next_change_at", "previous_nickname", "previous_nickname_until", "rules_accepted_at"]),
         ["social_history"] = ("SELECT,INSERT", ["expires_at", "refused"]),
         ["friend_codes"] = ("SELECT,INSERT", ["code"]),
-        ["friend_requests"] = ("SELECT,INSERT,DELETE", ["hidden"]),
+        ["friend_requests"] = ("SELECT,INSERT,DELETE", ["hidden", "rotated"]),
         ["friendships"] = ("SELECT,INSERT,DELETE", []),
         ["user_blocks"] = ("SELECT,INSERT,DELETE", []),
         ["social_reports"] = ("INSERT", []),

@@ -17,7 +17,7 @@ GRANT UPDATE (last_seen_at, nickname, nickname_next_change_at, previous_nickname
 -- Social (03 §3.10). Só a exclusão e a limpeza do dono podem editar/apagar denúncias.
 GRANT SELECT, INSERT, UPDATE (expires_at, refused) ON social_history TO limiar_app;
 GRANT SELECT, INSERT, UPDATE (code) ON friend_codes TO limiar_app;
-GRANT SELECT, INSERT, DELETE, UPDATE (hidden) ON friend_requests TO limiar_app;
+GRANT SELECT, INSERT, DELETE, UPDATE (hidden, rotated) ON friend_requests TO limiar_app;
 GRANT SELECT, INSERT, DELETE ON friendships, user_blocks TO limiar_app;
 GRANT INSERT, SELECT (reporter, subject, created_at) ON social_reports TO limiar_app;
 GRANT SELECT, INSERT ON auth_identities TO limiar_app;

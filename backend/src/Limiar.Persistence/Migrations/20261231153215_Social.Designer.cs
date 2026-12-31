@@ -598,6 +598,10 @@ namespace Limiar.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("recipient");
 
+                    b.Property<bool>("Rotated")
+                        .HasColumnType("boolean")
+                        .HasColumnName("rotated");
+
                     b.Property<Guid>("Sender")
                         .HasColumnType("uuid")
                         .HasColumnName("sender");
@@ -626,6 +630,8 @@ namespace Limiar.Persistence.Migrations
                             t.HasCheckConstraint("ck_request_pair", "sender <> recipient");
 
                             t.HasCheckConstraint("ck_request_receipt", "recipient IS NOT NULL OR hidden");
+
+                            t.HasCheckConstraint("ck_request_rotated", "hidden OR NOT rotated");
                         });
                 });
 
@@ -674,6 +680,10 @@ namespace Limiar.Persistence.Migrations
                     b.Property<Guid>("RelationId")
                         .HasColumnType("uuid")
                         .HasColumnName("relation_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
 
                     b.Property<DateTimeOffset>("ExpiresAt")
                         .HasColumnType("timestamp with time zone")
@@ -727,6 +737,11 @@ namespace Limiar.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("nickname");
 
+                    b.Property<string>("PreviousNickname")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("previous_nickname");
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasColumnType("text")
@@ -754,7 +769,7 @@ namespace Limiar.Persistence.Migrations
 
                     b.ToTable("social_reports", null, t =>
                         {
-                            t.HasCheckConstraint("ck_report_anonymous", "subject IS NOT NULL OR nickname IS NULL");
+                            t.HasCheckConstraint("ck_report_anonymous", "subject IS NOT NULL OR nickname IS NULL AND previous_nickname IS NULL");
 
                             t.HasCheckConstraint("ck_report_pair", "reporter <> subject");
 

@@ -72,7 +72,8 @@ namespace Limiar.Persistence.Migrations
                     address = table.Column<Guid>(type: "uuid", nullable: false),
                     created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     expires_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    hidden = table.Column<bool>(type: "boolean", nullable: false)
+                    hidden = table.Column<bool>(type: "boolean", nullable: false),
+                    rotated = table.Column<bool>(type: "boolean", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -80,6 +81,7 @@ namespace Limiar.Persistence.Migrations
                     table.CheckConstraint("ck_request_expiry", "expires_at > created_at");
                     table.CheckConstraint("ck_request_pair", "sender <> recipient");
                     table.CheckConstraint("ck_request_receipt", "recipient IS NOT NULL OR hidden");
+                    table.CheckConstraint("ck_request_rotated", "hidden OR NOT rotated");
                     table.ForeignKey(
                         name: "friend_requests_recipient_fkey",
                         column: x => x.recipient,
@@ -126,6 +128,7 @@ namespace Limiar.Persistence.Migrations
                     peer = table.Column<Guid>(type: "uuid", nullable: false),
                     request = table.Column<bool>(type: "boolean", nullable: false),
                     refused = table.Column<bool>(type: "boolean", nullable: false),
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     expires_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
@@ -152,13 +155,14 @@ namespace Limiar.Persistence.Migrations
                     reporter = table.Column<Guid>(type: "uuid", nullable: true),
                     subject = table.Column<Guid>(type: "uuid", nullable: true),
                     nickname = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: true),
+                    previous_nickname = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: true),
                     reason = table.Column<string>(type: "text", nullable: false),
                     created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("social_reports_pkey", x => x.id);
-                    table.CheckConstraint("ck_report_anonymous", "subject IS NOT NULL OR nickname IS NULL");
+                    table.CheckConstraint("ck_report_anonymous", "subject IS NOT NULL OR nickname IS NULL AND previous_nickname IS NULL");
                     table.CheckConstraint("ck_report_pair", "reporter <> subject");
                     table.CheckConstraint("ck_report_reason", "reason IN ('offensive_name','harassment','other')");
                     table.ForeignKey(

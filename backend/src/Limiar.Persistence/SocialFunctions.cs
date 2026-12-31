@@ -18,7 +18,7 @@ internal static class SocialFunctions
           -- Duas exclusões simultâneas podem ter denúncias em ambos os sentidos.
           PERFORM 1 FROM social_reports WHERE reporter = p_user OR subject = p_user ORDER BY id FOR UPDATE;
           UPDATE social_reports SET reporter = NULL WHERE reporter = p_user;
-          UPDATE social_reports SET nickname = NULL WHERE subject = p_user;
+          UPDATE social_reports SET nickname = NULL, previous_nickname = NULL WHERE subject = p_user;
 
           UPDATE users SET nickname = NULL, nickname_next_change_at = NULL, rules_accepted_at = NULL,
                            previous_nickname = NULL, previous_nickname_until = NULL, status = 'deleted'

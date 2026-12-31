@@ -68,11 +68,12 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "friend_requests", "ck_request_expiry", "expires_at > created_at" },
         { "friendships", "ck_friendship_pair", "first_user < second_user" },
         { "friend_requests", "ck_request_receipt", "recipient IS NOT NULL OR hidden" },
+        { "friend_requests", "ck_request_rotated", "hidden OR NOT rotated" },
         { "social_history", "ck_history_pair", "owner <> peer" },
         { "user_blocks", "ck_block_pair", "blocker <> blocked" },
         { "social_reports", "ck_report_pair", "reporter <> subject" },
         { "social_reports", "ck_report_reason", "reason = ANY (ARRAY['offensive_name','harassment','other'])" },
-        { "social_reports", "ck_report_anonymous", "subject IS NOT NULL OR nickname IS NULL" },
+        { "social_reports", "ck_report_anonymous", "subject IS NOT NULL OR nickname IS NULL AND previous_nickname IS NULL" },
         { "restore_releases", "restore_releases_kind_check", "'restaurado'" },
     };
 

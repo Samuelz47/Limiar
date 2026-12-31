@@ -217,6 +217,102 @@ public sealed partial class SocialTests
         Assert.Equal(outRequest, await Id(target, "outgoing")); // o enviado continua até o prazo
     }
 
+    [Fact(DisplayName = "SOC-08 pedido a conta suspensa guarda o destinatário, e a limpeza do par o acha")]
+    public async Task SOC_08_Request_to_suspended()
+    {
+        var (a, b, c) = (await Player(), await Player(), await Player());
+        var codes = (await Code(b), await Code(c));
+        await _db.ExecAsync($"UPDATE users SET status = 'banned' WHERE id IN ('{b.UserId}', '{c.UserId}')");
+        foreach (var code in new[] { codes.Item1, codes.Item2 })
+            Assert.Equal(("202", Pending), await Call(a, "requests", new { code }));
+        Assert.Equal(2, await Count("friend_requests WHERE recipient IS NOT NULL AND hidden"));
+        Assert.Equal(0, await Count("social_history"));
+
+        await _db.ExecAsync($"UPDATE users SET status = 'active' WHERE id IN ('{b.UserId}', '{c.UserId}')");
+        Assert.Empty(await Items(b, "incoming"));
+        await Friends(b, a);
+        Assert.Single(await Items(a, "outgoing")); // o pedido a b saiu com a amizade
+        Assert.Equal("200", (await c.DeleteAsync()).Code());
+        Assert.Equal(1, await Count("friend_requests WHERE recipient IS NULL AND hidden"));
+        Assert.Single(await Items(a, "outgoing")); // o de c fica para quem pediu, sem apontar a conta
+    }
+
+    [Theory(DisplayName = "SOC-04 a denúncia guarda o nick anterior só enquanto ele vale")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SOC_04_Report_previous(bool valid)
+    {
+        var (a, b) = (await Player(), await Player("Antigo"));
+        var friendId = await Friends(a, b);
+        await _db.ExecAsync($"UPDATE users SET nickname_next_change_at = NULL WHERE id = '{b.UserId}'");
+        await Nick(b, new { nickname = "Recente" });
+        if (!valid) await _db.ExecAsync($"UPDATE users SET previous_nickname_until = now() - interval '1 minute' WHERE id = '{b.UserId}'");
+        await Post(a, "blocks", new { friendId, report = "offensive_name" });
+        Assert.Equal(1, await Count("social_reports WHERE nickname = 'Recente' AND previous_nickname "
+            + (valid ? "= 'Antigo'" : "IS NULL")));
+        Assert.Equal("200", (await b.DeleteAsync()).Code());
+        Assert.Equal(1, await Count("social_reports WHERE nickname IS NULL AND previous_nickname IS NULL"));
+    }
+
+    [Fact(DisplayName = "SOC-19 pedir e cancelar em série: acima do teto do par em 24 h nada aparece, com a mesma resposta")]
+    public async Task SOC_19_Pair_cap()
+    {
+        var (a, b, other) = (await Player(), await Player(), await Player());
+        for (var i = 0; i < 5; i++)
+        {
+            // Trocar o código não zera a conta: ela é do par.
+            if (i == 2) await Post(b, "code/rotate", null, "200");
+            Assert.Equal(("202", Pending), await Call(a, "requests", new { code = await Code(b) }));
+            Assert.Equal(["requestId", "createdAt", "expiresAt"], Fields(Assert.Single(await Items(a, "outgoing"))));
+            Assert.Equal(i < 3 ? 1 : 0, (await Items(b, "incoming")).Length);
+            await Post(a, "requests/cancel", new { requestId = await Id(a, "outgoing") });
+        }
+        Assert.Equal(3, await Count("social_history"));
+        await Send(other, b);
+        Assert.Single(await Items(b, "incoming")); // o teto é só daquele par
+
+        await _db.ExecAsync("UPDATE social_history SET created_at = now() - interval '25 hours'");
+        await Send(a, b);
+        Assert.Equal(2, (await Items(b, "incoming")).Length);
+    }
+
+    [Theory(DisplayName = "SOC-13 o código novo reabre só o pedido que a troca ocultou, sem diferença para quem pediu")]
+    [InlineData("rotated")]
+    [InlineData("declined")]
+    [InlineData("blocked")]
+    [InlineData("suspended")]
+    public async Task SOC_13_Reopen(string cause)
+    {
+        var (a, b) = (await Player(), await Player());
+        var code = await Code(b);
+        if (cause == "suspended") await _db.ExecAsync($"UPDATE users SET status = 'banned' WHERE id = '{b.UserId}'");
+        Assert.Equal(("202", Pending), await Call(a, "requests", new { code }));
+        var requestId = await Id(a, "outgoing");
+        if (cause == "suspended") await _db.ExecAsync($"UPDATE users SET status = 'active' WHERE id = '{b.UserId}'");
+        if (cause == "declined") await Post(b, "requests/decline", new { requestId });
+        await Post(b, "code/rotate", null, "200");
+        if (cause == "blocked")
+        {
+            await Post(b, "blocks", new { requestId });
+            await Post(b, "blocks/remove", new { blockId = await Id(b, "blocked") });
+        }
+        Assert.Empty(await Items(b, "incoming"));
+        var before = Assert.Single(await Items(a, "outgoing")).GetRawText();
+
+        await Post(a, "requests", new { code }, "404 FRIEND_CODE_INVALID");
+        Assert.Equal(("202", Pending), await Call(a, "requests", new { code = await Code(b) }));
+        Assert.Equal(before, Assert.Single(await Items(a, "outgoing")).GetRawText());
+        if (cause != "rotated")
+        {
+            Assert.Empty(await Items(b, "incoming"));
+            return;
+        }
+        Assert.Equal(requestId, await Id(b, "incoming"));
+        await Post(b, "reports", new { requestId, reason = "other" });
+        await Post(b, "requests/accept", new { requestId }, "200");
+        Assert.Single(await Items(a, "friends"));
+    }
+
     private async Task<Phone> Tangled()
     {
         var (gone, friend, asker, asked, blocker, blocked) =
@@ -238,7 +334,7 @@ public sealed partial class SocialTests
             $"friend_codes WHERE user_id = '{id}'", $"friendships WHERE '{id}' IN (first_user, second_user)",
             $"friend_requests WHERE sender = '{id}' OR recipient = '{id}'", $"social_history WHERE owner = '{id}' OR peer = '{id}'",
             $"user_blocks WHERE blocker = '{id}' OR blocked = '{id}'", $"social_reports WHERE reporter = '{id}'",
-            $"social_reports WHERE subject = '{id}' AND nickname IS NOT NULL",
+            $"social_reports WHERE subject = '{id}' AND (nickname IS NOT NULL OR previous_nickname IS NOT NULL)",
             $"users WHERE id = '{id}' AND (nickname IS NOT NULL OR previous_nickname IS NOT NULL OR rules_accepted_at IS NOT NULL)",
         })
             Assert.True(await Count(from) == 0, from);
@@ -453,7 +549,7 @@ public sealed partial class SocialTests
         await Post(b, "reports", new { requestId, reason = "other" }); // repetição em 24 h
         Assert.Equal(1, await Count("social_reports"));
 
-        await _db.ExecAsync("UPDATE social_history SET expires_at = now()");
+        await _db.ExecAsync("UPDATE social_history SET expires_at = now() - interval '1 minute'");
         await Post(b, "reports", new { friendId = old, reason = "other" }, "404 NOT_FOUND");
         await Post(b, "blocks", new { requestId }, "404 NOT_FOUND");
         Assert.Equal(fresh, await Id(a, "friends"));

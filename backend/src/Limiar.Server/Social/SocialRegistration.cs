@@ -30,7 +30,8 @@ internal static class SocialRegistration
         var defaults = new SocialLimits();
         services.AddSingleton(new SocialLimits(Limit("Friends", defaults.Friends), Limit("Outgoing", defaults.Outgoing),
             Limit("Incoming", defaults.Incoming), Limit("Blocks", defaults.Blocks), Limit("NicknameHours", defaults.NicknameHours),
-            Limit("HistoryDays", defaults.HistoryDays), Limit("PreviousNicknameDays", defaults.PreviousNicknameDays)));
+            Limit("HistoryDays", defaults.HistoryDays), Limit("PreviousNicknameDays", defaults.PreviousNicknameDays),
+            Limit("PairRequestsPerDay", defaults.PairRequestsPerDay)));
         services.AddSingleton<INicknamePolicy>(NicknamePolicy.Load(configDir));
         services.TryAddSingleton(_ => LimiarDbContext.CreateDataSource(cs));
         services.AddSingleton<PgSocialStore>();

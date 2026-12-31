@@ -5,7 +5,7 @@ using static Limiar.Persistence.PgSql;
 namespace Limiar.Persistence;
 
 public sealed record SocialLimits(int Friends = 100, int Outgoing = 20, int Incoming = 50, int Blocks = 200,
-    int NicknameHours = 24, int HistoryDays = 30, int PreviousNicknameDays = 7);
+    int NicknameHours = 24, int HistoryDays = 30, int PreviousNicknameDays = 7, int PairRequestsPerDay = 3);
 
 public sealed record NicknameInfo(string? Nickname, long? NextChangeAt);
 public sealed record Friend(Guid FriendId, string? Nickname, string AvatarSku, long Since, string? PreviousNickname);
@@ -117,7 +117,7 @@ public sealed partial class PgSocialStore(NpgsqlDataSource db, SocialLimits limi
             var code = await CodeAsync(conn, tx, user, true, ct);
             await ExecAsync(conn, tx, """
                 WITH closed AS (
-                  UPDATE friend_requests SET hidden = true WHERE recipient = @u AND NOT hidden AND expires_at > @now RETURNING id)
+                  UPDATE friend_requests SET hidden = true, rotated = true WHERE recipient = @u AND NOT hidden AND expires_at > @now RETURNING id)
                 UPDATE social_history SET expires_at = @until WHERE owner = @u AND relation_id IN (SELECT id FROM closed)
                 """, ct, P("u", user), P("now", now), P("until", now.AddDays(limits.HistoryDays)));
             await tx.CommitAsync(ct);

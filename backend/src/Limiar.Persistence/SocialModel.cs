@@ -6,11 +6,11 @@ internal static class SocialModel
 {
     // Tipos internos: a projeção de cada lista é explícita no PgSocialStore.
     private sealed record FriendCode(Guid UserId, string Code, Guid Address);
-    private sealed record FriendRequest(Guid Id, Guid Sender, Guid? Recipient, Guid Address, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, bool Hidden);
+    private sealed record FriendRequest(Guid Id, Guid Sender, Guid? Recipient, Guid Address, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, bool Hidden, bool Rotated);
     private sealed record Friendship(Guid Id, Guid FirstUser, Guid SecondUser, DateTimeOffset CreatedAt);
-    private sealed record SocialHistory(Guid Owner, Guid Peer, Guid RelationId, bool Request, bool Refused, DateTimeOffset ExpiresAt);
+    private sealed record SocialHistory(Guid Owner, Guid Peer, Guid RelationId, bool Request, bool Refused, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt);
     private sealed record UserBlock(Guid Id, Guid Blocker, Guid Blocked, DateTimeOffset CreatedAt);
-    private sealed record SocialReport(Guid Id, Guid? Reporter, Guid? Subject, string? Nickname, string Reason, DateTimeOffset CreatedAt);
+    private sealed record SocialReport(Guid Id, Guid? Reporter, Guid? Subject, string? Nickname, string? PreviousNickname, string Reason, DateTimeOffset CreatedAt);
 
     public static void Configure(ModelBuilder mb)
     {
@@ -30,6 +30,7 @@ internal static class SocialModel
             {
                 t.HasCheckConstraint("ck_request_pair", "sender <> recipient");
                 t.HasCheckConstraint("ck_request_receipt", "recipient IS NOT NULL OR hidden");
+                t.HasCheckConstraint("ck_request_rotated", "hidden OR NOT rotated");
                 t.HasCheckConstraint("ck_request_expiry", "expires_at > created_at");
             });
             e.Property(x => x.Id).HasDefaultValueSql("gen_random_uuid()");
@@ -74,10 +75,11 @@ internal static class SocialModel
             {
                 t.HasCheckConstraint("ck_report_pair", "reporter <> subject");
                 t.HasCheckConstraint("ck_report_reason", "reason IN ('offensive_name','harassment','other')");
-                t.HasCheckConstraint("ck_report_anonymous", "subject IS NOT NULL OR nickname IS NULL");
+                t.HasCheckConstraint("ck_report_anonymous", "subject IS NOT NULL OR nickname IS NULL AND previous_nickname IS NULL");
             });
             e.Property(x => x.Id).HasDefaultValueSql("gen_random_uuid()");
             e.Property(x => x.Nickname).HasMaxLength(20);
+            e.Property(x => x.PreviousNickname).HasMaxLength(16);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.Reporter).OnDelete(DeleteBehavior.NoAction);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.Subject).OnDelete(DeleteBehavior.NoAction);
             e.HasIndex(x => new { x.Reporter, x.Subject, x.CreatedAt }).HasDatabaseName("ix_reports_pair");
