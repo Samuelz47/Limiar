@@ -18,6 +18,7 @@ import UIKit
   private var storeAccount: StoreAccountChannel?
   private var audio: FlutterMethodChannel?
   private var share: FlutterMethodChannel?
+  private var inviteQr: InviteQrChannel?
   private let push = PushChannel()
 
   override func application(
@@ -43,6 +44,7 @@ import UIKit
     ageSignal = AgeSignalChannel(messenger: messenger)
     storeAccount = StoreAccountChannel(messenger: messenger)
     push.register(messenger: messenger)
+    inviteQr = InviteQrChannel(messenger: messenger, presenter: AppDelegate.keyRoot)
     // Diz ao Dart se outro app está tocando áudio, para a trilha não tocar por cima (docs/05 §6).
     audio = FlutterMethodChannel(name: "limiar/audio", binaryMessenger: messenger)
     audio?.setMethodCallHandler { call, result in
@@ -61,12 +63,15 @@ import UIKit
     }
   }
 
-  private static func presentShare(_ text: String) -> Bool {
-    let window = UIApplication.shared.connectedScenes
+  private static func keyRoot() -> UIViewController? {
+    UIApplication.shared.connectedScenes
       .compactMap { $0 as? UIWindowScene }
       .flatMap { $0.windows }
-      .first { $0.isKeyWindow }
-    guard let root = window?.rootViewController, root.presentedViewController == nil else {
+      .first { $0.isKeyWindow }?.rootViewController
+  }
+
+  private static func presentShare(_ text: String) -> Bool {
+    guard let root = keyRoot(), root.presentedViewController == nil else {
       return false
     }
     let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)

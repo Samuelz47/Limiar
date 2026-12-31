@@ -137,6 +137,8 @@ com.google.guava:failureaccess:1.0.1 | Apache-2.0 | Guava, Gson e outras (Androi
 com.google.guava:guava:31.1-android | Apache-2.0 | Guava, Gson e outras (Android) | guava
 com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava | Apache-2.0 | Guava, Gson e outras (Android) | listenablefuture
 com.google.j2objc:j2objc-annotations:1.3 | Apache-2.0 | Guava, Gson e outras (Android) | j2objc-annotations
+com.google.zxing:core:3.5.4 | Apache-2.0 | Leitor de QR (Android) | com.google.zxing:core
+com.journeyapps:zxing-android-embedded:4.3.0 | Apache-2.0 | Leitor de QR (Android) | zxing-android-embedded
 com.squareup.okio:okio-jvm:3.9.1 | Apache-2.0 | Guava, Gson e outras (Android) | okio-jvm
 com.squareup.okio:okio:3.9.1 | Apache-2.0 | Guava, Gson e outras (Android) | okio
 io.flutter:arm64_v8a_release:* | BSD-3-Clause (Flutter) | auto | -

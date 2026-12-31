@@ -6,6 +6,7 @@ import io.flutter.embedding.engine.FlutterEngine
 
 class MainActivity : FlutterActivity() {
     private val push = PushChannel(this)
+    private val inviteQr = InviteQrChannel(this)
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -13,13 +14,20 @@ class MainActivity : FlutterActivity() {
         AgeSignalChannel(this).register(flutterEngine.dartExecutor.binaryMessenger)
         ShareChannel(this).register(flutterEngine.dartExecutor.binaryMessenger)
         StoreAccountChannel(this).register(flutterEngine.dartExecutor.binaryMessenger)
+        inviteQr.register(flutterEngine.dartExecutor.binaryMessenger)
         push.register(flutterEngine.dartExecutor.binaryMessenger)
         push.onIntent(intent)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        inviteQr.unregister()
         push.unregister()
         super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    override fun onPause() {
+        inviteQr.onPause()
+        super.onPause()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -34,5 +42,6 @@ class MainActivity : FlutterActivity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         push.onPermissionResult(requestCode, grantResults)
+        inviteQr.onPermissionResult(requestCode, grantResults)
     }
 }

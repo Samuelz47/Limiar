@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="invite_qr_instruction">Aponte para um QR de convite do Limiar.</string>
+    <string name="invite_qr_cancel">Cancelar</string>
+</resources>
