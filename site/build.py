@@ -220,9 +220,10 @@ def ler(nome):
     return (DOCS / nome).read_text(encoding="utf-8")
 
 
-def pagina(caminho, titulo, corpo, classe="doc"):
+def pagina(caminho, titulo, corpo, classe="doc", noindex=False):
     atual = ' aria-current="page"'
     menu = "\n".join(f'<li><a href="{u}"{atual if u == caminho else ""}>{n}</a></li>' for u, n in MENU)
+    robots = '<meta name="robots" content="noindex">\n' if noindex else ""
     canonico = f'<link rel="canonical" href="{ENDERECO}{caminho}">\n' if caminho else ""
     return f"""<!DOCTYPE html>
 <!-- Gerado por site/build.py a partir de docs/release/. Não edite à mão. -->
@@ -235,7 +236,7 @@ def pagina(caminho, titulo, corpo, classe="doc"):
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#061610">
 <title>{titulo}</title>
-{canonico}<link rel="icon" href="/assets/icone.png" type="image/png">
+{robots}{canonico}<link rel="icon" href="/assets/icone.png" type="image/png">
 <link rel="stylesheet" href="/assets/site.css">
 </head>
 <body class="pagina-{classe}">
@@ -384,6 +385,88 @@ def contato():
     return pagina("/contato/", "Contato · Limiar", corpo)
 
 
+def convite(caminho, titulo, h1, introducao, exemplo_prefixo, exemplo_codigo, titulo_passos, passos, avisos):
+    itens_passos = "\n".join(f"<li>{p}</li>" for p in passos)
+    itens_avisos = "\n".join(f"<li>{a}</li>" for a in avisos)
+    corpo = (
+        f"<h1>{h1}</h1>\n"
+        f"<p>{introducao}</p>\n"
+        '<section class="painel-convite" aria-labelledby="onde-esta-o-codigo">\n'
+        '<h2 id="onde-esta-o-codigo">Onde está o código</h2>\n'
+        "<p>O código de 10 letras e números está no final do endereço desta página, logo depois do sinal <code>#</code>:</p>\n"
+        f'<p class="exemplo-link"><code>{exemplo_prefixo}#<wbr><strong>{exemplo_codigo}</strong></code></p>\n'
+        "<p class=\"nota\">Tudo o que vem depois do <code>#</code> fica só no seu navegador e nunca chega ao nosso servidor. "
+        "Esta página não usa JavaScript, não lê o código e não pede nenhum dado seu.</p>\n"
+        "</section>\n"
+        f'<h2 id="como-usar">{titulo_passos}</h2>\n'
+        f"<ol>\n{itens_passos}\n</ol>\n"
+        '<h2 id="bom-saber">Bom saber</h2>\n'
+        f"<ul>\n{itens_avisos}\n</ul>\n"
+        '<p class="acoes-convite"><a class="botao" href="/">Conhecer o Limiar</a></p>\n'
+        "<ul>\n"
+        '<li><a href="/faq/">Perguntas frequentes</a></li>\n'
+        '<li><a href="/privacidade/">Política de Privacidade</a></li>\n'
+        '<li><a href="/termos/">Termos de Uso</a></li>\n'
+        "</ul>"
+    )
+    return pagina(caminho, titulo, corpo, noindex=True)
+
+
+def convite_amigo():
+    return convite(
+        "/amigo/",
+        "Convite de amizade · Limiar",
+        "Convite de amizade no Limiar",
+        "Alguém compartilhou este link para adicionar você em <strong>Amigos</strong> no Limiar. "
+        "Este convite vale quando o recurso Amigos estiver disponível no seu app.",
+        f"{ENDERECO}/amigo",
+        "K7Q2M9XR4T",
+        "Como usar no app",
+        [
+            "Instale o <strong>Limiar</strong> no seu celular (só para maiores de 18 anos): "
+            "procure <strong>Limiar</strong> no Google Play (Android) ou "
+            "<strong>Limiar: Pare no Limite</strong> na App Store (iPhone e iPad).",
+            "Abra o app e toque em <strong>Amigos</strong>. Se ainda não tiver escolhido um nick, "
+            "o app leva você ao Perfil para definir o seu e aceitar as regras de conduta.",
+            "Toque em <strong>Adicionar</strong>, digite ou cole o código que está depois do <code>#</code> "
+            "no link que você recebeu e confirme o pedido.",
+        ],
+        [
+            "Abrir um link nunca envia o pedido sozinho: o app sempre pede a sua confirmação antes.",
+            "Se a pessoa trocar o código de amizade, o link antigo deixa de valer.",
+            "O seu nick aparece no lobby, no Perfil e para os seus amigos; na mesa pública continua o nome gerado pelo jogo.",
+        ],
+    )
+
+
+def convite_sala():
+    return convite(
+        "/sala/",
+        "Convite para sala privada · Limiar",
+        "Convite para sala privada no Limiar",
+        "Alguém compartilhou este link para você entrar numa <strong>sala privada</strong> no Limiar. "
+        "Este convite vale quando a sala privada estiver disponível no seu app.",
+        f"{ENDERECO}/sala",
+        "M4P8W2VN6R",
+        "Como entrar no app",
+        [
+            "Instale o <strong>Limiar</strong> no seu celular (só para maiores de 18 anos): "
+            "procure <strong>Limiar</strong> no Google Play (Android) ou "
+            "<strong>Limiar: Pare no Limite</strong> na App Store (iPhone e iPad).",
+            "Abra o app e toque em <strong>Amigos</strong>. Para entrar numa sala privada, "
+            "é preciso escolher um nick no Perfil e aceitar as regras de conduta.",
+            "Use a opção de entrar por código em <strong>Amigos</strong>, digite ou cole o código que está "
+            "depois do <code>#</code> no link que você recebeu e confirme a entrada.",
+        ],
+        [
+            "Abrir o link nunca coloca você na sala nem na mesa sozinho: o app mostra a sala e pede a sua confirmação antes.",
+            "Na sala privada, todos os participantes veem o nick e o avatar uns dos outros, mesmo sem serem amigos.",
+            "O link da sala tem prazo e deixa de valer se a sala encerrar ou se quem criou a sala trocar ou cancelar o link.",
+            "Pessoas da mesma casa podem jogar juntas em aparelhos diferentes, mas duas contas no mesmo aparelho não entram na mesma sala.",
+        ],
+    )
+
+
 def nao_encontrada():
     return pagina("", "Página não encontrada · Limiar",
                   '<h1>Página não encontrada</h1>\n<p><a href="/">Voltar ao início</a></p>')
@@ -399,6 +482,8 @@ def gerar():
         "faq/index.html": documento("/faq/", "faq.md", "Perguntas frequentes · Limiar"),
         "excluir-conta/index.html": excluir_conta(),
         "contato/index.html": contato(),
+        "amigo/index.html": convite_amigo(),
+        "sala/index.html": convite_sala(),
         "404.html": nao_encontrada(),
         # Formato do Google: https://support.google.com/admob/answer/9363762
         "app-ads.txt": "google.com, {{ID_DO_EDITOR_ADMOB}}, DIRECT, f08c47fec0942fa0\n",

@@ -18,6 +18,8 @@ python3 -m unittest discover -s site/tests     # testes do gerador e do verifica
 | `/faq/` | `faq.md` |
 | `/excluir-conta/` | `politica-de-privacidade.md`, "Excluir a conta" (§11) |
 | `/contato/` | `termos.md`, abertura (nome e e-mail) |
+| `/amigo/` | `build.py` (página de destino para link de amizade, `noindex`) |
+| `/sala/` | `build.py` (página de destino para link de sala privada, `noindex`) |
 | `/app-ads.txt` | `build.py` |
 
 Imagens e fontes são cópias das que o app já usa (`mobile/assets/`, licenças em `mobile/assets/LICENSES.md`) e das capturas em `art/loja/site/`.
