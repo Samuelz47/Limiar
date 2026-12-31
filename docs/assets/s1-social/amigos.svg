@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 28" width="32" height="28" shape-rendering="crispEdges">
+<title>Amigos da clareira</title>
+<defs><g id="player">
+<path fill="#061b1a" d="M7 0h7v2h2v2h2v9h-2v2h-1v1h3v2h2v3h1v5H0v-5h1v-3h2v-2h3v-1H5v-2H3V4h2V2h2Z"/>
+<path fill="currentColor" d="M7 2h7v2h2v2h1v6h-2v2H6v-2H5V5h2ZM5 17h11v1h2v2h1v4H2v-4h1v-2h2Z"/>
+<path fill="#fff1b0" d="M7 2h6v1H8v2H6v3H5V5h2ZM5 17h3v2H5v1H3v-2h2Z"/>
+<path fill="#071c22" d="M8 7h6v1h2v4h-2v2H8v-1H7V9h1Z"/>
+<path fill="#fff3ad" d="M9 9h2v3H9Zm4 0h2v3h-2Z"/>
+<path fill="#12352f" opacity=".6" d="M2 22h5v-2h1v4H2Zm12-4h2v2h3v4h-7v-2h2Z"/>
+<path fill="#e6a04f" d="M6 15h10v2h-3v2H9v-2H6Z"/>
+<path fill="#ffe69d" d="M7 15h8v1H7Zm3 2h2v2h-2Z"/>
+</g></defs>
+<use href="#player" color="#da883b" transform="translate(32 0) scale(-.86 .86)"/>
+<use href="#player" color="#43ac8f" x="0" y="2"/>
+<path fill="#ffe692" d="M1 1h1v1h1v1H2v1H1V3H0V2h1Z"/>
+</svg>

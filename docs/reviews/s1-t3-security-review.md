@@ -28,3 +28,14 @@ Nenhum Crítico ou Alto. **O veto a fichas na mesa privada (C1 a C12) continua.*
 **Provas:** 102 testes sociais, de papéis do banco e de taxa, 94 de esquema e 37 de push verdes, mais 10 casos de prova temporários.
 
 **Não verificado:** envio real a Apple e Google; tempo de resposta por medição; migração sobre cópia de dados reais; roteiro de restauração com dados sociais; app, site, Política de Privacidade e formulários; S1-T1 e S1-T11 juntas; a suíte inteira.
+
+## Confirmação (mesmo revisor, 2026-12-31)
+
+- **SEC-S1-40 a 47: fechados** no código (S1-T1 em `4fb521c`, S1-T11 em `daa5ad5`). **48 a 51: fechados** no contrato.
+- **Sala por link (D-317), sem fichas:** risco aceitável com 52 e 53 corrigidos e a moderação (S1-T10) no ar antes de ligar. Sobram nick ofensivo diante de estranhos, link publicado e bloqueio deduzido por quem compara o link com outra pessoa.
+- **O veto a fichas continua**, com o C10 refeito em `03` §3.10.8.
+
+| ID | Nível | Achado | Tratamento |
+|---|---|---|---|
+| SEC-S1-52 | Médio | Quem ofendia e saía da sala escapava de bloqueio e denúncia | §3.11.2: `memberId` vale 30 dias, no banco; código na S1-T12 |
+| SEC-S1-53 | Baixo | Regras do link que faltavam: aviso a quem bloqueou, `404` igual, status relido, log | §3.11.2; código na S1-T12 |
