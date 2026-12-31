@@ -45,9 +45,10 @@ internal sealed partial class NicknamePolicy : INicknamePolicy
 
     public string SimilarityKey(string value) => Fold(value.Replace("_", ""));
 
-    public bool Allowed(string value)
+    public bool Allowed(string value, string ownName)
     {
-        if (GeneratedName().IsMatch(value)) return false;
+        // O formato gerado só vale para o nome da própria conta (03 §3.10.2).
+        if (value != ownName && GeneratedName().IsMatch(value)) return false;
         // Palavras inteiras e blocos entre '_'. Também juntamos blocos para pegar a_d_m_i_n, sem barrar Botelho.
         var parts = value.Split('_');
         for (var i = 0; i < parts.Length; i++)

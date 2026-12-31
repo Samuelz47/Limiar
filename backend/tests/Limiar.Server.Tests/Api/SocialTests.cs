@@ -27,7 +27,11 @@ public sealed partial class SocialTests(PgContainerFixture pg) : IAsyncLifetime
 
     private StoreApp App(params (string Key, string Value)[] options)
     {
-        var settings = new Dictionary<string, string> { ["Social:Enabled"] = "true" };
+        var settings = new Dictionary<string, string>
+        {
+            ["Social:Enabled"] = "true", ["Social:RequestsPerMinute"] = "10000", ["Social:SendsPerMinute"] = "10000",
+            ["Social:SendsPerIpPerMinute"] = "10000",
+        };
         foreach (var (key, value) in options) settings["Social:" + key] = value;
         return new StoreApp(_db.AppConnectionString, stores: false, settings);
     }
@@ -75,19 +79,24 @@ public sealed partial class SocialTests(PgContainerFixture pg) : IAsyncLifetime
         return r.Body;
     }
 
+    private static async Task<Guid[]> Ids(Phone p, string list, string field) =>
+        [.. (await Items(p, list)).Select(x => x.GetProperty(field).GetGuid())];
+
     private static async Task<Guid> Send(Phone a, Phone b)
     {
+        var before = await Ids(a, "outgoing", "requestId");
         var r = await Post(a, "requests", new { code = await Code(b) }, "202");
         Assert.Equal("""{"status":"pending"}""", r.GetRawText());
-        return await Id(a, "outgoing");
+        return Assert.Single((await Ids(a, "outgoing", "requestId")).Except(before));
     }
 
     private static async Task<Guid> Friends(Phone a, Phone b)
     {
+        var before = await Ids(a, "friends", "friendId");
         var requestId = await Send(a, b);
         var r = await Post(b, "requests/accept", new { requestId }, "200");
         Assert.Equal("friends", r.GetProperty("status").GetString());
-        return await Id(a, "friends");
+        return Assert.Single((await Ids(a, "friends", "friendId")).Except(before));
     }
 
     [Fact(DisplayName = "SOC-01 desligado preserva o lobby e não registra as rotas")]
@@ -104,7 +113,7 @@ public sealed partial class SocialTests(PgContainerFixture pg) : IAsyncLifetime
             "remove", "blocks", "blocks/remove", "reports" })
             Assert.Equal(HttpStatusCode.NotFound, (await p.Http.PostAsync(Root + "/" + route, null, p.Access)).Status);
 
-        var config = new ConfigurationBuilder().Build();
+        var config = new ConfigurationBuilder().AddInMemoryCollection([]).Build();
         config["Social:PrivateTables:Enabled"] = "true";
         Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddSocial(config, ""));
         config["Social:PrivateTables:Enabled"] = "false";
@@ -126,6 +135,11 @@ public sealed partial class SocialTests(PgContainerFixture pg) : IAsyncLifetime
             await Nick(a, new { nickname, rulesAccepted = true }, "409 NICKNAME_NOT_ALLOWED");
         var req = await Send(b, a);
         await Post(a, "requests/accept", new { requestId = req }, "409 NICKNAME_REQUIRED");
+        var own = (await a.Http.GetAsync("/api/me", a.Access)).Body.GetProperty("displayName").GetString()!;
+        await Nick(await _app.GuestAsync(), new { nickname = own, rulesAccepted = true },
+            own == "Feliz_Lobo_123" ? "200" : "409 NICKNAME_NOT_ALLOWED");
+        var g = await _app.GuestAsync();
+        await Nick(g, new { nickname = (await g.Http.GetAsync("/api/me", g.Access)).Body.GetProperty("displayName").GetString(), rulesAccepted = true });
         var nick = await Nick(a, new { nickname = "Corvo_Azul", rulesAccepted = true });
         var next = nick.GetProperty("nextChangeAt").GetInt64();
         Assert.Equal(next, (await Nick(a, new { nickname = "Corvo_Azul" })).GetProperty("nextChangeAt").GetInt64());
@@ -160,6 +174,9 @@ public sealed partial class SocialTests(PgContainerFixture pg) : IAsyncLifetime
         var me = (await a.Http.GetAsync("/api/me", token)).Body;
         Assert.Equal(generated, me.GetProperty("displayName").GetString());
         Assert.Equal("Nebulosa", me.GetProperty("nickname").GetString());
+        var claims = System.Text.Encoding.UTF8.GetString(Microsoft.IdentityModel.Tokens.Base64UrlEncoder.DecodeBytes(token.Split('.')[1]));
+        Assert.Contains(generated, claims);
+        Assert.DoesNotContain("Nebulosa", claims);
         var observer = await host.ConnectAsync(b.UserId, accessToken: b.Access);
         Assert.True((await observer.JoinAsync()).Ok);
         var self = await host.ConnectAsync(a.UserId, accessToken: token);

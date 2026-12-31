@@ -27,7 +27,7 @@ public enum SocialAction { Accept, Decline, Cancel, Remove, Block, Unblock, Repo
 /// <summary>03 §3.10. Os ids de conta nunca entram nos tipos que a api devolve.</summary>
 public interface INicknamePolicy
 {
-    bool Allowed(string value);
+    bool Allowed(string value, string ownName);
     string SimilarityKey(string value);
 }
 
@@ -56,7 +56,7 @@ public sealed partial class PgSocialStore(NpgsqlDataSource db, SocialLimits limi
         await using var conn = await db.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         await using var cmd = Command(conn, tx, """
-            SELECT nickname, nickname_next_change_at, rules_accepted_at FROM users
+            SELECT nickname, nickname_next_change_at, rules_accepted_at, display_name FROM users
             WHERE id = @u AND status = 'active' FOR NO KEY UPDATE
             """, P("u", user));
         NicknameInfo current;
@@ -66,7 +66,7 @@ public sealed partial class PgSocialStore(NpgsqlDataSource db, SocialLimits limi
             current = ReadNickname(r);
             if (nickname == current.Nickname) return (SocialStatus.Ok, current);
             if (nickname != null && r.IsDBNull(2) && !rulesAccepted) return (SocialStatus.RulesRequired, null);
-            if (nickname != null && !policy.Allowed(nickname)) return (SocialStatus.NicknameNotAllowed, null);
+            if (nickname != null && !policy.Allowed(nickname, r.GetString(3))) return (SocialStatus.NicknameNotAllowed, null);
         }
 
         var now = clock.GetUtcNow();
