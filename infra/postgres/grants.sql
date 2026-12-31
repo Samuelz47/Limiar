@@ -20,6 +20,14 @@ GRANT SELECT, INSERT, UPDATE (code) ON friend_codes TO limiar_app;
 GRANT SELECT, INSERT, DELETE, UPDATE (hidden, rotated) ON friend_requests TO limiar_app;
 GRANT SELECT, INSERT, DELETE ON friendships, user_blocks TO limiar_app;
 GRANT INSERT, SELECT (reporter, subject, created_at) ON social_reports TO limiar_app;
+-- Sala de espera, convite e push (03 §3.11.4, S1-T12). Encontro e convite só saem pela limpeza e pela exclusão: os limites e o direito
+-- de denunciar dependem deles.
+GRANT SELECT, INSERT, UPDATE (expires_at) ON room_encounters TO limiar_app;
+GRANT SELECT, INSERT, UPDATE (outcome, closed_at) ON room_invites TO limiar_app;
+GRANT SELECT, INSERT, UPDATE (since, rooms, links) ON room_quotas TO limiar_app;
+GRANT SELECT, INSERT, DELETE ON social_mutes TO limiar_app;
+GRANT SELECT, INSERT, UPDATE (invites_enabled, show_nickname) ON push_preferences TO limiar_app;
+GRANT SELECT, INSERT, DELETE, UPDATE (user_id, platform, environment, device_hash, last_used_at) ON push_devices TO limiar_app;
 GRANT SELECT, INSERT ON auth_identities TO limiar_app;
 GRANT SELECT, INSERT ON refresh_tokens TO limiar_app;
 -- Bônus já usado por aparelho ou perfil de loja (M4-T33, 03 §5.1): a api marca e tira a data de vencimento quando a marca volta a

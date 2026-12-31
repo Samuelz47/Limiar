@@ -154,6 +154,7 @@ public sealed class PgAccountStore(NpgsqlDataSource dataSource)
 
         var device = key.DeviceHash ?? left.DeviceHash!;
         await EndDeviceSessionsAsync(conn, tx, from, device, ct);
+        await PgAuthStore.DropPushAsync(conn, tx, from, ct);
         await OpenSessionAsync(conn, tx, to, saved, device, newRefreshHash, lifetime, ct);
         await tx.CommitAsync(ct);
         return new SwitchResult(AccountStatus.Ok, new AccountSession(to, saved.DisplayName, device, saved.DeviceHash!));
@@ -254,6 +255,10 @@ public sealed class PgAccountStore(NpgsqlDataSource dataSource)
             MoreSocial = await ScalarAsync<bool>(conn, null, """
                 SELECT EXISTS (SELECT FROM friend_requests WHERE expires_at <= now())
                     OR EXISTS (SELECT FROM social_history WHERE expires_at <= now())
+                    OR EXISTS (SELECT FROM room_encounters WHERE expires_at <= now())
+                    OR EXISTS (SELECT FROM room_invites WHERE created_at < now() - interval '24 hours')
+                    OR EXISTS (SELECT FROM room_quotas WHERE since < now() - interval '24 hours')
+                    OR EXISTS (SELECT FROM push_devices WHERE last_used_at < now() - interval '1440 hours')
                     OR EXISTS (SELECT FROM users WHERE previous_nickname_until <= now())
                     OR EXISTS (SELECT FROM social_reports WHERE created_at < now() - interval '4320 hours')
                 """, ct),
@@ -313,6 +318,7 @@ public sealed class PgAccountStore(NpgsqlDataSource dataSource)
                ORDER BY created_at DESC, id DESC OFFSET @keep)
             """, ct, P("u", userId), P("why", PgAuthStore.Ended), P("keep", MaxSessions - 1));
         await PgAuthStore.InsertRefreshAsync(conn, tx, userId, refreshHash, lifetime, device, ct);
+        await PgAuthStore.DropPushAsync(conn, tx, userId, ct);
         await PgAuthStore.TouchAsync(conn, tx, userId, ct);
     }
 

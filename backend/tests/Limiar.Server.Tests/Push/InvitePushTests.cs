@@ -24,6 +24,7 @@ public sealed class InvitePushTests : IDisposable
     private readonly Guid _id = Guid.NewGuid();
     private static readonly PushDevice Apple = new(PushPlatform.Ios, new string('a', 64), PushEnvironment.Sandbox);
     private static readonly PushDevice Android = new(PushPlatform.Android, "token-secreto", PushEnvironment.Production);
+    private static readonly Func<CancellationToken, Task<string?>> Said = _ => Task.FromResult<string?>("Corvo_Azul te chamou para jogar");
     private DateTimeOffset End => _time.GetUtcNow().AddMinutes(10);
 
     private Dictionary<string, string?> Config(bool ios) => ios ? new()
@@ -124,7 +125,7 @@ public sealed class InvitePushTests : IDisposable
             }
             sends++;
             var body = JsonSerializer.Deserialize<JsonElement>(Body(request));
-            const string text = "Um amigo convidou você para jogar.";
+            const string text = "Corvo_Azul te chamou para jogar";
             var bearer = request.Headers.Authorization!.Parameter!;
             if (ios)
             {
@@ -170,7 +171,7 @@ public sealed class InvitePushTests : IDisposable
         foreach (int minutes in new[] { 0, 10, 50 })
         {
             _time.Advance(TimeSpan.FromMinutes(minutes));
-            Assert.Equal(PushResult.Accepted, await transport.SendAsync(new(device, _id, "group", End), default));
+            Assert.Equal(PushResult.Accepted, await transport.SendAsync(new(device, _id, "group", End, Said), default));
             device = device with { Environment = PushEnvironment.Production };
         }
         Assert.Equal(ios ? 0 : 2, logins);
@@ -195,10 +196,56 @@ public sealed class InvitePushTests : IDisposable
         await queue.StartAsync(default);
         var device = ios ? Apple : Android;
         var devices = new HashSet<PushDevice> { device };
-        var result = await queue.EnqueueAsync(device, _id, "group", End);
+        var result = await queue.EnqueueAsync(device, _id, "group", End, Said);
         if (result == PushResult.InvalidToken) devices.Remove(device);
         Assert.Equal(!remove, devices.Contains(device));
         await queue.StopAsync(default);
+    }
+
+    [Theory]
+    [InlineData(0L, true)]
+    [InlineData(1L, true)]
+    [InlineData(-1L, false)]
+    [InlineData(null, false)]
+    public async Task PUSH_05_AppleTimestampOnlyRemovesOlderRegistration(long? secondsAfterUse, bool remove)
+    {
+        var used = _time.GetUtcNow();
+        // Um milissegundo a mais: igual ao registro não basta.
+        var json = JsonSerializer.Serialize(new { reason = "Unregistered", timestamp = used.ToUnixTimeMilliseconds() + 1000 * secondsAfterUse + 1 });
+        using var transport = new PushTransport(Read(Config(true)), _time, new Fake(_ => Response(410, json)));
+        var result = await transport.SendAsync(new(Apple with { UsedAt = used }, _id, "group", End, Said), default);
+        Assert.Equal(remove ? PushResult.InvalidToken : PushResult.TemporaryFailure, result);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PUSH_01_TextIsReadBeforeEachAttempt(bool ios)
+    {
+        var bodies = new List<string>();
+        using var transport = new PushTransport(Read(Config(ios)), _time, new Fake(r =>
+        {
+            if (IsLogin(r)) return Login();
+            bodies.Add(Body(r));
+            return Response(429);
+        }));
+        var texts = new Queue<string?>(["Antes te chamou para jogar", "Depois te chamou para jogar"]);
+        Task<PushResult> Send() => transport.SendAsync(new(ios ? Apple : Android, _id, "group", End, _ => Task.FromResult(texts.Dequeue())), default);
+        var task = Send();
+        Assert.True(SpinWait.SpinUntil(() => _time.ActiveTimers > 0, 3000));
+        _time.Advance(TimeSpan.FromSeconds(60));
+        Assert.Equal(PushResult.TemporaryFailure, await task.WaitAsync(TimeSpan.FromSeconds(3)));
+        Assert.Equal(2, bodies.Count);
+        Assert.Contains("Antes", bodies[0]);
+        Assert.Contains("Depois", bodies[1]);
+
+        // Cancelado entre as duas tentativas: a segunda não sai.
+        texts = new(["Antes te chamou para jogar", null]);
+        task = Send();
+        Assert.True(SpinWait.SpinUntil(() => _time.ActiveTimers > 0, 3000));
+        _time.Advance(TimeSpan.FromSeconds(60));
+        Assert.Equal(PushResult.Canceled, await task.WaitAsync(TimeSpan.FromSeconds(3)));
+        Assert.Equal(3, bodies.Count);
     }
 
     [Theory]
@@ -218,7 +265,7 @@ public sealed class InvitePushTests : IDisposable
             response.Headers.RetryAfter = ios ? new(_time.GetUtcNow().AddSeconds(seconds)) : new(TimeSpan.FromSeconds(seconds));
             return response;
         }));
-        var item = new Invite(ios ? Apple : Android, _id, "group", End);
+        var item = new Invite(ios ? Apple : Android, _id, "group", End, Said);
         var task = transport.SendAsync(item, default);
         if (expected == 2)
         {
@@ -246,7 +293,7 @@ public sealed class InvitePushTests : IDisposable
             if (++sends == 2 && recovers) return Response();
             throw new HttpRequestException("fora do ar");
         }));
-        var task = transport.SendAsync(new(ios ? Apple : Android, _id, "group", End), default);
+        var task = transport.SendAsync(new(ios ? Apple : Android, _id, "group", End, Said), default);
         Assert.True(SpinWait.SpinUntil(() => _time.ActiveTimers > 0, 3000));
         _time.Advance(TimeSpan.FromSeconds(10));
         Assert.Equal(recovers ? PushResult.Accepted : PushResult.TemporaryFailure, await task.WaitAsync(TimeSpan.FromSeconds(3)));
@@ -260,14 +307,14 @@ public sealed class InvitePushTests : IDisposable
     {
         var fake = new Fake(r => IsLogin(r) ? Login() : Response(429));
         using var transport = new PushTransport(Read(Config(ios)), _time, fake);
-        var item = new Invite(ios ? Apple : Android, _id, "group", End);
+        var item = new Invite(ios ? Apple : Android, _id, "group", End, Said);
         var task = transport.SendAsync(item, default);
         Assert.True(SpinWait.SpinUntil(() => _time.ActiveTimers > 0, 3000));
         int calls = fake.Calls;
         _time.Advance(TimeSpan.FromMinutes(10)); // o processo só volta depois do vencimento
         Assert.Equal(PushResult.TemporaryFailure, await task.WaitAsync(TimeSpan.FromSeconds(3)));
         using var queue = new InviteQueue(transport, _time);
-        Assert.Equal(PushResult.TemporaryFailure, await queue.EnqueueAsync(item.Device, _id, "group", item.Expires));
+        Assert.Equal(PushResult.TemporaryFailure, await queue.EnqueueAsync(item.Device, _id, "group", item.Expires, Said));
         Assert.Equal(calls, fake.Calls);
     }
 
@@ -280,10 +327,10 @@ public sealed class InvitePushTests : IDisposable
         using var transport = new PushTransport(Read(Config(ios)), _time, hung);
         using var queue = new InviteQueue(transport, _time);
         await queue.StartAsync(default);
-        var pending = queue.EnqueueAsync(ios ? Apple : Android, _id, "group", End);
+        var pending = queue.EnqueueAsync(ios ? Apple : Android, _id, "group", End, Said);
         Assert.False(pending.IsCompleted);
         // O prazo da tentativa nunca passa da validade que resta.
-        var expiring = transport.SendAsync(new(ios ? Apple : Android, _id, "group", _time.GetUtcNow().AddMilliseconds(200)), default);
+        var expiring = transport.SendAsync(new(ios ? Apple : Android, _id, "group", _time.GetUtcNow().AddMilliseconds(200), Said), default);
         Assert.True(SpinWait.SpinUntil(() => hung.Calls > 0, 3000));
         Assert.Equal(PushResult.TemporaryFailure, await expiring.WaitAsync(TimeSpan.FromSeconds(3)));
         await queue.StopAsync(default).WaitAsync(TimeSpan.FromSeconds(3));
@@ -296,7 +343,7 @@ public sealed class InvitePushTests : IDisposable
         var fake = new Fake(_ => Response(429));
         using var transport = new PushTransport(Read(Config(true)), _time, fake);
         using var queue = new InviteQueue(transport, _time);
-        Task<PushResult> Add() => queue.EnqueueAsync(Apple, _id, "group", End);
+        Task<PushResult> Add() => queue.EnqueueAsync(Apple, _id, "group", End, Said);
         var pending = Enumerable.Range(0, InviteQueue.Capacity).Select(_ => Add()).ToArray();
         Assert.Equal(PushResult.TemporaryFailure, await Add());
         Assert.Equal(1, queue.Dropped);
@@ -323,12 +370,12 @@ public sealed class InvitePushTests : IDisposable
         using var queue = new InviteQueue(transport, _time);
         await queue.StartAsync(default);
         // Todas as vagas do Android esperando e a fila dele cheia.
-        var waiting = Enumerable.Range(0, InviteQueue.Slots).Select(_ => queue.EnqueueAsync(Android, _id, "group", End)).ToArray();
+        var waiting = Enumerable.Range(0, InviteQueue.Slots).Select(_ => queue.EnqueueAsync(Android, _id, "group", End, Said)).ToArray();
         Assert.True(SpinWait.SpinUntil(() => _time.ActiveTimers == InviteQueue.Slots, 3000));
-        for (int i = 0; i < InviteQueue.Capacity + 8; i++) _ = queue.EnqueueAsync(Android, _id, "group", End);
+        for (int i = 0; i < InviteQueue.Capacity + 8; i++) _ = queue.EnqueueAsync(Android, _id, "group", End, Said);
         Assert.True(queue.Dropped > 0);
 
-        Assert.Equal(PushResult.Accepted, await queue.EnqueueAsync(Apple, _id, "group", End).WaitAsync(TimeSpan.FromSeconds(3)));
+        Assert.Equal(PushResult.Accepted, await queue.EnqueueAsync(Apple, _id, "group", End, Said).WaitAsync(TimeSpan.FromSeconds(3)));
         Assert.Equal(InviteQueue.Slots, android);
         Assert.All(waiting, x => Assert.False(x.IsCompleted));
         Assert.Equal(0, queue.Failures(PushPlatform.Ios, PushFailure.QueueFull));
@@ -359,7 +406,7 @@ public sealed class InvitePushTests : IDisposable
         });
         using var transport = new PushTransport(Read(Config(false)), _time, new Fake(r => IsLogin(r) ? Login() : Response(400, json)));
         Assert.Equal(remove ? PushResult.InvalidToken : PushResult.TemporaryFailure,
-            await transport.SendAsync(new(Android, _id, "group", End), default));
+            await transport.SendAsync(new(Android, _id, "group", End, Said), default));
         Assert.Equal(1, transport.Failures.Count(PushPlatform.Android, remove ? PushFailure.InvalidToken : PushFailure.Rejected));
     }
 
@@ -370,7 +417,7 @@ public sealed class InvitePushTests : IDisposable
         using var transport = new PushTransport(Read(Config(true).UnionBy(Config(false), x => x.Key).ToDictionary()), _time,
             new Fake(r => IsLogin(r) ? Response(400, "chave-secreta") : Response(403, "chave-secreta")), logs);
         async Task Send(PushDevice device) =>
-            Assert.Equal(PushResult.TemporaryFailure, await transport.SendAsync(new(device, _id, "group", End), default));
+            Assert.Equal(PushResult.TemporaryFailure, await transport.SendAsync(new(device, _id, "group", End, Said), default));
         for (int i = 0; i < 3; i++) await Send(Android);
         await Send(Apple);
         Assert.Equal(["Push Android: falha LoginRefused, 1 desde o início", "Push Ios: falha Unauthorized, 1 desde o início"], logs.Lines);
@@ -380,7 +427,7 @@ public sealed class InvitePushTests : IDisposable
         _time.Advance(TimeSpan.FromMinutes(1));
         await Send(Android);
         Assert.Equal("Push Android: falha LoginRefused, 4 desde o início", logs.Lines.Last());
-        await transport.SendAsync(new(Android, _id, "group", _time.GetUtcNow()), default);
+        await transport.SendAsync(new(Android, _id, "group", _time.GetUtcNow(), Said), default);
         Assert.Equal(1, transport.Failures.Count(PushPlatform.Android, PushFailure.Expired));
     }
 
@@ -402,7 +449,7 @@ public sealed class InvitePushTests : IDisposable
             using var transport = new PushTransport(settings, _time, fake);
             using var queue = new InviteQueue(transport, _time);
             await queue.StartAsync(default);
-            Assert.Equal(PushResult.Disabled, await queue.EnqueueAsync(ios ? Apple : Android, _id, "group", End));
+            Assert.Equal(PushResult.Disabled, await queue.EnqueueAsync(ios ? Apple : Android, _id, "group", End, Said));
             Assert.Equal(0, fake.Calls);
             await queue.StopAsync(default);
         }
@@ -469,7 +516,7 @@ public sealed class InvitePushTests : IDisposable
         var push = app.Services.GetRequiredService<IInvitePush>();
         for (int i = 0; i < 3; i++)
             Assert.Equal(PushResult.TemporaryFailure,
-                await push.EnqueueAsync(device, _id, "group", End).WaitAsync(TimeSpan.FromSeconds(3)));
+                await push.EnqueueAsync(device, _id, "group", End, Said).WaitAsync(TimeSpan.FromSeconds(3)));
         await app.StopAsync();
         Assert.Equal(3, sends);
         Assert.Equal(1, push.Failures(device.Platform, PushFailure.Unauthorized));
@@ -494,12 +541,12 @@ public sealed class InvitePushTests : IDisposable
         Assert.Null(error.InnerException);
         Assert.DoesNotContain("secret-key", error.ToString());
         Assert.DoesNotContain(Apple.Token, Apple.ToString());
-        Assert.DoesNotContain(_id.ToString(), new Invite(Apple, _id, "room", End).ToString());
+        Assert.DoesNotContain(_id.ToString(), new Invite(Apple, _id, "room", End, Said).ToString());
         using var transport = new PushTransport(Read(Config(true)), _time,
             new Fake(_ => throw new InvalidOperationException(secret)));
         using var queue = new InviteQueue(transport, _time);
         await queue.StartAsync(default);
-        Assert.Equal(PushResult.TemporaryFailure, await queue.EnqueueAsync(Apple, _id, "group", End));
+        Assert.Equal(PushResult.TemporaryFailure, await queue.EnqueueAsync(Apple, _id, "group", End, Said));
         await queue.StopAsync(default);
     }
 
