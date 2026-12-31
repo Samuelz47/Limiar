@@ -20,6 +20,13 @@
 #      rodadas seguidas viram uma linha de AVISO no log do cron, sem Telegram (SEC-R127-03). O MESMO assento parado por mais
 #      de 5 min é outra coisa: longHeldSeats sobe e alerta como os de cima, pelo Telegram (SEC-M4L2-07, D-167).
 #
+# Push de convite (S1-T14, SEC-S1-46): a api só expõe as falhas no LOG, sem EventId e fora do /admin/integrity
+# (`Push Ios: falha LoginRefused, 3 desde o início`, no máximo 1 linha por minuto por provedor e código). Da mesma leitura
+# do log: Unauthorized, LoginRefused, Rejected e Unexpected (configuração ou defeito) viram um `AVISO PUSH` no mesmo canal,
+# no máximo 1 por hora por provedor e código; os outros códigos ficam só no log da api. É aviso à parte, sem ficha em risco:
+# não entra no alerta da INV-02, não muda o exit nem o heartbeat (o deploy lê o exit). O texto só leva provedor, código e
+# total. Não entregue, fica em $ALERT_STATE_DIR/push.pending e vai de novo.
+#
 # API fora do ar (SEC-R137-03): violação achada no log é avisada mesmo sem /admin/integrity, dizendo que os contadores não
 # foram lidos. A janela do log avança (a mesma linha não volta a cada minuto); a base dos contadores, não. Sem violação no
 # log e sem contadores, a rodada sai 2 e a janela do log fica parada.
@@ -189,6 +196,53 @@ for id in "${ids[@]}"; do
   n=$(grep -cE "\[$id\]|\"EventId\":[[:space:]]*\{?[^,}]*\b$id\b" <<<"$hits" || true)
   [[ ${n:-0} -gt 0 ]] && found[$id]=$n
 done
+
+# --- push (S1-T14) ----------------------------------------------------------------------------------------------------
+# Só provedor, código de lista fixa e total saem daqui. A linha tem de ser a mensagem inteira do console (ou a do JSON).
+push_codes='Unauthorized|LoginRefused|Rejected|Unexpected'
+push_msg="Push (Ios|Android): falha ($push_codes), ([0-9]{1,12}) desde o "
+push_line="(^([^|\"]*\\|)?[[:space:]]*|\"Message\":[[:space:]]*\")$push_msg"
+declare -A push_new=()
+while IFS= read -r line; do
+  [[ $line =~ $push_msg ]] || continue
+  push_new[${BASH_REMATCH[1]}.${BASH_REMATCH[2]}]=${BASH_REMATCH[3]}
+done < <(grep -E "$push_line" <<<"$logs" || true)
+
+# Roda na saída, depois do alerta de fichas, sem mudar o exit.
+push_notify() {
+  local key at when line msg epoch pend=$state_dir/push.pending sent=$state_dir/push.sent
+  local -A due=() last=()
+  epoch=$(date -u +%s)
+  if [[ -f $sent ]]; then
+    while IFS='=' read -r key at; do
+      [[ $key =~ ^(Ios|Android)\.($push_codes)$ && $at =~ ^[0-9]{1,12}$ ]] && last[$key]=$at
+    done < "$sent"
+  fi
+  if [[ -f $pend ]]; then
+    while IFS='=' read -r key at; do
+      [[ $key =~ ^(Ios|Android)\.($push_codes)$ && $at =~ ^[0-9]{1,12}$ ]] && due[$key]=$at
+    done < "$pend"
+  fi
+  for key in "${!push_new[@]}"; do
+    (( epoch - 10#${last[$key]:-0} < 3600 )) || due[$key]=${push_new[$key]}
+  done
+  (( ${#due[@]} )) || return 0
+  msg="AVISO PUSH [$name] falhas desde o boot da api: "
+  for key in "${!due[@]}"; do msg+="${key/./\/}=${due[$key]} "; done
+  msg+="(convite por notificação; sem fichas em risco; confira as chaves PUSH_*: infra/README.md, 'Social e push')"
+  if [[ -n $channel ]] && ! telegram "$msg"; then
+    for key in "${!due[@]}"; do printf '%s=%s\n' "$key" "${due[$key]}"; done > "$pend" || log "aviso: não gravou $pend"
+    log "ERRO: o Telegram não aceitou o aviso de push ($why)"
+    return 0
+  fi
+  log "$msg"
+  printf '%s %s\n' "$now" "$msg" >> "$alert_log" 2>/dev/null || log "aviso: não gravou $alert_log"
+  command -v logger >/dev/null && logger -t limiar-integrity -p user.warning -- "$msg" || true
+  for key in "${!due[@]}"; do last[$key]=$epoch; done
+  for key in "${!last[@]}"; do printf '%s=%s\n' "$key" "${last[$key]}"; done > "$sent" || log "aviso: não gravou $sent"
+  rm -f "$pend"
+}
+trap push_notify EXIT
 
 # --- 2. contadores ----------------------------------------------------------------------------------------------------
 # Os "sempre 0" comparados um a um (SEC-R127-01). conservationViolations (P-192) e

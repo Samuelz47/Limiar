@@ -382,6 +382,41 @@ t22_logs_hang() {
   check "T22 log pendurado e contador subiu: sai 2" 2 "$(run)"; check "T22 dentro do prazo" 1 "$(( SECONDS - start <= 15 ))"
   check "T22 avisa mesmo assim" 1 "$(lines 'suspendedTables=1 \(\+1\)' "$t/sent")"
 }
+# T24 (S1-T14, SEC-S1-46): falhas de push lidas do log. Aviso à parte: não muda o exit nem o alerta de fichas.
+push_log() { printf 'api-1  | warn: Limiar.Server.Push.PushTransport[0]\napi-1  |       Push %s: falha %s, %s desde o início\n' "$@"; }
+reset; prime; push_log Ios LoginRefused 3 > "$t/logs"
+check "T24 push: sai 0" 0 "$(run)"
+check "T24 aviso entregue" 1 "$(lines '^AVISO PUSH \[.*Ios/LoginRefused=3 ' "$t/sent")"
+check "T24 não é alerta de fichas" 0 "$(lines 'INV-02' "$t/sent")"
+check "T24 no alerts" 1 "$(lines 'AVISO PUSH' "$t/alerts")"
+check "T24 mesma falha em menos de 1 h: não repete" "0 1" "$(run) $(lines 'AVISO PUSH' "$t/sent")"
+push_log Android Unauthorized 1 > "$t/logs"; run >/dev/null
+check "T24 outro provedor avisa" 1 "$(lines 'Android/Unauthorized=1 ' "$t/sent")"
+sed -i.bak 's/=.*/=1/' "$t/state/push.sent"; push_log Ios LoginRefused 9 > "$t/logs"; run >/dev/null
+check "T24 passada 1 h avisa de novo" 1 "$(lines 'Ios/LoginRefused=9 ' "$t/sent")"
+# Códigos passageiros, rotina e texto que só cita a falha não avisam.
+reset; prime
+{ for c in Network Timeout RateLimited ProviderError Expired QueueFull Malformed InvalidToken; do push_log Ios "$c" 1; done
+  echo 'api-1  |       nick "Push Ios: falha LoginRefused, 3 desde o início"'
+  push_log Ios 'Segredo-abc' 1; } > "$t/logs"
+check "T24 passageiros: sai 0" 0 "$(run)"; check "T24 passageiros: nada sai" 0 "$(lines '.' "$t/sent")"
+# Log em JSON.
+reset; prime; echo 'api-1  | {"EventId":0,"Message":"Push Android: falha Rejected, 2 desde o in\u00EDcio"}' > "$t/logs"; run >/dev/null
+check "T24 JSON" 1 "$(lines 'Android/Rejected=2 ' "$t/sent")"
+# Telegram fora: fica pendente, sai 0 mesmo assim, e vai quando o canal volta.
+reset; prime; touch "$t/curl.fail"; push_log Ios Unexpected 4 > "$t/logs"
+check "T24 canal fora: sai 0" 0 "$(run)"; check "T24 canal fora: pendente" 1 "$(lines '^Ios\.Unexpected=4$' "$t/state/push.pending")"
+check "T24 canal fora: sem pendente de fichas" 0 "$([[ -e $t/state/pending ]] && echo 1 || echo 0)"
+rm -f "$t/curl.fail" "$t/sent"; : > "$t/logs"; run >/dev/null
+check "T24 reenvia" 1 "$(lines 'Ios/Unexpected=4 ' "$t/sent")"
+check "T24 pendente sai da fila" 0 "$([[ -e $t/state/push.pending ]] && echo 1 || echo 0)"
+# Junto com violação: os dois saem, separados, e o exit é o da violação.
+reset; prime; { stamped 'crit: Limiar.Tables[4401]'; push_log Ios Rejected 1; } > "$t/logs"
+check "T24 com violação: sai 1" 1 "$(run)"
+check "T24 com violação: alerta de fichas" 1 "$(lines '^ALERTA INV-02 .*4401×1' "$t/sent")"
+check "T24 com violação: aviso de push à parte" 1 "$(lines '^AVISO PUSH ' "$t/sent")"
+check "T24 alerta de fichas sem push" 0 "$(lines '^ALERTA INV-02 .*Push' "$t/sent")"
+
 pids=()
 for c in t19_counters_hang t19_logs_hang t22_logs_hang; do
   ( t="$t/$c"; mkdir "$t"; point; fails=0; "$c"; exit "$fails" ) > "$t/$c.out" 2>&1 & pids+=("$!:$c")
