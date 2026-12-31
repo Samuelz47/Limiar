@@ -19,6 +19,9 @@ public sealed class User
     public Guid Id { get; set; }
     public string DisplayName { get; set; } = "";
     public string? Nickname { get; set; }
+    public string? PreviousNickname { get; set; }
+    public DateTimeOffset? PreviousNicknameUntil { get; set; }
+    public DateTimeOffset? RulesAcceptedAt { get; set; }
     public DateTimeOffset? NicknameNextChangeAt { get; set; }
     /// <summary>Aparelho do cadastro. Nulo só em conta excluída (03 §5.1).</summary>
     public byte[]? DeviceHash { get; set; }

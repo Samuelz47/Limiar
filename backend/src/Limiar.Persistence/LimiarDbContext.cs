@@ -66,6 +66,8 @@ public sealed class LimiarDbContext(DbContextOptions<LimiarDbContext> options) :
             e.Property(x => x.Id).HasDefaultValueSql("gen_random_uuid()");
             e.Property(x => x.DisplayName).HasMaxLength(20);
             e.Property(x => x.Nickname).HasMaxLength(16);
+            e.Property(x => x.PreviousNickname).HasMaxLength(16);
+            e.HasIndex(x => x.PreviousNicknameUntil).HasFilter("previous_nickname_until IS NOT NULL").HasDatabaseName("ix_users_previous_nickname");
             e.Property(x => x.DeviceHash).HasColumnType("bytea");
             e.Property(x => x.Status).HasMaxLength(12).HasDefaultValue("active");
             e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");

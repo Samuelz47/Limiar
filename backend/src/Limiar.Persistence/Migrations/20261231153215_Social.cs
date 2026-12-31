@@ -24,12 +24,32 @@ namespace Limiar.Persistence.Migrations
                 type: "timestamp with time zone",
                 nullable: true);
 
+            migrationBuilder.AddColumn<string>(
+                name: "previous_nickname",
+                table: "users",
+                type: "character varying(16)",
+                maxLength: 16,
+                nullable: true);
+
+            migrationBuilder.AddColumn<DateTimeOffset>(
+                name: "previous_nickname_until",
+                table: "users",
+                type: "timestamp with time zone",
+                nullable: true);
+
+            migrationBuilder.AddColumn<DateTimeOffset>(
+                name: "rules_accepted_at",
+                table: "users",
+                type: "timestamp with time zone",
+                nullable: true);
+
             migrationBuilder.CreateTable(
                 name: "friend_codes",
                 columns: table => new
                 {
                     user_id = table.Column<Guid>(type: "uuid", nullable: false),
-                    code = table.Column<string>(type: "text", nullable: false)
+                    code = table.Column<string>(type: "text", nullable: false),
+                    address = table.Column<Guid>(type: "uuid", nullable: false, defaultValueSql: "gen_random_uuid()")
                 },
                 constraints: table =>
                 {
@@ -48,7 +68,8 @@ namespace Limiar.Persistence.Migrations
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false, defaultValueSql: "gen_random_uuid()"),
                     sender = table.Column<Guid>(type: "uuid", nullable: false),
-                    recipient = table.Column<Guid>(type: "uuid", nullable: false),
+                    recipient = table.Column<Guid>(type: "uuid", nullable: true),
+                    address = table.Column<Guid>(type: "uuid", nullable: false),
                     created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     expires_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     hidden = table.Column<bool>(type: "boolean", nullable: false)
@@ -58,6 +79,7 @@ namespace Limiar.Persistence.Migrations
                     table.PrimaryKey("friend_requests_pkey", x => x.id);
                     table.CheckConstraint("ck_request_expiry", "expires_at > created_at");
                     table.CheckConstraint("ck_request_pair", "sender <> recipient");
+                    table.CheckConstraint("ck_request_receipt", "recipient IS NOT NULL OR hidden");
                     table.ForeignKey(
                         name: "friend_requests_recipient_fkey",
                         column: x => x.recipient,
@@ -77,14 +99,11 @@ namespace Limiar.Persistence.Migrations
                     id = table.Column<Guid>(type: "uuid", nullable: false, defaultValueSql: "gen_random_uuid()"),
                     first_user = table.Column<Guid>(type: "uuid", nullable: false),
                     second_user = table.Column<Guid>(type: "uuid", nullable: false),
-                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    request_id = table.Column<Guid>(type: "uuid", nullable: false),
-                    accepted_by = table.Column<Guid>(type: "uuid", nullable: false)
+                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("friendships_pkey", x => x.id);
-                    table.CheckConstraint("ck_friendship_accept", "accepted_by IN (first_user, second_user)");
                     table.CheckConstraint("ck_friendship_pair", "first_user < second_user");
                     table.ForeignKey(
                         name: "friendships_first_user_fkey",
@@ -94,6 +113,33 @@ namespace Limiar.Persistence.Migrations
                     table.ForeignKey(
                         name: "friendships_second_user_fkey",
                         column: x => x.second_user,
+                        principalTable: "users",
+                        principalColumn: "id");
+                });
+
+            migrationBuilder.CreateTable(
+                name: "social_history",
+                columns: table => new
+                {
+                    owner = table.Column<Guid>(type: "uuid", nullable: false),
+                    relation_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    peer = table.Column<Guid>(type: "uuid", nullable: false),
+                    request = table.Column<bool>(type: "boolean", nullable: false),
+                    refused = table.Column<bool>(type: "boolean", nullable: false),
+                    expires_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("social_history_pkey", x => new { x.owner, x.relation_id });
+                    table.CheckConstraint("ck_history_pair", "owner <> peer");
+                    table.ForeignKey(
+                        name: "social_history_owner_fkey",
+                        column: x => x.owner,
+                        principalTable: "users",
+                        principalColumn: "id");
+                    table.ForeignKey(
+                        name: "social_history_peer_fkey",
+                        column: x => x.peer,
                         principalTable: "users",
                         principalColumn: "id");
                 });
@@ -153,6 +199,18 @@ namespace Limiar.Persistence.Migrations
                 });
 
             migrationBuilder.CreateIndex(
+                name: "ix_users_previous_nickname",
+                table: "users",
+                column: "previous_nickname_until",
+                filter: "previous_nickname_until IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "ux_friend_codes_address",
+                table: "friend_codes",
+                column: "address",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
                 name: "ux_friend_codes_code",
                 table: "friend_codes",
                 column: "code",
@@ -167,6 +225,12 @@ namespace Limiar.Persistence.Migrations
                 name: "ix_requests_recipient",
                 table: "friend_requests",
                 columns: new[] { "recipient", "hidden" });
+
+            migrationBuilder.CreateIndex(
+                name: "ux_requests_address",
+                table: "friend_requests",
+                columns: new[] { "sender", "address" },
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ux_requests_pair",
@@ -186,10 +250,20 @@ namespace Limiar.Persistence.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
-                name: "ux_friendships_request",
-                table: "friendships",
-                column: "request_id",
-                unique: true);
+                name: "ix_history_expiry",
+                table: "social_history",
+                column: "expires_at");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_history_peer",
+                table: "social_history",
+                column: "peer");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_history_refused",
+                table: "social_history",
+                columns: new[] { "owner", "peer" },
+                filter: "refused");
 
             migrationBuilder.CreateIndex(
                 name: "ix_reports_created",
@@ -237,10 +311,17 @@ namespace Limiar.Persistence.Migrations
                 name: "friendships");
 
             migrationBuilder.DropTable(
+                name: "social_history");
+
+            migrationBuilder.DropTable(
                 name: "social_reports");
 
             migrationBuilder.DropTable(
                 name: "user_blocks");
+
+            migrationBuilder.DropIndex(
+                name: "ix_users_previous_nickname",
+                table: "users");
 
             migrationBuilder.DropColumn(
                 name: "nickname",
@@ -248,6 +329,18 @@ namespace Limiar.Persistence.Migrations
 
             migrationBuilder.DropColumn(
                 name: "nickname_next_change_at",
+                table: "users");
+
+            migrationBuilder.DropColumn(
+                name: "previous_nickname",
+                table: "users");
+
+            migrationBuilder.DropColumn(
+                name: "previous_nickname_until",
+                table: "users");
+
+            migrationBuilder.DropColumn(
+                name: "rules_accepted_at",
                 table: "users");
         }
     }

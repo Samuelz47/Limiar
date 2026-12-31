@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Limiar.Persistence.Migrations
 {
     [DbContext(typeof(LimiarDbContext))]
-    [Migration("20261231152658_Social")]
+    [Migration("20261231153215_Social")]
     partial class Social
     {
         /// <inheritdoc />
@@ -542,6 +542,12 @@ namespace Limiar.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
 
+                    b.Property<Guid>("Address")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("address")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasColumnType("text")
@@ -549,6 +555,10 @@ namespace Limiar.Persistence.Migrations
 
                     b.HasKey("UserId")
                         .HasName("friend_codes_pkey");
+
+                    b.HasIndex("Address")
+                        .IsUnique()
+                        .HasDatabaseName("ux_friend_codes_address");
 
                     b.HasIndex("Code")
                         .IsUnique()
@@ -568,6 +578,10 @@ namespace Limiar.Persistence.Migrations
                         .HasColumnName("id")
                         .HasDefaultValueSql("gen_random_uuid()");
 
+                    b.Property<Guid>("Address")
+                        .HasColumnType("uuid")
+                        .HasColumnName("address");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -580,7 +594,7 @@ namespace Limiar.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("hidden");
 
-                    b.Property<Guid>("Recipient")
+                    b.Property<Guid?>("Recipient")
                         .HasColumnType("uuid")
                         .HasColumnName("recipient");
 
@@ -597,6 +611,10 @@ namespace Limiar.Persistence.Migrations
                     b.HasIndex("Recipient", "Hidden")
                         .HasDatabaseName("ix_requests_recipient");
 
+                    b.HasIndex("Sender", "Address")
+                        .IsUnique()
+                        .HasDatabaseName("ux_requests_address");
+
                     b.HasIndex("Sender", "Recipient")
                         .IsUnique()
                         .HasDatabaseName("ux_requests_pair");
@@ -606,6 +624,8 @@ namespace Limiar.Persistence.Migrations
                             t.HasCheckConstraint("ck_request_expiry", "expires_at > created_at");
 
                             t.HasCheckConstraint("ck_request_pair", "sender <> recipient");
+
+                            t.HasCheckConstraint("ck_request_receipt", "recipient IS NOT NULL OR hidden");
                         });
                 });
 
@@ -617,10 +637,6 @@ namespace Limiar.Persistence.Migrations
                         .HasColumnName("id")
                         .HasDefaultValueSql("gen_random_uuid()");
 
-                    b.Property<Guid>("AcceptedBy")
-                        .HasColumnType("uuid")
-                        .HasColumnName("accepted_by");
-
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -629,20 +645,12 @@ namespace Limiar.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("first_user");
 
-                    b.Property<Guid>("RequestId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("request_id");
-
                     b.Property<Guid>("SecondUser")
                         .HasColumnType("uuid")
                         .HasColumnName("second_user");
 
                     b.HasKey("Id")
                         .HasName("friendships_pkey");
-
-                    b.HasIndex("RequestId")
-                        .IsUnique()
-                        .HasDatabaseName("ux_friendships_request");
 
                     b.HasIndex("SecondUser")
                         .HasDatabaseName("ix_friendships_second");
@@ -653,9 +661,52 @@ namespace Limiar.Persistence.Migrations
 
                     b.ToTable("friendships", null, t =>
                         {
-                            t.HasCheckConstraint("ck_friendship_accept", "accepted_by IN (first_user, second_user)");
-
                             t.HasCheckConstraint("ck_friendship_pair", "first_user < second_user");
+                        });
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.SocialModel+SocialHistory", b =>
+                {
+                    b.Property<Guid>("Owner")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner");
+
+                    b.Property<Guid>("RelationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("relation_id");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid>("Peer")
+                        .HasColumnType("uuid")
+                        .HasColumnName("peer");
+
+                    b.Property<bool>("Refused")
+                        .HasColumnType("boolean")
+                        .HasColumnName("refused");
+
+                    b.Property<bool>("Request")
+                        .HasColumnType("boolean")
+                        .HasColumnName("request");
+
+                    b.HasKey("Owner", "RelationId")
+                        .HasName("social_history_pkey");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_history_expiry");
+
+                    b.HasIndex("Peer")
+                        .HasDatabaseName("ix_history_peer");
+
+                    b.HasIndex("Owner", "Peer")
+                        .HasDatabaseName("ix_history_refused")
+                        .HasFilter("refused");
+
+                    b.ToTable("social_history", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_history_pair", "owner <> peer");
                         });
                 });
 
@@ -870,6 +921,19 @@ namespace Limiar.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("nickname_next_change_at");
 
+                    b.Property<string>("PreviousNickname")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("previous_nickname");
+
+                    b.Property<DateTimeOffset?>("PreviousNicknameUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("previous_nickname_until");
+
+                    b.Property<DateTimeOffset?>("RulesAcceptedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("rules_accepted_at");
+
                     b.Property<byte[]>("SignupIpHash")
                         .HasColumnType("bytea")
                         .HasColumnName("signup_ip_hash");
@@ -891,6 +955,10 @@ namespace Limiar.Persistence.Migrations
 
                     b.HasIndex("DeviceHash")
                         .HasDatabaseName("ix_users_device");
+
+                    b.HasIndex("PreviousNicknameUntil")
+                        .HasDatabaseName("ix_users_previous_nickname")
+                        .HasFilter("previous_nickname_until IS NOT NULL");
 
                     b.HasIndex("SignupIpHash", "CreatedAt")
                         .HasDatabaseName("ix_users_signup_ip")
@@ -1154,7 +1222,6 @@ namespace Limiar.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("Recipient")
                         .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired()
                         .HasConstraintName("friend_requests_recipient_fkey");
 
                     b.HasOne("Limiar.Persistence.User", null)
@@ -1180,6 +1247,23 @@ namespace Limiar.Persistence.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("friendships_second_user_fkey");
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.SocialModel+SocialHistory", b =>
+                {
+                    b.HasOne("Limiar.Persistence.User", null)
+                        .WithMany()
+                        .HasForeignKey("Owner")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("social_history_owner_fkey");
+
+                    b.HasOne("Limiar.Persistence.User", null)
+                        .WithMany()
+                        .HasForeignKey("Peer")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("social_history_peer_fkey");
                 });
 
             modelBuilder.Entity("Limiar.Persistence.SocialModel+SocialReport", b =>

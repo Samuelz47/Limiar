@@ -200,7 +200,8 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
     /// <summary>Privilégios de tabela e colunas com UPDATE que o código usa hoje. Tabela nova precisa de uma linha aqui e no grants.sql.</summary>
     private static readonly Dictionary<string, (string Table, string[] UpdateColumns)> Expected = new()
     {
-        ["users"] = ("SELECT,INSERT", ["last_seen_at", "nickname", "nickname_next_change_at"]),
+        ["users"] = ("SELECT,INSERT", ["last_seen_at", "nickname", "nickname_next_change_at", "previous_nickname", "previous_nickname_until", "rules_accepted_at"]),
+        ["social_history"] = ("SELECT,INSERT", ["expires_at", "refused"]),
         ["friend_codes"] = ("SELECT,INSERT", ["code"]),
         ["friend_requests"] = ("SELECT,INSERT,DELETE", ["hidden"]),
         ["friendships"] = ("SELECT,INSERT,DELETE", []),

@@ -253,6 +253,8 @@ public sealed class PgAccountStore(NpgsqlDataSource dataSource)
             // A assinatura de limiar_purge_personal_data continua com as cinco colunas da api anterior.
             MoreSocial = await ScalarAsync<bool>(conn, null, """
                 SELECT EXISTS (SELECT FROM friend_requests WHERE expires_at <= now())
+                    OR EXISTS (SELECT FROM social_history WHERE expires_at <= now())
+                    OR EXISTS (SELECT FROM users WHERE previous_nickname_until <= now())
                     OR EXISTS (SELECT FROM social_reports WHERE created_at < now() - interval '4320 hours')
                 """, ct),
             Purchases = await ScalarAsync<int>(conn, null,

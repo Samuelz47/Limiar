@@ -5,9 +5,10 @@ namespace Limiar.Persistence;
 internal static class SocialModel
 {
     // Tipos internos: a projeção de cada lista é explícita no PgSocialStore.
-    private sealed record FriendCode(Guid UserId, string Code);
-    private sealed record FriendRequest(Guid Id, Guid Sender, Guid Recipient, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, bool Hidden);
-    private sealed record Friendship(Guid Id, Guid FirstUser, Guid SecondUser, DateTimeOffset CreatedAt, Guid RequestId, Guid AcceptedBy);
+    private sealed record FriendCode(Guid UserId, string Code, Guid Address);
+    private sealed record FriendRequest(Guid Id, Guid Sender, Guid? Recipient, Guid Address, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, bool Hidden);
+    private sealed record Friendship(Guid Id, Guid FirstUser, Guid SecondUser, DateTimeOffset CreatedAt);
+    private sealed record SocialHistory(Guid Owner, Guid Peer, Guid RelationId, bool Request, bool Refused, DateTimeOffset ExpiresAt);
     private sealed record UserBlock(Guid Id, Guid Blocker, Guid Blocked, DateTimeOffset CreatedAt);
     private sealed record SocialReport(Guid Id, Guid? Reporter, Guid? Subject, string? Nickname, string Reason, DateTimeOffset CreatedAt);
 
@@ -19,6 +20,8 @@ internal static class SocialModel
             e.HasKey(x => x.UserId);
             e.Property(x => x.UserId).ValueGeneratedNever();
             e.HasOne<User>().WithOne().HasForeignKey<FriendCode>(x => x.UserId).OnDelete(DeleteBehavior.NoAction);
+            e.Property(x => x.Address).HasDefaultValueSql("gen_random_uuid()");
+            e.HasIndex(x => x.Address).IsUnique().HasDatabaseName("ux_friend_codes_address");
             e.HasIndex(x => x.Code).IsUnique().HasDatabaseName("ux_friend_codes_code");
         });
         mb.Entity<FriendRequest>(e =>
@@ -26,28 +29,35 @@ internal static class SocialModel
             e.ToTable("friend_requests", t =>
             {
                 t.HasCheckConstraint("ck_request_pair", "sender <> recipient");
+                t.HasCheckConstraint("ck_request_receipt", "recipient IS NOT NULL OR hidden");
                 t.HasCheckConstraint("ck_request_expiry", "expires_at > created_at");
             });
             e.Property(x => x.Id).HasDefaultValueSql("gen_random_uuid()");
             e.HasOne<User>().WithMany().HasForeignKey(x => x.Sender).OnDelete(DeleteBehavior.NoAction);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.Recipient).OnDelete(DeleteBehavior.NoAction);
+            e.HasIndex(x => new { x.Sender, x.Address }).IsUnique().HasDatabaseName("ux_requests_address");
             e.HasIndex(x => new { x.Sender, x.Recipient }).IsUnique().HasDatabaseName("ux_requests_pair");
             e.HasIndex(x => new { x.Recipient, x.Hidden }).HasDatabaseName("ix_requests_recipient");
             e.HasIndex(x => x.ExpiresAt).HasDatabaseName("ix_requests_expiry");
         });
         mb.Entity<Friendship>(e =>
         {
-            e.ToTable("friendships", t =>
-            {
-                t.HasCheckConstraint("ck_friendship_pair", "first_user < second_user");
-                t.HasCheckConstraint("ck_friendship_accept", "accepted_by IN (first_user, second_user)");
-            });
+            e.ToTable("friendships", t => t.HasCheckConstraint("ck_friendship_pair", "first_user < second_user"));
             e.Property(x => x.Id).HasDefaultValueSql("gen_random_uuid()");
             e.HasOne<User>().WithMany().HasForeignKey(x => x.FirstUser).OnDelete(DeleteBehavior.NoAction);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.SecondUser).OnDelete(DeleteBehavior.NoAction);
             e.HasIndex(x => new { x.FirstUser, x.SecondUser }).IsUnique().HasDatabaseName("ux_friendships_pair");
             e.HasIndex(x => x.SecondUser).HasDatabaseName("ix_friendships_second");
-            e.HasIndex(x => x.RequestId).IsUnique().HasDatabaseName("ux_friendships_request");
+        });
+        mb.Entity<SocialHistory>(e =>
+        {
+            e.ToTable("social_history", t => t.HasCheckConstraint("ck_history_pair", "owner <> peer"));
+            e.HasKey(x => new { x.Owner, x.RelationId });
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.Owner).OnDelete(DeleteBehavior.NoAction);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.Peer).OnDelete(DeleteBehavior.NoAction);
+            e.HasIndex(x => x.Peer).HasDatabaseName("ix_history_peer");
+            e.HasIndex(x => x.ExpiresAt).HasDatabaseName("ix_history_expiry");
+            e.HasIndex(x => new { x.Owner, x.Peer }).HasFilter("refused").HasDatabaseName("ix_history_refused");
         });
         mb.Entity<UserBlock>(e =>
         {
