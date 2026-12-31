@@ -118,7 +118,7 @@ Recebemos o seu e-mail e o que você contar na mensagem.
 
 ### 4.9 O que não coletamos
 
-Nome real, documento, telefone, senha, localização precisa (GPS), contatos, fotos, câmera, microfone, mensagens dentro do jogo (não há chat) e dados de saúde. O Google pode estimar a **localização aproximada** pelo IP (seção 7).
+Nome real, documento, telefone, senha, localização precisa (GPS), contatos, fotos, câmera, microfone, mensagens dentro do jogo (não há chat) e dados de saúde. O Google pode estimar a **localização aproximada** pelo IP (seção 7). Quando a leitura de QR code estiver disponível no seu app, a câmera só abre se você tocar em ler e permitir: a leitura é feita no aparelho, e nenhuma imagem é guardada nem enviada.
 
 ### 4.10 Amigos, sala privada e notificações (quando o recurso estiver disponível no seu app)
 
