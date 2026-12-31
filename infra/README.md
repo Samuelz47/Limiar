@@ -521,6 +521,45 @@ não sobe) e, **só depois da prova em iPhone** (P-540), `APPLE_BUNDLE_ID`. Vazi
 a chamar `oauth2.googleapis.com`, `games.googleapis.com` e `static.gc.apple.com`. **Guarde o `DEVICE_PEPPER` fora da VPS:** sem
 ele, todo vínculo com a loja se perde.
 
+### Social e push (S1; `docs/03` §3.10 e §3.11)
+Os dois nascem **desligados** e **ligar é decisão do PO** (inclui Política de Privacidade e formulários das lojas). Sem linha
+nova no `.env`, nada muda. A sala privada não tem opção aqui: a api recusa subir com ela. Hoje nenhuma rota da api envia push:
+ligar o push só valida as chaves, até o convite entrar.
+
+**Antes:** versão com as migrações do social no ar (`deploy.sh`) e PostgreSQL ligado. Toda troca da api segue "Trocar o
+container da api" (build, drain, monitor).
+
+**Social.** No `infra/.env`: `SOCIAL_ENABLED=true`. Depois, `docker compose up -d api`.
+
+**Chaves do push** (uma vez; o código só as lê por variável, em base64 numa linha). Nunca no git, em chat, PR ou captura. Copie o
+arquivo do cofre para `/root` na VPS (`.p8` da chave de APNs; JSON de uma conta de serviço só para o FCM), e, em `infra/`:
+```bash
+chmod 600 /root/apns.p8 /root/fcm.json .env
+sed -i '/^PUSH_APPLE_PRIVATE_KEY=/d;/^PUSH_FCM_SERVICE_ACCOUNT=/d' .env
+printf '\nPUSH_APPLE_PRIVATE_KEY=%s\n' "$(base64 -w0 /root/apns.p8)" >> .env
+printf 'PUSH_FCM_SERVICE_ACCOUNT=%s\n' "$(base64 -w0 /root/fcm.json)" >> .env
+shred -u /root/apns.p8 /root/fcm.json
+```
+Só um dos canais: faça só as linhas dele. Complete `PUSH_APPLE_BUNDLE_ID`, `PUSH_APPLE_TEAM_ID`, `PUSH_APPLE_KEY_ID` e
+`PUSH_FCM_PROJECT_ID`: **cada canal por inteiro ou nenhum**, senão a api não sobe (mesmo desligada).
+
+**Push.** Primeiro, no staging, `PUSH_DRY_RUN=true` e `docker compose up -d api`: a api sobe se as chaves forem aceitas, sem
+entregar nada. Para entregar: `PUSH_ENABLED=true`, sem o `PUSH_DRY_RUN`, e `docker compose up -d api`.
+
+**Desligar:** apague (ou ponha `false`) `SOCIAL_ENABLED` e `PUSH_ENABLED` e rode `docker compose up -d api`. Para retirar também
+as chaves, apague as linhas `PUSH_APPLE_*` e `PUSH_FCM_*`.
+
+**Conferir que está desligado** (não mostra chave nenhuma; **não** cole a saída inteira de `docker compose config` nem do `env`):
+```bash
+docker compose exec -T api printenv Social__Enabled Push__Enabled                      # false, false
+docker compose exec -T api sh -c 'env | grep -cE "^Push__(Apple|Fcm)__[^=]+=."'       # 0 = nenhuma chave de push
+curl -s -o /dev/null -w '%{http_code}\n' https://<domínio>/api/friends                 # 404
+```
+
+**Falhas de envio** saem no log da api (`docker compose logs api | grep 'Push '`). O monitor avisa no Telegram (`AVISO PUSH`, no
+máximo 1 por hora por provedor e código) só as de configuração ou defeito: `Unauthorized`, `LoginRefused`, `Rejected` e
+`Unexpected`. Não muda o resultado do monitor nem o deploy.
+
 ### Trocar senha de papel
 ```bash
 docker compose exec -T postgres psql -U postgres -c "ALTER ROLE limiar_app PASSWORD '<nova>'"   # e edite LIMIAR_APP_PASSWORD no .env
