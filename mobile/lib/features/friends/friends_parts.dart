@@ -263,26 +263,32 @@ class _InviteQrFieldState extends ConsumerState<_InviteQrField> {
             ref.watch(roomServicesProvider) == null)) {
       return widget.field;
     }
+    // Em tela estreita com letra grande, lado a lado o código digitado não caberia.
+    final media = MediaQuery.of(context);
+    final stacked = media.size.width / media.textScaler.scale(1) < 300;
+    final button = ClareiraTap(
+      label: 'Ler QR',
+      onTap: _scanning ? null : _scan,
+      child: ClareiraFrame(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+        child: Text('Ler QR', textAlign: TextAlign.center, style: widget.style),
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(child: widget.field),
-            const SizedBox(width: 8),
-            ClareiraTap(
-              label: 'Ler QR',
-              onTap: _scanning ? null : _scan,
-              child: ClareiraFrame(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 12,
-                ),
-                child: Text('Ler QR', style: widget.style),
-              ),
-            ),
-          ],
-        ),
+        if (stacked) ...[
+          widget.field,
+          const SizedBox(height: 8),
+          button,
+        ] else
+          Row(
+            children: [
+              Expanded(child: widget.field),
+              const SizedBox(width: 8),
+              button,
+            ],
+          ),
         if (_cameraNotice case final notice?)
           Semantics(
             liveRegion: true,

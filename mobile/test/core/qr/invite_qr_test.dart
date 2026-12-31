@@ -54,10 +54,19 @@ void main() {
     await settle(tester);
   }
 
-  Future<void> open(WidgetTester tester, {bool rooms = false}) async {
+  Future<void> open(
+    WidgetTester tester, {
+    bool rooms = false,
+    bool small = false,
+  }) async {
     final roomCode = TextEditingController();
     addTearDown(roomCode.dispose);
-    useScreen(tester, logical: const Size(390, 844), dpr: 2, textScale: 1);
+    useScreen(
+      tester,
+      logical: small ? const Size(320, 568) : const Size(390, 844),
+      dpr: 2,
+      textScale: small ? 1.5 : 1,
+    );
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -198,5 +207,15 @@ void main() {
     expect(posts(), hasLength(1));
     expect(server.lastPost.body, {'code': kOtherCode});
     expect(opened, 1);
+  });
+
+  testWidgets('tela estreita com letra grande: o botão desce e o campo fica '
+      'inteiro', (tester) async {
+    await open(tester, small: true);
+    final field = tester.getRect(find.byKey(const Key('friends-code-input')));
+    final button = tester.getRect(find.text('Ler QR'));
+    expect(button.top, greaterThan(field.bottom));
+    expect(field.width, greaterThan(200));
+    expect(tester.takeException(), isNull);
   });
 }
