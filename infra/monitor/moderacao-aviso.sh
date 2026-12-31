@@ -32,7 +32,10 @@ open=${BASH_REMATCH[1]} near=${BASH_REMATCH[2]} late=${BASH_REMATCH[3]} newest=$
 seen=0 seen_near=0 told=0
 if [[ -s $state ]]; then
   read -r seen seen_near told < "$state"
-  [[ $seen$seen_near$told =~ ^[0-9]+$ && -n $told ]] || { seen=0; seen_near=0; told=0; }
+  # Campo a campo: zero à esquerda seria octal, e um "08" quebraria a conta e calaria o aviso (SEC-S1-55).
+  for v in "$seen" "$seen_near" "$told"; do
+    [[ $v =~ ^(0|[1-9][0-9]{0,17})$ ]] || { seen=0; seen_near=0; told=0; break; }
+  done
 fi
 now=$(date +%s)
 (( open > 0 )) || exit 0

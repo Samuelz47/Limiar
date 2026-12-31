@@ -38,7 +38,11 @@ echo '1|1|1|2000|2000' > "$t/row"; check "uma decidida e outra perto do prazo: a
 echo "2000 2000 $(( $(date +%s) - 86401 ))" > "$t/state/moderacao"; check "um dia depois, com prazo vencido, repete" "0 5" "$(run) $(sent)"
 echo '1|0|0|2000|0' > "$t/row"; echo "2000 2000 0" > "$t/state/moderacao"; check "aberta e longe do prazo não repete" "0 5" "$(run) $(sent)"
 echo "lixo" > "$t/state/moderacao"; check "estado ilegível: avisa de novo" "0 6" "$(run) $(sent)"
-touch "$t/db.fail"; check "banco fora: sai 2, sem aviso" "2 6" "$(run) $(sent)"
-rm "$t/db.fail"; echo 'ERRO Corvo_Azul' > "$t/row"; check "resposta estranha: sai 2, sem aviso nem cópia no log" "2 6 0" "$(run) $(sent) $(grep -c Corvo "$t/out")"
+for v in "08 0 0" "0 09 0" "0 0 08" "2000 2000" "-1 0 0" "9999999999999999999 0 0"; do
+  before=$(sent); echo "$v" > "$t/state/moderacao"; check "SEC-S1-55 estado '$v' vale zero: avisa" "0 $((before + 1))" "$(run) $(sent)"
+done
+total=$(sent)
+touch "$t/db.fail"; check "banco fora: sai 2, sem aviso" "2 $total" "$(run) $(sent)"
+rm "$t/db.fail"; echo 'ERRO Corvo_Azul' > "$t/row"; check "resposta estranha: sai 2, sem aviso nem cópia no log" "2 $total 0" "$(run) $(sent) $(grep -c Corvo "$t/out")"
 check "o texto só tem contagem" "Limiar [teste]: há 1 denúncia(s) sem decisão; 1 perto do prazo de 2 dias ou além dele, 1 já vencida(s). Roteiro: docs/release/moderacao.md" "$(sed -n 4p "$t/sent")"
 (( fails == 0 )) && echo "tudo certo" || { echo "$fails falha(s)"; exit 1; }
