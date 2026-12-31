@@ -15,6 +15,7 @@ import UIKit
   private var ageSignal: AgeSignalChannel?
   private var storeAccount: StoreAccountChannel?
   private var audio: FlutterMethodChannel?
+  private var share: FlutterMethodChannel?
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
@@ -29,5 +30,31 @@ import UIKit
       }
       result(AVAudioSession.sharedInstance().isOtherAudioPlaying)
     }
+    // Folha de compartilhar do sistema, com o convite de amizade (docs/05 §4.12).
+    share = FlutterMethodChannel(name: "limiar/share", binaryMessenger: messenger)
+    share?.setMethodCallHandler { call, result in
+      guard call.method == "text", let text = call.arguments as? String else {
+        return result(FlutterMethodNotImplemented)
+      }
+      result(AppDelegate.presentShare(text))
+    }
+  }
+
+  private static func presentShare(_ text: String) -> Bool {
+    let window = UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .flatMap { $0.windows }
+      .first { $0.isKeyWindow }
+    guard let root = window?.rootViewController, root.presentedViewController == nil else {
+      return false
+    }
+    let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+    // no iPad a folha é um balão e precisa de um ponto de origem
+    sheet.popoverPresentationController?.sourceView = root.view
+    sheet.popoverPresentationController?.sourceRect = CGRect(
+      x: root.view.bounds.midX, y: root.view.bounds.midY, width: 0, height: 0)
+    sheet.popoverPresentationController?.permittedArrowDirections = []
+    root.present(sheet, animated: true)
+    return true
   }
 }

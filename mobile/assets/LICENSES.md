@@ -118,6 +118,7 @@ Esses são os termos para pessoas físicas fora do Espaço Econômico Europeu; o
 |---|---|
 | `clareira/{forest,shop,lake,classic,lunar,sequoia,horizon,jade,spring}.png` | Cenários desenhados por código (canvas, pixel a pixel) no protótipo aprovado pelo PO e exportados em PNG |
 | `clareira/avatar_*.png` (6) e `clareira/{ajuda,ajustes,bau,fechar,ficha,loja,seta}.png` | Vetores SVG escritos em código no mesmo protótipo e exportados em 64×64 px |
+| `clareira/amigos.png` | Vetor SVG do mesmo tipo (`docs/assets/s1-social/amigos.svg`), aprovado pelo PO no lote S1, exportado em 64×64 px sem mudar o desenho (S1-T8, D-319) |
 
 O código do protótipo foi escrito pelo PO com o Codex (OpenAI; termos em "Ícone do app", acima). Nenhum modelo de imagem, imagem de terceiros ou fonte nova.
 

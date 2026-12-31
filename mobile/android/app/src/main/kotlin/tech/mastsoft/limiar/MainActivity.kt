@@ -8,6 +8,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         AudioChannel(this).register(flutterEngine.dartExecutor.binaryMessenger)
         AgeSignalChannel(this).register(flutterEngine.dartExecutor.binaryMessenger)
+        ShareChannel(this).register(flutterEngine.dartExecutor.binaryMessenger)
         StoreAccountChannel(this).register(flutterEngine.dartExecutor.binaryMessenger)
     }
 }

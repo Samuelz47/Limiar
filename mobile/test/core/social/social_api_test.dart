@@ -77,6 +77,19 @@ void main() {
     });
   }
 
+  test('presença do amigo: true, false, nula, ausente e tipo errado', () {
+    bool? read(Map<String, Object?> extra) => Friend.fromJson(<String, dynamic>{
+      'friendId': 'f',
+      'since': 1,
+      ...extra,
+    }).online;
+    expect(read({'online': true}), isTrue);
+    expect(read({'online': false}), isFalse);
+    expect(read({'online': null}), isNull);
+    expect(read({}), isNull);
+    expect(() => read({'online': 'true'}), throwsFormatException);
+  });
+
   test('GET friends lê projeções e ignora extras', () async {
     rest.script.add(
       const RestResponse(200, {

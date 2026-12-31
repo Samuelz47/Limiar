@@ -31,6 +31,8 @@ import '../core/purchases/in_app_purchase_gateway.dart';
 import '../core/purchases/pending_reminders.dart';
 import '../core/purchases/purchase_api.dart';
 import '../core/purchases/purchase_coordinator.dart';
+import '../core/social/social_invites.dart';
+import '../core/social/social_store.dart';
 import '../core/time/server_clock.dart';
 import 'flavor.dart';
 
@@ -42,6 +44,9 @@ const String kAppVersion = String.fromEnvironment(
   defaultValue: '0.1.1+3',
 );
 
+/// Site do jogo, dono do link de amizade (`03` §3.10.3). Um só para todos os ambientes.
+const String kSiteHost = 'limiar.mastsoft.tech';
+
 class AppServices {
   const AppServices({
     this.hub,
@@ -51,6 +56,7 @@ class AppServices {
     this.account,
     this.purchases,
     this.age,
+    this.social,
   });
 
   final HubClient? hub;
@@ -74,6 +80,10 @@ class AppServices {
 
   /// Idade na abertura (M4-T43): é ela que inicia o [hub]. `null` só sem servidor.
   final AgeController? age;
+
+  /// Nick e amizades (S1-T8); `null` quando não há conta guest. Quem diz se o recurso existe é o
+  /// servidor, no `/api/me`.
+  final SocialServices? social;
 }
 
 AppServices buildServices(
@@ -98,6 +108,7 @@ AppServices buildServices(
   RewardedService? rewarded;
   AccountController? account;
   PurchaseCoordinator? purchases;
+  SocialServices? social;
   HubClient? hubClient;
   // Idade antes de tudo (`docs/05` §4.9): o hub só começa com a liberação, e o sinal de menor que chega
   // atrasado o para (`stop`, para poder voltar). O HubClient reconecta sozinho e pede o token a cada
@@ -139,6 +150,12 @@ AppServices buildServices(
     auth = session;
     tokens = session.accessToken;
     rest = AuthedRestClient(rest: http, session: session);
+    social = SocialServices(
+      session: session,
+      age: age,
+      rest: http,
+      links: FriendInviteLinks(kSiteHost),
+    );
     final billingStore = os == 'ios'
         ? PurchaseStoreKind.apple
         : PurchaseStoreKind.google;
@@ -190,5 +207,6 @@ AppServices buildServices(
     account: account,
     purchases: purchases,
     age: age,
+    social: social,
   );
 }

@@ -26,6 +26,7 @@ class MeInfo {
     this.linkedGoogle = false,
     this.linkedApple = false,
     this.deletionScheduledFor,
+    this.socialEnabled = false,
     this.nickname,
     this.nicknameNextChangeAt,
   });
@@ -44,6 +45,9 @@ class MeInfo {
 
   /// `deletion.scheduledFor`, em epoch ms: exclusão pedida pelo site.
   final int? deletionScheduledFor;
+
+  /// O servidor está com o social ligado: só então o `/api/me` traz a chave `nickname`.
+  final bool socialEnabled;
 
   /// Campos aditivos, presentes quando o recurso social está ligado (`03` §3.10.2).
   final String? nickname;
@@ -102,6 +106,7 @@ class ProfileApi {
       linkedGoogle: links is Map<String, dynamic> && links['google'] == true,
       linkedApple: links is Map<String, dynamic> && links['apple'] == true,
       deletionScheduledFor: due is int ? due : null,
+      socialEnabled: j.containsKey('nickname'),
       nickname: nickname is String ? nickname : null,
       nicknameNextChangeAt: nicknameNextChangeAt is int
           ? nicknameNextChangeAt

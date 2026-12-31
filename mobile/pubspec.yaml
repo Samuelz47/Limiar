@@ -23,6 +23,7 @@ dependencies:
   in_app_purchase_storekit: 0.4.17+1
   in_app_purchase_platform_interface: 1.4.1
   url_launcher: ^6.3.3
+  qr: 4.0.1
 
 dev_dependencies:
   flutter_test:

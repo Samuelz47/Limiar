@@ -1,0 +1,280 @@
+/// Peças da tela Amigos: QR, campo de código, linha de pessoa e botão de opções. Só desenho.
+library;
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:qr/qr.dart';
+
+import '../../app/theme/theme.dart';
+import '../../core/scenery.dart';
+import '../lobby/clareira.dart';
+import '../shop/clareira_kit.dart';
+
+/// QR do link de amizade: módulos inteiros em pixels físicos e a margem branca de 4 módulos.
+class FriendQr extends StatefulWidget {
+  const FriendQr({super.key, required this.data, required this.size});
+
+  final String data;
+
+  /// Lado máximo, em dp.
+  final double size;
+
+  @override
+  State<FriendQr> createState() => _FriendQrState();
+}
+
+class _FriendQrState extends State<FriendQr> {
+  late QrImage _image = _encode();
+
+  QrImage _encode() =>
+      QrImage(QrCode(payload: QrPayload.fromString(widget.data)));
+
+  @override
+  void didUpdateWidget(FriendQr old) {
+    super.didUpdateWidget(old);
+    if (old.data != widget.data) _image = _encode();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final modules = _image.moduleCount + 8;
+    final unit = (widget.size * dpr / modules).floorToDouble() / dpr;
+    return Semantics(
+      image: true,
+      label: 'QR do seu link de amizade',
+      child: CustomPaint(
+        size: Size.square(unit * modules),
+        painter: _QrPainter(_image, unit),
+      ),
+    );
+  }
+}
+
+class _QrPainter extends CustomPainter {
+  const _QrPainter(this.image, this.unit);
+
+  final QrImage image;
+  final double unit;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..isAntiAlias = false
+      ..color = const Color(0xFFFFFFFF);
+    canvas.drawRect(Offset.zero & size, paint);
+    paint.color = const Color(0xFF000000);
+    for (var row = 0; row < image.moduleCount; row++) {
+      for (var col = 0; col < image.moduleCount; col++) {
+        if (!image.isDark(row, col)) continue;
+        canvas.drawRect(
+          Rect.fromLTWH((col + 4) * unit, (row + 4) * unit, unit, unit),
+          paint,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_QrPainter old) => old.image != image || old.unit != unit;
+}
+
+/// Campo de uma linha para o código (ou o link inteiro). A tecla de enviar chama [onSubmit].
+class CodeField extends StatefulWidget {
+  const CodeField({super.key, required this.controller, this.onSubmit});
+
+  final TextEditingController controller;
+  final VoidCallback? onSubmit;
+
+  @override
+  State<CodeField> createState() => _CodeFieldState();
+}
+
+class _CodeFieldState extends State<CodeField> {
+  final FocusNode _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_changed);
+  }
+
+  void _changed() => setState(() {});
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final style = LimiarText.button.copyWith(color: Clareira.title);
+    return Semantics(
+      label: 'Código de amizade',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: _focus.requestFocus,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: kMinTouchTargetDp),
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: const Color(0xFF031A14),
+            border: Border.all(
+              color: _focus.hasFocus ? Clareira.title : Clareira.bronze,
+              width: 2,
+            ),
+          ),
+          child: EditableText(
+            key: const Key('friends-code-input'),
+            controller: widget.controller,
+            focusNode: _focus,
+            style: style,
+            cursorColor: Clareira.title,
+            backgroundCursorColor: Clareira.bronze,
+            autocorrect: false,
+            enableSuggestions: false,
+            textCapitalization: TextCapitalization.characters,
+            textInputAction: TextInputAction.send,
+            // cabe também o link inteiro, colado
+            inputFormatters: <TextInputFormatter>[
+              LengthLimitingTextInputFormatter(120),
+            ],
+            onTapOutside: (_) => _focus.unfocus(),
+            onSubmitted: (_) => widget.onSubmit?.call(),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Retrato, nome e linha de apoio de uma pessoa, com [trailing] à direita.
+class PersonRow extends StatelessWidget {
+  const PersonRow({
+    super.key,
+    required this.name,
+    this.detail,
+    this.online,
+    this.avatarSku,
+    this.showAvatar = true,
+    this.trailing,
+  });
+
+  final String name;
+  final String? detail;
+
+  /// Presença de um amigo; `null` (não informada) não mostra nada.
+  final bool? online;
+  final String? avatarSku;
+  final bool showAvatar;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final detail = this.detail;
+    final online = this.online;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 56),
+      child: Row(
+        children: <Widget>[
+          if (showAvatar) ...<Widget>[
+            PixelImage(portraitAsset(avatarSku), width: 40, height: 40),
+            const SizedBox(width: 10),
+          ],
+          Expanded(
+            child: MergeSemantics(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  DigitText(
+                    name,
+                    align: TextAlign.left,
+                    maxLines: 2,
+                    style: LimiarText.body.copyWith(
+                      fontSize: 18,
+                      color: Clareira.cream,
+                    ),
+                  ),
+                  if (online != null) _Presence(online: online),
+                  if (detail != null)
+                    DigitText(
+                      detail,
+                      align: TextAlign.left,
+                      style: LimiarText.body.copyWith(
+                        fontSize: 14,
+                        color: Clareira.mist,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          ?trailing,
+        ],
+      ),
+    );
+  }
+}
+
+/// "Online", com um ponto verde, ou "Offline": o texto diz tudo sem a cor.
+class _Presence extends StatelessWidget {
+  const _Presence({required this.online});
+
+  final bool online;
+
+  static const Color _green = Color(0xFF70E7A9);
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: <Widget>[
+      if (online) ...<Widget>[
+        const SizedBox.square(dimension: 6, child: ColoredBox(color: _green)),
+        const SizedBox(width: 6),
+      ],
+      Flexible(
+        child: Text(
+          online ? 'Online' : 'Offline',
+          style: LimiarText.body.copyWith(
+            fontSize: 14,
+            color: online ? _green : Clareira.mist,
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+/// Três pontos em pixels: abre as opções de uma pessoa.
+class OptionsButton extends StatelessWidget {
+  const OptionsButton({super.key, required this.name, required this.onTap});
+
+  final String name;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => ClareiraTap(
+    label: 'Opções de $name',
+    onTap: onTap,
+    child: Center(
+      widthFactor: 1,
+      heightFactor: 1,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          for (var i = 0; i < 3; i++)
+            Container(
+              width: 4,
+              height: 4,
+              margin: const EdgeInsets.symmetric(horizontal: 2),
+              color: Clareira.gold,
+            ),
+        ],
+      ),
+    ),
+  );
+}
