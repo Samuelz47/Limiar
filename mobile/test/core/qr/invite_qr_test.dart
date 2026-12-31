@@ -8,6 +8,7 @@ import 'package:limiar/core/social/account_scope.dart';
 import 'package:limiar/core/social/room_links.dart';
 import 'package:limiar/core/social/room_store.dart';
 import 'package:limiar/core/social/social_store.dart';
+import 'package:limiar/features/friends/friends_parts.dart';
 import 'package:limiar/features/friends/friends_screen.dart';
 
 import '../../support/social_fakes.dart';
@@ -54,6 +55,8 @@ void main() {
   }
 
   Future<void> open(WidgetTester tester, {bool rooms = false}) async {
+    final roomCode = TextEditingController();
+    addTearDown(roomCode.dispose);
     useScreen(tester, logical: const Size(390, 844), dpr: 2, textScale: 1);
     await tester.pumpWidget(
       ProviderScope(
@@ -77,15 +80,26 @@ void main() {
             settings: settings,
             pageBuilder: (context, a, b) => builder(context),
           ),
-          home: FriendsScreen(onBack: () {}, onProfile: () {}),
+          home: rooms
+              ? Center(
+                  child: CodeField(
+                    controller: roomCode,
+                    label: 'Código da sala',
+                    inputKey: const Key('room-code'),
+                    onSubmit: () => container
+                        .read(roomStoreProvider.notifier)
+                        .receiveLink(roomCode.text),
+                  ),
+                )
+              : FriendsScreen(onBack: () {}, onProfile: () {}),
         ),
       ),
     );
     await settle(tester);
     container = ProviderScope.containerOf(
-      tester.element(find.byType(FriendsScreen)),
+      tester.element(find.byType(rooms ? CodeField : FriendsScreen)),
     );
-    await tap(tester, find.text('Adicionar'));
+    if (!rooms) await tap(tester, find.text('Adicionar'));
   }
 
   Future<Object?> candidate(String text) async {
@@ -147,6 +161,7 @@ void main() {
     await tap(tester, find.text('Ler QR'));
 
     const link = 'https://limiar.mastsoft.tech/sala#$kOtherCode';
+    expect(await candidate(kInviteLink), isFalse);
     expect(await candidate(link), isTrue);
     result.complete(link);
     await settle(tester);

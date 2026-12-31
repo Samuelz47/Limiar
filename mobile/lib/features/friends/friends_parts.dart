@@ -99,6 +99,7 @@ class CodeField extends StatefulWidget {
   });
 
   static const _friendCodeInput = Key('friends-code-input');
+  static const _roomCodeInput = Key('room-code');
 
   final TextEditingController controller;
   final VoidCallback? onSubmit;
@@ -173,8 +174,22 @@ class _CodeFieldState extends State<CodeField> {
         ),
       ),
     );
-    if (widget.inputKey != CodeField._friendCodeInput) return field;
-    return _InviteQrField(field: field, style: style, unfocus: _focus.unfocus);
+    final room = widget.inputKey == CodeField._roomCodeInput;
+    if ((!room && widget.inputKey != CodeField._friendCodeInput) ||
+        (room && widget.onSubmit == null)) {
+      return field;
+    }
+    return _InviteQrField(
+      field: field,
+      style: style,
+      unfocus: _focus.unfocus,
+      onRoomLink: room ? _submitRoomLink : null,
+    );
+  }
+
+  void _submitRoomLink(String link) {
+    widget.controller.text = link;
+    widget.onSubmit?.call();
   }
 }
 
@@ -183,11 +198,15 @@ class _InviteQrField extends ConsumerStatefulWidget {
     required this.field,
     required this.style,
     required this.unfocus,
+    this.onRoomLink,
   });
 
   final Widget field;
   final TextStyle style;
   final VoidCallback unfocus;
+
+  /// O campo da sala reaproveita "Ver sala", que prepara e mostra a confirmação.
+  final ValueChanged<String>? onRoomLink;
 
   @override
   ConsumerState<_InviteQrField> createState() => _InviteQrFieldState();
@@ -200,7 +219,9 @@ class _InviteQrFieldState extends ConsumerState<_InviteQrField> {
   Future<void> _scan() async {
     final social = ref.read(socialServicesProvider);
     if (_scanning || social == null) return;
-    final room = ref.read(roomServicesProvider);
+    final onRoomLink = widget.onRoomLink;
+    final room = onRoomLink == null ? null : ref.read(roomServicesProvider);
+    if (onRoomLink != null && room == null) return;
     final generation = social.session.accountGeneration;
     widget.unfocus();
     setState(() {
@@ -209,7 +230,9 @@ class _InviteQrFieldState extends ConsumerState<_InviteQrField> {
     });
     try {
       final link = await scanInviteQr((raw) {
-        return social.links.read(raw) != null || room?.links.read(raw) != null;
+        return room == null
+            ? social.links.read(raw) != null
+            : room.links.read(raw) != null;
       });
       if (!mounted ||
           link == null ||
@@ -217,10 +240,10 @@ class _InviteQrFieldState extends ConsumerState<_InviteQrField> {
           !identical(ref.read(socialServicesProvider), social)) {
         return;
       }
-      if (social.links.read(link) != null) {
+      if (onRoomLink == null) {
         ref.read(socialStoreProvider.notifier).receiveLink(link);
       } else if (identical(ref.read(roomServicesProvider), room)) {
-        ref.read(roomStoreProvider.notifier).receiveLink(link);
+        onRoomLink(link);
       }
     } on PlatformException catch (error) {
       _cameraNotice = error.code == 'permissionDenied'
@@ -235,7 +258,11 @@ class _InviteQrFieldState extends ConsumerState<_InviteQrField> {
 
   @override
   Widget build(BuildContext context) {
-    if (ref.watch(socialServicesProvider) == null) return widget.field;
+    if (ref.watch(socialServicesProvider) == null ||
+        (widget.onRoomLink != null &&
+            ref.watch(roomServicesProvider) == null)) {
+      return widget.field;
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
