@@ -15,6 +15,10 @@ final pushStoreProvider = NotifierProvider<PushStore, PushState>(PushStore.new);
 /// Conta que ligou os avisos neste aparelho. Só ela registra o token nas aberturas seguintes.
 const String kPushOwnerNote = 'push_owner';
 
+/// Último a ouvir cada canal. O lobby da conta nova nasce antes de o da anterior ser descartado, e o
+/// descarte atrasado não pode desligar o ouvinte novo.
+final _listeners = Expando<PushStore>();
+
 class PushServices {
   const PushServices({
     required this.account,
@@ -99,13 +103,17 @@ class PushStore extends Notifier<PushState> {
     _owner = services?.account.owner;
     if (services == null) return const PushState();
     services.account.addListener(_syncAccess);
+    _listeners[services.platform] = this;
     services.platform.listen(_onEvent);
     ref.onDispose(() {
       _epoch = Object();
       _operation = null;
       _departure = null;
       services.account.removeListener(_syncAccess);
-      services.platform.listen(null);
+      if (identical(_listeners[services.platform], this)) {
+        _listeners[services.platform] = null;
+        services.platform.listen(null);
+      }
     });
     final ready = services.account.ready;
     if (ready) scheduleMicrotask(_resumeIf(_epoch));

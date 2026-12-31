@@ -114,8 +114,9 @@ class AccountController extends ChangeNotifier {
     }
     try {
       if (purchaseOpening) return false;
-      if (!stayed())
+      if (!stayed()) {
         throw const AccountException(AccountFailure.accountChanged);
+      }
       await leave();
       return true;
     } finally {

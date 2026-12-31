@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:limiar/core/age/age_controller.dart';
@@ -24,9 +25,11 @@ void main() {
   late AgeController age;
   late ScriptedRest rest;
   late FakePushPlatform platform;
+  late ValueNotifier<bool> purchaseOpening;
 
   setUp(() async {
-    account = AccountHarness();
+    purchaseOpening = ValueNotifier(false);
+    account = AccountHarness(purchaseOpening: purchaseOpening);
     age = AgeController(source: const FixedAgeSignalSource(AgeSignal.adult))
       ..start();
     rest = ScriptedRest()
@@ -238,6 +241,40 @@ void main() {
     expect(account.session.status, AuthStatus.deleted);
     expect(platform.calls, contains('delete'));
     expect(rest.to(_register), hasLength(1));
+  });
+
+  test('exclusão sem resposta: a conta fica e o push volta', () async {
+    final container = await startPush();
+    account.api.deleteScript.add(
+      const AccountException(AccountFailure.network),
+    );
+    account.account.openDelete();
+    await account.account.confirmDelete();
+    await pump();
+
+    expect(rest.calls, [_register, _remove, _register]);
+    expect(account.account.deleteStage, DeleteStage.failed);
+    expect(container.read(pushStoreProvider).registered, isTrue);
+    expect(platform.calls, isNot(contains('delete')));
+  });
+
+  test('compra aberta durante a remoção: não troca e o push volta', () async {
+    final container = await startPush();
+    await openConflict();
+    final removal = Completer<RestResponse>();
+    rest.on(_remove, removal.future);
+    final change = account.account.useSavedAccount();
+    await pump();
+    purchaseOpening.value = true;
+    removal.complete(_noContent);
+    await change;
+    await pump();
+
+    expect(account.api.calls, hasLength(1)); // só o `link`
+    expect(account.session.userId, 'user-9');
+    expect(account.account.conflict, isNotNull);
+    expect(rest.calls, [_register, _remove, _register]);
+    expect(container.read(pushStoreProvider).registered, isTrue);
   });
 
   test('sessão já encerrada só faz a limpeza local', () async {
