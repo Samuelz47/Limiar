@@ -1,12 +1,32 @@
 package tech.mastsoft.limiar
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** S1-T9b: filtro nativo de App Links no Android. */
+/** S1-T9b: filtro nativo e fila em memória de App Links no Android. */
 class InviteLinkRuleTest {
     private val code = "K7Q2M9XR4T"
+    private val other = "B8R3N0YS5V"
+
+    @Test
+    fun `buffer guarda último link válido, ignora hostil e consome uma única vez`() {
+        val buffer = InviteLinkBuffer()
+        val first = "https://limiar.mastsoft.tech/amigo#$code"
+        val second = "https://limiar.mastsoft.tech/sala/#$other"
+
+        assertTrue(buffer.offer(first))
+        assertFalse(buffer.offer("https://evil.example/amigo#$other"))
+        assertEquals(first, buffer.take())
+        assertNull(buffer.take())
+
+        assertTrue(buffer.offer(first))
+        assertTrue(buffer.offer(second))
+        assertEquals(second, buffer.take())
+        assertNull(buffer.take())
+    }
 
     @Test
     fun `aceita amigo e sala com e sem barra antes do fragmento`() {

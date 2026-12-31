@@ -17,7 +17,6 @@ class MainActivity : FlutterActivity() {
         StoreAccountChannel(this).register(flutterEngine.dartExecutor.binaryMessenger)
         inviteQr.register(flutterEngine.dartExecutor.binaryMessenger)
         inviteLinks.register(flutterEngine.dartExecutor.binaryMessenger)
-        inviteLinks.onIntent(intent)
         push.register(flutterEngine.dartExecutor.binaryMessenger)
         push.onIntent(intent)
     }
@@ -36,7 +35,6 @@ class MainActivity : FlutterActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        inviteLinks.onIntent(intent)
         push.onIntent(intent)
     }
 

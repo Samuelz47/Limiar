@@ -42,7 +42,18 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-            <!-- App Links (S1-T9b, docs/03 §3.10.3 e §3.11.2): só /amigo e /sala do site, sem esquema próprio. -->
+        </activity>
+        <!-- Activity de passagem para App Links (S1-T9b, SEC-S1-130, SEC-S1-131, SEC-S1-141):
+             sem Flutter, fora dos recentes e fechada no onCreate. Valida o link só em memória e
+             traz a tarefa principal do Limiar à frente sem criar segunda MainActivity nem fechar
+             telas por cima (pagamento/anúncio). -->
+        <activity
+            android:name=".InviteLinkActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="tech.mastsoft.limiar.invite_link">
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
