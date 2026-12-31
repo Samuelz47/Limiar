@@ -1,6 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- Digitar continua disponível em aparelhos sem câmera ou sem foco automático. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
+    <uses-feature android:name="android.hardware.camera.front" android:required="false"/>
     <!-- AdMob (M4-T28, D-096, P-198): ID de publicidade, usado só no pedido personalizado (com
          consentimento do UMP). O SDK a mescla de qualquer jeito; declarar deixa a decisão visível.
          Remover (tools:node="remove") só se o PO optar por só anúncio não personalizado, com o Security. -->
@@ -33,6 +38,9 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Usamos BarcodeView na tela interna, sem a activity padrão da biblioteca. -->
+        <activity android:name="com.journeyapps.barcodescanner.CaptureActivity"
+            tools:node="remove" />
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
@@ -92,6 +100,12 @@
         <meta-data
             android:name="delivery_metrics_exported_to_big_query_enabled"
             android:value="false" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_notification" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/ic_notification_accent" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="@string/push_channel_id" />

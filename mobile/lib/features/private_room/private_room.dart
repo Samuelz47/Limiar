@@ -330,6 +330,17 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
     return ok;
   }
 
+  /// Espera a ação da sala em andamento, porque o store recusa outra enquanto isso.
+  Future<void> idle() async {
+    if (!state.busy) return;
+    final done = Completer<void>();
+    final watch = ref.listenManual(roomStoreProvider, (_, next) {
+      if (!next.busy && !done.isCompleted) done.complete();
+    });
+    await done.future;
+    watch.close();
+  }
+
   Future<void> preview() async {
     FocusScope.of(context).unfocus();
     final text = input.text.trim();
@@ -340,6 +351,9 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
     input.clear();
     go(_Page.home);
     final entry = state.pendingEntry! as RoomLinkEntry;
+    // O leitor de QR devolve o app ao primeiro plano, e a sala pode estar relendo.
+    await idle();
+    if (!mounted || !identical(state.pendingEntry, entry)) return;
     await run(() async => await store.loadPreview(entry) != null);
   }
 
@@ -477,7 +491,7 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
                                   controller: input,
                                   label: 'Código da sala',
                                   inputKey: const Key('room-code'),
-                                  onSubmit: s.busy ? null : preview,
+                                  onSubmit: preview,
                                 ),
                               ]),
                               button('Ver sala', preview, gold: true),

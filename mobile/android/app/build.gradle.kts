@@ -243,6 +243,9 @@ dependencies {
     // Push de convite (S1-T13, D-314; Apache-2.0): versão fixa, sem Analytics e sem o plugin
     // google-services. Ao subir, conferir tools/android_release_libs.txt e o manifest mesclado.
     implementation("com.google.firebase:firebase-messaging:26.0.3")
+    // Leitura local de QR (S1-T17). A interface de câmera e o decodificador são Apache 2.0.
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    implementation("com.google.zxing:core:3.5.4")
     // Só nos testes de unidade (MOB-08); não vai no APK.
     testImplementation("junit:junit:4.13.2")
 }

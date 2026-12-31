@@ -873,7 +873,7 @@ Contrato: `03` §3.10. A tela mostra o que o `GET /api/friends` devolveu e manda
 - **Sem nick:** explica por que ele é preciso e leva ao Perfil.
 - **Estados:** carregando; erro na primeira leitura, com `Tentar de novo`; falha ao reler, que mantém a lista com o aviso de desatualizada; vazio; indisponível (`404`), e o botão some do rodapé. Cada erro do contrato tem o seu texto (`friends_texts.dart`), como região viva.
 - **Voltar do sistema:** fecha a janela, depois a parte aberta, depois a tela.
-- **QR:** preto sobre branco, módulos em pixels físicos inteiros e margem de 4 módulos, desenhado em código sobre o pacote `qr` (Dart puro, BSD-3). O app não lê QR nem pede câmera nesta tela.
+- **QR:** preto sobre branco, módulos em pixels físicos inteiros e margem de 4 módulos, desenhado em código sobre o pacote `qr` (Dart puro, BSD-3). **Ler QR (S1-T17):** botão junto do campo de código, em Amigos e na sala. A permissão da câmera só é pedida no toque; negada, o código digitado continua valendo. Só links do Limiar são aceitos, e levam à mesma confirmação do código digitado: ler nunca envia pedido nem entra na sala. A leitura é feita no aparelho e nenhuma imagem é guardada.
 - **Compartilhar:** folha do sistema pelo canal próprio `limiar/share` (`text`: abre com o texto e responde se abriu), sem pacote. Se não abrir, o link vai para a área de transferência, com aviso.
 - **Ícone:** `clareira/amigos.png`, arte aprovada pelo PO, 64 × 64 px como os outros.
 
@@ -1033,3 +1033,4 @@ Ajustes: "Som" liga/desliga tudo (no sheet aberto pela engrenagem da mesa ou do 
 | 2026-12-31 | D-321 | §4.2 e §4.12: tela Meu nick, `Editar nick` no Perfil e `Trocar código` em Amigos; "nick" como palavra única; duas regras de conduta no primeiro nick, texto aprovado pelo PO (S1-T15) | Dev Full Stack (decisão do PO) |
 | 2026-12-31 | D-323 | §4.2 e §4.12: Perfil na Clareira, compartilhamento por QR e seção Conta e privacidade (S1-T19) | Dev Full Stack (prévia aprovada pelo PO) |
 | 2026-12-31 | D-327 | §4.3 (P-835): o ID Apple `6854238569` entra no texto e nos comandos, e o release de produção recusa outro `APP_STORE_ID` | Dev Full Stack |
+| 2026-12-31 | D-328 | §4.12: ler QR dentro do app (câmera só no toque, só links do Limiar); a notificação de convite usa a silhueta do ícone do app no Android (S1-T17) | Dev Full Stack (decisão do PO) |

@@ -28,6 +28,8 @@
 	<string>$(ADMOB_APP_ID)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>O Limiar usa a câmera quando você toca em Ler QR para ler links de convite.</string>
 	<key>NSUserTrackingUsageDescription</key>
 	<string>O Limiar usa o identificador de publicidade do aparelho só para mostrar anúncios nos vídeos de recompensa e medir o resultado deles. Você escolhe se permite.</string>
 	<key>SKAdNetworkItems</key>

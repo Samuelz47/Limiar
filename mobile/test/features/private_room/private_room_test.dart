@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -219,6 +221,54 @@ void main() {
     );
     expect(find.text('A sala está cheia.'), findsOneWidget);
   });
+  for (final antes in [true, false]) {
+    testWidgets('QR lido enquanto a sala relê não se perde, relida '
+        '${antes ? 'antes' : 'depois'} da leitura', (t) async {
+      const channel = MethodChannel('limiar/invite_qr');
+      final messenger = t.binding.defaultBinaryMessenger;
+      final scan = Completer<String?>();
+      messenger.setMockMethodCallHandler(channel, (_) => scan.future);
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      rest.on(
+        'POST $room/preview',
+        const RestResponse(200, {
+          'fillWithBots': true,
+          'members': 2,
+          'expiresAt': 123,
+        }),
+      );
+      await open(t);
+      await tap(t, 'Entrar com código');
+      await tap(t, 'Ler QR');
+
+      // o aviso de permissão (Android) e a tela do leitor (iOS) tiram e devolvem o foco
+      final current = Completer<RestResponse>();
+      rest.on('GET $room/current', current.future);
+      final reads = rest.to('GET $room/current').length;
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pumpAndSettle();
+      expect(rest.to('GET $room/current'), hasLength(reads + 1));
+      expect(find.text('Ler QR'), findsOneWidget);
+
+      void relida() => current.complete(refusal(404, 'NOT_FOUND'));
+      if (antes) {
+        relida();
+        await t.pumpAndSettle();
+      }
+      scan.complete('https://limiar.example/sala#$code');
+      await t.pumpAndSettle();
+      if (!antes) {
+        expect(rest.to('POST $room/preview'), isEmpty);
+        relida();
+        await t.pumpAndSettle();
+      }
+
+      expect(rest.to('POST $room/preview').single.body, {'code': code});
+      expect(find.text('Aceitar'), findsOneWidget);
+      expect(rest.to('POST $room/join'), isEmpty);
+    });
+  }
   testWidgets('sala desligada', (t) async {
     rest.defaults['GET /api/invites'] = refusal(404, 'NOT_FOUND');
     await open(t, enter: false);

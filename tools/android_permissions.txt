@@ -4,6 +4,7 @@
 # Mudou a lista? Atualize também `docs/release/formulario-de-dados.md` §5 e peça a revisão do Security.
 #
 # tipo | permissão | quem declara (manifest-merger-release-report.txt) | para quê
+uses | android.permission.CAMERA | app, zxing-android-embedded 4.3.0 | ler o QR de convite apenas após tocar em Ler QR (S1-T17)
 uses | android.permission.INTERNET | app, google_mobile_ads, play-services-ads-api 25.5.0, play-services-measurement-sdk-api 20.1.2, transport-backend-cct 5.0.0, firebase-installations 20.0.0 | falar com o servidor e com o Google
 uses | com.google.android.gms.permission.AD_ID | app, play-services-ads-api 25.5.0, play-services-ads-identifier 18.0.0, play-services-measurement-sdk-api 20.1.2 | ID de publicidade (05 §4.6)
 uses | com.android.vending.BILLING | billing 9.1.0 | cobrar pela Play Store (M4-T40)

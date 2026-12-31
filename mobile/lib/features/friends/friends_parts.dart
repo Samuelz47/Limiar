@@ -1,12 +1,16 @@
-/// Peças da tela Amigos: QR, campo de código, linha de pessoa e botão de opções. Só desenho.
+/// Peças da tela Amigos: QR, campo de código, linha de pessoa e botão de opções.
 library;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr/qr.dart';
 
 import '../../app/theme/theme.dart';
+import '../../core/qr/invite_qr_scanner.dart';
 import '../../core/scenery.dart';
+import '../../core/social/room_store.dart';
+import '../../core/social/social_store.dart';
 import '../lobby/clareira.dart';
 import '../shop/clareira_kit.dart';
 
@@ -87,12 +91,15 @@ class CodeField extends StatefulWidget {
     required this.controller,
     this.onSubmit,
     this.label = 'Código de amizade',
-    this.inputKey = const Key('friends-code-input'),
+    this.inputKey = _friendCodeInput,
     this.maxLength = 120, // cabe também o link inteiro, colado
     this.capitalization = TextCapitalization.characters,
     this.action = TextInputAction.send,
     this.style,
   });
+
+  static const _friendCodeInput = Key('friends-code-input');
+  static const _roomCodeInput = Key('room-code');
 
   final TextEditingController controller;
   final VoidCallback? onSubmit;
@@ -130,7 +137,7 @@ class _CodeFieldState extends State<CodeField> {
   Widget build(BuildContext context) {
     final style =
         widget.style ?? LimiarText.button.copyWith(color: Clareira.title);
-    return Semantics(
+    final field = Semantics(
       label: widget.label,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -166,6 +173,130 @@ class _CodeFieldState extends State<CodeField> {
           ),
         ),
       ),
+    );
+    final room = widget.inputKey == CodeField._roomCodeInput;
+    if (!room && widget.inputKey != CodeField._friendCodeInput) {
+      return field;
+    }
+    return _InviteQrField(
+      field: field,
+      style: style,
+      unfocus: _focus.unfocus,
+      onRoomLink: room ? _submitRoomLink : null,
+    );
+  }
+
+  void _submitRoomLink(String link) {
+    widget.controller.text = link;
+    widget.onSubmit?.call();
+  }
+}
+
+class _InviteQrField extends ConsumerStatefulWidget {
+  const _InviteQrField({
+    required this.field,
+    required this.style,
+    required this.unfocus,
+    this.onRoomLink,
+  });
+
+  final Widget field;
+  final TextStyle style;
+  final VoidCallback unfocus;
+
+  /// O campo da sala reaproveita "Ver sala", que prepara e mostra a confirmação.
+  final ValueChanged<String>? onRoomLink;
+
+  @override
+  ConsumerState<_InviteQrField> createState() => _InviteQrFieldState();
+}
+
+class _InviteQrFieldState extends ConsumerState<_InviteQrField> {
+  bool _scanning = false;
+  String? _cameraNotice;
+
+  Future<void> _scan() async {
+    final social = ref.read(socialServicesProvider);
+    if (_scanning || social == null) return;
+    final onRoomLink = widget.onRoomLink;
+    final room = onRoomLink == null ? null : ref.read(roomServicesProvider);
+    if (onRoomLink != null && room == null) return;
+    final generation = social.session.accountGeneration;
+    widget.unfocus();
+    setState(() {
+      _scanning = true;
+      _cameraNotice = null;
+    });
+    try {
+      final link = await scanInviteQr((raw) {
+        return room == null
+            ? social.links.read(raw) != null
+            : room.links.read(raw) != null;
+      });
+      if (!mounted ||
+          link == null ||
+          social.session.accountGeneration != generation ||
+          !identical(ref.read(socialServicesProvider), social)) {
+        return;
+      }
+      if (onRoomLink == null) {
+        ref.read(socialStoreProvider.notifier).receiveLink(link);
+      } else if (identical(ref.read(roomServicesProvider), room)) {
+        onRoomLink(link);
+      }
+    } on PlatformException catch (error) {
+      _cameraNotice = error.code == 'permissionDenied'
+          ? 'Sem permissão para a câmera. Você pode digitar o código.'
+          : 'Câmera indisponível. Você pode digitar o código.';
+    } on MissingPluginException {
+      _cameraNotice = 'Câmera indisponível. Você pode digitar o código.';
+    } finally {
+      if (mounted) setState(() => _scanning = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (ref.watch(socialServicesProvider) == null ||
+        (widget.onRoomLink != null &&
+            ref.watch(roomServicesProvider) == null)) {
+      return widget.field;
+    }
+    // Em tela estreita com letra grande, lado a lado o código digitado não caberia.
+    final media = MediaQuery.of(context);
+    final stacked = media.size.width / media.textScaler.scale(1) < 300;
+    final button = ClareiraTap(
+      label: 'Ler QR',
+      onTap: _scanning ? null : _scan,
+      child: ClareiraFrame(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+        child: Text('Ler QR', textAlign: TextAlign.center, style: widget.style),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (stacked) ...[
+          widget.field,
+          const SizedBox(height: 8),
+          button,
+        ] else
+          Row(
+            children: [
+              Expanded(child: widget.field),
+              const SizedBox(width: 8),
+              button,
+            ],
+          ),
+        if (_cameraNotice case final notice?)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              notice,
+              style: LimiarText.body.copyWith(color: Clareira.cream),
+            ),
+          ),
+      ],
     );
   }
 }

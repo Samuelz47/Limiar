@@ -79,6 +79,7 @@ void main() {
       'Firebase Cloud Messaging (Android)',
       'AndroidX',
       'Kotlin (Android)',
+      'Leitor de QR (Android)',
       'Tink (Android)',
       'Error Prone (Android)',
       'Guava, Gson e outras (Android)',
@@ -105,7 +106,10 @@ void main() {
     expect(billing, contains('Google Play Billing Library'));
     expect(billing, contains('Android Software Development Kit License'));
     expect(billing, contains('Componentes: '));
-    for (final name in found.keys.skip(4).take(7)) {
+    for (final name
+        in found.keys
+            .skip(4)
+            .where((name) => name != 'Checker Framework (Android)')) {
       expect(found[name], contains('Apache License'), reason: name);
       expect(
         found[name],

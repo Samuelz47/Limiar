@@ -148,6 +148,11 @@ Iterable<LicenseEntry> _android() sync* {
     'Biblioteca padrão do Kotlin (kotlin-stdlib), kotlinx.coroutines e '
         'kotlinx.serialization, do Kotlin Team (JetBrains).',
   );
+  yield _apache(
+    'Leitor de QR (Android)',
+    'ZXing Android Embedded (zxing-android-embedded), da Journey Mobile, '
+        'e ZXing Core (com.google.zxing:core), dos autores do ZXing.',
+  );
   yield _apache('Tink (Android)', 'Tink (tink-android), do Google.');
   // O Tink leva dentro dele uma cópia do Protocol Buffers, sob outra licença.
   yield _entry('Tink (Android)', 'Inclui o Protocol Buffers:\n\n$protobuf');

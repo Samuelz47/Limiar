@@ -2,4 +2,5 @@
 <resources>
     <!-- P-58: cor de fundo do ícone adaptativo e da tela de abertura (art/app_icon_p58.json) -->
     <color name="ic_launcher_background">#031A17</color>
+    <color name="ic_notification_accent">#F6D48C</color>
 </resources>
