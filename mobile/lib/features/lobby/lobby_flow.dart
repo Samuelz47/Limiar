@@ -24,6 +24,10 @@ import '../../core/net/hub_client.dart';
 import '../../core/pixel/pixel.dart';
 import '../../core/purchases/purchase_api.dart';
 import '../../core/purchases/purchase_coordinator.dart';
+import '../../core/social/invite_link_platform.dart';
+import '../../core/social/invite_link_store.dart';
+import '../../core/social/room_models.dart';
+import '../../core/social/room_store.dart';
 import '../../core/social/social_models.dart';
 import '../../core/social/social_store.dart';
 import '../friends/friends_screen.dart';
@@ -99,6 +103,7 @@ class LobbyFlow extends StatefulWidget {
     this.flavor,
     this.tutorial,
     this.social,
+    this.inviteLinks,
   });
 
   final HubClient hub;
@@ -118,6 +123,9 @@ class LobbyFlow extends StatefulWidget {
 
   /// Nick e amizades (S1-T8). Só aparece se o servidor disser, no `/api/me`, que está ligado.
   final SocialServices? social;
+
+  /// Origem nativa de App Links / Universal Links (S1-T9b; em testes, substituto em memória).
+  final InviteLinkPlatform? inviteLinks;
 
   /// Só para a regra do vendedor em `prod`; padrão: o do build.
   final Flavor? flavor;
@@ -203,6 +211,8 @@ class _LobbyFlowState extends State<LobbyFlow> {
     _container = ProviderContainer(
       overrides: [
         socialServicesProvider.overrideWithValue(widget.social),
+        if (widget.inviteLinks != null)
+          inviteLinkPlatformProvider.overrideWithValue(widget.inviteLinks!),
         juiceSettingsStoreProvider.overrideWithValue(widget.settings),
         if (widget.sfxBackend != null)
           sfxBackendProvider.overrideWithValue(widget.sfxBackend!),
@@ -228,7 +238,12 @@ class _LobbyFlowState extends State<LobbyFlow> {
     )..foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
     // A trilha para fora do primeiro plano e só volta se continuar ligada.
     _musicLifecycle = AppLifecycleListener(
-      onStateChange: (s) => _music.foreground = s == AppLifecycleState.resumed,
+      onStateChange: (s) {
+        _music.foreground = s == AppLifecycleState.resumed;
+        if (s == AppLifecycleState.resumed && widget.social != null) {
+          unawaited(_container.read(inviteLinkStoreProvider.notifier).pull());
+        }
+      },
     );
     _container.listen(juiceSettingsProvider, (_, s) {
       _sfx.enabled = s.sound;
@@ -239,6 +254,8 @@ class _LobbyFlowState extends State<LobbyFlow> {
     _store = _container.listen(tableStoreProvider, (previous, next) {});
     if (widget.social != null) {
       _container.listen(socialStoreProvider, _onSocial);
+      _container.listen(roomStoreProvider, _onRoom);
+      _container.listen(inviteLinkStoreProvider, (previous, next) {});
     }
     if (kSyncProbeEnabled) {
       final probe = _probe = SyncProbe(fetch: widget.hub.peekSnapshot);
@@ -285,6 +302,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
       if (_covered && _page == LobbyPage.tutorial) _page = _tutorialReturn;
     });
     _maybeShowTutorial();
+    _maybeOpenInvite();
   }
 
   /// Abre o "Como jogar" sozinho, uma vez por aparelho (`docs/05` §4.11.4): só no lobby parado,
@@ -324,18 +342,42 @@ class _LobbyFlowState extends State<LobbyFlow> {
     if (next.pendingInvite != null) _maybeOpenInvite();
   }
 
-  /// Link de amizade aberto: leva a Amigos, que pede a confirmação. Só com o lobby parado e nada por
-  /// cima; senão, espera a próxima ida ao lobby.
+  void _onRoom(RoomState? previous, RoomState next) {
+    if (next.pendingEntry != null) _maybeOpenInvite();
+  }
+
+  /// Link de amizade ou sala aberto: leva a Amigos (e de lá à confirmação da sala), mas só com o
+  /// lobby parado, fora de partida e nada por cima; senão, espera a próxima ida ao lobby.
+  /// Com social ou salas desligados, não navega e descarta a pendência em silêncio.
   void _maybeOpenInvite() {
     if (!mounted || !_social || widget.social == null) return;
     if (_page != LobbyPage.lobby ||
         _controller.phase != LobbyPhase.idle ||
         _notices.current != null ||
-        _covered ||
-        _container.read(socialStoreProvider).pendingInvite == null) {
+        _covered) {
       return;
     }
-    _go(LobbyPage.friends);
+    if (_container.read(socialStoreProvider).pendingInvite != null) {
+      _go(LobbyPage.friends);
+      return;
+    }
+    final roomState = _container.read(roomStoreProvider);
+    final entry = roomState.pendingEntry;
+    if (entry == null) return;
+    final invites = roomState.invites;
+    if (invites == null) {
+      if (roomState.ready) {
+        unawaited(_container.read(roomStoreProvider.notifier).refreshInvites());
+      }
+      return;
+    }
+    if (invites is AsyncData<List<RoomInvite>?>) {
+      if (invites.value == null) {
+        _container.read(roomStoreProvider.notifier).dismissEntry(entry);
+        return;
+      }
+      _go(LobbyPage.friends);
+    }
   }
 
   void _openProfile(LobbyPage from) {
@@ -363,6 +405,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
     _tutorialDue = false;
     unawaited(widget.tutorial?.markSeen());
     setState(() => _page = _tutorialReturn);
+    _maybeOpenInvite();
   }
 
   /// Há uma tela cheia por cima: a do estado terminal do hub (`docs/05` §4.3) ou um aviso da conta

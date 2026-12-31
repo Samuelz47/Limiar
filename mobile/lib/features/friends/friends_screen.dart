@@ -14,6 +14,7 @@ import '../../app/theme/theme.dart';
 import '../../core/pixel/pixel.dart';
 import '../../core/scenery.dart';
 import '../../core/share/share_sheet.dart';
+import '../../core/social/room_models.dart';
 import '../../core/social/room_store.dart';
 import '../../core/social/social_api.dart';
 import '../../core/social/social_invites.dart';
@@ -88,7 +89,10 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(Future<void>.microtask(_reload));
+    unawaited(Future<void>.microtask(() async {
+      await _reload();
+      if (mounted) _syncPendingRoom(ref.read(roomStoreProvider));
+    }));
   }
 
   @override
@@ -105,10 +109,40 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     // sessão ou idade ficaram prontas depois de a tela abrir
     if (next.pendingInvite != null &&
         !identical(next.pendingInvite, previous?.pendingInvite)) {
+      if (_room || _dialog != null) {
+        setState(() {
+          _room = false;
+          _dialog = null;
+        });
+      }
       _say(null); // o aviso de antes não é da confirmação que se abre
     }
     if (next.ready && !next.busy && next.friends == null) {
       unawaited(Future<void>.microtask(_reload));
+    }
+  }
+
+  void _syncPendingRoom(RoomState next) {
+    final entry = next.pendingEntry;
+    if (entry == null) return;
+    final invites = next.invites;
+    if (invites == null) {
+      if (next.ready) {
+        unawaited(ref.read(roomStoreProvider.notifier).refreshInvites());
+      }
+      return;
+    }
+    if (invites is AsyncData<List<RoomInvite>?>) {
+      if (invites.value == null) {
+        ref.read(roomStoreProvider.notifier).dismissEntry(entry);
+        return;
+      }
+      if (!_room && mounted) {
+        setState(() {
+          _dialog = null;
+          _room = true;
+        });
+      }
     }
   }
 
@@ -341,6 +375,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   @override
   Widget build(BuildContext context) {
     ref.listen(socialStoreProvider, _onState);
+    ref.listen(roomStoreProvider, (previous, next) => _syncPendingRoom(next));
     final state = ref.watch(socialStoreProvider);
     final friends = state.friends;
     if (friends is AsyncData<FriendsSnapshot?>) {

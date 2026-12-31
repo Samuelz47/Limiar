@@ -201,6 +201,7 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
   _Page page = _Page.home;
   String? notice;
   Widget? popup;
+  RoomLinkEntry? _previewRequested;
   RoomStore get store => ref.read(roomStoreProvider.notifier);
   RoomState get state => ref.read(roomStoreProvider);
   @override
@@ -213,7 +214,7 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
       if (!mounted) return;
       final entry = state.pendingEntry;
       if (entry is RoomLinkEntry && state.preview == null) {
-        await store.loadPreview(entry);
+        await _ensurePreview(entry);
       }
       if (!mounted || ref.read(pushServicesProvider) == null) return;
       final push = ref.read(pushStoreProvider);
@@ -341,6 +342,16 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
     watch.close();
   }
 
+  /// Carrega a prévia de [entry] uma única vez, esperando qualquer ação anterior da sala.
+  Future<void> _ensurePreview(RoomLinkEntry entry, {bool force = false}) async {
+    if (!force && identical(_previewRequested, entry)) return;
+    _previewRequested = entry;
+    await idle();
+    if (!mounted || !identical(state.pendingEntry, entry)) return;
+    if (!force && state.preview != null) return;
+    await run(() async => await store.loadPreview(entry) != null);
+  }
+
   Future<void> preview() async {
     FocusScope.of(context).unfocus();
     final text = input.text.trim();
@@ -352,9 +363,7 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
     go(_Page.home);
     final entry = state.pendingEntry! as RoomLinkEntry;
     // O leitor de QR devolve o app ao primeiro plano, e a sala pode estar relendo.
-    await idle();
-    if (!mounted || !identical(state.pendingEntry, entry)) return;
-    await run(() async => await store.loadPreview(entry) != null);
+    await _ensurePreview(entry);
   }
 
   Future<void> createLink() async {
@@ -427,6 +436,18 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(roomStoreProvider, (previous, next) {
+      final entry = next.pendingEntry;
+      if (entry is RoomLinkEntry && !identical(entry, previous?.pendingEntry)) {
+        if (popup != null || notice != null) {
+          setState(() {
+            popup = null;
+            notice = null;
+          });
+        }
+        unawaited(_ensurePreview(entry));
+      }
+    });
     final s = ref.watch(roomStoreProvider);
     final room = s.room?.value;
     final entry = s.pendingEntry;
@@ -559,7 +580,7 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
       else if (entry is RoomLinkEntry)
         button(
           'Tentar de novo',
-          () => run(() async => await store.loadPreview(entry) != null),
+          () => unawaited(_ensurePreview(entry, force: true)),
         ),
       button('Agora não', () async {
         if (invite == null ||
