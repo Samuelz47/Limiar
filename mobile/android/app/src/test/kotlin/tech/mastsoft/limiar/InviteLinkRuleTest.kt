@@ -13,7 +13,8 @@ class InviteLinkRuleTest {
 
     @Test
     fun `buffer guarda último link válido, ignora hostil e consome uma única vez`() {
-        val buffer = InviteLinkBuffer()
+        var now = 1_000L
+        val buffer = InviteLinkBuffer { now }
         val first = "https://limiar.mastsoft.tech/amigo#$code"
         val second = "https://limiar.mastsoft.tech/sala/#$other"
 
@@ -25,6 +26,25 @@ class InviteLinkRuleTest {
         assertTrue(buffer.offer(first))
         assertTrue(buffer.offer(second))
         assertEquals(second, buffer.take())
+        assertNull(buffer.take())
+    }
+
+    @Test
+    fun `SEC-S1-143: buffer nativo vence em 10 min e rejeita diferença negativa de relógio`() {
+        var now = 5_000L
+        val buffer = InviteLinkBuffer { now }
+        val link = "https://limiar.mastsoft.tech/amigo#$code"
+
+        assertTrue(buffer.offer(link))
+        now += InviteLinkBuffer.TTL_MS - 1L
+        assertEquals(link, buffer.take())
+
+        assertTrue(buffer.offer(link))
+        now += InviteLinkBuffer.TTL_MS
+        assertNull(buffer.take())
+
+        assertTrue(buffer.offer(link))
+        now -= 1L
         assertNull(buffer.take())
     }
 
