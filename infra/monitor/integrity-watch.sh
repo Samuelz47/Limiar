@@ -198,40 +198,48 @@ for id in "${ids[@]}"; do
 done
 
 # --- push (S1-T14) ----------------------------------------------------------------------------------------------------
-# Só provedor, código de lista fixa e total saem daqui. A linha tem de ser a mensagem inteira do console (ou a do JSON).
+# Só provedor, código de lista fixa e total saem daqui. A linha inteira tem de ser a mensagem (console) ou um objeto JSON
+# com ela em `Message` (SEC-S1-60): texto que só a cita no meio de outra linha não conta. Aspas dentro de um valor JSON vêm
+# escapadas, então não forjam o `"Message":`.
 push_codes='Unauthorized|LoginRefused|Rejected|Unexpected'
 push_msg="Push (Ios|Android): falha ($push_codes), ([0-9]{1,12}) desde o "
-push_line="(^([^|\"]*\\|)?[[:space:]]*|\"Message\":[[:space:]]*\")$push_msg"
+push_console="^([^|\"]*\\|)?[[:space:]]*${push_msg}início[[:space:]]*\$"
+push_json="^([^|\"{]*\\|)?[[:space:]]*\\{(.*[{,])?[[:space:]]*\"Message\":[[:space:]]*\"${push_msg}in(í|\\\\u00[eE][dD])cio\""
 declare -A push_new=()
 while IFS= read -r line; do
   [[ $line =~ $push_msg ]] || continue
   push_new[${BASH_REMATCH[1]}.${BASH_REMATCH[2]}]=${BASH_REMATCH[3]}
-done < <(grep -E "$push_line" <<<"$logs" || true)
+done < <(grep -E -e "$push_console" -e "$push_json" <<<"$logs" || true)
+
+# Grava por .tmp + mv, como o pendente da INV-02: escrita que falha não trunca o que havia (SEC-S1-62).
+push_write() { printf '%s' "$2" > "$1.tmp" && mv -fT "$1.tmp" "$1" || log "aviso: não gravou $1"; }
 
 # Roda na saída, depois do alerta de fichas, sem mudar o exit.
 push_notify() {
-  local key at when line msg epoch pend=$state_dir/push.pending sent=$state_dir/push.sent
+  local key at msg epoch content pend=$state_dir/push.pending sent=$state_dir/push.sent
   local -A due=() last=()
   epoch=$(date -u +%s)
   if [[ -f $sent ]]; then
-    while IFS='=' read -r key at; do
+    while IFS='=' read -r key at || [[ -n $key ]]; do
       [[ $key =~ ^(Ios|Android)\.($push_codes)$ && $at =~ ^[0-9]{1,12}$ ]] && last[$key]=$at
     done < "$sent"
   fi
   if [[ -f $pend ]]; then
-    while IFS='=' read -r key at; do
+    while IFS='=' read -r key at || [[ -n $key ]]; do
       [[ $key =~ ^(Ios|Android)\.($push_codes)$ && $at =~ ^[0-9]{1,12}$ ]] && due[$key]=$at
     done < "$pend"
   fi
   for key in "${!push_new[@]}"; do
-    (( epoch - 10#${last[$key]:-0} < 3600 )) || due[$key]=${push_new[$key]}
+    # Data no futuro (relógio que voltou, arquivo mexido) não cala o aviso.
+    (( epoch >= 10#${last[$key]:-0} && epoch - 10#${last[$key]:-0} < 3600 )) || due[$key]=${push_new[$key]}
   done
   (( ${#due[@]} )) || return 0
   msg="AVISO PUSH [$name] falhas desde o boot da api: "
   for key in "${!due[@]}"; do msg+="${key/./\/}=${due[$key]} "; done
   msg+="(convite por notificação; sem fichas em risco; confira as chaves PUSH_*: infra/README.md, 'Social e push')"
   if [[ -n $channel ]] && ! telegram "$msg"; then
-    for key in "${!due[@]}"; do printf '%s=%s\n' "$key" "${due[$key]}"; done > "$pend" || log "aviso: não gravou $pend"
+    content=""; for key in "${!due[@]}"; do content+="$key=${due[$key]}"$'\n'; done
+    push_write "$pend" "$content"
     log "ERRO: o Telegram não aceitou o aviso de push ($why)"
     return 0
   fi
@@ -239,7 +247,8 @@ push_notify() {
   printf '%s %s\n' "$now" "$msg" >> "$alert_log" 2>/dev/null || log "aviso: não gravou $alert_log"
   command -v logger >/dev/null && logger -t limiar-integrity -p user.warning -- "$msg" || true
   for key in "${!due[@]}"; do last[$key]=$epoch; done
-  for key in "${!last[@]}"; do printf '%s=%s\n' "$key" "${last[$key]}"; done > "$sent" || log "aviso: não gravou $sent"
+  content=""; for key in "${!last[@]}"; do content+="$key=${last[$key]}"$'\n'; done
+  push_write "$sent" "$content"
   rm -f "$pend"
 }
 trap push_notify EXIT
