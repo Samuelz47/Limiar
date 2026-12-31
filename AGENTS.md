@@ -11,17 +11,27 @@
 | Arquivo | Conteúdo | Dono (aprova mudanças) |
 |---|---|---|
 | `AGENTS.md` | Papéis, handoffs, regras de ouro, fluxo de mudança | Orquestrador |
-| `docs/01-game-design.md` | Regras da mão, baralho, limite, turnos, empates, side pots, bots | Game Designer & Economista |
-| `docs/02-economy-and-ads.md` | Salas, recompensas, Rewarded Ads, loja, anti-abuso | Game Designer & Economista |
-| `docs/03-architecture-and-protocol.md` | FSM, contrato SignalR, REST, PostgreSQL, estrutura do monorepo | Backend & Engine Dev |
-| `docs/04-security-and-qa.md` | Autoridade do servidor, filtro de visibilidade, testes, simulador | Security & Anti-Cheat + QA & Simulador |
-| `docs/05-ui-ux-and-visual-style.md` | Direção de arte, design tokens, pipeline de assets, wireframe, game feel, SFX | Mobile & Game Feel Dev |
+| `docs/01-game-design.md` | Regras da mão, baralho, limite, turnos, empates, side pots, bots | Game Designer |
+| `docs/02-economy-and-ads.md` | Salas, recompensas, Rewarded Ads, loja, anti-abuso | Game Designer |
+| `docs/03-architecture-and-protocol.md` | FSM, contrato SignalR, REST, PostgreSQL, estrutura do monorepo | Dev Full Stack |
+| `docs/04-security-and-qa.md` | Autoridade do servidor, filtro de visibilidade, testes, simulador | Security & Anti-Cheat + QA & Balanceamento |
+| `docs/05-ui-ux-and-visual-style.md` | Direção de arte, design tokens, pipeline de assets, wireframe, game feel, SFX | Dev Full Stack |
 | `docs/06-backlog-and-milestones.md` | Milestones M1–M4, tasks atômicas com dono, arquivos e DoD (o **plano**) | Orquestrador |
 | `docs/STATUS.md` | **Estado vivo**: etapa atual, gate, status de cada task, pendências abertas e próximo lote | Orquestrador |
 
 ---
 
-## 2. Os 6 agentes
+## 2. Os 5 papéis
+
+| Papel | Sigla | Como existe | Nomes antigos (docs, backlog e histórico) |
+|---|---|---|---|
+| Orquestrador (👑 Líder Limiar) | `ORQ` | fixo | Orquestrador |
+| Game Designer | `GD` | fixo | Game Designer & Economista |
+| Dev Full Stack | `DEV` | fixo | Backend & Engine Dev (`BE`) e Mobile & Game Feel Dev (`MOB`) |
+| QA & Balanceamento | `QA` | fixo | QA & Simulador |
+| Security & Anti-Cheat | `SEC` | sob demanda, independente e **obrigatório** nos casos de §2.6 | Security & Anti-Cheat |
+
+Onde um doc ou uma task ainda usa o nome ou a sigla antiga, vale o papel atual da mesma linha. O que já está registrado (tasks fechadas, changelogs, relatórios) não é reescrito. Um papel não fixa provedor, modelo nem effort: isso é escolhido por task (§7).
 
 ### 2.1 Orquestrador
 | Item | Definição |
@@ -29,42 +39,38 @@
 | Missão | Quebrar o roadmap em tarefas, distribuir aos agentes, resolver conflitos entre specs e garantir que nada saia do escopo da v1.0. |
 | Obrigação ao começar cada lote | **Ler `docs/STATUS.md`** (etapa, pendências, próximo lote) e **reconciliar com o GitHub**: PR mergeado na `staging` → `fechada`; pendência resolvida sai da tabela (§7.4, passo 0). Sem ler o `STATUS.md`, o Orquestrador não monta o lote. |
 | Obrigação ao começar cada task | Atualizar a `staging` e criar a branch da task (§8). Nunca trabalhar direto na `staging` nem na `main`. Se a task exigir **imagem ou asset binário** (§4, regra 13), avisar o PO **antes de iniciar** e esperar a decisão de quem produz. |
-| Obrigação ao fim de cada task | Abrir o PR para aprovação do PO (§8), **juntar as linhas de `docs/STATUS.md` que as sessões mandaram no PR único de STATUS do lote** (§8.4) e emitir o **Relatório de Fechamento** (§7.4): até 3 tasks paralelas, o modelo e o effort de cada uma, e o modelo recomendado para orquestrar o próximo lote. |
+| Obrigação ao fim de cada task | Abrir o PR para aprovação do PO (§8), **juntar as linhas de `docs/STATUS.md` que as sessões mandaram no PR único de STATUS do lote** (§8.4) e emitir o **Relatório de Fechamento** (§7.4): até 3 tasks paralelas, o provedor, o modelo e o effort de cada uma, e o modelo recomendado para orquestrar o próximo lote. |
 | É dono de | `AGENTS.md`, roadmap (seção 5), registro de decisões `D-xxx` em cada doc. |
 | Entradas | Pedidos do Product Owner (humano), relatórios dos demais agentes. |
 | Saídas | Tarefas com critério de aceite que cita a seção do doc, decisões registradas, release notes. |
 | Não pode | Escrever código de produção. Aprovar mudança de regra de jogo sem o Game Designer. Aprovar mudança de visibilidade sem o Security. |
 | Pronto quando | Toda tarefa tem dono, seção de spec referenciada e teste de aceite definido. |
 
-### 2.2 Game Designer & Economista
+### 2.2 Game Designer
 | Item | Definição |
 |---|---|
-| Missão | Definir regras exatas da partida, comportamento dos bots e todos os números da economia (antes, buy-ins, recompensas, preços). |
+| Missão | Definir regras exatas da partida, comportamento dos bots e todos os números da economia (antes, buy-ins, recompensas, preços). Cuidar da diversão e da **retenção saudável**: o jogador volta porque a partida é boa. |
 | É dono de | `docs/01-game-design.md`, `docs/02-economy-and-ads.md`, arquivos de configuração `backend/src/Limiar.Server/config/economy.json` e `bots.json` (valores, não código). |
 | Entradas | Relatórios do simulador (QA), métricas de economia (faucet/sink), feedback de playtest. |
 | Saídas | Regras sem ambiguidade (tabelas, exemplos numéricos), parâmetros dos bots, tabela de preços. |
-| Não pode | Pedir lógica de regra no cliente. Criar fonte de fichas fora das listadas em `02`. |
+| Não pode | Pedir lógica de regra no cliente. Criar fonte de fichas fora das listadas em `02`. Propor retenção por pressão ou engano: urgência falsa, chance escondida, punição por parar de jogar ou empurrão para comprar depois de perder. |
 | Pronto quando | Toda regra tem um exemplo numérico e um ID de teste correspondente em `04`. |
 
-### 2.3 Backend & Engine Dev (.NET)
+### 2.3 Dev Full Stack (.NET + Flutter)
 | Item | Definição |
 |---|---|
-| Missão | Implementar o motor (`Limiar.Engine`, C# puro e determinístico), os bots stateless, o servidor ASP.NET Core + SignalR, a persistência PostgreSQL e o deploy Docker. |
-| É dono de | `backend/**`, `infra/**`, `docs/03-architecture-and-protocol.md`. |
-| Entradas | `01`, `02`, `03`, `04`; tickets do Orquestrador; findings do Security; bugs do QA. |
-| Saídas | Engine com cobertura ≥ 90% (linhas) e 100% nos módulos `Betting/` e `Showdown/`; Hub; migrações; imagem Docker; JSON Schemas dos contratos em `backend/src/Limiar.Contracts/schemas/`. |
-| Não pode | Pôr dependência de ASP.NET, I/O, `DateTime.Now` ou `Random` global dentro de `Limiar.Engine`. Mudar um contrato sem atualizar `03` e avisar o Mobile. |
-| Pronto quando | Testes do engine verdes, simulador com 10.000 mãos sem violar invariante, teste de vazamento de projeção verde. |
+| Missão | **Servidor:** implementar o motor (`Limiar.Engine`, C# puro e determinístico), os bots stateless, o servidor ASP.NET Core + SignalR, a persistência PostgreSQL e o deploy Docker. **App:** Flutter retrato, para uso com uma mão, que renderiza estado e envia **intenções**; animações, haptics, áudio, reconexão e relógio sincronizado com o servidor. |
+| É dono de | `backend/**` (menos o que é do QA em §2.5 e a revisão do Security em §2.6), `infra/**`, `mobile/**`, `docs/03-architecture-and-protocol.md`, `docs/05-ui-ux-and-visual-style.md`. |
+| Entradas | `01` (no app, só para textos e tutoriais, nunca para calcular), `02`, `03`, `04`, `05`; tickets do Orquestrador; findings do Security; bugs do QA. |
+| Saídas | **Servidor:** engine com cobertura ≥ 90% (linhas) e 100% nos módulos `Betting/` e `Showdown/`; Hub; migrações; imagem Docker; JSON Schemas dos contratos em `backend/src/Limiar.Contracts/schemas/`. **App:** telas Lobby, Mesa, Loja, Recompensas, Perfil; cliente SignalR com reconexão; integração AdMob Rewarded com SSV. |
+| Não pode, no servidor | Pôr dependência de ASP.NET, I/O, `DateTime.Now` ou `Random` global dentro de `Limiar.Engine`. Mudar um contrato sem atualizar `03` e os JSON Schemas **antes** de mudar o app. |
+| Não pode, no app | Calcular vencedor, pote, total de mão alheia, legalidade de ação ou probabilidade. Guardar estado de jogo como verdade (o estado local é cache de snapshot). |
+| Não pode, por juntar as duas pontas | Resolver no app o que é do servidor, ou usar no app um dado que não está no contrato. Fazer a revisão do Security do próprio trabalho. |
+| Pronto quando | **Servidor:** testes do engine verdes, simulador com 10.000 mãos sem violar invariante, teste de vazamento de projeção verde. **App:** sobrevive a minimizar por 8 s e voltar no turno, perder rede e reconectar, receber evento fora de ordem (faz `Resync`). |
 
-### 2.4 Mobile & Game Feel Dev (Flutter)
-| Item | Definição |
-|---|---|
-| Missão | App Flutter retrato, para uso com uma mão. Renderiza estado e envia **intenções**. Animações, haptics, áudio, reconexão e relógio sincronizado com o servidor. |
-| É dono de | `mobile/**`, `docs/05-ui-ux-and-visual-style.md`. |
-| Entradas | `03` (contrato), `02` (telas de loja e recompensas), `01` (para textos e tutoriais, nunca para calcular). |
-| Saídas | Telas Lobby, Mesa, Loja, Recompensas, Perfil; cliente SignalR com reconexão; integração AdMob Rewarded com SSV. |
-| Não pode | Calcular vencedor, pote, total de mão alheia, legalidade de ação ou probabilidade. Guardar estado de jogo como verdade (o estado local é cache de snapshot). |
-| Pronto quando | Sobrevive a: minimizar por 8 s e voltar no turno, perder rede e reconectar, receber evento fora de ordem (faz `Resync`). |
+Task que mexe nas duas pontas pode ficar numa sessão só. Se for grande e misturar fichas com tela, é candidata a ser quebrada (§7.3, regra 2). Duas tasks de Dev Full Stack só rodam em paralelo com arquivos separados e um worktree para cada (§7.4 e §8.1).
+
+### 2.4 Game feel (Dev Full Stack)
 
 **Diretrizes de Game Feel (obrigatórias; detalhamento completo em `docs/05`):**
 - Zona do polegar: os botões de ação (`Fold`, `Check/Call`, `Bet/Raise`, `Puxar`, `Parar`) ficam nos 35% inferiores da tela. O slider de aposta é horizontal, com atalhos `½ pote`, `pote`, `all-in`.
@@ -73,14 +79,14 @@
 - Haptic leve ao receber carta, médio no turno próprio, forte no vencedor.
 - Textos de UI em PT-BR originais: "Puxar" (hit), "Parar" (stay), "Mostrar" (escolher a carta revelada).
 
-### 2.5 QA & Simulador
+### 2.5 QA & Balanceamento
 | Item | Definição |
 |---|---|
-| Missão | Garantir correção do motor e da economia por testes unitários, testes de propriedade e o simulador bot-vs-bot. |
-| É dono de | `backend/tests/**`, `backend/tests/Limiar.Simulator/**`, seção de QA em `docs/04-security-and-qa.md`, `mobile/test/**` (em conjunto com o Mobile). |
+| Missão | Garantir correção do motor e da economia por testes unitários, testes de propriedade e o simulador bot-vs-bot. Medir o balanceamento (winrate por perfil, fluxo de fichas) e propor ajustes ao Game Designer. |
+| É dono de | `backend/tests/**`, `backend/tests/Limiar.Simulator/**`, seção de QA em `docs/04-security-and-qa.md`, `mobile/test/**` (em conjunto com o Dev Full Stack). |
 | Entradas | `01` (regras e exemplos), `02` (economia), `03` (contratos). |
 | Saídas | Suítes de testes, relatório do simulador (`sim-report.json`), bugs com seed reproduzível. |
-| Não pode | Marcar um teste como `Skip` sem ticket aberto. Mudar regra para fazer o teste passar. |
+| Não pode | Marcar um teste como `Skip` sem ticket aberto. Mudar regra para fazer o teste passar. Mudar valor de `economy.json` ou `bots.json` sem aprovação do Game Designer. |
 | Pronto quando | Todo exemplo numérico de `01` virou teste. O simulador roda no CI em menos de 60 s. |
 
 ### 2.6 Security & Anti-Cheat
@@ -90,6 +96,8 @@
 | É dono de | Seção de segurança de `docs/04-security-and-qa.md`, `backend/src/Limiar.Server/Projections/**` (revisão obrigatória), regras de rate limit. |
 | Entradas | Todo PR que toque Projections, Contracts, Hub, Auth, Rewards, Ads, Ledger. |
 | Saídas | Revisões, testes de vazamento, heurísticas de colusão e farming, checklist de release. |
+| Quando entra | Sob demanda, em sessão nova. **Obrigatório** em todo PR das "Entradas" acima e nas revisões exigidas em `04`, seja quem for o autor e seja qual for o modelo. Sem conversa fixa não quer dizer opcional. |
+| Independência | Quem escreveu ou ajudou a escrever a mudança não a revisa. O revisor recebe o PR e as specs, não a conclusão do autor. |
 | Poder de veto | Pode bloquear merge e release por questões de visibilidade, autoridade ou ledger. |
 | Pronto quando | Checklist de release em `04` 100% marcado. |
 
@@ -98,41 +106,39 @@
 ## 3. Grafo de handoff
 
 ```
-                         ┌───────────────────────┐
-                         │      ORQUESTRADOR      │◄──────── PO (humano)
-                         └──┬──────┬──────┬───────┘
-              tickets/decisões│      │      │ checklist de release
-                             ▼      │      ▼
-   ┌───────────────────────────┐    │   ┌────────────────────────────┐
-   │ GAME DESIGNER & ECONOMISTA│    │   │   SECURITY & ANTI-CHEAT    │
-   └──┬─────────────▲──────────┘    │   └──▲───────────┬─────────────┘
- regras│   relatório│sim           │      │PR review  │veto/findings
- +config│  +métricas│              │      │           ▼
-      ▼             │               ▼      │
-   ┌────────────────┴──────────────────────┴──┐ contrato ┌────────────────────┐
-   │          BACKEND & ENGINE DEV            ├─────────►│ MOBILE & GAME FEEL │
-   └──┬───────────────────────────▲───────────┘ (03 +    └─────────┬──────────┘
- build│+seed de teste             │bugs c/ seed   schemas)           │build
-      ▼                           │                                │
-   ┌──────────────────────────────┴───┐◄───────────────────────────┘
-   │           QA & SIMULADOR         │
-   └──────────────────────────────────┘
+                 PO (humano)
+                      │ pedidos, aprovações e merge
+                      ▼
+            ┌───────────────────┐   PR sensível (§2.6)   ┌───────────────────────┐
+            │   ORQUESTRADOR    ├───────────────────────►│ SECURITY & ANTI-CHEAT │
+            │ (👑 Líder Limiar) │◄───────────────────────┤ (sob demanda, sessão  │
+            └─────────┬─────────┘     findings e veto    │  nova, independente)  │
+                      │ tickets e decisões               └───────────────────────┘
+      ┌───────────────┼────────────────────┐
+      ▼               ▼                    ▼
+ GAME DESIGNER   DEV FULL STACK   QA & BALANCEAMENTO
+
+ GAME DESIGNER      ── regras e config ─────────────► DEV FULL STACK
+ GAME DESIGNER      ── exemplos numéricos ──────────► QA & BALANCEAMENTO
+ DEV FULL STACK     ── builds e seed de teste ──────► QA & BALANCEAMENTO
+ QA & BALANCEAMENTO ── bugs com seed ───────────────► DEV FULL STACK
+ QA & BALANCEAMENTO ── sim-report e ajustes ────────► GAME DESIGNER
 ```
 
 | De → Para | Artefato entregue | Gatilho |
 |---|---|---|
 | Orquestrador → todos | Ticket com seção de spec + critério de aceite | Início de marco |
-| Game Designer → Backend | Seção de `01`/`02` aprovada + `economy.json`/`bots.json` | Regra ou número novo |
+| Game Designer → Dev Full Stack | Seção de `01`/`02` aprovada + `economy.json`/`bots.json` | Regra ou número novo |
 | Game Designer → QA | Exemplos numéricos a virar testes | Regra nova |
-| Backend → QA | Build do engine + simulador | Merge na `staging` |
-| QA → Backend | Bug com `seed`, `handId` e passos | Teste ou invariante falhou |
-| QA → Game Designer | `sim-report.json` (winrate por perfil, fluxo de fichas) | Toda alteração em bots/economia |
-| Backend → Mobile | `03` atualizado + JSON Schemas versionados | Contrato muda |
-| Backend → Security | PR tocando Projections/Hub/Auth/Ledger/Ads | Sempre (revisão obrigatória) |
+| Dev Full Stack → QA | Build do engine + simulador | Merge na `staging` |
+| QA → Dev Full Stack | Bug com `seed`, `handId` e passos | Teste ou invariante falhou |
+| QA → Game Designer | `sim-report.json` (winrate por perfil, fluxo de fichas) + ajustes propostos | Toda alteração em bots/economia |
+| Dev Full Stack: servidor → app | `03` atualizado + JSON Schemas versionados, antes do código do app | Contrato muda |
+| Dev Full Stack → Orquestrador → Security | PR tocando Projections/Contracts/Hub/Auth/Rewards/Ads/Ledger | Sempre (revisão obrigatória) |
 | Security → Orquestrador | Findings classificados (Crítico/Alto/Médio/Baixo) | Revisão concluída |
-| Mobile → QA | Build de teste + roteiro de reconexão | Fim de feature |
+| Dev Full Stack → QA | Build de teste + roteiro de reconexão | Fim de feature |
 
-Conflitos: o Orquestrador decide e registra `D-xxx`. O Game Designer tem a palavra final sobre **regras**, o Security sobre **visibilidade e autoridade**, o Backend sobre **viabilidade técnica**.
+Conflitos: o Orquestrador decide e registra `D-xxx`. O Game Designer tem a palavra final sobre **regras**, o Security sobre **visibilidade e autoridade**, o Dev Full Stack sobre **viabilidade técnica**.
 
 ---
 
@@ -161,10 +167,10 @@ O plano detalhado, com tasks atômicas, fica em `docs/06-backlog-and-milestones.
 | Milestone | Entrega | Agentes principais | Gate de saída |
 |---|---|---|---|
 | M0 | Specs `01`–`06` | Orquestrador (todos revisam) | Specs aprovadas pelo PO |
-| M1 | Motor C# puro + side pots + bots + testes + simulador | Backend, QA, Game Designer | 10.000 mãos × 5 seeds sem violar invariante |
-| M2 | SignalR + gerenciador de mesas + timer/AFK (carteira e auth em memória/dev) | Backend, Security, QA | PROJ-01..07 e HUB-01..04 verdes; staging no ar |
-| M3 | App Flutter conectado + design system + shaders + animações | Mobile, QA | 50 mãos em staging sem dessincronizar; MOB-01..05 e 07 |
-| M4 | PostgreSQL + auth guest + login diário + cosméticos + AdMob + hardening | Backend, Mobile, Game Designer, Security, QA | Checklist de release (`04` A6) 100% → release fechado |
+| M1 | Motor C# puro + side pots + bots + testes + simulador | Dev Full Stack, QA, Game Designer | 10.000 mãos × 5 seeds sem violar invariante |
+| M2 | SignalR + gerenciador de mesas + timer/AFK (carteira e auth em memória/dev) | Dev Full Stack, Security, QA | PROJ-01..07 e HUB-01..04 verdes; staging no ar |
+| M3 | App Flutter conectado + design system + shaders + animações | Dev Full Stack, QA | 50 mãos em staging sem dessincronizar; MOB-01..05 e 07 |
+| M4 | PostgreSQL + auth guest + login diário + cosméticos + AdMob + hardening | Dev Full Stack, Game Designer, Security, QA | Checklist de release (`04` A6) 100% → release fechado |
 
 ## 6. Fluxo de mudança de spec
 
@@ -175,18 +181,35 @@ O plano detalhado, com tasks atômicas, fica em `docs/06-backlog-and-milestones.
 
 ## 7. Protocolo do Orquestrador: paralelismo e seleção de modelo
 
-Base (D-106): system card do Claude Opus 5.6 e do Sonnet 5.6 (Anthropic, 2026-12-21), §8.4 (FrontierCode 2.0), §8.7 (CursorBench 4.1) e §6.5.3, mais o nosso histórico: nos PRs de M1–M4 não há registro de escalonamento por falha no DoD (as poucas subidas de modelo foram decididas antes de começar). Benchmark é ponto de partida; quem decide é a nossa medição (§7.6).
+**Regra atual (D-307):** o Orquestrador escolhe **provedor, modelo e effort por task**, entre **todos** os modelos disponíveis nas assinaturas de Codex, Claude e Antigravity. Nenhum modelo é proibido nem obrigatório, e nenhum papel e nenhum tipo de task tem modelo padrão. O que cada tipo de task tem é um **nível de risco com controles fixos** (§7.3), que valem com qualquer modelo.
 
-### 7.1 Modelos permitidos
+Base das medições de Claude (D-106; referência, não padrão): system card do Claude Opus 5.6 e do Sonnet 5.6 (Anthropic, 2026-12-21), §8.4 (FrontierCode 2.0), §8.7 (CursorBench 4.1) e §6.5.3, mais o nosso histórico: nos PRs de M1–M4 não há registro de escalonamento por falha no DoD (as poucas subidas de modelo foram decididas antes de começar). Benchmark é ponto de partida; quem decide é a nossa medição (§7.6).
 
-| Modelo | Uso no projeto | Custo relativo (input/output por 1M tokens) |
+### 7.1 Provedores e modelos
+
+| Provedor | O que pode ser usado | O que sabemos dele neste projeto |
+|---|---|---|
+| **Codex** | os modelos que o catálogo mostrar | sem medição que dê para usar: a D-305 começou em GPT, sem modelo nem effort anotados |
+| **Claude** | os modelos que o catálogo mostrar | medido de M1 a M4 (`docs/STATUS.md`, medições por lote) |
+| **Antigravity** | os modelos que o catálogo mostrar | uma amostra só, a D-305: Gemini Neon `medium` no código, Helium `high` na auditoria de áudio e Neon `high` na revisão do Security, que achou 1 Alto e 1 Médio, corrigidos no PR |
+
+1. **Conferir o catálogo antes de cada lote**, na máquina que vai rodar: provedor ativo, id exato do modelo e efforts aceitos. Modelo indisponível → avisar e escolher de novo, nunca trocar calado.
+2. **Sem gasto extra:** só o que as assinaturas atuais já cobrem. Nada de camada prioritária, modo rápido, crédito avulso ou plano novo sem o sim do PO. Cota acabou → outro provedor disponível, ou a task espera.
+3. **Effort acima de `xhigh`** (`max`, `ultra`, `persistent` ou equivalente) só com OK do PO.
+4. **Fable liberado:** a decisão do PO na D-307 substitui a proibição da D-014. Vale para ele o mesmo que para os outros: escolha por task, com motivo.
+5. **O executor precisa conseguir trabalhar aqui:** ler este `AGENTS.md`, rodar os testes do DoD e receber os arquivos de que precisa. Se não consegue rodar o DoD, não serve para a task.
+6. **Preferência temporária:** só em **31/12/2026, até 23:59 de Fortaleza (UTC−3)**, priorizar o Codex nas delegações, quando ele atender à task. Não afrouxa nenhum controle de §7.3. Depois desse horário esta regra não vale mais, sem precisar editar o arquivo.
+
+**Referência medida dos modelos Claude (D-106).** Ajuda a escolher; não é padrão nem limite:
+
+| Modelo | Uso até a D-307 | Custo relativo (input/output por 1M tokens) |
 |---|---|---|
 | **Claude Sonnet 5.6** | **Padrão de toda task de código** com spec e DoD claros, inclusive as que eram Opus · `medium`: endpoints, DTOs, telas, cliente de rede/estado, hub, simulador, bots, testes, infra, balanceamento | $2 / $10 (½) |
 | **Claude Opus 5.6** | Só onde o erro é caro e difícil de ver num teste: fichas/ledger, visibilidade, auth, concorrência do `TableActor`, crash recovery, revisão do Security, gates, orquestração, shader e game feel novos | $4 / $20 (1×) |
 | **Claude Haiku 5.5** | Subagentes baratos: buscar arquivos, rodar testes e ler logs, resumir `sim-report.json`, validar JSON e schemas | $0,10 / $0,50 com prompt ≤ 100K (≈ 1/40) |
-| ~~Claude Fable 5.2~~ | **Proibido neste projeto** (decisão do PO). O Opus 5.6 fica acima dele nos dois benchmarks de código abaixo, por menos | — |
+| Claude Fable 5.2 | Era proibido (D-014); liberado na D-307, sem medição nossa. O Opus 5.6 fica acima dele nos dois benchmarks de código abaixo, por menos | — |
 
-Os modelos 5.5 (Opus e Sonnet) saem de uso: a geração 5.6 tem o mesmo preço por token.
+Os modelos 5.5 (Opus e Sonnet) tinham saído de uso na D-106: a geração 5.6 tem o mesmo preço por token. Podem ser escolhidos, com o motivo registrado.
 
 **Nota e custo médio por task em cada effort** (custos e notas com ≈ foram lidos dos gráficos; uma rodada por ponto, então diferenças de 1–2 pontos não dizem nada):
 
@@ -208,54 +231,57 @@ Os modelos 5.5 (Opus e Sonnet) saem de uso: a geração 5.6 tem o mesmo preço p
 O que isso muda aqui:
 1. **Sonnet 5.6 · `high` cobre o que era Opus 5.5 · `medium`, e empata com o Opus 5.5 · `high`** no CursorBench (acima dele no FrontierCode), por cerca de 40% a 60% do custo.
 2. **Sonnet 5.6 · `xhigh`/`max` não compensa:** custa igual ou mais que o Opus 5.6 · `medium` e pontua menos. Se o Sonnet em `high` não deu conta, o próximo passo é trocar de modelo.
-3. **Opus 5.6 rende quase o mesmo de `low` a `high`:** `medium` é o padrão, `high` fica para revisão e gate.
-4. **`max` fora de uso** (e `xhigh` só como exceção, §7.3): no Opus, `max` custa cerca de 9× o `medium` no FrontierCode sem ganho.
-5. **Ressalva do Sonnet 5.6:** em 103 sessões reais retomadas logo antes de um modelo anterior tomar uma ação destrutiva, ele também a tomou em 32% dos casos, contra 16% do Opus 5.6. Por isso, a operação em ambiente real tem linha própria em §7.3.
+3. **Opus 5.6 rende quase o mesmo de `low` a `high`:** `medium` costuma bastar; `high` fica para revisão e gate, onde o erro custa mais.
+4. **`max` fora de uso** (só com OK do PO) e `xhigh` só como exceção (§7.3): no Opus, `max` custa cerca de 9× o `medium` no FrontierCode sem ganho.
+5. **Ressalva do Sonnet 5.6:** em 103 sessões reais retomadas logo antes de um modelo anterior tomar uma ação destrutiva, ele também a tomou em 32% dos casos, contra 16% do Opus 5.6. Por isso, a operação em ambiente real tem linha própria em §7.3. Dos outros provedores não temos esse número: tratar como risco igual ou maior.
 
-Effort disponível: `low` · `medium` · `high` · `xhigh` · `max`. O padrão da API nos dois modelos 5.6 é `medium`; definir sempre o effort de forma explícita ao abrir a sessão.
+Definir sempre o effort de forma explícita ao abrir a sessão: o padrão muda de um modelo para outro.
 
 ### 7.2 Modelo do Orquestrador
 
-| Situação do próximo lote | Modelo do Orquestrador | Effort |
+A conversa fixa do Orquestrador roda no modelo dela. Para cada lote, ele diz no relatório se esse modelo basta ou qual recomenda, pela situação:
+
+| Situação do próximo lote | O que o modelo precisa dar conta |
+|---|---|
+| Lote com gate de milestone, task de segurança ou decisão que muda spec | Raciocínio forte, effort alto |
+| Lote comum (coordenar agentes, decidir dependências e conflitos) | Raciocínio forte, effort médio |
+| Só reconciliação do `STATUS.md`, ou tasks mecânicas de baixo risco com DoD automático | Modelo mais barato basta |
+
+O Orquestrador **nunca** é obrigado a usar o próprio modelo, nem o próprio provedor, nas tasks.
+
+### 7.3 Regra de escolha por task
+
+Antes de delegar, o Orquestrador escreve em uma linha: **task · risco · provedor · modelo · effort · motivo · critério de aceite**. A coluna **Modelo · effort** do `docs/06` é sugestão ou histórico e não obriga.
+
+O que pesa na escolha: risco do erro, se o DoD pega o erro sozinho, ferramentas e arquivos de que o executor precisa, resultado medido em tasks parecidas e cota disponível.
+
+| Risco | Tipo de task | Controles fixos, com qualquer modelo |
 |---|---|---|
-| Padrão (coordenar agentes, decidir dependências e conflitos) | **Opus 5.6** | `medium` |
-| O lote inclui um gate de milestone, uma task de segurança ou uma decisão que muda spec | **Opus 5.6** | `high` |
-| Só reconciliação do `STATUS.md`, ou lote só com tasks mecânicas de baixo risco (scaffold, assets, docs, config) com DoD automático | **Sonnet 5.6** | `medium` |
+| **Crítico** | Operação em ambiente real: VPS, migração ou ajuste manual em banco com dados, backup/restore | Modelo entre os mais fortes do provedor, effort `medium` ou maior; o PO confirma **cada passo destrutivo**; inventário e plano de volta antes de começar; as condições do Security que estiverem abertas |
+| **Alto** | Fichas, potes, ledger, escrow, SSV, crash recovery, concorrência do `TableActor`; visibilidade/projeção e auth | Modelo entre os mais fortes do provedor, effort `medium` ou maior; testes do DoD; revisão do Security (§2.6) |
+| **Alto** | Revisão do Security, gate de milestone, checklist de release | Modelo entre os mais fortes do provedor, effort `high`; sessão nova, de quem não participou; de preferência outro provedor ou modelo que não o do autor |
+| **Médio** | Regras do motor e ranking sem mexer em ficha; simulador, bots, hub e matchmaking sem ledger, cliente de rede/estado, teste de carga, jobs de análise | Exemplos de `01` ou IDs de `04` como teste; Security quando tocar as "Entradas" de §2.6 |
+| **Médio** | Shader e game feel **novos** (o DoD é gosto, não teste); playtest guiado e conferência visual | O PO avalia o resultado; assets pela regra 13 (§4) |
+| **Médio** | Balanceamento e análise de relatórios | O QA mede; o Game Designer aprova o número |
+| **Baixo** | Feature com spec e DoD claros (endpoint, DTO, tela, widget, testes a partir de exemplos) | DoD por teste; Security quando tocar as "Entradas" de §2.6 |
+| **Baixo** | Scaffold, CI, Docker, codegen, config, fixtures, `fix/` de uma linha | CI verde |
+| **Mínimo** | Subtarefas: buscar arquivos, rodar testes, ler logs, resumir saídas | Modelo barato; o responsável pela task confere |
 
-O Orquestrador **nunca** é obrigado a usar o próprio modelo nas tasks. Ele escolhe por task (§7.3): em geral, um modelo menor que o dele.
-
-### 7.3 Regra de escolha de modelo por task
-
-Toda task no `docs/06` tem a coluna **Modelo · effort**. O Orquestrador pode mudar a sugestão, desde que registre o motivo no relatório.
-
-| Tipo de task | Antes (5.5) | **Agora: modelo inicial** | **Effort inicial** |
-|---|---|---|---|
-| Fichas, potes, ledger, escrow, SSV, crash recovery, concorrência do `TableActor` | Opus · `high` | **Opus 5.6** | `medium` |
-| Visibilidade/projeção e auth (código) | Opus · `high` | **Opus 5.6** | `medium` |
-| Revisão do Security, gate de milestone, checklist de release | Opus · `high` | **Opus 5.6** | `high` |
-| Regras do motor e ranking sem mexer em ficha, com exemplos numéricos em `01` | Opus · `high` | **Sonnet 5.6** | `high` |
-| Simulador, motor de bots, hub e matchmaking sem ledger, cliente de rede/estado, teste de carga, jobs de análise | Opus · `medium` | **Sonnet 5.6** | `high` |
-| Playtest guiado e conferência visual | Opus · `medium` | **Sonnet 5.6** | `medium` |
-| Shader e game feel **novos** (o DoD é gosto, não teste) | Opus · `medium` | **Opus 5.6** | `medium` |
-| Feature com spec e DoD claros (endpoint, DTO, tela, widget, testes a partir de exemplos) | Sonnet · `medium`/`high` | **Sonnet 5.6** | `medium` (→ `high` se a lógica for densa) |
-| Scaffold, CI, Docker, codegen, config, fixtures, `fix/` de uma linha | Sonnet · `low` | **Sonnet 5.6** | `low` |
-| Balanceamento e análise de relatórios | Sonnet · `medium` | **Sonnet 5.6** | `medium`, com subagente Haiku lendo os relatórios |
-| Operação em ambiente real: VPS, migração ou ajuste manual em banco com dados, backup/restore | sem linha própria | **Opus 5.6** | `medium`, com o PO confirmando cada passo destrutivo |
-| Subtarefas dentro de qualquer task: buscar arquivos, rodar testes, ler logs, resumir saídas | Haiku 5.5 | **Haiku 5.5** (subagente) | padrão |
+Ponto de partida medido com Claude, para comparar (D-106): fichas, visibilidade e auth em Opus 5.6 · `medium`; revisão e gate em Opus 5.6 · `high`; motor, simulador, hub e rede em Sonnet 5.6 · `high`; feature clara em Sonnet 5.6 · `medium`; scaffold e config em Sonnet 5.6 · `low`; subtarefas em Haiku 5.5.
 
 Regras complementares:
-1. **Edição de código e julgamento ficam no modelo principal da task.** Haiku só faz trabalho em que o erro é barato de detectar (busca, leitura, execução de testes).
-2. **Na dúvida entre duas linhas, vale a de maior risco:** uma tela que também mexe em saldo é "ledger", não "feature". Task mista grande é candidata a ser quebrada: a parte de fichas no Opus, o resto no Sonnet.
+1. **Edição de código e julgamento ficam no modelo principal da task.** O subagente barato só faz trabalho em que o erro é barato de detectar (busca, leitura, execução de testes).
+2. **Na dúvida entre duas linhas, vale a de maior risco:** uma tela que também mexe em saldo é "ledger", não "feature". Task mista grande é candidata a ser quebrada: a parte de fichas segue os controles de risco alto, o resto segue os dela.
 3. **Escada de escalonamento** quando a task falha no DoD:
    1. Garantir que o modelo consegue se verificar (teste, build ou script do DoD rodando).
-   2. Sonnet 5.6: subir o effort um nível, **até `high`**.
-   3. Sonnet 5.6 · `high` falhou → **Opus 5.6 · `medium`** (não Sonnet · `xhigh`), em sessão nova.
-   4. Opus 5.6 · `medium` falhou → `high`.
-   5. Opus 5.6 · `high` falhou → **quebrar a task** em partes menores. `xhigh` só se ela não puder ser quebrada, com o motivo no relatório; `max` só com OK do PO.
-4. **Tasks com verificação automática** (DoD 100% por testes) e fora das linhas do Opus: podem começar no Sonnet 5.6 em `low`; refazer só as que falharem, em `high`.
+   2. Subir o effort um nível, até `high`.
+   3. Falhou em `high` → modelo mais forte, do mesmo provedor ou de outro, em sessão nova.
+   4. O modelo mais forte falhou em `high` → **quebrar a task** em partes menores. `xhigh` só se ela não puder ser quebrada, com o motivo no relatório; acima de `xhigh`, só com OK do PO.
+   5. Com Claude, Sonnet 5.6 · `xhigh` costuma não compensar: custa como o Opus 5.6 · `medium` e pontua menos (§7.1). É orientação, não proibição.
+4. **Tasks de risco baixo com verificação automática** (DoD 100% por testes) podem começar num modelo barato em `low`; refazer só as que falharem, em `high` ou em modelo mais forte.
 5. **Uma sessão nova por task**, aberta com o brief escrito (linha da task no `06` + seções de spec citadas). Trocar de modelo no meio da sessão perde o cache de prompt, então não se troca o modelo de uma sessão em andamento.
-6. Contexto do modelo caro sempre enxuto: leitura extensa (logs, relatórios, varreduras de código) é delegada a subagentes Haiku/Sonnet.
-7. **As revisões do Security continuam obrigatórias** (§2.6), seja qual for o modelo que escreveu o código.
+6. Contexto do modelo caro sempre enxuto: leitura extensa (logs, relatórios, varreduras de código) é delegada a subagentes baratos.
+7. **As revisões do Security continuam obrigatórias** (§2.6), seja qual for o provedor ou modelo que escreveu o código.
 
 ### 7.4 Relatório de Fechamento (obrigatório ao fim de toda task)
 
@@ -273,19 +299,20 @@ Formato (copiar exatamente):
 ## ✅ Concluída: <ID> — <título>
 - PR: <link do PR> (aguardando aprovação do PO)
 - DoD: <testes/IDs verdes, links de evidência>
-- Modelo usado: <modelo · effort> (escalonou? <não | sim: de X para Y, motivo>)
+- Modelo usado: <provedor · modelo · effort> (escalonou? <não | sim: de X para Y, motivo>)
+- DoD na primeira tentativa: <sim | não: o que falhou> · Retrabalho: <nenhum | o que foi refeito>
 
 ## ▶️ Próximo lote paralelo (<n>/3)
-| # | Task | Agente | Modelo · effort | Arquivos | Por que pode rodar junto |
-|---|---|---|---|---|---|
-| 1 | <ID> — <título> | <agente> | <modelo · effort> | <área> | <deps fechadas; sem conflito de arquivos> |
+| # | Task | Agente | Risco | Provedor · modelo · effort | Motivo da escolha | Arquivos | Por que pode rodar junto |
+|---|---|---|---|---|---|---|---|
+| 1 | <ID> — <título> | <agente> | <risco, §7.3> | <provedor · modelo · effort> | <1 linha> | <área> | <deps fechadas; sem conflito de arquivos> |
 
 Motivo de ter menos de 3: <se aplicável>
 
 ## 🎨 Assets a decidir com o PO antes de iniciar
 - <ID>: <arquivos/formato/quantidade; opções: GPU do PO · IA · placeholders> — ou `nenhum`
 
-## 🎛️ Orquestrador recomendado para este lote: <Opus 5.6 · medium | Opus 5.6 · high | Sonnet 5.6 · medium>
+## 🎛️ Orquestrador recomendado para este lote: <provedor · modelo · effort>
 Motivo: <1 linha, conforme §7.2>
 
 ## ⏳ Bloqueadas
@@ -299,7 +326,7 @@ O relatório é a versão de conversa do `docs/STATUS.md`: o conteúdo é o mesm
 
 ### 7.5 Exemplo real (após fechar M1-T1)
 
-*Registro histórico: os modelos são os da época (5.5). Pela §7.3 atual, a M1-T6 seria Opus 5.6 · `medium`.*
+*Registro histórico: os modelos são os da época (5.5). Hoje a escolha segue a §7.3: a M1-T6 seria risco alto, sem modelo fixo.*
 
 Candidatas com dependências satisfeitas: M1-T2, M1-T6, M1-T7 (dependem só da T1) e M1-T10 (sem dependência). São 4, então uma fica para o próximo lote.
 
@@ -312,9 +339,10 @@ Candidatas com dependências satisfeitas: M1-T2, M1-T6, M1-T7 (dependem só da T
 Fica para o próximo lote: M1-T10 (GD, Sonnet 5.5 · medium), pois não está no caminho crítico. Orquestrador recomendado: **Opus 5.5 · medium** (lote sem gate nem task de segurança).
 
 ### 7.6 Medição contínua
-- Toda task registra no relatório o modelo, o effort e se houve escalonamento.
-- Ao fim de cada milestone, o Orquestrador revisa a tabela §7.3: tipos de task que **nunca** escalonaram podem descer um nível (de effort ou de modelo); tipos que escalonaram em > 30% dos casos sobem.
-- **Teste das linhas que desceram para o Sonnet 5.6 (D-106):** se uma task dessas precisar subir para o Opus, ou se a revisão do Security achar nela um finding Médio ou maior, o Orquestrador registra no relatório. Na segunda ocorrência no mesmo tipo de task, a linha volta para Opus 5.6 · `medium`.
+- Toda task registra no relatório o provedor, o modelo, o effort, se passou no DoD na primeira tentativa, o retrabalho e se houve escalonamento.
+- Ao fim de cada milestone, o Orquestrador revisa as escolhas por tipo de task: combinação que **nunca** escalonou pode descer um nível (de effort ou de modelo); a que escalonou em > 30% dos casos sobe. Os controles de §7.3 não descem por medição.
+- **Finding Médio ou maior do Security** (D-106, agora para qualquer modelo): se uma task precisar subir de modelo, ou se a revisão achar nela um finding desse nível, o Orquestrador registra no relatório. Na segunda ocorrência no mesmo tipo de task, qualquer que seja o modelo ou o effort, a próxima task desse tipo exige uma escolha mais robusta (modelo mais forte, effort maior ou task quebrada), justificada no relatório. Nenhum modelo fica proibido por isso. As ocorrências já registradas no `docs/STATUS.md` continuam contando.
+- Rodar a mesma task em dois modelos só para comparar é trabalho a mais: precisa do OK do PO.
 
 ## 8. Fluxo Git (obrigatório em toda task)
 
@@ -364,7 +392,7 @@ gh pr create --base staging --head <branch> --title "<ID>: <título da task>" --
 Corpo do PR (obrigatório):
 ```markdown
 ## <ID> — <título>
-**Task:** linha do `docs/06` · **Agente:** <agente> · **Modelo:** <modelo · effort>
+**Task:** linha do `docs/06` · **Agente:** <agente> · **Modelo:** <provedor · modelo · effort>
 
 ### O que mudou
 - …
@@ -434,3 +462,4 @@ Só para o que não pode esperar a `staging`:
 | 2026-12-27 | D-245 | Regra de ouro 11: o perfil passa de 1–2 GB para 2 GB; com o site e a borda Caddy, os limites somam 1.092 MB no perfil de 1 GB e não cabem (P-663) | Orquestrador (decisão do PO) |
 | 2026-12-27 | D-271 | §8: `staging` é a branch padrão e a base de toda task; a `main` é a versão aprovada para a produção e só recebe PR da `staging` (merge commit) ou correção urgente, que volta por PR da `main` para a `staging`; task fechada = PR mergeado na `staging` (§2.1, §7.4 e §8, com §8.5 e §8.6 novas). Vale na virada da M4-T50 (D-269) | Backend & Engine Dev (decisão do PO) |
 | 2026-12-28 | D-278 | §8.3: ao trocar o destino de um PR, o merge espera a rodada nova dos três CIs (SEC-R314-01, P-808) | Backend & Engine Dev |
+| 2026-12-31 | D-307 | §2: Backend e Mobile viram **Dev Full Stack**; Game Designer (com diversão e retenção saudável) e QA & Balanceamento fixos; Security sob demanda, independente e obrigatório nos casos de §2.6; tabela de nomes antigos; §3 e §5 ajustadas. §7: provedor, modelo e effort escolhidos por task entre Codex, Claude e Antigravity, sem padrão por papel; controles por risco; sem gasto extra; Codex priorizado só em 2026-12-31 (Fortaleza). Fable liberado: substitui a proibição da D-014. §3: Contracts e Rewards na linha de revisão do Security, como em §2.6 | Orquestrador (decisão do PO, recebida pelo Maestro) |
