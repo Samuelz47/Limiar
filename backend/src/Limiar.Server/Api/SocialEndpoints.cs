@@ -56,6 +56,8 @@ internal static class SocialEndpoints
             };
         }).RequireUtf8Charset();
 
+        RoomEndpoints.Map(api);
+
         var group = api.MapGroup("/friends");
         group.MapGet("", async (HttpContext http, PgSocialStore store, CancellationToken ct) =>
             TryUser(http, out var user) && await store.ListAsync(user, ct) is { } list ? Results.Ok(list) : Unauthorized());
@@ -104,6 +106,7 @@ internal static class SocialEndpoints
                     ("requestId", SocialAction.Accept or SocialAction.Decline or SocialAction.Cancel or SocialAction.Report or SocialAction.Block) => RelationKind.Request,
                     ("friendId", SocialAction.Remove or SocialAction.Report or SocialAction.Block) => RelationKind.Friend,
                     ("blockId", SocialAction.Unblock or SocialAction.Report) => RelationKind.Block,
+                    ("memberId", SocialAction.Block or SocialAction.Report) => RelationKind.Member,
                     _ => (RelationKind?)null,
                 };
                 if (!kind.HasValue || !Guid.TryParseExact(value, "D", out var id)) return InvalidRequest();
@@ -127,11 +130,11 @@ internal static class SocialEndpoints
         return n == code.Length ? new string(code) : null;
     }
 
-    private static IResult Unauthorized() => ErrorResult(401, "UNAUTHORIZED", "Conta não encontrada.");
+    internal static IResult Unauthorized() => ErrorResult(401, "UNAUTHORIZED", "Conta não encontrada.");
 
-    private static IResult Suspended() => ErrorResult(403, "SOCIAL_SUSPENDED", "Seu acesso a Amigos está suspenso.");
+    internal static IResult Suspended() => ErrorResult(403, "SOCIAL_SUSPENDED", "Seu acesso a Amigos está suspenso.");
 
-    private static IResult Result(SocialStatus status) => status switch
+    internal static IResult Result(SocialStatus status) => status switch
     {
         SocialStatus.Ok => Results.NoContent(),
         SocialStatus.Friends => Results.Ok(new { status = "friends" }),
