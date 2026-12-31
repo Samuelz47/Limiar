@@ -65,6 +65,7 @@ public sealed class LimiarDbContext(DbContextOptions<LimiarDbContext> options) :
             e.HasKey(x => x.Id);
             e.Property(x => x.Id).HasDefaultValueSql("gen_random_uuid()");
             e.Property(x => x.DisplayName).HasMaxLength(20);
+            e.Property(x => x.Nickname).HasMaxLength(16);
             e.Property(x => x.DeviceHash).HasColumnType("bytea");
             e.Property(x => x.Status).HasMaxLength(12).HasDefaultValue("active");
             e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
@@ -251,6 +252,7 @@ public sealed class LimiarDbContext(DbContextOptions<LimiarDbContext> options) :
 
         LedgerModel.Configure(mb); // M4-T2 (D-051)
 
+        SocialModel.Configure(mb);
         ApplySnakeCaseAndPostgresNames(mb);
     }
 

@@ -47,6 +47,7 @@ public sealed record AccountInfo(bool Google, bool Apple, DateTimeOffset? Deleti
 /// <summary>Uma linha por tipo de dado apagado (03 §3.8.8).</summary>
 public sealed record PurgeResult(int SignupHashes, int RefreshKeys, int AdSessions, int Flags, int Marks, int Purchases = 0)
 {
+    public bool MoreSocial { get; init; }
     public int Total => SignupHashes + RefreshKeys + AdSessions + Flags + Marks + Purchases;
     public int Largest => new[] { SignupHashes, RefreshKeys, AdSessions, Flags, Marks, Purchases }.Max();
     public static PurgeResult operator +(PurgeResult a, PurgeResult b) => new(
@@ -249,6 +250,11 @@ public sealed class PgAccountStore(NpgsqlDataSource dataSource)
         // Compra (03 §3.8.8): registro de 5 anos, abertura e marca do aparelho de 180 dias. O maior dos três diz se há outro lote.
         return result with
         {
+            // A assinatura de limiar_purge_personal_data continua com as cinco colunas da api anterior.
+            MoreSocial = await ScalarAsync<bool>(conn, null, """
+                SELECT EXISTS (SELECT FROM friend_requests WHERE expires_at <= now())
+                    OR EXISTS (SELECT FROM social_reports WHERE created_at < now() - interval '4320 hours')
+                """, ct),
             Purchases = await ScalarAsync<int>(conn, null,
                 "SELECT greatest(purchases_gone, intents_gone, devices_gone) FROM limiar_purge_purchases(@b)", ct, P("b", batch)),
         };

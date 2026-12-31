@@ -1,0 +1,28 @@
+namespace Limiar.Persistence;
+
+// Mesmo SECURITY DEFINER, assinatura e ACL da migração anterior, inclusive na volta de versão.
+internal static class SocialFunctions
+{
+    public static string FinalizeDeletion => PurchaseModel.SwapFinalize.Replace("UPDATE users SET status = 'deleted'", """
+        DELETE FROM friend_codes WHERE user_id = p_user;
+          DELETE FROM friendships WHERE first_user = p_user OR second_user = p_user;
+          DELETE FROM friend_requests WHERE sender = p_user OR recipient = p_user;
+          DELETE FROM user_blocks WHERE blocker = p_user OR blocked = p_user;
+
+          -- Duas exclusões simultâneas podem ter denúncias em ambos os sentidos.
+          PERFORM 1 FROM social_reports WHERE reporter = p_user OR subject = p_user ORDER BY id FOR UPDATE;
+          UPDATE social_reports SET reporter = NULL WHERE reporter = p_user;
+          UPDATE social_reports SET subject = NULL, nickname = NULL WHERE subject = p_user;
+
+          UPDATE users SET nickname = NULL, nickname_next_change_at = NULL, status = 'deleted'
+        """);
+
+    public static string Purge => PurchaseModel.PurchasePurgePersonal.Replace("GET DIAGNOSTICS marks = ROW_COUNT;", """
+        GET DIAGNOSTICS marks = ROW_COUNT;
+
+          DELETE FROM friend_requests WHERE id IN (
+            SELECT id FROM friend_requests WHERE expires_at <= now() ORDER BY expires_at LIMIT p_batch FOR UPDATE SKIP LOCKED);
+          DELETE FROM social_reports WHERE id IN (
+            SELECT id FROM social_reports WHERE created_at < now() - interval '4320 hours' ORDER BY created_at LIMIT p_batch FOR UPDATE SKIP LOCKED);
+        """);
+}

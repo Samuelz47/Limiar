@@ -217,9 +217,11 @@ internal static class PurchaseModel
     private const string KeptFlags = "('manual_adjust', 'flag_review')";
     private static string PurgePersonal => AccountModel.Original("limiar_purge_personal_data").Replace("CREATE FUNCTION", "CREATE OR REPLACE FUNCTION");
 
+    internal static string PurchasePurgePersonal => PurgePersonal.Replace(KeptFlags, "('manual_adjust', 'flag_review', 'purchase_admin')");
+
     public static string Up => string.Join("\n\n", Tables, Guard, GuardTrigger, Settle, Finalize, Purge,
         // As decisões do PO sobre uma compra explicam o ledger: ficam, como o ajuste manual.
-        PurgePersonal.Replace(KeptFlags, "('manual_adjust', 'flag_review', 'purchase_admin')"));
+        PurchasePurgePersonal);
 
     public static string Down => string.Join("\n\n",
         PurgePersonal,
@@ -362,6 +364,11 @@ internal static class PurchaseModel
 
     private static string OrReplace(string function) => function.Replace("CREATE FUNCTION", "CREATE OR REPLACE FUNCTION");
 
+    internal static string SwapFinalize => PresenterFinalize.Replace("OR presented_by = p_user ORDER BY id FOR UPDATE;", """
+            OR presented_by = p_user OR swapped_from = p_user ORDER BY id FOR UPDATE;
+                      UPDATE purchases SET swapped_from = NULL, swap_debt = 0 WHERE swapped_from = p_user;
+            """);
+
     public static string SwapUp => string.Join("\n\n",
         """
         ALTER TABLE purchases
@@ -375,10 +382,7 @@ internal static class PurchaseModel
         CREATE INDEX ix_purchases_swapped ON purchases (swapped_from, id) WHERE swapped_from IS NOT NULL;
         """,
         SwapGuard, SwapSettle,
-        PresenterFinalize.Replace("OR presented_by = p_user ORDER BY id FOR UPDATE;", """
-            OR presented_by = p_user OR swapped_from = p_user ORDER BY id FOR UPDATE;
-                      UPDATE purchases SET swapped_from = NULL, swap_debt = 0 WHERE swapped_from = p_user;
-            """),
+        SwapFinalize,
         OrReplace(Purge).Replace("AND debt = 0 AND state", "AND debt = 0 AND swap_debt = 0 AND state"),
         """
         CREATE FUNCTION limiar_swap_manual_credit(p_id bigint, p_from uuid, p_to uuid, p_debt bigint, p_now timestamptz) RETURNS boolean

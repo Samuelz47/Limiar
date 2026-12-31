@@ -63,6 +63,15 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "purchase_settings", "purchase_settings_id_check", "id" },
         { "purchase_settings", "ck_purchase_settings_sandbox", "14 days" },
         { "server_heartbeat", "server_heartbeat_id_check", "id" },                                       // P-572 (D-214)
+        { "friend_codes", "ck_friend_code", "[0-9A-HJKMNP-TV-Z]{10}" },
+        { "friend_requests", "ck_request_pair", "sender <> recipient" },
+        { "friend_requests", "ck_request_expiry", "expires_at > created_at" },
+        { "friendships", "ck_friendship_pair", "first_user < second_user" },
+        { "friendships", "ck_friendship_accept", "accepted_by = first_user OR accepted_by = second_user" },
+        { "user_blocks", "ck_block_pair", "blocker <> blocked" },
+        { "social_reports", "ck_report_pair", "reporter <> subject" },
+        { "social_reports", "ck_report_reason", "reason = ANY (ARRAY['offensive_name','harassment','other'])" },
+        { "social_reports", "ck_report_anonymous", "subject IS NOT NULL OR nickname IS NULL" },
         { "restore_releases", "restore_releases_kind_check", "'restaurado'" },
     };
 
@@ -127,6 +136,11 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
     {
         // 02 §7 replay do callback SSV: coluna anulável (o EF não aceita chave alternativa anulável); NULLs não colidem.
         { "daily_rewards_log_ad_transaction_id_key", "CREATE UNIQUE INDEX daily_rewards_log_ad_transaction_id_key ON public.daily_rewards_log USING btree (ad_transaction_id)" },
+        { "ux_friend_codes_code", "CREATE UNIQUE INDEX ux_friend_codes_code ON public.friend_codes USING btree (code)" },
+        { "ux_requests_pair", "CREATE UNIQUE INDEX ux_requests_pair ON public.friend_requests USING btree (sender, recipient)" },
+        { "ux_friendships_pair", "CREATE UNIQUE INDEX ux_friendships_pair ON public.friendships USING btree (first_user, second_user)" },
+        { "ux_friendships_request", "CREATE UNIQUE INDEX ux_friendships_request ON public.friendships USING btree (request_id)" },
+        { "ux_blocks_pair", "CREATE UNIQUE INDEX ux_blocks_pair ON public.user_blocks USING btree (blocker, blocked)" },
         // 1 assento por usuário
         { "ux_escrow_user", "CREATE UNIQUE INDEX ux_escrow_user ON public.table_escrow USING btree (user_id) WHERE (user_id IS NOT NULL)" },
         // M4-T33 (D-177): no máximo um perfil de cada loja por conta
@@ -308,6 +322,42 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         await Count($"WITH d AS (DELETE FROM purchases WHERE id = {id} RETURNING 1) SELECT count(*) FROM d");
     }
 
+    [Fact(DisplayName = "SOC-10 migração social mantém a api anterior e restaura as funções de compra no Down")]
+    public async Task SOC_10_Social_migration_preserves_previous_api()
+    {
+        await using var db = pg.NewContext();
+        var migrator = db.GetService<IMigrator>();
+        async Task<string> Source() => Assert.Single(await pg.QueryAsync("""
+            SELECT string_agg(pg_get_functiondef(oid), '|' ORDER BY proname) FROM pg_proc
+            WHERE proname IN ('limiar_finalize_deletion', 'limiar_purge_personal_data')
+            """, r => r.GetString(0)));
+
+        var latest = await Source();
+        Assert.Contains("SET swapped_from = NULL", latest);
+        Assert.Contains("purchase_admin", latest);
+        Assert.Contains("DELETE FROM social_reports", latest);
+        Assert.Contains("nickname = NULL", latest);
+        const string previous = "20261230120000_RedesignCatalog";
+        await migrator.MigrateAsync(previous);
+        var before = await Source();
+        Assert.DoesNotContain("social_reports", before);
+        Assert.Contains("SET swapped_from = NULL", before);
+        Assert.Contains("purchase_admin", before);
+        var user = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO users (id, display_name, device_hash) VALUES ({user}, 'Feliz_Gato_123', 'x')");
+        await migrator.MigrateAsync();
+        Assert.Equal(latest, await Source());
+        Assert.True(Assert.Single(await pg.QueryAsync(
+            $"SELECT nickname IS NULL AND nickname_next_change_at IS NULL FROM users WHERE id = '{user}'", r => r.GetBoolean(0))));
+        await pg.ExecAsync("""
+            INSERT INTO users (display_name, device_hash) VALUES ('Feliz_Gato_321', 'x');
+            SELECT signup_hashes, refresh_keys, ad_sessions_gone, flags, marks FROM limiar_purge_personal_data(1)
+            """);
+        await migrator.MigrateAsync(previous);
+        Assert.Equal(before, await Source());
+        await migrator.MigrateAsync();
+    }
+
     [Fact]
     public async Task Tables_are_exactly_those_of_section_5()
     {
@@ -319,6 +369,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
             "house_accounts", "refresh_tokens", "security_flags", "table_escrow", "user_cosmetics", "user_equipped",
             "restore_releases", "server_heartbeat", // P-572 (D-214)
             "users", "wallets",
+            "friend_codes", "friend_requests", "friendships", "user_blocks", "social_reports",
             "house_ledger", "wallet_operations", // M4-T2 (D-051)
             "signup_marks", // M4-T33 (D-177)
             "purchase_intents", "purchases", "purchase_settings", // M4-T39 (D-208)
@@ -343,6 +394,10 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
     // (tabela, coluna, tabela referenciada) — todas NO ACTION (o DDL não declara ON DELETE)
     public static TheoryData<string, string, string> ExpectedForeignKeys => new()
     {
+        { "friend_codes", "user_id", "users" }, { "friend_requests", "sender", "users" }, { "friend_requests", "recipient", "users" },
+        { "friendships", "first_user", "users" }, { "friendships", "second_user", "users" },
+        { "user_blocks", "blocker", "users" }, { "user_blocks", "blocked", "users" },
+        { "social_reports", "reporter", "users" }, { "social_reports", "subject", "users" },
         { "auth_identities", "user_id", "users" }, { "refresh_tokens", "user_id", "users" }, { "wallets", "user_id", "users" },
         { "chip_ledger", "user_id", "users" }, { "table_escrow", "user_id", "users" }, { "user_cosmetics", "user_id", "users" },
         { "user_cosmetics", "cosmetic_id", "cosmetics" }, { "user_equipped", "user_id", "users" },

@@ -533,6 +533,217 @@ namespace Limiar.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Limiar.Persistence.SocialModel+FriendCode", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("code");
+
+                    b.HasKey("UserId")
+                        .HasName("friend_codes_pkey");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("ux_friend_codes_code");
+
+                    b.ToTable("friend_codes", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_friend_code", "code COLLATE \"C\" ~ '^[0-9A-HJKMNP-TV-Z]{10}$'");
+                        });
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.SocialModel+FriendRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<bool>("Hidden")
+                        .HasColumnType("boolean")
+                        .HasColumnName("hidden");
+
+                    b.Property<Guid>("Recipient")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recipient");
+
+                    b.Property<Guid>("Sender")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sender");
+
+                    b.HasKey("Id")
+                        .HasName("friend_requests_pkey");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_requests_expiry");
+
+                    b.HasIndex("Recipient", "Hidden")
+                        .HasDatabaseName("ix_requests_recipient");
+
+                    b.HasIndex("Sender", "Recipient")
+                        .IsUnique()
+                        .HasDatabaseName("ux_requests_pair");
+
+                    b.ToTable("friend_requests", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_request_expiry", "expires_at > created_at");
+
+                            t.HasCheckConstraint("ck_request_pair", "sender <> recipient");
+                        });
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.SocialModel+Friendship", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<Guid>("AcceptedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("accepted_by");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("FirstUser")
+                        .HasColumnType("uuid")
+                        .HasColumnName("first_user");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<Guid>("SecondUser")
+                        .HasColumnType("uuid")
+                        .HasColumnName("second_user");
+
+                    b.HasKey("Id")
+                        .HasName("friendships_pkey");
+
+                    b.HasIndex("RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_friendships_request");
+
+                    b.HasIndex("SecondUser")
+                        .HasDatabaseName("ix_friendships_second");
+
+                    b.HasIndex("FirstUser", "SecondUser")
+                        .IsUnique()
+                        .HasDatabaseName("ux_friendships_pair");
+
+                    b.ToTable("friendships", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_friendship_accept", "accepted_by IN (first_user, second_user)");
+
+                            t.HasCheckConstraint("ck_friendship_pair", "first_user < second_user");
+                        });
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.SocialModel+SocialReport", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Nickname")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("nickname");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid?>("Reporter")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reporter");
+
+                    b.Property<Guid?>("Subject")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subject");
+
+                    b.HasKey("Id")
+                        .HasName("social_reports_pkey");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_reports_created");
+
+                    b.HasIndex("Subject")
+                        .HasDatabaseName("ix_reports_subject");
+
+                    b.HasIndex("Reporter", "Subject", "CreatedAt")
+                        .HasDatabaseName("ix_reports_pair");
+
+                    b.ToTable("social_reports", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_report_anonymous", "subject IS NOT NULL OR nickname IS NULL");
+
+                            t.HasCheckConstraint("ck_report_pair", "reporter <> subject");
+
+                            t.HasCheckConstraint("ck_report_reason", "reason IN ('offensive_name','harassment','other')");
+                        });
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.SocialModel+UserBlock", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<Guid>("Blocked")
+                        .HasColumnType("uuid")
+                        .HasColumnName("blocked");
+
+                    b.Property<Guid>("Blocker")
+                        .HasColumnType("uuid")
+                        .HasColumnName("blocker");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.HasKey("Id")
+                        .HasName("user_blocks_pkey");
+
+                    b.HasIndex("Blocked")
+                        .HasDatabaseName("ix_blocks_blocked");
+
+                    b.HasIndex("Blocker", "Blocked")
+                        .IsUnique()
+                        .HasDatabaseName("ux_blocks_pair");
+
+                    b.ToTable("user_blocks", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_block_pair", "blocker <> blocked");
+                        });
+                });
+
             modelBuilder.Entity("Limiar.Persistence.TableEscrow", b =>
                 {
                     b.Property<string>("TableId")
@@ -646,6 +857,15 @@ namespace Limiar.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_seen_at")
                         .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Nickname")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("nickname");
+
+                    b.Property<DateTimeOffset?>("NicknameNextChangeAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("nickname_next_change_at");
 
                     b.Property<byte[]>("SignupIpHash")
                         .HasColumnType("bytea")
@@ -913,6 +1133,82 @@ namespace Limiar.Persistence.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .HasConstraintName("security_flags_user_id_fkey");
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.SocialModel+FriendCode", b =>
+                {
+                    b.HasOne("Limiar.Persistence.User", null)
+                        .WithOne()
+                        .HasForeignKey("Limiar.Persistence.SocialModel+FriendCode", "UserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("friend_codes_user_id_fkey");
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.SocialModel+FriendRequest", b =>
+                {
+                    b.HasOne("Limiar.Persistence.User", null)
+                        .WithMany()
+                        .HasForeignKey("Recipient")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("friend_requests_recipient_fkey");
+
+                    b.HasOne("Limiar.Persistence.User", null)
+                        .WithMany()
+                        .HasForeignKey("Sender")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("friend_requests_sender_fkey");
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.SocialModel+Friendship", b =>
+                {
+                    b.HasOne("Limiar.Persistence.User", null)
+                        .WithMany()
+                        .HasForeignKey("FirstUser")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("friendships_first_user_fkey");
+
+                    b.HasOne("Limiar.Persistence.User", null)
+                        .WithMany()
+                        .HasForeignKey("SecondUser")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("friendships_second_user_fkey");
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.SocialModel+SocialReport", b =>
+                {
+                    b.HasOne("Limiar.Persistence.User", null)
+                        .WithMany()
+                        .HasForeignKey("Reporter")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("social_reports_reporter_fkey");
+
+                    b.HasOne("Limiar.Persistence.User", null)
+                        .WithMany()
+                        .HasForeignKey("Subject")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("social_reports_subject_fkey");
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.SocialModel+UserBlock", b =>
+                {
+                    b.HasOne("Limiar.Persistence.User", null)
+                        .WithMany()
+                        .HasForeignKey("Blocked")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("user_blocks_blocked_fkey");
+
+                    b.HasOne("Limiar.Persistence.User", null)
+                        .WithMany()
+                        .HasForeignKey("Blocker")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("user_blocks_blocker_fkey");
                 });
 
             modelBuilder.Entity("Limiar.Persistence.TableEscrow", b =>
