@@ -17,8 +17,8 @@
 #       ao subir de versão, repetir a medição de docs/reviews/m4-150-151-security-review.md §4.2.
 #       Controle positivo (SEC-R135-02, P-258): `RewardedAd` e `loadRewardedAd` têm de **aparecer**
 #       em cada snapshot. Se não aparecem, a guarda não está enxergando os nomes (build com
-#       `--obfuscate`, `strings` que não lê o arquivo) e falha. O release é sem `--obfuscate`.
-#       Precisa de `strings`, `python3` (texto UTF-16; o `strings` do macOS não tem `-e l`) e `unzip`.
+#       `--obfuscate`, extrator que não lê o arquivo) e falha. O release é sem `--obfuscate`.
+#       Precisa de `python3` (extrai ASCII e UTF-16LE sem depender das variações do `strings`) e `unzip`.
 #       Com --release, recusa também o ID de APP de teste do Google no manifesto/Info.plist (P-113),
 #       e falha se não achar neles nenhum ID de app do AdMob para conferir.
 #   tools/check_ads_formats.sh --self-test
@@ -92,18 +92,21 @@ check_source() {
   return $bad
 }
 
-# Texto legível de um arquivo ($1) para $2: ASCII (`strings`) e UTF-16LE (que o AXML e alguns
-# plists usam). O UTF-16 sai pelo python3 porque o `strings` do macOS não tem `-e l`.
-# Qualquer leitura que falhe é erro.
+# Texto legível de um arquivo ($1) para $2: ASCII ([\x20-\x7e\t]{6,}, igual ao GNU `strings -a -n 6`)
+# e UTF-16LE (que o AXML e alguns plists usam). Tudo sai pelo python3 porque o `strings` do macOS
+# não tem `-e l`, vaza byte não imprimível no fim do arquivo em `-a` e trunca trechos > 1.021 bytes
+# em `-` (P-930, SEC-S1-70). Qualquer leitura que falhe é erro.
 text_of() {
-  strings -a -n 6 "$1" > "$2" || return 1
   python3 -I -c '
 import re, sys
 with open(sys.argv[1], "rb") as f:
     data = f.read()
+out = sys.stdout.buffer
+for m in re.finditer(rb"[\x20-\x7e\t]{6,}", data):
+    out.write(m.group() + b"\n")
 for m in re.finditer(rb"(?:[\x20-\x7e]\x00){6,}", data):
-    sys.stdout.buffer.write(m.group().replace(b"\x00", b"") + b"\n")
-' "$1" >> "$2" || return 1
+    out.write(m.group().replace(b"\x00", b"") + b"\n")
+' "$1" > "$2" || return 1
 }
 
 # Chamada dentro de `||`, onde o `set -e` não vale: toda falha é conferida à mão.
@@ -118,7 +121,7 @@ check_binary() {
 scan_binary() {
   local target="$1" release="$2" tmp="$3" tree="$3/tree" txt="$3/texto"
   local bad=0 f dart_hits manifest_hits found=0 app_id=0 tool snapshots=0
-  for tool in strings python3; do
+  for tool in python3; do
     command -v "$tool" >/dev/null 2>&1 || { echo "ERRO: $tool não encontrado; sem ele a guarda não enxerga o binário." >&2; return 2; }
   done
   mkdir -p "$tree" || return 2
@@ -278,6 +281,27 @@ aBcDeFgH" "ca-app-pub-1111111111111111~2222222222"
   mk_bin $'RewardedAdR\nloadRewardedAd'; expect ok "RewardedAd colado no vizinho" check_binary "$tmp/r$i"
   mk_bin "RewardedAd"; expect err "sem loadRewardedAd" check_binary "$tmp/r$i"
   mk_bin "loadRewardedAd"; expect err "sem RewardedAd (ofuscado)" check_binary "$tmp/r$i"
+  # P-930 / SEC-S1-71: bytes não imprimíveis colados no texto e no fim do arquivo (como no snapshot
+  # real). Rodamos em UTF-8 explícito porque o defeito do BSD grep com 0x81 aparecia em UTF-8, e
+  # também com 2 chars + 0x81 para pegar vazamento em qualquer locale (inclusive C).
+  mk_raw() { i=$((i + 1)); mkdir -p "$tmp/r$i/lib/arm64-v8a"; printf "$1" > "$tmp/r$i/lib/arm64-v8a/libapp.so"; }
+  in_utf8() { ( LC_ALL=C.UTF-8 "$@" ); }
+  mk_raw '\345RewardedAd\240loadRewardedAd\201'
+  expect ok  "snapshot com 0x81 no fim e bytes altos vizinhos" in_utf8 check_binary "$tmp/r$i"
+  mk_raw 'RewardedAd\201loadRewardedAd\201loadInterstitialAd\201'
+  expect err "loadInterstitialAd antes de 0x81 no fim" in_utf8 check_binary "$tmp/r$i"
+  mk_raw 'RewardedAd\201loadRewardedAd\201InterstitialAdR\201'
+  expect err "InterstitialAdR antes de 0x81 no fim" in_utf8 check_binary "$tmp/r$i"
+  mk_raw 'RewardedAd\201loadRewardedAd\201InterstitialAdRR\201'
+  expect err "InterstitialAdRR antes de 0x81 no fim (qualquer locale)" check_binary "$tmp/r$i"
+  # SEC-S1-70: trecho legível longo (> 1.021 bytes, limite do `strings -` no macOS) antes de
+  # nome proibido, seguido de mais dados e colado no fim do arquivo.
+  local pad
+  pad="$(printf '%5000s' '' | tr ' ' 'A')"
+  mk_raw "RewardedAd\\201loadRewardedAd\\201${pad}loadBannerAd\\201maisTexto\\201"
+  expect err "nome proibido depois de 5.000 caracteres legíveis" check_binary "$tmp/r$i"
+  mk_raw "RewardedAd\\201loadRewardedAd\\201${pad}loadBannerAd"
+  expect err "nome proibido depois de 5.000 caracteres colado no fim" check_binary "$tmp/r$i"
   # D-117: o que o --source passa a ver.
   local gw=lib/core/ads/admob_gateway.dart
   mk_src "$tmp/g1"; echo "import 'package:google_mobile_ads/src/ad_instance_manager.dart';" > "$tmp/g1/$gw"
@@ -304,16 +328,16 @@ aBcDeFgH" "ca-app-pub-1111111111111111~2222222222"
   printf 'corrompido' > "$tmp/ruim.apk"
   expect err "zip corrompido" check_binary "$tmp/ruim.apk"
   expect err "--source numa pasta sem lib/" check_source "$tmp/nao-existe"
-  # Máquina sem `strings`, ou com um que falha, ou sem python3.
+  # Máquina sem `python3`, ou com um que falha (não depende mais de `strings`).
   local t bin="$tmp/bin"
   mkdir -p "$bin"
-  for t in mktemp rm mkdir cp find grep sort unzip python3; do ln -s "$(command -v "$t")" "$bin/$t"; done
+  for t in mktemp rm mkdir cp find grep sort unzip; do ln -s "$(command -v "$t")" "$bin/$t"; done
   with_path() { local p="$1"; shift; ( PATH="$p"; "$@" ); }
-  expect err "máquina sem strings" with_path "$bin" check_binary "$tmp/b1"
-  printf '#!/bin/sh\nexit 1\n' > "$bin/strings"; chmod +x "$bin/strings"
-  expect err "strings que falha" with_path "$bin" check_binary "$tmp/b1"
-  rm "$bin/strings" "$bin/python3"; ln -s "$(command -v strings)" "$bin/strings"
   expect err "máquina sem python3" with_path "$bin" check_binary "$tmp/b1"
+  printf '#!/bin/sh\nexit 1\n' > "$bin/python3"; chmod +x "$bin/python3"
+  expect err "python3 que falha" with_path "$bin" check_binary "$tmp/b1"
+  rm "$bin/python3"; ln -s "$(command -v python3)" "$bin/python3"
+  expect ok  "funciona só com python3, sem strings no PATH" with_path "$bin" check_binary "$tmp/b1"
   # Argumento desconhecido ou sobrando.
   local self="$ROOT/tools/check_ads_formats.sh"
   expect ok  "linha de comando certa" bash "$self" --binary "$tmp/ok.apk" --release
