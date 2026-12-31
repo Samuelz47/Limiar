@@ -62,9 +62,10 @@ private final class InviteQrViewController: UIViewController, AVCaptureMetadataO
   private let cameraQueue = DispatchQueue(label: "limiar.invite-qr.camera")
   private lazy var preview = AVCaptureVideoPreviewLayer(session: capture)
   private let validate: (String, @escaping (Bool) -> Void) -> Void
-  private let complete: FlutterResult
+  private var complete: FlutterResult?
   private var checking = false
   private var closed = false
+  private var response: Any?
 
   init(validate: @escaping (String, @escaping (Bool) -> Void) -> Void,
        complete: @escaping FlutterResult) {
@@ -125,13 +126,23 @@ private final class InviteQrViewController: UIViewController, AVCaptureMetadataO
 
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
-    guard !closed else { return }
+    // Fechado ainda durante a abertura (ex.: foi para segundo plano): a câmera nem liga.
+    guard !closed else { return dismiss(animated: false) }
     cameraQueue.async { [weak self] in self?.startCamera() }
   }
 
   override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
     cameraQueue.async { [capture] in capture.stopRunning() }
+  }
+
+  /// Ponto único da resposta: vale também se a tela sair sem passar por `finish`, para o
+  /// "Ler QR" nunca ficar preso esperando.
+  override func viewDidDisappear(_ animated: Bool) {
+    super.viewDidDisappear(animated)
+    closed = true
+    complete?(response)
+    complete = nil
   }
 
   private func startCamera() {
@@ -187,6 +198,7 @@ private final class InviteQrViewController: UIViewController, AVCaptureMetadataO
   private func finish(_ response: Any?) {
     guard !closed else { return }
     closed = true
-    dismiss(animated: true) { self.complete(response) }
+    self.response = response
+    dismiss(animated: true)
   }
 }
