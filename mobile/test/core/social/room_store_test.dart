@@ -1,0 +1,383 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:limiar/core/auth/rest_client.dart';
+import 'package:limiar/core/social/room_api.dart';
+import 'package:limiar/core/social/room_links.dart';
+import 'package:limiar/core/social/room_models.dart';
+import 'package:limiar/core/social/room_store.dart';
+import 'package:limiar/core/social/social_models.dart';
+
+import '../../support/room_fakes.dart';
+
+const _code = 'K7Q2M9XR4T';
+const _link = 'https://limiar.example/sala#$_code';
+const _room = '/api/rooms/private';
+const _noContent = RestResponse(204, null);
+
+Map<String, Object?> _json({
+  String id = 'room',
+  bool host = true,
+  bool bots = false,
+  bool canStart = false,
+  int minHumans = 4,
+  List<String> members = const ['m1'],
+}) => {
+  'roomId': id,
+  'youAreHost': host,
+  'fillWithBots': bots,
+  'minHumans': minHumans,
+  'canStart': canStart,
+  'startBlockedReason': canStart ? null : 'NOT_AVAILABLE',
+  'members': [
+    for (final m in members)
+      {
+        'memberId': m,
+        'nickname': 'Nick_$m',
+        'avatarSku': null,
+        'isHost': m == 'm1',
+      },
+  ],
+  'expiresAt': 123,
+};
+
+const Map<String, Object?> _inviteJson = {
+  'inviteId': 'i1',
+  'hostNickname': 'Corvo',
+  'avatarSku': 'avatar_owl',
+  'fillWithBots': true,
+  'expiresAt': 9,
+};
+
+void main() {
+  late AccountRig rig;
+  late ProviderContainer container;
+  late RoomStore store;
+
+  RoomState state() => container.read(roomStoreProvider);
+  RoomFailure? failure() => state().actionError?.failure;
+
+  setUp(() {
+    rig = AccountRig();
+    container = ProviderContainer(
+      overrides: [
+        roomServicesProvider.overrideWithValue(
+          RoomServices(
+            account: rig.scope,
+            links: RoomInviteLinks('limiar.example'),
+          ),
+        ),
+      ],
+    );
+    store = container.read(roomStoreProvider.notifier);
+    addTearDown(() {
+      container.dispose();
+      rig.dispose();
+    });
+  });
+
+  test('sem serviços, nada acontece', () async {
+    final off = ProviderContainer();
+    addTearDown(off.dispose);
+    final notifier = off.read(roomStoreProvider.notifier);
+    expect(notifier.receiveLink(_link), isFalse);
+    expect(notifier.receiveCode(_code), isFalse);
+    expect(await notifier.create(), isFalse);
+    await notifier.refreshInvites();
+    expect(off.read(roomStoreProvider).ready, isFalse);
+  });
+
+  test('antes da idade e da sessão nada vai ao servidor', () async {
+    expect(store.receiveLink(_link), isTrue);
+    expect(await store.confirmEntry(state().pendingEntry!), isFalse);
+    expect(await store.create(), isFalse);
+    await store.refreshInvites();
+    expect(rig.rest.requests, isEmpty);
+    await rig.enter();
+    expect(state().canConfirmEntry, isTrue);
+    expect(rig.rest.requests, isEmpty);
+  });
+
+  test('sala: criar, opções, tirar, sair; regras vêm do servidor', () async {
+    await rig.enter();
+    rig.rest
+      ..on('POST $_room', RestResponse(201, _json()))
+      ..on(
+        'POST $_room/options',
+        RestResponse(
+          200,
+          _json(
+            bots: true,
+            minHumans: 7,
+            canStart: true,
+            members: ['m1', 'm2'],
+          ),
+        ),
+      )
+      ..on('POST $_room/kick', _noContent)
+      ..on('GET $_room/current', RestResponse(200, _json()))
+      ..on('POST $_room/leave', _noContent);
+    expect(await store.create(), isTrue);
+    expect(rig.rest.requests.last.body, {'fillWithBots': false});
+    expect(state().room!.requireValue!.startBlockedReason, 'NOT_AVAILABLE');
+
+    expect(await store.setFillWithBots(true), isTrue);
+    final room = state().room!.requireValue!;
+    expect((room.minHumans, room.canStart), (7, true));
+
+    expect(await store.kick('m2'), isTrue);
+    expect(rig.rest.to('POST $_room/kick').single.body, {'memberId': 'm2'});
+    expect(state().room!.requireValue!.members.single.memberId, 'm1');
+    expect(await store.leave(), isTrue);
+    expect(state().room!.requireValue, isNull);
+    // quem saiu ainda pode ser bloqueado ou denunciado
+    expect(state().seenMembers.keys, ['m1', 'm2']);
+  });
+
+  test(
+    'link: criar, trocar, cancelar; some com a troca de anfitrião',
+    () async {
+      await rig.enter();
+      rig.rest
+        ..on('POST $_room', RestResponse(201, _json()))
+        ..on(
+          'POST $_room/link',
+          const RestResponse(200, {'code': _code, 'expiresAt': 5}),
+        )
+        ..on(
+          'POST $_room/link',
+          const RestResponse(200, {'code': 'A7Q2M9XR4T', 'expiresAt': 6}),
+        )
+        ..on('POST $_room/link/cancel', _noContent)
+        ..on(
+          'POST $_room/link',
+          const RestResponse(200, {'code': _code, 'expiresAt': 7}),
+        )
+        ..on('GET $_room/current', RestResponse(200, _json()))
+        ..on('GET $_room/current', RestResponse(200, _json(host: false)));
+      await store.create();
+      expect((await store.createLink())!.code, _code);
+      await store.createLink();
+      expect(state().link!.code, 'A7Q2M9XR4T');
+      expect(await store.cancelLink(), isTrue);
+      expect(state().link, isNull);
+      await store.createLink();
+      await store.refresh();
+      expect(state().link, isNotNull);
+      await store.refresh();
+      expect(state().link, isNull);
+    },
+  );
+
+  test('abrir link só prepara; entrar é uma confirmação, uma vez', () async {
+    await rig.enter();
+    expect(store.receiveLink('https://limiar.example/amigo#$_code'), isFalse);
+    expect(store.receiveLink(_link), isTrue);
+    await pump();
+    expect(rig.rest.requests, isEmpty);
+
+    final entry = state().pendingEntry! as RoomLinkEntry;
+    final joined = Completer<RestResponse>();
+    rig.rest
+      ..on(
+        'POST $_room/preview',
+        const RestResponse(200, {
+          'fillWithBots': true,
+          'members': 3,
+          'expiresAt': 8,
+        }),
+      )
+      ..on('POST $_room/join', joined.future);
+    await store.loadPreview(entry);
+    expect(state().preview!.members, 3);
+    expect(state().room, isNull);
+
+    final first = store.confirmEntry(entry);
+    expect(await store.confirmEntry(entry), isFalse);
+    joined.complete(RestResponse(200, _json(host: false)));
+    expect(await first, isTrue);
+    expect(rig.rest.to('POST $_room/join').single.body, {
+      'code': _code,
+      'confirmBlocked': false,
+    });
+    expect(state().pendingEntry, isNull);
+    expect(state().preview, isNull);
+    expect(await store.confirmEntry(entry), isFalse);
+  });
+
+  test(
+    'BLOCKED_PRESENT pede outra confirmação, só para a mesma entrada',
+    () async {
+      await rig.enter();
+      store.receiveCode('k7q2m-9xr4t');
+      final entry = state().pendingEntry!;
+      expect(await store.confirmEntry(entry, confirmBlocked: true), isFalse);
+      expect(rig.rest.requests, isEmpty);
+
+      rig.rest.on('POST $_room/join', refusal(409, 'BLOCKED_PRESENT'));
+      expect(await store.confirmEntry(entry), isFalse);
+      expect(failure(), RoomFailure.blockedPresent);
+      expect(state().needsBlockedConfirmation, isTrue);
+
+      // outra entrada não herda a confirmação
+      store.receiveLink(_link);
+      expect(state().needsBlockedConfirmation, isFalse);
+      final other = state().pendingEntry!;
+      expect(await store.confirmEntry(other, confirmBlocked: true), isFalse);
+
+      rig.rest
+        ..on('POST $_room/join', refusal(409, 'BLOCKED_PRESENT'))
+        ..on('POST $_room/join', RestResponse(200, _json(host: false)));
+      await store.confirmEntry(other);
+      expect(await store.confirmEntry(other, confirmBlocked: true), isTrue);
+      expect((rig.rest.requests.last.body! as Map)['confirmBlocked'], isTrue);
+    },
+  );
+
+  test('convites: listar, preparar sem aceitar, aceitar e recusar', () async {
+    await rig.enter();
+    rig.rest.on('GET /api/invites', const RestResponse(200, [_inviteJson]));
+    await store.refreshInvites();
+    final invite = state().invites!.requireValue!.single;
+    expect(store.prepareInvite(invite), isTrue);
+    await pump();
+    expect(rig.rest.calls, ['GET /api/invites']);
+
+    rig.rest
+      ..on('POST /api/invites/accept', refusal(404, 'NOT_FOUND'))
+      ..on('POST /api/invites/accept', RestResponse(200, _json(host: false)))
+      ..on('POST /api/invites/decline', _noContent);
+    expect(await store.confirmEntry(state().pendingEntry!), isFalse);
+    expect(failure(), RoomFailure.notFound);
+    expect(state().invites!.requireValue, isEmpty); // relidos
+    expect(await store.confirmEntry(state().pendingEntry!), isTrue);
+    expect(rig.rest.to('POST /api/invites/accept').last.body, {
+      'inviteId': 'i1',
+      'confirmBlocked': false,
+    });
+    expect(await store.declineInvite('i2'), isTrue);
+    expect(rig.rest.to('POST /api/invites/decline').single.body, {
+      'inviteId': 'i2',
+    });
+    rig.rest.on('GET /api/invites', const RestResponse(404, null));
+    await store.refreshInvites();
+    expect(state().invites!.requireValue, isNull); // desligado no servidor
+  });
+
+  test('leitura de convites não espera a sala e junta pedidos', () async {
+    await rig.enter();
+    final creating = Completer<RestResponse>();
+    final reading = Completer<RestResponse>();
+    rig.rest
+      ..on('POST $_room', creating.future)
+      ..on('GET /api/invites', reading.future);
+    final create = store.create();
+    await pump();
+    final reads = [for (var i = 0; i < 4; i++) store.refreshInvites()];
+    reading.complete(const RestResponse(200, [_inviteJson]));
+    await Future.wait(reads);
+    expect(rig.rest.to('GET /api/invites'), hasLength(2));
+    expect(state().busy, isTrue);
+    creating.complete(RestResponse(201, _json()));
+    expect(await create, isTrue);
+  });
+
+  test(
+    'convidar, silenciar, bloquear e denunciar: corpos do contrato',
+    () async {
+      await rig.enter();
+      rig.rest
+        ..on('POST $_room/invites', const RestResponse(202, {'status': 'sent'}))
+        ..on('POST /api/friends/mute', _noContent)
+        ..on('POST /api/friends/blocks', _noContent)
+        ..on('POST /api/friends/reports', _noContent);
+      expect(await store.inviteFriend('f1'), isTrue);
+      expect(await store.setMuted('f1', muted: true), isTrue);
+      expect(
+        await store.blockMember('m2', report: SocialReportReason.harassment),
+        isTrue,
+      );
+      expect(await store.reportMember('m3', SocialReportReason.other), isTrue);
+      expect(rig.rest.requests.map((r) => r.body), [
+        {'friendId': 'f1'},
+        {'friendId': 'f1', 'muted': true},
+        {'memberId': 'm2', 'report': 'harassment'},
+        {'memberId': 'm3', 'reason': 'other'},
+      ]);
+    },
+  );
+
+  test('troca de conta descarta tudo e a resposta antiga', () async {
+    await rig.enter();
+    final oldRoom = Completer<RestResponse>();
+    final oldInvites = Completer<RestResponse>();
+    rig.rest
+      ..on('POST $_room', oldRoom.future)
+      ..on('GET /api/invites', oldInvites.future);
+    store.receiveLink(_link);
+    final create = store.create();
+    final read = store.refreshInvites();
+    await pump();
+    await rig.switchAccount();
+    oldRoom.complete(RestResponse(201, _json()));
+    oldInvites.complete(const RestResponse(200, [_inviteJson]));
+    expect(await create, isFalse);
+    await read;
+    final now = state();
+    expect(now.room, isNull);
+    expect(now.invites, isNull);
+    expect(now.pendingEntry, isNull);
+    expect(now.busy, isFalse);
+    expect(now.ready, isTrue);
+  });
+
+  test('erros tipados; NOT_HOST relê a sala', () async {
+    await rig.enter();
+    for (final (status, code, expected) in [
+      (409, 'ALREADY_IN_ROOM', RoomFailure.alreadyInRoom),
+      (409, 'SEATED', RoomFailure.seated),
+      (409, 'ROOM_FULL', RoomFailure.roomFull),
+      (409, 'NICKNAME_REQUIRED', RoomFailure.nicknameRequired),
+      (409, 'RULES_REQUIRED', RoomFailure.rulesRequired),
+      (409, 'SAME_DEVICE', RoomFailure.sameDevice),
+      (404, 'NOT_FOUND', RoomFailure.notFound),
+      (429, 'RATE_LIMITED', RoomFailure.rateLimited),
+      (400, 'INVALID_REQUEST', RoomFailure.invalidRequest),
+      (500, 'X', RoomFailure.server),
+    ]) {
+      rig.rest.defaults['GET $_room/current'] = const RestResponse(404, null);
+      rig.rest.on('POST $_room', refusal(status, code));
+      expect(await store.create(), isFalse);
+      expect(failure(), expected);
+    }
+    rig.rest
+      ..on('POST $_room/options', refusal(409, 'NOT_HOST'))
+      ..on('GET $_room/current', RestResponse(200, _json(host: false)));
+    expect(await store.setFillWithBots(true), isFalse);
+    expect(failure(), RoomFailure.notHost);
+    expect(state().room!.requireValue!.youAreHost, isFalse);
+
+    rig.rest.on('POST $_room', noNetwork);
+    await store.create();
+    expect(failure(), RoomFailure.network);
+  });
+
+  test('resposta fora do contrato é recusada', () {
+    for (final broken in <Object?>[
+      null,
+      <Object?>[],
+      _json()..remove('canStart'),
+      _json()..['minHumans'] = '4',
+      _json()..['members'] = [<String, Object?>{}],
+      _json()..['expiresAt'] = null,
+    ]) {
+      expect(() => WaitingRoom.fromJson(broken), throwsFormatException);
+    }
+    expect(
+      () => RoomLink.fromJson({'code': 'curto', 'expiresAt': 1}),
+      throwsFormatException,
+    );
+    expect(() => RoomInvite.listFromJson({}), throwsFormatException);
+  });
+}
