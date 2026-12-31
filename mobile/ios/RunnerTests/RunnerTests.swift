@@ -103,4 +103,29 @@ struct RunnerTests {
     #expect(channel.takePending() == "https://limiar.mastsoft.tech/sala#B8R3N0YS5V")
   }
 
+  /// SEC-S1-143: link parado no canal iOS vence em 10 min e rejeita diferença negativa.
+  @Test func inviteLinkChannelMonotonicExpiry() {
+    var clock: TimeInterval = 1_000
+    let channel = InviteLinkChannel(now: { clock })
+    let url = URL(string: "https://limiar.mastsoft.tech/amigo#K7Q2M9XR4T")!
+
+    let a = NSUserActivity(activityType: NSUserActivityTypeBrowsingWeb)
+    a.webpageURL = url
+    #expect(channel.handle(userActivity: a))
+    clock += InviteLinkChannel.ttlSeconds - 1
+    #expect(channel.takePending() == url.absoluteString)
+
+    let b = NSUserActivity(activityType: NSUserActivityTypeBrowsingWeb)
+    b.webpageURL = url
+    #expect(channel.handle(userActivity: b))
+    clock += InviteLinkChannel.ttlSeconds
+    #expect(channel.takePending() == nil)
+
+    let c = NSUserActivity(activityType: NSUserActivityTypeBrowsingWeb)
+    c.webpageURL = url
+    #expect(channel.handle(userActivity: c))
+    clock -= 1
+    #expect(channel.takePending() == nil)
+  }
+
 }
