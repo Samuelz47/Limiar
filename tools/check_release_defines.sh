@@ -10,9 +10,10 @@
 #     `ca-app-pub-<16 dígitos>/<10 dígitos>` e **fora** do publisher de teste do Google
 #     (3940256099942544): sem eles o prod fica sem vídeo; com um de teste, o anúncio credita sem
 #     receita e é tráfego inválido (SEC-R121-02, P-196, P-209 b; M4-T30);
-#   - APP_STORE_ID, exatamente uma vez, só dígitos: o "ID Apple" do app (App Store Connect). Sem
-#     ele o iOS sai sem o botão ATUALIZAR e essa instalação nunca o ganha (D-275). Vale também no
-#     build Android, como os IDs do AdMob: o guarda não sabe a plataforma;
+#   - APP_STORE_ID, exatamente uma vez, igual ao "ID Apple" do nosso app (`APPLE_ID`, abaixo;
+#     é público). Sem ele o iOS sai sem o botão ATUALIZAR e essa instalação nunca o ganha (D-275);
+#     com o de outro app, o botão abre a página errada (D-327). Vale também no build Android, como
+#     os IDs do AdMob: o guarda não sabe a plataforma;
 #   - os ids do Google Play Games (`-PplayGamesAppId` e `-PplayGamesServerClientId`), **se** vierem
 #     na linha: no formato e sem o projeto só de zeros, que é o fictício do CI (M4-T34, D-209). Quem
 #     exige que existam no release Android é o `build.gradle.kts`; o guarda não sabe se o build é de
@@ -27,7 +28,8 @@
 #   - SERVER_URL pode faltar (o app usa o do staging); se vier, só o https do staging;
 #   - `-PadmobAppId` (ID real do app, nunca o de teste nem o fictício do CI), `-PplayGamesAppId` e
 #     `-PplayGamesServerClientId`, cada um exatamente uma vez, na linha de comando, sem vírgula;
-#   - SELLER_NAME e APP_STORE_ID são opcionais, com as mesmas regras de formato;
+#   - SELLER_NAME e APP_STORE_ID são opcionais, com as mesmas regras de formato (só no release de
+#     produção o APP_STORE_ID é comparado com o nosso);
 #   - **qualquer outro define ou `-P` é recusado**: ACCESS_TOKEN, AGE_SIGNAL_FAKE, ADMOB_STAGING_*,
 #     ADMOB_TEST_DEVICE, ADMOB_UMP_*, SYNC_PROBE, SELLER_DOCUMENT, SELLER_ADDRESS, a chave de debug
 #     e também ADMOB_REWARDED_* (o staging usa os blocos de teste do Google).
@@ -85,6 +87,8 @@ except Exception:
 
 # O mesmo padrão do app em `mobile/lib/app/flavor.dart`.
 STAGING_URL='https://staging.limiar.mastsoft.tech'
+# "ID Apple" do app no App Store Connect (público; `docs/05` §4.3, D-327).
+APPLE_ID='6854238569'
 
 refuse() { echo "ERRO: $1" >&2; return 1; }
 
@@ -199,9 +203,8 @@ check() {
   fi
   check_ad_unit ANDROID ${ad_android[@]+"${ad_android[@]}"} || return 1
   check_ad_unit IOS ${ad_ios[@]+"${ad_ios[@]}"} || return 1
-  local store='^[1-9][0-9]*$'
-  if [[ ${#store_id[@]} -ne 1 ]] || ! [[ "${store_id[0]}" =~ $store ]]; then
-    refuse "o release exige --dart-define=APP_STORE_ID=<ID Apple, só dígitos> exatamente uma vez (vieram ${#store_id[@]}, ou o valor não é um número)."; return 1
+  if [[ ${#store_id[@]} -ne 1 || "${store_id[0]:-}" != "$APPLE_ID" ]]; then
+    refuse "o release exige --dart-define=APP_STORE_ID=$APPLE_ID exatamente uma vez (vieram ${#store_id[@]}, ou o valor não é o ID Apple do app)."; return 1
   fi
   [[ ${#seller_name[@]} -eq 0 ]] || check_seller_name "${seller_name[@]}" || return 1
 }
@@ -296,7 +299,7 @@ self_test() {
   local TI='--dart-define=ADMOB_REWARDED_IOS=ca-app-pub-3940256099942544/1712485313'
   local F='--dart-define=FLAVOR=prod'
   local S='--dart-define=SERVER_URL=https://api.example.test'
-  local P='--dart-define=APP_STORE_ID=1234567890'
+  local P="--dart-define=APP_STORE_ID=$APPLE_ID"
   expect() { # expect ok|err args...
     local want="$1" got; shift
     if (check "$@") >/dev/null 2>&1; then got=ok; else got=err; fi
@@ -313,7 +316,9 @@ self_test() {
   expect err "$F" "$S" "$A" "$I"
   expect err "${ok3[@]}" "$P"
   local p
-  for p in '' 0 id123 ' 123' '123 ' 12a; do expect err "$F" "$S" "$A" "$I" "--dart-define=APP_STORE_ID=$p"; done
+  for p in '' 0 id123 ' 123' '123 ' 12a 1234567890 "id$APPLE_ID" " $APPLE_ID" "$APPLE_ID " "${APPLE_ID}0"; do
+    expect err "$F" "$S" "$A" "$I" "--dart-define=APP_STORE_ID=$p"
+  done
   expect err --release "$S" "$A" "$I"
   local v
   for v in Prod production staging dev; do expect err "--dart-define=FLAVOR=$v" "$S" "$A" "$I"; done
@@ -404,9 +409,10 @@ self_test() {
   local ui='"ADMOB_REWARDED_IOS":"ca-app-pub-1111111111111111/3333333333"'
   local ud='"SELLER_DOCUMENT":"111.111.111-11"'
   local ue='"SELLER_ADDRESS":"Rua Ficticia, 0"'
-  local base="\"FLAVOR\":\"prod\",\"SERVER_URL\":\"https://x\",$ua,$ui,\"APP_STORE_ID\":\"1234567890\""
+  local base="\"FLAVOR\":\"prod\",\"SERVER_URL\":\"https://x\",$ua,$ui,\"APP_STORE_ID\":\"$APPLE_ID\""
   write() { printf '%s' "$2" > "$tmp/$1"; }
   write ok.json "{$base}"
+  write outro_id.json "{${base/$APPLE_ID/1234567890}}"
   write extra.json '{"APP_VERSION":"1.0.0+1","N":1,"B":true,"O":{"FLAVOR":"dev"}}'
   write token.json "{$base,\"ACCESS_TOKEN\":\"abc\"}"
   write token_esc.json "{$base,\"ACCESS\\u005fTOKEN\":\"abc\"}"
@@ -436,7 +442,7 @@ for n,e in (("utf16.json","utf-16"),("utf16le.json","utf-16-le"),("bom.json","ut
   expect ok  --dart-define-from-file="$tmp/ok.json"
   expect ok  --dart-define-from-file "$tmp/ok.json" --dart-define-from-file="$tmp/extra.json"
   for v in token token_esc flavor_esc repetida chave_igual staging sem_url http sem_ids teste nao_texto lista quebrado vazio utf16 utf16le bom inexistente \
-    nome_numero com_documento com_endereco documento_vazio documento_numero documento_esc so_documento vendedor_nome; do
+    nome_numero outro_id com_documento com_endereco documento_vazio documento_numero documento_esc so_documento vendedor_nome; do
     expect err --dart-define-from-file="$tmp/$v.json"
   done
   expect ok  --dart-define-from-file="$tmp/ok.json" --dart-define-from-file="$tmp/vendedor_nome.json"

@@ -101,7 +101,7 @@ const String _android =
 const String _ios =
     '--dart-define=ADMOB_REWARDED_IOS=ca-app-pub-1111111111111111/3333333333';
 const String _server = '--dart-define=SERVER_URL=https://api.example.test';
-const String _storeId = '--dart-define=APP_STORE_ID=1234567890';
+const String _storeId = '--dart-define=APP_STORE_ID=6854238569';
 
 /// Vendedor fictício: o release recusa os dois (D-265).
 const String _document = '--dart-define=SELLER_DOCUMENT=111.111.111-11';
