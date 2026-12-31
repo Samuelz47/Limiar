@@ -80,7 +80,7 @@ void main() {
   late AgeController age;
   late AuthSession session;
   late ProviderContainer container;
-  late DateTime now;
+  late Duration now;
 
   Future<void> flush() async {
     for (var i = 0; i < 4; i++) {
@@ -93,7 +93,7 @@ void main() {
     bool signIn = true,
     String? initialLink,
   }) async {
-    now = DateTime(2026, 12, 31, 18, 0);
+    now = const Duration(minutes: 30);
     rest = _CountingRest();
     platform = FakeInviteLinkPlatform();
     if (initialLink != null) platform.queue(initialLink);
@@ -220,24 +220,61 @@ void main() {
     expect(container.read(socialStoreProvider).pendingInvite?.code, _codeA);
   });
 
-  test('SEC-S1-132: link pendente vence após 10 minutos em memória', () async {
+  test('SEC-S1-132 e SEC-S1-143: link pendente vence em 10 min ou com relógio atrasado', () async {
     await mount(initialLink: _friendA);
     expect(container.read(socialStoreProvider).pendingInvite?.code, _codeA);
 
-    now = now.add(const Duration(minutes: 9, seconds: 59));
+    now += const Duration(minutes: 9, seconds: 59);
     expect(
       container.read(inviteLinkStoreProvider.notifier).expireIfStale(),
       isFalse,
     );
     expect(container.read(socialStoreProvider).pendingInvite?.code, _codeA);
 
-    now = now.add(const Duration(seconds: 1));
+    now += const Duration(seconds: 1);
     expect(
       container.read(inviteLinkStoreProvider.notifier).expireIfStale(),
       isTrue,
     );
     expect(container.read(socialStoreProvider).pendingInvite, isNull);
     expect(container.read(inviteLinkStoreProvider).lastHandled, isNull);
+
+    // Diferença negativa (relógio atrasado) também conta como vencida.
+    platform.emit(_roomA);
+    await flush();
+    expect(container.read(roomStoreProvider).pendingEntry, isNotNull);
+    now -= const Duration(seconds: 1);
+    expect(
+      container.read(inviteLinkStoreProvider.notifier).expireIfStale(),
+      isTrue,
+    );
+    expect(container.read(roomStoreProvider).pendingEntry, isNull);
+  });
+
+  test('SEC-S1-143: prazo e clearPending nunca apagam código digitado ou colado depois do link', () async {
+    await mount(initialLink: _roomA);
+    expect(
+      (container.read(roomStoreProvider).pendingEntry! as RoomLinkEntry).code,
+      _codeA,
+    );
+
+    // Usuário digita outro código de sala manualmente: substitui o link e solta a posse do store.
+    expect(container.read(roomStoreProvider.notifier).receiveCode(_codeB), isTrue);
+    await flush();
+    now += kInviteLinkTtl + const Duration(minutes: 1);
+    container.read(inviteLinkStoreProvider.notifier).expireIfStale();
+    container.read(inviteLinkStoreProvider.notifier).clearPending();
+    final typed = container.read(roomStoreProvider).pendingEntry! as RoomLinkEntry;
+    expect(typed.code, _codeB);
+    expect(typed.fromSystemLink, isFalse);
+
+    // Mesmo cuidado para amizade colada depois de um link de amizade.
+    platform.emit(_friendA);
+    await flush();
+    expect(container.read(socialStoreProvider.notifier).receiveLink(_friendB), isTrue);
+    await flush();
+    container.read(inviteLinkStoreProvider.notifier).clearPending();
+    expect(container.read(socialStoreProvider).pendingInvite?.code, _codeB);
   });
 
   test('link recebido antes do login sobrevive à entrada na primeira conta', () async {
@@ -266,15 +303,27 @@ void main() {
     await flush();
     expect(container.read(socialStoreProvider).pendingInvite?.code, _codeA);
 
-    // Sinal tardio de menor descarta a pendência e ignora novos links.
+    // Sinal tardio de menor descarta a pendência, limpa o canal nativo e ignora novos links.
     final minorSource = _CompleterAgeSource();
     await mount(ageSource: minorSource, signIn: false, initialLink: _friendA);
+    platform.queue(_roomA);
     minorSource.completer.complete(AgeSignal.minor);
     await flush();
     expect(container.read(socialStoreProvider).pendingInvite, isNull);
+    expect(await platform.takeLink(), isNull);
     platform.emit(_roomB);
     await flush();
     expect(container.read(roomStoreProvider).pendingEntry, isNull);
+    expect(await platform.takeLink(), isNull);
+
+    // Bloqueio já conhecido na abertura também descarta e limpa o canal nativo.
+    await mount(
+      ageSource: const FixedAgeSignalSource(AgeSignal.minor),
+      signIn: false,
+      initialLink: _friendA,
+    );
+    expect(container.read(socialStoreProvider).pendingInvite, isNull);
+    expect(await platform.takeLink(), isNull);
   });
 
   test('troca de conta descarta link pendente de amigo e de sala', () async {

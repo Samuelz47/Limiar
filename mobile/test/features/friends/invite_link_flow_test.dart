@@ -11,6 +11,7 @@ import 'package:limiar/core/auth/authed_rest_client.dart';
 import 'package:limiar/core/auth/rest_client.dart';
 import 'package:limiar/core/net/hub_client.dart';
 import 'package:limiar/core/social/invite_link_platform.dart';
+import 'package:limiar/core/social/invite_link_store.dart';
 import 'package:limiar/core/social/social_invites.dart';
 import 'package:limiar/core/social/social_store.dart';
 import 'package:limiar/core/time/server_clock.dart';
@@ -100,6 +101,10 @@ class _FakeSocialAndRoomServer extends FakeSocialServer {
           'members': 2,
           'expiresAt': DateTime(2027, 1, 1).millisecondsSinceEpoch,
         });
+      }
+      if (r.path == '/api/rooms/private/leave') {
+        currentRoom = null;
+        return const RestResponse(204, null);
       }
       if (r.path == '/api/rooms/private/join') {
         joinCalls++;
@@ -404,7 +409,60 @@ void main() {
     expect(server.friendRequestCalls, 0);
   });
 
-  testWidgets('dois links de sala seguidos atualizam o código sem consultar /preview sozinhos', (
+  testWidgets('SEC-S1-143: temporizador de 10 min descarta link pendente sem depender da hora', (
+    tester,
+  ) async {
+    await setup(tester);
+    await pumpFlow(tester);
+
+    // Senta numa mesa e recebe link durante a partida.
+    transport.push(playingFrame(1));
+    await settle(tester);
+    expect(find.byType(TableScreen), findsOneWidget);
+
+    links.emit(_friendLink);
+    await settle(tester);
+
+    // Passam 10 min no temporizador sem mexer no relógio do sistema: o link vence.
+    await tester.pump(kInviteLinkTtl);
+    await settle(tester);
+
+    transport.push(removedFrame(2));
+    await settle(tester);
+    expect(find.text('Pedir amizade?'), findsNothing);
+    expect(server.friendRequestCalls, 0);
+  });
+
+  testWidgets('SEC-S1-144: link de outra sala não cobre a sala de espera; aparece ao sair', (
+    tester,
+  ) async {
+    await setup(tester, initialLink: _roomLink1);
+    await pumpFlow(tester);
+
+    await tester.tap(find.text('Ver sala'));
+    await settle(tester);
+    await tester.tap(find.text('Aceitar'));
+    await settle(tester);
+    expect(find.text('Sala de espera'), findsOneWidget);
+    expect(server.previewCalls, 1);
+
+    // Link de outra sala chega enquanto o jogador está na sala de espera: não cobre a sala.
+    links.emit(_roomLink2);
+    await settle(tester);
+    expect(find.text('Sala de espera'), findsOneWidget);
+    expect(find.text('Confirmar entrada'), findsNothing);
+    expect(server.previewCalls, 1);
+
+    // Ao sair da sala de espera, a confirmação do novo link aparece (ainda sem chamar /preview).
+    await tester.tap(find.text('Sair da sala'));
+    await settle(tester);
+    expect(find.text('Confirmar entrada'), findsOneWidget);
+    expect(find.text('N5Q9X-3WP7S'), findsOneWidget);
+    expect(find.text('Ver sala'), findsOneWidget);
+    expect(server.previewCalls, 1);
+  });
+
+  testWidgets('SEC-S1-145: dois links seguidos (sala -> sala -> amigo) durante confirmação mostram o último', (
     tester,
   ) async {
     await setup(tester);
@@ -412,17 +470,23 @@ void main() {
 
     links.emit(_roomLink1);
     await settle(tester);
+    expect(find.text('Confirmar entrada'), findsOneWidget);
     expect(find.text('M4P8W-2VN6R'), findsOneWidget);
     expect(server.previewCalls, 0);
 
     links.emit(_roomLink2);
     await settle(tester);
+    expect(find.text('Confirmar entrada'), findsOneWidget);
     expect(find.text('N5Q9X-3WP7S'), findsOneWidget);
     expect(server.previewCalls, 0);
 
-    await tester.tap(find.text('Ver sala'));
+    // Link de amigo durante a confirmação da sala (ainda fora da sala de espera) mostra "Pedir amizade?".
+    links.emit(_friendLinkSlash);
     await settle(tester);
-    expect(server.previewCalls, 1);
+    expect(find.text('Pedir amizade?'), findsOneWidget);
+    expect(find.textContaining('B8R3N-0YS5V'), findsOneWidget);
+    expect(server.friendRequestCalls, 0);
+    expect(server.previewCalls, 0);
     expect(server.joinCalls, 0);
   });
 

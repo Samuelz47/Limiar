@@ -9,12 +9,14 @@ import 'room_links.dart';
 import 'room_store.dart';
 import 'social_store.dart';
 
-/// Prazo máximo de um link pendente em memória antes de ser descartado (SEC-S1-132).
+/// Prazo máximo de um link pendente em memória antes de ser descartado (SEC-S1-132, SEC-S1-143).
 const Duration kInviteLinkTtl = Duration(minutes: 10);
 
-/// Relógio injetável para testes do prazo em memória (SEC-S1-132).
-final inviteLinkClockProvider = Provider<DateTime Function()>(
-  (ref) => DateTime.now,
+final Stopwatch _monotonic = Stopwatch()..start();
+
+/// Relógio monotônico em memória (imune a atraso/adianto da hora do aparelho — SEC-S1-143).
+final inviteLinkClockProvider = Provider<Duration Function()>(
+  (ref) => () => _monotonic.elapsed,
 );
 
 final inviteLinkStoreProvider =
@@ -27,29 +29,33 @@ class InviteLinkState {
   /// limpo ao dispensar, concluir, expirar ou falhar — SEC-S1-133).
   final ParsedInviteLink? lastHandled;
 
-  /// Instante em que [lastHandled] foi recebido, para expirar após [kInviteLinkTtl] (SEC-S1-132).
-  final DateTime? receivedAt;
+  /// Marca monotônica de chegada de [lastHandled], para expirar após [kInviteLinkTtl] (SEC-S1-143).
+  final Duration? receivedAt;
 }
 
 /// Coordena links vindos do sistema operacional (Android App Links e iOS Universal Links):
 /// - valida com [InviteLinkParser] (mesmos leitores do QR e do código colado);
 /// - ignora em silêncio link hostil, malformado, de outro host ou sem código;
 /// - nunca chama o servidor sozinho (só prepara a confirmação em [SocialStore] ou [RoomStore]);
-/// - em dois links seguidos, vale o último (descartando pendência do outro tipo);
+/// - em dois links seguidos, vale o último (descartando apenas a pendência vinda de link anterior);
 /// - não processa o mesmo link duas vezes enquanto pendente, mas limpa após dispensa/conclusão/falha;
-/// - expira pendência em memória após [kInviteLinkTtl];
+/// - expira pendência em memória após [kInviteLinkTtl] sem apagar código digitado depois;
 /// - descarta pendências em troca de conta, bloqueio de idade ou social desligado.
 class InviteLinkStore extends Notifier<InviteLinkState> {
   AccountScope? _account;
   InviteLinkPlatform? _platform;
   InviteLinkParser? _parser;
-  DateTime Function() _now = DateTime.now;
+  Duration Function() _now = () => _monotonic.elapsed;
   AccountOwner? _owner;
   int _generation = 0;
   Object _epoch = Object();
   Future<void>? _pulling;
   bool _pullAgain = false;
   Timer? _ttlTimer;
+
+  /// Referência exata da entrada criada por este store (SEC-S1-143: nunca apaga código digitado).
+  PendingFriendInvite? _ownedFriendInvite;
+  RoomEntry? _ownedRoomEntry;
 
   @override
   InviteLinkState build() {
@@ -60,6 +66,8 @@ class InviteLinkStore extends Notifier<InviteLinkState> {
     _epoch = Object();
     _pulling = null;
     _pullAgain = false;
+    _ownedFriendInvite = null;
+    _ownedRoomEntry = null;
     _ttlTimer?.cancel();
     _ttlTimer = null;
     if (social == null) {
@@ -83,21 +91,26 @@ class InviteLinkStore extends Notifier<InviteLinkState> {
     account.addListener(_syncAccess);
     final stopListening = platform.listen(_onPlatformLink);
 
-    // SEC-S1-133: se a confirmação for dispensada, concluída ou falhar, libera reabrir o mesmo link.
+    // SEC-S1-133 e SEC-S1-143: se o convite do link for dispensado, concluído ou trocado por
+    // código digitado/QR, solta a posse e cancela o temporizador imediatamente.
     ref.listen(socialStoreProvider, (previous, next) {
-      if (state.lastHandled?.kind == InviteLinkKind.friend &&
-          previous?.pendingInvite != null &&
-          next.pendingInvite == null) {
+      if (_ownedFriendInvite != null &&
+          !identical(next.pendingInvite, _ownedFriendInvite)) {
+        _ownedFriendInvite = null;
         _resetTracking();
       }
     });
     ref.listen(roomStoreProvider, (previous, next) {
-      if (state.lastHandled?.kind != InviteLinkKind.room) return;
-      if (previous?.pendingEntry != null && next.pendingEntry == null) {
+      if (_ownedRoomEntry != null &&
+          !identical(next.pendingEntry, _ownedRoomEntry)) {
+        _ownedRoomEntry = null;
         _resetTracking();
-      } else if (next.invites is AsyncError &&
+        return;
+      }
+      if (state.lastHandled?.kind == InviteLinkKind.room &&
+          next.invites is AsyncError &&
           previous?.invites is! AsyncError) {
-        // Falha ao consultar convites: limpa lastHandled para um novo toque no mesmo link tentar de novo.
+        // Falha ao consultar convites: limpa lastHandled para novo toque tentar de novo.
         state = InviteLinkState(receivedAt: state.receivedAt);
       }
     });
@@ -106,6 +119,8 @@ class InviteLinkStore extends Notifier<InviteLinkState> {
     ref.onDispose(() {
       _epoch = Object();
       _pulling = null;
+      _ownedFriendInvite = null;
+      _ownedRoomEntry = null;
       _ttlTimer?.cancel();
       _ttlTimer = null;
       account.removeListener(_syncAccess);
@@ -169,33 +184,44 @@ class InviteLinkStore extends Notifier<InviteLinkState> {
 
   bool _stillPending(ParsedInviteLink parsed) => switch (parsed.kind) {
     InviteLinkKind.friend =>
-      ref.read(socialStoreProvider).pendingInvite?.code == parsed.code,
-    InviteLinkKind.room => switch (ref.read(roomStoreProvider).pendingEntry) {
-      RoomLinkEntry(:final code) => code == parsed.code,
-      _ => false,
-    },
+      _ownedFriendInvite != null &&
+          identical(
+            ref.read(socialStoreProvider).pendingInvite,
+            _ownedFriendInvite,
+          ) &&
+          _ownedFriendInvite!.code == parsed.code,
+    InviteLinkKind.room =>
+      _ownedRoomEntry != null &&
+          identical(ref.read(roomStoreProvider).pendingEntry, _ownedRoomEntry) &&
+          _ownedRoomEntry is RoomLinkEntry &&
+          (_ownedRoomEntry! as RoomLinkEntry).code == parsed.code,
   };
 
-  /// Descarta o link pendente se já tiver passado de [kInviteLinkTtl] em memória (SEC-S1-132).
+  /// Descarta o link pendente se já tiver passado de [kInviteLinkTtl] ou se o relógio recuou (SEC-S1-143).
   bool expireIfStale() {
     final receivedAt = state.receivedAt;
     if (receivedAt == null) return false;
-    if (_now().difference(receivedAt) < kInviteLinkTtl) return false;
+    final elapsed = _now() - receivedAt;
+    if (elapsed >= Duration.zero && elapsed < kInviteLinkTtl) return false;
     clearPending();
     return true;
   }
 
-  /// Descarta qualquer link pendente (social desligado no `/api/me`, expiração ou troca de conta).
+  /// Descarta apenas a pendência vinda deste store (nunca apaga código digitado/QR — SEC-S1-143).
   void clearPending() {
+    final ownedFriend = _ownedFriendInvite;
+    final ownedRoom = _ownedRoomEntry;
+    _ownedFriendInvite = null;
+    _ownedRoomEntry = null;
     _resetTracking();
     if (!ref.mounted) return;
-    final pendingFriend = ref.read(socialStoreProvider).pendingInvite;
-    if (pendingFriend != null) {
-      ref.read(socialStoreProvider.notifier).dismissInvite(pendingFriend);
+    if (ownedFriend != null &&
+        identical(ref.read(socialStoreProvider).pendingInvite, ownedFriend)) {
+      ref.read(socialStoreProvider.notifier).dismissInvite(ownedFriend);
     }
-    final pendingRoom = ref.read(roomStoreProvider).pendingEntry;
-    if (pendingRoom != null) {
-      ref.read(roomStoreProvider.notifier).dismissEntry(pendingRoom);
+    if (ownedRoom != null &&
+        identical(ref.read(roomStoreProvider).pendingEntry, ownedRoom)) {
+      ref.read(roomStoreProvider.notifier).dismissEntry(ownedRoom);
     }
   }
 
@@ -212,7 +238,8 @@ class InviteLinkStore extends Notifier<InviteLinkState> {
     _ttlTimer?.cancel();
     final epoch = _epoch;
     _ttlTimer = Timer(kInviteLinkTtl, () {
-      if (identical(_epoch, epoch) && ref.mounted) expireIfStale();
+      // SEC-S1-143: o temporizador descarta direto sem depender do relógio.
+      if (identical(_epoch, epoch) && ref.mounted) clearPending();
     });
   }
 
@@ -221,9 +248,12 @@ class InviteLinkStore extends Notifier<InviteLinkState> {
         .read(socialStoreProvider.notifier)
         .receiveLink(canonical);
     if (!accepted) return false;
-    final pendingRoom = ref.read(roomStoreProvider).pendingEntry;
-    if (pendingRoom != null) {
-      ref.read(roomStoreProvider.notifier).dismissEntry(pendingRoom);
+    final prevRoom = _ownedRoomEntry;
+    _ownedFriendInvite = ref.read(socialStoreProvider).pendingInvite;
+    _ownedRoomEntry = null;
+    if (prevRoom != null &&
+        identical(ref.read(roomStoreProvider).pendingEntry, prevRoom)) {
+      ref.read(roomStoreProvider.notifier).dismissEntry(prevRoom);
     }
     return true;
   }
@@ -233,9 +263,12 @@ class InviteLinkStore extends Notifier<InviteLinkState> {
         .read(roomStoreProvider.notifier)
         .receiveLink(canonical, fromSystemLink: true);
     if (!accepted) return false;
-    final pendingFriend = ref.read(socialStoreProvider).pendingInvite;
-    if (pendingFriend != null) {
-      ref.read(socialStoreProvider.notifier).dismissInvite(pendingFriend);
+    final prevFriend = _ownedFriendInvite;
+    _ownedRoomEntry = ref.read(roomStoreProvider).pendingEntry;
+    _ownedFriendInvite = null;
+    if (prevFriend != null &&
+        identical(ref.read(socialStoreProvider).pendingInvite, prevFriend)) {
+      ref.read(socialStoreProvider.notifier).dismissInvite(prevFriend);
     }
     return true;
   }
@@ -251,10 +284,13 @@ class InviteLinkStore extends Notifier<InviteLinkState> {
     _generation = generation;
     if (!changed && !account.blocked) return;
 
-    // Troca de conta ou bloqueio de idade: descarta qualquer link pendente e limpa deduplicação.
+    // Troca de conta ou bloqueio de idade: descarta pendência em Dart e limpa o slot nativo.
     _epoch = Object();
     _pulling = null;
     _pullAgain = false;
     clearPending();
+    if (account.blocked) {
+      unawaited(_platform?.takeLink());
+    }
   }
 }

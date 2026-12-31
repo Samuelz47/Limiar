@@ -110,8 +110,15 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     // sessão ou idade ficaram prontas depois de a tela abrir
     if (next.pendingInvite != null &&
         !identical(next.pendingInvite, previous?.pendingInvite)) {
-      // SEC-S1-137: nunca fecha a sala de espera; espera o jogador sair dela.
-      if (!_room && _dialog != null) {
+      final inWaitingRoom = ref.read(roomStoreProvider).room?.value != null;
+      // SEC-S1-137 e SEC-S1-145: segura só se já estiver numa sala de espera;
+      // se estava só na confirmação de outro link, volta a Amigos e mostra "Pedir amizade?".
+      if (_room && !inWaitingRoom) {
+        setState(() {
+          _room = false;
+          _dialog = null;
+        });
+      } else if (!_room && _dialog != null) {
         setState(() => _dialog = null);
       }
       _say(null); // o aviso de antes não é da confirmação que se abre
@@ -375,7 +382,19 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   @override
   Widget build(BuildContext context) {
     ref.listen(socialStoreProvider, _onState);
-    ref.listen(roomStoreProvider, (previous, next) => _syncPendingRoom(next));
+    ref.listen(roomStoreProvider, (previous, next) {
+      if (previous?.room?.value != null && next.room?.value == null) {
+        ref.read(inviteLinkStoreProvider.notifier).expireIfStale();
+        if (_room && ref.read(socialStoreProvider).pendingInvite != null) {
+          setState(() {
+            _room = false;
+            _dialog = null;
+          });
+          return;
+        }
+      }
+      _syncPendingRoom(next);
+    });
     final state = ref.watch(socialStoreProvider);
     final friends = state.friends;
     if (friends is AsyncData<FriendsSnapshot?>) {
@@ -389,7 +408,10 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
       return PrivateRoomScreen(
         friends: data.friends,
         share: widget.share,
-        onBack: () => setState(() => _room = false),
+        onBack: () {
+          ref.read(inviteLinkStoreProvider.notifier).expireIfStale();
+          setState(() => _room = false);
+        },
         canHandleBack: widget.canHandleBack,
         onClick: widget.onClick,
       );
