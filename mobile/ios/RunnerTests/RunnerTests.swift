@@ -74,4 +74,33 @@ struct RunnerTests {
     }
   }
 
+  /// SEC-S1-135: deduplica a mesma instância de NSUserActivity sem reusar endereço liberado.
+  @Test func inviteLinkChannelActivityIdentity() {
+    let channel = InviteLinkChannel()
+    let url = URL(string: "https://limiar.mastsoft.tech/amigo#K7Q2M9XR4T")!
+
+    let first = NSUserActivity(activityType: NSUserActivityTypeBrowsingWeb)
+    first.webpageURL = url
+    #expect(channel.handle(userActivity: first))
+    #expect(channel.takePending() == url.absoluteString)
+    // Mesmo objeto entregue outra vez (ex.: SceneDelegate + AppDelegate): não re-enfileira.
+    #expect(channel.handle(userActivity: first))
+    #expect(channel.takePending() == nil)
+
+    // Nova instância (novo toque do usuário no mesmo link): deve ser aceita.
+    let second = NSUserActivity(activityType: NSUserActivityTypeBrowsingWeb)
+    second.webpageURL = url
+    #expect(channel.handle(userActivity: second))
+    #expect(channel.takePending() == url.absoluteString)
+
+    // Atividade inválida não sobrescreve link válido pendente.
+    let third = NSUserActivity(activityType: NSUserActivityTypeBrowsingWeb)
+    third.webpageURL = URL(string: "https://limiar.mastsoft.tech/sala#B8R3N0YS5V")!
+    #expect(channel.handle(userActivity: third))
+    let bad = NSUserActivity(activityType: NSUserActivityTypeBrowsingWeb)
+    bad.webpageURL = URL(string: "https://evil.example/amigo#K7Q2M9XR4T")!
+    #expect(!channel.handle(userActivity: bad))
+    #expect(channel.takePending() == "https://limiar.mastsoft.tech/sala#B8R3N0YS5V")
+  }
+
 }

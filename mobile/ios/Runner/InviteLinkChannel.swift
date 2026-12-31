@@ -8,9 +8,10 @@ final class InviteLinkChannel {
 
   private var channel: FlutterMethodChannel?
   private var pending: String?
-  private var lastActivityId: ObjectIdentifier?
+  /// Guarda referência ao próprio objeto para evitar colisão de endereço liberado (SEC-S1-135).
+  private var lastActivity: NSUserActivity?
 
-  private init() {}
+  internal init() {}
 
   func register(messenger: FlutterBinaryMessenger) {
     let created = FlutterMethodChannel(name: "limiar/invite_links", binaryMessenger: messenger)
@@ -18,14 +19,18 @@ final class InviteLinkChannel {
       guard let self else { return result(nil) }
       switch call.method {
       case "takeLink":
-        let link = self.pending
-        self.pending = nil
-        result(link)
+        result(self.takePending())
       default:
         result(FlutterMethodNotImplemented)
       }
     }
     channel = created
+  }
+
+  internal func takePending() -> String? {
+    let link = pending
+    pending = nil
+    return link
   }
 
   @discardableResult
@@ -36,11 +41,10 @@ final class InviteLinkChannel {
     else {
       return false
     }
-    let activityId = ObjectIdentifier(userActivity)
-    if lastActivityId == activityId {
+    if lastActivity === userActivity {
       return true
     }
-    lastActivityId = activityId
+    lastActivity = userActivity
     pending = link
     channel?.invokeMethod("received", arguments: nil)
     return true
