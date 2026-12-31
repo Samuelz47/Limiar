@@ -79,12 +79,31 @@ class _QrPainter extends CustomPainter {
   bool shouldRepaint(_QrPainter old) => old.image != image || old.unit != unit;
 }
 
-/// Campo de uma linha para o código (ou o link inteiro). A tecla de enviar chama [onSubmit].
+/// Campo de uma linha: o código de amizade (ou o link inteiro) e o nick. A tecla de enviar chama
+/// [onSubmit].
 class CodeField extends StatefulWidget {
-  const CodeField({super.key, required this.controller, this.onSubmit});
+  const CodeField({
+    super.key,
+    required this.controller,
+    this.onSubmit,
+    this.label = 'Código de amizade',
+    this.inputKey = const Key('friends-code-input'),
+    this.maxLength = 120, // cabe também o link inteiro, colado
+    this.capitalization = TextCapitalization.characters,
+    this.action = TextInputAction.send,
+    this.style,
+  });
 
   final TextEditingController controller;
   final VoidCallback? onSubmit;
+  final String label;
+  final Key inputKey;
+  final int maxLength;
+  final TextCapitalization capitalization;
+  final TextInputAction action;
+
+  /// Sem ele, a fonte dos botões, que só tem maiúsculas.
+  final TextStyle? style;
 
   @override
   State<CodeField> createState() => _CodeFieldState();
@@ -109,9 +128,10 @@ class _CodeFieldState extends State<CodeField> {
 
   @override
   Widget build(BuildContext context) {
-    final style = LimiarText.button.copyWith(color: Clareira.title);
+    final style =
+        widget.style ?? LimiarText.button.copyWith(color: Clareira.title);
     return Semantics(
-      label: 'Código de amizade',
+      label: widget.label,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         excludeFromSemantics: true,
@@ -128,7 +148,7 @@ class _CodeFieldState extends State<CodeField> {
             ),
           ),
           child: EditableText(
-            key: const Key('friends-code-input'),
+            key: widget.inputKey,
             controller: widget.controller,
             focusNode: _focus,
             style: style,
@@ -136,11 +156,10 @@ class _CodeFieldState extends State<CodeField> {
             backgroundCursorColor: Clareira.bronze,
             autocorrect: false,
             enableSuggestions: false,
-            textCapitalization: TextCapitalization.characters,
-            textInputAction: TextInputAction.send,
-            // cabe também o link inteiro, colado
+            textCapitalization: widget.capitalization,
+            textInputAction: widget.action,
             inputFormatters: <TextInputFormatter>[
-              LengthLimitingTextInputFormatter(120),
+              LengthLimitingTextInputFormatter(widget.maxLength),
             ],
             onTapOutside: (_) => _focus.unfocus(),
             onSubmitted: (_) => widget.onSubmit?.call(),
