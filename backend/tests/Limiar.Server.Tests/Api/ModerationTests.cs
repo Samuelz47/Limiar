@@ -146,6 +146,8 @@ public sealed class ModerationTests(ManualAdjustFixture fx, ITestOutputHelper ou
             }
         await Refused("nao ha denuncia", "listar.sql", "denuncia=00000000");
         await Refused("-v denuncia e o codigo", "listar.sql", "denuncia=%");
+        foreach (var blank in new[] { "denuncia=", "denuncia=   ", "conta=   " }) // SEC-S1-58
+            await Refused("o codigo veio em branco", "listar.sql", blank);
         Assert.NotEqual(0, (await fx.RunAsync("listar.sql")).Exit); // limiar_app
     }
 
@@ -220,7 +222,7 @@ public sealed class ModerationTests(ManualAdjustFixture fx, ITestOutputHelper ou
         Assert.Equal("Terceiro", await Text($"SELECT nickname FROM users WHERE id = '{bad.UserId}'"));
     }
 
-    [Fact(DisplayName = "MOD-05 social suspenso não envia, aceita nem troca nick; remove, bloqueia e denuncia; para os outros é conta inativa")]
+    [Fact(DisplayName = "MOD-05 social suspenso não envia, aceita nem troca nick; remove, bloqueia e denuncia; pedido dele não é aceito e pedido novo fica oculto")]
     public async Task MOD_05_Suspend()
     {
         var (bad, reporter, f1, f2, asker, asked) = (await Player("Suspenso"), await Player("Delator"), await Player("Fulano"), await Player("Beltrano"),
@@ -240,11 +242,9 @@ public sealed class ModerationTests(ManualAdjustFixture fx, ITestOutputHelper ou
         Assert.Equal(refusal, (await Nick(bad, null)).Code);
         Assert.Equal(3, (await Items(bad, "friends")).Length); // a lista dele continua
 
-        // Os outros: o mesmo que uma conta inativa (SOC-08).
-        Assert.Empty(await Items(f1, "friends"));
+        // Pedido dele e pedido novo de quem não tem relação: o mesmo que uma conta inativa (SOC-08).
         Assert.Empty(await Items(asked, "incoming"));
         Assert.Equal("404 NOT_FOUND", await Post(asked, "requests/accept", new { requestId = sent }));
-        Assert.Equal("404 NOT_FOUND", await Post(f1, "remove", new { friendId = r1 }));
         Assert.Single(await Items(asker, "outgoing"));
         var fresh = await Player("Chega");
         await Request(fresh, bad);
@@ -414,6 +414,126 @@ public sealed class ModerationTests(ManualAdjustFixture fx, ITestOutputHelper ou
 
         await Undo(heldReport, "suspender-social"); // a denúncia já saiu; a decisão ainda se desfaz
         Assert.Equal("200", (await Nick(held, "Preso")).Code);
+    }
+
+    [Fact(DisplayName = "MOD-14 SEC-S1-54 a vítima vê o suspenso como conta comum e remove, recusa, bloqueia, desbloqueia e denuncia")]
+    public async Task MOD_14_Victim()
+    {
+        var bad = await Player("Agressor");
+        var (remover, blocker, reporter, decliner) = (await Player("Remove"), await Player("Bloqueia"), await Player("Denuncia"), await Player("Recusa"));
+        var (former, holder, stranger) = (await Player("Antigo"), await Player("Segura"), await Player("Estranho"));
+        var (f1, f2, f3) = (await Befriend(remover, bad), await Befriend(blocker, bad), await Befriend(reporter, bad));
+        var old = await Befriend(former, bad);
+        Assert.Equal("204", await Post(former, "remove", new { friendId = old }));
+        Assert.Equal("204", await Post(holder, "blocks", new { friendId = await Befriend(holder, bad) }));
+        var requestId = await Request(bad, decliner);
+        var code = await Code(bad);
+        var (friends, blocked) = ((await List(remover)).GetProperty("friends").GetRawText(), (await List(holder)).GetProperty("blocked").GetRawText());
+        await Decide(await Report(await Player("Delator"), bad, "harassment"), "suspender-social", "sem-prazo");
+
+        // Nenhum sinal: as listas ficam byte a byte como antes.
+        Assert.Equal(friends, (await List(remover)).GetProperty("friends").GetRawText());
+        Assert.Equal(blocked, (await List(holder)).GetProperty("blocked").GetRawText());
+        Assert.Equal("409 ALREADY_FRIENDS", await Post(remover, "requests", new { code }));
+        Assert.Equal("409 BLOCKED_BY_YOU", await Post(holder, "requests", new { code }));
+        Assert.Equal("202", await Post(stranger, "requests", new { code }));
+        Assert.Equal(1, await Count($"friend_requests WHERE sender = '{stranger.UserId}' AND hidden"));
+        Assert.Empty(await Items(decliner, "incoming"));
+
+        Assert.Equal("204", await Post(reporter, "reports", new { friendId = f3, reason = "harassment" }));
+        Assert.Equal("204", await Post(former, "reports", new { friendId = old, reason = "harassment" }));
+        Assert.Equal("204", await Post(former, "blocks", new { friendId = old }));
+        Assert.Equal("204", await Post(remover, "remove", new { friendId = f1 }));
+        Assert.Equal("204", await Post(blocker, "blocks", new { friendId = f2, report = "harassment" }));
+        Assert.Equal("404 NOT_FOUND", await Post(decliner, "requests/accept", new { requestId }));
+        Assert.Equal("204", await Post(decliner, "requests/decline", new { requestId }));
+        Assert.Equal("204", await Post(decliner, "blocks", new { requestId }));
+        Assert.Equal("204", await Post(holder, "blocks/remove", new { blockId = (await Items(holder, "blocked"))[0].GetProperty("blockId").GetGuid() }));
+        Assert.Empty(await Items(holder, "blocked"));
+        Assert.Empty(await Items(remover, "friends"));
+        Assert.Empty(await Items(blocker, "friends"));
+        Assert.Equal(3, await Count($"user_blocks WHERE blocked = '{bad.UserId}'"));
+        Assert.Equal(4, await Count($"social_reports WHERE subject = '{bad.UserId}'"));
+
+        // Fim do prazo: quem agiu não o vê de volta.
+        await _db.ExecAsync($"UPDATE users SET social_suspended_until = now() WHERE id = '{bad.UserId}'");
+        Assert.Empty(await Items(remover, "friends"));
+        Assert.Empty(await Items(decliner, "incoming"));
+    }
+
+    [Theory(DisplayName = "MOD-15 SEC-S1-56 o fim da amizade apaga o pedido feito ao amigo inativo, igual ao remover e ao bloquear, e dá para readicionar")]
+    [InlineData("remove")]
+    [InlineData("blocks")]
+    public async Task MOD_15_Leftover_request(string end)
+    {
+        var (a, b) = (await Player("Pediu"), await Player("Inativo"));
+        var friendId = await Befriend(a, b);
+        var code = await Code(b);
+        await _db.ExecAsync($"UPDATE users SET status = 'banned' WHERE id = '{b.UserId}'");
+        Assert.Equal("202", await Post(a, "requests", new { code }));
+        await _db.ExecAsync($"UPDATE users SET status = 'active' WHERE id = '{b.UserId}'");
+
+        Assert.Equal("204", await Post(b, end, new { friendId }));
+        Assert.Empty(await Items(a, "outgoing"));
+        // O outro lado, removido ou bloqueado, recebe a mesma resposta e continua sem chegar a ninguém.
+        Assert.Equal("202", await Post(a, "requests", new { code }));
+        Assert.Single(await Items(a, "outgoing"));
+        Assert.Empty(await Items(b, "incoming"));
+
+        // Quem encerrou a amizade tinha o pedido sobrando: agora consegue readicionar.
+        var (c, d) = (await Player("Volta"), await Player("Voltou"));
+        friendId = await Befriend(c, d);
+        code = await Code(d);
+        await _db.ExecAsync($"UPDATE users SET status = 'banned' WHERE id = '{d.UserId}'");
+        Assert.Equal("202", await Post(c, "requests", new { code }));
+        await _db.ExecAsync($"UPDATE users SET status = 'active' WHERE id = '{d.UserId}'");
+        Assert.Equal("204", await Post(c, end, new { friendId }));
+        if (end == "blocks")
+            Assert.Equal("204", await Post(c, "blocks/remove", new { blockId = (await Items(c, "blocked"))[0].GetProperty("blockId").GetGuid() }));
+        Assert.Equal("202", await Post(c, "requests", new { code }));
+        Assert.Single(await Items(d, "incoming"));
+    }
+
+    [Fact(DisplayName = "MOD-16 SEC-S1-57 a limpeza em lotes de um não reabre denúncia nem faz valer decisão desfeita")]
+    public async Task MOD_16_Purge_batches()
+    {
+        var (x, y) = (await Player("Lote_Um"), await Player("Lote_Dois"));
+        var (rx, ry) = (await Report(await Player("Outro"), x), await Report(await Player("Outro"), y));
+        await Decide(ry, "sem-acao");
+        await Decide(rx, "suspender-social", "3");
+        await Undo(rx, "suspender-social");
+        await Decide(rx, "sem-acao");
+        var ours = $"subject IN ('{x.UserId}', '{y.UserId}')";
+        // A decisão mais antiga é a única da denúncia mais nova: com lote de um, ela sairia antes da denúncia.
+        await _db.ExecAsync($"""
+            ALTER TABLE social_moderation DISABLE TRIGGER USER;
+            UPDATE social_moderation SET created_at = now() - interval '181 days' WHERE {ours};
+            ALTER TABLE social_moderation ENABLE TRIGGER USER;
+            UPDATE social_reports SET created_at = now() - interval '183 days' WHERE subject = '{x.UserId}';
+            UPDATE social_reports SET created_at = now() - interval '182 days' WHERE subject = '{y.UserId}'
+            """);
+        var undone = await Text($"SELECT undoes FROM social_moderation WHERE {ours} AND action = 'undo'");
+        var revived = $"social_moderation_active WHERE {ours} AND action = 'suspend_social'";
+        await using var app = new PgDatabase(fx.AppConnectionString);
+        async Task Purge(int batch)
+        {
+            await app.ExecAsync($"SELECT marks FROM limiar_purge_personal_data({batch})");
+            Assert.Equal(0, await Count($"social_reports_open WHERE {ours}"));
+            Assert.Equal(0, await Count(revived));
+        }
+
+        await using (var conn = await _db.DataSource.OpenConnectionAsync())
+        await using (var tx = await conn.BeginTransactionAsync())
+        {
+            // Com a decisão desfeita presa por outra transação, o "desfazer" dela não pode sair na frente.
+            await using var cmd = new NpgsqlCommand($"SELECT 1 FROM social_moderation WHERE id = {undone} FOR UPDATE", conn, tx);
+            await cmd.ExecuteNonQueryAsync();
+            await Purge(1);
+            await Purge(1000);
+        }
+        for (var i = 0; i < 6; i++) await Purge(1);
+        Assert.Equal(0, await Count($"social_moderation WHERE {ours}"));
+        Assert.Equal(0, await Count($"social_reports WHERE {ours}"));
     }
 
     [Theory(DisplayName = "MOD-10 nem o dono do banco edita ou apaga o registro de decisões")]

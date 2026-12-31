@@ -35,9 +35,11 @@ public sealed partial class PgSocialStore(NpgsqlDataSource db, SocialLimits limi
 {
     public const string Alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
-    /// <summary>Social suspenso pelo PO (03 §3.10.10). Para os outros, a conta responde como inativa.</summary>
+    /// <summary>
+    /// Social suspenso pelo PO (03 §3.10.10). Amigo e bloqueado continuam na lista, sem sinal da punição, para a vítima poder agir
+    /// (SEC-S1-54); só o pedido recebido some enquanto durar.
+    /// </summary>
     private const string Suspended = "coalesce(u.social_suspended_until > @now, false)";
-    private const string Visible = "u.status = 'active' AND NOT " + Suspended;
 
     public async Task<NicknameInfo?> GetNicknameAsync(Guid user, CancellationToken ct)
     {
@@ -175,15 +177,15 @@ public sealed partial class PgSocialStore(NpgsqlDataSource db, SocialLimits limi
                         THEN u.previous_nickname END
               FROM friendships f JOIN users u ON u.id = CASE WHEN f.first_user = @u THEN f.second_user ELSE f.first_user END
               LEFT JOIN user_equipped e ON e.user_id = u.id LEFT JOIN cosmetics c ON c.id = e.avatar_id
-             WHERE @u IN (f.first_user, f.second_user) AND {Visible} ORDER BY f.created_at, f.id;
+             WHERE @u IN (f.first_user, f.second_user) AND u.status = 'active' ORDER BY f.created_at, f.id;
             SELECT r.id, u.nickname, coalesce(c.sku, 'avatar_fox'), r.created_at
               FROM friend_requests r JOIN users u ON u.id = r.sender
               LEFT JOIN user_equipped e ON e.user_id = u.id LEFT JOIN cosmetics c ON c.id = e.avatar_id
-             WHERE r.recipient = @u AND NOT r.hidden AND r.expires_at > @now AND {Visible} ORDER BY r.created_at, r.id;
+             WHERE r.recipient = @u AND NOT r.hidden AND r.expires_at > @now AND u.status = 'active' AND NOT {Suspended} ORDER BY r.created_at, r.id;
             SELECT r.id, r.created_at, r.expires_at FROM friend_requests r
              WHERE r.sender = @u AND r.expires_at > @now ORDER BY r.created_at, r.id;
             SELECT b.id, u.nickname, b.created_at FROM user_blocks b JOIN users u ON u.id = b.blocked
-             WHERE b.blocker = @u AND {Visible} ORDER BY b.created_at, b.id
+             WHERE b.blocker = @u AND u.status = 'active' ORDER BY b.created_at, b.id
             """, P("u", user), P("now", clock.GetUtcNow()), P("duration", TimeSpan.FromDays(limits.PreviousNicknameDays)));
         await using (var r = await cmd.ExecuteReaderAsync(ct))
         {
