@@ -46,6 +46,26 @@ class Repositorio(unittest.TestCase):
                        "/assets/tela-mesa.png", "/assets/tela-loja.png", "/assets/tela-recompensas.png"):
             self.assertIn(trecho, inicio)
 
+    def test_paginas_de_convite_amigo_e_sala(self):
+        gerado = build.gerar()
+        for rota, caminho, esperado in (
+            ("amigo/index.html", "/amigo/", ("Convite de amizade", "Amigos", "nunca chega ao nosso servidor")),
+            ("sala/index.html", "/sala/", ("Convite para sala privada", "Amigos", "mesmo sem serem amigos")),
+        ):
+            conteudo = gerado[rota].decode()
+            self.assertIn('<meta name="robots" content="noindex">', conteudo)
+            self.assertIn(f'<link rel="canonical" href="{build.ENDERECO}{caminho}">', conteudo)
+            self.assertIn("#", conteudo)
+            self.assertNotIn("<script", conteudo.lower())
+            self.assertNotIn("play.google.com", conteudo)
+            self.assertNotIn("apps.apple.com", conteudo)
+            self.assertNotIn("apelido", conteudo.lower())
+            for trecho in esperado:
+                self.assertIn(trecho, conteudo)
+        # Páginas públicas normais não levam noindex
+        for rota in ("index.html", "termos/index.html", "privacidade/index.html", "faq/index.html"):
+            self.assertNotIn("noindex", gerado[rota].decode())
+
 
 class Publicacao(unittest.TestCase):
     def setUp(self):
