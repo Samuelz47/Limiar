@@ -9,8 +9,12 @@ import 'auth_fakes.dart';
 import 'shop_fakes.dart';
 
 const String kMyCode = 'K7Q2M9XR4T';
+const String kNewCode = 'B8R3N0YS5V';
 const String kOtherCode = 'A7Q2M9XR4T';
 const String kInviteLink = 'https://limiar.mastsoft.tech/amigo#$kOtherCode';
+
+/// Agora do servidor nos testes de nick: 31/12/2026, 12h no fuso do aparelho.
+final int kNickServerNow = DateTime(2026, 12, 31, 12).millisecondsSinceEpoch;
 
 final int _day = DateTime(2026, 12, 20, 12).millisecondsSinceEpoch;
 
@@ -19,8 +23,16 @@ class FakeSocialServer extends FakeShopServer {
   /// `Social:Enabled`: desligado, `/api/me` não traz `nickname` e as rotas respondem `404`.
   bool enabled = true;
   String? nickname = 'Corvo';
+  int? nicknameNextChangeAt;
 
-  /// Recusa a próxima ação (`POST`): status e código do contrato.
+  /// Aceite das regras já gravado na conta.
+  bool rulesAccepted = false;
+
+  /// A próxima troca de nick cai na rede.
+  bool dropNickname = false;
+  String code = kMyCode;
+
+  /// Recusa a próxima ação (`POST` ou `PUT`): status e código do contrato.
   (int, String)? refuse;
 
   /// Próximas leituras da lista que falham com `500`.
@@ -84,9 +96,10 @@ class FakeSocialServer extends FakeShopServer {
       return RestResponse(200, <String, dynamic>{
         ...me,
         'nickname': nickname,
-        'nicknameNextChangeAt': null,
+        'nicknameNextChangeAt': nicknameNextChangeAt,
       });
     }
+    if (r.path == '/api/me/nickname') return _putNickname(r);
     if (!r.path.startsWith('/api/friends')) return super.send(r);
     requests.add(r);
     if (!enabled) return const RestResponse(404, null);
@@ -96,7 +109,7 @@ class FakeSocialServer extends FakeShopServer {
         return const RestResponse(500, null);
       }
       return RestResponse(200, <String, dynamic>{
-        'code': kMyCode,
+        'code': code,
         'friends': friends,
         'incoming': incoming,
         'outgoing': outgoing,
@@ -109,6 +122,11 @@ class FakeSocialServer extends FakeShopServer {
       return RestResponse(no.$1, <String, dynamic>{
         'error': <String, dynamic>{'code': no.$2},
       });
+    }
+    if (r.path == '/api/friends/code/rotate') {
+      code = kNewCode;
+      incoming = [];
+      return RestResponse(200, <String, dynamic>{'code': code});
     }
     final body = r.body! as Map<String, dynamic>;
     bool gone(Map<String, Object?> e) => e.values.any(body.values.contains);
@@ -127,6 +145,39 @@ class FakeSocialServer extends FakeShopServer {
         blocked = blocked.where((e) => !gone(e)).toList();
         return const RestResponse(204, null);
     }
+  }
+
+  RestResponse _putNickname(RestRequest r) {
+    requests.add(r);
+    if (dropNickname) {
+      dropNickname = false;
+      throw const RestNetworkException('sem rede');
+    }
+    final body = r.body! as Map<String, dynamic>;
+    final wanted = body['nickname'] as String?;
+    var no = refuse;
+    refuse = null;
+    if (no == null &&
+        wanted != null &&
+        !rulesAccepted &&
+        body['rulesAccepted'] != true) {
+      no = (409, 'RULES_REQUIRED');
+    }
+    if (no != null) {
+      return RestResponse(no.$1, <String, dynamic>{
+        'error': <String, dynamic>{'code': no.$2},
+        if (no.$2 == 'NICKNAME_COOLDOWN') 'nextChangeAt': nicknameNextChangeAt,
+      });
+    }
+    nickname = wanted;
+    if (wanted != null) {
+      rulesAccepted = true;
+      nicknameNextChangeAt = kNickServerNow + 86400000;
+    }
+    return RestResponse(200, <String, dynamic>{
+      'nickname': nickname,
+      'nextChangeAt': nicknameNextChangeAt,
+    });
   }
 }
 

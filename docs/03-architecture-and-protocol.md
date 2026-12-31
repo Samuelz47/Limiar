@@ -1333,7 +1333,8 @@ IAP-01 e IAP-06 a IAP-33 são os do `02` §8.9, todos em PostgreSQL real com o p
 
 #### 3.10.2 Nick
 
-- Campo próprio, `users.nickname`, nulo até o jogador escolher. O `display_name` gerado não muda, nem o claim `name`. **O `display_name` nunca aparece em Amigos** (SEC-S1-03): ligaria a pessoa à mesa pública. Nick nulo vai como `null`, e o app mostra "Jogador sem apelido".
+- Campo próprio, `users.nickname`, nulo até o jogador escolher. O `display_name` gerado não muda, nem o claim `name`. **O `display_name` nunca aparece em Amigos** (SEC-S1-03): ligaria a pessoa à mesa pública. Nick nulo vai como `null`, e o app mostra "Jogador sem nick".
+- **Onde aparece** (decisão do PO, D-321): o nick aparece no lobby, no Perfil e para os amigos. Na mesa pública continua o nome gerado.
 - Pedir e aceitar amizade exigem nick: sem ele, `409 NICKNAME_REQUIRED`.
 - O primeiro nick exige o aceite das regras de conduta (`"rulesAccepted": true`), gravado com data. Sem ele, `409 RULES_REQUIRED` (SEC-S1-09).
 - Formato: 3 a 16 caracteres `[A-Za-z0-9_]`, começa por letra, sem `_` no fim nem dois seguidos. Sem acento: a fonte de pixel não tem. O servidor não corrige o que veio: aceita ou recusa.
@@ -2400,3 +2401,4 @@ Aprovar o deploy no ambiente do GitHub **não** substitui nenhuma delas: a aprov
 | 2026-12-31 | D-317 | §3.10.8 e §3.11: entrada na sala por link aberto (prazo, troca, cancelamento, lotação, tirar da espera, mesmo aparelho recusado; SEC-S1-52 e 53), convite por notificação só para amigos, só Novato com entrada de 200, bots de elenco próprio sem "Bot" no nome. C10 refeito pelo Security; o veto a fichas continua | Orquestrador (decisão do PO, recebida pelo Maestro) |
 | 2026-12-31 | D-318 | §3.10.8: C1, C2, C3 e C5 sem teto nem espera, por decisão do PO com risco aceito por ora; configuração desligada quando couber; denúncias com o PO em até 2 dias. O veto do Security continua até a reavaliação | Orquestrador (decisão do PO, recebida pelo Maestro) |
 | 2026-12-31 | D-320 | §3.10.4: presença só entre amigos. §3.11: nick de quem convida no texto da notificação, com opção de esconder para quem recebe. Security confirma na próxima revisão prevista | Orquestrador (decisão do PO, recebida pelo Maestro) |
+| 2026-12-31 | D-321 | §3.10.2: o nick aparece no lobby, no Perfil e para os amigos; na mesa pública continua o nome gerado. "Jogador sem nick" no lugar de "sem apelido" | Dev Full Stack (decisão do PO) |

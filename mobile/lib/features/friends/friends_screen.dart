@@ -52,7 +52,7 @@ class FriendsScreen extends ConsumerStatefulWidget {
   /// Abre o mesmo Perfil do lobby.
   final VoidCallback onProfile;
 
-  /// Nick próprio que o `/api/me` do lobby trouxe; `null` sem nick.
+  /// Nick próprio (do `/api/me` ou o que acabou de ser salvo); `null` sem nick.
   final String? nickname;
   final String? avatarSku;
   final VoidCallback? onClick;
@@ -72,6 +72,9 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
 
   /// Última lista lida: fica na tela enquanto o store relê ou se a releitura falhar.
   FriendsSnapshot? _last;
+
+  /// Código recém-trocado: vale até a lista ser relida, para nunca mostrar o antigo.
+  String? _newCode;
 
   /// Resultado da última ação.
   String? _notice;
@@ -200,6 +203,18 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
 
   // janelas ---------------------------------------------------------------------------------------
 
+  void _confirmRotate() => _ask(
+    _Dialog('$kRotateCode?', kRotateText, <(String, VoidCallback)>[
+      (
+        kRotateCode,
+        () => _act((s) => s.rotateCode(), (code) {
+          _newCode = code;
+          return kRotated;
+        }),
+      ),
+    ]),
+  );
+
   void _friendOptions(Friend f) {
     final name = nameOf(f.nickname);
     final target = SocialBlockTarget.friend(f.friendId);
@@ -310,6 +325,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     final friends = state.friends;
     if (friends is AsyncData<FriendsSnapshot?>) {
       _last = friends.value;
+      _newCode = null;
     } else if (friends == null) {
       _last = null; // antes da 1ª leitura, ou outra conta
     }
@@ -441,14 +457,8 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     const SizedBox(height: 12),
   ];
 
-  /// O nick salvo nesta abertura vale mais que o do último `/api/me` do lobby.
-  String? _nickname(SocialState state) {
-    final saved = state.nickname?.value;
-    return saved == null ? widget.nickname : saved.nickname;
-  }
-
   /// Sem nick, o servidor recusa pedir e aceitar: explica e leva ao Perfil.
-  List<Widget> _nicknameCall(SocialState state) => _nickname(state) != null
+  List<Widget> _nicknameCall() => widget.nickname != null
       ? const <Widget>[]
       : <Widget>[
           _message(kNicknameNeeded),
@@ -458,7 +468,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
         ];
 
   List<Widget> _friends(FriendsSnapshot data, SocialState state) {
-    final nickname = _nickname(state);
+    final nickname = widget.nickname;
     return <Widget>[
       ClareiraTap(
         key: const Key('friends-me'),
@@ -475,7 +485,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
         ),
       ),
       const SizedBox(height: 16),
-      ..._nicknameCall(state),
+      ..._nicknameCall(),
       _pair(
         _button('Adicionar', () => _open(_View.add)),
         _button(
@@ -516,8 +526,9 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   }
 
   List<Widget> _add(FriendsSnapshot data, SocialState state) {
-    final code = formatFriendCode(data.code)!;
-    final link = ref.read(socialServicesProvider)?.links.build(data.code);
+    final raw = _newCode ?? data.code;
+    final code = formatFriendCode(raw)!;
+    final link = ref.read(socialServicesProvider)?.links.build(raw);
     return <Widget>[
       ClareiraFrame(
         padding: const EdgeInsets.all(12),
@@ -563,8 +574,10 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
               : () => unawaited(_copy('$link', 'Link copiado.')),
         ),
       ),
+      const SizedBox(height: 8),
+      _button(kRotateCode, state.busy ? null : _confirmRotate, plain: true),
       _heading('Tenho um código'),
-      ..._nicknameCall(state),
+      ..._nicknameCall(),
       CodeField(
         controller: _input,
         onSubmit: () {
@@ -583,7 +596,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   }
 
   List<Widget> _requests(FriendsSnapshot data, SocialState state) => <Widget>[
-    ..._nicknameCall(state),
+    ..._nicknameCall(),
     _heading('Recebidos', first: true),
     _list(<Widget>[
       if (data.incoming.isEmpty) _empty(kNoIncoming),
