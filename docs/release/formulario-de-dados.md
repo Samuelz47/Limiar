@@ -4,6 +4,8 @@
 
 Kits de terceiros no app que tratam dado de jogador: o **`google_mobile_ads`** (AdMob, com o UMP) e, no Android, o **`play-services-games-v2`** 22.1.0 (Google Play Games, M4-T34), o **`billing`** 9.1.0 (cobrança do Google Play, M4-T40, que traz o **DataTransport**) e o **`age-signals`** 0.0.6 (idade, M4-T43: a resposta da loja fica no aparelho, e o Google [diz](https://developer.android.com/google/play/age-signals/overview) que o kit não coleta dado). No iOS, o Game Center (GameKit) e o Declared Age Range são do sistema. `flutter_riverpod`, `signalr_netcore`, `audioplayers` e `flutter_secure_storage` não enviam dado a terceiros. Não há kit de análise nem de relatório de falhas próprio; o DataTransport que vem no `billing` é o envio de diagnóstico do próprio Google. No iOS, a cobrança é a do sistema (StoreKit). **Kit novo atualiza esta linha e as tabelas no PR que o adicionar.**
 
+**Lote S1 (Amigos, sala privada e notificações — DESLIGADO e sem data):** só atualize os formulários das lojas com os itens marcados "Lote S1" abaixo **quando o build enviado incluir ou ligar esses recursos** (a loja compara com o build). Quando o push entrar no build Android (S1-T13), entra também a biblioteca nativa **`firebase-messaging`** (Firebase Cloud Messaging, sem Firebase Analytics; `03` §3.11.3); no iOS, o push usa APNs direto do sistema, sem Firebase.
+
 **O kit de cobrança liga para todo jogador do Android, não só para quem compra:** ao chegar ao lobby com a conta pronta, o app pergunta à Play Store por compras não entregues. O DataTransport pode enviar diagnóstico e uso ao Google. **O conteúdo enviado não foi verificado** (nem medido em aparelho, nem achada página do Google que o liste na busca de 2026-12-26): as respostas abaixo declaram a mais, por precaução.
 
 ## 1. O SDK de anúncios: `google_mobile_ads` 9.3.0 (Google Mobile Ads SDK + User Messaging Platform)
@@ -49,6 +51,15 @@ Tudo criptografado em trânsito (TLS). A coleta do Ad ID no Android é opcional 
 | Vínculo com o perfil de jogos | Só um código embaralhado (HMAC) do identificador do jogador do Play Games ou do Game Center; sem nome, foto, e-mail ou token | Recuperar a conta | Sim | O Google/a Apple confirmam o perfil; não vendemos nem repassamos |
 | Localização precisa, contatos, fotos, microfone, câmera, saúde, mensagens, **dados de cartão** | **Não coleta** | — | — | — |
 
+### Dados novos do lote S1 (Amigos, sala privada e notificações — só declarar quando o recurso entrar no build / ligar)
+
+| Dado | Detalhe | Para quê | Ligado à pessoa? | Compartilhado? |
+|---|---|---|---|---|
+| Nick e aceite das regras | `users.nickname` (opcional, 3–16 chars), `previous_nickname` (7 dias após troca), `nickname_next_change_at`, `rules_accepted_at` (`03` §3.10.2) | Funcionamento do app (identificação em Amigos e na sala privada; não vai à mesa pública) | Sim | Visível a amigos e a participantes da mesma sala privada (inclusive não amigos em sala por link); vai no texto do convite por notificação via Apple/Google, salvo se o destinatário esconder o nick (`03` §3.11.3) |
+| Relações sociais e preferências de convite | Código de amizade (`friend_codes`), amizades (`friendships`), pedidos (`friend_requests`, 30 dias), bloqueios (`user_blocks`), histórico de relação encerrada e de quem esteve na mesma sala (30 dias), limites de convite e silêncio geral/por amigo (`03` §3.10 e §3.11.2) | Funcionamento do app e prevenção de assédio/abuso | Sim | Não com terceiros (entre amigos vigentes, apenas nick, avatar e presença `online` na leitura da lista) |
+| Denúncias e decisões de moderação | `social_reports` (denunciante, denunciado, motivo, nick da hora e anterior; 180 dias; na exclusão, denúncia feita perde autoria e denúncia contra perde nick mas mantém id aleatório até 180 dias) e decisões de moderação (180 dias ou enquanto a punição durar) | Prevenção de fraude/assédio, segurança e moderação | Sim | Não |
+| Token de notificação do aparelho | `push_devices`: token APNs (iOS) ou FCM (Android), plataforma, ambiente e último uso; até 5 por conta; apagado na saída, troca de conta, exclusão, erro de token inválido ou 60 dias sem uso (`03` §3.11.3 e §3.11.4) | Funcionamento do app (entregar convites de amigos quando ativado; sem propaganda) | Sim | Enviado à Apple (APNs) ou ao Google (FCM) apenas para entregar a notificação |
+
 Retenção: os prazos propostos estão na Política de Privacidade §10 (limpeza diária no servidor, M4-T33; o ⏳ da Política marca o que falta). Exclusão de conta: no app (imediata) e pelo site (em até 30 dias), M4-T33 e M4-T34; o que fica está na Política §11.
 
 ## 3. Google Play, seção "Segurança dos dados"
@@ -81,6 +92,17 @@ Pontos que o PO confere no Play Console:
 2. Marque os dados do kit de anúncios como **compartilhados**, como o Google orienta.
 3. As respostas têm de bater com a **Política de Privacidade** e com as mensagens configuradas no AdMob (Privacidade e mensagens).
 
+### O que muda no Google Play quando o lote S1 entrar no build / ligar
+
+Só atualizar no Play Console quando o build enviado tiver os recursos ativos:
+
+| Campo do Play ("Segurança dos dados") | O que muda | Origem |
+|---|---|---|
+| **Informações pessoais: Nome / IDs de usuário / Outras informações** | Passa a incluir o **nick** (opcional, digitado pelo jogador) e o **código de amizade**; finalidade: funcionalidade do app e prevenção de fraude/segurança; **opcional** (só para quem usa Amigos). Conferir no console se o envio do nick no texto da notificação pelo FCM entra como prestador de serviço (dispensado de "compartilhado") ou se convém declarar como compartilhado | `03` §3.10.2, §3.10.3, §3.11.3 |
+| **Atividade no app: outro conteúdo gerado pelo usuário / interações no app** | Passa a incluir **nick**, **relações sociais** (amizades, pedidos, bloqueios, preferências de convite), **denúncias** e **decisões de moderação**; finalidade: funcionalidade do app, prevenção de fraude, segurança e conformidade; **opcional** | `03` §3.10.4, §3.10.7, §3.11.2 |
+| **Dispositivo ou outros IDs** | Passa a incluir o **token de notificação (FCM)**; finalidade: funcionalidade do app (convites de amigos); **opcional** (só quando o jogador ativa notificações). Ao adicionar `firebase-messaging` (S1-T13), conferir no dia do envio a página de divulgação de dados do Firebase Cloud Messaging (ID de instalação/instância do app e diagnóstico de entrega) e declarar conforme o SDK incluído | `03` §3.11.3, §3.11.4 |
+| **Exclusão de dados** | Continua **Sim**; a página `/excluir-conta` e a Política §11 passam a descrever o que é apagado do social/push e o que fica (denúncias contra a conta sem nick até 180 dias; decisões de moderação por 180 dias ou enquanto a punição durar) | `03` §3.10.7, §3.11.4 |
+
 ## 4. App Store, "App Privacy" (rótulos de privacidade) e ATT
 
 | Pergunta | Resposta proposta |
@@ -100,6 +122,17 @@ Pontos que o PO confere no Play Console:
 
 Também confira a **privacy manifest** (`PrivacyInfo.xcprivacy`) que o SDK da Google traz no framework, e a do app, no primeiro build.
 
+### O que muda na App Store quando o lote S1 entrar no build / ligar
+
+Só atualizar no App Store Connect quando o build enviado tiver os recursos ativos:
+
+| Categoria ("App Privacy") | O que muda |
+|---|---|
+| **Identificadores: ID do dispositivo** | Passa a incluir o **token APNs** de notificação (quando ativado). Ligado à identidade: **sim**. Rastreamento: **não**. Finalidade: funcionalidade do app. (O iOS usa APNs direto, sem Firebase) |
+| **Identificadores: ID de usuário** | Passa a incluir o **código de amizade** e identificadores internos de relação. Ligado à identidade: **sim**. Rastreamento: **não**. Finalidade: funcionalidade do app e prevenção de fraude/segurança |
+| **Conteúdo do usuário: outro conteúdo do usuário** | Passa a declarar o **nick** escolhido pelo jogador e os registros de **denúncias** (continua sem chat nem texto livre além do nick). Ligado à identidade: **sim**. Rastreamento: **não**. Finalidade: funcionalidade do app e prevenção de fraude/segurança |
+| **Dados de uso / relações sociais** | Amizades, pedidos, bloqueios, preferências de convite e decisões de moderação: declarar na categoria correspondente do console (funcionalidade do app e prevenção de fraude/segurança), **ligado à identidade: sim**, **rastreamento: não** |
+
 ## 5. Permissões do manifesto mesclado Android (P-198, P-656)
 
 Lidas do APK de release que o `ci-mobile` compila (IDs fictícios; D-221). A lista aprovada, com quem declara cada uma, é `tools/android_permissions.txt`: **permissão nova ou faltando reprova o CI**, `com.android.vending.BILLING` é exigida e localização é proibida.
@@ -118,6 +151,15 @@ Lidas do APK de release que o `ci-mobile` compila (IDs fictícios; D-221). A lis
 **No APK não há:** permissão de localização (apesar de o `billing` trazer o `play-services-location`), `ACCESS_ADSERVICES_CUSTOM_AUDIENCE` (a versão anterior desta tabela a listava) nem `RECEIVE_BOOT_COMPLETED` (o `play-services-ads-api` a remove do WorkManager).
 
 **Falta:** repetir no AAB assinado de produção (`bundletool dump manifest --bundle app.aab`), que leva os IDs reais (P-207). O que o kit de cobrança envia só se mede em aparelho. O iOS não foi conferido.
+
+### Permissões novas previstas no Android quando o push entrar no build (lote S1, S1-T13)
+
+Ainda **não** estão no APK nem em `tools/android_permissions.txt`: entram na S1-T13, com atualização da lista de permissões do CI e revisão do Security.
+
+| Permissão | Quem declara | Para quê | Decisão prevista |
+|---|---|---|---|
+| `android.permission.POST_NOTIFICATIONS` | app (e/ou `firebase-messaging`, Android 13+ / API 33+) | exibir notificações de convite de amigos | entra na S1-T13; permissão de tempo de execução pedida **só quando o jogador toca em ativar avisos de convite**, com explicação antes, nunca na abertura (`03` §3.11.3). Recusar não impede jogar |
+| `com.google.android.c2dm.permission.RECEIVE` | `firebase-messaging` (Firebase Cloud Messaging) | receber mensagens push do Google no aparelho | entra na S1-T13; permissão normal, sem aviso ao jogador |
 
 ## 6. Questionário de classificação (IARC no Play; idade na Apple)
 
@@ -149,6 +191,8 @@ O público-alvo segue **18+**. A opção de restringir o acesso de menores ficou
 
 No Play, o público-alvo declarado em "Público-alvo e conteúdo" é **somente 18+**, e os Termos pedem 18 anos em qualquer faixa. Com o questionário alterado, a Apple e o Google podem pedir nova resposta: reenviar ao mudar compra, anúncio ou chat.
 
+**Quando o lote S1 (nick, Amigos e sala privada) for ligado no app:** reavaliar e reenviar as perguntas de interação e conteúdo de usuário nas duas lojas (Google Play: "Os usuários interagem entre si?"; Apple: `User-Generated Content`). Continua sem chat, voz nem imagem, mas a justificativa atual ("o nome é gerado pelo servidor") muda porque o jogador passa a escolher um nick visível a amigos e a desconhecidos na sala privada por link (com filtro, bloqueio e denúncia).
+
 ## 7. O que falta (não é código do app)
 
 | Item | Quem |
@@ -158,10 +202,12 @@ No Play, o público-alvo declarado em "Público-alvo e conteúdo" é **somente 1
 | Preencher os dois formulários e o questionário com este arquivo, depois que compra e exclusão estiverem no build | PO |
 | Provar em aparelho: formulário do UMP (região forçada), aviso do ATT não aparece, manifesto mesclado, `nonPersonalizedAds` efetivo (P-207) | PO + Mobile |
 | Capturar o tráfego de uma abertura que vai direto ao Perfil, sem vídeo (P-215): o que o UMP envia; ajustar este arquivo e a Política §7.1 se o resultado for diferente | PO (aparelho) + Mobile |
+| Quando o lote S1 (Amigos, sala privada e push) entrar no build / ligar: conferir a divulgação de dados do `firebase-messaging`, conferir o manifesto mesclado com `POST_NOTIFICATIONS` e `com.google.android.c2dm.permission.RECEIVE`, atualizar os formulários das lojas e reavaliar o questionário de classificação (§6) | PO + DEV + SEC |
 
 ## Changelog
 | Data | ID | Resumo | Autor |
 |---|---|---|---|
+| 2026-12-31 | S1-T9a | Proposta do lote S1 (desligado e sem data): o que muda nos formulários das lojas para nick, relações sociais, denúncias, decisões de moderação, token de notificação (APNs/FCM), permissões `POST_NOTIFICATIONS` e `com.google.android.c2dm.permission.RECEIVE` (S1-T13) e reavaliação do questionário de classificação (§6) | Dev Full Stack |
 | 2026-12-29 | D-294 | §6: "os usuários interagem" separada por loja (Play: **Não**, com a fonte; Apple: sem conteúdo de usuário nem mensagens) e a classificação que saiu no Play: ClassInd 14, PEGI 18, Coreia do Sul bloqueada; público-alvo 18+, sem a opção de restringir menores (M4-T53, P-926) | Mobile & Game Feel Dev (decisão do PO) |
 | 2026-12-26 | D-232 | §2, linha das compras: quem apresentou a compra em dúvida (P-720); respostas das lojas iguais | Game Designer & Economista |
 | 2026-12-26 | D-221 | §5 refeita com o manifesto mesclado do APK de release: entram `WAKE_LOCK`, `FOREGROUND_SERVICE` e a permissão interna do androidx; sai `ACCESS_ADSERVICES_CUSTOM_AUDIENCE`, que não está no APK; a lista passa a ser conferida no CI (P-198, P-656) | Mobile & Game Feel Dev |
