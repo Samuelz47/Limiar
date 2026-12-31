@@ -9,6 +9,8 @@ enum SocialFailure {
   nicknameInvalid,
   nicknameNotAllowed,
   nicknameCooldown,
+  nicknameRequired,
+  rulesRequired,
   friendCodeInvalid,
   self,
   alreadyFriends,
@@ -51,11 +53,17 @@ class SocialApi {
     });
   }
 
-  Future<SocialNickname> setNickname(String? nickname) async {
+  Future<SocialNickname> setNickname(
+    String? nickname, {
+    bool? rulesAccepted,
+  }) async {
     final res = await _send(
       'PUT',
       '/api/me/nickname',
-      body: {'nickname': nickname},
+      body: {
+        'nickname': nickname,
+        if (rulesAccepted != null) 'rulesAccepted': rulesAccepted,
+      },
     );
     return _decode(res, () => SocialNickname.fromJson(res.json));
   }
@@ -88,7 +96,11 @@ class SocialApi {
   }
 
   Future<void> accept(String requestId) async {
-    final res = await _send('POST', '$_requests/${_segment(requestId)}/accept');
+    final res = await _send(
+      'POST',
+      '$_requests/accept',
+      body: {'requestId': requestId},
+    );
     final json = res.json;
     if (res.status != 200 ||
         json is! Map<String, dynamic> ||
@@ -98,36 +110,31 @@ class SocialApi {
   }
 
   Future<void> decline(String requestId) =>
-      _noContent('POST', '$_requests/${_segment(requestId)}/decline');
+      _noContent('$_requests/decline', {'requestId': requestId});
 
   Future<void> cancel(String requestId) =>
-      _noContent('DELETE', '$_requests/${_segment(requestId)}');
+      _noContent('$_requests/cancel', {'requestId': requestId});
 
   Future<void> remove(String friendId) =>
-      _noContent('DELETE', '$_friends/${_segment(friendId)}');
+      _noContent('$_friends/remove', {'friendId': friendId});
 
-  Future<void> block(SocialTarget target) =>
-      _noContent('POST', _blocks, body: target.toJson());
+  Future<void> block(SocialBlockTarget target, {SocialReportReason? report}) =>
+      _noContent(_blocks, {
+        ...target.toJson(),
+        if (report != null) 'report': report.wireName,
+      });
 
   Future<void> unblock(String blockId) =>
-      _noContent('DELETE', '$_blocks/${_segment(blockId)}');
+      _noContent('$_blocks/remove', {'blockId': blockId});
 
   Future<void> report(SocialTarget target, SocialReportReason reason) =>
-      _noContent(
-        'POST',
-        '$_friends/reports',
-        body: {...target.toJson(), 'reason': reason.wireName},
-      );
+      _noContent('$_friends/reports', {
+        ...target.toJson(),
+        'reason': reason.wireName,
+      });
 
-  static String _segment(String id) {
-    if (id.isEmpty || id == '.' || id == '..') {
-      throw const SocialException(SocialFailure.invalidRequest);
-    }
-    return Uri.encodeComponent(id);
-  }
-
-  Future<void> _noContent(String method, String path, {Object? body}) async {
-    final res = await _send(method, path, body: body);
+  Future<void> _noContent(String path, Map<String, String> body) async {
+    final res = await _send('POST', path, body: body);
     if (res.status != 204) {
       throw SocialException(SocialFailure.server, status: res.status);
     }
@@ -176,6 +183,8 @@ class SocialApi {
     final failure = switch ((res.status, res.errorCode)) {
       (400, 'NICKNAME_INVALID') => SocialFailure.nicknameInvalid,
       (409, 'NICKNAME_NOT_ALLOWED') => SocialFailure.nicknameNotAllowed,
+      (409, 'NICKNAME_REQUIRED') => SocialFailure.nicknameRequired,
+      (409, 'RULES_REQUIRED') => SocialFailure.rulesRequired,
       (429, 'NICKNAME_COOLDOWN') => SocialFailure.nicknameCooldown,
       (404, 'FRIEND_CODE_INVALID') => SocialFailure.friendCodeInvalid,
       (409, 'SELF') => SocialFailure.self,

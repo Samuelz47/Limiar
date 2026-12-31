@@ -57,6 +57,7 @@ void main() {
 
   for (final nickname in ['Corvo', null]) {
     test('PUT nickname $nickname', () async {
+      final rulesAccepted = nickname == null ? null : true;
       rest.script.add(
         RestResponse(200, {
           'nickname': nickname,
@@ -64,9 +65,15 @@ void main() {
           'extra': true,
         }),
       );
-      final result = await api.setNickname(nickname);
+      final result = await api.setNickname(
+        nickname,
+        rulesAccepted: rulesAccepted,
+      );
       expect((result.nickname, result.nextChangeAt), (nickname, 123));
-      expectRequest('PUT', '/api/me/nickname', {'nickname': nickname});
+      expectRequest('PUT', '/api/me/nickname', {
+        'nickname': nickname,
+        if (rulesAccepted != null) 'rulesAccepted': rulesAccepted,
+      });
     });
   }
 
@@ -77,7 +84,9 @@ void main() {
         'friends': [
           {
             'friendId': 'f',
-            'nickname': 'Corvo',
+            'nickname': null,
+            'displayName': 'Nome gerado',
+            'previousNickname': 'Corvo',
             'avatarSku': 'owl',
             'since': 1,
           },
@@ -85,8 +94,10 @@ void main() {
         'incoming': [
           {
             'requestId': 'r',
-            'nickname': 'Lobo',
+            'nickname': null,
+            'displayName': 'Outro nome gerado',
             'avatarSku': null,
+            'similarToFriend': true,
             'createdAt': 2,
           },
         ],
@@ -99,7 +110,12 @@ void main() {
           },
         ],
         'blocked': [
-          {'blockId': 'b', 'nickname': 'Leao', 'since': 5},
+          {
+            'blockId': 'b',
+            'nickname': null,
+            'displayName': 'Terceiro nome gerado',
+            'since': 5,
+          },
         ],
         'extra': true,
       }),
@@ -109,8 +125,9 @@ void main() {
     final friend = result.friends.single;
     expect(
       (friend.friendId, friend.nickname, friend.avatarSku, friend.since),
-      ('f', 'Corvo', 'owl', 1),
+      ('f', null, 'owl', 1),
     );
+    expect(friend.previousNickname, 'Corvo');
     final incoming = result.incoming.single;
     expect(
       (
@@ -119,18 +136,16 @@ void main() {
         incoming.avatarSku,
         incoming.createdAt,
       ),
-      ('r', 'Lobo', null, 2),
+      ('r', null, null, 2),
     );
+    expect(incoming.similarToFriend, isTrue);
     final outgoing = result.outgoing.single;
     expect(
       (outgoing.requestId, outgoing.createdAt, outgoing.expiresAt),
       ('o', 3, 4),
     );
     final blocked = result.blocked.single;
-    expect(
-      (blocked.blockId, blocked.nickname, blocked.since),
-      ('b', 'Leao', 5),
-    );
+    expect((blocked.blockId, blocked.nickname, blocked.since), ('b', null, 5));
     expectRequest('GET', '/api/friends');
   });
 
@@ -164,72 +179,86 @@ void main() {
       const RestResponse(200, {'status': 'friends', 'extra': true}),
     );
     await api.accept('r');
-    expectRequest('POST', '/api/friends/requests/r/accept');
+    expectRequest('POST', '/api/friends/requests/accept', {'requestId': 'r'});
   });
 
+  const incoming = IncomingFriendRequest(
+    'r',
+    null,
+    null,
+    0,
+    similarToFriend: false,
+  );
   final noContent =
-      <(String, String, Object?, Future<void> Function(SocialApi))>[
+      <(String, Map<String, String>, Future<void> Function(SocialApi))>[
         (
-          'POST',
-          '/api/friends/requests/r/decline',
-          null,
+          '/api/friends/requests/decline',
+          {'requestId': 'r'},
           (api) => api.decline('r'),
         ),
-        ('DELETE', '/api/friends/requests/r', null, (api) => api.cancel('r')),
-        ('DELETE', '/api/friends/f', null, (api) => api.remove('f')),
         (
-          'POST',
+          '/api/friends/requests/cancel',
+          {'requestId': 'r'},
+          (api) => api.cancel('r'),
+        ),
+        ('/api/friends/remove', {'friendId': 'f'}, (api) => api.remove('f')),
+        (
           '/api/friends/blocks',
           {'friendId': 'f'},
-          (api) => api.block(const SocialTarget.friend('f')),
+          (api) => api.block(const SocialBlockTarget.friend('f')),
         ),
         (
-          'POST',
           '/api/friends/blocks',
-          {'requestId': 'r'},
-          (api) => api.block(const SocialTarget.request('r')),
+          {'requestId': 'r', 'report': 'harassment'},
+          (api) => api.block(
+            SocialBlockTarget.incoming(incoming),
+            report: SocialReportReason.harassment,
+          ),
         ),
-        ('DELETE', '/api/friends/blocks/b', null, (api) => api.unblock('b')),
         (
-          'POST',
+          '/api/friends/blocks/remove',
+          {'blockId': 'b'},
+          (api) => api.unblock('b'),
+        ),
+        (
           '/api/friends/reports',
           {'friendId': 'f', 'reason': 'offensive_name'},
           (api) => api.report(
-            const SocialTarget.friend('f'),
+            const SocialBlockTarget.friend('f'),
             SocialReportReason.offensiveName,
           ),
         ),
         (
-          'POST',
           '/api/friends/reports',
           {'requestId': 'r', 'reason': 'harassment'},
           (api) => api.report(
-            const SocialTarget.request('r'),
+            SocialBlockTarget.incoming(incoming),
             SocialReportReason.harassment,
           ),
         ),
         (
-          'POST',
           '/api/friends/reports',
-          {'requestId': 'r', 'reason': 'other'},
+          {'blockId': 'b', 'reason': 'other'},
           (api) => api.report(
-            const SocialTarget.request('r'),
+            const SocialTarget.block('b'),
             SocialReportReason.other,
           ),
         ),
       ];
 
-  for (final (method, path, body, call) in noContent) {
-    test('$method $path ${body ?? ''}', () async {
+  for (final (path, body, call) in noContent) {
+    test('POST $path $body', () async {
       rest.script.add(const RestResponse(204, null));
       await call(api);
-      expectRequest(method, path, body);
+      expectRequest('POST', path, body);
     });
   }
 
   for (final (status, code, failure) in [
     (400, 'NICKNAME_INVALID', SocialFailure.nicknameInvalid),
     (409, 'NICKNAME_NOT_ALLOWED', SocialFailure.nicknameNotAllowed),
+    (409, 'NICKNAME_REQUIRED', SocialFailure.nicknameRequired),
+    (409, 'RULES_REQUIRED', SocialFailure.rulesRequired),
     (429, 'NICKNAME_COOLDOWN', SocialFailure.nicknameCooldown),
     (404, 'FRIEND_CODE_INVALID', SocialFailure.friendCodeInvalid),
     (409, 'SELF', SocialFailure.self),
@@ -253,6 +282,8 @@ void main() {
       );
       final operation = switch (code) {
         'NOT_FOUND' => api.remove('f'),
+        'NICKNAME_REQUIRED' => api.accept('r'),
+        'RULES_REQUIRED' => api.setNickname('Corvo'),
         _ when code.startsWith('NICKNAME_') => api.setNickname('Corvo'),
         _ => api.request('K7Q2M9XR4T'),
       };

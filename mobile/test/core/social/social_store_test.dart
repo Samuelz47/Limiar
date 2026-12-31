@@ -18,16 +18,27 @@ const _newCode = 'A7Q2M9XR4T';
 const _link = 'https://limiar.example/amigo#$_code';
 const _accepted = RestResponse(202, {'status': 'pending'});
 
-RestResponse _snapshot(String code, {bool hasOutgoing = false}) =>
-    RestResponse(200, {
-      'code': code,
-      'friends': <Object>[],
-      'incoming': <Object>[],
-      'outgoing': [
-        if (hasOutgoing) {'requestId': 'r', 'createdAt': 1, 'expiresAt': 2},
-      ],
-      'blocked': <Object>[],
-    });
+RestResponse _snapshot(
+  String code, {
+  bool hasOutgoing = false,
+  bool hasIncoming = false,
+}) => RestResponse(200, {
+  'code': code,
+  'friends': <Object>[],
+  'incoming': <Object>[
+    if (hasIncoming)
+      {
+        'requestId': 'incoming',
+        'nickname': null,
+        'similarToFriend': false,
+        'createdAt': 1,
+      },
+  ],
+  'outgoing': [
+    if (hasOutgoing) {'requestId': 'r', 'createdAt': 1, 'expiresAt': 2},
+  ],
+  'blocked': <Object>[],
+});
 
 void main() {
   late _Rest rest;
@@ -239,6 +250,50 @@ void main() {
     expect(await store.confirmInvite(shown), FriendRequestStatus.pending);
     expect(rest.requests.first.body, {'code': _newCode});
   });
+
+  test(
+    'rotação relê a lista e recebe o descarte dos pedidos recebidos',
+    () async {
+      await enter();
+      rest.responses.addAll([
+        _snapshot(_code, hasIncoming: true, hasOutgoing: true),
+        const RestResponse(200, {'code': _newCode}),
+        _snapshot(_newCode, hasOutgoing: true),
+      ]);
+      await store.load();
+      expect(current().friends!.requireValue!.incoming, hasLength(1));
+      expect(await store.rotateCode(), _newCode);
+      final updated = current().friends!.requireValue!;
+      expect(updated.code, _newCode);
+      expect(updated.incoming, isEmpty);
+      expect(updated.outgoing.single.requestId, 'r');
+      expect(rest.requests.map((r) => (r.method, r.path)), [
+        ('GET', '/api/friends'),
+        ('POST', '/api/friends/code/rotate'),
+        ('GET', '/api/friends'),
+      ]);
+    },
+  );
+
+  test(
+    'somente o servidor recusa um código trocado por outro válido',
+    () async {
+      await enter();
+      expect(
+        store.receiveLink('https://limiar.example/amigo#$_newCode'),
+        isTrue,
+      );
+      expect(rest.requests, isEmpty);
+      rest.responses.add(
+        const RestResponse(404, {
+          'error': {'code': 'FRIEND_CODE_INVALID'},
+        }),
+      );
+      expect(await store.confirmInvite(current().pendingInvite!), isNull);
+      expect(current().actionError!.failure, SocialFailure.friendCodeInvalid);
+      expect(rest.requests.single.body, {'code': _newCode});
+    },
+  );
 
   test(
     'mutação confirmada continua sucesso com falha ao reler a lista',

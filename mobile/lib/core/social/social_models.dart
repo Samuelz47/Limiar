@@ -51,20 +51,28 @@ class FriendsSnapshot {
 }
 
 class Friend {
-  const Friend(this.friendId, this.nickname, this.avatarSku, this.since);
+  const Friend(
+    this.friendId,
+    this.nickname,
+    this.avatarSku,
+    this.since, {
+    this.previousNickname,
+  });
 
   final String friendId;
-  final String nickname;
+  final String? nickname;
   final String? avatarSku;
   final int since;
+  final String? previousNickname;
 
   factory Friend.fromJson(Object? json) {
     final data = _object(json);
     return Friend(
       _required<String>(data, 'friendId'),
-      _required<String>(data, 'nickname'),
+      _optional<String>(data, 'nickname'),
       _optional<String>(data, 'avatarSku'),
       _required<int>(data, 'since'),
+      previousNickname: _optional<String>(data, 'previousNickname'),
     );
   }
 }
@@ -74,21 +82,24 @@ class IncomingFriendRequest {
     this.requestId,
     this.nickname,
     this.avatarSku,
-    this.createdAt,
-  );
+    this.createdAt, {
+    required this.similarToFriend,
+  });
 
   final String requestId;
-  final String nickname;
+  final String? nickname;
   final String? avatarSku;
   final int createdAt;
+  final bool similarToFriend;
 
   factory IncomingFriendRequest.fromJson(Object? json) {
     final data = _object(json);
     return IncomingFriendRequest(
       _required<String>(data, 'requestId'),
-      _required<String>(data, 'nickname'),
+      _optional<String>(data, 'nickname'),
       _optional<String>(data, 'avatarSku'),
       _required<int>(data, 'createdAt'),
+      similarToFriend: _required<bool>(data, 'similarToFriend'),
     );
   }
 }
@@ -114,14 +125,14 @@ class BlockedFriend {
   const BlockedFriend(this.blockId, this.nickname, this.since);
 
   final String blockId;
-  final String nickname;
+  final String? nickname;
   final int since;
 
   factory BlockedFriend.fromJson(Object? json) {
     final data = _object(json);
     return BlockedFriend(
       _required<String>(data, 'blockId'),
-      _required<String>(data, 'nickname'),
+      _optional<String>(data, 'nickname'),
       _required<int>(data, 'since'),
     );
   }
@@ -139,15 +150,28 @@ enum SocialReportReason {
   final String wireName;
 }
 
-/// Identifica uma relação pelo id que o servidor devolveu ao jogador.
-class SocialTarget {
-  const SocialTarget.friend(String id) : _key = 'friendId', _id = id;
-  const SocialTarget.request(String id) : _key = 'requestId', _id = id;
+/// Alvo de denúncia com um id de relação recebido do servidor.
+sealed class SocialTarget {
+  const SocialTarget._(this._key, this._id);
+  const factory SocialTarget.block(String blockId) = _BlockedSocialTarget;
 
   final String _key;
   final String _id;
 
   Map<String, String> toJson() => {_key: _id};
+}
+
+final class _BlockedSocialTarget extends SocialTarget {
+  const _BlockedSocialTarget(String blockId) : super._('blockId', blockId);
+}
+
+/// Alvo que também pode ser bloqueado. Para pedidos, a origem é a lista recebida.
+final class SocialBlockTarget extends SocialTarget {
+  const SocialBlockTarget.friend(String friendId)
+    : super._('friendId', friendId);
+
+  SocialBlockTarget.incoming(IncomingFriendRequest request)
+    : super._('requestId', request.requestId);
 }
 
 const _malformed = FormatException('Resposta social fora do contrato');

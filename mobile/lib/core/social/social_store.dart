@@ -187,9 +187,12 @@ class SocialStore extends Notifier<SocialState> {
     });
   }
 
-  Future<bool> setNickname(String? nickname) async {
+  Future<bool> setNickname(String? nickname, {bool? rulesAccepted}) async {
     final result = await _run((api, isCurrent) async {
-      final confirmed = await api.setNickname(nickname);
+      final confirmed = await api.setNickname(
+        nickname,
+        rulesAccepted: rulesAccepted,
+      );
       if (isCurrent()) state = state.copyWith(nickname: AsyncData(confirmed));
       return confirmed;
     }, mutation: true);
@@ -211,8 +214,8 @@ class SocialStore extends Notifier<SocialState> {
   Future<bool> remove(String friendId) =>
       _changeRelation((api) => api.remove(friendId));
 
-  Future<bool> block(SocialTarget target) =>
-      _changeRelation((api) => api.block(target));
+  Future<bool> block(SocialBlockTarget target, {SocialReportReason? report}) =>
+      _changeRelation((api) => api.block(target, report: report));
 
   Future<bool> unblock(String blockId) =>
       _changeRelation((api) => api.unblock(blockId));
