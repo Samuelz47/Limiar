@@ -526,10 +526,13 @@ Os dois nascem **desligados** e **ligar é decisão do PO** (inclui Política de
 nova no `.env`, nada muda. A sala privada não tem opção aqui: a api recusa subir com ela. Hoje nenhuma rota da api envia push:
 ligar o push só valida as chaves, até o convite entrar.
 
+Os comandos abaixo são os do staging. **Na produção**, em `/srv/limiar-prod/infra`, todo `docker compose` leva o prefixo
+`./conferir-ambiente.sh` (por exemplo, `./conferir-ambiente.sh docker compose up -d api`) e `PUSH_DRY_RUN` não vale.
+
 **Antes:** versão com as migrações do social no ar (`deploy.sh`) e PostgreSQL ligado. Toda troca da api segue "Trocar o
 container da api" (build, drain, monitor).
 
-**Social.** No `infra/.env`: `SOCIAL_ENABLED=true`. Depois, `docker compose up -d api`.
+**Social.** `printf '\nSOCIAL_ENABLED=true\n' >> .env` e `docker compose up -d api`.
 
 **Chaves do push** (uma vez; o código só as lê por variável, em base64 numa linha). Nunca no git, em chat, PR ou captura. Copie o
 arquivo do cofre para `/root` na VPS (`.p8` da chave de APNs; JSON de uma conta de serviço só para o FCM), e, em `infra/`:
@@ -537,7 +540,7 @@ arquivo do cofre para `/root` na VPS (`.p8` da chave de APNs; JSON de uma conta 
 chmod 600 /root/apns.p8 /root/fcm.json .env
 sed -i '/^PUSH_APPLE_PRIVATE_KEY=/d;/^PUSH_FCM_SERVICE_ACCOUNT=/d' .env
 printf '\nPUSH_APPLE_PRIVATE_KEY=%s\n' "$(base64 -w0 /root/apns.p8)" >> .env
-printf 'PUSH_FCM_SERVICE_ACCOUNT=%s\n' "$(base64 -w0 /root/fcm.json)" >> .env
+printf '\nPUSH_FCM_SERVICE_ACCOUNT=%s\n' "$(base64 -w0 /root/fcm.json)" >> .env
 shred -u /root/apns.p8 /root/fcm.json
 ```
 Só um dos canais: faça só as linhas dele. Complete `PUSH_APPLE_BUNDLE_ID`, `PUSH_APPLE_TEAM_ID`, `PUSH_APPLE_KEY_ID` e
