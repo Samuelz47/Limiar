@@ -8,7 +8,7 @@ public sealed partial class PgSocialStore
     private const string Incoming = """
         SELECT sender FROM friend_requests WHERE id = @key AND recipient = @me AND NOT hidden AND expires_at > @now
         """;
-    private const string FriendLookup = """
+    internal const string FriendLookup = """
         SELECT CASE WHEN first_user = @me THEN second_user ELSE first_user END
           FROM friendships WHERE id = @key AND @me IN (first_user, second_user)
         """;
@@ -29,7 +29,11 @@ public sealed partial class PgSocialStore
                 """,
             (SocialAction.Decline or SocialAction.Accept, RelationKind.Request) => Incoming,
             (SocialAction.Unblock or SocialAction.Report, RelationKind.Block) => BlockLookup,
-            (SocialAction.Remove, RelationKind.Friend) => FriendLookup,
+            (SocialAction.Remove or SocialAction.Mute or SocialAction.Unmute, RelationKind.Friend) => FriendLookup,
+            // Quem esteve na mesma sala de espera, mesmo depois de sair (03 §3.11.2, SEC-S1-52).
+            (SocialAction.Block or SocialAction.Report, RelationKind.Member) => """
+                SELECT peer FROM room_encounters WHERE owner = @me AND member_id = @key AND expires_at > @now
+                """,
             (SocialAction.Block or SocialAction.Report, RelationKind.Request) => """
                 SELECT peer FROM social_history WHERE owner = @me AND relation_id = @key AND request AND expires_at > @now
                 """,
@@ -248,6 +252,12 @@ public sealed partial class PgSocialStore
                     break;
                 case SocialAction.Unblock:
                     await Exec("DELETE FROM user_blocks WHERE id = @id", P("id", id));
+                    break;
+                case SocialAction.Mute:
+                    await Exec("INSERT INTO social_mutes(owner, peer) VALUES (@me, @peer) ON CONFLICT DO NOTHING");
+                    break;
+                case SocialAction.Unmute:
+                    await Exec("DELETE FROM social_mutes WHERE owner = @me AND peer = @peer");
                     break;
                 case SocialAction.Report:
                     break;

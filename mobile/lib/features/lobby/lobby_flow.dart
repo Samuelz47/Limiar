@@ -24,6 +24,7 @@ import '../../core/net/hub_client.dart';
 import '../../core/pixel/pixel.dart';
 import '../../core/purchases/purchase_api.dart';
 import '../../core/purchases/purchase_coordinator.dart';
+import '../../core/push/push_store.dart';
 import '../../core/social/invite_link_platform.dart';
 import '../../core/social/invite_link_store.dart';
 import '../../core/social/room_models.dart';
@@ -104,6 +105,7 @@ class LobbyFlow extends StatefulWidget {
     this.tutorial,
     this.social,
     this.inviteLinks,
+    this.push,
   });
 
   final HubClient hub;
@@ -126,6 +128,9 @@ class LobbyFlow extends StatefulWidget {
 
   /// Origem nativa de App Links / Universal Links (S1-T9b; em testes, substituto em memória).
   final InviteLinkPlatform? inviteLinks;
+
+  /// Push opcional, fornecido quando o recurso estiver habilitado.
+  final PushServices? push;
 
   /// Só para a regra do vendedor em `prod`; padrão: o do build.
   final Flavor? flavor;
@@ -150,6 +155,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
   late final LobbyController _controller;
   late final TableNotices _notices;
   late final ProviderContainer _container;
+  VoidCallback? _detachPushDeparture;
   late final ProviderSubscription<TableState?> _store;
   StreamSubscription<HubStatus>? _statusSub;
   AuthSession? _auth;
@@ -216,6 +222,8 @@ class _LobbyFlowState extends State<LobbyFlow> {
         socialServicesProvider.overrideWithValue(widget.social),
         if (widget.inviteLinks != null)
           inviteLinkPlatformProvider.overrideWithValue(widget.inviteLinks!),
+        if (widget.push != null)
+          pushServicesProvider.overrideWithValue(widget.push),
         juiceSettingsStoreProvider.overrideWithValue(widget.settings),
         if (widget.sfxBackend != null)
           sfxBackendProvider.overrideWithValue(widget.sfxBackend!),
@@ -232,6 +240,13 @@ class _LobbyFlowState extends State<LobbyFlow> {
         ),
       ],
     );
+    final account = widget.account;
+    if (account != null && widget.push != null) {
+      final push = _container.read(pushStoreProvider.notifier);
+      _detachPushDeparture = account.attachDeparturePreparation(
+        push.disableForAccountDeparture,
+      );
+    }
     // Som e vibração do lobby, da Loja e das Recompensas seguem os ajustes.
     _sfx = SfxService(backend: _container.read(sfxBackendProvider));
     _haptics = Haptics(_container.read(hapticsSinkProvider));
@@ -659,6 +674,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
     _probeSub?.close();
     _probe?.dispose();
     _store.close();
+    _detachPushDeparture?.call();
     _container.dispose();
     super.dispose();
   }

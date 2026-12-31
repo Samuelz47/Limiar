@@ -273,6 +273,7 @@ public sealed class PgAuthStore(NpgsqlDataSource dataSource) : IAuthStore
             {
                 // Reuso de refresh revogado: alguém tem uma cópia (roubo ou repetição). Derruba a família inteira (04 A4).
                 var n = await RevokeAllAsync(conn, tx, userId, Reuse, ct);
+                await DropPushAsync(conn, tx, userId, ct);
                 await tx.CommitAsync(ct);
                 return new RefreshResult(RefreshStatus.ReuseDetected, userId, null, null, n);
             }
@@ -333,6 +334,18 @@ public sealed class PgAuthStore(NpgsqlDataSource dataSource) : IAuthStore
             "INSERT INTO refresh_tokens (user_id, token_hash, expires_at, device_hash) VALUES (@u, @h, now() + @life, @d) RETURNING id",
             ct, P("u", userId), P("h", hash), P("life", lifetime),
             new NpgsqlParameter("d", NpgsqlDbType.Bytea) { Value = (object?)device ?? DBNull.Value });
+
+    /// <summary>
+    /// Aparelho da conta sem sessão viva deixa de receber notificação dela (03 §3.11.3). Com a linha de <c>users</c> travada.
+    /// </summary>
+    internal static Task<int> DropPushAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid userId, CancellationToken ct) =>
+        ExecAsync(conn, tx, $"DELETE FROM push_devices p WHERE p.user_id = @u AND NOT {LiveSession("p.user_id", "p.device_hash")}", ct, P("u", userId));
+
+    /// <summary>A conta tem sessão viva neste aparelho? Chave anterior à D-177 não diz o aparelho: vale o do cadastro.</summary>
+    internal static string LiveSession(string user, string device) => $"""
+        EXISTS (SELECT FROM refresh_tokens t JOIN users o ON o.id = t.user_id
+                 WHERE t.user_id = {user} AND t.revoked_at IS NULL AND t.expires_at > now() AND COALESCE(t.device_hash, o.device_hash) = {device})
+        """;
 
     private static Task<int> RevokeAllAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid userId, string reason, CancellationToken ct) =>
         ExecAsync(conn, tx, "UPDATE refresh_tokens SET revoked_at = now(), revoked_reason = @why WHERE user_id = @u AND revoked_at IS NULL",

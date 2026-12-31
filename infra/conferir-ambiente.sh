@@ -102,7 +102,7 @@ _ca_conferir_segredos() {
   local f=$_ca_pasta/../../limiar/infra/.env nome outro v
   [[ -f $f ]] || return 0
   for nome in JWT_KEY PLAYER_DIRECTORY_SECRET DEVICE_PEPPER POSTGRES_PASSWORD LIMIAR_OWNER_PASSWORD LIMIAR_APP_PASSWORD \
-    GOOGLE_WEB_CLIENT_SECRET GOOGLE_PURCHASES_SERVICE_ACCOUNT APPLE_PURCHASES_PRIVATE_KEY; do
+    GOOGLE_WEB_CLIENT_SECRET GOOGLE_PURCHASES_SERVICE_ACCOUNT APPLE_PURCHASES_PRIVATE_KEY PUSH_FCM_SERVICE_ACCOUNT; do
     ! _ca_mesmo igual "$(_ca_solto "$_ca_pasta/.env" $nome)" "$(_ca_solto "$f" $nome)" || _ca_erro "$nome é o do staging"
   done
   for nome in BACKUP_PING_URL BACKUP_DELETIONS_PING_URL ALERT_HEARTBEAT_URL; do

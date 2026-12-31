@@ -71,6 +71,7 @@ internal sealed class HubTestHost : IAsyncDisposable
                     // O relógio manual do host fica parado: o token é validado pelo relógio real.
                     ClockSkew = TimeSpan.FromMinutes(5),
                 };
+                JwtHardening.Apply(o, testerTokensEnabled: false, TimeProvider.System);
             });
         builder.Services.AddAuthorization();
         builder.Services.AddLimiarHub(builder.Configuration);

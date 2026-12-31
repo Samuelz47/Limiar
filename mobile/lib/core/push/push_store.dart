@@ -15,6 +15,26 @@ final pushStoreProvider = NotifierProvider<PushStore, PushState>(PushStore.new);
 /// Conta que ligou os avisos neste aparelho. Só ela registra o token nas aberturas seguintes.
 const String kPushOwnerNote = 'push_owner';
 
+/// Acima dos prazos do provedor (20 s) e do REST (15 s): passou disso, a fila segue sem a chamada.
+const _jobCeiling = Duration(seconds: 60);
+
+/// O aparelho tem um canal e um token só, divididos pelo lobby de cada conta.
+class _Device {
+  /// Último a ouvir o canal. O lobby da conta nova nasce antes de o da anterior ser descartado, e o
+  /// descarte atrasado não pode desligar o ouvinte novo.
+  PushStore? listener;
+
+  /// Fim da fila de registro e remoção do token.
+  Future<void> tail = Future<void>.value();
+
+  /// Cresce cada vez que uma conta toma o push para si: a limpeza que esperava por isso desiste.
+  int claims = 0;
+}
+
+final _devices = Expando<_Device>();
+
+_Device _deviceOf(PushPlatform platform) => _devices[platform] ??= _Device();
+
 class PushServices {
   const PushServices({
     required this.account,
@@ -83,9 +103,7 @@ class PushStore extends Notifier<PushState> {
   /// Muda com a conta e no descarte: o que começou antes não publica mais nada.
   Object _epoch = Object();
   Object? _operation;
-
-  /// Registro e remoção do token, um de cada vez e na ordem.
-  Future<void> _device = Future<void>.value();
+  Object? _departure;
   String? _token;
 
   @override
@@ -93,16 +111,23 @@ class PushStore extends Notifier<PushState> {
     final services = _services = ref.watch(pushServicesProvider);
     _epoch = Object();
     _operation = null;
+    _departure = null;
     _token = null;
     _owner = services?.account.owner;
     if (services == null) return const PushState();
     services.account.addListener(_syncAccess);
+    final device = _deviceOf(services.platform);
+    device.listener = this;
     services.platform.listen(_onEvent);
     ref.onDispose(() {
       _epoch = Object();
       _operation = null;
+      _departure = null;
       services.account.removeListener(_syncAccess);
-      services.platform.listen(null);
+      if (identical(device.listener, this)) {
+        device.listener = null;
+        services.platform.listen(null);
+      }
     });
     final ready = services.account.ready;
     if (ready) scheduleMicrotask(_resumeIf(_epoch));
@@ -122,9 +147,9 @@ class PushStore extends Notifier<PushState> {
     if (changed || account.blocked) {
       _epoch = Object();
       _operation = null;
+      _departure = null;
       state = PushState(ready: account.ready);
-      // a sessão anterior já não assina o pedido de remoção: o aparelho para de receber por aqui, e o
-      // servidor passa o token para a conta que o registrar
+      // Após a saída, invalida também o token nativo. Se falhar, _forget mantém a nota para tentar de novo.
       unawaited(_enqueue(_forget));
     } else if (state.ready != account.ready) {
       state = state.copyWith(ready: account.ready);
@@ -192,29 +217,75 @@ class PushStore extends Notifier<PushState> {
         }
         state = state.copyWith(permission: permission);
         if (permission != PushPermission.granted) return false;
-        await services.account.session.writeNote(kPushOwnerNote, _owner!.id);
-        if (!isCurrent()) return false;
-        await _enqueue(() => _register(api, isCurrent));
+        final owner = _owner!.id;
+        // A nota vai na fila: fora dela, uma limpeza pendente a apagaria logo depois.
+        await _enqueue(() async {
+          if (!isCurrent()) return;
+          _deviceOf(services.platform).claims++;
+          await services.account.session.writeNote(kPushOwnerNote, owner);
+          if (!isCurrent()) return;
+          await _register(api, isCurrent);
+        });
         return isCurrent() && state.registered;
       }) ??
       false;
 
-  /// Desliga neste aparelho. Também é o que chamar **antes** de sair ou trocar de conta, com a sessão
-  /// ainda viva, para o servidor apagar o token.
+  /// Desliga neste aparelho por escolha do jogador.
   Future<bool> disable() async =>
       await _run((api, isCurrent) async {
+        final asking = _owner;
         await _enqueue(() async {
           final platform = _services!.platform;
           try {
             final token = _token ?? (await platform.token())?.value;
             if (token != null && isCurrent()) await api.remove(token);
           } finally {
-            await _forget();
+            await _forget(disabling: asking);
           }
         });
         return true;
       }) ??
       false;
+
+  /// Desliga o registro no servidor antes da troca ou exclusão, guardando a intenção local
+  /// até o servidor decidir. Se a conta ficar, a função devolvida renova o registro.
+  Future<void Function()?> disableForAccountDeparture(
+    String owner,
+    String access,
+  ) async {
+    final services = _services;
+    if (services == null || !services.account.ready || _owner?.id != owner) {
+      return null;
+    }
+    final departure = _departure = Object();
+    bool isCurrent() =>
+        identical(_departure, departure) && services.account.ready;
+    var withinDeadline = true;
+    try {
+      await _enqueue(() async {
+        if (!withinDeadline || !isCurrent()) return;
+        final enabledBy = await _readOwner();
+        if (!withinDeadline || !isCurrent() || enabledBy != owner) return;
+        final token = _token ?? (await services.platform.token())?.value;
+        if (!withinDeadline || !isCurrent() || token == null) return;
+        state = state.copyWith(registered: false);
+        await PushApi.withAccess(
+          services.account.rest,
+          access,
+          os: services.os,
+        ).remove(token);
+      }).timeout(const Duration(milliseconds: 500));
+    } on Object {
+      // A saída segue. Se ela falhar, o registro será refeito mesmo se a remoção tiver chegado.
+    } finally {
+      withinDeadline = false;
+    }
+    return () {
+      if (!identical(_departure, departure)) return;
+      _departure = null;
+      unawaited(_registerIfOwner().then<void>((_) {}, onError: (Object _) {}));
+    };
+  }
 
   Future<bool> openSettings() async =>
       await _services?.platform.openSettings() ?? false;
@@ -240,10 +311,19 @@ class PushStore extends Notifier<PushState> {
 
   // --- token ---
 
+  /// Registro e remoção do token, um de cada vez e na ordem, também entre um lobby e o seguinte.
+  /// Quem chama espera o próprio trabalho; a fila não espera por ele além de [_jobCeiling].
   Future<void> _enqueue(Future<void> Function() job) {
-    final run = _device.then((_) => job());
-    _device = run.then<void>((_) {}, onError: (Object _) {});
-    return run;
+    final device = _deviceOf(_services!.platform);
+    final done = Completer<void>();
+    device.tail = device.tail.then((_) {
+      final run = job();
+      done.complete(run);
+      return run
+          .timeout(_jobCeiling)
+          .then<void>((_) {}, onError: (Object _) {});
+    });
+    return done.future..ignore();
   }
 
   /// Só registra para a conta que ligou os avisos. Aviso ligado por outra conta é desfeito.
@@ -251,13 +331,17 @@ class PushStore extends Notifier<PushState> {
     final services = _services!;
     final epoch = _epoch;
     final owner = _owner;
-    bool isCurrent() => identical(_epoch, epoch) && services.account.ready;
+    bool isCurrent() =>
+        identical(_epoch, epoch) &&
+        _departure == null &&
+        services.account.ready;
     return _enqueue(() async {
       if (!isCurrent() || owner == null) return;
       final enabledBy = await _readOwner();
       if (!isCurrent() || enabledBy == null) return;
       if (enabledBy != owner.id) return _forget();
       if (state.permission != PushPermission.granted) return;
+      _deviceOf(services.platform).claims++;
       try {
         await _register(_api(isCurrent), isCurrent);
       } on PushException {
@@ -288,14 +372,24 @@ class PushStore extends Notifier<PushState> {
     }
   }
 
-  /// Se o aparelho não conseguiu apagar, a nota fica e a próxima abertura tenta de novo.
-  Future<void> _forget() async {
+  /// Apaga o token que não é da conta em uso. Se o aparelho não conseguiu apagar, a nota fica e a
+  /// próxima abertura tenta de novo. [disabling] é a conta que pediu para desligar os próprios avisos.
+  Future<void> _forget({AccountOwner? disabling}) async {
     final services = _services;
     if (services == null) return;
-    if (_token == null && await _readOwner() == null) return;
+    final device = _deviceOf(services.platform);
+    final claims = device.claims;
+    final enabledBy = await _readOwner();
+    // Depois de cada espera: outra conta pode ter ligado os avisos, e o token agora é dela.
+    if (device.claims != claims) return;
+    if (_token == null && enabledBy == null) return;
+    final inUse = services.account.ready ? services.account.owner : null;
+    if (inUse != null && inUse.id == enabledBy && inUse != disabling) return;
     if (await services.platform.deleteToken()) {
       _token = null;
-      await services.account.session.writeNote(kPushOwnerNote, null);
+      if (device.claims == claims) {
+        await services.account.session.writeNote(kPushOwnerNote, null);
+      }
     }
     if (ref.mounted && state.registered) {
       state = state.copyWith(registered: false);
@@ -317,12 +411,18 @@ class PushStore extends Notifier<PushState> {
     Future<T> Function(PushApi, bool Function()) action,
   ) async {
     final account = _services?.account;
-    if (account == null || !account.ready || _operation != null) return null;
+    if (account == null ||
+        !account.ready ||
+        _operation != null ||
+        _departure != null) {
+      return null;
+    }
     final epoch = _epoch;
     final operation = _operation = Object();
     bool isCurrent() =>
         identical(_epoch, epoch) &&
         identical(_operation, operation) &&
+        _departure == null &&
         account.ready;
     state = state.copyWith(busy: true, actionError: () => null);
     try {

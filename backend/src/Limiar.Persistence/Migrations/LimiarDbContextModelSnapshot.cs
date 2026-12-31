@@ -668,6 +668,228 @@ namespace Limiar.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Limiar.Persistence.SocialModel+PushDevice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<byte[]>("DeviceHash")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("device_hash");
+
+                    b.Property<string>("Environment")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("environment");
+
+                    b.Property<DateTimeOffset>("LastUsedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_used_at");
+
+                    b.Property<string>("Platform")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("platform");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("token");
+
+                    b.Property<byte[]>("TokenHash")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("token_hash");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("push_devices_pkey");
+
+                    b.HasIndex("LastUsedAt")
+                        .HasDatabaseName("ix_push_last_used");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ux_push_token");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_push_user");
+
+                    b.ToTable("push_devices", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_push_environment", "environment = 'production' OR environment = 'sandbox' AND platform = 'ios'");
+
+                            t.HasCheckConstraint("ck_push_platform", "platform IN ('android','ios')");
+
+                            t.HasCheckConstraint("ck_push_token", "octet_length(token) BETWEEN 1 AND 4096 AND octet_length(token_hash) = 32");
+                        });
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.SocialModel+PushPreference", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<bool>("InvitesEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("invites_enabled");
+
+                    b.Property<bool>("ShowNickname")
+                        .HasColumnType("boolean")
+                        .HasColumnName("show_nickname");
+
+                    b.HasKey("UserId")
+                        .HasName("push_preferences_pkey");
+
+                    b.ToTable("push_preferences", (string)null);
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.SocialModel+RoomEncounter", b =>
+                {
+                    b.Property<Guid>("Owner")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner");
+
+                    b.Property<Guid>("MemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("member_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("Entered")
+                        .HasColumnType("boolean")
+                        .HasColumnName("entered");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid>("Peer")
+                        .HasColumnType("uuid")
+                        .HasColumnName("peer");
+
+                    b.HasKey("Owner", "MemberId")
+                        .HasName("room_encounters_pkey");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_encounters_expiry");
+
+                    b.HasIndex("Peer")
+                        .HasDatabaseName("ix_encounters_peer");
+
+                    b.HasIndex("Owner", "CreatedAt")
+                        .HasDatabaseName("ix_encounters_owner");
+
+                    b.ToTable("room_encounters", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_encounter_pair", "owner <> peer");
+                        });
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.SocialModel+RoomInvite", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("Delivered")
+                        .HasColumnType("boolean")
+                        .HasColumnName("delivered");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid?>("Guest")
+                        .HasColumnType("uuid")
+                        .HasColumnName("guest");
+
+                    b.Property<Guid>("Host")
+                        .HasColumnType("uuid")
+                        .HasColumnName("host");
+
+                    b.Property<string>("Outcome")
+                        .HasColumnType("text")
+                        .HasColumnName("outcome");
+
+                    b.Property<Guid>("RoomId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("room_id");
+
+                    b.HasKey("Id")
+                        .HasName("room_invites_pkey");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_invites_created");
+
+                    b.HasIndex("Guest", "ExpiresAt")
+                        .HasDatabaseName("ix_invites_guest");
+
+                    b.HasIndex("Host", "CreatedAt")
+                        .HasDatabaseName("ix_invites_host");
+
+                    b.ToTable("room_invites", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_invite_closed", "(outcome IS NULL) = (closed_at IS NULL)");
+
+                            t.HasCheckConstraint("ck_invite_delivered", "guest IS NOT NULL OR NOT delivered");
+
+                            t.HasCheckConstraint("ck_invite_outcome", "outcome IN ('accepted','declined','canceled')");
+
+                            t.HasCheckConstraint("ck_invite_pair", "host <> guest");
+                        });
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.SocialModel+RoomQuota", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<int>("Links")
+                        .HasColumnType("integer")
+                        .HasColumnName("links");
+
+                    b.Property<int>("Rooms")
+                        .HasColumnType("integer")
+                        .HasColumnName("rooms");
+
+                    b.Property<DateTimeOffset>("Since")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("since");
+
+                    b.HasKey("UserId")
+                        .HasName("room_quotas_pkey");
+
+                    b.HasIndex("Since")
+                        .HasDatabaseName("ix_room_quotas_since");
+
+                    b.ToTable("room_quotas", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_room_quota", "rooms >= 0 AND links >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Limiar.Persistence.SocialModel+SocialHistory", b =>
                 {
                     b.Property<Guid>("Owner")
@@ -795,6 +1017,28 @@ namespace Limiar.Persistence.Migrations
                             t.HasCheckConstraint("ck_moderation_undo", "(action = 'undo') = (undoes IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_moderation_until", "(action IN ('erase_nickname','suspend_social')) = (until IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.SocialModel+SocialMute", b =>
+                {
+                    b.Property<Guid>("Owner")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner");
+
+                    b.Property<Guid>("Peer")
+                        .HasColumnType("uuid")
+                        .HasColumnName("peer");
+
+                    b.HasKey("Owner", "Peer")
+                        .HasName("social_mutes_pkey");
+
+                    b.HasIndex("Peer")
+                        .HasDatabaseName("ix_mutes_peer");
+
+                    b.ToTable("social_mutes", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_mute_pair", "owner <> peer");
                         });
                 });
 
@@ -1350,6 +1594,69 @@ namespace Limiar.Persistence.Migrations
                         .HasConstraintName("friendships_second_user_fkey");
                 });
 
+            modelBuilder.Entity("Limiar.Persistence.SocialModel+PushDevice", b =>
+                {
+                    b.HasOne("Limiar.Persistence.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("push_devices_user_id_fkey");
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.SocialModel+PushPreference", b =>
+                {
+                    b.HasOne("Limiar.Persistence.User", null)
+                        .WithOne()
+                        .HasForeignKey("Limiar.Persistence.SocialModel+PushPreference", "UserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("push_preferences_user_id_fkey");
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.SocialModel+RoomEncounter", b =>
+                {
+                    b.HasOne("Limiar.Persistence.User", null)
+                        .WithMany()
+                        .HasForeignKey("Owner")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("room_encounters_owner_fkey");
+
+                    b.HasOne("Limiar.Persistence.User", null)
+                        .WithMany()
+                        .HasForeignKey("Peer")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("room_encounters_peer_fkey");
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.SocialModel+RoomInvite", b =>
+                {
+                    b.HasOne("Limiar.Persistence.User", null)
+                        .WithMany()
+                        .HasForeignKey("Guest")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("room_invites_guest_fkey");
+
+                    b.HasOne("Limiar.Persistence.User", null)
+                        .WithMany()
+                        .HasForeignKey("Host")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("room_invites_host_fkey");
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.SocialModel+RoomQuota", b =>
+                {
+                    b.HasOne("Limiar.Persistence.User", null)
+                        .WithOne()
+                        .HasForeignKey("Limiar.Persistence.SocialModel+RoomQuota", "UserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("room_quotas_user_id_fkey");
+                });
+
             modelBuilder.Entity("Limiar.Persistence.SocialModel+SocialHistory", b =>
                 {
                     b.HasOne("Limiar.Persistence.User", null)
@@ -1374,6 +1681,23 @@ namespace Limiar.Persistence.Migrations
                         .HasForeignKey("Subject")
                         .OnDelete(DeleteBehavior.NoAction)
                         .HasConstraintName("social_moderation_subject_fkey");
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.SocialModel+SocialMute", b =>
+                {
+                    b.HasOne("Limiar.Persistence.User", null)
+                        .WithMany()
+                        .HasForeignKey("Owner")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("social_mutes_owner_fkey");
+
+                    b.HasOne("Limiar.Persistence.User", null)
+                        .WithMany()
+                        .HasForeignKey("Peer")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("social_mutes_peer_fkey");
                 });
 
             modelBuilder.Entity("Limiar.Persistence.SocialModel+SocialReport", b =>

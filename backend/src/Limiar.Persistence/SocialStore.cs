@@ -1,14 +1,16 @@
 using System.Security.Cryptography;
+using System.Text.Json.Serialization;
 using Npgsql;
 using static Limiar.Persistence.PgSql;
 
 namespace Limiar.Persistence;
 
 public sealed record SocialLimits(int Friends = 100, int Outgoing = 20, int Incoming = 50, int Blocks = 200,
-    int NicknameHours = 24, int HistoryDays = 30, int PreviousNicknameDays = 7, int PairRequestsPerDay = 3);
+    int NicknameHours = 24, int HistoryDays = 30, int PreviousNicknameDays = 7, int PairRequestsPerDay = 3, bool Rooms = false);
 
 public sealed record NicknameInfo(string? Nickname, long? NextChangeAt);
-public sealed record Friend(Guid FriendId, string? Nickname, string AvatarSku, long Since, string? PreviousNickname);
+public sealed record Friend(Guid FriendId, string? Nickname, string AvatarSku, long Since, string? PreviousNickname,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Muted);
 public sealed record IncomingRequest(Guid RequestId, string? Nickname, string AvatarSku, bool SimilarToFriend, long CreatedAt);
 public sealed record OutgoingRequest(Guid RequestId, long CreatedAt, long ExpiresAt);
 public sealed record Block(Guid BlockId, string? Nickname, long Since);
@@ -21,8 +23,8 @@ public enum SocialStatus
     NicknameNotAllowed, NicknameCooldown, NicknameRequired, RulesRequired, Suspended, NicknameLocked,
 }
 
-public enum RelationKind { Request, Friend, Block }
-public enum SocialAction { Accept, Decline, Cancel, Remove, Block, Unblock, Report }
+public enum RelationKind { Request, Friend, Block, Member }
+public enum SocialAction { Accept, Decline, Cancel, Remove, Block, Unblock, Report, Mute, Unmute }
 
 /// <summary>03 §3.10. Os ids de conta nunca entram nos tipos que a api devolve.</summary>
 public interface INicknamePolicy
@@ -174,7 +176,8 @@ public sealed partial class PgSocialStore(NpgsqlDataSource db, SocialLimits limi
         await using var cmd = Command(conn, tx, $"""
             SELECT f.id, u.nickname, coalesce(c.sku, 'avatar_fox'), f.created_at,
                    CASE WHEN u.previous_nickname_until > @now AND f.created_at <= u.previous_nickname_until - @duration
-                        THEN u.previous_nickname END
+                        THEN u.previous_nickname END,
+                   EXISTS (SELECT FROM social_mutes m WHERE m.owner = @u AND m.peer = u.id)
               FROM friendships f JOIN users u ON u.id = CASE WHEN f.first_user = @u THEN f.second_user ELSE f.first_user END
               LEFT JOIN user_equipped e ON e.user_id = u.id LEFT JOIN cosmetics c ON c.id = e.avatar_id
              WHERE @u IN (f.first_user, f.second_user) AND u.status = 'active' ORDER BY f.created_at, f.id;
@@ -190,7 +193,7 @@ public sealed partial class PgSocialStore(NpgsqlDataSource db, SocialLimits limi
         await using (var r = await cmd.ExecuteReaderAsync(ct))
         {
             string? Nick(int i) => r.IsDBNull(i) ? null : r.GetString(i);
-            while (await r.ReadAsync(ct)) list.Friends.Add(new(r.GetGuid(0), Nick(1), r.GetString(2), Millis(r, 3), Nick(4)));
+            while (await r.ReadAsync(ct)) list.Friends.Add(new(r.GetGuid(0), Nick(1), r.GetString(2), Millis(r, 3), Nick(4), limits.Rooms ? r.GetBoolean(5) : null));
             var names = list.Friends.Where(f => f.Nickname != null).Select(f => policy.SimilarityKey(f.Nickname!)).ToHashSet();
             await r.NextResultAsync(ct);
             while (await r.ReadAsync(ct))
