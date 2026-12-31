@@ -217,10 +217,15 @@ class PushStore extends Notifier<PushState> {
         }
         state = state.copyWith(permission: permission);
         if (permission != PushPermission.granted) return false;
-        _deviceOf(services.platform).claims++;
-        await services.account.session.writeNote(kPushOwnerNote, _owner!.id);
-        if (!isCurrent()) return false;
-        await _enqueue(() => _register(api, isCurrent));
+        final owner = _owner!.id;
+        // A nota vai na fila: fora dela, uma limpeza pendente a apagaria logo depois.
+        await _enqueue(() async {
+          if (!isCurrent()) return;
+          _deviceOf(services.platform).claims++;
+          await services.account.session.writeNote(kPushOwnerNote, owner);
+          if (!isCurrent()) return;
+          await _register(api, isCurrent);
+        });
         return isCurrent() && state.registered;
       }) ??
       false;
