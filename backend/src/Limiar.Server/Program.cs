@@ -32,6 +32,7 @@ builder.Services.AddSingleton(LimiarConfig.Load(configDir));
 builder.Services.AddSingleton(sp => sp.GetRequiredService<LimiarConfig>().Economy);
 
 builder.Services.AddSingleton(TimeProvider.System);
+Limiar.Server.Push.PushRegistration.AddInvitePush(builder);
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.Section));
 var jwt = builder.Configuration.GetSection(JwtOptions.Section).Get<JwtOptions>() ?? new JwtOptions();
 var signingKey = jwt.SigningKey(); // falha rápida se a chave faltar/for curta
