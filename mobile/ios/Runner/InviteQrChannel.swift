@@ -21,7 +21,9 @@ final class InviteQrChannel {
         }
         guard
           UIApplication.shared.applicationState != .background,
-          let root = presenter(), root.presentedViewController == nil
+          let root = presenter(), root.presentedViewController == nil,
+          root.viewIfLoaded?.window != nil, !root.isBeingDismissed,
+          root.transitionCoordinator == nil
         else {
           self.scanning = false
           return result(nil)
@@ -38,6 +40,8 @@ final class InviteQrChannel {
           })
         reader.modalPresentationStyle = .fullScreen
         root.present(reader, animated: true)
+        // O UIKit pode recusar a apresentação sem avisar: responde já e não abre a câmera depois.
+        if root.presentedViewController !== reader { reader.close() }
       }
     }
   }
@@ -65,7 +69,9 @@ private final class InviteQrViewController: UIViewController, AVCaptureMetadataO
   private var complete: FlutterResult?
   private var checking = false
   private var closed = false
-  private var response: Any?
+  /// Lido na fila da câmera e marcado na principal: vale antes de a fila andar.
+  private let stopLock = NSLock()
+  private var stopped = false
 
   init(validate: @escaping (String, @escaping (Bool) -> Void) -> Void,
        complete: @escaping FlutterResult) {
@@ -76,6 +82,12 @@ private final class InviteQrViewController: UIViewController, AVCaptureMetadataO
 
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError() }
+
+  /// Última garantia de resposta, se a tela for descartada sem nunca aparecer.
+  deinit {
+    guard let complete else { return }
+    DispatchQueue.main.async { complete(nil) }
+  }
 
   override func viewDidLoad() {
     super.viewDidLoad()
@@ -113,10 +125,13 @@ private final class InviteQrViewController: UIViewController, AVCaptureMetadataO
       cancel.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
       cancel.widthAnchor.constraint(greaterThanOrEqualToConstant: 120),
     ])
-    NotificationCenter.default.addObserver(
-      self, selector: #selector(appDidEnterBackground),
-      name: UIApplication.didEnterBackgroundNotification,
-      object: nil)
+    // O aviso de permissão vem antes desta tela existir, então a perda de foco dele não chega aqui.
+    for name in [
+      UIApplication.willResignActiveNotification, UIApplication.didEnterBackgroundNotification,
+    ] {
+      NotificationCenter.default.addObserver(
+        self, selector: #selector(appLostFocus), name: name, object: nil)
+    }
   }
 
   override func viewDidLayoutSubviews() {
@@ -133,19 +148,31 @@ private final class InviteQrViewController: UIViewController, AVCaptureMetadataO
 
   override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
-    cameraQueue.async { [capture] in capture.stopRunning() }
+    stopCamera()
   }
 
-  /// Ponto único da resposta: vale também se a tela sair sem passar por `finish`, para o
-  /// "Ler QR" nunca ficar preso esperando.
+  /// Vale se a tela sair sem passar por `finish`, para o "Ler QR" nunca ficar preso esperando.
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
     closed = true
-    complete?(response)
-    complete = nil
+    respond(nil)
+  }
+
+  private var isStopped: Bool {
+    stopLock.lock()
+    defer { stopLock.unlock() }
+    return stopped
+  }
+
+  private func stopCamera() {
+    stopLock.lock()
+    stopped = true
+    stopLock.unlock()
+    cameraQueue.async { [capture] in capture.stopRunning() }
   }
 
   private func startCamera() {
+    guard !isStopped else { return }
     let output = AVCaptureMetadataOutput()
     guard
       let camera = AVCaptureDevice.default(for: .video),
@@ -158,15 +185,20 @@ private final class InviteQrViewController: UIViewController, AVCaptureMetadataO
     guard output.availableMetadataObjectTypes.contains(.qr) else { return cameraUnavailable() }
     output.setMetadataObjectsDelegate(self, queue: .main)
     output.metadataObjectTypes = [.qr]
-    if let connection = preview.connection {
-      if #available(iOS 17.0, *) {
-        if connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }
-      } else if connection.isVideoOrientationSupported {
-        connection.videoOrientation = .portrait
-      }
-    }
+    DispatchQueue.main.async { [weak self] in self?.keepPortrait() }
+    guard !isStopped else { return }
     capture.startRunning()
     if !capture.isRunning { cameraUnavailable() }
+  }
+
+  /// Na thread principal: a prévia é uma camada da tela.
+  private func keepPortrait() {
+    guard let connection = preview.connection else { return }
+    if #available(iOS 17.0, *) {
+      if connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }
+    } else if connection.isVideoOrientationSupported {
+      connection.videoOrientation = .portrait
+    }
   }
 
   private func cameraUnavailable() {
@@ -193,12 +225,27 @@ private final class InviteQrViewController: UIViewController, AVCaptureMetadataO
 
   @objc private func cancelled() { finish(nil) }
 
-  @objc private func appDidEnterBackground(_ notification: Notification) { finish(nil) }
+  /// Sem animação, para a foto que o sistema tira do app não ter imagem da câmera.
+  @objc private func appLostFocus(_ notification: Notification) { close() }
 
-  private func finish(_ response: Any?) {
+  func close() { finish(nil, animated: false) }
+
+  private func finish(_ response: Any?, animated: Bool = true) {
     guard !closed else { return }
     closed = true
-    self.response = response
-    dismiss(animated: true)
+    stopCamera()
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    preview.isHidden = true
+    CATransaction.commit()
+    respond(response)
+    dismiss(animated: animated)
+  }
+
+  /// Ponto único da resposta ao Dart: a primeira vale, as outras não fazem nada.
+  private func respond(_ response: Any?) {
+    let complete = self.complete
+    self.complete = nil
+    complete?(response)
   }
 }
