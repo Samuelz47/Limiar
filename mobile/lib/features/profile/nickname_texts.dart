@@ -8,12 +8,10 @@ const String kNicknameHint =
 
 const String kRulesTitle = 'Regras de conduta';
 
-/// Resumo do que o contrato e o FAQ já dizem. O texto oficial é da S1-T9.
+/// Texto aprovado pelo PO (D-321).
 const List<String> kRulesSummary = <String>[
   'Nada de nick ofensivo ou que se passe por outra pessoa.',
   'Respeite os outros: assédio pode ser denunciado.',
-  'Não combine jogadas nem passe fichas.',
-  'Quem descumpre pode ter a conta suspensa.',
 ];
 const String kRulesAccept = 'Li e aceito as regras de conduta';
 
