@@ -30,7 +30,7 @@ class InviteLinkRuleTest {
     }
 
     @Test
-    fun `SEC-S1-143: buffer nativo vence em 10 min e rejeita diferença negativa de relógio`() {
+    fun `buffer nativo vence em 10 min e rejeita diferença negativa de relógio`() {
         var now = 5_000L
         val buffer = InviteLinkBuffer { now }
         val link = "https://limiar.mastsoft.tech/amigo#$code"
