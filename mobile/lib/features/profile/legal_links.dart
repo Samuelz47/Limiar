@@ -8,7 +8,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../app/theme/theme.dart';
 import '../../core/browser/external_browser.dart';
-import '../lobby/lobby_screen.dart' show LobbyButton;
+import 'profile_action.dart';
 
 const String kPrivacyPolicyUrl = 'https://limiar.mastsoft.tech/privacidade/';
 
@@ -49,12 +49,12 @@ class _LegalLinksState extends State<LegalLinks> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        LobbyButton(
+        ProfileAction(
           label: kPrivacyPolicyButton,
           onTap: () => unawaited(_open(kPrivacyPolicyUrl)),
         ),
         const SizedBox(height: 8),
-        LobbyButton(
+        ProfileAction(
           label: kTermsPageButton,
           onTap: () => unawaited(_open(kTermsPageUrl)),
         ),

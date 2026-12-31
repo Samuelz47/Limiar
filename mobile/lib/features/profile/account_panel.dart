@@ -9,7 +9,9 @@ import '../../app/theme/theme.dart';
 import '../../core/auth/account_controller.dart';
 import '../../core/auth/store_platform.dart';
 import '../../core/pixel/pixel.dart';
+import '../lobby/clareira.dart';
 import '../lobby/lobby_screen.dart' show LobbyButton;
+import '../shop/clareira_kit.dart';
 
 const String kAccountPanelTitle = 'Conta';
 const String kOtherPlatformNote =
@@ -121,10 +123,9 @@ class _AccountPanelState extends State<AccountPanel> {
       LinkNotice.storeFailed => storeFailedText(provider),
       LinkNotice.otherProfile => kOtherProfileText,
     };
-    return PixelPanel(
+    return ClareiraFrame(
       key: kAccountPanelKey,
-      style: PixelPanelStyle.surface,
-      paddingAp: Spacing.s3,
+      padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -178,6 +179,7 @@ class _AccountPanelState extends State<AccountPanel> {
                 const SizedBox(width: 8),
                 LobbyButton(
                   key: kAccountCopyKey,
+                  style: Clareira.panel,
                   label: _copied == code ? kCopiedAction : kCopyAction,
                   onTap: () {
                     Clipboard.setData(ClipboardData(text: code));
@@ -191,6 +193,7 @@ class _AccountPanelState extends State<AccountPanel> {
           LobbyButton(
             key: kAccountDeleteKey,
             label: kDeleteAccountAction,
+            style: Clareira.panel,
             onTap: account.openDelete,
           ),
         ],
