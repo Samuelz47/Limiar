@@ -1401,7 +1401,7 @@ Erros: `400 NICKNAME_INVALID` (formato), `409 NICKNAME_NOT_ALLOWED` (lista ou re
 | Listar `outgoing` | qualquer um, até o prazo | o item continua, inclusive depois de recusado |
 
 - Id que não existe, de outra relação ou da qual não participo: o mesmo `404 NOT_FOUND`.
-- **Presença, só entre amigos (D-320):** `online` em cada item de `friends`, decidido pelo servidor: `true` com o app do amigo ligado ao hub, `false` sem conexão há mais de 60 s **(provisório)**. Conta suspensa ou saindo aparece `false`. O campo fica **ausente** enquanto o servidor não informar presença, e o app então não mostra nada. Só em amizade vigente dos dois lados: nunca em pedido, bloqueio, sala, link ou para quem não é amigo; bloquear ou desfazer a amizade tira na mesma leitura. Sem "em mesa", "visto por último", evento de mudança nem log de presença: o valor só vem quando o app lê a lista.
+- **Presença, só entre amigos (D-320):** `online` em cada item de `friends`, decidido pelo servidor: `true` com o app do amigo ligado ao hub, `false` sem conexão há mais de 60 s **(provisório)**. Conta com `users.status` diferente de `active` (banida, saindo ou excluída) **some** de `friends`, então não tem presença. Suspensão só do social (§3.10.10) **não muda nada**: a presença segue a mesma regra de qualquer amigo, porque um `false` forçado contaria a punição (SEC-S1-54, SEC-S1-87). O campo fica **ausente** enquanto o servidor não informar presença, e o app então não mostra nada. Só em amizade vigente dos dois lados: nunca em pedido, bloqueio, sala, link ou para quem não é amigo; bloquear ou desfazer a amizade tira na mesma leitura. Sem "em mesa", "visto por último", evento de mudança nem log de presença: o valor só vem quando o app lê a lista.
 - Sem "em mesa", saldo, ganhos ou histórico do amigo.
 - **Denúncia** grava quem, sobre quem, o motivo, o nick daquele momento e o anterior, enquanto ele valer (SEC-S1-42), em `social_reports`, para revisão manual. Não pune sozinha e não avisa o denunciado. Uma por par a cada 24 h; a repetição responde `204`.
 
@@ -1467,7 +1467,7 @@ Pedido do PO: mesa só por link ou convite, com **fichas permanentes** (as mesma
 | SOC-20 | Bloquear ou denunciar pedido **enviado** dá `404` e não mostra nada do outro |
 | SOC-21 | Chave desligada com dados gravados: exclusão e limpeza rodam |
 | SOC-22 | Muitas contas em ordens cruzadas: sem deadlock que sobre nem duplicação |
-| SOC-23 | Presença só em amizade vigente; ausente em pedido, bloqueio e sala; some ao bloquear ou remover; conta suspensa `false`; nada em log |
+| SOC-23 | Presença só em amizade vigente; ausente em pedido, bloqueio e sala; some ao bloquear ou remover; conta não ativa some da lista; suspensa só do social mantém a presença de um amigo comum; nada em log |
 
 #### 3.10.10 Moderação (S1-T10, SEC-S1-01, D-318)
 
@@ -1531,6 +1531,7 @@ Nas tabelas de §3.10.4 e §3.10.9, "suspenso" é a conta com `users.status` = `
 
 - Só existe com `Social:Rooms:Enabled` (padrão `false`), além de `Social:Enabled`: ligar Amigos não liga a sala. Desligada, as rotas desta seção dão `404`.
 - Criada pelo anfitrião em Amigos, com até 6 pessoas. Só fica na memória da api: reiniciar encerra as salas, e o convite responde que acabou. Uma sala por pessoa.
+- **Tetos (provisórios, SEC-S1-85):** 1.000 salas ao mesmo tempo na api (`503 ROOMS_FULL`); 50 pessoas diferentes por sala, contando quem saiu ou foi tirado (depois disso, gente nova recebe `409 ROOM_FULL` e quem já esteve ainda volta); por anfitrião, 50 salas e 100 links criados ou trocados por dia (`429 RATE_LIMITED`). O dia é uma janela de 24 h a partir do primeiro uso, guardada no banco: reiniciar a api não a zera. O link que troca sozinho com o anfitrião não conta.
 - **Bots:** `fillWithBots`, escolhido pelo anfitrião numa caixa de marcar **dentro da caixa de entrada**, desmarcada por padrão. O anfitrião pode mudar enquanto a sala espera, e todos veem o valor.
 
 | `fillWithBots` | Mínimo para começar | Quem completa |
@@ -1543,7 +1544,7 @@ Nas tabelas de §3.10.4 e §3.10.9, "suspenso" é a conta com `users.status` = `
 - **Atividade** é qualquer pedido de quem está na sala, inclusive ler. Vale também por pessoa: quem fica 10 min sem nenhum pedido sai, como se tivesse saído sozinho, e assim um app fechado não segura lugar nem a vez de anfitrião. `expiresAt` da sala é quando ela acaba se ninguém fizer mais nada.
 - **Só Novato, com entrada de 200** (D-317): valores fixos do servidor, que a sala informa em `tier` e `buyIn`. O pedido não escolhe faixa nem valor.
 - **Criar e entrar** (por link ou convite) exigem conta `active`, idade liberada no app, nick e regras aceitas.
-- **Social suspenso** (§3.10.10): não cria, não entra e não é convidado. Criar, `preview`, entrar, aceitar, convidar, `options`, `link`, `link/cancel` e `kick` respondem `403 SOCIAL_SUSPENDED`, antes de olhar código ou id. `GET current` responde como quem não está em sala, `GET /api/invites` responde `[]`, e sair, recusar, silenciar e as rotas de `/api/me/push` seguem. Quem já estava na sala sai dela na leitura seguinte de qualquer pessoa, igual a quem saiu sozinho. Convidar um amigo suspenso responde o mesmo `202` e nada chega: ele continua na lista de amigos sem sinal (SEC-S1-54).
+- **Social suspenso** (§3.10.10): não cria, não entra e não é convidado. Criar, `preview`, entrar, aceitar, convidar, `options`, `link`, `link/cancel` e `kick` respondem `403 SOCIAL_SUSPENDED`, antes de olhar código ou id. `GET current` responde como quem não está em sala, `GET /api/invites` responde `[]`, e sair, recusar, silenciar e as rotas de `/api/me/push` seguem. Quem já estava na sala sai dela na leitura seguinte de qualquer pessoa, igual a quem saiu sozinho. Vale também durante uma entrada: se alguém da sala deixou de valer enquanto ela esperava as travas, essa pessoa sai primeiro, o link troca se era o anfitrião, e a entrada é conferida de novo (SEC-S1-81). Convidar um amigo suspenso responde o mesmo `202` e nada chega: ele continua na lista de amigos sem sinal (SEC-S1-54).
 - Sentar numa mesa pública não tira ninguém da espera. O que acontece ao começar o jogo fica para a S1-T7.
 
 #### 3.11.2 Convite
@@ -1557,8 +1558,8 @@ Há dois caminhos: o **link da sala**, para qualquer pessoa, e o **convite por n
 - **Lotação:** 6 pessoas, conferida pelo servidor na entrada.
 - **Tirar alguém:** com link aberto, o anfitrião pode tirar uma pessoa da espera, e ela não volta àquela sala, nem por outro link.
 - **Bloqueio:** quem o anfitrião bloqueou, ou tirou da sala, recebe o mesmo `404` de link vencido em `preview` e em `join`, conferido no banco e **antes** da lotação. Entre os demais vale a regra de "Pessoas na sala", abaixo.
-- **Mesmo aparelho:** duas contas com o mesmo aparelho na sessão não ficam na mesma sala. Mesma rede pode. Quem já está na sala e volta por um aparelho em que outra pessoa dela também entrou sai da sala.
-- **Teto de entradas:** cada conta guarda no máximo 500 encontros novos por dia **(provisório)**, o bastante para 100 entradas em sala cheia; acima disso, entrar responde `429 RATE_LIMITED`. Sem ele, entrar e sair em ciclo faria o registro de `memberId` crescer sem fim.
+- **Mesmo aparelho:** duas contas que dividem aparelho não ficam na mesma sala, nos dois sentidos. Contam o aparelho do **cadastro**, o de cada **sessão viva** e o da sessão do pedido (SEC-S1-80), lidos no banco na entrada e em toda leitura. Mesma rede pode. Se duas pessoas já na sala passam a dividir aparelho, sai a que chegou depois. Quem divide aparelho com alguém da sala **que o bloqueou** recebe o `404` de código inválido em `preview`, `join` e `accept`, nunca `SAME_DEVICE`, que contaria que essa pessoa está ali (SEC-S1-83).
+- **Teto de entradas:** as entradas de cada conta gravam no máximo 500 encontros novos por dia **(provisório)**, o bastante para 100 entradas em sala cheia; acima disso, entrar responde `429 RATE_LIMITED`. Só contam as entradas dela: visita recebida não gasta a cota de quem já estava na sala (SEC-S1-85). Sem ele, entrar e sair em ciclo faria o registro de `memberId` crescer sem fim.
 - Código errado, vencido, cancelado ou de sala encerrada: a mesma resposta. O código nunca vai para log. Tentativas, somando `preview` e `join`: 10/min por usuário e 30/min por IP (IPv6 por /64) **(provisório)**.
 
 **Convite por notificação**
@@ -1578,11 +1579,11 @@ Há dois caminhos: o **link da sala**, para qualquer pessoa, e o **convite por n
 
 | Rota | Resposta |
 |---|---|
-| `POST /api/rooms/private` `{ "fillWithBots": false }` | `201` com a sala, ou `409 ALREADY_IN_ROOM`, `SEATED`, `NICKNAME_REQUIRED` ou `RULES_REQUIRED` |
+| `POST /api/rooms/private` `{ "fillWithBots": false }` | `201` com a sala, ou `409 ALREADY_IN_ROOM`, `SEATED`, `NICKNAME_REQUIRED` ou `RULES_REQUIRED`; `429 RATE_LIMITED`; `503 ROOMS_FULL` |
 | `GET /api/rooms/private/current` | a sala em que estou, ou `404 NOT_FOUND` (não estou em sala; desligado é `404` sem corpo) |
 | `POST /api/rooms/private/options` `{ "fillWithBots" }` | `200` com a sala; quem não é o anfitrião, ou já não está em sala, recebe `409 NOT_HOST`, como nas outras rotas do anfitrião |
 | `POST /api/rooms/private/leave` | `204`, mesmo sem sala |
-| `POST /api/rooms/private/link` | `200 { "code", "expiresAt" }`: cria ou troca o link; `409 NOT_HOST` |
+| `POST /api/rooms/private/link` | `200 { "code", "expiresAt" }`: cria ou troca o link; `409 NOT_HOST`; `429 RATE_LIMITED` |
 | `POST /api/rooms/private/link/cancel` | `204`; `409 NOT_HOST` |
 | `POST /api/rooms/private/preview` `{ "code" }` | `200 { "fillWithBots", "members": 3, "expiresAt" }` (`expiresAt` é o do link), sem nick de ninguém; `404 NOT_FOUND` |
 | `POST /api/rooms/private/join` `{ "code", "confirmBlocked": false }` | `200` com a sala; `404 NOT_FOUND`; `409 ROOM_FULL`, `SEATED`, `ALREADY_IN_ROOM`, `NICKNAME_REQUIRED`, `RULES_REQUIRED`, `SAME_DEVICE` ou `BLOCKED_PRESENT`; `429 RATE_LIMITED` |
@@ -1590,12 +1591,14 @@ Há dois caminhos: o **link da sala**, para qualquer pessoa, e o **convite por n
 | `POST /api/rooms/private/invites` `{ "friendId" }` | `202 { "status": "sent" }`; `404 NOT_FOUND` (não é amigo meu), `409 NOT_HOST`, `409 ROOM_FULL`, `429 RATE_LIMITED` |
 | `GET /api/invites` | `[{ "inviteId", "hostNickname", "avatarSku", "fillWithBots", "expiresAt", "muted" }]` |
 | `POST /api/invites/accept` `{ "inviteId", "confirmBlocked": false }` | `200` com a sala, `404 NOT_FOUND` (acabou, venceu ou não é meu), `409 SEATED`, `ALREADY_IN_ROOM`, `NICKNAME_REQUIRED`, `RULES_REQUIRED`, `ROOM_FULL`, `SAME_DEVICE` ou `BLOCKED_PRESENT`; `429 RATE_LIMITED` |
-| `POST /api/invites/decline` `{ "inviteId" }` | `204` sempre; só muda convite em aberto que é meu |
+| `POST /api/invites/decline` `{ "inviteId" }` | `204`, haja convite ou não; só muda convite em aberto que é meu |
 | `POST /api/friends/mute` `{ "friendId", "muted" }` | `204`; `404 NOT_FOUND` |
 | `GET /api/me/push` | `{ "invitesEnabled", "showNickname" }`: o silêncio geral da conta e se a notificação que ela recebe mostra o nick |
 | `PUT /api/me/push/invites` `{ "invitesEnabled", "showNickname" }` | `204` |
 | `PUT /api/me/push` `{ "platform", "environment", "token" }` | `204` (liga este aparelho à conta); `environment` é `production` ou `sandbox`, e `sandbox` só no iOS |
-| `POST /api/me/push/remove` `{ "token" }` | `204` sempre; só apaga o que é da própria conta |
+| `POST /api/me/push/remove` `{ "token" }` | `204`, haja token ou não; só apaga o que é da própria conta |
+
+Em todas, conta que não está `active` recebe `401`, conferido no banco (SEC-S1-84). Conta presa por outra operação por mais de 2 s responde `503 ROOM_BUSY`: nada mudou, e o app pode repetir.
 
 Taxa **(provisório)**: rotas de sala e convite no balde `social-api`, 60/min por usuário; as que gravam em `/api/me/push`, 10/min por usuário, em balde próprio. O `GlobalLimiter` é um só por aplicação: limite novo é encadeado ao existente, nunca definido de novo.
 
@@ -1617,13 +1620,14 @@ Sala: `{ "roomId", "youAreHost", "fillWithBots", "minHumans", "canStart", "start
 
 | Tabela | Guarda | Sai |
 |---|---|---|
-| `room_encounters` | dono, `memberId`, a outra pessoa, prazo | 30 dias, exclusão de um dos dois |
+| `room_encounters` | dono, `memberId`, a outra pessoa, se foi o dono quem entrou, prazo | 30 dias, exclusão de um dos dois |
 | `room_invites` | sala, quem convida, quem é convidado, se chegou, desfecho e prazos; nenhum nome | 24 h depois de criado, exclusão de um dos dois |
+| `room_quotas` | por conta: quantas salas e links no dia | 24 h depois do primeiro uso, exclusão |
 | `social_mutes` | quem silenciou e quem | ao tirar o silêncio, exclusão de um dos dois |
 | `push_preferences` | silêncio geral e `showNickname` | exclusão |
 | `push_devices` | conta, plataforma, ambiente, token e o hash dele, aparelho da sessão, último uso | troca, saída, prazo e exclusão |
 
-O `limiar_app` lê, grava e apaga só o que o código usa (`infra/postgres/grants.sql`); não apaga encontro nem convite. Exclusão e limpeza diária rodam com as chaves desligadas. Entrar na sala trava as contas presentes e a que entra em ordem de id, relê status e bloqueios e só então grava. Token: Android de 1 a 4.096 caracteres visíveis de ASCII; iOS de 64 a 200 dígitos hexadecimais, em número par. Política de Privacidade e formulários das lojas passam a declarar o token e o envio a Apple e Google.
+O `limiar_app` lê, grava e apaga só o que o código usa (`infra/postgres/grants.sql`); não apaga encontro nem convite. Exclusão e limpeza diária rodam com as chaves desligadas. Entrar na sala trava as contas presentes e a que entra em ordem de id, relê status, bloqueios e aparelhos e só então grava. **Travas na memória (SEC-S1-82):** uma por sala, segurada durante o banco, e nenhum pedido segura a de duas salas; o que é comum a todas (índices, tetos) fica numa trava à parte, sem espera dentro. Uma conta presa no banco só atrasa a própria sala, por até 2 s. O push lê o convite sem esperar sala nenhuma, 4 por vez e com até 500 convites pendentes; acima disso a notificação é descartada e o convite continua no app. Token: Android de 1 a 4.096 caracteres visíveis de ASCII; iOS de 64 a 200 dígitos hexadecimais, em número par. Política de Privacidade e formulários das lojas passam a declarar o token e o envio a Apple e Google.
 
 #### 3.11.5 Testes
 
@@ -1632,14 +1636,16 @@ O `limiar_app` lê, grava e apaga só o que o código usa (`infra/postgres/grant
 | INV-S01 | Convite por notificação só entre amigos vigentes; `inviteId` de outro dá `404` |
 | INV-S02 | Aceitar nunca muda carteira, escrow, ledger, assento nem fila |
 | INV-S03 | Recusa, silêncio, limite do par, sem permissão e provedor fora: a mesma resposta a quem convida |
-| INV-S04 | Bloquear, remover, suspender ou excluir cancela o convite, inclusive ao mesmo tempo que o aceite |
+| INV-S04 | Bloquear, remover, suspender ou excluir cancela o convite, inclusive ao mesmo tempo que o aceite; recusar e aceitar juntos têm um só desfecho; conta não ativa não recusa |
 | INV-S05 | Limites por par e por anfitrião, e vencimento pelo relógio do servidor |
 | INV-S06 | `fillWithBots` nasce `false`, só o anfitrião muda, `minHumans` 4 ou 2, `canStart` sempre `false` |
 | INV-S07 | Reinício: sala some, o convite diz que acabou e os limites do par continuam |
 | INV-S08 | Bloqueado presente: só quem bloqueou é avisado, antes de entrar; `memberId` bloqueia e denuncia por 30 dias, também depois de sair e de reiniciar a api; de quem nunca esteve comigo dá `404` |
 | INV-S09 | Suspensão ou bloqueio direto no banco: o convite some da lista, não é aceito e não gera push |
 | INV-S10 | Link: não amigo entra só com confirmação, nick e regras; vencido, trocado, cancelado, errado e bloqueado pelo anfitrião dão o mesmo `404`; entradas ao mesmo tempo não passam de 6 |
-| INV-S11 | Tirado pelo anfitrião não volta por link nem convite; duas contas no mesmo aparelho não ficam na mesma sala; mesma rede fica |
+| INV-S11 | Tirado pelo anfitrião não volta por link nem convite; duas contas no mesmo aparelho não ficam na mesma sala; mesma rede fica; o aparelho do cadastro e o das sessões vivas contam |
+| INV-S12 | Anfitrião ou membro suspenso, banido ou excluído durante uma entrada sai antes dela, e o link antigo morre; uma sala presa no banco não atrasa as outras |
+| INV-S13 | Tetos de salas, de pessoas por sala e de salas e links por dia, este depois de reiniciar; visita não gasta a cota de encontros de quem recebe |
 | PUSH-01 | Dados só com `type` e `inviteId`; texto com o nick, ou genérico quando quem recebe escondeu ou não há nick; validade certa, nos dois provedores |
 | PUSH-02 | Token inválido é apagado; `429` e `5xx` tentam no máximo 2 vezes e param no vencimento |
 | PUSH-03 | Desligado, sem chave ou `DryRun`: nada sai; pela metade: a partida falha |
@@ -2476,4 +2482,4 @@ Aprovar o deploy no ambiente do GitHub **não** substitui nenhuma delas: a aprov
 | 2026-12-31 | D-320 | §3.10.4: presença só entre amigos. §3.11: nick de quem convida no texto da notificação, com opção de esconder para quem recebe. Security confirma na próxima revisão prevista | Orquestrador (decisão do PO, recebida pelo Maestro) |
 | 2026-12-31 | D-321 | §3.10.2: o nick aparece no lobby, no Perfil e para os amigos; na mesa pública continua o nome gerado. "Jogador sem nick" no lugar de "sem apelido" | Dev Full Stack (decisão do PO) |
 | 2026-12-31 | D-322 | §3.10.10 nova (S1-T10, SEC-S1-01; Security revisa): moderação do social por comandos do PO, sem HTTP, com ensaio, registro que não se edita, `403 SOCIAL_SUSPENDED` e `403 NICKNAME_LOCKED`, aviso por contagem e testes MOD-01 a MOD-16. Com os ajustes da revisão (SEC-S1-54 a 59): o suspenso continua na lista dos amigos, sem sinal, e a vítima pode agir. Contrato aditivo | Dev Full Stack |
-| 2026-12-31 | D-325 | §3.10.4, §3.10.10 e §3.11 (S1-T12; Security revisa): servidor da sala de espera. Só acrescenta: `yourMemberId`, `version`, `refreshAfterMs`, `blockedPresent`, `link`, `tier` e `buyIn` na sala, `muted` no convite, `404` sem corpo = desligado, social suspenso fora da sala, saída por 10 min sem pedido, teto de encontros por dia, sentido do par nos limites, nick e regras exigidos também para criar e aceitar, tabelas e prazos | Dev Full Stack |
+| 2026-12-31 | D-325 | §3.10.4, §3.10.10 e §3.11 (S1-T12; Security revisa): servidor da sala de espera. Só acrescenta: `yourMemberId`, `version`, `refreshAfterMs`, `blockedPresent`, `link`, `tier` e `buyIn` na sala, `muted` no convite, `404` sem corpo = desligado, social suspenso fora da sala, saída por 10 min sem pedido, teto de encontros por dia, sentido do par nos limites, correções da revisão do Security (SEC-S1-80 a 88: aparelho do cadastro e das sessões, trava por sala, tetos de salas, pessoas e links, `503 ROOM_BUSY` e `ROOMS_FULL`, redação da presença em §3.10.4 e SOC-23), nick e regras exigidos também para criar e aceitar, tabelas e prazos | Dev Full Stack |
