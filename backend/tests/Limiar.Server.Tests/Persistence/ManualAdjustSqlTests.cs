@@ -32,6 +32,7 @@ public sealed class ManualAdjustFixture : IAsyncLifetime
 
     /// <summary>Conexão da api: o servidor dos testes escreve com o mesmo papel de produção.</summary>
     public string AppConnectionString { get; private set; } = "";
+    public string SuperuserConnectionString { get; private set; } = "";
 
     public async Task InitializeAsync()
     {
@@ -41,6 +42,8 @@ public sealed class ManualAdjustFixture : IAsyncLifetime
             await _container.CopyAsync(await File.ReadAllBytesAsync(Path.Combine(root, "infra", "postgres", f)), "/tmp/" + f);
         foreach (var f in Scripts)
             await _container.CopyAsync(await File.ReadAllBytesAsync(Path.Combine(root, "docs", "qa", f)), "/tmp/" + f);
+        foreach (var f in new[] { "listar.sql", "decidir.sql", "desfazer.sql" }) // S1-T10: ModerationTests
+            await _container.CopyAsync(await File.ReadAllBytesAsync(Path.Combine(root, "docs", "release", "moderacao", f)), "/tmp/" + f);
         // P-507/P-510: as consultas do painel e a conservação do teste de carga (EconomyQueriesSqlTests).
         foreach (var f in new[] { "docs/qa/economy-queries.sql", "backend/tests/Limiar.LoadTest/sql/conservation.sql" })
             await _container.CopyAsync(await File.ReadAllBytesAsync(Path.Combine(root, f)), "/tmp/" + Path.GetFileName(f));
@@ -49,6 +52,7 @@ public sealed class ManualAdjustFixture : IAsyncLifetime
         string For(string user, string password) => new NpgsqlConnectionStringBuilder(_container.GetConnectionString())
         { Database = "limiar", Username = user, Password = password }.ConnectionString;
         AppConnectionString = For("limiar_app", AppPassword);
+        SuperuserConnectionString = For("postgres", "postgres");
         await using (var ds = LimiarDbContext.CreateDataSource(For("limiar_owner", OwnerPassword)))
         await using (var db = new LimiarDbContext(LimiarDbContext.BuildOptions(ds)))
             await db.Database.MigrateAsync();
