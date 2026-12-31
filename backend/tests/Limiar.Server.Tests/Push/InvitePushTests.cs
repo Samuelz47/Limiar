@@ -307,6 +307,83 @@ public sealed class InvitePushTests : IDisposable
         Assert.Equal(0, _time.ActiveTimers);
     }
 
+    [Fact]
+    public async Task PUSH_02_WaitingProviderDoesNotDelayTheOther()
+    {
+        int android = 0;
+        using var transport = new PushTransport(Read(Config(true).UnionBy(Config(false), x => x.Key).ToDictionary()), _time, new Fake(r =>
+        {
+            if (IsLogin(r)) return Login();
+            if (r.RequestUri!.Host != "fcm.googleapis.com") return Response();
+            Interlocked.Increment(ref android);
+            var response = Response(429);
+            response.Headers.RetryAfter = new(TimeSpan.FromSeconds(540));
+            return response;
+        }));
+        using var queue = new InviteQueue(transport, _time);
+        await queue.StartAsync(default);
+        // Todas as vagas do Android esperando e a fila dele cheia.
+        var waiting = Enumerable.Range(0, InviteQueue.Slots).Select(_ => queue.EnqueueAsync(Android, _id, "group", End)).ToArray();
+        Assert.True(SpinWait.SpinUntil(() => _time.ActiveTimers == InviteQueue.Slots, 3000));
+        for (int i = 0; i < InviteQueue.Capacity + 8; i++) _ = queue.EnqueueAsync(Android, _id, "group", End);
+        Assert.True(queue.Dropped > 0);
+
+        Assert.Equal(PushResult.Accepted, await queue.EnqueueAsync(Apple, _id, "group", End).WaitAsync(TimeSpan.FromSeconds(3)));
+        Assert.Equal(InviteQueue.Slots, android);
+        Assert.All(waiting, x => Assert.False(x.IsCompleted));
+        Assert.Equal(0, queue.Failures(PushPlatform.Ios, PushFailure.QueueFull));
+        await queue.StopAsync(default);
+    }
+
+    [Theory]
+    [InlineData("message.token", true)]
+    [InlineData("message.android.ttl", false)]
+    [InlineData("message.token,message.data", false)]
+    [InlineData("", false)]
+    public async Task PUSH_02_BadRequestNamesTheField(string fields, bool remove)
+    {
+        var json = JsonSerializer.Serialize(new
+        {
+            error = new
+            {
+                details = new object[]
+                {
+                    new Dictionary<string, object> { ["@type"] = "type.googleapis.com/google.firebase.fcm.v1.FcmError", ["errorCode"] = "INVALID_ARGUMENT" },
+                    new Dictionary<string, object>
+                    {
+                        ["@type"] = "type.googleapis.com/google.rpc.BadRequest",
+                        ["fieldViolations"] = fields.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(field => new { field }),
+                    },
+                },
+            },
+        });
+        using var transport = new PushTransport(Read(Config(false)), _time, new Fake(r => IsLogin(r) ? Login() : Response(400, json)));
+        Assert.Equal(remove ? PushResult.InvalidToken : PushResult.TemporaryFailure,
+            await transport.SendAsync(new(Android, _id, "group", End), default));
+        Assert.Equal(1, transport.Failures.Count(PushPlatform.Android, remove ? PushFailure.InvalidToken : PushFailure.Rejected));
+    }
+
+    [Fact]
+    public async Task PUSH_04_FailuresAreCountedAndLoggedOncePerMinute()
+    {
+        var logs = new Logs();
+        using var transport = new PushTransport(Read(Config(true).UnionBy(Config(false), x => x.Key).ToDictionary()), _time,
+            new Fake(r => IsLogin(r) ? Response(400, "chave-secreta") : Response(403, "chave-secreta")), logs);
+        async Task Send(PushDevice device) =>
+            Assert.Equal(PushResult.TemporaryFailure, await transport.SendAsync(new(device, _id, "group", End), default));
+        for (int i = 0; i < 3; i++) await Send(Android);
+        await Send(Apple);
+        Assert.Equal(["Push Android: falha LoginRefused, 1 desde o início", "Push Ios: falha Unauthorized, 1 desde o início"], logs.Lines);
+        Assert.Equal(3, transport.Failures.Count(PushPlatform.Android, PushFailure.LoginRefused));
+        Assert.Equal(0, transport.Failures.Count(PushPlatform.Ios, PushFailure.LoginRefused));
+
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await Send(Android);
+        Assert.Equal("Push Android: falha LoginRefused, 4 desde o início", logs.Lines.Last());
+        await transport.SendAsync(new(Android, _id, "group", _time.GetUtcNow()), default);
+        Assert.Equal(1, transport.Failures.Count(PushPlatform.Android, PushFailure.Expired));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -386,7 +463,7 @@ public sealed class InvitePushTests : IDisposable
             _ => throw new InvalidOperationException(secret),
         });
         var settings = Read(Config(ios));
-        builder.Services.AddSingleton(_ => new PushTransport(settings, _time, fake));
+        builder.Services.AddSingleton(sp => new PushTransport(settings, _time, fake, sp.GetRequiredService<ILogger<PushTransport>>()));
         await using var app = builder.Build();
         await app.StartAsync();
         var push = app.Services.GetRequiredService<IInvitePush>();
@@ -395,7 +472,10 @@ public sealed class InvitePushTests : IDisposable
                 await push.EnqueueAsync(device, _id, "group", End).WaitAsync(TimeSpan.FromSeconds(3)));
         await app.StopAsync();
         Assert.Equal(3, sends);
-        Assert.NotEmpty(logs.Lines);
+        Assert.Equal(1, push.Failures(device.Platform, PushFailure.Unauthorized));
+        Assert.Equal(2, push.Failures(device.Platform, PushFailure.Unexpected));
+        Assert.Contains($"Push {device.Platform}: falha Unauthorized, 1 desde o início", logs.Lines);
+        Assert.Single(logs.Lines, line => line.Contains("falha Unexpected"));
         foreach (var line in logs.Lines)
         {
             Assert.DoesNotContain(device.Token, line);

@@ -13,7 +13,8 @@ internal static class PushRegistration
             if (!string.IsNullOrEmpty(builder.Configuration[name]) && builder.Configuration[name] != env[name])
                 throw new InvalidOperationException("Push: forneça as chaves somente pelo ambiente.");
         var settings = PushSettings.Read(builder.Configuration, builder.Environment.IsProduction());
-        builder.Services.AddSingleton(sp => new PushTransport(settings, sp.GetRequiredService<TimeProvider>()));
+        builder.Services.AddSingleton(sp => new PushTransport(settings, sp.GetRequiredService<TimeProvider>(),
+            log: sp.GetRequiredService<ILogger<PushTransport>>()));
         builder.Services.AddSingleton<InviteQueue>();
         builder.Services.AddSingleton<IInvitePush>(sp => sp.GetRequiredService<InviteQueue>());
         builder.Services.AddHostedService(sp => sp.GetRequiredService<InviteQueue>());
