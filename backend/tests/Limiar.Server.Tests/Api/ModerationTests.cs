@@ -416,7 +416,7 @@ public sealed class ModerationTests(ManualAdjustFixture fx, ITestOutputHelper ou
         Assert.Equal("200", (await Nick(held, "Preso")).Code);
     }
 
-    [Fact(DisplayName = "MOD-14 SEC-S1-54 a vítima vê o suspenso como conta comum e remove, recusa, bloqueia, desbloqueia e denuncia")]
+    [Fact(DisplayName = "MOD-14 SEC-S1-54 a vítima vê o suspenso como conta comum e remove, bloqueia, desbloqueia e denuncia; o pedido dele dá 404 (SEC-S1-59)")]
     public async Task MOD_14_Victim()
     {
         var bad = await Player("Agressor");
@@ -427,6 +427,8 @@ public sealed class ModerationTests(ManualAdjustFixture fx, ITestOutputHelper ou
         Assert.Equal("204", await Post(former, "remove", new { friendId = old }));
         Assert.Equal("204", await Post(holder, "blocks", new { friendId = await Befriend(holder, bad) }));
         var requestId = await Request(bad, decliner);
+        var later = await Player("Depois");
+        var laterId = await Request(bad, later);
         var code = await Code(bad);
         var (friends, blocked) = ((await List(remover)).GetProperty("friends").GetRawText(), (await List(holder)).GetProperty("blocked").GetRawText());
         await Decide(await Report(await Player("Delator"), bad, "harassment"), "suspender-social", "sem-prazo");
@@ -446,19 +448,24 @@ public sealed class ModerationTests(ManualAdjustFixture fx, ITestOutputHelper ou
         Assert.Equal("204", await Post(remover, "remove", new { friendId = f1 }));
         Assert.Equal("204", await Post(blocker, "blocks", new { friendId = f2, report = "harassment" }));
         Assert.Equal("404 NOT_FOUND", await Post(decliner, "requests/accept", new { requestId }));
-        Assert.Equal("204", await Post(decliner, "requests/decline", new { requestId }));
+        Assert.Equal("404 NOT_FOUND", await Post(decliner, "requests/decline", new { requestId }));
+        Assert.Equal("404 NOT_FOUND", await Post(later, "requests/decline", new { requestId = laterId }));
+        Assert.Equal("204", await Post(decliner, "reports", new { requestId, reason = "harassment" }));
         Assert.Equal("204", await Post(decliner, "blocks", new { requestId }));
         Assert.Equal("204", await Post(holder, "blocks/remove", new { blockId = (await Items(holder, "blocked"))[0].GetProperty("blockId").GetGuid() }));
         Assert.Empty(await Items(holder, "blocked"));
         Assert.Empty(await Items(remover, "friends"));
         Assert.Empty(await Items(blocker, "friends"));
         Assert.Equal(3, await Count($"user_blocks WHERE blocked = '{bad.UserId}'"));
-        Assert.Equal(4, await Count($"social_reports WHERE subject = '{bad.UserId}'"));
+        Assert.Equal(5, await Count($"social_reports WHERE subject = '{bad.UserId}'"));
 
         // Fim do prazo: quem agiu não o vê de volta.
         await _db.ExecAsync($"UPDATE users SET social_suspended_until = now() WHERE id = '{bad.UserId}'");
         Assert.Empty(await Items(remover, "friends"));
         Assert.Empty(await Items(decliner, "incoming"));
+        Assert.Equal(laterId, Assert.Single(await Items(later, "incoming")).GetProperty("requestId").GetGuid()); // o pedido volta e pode ser recusado
+        Assert.Equal("204", await Post(later, "requests/decline", new { requestId = laterId }));
+        Assert.Empty(await Items(later, "incoming"));
     }
 
     [Theory(DisplayName = "MOD-15 SEC-S1-56 o fim da amizade apaga o pedido feito ao amigo inativo, igual ao remover e ao bloquear, e dá para readicionar")]

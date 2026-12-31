@@ -85,8 +85,9 @@ public sealed partial class PgSocialStore
             return action == null ? SocialStatus.InvalidCode : SocialStatus.NotFound;
         if (action == null && other == user) return SocialStatus.Self;
         if (!peerActive && action is not (null or SocialAction.Cancel)) return SocialStatus.NotFound;
-        // Contra quem está com o social suspenso só o aceite é recusado: a vítima remove, recusa, bloqueia e denuncia (SEC-S1-54).
-        if (peerSuspended && action == SocialAction.Accept) return SocialStatus.NotFound;
+        // A vítima remove, bloqueia e denuncia quem está com o social suspenso (SEC-S1-54). O pedido dele está fora da lista, então
+        // aceitar e recusar dão o 404 de qualquer pedido que sumiu: um 204 aqui revelaria a suspensão (SEC-S1-59).
+        if (peerSuspended && action is (SocialAction.Accept or SocialAction.Decline)) return SocialStatus.NotFound;
         if (action == SocialAction.Accept && !named) return SocialStatus.NicknameRequired;
 
         var result = await write(new Pair(conn, tx, user, other.Value, peerActive, peerSuspended, now, limits, ct));

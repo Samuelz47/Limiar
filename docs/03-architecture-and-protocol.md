@@ -1489,9 +1489,9 @@ Quem decide é o PO, na VPS, em até 2 dias. **Nenhuma rota HTTP modera.** Os co
 |---|---|
 | Suspenso: enviar pedido, aceitar, trocar de nick (inclusive para `null`) | `403 SOCIAL_SUSPENDED`, antes de olhar o código ou o id |
 | Suspenso: ler a lista, recusar, cancelar, remover, bloquear, desbloquear, denunciar, trocar o código | como sempre |
-| Quem já tem relação com o suspenso (amizade, bloqueio, pedido recebido ou histórico): remover, recusar, bloquear, desbloquear, denunciar | como com uma conta comum (SEC-S1-54) |
+| Quem já tem relação com o suspenso (amizade, bloqueio, pedido recebido ou histórico): remover, bloquear, desbloquear, denunciar | como com uma conta comum (SEC-S1-54) |
 | Listas dos outros | ele continua em `friends` e `blocked`, igual a uma conta comum e com a mesma regra de presença; o pedido que ele enviou não aparece em `incoming` enquanto a suspensão durar |
-| Os outros: aceitar pedido dele | `404 NOT_FOUND`, como o de quem cancelou |
+| Os outros: aceitar ou recusar pedido dele | `404 NOT_FOUND`, como o de quem cancelou (SEC-S1-59); quando a suspensão acaba, o pedido volta, se não venceu |
 | Os outros: pedido novo pelo código dele | amigo: `409 ALREADY_FRIENDS`; quem o bloqueou: `409 BLOCKED_BY_YOU`; sem relação: `202 pending` oculto, idêntico ao de conta inativa |
 | Nick travado: escolher outro | `403 NICKNAME_LOCKED`, com `nextChangeAt` (epoch ms) na raiz; `GET /api/me` traz a mesma data em `nicknameNextChangeAt` |
 
@@ -1516,7 +1516,7 @@ Nas tabelas de §3.10.4 e §3.10.9, "suspenso" é a conta com `users.status` = `
 | MOD-11 | Migração sobe, desce e aceita a api anterior |
 | MOD-12 | Aviso: quando sai, quando cala, só contagem, canal e banco fora do ar |
 | MOD-13 | Fichas, itens, sessão e `users.status` intactos |
-| MOD-14 | A vítima vê o suspenso como conta comum e remove, recusa, bloqueia, desbloqueia e denuncia |
+| MOD-14 | A vítima vê o suspenso como conta comum e remove, bloqueia, desbloqueia e denuncia; aceitar ou recusar o pedido dele dá `404` até a suspensão acabar |
 | MOD-15 | Fim da amizade não deixa pedido oculto que impeça readicionar, igual ao remover e ao bloquear |
 | MOD-16 | Limpeza em lotes não reabre denúncia nem faz valer decisão desfeita |
 
@@ -2453,4 +2453,4 @@ Aprovar o deploy no ambiente do GitHub **não** substitui nenhuma delas: a aprov
 | 2026-12-31 | D-317 | §3.10.8 e §3.11: entrada na sala por link aberto (prazo, troca, cancelamento, lotação, tirar da espera, mesmo aparelho recusado; SEC-S1-52 e 53), convite por notificação só para amigos, só Novato com entrada de 200, bots de elenco próprio sem "Bot" no nome. C10 refeito pelo Security; o veto a fichas continua | Orquestrador (decisão do PO, recebida pelo Maestro) |
 | 2026-12-31 | D-318 | §3.10.8: C1, C2, C3 e C5 sem teto nem espera, por decisão do PO com risco aceito por ora; configuração desligada quando couber; denúncias com o PO em até 2 dias. O veto do Security continua até a reavaliação | Orquestrador (decisão do PO, recebida pelo Maestro) |
 | 2026-12-31 | D-320 | §3.10.4: presença só entre amigos. §3.11: nick de quem convida no texto da notificação, com opção de esconder para quem recebe. Security confirma na próxima revisão prevista | Orquestrador (decisão do PO, recebida pelo Maestro) |
-| 2026-12-31 | D-322 | §3.10.10 nova (S1-T10, SEC-S1-01; Security revisa): moderação do social por comandos do PO, sem HTTP, com ensaio, registro que não se edita, `403 SOCIAL_SUSPENDED` e `403 NICKNAME_LOCKED`, aviso por contagem e testes MOD-01 a MOD-16. Com os ajustes da revisão (SEC-S1-54 a 58): o suspenso continua na lista dos amigos, sem sinal, e a vítima pode agir. Contrato aditivo | Dev Full Stack |
+| 2026-12-31 | D-322 | §3.10.10 nova (S1-T10, SEC-S1-01; Security revisa): moderação do social por comandos do PO, sem HTTP, com ensaio, registro que não se edita, `403 SOCIAL_SUSPENDED` e `403 NICKNAME_LOCKED`, aviso por contagem e testes MOD-01 a MOD-16. Com os ajustes da revisão (SEC-S1-54 a 59): o suspenso continua na lista dos amigos, sem sinal, e a vítima pode agir. Contrato aditivo | Dev Full Stack |
