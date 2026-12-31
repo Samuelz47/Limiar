@@ -2,9 +2,9 @@
 
 > Dono: **Orquestrador**. Cada task é atômica: 1 agente responsável, 1 modelo sugerido, arquivos delimitados e um DoD verificável (de preferência um ID de teste de `04`). Uma task só fecha com o DoD **todo** verde no CI ou com evidência anexada.
 
-**Legenda de agentes** (`AGENTS.md` §2): `ORQ` Orquestrador · `GD` Game Designer & Economista · `BE` Backend & Engine Dev · `MOB` Mobile & Game Feel Dev · `QA` QA & Simulador · `SEC` Security & Anti-Cheat.
+**Legenda de agentes** (`AGENTS.md` §2): `ORQ` Orquestrador · `GD` Game Designer · `DEV` Dev Full Stack · `QA` QA & Balanceamento · `SEC` Security & Anti-Cheat. `BE` e `MOB`, nas tasks criadas até a D-307, são hoje o Dev Full Stack.
 
-**Modelo · effort**: sugestão inicial conforme `AGENTS.md` §7.3 (Opus/Sonnet = Claude Opus 5.6 / Sonnet 5.6 desde a D-106; Fable não é usado). Nas tasks já fechadas a coluna é histórico: mostra a sugestão da época, com os modelos 5.5. Subtarefas de leitura (buscar arquivos, rodar testes, ler logs) vão para subagentes Haiku 5.5 dentro da task. Se precisar escalonar, siga a escada de §7.3 e registre no Relatório de Fechamento (§7.4).
+**Modelo · effort**: sugestão ou histórico, não obriga: desde a D-307 o Orquestrador escolhe provedor, modelo e effort por task (`AGENTS.md` §7). Opus/Sonnet = Claude Opus 5.6 / Sonnet 5.6 desde a D-106. Nas tasks já fechadas a coluna é histórico: mostra a sugestão da época. Subtarefas de leitura (buscar arquivos, rodar testes, ler logs) vão para subagentes baratos dentro da task. Se precisar escalonar, siga a escada de §7.3 e registre no Relatório de Fechamento (§7.4).
 
 **Regras do backlog:**
 1. Milestones são **sequenciais**. Um milestone só começa quando o gate do anterior estiver verde. Dentro dele, tasks sem dependência entre si podem rodar em paralelo.
@@ -14,7 +14,7 @@
 5. Toda task começa numa branch criada a partir da `staging` e termina num PR para ela, para o PO aprovar (`AGENTS.md` §8). Uma dependência só conta como fechada depois do merge na `staging`. A `main` é a versão aprovada para a produção: recebe PR da `staging`, ou correção urgente, que depois volta para a `staging` (§8.5 e §8.6).
 6. Ao fechar qualquer task, o Orquestrador publica o Relatório de Fechamento (`AGENTS.md` §7.4) com até 3 tasks paralelas e o modelo do Orquestrador para o lote.
 7. **Assets (`AGENTS.md` §4, regra 13):** task que gere ou altere imagem, sprite, ícone, áudio/SFX, fonte ou outro asset binário (hoje: M3-T2 fontes, M3-T13, M3-T14 e qualquer task com arte nova) só inicia depois de o PO decidir como produzi-lo: GPU dele, IA ou placeholders. O agente pergunta antes de começar.
-8. **Plano × estado:** este arquivo é o **plano** e não registra o que já foi feito. O estado (task `fechada`/`em PR`/`a iniciar`, gates e pendências abertas) vive em `docs/STATUS.md`, atualizado em todo PR de task (`AGENTS.md` §8). Uma pendência de `STATUS.md` que bloqueia uma task tira a task do próximo lote.
+8. **Plano × estado:** este arquivo é o **plano** e não registra o que já foi feito. O estado (task `fechada`/`em PR`/`a iniciar`, gates e pendências abertas) vive em `docs/STATUS.md`, atualizado no PR de STATUS do lote (`AGENTS.md` §8.4). Uma pendência de `STATUS.md` que bloqueia uma task tira a task do próximo lote.
 
 ```
 M1 Motor puro ──gate──► M2 Servidor tempo-real ──gate──► M3 App Flutter ──gate──► M4 Persistência, contas, economia, release
@@ -170,6 +170,26 @@ M1 Motor puro ──gate──► M2 Servidor tempo-real ──gate──► M3 
 
 ---
 
+## S1 — Social (D-308, em paralelo ao release)
+
+Decisão do PO: amizades internas (Android e iOS) e mesas privadas por convite, com fichas permanentes e bots para completar, sem desconhecidos. Fica **desligado por padrão** e não entra no gate do M4. A UI espera o PO aprovar as prévias. Se entra na 1ª versão das lojas ou depois é decisão do PO.
+
+| ID | Ag. | Risco | Task | Arquivos | Depende de | DoD |
+|---|---|---|---|---|---|---|
+| S1-T1 | DEV | Alto | **Servidor: nick e amizades** (`03` §3.10.1 a §3.10.7) | `backend/src/Limiar.Persistence/`, `Limiar.Server/Social/`, `Limiar.Server/Api/`, `config/`, `infra/postgres/grants.sql`, testes, `03` | — | SOC-01..22 verdes e suíte inteira sem regressão |
+| S1-T2 | DEV | Médio | **App sem tela: cliente, estado, validação e links** (`03` §3.10) | `mobile/lib/core/social/`, `mobile/test/core/social/` | contrato | Testes de API, estado, código e link; nenhuma tela nem rota muda |
+| S1-T3 | SEC | Alto | **Revisão do Security da S1-T1 e do contrato** | `docs/reviews/`, `04` | T1 | Findings classificados; nenhum Alto ou Médio em aberto |
+| S1-T4 | GD | Alto | **Economia da mesa privada**: opções com números, exemplos e o que cada uma impede | análise | — | Opções comparadas e decisões do PO listadas |
+| S1-T5 | QA | Médio | **Risco medido**: conluio contra bots e repasse, o que o simulador mede hoje e o que falta | análise | — | Plano reproduzível, com métrica e amostra |
+| S1-T6 | SEC | Alto | **Ameaças da mesa privada** e controles exigidos antes de ligar fichas | análise | — | Lista de controles obrigatórios, com veto explícito se houver |
+| S1-T7 | DEV | Alto | **Servidor: mesa privada** | a definir | T3 a T6, decisões do PO | a definir no contrato |
+| S1-T8 | DEV | Baixo | **UI** (navegação confirmada pelo PO): rodapé do lobby com Loja, Recompensas ao centro e Amigos, sem Perfil; avatar e nome no topo do lobby abrem o Perfil num toque, e o avatar e o nome próprios na tela Amigos abrem o mesmo Perfil; jogar com amigos só dentro de Amigos; caixa "completar com bots" dentro da caixa de entrada, desmarcada; ícone próprio de dois personagens em pixel art (arte pela regra 13, na prévia do PO); Perfil com nick | `mobile/lib/features/`, `05` | prévias aprovadas pelo PO, T2 | a definir com as prévias |
+| S1-T11 | DEV | Alto | **Servidor: envio de push** (`03` §3.11.3 e §3.11.4), sem banco e sem rota: APNs e FCM com provedor falso nos testes | `backend/src/Limiar.Server/Push/`, `tests/Limiar.Server.Tests/Push/` | contrato | PUSH-01 a 04 verdes; nenhum envio real; nenhuma dependência nova |
+| S1-T12 | DEV | Alto | **Servidor: sala de espera, convites, silenciar e aparelhos** (`03` §3.11.1 e §3.11.2) | `Limiar.Server/Social/`, `Limiar.Persistence/`, testes | T1, T11 | INV-S01 a 07 e PUSH-05 verdes; nada toca ficha |
+| S1-T13 | DEV | Médio | **App sem tela: sala, convite e push**, com canais nativos de permissão e token | `mobile/lib/core/social/`, `mobile/lib/core/push/`, `mobile/android`, `mobile/ios` | T2 | PUSH-06 verde; builds dos dois sistemas sem chave |
+| S1-T10 | DEV | Alto | **Moderação** (SEC-S1-01, bloqueia ligar em produção): comandos do PO, sem HTTP, para listar e decidir denúncias, apagar nick e travar a troca, suspender só o social; aviso ao PO; roteiro com prazo de resposta | `Limiar.Persistence/`, `Limiar.Server/Social/`, `docs/release/` | T1 | Testes de cada comando, com ensaio por padrão; o `limiar_app` não ganha esse poder |
+| S1-T9 | DEV | Médio | **Links que abrem o app** (App Links, Universal Links, página `/amigo`) e textos: privacidade, formulários das lojas, FAQ, Termos | `mobile/android`, `mobile/ios`, `site/`, `docs/release/` | T3, PO | a definir |
+
 ## Definition of Done global (vale para toda task)
 - Código revisado por pelo menos 1 agente diferente do autor. PRs que tocam as áreas de `04` (cabeçalho) também passam pelo SEC.
 - Os testes citados no DoD estão automatizados no CI (não manuais), salvo playtest e revisões.
@@ -219,3 +239,6 @@ M1 Motor puro ──gate──► M2 Servidor tempo-real ──gate──► M3 
 | 2026-12-29 | D-292 | Nasce a M4-T53 (imagens da loja do Google Play); a M4-T52 leva o link da Política de Privacidade no Perfil (P-925) | Orquestrador (pedido do PO) |
 | 2026-12-29 | D-293 | Nascem a M4-T54 (App Store Small Business Program) e a M4-T55 (taxa de 15% do Google Play) | Orquestrador (pedido do PO) |
 | 2026-12-29 | D-296 | Nasce a M4-T56 (ícone novo do app, arte do PO) | Orquestrador (decisão do PO) |
+| 2026-12-31 | D-307 | Legenda: `DEV` (Dev Full Stack) no lugar de `BE` e `MOB`; a coluna Modelo · effort passa a ser sugestão (`AGENTS.md` §7); regra 8 alinhada ao PR único de STATUS (D-102) | Orquestrador (decisão do PO) |
+| 2026-12-31 | D-308 | Nasce o lote S1 (social: nick, amizades e mesa privada por convite), fora do gate do M4 | Orquestrador (decisão do PO) |
+| 2026-12-31 | D-314 | S1 ganha as tasks T11 a T13 (push, sala de espera e convites) e a T8, a caixa dos bots e o ícone | Orquestrador (pedido do PO) |

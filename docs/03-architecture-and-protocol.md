@@ -1317,6 +1317,212 @@ IAP-01 e IAP-06 a IAP-33 são os do `02` §8.9, todos em PostgreSQL real com o p
 
 **Auditoria** (em `economy-queries.sql`, junto da compra na conservação do `02` §5): para cada compra com conta, Σ do ledger **dessa conta** com `ref_id = iap:{id}` = (fichas, se creditada alguma vez) − `refund_debited`; na conta errada de uma troca, a mesma soma = `swap_debt` (D-255); dívida > 0, de reembolso ou de troca, ⇒ saldo 0. (P-570)
 
+### 3.10 Social: nick, amizades e convites (S1, D-308)
+
+**Situação:** contrato do lote S1, desligado por padrão. Contrato revisto depois do parecer do Security e do Game Designer (D-312); o código ainda passa por revisão. Números marcados **(provisório)** são configuração, não limite definitivo. Mesa privada fica em §3.10.8, só como requisito: **nenhum código dela mexe em ficha antes das análises de S1-T4 a S1-T6**.
+
+**Princípios**
+1. **Sem desconhecidos:** não há busca, sugestão, lista de jogadores, "jogou com você" nem convite a partir de uma mesa pública. Só se chega a alguém pelo código ou link que a própria pessoa entregou.
+2. **O nick não vai para a mesa pública.** Lá continua o nome gerado (§3.5, D-178). Um nome livre diria quem é humano (`04` A2.1) e ligaria a pessoa entre mesas.
+3. **O `userId` de outra pessoa nunca sai do servidor**: ele é o código da conta usado no pedido de exclusão pela web (§3.8.6). Amigo, pedido e bloqueio são tratados por ids próprios da relação, que só valem para quem os recebeu.
+4. Nada de ficha: amizade não dá prêmio, presente nem bônus.
+
+#### 3.10.1 Chaves
+
+`Social:Enabled` (padrão `false`): desligada, nenhuma rota de §3.10 existe (`404`) e o `GET /api/me` não muda. Só com `ConnectionStrings:Limiar`. `Social:PrivateTables:Enabled` fica reservada, padrão `false`; ligar sem o lote de mesa privada derruba a partida do servidor.
+
+#### 3.10.2 Nick
+
+- Campo próprio, `users.nickname`, nulo até o jogador escolher. O `display_name` gerado não muda, nem o claim `name`. **O `display_name` nunca aparece em Amigos** (SEC-S1-03): ligaria a pessoa à mesa pública. Nick nulo vai como `null`, e o app mostra "Jogador sem apelido".
+- Pedir e aceitar amizade exigem nick: sem ele, `409 NICKNAME_REQUIRED`.
+- O primeiro nick exige o aceite das regras de conduta (`"rulesAccepted": true`), gravado com data. Sem ele, `409 RULES_REQUIRED` (SEC-S1-09).
+- Formato: 3 a 16 caracteres `[A-Za-z0-9_]`, começa por letra, sem `_` no fim nem dois seguidos. Sem acento: a fonte de pixel não tem. O servidor não corrige o que veio: aceita ou recusa.
+- Recusa: palavra da lista de bloqueio (`config/nickname-blocklist.json`, conferida sem maiúsculas, sem `_` e com as trocas comuns de número por letra) ou reservada (`limiar`, `admin`, `suporte`, `moderador`, `oficial`, `bot` e parecidas), e nome no formato gerado que não seja o da própria conta.
+- **Não é único** e não serve para achar ninguém. Quem identifica é o código.
+- Troca: uma a cada 24 h **(provisório)**; voltar ao nome gerado (`null`) é sempre permitido e não zera a espera.
+
+| Rota | Pedido → resposta |
+|---|---|
+| `PUT /api/me/nickname` | `{ "nickname": "Corvo_Azul", "rulesAccepted": true }` (`rulesAccepted` é opcional depois do 1º aceite) ou `{ "nickname": null }` → `200 { "nickname": "Corvo_Azul", "nextChangeAt": 1798718400000 }` |
+| `GET /api/me` | ganha `"nickname": null` e `"nicknameNextChangeAt": null`, só com `Social:Enabled` |
+
+Erros: `400 NICKNAME_INVALID` (formato), `409 NICKNAME_NOT_ALLOWED` (lista ou reservado, sem dizer qual palavra), `429 NICKNAME_COOLDOWN` (com `nextChangeAt`, epoch ms, na **raiz** do corpo, ao lado de `error`, como o `nextAvailableAt` dos anúncios), `409 RULES_REQUIRED`. Repetir o nick atual responde `200` e não conta como troca.
+
+#### 3.10.3 Código, link e QR
+
+- **Código de amigo:** 10 caracteres do alfabeto Crockford base32 em maiúsculas (50 bits do CSPRNG), único, criado na primeira leitura de `GET /api/friends`. Na entrada, aceita minúsculas, espaço e hífen, e lê `O` como `0`, `I` e `L` como `1`.
+- **Trocar:** `POST /api/friends/code/rotate` → `200 { "code" }`. O anterior deixa de valer na hora e os pedidos **recebidos** em aberto são descartados, sem aviso a quem pediu (SEC-S1-10); as amizades ficam.
+- **Link:** `https://<site>/amigo#K7Q2M9XR4T`. O código vai no **fragmento**, que o navegador não manda ao servidor, então não cai em log nem em `Referer`. O QR leva o mesmo link. Abrir o link **nunca** manda o pedido sozinho: o app mostra a confirmação e só então chama a rota.
+- App Links e Universal Links dependem de arquivo no site e das assinaturas (passo do PO na publicação). O app sempre aceita colar ou digitar o código.
+
+#### 3.10.4 Amizades
+
+| Rota | Resposta |
+|---|---|
+| `GET /api/friends` | objeto abaixo |
+| `POST /api/friends/requests` `{ "code" }` | `202 { "status": "pending" }`, ou `200 { "status": "friends" }` se o outro já tinha pedido |
+| `POST /api/friends/requests/accept` `{ "requestId" }` | `200 { "status": "friends" }` |
+| `POST /api/friends/requests/decline` `{ "requestId" }` | `204` (quem pediu não é avisado; o pedido dele segue como enviado até vencer) |
+| `POST /api/friends/requests/cancel` `{ "requestId" }` | `204` (só quem pediu) |
+| `POST /api/friends/remove` `{ "friendId" }` | `204` (some dos dois lados, sem aviso) |
+| `POST /api/friends/blocks` `{ "friendId" }` ou `{ "requestId" }`, com `"report"` opcional (um motivo de denúncia) | `204` (bloqueia e, com `report`, denuncia na mesma transação) |
+| `POST /api/friends/blocks/remove` `{ "blockId" }` | `204` (não refaz a amizade) |
+| `POST /api/friends/reports` `{ "friendId" }`, `{ "requestId" }` ou `{ "blockId" }`, com `"reason"` ∈ `offensive_name`, `harassment`, `other` | `204` |
+
+```json
+{
+  "code": "K7Q2M9XR4T",
+  "friends":  [{ "friendId": "uuid", "nickname": "Corvo_Azul", "avatarSku": "avatar_owl", "since": 1798718400000, "previousNickname": null }],
+  "incoming": [{ "requestId": "uuid", "nickname": "Lobo", "avatarSku": "avatar_wolf", "similarToFriend": false, "createdAt": 1798718400000 }],
+  "outgoing": [{ "requestId": "uuid", "createdAt": 1798718400000, "expiresAt": 1801310400000 }],
+  "blocked":  [{ "blockId": "uuid", "nickname": "Tigre_9", "since": 1798718400000 }]
+}
+```
+
+- **Ids no corpo, nunca no caminho** (SEC-S1-12): o log do proxy grava o caminho.
+- **`requestId` em bloqueio e denúncia só vale para pedido recebido.** Pedido enviado responde `404` (SEC-S1-02): senão, bloquear o próprio pedido mostraria o nick do outro.
+- **Relação encerrada:** por 30 dias **(provisório)**, o `friendId` e o `requestId` recebido ainda servem para bloquear e denunciar, e para nada mais (SEC-S1-05). Uma amizade nova tem id novo.
+- **Recusa e remoção valem por par** por 30 dias **(provisório)**: novo pedido de quem foi recusado ou removido nasce oculto, com a mesma resposta, mesmo que ele cancele e repita (SEC-S1-04). Quem recusou ou removeu pode pedir quando quiser, e isso encerra a espera.
+- **Imitação** (SEC-S1-08): `similarToFriend` é `true` se o nick, sem maiúsculas, sem `_` e com as letras e números parecidos igualados, é igual ao de um amigo meu. `previousNickname` traz o nick anterior do amigo por 7 dias **(provisório)** depois da troca.
+- **O pedido enviado não mostra nome nem avatar** do outro: ter o código não dá o perfil antes do aceite.
+- Pedido a quem me bloqueou: mesma resposta, mesmo item em `outgoing`, e o outro nunca vê. Pedido a quem **eu** bloqueei: `409 BLOCKED_BY_YOU`. Bloquear apaga a amizade e os pedidos dos dois lados; o pedido que o bloqueado tinha enviado continua aparecendo para ele até vencer.
+- Repetir um pedido em aberto responde o mesmo `202` sem criar outro. Dois pedidos cruzados ao mesmo tempo viram uma amizade só.
+- Pedido vence em 30 dias. Tetos por conta: 100 amigos, 20 pedidos enviados em aberto, 50 recebidos em aberto, 200 bloqueios **(todos provisórios)**. Pedido enviado em aberto **reserva vaga** nos meus 100, então quem aceita nunca esbarra no teto do outro. Teto do **outro** nunca é revelado a quem pede: vale a resposta de pedido oculto.
+- Conta que não está `active` some das listas e não age.
+- **O estado do outro nunca aparece** (SEC-S1-06, SEC-S1-13). O servidor faz as mesmas consultas e travas nos casos de cada linha:
+
+| Ação | Situação do outro | Resposta |
+|---|---|---|
+| Pedir | normal, me bloqueou, me recusou há pouco, cheio, suspenso ou saindo | `202 pending`, com o mesmo item em `outgoing` |
+| Pedir | código que não é de ninguém, ou de conta já excluída | `404 FRIEND_CODE_INVALID` |
+| Aceitar | cancelou, venceu, foi suspenso, saiu ou me bloqueou | `404 NOT_FOUND` |
+| Listar `outgoing` | qualquer um, até o prazo | o item continua, inclusive depois de recusado |
+
+- Id que não existe, de outra relação ou da qual não participo: o mesmo `404 NOT_FOUND`.
+- Sem "online agora", "em mesa", saldo, ganhos ou histórico do amigo.
+- **Denúncia** grava quem, sobre quem, o motivo e o nick daquele momento em `social_reports`, para revisão manual. Não pune sozinha e não avisa o denunciado. Uma por par a cada 24 h; a repetição responde `204`.
+
+Erros: `400 INVALID_REQUEST`, `404 FRIEND_CODE_INVALID`, `409 SELF`, `409 ALREADY_FRIENDS`, `409 BLOCKED_BY_YOU`, `409 FRIENDS_FULL` (só o meu teto), `409 NICKNAME_REQUIRED`, `404 NOT_FOUND`, `429 RATE_LIMITED`.
+
+#### 3.10.5 Limites e registro
+
+Balde próprio `social-api`, 60/min por usuário; `POST /api/friends/requests` tem ainda 10/min por usuário e 30/min por IP (IPv6 por /64) **(provisório)**. Corpo com campo extra, tipo errado ou `charset` fora de `utf-8`: as regras da loja (§3.7). Respostas com `Cache-Control: no-store`. Nick, código e ids de relação nunca vão para log nem para mensagem de exceção.
+
+#### 3.10.6 Banco
+
+Tabelas `friend_codes`, `friend_requests`, `friendships` (um par, uma linha, ordenada), `user_blocks` e `social_reports`, com as regras no próprio banco (sem par comigo mesmo, sem par repetido) e privilégio mínimo para o `limiar_app` em `infra/postgres/grants.sql`. Toda escrita trava as duas contas em ordem de id e lê `users.status` na própria transação. A api não ganha `UPDATE` de `status` nem de `display_name`.
+
+#### 3.10.7 Exclusão e guarda
+
+A exclusão da conta (§3.8.6, passo 3) apaga, na mesma transação, nick, código, amizades, pedidos e bloqueios em que a conta aparece dos dois lados. A denúncia **feita por** ela perde a autoria; a denúncia **contra** ela perde o nick, mas guarda o id aleatório da conta até os 180 dias, para excluir a conta não apagar o histórico de assédio (SEC-S1-07; prazo a declarar na Política de Privacidade). Exclusão e limpeza rodam **também com `Social:Enabled` desligada** (SEC-S1-14). Um backup restaurado pode trazer amizade desfeita e perder bloqueio recente: risco aceito, a registrar no roteiro de restauração (SEC-S1-15). Limpeza diária (§3.8.8): pedidos vencidos e denúncias com mais de 180 dias.
+
+#### 3.10.8 Mesa privada (requisitos, ainda sem contrato)
+
+**VETO do Security** a ligar fichas até existirem os controles C1 a C12 de `docs/reviews/s1-mesa-privada-analise.md` e as decisões do PO listadas lá.
+
+Pedido do PO: mesa só por convite, com **fichas permanentes** (as mesmas da carteira), bots para completar e sem desconhecidos. Entrada só por `Amigos`. Antes do contrato, S1-T4 a S1-T6 têm de responder: repasse de fichas entre amigos, compra seguida de repasse e reembolso, conluio contra bots pagos pela banca (`02` §6), limites por aparelho e rede, como mostrar bots, e o que entra nas flags do `04` A5. Tudo o que protege a mesa pública continua como está. **Bots são escolha do anfitrião** (D-314), desmarcada por padrão: sem ela, a mesa precisa de 4 pessoas; com ela, de 2. O convite de sala (§3.11) é **preso à conta** convidada, com prazo e cancelamento: link repassado não dá entrada a terceiros (C10).
+
+#### 3.10.9 Testes (o Security leva ao `04`)
+
+| ID | O que prova |
+|---|---|
+| SOC-01 | Desligada: rotas `404` e `GET /api/me` igual ao de hoje |
+| SOC-02 | Nick: formato, lista, reservado, formato gerado, espera, voltar a `null` |
+| SOC-03 | Mesa pública: quem tem nick aparece com o nome gerado, no evento e no snapshot |
+| SOC-04 | Pedir, aceitar, recusar, cancelar, remover; pedido cruzado e aceite duplo concorrentes dão uma amizade |
+| SOC-05 | Bloqueio: resposta idêntica para quem foi bloqueado, em `POST` e em `GET` |
+| SOC-06 | Nenhuma resposta traz `userId` nem `display_name` de outra pessoa, amiga ou não; id alheio dá o mesmo `404` |
+| SOC-07 | Tetos e taxa; o teto do outro não vaza |
+| SOC-08 | Conta suspensa, saindo ou excluída some e não age |
+| SOC-09 | Exclusão apaga tudo de §3.10.7 e o ledger segue fechando |
+| SOC-10 | Migração sobe, desce e aceita a api anterior; `limiar_app` só com os privilégios listados |
+| SOC-11 | Nenhum log leva nick, código ou id de relação |
+| SOC-12 | Duas trocas de nick ao mesmo tempo: uma vale, a espera fica |
+| SOC-13 | Primeira leitura dupla do código, e pedido durante a troca: um código ativo |
+| SOC-14 | Aceitar ao mesmo tempo que cancelar, recusar ou bloquear: um estado final |
+| SOC-15 | Bloqueio dos dois lados; desbloquear um não solta o outro |
+| SOC-16 | Vários aceites pela última vaga: nenhum teto estoura |
+| SOC-17 | Suspender ou excluir durante pedido, aceite, denúncia ou troca de nick: nada é gravado depois; falha no meio da exclusão desfaz tudo |
+| SOC-18 | Id de relação antiga não age sobre a nova; só bloqueia e denuncia por 30 dias |
+| SOC-19 | Recusado ou removido que cancela e repete não gera aviso novo; quem recusou pode pedir |
+| SOC-20 | Bloquear ou denunciar pedido **enviado** dá `404` e não mostra nada do outro |
+| SOC-21 | Chave desligada com dados gravados: exclusão e limpeza rodam |
+| SOC-22 | Muitas contas em ordens cruzadas: sem deadlock que sobre nem duplicação |
+
+### 3.11 Sala de espera, convite e push (S1, D-314)
+
+**Situação:** contrato do lote S1, desligado por padrão; o Security revisa antes de ligar. A sala desta seção é só de **espera**: não senta ninguém, não cria mesa e não toca carteira, ledger nem escrow. Começar o jogo com fichas segue vetado (§3.10.8). Números **(provisório)** são configuração.
+
+#### 3.11.1 Sala
+
+- Criada pelo anfitrião em Amigos, com até 6 pessoas. Só fica na memória da api: reiniciar encerra as salas, e o convite responde que acabou. Uma sala por pessoa.
+- **Bots:** `fillWithBots`, escolhido pelo anfitrião numa caixa de marcar **dentro da caixa de entrada**, desmarcada por padrão. O anfitrião pode mudar enquanto a sala espera, e todos veem o valor.
+
+| `fillWithBots` | Mínimo para começar | Quem completa |
+|---|---|---|
+| `false` | 4 pessoas (o mínimo da mesa, §4) | ninguém |
+| `true` | 2 pessoas | bots até 4 lugares, identificados como bots, dentro do orçamento da banca (C5, C8) |
+
+- `canStart` vem do servidor. Enquanto o veto valer, ele é sempre `false`, com `startBlockedReason: "NOT_AVAILABLE"`.
+- O anfitrião sai: a sala passa a quem está nela há mais tempo. Sem ninguém, ou 10 min sem atividade **(provisório)**: acaba.
+
+#### 3.11.2 Convite
+
+- **Preso à conta** convidada e só entre amigos diretos do anfitrião, com amizade vigente. Vale 10 min **(provisório)** e nunca mais que a sala.
+- **Aceitar só põe a pessoa na sala de espera.** Nunca senta, nunca debita, nunca confirma buy-in. Quem está numa mesa recebe o convite no app e só entra depois de sair dela.
+- Desfazer amizade, bloquear, suspender ou excluir a conta cancela os convites do par na hora. Quem já está na sala e bloqueia outro presente é avisado só ele, e decide se sai.
+- Quem convida vê "enviado" e, se a pessoa aceitar, ela na sala. Nunca vê recusa, silêncio, falta de permissão, se o push chegou nem se o outro está em linha.
+- **Contra insistência (provisório):** 1 convite em aberto por par; depois de recusa ou vencimento, 10 min até outro ao mesmo par; 3 por par por dia; 20 por anfitrião por hora. Passou do limite do par, a resposta é a mesma de "enviado", e nada chega.
+- **Silenciar:** por amigo (`muteInvites`) e geral. Silenciado não gera push; o convite aparece no app sem destaque.
+
+| Rota | Resposta |
+|---|---|
+| `POST /api/rooms/private` `{ "fillWithBots": false }` | `201` com a sala, ou `409 ALREADY_IN_ROOM` |
+| `GET /api/rooms/private/current` | a sala em que estou, ou `404 NOT_FOUND` |
+| `POST /api/rooms/private/options` `{ "fillWithBots" }` | `200` com a sala (só o anfitrião) |
+| `POST /api/rooms/private/leave` | `204` |
+| `POST /api/rooms/private/invites` `{ "friendId" }` | `202 { "status": "sent" }` |
+| `GET /api/invites` | `[{ "inviteId", "hostNickname", "avatarSku", "fillWithBots", "expiresAt" }]` |
+| `POST /api/invites/accept` `{ "inviteId" }` | `200` com a sala, `404 NOT_FOUND` (acabou, venceu ou não é meu) ou `409 SEATED` |
+| `POST /api/invites/decline` `{ "inviteId" }` | `204` |
+| `POST /api/friends/mute` `{ "friendId", "muted" }` | `204` |
+| `PUT /api/me/push` `{ "platform", "token", "invitesEnabled" }` | `204` (liga este aparelho à conta) |
+| `POST /api/me/push/remove` `{ "token" }` | `204` |
+
+Sala: `{ "roomId", "youAreHost", "fillWithBots", "minHumans", "canStart", "startBlockedReason", "members": [{ "memberId", "nickname", "avatarSku", "isHost" }], "expiresAt" }`. `memberId` vale só naquela sala.
+
+#### 3.11.3 Push
+
+- **Sem pacote no app nem no servidor quando der:** o iOS usa a APNs direto (o servidor assina ES256 com a biblioteca padrão), sem Firebase no iPhone. O Android só recebe push pelo Firebase Cloud Messaging, então precisa da biblioteca nativa `firebase-messaging`, por canal próprio e sem Analytics. Ela entra só na task do Android, com licença e versão conferidas.
+- **O texto da notificação é fixo e genérico:** "Um amigo convidou você para jogar." Sem nick, foto, sala, faixa ou valor: a tela bloqueada é vista por outros. A carga leva só `type` e `inviteId`. O app abre, passa pela checagem de idade e pela sessão, busca o convite e mostra **ACEITAR** ou **AGORA NÃO**. Tocar na notificação não aceita.
+- **O app é a fonte.** Push é só aviso: sem permissão, atrasado ou perdido, o convite está em `GET /api/invites`, lido ao abrir, ao voltar ao app e na tela Amigos. Convite vencido mostra "Este convite acabou".
+- **Permissão** (Android 13+ e iOS) pedida só depois de um toque do jogador em "avisar quando um amigo me chamar", com explicação antes. Nunca na abertura. Recusou: não se pede de novo sozinho; há atalho para os ajustes do sistema.
+- **Token do aparelho:** um dono por vez (outra conta no aparelho o toma), apagado ao sair, trocar ou excluir a conta, quando a loja diz que ele não existe mais, e com 60 dias sem uso **(provisório)**. Nunca vai para log.
+- **Envio:** validade igual à do convite, sem reenvio depois de vencido, no máximo 2 tentativas, prazo curto e fora do caminho do pedido. Provedor fora do ar não muda a resposta a quem convida. Um push por convite, agrupado por sala.
+- **Só convite.** Push de propaganda, de "sentimos sua falta" ou de compra não existe.
+
+#### 3.11.4 Chaves e dados
+
+`Push:Enabled` (padrão `false`), `Push:Apple` e `Push:Fcm` (vazio = canal fechado; pela metade = a partida falha, como em §3.9.13). Fora de produção, `Push:DryRun` valida e não entrega. Chaves só pelo ambiente. Tabela `push_devices` (conta, plataforma, token, ambiente, último uso), apagada na exclusão da conta. Política de Privacidade e formulários das lojas passam a declarar o token e o envio a Apple e Google.
+
+#### 3.11.5 Testes
+
+| ID | O que prova |
+|---|---|
+| INV-S01 | Convite só entre amigos vigentes; `inviteId` de outro dá `404` |
+| INV-S02 | Aceitar nunca muda carteira, escrow, ledger, assento nem fila |
+| INV-S03 | Recusa, silêncio, limite do par, sem permissão e provedor fora: a mesma resposta a quem convida |
+| INV-S04 | Bloquear, remover, suspender ou excluir cancela o convite, inclusive ao mesmo tempo que o aceite |
+| INV-S05 | Limites por par e por anfitrião, e vencimento pelo relógio do servidor |
+| INV-S06 | `fillWithBots` nasce `false`, só o anfitrião muda, `minHumans` 4 ou 2, `canStart` sempre `false` |
+| INV-S07 | Reinício: sala some e o convite diz que acabou |
+| PUSH-01 | Carga com só `type` e `inviteId`, texto fixo, validade certa, nos dois provedores |
+| PUSH-02 | Token inválido é apagado; `429` e `5xx` tentam no máximo 2 vezes e param no vencimento |
+| PUSH-03 | Desligado, sem chave ou `DryRun`: nada sai; pela metade: a partida falha |
+| PUSH-04 | Token, chave e `inviteId` fora de log e de exceção |
+| PUSH-05 | Token troca de dono com a conta; sai na exclusão, na troca e no prazo |
+| PUSH-06 | App: tocar na notificação não aceita; carga hostil é ignorada; sem permissão, o convite aparece |
+
 ---
 
 ## 4. Matchmaking
@@ -2136,3 +2342,7 @@ Aprovar o deploy no ambiente do GitHub **não** substitui nenhuma delas: a aprov
 | 2026-12-28 | D-278 | §7 e §7.1 (M4-T46; Security revisa): `deploy-producao.sh`, a parte comum em `deploy-comum.sh`, o registro `no-ar-historico`, o CI da produção entre os 100 últimos verdes, a segunda confirmação `TROCAR`; o prazo e os títulos só visíveis (P-809), o `mudou` na troca de destino (P-808) e as pastas do deploy no `.env` (P-834) | Backend & Engine Dev |
 | 2026-12-28 | D-281 | §7 e §7.1 (correções de segurança antes da M4-T47; Security revisa): o deploy vai até o fim depois da confirmação (SEC-R324-01), a aprovação da produção leva o número do processo (SEC-R324-02), a conferência do ambiente protege os dois sentidos e compara segredos, monitores e bot (SEC-R320-01, 02, 07 e SEC-R324-05), recusa de cron avisa o monitor (SEC-R320-03) | Backend & Engine Dev |
 | 2026-12-30 | D-305 | §§2, 3.3, 3.6 e 4. Bots em 3 s, contagem e pagamento de 3 s cada, `results` no evento e no snapshot, saída por mão e opção privada. Contrato aditivo, revisão do Security | Backend & Engine Dev |
+| 2026-12-31 | D-308 | §3.10 nova: nick, amizades, código e link (lote S1, desligado por padrão) e requisitos da mesa privada, sem contrato. Contrato REST aditivo; aprovação do Security e do Game Designer pendente | Orquestrador (pedido do PO) |
+| 2026-12-31 | D-312 | §3.10 revista pelo parecer do Security (SEC-S1-02 a 08 e 10 a 15), do Game Designer e do QA: nome gerado nunca em Amigos, nick e regras exigidos, ids no corpo, recusa por par, resposta igual para todo estado do outro, denúncia guardada; veto a fichas em mesa privada | Orquestrador (parecer do Security) |
+| 2026-12-31 | D-314 | §3.11 nova: sala de espera sem fichas, bots por escolha do anfitrião, convite preso à conta e push de convite (APNs direto no iOS, FCM no Android), desligados por padrão. Revisão do Security pendente | Orquestrador (pedido do PO) |
+| 2026-12-31 | D-315 | §3.10.2: `nextChangeAt` do `429 NICKNAME_COOLDOWN` fica na raiz do corpo (resolve P-940) | Orquestrador |
