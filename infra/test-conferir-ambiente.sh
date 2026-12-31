@@ -216,7 +216,7 @@ ok "a produção recusa um link para dentro da pasta do staging" '[[ $rc == 2 &&
 
 # SEC-R320-02: segredos, monitores e bot iguais aos do staging.
 segredos='JWT_KEY PLAYER_DIRECTORY_SECRET DEVICE_PEPPER POSTGRES_PASSWORD LIMIAR_OWNER_PASSWORD LIMIAR_APP_PASSWORD
-  GOOGLE_WEB_CLIENT_SECRET GOOGLE_PURCHASES_SERVICE_ACCOUNT APPLE_PURCHASES_PRIVATE_KEY'
+  GOOGLE_WEB_CLIENT_SECRET GOOGLE_PURCHASES_SERVICE_ACCOUNT APPLE_PURCHASES_PRIVATE_KEY PUSH_FCM_SERVICE_ACCOUNT'
 stag_com_segredos() {
   printf 'ASPNETCORE_ENVIRONMENT=Staging\n' > "$stag/.env"
   local s; for s in $segredos; do echo "$s=$S-igual-$s" >> "$stag/.env"; done
