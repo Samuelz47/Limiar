@@ -1339,16 +1339,17 @@ IAP-01 e IAP-06 a IAP-33 são os do `02` §8.9, todos em PostgreSQL real com o p
 - Pedir e aceitar amizade exigem nick: sem ele, `409 NICKNAME_REQUIRED`.
 - O primeiro nick exige o aceite das regras de conduta (`"rulesAccepted": true`), gravado com data. Sem ele, `409 RULES_REQUIRED` (SEC-S1-09).
 - Formato: 3 a 16 caracteres `[A-Za-z0-9_]`, começa por letra, sem `_` no fim nem dois seguidos. Sem acento: a fonte de pixel não tem. O servidor não corrige o que veio: aceita ou recusa.
-- Recusa: palavra da lista de bloqueio (`config/nickname-blocklist.json`, conferida como **trecho**, sem maiúsculas, sem `_`, com letras repetidas reduzidas e as trocas comuns de número por letra, e com lista de exceções) ou reservada: `limiar` em qualquer posição; as longas (`admin`, `suporte`, `moderador`, `oficial` e parecidas) também no começo ou no fim; as curtas (`bot`, `mod`, `adm`) só como palavra inteira ou parte em CamelCase (SEC-S1-40), e nome no formato gerado que não seja o da própria conta.
+- Recusa: palavra da lista de bloqueio (`config/nickname-blocklist.json`, conferida como **trecho**, sem maiúsculas, sem `_`, com letras repetidas reduzidas e as trocas comuns de número por letra, e com lista de exceções; os termos curtos ou que aparecem dentro de nome comum, só como palavra) ou reservada: `limiar` em qualquer posição; as longas (`admin`, `suporte`, `moderador`, `oficial` e parecidas) também no começo ou no fim; as curtas (`bot`, `mod`, `adm`) só como palavra inteira ou parte em CamelCase (SEC-S1-40), e nome no formato gerado que não seja o da própria conta.
+- **O que a lista recusa** (D-326, decisão do PO): palavrão sexual explícito, em português e em inglês; os ambíguos `viado`, `bicha`, `sapatao`, `puta`, `vadia`, `vagabunda`, `prostituta`, `retardado` e equivalentes em inglês; `macaco` e variações (`macaca`, `macako`, `macaquinho`); ofensa a grupo, nazismo, estupro e conteúdo sexual com menores. **Passam** xingamento leve e palavrão não sexual (`otario`, `babaca`, `merda`, `corno`, `bosta`). `pica` sozinha é recusada; `Pica_Pau`, `Picasso` e `Picape` passam. Nome comum que contém um termo passa (`Bichano`, `Deputado`, `Computador`, `Macacao`, `Scunthorpe`), e cada exceção da lista tem de servir a algum termo. A lista vale na hora de escolher: não apaga nick já aceito.
 - **Não é único** e não serve para achar ninguém. Quem identifica é o código.
-- Troca: uma a cada 24 h **(provisório)**; voltar ao nome gerado (`null`) é sempre permitido e não zera a espera.
+- Troca: uma a cada 24 h **(provisório)**; voltar ao nome gerado (`null`) é sempre permitido e não zera a espera. Só o nick apagado pela moderação a zera (§3.10.10).
 
 | Rota | Pedido → resposta |
 |---|---|
 | `PUT /api/me/nickname` | `{ "nickname": "Corvo_Azul", "rulesAccepted": true }` (`rulesAccepted` é opcional depois do 1º aceite) ou `{ "nickname": null }` → `200 { "nickname": "Corvo_Azul", "nextChangeAt": 1798718400000 }` |
 | `GET /api/me` | ganha `"nickname": null` e `"nicknameNextChangeAt": null`, só com `Social:Enabled` |
 
-Erros: `400 NICKNAME_INVALID` (formato), `409 NICKNAME_NOT_ALLOWED` (lista ou reservado, sem dizer qual palavra), `429 NICKNAME_COOLDOWN` (com `nextChangeAt`, epoch ms, na **raiz** do corpo, ao lado de `error`, como o `nextAvailableAt` dos anúncios), `409 RULES_REQUIRED`, `403 NICKNAME_LOCKED` (com `nextChangeAt` na raiz) e `403 SOCIAL_SUSPENDED` (§3.10.10). Repetir o nick atual responde `200` e não conta como troca.
+Erros: `400 NICKNAME_INVALID` (formato), `409 NICKNAME_NOT_ALLOWED` (lista ou reservado, sem dizer qual palavra), `429 NICKNAME_COOLDOWN` (com `nextChangeAt`, epoch ms, na **raiz** do corpo, ao lado de `error`, como o `nextAvailableAt` dos anúncios), `409 RULES_REQUIRED` e `403 SOCIAL_SUSPENDED` (§3.10.10). Repetir o nick atual responde `200` e não conta como troca.
 
 #### 3.10.3 Código, link e QR
 
@@ -1417,7 +1418,7 @@ Tabelas `friend_codes`, `friend_requests`, `friendships` (um par, uma linha, ord
 
 #### 3.10.7 Exclusão e guarda
 
-A exclusão da conta (§3.8.6, passo 3) apaga, na mesma transação, nick, código, amizades, pedidos e bloqueios em que a conta aparece dos dois lados. A denúncia **feita por** ela perde a autoria; a denúncia **contra** ela perde o nick, mas guarda o id aleatório da conta até os 180 dias, para excluir a conta não apagar o histórico de assédio (SEC-S1-07; prazo a declarar na Política de Privacidade). Exclusão e limpeza rodam **também com `Social:Enabled` desligada** (SEC-S1-14). Um backup restaurado pode trazer amizade desfeita e perder bloqueio recente: risco aceito, a registrar no roteiro de restauração (SEC-S1-15). Limpeza diária (§3.8.8): pedidos vencidos e denúncias com mais de 180 dias.
+A exclusão da conta (§3.8.6, passo 3) apaga, na mesma transação, nick, código, amizades, pedidos e bloqueios em que a conta aparece dos dois lados. A denúncia **feita por** ela perde a autoria; a denúncia **contra** ela perde o nick, mas guarda o id aleatório da conta até o prazo da denúncia, para excluir a conta não apagar o histórico de assédio (SEC-S1-07). Exclusão e limpeza rodam **também com `Social:Enabled` desligada** (SEC-S1-14). Um backup restaurado pode trazer amizade desfeita e perder bloqueio recente: risco aceito, a registrar no roteiro de restauração (SEC-S1-15). Limpeza diária (§3.8.8): pedidos vencidos; denúncia já decidida, junto com a decisão (§3.10.10); e qualquer denúncia com mais de 180 dias.
 
 #### 3.10.8 Mesa privada (requisitos, ainda sem contrato)
 
@@ -1476,13 +1477,15 @@ Quem decide é o PO, na VPS, em até 2 dias. **Nenhuma rota HTTP modera.** Os co
 | Comando (`docs/release/moderacao/`) | Faz |
 |---|---|
 | `listar.sql` | Denúncias abertas, da mais antiga para a mais nova; com `denuncia` ou `conta`, uma conta por dentro. Só leitura. Mostra quantas pessoas denunciaram, nunca quem |
-| `decidir.sql` | `sem-acao`, `apagar-nick` (trava de 1 a 365 dias, padrão 7) ou `suspender-social` (1 a 365 dias, ou `sem-prazo`) |
+| `decidir.sql` | `sem-acao`, `apagar-nick` ou `suspender-social` (1 a 365 dias, ou `sem-prazo`) |
 | `desfazer.sql` | Desfaz uma decisão; a denúncia volta à lista se não sobrar outra nela |
 
 - **Ensaio por padrão:** só grava com `confirmar=SIM`. Repetir a mesma decisão responde `JA DECIDIDA` e não grava; outro prazo exige desfazer antes. `sem-acao` não combina com outra decisão; as outras duas podem valer juntas.
 - **Código da denúncia:** os 8 primeiros caracteres do id (o id inteiro, se dois começarem igual).
-- **Apagar nick** tira o nick atual e o anterior. Desfazer devolve o nick, se o jogador ainda não escolheu outro.
-- **Duas denúncias contra a mesma conta:** vale o maior prazo; desfazer uma mantém o que a outra decidiu.
+- **Apagar nick** (D-326) tira o nick atual e o anterior e **não trava**: o jogador escolhe outro na mesma hora, sem esperar o intervalo entre trocas (`nickname_next_change_at` volta a nulo), e o filtro de §3.10.2 vale no novo. Depois da escolha, a espera normal recomeça. Desfazer devolve o nick, se o jogador ainda não escolheu outro e nenhuma outra decisão em vigor o apagou.
+- **Duas denúncias contra a mesma conta:** vale o maior prazo de suspensão; desfazer uma mantém o que a outra decidiu.
+- **Quantidade não pune** (decisão do PO): ninguém é suspenso só pelo número de denúncias, e palavrão não sexual no nick não é motivo de punição. A definição de nick ofensivo é a dos Termos.
+- **Contestação:** 30 dias para reclamar, primeira resposta em 5 e decisão em 10, contados do e-mail.
 - **Não toca** partidas, fichas, compras, itens, login nem `users.status`.
 
 **O que a api responde**
@@ -1496,11 +1499,13 @@ Quem decide é o PO, na VPS, em até 2 dias. **Nenhuma rota HTTP modera.** Os co
 | Listas dos outros | ele continua em `friends` e `blocked`, igual a uma conta comum e com a mesma regra de presença; o pedido que ele enviou não aparece em `incoming` enquanto a suspensão durar |
 | Os outros: aceitar ou recusar pedido dele | `404 NOT_FOUND`, como o de quem cancelou (SEC-S1-59); quando a suspensão acaba, o pedido volta, se não venceu |
 | Os outros: pedido novo pelo código dele | amigo: `409 ALREADY_FRIENDS`; quem o bloqueou: `409 BLOCKED_BY_YOU`; sem relação: `202 pending` oculto, idêntico ao de conta inativa |
-| Nick travado: escolher outro | `403 NICKNAME_LOCKED`, com `nextChangeAt` (epoch ms) na raiz; `GET /api/me` traz a mesma data em `nicknameNextChangeAt` |
+| Nick apagado: escolher outro | `200`, na mesma hora; `GET /api/me` traz `nickname` e `nicknameNextChangeAt` nulos |
 
 Nas tabelas de §3.10.4 e §3.10.9, "suspenso" é a conta com `users.status` = `banned`; a suspensão só do social segue esta tabela. O prazo vence sozinho, sem tarefa agendada. As janelas de 30 dias de §3.10.4 continuam correndo durante a suspensão: a amizade e o bloqueio não vencem, então a vítima não depende delas. O app que não conhece os códigos novos os trata como erro comum.
 
-**Banco:** `users.social_suspended_until` (`infinity` = sem prazo) e `users.nickname_locked_until` guardam o efeito; a api lê e não tem `UPDATE` neles. `social_moderation` é o registro (quem, quando, motivo, prazo e efeito): só cresce, desfazer é linha nova, e um gatilho recusa editar ou apagar, até para o dono. As duas exceções: a exclusão da conta tira o nick da linha, e a limpeza diária apaga a linha com mais de 180 dias, depois que a denúncia dela já saiu (e o "desfazer", depois da decisão que desfez), menos enquanto a suspensão ou a trava da conta valer (SEC-S1-57). O `limiar_app` não lê `social_moderation` nem as visões `social_moderation_active` e `social_reports_open`. **Limite conhecido:** ele já tinha `UPDATE` em `users.nickname`, sem o qual ninguém troca de nick, e o banco não distingue de quem é a linha; quem garante que cada um só muda o seu é o código da api.
+**Banco:** `users.social_suspended_until` (`infinity` = sem prazo) guarda o efeito; a api lê e não tem `UPDATE` nele. `users.nickname_locked_until` está sem uso desde a D-326, sempre nula: fica porque a api anterior ainda a lê, e sai numa migração futura, quando o deploy não puder mais voltar a uma imagem que a use. `social_moderation` é o registro (quem, quando, motivo, prazo e efeito): só cresce, desfazer é linha nova, e um gatilho recusa editar ou apagar, até para o dono. As duas exceções: a exclusão da conta tira o nick da linha, e a limpeza diária apaga o que passou do prazo, abaixo. O `limiar_app` não lê `social_moderation` nem as visões `social_moderation_active`, `social_reports_open` e `social_moderation_expired`, e não executa `limiar_purge_moderation`: quem a chama é a limpeza, do `limiar_owner`. **Limite conhecido:** ele já tinha `UPDATE` em `users.nickname`, sem o qual ninguém troca de nick, e o banco não distingue de quem é a linha; quem garante que cada um só muda o seu é o código da api.
+
+**Prazo de guarda (D-326):** a decisão fica enquanto a suspensão dela durar e, no mínimo, **40 dias** (30 para contestar e 10 para decidir). Vale para nick apagado, `sem-acao`, suspensão e desfazer. A denúncia e todas as linhas dela no registro formam um **caso**, que sai inteiro, na mesma transação, 40 dias depois da última linha: denúncia decidida nunca reabre e decisão desfeita nunca volta a valer (SEC-S1-57, MOD-16). Caso com linha presa por outra transação espera a limpeza seguinte. Denúncia sem decisão em vigor continua na lista até 180 dias, e nenhuma denúncia passa disso, mesmo com a suspensão valendo. Conta excluída não tem mais suspensão: só os 40 dias. O gatilho do registro recusa apagar antes dos 40 dias, até para o dono. Consequência aceita: decisão antiga some, e a reincidência só é vista dentro desse prazo.
 
 **Aviso ao PO:** `infra/monitor/moderacao-aviso.sh`, no cron do host, de hora em hora, pelo mesmo Telegram do monitor (`integrity-watch.sh --avisar`). Só contagens. Avisa quando chega denúncia nova, quando uma passa de 36 h e, enquanto houver alguma assim, uma vez por dia.
 
@@ -1509,14 +1514,14 @@ Nas tabelas de §3.10.4 e §3.10.9, "suspenso" é a conta com `users.status` = `
 | MOD-01 | Lista: ordem, prazo, nicks, quantas pessoas; nunca quem denunciou |
 | MOD-02 | Ensaio não grava, em cada decisão e ao desfazer |
 | MOD-03 | `sem-acao` fecha a denúncia sem mudar a conta; desfazer reabre |
-| MOD-04 | `apagar-nick`: nick atual e anterior somem, trava, vencimento e volta |
+| MOD-04 | `apagar-nick`: nick atual e anterior somem, outro na mesma hora sem a espera e com o filtro, e volta ao desfazer |
 | MOD-05 | Suspenso: o que é recusado, o que segue, e o que os outros veem |
 | MOD-06 | Repetição não duplica; prazo diferente e entrada errada são recusados |
 | MOD-07 | Duas denúncias contra a mesma conta |
 | MOD-08 | Suspender ou apagar nick durante pedido, aceite ou troca; a mesma decisão em paralelo |
-| MOD-09 | Exclusão da conta e limpeza de 180 dias |
+| MOD-09 | Exclusão da conta; decisão e denúncia saem juntas aos 40 dias, ou no fim da suspensão; denúncia aberta, aos 180 |
 | MOD-10 | `limiar_app` sem nenhum desses poderes; registro que nem o dono edita |
-| MOD-11 | Migração sobe, desce e aceita a api anterior |
+| MOD-11 | Migrações sobem, descem e aceitam a api e os comandos anteriores; quem estava travado é solto |
 | MOD-12 | Aviso: quando sai, quando cala, só contagem, canal e banco fora do ar |
 | MOD-13 | Fichas, itens, sessão e `users.status` intactos |
 | MOD-14 | A vítima vê o suspenso como conta comum e remove, bloqueia, desbloqueia e denuncia; aceitar ou recusar o pedido dele dá `404` até a suspensão acabar |
@@ -1531,7 +1536,7 @@ Nas tabelas de §3.10.4 e §3.10.9, "suspenso" é a conta com `users.status` = `
 
 - Só existe com `Social:Rooms:Enabled` (padrão `false`), além de `Social:Enabled`: ligar Amigos não liga a sala. Desligada, as rotas desta seção dão `404`.
 - Criada pelo anfitrião em Amigos, com até 6 pessoas. Só fica na memória da api: reiniciar encerra as salas, e o convite responde que acabou. Uma sala por pessoa.
-- **Tetos (provisórios, SEC-S1-85):** 1.000 salas ao mesmo tempo na api (`503 ROOMS_FULL`); 50 pessoas diferentes por sala, contando quem saiu ou foi tirado (depois disso, gente nova recebe `409 ROOM_FULL` e quem já esteve ainda volta); por anfitrião, 50 salas e 100 links criados ou trocados por dia (`429 RATE_LIMITED`). O dia é uma janela de 24 h a partir do primeiro uso, guardada no banco: reiniciar a api não a zera. O link que troca sozinho com o anfitrião não conta.
+- **Tetos (SEC-S1-85; aprovados pelo PO em 2026-12-31):** 1.000 salas ao mesmo tempo na api (`503 ROOMS_FULL`); 50 pessoas diferentes por sala, contando quem saiu ou foi tirado (depois disso, gente nova recebe `409 ROOM_FULL` e quem já esteve ainda volta); por anfitrião, 50 salas e 100 links criados ou trocados por dia (`429 RATE_LIMITED`). O dia é uma janela de 24 h a partir do primeiro uso, guardada no banco: reiniciar a api não a zera. O link que troca sozinho com o anfitrião não conta.
 - **Bots:** `fillWithBots`, escolhido pelo anfitrião numa caixa de marcar **dentro da caixa de entrada**, desmarcada por padrão. O anfitrião pode mudar enquanto a sala espera, e todos veem o valor.
 
 | `fillWithBots` | Mínimo para começar | Quem completa |
@@ -1540,7 +1545,7 @@ Nas tabelas de §3.10.4 e §3.10.9, "suspenso" é a conta com `users.status` = `
 | `true` | 2 pessoas | bots até 4 lugares, com nomes do elenco da sala privada (C8), dentro do orçamento da banca (C5) |
 
 - `canStart` vem do servidor. Enquanto o veto valer, ele é sempre `false`, com `startBlockedReason: "NOT_AVAILABLE"`.
-- O anfitrião sai: os convites em aberto dele são cancelados e a sala passa a quem está nela há mais tempo, que convida os próprios amigos. Sem ninguém, ou 10 min sem atividade **(provisório)**: acaba.
+- O anfitrião sai: os convites em aberto dele são cancelados e a sala passa a quem está nela há mais tempo, que convida os próprios amigos. Sem ninguém, ou 10 min sem atividade: acaba.
 - **Atividade** é qualquer pedido de quem está na sala, inclusive ler. Vale também por pessoa: quem fica 10 min sem nenhum pedido sai, como se tivesse saído sozinho, e assim um app fechado não segura lugar nem a vez de anfitrião. `expiresAt` da sala é quando ela acaba se ninguém fizer mais nada.
 - **Só Novato, com entrada de 200** (D-317): valores fixos do servidor, que a sala informa em `tier` e `buyIn`. O pedido não escolhe faixa nem valor.
 - **Criar e entrar** (por link ou convite) exigem conta `active`, idade liberada no app, nick e regras aceitas.
@@ -1559,7 +1564,7 @@ Há dois caminhos: o **link da sala**, para qualquer pessoa, e o **convite por n
 - **Tirar alguém:** com link aberto, o anfitrião pode tirar uma pessoa da espera, e ela não volta àquela sala, nem por outro link.
 - **Bloqueio:** quem o anfitrião bloqueou, ou tirou da sala, recebe o mesmo `404` de link vencido em `preview` e em `join`, conferido no banco e **antes** da lotação. Entre os demais vale a regra de "Pessoas na sala", abaixo.
 - **Mesmo aparelho:** duas contas que dividem aparelho não ficam na mesma sala, nos dois sentidos. Contam o aparelho do **cadastro**, o de cada **sessão viva** e o da sessão do pedido (SEC-S1-80), lidos no banco na entrada e em toda leitura. Mesma rede pode. Se duas pessoas já na sala passam a dividir aparelho, sai a que chegou depois. Quem divide aparelho com alguém da sala **que o bloqueou** recebe o `404` de código inválido em `preview`, `join` e `accept`, nunca `SAME_DEVICE`, que contaria que essa pessoa está ali (SEC-S1-83).
-- **Teto de entradas:** as entradas de cada conta gravam no máximo 500 encontros novos por dia **(provisório)**, o bastante para 100 entradas em sala cheia; acima disso, entrar responde `429 RATE_LIMITED`. Só contam as entradas dela: visita recebida não gasta a cota de quem já estava na sala (SEC-S1-85). Sem ele, entrar e sair em ciclo faria o registro de `memberId` crescer sem fim.
+- **Teto de entradas:** as entradas de cada conta gravam no máximo 500 encontros novos por dia, o bastante para 100 entradas em sala cheia; acima disso, entrar responde `429 RATE_LIMITED`. Só contam as entradas dela: visita recebida não gasta a cota de quem já estava na sala (SEC-S1-85). Sem ele, entrar e sair em ciclo faria o registro de `memberId` crescer sem fim.
 - Código errado, vencido, cancelado ou de sala encerrada: a mesma resposta. O código nunca vai para log. Tentativas, somando `preview` e `join`: 10/min por usuário e 30/min por IP (IPv6 por /64) **(provisório)**.
 
 **Convite por notificação**
@@ -2483,3 +2488,4 @@ Aprovar o deploy no ambiente do GitHub **não** substitui nenhuma delas: a aprov
 | 2026-12-31 | D-321 | §3.10.2: o nick aparece no lobby, no Perfil e para os amigos; na mesa pública continua o nome gerado. "Jogador sem nick" no lugar de "sem apelido" | Dev Full Stack (decisão do PO) |
 | 2026-12-31 | D-322 | §3.10.10 nova (S1-T10, SEC-S1-01; Security revisa): moderação do social por comandos do PO, sem HTTP, com ensaio, registro que não se edita, `403 SOCIAL_SUSPENDED` e `403 NICKNAME_LOCKED`, aviso por contagem e testes MOD-01 a MOD-16. Com os ajustes da revisão (SEC-S1-54 a 59): o suspenso continua na lista dos amigos, sem sinal, e a vítima pode agir. Contrato aditivo | Dev Full Stack |
 | 2026-12-31 | D-325 | §3.10.4, §3.10.10 e §3.11 (S1-T12; Security revisa): servidor da sala de espera. Só acrescenta: `yourMemberId`, `version`, `refreshAfterMs`, `blockedPresent`, `link`, `tier` e `buyIn` na sala, `muted` no convite, `404` sem corpo = desligado, social suspenso fora da sala, saída por 10 min sem pedido, teto de encontros por dia, sentido do par nos limites, correções da revisão do Security (SEC-S1-80 a 88: aparelho do cadastro e das sessões, trava por sala, tetos de salas, pessoas e links, `503 ROOM_BUSY` e `ROOMS_FULL`, redação da presença em §3.10.4 e SOC-23), nick e regras exigidos também para criar e aceitar, tabelas e prazos | Dev Full Stack |
+| 2026-12-31 | D-326 | §3.10.2, §3.10.7 e §3.10.10 (S1-T10b; decisões do PO; Security revisa): apagar nick não trava mais e zera a espera, sai o `403 NICKNAME_LOCKED`; decisão guardada enquanto a suspensão durar e no mínimo 40 dias, e a denúncia decidida sai com ela; contestação 30/5/10; filtro de nick novo. §3.11: tetos da sala, 10 min sem sinal e teto de entradas deixam de ser provisórios. Compatível com a api anterior | Dev Full Stack (decisão do PO) |
