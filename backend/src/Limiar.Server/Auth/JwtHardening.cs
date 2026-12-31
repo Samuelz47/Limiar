@@ -1,3 +1,4 @@
+using Limiar.Server.Hubs;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 
@@ -38,6 +39,8 @@ public static class JwtHardening
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(time);
         var p = options.TokenValidationParameters;
+        // Alinha Identity.Name ao identificador que o SignalR e o Limiar leem do JWT.
+        p.NameClaimType = HubClaims.UserId;
         p.RequireExpirationTime = true;
         p.ValidateLifetime = true;
         p.LifetimeValidator = (notBefore, expires, _, parameters) =>
