@@ -5,7 +5,7 @@ import '../../core/social/social_api.dart';
 import '../../core/social/social_models.dart';
 
 /// Nick nulo (`03` §3.10.2): o nome gerado nunca aparece aqui.
-const String kNoNickname = 'Jogador sem apelido';
+const String kNoNickname = 'Jogador sem nick';
 
 const String kNicknameNeeded =
     'Para pedir ou aceitar amizade, você precisa de um nick. Ele é definido no '
@@ -22,6 +22,11 @@ const String kSimilarNickname =
 const String kActionFailed = 'Não deu certo agora. Tente de novo.';
 const String kRequestSent = 'Pedido enviado.';
 const String kNowFriends = 'Vocês agora são amigos.';
+const String kRotateCode = 'Trocar código';
+const String kRotateText =
+    'O código e o link antigos param de funcionar, e os pedidos recebidos em '
+    'aberto são descartados. Quem já é seu amigo continua na turma.';
+const String kRotated = 'Código trocado. O antigo não funciona mais.';
 const String kShareFailed =
     'Não deu para abrir o compartilhamento. O link foi copiado.';
 
@@ -29,7 +34,8 @@ String nameOf(String? nickname) => nickname ?? kNoNickname;
 
 String socialErrorText(SocialFailure failure) => switch (failure) {
   SocialFailure.nicknameInvalid =>
-    'Use de 3 a 16 letras ou números, começando por letra.',
+    'Use de 3 a 16 letras ou números, sem acento, começando por letra. '
+        'Sinal _ só no meio, um por vez.',
   SocialFailure.nicknameNotAllowed => 'Esse nick não pode ser usado.',
   SocialFailure.nicknameCooldown =>
     'Você trocou de nick há pouco. Espere para trocar de novo.',

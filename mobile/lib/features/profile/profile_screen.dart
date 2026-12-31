@@ -34,11 +34,12 @@ class ProfileScreen extends StatelessWidget {
     this.onLicenses,
     this.onTutorial,
     this.onSettings,
+    this.onEditNickname,
     this.account,
     this.openUrl = openExternalBrowser,
   });
 
-  /// Nome gerado da conta (`/api/me`); vazio mostra "Jogador".
+  /// Nick ou, sem ele, o nome gerado da conta (`/api/me`); vazio mostra "Jogador".
   final String displayName;
   final EquippedStore equipped;
   final WalletStore wallet;
@@ -63,6 +64,9 @@ class ProfileScreen extends StatelessWidget {
 
   /// Abre os ajustes Som / Vibração / Reduzir movimento (P-422).
   final VoidCallback? onSettings;
+
+  /// Abre a tela Meu nick (S1-T15); `null` com o social desligado, e o botão não existe.
+  final VoidCallback? onEditNickname;
 
   /// Vínculo, código e exclusão da conta; sem ele, o painel não aparece.
   final AccountController? account;
@@ -119,6 +123,13 @@ class ProfileScreen extends StatelessWidget {
         textAlign: TextAlign.center,
         style: LimiarText.title,
       ),
+      if (onEditNickname != null) ...<Widget>[
+        const SizedBox(height: 4),
+        Center(
+          child: LobbyButton(label: 'Editar nick', onTap: onEditNickname),
+        ),
+        const SizedBox(height: 4),
+      ],
       if (balance != null) ...<Widget>[
         const SizedBox(height: 4),
         Center(

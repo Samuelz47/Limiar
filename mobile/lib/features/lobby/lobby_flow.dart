@@ -24,10 +24,12 @@ import '../../core/net/hub_client.dart';
 import '../../core/pixel/pixel.dart';
 import '../../core/purchases/purchase_api.dart';
 import '../../core/purchases/purchase_coordinator.dart';
+import '../../core/social/social_models.dart';
 import '../../core/social/social_store.dart';
 import '../friends/friends_screen.dart';
 import '../profile/equipped_store.dart';
 import '../profile/licenses_screen.dart';
+import '../profile/nickname_screen.dart';
 import '../profile/profile_api.dart';
 import '../profile/profile_screen.dart';
 import '../profile/wallet_store.dart';
@@ -72,7 +74,16 @@ const List<Duration> kCashOutRechecks = <Duration>[
 ];
 
 /// Telas fora da mesa que o lobby abre (M4-T10, P-121).
-enum LobbyPage { lobby, rewards, shop, profile, licenses, tutorial, friends }
+enum LobbyPage {
+  lobby,
+  rewards,
+  shop,
+  profile,
+  licenses,
+  tutorial,
+  friends,
+  nickname,
+}
 
 class LobbyFlow extends StatefulWidget {
   const LobbyFlow({
@@ -152,8 +163,13 @@ class _LobbyFlowState extends State<LobbyFlow> {
   List<RoomConfig> _rooms = kRooms;
   String _displayName = '';
 
-  /// Nick do último `/api/me`, e se ele veio com o social ligado.
+  /// Nick do último `/api/me` ou o que o servidor acabou de confirmar, com o instante da próxima
+  /// troca, e se o social está ligado.
   String? _nickname;
+  int? _nicknameNextChangeAt;
+
+  /// Nicks confirmados nesta abertura: um `/api/me` pedido antes não desfaz o nick novo.
+  int _nicknameSaves = 0;
   bool _social = false;
   LobbyPage _page = LobbyPage.lobby;
   bool _wasInLobby = true;
@@ -169,6 +185,9 @@ class _LobbyFlowState extends State<LobbyFlow> {
 
   /// De onde o Perfil foi aberto (lobby ou Amigos) e para onde ele volta.
   LobbyPage _profileReturn = LobbyPage.lobby;
+
+  /// Para onde ir depois de salvar o nick: quem veio de Amigos sem nick volta para Amigos.
+  LobbyPage _nicknameReturn = LobbyPage.profile;
 
   /// Próxima consulta do saldo depois da volta da mesa e a volta a que ela pertence.
   Timer? _recheck;
@@ -287,6 +306,21 @@ class _LobbyFlowState extends State<LobbyFlow> {
   void _onSocial(SocialState? previous, SocialState next) {
     // desligado no servidor depois do `/api/me`: ao sair de Amigos, o rodapé volta ao de antes
     if (next.unavailable) _social = false;
+    final saved = next.nickname;
+    if (mounted &&
+        saved is AsyncData<SocialNickname> &&
+        !identical(saved, previous?.nickname)) {
+      _nicknameSaves++;
+      setState(() {
+        _nickname = saved.value.nickname;
+        _nicknameNextChangeAt = saved.value.nextChangeAt;
+      });
+    }
+    // recusa por espera: o servidor disse quando dá para trocar
+    final wait = next.actionError?.nextChangeAt;
+    if (mounted && wait != null && wait != _nicknameNextChangeAt) {
+      setState(() => _nicknameNextChangeAt = wait);
+    }
     if (next.pendingInvite != null) _maybeOpenInvite();
   }
 
@@ -307,6 +341,14 @@ class _LobbyFlowState extends State<LobbyFlow> {
   void _openProfile(LobbyPage from) {
     _profileReturn = from;
     _go(LobbyPage.profile);
+  }
+
+  void _editNickname() {
+    _click();
+    _nicknameReturn = _profileReturn == LobbyPage.friends && _nickname == null
+        ? LobbyPage.friends
+        : LobbyPage.profile;
+    _go(LobbyPage.nickname);
   }
 
   void _openTutorial() {
@@ -406,6 +448,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
     final profile = _profile;
     if (profile == null) return;
     if (wallet) unawaited(_wallet?.refresh());
+    final saves = _nicknameSaves;
     try {
       final me = await profile.me();
       if (!mounted) return;
@@ -413,7 +456,10 @@ class _LobbyFlowState extends State<LobbyFlow> {
       _equipped.applyFromServer(me.equipped);
       setState(() {
         _displayName = me.displayName;
-        _nickname = me.nickname;
+        if (saves == _nicknameSaves) {
+          _nickname = me.nickname;
+          _nicknameNextChangeAt = me.nicknameNextChangeAt;
+        }
         _social = widget.social != null && me.socialEnabled;
       });
       widget.account?.applyMe(
@@ -755,7 +801,21 @@ class _LobbyFlowState extends State<LobbyFlow> {
             },
             account: widget.account,
             onSettings: _openSettings,
+            onEditNickname: _social ? _editNickname : null,
           ),
+        );
+      case LobbyPage.nickname:
+        // a própria tela trata o voltar do sistema (janela → Perfil)
+        return NicknameScreen(
+          generatedName: _displayName,
+          nickname: _nickname,
+          nextChangeAt: _nicknameNextChangeAt,
+          clock: widget.hub.clock,
+          avatarSku: _equipped.skuOf(CosmeticType.avatar),
+          onCancel: () => _go(LobbyPage.profile),
+          onSaved: () => _go(_nicknameReturn),
+          onClick: _click,
+          canHandleBack: () => !_pageCovered,
         );
       case LobbyPage.friends:
         // a própria tela trata o voltar do sistema (janela → parte da tela → lobby)
