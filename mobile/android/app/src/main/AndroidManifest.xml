@@ -33,9 +33,26 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+            <!-- Links de convite passam só pelo canal nativo limiar/invite_links (S1-T9b). -->
+            <meta-data
+              android:name="flutter_deeplinking_enabled"
+              android:value="false"
+              />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <!-- App Links (S1-T9b, docs/03 §3.10.3 e §3.11.2): só /amigo e /sala do site, sem esquema próprio. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https"/>
+                <data android:host="limiar.mastsoft.tech"/>
+                <data android:path="/amigo"/>
+                <data android:path="/amigo/"/>
+                <data android:path="/sala"/>
+                <data android:path="/sala/"/>
             </intent-filter>
         </activity>
         <!-- Usamos BarcodeView na tela interna, sem a activity padrão da biblioteca. -->
