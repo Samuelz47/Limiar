@@ -190,6 +190,32 @@ Iterable<LicenseEntry> _billing() sync* {
         'DataTransport), firebase-encoders e javax.inject, do Google e dos '
         'autores do JSR-330.',
   );
+  yield* _push();
+}
+
+/// Push de convite (S1-T13): o `firebase-messaging` e o que ele traz.
+Iterable<LicenseEntry> _push() sync* {
+  const push = 'Firebase Cloud Messaging (Android)';
+  yield _apache(
+    push,
+    'firebase-messaging, firebase-annotations, firebase-common, '
+    'firebase-components, firebase-datatransport, firebase-installations e '
+    'firebase-installations-interop, do Google.',
+  );
+  yield _entry(
+    push,
+    'firebase-iid-interop, firebase-measurement-connector, '
+    'play-services-cloud-messaging e play-services-stats, do Google. '
+    'Distribuídos sob a Android Software Development Kit License: '
+    'https://developer.android.com/studio/terms (os termos estão na entrada '
+    'AdMob e UMP).',
+  );
+  yield* _extraNotices(
+    push,
+    kAndroidPushNotices,
+    shownIn:
+        'nas entradas AdMob e UMP, Google Play Games e Cobrança do Google Play',
+  );
 }
 
 Iterable<LicenseEntry> _ios() sync* {
