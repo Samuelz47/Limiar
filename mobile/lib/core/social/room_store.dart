@@ -5,10 +5,23 @@ import 'room_api.dart';
 import 'room_links.dart';
 import 'room_models.dart';
 import 'social_invites.dart';
+import 'social_store.dart';
 import 'social_models.dart' show SocialReportReason;
 
-/// A composição do app injeta os serviços quando ligar as telas da sala.
-final roomServicesProvider = Provider<RoomServices?>((ref) => null);
+/// Compartilha a sessão de Amigos. A tela só consulta convites depois de abrir
+/// Amigos com o social disponível e só exibe a sala se a rota estiver ligada.
+final roomServicesProvider = Provider<RoomServices?>((ref) {
+  final social = ref.watch(socialServicesProvider);
+  if (social == null) return null;
+  return RoomServices(
+    account: AccountScope(
+      session: social.session,
+      age: social.age,
+      rest: social.rest,
+    ),
+    links: RoomInviteLinks(social.links.siteHost),
+  );
+});
 
 final roomStoreProvider = NotifierProvider<RoomStore, RoomState>(RoomStore.new);
 

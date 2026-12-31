@@ -17,6 +17,7 @@ enum RoomFailure {
 
   /// Também é a resposta de link ou convite que acabou.
   notFound,
+  suspended,
   rateLimited,
   invalidRequest,
   sessionUnavailable,
@@ -162,6 +163,7 @@ class RoomApi {
     }
     if (res.ok || (allowNotFound && res.status == 404)) return res;
     throw RoomException(switch ((res.status, res.errorCode)) {
+      (403, 'SOCIAL_SUSPENDED') => RoomFailure.suspended,
       (409, 'ALREADY_IN_ROOM') => RoomFailure.alreadyInRoom,
       (409, 'SEATED') => RoomFailure.seated,
       (409, 'NOT_HOST') => RoomFailure.notHost,
