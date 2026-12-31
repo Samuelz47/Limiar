@@ -113,7 +113,8 @@ private final class InviteQrViewController: UIViewController, AVCaptureMetadataO
       cancel.widthAnchor.constraint(greaterThanOrEqualToConstant: 120),
     ])
     NotificationCenter.default.addObserver(
-      self, selector: #selector(cancelled), name: UIApplication.didEnterBackgroundNotification,
+      self, selector: #selector(appDidEnterBackground),
+      name: UIApplication.didEnterBackgroundNotification,
       object: nil)
   }
 
@@ -124,6 +125,7 @@ private final class InviteQrViewController: UIViewController, AVCaptureMetadataO
 
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
+    guard !closed else { return }
     cameraQueue.async { [weak self] in self?.startCamera() }
   }
 
@@ -179,6 +181,8 @@ private final class InviteQrViewController: UIViewController, AVCaptureMetadataO
   }
 
   @objc private func cancelled() { finish(nil) }
+
+  @objc private func appDidEnterBackground(_ notification: Notification) { finish(nil) }
 
   private func finish(_ response: Any?) {
     guard !closed else { return }
