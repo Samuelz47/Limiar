@@ -94,7 +94,19 @@ void main() {
           await tester.tap(account);
           await tester.pump();
           expect(find.text(kPrivacyPolicyButton).hitTestable(), findsOneWidget);
-          expect(find.byKey(kAccountDeleteKey).hitTestable(), findsOneWidget);
+          final delete = find.byKey(kAccountDeleteKey);
+          expect(
+            tester.getTopLeft(delete).dy,
+            greaterThanOrEqualTo(
+              tester.getBottomLeft(find.byKey(kAccountCopyKey)).dy + 12,
+            ),
+          );
+          await Scrollable.ensureVisible(
+            tester.element(delete),
+            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+          );
+          await tester.pump();
+          expect(delete.hitTestable(), findsOneWidget);
           if (social && size.width == 360 && scale == 1) {
             await shot(tester, 'conta');
           }

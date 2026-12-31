@@ -130,13 +130,6 @@ class _AccountPanelState extends State<AccountPanel> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Text(kAccountPanelTitle, style: LimiarText.label),
-          const SizedBox(height: 12),
-          LobbyButton(
-            key: kAccountDeleteKey,
-            label: kDeleteAccountAction,
-            style: Clareira.panel,
-            onTap: account.openDelete,
-          ),
           const SizedBox(height: 8),
           Text(
             linkLineText(StoreProvider.google, account.linkedGoogle),
@@ -196,6 +189,13 @@ class _AccountPanelState extends State<AccountPanel> {
               ],
             ),
           ],
+          const SizedBox(height: 12),
+          LobbyButton(
+            key: kAccountDeleteKey,
+            label: kDeleteAccountAction,
+            style: Clareira.panel,
+            onTap: account.openDelete,
+          ),
         ],
       ),
     );
