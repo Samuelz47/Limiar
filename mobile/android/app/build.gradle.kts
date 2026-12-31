@@ -30,6 +30,24 @@ val playGamesReady: Boolean =
     Regex("^[0-9]{8,20}$").matches(playGamesAppId) &&
         Regex("^[0-9]+-[A-Za-z0-9_]+\\.apps\\.googleusercontent\\.com$").matches(playGamesServerClientId)
 
+// Push do Android (S1-T13): os três valores do app no projeto Firebase do PO, só na configuração do build
+// (nunca `google-services.json` nem valor no repositório):
+//   flutter build appbundle --release ... -PfcmProjectId=<id do projeto>
+//     -PfcmAppId=1:<número do projeto>:android:<hash> -PfcmApiKey=<chave de API do Android>
+// Sem nenhum, o push sai desligado: o Firebase nem é iniciado. Pela metade, o build falha.
+val fcmProjectId: String = (project.findProperty("fcmProjectId") as String?) ?: ""
+val fcmAppId: String = (project.findProperty("fcmAppId") as String?) ?: ""
+val fcmApiKey: String = (project.findProperty("fcmApiKey") as String?) ?: ""
+val pushReady: Boolean =
+    Regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$").matches(fcmProjectId) &&
+        Regex("^1:[0-9]+:android:[0-9a-f]+$").matches(fcmAppId) &&
+        Regex("^[A-Za-z0-9_-]{20,}$").matches(fcmApiKey)
+if (!pushReady && listOf(fcmProjectId, fcmAppId, fcmApiKey).any { it.isNotEmpty() }) {
+    throw GradleException(
+        "Push pela metade: passe -PfcmProjectId, -PfcmAppId e -PfcmApiKey juntos e no formato, ou nenhum.",
+    )
+}
+
 // Assinatura do release (P-905, D-286): a chave de UPLOAD do PO (o Play assina o que o jogador instala,
 // com a chave dele: Play App Signing). Vem de `mobile/android/key.properties`, fora do git:
 //   storeFile=/caminho/absoluto/limiar-upload.jks
@@ -123,6 +141,10 @@ android {
         manifestPlaceholders["admobAppId"] = admobAppId
         manifestPlaceholders["playGamesEnabled"] = playGamesReady.toString()
         resValue("string", "play_games_app_id", if (playGamesReady) playGamesAppId else "")
+        manifestPlaceholders["pushEnabled"] = pushReady.toString()
+        resValue("string", "limiar_fcm_project_id", fcmProjectId)
+        resValue("string", "limiar_fcm_app_id", fcmAppId)
+        resValue("string", "limiar_fcm_api_key", fcmApiKey)
         resValue("string", "play_games_server_client_id", if (playGamesReady) playGamesServerClientId else "")
     }
 
@@ -218,6 +240,9 @@ dependencies {
     implementation("com.google.android.gms:play-services-games-v2:22.1.0")
     // Idade na abertura (M4-T43, D-213; Android SDK License, em beta): versão fixa, mesmo cuidado.
     implementation("com.google.android.play:age-signals:0.0.6")
+    // Push de convite (S1-T13, D-314; Apache-2.0): versão fixa, sem Analytics e sem o plugin
+    // google-services. Ao subir, conferir tools/android_release_libs.txt e o manifest mesclado.
+    implementation("com.google.firebase:firebase-messaging:26.0.3")
     // Só nos testes de unidade (MOB-08); não vai no APK.
     testImplementation("junit:junit:4.13.2")
 }

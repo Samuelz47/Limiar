@@ -58,6 +58,7 @@ class Friend {
     this.since, {
     this.previousNickname,
     this.online,
+    this.muted,
   });
 
   final String friendId;
@@ -69,6 +70,9 @@ class Friend {
   /// Presença, só entre amigos. Null: o servidor não informou.
   final bool? online;
 
+  /// Convites deste amigo silenciados por mim. Null: o servidor não informou.
+  final bool? muted;
+
   factory Friend.fromJson(Object? json) {
     final data = _object(json);
     return Friend(
@@ -78,6 +82,7 @@ class Friend {
       _required<int>(data, 'since'),
       previousNickname: _optional<String>(data, 'previousNickname'),
       online: _optional<bool>(data, 'online'),
+      muted: _optional<bool>(data, 'muted'),
     );
   }
 }

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="push_channel_id" translatable="false">invites</string>
+    <!-- Nome do canal nos ajustes de notificação do Android. -->
+    <string name="push_channel_name">Convites</string>
+</resources>

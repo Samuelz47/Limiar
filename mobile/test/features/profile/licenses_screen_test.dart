@@ -76,6 +76,7 @@ void main() {
       'Play Age Signals (Android)',
       'Cobrança do Google Play (Android)',
       'DataTransport (Android)',
+      'Firebase Cloud Messaging (Android)',
       'AndroidX',
       'Kotlin (Android)',
       'Tink (Android)',
@@ -104,7 +105,7 @@ void main() {
     expect(billing, contains('Google Play Billing Library'));
     expect(billing, contains('Android Software Development Kit License'));
     expect(billing, contains('Componentes: '));
-    for (final name in found.keys.skip(4).take(6)) {
+    for (final name in found.keys.skip(4).take(7)) {
       expect(found[name], contains('Apache License'), reason: name);
       expect(
         found[name],

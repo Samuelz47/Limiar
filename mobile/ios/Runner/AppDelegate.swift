@@ -8,6 +8,8 @@ import UIKit
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    // antes do fim da abertura: é assim que chega o toque que abriu o app
+    push.start()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -16,12 +18,31 @@ import UIKit
   private var storeAccount: StoreAccountChannel?
   private var audio: FlutterMethodChannel?
   private var share: FlutterMethodChannel?
+  private let push = PushChannel()
+
+  override func application(
+    _ application: UIApplication,
+    didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+  ) {
+    push.registered(deviceToken)
+    super.application(
+      application, didRegisterForRemoteNotificationsWithDeviceToken: deviceToken)
+  }
+
+  override func application(
+    _ application: UIApplication,
+    didFailToRegisterForRemoteNotificationsWithError error: Error
+  ) {
+    push.registrationFailed()
+    super.application(application, didFailToRegisterForRemoteNotificationsWithError: error)
+  }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     let messenger = engineBridge.applicationRegistrar.messenger()
     ageSignal = AgeSignalChannel(messenger: messenger)
     storeAccount = StoreAccountChannel(messenger: messenger)
+    push.register(messenger: messenger)
     // Diz ao Dart se outro app está tocando áudio, para a trilha não tocar por cima (docs/05 §6).
     audio = FlutterMethodChannel(name: "limiar/audio", binaryMessenger: messenger)
     audio?.setMethodCallHandler { call, result in

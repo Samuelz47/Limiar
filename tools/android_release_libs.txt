@@ -96,21 +96,23 @@ androidx.window:window:1.2.0 | Apache-2.0 | AndroidX | window
 androidx.work:work-runtime:2.7.0 | Apache-2.0 | AndroidX | work
 com.android.billingclient:billing:9.1.0 | Android SDK License | Cobrança do Google Play (Android) | billing
 com.getkeepsafe.relinker:relinker:1.4.5 | Apache-2.0 | Guava, Gson e outras (Android) | relinker
-com.google.android.datatransport:transport-api:3.0.0 | Apache-2.0 | DataTransport (Android) | transport-api
-com.google.android.datatransport:transport-backend-cct:3.1.8 | Apache-2.0 | DataTransport (Android) | transport-backend-cct
-com.google.android.datatransport:transport-runtime:3.1.8 | Apache-2.0 | DataTransport (Android) | transport-runtime
+com.google.android.datatransport:transport-api:5.0.0 | Apache-2.0 | DataTransport (Android) | transport-api
+com.google.android.datatransport:transport-backend-cct:5.0.0 | Apache-2.0 | DataTransport (Android) | transport-backend-cct
+com.google.android.datatransport:transport-runtime:5.0.0 | Apache-2.0 | DataTransport (Android) | transport-runtime
 com.google.android.gms:play-services-ads-api:25.5.0 | Android SDK License | AdMob e UMP (Android) | play-services-ads-api
 com.google.android.gms:play-services-ads-identifier:18.0.0 | Android SDK License | AdMob e UMP (Android) | play-services-ads-identifier
 com.google.android.gms:play-services-ads:25.5.0 | Android SDK License | AdMob e UMP (Android) | play-services-ads
 com.google.android.gms:play-services-appset:16.0.1 | Android SDK License | AdMob e UMP (Android) | play-services-appset
-com.google.android.gms:play-services-base:18.5.0 | Android SDK License | Google Play Games (Android) | play-services-base
-com.google.android.gms:play-services-basement:18.9.0 | Android SDK License | AdMob e UMP (Android) | play-services-basement
+com.google.android.gms:play-services-base:18.9.0 | Android SDK License | Google Play Games (Android) | play-services-base
+com.google.android.gms:play-services-basement:18.10.0 | Android SDK License | AdMob e UMP (Android) | play-services-basement
+com.google.android.gms:play-services-cloud-messaging:17.4.0 | Android SDK License | Firebase Cloud Messaging (Android) | play-services-cloud-messaging
 com.google.android.gms:play-services-games-v2:22.1.0 | Android SDK License | Google Play Games (Android) | play-services-games-v2
 com.google.android.gms:play-services-location:19.0.0 | Android SDK License | Cobrança do Google Play (Android) | play-services-location
 com.google.android.gms:play-services-measurement-base:20.1.2 | Android SDK License | AdMob e UMP (Android) | play-services-measurement-base
 com.google.android.gms:play-services-measurement-sdk-api:20.1.2 | Android SDK License | AdMob e UMP (Android) | play-services-measurement-sdk-api
 com.google.android.gms:play-services-places-placereport:17.0.0 | Android SDK License | Cobrança do Google Play (Android) | play-services-places-placereport
-com.google.android.gms:play-services-tasks:18.2.0 | Android SDK License | AdMob e UMP (Android) | play-services-tasks
+com.google.android.gms:play-services-stats:17.0.2 | Android SDK License | Firebase Cloud Messaging (Android) | play-services-stats
+com.google.android.gms:play-services-tasks:18.4.1 | Android SDK License | AdMob e UMP (Android) | play-services-tasks
 com.google.android.play:age-signals:0.0.6 | Android SDK License | Play Age Signals (Android) | age-signals
 com.google.android.play:core-common:2.0.4 | Play Core SDK ToS | Play Age Signals (Android) | core-common
 com.google.android.play:hsdp:2.0.1 | Android SDK License | AdMob e UMP (Android) | hsdp
@@ -119,9 +121,18 @@ com.google.code.findbugs:jsr305:3.0.2 | Apache-2.0 | Guava, Gson e outras (Andro
 com.google.code.gson:gson:2.13.2 | Apache-2.0 | Guava, Gson e outras (Android) | gson
 com.google.crypto.tink:tink-android:1.23.0 | Apache-2.0 | Tink (Android) | tink-android
 com.google.errorprone:error_prone_annotations:2.50.0 | Apache-2.0 | Error Prone (Android) | error_prone_annotations
-com.google.firebase:firebase-encoders-json:18.0.0 | Apache-2.0 | DataTransport (Android) | firebase-encoders
-com.google.firebase:firebase-encoders-proto:16.0.0 | Apache-2.0 | DataTransport (Android) | firebase-encoders
-com.google.firebase:firebase-encoders:17.0.0 | Apache-2.0 | DataTransport (Android) | firebase-encoders
+com.google.firebase:firebase-annotations:18.0.0 | Apache-2.0 | Firebase Cloud Messaging (Android) | firebase-annotations
+com.google.firebase:firebase-common:23.0.0 | Apache-2.0 | Firebase Cloud Messaging (Android) | firebase-common
+com.google.firebase:firebase-components:20.0.0 | Apache-2.0 | Firebase Cloud Messaging (Android) | firebase-components
+com.google.firebase:firebase-datatransport:21.0.0 | Apache-2.0 | Firebase Cloud Messaging (Android) | firebase-datatransport
+com.google.firebase:firebase-encoders-json:19.0.0 | Apache-2.0 | DataTransport (Android) | firebase-encoders
+com.google.firebase:firebase-encoders-proto:17.0.0 | Apache-2.0 | DataTransport (Android) | firebase-encoders
+com.google.firebase:firebase-encoders:18.0.0 | Apache-2.0 | DataTransport (Android) | firebase-encoders
+com.google.firebase:firebase-iid-interop:17.1.0 | Android SDK License | Firebase Cloud Messaging (Android) | firebase-iid-interop
+com.google.firebase:firebase-installations-interop:18.0.0 | Apache-2.0 | Firebase Cloud Messaging (Android) | firebase-installations-interop
+com.google.firebase:firebase-installations:20.0.0 | Apache-2.0 | Firebase Cloud Messaging (Android) | firebase-installations
+com.google.firebase:firebase-measurement-connector:19.0.0 | Android SDK License | Firebase Cloud Messaging (Android) | firebase-measurement-connector
+com.google.firebase:firebase-messaging:26.0.3 | Apache-2.0 | Firebase Cloud Messaging (Android) | firebase-messaging
 com.google.guava:failureaccess:1.0.1 | Apache-2.0 | Guava, Gson e outras (Android) | failureaccess
 com.google.guava:guava:31.1-android | Apache-2.0 | Guava, Gson e outras (Android) | guava
 com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava | Apache-2.0 | Guava, Gson e outras (Android) | listenablefuture
@@ -134,12 +145,14 @@ io.flutter:flutter_embedding_release:* | BSD-3-Clause (Flutter) | auto | -
 io.flutter:x86_64_release:* | BSD-3-Clause (Flutter) | auto | -
 javax.inject:javax.inject:1 | Apache-2.0 | DataTransport (Android) | javax.inject
 org.checkerframework:checker-qual:3.12.0 | MIT | Checker Framework (Android) | checker-qual
-org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.0 | Apache-2.0 | Kotlin (Android) | kotlin-stdlib
+org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.1.21 | Apache-2.0 | Kotlin (Android) | kotlin-stdlib
+org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.1.21 | Apache-2.0 | Kotlin (Android) | kotlin-stdlib
 org.jetbrains.kotlin:kotlin-stdlib:2.4.20 | Apache-2.0 | Kotlin (Android) | kotlin-stdlib
-org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0 | Apache-2.0 | Kotlin (Android) | kotlinx.coroutines
-org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.9.0 | Apache-2.0 | Kotlin (Android) | kotlinx.coroutines
-org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.9.0 | Apache-2.0 | Kotlin (Android) | kotlinx.coroutines
-org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0 | Apache-2.0 | Kotlin (Android) | kotlinx.coroutines
+org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2 | Apache-2.0 | Kotlin (Android) | kotlinx.coroutines
+org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.10.2 | Apache-2.0 | Kotlin (Android) | kotlinx.coroutines
+org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.10.2 | Apache-2.0 | Kotlin (Android) | kotlinx.coroutines
+org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2 | Apache-2.0 | Kotlin (Android) | kotlinx.coroutines
+org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2 | Apache-2.0 | Kotlin (Android) | kotlinx.coroutines
 org.jetbrains.kotlinx:kotlinx-serialization-bom:1.7.3 | Apache-2.0 | Kotlin (Android) | kotlinx.serialization
 org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.7.3 | Apache-2.0 | Kotlin (Android) | kotlinx.serialization
 org.jetbrains.kotlinx:kotlinx-serialization-core:1.7.3 | Apache-2.0 | Kotlin (Android) | kotlinx.serialization

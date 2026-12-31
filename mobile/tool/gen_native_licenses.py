@@ -36,10 +36,10 @@ AARS = [
      "cf6d18d864c00a0a8af7003ccaa4813fc1a9718f6b6c683aa68512316fc3fae2"),
     ("com.google.android.ump", "user-messaging-platform", "4.0.0",
      "429889c7108caf88207d5d078e8fa7655a0ec6aca718399f27455bebe5978621"),
-    ("com.google.android.gms", "play-services-basement", "18.9.0",
-     "c6ed7236b1b3ce0296b508a5c0a09108fd52d83559d35cad2639505cd04ab255"),
-    ("com.google.android.gms", "play-services-tasks", "18.2.0",
-     "7f2aaa8f502068eaf54356ca92aec04271d6e7c416c52c45c0d23440fcbd1654"),
+    ("com.google.android.gms", "play-services-basement", "18.10.0",
+     "859963500c141053043e6b02ff3065609184078d8c72799f4d162058be52fff8"),
+    ("com.google.android.gms", "play-services-tasks", "18.4.1",
+     "e8e3a012e50209f80ce2d988ad3b31927d20fee155d0b6538859bc0d903673d2"),
     ("com.google.android.gms", "play-services-appset", "16.0.1",
      "e04ecd4f75cf45ca2c37bb53fb20945a9c5a322c15e16c2419706d672fb0100e"),
     ("com.google.android.gms", "play-services-ads-identifier", "18.0.0",
@@ -55,8 +55,8 @@ AARS = [
 GAMES_AARS = [
     ("com.google.android.gms", "play-services-games-v2", "22.1.0",
      "da31b7a5a8682a0b00428999de1a26fc537b06db755c0d15e57e0eac1f000043"),
-    ("com.google.android.gms", "play-services-base", "18.5.0",
-     "59a5c0c2da12311d75d965ce1f419498536b1a167fb28ff7dfc2dfd9cefa4157"),
+    ("com.google.android.gms", "play-services-base", "18.9.0",
+     "a071d2f2b09a81182db7b10fe62f5ce24ec8646529400ff1423f9be1178c2cb5"),
 ]
 
 # Cobrança do Google Play (M4-T40, D-215): o `billing` e o que ele traz além dos AARs de cima
@@ -68,12 +68,38 @@ BILLING_AARS = [
      "6b205c43ba5df751eca8ce9dae7a58effafac7d637fb4fc708a7522d1b99cf80"),
     ("com.google.android.gms", "play-services-places-placereport", "17.0.0",
      "2c7fd63ad02f28150ae4ffe4615dac7d694d790e2c4667f777aedc8ee054e929"),
-    ("com.google.android.datatransport", "transport-api", "3.0.0",
-     "4e6983c0703b357df6f1c6ceacb1b5dfc2c5006a789c799fec2298b2b5337466"),
-    ("com.google.android.datatransport", "transport-backend-cct", "3.1.8",
-     "e17edd1ef7fd475c90baa4e39422332f27087d34bcb46cb48ce86af9a54a612e"),
-    ("com.google.android.datatransport", "transport-runtime", "3.1.8",
-     "cb9353ef1791ae17097d878ca711e25a9c32cec9042adc49b00cadfee1a7290b"),
+    ("com.google.android.datatransport", "transport-api", "5.0.0",
+     "a42703ad653154bbf365731b91bce5e9313d75ebdc626f1f33d5be0393cf4124"),
+    ("com.google.android.datatransport", "transport-backend-cct", "5.0.0",
+     "0213d2ad87cc1e3b717f6502681fe9c43273a5d9bb5353a5a21c8df404e32d37"),
+    ("com.google.android.datatransport", "transport-runtime", "5.0.0",
+     "88f7db549974ddb062d039c909d60955ae8f39c3b54d0fa97021274a948dad1c"),
+]
+
+# Push de convite (S1-T13, D-314): o `firebase-messaging` e o que ele traz além dos de cima.
+PUSH_AARS = [
+    ("com.google.firebase", "firebase-messaging", "26.0.3",
+     "ba602eaf3086ec20423470d32936899e00ce18ef981bf64c658c7a6c0869a886"),
+    ("com.google.firebase", "firebase-common", "23.0.0",
+     "f8595dd404aa37bb4a92824ffd7b0325428432079ce4908ea3f97af1c6b33f0f"),
+    ("com.google.firebase", "firebase-components", "20.0.0",
+     "1a39e0a88fe34ee4c911cb10da88488c487714692cbdfacac6015ddeffa0029b"),
+    ("com.google.firebase", "firebase-datatransport", "21.0.0",
+     "72b3a3265676439b21331477653023274bce4f3fb94d8b32b6d1cb0ad335b2eb"),
+    ("com.google.firebase", "firebase-encoders-json", "19.0.0",
+     "f72d65dfd4a6f3850ac93cacf720433adbe932179884455fa7c5dd5db5a475c4"),
+    ("com.google.firebase", "firebase-iid-interop", "17.1.0",
+     "0b7c3721c84b62e70415307239ed4a7f998989084bf2833f90b9f5bea3095a05"),
+    ("com.google.firebase", "firebase-installations-interop", "18.0.0",
+     "fab7f3633204dd1c889a2ea419bfc1937e0e3766aae236a4b9d3c665d59765eb"),
+    ("com.google.firebase", "firebase-installations", "20.0.0",
+     "30b9c50a81e706bbe7fcac0f112a11cb151afd74f339b522631b8fd2b485e82e"),
+    ("com.google.firebase", "firebase-measurement-connector", "19.0.0",
+     "dba74d6bf94647ee397bf7afb2ab07f6fe8d13157e56785fa540a2a13ed82c99"),
+    ("com.google.android.gms", "play-services-cloud-messaging", "17.4.0",
+     "c525314ab50fb6bb915da1dab99ea71b45fdb2aeb5ea6b857e7b9562ebbb8c85"),
+    ("com.google.android.gms", "play-services-stats", "17.0.2",
+     "dd4314a53f49a378ec146103d36232b96c75454d29526336ccbdf132941764d3"),
 ]
 
 # Play Age Signals (M4-T43, D-213) e o `core-common`, que ele traz (Play Core SDK Terms of Service). Os
@@ -209,6 +235,7 @@ def main():
     assert "'''" not in apache
     ads = android_notices(AARS)
     games = extra_notices(GAMES_AARS, ads)
+    billing = extra_notices(BILLING_AARS, ads + games["new"])
     parts = [
         "// GERADO por mobile/tool/gen_native_licenses.py (P-548). Não editar à mão.\n"
         "// Os blocos em base64 são texto UTF-8 comprimido com gzip.\n",
@@ -220,8 +247,10 @@ def main():
         "/// Avisos dos AARs do Play Age Signals, na mesma forma.\n"
         + packed("kAndroidAgeNotices", json.dumps(extra_notices(AGE_AARS, ads), ensure_ascii=False)),
         "/// Avisos dos AARs da cobrança do Google Play que o AdMob e o Play Games não mostram.\n"
-        + packed("kAndroidBillingNotices",
-                 json.dumps(extra_notices(BILLING_AARS, ads + games["new"]), ensure_ascii=False)),
+        + packed("kAndroidBillingNotices", json.dumps(billing, ensure_ascii=False)),
+        "/// Avisos dos AARs do push que as entradas anteriores não mostram.\n"
+        + packed("kAndroidPushNotices",
+                 json.dumps(extra_notices(PUSH_AARS, ads + games["new"] + billing["new"]), ensure_ascii=False)),
         "/// `META-INF/LICENSE.txt` do checker-qual (MIT).\n"
         + packed("kAndroidCheckerNotice", json.dumps([[["checker-qual"], checker_notice()]], ensure_ascii=False)),
         f"/// {ANDROID_SDK_TERMS_URL}\n" + packed("kAndroidSdkTerms", android_sdk_terms()),

@@ -5,3 +5,7 @@
 // ID de teste público do Google. No release, trocar pelo ID real da conta AdMob do PO
 // (ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY); `tools/check_ads_formats.sh --release` recusa o de teste.
 ADMOB_APP_ID = ca-app-pub-3940256099942544~1458002511
+
+// Push (S1-T13), lido por `LimiarPushEnabled` no Info.plist. Só passa a YES junto com a capability
+// Push Notifications no portal da Apple e `aps-environment` em Runner.entitlements.
+LIMIAR_PUSH_ENABLED = NO
