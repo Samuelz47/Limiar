@@ -1,7 +1,7 @@
 using System.Threading.RateLimiting;
 using Limiar.Persistence;
 using Limiar.Server.Auth;
-using Limiar.Server.Wallet;
+using Limiar.Server.Api;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Limiar.Server.Social;
@@ -29,8 +29,9 @@ internal static class SocialRegistration
 
         var defaults = new SocialLimits();
         services.AddSingleton(new SocialLimits(Limit("Friends", defaults.Friends), Limit("Outgoing", defaults.Outgoing),
-            Limit("Incoming", defaults.Incoming), Limit("Blocks", defaults.Blocks), Limit("NicknameHours", defaults.NicknameHours)));
-        services.AddSingleton(NicknamePolicy.Load(configDir));
+            Limit("Incoming", defaults.Incoming), Limit("Blocks", defaults.Blocks), Limit("NicknameHours", defaults.NicknameHours),
+            Limit("HistoryDays", defaults.HistoryDays), Limit("PreviousNicknameDays", defaults.PreviousNicknameDays)));
+        services.AddSingleton<INicknamePolicy>(NicknamePolicy.Load(configDir));
         services.TryAddSingleton(_ => LimiarDbContext.CreateDataSource(cs));
         services.AddSingleton<PgSocialStore>();
 

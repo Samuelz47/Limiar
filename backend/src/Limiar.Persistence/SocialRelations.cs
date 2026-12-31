@@ -5,165 +5,223 @@ namespace Limiar.Persistence;
 
 public sealed partial class PgSocialStore
 {
-    public Task<SocialStatus> RequestAsync(Guid user, string code, CancellationToken ct) =>
-        WithPairAsync(user, "SELECT user_id FROM friend_codes WHERE code = @key", code, SocialStatus.InvalidCode,
-            (pair, now) => pair.RequestAsync(now, limits), ct);
+    private const string Incoming = """
+        SELECT sender FROM friend_requests WHERE id = @key AND recipient = @me AND NOT hidden AND expires_at > @now
+        """;
+    private const string FriendLookup = """
+        SELECT CASE WHEN first_user = @me THEN second_user ELSE first_user END
+          FROM friendships WHERE id = @key AND @me IN (first_user, second_user)
+        """;
+    private const string BlockLookup = "SELECT blocked FROM user_blocks WHERE id = @key AND blocker = @me";
 
-    public Task<SocialStatus> ChangeAsync(Guid user, SocialAction action, Guid id,
-        bool byRequest = false, string? reason = null, CancellationToken ct = default)
+    public Task<SocialStatus> RequestAsync(Guid user, string code, CancellationToken ct) =>
+        WithPairAsync(user, "SELECT user_id FROM friend_codes WHERE code = @key", code, null,
+            pair => pair.RequestAsync(), ct);
+
+    public Task<SocialStatus> ChangeAsync(Guid user, SocialAction action, RelationKind kind, Guid id,
+        string? reason = null, CancellationToken ct = default)
     {
-        // Só o destinatário pode usar um pedido para bloquear ou denunciar. O envio não dá acesso ao perfil.
-        const string incoming = """
-            SELECT sender FROM friend_requests WHERE id = @key AND recipient = @me AND NOT hidden AND expires_at > @now
-            """;
-        const string friendship = """
-            SELECT CASE WHEN first_user = @me THEN second_user ELSE first_user END
-              FROM friendships WHERE id = @key AND @me IN (first_user, second_user)
-            """;
-        var lookup = action switch
+        // Só um pedido entregue gera o direito de bloquear/denunciar, exclusivo de quem recebeu.
+        var lookup = (action, kind) switch
         {
-            SocialAction.Cancel => "SELECT recipient FROM friend_requests WHERE id = @key AND sender = @me AND expires_at > @now",
-            SocialAction.Decline or SocialAction.Accept => incoming,
-            SocialAction.Unblock => "SELECT blocked FROM user_blocks WHERE id = @key AND blocker = @me",
-            SocialAction.Block when byRequest => incoming + """
+            (SocialAction.Cancel, RelationKind.Request) => """
+                SELECT coalesce(recipient, sender) FROM friend_requests WHERE id = @key AND sender = @me AND expires_at > @now
+                """,
+            (SocialAction.Decline or SocialAction.Accept, RelationKind.Request) => Incoming,
+            (SocialAction.Unblock or SocialAction.Report, RelationKind.Block) => BlockLookup,
+            (SocialAction.Remove, RelationKind.Friend) => FriendLookup,
+            (SocialAction.Block or SocialAction.Report, RelationKind.Request) => """
+                SELECT peer FROM social_history WHERE owner = @me AND relation_id = @key AND request AND expires_at > @now
+                """,
+            (SocialAction.Block or SocialAction.Report, RelationKind.Friend) => FriendLookup + """
 
                 UNION ALL
-                SELECT CASE WHEN first_user = @me THEN second_user ELSE first_user END
-                  FROM friendships WHERE request_id = @key AND accepted_by = @me
-                """, // O aceite que acabou de ganhar a corrida não impede o bloqueio.
-            SocialAction.Report when byRequest => incoming,
-            _ => friendship,
+                SELECT peer FROM social_history WHERE owner = @me AND relation_id = @key AND NOT request AND expires_at > @now
+                """,
+            _ => null,
         };
-        return WithPairAsync(user, lookup, id, SocialStatus.NotFound,
-            (pair, now) => pair.ChangeAsync(action, id, reason, now, limits), ct);
+        if (lookup == null) return Task.FromResult(SocialStatus.NotFound);
+        return WithPairAsync(user, lookup, id, action, pair => pair.ChangeAsync(action, id, reason), ct);
     }
 
-    private async Task<SocialStatus> WithPairAsync<T>(Guid user, string lookup, T key, SocialStatus missing,
-        Func<Pair, DateTimeOffset, Task<SocialStatus>> write, CancellationToken ct)
+    private async Task<SocialStatus> WithPairAsync<T>(Guid user, string lookup, T key, SocialAction? action,
+        Func<Pair, Task<SocialStatus>> write, CancellationToken ct)
     {
         await using var conn = await db.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         Task<object?> Resolve(DateTimeOffset at) => ScalarAsync<object?>(conn, tx, lookup, ct,
             P("me", user), P("key", key), P("now", at));
 
-        // A leitura sem trava só serve para saber quais contas travar. Depois reconfere código, vínculo e prazo.
+        // A primeira consulta só descobre a ordem das travas. Na segunda, o código ou o id pode ter caducado.
         var other = await Resolve(clock.GetUtcNow()) as Guid?;
         await using var cmd = Command(conn, tx, """
-            SELECT id, status FROM users WHERE id IN (@me, @other) ORDER BY id FOR NO KEY UPDATE
+            SELECT id, status, nickname IS NOT NULL FROM users WHERE id IN (@me, @other) ORDER BY id FOR NO KEY UPDATE
             """, P("me", user), P("other", other ?? user));
-        bool active = false, peerActive = false;
+        bool active = false, named = false, peerActive = false;
         await using (var r = await cmd.ExecuteReaderAsync(ct))
         {
             while (await r.ReadAsync(ct))
             {
-                if (r.GetGuid(0) == user) active = r.GetString(1) == "active";
+                if (r.GetGuid(0) == user)
+                {
+                    active = r.GetString(1) == "active";
+                    named = r.GetBoolean(2);
+                }
                 else peerActive = r.GetString(1) == "active";
             }
         }
         if (!active) return SocialStatus.Unauthorized;
-        if (other == user) return SocialStatus.Self;
         var now = clock.GetUtcNow();
-        if (other == null || !peerActive || !other.Equals(await Resolve(now))) return missing;
-        var result = await write(new Pair(conn, tx, user, other.Value, ct), now);
+        var confirmed = await Resolve(now) as Guid?;
+        if (action == null && !named) return SocialStatus.NicknameRequired;
+        if (other == null || confirmed != other)
+            return action == null ? SocialStatus.InvalidCode : SocialStatus.NotFound;
+        if (action == null && other == user) return SocialStatus.Self;
+        if (!peerActive && action is not (null or SocialAction.Cancel)) return SocialStatus.NotFound;
+        if (action == SocialAction.Accept && !named) return SocialStatus.NicknameRequired;
+
+        var result = await write(new Pair(conn, tx, user, other.Value, peerActive, now, limits, ct));
         await tx.CommitAsync(ct);
         return result;
     }
 
-    private sealed class Pair(NpgsqlConnection conn, NpgsqlTransaction tx, Guid me, Guid peer, CancellationToken ct)
+    private sealed class Pair(NpgsqlConnection conn, NpgsqlTransaction tx, Guid me, Guid peer, bool peerActive,
+        DateTimeOffset now, SocialLimits limits, CancellationToken ct)
     {
-        private Task<int> Exec(string sql, params NpgsqlParameter[] args) =>
-            ExecAsync(conn, tx, sql, ct, [P("me", me), P("peer", peer), .. args]);
+        private NpgsqlParameter[] Args(params NpgsqlParameter[] args) =>
+            [P("me", me), P("peer", peer), P("now", now), P("until", now.AddDays(limits.HistoryDays)), .. args];
 
-        private Task<T> Read<T>(string sql, params NpgsqlParameter[] args) =>
-            ScalarAsync<T>(conn, tx, sql, ct, [P("me", me), P("peer", peer), .. args]);
+        private Task<int> Exec(string sql, params NpgsqlParameter[] args) => ExecAsync(conn, tx, sql, ct, Args(args));
+        private Task<T> Read<T>(string sql) => ScalarAsync<T>(conn, tx, sql, ct, Args());
 
-        private const string Friendship = "first_user = least(@me, @peer) AND second_user = greatest(@me, @peer)";
         private const string Requests = "(sender = @me AND recipient = @peer OR sender = @peer AND recipient = @me)";
 
-        private Task<bool> FriendsFull(Guid user, int max) => Read<bool>(
-            "SELECT count(*) >= @max FROM friendships WHERE @user IN (first_user, second_user)", P("user", user), P("max", max));
-
-        public async Task<SocialStatus> RequestAsync(DateTimeOffset now, SocialLimits limits)
+        public async Task<SocialStatus> RequestAsync()
         {
-            if (await Read<bool>("SELECT EXISTS (SELECT FROM user_blocks WHERE blocker = @me AND blocked = @peer)"))
-                return SocialStatus.BlockedByYou;
-            if (await Read<bool>("SELECT EXISTS (SELECT FROM friendships WHERE " + Friendship + ")"))
-                return SocialStatus.AlreadyFriends;
+            // Uma consulta para todos os destinos. Inclui os recibos ocultos no teto de quem enviou.
+            await using var cmd = Command(conn, tx, """
+                SELECT EXISTS (SELECT FROM user_blocks WHERE blocker = @me AND blocked = @peer),
+                       EXISTS (SELECT FROM user_blocks WHERE blocker = @peer AND blocked = @me),
+                       EXISTS (SELECT FROM friendships WHERE first_user = least(@me, @peer) AND second_user = greatest(@me, @peer)),
+                       EXISTS (SELECT FROM social_history WHERE owner = @peer AND peer = @me AND refused AND expires_at > @now),
+                       EXISTS (SELECT FROM friend_requests WHERE sender = @me AND address = c.address AND expires_at > @now),
+                       EXISTS (SELECT FROM friend_requests WHERE sender = @peer AND recipient = @me AND NOT hidden AND expires_at > @now),
+                       (SELECT count(*) FROM friendships WHERE @me IN (first_user, second_user)),
+                       (SELECT count(*) FROM friendships WHERE @peer IN (first_user, second_user)),
+                       (SELECT count(*) FROM friend_requests WHERE sender = @me AND expires_at > @now),
+                       (SELECT count(*) FROM friend_requests WHERE sender = @peer AND expires_at > @now),
+                       (SELECT count(*) FROM friend_requests WHERE recipient = @peer AND NOT hidden AND expires_at > @now),
+                       address FROM friend_codes c WHERE user_id = @peer
+                """, Args());
+            Guid address;
+            bool hidden, crossed;
+            await using (var r = await cmd.ExecuteReaderAsync(ct))
+            {
+                if (!await r.ReadAsync(ct)) return SocialStatus.InvalidCode;
+                if (r.GetBoolean(0)) return SocialStatus.BlockedByYou;
+                if (r.GetBoolean(2) && peerActive) return SocialStatus.AlreadyFriends;
+                if (r.GetBoolean(4)) return SocialStatus.Pending;
+                var outgoing = r.GetInt64(8);
+                if (r.GetInt64(6) + outgoing >= limits.Friends) return SocialStatus.Full;
+                crossed = peerActive && r.GetBoolean(5) && !r.GetBoolean(1);
+                if (!crossed && outgoing >= limits.Outgoing) return SocialStatus.Full;
+                hidden = !peerActive || r.GetBoolean(1) || r.GetBoolean(3) ||
+                    r.GetInt64(7) + r.GetInt64(9) >= limits.Friends || r.GetInt64(10) >= limits.Incoming;
+                address = r.GetGuid(11);
+            }
 
-            await Exec("DELETE FROM friend_requests WHERE " + Requests + " AND expires_at <= @now", P("now", now));
-            if (await Read<bool>("SELECT EXISTS (SELECT FROM friend_requests WHERE sender = @me AND recipient = @peer)"))
-                return SocialStatus.Pending;
-            if (await FriendsFull(me, limits.Friends)) return SocialStatus.Full;
+            await Exec("UPDATE social_history SET refused = false WHERE owner = @me AND peer = @peer AND refused");
+            if (crossed) return await BefriendAsync();
 
-            var hidden = await Read<bool>("SELECT EXISTS (SELECT FROM user_blocks WHERE blocker = @peer AND blocked = @me)")
-                || await FriendsFull(peer, limits.Friends);
-            if (!hidden && await Read<object?>("""
-                SELECT id FROM friend_requests WHERE sender = @peer AND recipient = @me AND NOT hidden
-                """) is Guid crossed)
-                return await BefriendAsync(crossed, now);
-
-            // O teto do remetente inclui todos os pedidos, mesmo recusados, bloqueados ou não entregues.
-            if (await Read<bool>("SELECT count(*) >= @max FROM friend_requests WHERE sender = @me AND expires_at > @now",
-                P("max", limits.Outgoing), P("now", now))) return SocialStatus.Full;
-
-            hidden |= await Read<bool>("""
-                SELECT count(*) >= @max FROM friend_requests WHERE recipient = @peer AND NOT hidden AND expires_at > @now
-                """, P("max", limits.Incoming), P("now", now));
+            // Para conta inativa, só um recibo do remetente. O endereço aleatório não sobrevive na conta excluída.
+            await Exec("DELETE FROM friend_requests WHERE sender = @me AND address = @a AND expires_at <= @now", P("a", address));
             await Exec("""
-                INSERT INTO friend_requests(sender, recipient, created_at, expires_at, hidden)
-                VALUES (@me, @peer, @now, @expires, @hidden)
-                """, P("now", now), P("expires", now.AddDays(30)), P("hidden", hidden));
+                WITH sent AS (
+                  INSERT INTO friend_requests(sender, recipient, address, created_at, expires_at, hidden)
+                  VALUES (@me, CASE WHEN @active THEN @peer END, @a, @now, @expires, @hidden) RETURNING id)
+                INSERT INTO social_history(owner, peer, relation_id, request, refused, expires_at)
+                SELECT @peer, @me, id, true, false, @end FROM sent WHERE NOT @hidden
+                """, P("a", address), P("active", peerActive), P("hidden", hidden),
+                P("expires", now.AddDays(30)), P("end", now.AddDays(30 + limits.HistoryDays)));
             return SocialStatus.Pending;
         }
 
-        private async Task<SocialStatus> BefriendAsync(Guid request, DateTimeOffset now)
+        private async Task<SocialStatus> BefriendAsync()
         {
+            await Exec("""
+                UPDATE social_history SET expires_at = @until WHERE owner = @me AND relation_id IN
+                  (SELECT id FROM friend_requests WHERE sender = @peer AND recipient = @me AND NOT hidden AND expires_at > @now)
+                """);
             await Exec("DELETE FROM friend_requests WHERE " + Requests);
             await Exec("""
-                INSERT INTO friendships(first_user, second_user, created_at, request_id, accepted_by)
-                VALUES (least(@me, @peer), greatest(@me, @peer), @now, @id, @me)
-                """, P("now", now), P("id", request));
+                INSERT INTO friendships(first_user, second_user, created_at)
+                VALUES (least(@me, @peer), greatest(@me, @peer), @now)
+                """);
             return SocialStatus.Friends;
         }
 
-        public async Task<SocialStatus> ChangeAsync(SocialAction action, Guid id, string? reason, DateTimeOffset now, SocialLimits limits)
+        private Task<int> EndFriendship(bool refused) => Exec("""
+            WITH ended AS (
+              DELETE FROM friendships WHERE first_user = least(@me, @peer) AND second_user = greatest(@me, @peer) RETURNING id)
+            INSERT INTO social_history(owner, peer, relation_id, request, refused, expires_at)
+            SELECT @me, @peer, id, false, @refused, @until FROM ended
+            UNION ALL SELECT @peer, @me, id, false, false, @until FROM ended
+            """, P("refused", refused));
+
+        public async Task<SocialStatus> ChangeAsync(SocialAction action, Guid id, string? reason)
         {
             switch (action)
             {
                 case SocialAction.Accept:
-                    if (await FriendsFull(me, limits.Friends)) return SocialStatus.Full;
-                    if (await FriendsFull(peer, limits.Friends)) return SocialStatus.Pending;
-                    return await BefriendAsync(id, now);
+                    if (await Read<long>("""
+                        SELECT (SELECT count(*) FROM friendships WHERE @me IN (first_user, second_user))
+                             + (SELECT count(*) FROM friend_requests WHERE sender = @me AND expires_at > @now)
+                        """) >= limits.Friends) return SocialStatus.Full;
+                    return await BefriendAsync();
                 case SocialAction.Decline:
+                    await Exec("UPDATE social_history SET refused = true, expires_at = @until WHERE owner = @me AND relation_id = @id", P("id", id));
                     await Exec("UPDATE friend_requests SET hidden = true WHERE id = @id", P("id", id));
                     break;
                 case SocialAction.Cancel:
-                    await Exec("DELETE FROM friend_requests WHERE id = @id", P("id", id));
+                    await Exec("""
+                        WITH canceled AS (DELETE FROM friend_requests WHERE id = @id RETURNING hidden)
+                        UPDATE social_history SET expires_at = @until WHERE owner = @peer AND relation_id = @id
+                          AND EXISTS (SELECT FROM canceled WHERE NOT hidden)
+                        """, P("id", id));
                     break;
                 case SocialAction.Remove:
-                    await Exec("DELETE FROM friendships WHERE id = @id", P("id", id));
+                    await EndFriendship(true);
                     break;
                 case SocialAction.Block:
-                    if (await Read<bool>("SELECT count(*) >= @max FROM user_blocks WHERE blocker = @me", P("max", limits.Blocks)))
-                        return SocialStatus.Full;
-                    await Exec("DELETE FROM friendships WHERE " + Friendship);
-                    await Exec("DELETE FROM friend_requests WHERE sender = @me AND recipient = @peer");
-                    await Exec("UPDATE friend_requests SET hidden = true WHERE sender = @peer AND recipient = @me");
-                    await Exec("INSERT INTO user_blocks(blocker, blocked, created_at) VALUES (@me, @peer, @now)", P("now", now));
+                    if (!await Read<bool>("SELECT EXISTS (SELECT FROM user_blocks WHERE blocker = @me AND blocked = @peer)"))
+                    {
+                        if (await Read<long>("SELECT count(*) FROM user_blocks WHERE blocker = @me") >= limits.Blocks)
+                            return SocialStatus.Full;
+                        await EndFriendship(false);
+                        await Exec("""
+                            UPDATE social_history SET expires_at = @until WHERE relation_id IN
+                              (SELECT id FROM friend_requests WHERE NOT hidden AND expires_at > @now AND
+                                (sender = @me AND recipient = @peer OR sender = @peer AND recipient = @me))
+                            """);
+                        await Exec("DELETE FROM friend_requests WHERE sender = @me AND recipient = @peer");
+                        await Exec("UPDATE friend_requests SET hidden = true WHERE sender = @peer AND recipient = @me");
+                        await Exec("INSERT INTO user_blocks(blocker, blocked, created_at) VALUES (@me, @peer, @now)");
+                    }
                     break;
                 case SocialAction.Unblock:
                     await Exec("DELETE FROM user_blocks WHERE id = @id", P("id", id));
                     break;
                 case SocialAction.Report:
-                    await Exec("""
-                        INSERT INTO social_reports(reporter, subject, nickname, reason, created_at)
-                        SELECT @me, @peer, coalesce(nickname, display_name), @reason, @now FROM users WHERE id = @peer
-                          AND NOT EXISTS (SELECT FROM social_reports
-                            WHERE reporter = @me AND subject = @peer AND created_at > @since)
-                        """, P("reason", reason!), P("now", now), P("since", now.AddHours(-24)));
                     break;
                 default: throw new ArgumentOutOfRangeException(nameof(action));
             }
+            if (reason != null && action is SocialAction.Block or SocialAction.Report)
+                await Exec("""
+                    INSERT INTO social_reports(reporter, subject, nickname, reason, created_at)
+                    SELECT @me, @peer, nickname, @reason, @now FROM users WHERE id = @peer
+                      AND NOT EXISTS (SELECT FROM social_reports
+                        WHERE reporter = @me AND subject = @peer AND created_at > @since)
+                    """, P("reason", reason), P("since", now.AddHours(-24)));
             return SocialStatus.Ok;
         }
     }

@@ -1,10 +1,11 @@
+using Limiar.Persistence;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace Limiar.Server.Social;
 
 /// <summary>03 §3.10.2. A normalização só serve para a recusa. O nick aceito fica exatamente como veio.</summary>
-internal sealed partial class NicknamePolicy
+internal sealed partial class NicknamePolicy : INicknamePolicy
 {
     private readonly HashSet<string> _blocked = new(StringComparer.Ordinal);
 
@@ -42,9 +43,11 @@ internal sealed partial class NicknamePolicy
     [GeneratedRegex(@"\A[A-Za-z]+_[A-Za-z]+_[0-9]{3}\z")]
     private static partial Regex GeneratedName();
 
-    public bool Allowed(string value, string displayName)
+    public string SimilarityKey(string value) => Fold(value.Replace("_", ""));
+
+    public bool Allowed(string value)
     {
-        if (GeneratedName().IsMatch(value)) return value == displayName;
+        if (GeneratedName().IsMatch(value)) return false;
         // Palavras inteiras e blocos entre '_'. Também juntamos blocos para pegar a_d_m_i_n, sem barrar Botelho.
         var parts = value.Split('_');
         for (var i = 0; i < parts.Length; i++)
