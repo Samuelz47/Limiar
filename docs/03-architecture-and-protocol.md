@@ -1346,7 +1346,7 @@ IAP-01 e IAP-06 a IAP-33 são os do `02` §8.9, todos em PostgreSQL real com o p
 | `PUT /api/me/nickname` | `{ "nickname": "Corvo_Azul", "rulesAccepted": true }` (`rulesAccepted` é opcional depois do 1º aceite) ou `{ "nickname": null }` → `200 { "nickname": "Corvo_Azul", "nextChangeAt": 1798718400000 }` |
 | `GET /api/me` | ganha `"nickname": null` e `"nicknameNextChangeAt": null`, só com `Social:Enabled` |
 
-Erros: `400 NICKNAME_INVALID` (formato), `409 NICKNAME_NOT_ALLOWED` (lista ou reservado, sem dizer qual palavra), `429 NICKNAME_COOLDOWN` (com `nextChangeAt`), `409 RULES_REQUIRED`. Repetir o nick atual responde `200` e não conta como troca.
+Erros: `400 NICKNAME_INVALID` (formato), `409 NICKNAME_NOT_ALLOWED` (lista ou reservado, sem dizer qual palavra), `429 NICKNAME_COOLDOWN` (com `nextChangeAt`, epoch ms, na **raiz** do corpo, ao lado de `error`, como o `nextAvailableAt` dos anúncios), `409 RULES_REQUIRED`. Repetir o nick atual responde `200` e não conta como troca.
 
 #### 3.10.3 Código, link e QR
 
@@ -2345,3 +2345,4 @@ Aprovar o deploy no ambiente do GitHub **não** substitui nenhuma delas: a aprov
 | 2026-12-31 | D-308 | §3.10 nova: nick, amizades, código e link (lote S1, desligado por padrão) e requisitos da mesa privada, sem contrato. Contrato REST aditivo; aprovação do Security e do Game Designer pendente | Orquestrador (pedido do PO) |
 | 2026-12-31 | D-312 | §3.10 revista pelo parecer do Security (SEC-S1-02 a 08 e 10 a 15), do Game Designer e do QA: nome gerado nunca em Amigos, nick e regras exigidos, ids no corpo, recusa por par, resposta igual para todo estado do outro, denúncia guardada; veto a fichas em mesa privada | Orquestrador (parecer do Security) |
 | 2026-12-31 | D-314 | §3.11 nova: sala de espera sem fichas, bots por escolha do anfitrião, convite preso à conta e push de convite (APNs direto no iOS, FCM no Android), desligados por padrão. Revisão do Security pendente | Orquestrador (pedido do PO) |
+| 2026-12-31 | D-315 | §3.10.2: `nextChangeAt` do `429 NICKNAME_COOLDOWN` fica na raiz do corpo (resolve P-940) | Orquestrador |
