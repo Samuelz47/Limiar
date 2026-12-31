@@ -157,6 +157,7 @@ class PersonRow extends StatelessWidget {
     super.key,
     required this.name,
     this.detail,
+    this.online,
     this.avatarSku,
     this.showAvatar = true,
     this.trailing,
@@ -164,6 +165,9 @@ class PersonRow extends StatelessWidget {
 
   final String name;
   final String? detail;
+
+  /// Presença de um amigo; `null` (não informada) não mostra nada.
+  final bool? online;
   final String? avatarSku;
   final bool showAvatar;
   final Widget? trailing;
@@ -171,6 +175,7 @@ class PersonRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final detail = this.detail;
+    final online = this.online;
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 56),
       child: Row(
@@ -194,6 +199,7 @@ class PersonRow extends StatelessWidget {
                       color: Clareira.cream,
                     ),
                   ),
+                  if (online != null) _Presence(online: online),
                   if (detail != null)
                     DigitText(
                       detail,
@@ -212,6 +218,35 @@ class PersonRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "Online", com um ponto verde, ou "Offline": o texto diz tudo sem a cor.
+class _Presence extends StatelessWidget {
+  const _Presence({required this.online});
+
+  final bool online;
+
+  static const Color _green = Color(0xFF70E7A9);
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: <Widget>[
+      if (online) ...<Widget>[
+        const SizedBox.square(dimension: 6, child: ColoredBox(color: _green)),
+        const SizedBox(width: 6),
+      ],
+      Flexible(
+        child: Text(
+          online ? 'Online' : 'Offline',
+          style: LimiarText.body.copyWith(
+            fontSize: 14,
+            color: online ? _green : Clareira.mist,
+          ),
+        ),
+      ),
+    ],
+  );
 }
 
 /// Três pontos em pixels: abre as opções de uma pessoa.

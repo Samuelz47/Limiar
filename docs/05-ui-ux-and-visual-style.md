@@ -860,12 +860,13 @@ Contrato: `03` §3.10. A tela mostra o que o `GET /api/friends` devolveu e manda
 
 | Parte | O que tem |
 |---|---|
-| Amigos | Moldura com avatar e nick próprios, que abre o **mesmo** Perfil (e ele volta para Amigos) · `Adicionar` e `Pedidos (n)` · `Minha turma`: retrato, nick e "Amigos desde" ou "Antes: nick anterior" · `Bloqueados (n)`, só quando há algum |
+| Amigos | Moldura com avatar e nick próprios, que abre o **mesmo** Perfil (e ele volta para Amigos) · `Adicionar` e `Pedidos (n)` · `Minha turma`: retrato, nick, presença e "Antes: nick anterior"; sem presença nem nick anterior, "Amigos desde" · `Bloqueados (n)`, só quando há algum |
 | Adicionar | Meu código: QR do link, código em dois grupos de cinco, `COMPARTILHAR`, `Copiar código` e `Copiar link` · `Tenho um código`: campo, `Colar` e `Enviar pedido` |
 | Pedidos | Recebidos: `Aceitar`, `Recusar` e o aviso de nick parecido (`similarToFriend`) · Enviados: só as datas e `Cancelar` |
 | Opções (três pontos) | Amigo: remover, bloquear, denunciar. Pedido recebido: bloquear, denunciar. Bloqueado: desbloquear, denunciar. Remover e bloquear pedem confirmação; denunciar pede o motivo |
 
-- **Nunca mostra** presença, mesa, saldo ou ranking de amigo, nem o nome gerado. Nick nulo: "Jogador sem apelido".
+- **Presença, só na turma** (decisão do PO): `online` de cada amigo no `GET /api/friends`. `true` mostra "Online" com um ponto verde; `false`, "Offline"; ausente ou nulo não mostra nada. Vale o da última leitura da lista: a tela não consulta de novo por isso. Nunca em pedidos, bloqueados ou confirmação de link.
+- **Nunca mostra** "em mesa", "visto por último", saldo ou ranking de amigo, nem o nome gerado. Nick nulo: "Jogador sem apelido".
 - **Link de amizade** (aberto ou colado no campo): sempre uma janela de confirmação com o código; nada é enviado antes do toque. Aberto fora do lobby parado, espera a próxima ida ao lobby.
 - **Sem nick:** explica por que ele é preciso e leva ao Perfil.
 - **Estados:** carregando; erro na primeira leitura, com `Tentar de novo`; falha ao reler, que mantém a lista com o aviso de desatualizada; vazio; indisponível (`404`), e o botão some do rodapé. Cada erro do contrato tem o seu texto (`friends_texts.dart`), como região viva.
@@ -1026,4 +1027,4 @@ Ajustes: "Som" liga/desliga tudo (no sheet aberto pela engrenagem da mesa ou do 
 | 2026-12-30 | D-299 | Clareira aprovada pelo PO. Atualiza os cenários, a entrada por faixa de fichas, os retratos e as telas em §1, §2.2, §4.2 e §4.11. Tira a arte anterior (§3.3, §4.4 e §6): fichas, avatares, ícones dos botões, borda e partículas em sprite, a coroa do premiado e o botão de som da barra da mesa. | Mobile |
 | 2026-12-30 | D-302 | §4.7: no iPad, floresta, loja e lago deixam de esticar | Mobile & Game Feel Dev (pedido do PO) |
 | 2026-12-30 | D-305 | §§4.4, 5–7: anúncio de fase, revelação antes do resultado, saída por mão, 17 SFX e trilha da Clareira com ajuste próprio | Mobile & Game Feel Dev (prévia 3 aprovada pelo PO) |
-| 2026-12-31 | D-319 | §4.2 e §4.12: tela Amigos, rodapé do lobby com Amigos quando o social está ligado, canal `limiar/share` e QR (S1-T8) | Dev Full Stack (prévia aprovada pelo PO) |
+| 2026-12-31 | D-319 | §4.2 e §4.12: tela Amigos com presença entre amigos, rodapé do lobby com Amigos quando o social está ligado, canal `limiar/share` e QR (S1-T8) | Dev Full Stack (prévia aprovada pelo PO) |

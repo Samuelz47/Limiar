@@ -1,6 +1,6 @@
 /// Tela Amigos (`docs/05` §4.12, S1-T8): turma, pedidos, código próprio com QR e bloqueados. Só mostra
 /// o que o `GET /api/friends` devolveu e manda intenções pelo [SocialStore]; quem decide é o servidor.
-/// Não mostra presença, saldo nem ranking de amigo (`03` §3.10.4).
+/// Presença só de amigo, e só se o servidor informar. Não mostra saldo nem ranking de amigo (`03` §3.10.4).
 library;
 
 import 'dart:async';
@@ -491,9 +491,12 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
         for (final f in data.friends)
           PersonRow(
             name: nameOf(f.nickname),
-            detail: f.previousNickname == null
+            online: f.online,
+            detail: f.previousNickname != null
+                ? 'Antes: ${f.previousNickname}'
+                : f.online == null
                 ? 'Amigos desde ${dayText(f.since)}'
-                : 'Antes: ${f.previousNickname}',
+                : null,
             avatarSku: f.avatarSku,
             trailing: OptionsButton(
               name: nameOf(f.nickname),

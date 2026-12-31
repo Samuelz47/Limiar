@@ -229,7 +229,25 @@ void main() {
       expect(find.textContaining(t), findsNothing, reason: t);
     }
     expect(find.text('Jogador_482'), findsNothing, reason: 'nome gerado');
+    await shot(tester, 'amigos_sem_presenca');
+  });
+
+  testWidgets('presença: online, offline e não informada, só na turma', (
+    tester,
+  ) async {
+    server.friends[0]['online'] = true;
+    server.friends[1]['online'] = false;
+    await openFriends(tester);
+    expect(find.text('Online'), findsOneWidget);
+    expect(find.text('Offline'), findsOneWidget);
+    expect(find.text('Antes: Ravi_Antigo'), findsOneWidget);
+    // o terceiro não trouxe o campo: a linha de sempre
+    expect(find.textContaining('Amigos desde'), findsOneWidget);
+    expect(server.socialCalls, hasLength(1), reason: 'nenhuma consulta a mais');
     await shot(tester, 'amigos');
+    await tapText(tester, 'Pedidos (2)');
+    expect(find.textContaining('nline'), findsNothing);
+    expect(find.textContaining('ffline'), findsNothing);
   });
 
   testWidgets('avatar e nome próprios abrem o mesmo Perfil e voltam a Amigos', (
@@ -465,6 +483,8 @@ void main() {
     ) async {
       server.nickname = 'WWWWWWWWWWWWWWWW';
       server.friends.first['nickname'] = 'MMMMMMMMMMMMMMMM';
+      server.friends[0]['online'] = true;
+      server.friends[1]['online'] = false;
       await openLobby(tester, size: size, textScale: 1.3);
       final w = size.width.toInt();
       await shot(tester, 'lobby_${w}_1_3');
