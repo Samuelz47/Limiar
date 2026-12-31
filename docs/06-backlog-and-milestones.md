@@ -176,7 +176,7 @@ Decisão do PO: amizades internas (Android e iOS) e mesas privadas por convite, 
 
 | ID | Ag. | Risco | Task | Arquivos | Depende de | DoD |
 |---|---|---|---|---|---|---|
-| S1-T1 | DEV | Alto | **Servidor: nick e amizades** (`03` §3.10.1 a §3.10.7) | `backend/src/Limiar.Persistence/`, `Limiar.Server/Social/`, `Limiar.Server/Api/`, `config/`, `infra/postgres/grants.sql`, testes, `03` | — | SOC-01..11 verdes e suíte inteira sem regressão |
+| S1-T1 | DEV | Alto | **Servidor: nick e amizades** (`03` §3.10.1 a §3.10.7) | `backend/src/Limiar.Persistence/`, `Limiar.Server/Social/`, `Limiar.Server/Api/`, `config/`, `infra/postgres/grants.sql`, testes, `03` | — | SOC-01..22 verdes e suíte inteira sem regressão |
 | S1-T2 | DEV | Médio | **App sem tela: cliente, estado, validação e links** (`03` §3.10) | `mobile/lib/core/social/`, `mobile/test/core/social/` | contrato | Testes de API, estado, código e link; nenhuma tela nem rota muda |
 | S1-T3 | SEC | Alto | **Revisão do Security da S1-T1 e do contrato** | `docs/reviews/`, `04` | T1 | Findings classificados; nenhum Alto ou Médio em aberto |
 | S1-T4 | GD | Alto | **Economia da mesa privada**: opções com números, exemplos e o que cada uma impede | análise | — | Opções comparadas e decisões do PO listadas |
@@ -184,6 +184,7 @@ Decisão do PO: amizades internas (Android e iOS) e mesas privadas por convite, 
 | S1-T6 | SEC | Alto | **Ameaças da mesa privada** e controles exigidos antes de ligar fichas | análise | — | Lista de controles obrigatórios, com veto explícito se houver |
 | S1-T7 | DEV | Alto | **Servidor: mesa privada** | a definir | T3 a T6, decisões do PO | a definir no contrato |
 | S1-T8 | DEV | Baixo | **UI** (navegação confirmada pelo PO): rodapé do lobby com Loja, Recompensas ao centro e Amigos, sem Perfil; avatar e nome no topo do lobby abrem o Perfil num toque, e o avatar e o nome próprios na tela Amigos abrem o mesmo Perfil; jogar com amigos só dentro de Amigos; Perfil com nick | `mobile/lib/features/`, `05` | prévias aprovadas pelo PO, T2 | a definir com as prévias |
+| S1-T10 | DEV | Alto | **Moderação** (SEC-S1-01, bloqueia ligar em produção): comandos do PO, sem HTTP, para listar e decidir denúncias, apagar nick e travar a troca, suspender só o social; aviso ao PO; roteiro com prazo de resposta | `Limiar.Persistence/`, `Limiar.Server/Social/`, `docs/release/` | T1 | Testes de cada comando, com ensaio por padrão; o `limiar_app` não ganha esse poder |
 | S1-T9 | DEV | Médio | **Links que abrem o app** (App Links, Universal Links, página `/amigo`) e textos: privacidade, formulários das lojas, FAQ, Termos | `mobile/android`, `mobile/ios`, `site/`, `docs/release/` | T3, PO | a definir |
 
 ## Definition of Done global (vale para toda task)
