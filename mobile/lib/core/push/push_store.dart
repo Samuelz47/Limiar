@@ -83,6 +83,7 @@ class PushStore extends Notifier<PushState> {
   /// Muda com a conta e no descarte: o que começou antes não publica mais nada.
   Object _epoch = Object();
   Object? _operation;
+  Object? _departure;
 
   /// Registro e remoção do token, um de cada vez e na ordem.
   Future<void> _device = Future<void>.value();
@@ -93,6 +94,7 @@ class PushStore extends Notifier<PushState> {
     final services = _services = ref.watch(pushServicesProvider);
     _epoch = Object();
     _operation = null;
+    _departure = null;
     _token = null;
     _owner = services?.account.owner;
     if (services == null) return const PushState();
@@ -101,6 +103,7 @@ class PushStore extends Notifier<PushState> {
     ref.onDispose(() {
       _epoch = Object();
       _operation = null;
+      _departure = null;
       services.account.removeListener(_syncAccess);
       services.platform.listen(null);
     });
@@ -122,9 +125,9 @@ class PushStore extends Notifier<PushState> {
     if (changed || account.blocked) {
       _epoch = Object();
       _operation = null;
+      _departure = null;
       state = PushState(ready: account.ready);
-      // a sessão anterior já não assina o pedido de remoção: o aparelho para de receber por aqui, e o
-      // servidor passa o token para a conta que o registrar
+      // Após a saída, invalida também o token nativo. Se falhar, _forget mantém a nota para tentar de novo.
       unawaited(_enqueue(_forget));
     } else if (state.ready != account.ready) {
       state = state.copyWith(ready: account.ready);
@@ -199,8 +202,7 @@ class PushStore extends Notifier<PushState> {
       }) ??
       false;
 
-  /// Desliga neste aparelho. Também é o que chamar **antes** de sair ou trocar de conta, com a sessão
-  /// ainda viva, para o servidor apagar o token.
+  /// Desliga neste aparelho por escolha do jogador.
   Future<bool> disable() async =>
       await _run((api, isCurrent) async {
         await _enqueue(() async {
@@ -215,6 +217,46 @@ class PushStore extends Notifier<PushState> {
         return true;
       }) ??
       false;
+
+  /// Desliga o registro no servidor antes da troca ou exclusão, guardando a intenção local
+  /// até o servidor decidir. Se a conta ficar, a função devolvida renova o registro.
+  Future<void Function()?> disableForAccountDeparture(
+    String owner,
+    String access,
+  ) async {
+    final services = _services;
+    if (services == null || !services.account.ready || _owner?.id != owner) {
+      return null;
+    }
+    final departure = _departure = Object();
+    bool isCurrent() =>
+        identical(_departure, departure) && services.account.ready;
+    var withinDeadline = true;
+    try {
+      await _enqueue(() async {
+        if (!withinDeadline || !isCurrent()) return;
+        final enabledBy = await _readOwner();
+        if (!withinDeadline || !isCurrent() || enabledBy != owner) return;
+        final token = _token ?? (await services.platform.token())?.value;
+        if (!withinDeadline || !isCurrent() || token == null) return;
+        state = state.copyWith(registered: false);
+        await PushApi.withAccess(
+          services.account.rest,
+          access,
+          os: services.os,
+        ).remove(token);
+      }).timeout(const Duration(milliseconds: 500));
+    } on Object {
+      // A saída segue. Se ela falhar, o registro será refeito mesmo se a remoção tiver chegado.
+    } finally {
+      withinDeadline = false;
+    }
+    return () {
+      if (!identical(_departure, departure)) return;
+      _departure = null;
+      unawaited(_registerIfOwner().then<void>((_) {}, onError: (Object _) {}));
+    };
+  }
 
   Future<bool> openSettings() async =>
       await _services?.platform.openSettings() ?? false;
@@ -251,7 +293,10 @@ class PushStore extends Notifier<PushState> {
     final services = _services!;
     final epoch = _epoch;
     final owner = _owner;
-    bool isCurrent() => identical(_epoch, epoch) && services.account.ready;
+    bool isCurrent() =>
+        identical(_epoch, epoch) &&
+        _departure == null &&
+        services.account.ready;
     return _enqueue(() async {
       if (!isCurrent() || owner == null) return;
       final enabledBy = await _readOwner();
@@ -317,12 +362,18 @@ class PushStore extends Notifier<PushState> {
     Future<T> Function(PushApi, bool Function()) action,
   ) async {
     final account = _services?.account;
-    if (account == null || !account.ready || _operation != null) return null;
+    if (account == null ||
+        !account.ready ||
+        _operation != null ||
+        _departure != null) {
+      return null;
+    }
     final epoch = _epoch;
     final operation = _operation = Object();
     bool isCurrent() =>
         identical(_epoch, epoch) &&
         identical(_operation, operation) &&
+        _departure == null &&
         account.ready;
     state = state.copyWith(busy: true, actionError: () => null);
     try {

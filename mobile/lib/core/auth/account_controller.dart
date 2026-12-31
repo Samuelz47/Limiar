@@ -45,6 +45,12 @@ String keptNoteKey(String userId) => 'kept.$userId';
 /// Nota local: o jogador já respondeu se salva esta conta no perfil do aparelho.
 String askedNoteKey(String userId) => 'asked.$userId';
 
+/// Prepara a saída com o access da conta atual e devolve como desfazer a preparação.
+typedef PrepareAccountDeparture = Future<VoidCallback?> Function(
+  String owner,
+  String access,
+);
+
 class AccountController extends ChangeNotifier {
   AccountController({
     required AuthSession session,
@@ -70,6 +76,58 @@ class AccountController extends ChangeNotifier {
 
   /// A sessão passou para outra conta (troca): o app reconecta o hub.
   final VoidCallback? onAccountChanged;
+
+  PrepareAccountDeparture? _prepareAccountDeparture;
+
+  /// Liga a limpeza opcional da conta ao ciclo de vida de quem a fornece.
+  VoidCallback attachDeparturePreparation(PrepareAccountDeparture prepare) {
+    _prepareAccountDeparture = prepare;
+    return () {
+      if (identical(_prepareAccountDeparture, prepare)) {
+        _prepareAccountDeparture = null;
+      }
+    };
+  }
+
+  Future<bool> _leaveAccount(
+    String owner,
+    Future<void> Function() leave,
+  ) async {
+    final prepare = _prepareAccountDeparture;
+    if (prepare == null) {
+      await leave();
+      return true;
+    }
+
+    final generation = _session.accountGeneration;
+    final access = await _session.accessToken();
+    bool stayed() =>
+        _session.status == AuthStatus.signedIn &&
+        _session.userId == owner &&
+        _session.accountGeneration == generation;
+
+    VoidCallback? restore;
+    try {
+      if (stayed()) restore = await prepare(owner, access);
+    } on Object {
+      // A preparação é opcional. A operação autenticada decide se a conta pode sair.
+    }
+    try {
+      if (purchaseOpening) return false;
+      if (!stayed())
+        throw const AccountException(AccountFailure.accountChanged);
+      await leave();
+      return true;
+    } finally {
+      if (stayed()) {
+        try {
+          restore?.call();
+        } on Object {
+          // A volta ao app também pode renovar o registro.
+        }
+      }
+    }
+  }
 
   /// Há compra de fichas ainda não entregue (M4-T40): o aviso aparece antes de excluir.
   final Future<bool> Function()? hasUndeliveredPurchase;
@@ -345,16 +403,21 @@ class AccountController extends ChangeNotifier {
     _notify();
     var retryLink = false;
     try {
-      await _session.switchTo(
+      final switched = await _leaveAccount(
         owner,
-        (access, refreshToken) => _api.switchAccount(
-          access: access,
-          refreshToken: refreshToken,
-          ticket: conflict.ticket,
+        () => _session.switchTo(
+          owner,
+          (access, refreshToken) => _api.switchAccount(
+            access: access,
+            refreshToken: refreshToken,
+            ticket: conflict.ticket,
+          ),
         ),
       );
-      _conflict = null;
-      onAccountChanged?.call();
+      if (switched) {
+        _conflict = null;
+        onAccountChanged?.call();
+      }
     } on AccountException catch (e) {
       switch (e.failure) {
         case AccountFailure.seated:
@@ -436,14 +499,22 @@ class AccountController extends ChangeNotifier {
     final owner = _deleteOwner;
     if (owner == null || purchaseOpening) return;
     if (_delete != DeleteStage.confirm && _delete != DeleteStage.failed) return;
+    final previous = _delete;
     _delete = DeleteStage.sending;
     _notify();
     try {
-      await _session.deleteAccount(owner);
-      _delete = DeleteStage.closed;
-      _scheduledFor = null;
-      _conflict = null;
-      _askOwner = null;
+      final deleted = await _leaveAccount(
+        owner,
+        () => _session.deleteAccount(owner),
+      );
+      if (deleted) {
+        _delete = DeleteStage.closed;
+        _scheduledFor = null;
+        _conflict = null;
+        _askOwner = null;
+      } else {
+        _delete = previous;
+      }
     } on AccountException catch (e) {
       _delete =
           e.failure == AccountFailure.accountChanged ||
