@@ -222,6 +222,11 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
         ["friendships"] = ("SELECT,INSERT,DELETE", []),
         ["user_blocks"] = ("SELECT,INSERT,DELETE", []),
         ["social_reports"] = ("INSERT", []),
+        ["room_encounters"] = ("SELECT,INSERT", ["expires_at"]), // S1-T12 (D-325)
+        ["room_invites"] = ("SELECT,INSERT", ["closed_at", "outcome"]),
+        ["social_mutes"] = ("SELECT,INSERT,DELETE", []),
+        ["push_preferences"] = ("SELECT,INSERT", ["invites_enabled", "show_nickname"]),
+        ["push_devices"] = ("SELECT,INSERT,DELETE", ["device_hash", "environment", "last_used_at", "platform", "user_id"]),
         ["social_moderation"] = ("", []), // S1-T10: só o limiar_owner, pelos comandos do PO
         ["auth_identities"] = ("SELECT,INSERT", []),
         ["refresh_tokens"] = ("SELECT,INSERT", ["replaced_by", "revoked_at", "revoked_reason"]), // M4-T25 (D-053/D-057)

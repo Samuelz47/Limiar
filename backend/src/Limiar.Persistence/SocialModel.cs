@@ -15,8 +15,79 @@ internal static class SocialModel
     private sealed record SocialModeration(long Id, Guid ReportId, Guid? Subject, string Action, long? Undoes, int? Days,
         DateTimeOffset? Until, string? Nickname, string Operator, string Reason, DateTimeOffset CreatedAt);
 
+    // Sala de espera, convite e push (03 §3.11.4).
+    private sealed record RoomEncounter(Guid Owner, Guid MemberId, Guid Peer, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt);
+    private sealed record RoomInvite(Guid Id, Guid RoomId, Guid Host, Guid? Guest, bool Delivered, string? Outcome,
+        DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? ClosedAt);
+    private sealed record SocialMute(Guid Owner, Guid Peer);
+    private sealed record PushPreference(Guid UserId, bool InvitesEnabled, bool ShowNickname);
+    private sealed record PushDevice(Guid Id, Guid UserId, string Platform, string Environment, string Token, byte[] TokenHash,
+        byte[] DeviceHash, DateTimeOffset LastUsedAt);
+
+    private static void ConfigureRooms(ModelBuilder mb)
+    {
+        mb.Entity<RoomEncounter>(e =>
+        {
+            e.ToTable("room_encounters", t => t.HasCheckConstraint("ck_encounter_pair", "owner <> peer"));
+            e.HasKey(x => new { x.Owner, x.MemberId });
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.Owner).OnDelete(DeleteBehavior.NoAction);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.Peer).OnDelete(DeleteBehavior.NoAction);
+            e.HasIndex(x => new { x.Owner, x.CreatedAt }).HasDatabaseName("ix_encounters_owner");
+            e.HasIndex(x => x.Peer).HasDatabaseName("ix_encounters_peer");
+            e.HasIndex(x => x.ExpiresAt).HasDatabaseName("ix_encounters_expiry");
+        });
+        // Uma linha por tentativa: é daqui que saem os limites, então reiniciar a api não os zera (SEC-S1-49).
+        mb.Entity<RoomInvite>(e =>
+        {
+            e.ToTable("room_invites", t =>
+            {
+                t.HasCheckConstraint("ck_invite_pair", "host <> guest");
+                t.HasCheckConstraint("ck_invite_delivered", "guest IS NOT NULL OR NOT delivered");
+                t.HasCheckConstraint("ck_invite_outcome", "outcome IN ('accepted','declined','canceled')");
+                t.HasCheckConstraint("ck_invite_closed", "(outcome IS NULL) = (closed_at IS NULL)");
+            });
+            e.Property(x => x.Id).HasDefaultValueSql("gen_random_uuid()");
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.Host).OnDelete(DeleteBehavior.NoAction);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.Guest).OnDelete(DeleteBehavior.NoAction);
+            e.HasIndex(x => new { x.Host, x.CreatedAt }).HasDatabaseName("ix_invites_host");
+            e.HasIndex(x => new { x.Guest, x.ExpiresAt }).HasDatabaseName("ix_invites_guest");
+            e.HasIndex(x => x.CreatedAt).HasDatabaseName("ix_invites_created");
+        });
+        mb.Entity<SocialMute>(e =>
+        {
+            e.ToTable("social_mutes", t => t.HasCheckConstraint("ck_mute_pair", "owner <> peer"));
+            e.HasKey(x => new { x.Owner, x.Peer });
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.Owner).OnDelete(DeleteBehavior.NoAction);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.Peer).OnDelete(DeleteBehavior.NoAction);
+            e.HasIndex(x => x.Peer).HasDatabaseName("ix_mutes_peer");
+        });
+        mb.Entity<PushPreference>(e =>
+        {
+            e.ToTable("push_preferences");
+            e.HasKey(x => x.UserId);
+            e.Property(x => x.UserId).ValueGeneratedNever();
+            e.HasOne<User>().WithOne().HasForeignKey<PushPreference>(x => x.UserId).OnDelete(DeleteBehavior.NoAction);
+        });
+        mb.Entity<PushDevice>(e =>
+        {
+            e.ToTable("push_devices", t =>
+            {
+                t.HasCheckConstraint("ck_push_platform", "platform IN ('android','ios')");
+                t.HasCheckConstraint("ck_push_environment", "environment = 'production' OR environment = 'sandbox' AND platform = 'ios'");
+                t.HasCheckConstraint("ck_push_token", "octet_length(token) BETWEEN 1 AND 4096 AND octet_length(token_hash) = 32");
+            });
+            e.Property(x => x.Id).HasDefaultValueSql("gen_random_uuid()");
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.NoAction);
+            // Um dono por vez. Pelo hash: um token do Android pode não caber num índice.
+            e.HasIndex(x => x.TokenHash).IsUnique().HasDatabaseName("ux_push_token");
+            e.HasIndex(x => x.UserId).HasDatabaseName("ix_push_user");
+            e.HasIndex(x => x.LastUsedAt).HasDatabaseName("ix_push_last_used");
+        });
+    }
+
     public static void Configure(ModelBuilder mb)
     {
+        ConfigureRooms(mb);
         // Sem FK para a denúncia: ela sai aos 180 dias e a decisão pode durar mais (suspensão sem prazo).
         mb.Entity<SocialModeration>(e =>
         {

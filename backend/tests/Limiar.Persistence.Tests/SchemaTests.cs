@@ -77,6 +77,15 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "social_moderation", "ck_moderation_action", "action = ANY (ARRAY['no_action','erase_nickname','suspend_social','undo'])" },
         { "social_moderation", "ck_moderation_undo", "(action = 'undo') = (undoes IS NOT NULL)" },
         { "social_moderation", "ck_moderation_until", "(action = ANY (ARRAY['erase_nickname','suspend_social'])) = (until IS NOT NULL)" },
+        { "room_encounters", "ck_encounter_pair", "owner <> peer" }, // S1-T12 (D-325)
+        { "room_invites", "ck_invite_pair", "host <> guest" },
+        { "room_invites", "ck_invite_delivered", "guest IS NOT NULL OR NOT delivered" },
+        { "room_invites", "ck_invite_outcome", "outcome = ANY (ARRAY['accepted','declined','canceled'])" },
+        { "room_invites", "ck_invite_closed", "(outcome IS NULL) = (closed_at IS NULL)" },
+        { "social_mutes", "ck_mute_pair", "owner <> peer" },
+        { "push_devices", "ck_push_platform", "platform = ANY (ARRAY['android','ios'])" },
+        { "push_devices", "ck_push_environment", "platform = 'ios'" },
+        { "push_devices", "ck_push_token", "octet_length(token_hash) = 32" },
         { "restore_releases", "restore_releases_kind_check", "'restaurado'" },
     };
 
@@ -147,6 +156,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "ux_friend_codes_address", "CREATE UNIQUE INDEX ux_friend_codes_address ON public.friend_codes USING btree (address)" },
         { "ux_requests_address", "CREATE UNIQUE INDEX ux_requests_address ON public.friend_requests USING btree (sender, address)" },
         { "ux_blocks_pair", "CREATE UNIQUE INDEX ux_blocks_pair ON public.user_blocks USING btree (blocker, blocked)" },
+        { "ux_push_token", "CREATE UNIQUE INDEX ux_push_token ON public.push_devices USING btree (token_hash)" },
         { "ux_moderation_undoes", "CREATE UNIQUE INDEX ux_moderation_undoes ON public.social_moderation USING btree (undoes)" },
         // 1 assento por usuário
         { "ux_escrow_user", "CREATE UNIQUE INDEX ux_escrow_user ON public.table_escrow USING btree (user_id) WHERE (user_id IS NOT NULL)" },
@@ -409,6 +419,39 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         await pg.ExecAsync("DELETE FROM users WHERE display_name LIKE 'Feliz_Gato_77_'");
     }
 
+    [Fact(DisplayName = "S1-T12 a migração da sala e do push sobe, desce e aceita a api anterior")]
+    public async Task Rooms_migration()
+    {
+        await using var db = pg.NewContext();
+        var migrator = db.GetService<IMigrator>();
+        async Task<string> Source() => Assert.Single(await pg.QueryAsync("""
+            SELECT string_agg(pg_get_functiondef(oid), '|' ORDER BY proname) FROM pg_proc
+            WHERE proname IN ('limiar_finalize_deletion', 'limiar_purge_personal_data')
+            """, r => r.GetString(0)));
+
+        var latest = await Source();
+        // Os trechos entram por troca de texto: um que não casasse sumiria calado.
+        foreach (var part in new[] { "DELETE FROM room_encounters WHERE owner", "DELETE FROM room_invites WHERE host", "DELETE FROM social_mutes",
+            "DELETE FROM push_preferences", "DELETE FROM push_devices WHERE user_id", "DELETE FROM room_encounters WHERE (owner", "DELETE FROM room_invites WHERE id",
+            "DELETE FROM push_devices WHERE id", "DELETE FROM friend_requests WHERE id", "DELETE FROM friend_codes", "DELETE FROM social_moderation", "purchase_admin" })
+            Assert.Contains(part, latest);
+
+        await migrator.MigrateAsync("20261231183820_SocialModeration");
+        var before = await Source();
+        Assert.DoesNotContain("room_", before);
+        Assert.DoesNotContain("push_", before);
+        Assert.Contains("DELETE FROM social_moderation", before);
+        await pg.ExecAsync("SELECT marks FROM limiar_purge_personal_data(1)");
+
+        await migrator.MigrateAsync();
+        Assert.Equal(latest, await Source());
+        await pg.ExecAsync("""
+            INSERT INTO users (display_name, device_hash) VALUES ('Feliz_Gato_779', 'x');
+            SELECT marks FROM limiar_purge_personal_data(1);
+            DELETE FROM users WHERE display_name = 'Feliz_Gato_779'
+            """);
+    }
+
     [Fact]
     public async Task Tables_are_exactly_those_of_section_5()
     {
@@ -421,6 +464,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
             "restore_releases", "server_heartbeat", // P-572 (D-214)
             "users", "wallets",
             "social_history", "friend_codes", "friend_requests", "friendships", "user_blocks", "social_reports", "social_moderation",
+            "room_encounters", "room_invites", "social_mutes", "push_preferences", "push_devices", // S1-T12 (D-325)
             "house_ledger", "wallet_operations", // M4-T2 (D-051)
             "signup_marks", // M4-T33 (D-177)
             "purchase_intents", "purchases", "purchase_settings", // M4-T39 (D-208)
@@ -450,6 +494,9 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "friendships", "first_user", "users" }, { "friendships", "second_user", "users" },
         { "user_blocks", "blocker", "users" }, { "user_blocks", "blocked", "users" },
         { "social_reports", "reporter", "users" }, { "social_reports", "subject", "users" }, { "social_moderation", "subject", "users" },
+        { "room_encounters", "owner", "users" }, { "room_encounters", "peer", "users" }, { "room_invites", "host", "users" },
+        { "room_invites", "guest", "users" }, { "social_mutes", "owner", "users" }, { "social_mutes", "peer", "users" },
+        { "push_preferences", "user_id", "users" }, { "push_devices", "user_id", "users" },
         { "auth_identities", "user_id", "users" }, { "refresh_tokens", "user_id", "users" }, { "wallets", "user_id", "users" },
         { "chip_ledger", "user_id", "users" }, { "table_escrow", "user_id", "users" }, { "user_cosmetics", "user_id", "users" },
         { "user_cosmetics", "cosmetic_id", "cosmetics" }, { "user_equipped", "user_id", "users" },
