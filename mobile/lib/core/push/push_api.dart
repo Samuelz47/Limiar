@@ -37,9 +37,15 @@ class PushPreferences {
 
 /// Rotas `/api/me/push` de `03` §3.11.2.
 class PushApi {
-  PushApi(this._caller, {required this.os});
+  PushApi(ScopedCaller caller, {required this.os}) : _sendRequest = caller.send;
 
-  final ScopedCaller _caller;
+  /// Usa o access capturado da conta de saída, sem disparar refresh nem tomar o cadeado da sessão.
+  PushApi.withAccess(RestClient rest, String access, {required this.os})
+    : _sendRequest = ((method, path, {body}) =>
+          rest.send(RestRequest(method, path, body: body, bearer: access)));
+
+  final Future<RestResponse> Function(String, String, {Object? body})
+  _sendRequest;
 
   /// `android` ou `ios`.
   final String os;
@@ -87,7 +93,9 @@ class PushApi {
   Future<RestResponse> _send(String method, String path, {Object? body}) async {
     final RestResponse res;
     try {
-      res = await _caller.send(method, path, body: body);
+      res = await _sendRequest(method, path, body: body);
+    } on RestNetworkException {
+      throw const PushException(PushFailure.network);
     } on CallException catch (error) {
       throw PushException(switch (error.failure) {
         CallFailure.network => PushFailure.network,
