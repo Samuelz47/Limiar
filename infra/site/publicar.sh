@@ -30,9 +30,16 @@ permissao() {
 # O container está servindo mesmo os arquivos desta versão? (Termos: a página que leva os dados preenchidos.)
 servindo() {
   local pagina
-  for pagina in index.html termos/index.html app-ads.txt .well-known/assetlinks.json .well-known/apple-app-site-association; do
-    [[ -f "$SITE_DIR/$1/$pagina" ]] || continue
+  # Obrigatórios nunca podem faltar (SEC-S1-138).
+  for pagina in index.html termos/index.html app-ads.txt; do
+    [[ -f "$SITE_DIR/$1/$pagina" ]] || return 1
     docker compose exec -T site wget -q -O - "http://127.0.0.1:8080/${pagina%index.html}" 2>/dev/null \
+      | cmp -s - "$SITE_DIR/$1/$pagina" || return 1
+  done
+  # Opcionais: conferidos só quando publicados nesta versão.
+  for pagina in .well-known/assetlinks.json .well-known/apple-app-site-association; do
+    [[ -f "$SITE_DIR/$1/$pagina" ]] || continue
+    docker compose exec -T site wget -q -O - "http://127.0.0.1:8080/$pagina" 2>/dev/null \
       | cmp -s - "$SITE_DIR/$1/$pagina" || return 1
   done
 }

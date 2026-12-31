@@ -104,19 +104,26 @@ export CACERT=$tmp/raiz.pem
 
 docker stats --no-stream --format "memória do site: {{.MemUsage}}" "$(docker compose ps -q site)"
 
-passo "Segunda versão (com .well-known preenchido) e volta, sem reiniciar o container"
+passo "Segunda versão (só Android App Links) e terceira (Android + Apple), sem reiniciar o container"
 sleep 1   # o nome da versão leva a hora em segundos
 editar 's/Rua de Teste/Avenida de Teste/' "$SITE_VALORES"
-printf 'ANDROID_APP_LINKS_SHA256=%s\nAPPLE_TEAM_ID=ABCDE12345\n' "$(python3 -c 'print(":".join(["AA"]*32))')" >> "$SITE_VALORES"
+printf 'ANDROID_APP_LINKS_SHA256=%s\n' "$(python3 -c 'print(":".join(["AA"]*32))')" >> "$SITE_VALORES"
 ./publicar.sh
-v2=$(readlink "$SITE_DIR/atual"); [[ $v2 != "$v1" ]] || falha "a versão não mudou"
-EXPECT_APP_LINKS=1 ../smoke-site.sh
+v2_android=$(readlink "$SITE_DIR/atual"); [[ $v2_android != "$v1" ]] || falha "a versão não mudou"
+EXPECT_ANDROID_APP_LINKS=1 ../smoke-site.sh
+EXPECT_APPLE_UNIVERSAL_LINKS=1 recusa "Apple exigido sem APPLE_TEAM_ID" ../smoke-site.sh
+
+sleep 1
+printf 'APPLE_TEAM_ID=ABCDE12345\n' >> "$SITE_VALORES"
+./publicar.sh
+v2=$(readlink "$SITE_DIR/atual"); [[ $v2 != "$v2_android" ]] || falha "a versão não mudou"
+EXPECT_ANDROID_APP_LINKS=1 EXPECT_APPLE_UNIVERSAL_LINKS=1 ../smoke-site.sh
 no_ar() { # trecho que tem de estar nos Termos
   curl -s --cacert "$CACERT" --resolve "limiar.mastsoft.tech:443:$RESOLVE" https://limiar.mastsoft.tech/termos/ > "$tmp/termos"
   grep -qF "$1" "$tmp/termos" || falha "os Termos no ar não têm '$1'"
 }
 no_ar 'Avenida de Teste'
-./publicar.sh voltar
+./publicar.sh voltar "$v1"
 [[ $(readlink "$SITE_DIR/atual") == "$v1" ]] || falha "o link não voltou"
 no_ar 'Rua de Teste'
 ../smoke-site.sh > /dev/null
@@ -129,6 +136,14 @@ chmod 000 "$SITE_DIR/$v2/index.html"
 recusa "versão ilegível" ./publicar.sh voltar "$v2"
 [[ $(readlink "$SITE_DIR/atual") == "$v1" ]] || falha "ficou no ar a versão quebrada"
 chmod 644 "$SITE_DIR/$v2/index.html"
+mv "$SITE_DIR/$v2/app-ads.txt" "$tmp/app-ads-v2.txt"
+recusa "versão sem app-ads.txt (SEC-S1-138)" ./publicar.sh voltar "$v2"
+[[ $(readlink "$SITE_DIR/atual") == "$v1" ]] || falha "ficou no ar versão sem app-ads.txt"
+mv "$tmp/app-ads-v2.txt" "$SITE_DIR/$v2/app-ads.txt"
+mv "$SITE_DIR/$v2/termos/index.html" "$tmp/termos-v2.html"
+recusa "versão sem termos/index.html (SEC-S1-138)" ./publicar.sh voltar "$v2"
+[[ $(readlink "$SITE_DIR/atual") == "$v1" ]] || falha "ficou no ar versão sem termos"
+mv "$tmp/termos-v2.html" "$SITE_DIR/$v2/termos/index.html"
 
 passo "O smoke acusa defeito"
 echo '{{SOBROU}}' >> "$SITE_DIR/$v1/faq/index.html"; recusa "marcador sobrando" ../smoke-site.sh

@@ -13,7 +13,7 @@ Enquanto os valores abaixo não forem preenchidos:
 
 ## 1. Android (App Links)
 
-O manifesto (`mobile/android/app/src/main/AndroidManifest.xml`) já declara `autoVerify="true"` só para `/amigo`, `/amigo/`, `/sala` e `/sala/` em `https://limiar.mastsoft.tech`.
+O manifesto (`mobile/android/app/src/main/AndroidManifest.xml`) declara `autoVerify="true"` numa Activity de passagem (`InviteLinkActivity`, fora dos recentes e sem Flutter) só para `/amigo`, `/amigo/`, `/sala` e `/sala/` em `https://limiar.mastsoft.tech`.
 
 Para o Android verificar o domínio:
 
@@ -24,16 +24,17 @@ Para o Android verificar o domínio:
    ```env
    ANDROID_APP_LINKS_SHA256=AA:BB:...
    ```
-4. Republique o site na VPS:
+4. Atualize o clone em `/srv/limiar`, recrie o container do site na primeira vez (para carregar o `Caddyfile` novo) e republique:
    ```bash
-   cd ~/Limiar/infra/site
+   cd /srv/limiar/infra/site
+   docker compose up -d --force-recreate
    ./publicar.sh
    ```
-5. Conferência no ar:
+5. Conferência no ar (só Android):
    ```bash
-   curl -i https://limiar.mastsoft.tech/.well-known/assetlinks.json
+   EXPECT_ANDROID_APP_LINKS=1 /srv/limiar/infra/smoke-site.sh
    ```
-   Esperado: HTTP `200`, `Content-Type: application/json`, sem redirecionamento, com `tech.mastsoft.limiar` e a(s) impressão(ões).
+   Esperado em `/.well-known/assetlinks.json`: HTTP `200`, `Content-Type: application/json`, sem redirecionamento, com `tech.mastsoft.limiar` e a(s) impressão(ões).
 6. Em um aparelho Android com o app instalado:
    ```bash
    adb shell pm verify-app-links --re-verify tech.mastsoft.limiar
@@ -57,11 +58,12 @@ Para ativar no iPhone:
    ```env
    APPLE_TEAM_ID=ABCDE12345
    ```
-3. Republique o site na VPS e confira:
+3. Se ainda não recriou o container do site depois da atualização do `Caddyfile`, recrie agora (ele entrega `application/json` no arquivo sem extensão `.json`), republique e confira (só Apple, ou os dois juntos com as duas variáveis):
    ```bash
-   cd ~/Limiar/infra/site
+   cd /srv/limiar/infra/site
+   docker compose up -d --force-recreate
    ./publicar.sh
-   EXPECT_APP_LINKS=1 ../smoke-site.sh
+   EXPECT_APPLE_UNIVERSAL_LINKS=1 /srv/limiar/infra/smoke-site.sh
    ```
    Esperado em `/.well-known/apple-app-site-association`: HTTP `200`, `Content-Type: application/json`, sem redirecionamento, com `<TEAM_ID>.tech.mastsoft.limiar` e apenas `/amigo`, `/amigo/`, `/sala` e `/sala/`.
 4. No projeto iOS (`mobile/ios/Runner/Runner.entitlements`), adicione a entrada abaixo dentro do `<dict>` (ou adicione a capability **Associated Domains** no Xcode):

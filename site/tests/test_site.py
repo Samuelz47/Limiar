@@ -113,17 +113,30 @@ class Publicacao(unittest.TestCase):
         preencher.preencher({**FALSOS, "ANDROID_APP_LINKS_SHA256": SHA256_1, "APPLE_TEAM_ID": TEAM_ID}, self.saida)
         aasa = self.saida / ".well-known/apple-app-site-association"
         orig_aasa = aasa.read_text(encoding="utf-8")
-        aasa.write_text(orig_aasa.replace('"/sala/"', '"/*"'), encoding="utf-8")
-        self.assertTrue(verificar.verificar(self.saida))
-        aasa.write_text("nao-e-json", encoding="utf-8")
-        self.assertTrue(verificar.verificar(self.saida))
+        for ruim in (
+            orig_aasa.replace('"/sala/"', '"/*"'),
+            json.dumps({**json.loads(orig_aasa), "webcredentials": {"apps": []}}),
+            json.dumps({"applinks": {**json.loads(orig_aasa)["applinks"], "apps": []}}),
+            json.dumps({"applinks": {"details": [{**json.loads(orig_aasa)["applinks"]["details"][0], "paths": ["/amigo"]}]}}),
+            json.dumps({"applinks": {"details": [{**json.loads(orig_aasa)["applinks"]["details"][0], "components": [{"/": "/amigo"}, {"/": "/amigo/"}, {"/": "/sala"}, {"/": "/sala/"}, {"/": "/extra"}]}]}}),
+            "nao-e-json",
+        ):
+            aasa.write_text(ruim, encoding="utf-8")
+            self.assertTrue(verificar.verificar(self.saida), ruim)
         aasa.write_text(orig_aasa, encoding="utf-8")
         self.assertEqual([], verificar.verificar(self.saida))
 
         al = self.saida / ".well-known/assetlinks.json"
         orig_al = al.read_text(encoding="utf-8")
-        al.write_text(orig_al.replace("tech.mastsoft.limiar", "outro.app"), encoding="utf-8")
-        self.assertTrue(verificar.verificar(self.saida))
+        base_al = json.loads(orig_al)
+        for ruim in (
+            orig_al.replace("tech.mastsoft.limiar", "outro.app"),
+            json.dumps([{**base_al[0], "extra": 1}]),
+            json.dumps([{**base_al[0], "target": {**base_al[0]["target"], "extra": 1}}]),
+            "nao-e-json",
+        ):
+            al.write_text(ruim, encoding="utf-8")
+            self.assertTrue(verificar.verificar(self.saida), ruim)
         al.write_text(orig_al, encoding="utf-8")
         self.assertEqual([], verificar.verificar(self.saida))
 

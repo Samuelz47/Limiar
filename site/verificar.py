@@ -91,9 +91,13 @@ def _verificar_assetlinks(nome, texto):
     if not isinstance(dados, list) or len(dados) != 1 or not isinstance(dados[0], dict):
         return [f"{nome}: estrutura inesperada (esperada lista com 1 item)"]
     item = dados[0]
+    if set(item.keys()) != {"relation", "target"}:
+        return [f"{nome}: chaves inesperadas no item"]
     target = item.get("target")
     if item.get("relation") != ["delegate_permission/common.handle_all_urls"] or not isinstance(target, dict):
         return [f"{nome}: relation ou target fora do padrão do Android App Links"]
+    if set(target.keys()) != {"namespace", "package_name", "sha256_cert_fingerprints"}:
+        return [f"{nome}: chaves inesperadas em target"]
     if target.get("namespace") != "android_app" or target.get("package_name") != PACOTE_APP:
         return [f"{nome}: pacote diferente de {PACOTE_APP}"]
     prints = target.get("sha256_cert_fingerprints")
@@ -109,11 +113,17 @@ def _verificar_aasa(nome, texto):
         dados = json.loads(texto)
     except ValueError:
         return [f"{nome}: JSON inválido"]
-    applinks = dados.get("applinks") if isinstance(dados, dict) else None
-    details = applinks.get("details") if isinstance(applinks, dict) else None
+    if not isinstance(dados, dict) or set(dados.keys()) != {"applinks"}:
+        return [f"{nome}: chaves inesperadas na raiz (esperado só applinks)"]
+    applinks = dados.get("applinks")
+    if not isinstance(applinks, dict) or set(applinks.keys()) != {"details"}:
+        return [f"{nome}: chaves inesperadas em applinks (esperado só details)"]
+    details = applinks.get("details")
     if not isinstance(details, list) or len(details) != 1 or not isinstance(details[0], dict):
         return [f"{nome}: applinks.details fora do padrão"]
     det = details[0]
+    if set(det.keys()) != {"appIDs", "components"}:
+        return [f"{nome}: chaves inesperadas em applinks.details[0]"]
     app_ids = det.get("appIDs")
     if not isinstance(app_ids, list) or len(app_ids) != 1 or not isinstance(app_ids[0], str) or not APPLE_APP_ID_RE.fullmatch(app_ids[0]):
         return [f"{nome}: appIDs fora do formato <TEAM_ID>.{PACOTE_APP}"]

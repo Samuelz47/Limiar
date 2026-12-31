@@ -3,6 +3,8 @@
 #
 #   ./smoke-site.sh                        # limiar.mastsoft.tech
 #   ./smoke-site.sh outro.dominio
+#   EXPECT_ANDROID_APP_LINKS=1 ./smoke-site.sh        # exige /.well-known/assetlinks.json 200
+#   EXPECT_APPLE_UNIVERSAL_LINKS=1 ./smoke-site.sh    # exige /.well-known/apple-app-site-association 200
 #
 # Teste local (site/test-site.sh): CACERT=<raiz.pem> RESOLVE=<ip da borda> ./smoke-site.sh
 # Nunca mostra o conteúdo das páginas: os Termos levam documento e endereço do vendedor.
@@ -78,10 +80,10 @@ if grep -qxE 'google\.com, pub-[0-9]{16}, DIRECT, f08c47fec0942fa0' "$tmp/body" 
 else
   fail "/app-ads.txt" "linha fora do formato do Google ou com o ID de teste"
 fi
-well_known() { # caminho, trecho esperado quando publicado
+well_known() { # caminho, trecho esperado quando publicado, exigido (0|1)
   local sobra
   fetch "$base$1"
-  if [[ $status == 404 && ${EXPECT_APP_LINKS:-0} != 1 ]]; then
+  if [[ $status == 404 && $3 != 1 ]]; then
     ok "$1: 404 (assinatura ainda não preenchida)"
     return 0
   fi
@@ -93,8 +95,8 @@ well_known() { # caminho, trecho esperado quando publicado
   done
   ok "$1: 200 (application/json)"
 }
-well_known "/.well-known/assetlinks.json" '"tech.mastsoft.limiar"'
-well_known "/.well-known/apple-app-site-association" '"/amigo"'
+well_known "/.well-known/assetlinks.json" '"tech.mastsoft.limiar"' "${EXPECT_ANDROID_APP_LINKS:-0}"
+well_known "/.well-known/apple-app-site-association" '"/amigo"' "${EXPECT_APPLE_UNIVERSAL_LINKS:-0}"
 page "endereço desconhecido" /nao-existe-smoke 404 text/html 'href="/"'
 security_headers 404
 page "a api não atende neste domínio (/health)" /health 404 text/html 'href="/"'
