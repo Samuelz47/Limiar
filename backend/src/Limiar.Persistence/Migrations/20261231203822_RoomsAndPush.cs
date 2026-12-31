@@ -62,6 +62,7 @@ namespace Limiar.Persistence.Migrations
                     owner = table.Column<Guid>(type: "uuid", nullable: false),
                     member_id = table.Column<Guid>(type: "uuid", nullable: false),
                     peer = table.Column<Guid>(type: "uuid", nullable: false),
+                    entered = table.Column<bool>(type: "boolean", nullable: false),
                     created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     expires_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
@@ -110,6 +111,26 @@ namespace Limiar.Persistence.Migrations
                     table.ForeignKey(
                         name: "room_invites_host_fkey",
                         column: x => x.host,
+                        principalTable: "users",
+                        principalColumn: "id");
+                });
+
+            migrationBuilder.CreateTable(
+                name: "room_quotas",
+                columns: table => new
+                {
+                    user_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    since = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    rooms = table.Column<int>(type: "integer", nullable: false),
+                    links = table.Column<int>(type: "integer", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("room_quotas_pkey", x => x.user_id);
+                    table.CheckConstraint("ck_room_quota", "rooms >= 0 AND links >= 0");
+                    table.ForeignKey(
+                        name: "room_quotas_user_id_fkey",
+                        column: x => x.user_id,
                         principalTable: "users",
                         principalColumn: "id");
                 });
@@ -184,6 +205,11 @@ namespace Limiar.Persistence.Migrations
                 columns: new[] { "host", "created_at" });
 
             migrationBuilder.CreateIndex(
+                name: "ix_room_quotas_since",
+                table: "room_quotas",
+                column: "since");
+
+            migrationBuilder.CreateIndex(
                 name: "ix_mutes_peer",
                 table: "social_mutes",
                 column: "peer");
@@ -209,6 +235,9 @@ namespace Limiar.Persistence.Migrations
 
             migrationBuilder.DropTable(
                 name: "room_invites");
+
+            migrationBuilder.DropTable(
+                name: "room_quotas");
 
             migrationBuilder.DropTable(
                 name: "social_mutes");

@@ -766,6 +766,10 @@ namespace Limiar.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<bool>("Entered")
+                        .HasColumnType("boolean")
+                        .HasColumnName("entered");
+
                     b.Property<DateTimeOffset>("ExpiresAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at");
@@ -853,6 +857,36 @@ namespace Limiar.Persistence.Migrations
                             t.HasCheckConstraint("ck_invite_outcome", "outcome IN ('accepted','declined','canceled')");
 
                             t.HasCheckConstraint("ck_invite_pair", "host <> guest");
+                        });
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.SocialModel+RoomQuota", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<int>("Links")
+                        .HasColumnType("integer")
+                        .HasColumnName("links");
+
+                    b.Property<int>("Rooms")
+                        .HasColumnType("integer")
+                        .HasColumnName("rooms");
+
+                    b.Property<DateTimeOffset>("Since")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("since");
+
+                    b.HasKey("UserId")
+                        .HasName("room_quotas_pkey");
+
+                    b.HasIndex("Since")
+                        .HasDatabaseName("ix_room_quotas_since");
+
+                    b.ToTable("room_quotas", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_room_quota", "rooms >= 0 AND links >= 0");
                         });
                 });
 
@@ -1611,6 +1645,16 @@ namespace Limiar.Persistence.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("room_invites_host_fkey");
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.SocialModel+RoomQuota", b =>
+                {
+                    b.HasOne("Limiar.Persistence.User", null)
+                        .WithOne()
+                        .HasForeignKey("Limiar.Persistence.SocialModel+RoomQuota", "UserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("room_quotas_user_id_fkey");
                 });
 
             modelBuilder.Entity("Limiar.Persistence.SocialModel+SocialHistory", b =>

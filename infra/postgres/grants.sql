@@ -24,6 +24,7 @@ GRANT INSERT, SELECT (reporter, subject, created_at) ON social_reports TO limiar
 -- de denunciar dependem deles.
 GRANT SELECT, INSERT, UPDATE (expires_at) ON room_encounters TO limiar_app;
 GRANT SELECT, INSERT, UPDATE (outcome, closed_at) ON room_invites TO limiar_app;
+GRANT SELECT, INSERT, UPDATE (since, rooms, links) ON room_quotas TO limiar_app;
 GRANT SELECT, INSERT, DELETE ON social_mutes TO limiar_app;
 GRANT SELECT, INSERT, UPDATE (invites_enabled, show_nickname) ON push_preferences TO limiar_app;
 GRANT SELECT, INSERT, DELETE, UPDATE (user_id, platform, environment, device_hash, last_used_at) ON push_devices TO limiar_app;

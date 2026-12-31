@@ -9,11 +9,14 @@ namespace Limiar.Persistence;
 /// <summary>Números provisórios da sala, dos convites e do push (03 §3.11), por configuração.</summary>
 public sealed record RoomLimits(int IdleMinutes = 10, int LinkMinutes = 60, int InviteMinutes = 10, int InviteCooldownMinutes = 10,
     int InvitesPerPairPerDay = 3, int InvitesPerHour = 20, int MemberDays = 30, int EncountersPerDay = 500, int Devices = 5,
-    int DeviceDays = 60, int RefreshSeconds = 5);
+    int DeviceDays = 60, int RefreshSeconds = 5, int MaxRooms = 1000, int PeoplePerRoom = 50, int RoomsPerDay = 50, int LinksPerDay = 100);
 
-/// <summary>Uma conta como a sala a lê do banco, com os bloqueios entre ela e quem pede.</summary>
+/// <summary>
+/// Uma conta como a sala a lê do banco, com os bloqueios entre ela e quem pede. <c>Devices</c>: o hash, em hexadecimal, do aparelho do
+/// cadastro e dos que têm sessão viva.
+/// </summary>
 public sealed record RoomPerson(Guid User, string? Nickname, string AvatarSku, bool Active, bool Suspended, bool RulesAccepted,
-    bool BlockedByMe, bool BlocksMe)
+    bool BlockedByMe, bool BlocksMe, string[] Devices)
 {
     /// <summary>Pode estar numa sala.</summary>
     public bool Ok => Active && !Suspended;
@@ -33,15 +36,22 @@ public sealed record StoredPushDevice(Guid Id, Guid User, string Platform, strin
 
 /// <summary>
 /// 03 §3.11: o que a sala de espera guarda e relê no banco. A sala em si fica na memória da api; aqui ficam os convites e seus limites,
-/// quem esteve com quem, o silêncio e os aparelhos. Toda escrita trava as contas em ordem de id, como em §3.10.6. Nada toca ficha.
+/// quem esteve com quem, o silêncio e os aparelhos. Toda escrita trava as contas em ordem de id, como em §3.10.6, e desiste em
+/// <see cref="LockWait"/> (<c>55P03</c>): quem chama pode estar segurando uma sala. Nada toca ficha.
 /// </summary>
 public sealed class PgRoomStore(NpgsqlDataSource db, RoomLimits limits, TimeProvider clock)
 {
+    /// <summary>Quanto uma escrita da sala espera por linha travada por outra transação (SEC-S1-82).</summary>
+    public const string LockWait = "2s";
+
     private const string PeopleSql = """
         SELECT u.id, u.nickname, coalesce(c.sku, 'avatar_fox'), u.status = 'active', coalesce(u.social_suspended_until > @now, false),
                u.rules_accepted_at IS NOT NULL,
                EXISTS (SELECT FROM user_blocks WHERE blocker = @me AND blocked = u.id),
-               EXISTS (SELECT FROM user_blocks WHERE blocker = u.id AND blocked = @me)
+               EXISTS (SELECT FROM user_blocks WHERE blocker = u.id AND blocked = @me),
+               ARRAY(SELECT u.device_hash WHERE u.device_hash IS NOT NULL UNION
+                     SELECT t.device_hash FROM refresh_tokens t WHERE t.user_id = u.id AND t.revoked_at IS NULL AND t.expires_at > now()
+                       AND t.device_hash IS NOT NULL)
           FROM users u LEFT JOIN user_equipped e ON e.user_id = u.id LEFT JOIN cosmetics c ON c.id = e.avatar_id
          WHERE u.id = ANY(@ids)
         """;
@@ -74,7 +84,7 @@ public sealed class PgRoomStore(NpgsqlDataSource db, RoomLimits limits, TimeProv
         var people = new Dictionary<Guid, RoomPerson>();
         while (await r.ReadAsync(ct))
             people[r.GetGuid(0)] = new(r.GetGuid(0), r.IsDBNull(1) ? null : r.GetString(1), r.GetString(2), r.GetBoolean(3), r.GetBoolean(4),
-                r.GetBoolean(5), r.GetBoolean(6), r.GetBoolean(7));
+                r.GetBoolean(5), r.GetBoolean(6), r.GetBoolean(7), [.. r.GetFieldValue<byte[][]>(8).Select(Convert.ToHexString)]);
         return people;
     }
 
@@ -84,7 +94,7 @@ public sealed class PgRoomStore(NpgsqlDataSource db, RoomLimits limits, TimeProv
         var conn = await db.OpenConnectionAsync(ct);
         try
         {
-            var tx = await conn.BeginTransactionAsync(ct);
+            var tx = await BeginAsync(conn, ct);
             Guid[] ids = [.. members.Append(me).Distinct()];
             await ExecAsync(conn, tx, "SELECT 1 FROM users WHERE id = ANY(@ids) ORDER BY id FOR NO KEY UPDATE", ct, P("ids", ids));
             return new Entry(this, conn, tx, me, await PeopleAsync(conn, tx, me, ids, ct));
@@ -111,26 +121,33 @@ public sealed class PgRoomStore(NpgsqlDataSource db, RoomLimits limits, TimeProv
         public async Task<OpenInvite?> InviteAsync(Guid id, CancellationToken ct) =>
             (await _store.InvitesAsync(_conn, _tx, _me, id, ct)).SingleOrDefault();
 
-        /// <summary>Teto de encontros por dia: sem ele, entrar e sair em ciclo faria a tabela crescer sem fim.</summary>
+        /// <summary>
+        /// Teto por dia dos encontros que as entradas <b>desta conta</b> gravaram: sem ele, entrar e sair em ciclo faria a tabela crescer
+        /// sem fim. O que visitas gravam para quem já estava na sala não conta para ela (SEC-S1-85).
+        /// </summary>
         public async Task<bool> TooManyAsync(CancellationToken ct) => await ScalarAsync<long>(_conn, _tx,
-            "SELECT count(*) FROM room_encounters WHERE owner = @me AND created_at > @day", ct,
+            "SELECT count(*) FROM room_encounters WHERE owner = @me AND entered AND created_at > @day", ct,
             P("me", _me), P("day", _store.Now.AddDays(-1))) >= _store.Limits.EncountersPerDay;
 
-        /// <summary>Grava quem esteve com quem, dos dois lados, e fecha o convite usado. Sem cancelamento: a memória muda logo depois.</summary>
-        public async Task CommitAsync(Guid myMemberId, IReadOnlyList<(Guid User, Guid MemberId)> others, Guid? invite)
+        /// <summary>
+        /// Grava quem esteve com quem, dos dois lados, e fecha o convite usado; <c>false</c> se ele já tinha desfecho, e nada fica.
+        /// Sem cancelamento: a memória muda logo depois.
+        /// </summary>
+        public async Task<bool> CommitAsync(Guid myMemberId, IReadOnlyList<(Guid User, Guid MemberId)> others, Guid? invite)
         {
             var now = _store.Now;
+            if (invite is { } id && await ExecAsync(_conn, _tx,
+                    "UPDATE room_invites SET outcome = 'accepted', closed_at = @now WHERE id = @id AND outcome IS NULL",
+                    CancellationToken.None, P("id", id), P("now", now)) == 0) return false;
             await ExecAsync(_conn, _tx, """
-                INSERT INTO room_encounters(owner, member_id, peer, created_at, expires_at)
-                SELECT @me, o.member, o.usr, @now, @until FROM unnest(@users, @members) AS o(usr, member)
-                UNION ALL SELECT o.usr, @mine, @me, @now, @until FROM unnest(@users, @members) AS o(usr, member)
+                INSERT INTO room_encounters(owner, member_id, peer, entered, created_at, expires_at)
+                SELECT @me, o.member, o.usr, true, @now, @until FROM unnest(@users, @members) AS o(usr, member)
+                UNION ALL SELECT o.usr, @mine, @me, false, @now, @until FROM unnest(@users, @members) AS o(usr, member)
                 ON CONFLICT (owner, member_id) DO UPDATE SET expires_at = excluded.expires_at
                 """, CancellationToken.None, P("me", _me), P("mine", myMemberId), P("users", others.Select(x => x.User).ToArray()),
                 P("members", others.Select(x => x.MemberId).ToArray()), P("now", now), P("until", now.AddDays(_store.Limits.MemberDays)));
-            if (invite is { } id)
-                await ExecAsync(_conn, _tx, "UPDATE room_invites SET outcome = 'accepted', closed_at = @now WHERE id = @id",
-                    CancellationToken.None, P("id", id), P("now", now));
             await _tx.CommitAsync(CancellationToken.None);
+            return true;
         }
 
         public async ValueTask DisposeAsync()
@@ -143,6 +160,32 @@ public sealed class PgRoomStore(NpgsqlDataSource db, RoomLimits limits, TimeProv
     private DateTimeOffset Now => clock.GetUtcNow();
     private RoomLimits Limits => limits;
 
+    private static async Task<NpgsqlTransaction> BeginAsync(NpgsqlConnection conn, CancellationToken ct)
+    {
+        var tx = await conn.BeginTransactionAsync(ct);
+        await ExecAsync(conn, tx, $"SET LOCAL lock_timeout = '{LockWait}'", ct);
+        return tx;
+    }
+
+    /// <summary>
+    /// Conta uma sala ou um link novo no dia de quem é anfitrião (SEC-S1-85): <c>false</c> se passou do teto, nulo se a conta não está
+    /// ativa. Uma linha por conta, com janela de 24 h a partir do primeiro uso; reiniciar a api não a zera.
+    /// </summary>
+    public async Task<bool?> UseQuotaAsync(Guid user, int rooms, int links, CancellationToken ct)
+    {
+        var saved = false;
+        var active = await WriteAsync(user, async (conn, tx) => saved = await ExecAsync(conn, tx, """
+            INSERT INTO room_quotas AS q (user_id, since, rooms, links) VALUES (@u, @now, @r, @l)
+            ON CONFLICT (user_id) DO UPDATE SET
+              since = CASE WHEN q.since <= @day THEN excluded.since ELSE q.since END,
+              rooms = CASE WHEN q.since <= @day THEN 0 ELSE q.rooms END + excluded.rooms,
+              links = CASE WHEN q.since <= @day THEN 0 ELSE q.links END + excluded.links
+            WHERE q.since <= @day OR q.rooms + excluded.rooms <= @maxRooms AND q.links + excluded.links <= @maxLinks
+            """, ct, P("u", user), P("now", Now), P("day", Now.AddDays(-1)), P("r", rooms), P("l", links),
+            P("maxRooms", limits.RoomsPerDay), P("maxLinks", limits.LinksPerDay)) > 0, ct);
+        return active ? saved : null;
+    }
+
     // ------------------------------------------------------------------ convites
 
     /// <summary>
@@ -152,7 +195,7 @@ public sealed class PgRoomStore(NpgsqlDataSource db, RoomLimits limits, TimeProv
     public async Task<(InviteStatus Status, (Guid Id, Guid Guest)? Delivered)> InviteAsync(Guid host, Guid friendId, Guid roomId, Guid[] excluded, CancellationToken ct)
     {
         await using var conn = await db.OpenConnectionAsync(ct);
-        await using var tx = await conn.BeginTransactionAsync(ct);
+        await using var tx = await BeginAsync(conn, ct);
         async Task<Guid?> Resolve() => await ScalarAsync<object?>(conn, tx, PgSocialStore.FriendLookup, ct, P("key", friendId), P("me", host)) as Guid?;
 
         var guest = await Resolve(); // só para a ordem das travas
@@ -203,22 +246,22 @@ public sealed class PgRoomStore(NpgsqlDataSource db, RoomLimits limits, TimeProv
         return list;
     }
 
-    public async Task DeclineAsync(Guid guest, Guid id, CancellationToken ct)
-    {
-        await using var conn = await db.OpenConnectionAsync(ct);
-        await ExecAsync(conn, null, """
+    /// <summary><c>false</c>: a conta não está ativa. Com ela travada, recusar e aceitar ao mesmo tempo têm um só desfecho.</summary>
+    public Task<bool> DeclineAsync(Guid guest, Guid id, CancellationToken ct) =>
+        WriteAsync(guest, (conn, tx) => ExecAsync(conn, tx, """
             UPDATE room_invites SET outcome = 'declined', closed_at = @now
              WHERE id = @id AND guest = @g AND delivered AND outcome IS NULL AND expires_at > @now
-            """, ct, P("id", id), P("g", guest), P("now", Now));
-    }
+            """, ct, P("id", id), P("g", guest), P("now", Now)), ct);
 
     /// <summary>O anfitrião deixou a sala.</summary>
     public async Task CancelInvitesAsync(Guid host, CancellationToken ct)
     {
         await using var conn = await db.OpenConnectionAsync(ct);
-        await ExecAsync(conn, null, """
+        await using var tx = await BeginAsync(conn, ct);
+        await ExecAsync(conn, tx, """
             UPDATE room_invites SET outcome = 'canceled', closed_at = @now WHERE host = @h AND delivered AND outcome IS NULL AND expires_at > @now
             """, ct, P("h", host), P("now", Now));
+        await tx.CommitAsync(ct);
     }
 
     // ------------------------------------------------------------------ push
@@ -263,11 +306,9 @@ public sealed class PgRoomStore(NpgsqlDataSource db, RoomLimits limits, TimeProv
         return saved;
     }
 
-    public async Task RemoveDeviceAsync(Guid user, string token, CancellationToken ct)
-    {
-        await using var conn = await db.OpenConnectionAsync(ct);
-        await ExecAsync(conn, null, "DELETE FROM push_devices WHERE token_hash = @h AND user_id = @u", ct, P("h", HashOf(token)), P("u", user));
-    }
+    /// <summary><c>false</c>: a conta não está ativa.</summary>
+    public Task<bool> RemoveDeviceAsync(Guid user, string token, CancellationToken ct) => WriteAsync(user, (conn, tx) =>
+        ExecAsync(conn, tx, "DELETE FROM push_devices WHERE token_hash = @h AND user_id = @u", ct, P("h", HashOf(token)), P("u", user)), ct);
 
     /// <summary>A loja recusou o token: apaga só o registro que foi usado no envio.</summary>
     public async Task DropDeviceAsync(StoredPushDevice device, CancellationToken ct)
@@ -301,7 +342,7 @@ public sealed class PgRoomStore(NpgsqlDataSource db, RoomLimits limits, TimeProv
     private async Task<bool> WriteAsync(Guid user, Func<NpgsqlConnection, NpgsqlTransaction, Task> write, CancellationToken ct)
     {
         await using var conn = await db.OpenConnectionAsync(ct);
-        await using var tx = await conn.BeginTransactionAsync(ct);
+        await using var tx = await BeginAsync(conn, ct);
         if (await PgAuthStore.LockUserAsync(conn, tx, user, ct) is not { Active: true }) return false;
         await write(conn, tx);
         await tx.CommitAsync(ct);

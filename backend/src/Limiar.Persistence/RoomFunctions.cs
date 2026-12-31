@@ -12,6 +12,7 @@ internal static class RoomFunctions
           DELETE FROM room_invites WHERE host = p_user OR guest = p_user;
           PERFORM 1 FROM social_mutes WHERE owner = p_user OR peer = p_user ORDER BY owner, peer FOR UPDATE;
           DELETE FROM social_mutes WHERE owner = p_user OR peer = p_user;
+          DELETE FROM room_quotas WHERE user_id = p_user;
           DELETE FROM push_preferences WHERE user_id = p_user;
           DELETE FROM push_devices WHERE user_id = p_user;
         """);
@@ -22,6 +23,8 @@ internal static class RoomFunctions
             SELECT owner, member_id FROM room_encounters WHERE expires_at <= now() ORDER BY expires_at LIMIT p_batch FOR UPDATE SKIP LOCKED);
           DELETE FROM room_invites WHERE id IN (
             SELECT id FROM room_invites WHERE created_at < now() - interval '24 hours' ORDER BY created_at LIMIT p_batch FOR UPDATE SKIP LOCKED);
+          DELETE FROM room_quotas WHERE user_id IN (
+            SELECT user_id FROM room_quotas WHERE since < now() - interval '24 hours' ORDER BY since LIMIT p_batch FOR UPDATE SKIP LOCKED);
           DELETE FROM push_devices WHERE id IN (
             SELECT id FROM push_devices WHERE last_used_at < now() - interval '1440 hours' ORDER BY last_used_at LIMIT p_batch FOR UPDATE SKIP LOCKED);
           DELETE FROM friend_requests WHERE id IN (

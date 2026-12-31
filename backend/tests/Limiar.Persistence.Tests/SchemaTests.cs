@@ -82,6 +82,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "room_invites", "ck_invite_delivered", "guest IS NOT NULL OR NOT delivered" },
         { "room_invites", "ck_invite_outcome", "outcome = ANY (ARRAY['accepted','declined','canceled'])" },
         { "room_invites", "ck_invite_closed", "(outcome IS NULL) = (closed_at IS NULL)" },
+        { "room_quotas", "ck_room_quota", "rooms >= 0 AND links >= 0" },
         { "social_mutes", "ck_mute_pair", "owner <> peer" },
         { "push_devices", "ck_push_platform", "platform = ANY (ARRAY['android','ios'])" },
         { "push_devices", "ck_push_environment", "platform = 'ios'" },
@@ -432,6 +433,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         var latest = await Source();
         // Os trechos entram por troca de texto: um que não casasse sumiria calado.
         foreach (var part in new[] { "DELETE FROM room_encounters WHERE owner", "DELETE FROM room_invites WHERE host", "DELETE FROM social_mutes",
+            "DELETE FROM room_quotas WHERE user_id = p_user", "DELETE FROM room_quotas WHERE user_id IN",
             "DELETE FROM push_preferences", "DELETE FROM push_devices WHERE user_id", "DELETE FROM room_encounters WHERE (owner", "DELETE FROM room_invites WHERE id",
             "DELETE FROM push_devices WHERE id", "DELETE FROM friend_requests WHERE id", "DELETE FROM friend_codes", "DELETE FROM social_moderation", "purchase_admin" })
             Assert.Contains(part, latest);
@@ -464,7 +466,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
             "restore_releases", "server_heartbeat", // P-572 (D-214)
             "users", "wallets",
             "social_history", "friend_codes", "friend_requests", "friendships", "user_blocks", "social_reports", "social_moderation",
-            "room_encounters", "room_invites", "social_mutes", "push_preferences", "push_devices", // S1-T12 (D-325)
+            "room_encounters", "room_invites", "room_quotas", "social_mutes", "push_preferences", "push_devices", // S1-T12 (D-325)
             "house_ledger", "wallet_operations", // M4-T2 (D-051)
             "signup_marks", // M4-T33 (D-177)
             "purchase_intents", "purchases", "purchase_settings", // M4-T39 (D-208)
@@ -494,7 +496,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "friendships", "first_user", "users" }, { "friendships", "second_user", "users" },
         { "user_blocks", "blocker", "users" }, { "user_blocks", "blocked", "users" },
         { "social_reports", "reporter", "users" }, { "social_reports", "subject", "users" }, { "social_moderation", "subject", "users" },
-        { "room_encounters", "owner", "users" }, { "room_encounters", "peer", "users" }, { "room_invites", "host", "users" },
+        { "room_encounters", "owner", "users" }, { "room_encounters", "peer", "users" }, { "room_invites", "host", "users" }, { "room_quotas", "user_id", "users" },
         { "room_invites", "guest", "users" }, { "social_mutes", "owner", "users" }, { "social_mutes", "peer", "users" },
         { "push_preferences", "user_id", "users" }, { "push_devices", "user_id", "users" },
         { "auth_identities", "user_id", "users" }, { "refresh_tokens", "user_id", "users" }, { "wallets", "user_id", "users" },

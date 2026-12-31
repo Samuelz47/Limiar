@@ -16,9 +16,10 @@ internal static class SocialModel
         DateTimeOffset? Until, string? Nickname, string Operator, string Reason, DateTimeOffset CreatedAt);
 
     // Sala de espera, convite e push (03 §3.11.4).
-    private sealed record RoomEncounter(Guid Owner, Guid MemberId, Guid Peer, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt);
+    private sealed record RoomEncounter(Guid Owner, Guid MemberId, Guid Peer, bool Entered, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt);
     private sealed record RoomInvite(Guid Id, Guid RoomId, Guid Host, Guid? Guest, bool Delivered, string? Outcome,
         DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? ClosedAt);
+    private sealed record RoomQuota(Guid UserId, DateTimeOffset Since, int Rooms, int Links);
     private sealed record SocialMute(Guid Owner, Guid Peer);
     private sealed record PushPreference(Guid UserId, bool InvitesEnabled, bool ShowNickname);
     private sealed record PushDevice(Guid Id, Guid UserId, string Platform, string Environment, string Token, byte[] TokenHash,
@@ -52,6 +53,15 @@ internal static class SocialModel
             e.HasIndex(x => new { x.Host, x.CreatedAt }).HasDatabaseName("ix_invites_host");
             e.HasIndex(x => new { x.Guest, x.ExpiresAt }).HasDatabaseName("ix_invites_guest");
             e.HasIndex(x => x.CreatedAt).HasDatabaseName("ix_invites_created");
+        });
+        // Salas e links do dia de cada anfitrião, numa linha só (SEC-S1-85).
+        mb.Entity<RoomQuota>(e =>
+        {
+            e.ToTable("room_quotas", t => t.HasCheckConstraint("ck_room_quota", "rooms >= 0 AND links >= 0"));
+            e.HasKey(x => x.UserId);
+            e.Property(x => x.UserId).ValueGeneratedNever();
+            e.HasOne<User>().WithOne().HasForeignKey<RoomQuota>(x => x.UserId).OnDelete(DeleteBehavior.NoAction);
+            e.HasIndex(x => x.Since).HasDatabaseName("ix_room_quotas_since");
         });
         mb.Entity<SocialMute>(e =>
         {
