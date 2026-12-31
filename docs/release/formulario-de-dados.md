@@ -122,6 +122,8 @@ Só atualizar no Play Console quando o build enviado tiver os recursos ativos:
 
 Também confira a **privacy manifest** (`PrivacyInfo.xcprivacy`) que o SDK da Google traz no framework, e a do app, no primeiro build.
 
+**Câmera (S1-T17):** o `Info.plist` traz `NSCameraUsageDescription`, usada só para ler o QR de amizade ou de sala quando o jogador toca em `Ler QR`. A leitura é feita no aparelho pelo AVFoundation, sem guardar nem enviar imagem, então **não muda o rótulo** (câmera e fotos seguem "não coleta"). A chave fica no build mesmo com `Social:Enabled = false`: se a revisão da Apple perguntar pela câmera sem ver o botão, explicar nas notas da revisão que o recurso está desligado no servidor.
+
 ### O que muda na App Store quando o lote S1 entrar no build / ligar
 
 Só atualizar no App Store Connect quando o build enviado tiver os recursos ativos:
@@ -146,7 +148,7 @@ Lidas do APK de release que o `ci-mobile` compila (IDs fictícios; D-221). A lis
 | `android.permission.ACCESS_ADSERVICES_AD_ID`, `_ATTRIBUTION`, `_TOPICS` | `play-services-ads-api` (Privacy Sandbox) | atribuição e tópicos de anúncio em aparelhos com a API | ficam. Aparecem no formulário via "Dispositivo ou outros IDs" e "Interações no app" |
 | `android.permission.WAKE_LOCK` | `play-services-measurement-sdk-api` 20.1.2 e `work-runtime` 2.7.0 (trazidos pelo SDK de anúncios) | manter o processador acordado em tarefa de segundo plano dos kits; o código do app não usa | fica (P-676); permissão normal, sem aviso ao jogador |
 | `android.permission.FOREGROUND_SERVICE` | `work-runtime` 2.7.0 (WorkManager, trazido pelo SDK de anúncios) | serviço em primeiro plano do WorkManager; o código do app não usa | fica (P-676); conferir se o Play Console pede declaração |
-| `android.permission.CAMERA` | app (S1-T17) | ler o QR de amizade e de sala, só quando o jogador toca em `Ler QR` | fica; permissão pedida no toque, leitura no aparelho com o ZXing, sem guardar nem enviar imagem. Continua "não coleta" câmera nem fotos |
+| `android.permission.CAMERA` | app e `zxing-android-embedded` 4.3.0 (S1-T17) | ler o QR de amizade e de sala, só quando o jogador toca em `Ler QR` | fica; permissão pedida no toque, leitura no aparelho com o ZXing, sem guardar nem enviar imagem. Continua "não coleta" câmera nem fotos |
 | `tech.mastsoft.limiar.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | `androidx.core` | permissão do próprio app, declarada e usada por ele, que impede outros apps de falar com receivers internos | fica; não é coleta de dado |
 
 **No APK não há:** permissão de localização (apesar de o `billing` trazer o `play-services-location`), `ACCESS_ADSERVICES_CUSTOM_AUDIENCE` (a versão anterior desta tabela a listava) nem `RECEIVE_BOOT_COMPLETED` (o `play-services-ads-api` a remove do WorkManager).
@@ -208,6 +210,7 @@ No Play, o público-alvo declarado em "Público-alvo e conteúdo" é **somente 1
 ## Changelog
 | Data | ID | Resumo | Autor |
 |---|---|---|---|
+| 2026-12-31 | D-328 | Câmera do leitor de QR (S1-T17): §5 cita também o `zxing-android-embedded` 4.3.0 e §4 explica a `NSCameraUsageDescription` (SEC-S1-104) | Dev Full Stack |
 | 2026-12-31 | S1-T9a | Proposta do lote S1 (desligado e sem data): o que muda nos formulários das lojas para nick, relações sociais, denúncias, decisões de moderação, token de notificação (APNs/FCM), permissões `POST_NOTIFICATIONS` e `com.google.android.c2dm.permission.RECEIVE` (S1-T13) e reavaliação do questionário de classificação (§6) | Dev Full Stack |
 | 2026-12-29 | D-294 | §6: "os usuários interagem" separada por loja (Play: **Não**, com a fonte; Apple: sem conteúdo de usuário nem mensagens) e a classificação que saiu no Play: ClassInd 14, PEGI 18, Coreia do Sul bloqueada; público-alvo 18+, sem a opção de restringir menores (M4-T53, P-926) | Mobile & Game Feel Dev (decisão do PO) |
 | 2026-12-26 | D-232 | §2, linha das compras: quem apresentou a compra em dúvida (P-720); respostas das lojas iguais | Game Designer & Economista |
