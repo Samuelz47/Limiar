@@ -2,6 +2,8 @@
 /// Sem configuração no build, tudo aqui responde "indisponível", sem erro.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 
 enum PushPermission {
@@ -75,6 +77,10 @@ const MethodChannel kPushChannel = MethodChannel('limiar/push');
 class ChannelPushPlatform implements PushPlatform {
   const ChannelPushPlatform();
 
+  /// Sem rede, a Apple e o Google podem nunca responder. Um token atrasado chega por
+  /// [PushEvent.tokenChanged].
+  static const _providerTimeout = Duration(seconds: 20);
+
   @override
   void listen(void Function(PushEvent event)? onEvent) {
     kPushChannel.setMethodCallHandler(
@@ -99,10 +105,11 @@ class ChannelPushPlatform implements PushPlatform {
 
   @override
   Future<PushDeviceToken?> token() async =>
-      PushDeviceToken.parse(await _invoke('token'));
+      PushDeviceToken.parse(await _invoke('token', timeout: _providerTimeout));
 
   @override
-  Future<bool> deleteToken() async => await _invoke('deleteToken') == true;
+  Future<bool> deleteToken() async =>
+      await _invoke('deleteToken', timeout: _providerTimeout) == true;
 
   @override
   Future<Object?> takeTap() => _invoke('takeTap');
@@ -112,9 +119,12 @@ class ChannelPushPlatform implements PushPlatform {
       PushPermission.unavailable;
 
   /// Falha do canal vira null: o texto do erro nativo não sobe.
-  static Future<Object?> _invoke(String method) async {
+  static Future<Object?> _invoke(String method, {Duration? timeout}) async {
     try {
-      return await kPushChannel.invokeMethod<Object?>(method);
+      final reply = kPushChannel.invokeMethod<Object?>(method);
+      return await (timeout == null ? reply : reply.timeout(timeout));
+    } on TimeoutException {
+      return null;
     } on PlatformException {
       return null;
     } on MissingPluginException {

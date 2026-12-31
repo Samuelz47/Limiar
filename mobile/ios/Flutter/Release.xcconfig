@@ -9,3 +9,7 @@
 // (SEC-R121-02, P-196). Esta linha vem **antes** do `#include?` para o arquivo local vencer.
 ADMOB_APP_ID = ca-app-pub-3940256099942544~1458002511
 #include? "AdMob.xcconfig"
+
+// Push (S1-T13), lido por `LimiarPushEnabled` no Info.plist. Só passa a YES junto com a capability
+// Push Notifications no portal da Apple e `aps-environment` em Runner.entitlements.
+LIMIAR_PUSH_ENABLED = NO
