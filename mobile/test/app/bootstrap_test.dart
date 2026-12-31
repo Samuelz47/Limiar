@@ -12,6 +12,17 @@ void main() {
     final services = buildServices(Flavor.prod, store: MemoryTokenStore());
     expect(services.hub, isNull);
     expect(services.auth, isNull);
+    expect(services.social, isNull);
+  });
+
+  test('social (S1-T8): só com servidor e conta guest', () {
+    final services = buildServices(Flavor.staging, store: MemoryTokenStore());
+    expect(services.social!.session, same(services.auth));
+    expect(services.social!.age, same(services.age));
+    expect(
+      buildServices(Flavor.prod, store: MemoryTokenStore()).social,
+      isNull,
+    );
   });
 
   test('staging: hub com conta guest, sem token fixo', () {

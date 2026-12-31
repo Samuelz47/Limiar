@@ -84,6 +84,7 @@ class LobbyScreen extends StatefulWidget {
     this.onRewards,
     this.onShop,
     this.onProfile,
+    this.onFriends,
     this.onSettings,
     this.onClick,
     this.onTutorial,
@@ -103,6 +104,9 @@ class LobbyScreen extends StatefulWidget {
   final VoidCallback? onRewards;
   final VoidCallback? onShop;
   final VoidCallback? onProfile;
+
+  /// Abre Amigos; `null` com o social desligado, e o rodapé fica só com Loja e Recompensas.
+  final VoidCallback? onFriends;
 
   /// Abre o sheet de ajustes.
   final VoidCallback? onSettings;
@@ -285,6 +289,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
                   _Footer(
                     onShop: tap(widget.onShop),
                     onRewards: tap(widget.onRewards),
+                    onFriends: tap(widget.onFriends),
+                    showFriends: widget.onFriends != null,
                   ),
               ],
             );
@@ -652,12 +658,19 @@ class _RangeSelector extends StatelessWidget {
   }
 }
 
-/// Loja e Recompensas, na zona do polegar.
+/// Loja, Recompensas e, com o social ligado, Amigos: na zona do polegar.
 class _Footer extends StatelessWidget {
-  const _Footer({required this.onShop, required this.onRewards});
+  const _Footer({
+    required this.onShop,
+    required this.onRewards,
+    required this.onFriends,
+    required this.showFriends,
+  });
 
   final VoidCallback? onShop;
   final VoidCallback? onRewards;
+  final VoidCallback? onFriends;
+  final bool showFriends;
 
   Widget _item(String icon, String label, VoidCallback? onTap) => Expanded(
     child: ClareiraTap(
@@ -691,6 +704,10 @@ class _Footer extends StatelessWidget {
           _item('loja', 'Loja', onShop),
           Container(width: 2, height: 48, color: line),
           _item('bau', 'Recompensas', onRewards),
+          if (showFriends) ...<Widget>[
+            Container(width: 2, height: 48, color: line),
+            _item('amigos', 'Amigos', onFriends),
+          ],
         ],
       ),
     );

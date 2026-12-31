@@ -28,6 +28,7 @@ Future<void> main() async {
       account: services.account,
       purchases: services.purchases,
       age: services.age,
+      social: services.social,
       tutorial: TutorialStore(),
     ),
   );

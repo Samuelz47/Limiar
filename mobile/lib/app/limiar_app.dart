@@ -14,6 +14,7 @@ import '../core/auth/auth_session.dart';
 import '../core/lifecycle/lifecycle_host.dart';
 import '../core/net/hub_client.dart';
 import '../core/purchases/purchase_coordinator.dart';
+import '../core/social/social_store.dart';
 import '../features/lobby/lobby_flow.dart';
 import '../features/table/fx/juice_settings.dart';
 import '../features/tutorial/tutorial_store.dart';
@@ -37,6 +38,7 @@ class LimiarApp extends StatelessWidget {
     this.purchases,
     this.age,
     this.tutorial,
+    this.social,
   }) : assert(
          hub == null || age != null,
          'com servidor, o jogo só abre depois da checagem de idade',
@@ -70,6 +72,9 @@ class LimiarApp extends StatelessWidget {
 
   /// Idade na abertura (M4-T43, docs/05 §4.9): segura o app inteiro. Obrigatório com [hub].
   final AgeController? age;
+
+  /// Nick e amizades (S1-T8).
+  final SocialServices? social;
 
   @override
   Widget build(BuildContext context) {
@@ -116,6 +121,7 @@ class LimiarApp extends StatelessWidget {
       account: account,
       purchases: purchases,
       tutorial: tutorial,
+      social: social,
     );
     final session = auth;
     if (session == null) return flow(null);

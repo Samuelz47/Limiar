@@ -24,6 +24,8 @@ import '../../core/net/hub_client.dart';
 import '../../core/pixel/pixel.dart';
 import '../../core/purchases/purchase_api.dart';
 import '../../core/purchases/purchase_coordinator.dart';
+import '../../core/social/social_store.dart';
+import '../friends/friends_screen.dart';
 import '../profile/equipped_store.dart';
 import '../profile/licenses_screen.dart';
 import '../profile/profile_api.dart';
@@ -70,7 +72,7 @@ const List<Duration> kCashOutRechecks = <Duration>[
 ];
 
 /// Telas fora da mesa que o lobby abre (M4-T10, P-121).
-enum LobbyPage { lobby, rewards, shop, profile, licenses, tutorial }
+enum LobbyPage { lobby, rewards, shop, profile, licenses, tutorial, friends }
 
 class LobbyFlow extends StatefulWidget {
   const LobbyFlow({
@@ -85,6 +87,7 @@ class LobbyFlow extends StatefulWidget {
     this.purchases,
     this.flavor,
     this.tutorial,
+    this.social,
   });
 
   final HubClient hub;
@@ -101,6 +104,9 @@ class LobbyFlow extends StatefulWidget {
 
   /// Compra de fichas (M4-T40).
   final PurchaseCoordinator? purchases;
+
+  /// Nick e amizades (S1-T8). Só aparece se o servidor disser, no `/api/me`, que está ligado.
+  final SocialServices? social;
 
   /// Só para a regra do vendedor em `prod`; padrão: o do build.
   final Flavor? flavor;
@@ -145,6 +151,10 @@ class _LobbyFlowState extends State<LobbyFlow> {
   RewardsController? _rewards;
   List<RoomConfig> _rooms = kRooms;
   String _displayName = '';
+
+  /// Nick do último `/api/me`, e se ele veio com o social ligado.
+  String? _nickname;
+  bool _social = false;
   LobbyPage _page = LobbyPage.lobby;
   bool _wasInLobby = true;
 
@@ -156,6 +166,9 @@ class _LobbyFlowState extends State<LobbyFlow> {
 
   /// Tela de onde o tutorial foi aberto e para onde ele volta.
   LobbyPage _tutorialReturn = LobbyPage.lobby;
+
+  /// De onde o Perfil foi aberto (lobby ou Amigos) e para onde ele volta.
+  LobbyPage _profileReturn = LobbyPage.lobby;
 
   /// Próxima consulta do saldo depois da volta da mesa e a volta a que ela pertence.
   Timer? _recheck;
@@ -170,6 +183,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
     super.initState();
     _container = ProviderContainer(
       overrides: [
+        socialServicesProvider.overrideWithValue(widget.social),
         juiceSettingsStoreProvider.overrideWithValue(widget.settings),
         if (widget.sfxBackend != null)
           sfxBackendProvider.overrideWithValue(widget.sfxBackend!),
@@ -204,6 +218,9 @@ class _LobbyFlowState extends State<LobbyFlow> {
     }, fireImmediately: true);
     // `listen` mantém o store vivo e inscrito nos eventos mesmo antes da mesa ser mostrada.
     _store = _container.listen(tableStoreProvider, (previous, next) {});
+    if (widget.social != null) {
+      _container.listen(socialStoreProvider, _onSocial);
+    }
     if (kSyncProbeEnabled) {
       final probe = _probe = SyncProbe(fetch: widget.hub.peekSnapshot);
       _probeSub = _container.listen(tableStoreProvider, probe.onState);
@@ -265,6 +282,31 @@ class _LobbyFlowState extends State<LobbyFlow> {
       return;
     }
     _openTutorial();
+  }
+
+  void _onSocial(SocialState? previous, SocialState next) {
+    // desligado no servidor depois do `/api/me`: ao sair de Amigos, o rodapé volta ao de antes
+    if (next.unavailable) _social = false;
+    if (next.pendingInvite != null) _maybeOpenInvite();
+  }
+
+  /// Link de amizade aberto: leva a Amigos, que pede a confirmação. Só com o lobby parado e nada por
+  /// cima; senão, espera a próxima ida ao lobby.
+  void _maybeOpenInvite() {
+    if (!mounted || !_social || widget.social == null) return;
+    if (_page != LobbyPage.lobby ||
+        _controller.phase != LobbyPhase.idle ||
+        _notices.current != null ||
+        _covered ||
+        _container.read(socialStoreProvider).pendingInvite == null) {
+      return;
+    }
+    _go(LobbyPage.friends);
+  }
+
+  void _openProfile(LobbyPage from) {
+    _profileReturn = from;
+    _go(LobbyPage.profile);
   }
 
   void _openTutorial() {
@@ -369,7 +411,11 @@ class _LobbyFlowState extends State<LobbyFlow> {
       if (!mounted) return;
       _seatFree = me.seatedTableId == null;
       _equipped.applyFromServer(me.equipped);
-      setState(() => _displayName = me.displayName);
+      setState(() {
+        _displayName = me.displayName;
+        _nickname = me.nickname;
+        _social = widget.social != null && me.socialEnabled;
+      });
       widget.account?.applyMe(
         google: me.linkedGoogle,
         apple: me.linkedApple,
@@ -377,6 +423,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
         seated: me.seatedTableId != null || !_controller.inLobby,
       );
       _maybeShowTutorial();
+      _maybeOpenInvite();
     } on Object {
       // sem rede: tenta de novo na próxima abertura do lobby
     }
@@ -529,7 +576,8 @@ class _LobbyFlowState extends State<LobbyFlow> {
                       onLeave: _controller.phase == LobbyPhase.leaving
                           ? null
                           : _controller.leave,
-                      onLeaveSettledHand: _controller.phase == LobbyPhase.leaving
+                      onLeaveSettledHand:
+                          _controller.phase == LobbyPhase.leaving
                           ? null
                           : _controller.leaveSettledHand,
                     );
@@ -686,9 +734,9 @@ class _LobbyFlowState extends State<LobbyFlow> {
         );
       case LobbyPage.profile:
         return _withSettings(
-          back,
+          () => _go(_profileReturn),
           ProfileScreen(
-            displayName: _displayName,
+            displayName: _nickname ?? _displayName,
             equipped: _equipped,
             wallet: wallet,
             nameOf: (sku) {
@@ -697,7 +745,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
               }
               return sku;
             },
-            onBack: back,
+            onBack: () => _go(_profileReturn),
             onShop: () => _go(LobbyPage.shop),
             rewarded: widget.rewarded,
             onLicenses: () => _go(LobbyPage.licenses),
@@ -708,6 +756,16 @@ class _LobbyFlowState extends State<LobbyFlow> {
             account: widget.account,
             onSettings: _openSettings,
           ),
+        );
+      case LobbyPage.friends:
+        // a própria tela trata o voltar do sistema (janela → parte da tela → lobby)
+        return FriendsScreen(
+          nickname: _nickname,
+          avatarSku: _equipped.skuOf(CosmeticType.avatar),
+          onBack: back,
+          onProfile: () => _openProfile(LobbyPage.friends),
+          onClick: _click,
+          canHandleBack: () => !_pageCovered,
         );
       case LobbyPage.licenses:
         // a própria tela trata o voltar do sistema (texto da licença → lista → Perfil)
@@ -720,11 +778,12 @@ class _LobbyFlowState extends State<LobbyFlow> {
             controller: _controller,
             rooms: _rooms,
             wallet: wallet,
-            displayName: _displayName,
+            displayName: _nickname ?? _displayName,
             avatarSku: _equipped.skuOf(CosmeticType.avatar),
             onRewards: () => _go(LobbyPage.rewards),
             onShop: () => _go(LobbyPage.shop),
-            onProfile: () => _go(LobbyPage.profile),
+            onProfile: () => _openProfile(LobbyPage.lobby),
+            onFriends: _social ? () => _go(LobbyPage.friends) : null,
             onSettings: _container
                 .read(settingsSheetOpenProvider.notifier)
                 .open,
