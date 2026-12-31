@@ -54,10 +54,10 @@ public sealed partial class PgSocialStore
 
         // A primeira consulta só descobre a ordem das travas. Na segunda, o código ou o id pode ter caducado.
         var other = await Resolve(clock.GetUtcNow()) as Guid?;
-        await using var cmd = Command(conn, tx, """
-            SELECT id, status, nickname IS NOT NULL FROM users WHERE id IN (@me, @other) ORDER BY id FOR NO KEY UPDATE
-            """, P("me", user), P("other", other ?? user));
-        bool active = false, named = false, peerActive = false;
+        await using var cmd = Command(conn, tx, $"""
+            SELECT id, status, nickname IS NOT NULL, {Suspended} FROM users u WHERE id IN (@me, @other) ORDER BY id FOR NO KEY UPDATE
+            """, P("me", user), P("other", other ?? user), P("now", clock.GetUtcNow()));
+        bool active = false, named = false, suspended = false, peerActive = false;
         await using (var r = await cmd.ExecuteReaderAsync(ct))
         {
             while (await r.ReadAsync(ct))
@@ -66,11 +66,14 @@ public sealed partial class PgSocialStore
                 {
                     active = r.GetString(1) == "active";
                     named = r.GetBoolean(2);
+                    suspended = r.GetBoolean(3);
                 }
-                else peerActive = r.GetString(1) == "active";
+                else peerActive = r.GetString(1) == "active" && !r.GetBoolean(3);
             }
         }
         if (!active) return SocialStatus.Unauthorized;
+        // Antes de olhar o código ou o id: quem está suspenso não usa a recusa para testar nada. Remover, bloquear e denunciar seguem.
+        if (suspended && action is (null or SocialAction.Accept)) return SocialStatus.Suspended;
         var now = clock.GetUtcNow();
         var confirmed = await Resolve(now) as Guid?;
         if (action == null && !named) return SocialStatus.NicknameRequired;

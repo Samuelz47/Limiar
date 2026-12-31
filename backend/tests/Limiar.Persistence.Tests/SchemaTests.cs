@@ -74,6 +74,9 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "social_reports", "ck_report_pair", "reporter <> subject" },
         { "social_reports", "ck_report_reason", "reason = ANY (ARRAY['offensive_name','harassment','other'])" },
         { "social_reports", "ck_report_anonymous", "subject IS NOT NULL OR nickname IS NULL AND previous_nickname IS NULL" },
+        { "social_moderation", "ck_moderation_action", "action = ANY (ARRAY['no_action','erase_nickname','suspend_social','undo'])" },
+        { "social_moderation", "ck_moderation_undo", "(action = 'undo') = (undoes IS NOT NULL)" },
+        { "social_moderation", "ck_moderation_until", "(action = ANY (ARRAY['erase_nickname','suspend_social'])) = (until IS NOT NULL)" },
         { "restore_releases", "restore_releases_kind_check", "'restaurado'" },
     };
 
@@ -144,6 +147,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "ux_friend_codes_address", "CREATE UNIQUE INDEX ux_friend_codes_address ON public.friend_codes USING btree (address)" },
         { "ux_requests_address", "CREATE UNIQUE INDEX ux_requests_address ON public.friend_requests USING btree (sender, address)" },
         { "ux_blocks_pair", "CREATE UNIQUE INDEX ux_blocks_pair ON public.user_blocks USING btree (blocker, blocked)" },
+        { "ux_moderation_undoes", "CREATE UNIQUE INDEX ux_moderation_undoes ON public.social_moderation USING btree (undoes)" },
         // 1 assento por usuário
         { "ux_escrow_user", "CREATE UNIQUE INDEX ux_escrow_user ON public.table_escrow USING btree (user_id) WHERE (user_id IS NOT NULL)" },
         // M4-T33 (D-177): no máximo um perfil de cada loja por conta
@@ -361,6 +365,49 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         await migrator.MigrateAsync();
     }
 
+    [Fact(DisplayName = "MOD-11 a migração da moderação sobe, desce e aceita a api anterior")]
+    public async Task MOD_11_Moderation_migration()
+    {
+        await using var db = pg.NewContext();
+        var migrator = db.GetService<IMigrator>();
+        const string previous = "20261231153215_Social";
+        const string objects = """
+            SELECT string_agg(pg_get_functiondef(oid), '|' ORDER BY proname) FROM pg_proc
+            WHERE proname IN ('limiar_finalize_deletion', 'limiar_purge_personal_data')
+            """;
+        async Task<string> Source() => Assert.Single(await pg.QueryAsync(objects, r => r.GetString(0)));
+        async Task<long> Views() => Assert.Single(await pg.QueryAsync(
+            "SELECT count(*) FROM pg_views WHERE schemaname = 'public'", r => r.GetInt64(0)));
+
+        var latest = await Source();
+        // Os trechos entram por troca de texto: um que não casasse sumiria calado.
+        foreach (var part in new[] { "UPDATE social_moderation SET nickname = NULL", "social_suspended_until = NULL, nickname_locked_until = NULL",
+            "DELETE FROM social_moderation", "DELETE FROM social_reports", "DELETE FROM friend_codes", "SET swapped_from = NULL", "purchase_admin" })
+            Assert.Contains(part, latest);
+        Assert.Equal(2, await Views());
+
+        await migrator.MigrateAsync(previous);
+        var before = await Source();
+        Assert.DoesNotContain("social_moderation", before);
+        Assert.DoesNotContain("nickname_locked_until", before);
+        Assert.Contains("DELETE FROM social_reports", before);
+        Assert.Equal(0, await Views());
+        await pg.ExecAsync("INSERT INTO users (display_name, device_hash, nickname) VALUES ('Feliz_Gato_777', 'x', 'Fica')");
+
+        await migrator.MigrateAsync();
+        Assert.Equal(latest, await Source());
+        // O que a api anterior escreve continua valendo, e a conta que já existia nasce sem suspensão nem trava.
+        await pg.ExecAsync("""
+            UPDATE users SET nickname = 'Ficou', nickname_next_change_at = now() WHERE display_name = 'Feliz_Gato_777';
+            INSERT INTO users (display_name, device_hash) VALUES ('Feliz_Gato_778', 'x');
+            SELECT marks FROM limiar_purge_personal_data(1)
+            """);
+        Assert.Equal(2, Assert.Single(await pg.QueryAsync("""
+            SELECT count(*) FROM users WHERE display_name LIKE 'Feliz_Gato_77_' AND social_suspended_until IS NULL AND nickname_locked_until IS NULL
+            """, r => r.GetInt64(0))));
+        await pg.ExecAsync("DELETE FROM users WHERE display_name LIKE 'Feliz_Gato_77_'");
+    }
+
     [Fact]
     public async Task Tables_are_exactly_those_of_section_5()
     {
@@ -372,7 +419,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
             "house_accounts", "refresh_tokens", "security_flags", "table_escrow", "user_cosmetics", "user_equipped",
             "restore_releases", "server_heartbeat", // P-572 (D-214)
             "users", "wallets",
-            "social_history", "friend_codes", "friend_requests", "friendships", "user_blocks", "social_reports",
+            "social_history", "friend_codes", "friend_requests", "friendships", "user_blocks", "social_reports", "social_moderation",
             "house_ledger", "wallet_operations", // M4-T2 (D-051)
             "signup_marks", // M4-T33 (D-177)
             "purchase_intents", "purchases", "purchase_settings", // M4-T39 (D-208)
@@ -401,7 +448,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "friend_codes", "user_id", "users" }, { "friend_requests", "sender", "users" }, { "friend_requests", "recipient", "users" },
         { "friendships", "first_user", "users" }, { "friendships", "second_user", "users" },
         { "user_blocks", "blocker", "users" }, { "user_blocks", "blocked", "users" },
-        { "social_reports", "reporter", "users" }, { "social_reports", "subject", "users" },
+        { "social_reports", "reporter", "users" }, { "social_reports", "subject", "users" }, { "social_moderation", "subject", "users" },
         { "auth_identities", "user_id", "users" }, { "refresh_tokens", "user_id", "users" }, { "wallets", "user_id", "users" },
         { "chip_ledger", "user_id", "users" }, { "table_escrow", "user_id", "users" }, { "user_cosmetics", "user_id", "users" },
         { "user_cosmetics", "cosmetic_id", "cosmetics" }, { "user_equipped", "user_id", "users" },

@@ -23,6 +23,9 @@ public sealed class User
     public DateTimeOffset? PreviousNicknameUntil { get; set; }
     public DateTimeOffset? RulesAcceptedAt { get; set; }
     public DateTimeOffset? NicknameNextChangeAt { get; set; }
+    /// <summary>Moderação (03 §3.10.10): só o limiar_owner escreve. Suspensão sem prazo = <c>infinity</c>.</summary>
+    public DateTimeOffset? SocialSuspendedUntil { get; set; }
+    public DateTimeOffset? NicknameLockedUntil { get; set; }
     /// <summary>Aparelho do cadastro. Nulo só em conta excluída (03 §5.1).</summary>
     public byte[]? DeviceHash { get; set; }
     /// <summary><c>active</c> | <c>banned</c> | <c>deleting</c> | <c>deleted</c> (CHECK e trigger no banco).</summary>

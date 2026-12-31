@@ -717,6 +717,87 @@ namespace Limiar.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Limiar.Persistence.SocialModel+SocialModeration", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("action");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int?>("Days")
+                        .HasColumnType("integer")
+                        .HasColumnName("days");
+
+                    b.Property<string>("Nickname")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("nickname");
+
+                    b.Property<string>("Operator")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("operator");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("ReportId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("report_id");
+
+                    b.Property<Guid?>("Subject")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subject");
+
+                    b.Property<long?>("Undoes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("undoes");
+
+                    b.Property<DateTimeOffset?>("Until")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("until");
+
+                    b.HasKey("Id")
+                        .HasName("social_moderation_pkey");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_moderation_created");
+
+                    b.HasIndex("ReportId")
+                        .HasDatabaseName("ix_moderation_report");
+
+                    b.HasIndex("Subject")
+                        .HasDatabaseName("ix_moderation_subject");
+
+                    b.HasIndex("Undoes")
+                        .IsUnique()
+                        .HasDatabaseName("ux_moderation_undoes");
+
+                    b.ToTable("social_moderation", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_moderation_action", "action IN ('no_action','erase_nickname','suspend_social','undo')");
+
+                            t.HasCheckConstraint("ck_moderation_undo", "(action = 'undo') = (undoes IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_moderation_until", "(action IN ('erase_nickname','suspend_social')) = (until IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Limiar.Persistence.SocialModel+SocialReport", b =>
                 {
                     b.Property<Guid>("Id")
@@ -929,6 +1010,10 @@ namespace Limiar.Persistence.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("nickname");
 
+                    b.Property<DateTimeOffset?>("NicknameLockedUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("nickname_locked_until");
+
                     b.Property<DateTimeOffset?>("NicknameNextChangeAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("nickname_next_change_at");
@@ -953,6 +1038,10 @@ namespace Limiar.Persistence.Migrations
                     b.Property<byte[]>("SignupNetHash")
                         .HasColumnType("bytea")
                         .HasColumnName("signup_net_hash");
+
+                    b.Property<DateTimeOffset?>("SocialSuspendedUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("social_suspended_until");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -1276,6 +1365,15 @@ namespace Limiar.Persistence.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("social_history_peer_fkey");
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.SocialModel+SocialModeration", b =>
+                {
+                    b.HasOne("Limiar.Persistence.User", null)
+                        .WithMany()
+                        .HasForeignKey("Subject")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("social_moderation_subject_fkey");
                 });
 
             modelBuilder.Entity("Limiar.Persistence.SocialModel+SocialReport", b =>
