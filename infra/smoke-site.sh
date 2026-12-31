@@ -66,7 +66,7 @@ esac
 
 page "início" / 200 text/html '<title>Limiar'
 security_headers início
-for p in termos privacidade faq excluir-conta contato; do
+for p in termos privacidade faq excluir-conta contato amigo sala; do
   # O endereço canônico de cada página está nela mesma: prova que veio a página certa.
   page "/$p/" "/$p/" 200 text/html "<link rel=\"canonical\" href=\"https://limiar.mastsoft.tech/$p/\">"
   page "/$p (sem barra)" "/$p" 200 text/html "<link rel=\"canonical\" href=\"https://limiar.mastsoft.tech/$p/\">"
@@ -78,6 +78,23 @@ if grep -qxE 'google\.com, pub-[0-9]{16}, DIRECT, f08c47fec0942fa0' "$tmp/body" 
 else
   fail "/app-ads.txt" "linha fora do formato do Google ou com o ID de teste"
 fi
+well_known() { # caminho, trecho esperado quando publicado
+  local sobra
+  fetch "$base$1"
+  if [[ $status == 404 && ${EXPECT_APP_LINKS:-0} != 1 ]]; then
+    ok "$1: 404 (assinatura ainda não preenchida)"
+    return 0
+  fi
+  if [[ $status != 200 ]]; then fail "$1" "respondeu $status; esperado 200 (sem redirecionamento)"; return 0; fi
+  if [[ $(header content-type) != application/json* ]]; then fail "$1" "tipo '$(header content-type)'; esperado application/json"; return 0; fi
+  if ! grep -qF -- "$2" "$tmp/body"; then fail "$1" "conteúdo inesperado"; return 0; fi
+  for sobra in '{{' '[PO]' '[REVISÃO JURÍDICA]'; do
+    if grep -qF -- "$sobra" "$tmp/body"; then fail "$1" "sobrou $sobra"; return 0; fi
+  done
+  ok "$1: 200 (application/json)"
+}
+well_known "/.well-known/assetlinks.json" '"tech.mastsoft.limiar"'
+well_known "/.well-known/apple-app-site-association" '"/amigo"'
 page "endereço desconhecido" /nao-existe-smoke 404 text/html 'href="/"'
 security_headers 404
 page "a api não atende neste domínio (/health)" /health 404 text/html 'href="/"'

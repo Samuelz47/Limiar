@@ -18,13 +18,20 @@ no_link() { readlink "$SITE_DIR/$1" 2>/dev/null || true; }
 
 apontar() { # link, versão — troca atômica: quem acessa vê a versão velha ou a nova, nunca nenhuma
   ln -sfn "$2" "$SITE_DIR/.$1.novo"
-  mv -T "$SITE_DIR/.$1.novo" "$SITE_DIR/$1"
+  python3 -c 'import os, sys; os.replace(sys.argv[1], sys.argv[2])' "$SITE_DIR/.$1.novo" "$SITE_DIR/$1"
+  # Em Docker Desktop (macOS/VirtioFS), ler o diretório atualiza o cache do link simbólico no container.
+  docker compose exec -T site ls /srv/site > /dev/null 2>&1 || true
+}
+
+permissao() {
+  python3 -c 'import os, sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777)[2:])' "$1"
 }
 
 # O container está servindo mesmo os arquivos desta versão? (Termos: a página que leva os dados preenchidos.)
 servindo() {
   local pagina
-  for pagina in index.html termos/index.html app-ads.txt; do
+  for pagina in index.html termos/index.html app-ads.txt .well-known/assetlinks.json .well-known/apple-app-site-association; do
+    [[ -f "$SITE_DIR/$1/$pagina" ]] || continue
     docker compose exec -T site wget -q -O - "http://127.0.0.1:8080/${pagina%index.html}" 2>/dev/null \
       | cmp -s - "$SITE_DIR/$1/$pagina" || return 1
   done
@@ -50,7 +57,7 @@ por_no_ar() { # versão
 case ${1:-publicar} in
   publicar)
     [[ -f $valores ]] || erro "falta $valores (infra/README.md, \"Site\")"
-    [[ $(stat -c %a "$valores") == [46]00 ]] || erro "$valores pode ser lido por outros: chmod 600 $valores"
+    [[ $(permissao "$valores") == [46]00 ]] || erro "$valores pode ser lido por outros: chmod 600 $valores"
     versao=$(date -u +%Y%m%dT%H%M%SZ)-$(git rev-parse --short HEAD)
     mkdir -p "$SITE_DIR" && chmod 755 "$SITE_DIR"   # o container lê como nobody
     python3 ../../site/preencher.py --valores "$valores" --saida "$SITE_DIR/$versao"

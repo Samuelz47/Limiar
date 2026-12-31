@@ -12,7 +12,7 @@ PEBBLE=ghcr.io/letsencrypt/pebble@sha256:0c81f05db371f436c97fb894bd6d2ab8fc9c8e2
 CADDY=$(sed -n 's/^ *image: //p' docker-compose.yml)
 id=limiar-site-teste-$$
 net=${TEST_SUBNET:-10.89.77}
-tmp=$(mktemp -d)
+tmp=$(cd "$(mktemp -d)" && pwd -P)
 export COMPOSE_PROJECT_NAME=$id SITE_EDGE_NETWORK=$id SITE_EDGE_IP=$net.11 SITE_DIR=$tmp/site SITE_VALORES=$tmp/valores.env
 export RESOLVE=$net.2
 # Tudo aqui é container local: não passar por proxy da máquina, se houver.
@@ -22,7 +22,7 @@ export NO_PROXY=$no_proxy
 limpar() {
   local rc=$?
   if (( rc != 0 )); then docker logs --tail 15 "$id-traefik" 2>&1 || true; docker compose logs --tail 15 2>&1 || true; fi
-  docker rm -f "$id-traefik" "$id-api" "$id-pebble" > /dev/null 2>&1 || true
+  docker rm -f "$id-traefik" "$id-api" "$id-pebble" "$id-curl" > /dev/null 2>&1 || true
   docker compose down > /dev/null 2>&1 || true
   docker network rm "$id" > /dev/null 2>&1 || true
   rm -rf "$tmp"
@@ -31,6 +31,11 @@ trap limpar EXIT
 passo() { printf '\n== %s\n' "$*"; }
 falha() { echo "TESTE FALHOU: $*" >&2; exit 1; }
 recusa() { local nome=$1; shift; if "$@" > "$tmp/saida" 2>&1; then cat "$tmp/saida"; falha "$nome devia falhar"; fi; echo "ok: $nome recusado"; }
+editar() { # expressão sed, arquivo — funciona em GNU e BSD/macOS sem `sed -i`
+  local modo
+  modo=$(python3 -c 'import os, sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777)[2:])' "$2")
+  sed "$1" "$2" > "$2.tmp" && mv "$2.tmp" "$2" && chmod "$modo" "$2"
+}
 
 passo "Borda, api de mentira e emissor ACME"
 docker network create --subnet "$net.0/24" --ip-range "$net.128/25" "$id" > /dev/null
@@ -56,13 +61,26 @@ docker run -d --name "$id-traefik" --network "$id" --ip "$RESOLVE" --memory 128m
   --certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=http \
   --certificatesresolvers.letsencrypt.acme.caserver=https://pebble:14000/dir \
   --certificatesresolvers.letsencrypt.acme.storage=/tmp/acme.json > /dev/null
+# No macOS (Docker Desktop), o host não alcança o IP da rede bridge: o curl roda dentro da rede, com o mesmo Caddy já usado acima.
+if [[ $(uname -s) == Darwin ]]; then
+  mkdir -p "$tmp/bin"
+  darwintmp=${TMPDIR:-/tmp}; darwintmp=${darwintmp%/}
+  docker run -d --name "$id-curl" --network "$id" --memory 64m -v "$tmp:$tmp" -v "$darwintmp:$darwintmp" --entrypoint sh "$CADDY" -c 'trap exit TERM INT; while :; do sleep 1; done' > /dev/null
+  cat > "$tmp/bin/curl" <<'SH'
+#!/bin/sh
+exec docker exec -i "$CURL_CONTAINER" curl "$@"
+SH
+  chmod +x "$tmp/bin/curl"
+  export CURL_CONTAINER="$id-curl"
+  export PATH="$tmp/bin:$PATH"
+fi
 
 passo "Publicar recusa valores faltando, abertos a outros e fora do formato"
 recusa "sem arquivo de valores" ./publicar.sh
 printf 'DOCUMENTO_DO_VENDEDOR=000.000.000-00\nENDERECO_DO_VENDEDOR=Rua de Teste, 0, Bairro Teste, Cidade/UF, 00000-000\nID_DO_EDITOR_ADMOB=pub-0000000000000000\n' > "$SITE_VALORES"
 chmod 644 "$SITE_VALORES"; recusa "arquivo de valores aberto" ./publicar.sh
 chmod 600 "$SITE_VALORES"
-cp -p "$SITE_VALORES" "$tmp/ruim.env"; sed -i 's/pub-0*/pub-1/' "$tmp/ruim.env"
+cp -p "$SITE_VALORES" "$tmp/ruim.env"; editar 's/pub-0*/pub-1/' "$tmp/ruim.env"
 SITE_VALORES=$tmp/ruim.env recusa "ID do editor fora do formato" ./publicar.sh
 recusa "voltar sem versão anterior" ./publicar.sh voltar
 
@@ -86,11 +104,13 @@ export CACERT=$tmp/raiz.pem
 
 docker stats --no-stream --format "memória do site: {{.MemUsage}}" "$(docker compose ps -q site)"
 
-passo "Segunda versão e volta, sem reiniciar o container"
+passo "Segunda versão (com .well-known preenchido) e volta, sem reiniciar o container"
 sleep 1   # o nome da versão leva a hora em segundos
-sed -i 's/Rua de Teste/Avenida de Teste/' "$SITE_VALORES"
+editar 's/Rua de Teste/Avenida de Teste/' "$SITE_VALORES"
+printf 'ANDROID_APP_LINKS_SHA256=%s\nAPPLE_TEAM_ID=ABCDE12345\n' "$(python3 -c 'print(":".join(["AA"]*32))')" >> "$SITE_VALORES"
 ./publicar.sh
 v2=$(readlink "$SITE_DIR/atual"); [[ $v2 != "$v1" ]] || falha "a versão não mudou"
+EXPECT_APP_LINKS=1 ../smoke-site.sh
 no_ar() { # trecho que tem de estar nos Termos
   curl -s --cacert "$CACERT" --resolve "limiar.mastsoft.tech:443:$RESOLVE" https://limiar.mastsoft.tech/termos/ > "$tmp/termos"
   grep -qF "$1" "$tmp/termos" || falha "os Termos no ar não têm '$1'"
@@ -112,10 +132,10 @@ chmod 644 "$SITE_DIR/$v2/index.html"
 
 passo "O smoke acusa defeito"
 echo '{{SOBROU}}' >> "$SITE_DIR/$v1/faq/index.html"; recusa "marcador sobrando" ../smoke-site.sh
-grep -q 'sobrou {{' "$tmp/saida" || falha "motivo errado"
-sed -i '$d' "$SITE_DIR/$v1/faq/index.html"
+grep -qF 'sobrou {{' "$tmp/saida" || falha "motivo errado"
+editar '$d' "$SITE_DIR/$v1/faq/index.html"
 mv "$SITE_DIR/$v1/app-ads.txt" "$tmp/"; recusa "sem app-ads.txt" ../smoke-site.sh; mv "$tmp/app-ads.txt" "$SITE_DIR/$v1/"
-sed -i '/contentSecurityPolicy/d' "$tmp/dynamic/limiar-site.yaml"; sleep 3
+editar '/contentSecurityPolicy/d' "$tmp/dynamic/limiar-site.yaml"; sleep 3
 recusa "sem Content-Security-Policy" ../smoke-site.sh
 
 passo "Tirar a rota do site não afeta a api"
