@@ -104,6 +104,9 @@ void main() {
     expect(find.text('Maré'), findsOneWidget);
     expect(find.text('Cratera Lunar'), findsOneWidget);
     expect(find.text('Náira'), findsOneWidget);
+    expect(find.bySemanticsLabel('Verso, Maré'), findsOneWidget);
+    expect(find.bySemanticsLabel('Mesa, Cratera Lunar'), findsOneWidget);
+    expect(find.bySemanticsLabel('Avatar, Náira'), findsOneWidget);
     expect(find.byKey(kAccountPanelKey), findsOneWidget);
     expect(find.text('Google Play Games: não salva'), findsOneWidget);
     expect(find.text('Game Center: não salva'), findsOneWidget);
@@ -121,6 +124,8 @@ void main() {
     await tester.pump();
     expect(find.text('Ivo'), findsOneWidget);
     expect(find.text('Náira'), findsNothing);
+    expect(find.bySemanticsLabel('Avatar, Ivo'), findsOneWidget);
+    expect(find.bySemanticsLabel('Avatar, Náira'), findsNothing);
   });
 
   group('Privacidade dos anúncios (M4-T30, P-208)', () {
@@ -155,6 +160,8 @@ void main() {
           ),
         ),
       );
+      await tester.pump();
+      await tester.tap(find.bySemanticsLabel('Conta e privacidade').first);
       await tester.pump();
       return (consent, equipped, wallet);
     }

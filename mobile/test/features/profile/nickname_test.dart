@@ -1,13 +1,17 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:limiar/core/auth/rest_client.dart';
 import 'package:limiar/core/net/hub_client.dart';
+import 'package:limiar/core/share/share_sheet.dart';
 import 'package:limiar/core/social/social_api.dart';
 import 'package:limiar/core/social/social_store.dart';
 import 'package:limiar/core/time/server_clock.dart';
+import 'package:limiar/features/friends/friends_parts.dart';
 import 'package:limiar/features/friends/friends_screen.dart';
 import 'package:limiar/features/friends/friends_texts.dart';
 import 'package:limiar/features/lobby/lobby_flow.dart';
@@ -35,7 +39,7 @@ void main() {
   setUpAll(loadAppFonts);
 
   late HubClient hub;
-  late FakeSocialServer server;
+  late _ProfileServer server;
   late SocialServices? social;
   late int local;
 
@@ -49,7 +53,7 @@ void main() {
       clockSamplesOnConnect: 0,
     );
     await hub.start();
-    server = FakeSocialServer();
+    server = _ProfileServer();
     social = await readySocial(server);
   });
 
@@ -160,7 +164,64 @@ void main() {
     await tapOn(tester, find.byKey(const Key('lobby-profile')));
     expect(profileName(tester), _generated);
     expect(find.text('Editar nick'), findsNothing);
+    expect(find.text('Compartilhar perfil'), findsNothing);
+    expect(server.socialCalls, isEmpty);
   });
+
+  testWidgets('Perfil: QR sob demanda, sem rede, erro e nova tentativa', (
+    tester,
+  ) async {
+    final pending = Completer<RestResponse>();
+    server.pending = pending;
+    await openLobby(tester, size: const Size(320, 568), textScale: 1.3);
+    await tapOn(tester, find.byKey(const Key('lobby-profile')));
+    expect(server.socialCalls, isEmpty);
+    await tapText(tester, 'Compartilhar perfil');
+    expect(find.text('Carregando…'), findsOneWidget);
+    server.pending = null;
+    pending.completeError(const RestNetworkException('sem rede'));
+    await settle(tester);
+    expect(find.text(socialErrorText(SocialFailure.network)), findsOneWidget);
+    server.failList = 1;
+    await tapText(tester, 'Tentar de novo');
+    expect(find.text(socialErrorText(SocialFailure.server)), findsOneWidget);
+    await tapText(tester, 'Tentar de novo');
+    expect(
+      tester.widget<FriendQr>(find.byType(FriendQr)).data,
+      'https://limiar.mastsoft.tech/amigo#$kMyCode',
+    );
+    expect(find.text('K7Q2M-9XR4T'), findsOneWidget);
+    await tapText(tester, 'Fechar QR');
+    expect(find.byType(FriendQr), findsNothing);
+  });
+
+  testWidgets(
+    'Compartilhar envia só código e link de amizade, mesmo sem nick',
+    (tester) async {
+      server.nickname = null;
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final sent = <String>[];
+      messenger.setMockMethodCallHandler(kShareChannel, (call) async {
+        sent.add(call.arguments as String);
+        return true;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(kShareChannel, null),
+      );
+      await openLobby(tester);
+      await tapOn(tester, find.byKey(const Key('lobby-profile')));
+      await tapText(tester, 'Compartilhar perfil');
+      await tapText(tester, 'Compartilhar');
+      expect(sent, [
+        inviteMessage(
+          'K7Q2M-9XR4T',
+          Uri.parse('https://limiar.mastsoft.tech/amigo#$kMyCode'),
+        ),
+      ]);
+      expect(sent.single, isNot(contains(_generated)));
+    },
+  );
 
   testWidgets('trocar: explica onde aparece, salva e atualiza tudo', (
     tester,
@@ -466,4 +527,14 @@ void main() {
       expect(find.text('K7Q2M-9XR4T'), findsOneWidget);
     });
   });
+}
+
+class _ProfileServer extends FakeSocialServer {
+  Completer<RestResponse>? pending;
+
+  @override
+  Future<RestResponse> send(RestRequest r) {
+    if (r.path == '/api/friends' && pending != null) return pending!.future;
+    return super.send(r);
+  }
 }
