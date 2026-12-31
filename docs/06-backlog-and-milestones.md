@@ -2,9 +2,9 @@
 
 > Dono: **Orquestrador**. Cada task é atômica: 1 agente responsável, 1 modelo sugerido, arquivos delimitados e um DoD verificável (de preferência um ID de teste de `04`). Uma task só fecha com o DoD **todo** verde no CI ou com evidência anexada.
 
-**Legenda de agentes** (`AGENTS.md` §2): `ORQ` Orquestrador · `GD` Game Designer & Economista · `BE` Backend & Engine Dev · `MOB` Mobile & Game Feel Dev · `QA` QA & Simulador · `SEC` Security & Anti-Cheat.
+**Legenda de agentes** (`AGENTS.md` §2): `ORQ` Orquestrador · `GD` Game Designer · `DEV` Dev Full Stack · `QA` QA & Balanceamento · `SEC` Security & Anti-Cheat. `BE` e `MOB`, nas tasks criadas até a D-307, são hoje o Dev Full Stack.
 
-**Modelo · effort**: sugestão inicial conforme `AGENTS.md` §7.3 (Opus/Sonnet = Claude Opus 5.6 / Sonnet 5.6 desde a D-106; Fable não é usado). Nas tasks já fechadas a coluna é histórico: mostra a sugestão da época, com os modelos 5.5. Subtarefas de leitura (buscar arquivos, rodar testes, ler logs) vão para subagentes Haiku 5.5 dentro da task. Se precisar escalonar, siga a escada de §7.3 e registre no Relatório de Fechamento (§7.4).
+**Modelo · effort**: sugestão ou histórico, não obriga: desde a D-307 o Orquestrador escolhe provedor, modelo e effort por task (`AGENTS.md` §7). Opus/Sonnet = Claude Opus 5.6 / Sonnet 5.6 desde a D-106. Nas tasks já fechadas a coluna é histórico: mostra a sugestão da época. Subtarefas de leitura (buscar arquivos, rodar testes, ler logs) vão para subagentes baratos dentro da task. Se precisar escalonar, siga a escada de §7.3 e registre no Relatório de Fechamento (§7.4).
 
 **Regras do backlog:**
 1. Milestones são **sequenciais**. Um milestone só começa quando o gate do anterior estiver verde. Dentro dele, tasks sem dependência entre si podem rodar em paralelo.
@@ -14,7 +14,7 @@
 5. Toda task começa numa branch criada a partir da `staging` e termina num PR para ela, para o PO aprovar (`AGENTS.md` §8). Uma dependência só conta como fechada depois do merge na `staging`. A `main` é a versão aprovada para a produção: recebe PR da `staging`, ou correção urgente, que depois volta para a `staging` (§8.5 e §8.6).
 6. Ao fechar qualquer task, o Orquestrador publica o Relatório de Fechamento (`AGENTS.md` §7.4) com até 3 tasks paralelas e o modelo do Orquestrador para o lote.
 7. **Assets (`AGENTS.md` §4, regra 13):** task que gere ou altere imagem, sprite, ícone, áudio/SFX, fonte ou outro asset binário (hoje: M3-T2 fontes, M3-T13, M3-T14 e qualquer task com arte nova) só inicia depois de o PO decidir como produzi-lo: GPU dele, IA ou placeholders. O agente pergunta antes de começar.
-8. **Plano × estado:** este arquivo é o **plano** e não registra o que já foi feito. O estado (task `fechada`/`em PR`/`a iniciar`, gates e pendências abertas) vive em `docs/STATUS.md`, atualizado em todo PR de task (`AGENTS.md` §8). Uma pendência de `STATUS.md` que bloqueia uma task tira a task do próximo lote.
+8. **Plano × estado:** este arquivo é o **plano** e não registra o que já foi feito. O estado (task `fechada`/`em PR`/`a iniciar`, gates e pendências abertas) vive em `docs/STATUS.md`, atualizado no PR de STATUS do lote (`AGENTS.md` §8.4). Uma pendência de `STATUS.md` que bloqueia uma task tira a task do próximo lote.
 
 ```
 M1 Motor puro ──gate──► M2 Servidor tempo-real ──gate──► M3 App Flutter ──gate──► M4 Persistência, contas, economia, release
@@ -219,3 +219,4 @@ M1 Motor puro ──gate──► M2 Servidor tempo-real ──gate──► M3 
 | 2026-12-29 | D-292 | Nasce a M4-T53 (imagens da loja do Google Play); a M4-T52 leva o link da Política de Privacidade no Perfil (P-925) | Orquestrador (pedido do PO) |
 | 2026-12-29 | D-293 | Nascem a M4-T54 (App Store Small Business Program) e a M4-T55 (taxa de 15% do Google Play) | Orquestrador (pedido do PO) |
 | 2026-12-29 | D-296 | Nasce a M4-T56 (ícone novo do app, arte do PO) | Orquestrador (decisão do PO) |
+| 2026-12-31 | D-307 | Legenda: `DEV` (Dev Full Stack) no lugar de `BE` e `MOB`; a coluna Modelo · effort passa a ser sugestão (`AGENTS.md` §7); regra 8 alinhada ao PR único de STATUS (D-102) | Orquestrador (decisão do PO) |
