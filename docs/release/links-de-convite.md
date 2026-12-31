@@ -24,7 +24,7 @@ Para o Android verificar o domínio:
    ```env
    ANDROID_APP_LINKS_SHA256=AA:BB:...
    ```
-4. Atualize o clone em `/srv/limiar`, recrie o container do site na primeira vez (para carregar o `Caddyfile` novo) e republique:
+4. Com o código novo já aplicado na VPS pelo `deploy.sh` (seção **"Atualizar"** de `infra/README.md` — o staging não é atualizado por `git pull`), recrie o container do site na primeira vez (para carregar o `Caddyfile` novo) e republique:
    ```bash
    cd /srv/limiar/infra/site
    docker compose up -d --force-recreate
