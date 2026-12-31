@@ -8,18 +8,22 @@
 \set ON_ERROR_STOP on
 \pset null '-'
 \pset footer off
-\if :{?denuncia} \else \set denuncia '' \endif
-\if :{?conta} \else \set conta '' \endif
-SELECT :'denuncia' <> '' OR :'conta' <> '' AS uma_conta \gset
+\if :{?denuncia} \set pediu 1 \else \set denuncia '' \endif
+\if :{?conta} \set pediu 1 \else \set conta '' \endif
+\if :{?pediu} \else \set pediu 0 \endif
+SELECT btrim(:'denuncia') AS denuncia, btrim(:'conta') AS conta \gset
 
 BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SET LOCAL TIME ZONE INTERVAL '-03:00' HOUR TO MINUTE;
-SELECT set_config('limiar.denuncia', lower(btrim(:'denuncia')), true), set_config('limiar.conta', btrim(:'conta'), true) \g /dev/null
+SELECT set_config('limiar.denuncia', lower(:'denuncia'), true), set_config('limiar.conta', :'conta', true), set_config('limiar.pediu', :'pediu', true) \g /dev/null
 
 DO $conferir$
 DECLARE v_n integer;
 BEGIN
   IF current_user <> 'limiar_owner' THEN RAISE EXCEPTION 'RECUSADO: rode com o comando mod do roteiro'; END IF;
+  -- Codigo em branco casaria com todas as denuncias (SEC-S1-58).
+  IF current_setting('limiar.pediu') = '1' AND current_setting('limiar.denuncia') = '' AND current_setting('limiar.conta') = '' THEN
+    RAISE EXCEPTION 'RECUSADO: o codigo veio em branco'; END IF;
   IF current_setting('limiar.conta') <> '' AND current_setting('limiar.conta') !~ '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$' THEN
     RAISE EXCEPTION 'RECUSADO: -v conta tem de ser o codigo completo da conta'; END IF;
   IF current_setting('limiar.denuncia') <> '' THEN
@@ -32,7 +36,7 @@ BEGIN
 END
 $conferir$;
 
-\if :uma_conta
+\if :pediu
 SELECT COALESCE((SELECT subject FROM social_reports WHERE :'denuncia' <> '' AND starts_with(id::text, current_setting('limiar.denuncia'))),
                 NULLIF(current_setting('limiar.conta'), '')::uuid) AS alvo \gset
 
