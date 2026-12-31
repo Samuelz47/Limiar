@@ -137,6 +137,21 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
     [InlineData("UPDATE server_heartbeat SET beat_at = now()")]
     [InlineData("DELETE FROM server_heartbeat")]
     [InlineData("INSERT INTO restore_releases (kind, lists_checked, forced, operator, reason) VALUES ('parada', true, false, 'x', 'x')")]
+    // moderação do social (S1-T10, MOD-10): nem ler o registro, nem decidir, nem suspender, nem mexer na trava do nick
+    [InlineData("SELECT 1 FROM social_moderation")]
+    [InlineData("SELECT 1 FROM social_moderation_active")]
+    [InlineData("SELECT 1 FROM social_reports_open")]
+    [InlineData("INSERT INTO social_moderation (report_id, action, operator, reason) VALUES (gen_random_uuid(), 'no_action', 'x', 'x')")]
+    [InlineData("UPDATE social_moderation SET nickname = NULL")]
+    [InlineData("DELETE FROM social_moderation")]
+    [InlineData("TRUNCATE social_moderation")]
+    [InlineData("ALTER TABLE social_moderation DISABLE TRIGGER ALL")]
+    [InlineData("UPDATE users SET social_suspended_until = NULL")]
+    [InlineData("UPDATE users SET nickname_locked_until = NULL")]
+    [InlineData("SELECT nickname FROM social_reports")]
+    [InlineData("UPDATE social_reports SET reason = 'other'")]
+    [InlineData("DELETE FROM social_reports")]
+    [InlineData("SET ROLE limiar_owner")]
     [InlineData("SELECT 1 FROM \"__EFMigrationsHistory\"")]
     public async Task The_api_role_is_refused(string sql)
     {
@@ -207,6 +222,7 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
         ["friendships"] = ("SELECT,INSERT,DELETE", []),
         ["user_blocks"] = ("SELECT,INSERT,DELETE", []),
         ["social_reports"] = ("INSERT", []),
+        ["social_moderation"] = ("", []), // S1-T10: só o limiar_owner, pelos comandos do PO
         ["auth_identities"] = ("SELECT,INSERT", []),
         ["refresh_tokens"] = ("SELECT,INSERT", ["replaced_by", "revoked_at", "revoked_reason"]), // M4-T25 (D-053/D-057)
         ["signup_marks"] = ("SELECT", ["release_on"]), // M4-T33 (D-177); INSERT só de subject_hash (SEC-R240-03, DEL-09)

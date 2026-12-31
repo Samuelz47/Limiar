@@ -150,8 +150,8 @@ install-site.sh
 traefik/gerar-rota.sh
 SCRIPTS
 novo; out=$("$prod/install-site.sh" 2>&1); rc=$?; ok "install-site.sh não serve na produção" '[[ $rc == 2 && $out == *RECUSADO* ]]'
-ok "os três crons da produção chamam scripts que conferem o ambiente" '
-  n=0; for s in $(grep -oE "/srv/limiar-prod/infra/[^ ]+" "$here/cron/limiar-prod"); do n=$((n + 1)); grep -q "conferir_ambiente" "$here/${s#/srv/limiar-prod/infra/}" || n=99; done; [[ $n == 3 ]]'
+ok "os quatro crons da produção chamam scripts que conferem o ambiente" '
+  n=0; for s in $(grep -oE "/srv/limiar-prod/infra/[^ ]+" "$here/cron/limiar-prod"); do n=$((n + 1)); grep -q "conferir_ambiente" "$here/${s#/srv/limiar-prod/infra/}" || n=99; done; [[ $n == 4 ]]'
 
 # SEC-R320-01 e R324-05: o outro sentido. Um .env do STAGING com um nome, pasta, endereço ou remoto da produção é recusado.
 rm -f "${prod:?}/.env"

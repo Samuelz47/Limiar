@@ -12,6 +12,7 @@ Os textos para o público estão prontos (M4-T37, D-180). **Publicar no site e e
 | `politica-das-lojas.md` | O que as lojas, o AdMob e a lei pedem (M4-T12 e M4-T38) | Não |
 | `atendimento-idade.md` | Roteiro e respostas prontas para quem contesta a idade por e-mail (P-650) | Não |
 | [`teste-fechado-android.md`](teste-fechado-android.md) | Roteiro do PO: chave de upload, AAB de staging (`--teste-fechado`), teste fechado no Play, SHA-1, convite e passagem para a produção (P-537, P-905, P-906) | Não |
+| [`moderacao.md`](moderacao.md) | Roteiro do PO para as denúncias de Amigos: ver, decidir em até 2 dias, desfazer e responder ao jogador (S1-T10) | Não |
 | `busca-de-marca.md`, `originalidade.md`, `ajuste-manual-de-fichas.md` | Marca, originalidade e roteiro do operador | Não |
 
 ## Endereços do site (para a M4-T31)

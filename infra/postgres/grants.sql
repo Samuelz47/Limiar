@@ -95,7 +95,8 @@ GRANT SELECT ON server_heartbeat TO limiar_app;
 GRANT EXECUTE ON FUNCTION limiar_restore_hold() TO limiar_app;
 GRANT EXECUTE ON FUNCTION limiar_heartbeat() TO limiar_app;
 
--- Sem acesso da api (nenhum código usa): __EFMigrationsHistory (a api não migra). Tabela nova: quem criar o código concede aqui.
+-- Sem acesso da api: __EFMigrationsHistory (a api não migra) e a moderação do social (social_moderation e as visões social_moderation_active
+-- e social_reports_open; 03 §3.10.10): quem decide é o PO, como limiar_owner. Tabela nova: quem criar o código concede aqui.
 
 -- Trava de instância única (InstanceLock, SEC-M4L-03, M4-T25): pg_try_advisory_lock de sessão, sem privilégio de tabela.
 -- Conferência do id de mesa (SEC-M4L-02): só SELECT em table_escrow, wallet_operations, chip_ledger e house_ledger (acima).

@@ -54,10 +54,10 @@ public sealed partial class PgSocialStore
 
         // A primeira consulta só descobre a ordem das travas. Na segunda, o código ou o id pode ter caducado.
         var other = await Resolve(clock.GetUtcNow()) as Guid?;
-        await using var cmd = Command(conn, tx, """
-            SELECT id, status, nickname IS NOT NULL FROM users WHERE id IN (@me, @other) ORDER BY id FOR NO KEY UPDATE
-            """, P("me", user), P("other", other ?? user));
-        bool active = false, named = false, peerActive = false;
+        await using var cmd = Command(conn, tx, $"""
+            SELECT id, status, nickname IS NOT NULL, {Suspended} FROM users u WHERE id IN (@me, @other) ORDER BY id FOR NO KEY UPDATE
+            """, P("me", user), P("other", other ?? user), P("now", clock.GetUtcNow()));
+        bool active = false, named = false, suspended = false, peerActive = false, peerSuspended = false;
         await using (var r = await cmd.ExecuteReaderAsync(ct))
         {
             while (await r.ReadAsync(ct))
@@ -66,11 +66,18 @@ public sealed partial class PgSocialStore
                 {
                     active = r.GetString(1) == "active";
                     named = r.GetBoolean(2);
+                    suspended = r.GetBoolean(3);
                 }
-                else peerActive = r.GetString(1) == "active";
+                else
+                {
+                    peerActive = r.GetString(1) == "active";
+                    peerSuspended = r.GetBoolean(3);
+                }
             }
         }
         if (!active) return SocialStatus.Unauthorized;
+        // Antes de olhar o código ou o id: quem está suspenso não usa a recusa para testar nada. Remover, bloquear e denunciar seguem.
+        if (suspended && action is (null or SocialAction.Accept)) return SocialStatus.Suspended;
         var now = clock.GetUtcNow();
         var confirmed = await Resolve(now) as Guid?;
         if (action == null && !named) return SocialStatus.NicknameRequired;
@@ -78,15 +85,18 @@ public sealed partial class PgSocialStore
             return action == null ? SocialStatus.InvalidCode : SocialStatus.NotFound;
         if (action == null && other == user) return SocialStatus.Self;
         if (!peerActive && action is not (null or SocialAction.Cancel)) return SocialStatus.NotFound;
+        // A vítima remove, bloqueia e denuncia quem está com o social suspenso (SEC-S1-54). O pedido dele está fora da lista, então
+        // aceitar e recusar dão o 404 de qualquer pedido que sumiu: um 204 aqui revelaria a suspensão (SEC-S1-59).
+        if (peerSuspended && action is (SocialAction.Accept or SocialAction.Decline)) return SocialStatus.NotFound;
         if (action == SocialAction.Accept && !named) return SocialStatus.NicknameRequired;
 
-        var result = await write(new Pair(conn, tx, user, other.Value, peerActive, now, limits, ct));
+        var result = await write(new Pair(conn, tx, user, other.Value, peerActive, peerSuspended, now, limits, ct));
         await tx.CommitAsync(ct);
         return result;
     }
 
     private sealed class Pair(NpgsqlConnection conn, NpgsqlTransaction tx, Guid me, Guid peer, bool peerActive,
-        DateTimeOffset now, SocialLimits limits, CancellationToken ct)
+        bool peerSuspended, DateTimeOffset now, SocialLimits limits, CancellationToken ct)
     {
         private NpgsqlParameter[] Args(params NpgsqlParameter[] args) =>
             [P("me", me), P("peer", peer), P("now", now), P("until", now.AddDays(limits.HistoryDays)), .. args];
@@ -123,12 +133,12 @@ public sealed partial class PgSocialStore
                 if (r.GetBoolean(2) && peerActive) return SocialStatus.AlreadyFriends;
                 var outgoing = r.GetInt64(8);
                 // O teto de pedidos visíveis conta pelo par de contas: cancelar ou trocar de código não o zera (SEC-S1-43).
-                hidden = !peerActive || r.GetBoolean(1) || r.GetBoolean(3) ||
+                hidden = !peerActive || peerSuspended || r.GetBoolean(1) || r.GetBoolean(3) ||
                     r.GetInt64(7) + r.GetInt64(9) >= limits.Friends || r.GetInt64(10) >= limits.Incoming ||
                     r.GetInt64(11) >= limits.PairRequestsPerDay;
                 repeated = r.GetBoolean(4);
                 if (!repeated && r.GetInt64(6) + outgoing >= limits.Friends) return SocialStatus.Full;
-                crossed = peerActive && r.GetBoolean(5) && !r.GetBoolean(1);
+                crossed = peerActive && !peerSuspended && r.GetBoolean(5) && !r.GetBoolean(1);
                 if (!repeated && !crossed && outgoing >= limits.Outgoing) return SocialStatus.Full;
                 address = r.GetGuid(12);
             }
@@ -178,7 +188,17 @@ public sealed partial class PgSocialStore
             return SocialStatus.Friends;
         }
 
-        private Task<int> EndFriendship(bool refused) => Exec("""
+        /// <summary>
+        /// Encerra a amizade e apaga o pedido oculto que um dos dois tenha feito enquanto o outro estava inativo: ele ocuparia vaga e
+        /// impediria readicionar (SEC-S1-56). Igual ao remover e ao bloquear, para não revelar o bloqueio. Pedido entregue não convive
+        /// com amizade, então nada que conte no teto do par (SEC-S1-43) sai.
+        /// </summary>
+        private async Task EndFriendship(bool refused)
+        {
+            if (await CloseFriendship(refused) > 0) await Exec("DELETE FROM friend_requests WHERE " + Requests);
+        }
+
+        private Task<int> CloseFriendship(bool refused) => Exec("""
             WITH ended AS (
               DELETE FROM friendships WHERE first_user = least(@me, @peer) AND second_user = greatest(@me, @peer) RETURNING id)
             INSERT INTO social_history(owner, peer, relation_id, request, refused, created_at, expires_at)

@@ -18,7 +18,7 @@ public sealed record FriendList(string Code, List<Friend> Friends, List<Incoming
 public enum SocialStatus
 {
     Ok, Unauthorized, NotFound, InvalidCode, Self, AlreadyFriends, BlockedByYou, Full, Pending, Friends,
-    NicknameNotAllowed, NicknameCooldown, NicknameRequired, RulesRequired,
+    NicknameNotAllowed, NicknameCooldown, NicknameRequired, RulesRequired, Suspended, NicknameLocked,
 }
 
 public enum RelationKind { Request, Friend, Block }
@@ -35,11 +35,17 @@ public sealed partial class PgSocialStore(NpgsqlDataSource db, SocialLimits limi
 {
     public const string Alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
+    /// <summary>
+    /// Social suspenso pelo PO (03 §3.10.10). Amigo e bloqueado continuam na lista, sem sinal da punição, para a vítima poder agir
+    /// (SEC-S1-54); só o pedido recebido some enquanto durar.
+    /// </summary>
+    private const string Suspended = "coalesce(u.social_suspended_until > @now, false)";
+
     public async Task<NicknameInfo?> GetNicknameAsync(Guid user, CancellationToken ct)
     {
         await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = Command(conn, null, """
-            SELECT nickname, nickname_next_change_at FROM users WHERE id = @u AND status = 'active'
+            SELECT nickname, greatest(nickname_next_change_at, nickname_locked_until) FROM users WHERE id = @u AND status = 'active'
             """, P("u", user));
         await using var r = await cmd.ExecuteReaderAsync(ct);
         return await r.ReadAsync(ct) ? ReadNickname(r) : null;
@@ -55,16 +61,19 @@ public sealed partial class PgSocialStore(NpgsqlDataSource db, SocialLimits limi
     {
         await using var conn = await db.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
-        await using var cmd = Command(conn, tx, """
-            SELECT nickname, nickname_next_change_at, rules_accepted_at, display_name FROM users
+        await using var cmd = Command(conn, tx, $"""
+            SELECT nickname, nickname_next_change_at, rules_accepted_at, display_name, {Suspended}, nickname_locked_until FROM users u
             WHERE id = @u AND status = 'active' FOR NO KEY UPDATE
-            """, P("u", user));
+            """, P("u", user), P("now", clock.GetUtcNow()));
         NicknameInfo current;
         await using (var r = await cmd.ExecuteReaderAsync(ct))
         {
             if (!await r.ReadAsync(ct)) return (SocialStatus.Unauthorized, null);
             current = ReadNickname(r);
+            if (r.GetBoolean(4)) return (SocialStatus.Suspended, null);
             if (nickname == current.Nickname) return (SocialStatus.Ok, current);
+            if (nickname != null && !r.IsDBNull(5) && r.GetFieldValue<DateTimeOffset>(5) > clock.GetUtcNow())
+                return (SocialStatus.NicknameLocked, current with { NextChangeAt = Millis(r, 5) });
             if (nickname != null && r.IsDBNull(2) && !rulesAccepted) return (SocialStatus.RulesRequired, null);
             if (nickname != null && !policy.Allowed(nickname, r.GetString(3))) return (SocialStatus.NicknameNotAllowed, null);
         }
@@ -162,7 +171,7 @@ public sealed partial class PgSocialStore(NpgsqlDataSource db, SocialLimits limi
         if (!await LockActiveAsync(conn, tx, user, ct)) return null;
         var list = new FriendList(await CodeAsync(conn, tx, user, false, ct), [], [], [], []);
         // Pedido enviado inclui os ocultos. Nem o nome nem o avatar do destinatário são lidos.
-        await using var cmd = Command(conn, tx, """
+        await using var cmd = Command(conn, tx, $"""
             SELECT f.id, u.nickname, coalesce(c.sku, 'avatar_fox'), f.created_at,
                    CASE WHEN u.previous_nickname_until > @now AND f.created_at <= u.previous_nickname_until - @duration
                         THEN u.previous_nickname END
@@ -172,7 +181,7 @@ public sealed partial class PgSocialStore(NpgsqlDataSource db, SocialLimits limi
             SELECT r.id, u.nickname, coalesce(c.sku, 'avatar_fox'), r.created_at
               FROM friend_requests r JOIN users u ON u.id = r.sender
               LEFT JOIN user_equipped e ON e.user_id = u.id LEFT JOIN cosmetics c ON c.id = e.avatar_id
-             WHERE r.recipient = @u AND NOT r.hidden AND r.expires_at > @now AND u.status = 'active' ORDER BY r.created_at, r.id;
+             WHERE r.recipient = @u AND NOT r.hidden AND r.expires_at > @now AND u.status = 'active' AND NOT {Suspended} ORDER BY r.created_at, r.id;
             SELECT r.id, r.created_at, r.expires_at FROM friend_requests r
              WHERE r.sender = @u AND r.expires_at > @now ORDER BY r.created_at, r.id;
             SELECT b.id, u.nickname, b.created_at FROM user_blocks b JOIN users u ON u.id = b.blocked

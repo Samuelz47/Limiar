@@ -12,8 +12,29 @@ internal static class SocialModel
     private sealed record UserBlock(Guid Id, Guid Blocker, Guid Blocked, DateTimeOffset CreatedAt);
     private sealed record SocialReport(Guid Id, Guid? Reporter, Guid? Subject, string? Nickname, string? PreviousNickname, string Reason, DateTimeOffset CreatedAt);
 
+    private sealed record SocialModeration(long Id, Guid ReportId, Guid? Subject, string Action, long? Undoes, int? Days,
+        DateTimeOffset? Until, string? Nickname, string Operator, string Reason, DateTimeOffset CreatedAt);
+
     public static void Configure(ModelBuilder mb)
     {
+        // Sem FK para a denúncia: ela sai aos 180 dias e a decisão pode durar mais (suspensão sem prazo).
+        mb.Entity<SocialModeration>(e =>
+        {
+            e.ToTable("social_moderation", t =>
+            {
+                t.HasCheckConstraint("ck_moderation_action", "action IN ('no_action','erase_nickname','suspend_social','undo')");
+                t.HasCheckConstraint("ck_moderation_undo", "(action = 'undo') = (undoes IS NOT NULL)");
+                t.HasCheckConstraint("ck_moderation_until", "(action IN ('erase_nickname','suspend_social')) = (until IS NOT NULL)");
+            });
+            e.Property(x => x.Id).UseIdentityAlwaysColumn();
+            e.Property(x => x.Nickname).HasMaxLength(16);
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.Subject).OnDelete(DeleteBehavior.NoAction);
+            e.HasIndex(x => x.Undoes).IsUnique().HasDatabaseName("ux_moderation_undoes");
+            e.HasIndex(x => x.ReportId).HasDatabaseName("ix_moderation_report");
+            e.HasIndex(x => x.Subject).HasDatabaseName("ix_moderation_subject");
+            e.HasIndex(x => x.CreatedAt).HasDatabaseName("ix_moderation_created");
+        });
         mb.Entity<FriendCode>(e =>
         {
             e.ToTable("friend_codes", t => t.HasCheckConstraint("ck_friend_code", "code COLLATE \"C\" ~ '^[0-9A-HJKMNP-TV-Z]{10}$'"));

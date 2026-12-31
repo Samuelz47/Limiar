@@ -34,16 +34,22 @@ internal static class SocialEndpoints
             if (!TryUser(http, out var user)) return Unauthorized();
             if (await ReadAsync<SetNickname>(http, ct) is not { } req) return InvalidRequest();
             if (req.Nickname != null && !NicknamePolicy.Valid(req.Nickname))
-                return ErrorResult(400, "NICKNAME_INVALID", "Formato de apelido inválido.");
+                return ErrorResult(400, "NICKNAME_INVALID", "Formato de nick inválido.");
             var (status, info) = await store.SetNicknameAsync(user, req.Nickname, req.RulesAccepted, ct);
             return status switch
             {
                 SocialStatus.Ok => Results.Ok(info),
-                SocialStatus.NicknameNotAllowed => ErrorResult(409, "NICKNAME_NOT_ALLOWED", "Escolha outro apelido."),
+                SocialStatus.NicknameNotAllowed => ErrorResult(409, "NICKNAME_NOT_ALLOWED", "Escolha outro nick."),
                 SocialStatus.RulesRequired => ErrorResult(409, "RULES_REQUIRED", "Aceite as regras de conduta."),
+                SocialStatus.Suspended => Suspended(),
+                SocialStatus.NicknameLocked => Results.Json(new
+                {
+                    error = new { code = "NICKNAME_LOCKED", message = "Seu nick foi removido pela moderação." },
+                    nextChangeAt = info!.NextChangeAt,
+                }, statusCode: 403),
                 SocialStatus.NicknameCooldown => Results.Json(new
                 {
-                    error = new { code = "NICKNAME_COOLDOWN", message = "Aguarde para trocar de apelido." },
+                    error = new { code = "NICKNAME_COOLDOWN", message = "Aguarde para trocar de nick." },
                     nextChangeAt = info!.NextChangeAt,
                 }, statusCode: 429),
                 _ => Unauthorized(),
@@ -123,6 +129,8 @@ internal static class SocialEndpoints
 
     private static IResult Unauthorized() => ErrorResult(401, "UNAUTHORIZED", "Conta não encontrada.");
 
+    private static IResult Suspended() => ErrorResult(403, "SOCIAL_SUSPENDED", "Seu acesso a Amigos está suspenso.");
+
     private static IResult Result(SocialStatus status) => status switch
     {
         SocialStatus.Ok => Results.NoContent(),
@@ -134,7 +142,8 @@ internal static class SocialEndpoints
         SocialStatus.AlreadyFriends => ErrorResult(409, "ALREADY_FRIENDS", "Vocês já são amigos."),
         SocialStatus.BlockedByYou => ErrorResult(409, "BLOCKED_BY_YOU", "Você bloqueou essa pessoa."),
         SocialStatus.Full => ErrorResult(409, "FRIENDS_FULL", "Você atingiu o limite."),
-        SocialStatus.NicknameRequired => ErrorResult(409, "NICKNAME_REQUIRED", "Escolha seu apelido primeiro."),
+        SocialStatus.Suspended => Suspended(),
+        SocialStatus.NicknameRequired => ErrorResult(409, "NICKNAME_REQUIRED", "Escolha seu nick primeiro."),
         _ => Unauthorized(),
     };
 }
