@@ -172,7 +172,7 @@ M1 Motor puro ──gate──► M2 Servidor tempo-real ──gate──► M3 
 
 ## S1 — Social (D-308, em paralelo ao release)
 
-Decisão do PO: amizades internas (Android e iOS) e mesas privadas por convite, com fichas permanentes e bots para completar, sem desconhecidos. Fica **desligado por padrão** e não entra no gate do M4. A UI espera o PO aprovar as prévias. Se entra na 1ª versão das lojas ou depois é decisão do PO.
+Decisão do PO: amizades internas (Android e iOS) e mesas privadas por link ou convite (D-317), com fichas permanentes e bots para completar, sem lista pública. Fica **desligado por padrão** e não entra no gate do M4. As telas e o ícone de Amigos estão **aprovados pelo PO**: `docs/assets/s1-social/previa-telas.html` e `docs/assets/s1-social/amigos.svg` (valores e nomes são fictícios). Se entra na 1ª versão das lojas ou depois é decisão do PO.
 
 | ID | Ag. | Risco | Task | Arquivos | Depende de | DoD |
 |---|---|---|---|---|---|---|
@@ -183,13 +183,15 @@ Decisão do PO: amizades internas (Android e iOS) e mesas privadas por convite, 
 | S1-T5 | QA | Médio | **Risco medido**: conluio contra bots e repasse, o que o simulador mede hoje e o que falta | análise | — | Plano reproduzível, com métrica e amostra |
 | S1-T6 | SEC | Alto | **Ameaças da mesa privada** e controles exigidos antes de ligar fichas | análise | — | Lista de controles obrigatórios, com veto explícito se houver |
 | S1-T7 | DEV | Alto | **Servidor: mesa privada** | a definir | T3 a T6, decisões do PO | a definir no contrato |
-| S1-T8 | DEV | Baixo | **UI** (navegação confirmada pelo PO): rodapé do lobby com Loja, Recompensas ao centro e Amigos, sem Perfil; avatar e nome no topo do lobby abrem o Perfil num toque, e o avatar e o nome próprios na tela Amigos abrem o mesmo Perfil; jogar com amigos só dentro de Amigos; caixa "completar com bots" dentro da caixa de entrada, desmarcada; ícone próprio de dois personagens em pixel art (arte pela regra 13, na prévia do PO); Perfil com nick | `mobile/lib/features/`, `05` | prévias aprovadas pelo PO, T2 | a definir com as prévias |
+| S1-T8 | DEV | Baixo | **Tela Amigos e rodapé**: rodapé do lobby com Loja, Recompensas ao centro e Amigos (ícone aprovado), sem Perfil; avatar e nome no topo do lobby abrem o Perfil num toque; lista, pedidos, adicionar, código, link, compartilhar e QR de amizade, bloquear e denunciar | `mobile/lib/features/lobby/`, `mobile/lib/features/friends/`, `mobile/assets/`, `05` | T2 | Igual à prévia; com o social desligado, o lobby de hoje não muda; testes de widget |
+| S1-T15 | DEV | Baixo | **Perfil com nick**: avatar e nome próprios em Amigos abrem o mesmo Perfil; editar nick com aceite das regras e espera | `mobile/lib/features/profile/`, `05` | T2, T8 | Igual à prévia; erros do contrato com texto próprio; testes de widget |
+| S1-T16 | DEV | Médio | **Telas da sala privada**: caixa de entrada com "completar com bots" desmarcada, link, código, compartilhar, QR, convite de amigo, confirmar entrada, sala de espera e tirar da sala. Só dentro de Amigos | `mobile/lib/features/private_room/`, `05` | T8, T13 | Igual à prévia, com entrada fixa de 200; começar fica fechado enquanto `canStart` for `false`; testes de widget |
 | S1-T11 | DEV | Alto | **Servidor: envio de push** (`03` §3.11.3 e §3.11.4), sem banco e sem rota: APNs e FCM com provedor falso nos testes | `backend/src/Limiar.Server/Push/`, `tests/Limiar.Server.Tests/Push/` | contrato | PUSH-01 a 04 verdes; nenhum envio real; nenhuma dependência nova |
-| S1-T12 | DEV | Alto | **Servidor: sala de espera, convites, silenciar e aparelhos** (`03` §3.11.1 e §3.11.2) | `Limiar.Server/Social/`, `Limiar.Persistence/`, testes | T1, T11 | INV-S01 a 09 e PUSH-05 verdes; nada toca ficha; revisão do Security |
+| S1-T12 | DEV | Alto | **Servidor: sala de espera, link, convites, silenciar e aparelhos** (`03` §3.11.1 e §3.11.2) | `Limiar.Server/Social/`, `Limiar.Persistence/`, testes | T1, T11 | INV-S01 a 11 e PUSH-05 verdes; nada toca ficha; revisão do Security |
 | S1-T13 | DEV | Médio | **App sem tela: sala, convite e push**, com canais nativos de permissão e token | `mobile/lib/core/social/`, `mobile/lib/core/push/`, `mobile/android`, `mobile/ios` | T2 | PUSH-06 verde; builds dos dois sistemas sem chave |
 | S1-T10 | DEV | Alto | **Moderação** (SEC-S1-01, bloqueia ligar em produção): comandos do PO, sem HTTP, para listar e decidir denúncias, apagar nick e travar a troca, suspender só o social; aviso ao PO; roteiro com prazo de resposta | `Limiar.Persistence/`, `Limiar.Server/Social/`, `docs/release/` | T1 | Testes de cada comando, com ensaio por padrão; o `limiar_app` não ganha esse poder |
 | S1-T14 | DEV | Baixo | **Infra: configuração do social e do push** (variáveis `Social__*` e `Push__*` no compose e nos `.env` de exemplo, desligadas; contadores de push no monitor) | `infra/` | T1, T11 | Compose válido; sem variável nova, nada liga; revisão do Security |
-| S1-T9 | DEV | Médio | **Links que abrem o app** (App Links, Universal Links, página `/amigo`) e textos: privacidade, formulários das lojas, FAQ, Termos | `mobile/android`, `mobile/ios`, `site/`, `docs/release/` | T3, PO | a definir |
+| S1-T9 | DEV | Médio | **Links que abrem o app** (App Links, Universal Links, páginas `/amigo` e `/sala`) e textos: privacidade, formulários das lojas, FAQ, Termos | `mobile/android`, `mobile/ios`, `site/`, `docs/release/` | T3, PO | a definir |
 
 ## Definition of Done global (vale para toda task)
 - Código revisado por pelo menos 1 agente diferente do autor. PRs que tocam as áreas de `04` (cabeçalho) também passam pelo SEC.
@@ -244,3 +246,4 @@ Decisão do PO: amizades internas (Android e iOS) e mesas privadas por convite, 
 | 2026-12-31 | D-308 | Nasce o lote S1 (social: nick, amizades e mesa privada por convite), fora do gate do M4 | Orquestrador (decisão do PO) |
 | 2026-12-31 | D-314 | S1 ganha as tasks T11 a T13 (push, sala de espera e convites) e a T8, a caixa dos bots e o ícone | Orquestrador (pedido do PO) |
 | 2026-12-31 | D-316 | S1: a T12 passa a exigir INV-S08 e INV-S09; nasce a T14 (infra do social e do push) | Orquestrador (parecer do Security) |
+| 2026-12-31 | D-317 | S1: sala por link na T12, telas divididas em T8, T15 e T16, prévias aprovadas pelo PO em `docs/assets/s1-social/` | Orquestrador (decisão do PO) |

@@ -66,3 +66,17 @@ Sala Novato, entrada fixa de 200, até 3 entradas por pessoa em 24 h, mínimo de
 6. Começar só na Novato, com entrada de 200?
 7. Quem olha as denúncias, e em quanto tempo?
 8. Entra só amigo direto do anfitrião, ou também amigo de amigo aprovado por ele?
+
+## Respostas do PO (D-317, 2026-12-31)
+
+| Decisão | Resposta |
+|---|---|
+| 1 e 2, limite diário e carência (C1 a C3) | em aberto; o veto continua |
+| 3, orçamento da banca (C5) | em aberto |
+| 4, mesma casa | sim, em aparelhos diferentes; mesmo aparelho, não |
+| 5, mostrar "Bot" | não; nomes comuns de um elenco só da sala privada |
+| 6, só Novato com 200 | sim |
+| 7, quem olha as denúncias | em aberto |
+| 8, quem entra | qualquer pessoa com o link da sala; notificação só para amigos |
+
+O link aberto muda o C10 e deixa entrar quem o anfitrião não conhece: SEC-S1-20 e SEC-S1-22 (repasse e venda de fichas) ficam mais fáceis. O Security reavalia antes de ligar fichas.
