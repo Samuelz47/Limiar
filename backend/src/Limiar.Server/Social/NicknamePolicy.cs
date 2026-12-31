@@ -19,19 +19,22 @@ internal sealed partial class NicknamePolicy : INicknamePolicy
 
     private readonly Regex[] _anywhere;
     private readonly Regex[] _exceptions;
+    private readonly Regex[] _compounds;
     private readonly Regex _words;
 
-    /// <summary>Conteúdo de <c>nickname-blocklist.json</c>: trecho em qualquer posição, palavra inteira e falso positivo do trecho.</summary>
-    private sealed record Blocklist(string[]? Anywhere, string[]? Words, string[]? Exceptions);
+    /// <summary>Conteúdo de <c>nickname-blocklist.json</c>: trecho em qualquer posição, palavra inteira, falso positivo do trecho e
+    /// nome composto que libera a palavra dentro dele (Pica_Pau).</summary>
+    private sealed record Blocklist(string[]? Anywhere, string[]? Words, string[]? Exceptions, string[]? Compounds);
 
-    private NicknamePolicy(string[] anywhere, string[] words, string[] exceptions)
+    private NicknamePolicy(string[] anywhere, string[] words, string[] exceptions, string[] compounds)
     {
-        foreach (var list in new[] { anywhere, words, exceptions })
+        foreach (var list in new[] { anywhere, words, exceptions, compounds })
             if (list.Any(w => w is not { Length: >= 2 and <= 16 } || !w.All(char.IsAsciiLetterLower)) || list.Distinct().Count() != list.Length)
                 throw InvalidList();
         if (anywhere.Any(w => w.Length < 4)) throw InvalidList(); // trecho curto barraria nome comum
         _anywhere = [.. anywhere.Select(w => new Regex(Pattern(w), Options))];
         _exceptions = [.. exceptions.Select(w => new Regex(Pattern(w), Options))];
+        _compounds = [.. compounds.Select(w => new Regex(Pattern(w) + "[0-9]*", Options))];
         _words = new($@"\A(?:{string.Join('|', words.Concat(ShortReserved).Concat(LongReserved).Select(w => string.Concat(w.Select(c => Symbol(c, false)))))})[0-9]*\z", Options);
     }
 
@@ -41,8 +44,8 @@ internal sealed partial class NicknamePolicy : INicknamePolicy
         {
             var list = JsonSerializer.Deserialize<Blocklist>(File.ReadAllBytes(Path.Combine(directory, "nickname-blocklist.json")),
                 JsonSerializerOptions.Web);
-            return list is { Anywhere.Length: > 0, Words: not null, Exceptions: not null }
-                ? new(list.Anywhere, list.Words, list.Exceptions) : throw InvalidList();
+            return list is { Anywhere.Length: > 0, Words: not null, Exceptions: not null, Compounds: not null }
+                ? new(list.Anywhere, list.Words, list.Exceptions, list.Compounds) : throw InvalidList();
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
@@ -102,10 +105,12 @@ internal sealed partial class NicknamePolicy : INicknamePolicy
         }
 
         if (Brand.IsMatch(name) || Edges.IsMatch(name)) return false;
+        // O composto só vale separado do resto: Pica_Pau passa, Pica_Paulo não.
+        var compounds = _compounds.SelectMany(x => x.Matches(name)).Where(m => starts[m.Index] && starts[m.Index + m.Length]).ToArray();
         // Também juntamos partes seguidas, para pegar B_o_t.
         for (var i = 0; i < name.Length; i++)
             for (var j = i + 1; starts[i] && j <= name.Length; j++)
-                if (starts[j] && _words.IsMatch(name[i..j])) return false;
+                if (starts[j] && _words.IsMatch(name[i..j]) && !compounds.Any(m => m.Index <= i && m.Index + m.Length >= j)) return false;
 
         var harmless = _exceptions.SelectMany(x => x.Matches(name)).ToArray();
         return !_anywhere.SelectMany(x => x.Matches(name)).Any(m =>

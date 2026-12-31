@@ -141,6 +141,8 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
     [InlineData("SELECT 1 FROM social_moderation")]
     [InlineData("SELECT 1 FROM social_moderation_active")]
     [InlineData("SELECT 1 FROM social_reports_open")]
+    [InlineData("SELECT 1 FROM social_moderation_expired")]
+    [InlineData("SELECT limiar_purge_moderation(1)")]
     [InlineData("INSERT INTO social_moderation (report_id, action, operator, reason) VALUES (gen_random_uuid(), 'no_action', 'x', 'x')")]
     [InlineData("UPDATE social_moderation SET nickname = NULL")]
     [InlineData("DELETE FROM social_moderation")]

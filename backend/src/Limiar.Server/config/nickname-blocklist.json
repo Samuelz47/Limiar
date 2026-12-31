@@ -1,22 +1,24 @@
 {
   "anywhere": [
-    "arrombad", "babaca", "baitola", "boceta", "boiola", "boquete", "bosta", "buceta", "caraio", "caralho",
-    "cuzao", "cuzinho", "escroto", "estupr", "estrupo", "fascista", "foda", "foder", "fudeu", "fuder", "hitler", "imbecil",
-    "merda", "mongoloide", "nazi", "otario", "pedofil", "piroca", "porra", "prostitut", "punheta", "puta", "puteiro", "puto",
-    "racista", "retardad", "siririca", "traveco", "vagabund", "viadao", "viadinho", "viado", "xereca", "xoxota", "zoofil",
-    "asshole", "bastard", "bitch", "blowjob", "cocksuck", "cunt", "dickhead", "faggot", "fuck", "jizz", "nigga", "nigger",
-    "paedophil", "pedophil", "penis", "porn", "pussy", "rapist", "shit", "slut", "wanker", "whore"
+    "arrombad", "baitola", "bocetinh", "boceta", "boiola", "boquete", "bucet", "caraio", "caralh", "karalh",
+    "cuzao", "cuzinho", "estupr", "estrupo", "fascista", "foda", "fodend", "foder", "fodid", "fudeu", "fuder", "fudid", "hitler",
+    "macaca", "macaco", "macak", "macaq", "makac", "makak", "mongoloide", "nazi", "pedofil", "piroca", "pirocud", "piroka",
+    "porra", "prostitut", "punheta", "puta", "puteiro", "puto", "racista", "retardad", "siririca", "traveco", "vagabund",
+    "viadao", "viadinho", "viado", "xereca", "xoxota", "zoofil",
+    "asshole", "bitch", "blowjob", "cocksuck", "cumshot", "cunt", "dickhead", "faggot", "fuck", "jizz", "nigga", "nigger",
+    "paedophil", "pedophil", "penis", "porn", "pussy", "rapist", "retarded", "slut", "vagina", "wanker", "whore"
   ],
   "words": [
-    "anal", "anus", "arrombo", "bicha", "bichona", "bunda", "bundao", "corno", "cu", "fdp", "krl", "pica", "pqp", "sapatao", "sexo",
-    "tesao", "tnc", "vadia", "vsf", "vtnc", "ass", "cock", "dick", "fag", "rape", "raper", "sex", "tits", "wank"
+    "anal", "anus", "arrombo", "bicha", "bichas", "bichona", "bunda", "cu", "fdp", "krl", "pica", "picas", "pqp",
+    "sapatao", "sapatona", "sapatoes", "sexo", "tesao", "tnc", "vadia", "vadias", "viada", "viadas", "vsf", "vtnc", "xota",
+    "ass", "cock", "dick", "dyke", "fag", "fags", "hooker", "rape", "raper", "retard", "retards", "sex", "tits", "tranny", "wank"
   ],
   "exceptions": [
-    "amputa", "amputo", "babacar", "caputo", "computa", "computo", "deputa", "disputa", "disputo", "imputa", "imputo", "kaputo",
+    "amputa", "amputo", "caputo", "computa", "computo", "deputa", "disputa", "disputo", "imputa", "imputo", "kaputo",
     "maputo", "reputa", "reputo",
-    "clotario", "lotario", "notario", "rotario", "votario", "somerda", "summerda",
     "abreviado", "aliviado", "aviado", "desviado", "enviado", "obviado",
-    "benazir", "ignazio", "nazare", "nazari", "naziaz", "nazif", "nazinha", "nazir", "venazi",
-    "ashita", "eshita", "ishita", "oshita", "shitak", "yoshito", "openis", "scunthorpe", "therapist"
-  ]
+    "ashkenazi", "benazir", "ignazio", "naziaz", "nazif", "nazinha", "nazinho", "nazir", "venazi",
+    "macacao", "openis", "porrad", "scunthorpe", "therapist"
+  ],
+  "compounds": ["picapau", "vandyke"]
 }

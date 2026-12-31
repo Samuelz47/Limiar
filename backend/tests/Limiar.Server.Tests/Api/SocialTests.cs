@@ -131,7 +131,7 @@ public sealed partial class SocialTests(PgContainerFixture pg) : IAsyncLifetime
         await Nick(a, new { rulesAccepted = true }, "400 INVALID_REQUEST");
         foreach (var nickname in new[] { "a", "1Abc", " a_X", "Cão", "A__B", "Letra_", "Foo\n", "abcdefghijklmnopq" })
             await Nick(a, new { nickname, rulesAccepted = true }, "400 NICKNAME_INVALID");
-        foreach (var nickname in new[] { "Admin", "B_0_t", "L1m1ar", "SuP0rt3", "M3_rd4", "Corvo_Puta99", "Feliz_Lobo_123" })
+        foreach (var nickname in new[] { "Admin", "B_0_t", "L1m1ar", "SuP0rt3", "M4_c4c0", "Corvo_Puta99", "Feliz_Lobo_123" })
             await Nick(a, new { nickname, rulesAccepted = true }, "409 NICKNAME_NOT_ALLOWED");
         var req = await Send(b, a);
         await Post(a, "requests/accept", new { requestId = req }, "409 NICKNAME_REQUIRED");

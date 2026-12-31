@@ -158,7 +158,7 @@ public sealed class ModerationTests(ManualAdjustFixture fx, ITestOutputHelper ou
         var id = await Report(await Player("Outro"), bad);
         var state = $"SELECT to_jsonb(u)::text FROM users u WHERE id = '{bad.UserId}'";
         var before = await Text(state);
-        foreach (var (decision, days, expected) in new[] { ("sem-acao", null, "sem-acao"), ("apagar-nick", null, "travado ate"), ("suspender-social", "sem-prazo", "suspenso sem prazo") })
+        foreach (var (decision, days, expected) in new[] { ("sem-acao", null, "sem-acao"), ("apagar-nick", null, "apagar-nick"), ("suspender-social", "sem-prazo", "suspenso sem prazo") })
         {
             var text = await Decide(id, decision, days, confirm: false);
             Assert.Contains("ENSAIO: nada foi gravado", text);
@@ -192,34 +192,38 @@ public sealed class ModerationTests(ManualAdjustFixture fx, ITestOutputHelper ou
         Assert.Equal(3, await Rows(bad));
     }
 
-    [Fact(DisplayName = "MOD-04 apagar nick tira o atual e o anterior, trava a escolha até o prazo e desfazer devolve o nick")]
+    [Fact(DisplayName = "MOD-04 apagar nick tira o atual e o anterior e deixa escolher outro na mesma hora, com o filtro valendo; desfazer devolve o nick")]
     public async Task MOD_04_Erase()
     {
         var (bad, friend) = (await Player("Primeiro"), await Player("Amigo"));
         var id = await Report(friend, bad);
         await _db.ExecAsync($"UPDATE users SET nickname_next_change_at = NULL WHERE id = '{bad.UserId}'");
         await Nick(bad, "Segundo");
-        Assert.Contains("o nick mudou depois da denuncia", await Decide(id, "apagar-nick", "10"));
+        Assert.Equal("429 NICKNAME_COOLDOWN", (await Nick(bad, "Terceiro")).Code); // a espera normal está valendo
+        Assert.Contains("o nick mudou depois da denuncia", await Decide(id, "apagar-nick"));
 
         var seen = Assert.Single(await Items(friend, "friends"));
         Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), (seen.GetProperty("nickname").ValueKind, seen.GetProperty("previousNickname").ValueKind));
-        var (code, body) = await Nick(bad, "Terceiro");
-        Assert.Equal("403 NICKNAME_LOCKED", code);
-        var until = DateTimeOffset.UtcNow.AddDays(10).ToUnixTimeMilliseconds();
-        Assert.InRange(body.GetProperty("nextChangeAt").GetInt64(), until - 60_000, until + 60_000);
         var me = await bad.Http.GetAsync("/api/me", bad.Access);
-        Assert.Equal(body.GetProperty("nextChangeAt").GetInt64(), me.Body.GetProperty("nicknameNextChangeAt").GetInt64());
+        Assert.Equal(JsonValueKind.Null, me.Body.GetProperty("nicknameNextChangeAt").ValueKind);
         Assert.Equal("409 NICKNAME_REQUIRED", await Post(bad, "requests", new { code = await Code(friend) }));
 
         await Undo(id, "apagar-nick");
         Assert.Equal("Segundo", (await Items(friend, "friends"))[0].GetProperty("nickname").GetString());
 
-        // Vencido o prazo, escolhe outro sem ninguém mexer; desfazer depois disso não o troca.
         await Decide(id, "apagar-nick");
-        await _db.ExecAsync($"UPDATE users SET nickname_locked_until = now(), nickname_next_change_at = NULL WHERE id = '{bad.UserId}'");
+        Assert.Equal("409 NICKNAME_NOT_ALLOWED", (await Nick(bad, "Hitler")).Code);
         Assert.Equal("200", (await Nick(bad, "Terceiro")).Code);
+        Assert.Equal("429 NICKNAME_COOLDOWN", (await Nick(bad, "Quarto")).Code); // só a troca forçada não espera
+        seen = Assert.Single(await Items(friend, "friends"));
+        Assert.Equal(("Terceiro", JsonValueKind.Null), (seen.GetProperty("nickname").GetString(), seen.GetProperty("previousNickname").ValueKind));
+
+        // O novo também ofende: repetir avisa, e desfazer e decidir de novo apaga o de agora.
+        Assert.Contains("ja escolheu outro nick, \"Terceiro\"", await Decide(id, "apagar-nick"));
         Assert.Contains("ja escolheu outro nick", await Undo(id, "apagar-nick"));
         Assert.Equal("Terceiro", await Text($"SELECT nickname FROM users WHERE id = '{bad.UserId}'"));
+        await Decide(id, "apagar-nick");
+        Assert.Equal("", await Text($"SELECT nickname FROM users WHERE id = '{bad.UserId}'"));
     }
 
     [Fact(DisplayName = "MOD-05 social suspenso não envia, aceita nem troca nick; remove, bloqueia e denuncia; pedido dele não é aceito e pedido novo fica oculto")]
@@ -278,8 +282,8 @@ public sealed class ModerationTests(ManualAdjustFixture fx, ITestOutputHelper ou
         (string, string[])[] wrong =
         [
             ("-v decisao e", ["decisao=banir"]), ("sem-acao nao leva", ["decisao=sem-acao", "dias=3"]), ("-v dias vai", ["decisao=suspender-social"]),
-            ("-v dias vai", ["decisao=suspender-social", "dias=0"]), ("-v dias vai", ["decisao=apagar-nick", "dias=sem-prazo"]),
-            ("-v dias vai", ["decisao=apagar-nick", "dias=366"]),
+            ("-v dias vai", ["decisao=suspender-social", "dias=0"]), ("apagar-nick nao leva", ["decisao=apagar-nick", "dias=7"]),
+            ("-v dias vai", ["decisao=suspender-social", "dias=366"]),
         ];
         foreach (var (expected, vars) in wrong)
             await Refused(expected, "decidir.sql", [$"denuncia={id}", "revisor=po", Reason, "confirmar=SIM", .. vars]);
@@ -291,7 +295,7 @@ public sealed class ModerationTests(ManualAdjustFixture fx, ITestOutputHelper ou
         Assert.Equal(2, await Rows(bad));
 
         Assert.Equal("403 SOCIAL_SUSPENDED", (await Nick(bad, "Volta")).Code);
-        await _db.ExecAsync($"UPDATE users SET social_suspended_until = now(), nickname_locked_until = now(), nickname_next_change_at = NULL WHERE id = '{bad.UserId}'");
+        await _db.ExecAsync($"UPDATE users SET social_suspended_until = now() - interval '1 minute' WHERE id = '{bad.UserId}'");
         Assert.Equal("200", (await Nick(bad, "Volta")).Code);
     }
 
@@ -302,17 +306,24 @@ public sealed class ModerationTests(ManualAdjustFixture fx, ITestOutputHelper ou
         var (a, b) = (await Report(await Player("Uma"), bad), await Report(await Player("Dois"), bad));
         await Decide(a, "suspender-social", "sem-prazo");
         await Decide(b, "suspender-social", "5");
-        await Decide(a, "apagar-nick", "20");
-        await Decide(b, "apagar-nick", "3");
+        await Decide(a, "apagar-nick");
+        Assert.Contains("ja esta sem nick", await Decide(b, "apagar-nick"));
         Assert.Contains("suspenso sem prazo", await Run("listar.sql", $"conta={bad.UserId}"));
 
         Assert.Contains("suspenso ate", await Undo(a, "suspender-social"));
         Assert.Contains("outra denuncia tambem apagou", await Undo(a, "apagar-nick"));
         Assert.Equal("403 SOCIAL_SUSPENDED", (await Nick(bad, "Novo")).Code);
         Assert.Contains("normal", await Undo(b, "suspender-social"));
-        Assert.Equal("403 NICKNAME_LOCKED", (await Nick(bad, "Novo")).Code);
-        await Undo(b, "apagar-nick");
-        Assert.Equal(1, await Count($"users WHERE id = '{bad.UserId}' AND social_suspended_until IS NULL AND nickname_locked_until IS NULL"));
+        Assert.Contains("nao ha o que devolver", await Undo(b, "apagar-nick"));
+        Assert.Equal(1, await Count($"users WHERE id = '{bad.UserId}' AND social_suspended_until IS NULL AND nickname IS NULL"));
+
+        // O mesmo nick apagado duas vezes: desfazer a segunda não o traz de volta enquanto a primeira valer.
+        Assert.Equal("200", (await Nick(bad, "Novo")).Code);
+        await Decide(a, "apagar-nick");
+        Assert.Equal("200", (await Nick(bad, "novo")).Code);
+        await Decide(b, "apagar-nick");
+        Assert.Contains("outra denuncia tambem apagou", await Undo(b, "apagar-nick"));
+        Assert.Equal("", await Text($"SELECT nickname FROM users WHERE id = '{bad.UserId}'"));
     }
 
     [Theory(DisplayName = "MOD-08 suspender durante pedido ou aceite: o que chega depois já vê a suspensão")]
@@ -320,14 +331,13 @@ public sealed class ModerationTests(ManualAdjustFixture fx, ITestOutputHelper ou
     [InlineData("accepts", "403 SOCIAL_SUSPENDED")]
     [InlineData("receives", "202")]
     [InlineData("accepted", "404 NOT_FOUND")]
-    [InlineData("nickname", "403 NICKNAME_LOCKED")]
+    [InlineData("nickname", "200")]
     public async Task MOD_08_Concurrent(string action, string expected)
     {
         var (bad, other) = (await Player("Corrida"), await Player("Outro"));
         var id = await Report(await Player("Delator"), bad);
         var (mine, theirs) = (await Code(bad), await Code(other));
         var requestId = action switch { "accepts" => await Request(other, bad), "accepted" => await Request(bad, other), _ => Guid.Empty };
-        await _db.ExecAsync($"UPDATE users SET nickname_next_change_at = NULL WHERE id = '{bad.UserId}'");
 
         // Segura a linha da conta: a decisão entra na fila primeiro e a api logo atrás.
         await using var conn = await _db.DataSource.OpenConnectionAsync();
@@ -355,7 +365,7 @@ public sealed class ModerationTests(ManualAdjustFixture fx, ITestOutputHelper ou
         Assert.Equal(expected, await call);
         Assert.Equal(0, await Count($"friendships WHERE '{other.UserId}' IN (first_user, second_user)"));
         if (action == "receives") Assert.Equal(1, await Count($"friend_requests WHERE sender = '{other.UserId}' AND hidden"));
-        if (action == "nickname") Assert.Equal(1, await Count($"users WHERE id = '{bad.UserId}' AND nickname IS NULL"));
+        if (action == "nickname") Assert.Equal(1, await Count($"users WHERE id = '{bad.UserId}' AND nickname = 'Depois' AND previous_nickname IS NULL"));
     }
 
     [Fact(DisplayName = "MOD-08 a mesma decisão duas vezes ao mesmo tempo grava uma linha só, e desfazer também")]
@@ -370,7 +380,7 @@ public sealed class ModerationTests(ManualAdjustFixture fx, ITestOutputHelper ou
         Assert.Equal(2, await Rows(bad));
     }
 
-    [Fact(DisplayName = "MOD-09 excluir a conta tira nick, suspensão e trava; a denúncia e a decisão ficam 180 dias e só cabe sem ação")]
+    [Fact(DisplayName = "MOD-09 excluir a conta tira nick e suspensão; a denúncia e a decisão ficam até o prazo e só cabe sem ação")]
     public async Task MOD_09_Deleted_account()
     {
         var bad = await Player("Fugitivo");
@@ -379,7 +389,7 @@ public sealed class ModerationTests(ManualAdjustFixture fx, ITestOutputHelper ou
         await Decide(a, "suspender-social", "sem-prazo");
         Assert.Equal("200", (await bad.DeleteAsync()).Code());
         Assert.Equal(1, await Count($"""
-            users WHERE id = '{bad.UserId}' AND status = 'deleted' AND nickname IS NULL AND social_suspended_until IS NULL AND nickname_locked_until IS NULL
+            users WHERE id = '{bad.UserId}' AND status = 'deleted' AND nickname IS NULL AND social_suspended_until IS NULL
             """));
         Assert.Equal(2, await Count($"social_moderation WHERE subject = '{bad.UserId}' AND nickname IS NULL"));
         Assert.Equal(2, await Count($"social_reports WHERE subject = '{bad.UserId}' AND nickname IS NULL"));
@@ -392,28 +402,95 @@ public sealed class ModerationTests(ManualAdjustFixture fx, ITestOutputHelper ou
         Assert.Equal(1, await Count($"users WHERE id = '{bad.UserId}' AND status = 'deleted' AND nickname IS NULL"));
     }
 
-    [Fact(DisplayName = "MOD-09 a limpeza apaga a decisão com mais de 180 dias, menos a da suspensão que ainda vale")]
+    /// <summary>O registro não se edita: só o superusuário do teste, com o gatilho desligado, muda a data.</summary>
+    private Task Age(string where, string age) => _db.ExecAsync($"""
+        ALTER TABLE social_moderation DISABLE TRIGGER USER;
+        UPDATE social_moderation SET created_at = now() - interval '{age}' WHERE {where};
+        ALTER TABLE social_moderation ENABLE TRIGGER USER
+        """);
+
+    private async Task Purge(int batch = 1000)
+    {
+        await using var app = new PgDatabase(fx.AppConnectionString);
+        await app.ExecAsync($"SELECT marks FROM limiar_purge_personal_data({batch})");
+    }
+
+    private async Task<(long Decisions, long Reports)> Kept(Phone p) => (await Rows(p), await Count($"social_reports WHERE subject = '{p.UserId}'"));
+
+    [Fact(DisplayName = "MOD-09 a decisão e a denúncia dela saem juntas depois de 40 dias; antes disso, ficam")]
     public async Task MOD_09_Purge()
     {
-        var (old, held, recent) = (await Player("Velho"), await Player("Preso"), await Player("Recente"));
-        foreach (var (p, decision, days) in new[] { (old, "suspender-social", "3"), (held, "suspender-social", "sem-prazo"), (recent, "sem-acao", null) })
+        foreach (var (decision, days) in new[] { ("sem-acao", null), ("apagar-nick", null), ("suspender-social", "3") })
+        {
+            var p = await Player("Prazo");
             await Decide(await Report(await Player("Outro"), p), decision, days);
-        var heldReport = await Text($"SELECT left(report_id::text, 8) FROM social_moderation WHERE subject = '{held.UserId}'");
-        // O registro não se edita: só o superusuário do teste, com o gatilho desligado, muda a data.
-        await _db.ExecAsync($"""
-            ALTER TABLE social_moderation DISABLE TRIGGER USER;
-            UPDATE social_moderation SET created_at = now() - interval '181 days' WHERE subject IN ('{old.UserId}', '{held.UserId}');
-            ALTER TABLE social_moderation ENABLE TRIGGER USER;
-            UPDATE social_reports SET created_at = now() - interval '181 days' WHERE subject IN ('{old.UserId}', '{held.UserId}');
-            UPDATE users SET social_suspended_until = now() WHERE id = '{old.UserId}'
-            """);
-        await using (var app = new PgDatabase(fx.AppConnectionString))
-            await app.ExecAsync("SELECT marks FROM limiar_purge_personal_data(1000)");
-        Assert.Equal((0, 1, 1), (await Rows(old), await Rows(held), await Rows(recent)));
-        Assert.Equal(0, await Count($"social_reports WHERE subject IN ('{old.UserId}', '{held.UserId}')"));
+            await Age($"subject = '{p.UserId}'", "39 days 23 hours");
+            await _db.ExecAsync($"""
+                UPDATE social_reports SET created_at = now() - interval '41 days' WHERE subject = '{p.UserId}';
+                ALTER TABLE social_moderation DISABLE TRIGGER USER;
+                UPDATE social_moderation SET until = now() - interval '1 day' WHERE subject = '{p.UserId}' AND until IS NOT NULL;
+                ALTER TABLE social_moderation ENABLE TRIGGER USER
+                """);
+            await Purge();
+            Assert.Equal((1, 1), await Kept(p));
+            await Age($"subject = '{p.UserId}'", "40 days 1 hour");
+            await Purge();
+            Assert.Equal((0, 0), await Kept(p));
+        }
+    }
 
-        await Undo(heldReport, "suspender-social"); // a denúncia já saiu; a decisão ainda se desfaz
+    [Fact(DisplayName = "MOD-09 a decisão fica enquanto a suspensão durar, só a dela; a denúncia sai no máximo aos 180 dias")]
+    public async Task MOD_09_Purge_while_suspended()
+    {
+        var held = await Player("Preso");
+        var (a, b) = (await Report(await Player("Uma"), held), await Report(await Player("Dois"), held));
+        await Decide(a, "suspender-social", "sem-prazo");
+        await Decide(b, "sem-acao");
+        await Age($"subject = '{held.UserId}'", "100 days");
+        await Purge();
+        Assert.Equal((1, 1), await Kept(held)); // a outra decisão não esperou a suspensão
+        Assert.DoesNotContain(a, await Run("listar.sql"));
+
+        await _db.ExecAsync($"UPDATE social_reports SET created_at = now() - interval '181 days' WHERE subject = '{held.UserId}'");
+        await Age($"subject = '{held.UserId}'", "181 days");
+        await Purge();
+        Assert.Equal((1, 0), await Kept(held));
+        await Undo(a, "suspender-social"); // a denúncia já saiu; a decisão ainda se desfaz
         Assert.Equal("200", (await Nick(held, "Preso")).Code);
+        await Purge();
+        Assert.Equal((2, 0), await Kept(held)); // o "desfazer" também fica 40 dias, com a decisão
+        await Age($"subject = '{held.UserId}'", "41 days");
+        await Purge();
+        Assert.Equal((0, 0), await Kept(held));
+
+        // Conta excluída não tem mais suspensão: só os 40 dias.
+        var gone = await Player("Fugiu");
+        await Decide(await Report(await Player("Outro"), gone), "suspender-social", "sem-prazo");
+        await Age($"subject = '{gone.UserId}'", "41 days");
+        await Purge();
+        Assert.Equal((1, 1), await Kept(gone));
+        Assert.Equal("200", (await gone.DeleteAsync()).Code());
+        await Purge();
+        Assert.Equal((0, 0), await Kept(gone));
+    }
+
+    [Fact(DisplayName = "MOD-09 denúncia sem decisão, ou com a decisão desfeita, fica até 180 dias e continua na lista")]
+    public async Task MOD_09_Purge_open_reports()
+    {
+        var bad = await Player("Aberto");
+        var (never, undone) = (await Report(await Player("Uma"), bad), await Report(await Player("Dois"), bad));
+        await Decide(undone, "sem-acao");
+        await Undo(undone, "sem-acao");
+        await Age($"subject = '{bad.UserId}'", "41 days");
+        await _db.ExecAsync($"UPDATE social_reports SET created_at = now() - interval '179 days' WHERE subject = '{bad.UserId}'");
+        await Purge();
+        Assert.Equal((0, 2), await Kept(bad));
+        var list = await Run("listar.sql");
+        Assert.Contains(never, list);
+        Assert.Contains(undone, list);
+        await _db.ExecAsync($"UPDATE social_reports SET created_at = now() - interval '181 days' WHERE subject = '{bad.UserId}'");
+        await Purge();
+        Assert.Equal((0, 0), await Kept(bad));
     }
 
     [Fact(DisplayName = "MOD-14 SEC-S1-54 a vítima vê o suspenso como conta comum e remove, bloqueia, desbloqueia e denuncia; o pedido dele dá 404 (SEC-S1-59)")]
@@ -460,7 +537,7 @@ public sealed class ModerationTests(ManualAdjustFixture fx, ITestOutputHelper ou
         Assert.Equal(5, await Count($"social_reports WHERE subject = '{bad.UserId}'"));
 
         // Fim do prazo: quem agiu não o vê de volta.
-        await _db.ExecAsync($"UPDATE users SET social_suspended_until = now() WHERE id = '{bad.UserId}'");
+        await _db.ExecAsync($"UPDATE users SET social_suspended_until = now() - interval '1 minute' WHERE id = '{bad.UserId}'");
         Assert.Empty(await Items(remover, "friends"));
         Assert.Empty(await Items(decliner, "incoming"));
         Assert.Equal(laterId, Assert.Single(await Items(later, "incoming")).GetProperty("requestId").GetGuid()); // o pedido volta e pode ser recusado
@@ -501,46 +578,41 @@ public sealed class ModerationTests(ManualAdjustFixture fx, ITestOutputHelper ou
         Assert.Single(await Items(d, "incoming"));
     }
 
-    [Fact(DisplayName = "MOD-16 SEC-S1-57 a limpeza em lotes de um não reabre denúncia nem faz valer decisão desfeita")]
+    [Fact(DisplayName = "MOD-16 SEC-S1-57 a limpeza em lotes de um, com linhas presas, não reabre denúncia nem faz valer decisão desfeita")]
     public async Task MOD_16_Purge_batches()
     {
         var (x, y) = (await Player("Lote_Um"), await Player("Lote_Dois"));
         var (rx, ry) = (await Report(await Player("Outro"), x), await Report(await Player("Outro"), y));
         await Decide(ry, "sem-acao");
-        await Decide(rx, "suspender-social", "3");
+        await Decide(rx, "suspender-social", "sem-prazo");
         await Undo(rx, "suspender-social");
         await Decide(rx, "sem-acao");
         var ours = $"subject IN ('{x.UserId}', '{y.UserId}')";
-        // A decisão mais antiga é a única da denúncia mais nova: com lote de um, ela sairia antes da denúncia.
-        await _db.ExecAsync($"""
-            ALTER TABLE social_moderation DISABLE TRIGGER USER;
-            UPDATE social_moderation SET created_at = now() - interval '181 days' WHERE {ours};
-            ALTER TABLE social_moderation ENABLE TRIGGER USER;
-            UPDATE social_reports SET created_at = now() - interval '183 days' WHERE subject = '{x.UserId}';
-            UPDATE social_reports SET created_at = now() - interval '182 days' WHERE subject = '{y.UserId}'
-            """);
-        var undone = await Text($"SELECT undoes FROM social_moderation WHERE {ours} AND action = 'undo'");
-        var revived = $"social_moderation_active WHERE {ours} AND action = 'suspend_social'";
-        await using var app = new PgDatabase(fx.AppConnectionString);
-        async Task Purge(int batch)
+        await Age(ours, "41 days");
+        // Decisão recente no mesmo caso: ele espera inteiro, senão a antiga sairia sem o "desfazer" ou o contrário.
+        await Age($"{ours} AND action = 'undo'", "1 day");
+        async Task Step(int batch)
         {
-            await app.ExecAsync($"SELECT marks FROM limiar_purge_personal_data({batch})");
+            await Purge(batch);
             Assert.Equal(0, await Count($"social_reports_open WHERE {ours}"));
-            Assert.Equal(0, await Count(revived));
+            Assert.Equal(0, await Count($"social_moderation_active WHERE {ours} AND action = 'suspend_social'"));
         }
+        await Step(1000);
+        Assert.Equal(((3, 1), (0, 0)), (await Kept(x), await Kept(y)));
 
-        await using (var conn = await _db.DataSource.OpenConnectionAsync())
-        await using (var tx = await conn.BeginTransactionAsync())
+        await Age(ours, "41 days");
+        // Presa por outra transação (decidir e excluir travam a conta; a exclusão de quem denunciou trava a denúncia): fica para depois, sem esperar.
+        foreach (var held in new[] { $"users WHERE id = '{x.UserId}'", $"social_reports WHERE subject = '{x.UserId}'" })
         {
-            // Com a decisão desfeita presa por outra transação, o "desfazer" dela não pode sair na frente.
-            await using var cmd = new NpgsqlCommand($"SELECT 1 FROM social_moderation WHERE id = {undone} FOR UPDATE", conn, tx);
+            await using var conn = await _db.DataSource.OpenConnectionAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            await using var cmd = new NpgsqlCommand($"SELECT 1 FROM {held} FOR UPDATE", conn, tx);
             await cmd.ExecuteNonQueryAsync();
-            await Purge(1);
-            await Purge(1000);
+            await Step(1000);
+            Assert.Equal((3, 1), await Kept(x));
         }
-        for (var i = 0; i < 6; i++) await Purge(1);
-        Assert.Equal(0, await Count($"social_moderation WHERE {ours}"));
-        Assert.Equal(0, await Count($"social_reports WHERE {ours}"));
+        for (var i = 0; i < 6; i++) await Step(1);
+        Assert.Equal((0, 0), await Kept(x));
     }
 
     [Theory(DisplayName = "MOD-10 nem o dono do banco edita ou apaga o registro de decisões")]
