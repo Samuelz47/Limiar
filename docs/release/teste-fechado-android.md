@@ -172,7 +172,7 @@ ARGS=(--release --build-name=0.1.0 --build-number=$N
   --dart-define=SERVER_URL=https://api.limiar.mastsoft.tech
   --dart-define=ADMOB_REWARDED_ANDROID=<bloco Android>
   --dart-define=ADMOB_REWARDED_IOS=<bloco iOS>
-  --dart-define=APP_STORE_ID=<ID Apple>
+  --dart-define=APP_STORE_ID=6854238569
   -PadmobAppId=<id do app Android no AdMob>
   -PplayGamesAppId=<id do projeto do Play Games>
   -PplayGamesServerClientId=<client id Web>.apps.googleusercontent.com)
@@ -180,7 +180,7 @@ ARGS=(--release --build-name=0.1.0 --build-number=$N
 ../tools/check_release_defines.sh "${ARGS[@]}" && flutter build appbundle "${ARGS[@]}"
 ```
 
-(Sem `--teste-fechado`.) Para isso você também vai precisar dos dois blocos Rewarded no AdMob e do "ID Apple" (App Store Connect), que o guarda exige mesmo no Android. O servidor de produção precisa das mesmas três variáveis do Google.
+(Sem `--teste-fechado`.) Para isso você também vai precisar dos dois blocos Rewarded no AdMob. O "ID Apple" (App Store Connect) já está no comando: o guarda o exige mesmo no Android e recusa outro número. O servidor de produção precisa das mesmas três variáveis do Google.
 
 ## 9. O que ainda não dá para provar
 
