@@ -25,7 +25,7 @@ A cada abertura, o app pergunta à loja do seu aparelho (Google Play ou App Stor
 
 - Você pode **excluir a conta** no app ou pelo site (seção 11).
 - Você não precisa informar nome real, e-mail, telefone, senha nem documento para jogar.
-- Guardamos o necessário para o jogo funcionar (fichas, itens, mãos jogadas) e para evitar abuso (códigos gerados a partir de um identificador do aparelho e do endereço de rede).
+- Guardamos o necessário para o jogo funcionar (fichas, itens, mãos jogadas) e para evitar abuso (códigos gerados a partir de um identificador do aparelho e do endereço de rede). Quando Amigos, sala privada e notificações de convite estiverem disponíveis no seu app, também tratamos os dados opcionais desses recursos (4.10).
 - Há **vídeos premiados opcionais** do Google (AdMob). O app fala com o Google **antes** de você responder a qualquer aviso de consentimento (seção 7).
 - **Não vendemos seus dados.** Não usamos ferramentas de análise nem de relatório de falhas além do que os kits do Google trazem: o de anúncios (seção 7) e, no Android, o do Play Games (4.4) e o de cobrança (4.3).
 
@@ -36,7 +36,7 @@ A cada abertura, o app pergunta à loja do seu aparelho (Google Play ou App Stor
 | Dado | O que é |
 |---|---|
 | Identificador da conta | Um código aleatório criado pelo servidor |
-| Nome no jogo | Gerado pelo servidor (algo como "adjetivo_animal_número"). Você não digita nome |
+| Nome no jogo | Gerado pelo servidor (algo como "adjetivo_animal_número"), sempre usado na mesa pública. Quando o recurso estiver disponível no seu app, você também pode escolher um **nick** opcional (4.10) |
 | Datas e situação | Quando a conta foi criada, último acesso e se está ativa ou bloqueada |
 | Fichas | Saldo e cada movimentação (bônus, apostas, prêmios, compra de itens), com data e o código da mesa |
 | Recompensas | Quais bônus diários e vídeos você resgatou, quando e quanto |
@@ -49,7 +49,7 @@ A cada abertura, o app pergunta à loja do seu aparelho (Google Play ou App Stor
 | Dado | O que é |
 |---|---|
 | Identificador do aparelho | O app cria um número **aleatório** (não é o número de série, IMEI nem o ID de publicidade). O servidor guarda só um **código embaralhado** dele (hash com chave secreta). É o que garante um bônus de boas-vindas por aparelho |
-| Endereço IP | Chega ao servidor em toda conexão. No banco, guardamos só códigos embaralhados do IP e da faixa de rede usados ao criar a conta. Durante o jogo, o IP fica na memória do servidor para limitar excesso de pedidos e não sentar na mesma mesa contas da mesma rede. Em alguns erros, ele também entra nos registros técnicos (4.7) |
+| Endereço IP | Chega ao servidor em toda conexão. No banco, guardamos só códigos embaralhados do IP e da faixa de rede usados ao criar a conta. Durante o jogo, o IP fica na memória do servidor para limitar excesso de pedidos e não sentar na mesma mesa pública contas da mesma rede. Em alguns erros, ele também entra nos registros técnicos (4.7) |
 | Sinais de abuso | Quando uma regra automática vê um padrão suspeito (várias contas, combinação de jogadas, falhas ao confirmar vídeos, abandono repetido), registramos as contas envolvidas, o tipo de sinal e as mãos |
 | Ajustes e revisões | Cada ajuste manual de fichas e cada decisão sobre um sinal de abuso ficam registrados, com o motivo e quem operou |
 
@@ -120,6 +120,22 @@ Recebemos o seu e-mail e o que você contar na mensagem.
 
 Nome real, documento, telefone, senha, localização precisa (GPS), contatos, fotos, câmera, microfone, mensagens dentro do jogo (não há chat) e dados de saúde. O Google pode estimar a **localização aproximada** pelo IP (seção 7).
 
+### 4.10 Amigos, sala privada e notificações (quando o recurso estiver disponível no seu app)
+
+Estes recursos são opcionais e valem apenas **quando estiverem disponíveis no seu app**:
+
+| Dado | O que é |
+|---|---|
+| Nick e aceite das regras | O **nick** que você escolher (3 a 16 letras ou números, sem acento), a data em que aceitou as regras de conduta, a hora em que poderá trocar de novo (espera de 24 horas entre trocas) e o **nick anterior** por **7 dias** depois de uma troca, para que seus amigos reconheçam você. O nick aparece no lobby, no Perfil, para os seus amigos e na sala privada; na mesa pública continua o nome gerado pelo servidor |
+| Código de amizade, amizades, pedidos e bloqueios | Um código aleatório de 10 letras e números para compartilhar, a lista de amigos (com a data de início e se o amigo está conectado ao jogo no momento, sem mostrar "em mesa", "visto por último" nem guardar histórico de conexão), os pedidos enviados e recebidos (que vencem em 30 dias) e os bloqueios. Também guardamos por **30 dias** o registro de relações encerradas (amizade desfeita, pedido recebido ou recusa) para permitir bloquear ou denunciar e evitar pedidos repetidos |
+| Sala privada por link e convites | A sala de espera fica só na memória do servidor (acaba sem ninguém ou após 10 minutos sem atividade; o link vale no máximo 60 minutos, e o convite por notificação vale 10 minutos). Quem entra na sala por link **vê o nick e o avatar de todos na sala, mesmo sem ser amigo**. Guardamos por **30 dias** quem esteve na mesma sala que você (para poder bloquear ou denunciar mesmo depois de sair), os limites contra excesso de convites entre contas e as suas escolhas de silenciar convites (geral ou por amigo) |
+| Denúncias | Quando alguém denuncia uma conta (por nick ofensivo, assédio ou outro motivo), guardamos quem denunciou, a conta denunciada, o motivo, o nick daquele momento, o nick anterior (se ainda estiver no prazo de 7 dias) e a data |
+| Decisões de moderação | A decisão tomada por uma pessoa sobre uma denúncia, o motivo, quem decidiu e eventual medida aplicada (como nick apagado ou suspensão do acesso a Amigos) |
+| Código do aparelho para notificação | Quando você ativa os avisos de convite, guardamos o código de entrega gerado pelo sistema do seu celular (Apple no iPhone e iPad; Google/Firebase Cloud Messaging no Android), a plataforma e a data do último uso (até 5 aparelhos por conta). A permissão só é pedida quando você escolhe ativar esses avisos, nunca na abertura do app |
+| Convite por notificação | Usamos notificações **somente para avisar quando um amigo chama você para jogar** (nunca para propaganda). O aviso passa pela **Apple** ou pelo **Google** levando o código do convite e o texto da notificação, que por padrão traz o **nick de quem convida** (por exemplo, "Fulano te chamou para jogar"). **Quem recebe pode escolher esconder o nick** nas configurações do app: nesse caso, a notificação vai apenas como "Um amigo te chamou para jogar", sem enviar o nick à Apple nem ao Google |
+
+No Android, para receber essas notificações, o app usa o serviço de mensagens do Google (Firebase Cloud Messaging, sem ferramentas de análise), tratado conforme a [política de privacidade do Google](https://policies.google.com/privacy). No iPhone e iPad, o aviso usa o serviço de notificações da Apple, conforme a [política de privacidade da Apple](https://www.apple.com/br/legal/privacy/). O código do link de amizade ou de sala privada vem depois do `#` no endereço e **nunca chega ao servidor do site**.
+
 ## 5. Para que usamos os dados e com que base legal
 
 As bases são as do art. 7º da [Lei Geral de Proteção de Dados (LGPD)](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm).
@@ -139,12 +155,15 @@ As bases são as do art. 7º da [Lei Geral de Proteção de Dados (LGPD)](https:
 | Saber se você tem 18 anos, para jogar e para comprar | Resposta de idade da loja, lida no aparelho | Obrigação legal: proteger menores, ECA Digital (inciso II) |
 | Saber se a lei da sua região exige aviso de consentimento e o botão `Privacidade dos anúncios` | No mínimo o endereço IP | Legítimo interesse (IX). Não é consentimento, porque o contato acontece antes dele |
 | Mostrar anúncios **não personalizados** nos vídeos, medir e evitar fraude | Dados do kit do Google (seção 7) | Legítimo interesse (IX): é o que sustenta o jogo grátis |
+| Oferecer nick, Amigos, sala privada e suas preferências de convite (quando disponível no seu app) | Nick, código de amizade, amizades, pedidos, bloqueios, sala e preferências | Execução do contrato (inciso V) |
+| Avisar no celular quando um amigo convida para jogar (quando disponível no seu app e ativado por você) | Código do aparelho para notificação, código do convite e nick de quem convida (se não estiver escondido) | Execução do contrato (V) e a sua escolha ao ativar as notificações no aparelho (consentimento, inciso I) |
+| Receber e analisar denúncias, conter assédio e aplicar medidas de moderação (quando disponível no seu app) | Denúncias, histórico de 30 dias de relações e salas, decisões de moderação | Legítimo interesse: proteger os jogadores e o jogo (IX e art. 10) e defesa em disputas (VI) |
 
 Onde a base é o legítimo interesse, usamos só o necessário. Você pode se opor escrevendo para o nosso e-mail; respondemos se o dado for indispensável para proteger o jogo.
 
 ## 6. Regras automáticas
 
-O jogo não abre se a loja informar que você é menor de 18 anos (seção 2). Outras decisões também são automáticas: limitar a criação de contas por rede, dar o bônus de boas-vindas uma vez por aparelho e não sentar na mesma mesa contas do mesmo aparelho ou rede. Com a compra de fichas, também limitar a 3 compras a cada 24 horas quem está na primeira semana comprando e suspender compras novas depois de três reembolsos em 180 dias. Os sinais de abuso **não punem ninguém sozinhos**: uma pessoa analisa antes. Você pode pedir a **revisão** de qualquer decisão automática pelo nosso e-mail (art. 20 da LGPD). No caso da idade, a revisão explica a decisão; quem corrige a informação é a loja.
+O jogo não abre se a loja informar que você é menor de 18 anos (seção 2). Outras decisões também são automáticas: limitar a criação de contas por rede, dar o bônus de boas-vindas uma vez por aparelho e não sentar na mesma mesa pública contas do mesmo aparelho ou rede (na sala privada, quando o recurso estiver disponível no seu app, contas no mesmo aparelho também não ficam na mesma sala, mas pessoas da mesma casa podem jogar juntas em aparelhos diferentes). Com a compra de fichas, também limitar a 3 compras a cada 24 horas quem está na primeira semana comprando e suspender compras novas depois de três reembolsos em 180 dias. Quando Amigos e sala privada estiverem disponíveis no seu app, regras automáticas também recusam nicks fora do formato ou proibidos e limitam excesso de pedidos e convites. Os sinais de abuso e as **denúncias não punem ninguém sozinhos**: uma pessoa analisa antes. Você pode pedir a **revisão** de qualquer decisão automática pelo nosso e-mail (art. 20 da LGPD). No caso da idade, a revisão explica a decisão; quem corrige a informação é a loja.
 
 ## 7. Anúncios do Google (AdMob)
 
@@ -173,7 +192,9 @@ Pela documentação do kit de anúncios do Google: endereço IP (que pode indica
 
 | Quem | O quê |
 |---|---|
-| Outros jogadores da mesa | Seu nome no jogo, avatar e itens visíveis, fichas na mesa, jogadas e as cartas que a regra revela. Nunca seu IP, identificador do aparelho ou cartas fechadas não reveladas |
+| Outros jogadores da mesa pública | Seu nome gerado no jogo, avatar e itens visíveis, fichas na mesa, jogadas e as cartas que a regra revela. Nunca seu nick, IP, identificador do aparelho ou cartas fechadas não reveladas |
+| Amigos e pessoas na mesma sala privada (quando disponível no seu app) | Seus amigos veem o seu nick, o seu nick anterior (por 7 dias após troca), o seu avatar e se você está conectado ao jogo. Quem está na sala privada por link vê o **nick e o avatar** de todos os presentes, **mesmo sem ser amigo** |
+| Apple e Google, para notificações de convite (quando disponível no seu app) | O código do aparelho para notificação, o código do convite e o texto do aviso, que leva o **nick de quem convida**, salvo se quem recebe tiver escolhido esconder o nick nas configurações (4.10) |
 | Google (anúncios e consentimento) | Identificador da conta e código da sessão do vídeo, mais o que o kit coleta (seção 7) |
 | Empresa que hospeda o servidor | Os dados do servidor, para operá-lo, inclusive as cópias automáticas dele |
 | Google (Google Cloud), que guarda a nossa cópia de segurança externa | Só a cópia **cifrada** (seção 9) |
@@ -186,7 +207,7 @@ Só trabalhamos com empresas que protegem os dados. Os avisos de operação envi
 
 **O servidor do jogo e as cópias automáticas que a empresa de hospedagem faz dele ficam no Brasil.**
 
-O Google trata dados fora do Brasil: os de anúncios, usando as [cláusulas-padrão da LGPD](https://business.safety.google/controllerterms/) (art. 33 da LGPD); os do kit do Play Games e do de cobrança, conforme os termos e a política dele; e os e-mails que você nos manda, no serviço de e-mail dele.
+O Google trata dados fora do Brasil: os de anúncios, usando as [cláusulas-padrão da LGPD](https://business.safety.google/controllerterms/) (art. 33 da LGPD); os do kit do Play Games e do de cobrança, conforme os termos e a política dele; e os e-mails que você nos manda, no serviço de e-mail dele. Quando as notificações de convite estiverem disponíveis no seu app, a Apple e o Google também podem tratar os dados de entrega desses avisos (4.10) fora do Brasil, conforme as políticas próprias deles.
 
 ### A nossa cópia de segurança vai para os Estados Unidos
 
@@ -225,13 +246,21 @@ O Google trata dados fora do Brasil: os de anúncios, usando as [cláusulas-padr
 | Lista de contas excluídas (para não voltarem numa restauração de cópia) | **40 dias** ⏳ |
 | Sinais de abuso | **180 dias** |
 | Ajustes manuais de fichas e decisões de revisão | Sem prazo automático nesta versão: explicam lançamentos de fichas |
+| Nick, código de amizade, amizades, bloqueios e preferências de convite (quando disponível no seu app) | Enquanto a conta existir; apagados na exclusão |
+| Nick anterior, após troca (quando disponível no seu app) | **7 dias** depois da troca; apagado antes na exclusão |
+| Pedidos de amizade (quando disponível no seu app) | **30 dias** até vencerem (limpeza diária); na exclusão, os enviados são apagados e os recebidos perdem a ligação com a conta |
+| Histórico de relação encerrada e de quem esteve na mesma sala (quando disponível no seu app) | **30 dias**; apagado antes na exclusão |
+| Sala privada de espera, link e convites de sala (quando disponível no seu app) | A sala fica só na memória e acaba sem ninguém ou após **10 minutos** sem atividade; o link vale no máximo **60 minutos** e cada convite por notificação vale **10 minutos** |
+| Denúncias (quando disponível no seu app) | Até **180 dias**; depois de decidida, sai antes disso, junto com o registro da decisão (limpeza diária); na exclusão, denúncias feitas por você perdem a autoria e denúncias contra você perdem o nick, mantendo só o código aleatório da conta até o fim desse prazo |
+| Decisões de moderação (quando disponível no seu app) | **Enquanto a punição durar** e, no mínimo, **40 dias** depois da decisão: 30 para você contestar e até 10 para decidirmos a contestação (limpeza diária) |
+| Código do aparelho para notificação (quando disponível no seu app) | Apagado ao sair ou trocar de conta, ao excluir a conta, quando a Apple ou o Google informam que ele não existe mais, ou após **60 dias** sem uso |
 | Cópias guardadas para apurar um caso | Até a apuração terminar e no máximo **30 dias** depois de copiadas |
 | Registros técnicos (logs), inclusive de erro | Trocados por tamanho (até 3 arquivos de 10 MB por serviço); o mais antigo é substituído |
 | E-mails de atendimento | **12 meses** depois de resolvido; ligados a uma compra, **5 anos** |
 | Dados no seu aparelho | Até você apagar ou desinstalar (ver 4.6 sobre iOS) |
 | Dados com o Google | Conforme a política do Google |
 
-Um dado já apagado do banco pode continuar nas cópias de segurança até o prazo delas acabar, inclusive nas da hospedagem, que não editamos. Se uma cópia for restaurada, voltamos a apagar o que já tinha sido excluído, usando a lista de contas excluídas. Como essa lista vale 40 dias, não restauramos cópia mais antiga que isso, inclusive as da hospedagem.
+Um dado já apagado do banco pode continuar nas cópias de segurança até o prazo delas acabar, inclusive nas da hospedagem, que não editamos. Se uma cópia for restaurada, voltamos a apagar o que já tinha sido excluído, usando a lista de contas excluídas. Como essa lista vale 40 dias, não restauramos cópia mais antiga que isso, inclusive as da hospedagem. Quando o recurso Amigos estiver disponível no seu app, uma cópia restaurada pode trazer de volta uma amizade desfeita ou perder um bloqueio recente.
 
 Podemos guardar um dado por mais tempo só se a lei obrigar, se uma autoridade pedir ou para nos defender numa disputa que já começou.
 
@@ -250,7 +279,7 @@ Esta seção vale para o jogo **Limiar**, do **Mast Studio**.
 - A resposta ao e-mail é sempre a mesma, exista ou não a conta, e você pode mandar o código da conta ou mais informações.
 - Conta suspensa também pode ser excluída, pelo site.
 
-**O que é apagado:** o vínculo com o perfil de jogos, os acessos, os itens, as sessões de anúncio, o registro de bônus e vídeos, a carteira e o comprovante e o país guardados com as compras. As **fichas que sobram, inclusive as compradas, são perdidas**. Excluir não é pedir reembolso. Se você quer reembolso, **peça antes de excluir** (Termos §5.1): depois da exclusão, só o número do recibo localiza a compra.
+**O que é apagado:** o vínculo com o perfil de jogos, os acessos, os itens, as sessões de anúncio, o registro de bônus e vídeos, a carteira e o comprovante e o país guardados com as compras. Quando Amigos, sala privada e notificações estiverem disponíveis no seu app, também são apagados o nick (e o nick anterior), o código de amizade, as amizades, os pedidos enviados, os bloqueios, o histórico recente de relações e salas, as preferências de convite e os códigos do aparelho para notificação; nos pedidos recebidos a ligação com a sua conta é removida, e nas denúncias feitas por você a autoria é apagada. As **fichas que sobram, inclusive as compradas, são perdidas**. Excluir não é pedir reembolso. Se você quer reembolso, **peça antes de excluir** (Termos §5.1): depois da exclusão, só o número do recibo localiza a compra.
 
 **O que fica, e por quê:**
 
@@ -263,6 +292,8 @@ Esta seção vale para o jogo **Limiar**, do **Mast Studio**.
 | Marca embaralhada do aparelho junto do registro das compras, sem ligação com a conta | Impede excluir e recriar para escapar da suspensão de compras por reembolsos | 180 dias |
 | Mãos em que você jogou | Apuração de trapaça e os outros jogadores da mesa | 30 dias depois de cada mão |
 | Sinais de abuso, ajustes e revisões | Combate a fraude | Prazos da seção 10 |
+| Denúncias contra a sua conta, **sem o seu nick** (só com o código aleatório), quando o recurso estiver disponível no seu app | Impedir que excluir a conta apague o histórico de assédio | Até 180 dias |
+| Decisões de moderação, só com o código aleatório, quando o recurso estiver disponível no seu app | Manter o registro da decisão e cumprir eventual medida em vigor | Enquanto a punição durar e, no mínimo, 40 dias depois da decisão |
 | Registro das compras, **sem o código da sua conta** | Reembolso e obrigação fiscal | 5 anos (seção 10) |
 | Cópias de segurança | Não são editadas | Até 30 dias nas nossas, mais até 180 dias para o Google remover de vez a cópia externa apagada, sempre cifrada (seção 9); nas da hospedagem, até serem substituídas. As do servidor podem ficar mais tempo enquanto o banco, restaurado ou travado, não for conferido e liberado |
 

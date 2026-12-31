@@ -17,6 +17,7 @@ enum SocialFailure {
   blockedByYou,
   friendsFull,
   notFound,
+  suspended,
   rateLimited,
   invalidRequest,
   sessionUnavailable,
@@ -181,6 +182,7 @@ class SocialApi {
 
   static SocialException _failure(RestResponse res) {
     final failure = switch ((res.status, res.errorCode)) {
+      (403, 'SOCIAL_SUSPENDED') => SocialFailure.suspended,
       (400, 'NICKNAME_INVALID') => SocialFailure.nicknameInvalid,
       (409, 'NICKNAME_NOT_ALLOWED') => SocialFailure.nicknameNotAllowed,
       (409, 'NICKNAME_REQUIRED') => SocialFailure.nicknameRequired,

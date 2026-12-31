@@ -16,7 +16,8 @@ from pathlib import Path
 SITE = Path(__file__).resolve().parent
 OBRIGATORIOS = [
     "index.html", "termos/index.html", "privacidade/index.html", "faq/index.html",
-    "excluir-conta/index.html", "contato/index.html", "404.html", "app-ads.txt", "assets/site.css",
+    "excluir-conta/index.html", "contato/index.html", "amigo/index.html", "sala/index.html",
+    "404.html", "app-ads.txt", "assets/site.css",
 ]
 PROIBIDAS = ("[PO]", "[REVISÃO JURÍDICA]")
 EDITOR_DE_TESTE = "pub-3940256099942544"
