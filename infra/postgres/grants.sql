@@ -12,7 +12,14 @@ REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM limiar_app;
 
 -- Auth guest (AuthStore, M4-T3)
 GRANT SELECT, INSERT ON users TO limiar_app;
-GRANT UPDATE (last_seen_at) ON users TO limiar_app;
+GRANT UPDATE (last_seen_at, nickname, nickname_next_change_at, previous_nickname, previous_nickname_until, rules_accepted_at) ON users TO limiar_app;
+
+-- Social (03 §3.10). Só a exclusão e a limpeza do dono podem editar/apagar denúncias.
+GRANT SELECT, INSERT, UPDATE (expires_at, refused) ON social_history TO limiar_app;
+GRANT SELECT, INSERT, UPDATE (code) ON friend_codes TO limiar_app;
+GRANT SELECT, INSERT, DELETE, UPDATE (hidden, rotated) ON friend_requests TO limiar_app;
+GRANT SELECT, INSERT, DELETE ON friendships, user_blocks TO limiar_app;
+GRANT INSERT, SELECT (reporter, subject, created_at) ON social_reports TO limiar_app;
 GRANT SELECT, INSERT ON auth_identities TO limiar_app;
 GRANT SELECT, INSERT ON refresh_tokens TO limiar_app;
 -- Bônus já usado por aparelho ou perfil de loja (M4-T33, 03 §5.1): a api marca e tira a data de vencimento quando a marca volta a

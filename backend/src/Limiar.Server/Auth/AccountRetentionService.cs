@@ -55,7 +55,7 @@ public sealed partial class AccountRetentionService(
         {
             var batch = await store.PurgeAsync(options.BatchSize, ct);
             total += batch;
-            if (batch.Largest < options.BatchSize) break;
+            if (!batch.MoreSocial && batch.Largest < options.BatchSize) break;
             await Task.Delay(options.BatchPause, time, ct);
         }
         if (total.Total > 0) Purged(log, total.SignupHashes, total.RefreshKeys, total.AdSessions, total.Flags, total.Marks, total.Purchases);
