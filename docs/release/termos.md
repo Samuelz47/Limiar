@@ -71,6 +71,7 @@ Ao instalar ou usar o Limiar ("o jogo"), você aceita estes Termos. Como tratamo
 ## 6. Mesas, jogadores e bots
 
 - **Algumas cadeiras nas mesas são ocupadas por jogadores controlados pelo sistema (bots).** Eles seguem as mesmas regras e só recebem o que um jogador humano naquele assento receberia. Usam fichas da "banca da casa", nunca do saldo de um usuário. **O jogo não marca na tela quem é bot**, e não garantimos quantos adversários serão pessoas.
+- Na **sala privada** (quando o recurso estiver disponível no seu app), quem cria a sala escolhe se quer completar os lugares com bots, e essa opção aparece para todos antes de confirmar a entrada.
 - O servidor embaralha as cartas, controla o tempo dos turnos, confere cada jogada e decide o resultado. Se o tempo de um turno acabar, o jogo faz a ação padrão por você; com inatividade repetida você pode ser retirado da mesa.
 
 ## 7. Vídeos premiados
@@ -99,7 +100,16 @@ Você pode usar fichas para liberar itens de aparência (verso das cartas, avata
 4. Explorar falhas, burlar limites, mudar a data do aparelho, falsificar confirmações de anúncio ou de compra, ou tentar ver informações de outros jogadores.
 5. Vender ou negociar contas ou fichas, dentro ou fora do jogo.
 
-Para proteger o jogo, por exemplo, não sentamos na mesma mesa contas do mesmo aparelho ou da mesma rede e limitamos contas novas por rede.
+Para proteger o jogo, por exemplo, na **mesa pública** não sentamos juntas contas do mesmo aparelho (seja o aparelho em que a conta foi criada ou o que está em uso) nem da mesma rede, e limitamos contas novas por rede. Na **sala privada** (quando o recurso estiver disponível no seu app), pessoas da mesma casa podem jogar juntas em aparelhos diferentes, mas contas no mesmo aparelho não entram na mesma sala.
+
+### 10.1 Nick, Amigos e sala privada (quando o recurso estiver disponível no seu app)
+
+Para escolher um **nick**, usar **Amigos** ou entrar em uma **sala privada**, você precisa aceitar estas regras de conduta:
+
+- Nada de nick ofensivo ou que se passe por outra pessoa.
+- Respeite os outros: assédio pode ser denunciado.
+
+O nick escolhido aparece no lobby, no Perfil, para os seus amigos e na sala privada; na mesa pública continua aparecendo o nome gerado pelo jogo. Na sala privada por link, todos os participantes veem o nick e o avatar uns dos outros, mesmo sem serem amigos.
 
 ## 11. O que acontece em caso de abuso
 
@@ -108,7 +118,8 @@ Para proteger o jogo, por exemplo, não sentamos na mesma mesa contas do mesmo a
 - Conforme o caso, podemos só acompanhar a conta ou **suspendê-la**. A suspensão não tem prazo definido e é desfeita se a sua contestação for aceita.
 - **Não tiramos nem zeramos fichas como punição.** As fichas e os itens, inclusive os comprados, ficam parados na conta suspensa.
 - A suspensão não tira nem cria direito a reembolso: vale a seção 5.1, e a loja decide o que é dela. Se houver reembolso, as fichas são retiradas mesmo com a conta suspensa.
-- Você pode **contestar** escrevendo para mastsoftware.contato@gmail.com até **30 dias** depois da data da suspensão. Se escrever depois disso, ainda vamos ler, mas parte dos registros das partidas pode já ter sido apagada. Mande o código da conta ou, se não tiver, o nome que aparece no jogo e mais dois dados que os outros jogadores não veem (por exemplo, o mês em que começou a jogar, um tema de mesa comprado ou o número do recibo de uma compra).
+- **Nick ofensivo e assédio** (quando o recurso estiver disponível no seu app): denúncias não punem ninguém sozinhas — **uma pessoa analisa e decide**. Conforme o caso, podemos **apagar o seu nick** e impedir que você escolha outro por um tempo, ou **suspender o seu acesso a Amigos** (pedidos, convites e salas privadas). Nessas medidas, você **não perde fichas nem itens** e **continua podendo jogar normalmente** nas mesas públicas.
+- Você pode **contestar** qualquer medida escrevendo para mastsoftware.contato@gmail.com até **30 dias** depois da data da suspensão ou da medida. Se escrever depois disso, ainda vamos ler, mas parte dos registros das partidas ou das denúncias pode já ter sido apagada. Mande o código da conta ou, se não tiver, o nome que aparece no jogo e mais dois dados que os outros jogadores não veem (por exemplo, o mês em que começou a jogar, um tema de mesa comprado ou o número do recibo de uma compra).
 - Damos a primeira resposta em até **5 dias** e a decisão final em até **10 dias**, contados do seu e-mail.
 - Numa conta convidada que não foi salva, o acesso pode se perder mesmo que a contestação seja aceita.
 

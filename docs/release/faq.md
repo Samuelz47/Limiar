@@ -84,13 +84,29 @@ Não. Entrar em outro aparelho encerra a sessão do primeiro.
 **Como apago minha conta e meus dados?**
 No app, em `Perfil → Excluir conta`, ou pelo site, escrevendo para nós (a exclusão acontece em até 30 dias, para dar tempo de cancelar um pedido que não foi seu; com o código da conta que aparece no Perfil, em 7 dias). Excluir apaga as fichas e os itens, inclusive os comprados, e não dá para desfazer. Excluir não é reembolso: se você quer reembolso, **peça antes de excluir**, porque depois só o número do recibo localiza a compra. Detalhes em [Excluir conta](https://limiar.mastsoft.tech/excluir-conta).
 
+## Amigos, nick e sala privada
+
+Estes recursos valem **quando estiverem disponíveis no seu app**.
+
+**Como adiciono amigos no Limiar?**
+Não há busca por desconhecidos nem lista pública de jogadores. Em `Amigos`, você compartilha o seu código de amizade, link ou QR code com quem conhece, ou digita e cola o código da outra pessoa. O app sempre pede confirmação antes de enviar o pedido. Se você trocar o seu código, o link antigo deixa de valer, mas quem já é seu amigo continua na turma.
+
+**Como funciona o nick? Ele aparece nas mesas públicas?**
+Você escolhe o seu nick no Perfil (de 3 a 16 letras ou números, sem acento). Ele aparece no lobby, no Perfil, para os seus amigos e nas salas privadas. Na mesa pública continua aparecendo o nome gerado pelo jogo. Dá para trocar de nick a cada 24 horas ou voltar ao nome gerado quando quiser.
+
+**Como funciona a sala privada por link?**
+Dentro de `Amigos`, você pode criar uma sala privada e chamar amigos por notificação ou compartilhar um link, código ou QR code. Qualquer pessoa com o link pode entrar na sala de espera depois de confirmar, mesmo sem ser sua amiga, e todos na sala veem o nick e o avatar uns dos outros. Pessoas da mesma casa podem jogar juntas em aparelhos diferentes, mas duas contas no mesmo aparelho não entram na mesma sala. Quem cria a sala escolhe se quer completar os lugares com bots e pode tirar alguém da espera ou cancelar o link.
+
+**Como faço para bloquear ou denunciar alguém?**
+Em `Amigos`, você pode bloquear ou denunciar amigos, pedidos recebidos e pessoas que estiveram na mesma sala privada com você nos últimos 30 dias. Bloquear encerra a amizade e impede novos pedidos, sem avisar a outra pessoa. Denúncias de nick ofensivo ou assédio são analisadas por uma pessoa e nunca punem sozinhas: podem levar ao apagamento do nick (com espera para escolher outro) ou à suspensão do acesso a Amigos, sem tirar suas fichas nem seus itens e sem impedir você de jogar nas mesas públicas. Nas configurações, você também pode silenciar convites ou esconder o nick de quem convida nas notificações.
+
 ## Regras de conduta
 
 **Posso ter várias contas para ganhar mais bônus?**
 Não. O bônus de boas-vindas vale uma vez por aparelho e por perfil de jogos.
 
 **Posso combinar jogadas ou passar fichas para um amigo?**
-Não. Isso é trapaça e pode levar à suspensão da conta. O jogo também não senta na mesma mesa contas do mesmo aparelho ou rede.
+Não. Isso é trapaça e pode levar à suspensão da conta. Na mesa pública, o jogo não senta juntas contas do mesmo aparelho nem da mesma rede. Na sala privada (quando o recurso estiver disponível no seu app), pessoas da mesma casa podem jogar juntas em aparelhos diferentes, mas não no mesmo aparelho.
 
 **Fui punido por engano.**
 Escreva para nós até 30 dias depois da data da suspensão (depois disso ainda lemos, mas parte dos registros das partidas pode já ter sido apagada), com o código da conta ou, se não tiver, o nome que aparece no jogo e mais dois dados que os outros jogadores não veem (por exemplo, o mês em que começou a jogar, um tema de mesa comprado ou o número do recibo de uma compra). Uma pessoa analisa: a primeira resposta vem em até 5 dias e a decisão final em até 10.
