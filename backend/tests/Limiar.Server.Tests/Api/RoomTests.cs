@@ -17,7 +17,7 @@ namespace Limiar.Server.Tests.Api;
 
 /// <summary>INV-S01 a INV-S11, PUSH-01 e PUSH-05 (03 §3.11.5), pela api, com o papel <c>limiar_app</c> no banco e relógio parado.</summary>
 [Collection("pg")]
-public sealed class RoomTests(PgContainerFixture pg) : IAsyncLifetime
+public sealed partial class RoomTests(PgContainerFixture pg) : IAsyncLifetime
 {
     private const string Room = "/api/rooms/private";
     private PgDatabase _db = null!;
@@ -60,6 +60,7 @@ public sealed class RoomTests(PgContainerFixture pg) : IAsyncLifetime
     {
         public readonly ConcurrentQueue<(PushDevice Device, Guid Invite, string Group, DateTimeOffset Expires, string? Text)> Sent = new();
         public PushResult Result = PushResult.Accepted;
+        public bool Enabled { get; set; } = true;
         /// <summary>Roda entre o enfileiramento e a leitura do texto.</summary>
         public Func<Task> Before = () => Task.CompletedTask;
         public long Dropped => 0;
@@ -938,6 +939,9 @@ public sealed class RoomTests(PgContainerFixture pg) : IAsyncLifetime
     {
         var (a, b) = (await Player(), await Player());
         var friendId = await Friends(a, b);
+        await Create(b);
+        await Ok(b, Room + "/leave", null, "204");
+        Assert.Equal(1, await Count($"room_quotas WHERE user_id = '{b.UserId}'"));
         await Create(a);
         await Invite(a, friendId);
         await Accept(b, await InviteId(b));
@@ -947,7 +951,7 @@ public sealed class RoomTests(PgContainerFixture pg) : IAsyncLifetime
         await Register(b, "aparelho");
         if (!rooms) await Restart(("Rooms:Enabled", "false"));
         Assert.Equal("200", (await _s.App.CreateClient().PostAsync("/api/me/delete", new { refreshToken = b.Refresh, confirm = "EXCLUIR" }, b.Access)).Code());
-        foreach (var table in new[] { "room_encounters", "room_invites", "social_mutes", "push_preferences", "push_devices" })
+        foreach (var table in new[] { $"room_quotas WHERE user_id = '{b.UserId}'", "room_encounters", "room_invites", "social_mutes", "push_preferences", "push_devices" })
             Assert.True(await Count(table) == 0, table);
         if (rooms) Assert.Equal(1, Members(await Current(a)));
     }
@@ -963,11 +967,13 @@ public sealed class RoomTests(PgContainerFixture pg) : IAsyncLifetime
         await Invite(a, friendId);
         await _db.ExecAsync($"""
             UPDATE room_encounters SET expires_at = now() WHERE owner = '{a.UserId}';
-            UPDATE room_invites SET created_at = now() - interval '25 hours' WHERE outcome = 'accepted'
+            UPDATE room_invites SET created_at = now() - interval '25 hours' WHERE outcome = 'accepted';
+            UPDATE room_quotas SET since = now() - interval '25 hours'
             """);
         await _s.App.Services.GetRequiredService<AccountRetentionService>().RunOnceAsync();
         Assert.Equal(1, await Count("room_encounters"));
         Assert.Equal(1, await Count("room_invites"));
+        Assert.Equal(0, await Count("room_quotas"));
     }
 
     [Fact(DisplayName = "PUSH-04 nenhum log leva nick, código, token ou id de sala, convite ou membro")]
