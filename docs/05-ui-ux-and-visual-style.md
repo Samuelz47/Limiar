@@ -290,11 +290,12 @@ Posições dos oponentes por tamanho de mesa (o jogador local fica sempre embaix
 
 | Tela | Estrutura (topo → polegar) |
 |---|---|
-| Lobby | Perfil, saldo e ajustes no topo. Logo e leque de cartas sobre a clareira. Setas alternam a faixa de entrada em fichas, sem exibir nomes de sala. Jogar abre o seletor de entrada. Como jogar abre o tutorial em janela. Loja e Recompensas ficam no rodapé. Na volta da mesa (botão, fim da mesa, expulsão ou `NOT_SEATED`), relê `/api/me`, `/api/wallet` e `/api/rooms`; como o cash-out termina depois do ack, o `/api/wallet` é relido 1 s depois e, enquanto vier `inPlay` > 0 ou a rede falhar, mais vezes (2, 4, 8 e 16 s depois). O saldo na tela é sempre o que o servidor devolveu (P-483) |
+| Lobby | Perfil, saldo e ajustes no topo. Logo e leque de cartas sobre a clareira. Setas alternam a faixa de entrada em fichas, sem exibir nomes de sala. Jogar abre o seletor de entrada. Como jogar abre o tutorial em janela. Loja e Recompensas ficam no rodapé; com o social ligado, Amigos entra à direita e Recompensas fica ao centro (§4.12). O avatar e o nome no topo abrem o Perfil. Na volta da mesa (botão, fim da mesa, expulsão ou `NOT_SEATED`), relê `/api/me`, `/api/wallet` e `/api/rooms`; como o cash-out termina depois do ack, o `/api/wallet` é relido 1 s depois e, enquanto vier `inPlay` > 0 ou a rede falhar, mais vezes (2, 4, 8 e 16 s depois). O saldo na tela é sempre o que o servidor devolveu (P-483) |
 | Procurando mesa | Tela inteira do `JOGAR` até a primeira mão começar (D-237, D-242): no lugar do lobby enquanto o jogador está na fila e, como o servidor senta na hora e só depois chama os bots (`03` §4), por cima da mesa enquanto ela está em `WaitingForPlayers` sem nenhuma mão desde a entrada. Entre duas mãos, ao entrar numa mesa com mão em curso e ao reabrir o app, a mesa aparece direto. Mostra 3 cartas com o verso equipado subindo em onda (paradas com "Reduzir movimento"), `Procurando mesa...`, o valor de entrada e `Sair da fila` na zona do polegar (já sentado, envia `LeaveTable`, sem confirmação; o voltar do sistema faz o mesmo). Não diz quando nem com quem a mesa começa. Sem asset novo |
 | Recompensas | A lua do dia ilumina o lago. Calendário de sete dias com selo de resgate, destaque para hoje e halo no sétimo dia. Resgate manual, vídeos e contagem até a renovação do servidor. |
 | Loja | Mercador na mata. O item selecionado flutua sobre o balcão. Abas de mesas, versos, avatares e fichas (§4.10). Prateleira horizontal, prévia de mesa e confirmação antes de comprar. |
 | Perfil | Botão de ajustes (a engrenagem, a mesma da mesa) no canto do título: abre o sheet Som / Vibração / Reduzir movimento da mesa (`§5.5`); o voltar do sistema fecha o sheet antes de sair da tela. Rola só quando não cabe (360×640 com texto grande) · avatar, nome gerado, saldo (`PixelDigits`), itens equipados (Mesa / Verso / Avatar) · painel **Conta** (§4.8: os dois vínculos, estado, `SALVAR`, código da conta, `EXCLUIR CONTA`) · `Privacidade dos anúncios` (só onde o UMP exige, §4.6) · `COMO JOGAR` (reabre o tutorial, §4.11) · `POLÍTICA DE PRIVACIDADE` (`https://limiar.mastsoft.tech/privacidade/`) e `TERMOS DE USO` (`https://limiar.mastsoft.tech/termos`), no navegador; se não abrir, o endereço aparece embaixo, como região viva (P-925: o Google Play exige o link no app; `Privacidade dos anúncios` é outra coisa e não muda) · fileira `LICENÇAS` (abre a tela de Licenças) / `IR PARA A LOJA` (atalho para a Loja) |
+| Amigos | Só com o social ligado (§4.12). Avatar e nick próprios, `Adicionar` e `Pedidos`, a turma e os bloqueados. |
 | Licenças | `VOLTAR` e título · "Fontes (SIL OFL 1.1)": um botão por família empacotada · "Bibliotecas": um botão por pacote, em ordem alfabética · o toque abre o texto completo da licença (`LicenseRegistry`); o voltar (botão ou sistema) vai do texto à lista e da lista ao Perfil |
 
 ### 4.3 Conexão encerrada pelo servidor e dessincronia (D-043)
@@ -851,6 +852,28 @@ As cenas estão em `mobile/test/support/tutorial_scenes.dart`. Os prints são fe
 - Reabrir quando quiser: `?` no lobby e `COMO JOGAR` no Perfil (§4.2). Fechar volta para a tela de onde veio. O `?` vai na linha do título porque ela já existe: no 360×640 com texto ampliado, uma linha nova empurraria o buy-in para fora (P-462).
 - **Não** há botão no sheet de ajustes da mesa: a tela cheia esconderia o turno e o relógio de uma jogada de 10 s.
 
+### 4.12 Amigos (S1-T8, D-319)
+
+Contrato: `03` §3.10. A tela mostra o que o `GET /api/friends` devolveu e manda intenções; o servidor decide tudo.
+
+**Quando aparece.** O botão Amigos só entra no rodapé se o `GET /api/me`, que o lobby já lê, trouxer a chave `nickname` (`Social:Enabled`). Sem ela, sem conta guest ou sem servidor, o lobby é o de sempre. O lobby não faz chamada a mais: a lista é lida ao abrir a tela. Com nick, ele toma o lugar do nome gerado no topo do lobby e no Perfil.
+
+| Parte | O que tem |
+|---|---|
+| Amigos | Moldura com avatar e nick próprios, que abre o **mesmo** Perfil (e ele volta para Amigos) · `Adicionar` e `Pedidos (n)` · `Minha turma`: retrato, nick e "Amigos desde" ou "Antes: nick anterior" · `Bloqueados (n)`, só quando há algum |
+| Adicionar | Meu código: QR do link, código em dois grupos de cinco, `COMPARTILHAR`, `Copiar código` e `Copiar link` · `Tenho um código`: campo, `Colar` e `Enviar pedido` |
+| Pedidos | Recebidos: `Aceitar`, `Recusar` e o aviso de nick parecido (`similarToFriend`) · Enviados: só as datas e `Cancelar` |
+| Opções (três pontos) | Amigo: remover, bloquear, denunciar. Pedido recebido: bloquear, denunciar. Bloqueado: desbloquear, denunciar. Remover e bloquear pedem confirmação; denunciar pede o motivo |
+
+- **Nunca mostra** presença, mesa, saldo ou ranking de amigo, nem o nome gerado. Nick nulo: "Jogador sem apelido".
+- **Link de amizade** (aberto ou colado no campo): sempre uma janela de confirmação com o código; nada é enviado antes do toque. Aberto fora do lobby parado, espera a próxima ida ao lobby.
+- **Sem nick:** explica por que ele é preciso e leva ao Perfil.
+- **Estados:** carregando; erro na primeira leitura, com `Tentar de novo`; falha ao reler, que mantém a lista com o aviso de desatualizada; vazio; indisponível (`404`), e o botão some do rodapé. Cada erro do contrato tem o seu texto (`friends_texts.dart`), como região viva.
+- **Voltar do sistema:** fecha a janela, depois a parte aberta, depois a tela.
+- **QR:** preto sobre branco, módulos em pixels físicos inteiros e margem de 4 módulos, desenhado em código sobre o pacote `qr` (Dart puro, BSD-3). O app não lê QR nem pede câmera nesta tela.
+- **Compartilhar:** folha do sistema pelo canal próprio `limiar/share` (`text`: abre com o texto e responde se abriu), sem pacote. Se não abrir, o link vai para a área de transferência, com aviso.
+- **Ícone:** `clareira/amigos.png`, arte aprovada pelo PO, 64 × 64 px como os outros.
+
 ---
 
 ## 5. Game feel e movimento
@@ -1003,3 +1026,4 @@ Ajustes: "Som" liga/desliga tudo (no sheet aberto pela engrenagem da mesa ou do 
 | 2026-12-30 | D-299 | Clareira aprovada pelo PO. Atualiza os cenários, a entrada por faixa de fichas, os retratos e as telas em §1, §2.2, §4.2 e §4.11. Tira a arte anterior (§3.3, §4.4 e §6): fichas, avatares, ícones dos botões, borda e partículas em sprite, a coroa do premiado e o botão de som da barra da mesa. | Mobile |
 | 2026-12-30 | D-302 | §4.7: no iPad, floresta, loja e lago deixam de esticar | Mobile & Game Feel Dev (pedido do PO) |
 | 2026-12-30 | D-305 | §§4.4, 5–7: anúncio de fase, revelação antes do resultado, saída por mão, 17 SFX e trilha da Clareira com ajuste próprio | Mobile & Game Feel Dev (prévia 3 aprovada pelo PO) |
+| 2026-12-31 | D-319 | §4.2 e §4.12: tela Amigos, rodapé do lobby com Amigos quando o social está ligado, canal `limiar/share` e QR (S1-T8) | Dev Full Stack (prévia aprovada pelo PO) |
