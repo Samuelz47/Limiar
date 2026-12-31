@@ -1346,7 +1346,7 @@ IAP-01 e IAP-06 a IAP-33 são os do `02` §8.9, todos em PostgreSQL real com o p
 | `PUT /api/me/nickname` | `{ "nickname": "Corvo_Azul", "rulesAccepted": true }` (`rulesAccepted` é opcional depois do 1º aceite) ou `{ "nickname": null }` → `200 { "nickname": "Corvo_Azul", "nextChangeAt": 1798718400000 }` |
 | `GET /api/me` | ganha `"nickname": null` e `"nicknameNextChangeAt": null`, só com `Social:Enabled` |
 
-Erros: `400 NICKNAME_INVALID` (formato), `409 NICKNAME_NOT_ALLOWED` (lista ou reservado, sem dizer qual palavra), `429 NICKNAME_COOLDOWN` (com `nextChangeAt`, epoch ms, na **raiz** do corpo, ao lado de `error`, como o `nextAvailableAt` dos anúncios), `409 RULES_REQUIRED`. Repetir o nick atual responde `200` e não conta como troca.
+Erros: `400 NICKNAME_INVALID` (formato), `409 NICKNAME_NOT_ALLOWED` (lista ou reservado, sem dizer qual palavra), `429 NICKNAME_COOLDOWN` (com `nextChangeAt`, epoch ms, na **raiz** do corpo, ao lado de `error`, como o `nextAvailableAt` dos anúncios), `409 RULES_REQUIRED`, `403 NICKNAME_LOCKED` (com `nextChangeAt` na raiz) e `403 SOCIAL_SUSPENDED` (§3.10.10). Repetir o nick atual responde `200` e não conta como troca.
 
 #### 3.10.3 Código, link e QR
 
@@ -1403,7 +1403,7 @@ Erros: `400 NICKNAME_INVALID` (formato), `409 NICKNAME_NOT_ALLOWED` (lista ou re
 - Sem "em mesa", saldo, ganhos ou histórico do amigo.
 - **Denúncia** grava quem, sobre quem, o motivo, o nick daquele momento e o anterior, enquanto ele valer (SEC-S1-42), em `social_reports`, para revisão manual. Não pune sozinha e não avisa o denunciado. Uma por par a cada 24 h; a repetição responde `204`.
 
-Erros: `400 INVALID_REQUEST`, `404 FRIEND_CODE_INVALID`, `409 SELF`, `409 ALREADY_FRIENDS`, `409 BLOCKED_BY_YOU`, `409 FRIENDS_FULL` (só o meu teto), `409 NICKNAME_REQUIRED`, `404 NOT_FOUND`, `429 RATE_LIMITED`.
+Erros: `400 INVALID_REQUEST`, `404 FRIEND_CODE_INVALID`, `409 SELF`, `409 ALREADY_FRIENDS`, `409 BLOCKED_BY_YOU`, `409 FRIENDS_FULL` (só o meu teto), `409 NICKNAME_REQUIRED`, `403 SOCIAL_SUSPENDED` (§3.10.10), `404 NOT_FOUND`, `429 RATE_LIMITED`.
 
 #### 3.10.5 Limites e registro
 
@@ -1466,6 +1466,53 @@ Pedido do PO: mesa só por link ou convite, com **fichas permanentes** (as mesma
 | SOC-21 | Chave desligada com dados gravados: exclusão e limpeza rodam |
 | SOC-22 | Muitas contas em ordens cruzadas: sem deadlock que sobre nem duplicação |
 | SOC-23 | Presença só em amizade vigente; ausente em pedido, bloqueio e sala; some ao bloquear ou remover; conta suspensa `false`; nada em log |
+
+#### 3.10.10 Moderação (S1-T10, SEC-S1-01, D-318)
+
+Quem decide é o PO, na VPS, em até 2 dias. **Nenhuma rota HTTP modera.** Os comandos são SQL rodados pelo `psql` como `limiar_owner`, no modelo de `conta-suspender.sql`: o comando `compra` roda como `limiar_app`, e a api não pode ter esse poder. Roteiro: `docs/release/moderacao.md`.
+
+| Comando (`docs/release/moderacao/`) | Faz |
+|---|---|
+| `listar.sql` | Denúncias abertas, da mais antiga para a mais nova; com `denuncia` ou `conta`, uma conta por dentro. Só leitura. Mostra quantas pessoas denunciaram, nunca quem |
+| `decidir.sql` | `sem-acao`, `apagar-nick` (trava de 1 a 365 dias, padrão 7) ou `suspender-social` (1 a 365 dias, ou `sem-prazo`) |
+| `desfazer.sql` | Desfaz uma decisão; a denúncia volta à lista se não sobrar outra nela |
+
+- **Ensaio por padrão:** só grava com `confirmar=SIM`. Repetir a mesma decisão responde `JA DECIDIDA` e não grava; outro prazo exige desfazer antes. `sem-acao` não combina com outra decisão; as outras duas podem valer juntas.
+- **Código da denúncia:** os 8 primeiros caracteres do id (o id inteiro, se dois começarem igual).
+- **Apagar nick** tira o nick atual e o anterior. Desfazer devolve o nick, se o jogador ainda não escolheu outro.
+- **Duas denúncias contra a mesma conta:** vale o maior prazo; desfazer uma mantém o que a outra decidiu.
+- **Não toca** partidas, fichas, compras, itens, login nem `users.status`.
+
+**O que a api responde**
+
+| Quem | Resposta |
+|---|---|
+| Suspenso: enviar pedido, aceitar, trocar de nick (inclusive para `null`) | `403 SOCIAL_SUSPENDED`, antes de olhar o código ou o id |
+| Suspenso: ler a lista, recusar, cancelar, remover, bloquear, desbloquear, denunciar, trocar o código | como sempre |
+| Os outros, diante de um suspenso | o mesmo que diante de conta inativa (tabela de §3.10.4): some das listas, pedido novo fica oculto com o `202` de sempre, o resto é `404` |
+| Nick travado: escolher outro | `403 NICKNAME_LOCKED`, com `nextChangeAt` (epoch ms) na raiz; `GET /api/me` traz a mesma data em `nicknameNextChangeAt` |
+
+O prazo vence sozinho, sem tarefa agendada. O app que não conhece os códigos novos os trata como erro comum.
+
+**Banco:** `users.social_suspended_until` (`infinity` = sem prazo) e `users.nickname_locked_until` guardam o efeito; a api lê e não tem `UPDATE` neles. `social_moderation` é o registro (quem, quando, motivo, prazo e efeito): só cresce, desfazer é linha nova, e um gatilho recusa editar ou apagar, até para o dono. As duas exceções: a exclusão da conta tira o nick da linha, e a limpeza diária apaga a linha com mais de 180 dias, menos enquanto a suspensão ou a trava da conta valer. O `limiar_app` não lê `social_moderation` nem as visões `social_moderation_active` e `social_reports_open`. **Limite conhecido:** ele já tinha `UPDATE` em `users.nickname`, sem o qual ninguém troca de nick, e o banco não distingue de quem é a linha; quem garante que cada um só muda o seu é o código da api.
+
+**Aviso ao PO:** `infra/monitor/moderacao-aviso.sh`, no cron do host, de hora em hora, pelo mesmo Telegram do monitor (`integrity-watch.sh --avisar`). Só contagens. Avisa quando chega denúncia nova, quando uma passa de 36 h e, enquanto houver alguma assim, uma vez por dia.
+
+| ID | O que prova |
+|---|---|
+| MOD-01 | Lista: ordem, prazo, nicks, quantas pessoas; nunca quem denunciou |
+| MOD-02 | Ensaio não grava, em cada decisão e ao desfazer |
+| MOD-03 | `sem-acao` fecha a denúncia sem mudar a conta; desfazer reabre |
+| MOD-04 | `apagar-nick`: nick atual e anterior somem, trava, vencimento e volta |
+| MOD-05 | Suspenso: o que é recusado, o que segue, e o que os outros veem |
+| MOD-06 | Repetição não duplica; prazo diferente e entrada errada são recusados |
+| MOD-07 | Duas denúncias contra a mesma conta |
+| MOD-08 | Suspender ou apagar nick durante pedido, aceite ou troca; a mesma decisão em paralelo |
+| MOD-09 | Exclusão da conta e limpeza de 180 dias |
+| MOD-10 | `limiar_app` sem nenhum desses poderes; registro que nem o dono edita |
+| MOD-11 | Migração sobe, desce e aceita a api anterior |
+| MOD-12 | Aviso: quando sai, quando cala, só contagem, canal e banco fora do ar |
+| MOD-13 | Fichas, itens, sessão e `users.status` intactos |
 
 ### 3.11 Sala de espera, convite e push (S1, D-314)
 
@@ -2400,3 +2447,4 @@ Aprovar o deploy no ambiente do GitHub **não** substitui nenhuma delas: a aprov
 | 2026-12-31 | D-317 | §3.10.8 e §3.11: entrada na sala por link aberto (prazo, troca, cancelamento, lotação, tirar da espera, mesmo aparelho recusado; SEC-S1-52 e 53), convite por notificação só para amigos, só Novato com entrada de 200, bots de elenco próprio sem "Bot" no nome. C10 refeito pelo Security; o veto a fichas continua | Orquestrador (decisão do PO, recebida pelo Maestro) |
 | 2026-12-31 | D-318 | §3.10.8: C1, C2, C3 e C5 sem teto nem espera, por decisão do PO com risco aceito por ora; configuração desligada quando couber; denúncias com o PO em até 2 dias. O veto do Security continua até a reavaliação | Orquestrador (decisão do PO, recebida pelo Maestro) |
 | 2026-12-31 | D-320 | §3.10.4: presença só entre amigos. §3.11: nick de quem convida no texto da notificação, com opção de esconder para quem recebe. Security confirma na próxima revisão prevista | Orquestrador (decisão do PO, recebida pelo Maestro) |
+| 2026-12-31 | D-322 | §3.10.10 nova (S1-T10, SEC-S1-01; Security revisa): moderação do social por comandos do PO, sem HTTP, com ensaio, registro que não se edita, `403 SOCIAL_SUSPENDED` e `403 NICKNAME_LOCKED`, aviso por contagem e testes MOD-01 a MOD-13. Contrato aditivo | Dev Full Stack |
