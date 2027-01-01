@@ -242,14 +242,21 @@ public sealed class PrivateMatchEndToEndTests(PgContainerFixture pg)
         await using var host = new PrivateMatchHost(db, seed: 7303);
 
         // B4: convidado (sem google/apple) entra e espera com yourEntry = STORE_ACCOUNT_REQUIRED, é barrado no confirm, vincula google e confirma o MESMO startId!
+        // Usamos 4 humanos (sem bots) para garantir 100% de determinismo na janela de recompra (nunca acaba por cota de bots).
         var h1 = await host.CreatePlayerAsync("Sara", savedAccount: true, balance: 3_000, device: "dev-sara");
         var guest = await host.CreatePlayerAsync("Vini", savedAccount: false, balance: 3_000, device: "dev-vini");
+        var h3 = await host.CreatePlayerAsync("Ciro", savedAccount: true, balance: 3_000, device: "dev-ciro");
+        var h4 = await host.CreatePlayerAsync("Duda", savedAccount: true, balance: 3_000, device: "dev-duda");
         var c1 = await host.ConnectHubAsync(h1, autoPlay: true);
         var c2 = await host.ConnectHubAsync(guest, autoPlay: true);
+        var c3 = await host.ConnectHubAsync(h3, autoPlay: true);
+        var c4 = await host.ConnectHubAsync(h4, autoPlay: true);
 
-        await host.CreateRoomAsync(h1, fillWithBots: true);
+        await host.CreateRoomAsync(h1, fillWithBots: false);
         var code = await host.CreateLinkAsync(h1);
         await host.JoinRoomAsync(guest, code);
+        await host.JoinRoomAsync(h3, code);
+        await host.JoinRoomAsync(h4, code);
 
         var guestRoom = await host.CurrentRoomAsync(guest);
         Assert.Equal("STORE_ACCOUNT_REQUIRED", guestRoom.GetProperty("yourEntry").GetProperty("code").GetString());
@@ -257,6 +264,8 @@ public sealed class PrivateMatchEndToEndTests(PgContainerFixture pg)
 
         var confirming = await host.StartRoundAsync(h1, (await host.CurrentRoomAsync(h1)).GetProperty("version").GetInt32());
         var startId = confirming.GetProperty("start").GetProperty("startId").GetGuid();
+        await host.ConfirmRoundAsync(h3, startId);
+        await host.ConfirmRoundAsync(h4, startId);
         await host.ConfirmRoundAsync(guest, startId, expected: "403 STORE_ACCOUNT_REQUIRED");
 
         // Vincula Google durante confirming e confirma o MESMO startId: partida começa!
@@ -265,9 +274,12 @@ public sealed class PrivateMatchEndToEndTests(PgContainerFixture pg)
         Assert.Equal("playing", playing.GetProperty("phase").GetString());
         var tableId = playing.GetProperty("match").GetProperty("tableId").GetString()!;
 
-        // Joga com all-in até um humano zerar (janela de recompra de 10 s em WaitingForPlayers) ou ficar com stack < 200 entre mãos.
+        // Joga com all-in até um dos 4 humanos zerar (janela de recompra de 10 s em WaitingForPlayers).
         c1.AllInWhenPossible = true;
         c2.AllInWhenPossible = true;
+        c3.AllInWhenPossible = true;
+        c4.AllInWhenPossible = true;
+        var allPlayers = new[] { (h1, c1), (guest, c2), (h3, c3), (h4, c4) };
         Phone? targetPlayer = null;
         PrivateGameClient? targetClient = null;
         long targetStack = -1;
@@ -276,7 +288,7 @@ public sealed class PrivateMatchEndToEndTests(PgContainerFixture pg)
             await host.SettleAsync();
             if (host.Tables.TryGetTable(tableId, out var t) && t.Actor.Current.State.Phase == TablePhase.WaitingForPlayers)
             {
-                foreach (var (p, c) in new[] { (h1, c1), (guest, c2) })
+                foreach (var (p, c) in allPlayers)
                 {
                     var s = t.Seats.FirstOrDefault(x => x?.UserId == p.UserId);
                     if (s is not null)
@@ -331,18 +343,29 @@ public sealed class PrivateMatchEndToEndTests(PgContainerFixture pg)
         Assert.True(okRebuy.Ok);
         Assert.Equal(balBefore - need, await host.Ledger.GetBalanceAsync(uid));
 
+        // Garante que nenhum outro humano zerado fique sem recompra e encerre a mesa (4 → 3) antes da próxima mão.
+        if (host.Tables.TryGetTable(tableId, out var tNow))
+        {
+            foreach (var (p, c) in allPlayers)
+            {
+                if (p == targetPlayer) continue;
+                var s = tNow.Seats.FirstOrDefault(x => x?.UserId == p.UserId);
+                if (s is not null && (tNow.Actor.Current.State.Seats[s.Seat]?.Stack ?? -1) == 0)
+                    Assert.True((await c.RebuyAsync(200, tableId)).Ok);
+            }
+        }
+
         // Avança para a próxima pausa WaitingForPlayers com algum humano abaixo de 200 para provar PRIVATE_LOSS_LIMIT no Hub e depois na sala (sem deletar ledger!).
         Phone? limPlayer = null;
         PrivateGameClient? limClient = null;
         long limStack = -1;
-        // Avança o relógio para sair da pausa atual e jogar a próxima mão.
         if (host.Clock.NextDueMs is { } nextMs) host.Clock.AdvanceTo(nextMs);
         for (var step = 0; step < 600; step++)
         {
             await host.SettleAsync();
             if (host.Tables.TryGetTable(tableId, out var t2) && t2.Actor.Current.State.Phase == TablePhase.WaitingForPlayers)
             {
-                foreach (var (p, c) in new[] { (h1, c1), (guest, c2) })
+                foreach (var (p, c) in allPlayers)
                 {
                     var s = t2.Seats.FirstOrDefault(x => x?.UserId == p.UserId);
                     if (s is not null)
@@ -384,8 +407,9 @@ public sealed class PrivateMatchEndToEndTests(PgContainerFixture pg)
         Assert.Equal(ErrorCodes.PrivateLossLimit, limitRebuyAck.Error!.Code);
         Assert.Equal(limBalBefore, await host.Ledger.GetBalanceAsync(limUid));
 
-        // Encerra a partida saindo com um jogador para voltar à sala em waiting e testar yourEntry + retryAt + 409 na sala!
-        Assert.True((await c2.LeaveTableAsync(tableId)).Ok);
+        // Encerra a partida saindo com um jogador (4 → 3 sem bots) para voltar à sala em waiting e testar yourEntry + retryAt + 409 na sala!
+        var leaver = limPlayer == h4 ? c3 : c4;
+        Assert.True((await leaver.LeaveTableAsync(tableId)).Ok);
         await host.RunUntilAsync(() => !host.Tables.TryGetTable(tableId, out _), maxSteps: 600);
         await host.WaitForAsync(async () => (await host.CurrentRoomAsync(h1)).GetProperty("phase").GetString() == "waiting", "volta à sala");
 
