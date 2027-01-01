@@ -1239,14 +1239,15 @@ void main() {
     );
 
     testWidgets(
-      'APP-T7-10: prazo e retryAt usam ServerClock com offset != 0 (ignoram relógio do aparelho)',
+      'APP-T7-10/12: prazo e retryAt usam ServerClock com offset != 0 (ignoram relógio do aparelho)',
       (t) async {
-        // Relógio local 12h atrasado em relação ao servidor (offset = +12h).
-        final serverMs = DateTime(2026, 6, 15, 23, 30).millisecondsSinceEpoch;
+        // Relógio local 12h atrasado em relação ao servidor (offset = +12h), em dias diferentes:
+        // servidor = 16/06 00:30, aparelho = 15/06 12:30, retryAt = 16/06 01:30 ("hoje" no
+        // servidor, mas "amanhã" pelo relógio local).
+        final serverMs = DateTime(2026, 6, 16, 0, 30).millisecondsSinceEpoch;
         final localMs = serverMs - const Duration(hours: 12).inMilliseconds;
         customClock = ServerClock(localNow: () => localMs)
           ..addServerTime(serverMs);
-        // retryAt = 00:30 do dia seguinte no servidor (mas ainda "hoje" no relógio local atrasado).
         final retryMs = serverMs + const Duration(hours: 1).inMilliseconds;
         final expectedAt = DateTime.fromMillisecondsSinceEpoch(retryMs);
         final hh = '${expectedAt.hour}'.padLeft(2, '0');
@@ -1271,7 +1272,7 @@ void main() {
         await open(t);
         expect(find.text('Faltam 25 segundos.'), findsOneWidget);
         expect(
-          find.textContaining('a partir de amanhã, $hh:$mm.'),
+          find.textContaining('a partir de hoje, $hh:$mm.'),
           findsOneWidget,
         );
       },

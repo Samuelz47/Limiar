@@ -10,24 +10,37 @@ import 'package:limiar/core/auth/account_controller.dart';
 import 'package:limiar/core/auth/authed_rest_client.dart';
 import 'package:limiar/core/auth/rest_client.dart';
 import 'package:limiar/core/net/hub_client.dart';
+import 'package:limiar/core/purchases/purchase_api.dart';
+import 'package:limiar/core/purchases/purchase_coordinator.dart';
 import 'package:limiar/core/social/social_store.dart';
 import 'package:limiar/core/time/server_clock.dart';
 import 'package:limiar/features/lobby/lobby_flow.dart';
 import 'package:limiar/features/profile/account_panel.dart';
+import 'package:limiar/features/shop/chips_texts.dart';
 import 'package:limiar/features/table/layout/table_screen.dart';
 
 import '../../support/account_fakes.dart';
 import '../../support/hub_fakes.dart';
+import '../../support/purchase_fakes.dart';
 import '../../support/social_fakes.dart';
 import '../../support/table_harness.dart' show loadAppFonts, useScreen;
 
 class _Server extends FakeSocialServer {
+  _Server({this.purchases});
+
+  final FakePurchaseServer? purchases;
   Map<String, dynamic>? room;
   bool offline = false;
+  int? currentErrorStatus;
   Completer<RestResponse>? walletHold;
+  Completer<RestResponse>? currentHold;
 
   @override
   Future<RestResponse> send(RestRequest r) async {
+    if (r.path.startsWith('/api/purchases') && purchases != null) {
+      requests.add(r);
+      return purchases!.send(r);
+    }
     if (r.path == '/api/wallet' && walletHold != null) {
       requests.add(r);
       return walletHold!.future;
@@ -38,7 +51,13 @@ class _Server extends FakeSocialServer {
     }
     if (r.path == '/api/rooms/private/current') {
       requests.add(r);
+      if (currentHold != null) return currentHold!.future;
       if (offline) throw const RestNetworkException('sem rede');
+      if (currentErrorStatus != null) {
+        return RestResponse(currentErrorStatus!, <String, dynamic>{
+          'error': <String, dynamic>{'code': 'RATE_LIMITED'},
+        });
+      }
       return room == null
           ? const RestResponse(404, <String, dynamic>{
               'error': <String, dynamic>{'code': 'NOT_FOUND'},
@@ -95,6 +114,9 @@ void main() {
   late HubClient hub;
   late _Server server;
   late FakeAccountApi accountApi;
+  late FakeStore store;
+  late FakePurchaseServer purchaseServer;
+  PurchaseCoordinator? purchases;
 
   Future<void> settle(WidgetTester t) async {
     for (var i = 0; i < 4; i++) {
@@ -103,12 +125,19 @@ void main() {
     }
   }
 
-  Future<void> open(WidgetTester t, {bool withAccount = false}) async {
+  Future<void> open(
+    WidgetTester t, {
+    bool withAccount = false,
+    bool withPurchases = false,
+  }) async {
     useScreen(t, logical: const Size(390, 844), dpr: 2);
     t.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
     late SocialServices social;
+    store = FakeStore();
+    purchaseServer = FakePurchaseServer(store);
+    purchases = null;
     await t.runAsync(() async {
       transport = FakeTransport();
       hub = HubClient(
@@ -117,9 +146,20 @@ void main() {
         clockSamplesOnConnect: 0,
       );
       await hub.start();
-      server = _Server();
+      server = _Server(purchases: withPurchases ? purchaseServer : null);
       social = await readySocial(server);
     });
+    final rest = AuthedRestClient(rest: server, session: social.session);
+    if (withPurchases) {
+      purchases = PurchaseCoordinator(
+        api: PurchaseApi(rest),
+        store: store.store,
+        billing: () => store,
+        accountId: () => 'user-1',
+        ageGate: FakeAgeGate(),
+        retries: const <Duration>[],
+      );
+    }
     accountApi = FakeAccountApi();
     final account = AccountController(
       session: social.session,
@@ -129,6 +169,7 @@ void main() {
     );
     addTearDown(() async {
       await t.pumpWidget(const SizedBox.shrink());
+      purchases?.dispose();
       account.dispose();
       await hub.dispose();
       social.session.dispose();
@@ -143,9 +184,10 @@ void main() {
         ),
         home: LobbyFlow(
           hub: hub,
-          rest: AuthedRestClient(rest: server, session: social.session),
+          rest: rest,
           social: social,
           account: withAccount ? account : null,
+          purchases: purchases,
         ),
       ),
     );
@@ -424,6 +466,97 @@ void main() {
       await settle(t);
       expect(find.byType(TableScreen), findsNothing);
       expect(find.text('Sala de espera'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'APP-T7-11: sair da mesa privada com cache match.seated=true não trava a aba Fichas',
+    (t) async {
+      await open(t, withPurchases: true);
+      await push(t, _private(playingFrame(1, tableId: 'tbl_p')));
+      server.room = _room('playing', version: 2, seated: true);
+      await push(t, removedFrame(2, tableId: 'tbl_p', reason: 'left'));
+      // Sai da sala → Amigos → Lobby → Loja → Fichas.
+      await t.binding.handlePopRoute();
+      await settle(t);
+      await t.binding.handlePopRoute();
+      await settle(t);
+      await tap(t, 'Loja');
+      await t.ensureVisible(find.byKey(const Key('shop-tab-chips')));
+      await t.tap(find.byKey(const Key('shop-tab-chips')));
+      await settle(t);
+
+      expect(purchases!.atTable(), isFalse);
+      expect(find.text(kSeatedNotice), findsNothing);
+      await t.ensureVisible(find.byKey(const Key('chips-buy-chips_5k')));
+      await t.tap(find.byKey(const Key('chips-buy-chips_5k')));
+      await settle(t);
+      expect(purchaseServer.intentCalls, 1);
+    },
+  );
+
+  testWidgets(
+    'APP-T7-11: sala em cache starting relê GET /current ao abrir a Loja e destrava Fichas',
+    (t) async {
+      await open(t, withAccount: true, withPurchases: true);
+      server.room = <String, dynamic>{
+        ..._room('starting', version: 3),
+        'yourEntry': <String, dynamic>{'code': 'STORE_ACCOUNT_REQUIRED'},
+      };
+      await tap(t, 'Amigos');
+      await tap(t, 'Jogar com amigos');
+      expect(purchases!.atTable(), isTrue);
+
+      // Vai da sala → Perfil → Loja enquanto o servidor ainda está respondendo GET /current.
+      await tap(t, 'Salvar a conta');
+      final roomRead = Completer<RestResponse>();
+      server.currentHold = roomRead;
+      final readsBefore = server.count('/api/rooms/private/current');
+      await tap(t, 'IR PARA A LOJA');
+      expect(
+        server.count('/api/rooms/private/current'),
+        greaterThan(readsBefore),
+      );
+
+      // Enquanto GET /current não volta, a aba Fichas mantém a trava de starting.
+      await t.ensureVisible(find.byKey(const Key('shop-tab-chips')));
+      await t.tap(find.byKey(const Key('shop-tab-chips')));
+      await settle(t);
+      expect(purchases!.atTable(), isTrue);
+      expect(find.text(kSeatedNotice), findsOneWidget);
+
+      // Quando GET /current confirma volta a waiting, a aba Fichas destrava na hora.
+      server.currentHold = null;
+      roomRead.complete(RestResponse(200, _room('waiting', version: 4)));
+      await settle(t);
+      expect(purchases!.atTable(), isFalse);
+      expect(find.text(kSeatedNotice), findsNothing);
+      await t.ensureVisible(find.byKey(const Key('chips-buy-chips_5k')));
+      await t.tap(find.byKey(const Key('chips-buy-chips_5k')));
+      await settle(t);
+      expect(purchaseServer.intentCalls, 1);
+    },
+  );
+
+  testWidgets(
+    'APP-T7-11: sala em starting mantém trava na Loja se GET /current falhar com 429',
+    (t) async {
+      await open(t, withAccount: true, withPurchases: true);
+      server.room = <String, dynamic>{
+        ..._room('starting', version: 3),
+        'yourEntry': <String, dynamic>{'code': 'STORE_ACCOUNT_REQUIRED'},
+      };
+      await tap(t, 'Amigos');
+      await tap(t, 'Jogar com amigos');
+      await tap(t, 'Salvar a conta');
+      server.currentErrorStatus = 429;
+      await tap(t, 'IR PARA A LOJA');
+      await t.ensureVisible(find.byKey(const Key('shop-tab-chips')));
+      await t.tap(find.byKey(const Key('shop-tab-chips')));
+      await settle(t);
+
+      expect(purchases!.atTable(), isTrue);
+      expect(find.text(kSeatedNotice), findsOneWidget);
     },
   );
 }

@@ -393,6 +393,9 @@ class _LobbyFlowState extends State<LobbyFlow> {
         !identical(next.room, previous?.room)) {
       _ensureTable(match.tableId);
     }
+    if (!identical(next.room, previous?.room) && _page == LobbyPage.shop) {
+      _chips?.reevaluate();
+    }
     if (next.pendingEntry != null) {
       final isNewEntry = !identical(next.pendingEntry, previous?.pendingEntry);
       if (isNewEntry) _invitesErrorRetriedFor = null;
@@ -545,13 +548,26 @@ class _LobbyFlowState extends State<LobbyFlow> {
     final room = _container.read(roomStoreProvider).room?.value;
     if (room == null) return false;
     if (room.phase == RoomPhase.starting) return true;
-    if (room.phase == RoomPhase.playing && (room.match?.seated ?? false)) {
+    if (room.phase == RoomPhase.playing &&
+        (room.match?.seated ?? false) &&
+        room.match?.tableId != _controller.leftTable) {
       return true;
     }
     final start = room.start;
     return start != null &&
         start.youConfirmed &&
         widget.hub.clock.serverNowMs() < start.deadline + 5000;
+  }
+
+  /// Relê a sala em cache quando ela ainda trava a entrada/compra (`APP-T7-11`), sem ignorar
+  /// conta não pronta, leitura em andamento ou backoff ativo.
+  void _refreshPendingRoom() {
+    if (!_roomEntryPending) return;
+    final roomState = _container.read(roomStoreProvider);
+    if (!roomState.ready || !roomState.idle || roomState.autoRefreshPaused) {
+      return;
+    }
+    unawaited(_container.read(roomStoreProvider.notifier).refresh());
   }
 
   /// A cobrança deixou de estar abrindo: o recado de espera sai.
@@ -578,6 +594,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
     final profile = _profile;
     if (profile == null) return;
     if (wallet) unawaited(_wallet?.refresh());
+    _refreshPendingRoom();
     final saves = _nicknameSaves;
     try {
       final me = await profile.me();
@@ -695,6 +712,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
     }
     setState(() => _page = page);
     if (page == LobbyPage.lobby && !leavingHome) unawaited(_loadHome());
+    if (page == LobbyPage.shop) _refreshPendingRoom();
   }
 
   /// A mesa deve aparecer e o store não tem snapshot (chegou antes de o store existir, ou se
