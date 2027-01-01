@@ -483,6 +483,19 @@ void main() {
     expect(server.previewCalls, 1);
   });
 
+  testWidgets('SEC-S1-148: link de amizade não fecha a sala após falha de rede', (tester) async {
+    await pendingRoom(tester);
+    server.offline = true;
+    await tester.ensureVisible(find.text('Atualizar'));
+    await tester.tap(find.text('Atualizar'));
+    await settle(tester);
+    links.emit(_friendLinkSlash);
+    await settle(tester);
+    expect(find.text('Sala de espera'), findsOneWidget);
+    expect(find.text('Pedir amizade?'), findsNothing);
+    expect(server.friendRequestCalls, 0);
+  });
+
   testWidgets('SEC-S1-148: queda de rede não libera link pendente', (
     tester,
   ) async {

@@ -182,17 +182,6 @@ void main() {
     expect(find.text('Denunciar'), findsOneWidget);
   });
 
-  testWidgets('503 distingue ocupação temporária e limite de salas', (t) async {
-    rest.on('POST $room', refusal(503, 'ROOM_BUSY'));
-    rest.on('POST $room', refusal(503, 'ROOMS_FULL'));
-    await open(t);
-    await tap(t, 'Criar e convidar');
-    expect(find.text('Sala ocupada. Tente de novo.'), findsOneWidget);
-    await tap(t, 'Criar e convidar');
-    expect(find.textContaining('Todas as salas'), findsOneWidget);
-    expect(rest.to('POST $room'), hasLength(2));
-  });
-
   for (final size in [
     const Size(320, 568),
     const Size(360, 800),
@@ -200,6 +189,22 @@ void main() {
   ]) {
     for (final scale in [1.0, 1.3]) {
       final suffix = '${size.width.toInt()}_${scale.toStringAsFixed(1)}';
+      testWidgets(
+        '503 distingue ocupação temporária e limite de salas $suffix',
+        (t) async {
+          rest.on('POST $room', refusal(503, 'ROOM_BUSY'));
+          rest.on('POST $room', refusal(503, 'ROOMS_FULL'));
+          await open(t, size: size, scale: scale);
+          await tap(t, 'Criar e convidar');
+          await shot(t, 'ocupada_$suffix');
+          expect(find.text('Sala ocupada. Tente de novo.'), findsOneWidget);
+          await tap(t, 'Criar e convidar');
+          await shot(t, 'lotacao_$suffix');
+          expect(find.textContaining('Todas as salas'), findsOneWidget);
+          expect(rest.to('POST $room'), hasLength(2));
+        },
+      );
+
       testWidgets('sala do servidor e link do anfitrião $suffix', (t) async {
         rest.defaults['GET $room/current'] = snapshot({
           'blockedPresent': 1,
