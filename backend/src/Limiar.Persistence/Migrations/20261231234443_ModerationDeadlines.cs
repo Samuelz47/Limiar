@@ -20,6 +20,7 @@ namespace Limiar.Persistence.Migrations
                 sql: "(action <> 'suspend_social' OR until IS NOT NULL) AND (until IS NULL OR action IN ('erase_nickname','suspend_social'))");
 
             migrationBuilder.Sql(ModerationFunctions.DeadlinesUp);
+            migrationBuilder.Sql(ModerationFunctions.ErasedNicknameUp);
             migrationBuilder.Sql(ModerationFunctions.DeadlinesPurge);
         }
 

@@ -212,7 +212,13 @@ public sealed class ModerationTests(ManualAdjustFixture fx, ITestOutputHelper ou
         Assert.Equal("Segundo", (await Items(friend, "friends"))[0].GetProperty("nickname").GetString());
 
         await Decide(id, "apagar-nick");
-        Assert.Equal("409 NICKNAME_NOT_ALLOWED", (await Nick(bad, "Hitler")).Code);
+        var filtered = await Nick(bad, "Hitler");
+        var erased = await Nick(bad, "Segundo");
+        Assert.Equal("409 NICKNAME_NOT_ALLOWED", filtered.Code);
+        Assert.Equal(filtered.Code, erased.Code);
+        Assert.Equal(filtered.Body.GetRawText(), erased.Body.GetRawText());
+        Assert.Equal("409 NICKNAME_NOT_ALLOWED", (await Nick(bad, "se_Gundo")).Code);
+        await Player("Segundo");
         Assert.Equal("200", (await Nick(bad, "Terceiro")).Code);
         Assert.Equal("429 NICKNAME_COOLDOWN", (await Nick(bad, "Quarto")).Code); // só a troca forçada não espera
         seen = Assert.Single(await Items(friend, "friends"));
@@ -317,13 +323,15 @@ public sealed class ModerationTests(ManualAdjustFixture fx, ITestOutputHelper ou
         Assert.Contains("nao ha o que devolver", await Undo(b, "apagar-nick"));
         Assert.Equal(1, await Count($"users WHERE id = '{bad.UserId}' AND social_suspended_until IS NULL AND nickname IS NULL"));
 
-        // O mesmo nick apagado duas vezes: desfazer a segunda não o traz de volta enquanto a primeira valer.
+        // Desfazer a remoção mais recente devolve o nick dela e mantém a recusa do anterior.
         Assert.Equal("200", (await Nick(bad, "Novo")).Code);
         await Decide(a, "apagar-nick");
-        Assert.Equal("200", (await Nick(bad, "novo")).Code);
+        Assert.Equal("409 NICKNAME_NOT_ALLOWED", (await Nick(bad, "novo")).Code);
+        Assert.Equal("200", (await Nick(bad, "Diferente")).Code);
         await Decide(b, "apagar-nick");
-        Assert.Contains("outra denuncia tambem apagou", await Undo(b, "apagar-nick"));
-        Assert.Equal("", await Text($"SELECT nickname FROM users WHERE id = '{bad.UserId}'"));
+        await Undo(b, "apagar-nick");
+        Assert.Equal("Diferente", await Text($"SELECT nickname FROM users WHERE id = '{bad.UserId}'"));
+        Assert.Equal("409 NICKNAME_NOT_ALLOWED", (await Nick(bad, "Novo")).Code);
     }
 
     [Theory(DisplayName = "MOD-08 suspender durante pedido ou aceite: o que chega depois já vê a suspensão")]
@@ -366,6 +374,30 @@ public sealed class ModerationTests(ManualAdjustFixture fx, ITestOutputHelper ou
         Assert.Equal(0, await Count($"friendships WHERE '{other.UserId}' IN (first_user, second_user)"));
         if (action == "receives") Assert.Equal(1, await Count($"friend_requests WHERE sender = '{other.UserId}' AND hidden"));
         if (action == "nickname") Assert.Equal(1, await Count($"users WHERE id = '{bad.UserId}' AND nickname = 'Depois' AND previous_nickname IS NULL"));
+    }
+
+    [Fact(DisplayName = "SEC-S1-153 decidir recusa denúncia que saiu na limpeza")]
+    public async Task Decision_requires_existing_report()
+    {
+        var subject = await Player("Pinheiro");
+        var id = await Report(await Player("Ipe"), subject);
+        await _db.ExecAsync($"UPDATE social_reports SET created_at = now() - interval '181 days' WHERE starts_with(id::text, '{id}')");
+
+        await using var conn = await _db.DataSource.OpenConnectionAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        await using (var cmd = new NpgsqlCommand($"SELECT 1 FROM users WHERE id = '{subject.UserId}' FOR NO KEY UPDATE", conn, tx))
+            await cmd.ExecuteNonQueryAsync();
+
+        var decision = Refused("nao ha denuncia", "decidir.sql", $"denuncia={id}", "decisao=apagar-nick", "revisor=po", Reason, "confirmar=SIM");
+        for (var i = 0; i < 160 && await Count("pg_stat_activity WHERE wait_event_type = 'Lock'") == 0; i++)
+            await Task.Delay(25);
+        Assert.Equal(1, await Count("pg_stat_activity WHERE wait_event_type = 'Lock'"));
+        await Purge();
+        await tx.CommitAsync();
+
+        await decision;
+        Assert.Equal(0, await Rows(subject));
+        Assert.Equal("Pinheiro", await Text($"SELECT nickname FROM users WHERE id = '{subject.UserId}'"));
     }
 
     [Fact(DisplayName = "MOD-08 a mesma decisão duas vezes ao mesmo tempo grava uma linha só, e desfazer também")]
@@ -433,9 +465,13 @@ public sealed class ModerationTests(ManualAdjustFixture fx, ITestOutputHelper ou
                 """);
             await Purge();
             Assert.Equal((1, 1), await Kept(p));
+            if (decision == "apagar-nick")
+                Assert.Equal("409 NICKNAME_NOT_ALLOWED", (await Nick(p, "Prazo")).Code);
             await Age($"subject = '{p.UserId}'", "40 days 1 hour");
             await Purge();
             Assert.Equal((0, 0), await Kept(p));
+            if (decision == "apagar-nick")
+                Assert.Equal("200", (await Nick(p, "Prazo")).Code);
         }
     }
 

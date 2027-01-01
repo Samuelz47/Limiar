@@ -103,8 +103,14 @@ GRANT SELECT ON server_heartbeat TO limiar_app;
 GRANT EXECUTE ON FUNCTION limiar_restore_hold() TO limiar_app;
 GRANT EXECUTE ON FUNCTION limiar_heartbeat() TO limiar_app;
 
--- Sem acesso da api: __EFMigrationsHistory (a api não migra) e a moderação do social (social_moderation e as visões social_moderation_active
--- e social_reports_open; 03 §3.10.10): quem decide é o PO, como limiar_owner. Tabela nova: quem criar o código concede aqui.
+-- Moderação (03 §3.10.10): a api só consulta a recusa de um nick. O registro, as visões e a limpeza ficam com o limiar_owner.
+-- Uma restauração pode trazer um backup anterior à migração ModerationDeadlines.
+SELECT to_regprocedure('public.limiar_nickname_was_erased(uuid,text)') IS NOT NULL AS has_erased_nickname \gset
+\if :has_erased_nickname
+GRANT EXECUTE ON FUNCTION public.limiar_nickname_was_erased(uuid, text) TO limiar_app;
+\endif
+
+-- A api não acessa __EFMigrationsHistory: quem migra é o limiar_owner.
 
 -- Trava de instância única (InstanceLock, SEC-M4L-03, M4-T25): pg_try_advisory_lock de sessão, sem privilégio de tabela.
 -- Conferência do id de mesa (SEC-M4L-02): só SELECT em table_escrow, wallet_operations, chip_ledger e house_ledger (acima).

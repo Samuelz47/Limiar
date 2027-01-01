@@ -67,6 +67,9 @@ BEGIN
   SELECT * INTO v_u FROM users WHERE id = v_r.subject FOR NO KEY UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'RECUSADO: a denuncia nao aponta mais uma conta'; END IF;
 
+  SELECT r.* INTO v_r FROM social_reports r WHERE r.id = v_r.id AND r.subject = v_u.id FOR KEY SHARE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'RECUSADO: nao ha denuncia com o codigo %', v_codigo; END IF;
+
   SELECT * INTO v_antes FROM social_moderation_active WHERE report_id = v_r.id AND action = v_acao;
   IF FOUND THEN
     IF v_acao = 'suspend_social' AND v_antes.days IS DISTINCT FROM v_prazo THEN

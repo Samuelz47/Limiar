@@ -2,7 +2,7 @@ namespace Limiar.Persistence;
 
 /// <summary>
 /// Moderação do social (03 §3.10.10). Quem decide é o PO, pelo psql, como <c>limiar_owner</c> (<c>docs/release/moderacao/*.sql</c>).
-/// O <c>limiar_app</c> não lê nem escreve nada daqui; a api só vê o efeito em <c>users</c>.
+/// A api lê o efeito em <c>users</c> e consulta a recusa de um nick por uma função booleana.
 /// </summary>
 internal static class ModerationFunctions
 {
@@ -110,6 +110,18 @@ internal static class ModerationFunctions
         UPDATE users SET nickname_locked_until = NULL, nickname_next_change_at = NULL WHERE nickname_locked_until IS NOT NULL;
         """;
 
+    public const string ErasedNicknameUp = """
+        CREATE FUNCTION public.limiar_nickname_was_erased(p_user uuid, p_nickname text) RETURNS boolean
+          LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+          SELECT EXISTS (
+            SELECT 1 FROM public.social_moderation_active m
+             WHERE m.subject = p_user AND m.action = 'erase_nickname'
+               AND lower(replace(m.nickname, '_', '') COLLATE "C") = lower(replace(p_nickname, '_', '') COLLATE "C")
+          );
+        $$;
+        REVOKE EXECUTE ON FUNCTION public.limiar_nickname_was_erased(uuid, text) FROM PUBLIC;
+        """;
+
     public static string DeadlinesPurge => RoomFunctions.Purge.Replace(DecisionsPurge, """
 
           PERFORM limiar_purge_moderation(p_batch);
@@ -117,6 +129,7 @@ internal static class ModerationFunctions
 
     public static string DeadlinesDown => Guard("CREATE OR REPLACE", 4320) + """
 
+        DROP FUNCTION public.limiar_nickname_was_erased(uuid, text);
         DROP FUNCTION limiar_purge_moderation(integer);
         DROP VIEW social_moderation_expired;
         -- A regra antiga exige prazo em todo nick apagado: já vencido, para não travar ninguém.

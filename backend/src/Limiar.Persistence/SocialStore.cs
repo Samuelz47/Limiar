@@ -78,6 +78,12 @@ public sealed partial class PgSocialStore(NpgsqlDataSource db, SocialLimits limi
             if (nickname != null && !policy.Allowed(nickname, r.GetString(3))) return (SocialStatus.NicknameNotAllowed, null);
         }
 
+        if (nickname != null)
+        {
+            await using var erased = Command(conn, tx, "SELECT public.limiar_nickname_was_erased(@u, @n)", P("u", user), P("n", nickname));
+            if (await erased.ExecuteScalarAsync(ct) is true) return (SocialStatus.NicknameNotAllowed, null);
+        }
+
         var now = clock.GetUtcNow();
         if (nickname != null && current.NextChangeAt > now.ToUnixTimeMilliseconds())
             return (SocialStatus.NicknameCooldown, current);
