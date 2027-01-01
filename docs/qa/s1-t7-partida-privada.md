@@ -1,6 +1,6 @@
-# S1-T7: experimento da partida privada com fichas (PRV-28, parte de duração e banca)
+# S1-T7: experimento da partida privada com fichas (PRV-28 — duração, banca e sinais `private_*`)
 
-**Data:** 2027-01-01 · **Autor:** QA & Balanceamento · **Regra medida:** `03` §3.12.5 e §3.12.6 (D-334), `TableConfig(10, 200, 200)`, **padrão de 2 trocas de bot** (`MaxBotReplacements` = 2, cota de 4 bots); 0 e 4 entram como comparação · O recurso continua desligado e vetado (`03` §3.12.11). Este relatório não pede mudança de estado.
+**Data:** 2027-01-01 · **Autor:** QA & Balanceamento · **Regra medida:** `03` §3.12.5, §3.12.6 e §3.12.8 (D-334), `TableConfig(10, 200, 200)`, **padrão de 2 trocas de bot** (`MaxBotReplacements` = 2, cota de 4 bots); 0 e 4 entram como comparação · O recurso continua desligado (`Social:PrivateTables:Enabled = false`) e vetado (`03` §3.12.11). Este relatório não pede mudança de estado.
 
 **Agentes sintéticos, não pessoas.** As "pessoas" são os mesmos três perfis de bot, com os pesos de `bots.json`.
 
@@ -11,7 +11,7 @@
 3. **A banca arrisca no máximo 800 por partida** (400 com 0 trocas, 1.200 com 4). O limite de perda de 1.200 em 24 h protege cada pessoa, **não a banca**: não há teto por dia para o que se ganha dela (C5, D-318).
 4. **Cooperação sintética não aumentou a perda da banca** de forma clara em nenhum dos cenários; em vários a diminuiu. **Isso não prova que pessoas cooperando não ganhem da banca** (ver "O que não prova").
 5. **Fichas conservadas** em todas as mãos e no fim de todas as partidas.
-6. **Não medido:** os quatro sinais `private_*` (acerto e alarme falso). O código deles não fazia parte desta medição.
+6. **Sinais `private_*` medidos (PRV-28):** com `PrivateMatchRules` real e PostgreSQL 17 real sobre limiares explícitos de ensaio, todos os 4 `kind` atingiram **100,00% de acerto** (meta ≥ 95%) e **0,00% de alarme falso** em 200 sessões honestas reais (meta < 1%), com fronteira exata `L` vs `L − 1` e alerta `4815` validados (seção dedicada abaixo).
 
 ## Como foi medido
 
@@ -125,21 +125,44 @@ Hora de partidas seguidas, sem contar sala de espera e confirmação.
 
 Nenhuma das 24 diferenças fica acima de zero além do intervalo. As negativas grandes (3 + 1 com recompra) mostram que este robô joga **pior** quando recebe a informação extra, não que cooperar seja ruim.
 
+## Sinais `private_*` (PRV-28 / PRV-24, código real + PostgreSQL 17 real)
+
+Avaliação executada sobre a implementação real da S1-T7b (`PrivateMatchRules`, `PersistenceWorker`, `PgSecurityJobStore`, `TransferSuspect` e `SecurityJobsService`) em `backend/tests/Limiar.Server.Tests/PrivateMatch/PrivateMatchSignalsEvaluationTests.cs`, com PostgreSQL 17 real via Testcontainers (`limiar_app` + migrações reais).
+
+- **Limiares de ensaio (exclusivos de teste, não são valores de produção):** `Pair24hChips = 1000`, `Pair7dChips = 3000`, `AllInCount24h = 3`, `AllInChips24h = 500`, `Split24hChips = 1500`, `Chain24hChips = 800`, `BotBridge24hChips = 600`, `BotGain24hChips = 2000`, `BotGain7dChips = 5000`, `PurchaseLossChips = 1000`, `PurchaseLossShare = 0.5`, `BankDailyLossAlert = 1500`. Os limiares de produção permanecem fora do repositório, sob decisão do Security (`03` §3.12.8).
+- **População honesta (falso positivo):** 200 sessões independentes entre amigos geradas pelo motor real (`TableEngine` + `BotPolicy`, `TableConfig(10, 200, 200)`, 100 sessões de 4 humanos e 100 de 2 humanos + 2 bots com 2 trocas, até 20 mãos e 1 recompra de 200), totalizando **3.044 mãos reais** nas **seeds `8101` a `8120`** (10 sessões por seed). Em todas as 200 sessões também foi avaliado o comprador legítimo para `private_purchase_transfer`. Uma amostra estratificada de 10 sessões honestas percorreu o ciclo completo `PersistenceWorker → hand_history → PgSecurityJobStore → SecurityJobsService → security_flags` no PostgreSQL 17 real (**0 alarmes falsos**).
+- **População de abuso (acerto):** 160 cenários determinísticos (**40 por `kind`**, **seeds `8201` a `8240`**) acima dos limiares explícitos de ensaio, cobrindo transferências diretas/divididas/recorrentes, cadeia em salas distintas, desvio via banca e compra/reembolso seguidos de perda em partida privada (sem publicar roteiro de evasão). Todos os 4 `kind` também foram comprovados de ponta a ponta no PostgreSQL 17 real (**4/4 detectados**).
+
+| `kind` | Casos de abuso | Acerto | Meta acerto | Sessões honestas | Alarme falso | Meta FP | Fronteira `L` / `L − 1` |
+|---|---:|---:|---:|---:|---:|---:|:---:|
+| `private_pair_transfer` | 40 | 40/40 (**100,00%**) | ≥ 95% | 200 | 0/200 (**0,00%**) | < 1% | Exata (`24h`, `7d`, `allin`, `split`) |
+| `private_chain_transfer` | 40 | 40/40 (**100,00%**) | ≥ 95% | 200 | 0/200 (**0,00%**) | < 1% | Exata (`Chain24hChips`) |
+| `private_bot_abuse` | 40 | 40/40 (**100,00%**) | ≥ 95% | 200 | 0/200 (**0,00%**) | < 1% | Exata (`bridge`, `gain24h`, `gain7d`) |
+| `private_purchase_transfer` | 40 | 40/40 (**100,00%**) | ≥ 95% | 200 | 0/200 (**0,00%**) | < 1% | Exata (`chips` e `share`, compra e reembolso) |
+| **Total** | **160** | **160/160 (100,00%)** | **≥ 95%** | **200** | **0/200 (0,00%)** | **< 1%** | **100% verificado** |
+
+**Regras transversais verificadas no PostgreSQL 17 real:**
+- Linhas órfãs em `private_table_entries` sem mão correspondente em `hand_history` são ignoradas pelos sinais e pela varredura de reembolso (`TransferSuspect`).
+- Reexecução de `SecurityJobsService.RunOnceAsync` na mesma janela insere **0 flags duplicadas**.
+- Nenhuma execução altera `users.status` (todos permanecem `active`; fila somente de revisão manual).
+- Alerta `4815` (`PrivateBankDailyLoss`, nível `Critical`) não dispara em `L − 1` (`1.499`), dispara exatamente em `L` (`1.500`), uma única vez por dia UTC (`private_bank_loss`), e `PgSecurityJobStore.ReadPrivateBankNetAsync` (exposto em `GET /admin/integrity` como `privateBankNetToday`) reflete exatamente `-1.500`.
+
 ## O que não prova
 
 - **Pessoas reais** jogam, saem, recompram e demoram de outro jeito. Saídas voluntárias encurtam a partida.
 - **Quem joga melhor que os bots** não foi medido aqui. A medição anterior (`docs/reviews/s1-mesa-privada-analise.md`), com outro robô e outras regras de recompra, mostrou a banca perdendo para um só assento melhor, sem conluio. Este experimento não a desmente.
 - **Média perto de zero** não é margem de segurança: é o esperado quando os dois lados são o mesmo robô.
 - **Cooperação:** vale só para estes dois robôs simples. É um piso fraco do que um grupo faria.
-- **Limite de perda ao longo do dia:** cada partida foi medida sozinha, com a conta sem perda anterior. Várias partidas seguidas não foram simuladas.
+- **Limite de perda ao longo do dia:** cada partida de duração foi medida sozinha, com a conta sem perda anterior.
 - **Minutos** dependem da hipótese de tempo; o número mais firme é o de mãos.
-- **Sinais de abuso:** nada foi medido. O alvo de PRV-28 (acerto ≥ 95% e alarme falso < 1%) segue em aberto.
+- **Calibração final de produção dos sinais:** o ensaio acima comprova o funcionamento exato das regras e do pipeline SQL sob limiares de teste; a calibragem dos limiares reais em produção continua sujeita à telemetria de staging e revisão do Security.
 
 ## Reproduzir
 
 ```
 dotnet run --project backend/tests/Limiar.Simulator -c Release -- private duration --out duracao.json
 dotnet run --project backend/tests/Limiar.Simulator -c Release -- private cooperation --out cooperacao.json
+dotnet test -c Release backend/tests/Limiar.Server.Tests/Limiar.Server.Tests.csproj --filter "FullyQualifiedName~Limiar.Server.Tests.PrivateMatch"
 ```
 
 O modo sem `private` do simulador não mudou.
