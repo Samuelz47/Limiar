@@ -77,6 +77,7 @@ builder.Services.AddSingleton<SnapshotBuilder>();
 builder.Services.AddSingleton<TableSubscriptions>();
 builder.Services.AddSingleton<ITableSubscriptions>(sp => sp.GetRequiredService<TableSubscriptions>());
 builder.Services.AddSingleton<IMatchmakingListener>(sp => sp.GetRequiredService<TableSubscriptions>());
+builder.Services.AddPrivateTables(builder.Configuration, builder.Environment); // S1-T7b: antes de Postgres/Matchmaking, só com a chave ligada
 builder.Services.AddLimiarPostgres(builder.Configuration); // M4-T2: carteira/escrow/ledger no PostgreSQL com ConnectionStrings:Limiar
 builder.Services.AddLimiarInstanceLock(builder.Configuration); // SEC-M4L-03: uma api por banco; entra antes do crash recovery
 builder.Services.AddAccounts(builder.Configuration); // M4-T33: exclusão de conta e limpeza diária; a leitura da partida vem depois das migrações
@@ -89,7 +90,7 @@ builder.Services.AddLimiarHub(builder.Configuration);
 builder.Services.AddUserRateLimit(); builder.Services.AddShop(builder.Configuration); builder.Services.AddRewards(builder.Configuration); // M4-T5: login diário (só com ConnectionStrings:Limiar)
 builder.Services.AddAds(builder.Configuration); // M4-T7: Rewarded + SSV (só com ConnectionStrings:Limiar)
 builder.Services.AddPurchases(builder.Configuration); // M4-T39: compra de fichas (só com ConnectionStrings:Limiar)
-builder.Services.AddSocial(builder.Configuration, configDir);
+builder.Services.AddSocial(builder.Configuration, configDir, builder.Environment);
 builder.Services.AddSecurityJobs(builder.Configuration); // M4-T13: jobs de 04 A5 de hora em hora (só com ConnectionStrings:Limiar)
 
 var app = builder.Build();

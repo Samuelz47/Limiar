@@ -2,6 +2,9 @@ using System.Threading.RateLimiting;
 using Limiar.Persistence;
 using Limiar.Server.Auth;
 using Limiar.Server.Api;
+using Limiar.Server.Config;
+using Limiar.Server.Matchmaking;
+using Limiar.Server.Security.Jobs;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Limiar.Server.Social;
@@ -16,10 +19,79 @@ internal static class SocialRegistration
     public const string Policy = "social-api";
     public const string PushPolicy = "push-write";
 
-    public static IServiceCollection AddSocial(this IServiceCollection services, IConfiguration config, string configDir)
+    /// <summary>
+    /// Partida privada (03 §3.12.10 e §3.12.11, PRV-26): fail-closed. Deve rodar <b>antes</b> de <c>AddLimiarPostgres</c> e
+    /// <c>AddLimiarMatchmaking</c> para que <see cref="IPrivateEntryGate"/> e <see cref="PrivateTableOptions"/> só existam com a chave ligada.
+    /// </summary>
+    public static IServiceCollection AddPrivateTables(this IServiceCollection services, IConfiguration config, IHostEnvironment? env = null)
     {
-        if (config.GetValue<bool>("Social:PrivateTables:Enabled"))
-            throw new InvalidOperationException("Social:PrivateTables:Enabled ainda não é suportado.");
+        if (!config.GetValue<bool>("Social:PrivateTables:Enabled")) return services;
+        if (services.Any(d => d.ServiceType == typeof(PrivateRoomOptions))) return services;
+
+        // Trava de ambiente (Decisão 1 do Security): allowlist estrita Development ou Staging.
+        if (env is null || !(env.IsDevelopment() || env.IsStaging()))
+            throw new InvalidOperationException(
+                $"Social:PrivateTables:Enabled só é permitido em Development ou Staging (ambiente atual: {env?.EnvironmentName ?? "desconhecido"}).");
+
+        // Incompatibilidade de boot com credenciais de compra real até a liberação de produção.
+        foreach (var storeSection in new[] { "Purchases:Google", "Purchases:Apple" })
+            foreach (var (key, value) in config.GetSection(storeSection).AsEnumerable(makePathsRelative: false))
+                if (!string.IsNullOrWhiteSpace(value))
+                    throw new InvalidOperationException(
+                        $"Social:PrivateTables:Enabled não pode subir com credenciais de compra real configuradas ({key}).");
+
+        if (!config.GetValue<bool>("Social:Enabled"))
+            throw new InvalidOperationException("Social:PrivateTables:Enabled exige Social:Enabled=true.");
+        if (!config.GetValue<bool>("Social:Rooms:Enabled"))
+            throw new InvalidOperationException("Social:PrivateTables:Enabled exige Social:Rooms:Enabled=true.");
+        var cs = config.GetConnectionString(PersistenceConnection.Name);
+        if (string.IsNullOrWhiteSpace(cs))
+            throw new InvalidOperationException("Social:PrivateTables:Enabled exige ConnectionStrings:Limiar.");
+
+        int ReadRange(string key, int fallback, int min, int max)
+        {
+            var raw = config["Social:PrivateTables:" + key];
+            var n = string.IsNullOrWhiteSpace(raw) ? fallback
+                : int.TryParse(raw, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var parsed)
+                    ? parsed : throw new InvalidOperationException($"Social:PrivateTables:{key} inválido.");
+            return n >= min && n <= max ? n
+                : throw new InvalidOperationException($"Social:PrivateTables:{key} fora de {min} a {max}.");
+        }
+
+        var tableOptions = new PrivateTableOptions
+        {
+            MaxTables = ReadRange("MaxTables", 50, 1, 10_000),
+            StallSeconds = ReadRange("StallSeconds", 15, 1, 600),
+            MaxBotReplacements = ReadRange("MaxBotReplacements", 2, 0, 4),
+        };
+        tableOptions.Validate();
+
+        var roomOptions = new PrivateRoomOptions(
+            Enabled: true,
+            ConfirmSeconds: ReadRange("ConfirmSeconds", 45, 1, 600),
+            CheckSeconds: ReadRange("CheckSeconds", 30, 1, 600),
+            DailyLossLimit: ReadRange("DailyLossLimit", 1200, 200, 10_000));
+
+        // 03 §3.12.8 / SEC-S1-182: os 12 limites dos sinais são obrigatórios só com a chave ligada.
+        var signals = PrivateSignalOptions.Read(config);
+
+        services.AddSingleton(tableOptions);
+        services.AddSingleton(roomOptions);
+        services.AddSingleton(signals);
+        services.AddSingleton<PrivateTableDevices>();
+        services.AddSingleton(sp =>
+        {
+            var buyIn = sp.GetService<LimiarConfig>()?.Economy.Rooms.FirstOrDefault(r => r.Tier == "rookie")?.MinBuyIn ?? 200;
+            return new PrivateEntryRules(buyIn, roomOptions.DailyLossLimit);
+        });
+        services.AddSingleton<PgPrivateEntryGate>();
+        services.AddSingleton<IPrivateEntryGate>(sp => sp.GetRequiredService<PgPrivateEntryGate>());
+        return services;
+    }
+
+    public static IServiceCollection AddSocial(this IServiceCollection services, IConfiguration config, string configDir, IHostEnvironment? env = null)
+    {
+        services.AddPrivateTables(config, env);
         if (!config.GetValue<bool>("Social:Enabled")) return services;
         var cs = config.GetConnectionString(PersistenceConnection.Name);
         if (string.IsNullOrWhiteSpace(cs))
@@ -46,6 +118,8 @@ internal static class SocialRegistration
             services.AddSingleton<PgRoomStore>();
             services.AddSingleton<WaitingRooms>();
             services.AddSingleton<RoomInvitePush>();
+            if (config.GetValue<bool>("Social:PrivateTables:Enabled"))
+                services.AddHostedService<PrivateMatchMonitorService>();
         }
 
         var defaults = new SocialLimits();
