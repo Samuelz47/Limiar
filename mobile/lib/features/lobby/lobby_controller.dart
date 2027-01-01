@@ -76,6 +76,9 @@ class LobbyController extends ChangeNotifier {
   String? _tier;
   int _buyIn = 0;
   bool _awaitingFirstHand = false;
+  bool _private = false;
+  bool _seatLost = false;
+  String? _leftTable;
   bool _disposed = false;
 
   LobbyPhase get phase => _phase;
@@ -88,6 +91,15 @@ class LobbyController extends ChangeNotifier {
 
   /// Mesa em que o jogador está sentado (válida em [LobbyPhase.seated] e [LobbyPhase.leaving]).
   String? get tableId => _tableId;
+
+  /// A mesa (ou, no lobby, a última) é a da sala de amigos: a volta é para a sala (`03` §3.12.10).
+  bool get privateTable => _private;
+
+  /// Saí da última mesa sem pedir nem ser tirado por AFK ou falta de fichas: o servidor a encerrou.
+  bool get seatLost => _seatLost;
+
+  /// Mesa de que saí: a reserva por `Resync` não a reabre enquanto o servidor ainda acerta a saída.
+  String? get leftTable => _leftTable;
 
   /// Sala e buy-in do último pedido de entrada, para a tela de procura.
   String? get requestedTier => _tier;
@@ -213,7 +225,9 @@ class LobbyController extends ChangeNotifier {
     _notify();
   }
 
-  void _backToLobby() {
+  void _backToLobby({bool lost = false}) {
+    _seatLost = lost;
+    _leftTable = lost ? null : _tableId;
     _phase = LobbyPhase.idle;
     _tableId = null;
     _yourSeat = null;
@@ -230,6 +244,7 @@ class LobbyController extends ChangeNotifier {
         _awaitingFirstHand = true;
       }
       _tableId = e.tableId;
+      _private = p.privateTable ?? false;
       _yourSeat = p.yourSeat;
       if (_phase != LobbyPhase.leaving) {
         _phase = LobbyPhase.seated;
@@ -242,7 +257,13 @@ class LobbyController extends ChangeNotifier {
     } else if (p is PlayerRemovedPayload &&
         e.tableId == _tableId &&
         p.seat == _yourSeat) {
-      _backToLobby(); // saiu (ou foi removido): volta ao lobby
+      // saiu (ou foi removido): volta ao lobby
+      _backToLobby(
+        lost:
+            _phase == LobbyPhase.seated &&
+            p.reason != RemovalReason.afk &&
+            p.reason != RemovalReason.broke,
+      );
       _error = switch (p.reason) {
         RemovalReason.afk => 'Você foi removido da mesa por inatividade.',
         RemovalReason.broke => 'Você ficou sem fichas e saiu da mesa.',
@@ -258,7 +279,7 @@ class LobbyController extends ChangeNotifier {
   void _onNotSeated(String tableId) {
     if (tableId != _tableId) return;
     if (_phase == LobbyPhase.seated) {
-      _backToLobby();
+      _backToLobby(lost: true);
       _error = kNotSeatedNotice;
       _notify();
     } else if (_phase == LobbyPhase.leaving) {

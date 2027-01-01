@@ -10,6 +10,7 @@ import 'package:limiar/core/pixel/pixel.dart';
 import 'package:limiar/core/scenery.dart';
 import 'package:limiar/features/lobby/clareira.dart';
 import 'package:limiar/features/private_room/match_parts.dart';
+import 'package:limiar/features/private_room/match_texts.dart';
 import 'package:limiar/features/shop/clareira_kit.dart';
 
 import '../../support/table_harness.dart'
@@ -41,24 +42,23 @@ Widget _entry({
   MatchAction onDecline = _nothing,
   bool bots = true,
   bool sending = false,
-  String? error,
+  int? balance = 12599,
 }) => MatchEntryConfirm(
   buyIn: 200,
-  balance: 12599,
+  balance: balance,
+  players: 'você, Luna, Intermediaria_99, Jogador sem nick',
+  deadline: 'Faltam 25 segundos.',
   withBots: bots,
   onConfirm: onConfirm,
   onDecline: onDecline,
   sending: sending,
-  error: error,
 );
 
-Widget _wait({MatchAction onCancel = _nothing, String? error}) =>
-    MatchConfirmationsWait(
-      people: _people,
-      deadline: 'Faltam 25 segundos para todos confirmarem.',
-      onCancel: onCancel,
-      error: error,
-    );
+Widget _wait({MatchAction? onCancel = _nothing}) => MatchConfirmationsWait(
+  people: _people,
+  deadline: 'Faltam 25 segundos.',
+  onCancel: onCancel,
+);
 
 void main() {
   setUpAll(loadAppFonts);
@@ -147,38 +147,20 @@ void main() {
       popup: null,
       title: 'Confirmar entrada',
     ),
-    'entrada-erro': (
-      piece: _entry(error: 'A sala mudou. Confira e confirme de novo.'),
-      popup: null,
-      title: 'Confirmar entrada',
-    ),
     'espera': (piece: _wait(), popup: null, title: 'Sala de espera'),
-    'espera-erro': (
-      piece: _wait(error: 'Sem conexão. Tente de novo.'),
+    'comecando': (
+      piece: _wait(onCancel: null),
       popup: null,
       title: 'Sala de espera',
     ),
     'fim': (
-      piece: const MatchEnded(
-        returned: 1340,
-        onRoom: _nothing,
-        onLobby: _nothing,
-      ),
-      popup: null,
-      title: 'Partida entre amigos',
-    ),
-    'fim-sem-sala': (
-      piece: const MatchEnded(returned: 0, onLobby: _nothing),
-      popup: null,
-      title: 'Partida entre amigos',
-    ),
-    'aviso': (
       piece: const SizedBox.shrink(),
-      popup: MatchClosedNotice(
-        reason: 'O jogo entrou em manutenção.',
+      popup: MatchEndedNotice(
+        reason: matchEndText('MATCH_FEW_PEOPLE')!,
+        returned: 1340,
         onClose: () {},
       ),
-      title: 'Mesa privada',
+      title: 'Sala de espera',
     ),
   };
 
@@ -206,6 +188,7 @@ void main() {
               expect(e.size!.width, greaterThanOrEqualTo(48));
             }
           }
+          if (find.byType(StoneButton).evaluate().isEmpty) return;
           // Tudo fica ao alcance, rolando quando não cabe.
           final last = find.byType(StoneButton).last;
           await t.ensureVisible(last);
@@ -230,8 +213,9 @@ void main() {
       ),
       findsOneWidget,
     );
-    await open(t, _entry(bots: false));
+    await open(t, _entry(bots: false, balance: null));
     expect(find.text(kMatchBotsNotice), findsNothing);
+    expect(find.text('Consultando seu saldo...'), findsOneWidget);
   });
 
   testWidgets('toque duplo confirma uma vez e trava o desistir até acabar', (
@@ -251,22 +235,22 @@ void main() {
       ),
     );
     // Os toques chegam no mesmo quadro, antes de qualquer redesenho.
-    await t.tap(find.text('Confirmar entrada'));
-    await t.tap(find.text('Confirmar entrada'));
-    await t.tap(find.text('Desistir'));
+    await t.tap(find.text('Entrar com 200'));
+    await t.tap(find.text('Entrar com 200'));
+    await t.tap(find.text('Agora não'));
     await t.pump();
     expect(find.text('Enviando...'), findsOneWidget);
     await t.tap(find.text('Enviando...'));
-    await t.tap(find.text('Desistir'));
+    await t.tap(find.text('Agora não'));
     await t.pump();
     expect((confirmed, declined), (1, 0));
 
     request.complete();
     await t.pumpAndSettle();
     request = Completer<void>()..complete();
-    await t.tap(find.text('Confirmar entrada'));
+    await t.tap(find.text('Entrar com 200'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Desistir'));
+    await t.tap(find.text('Agora não'));
     await t.pumpAndSettle();
     expect((confirmed, declined), (2, 1));
   });
@@ -276,7 +260,7 @@ void main() {
     Future<void> call() async => calls++;
     await open(t, _entry(sending: true, onConfirm: call, onDecline: call));
     await t.tap(find.text('Enviando...'));
-    await t.tap(find.text('Desistir'));
+    await t.tap(find.text('Agora não'));
     await t.pump();
     expect(calls, 0);
   });
@@ -284,7 +268,7 @@ void main() {
   testWidgets('a peça pode sair da tela com o pedido em andamento', (t) async {
     final request = Completer<void>();
     await open(t, _entry(onConfirm: () => request.future));
-    await t.tap(find.text('Confirmar entrada'));
+    await t.tap(find.text('Entrar com 200'));
     await t.pump();
     await open(t, _wait());
     request.complete();
@@ -308,61 +292,41 @@ void main() {
     expect(find.text('Confirmou'), findsOneWidget);
     expect(find.text('Aguardando'), findsNWidgets(2));
     expect(find.textContaining('Faltam 25 segundos'), findsOneWidget);
-    await t.tap(find.text('Cancelar'));
-    await t.tap(find.text('Cancelar'));
+    await t.tap(find.text('Cancelar para todos'));
+    await t.tap(find.text('Cancelar para todos'));
     await t.pump();
     expect(cancelled, 1);
     request.complete();
     await t.pumpAndSettle();
   });
 
-  testWidgets('fim mostra o valor recebido e leva à sala ou ao lobby', (
+  testWidgets('fim mostra o motivo e o valor, e fecha nos dois botões', (
     t,
   ) async {
-    final went = <String>[];
-    await open(
-      t,
-      MatchEnded(
-        returned: 1340,
-        onRoom: () async => went.add('sala'),
-        onLobby: () async => went.add('lobby'),
-      ),
-    );
-    expect(find.text('1.340 fichas voltaram ao seu saldo'), findsOneWidget);
-    await t.tap(find.text('Voltar para a sala'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Ir para o lobby'));
-    await t.pumpAndSettle();
-    expect(went, ['sala', 'lobby']);
-
-    await open(t, const MatchEnded(returned: 1, onLobby: _nothing));
-    expect(find.text('1 ficha voltou ao seu saldo'), findsOneWidget);
-    expect(find.text('Voltar para a sala'), findsNothing);
-  });
-
-  testWidgets('aviso mostra o motivo e fecha nos dois botões', (t) async {
     var closed = 0;
-    await open(
-      t,
-      const SizedBox.shrink(),
-      popup: MatchClosedNotice(
-        reason: 'Ficou pouca gente na mesa.',
-        onClose: () => closed++,
-      ),
+    Widget end(int? returned) => MatchEndedNotice(
+      reason: 'Motivo.',
+      returned: returned,
+      onClose: () => closed++,
     );
-    expect(find.text(MatchClosedNotice.title), findsOneWidget);
-    expect(find.text('Ficou pouca gente na mesa.'), findsOneWidget);
+    await open(t, const SizedBox.shrink(), popup: end(1340));
+    expect(find.text('Motivo.'), findsOneWidget);
+    expect(find.text('1.340 fichas voltaram ao seu saldo'), findsOneWidget);
     await t.tap(find.text('Entendi'));
     await t.tap(find.bySemanticsLabel('Fechar'));
     expect(closed, 2);
+    await open(t, const SizedBox.shrink(), popup: end(1));
+    expect(find.text('1 ficha voltou ao seu saldo'), findsOneWidget);
+    await open(t, const SizedBox.shrink(), popup: end(null));
+    expect(find.textContaining('ao seu saldo'), findsNothing);
   });
 
   group('leitor de tela', () {
-    testWidgets('botões, estado enviando e erro anunciado', (t) async {
+    testWidgets('botões e estado enviando', (t) async {
       final handle = t.ensureSemantics();
-      await open(t, _entry(error: 'Não deu certo agora.'));
+      await open(t, _entry());
       expect(
-        t.getSemantics(find.bySemanticsLabel('Confirmar entrada').last),
+        t.getSemantics(find.bySemanticsLabel('Entrar com 200')),
         isSemantics(
           isButton: true,
           hasEnabledState: true,
@@ -370,12 +334,8 @@ void main() {
           hasTapAction: true,
         ),
       );
-      expect(
-        t.getSemantics(find.text('Não deu certo agora.')),
-        isSemantics(label: 'Não deu certo agora.', isLiveRegion: true),
-      );
       await open(t, _entry(sending: true));
-      for (final label in ['Enviando...', 'Desistir']) {
+      for (final label in ['Enviando...', 'Agora não']) {
         expect(
           t.getSemantics(find.bySemanticsLabel(label)),
           isSemantics(
@@ -406,26 +366,19 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('fim e aviso são anunciados, e o aviso cobre a tela', (
-      t,
-    ) async {
+    testWidgets('o fim é anunciado e cobre a tela', (t) async {
       final handle = t.ensureSemantics();
-      await open(t, const MatchEnded(returned: 200, onLobby: _nothing));
-      expect(
-        t.getSemantics(find.text('200 fichas voltaram ao seu saldo')),
-        isSemantics(isLiveRegion: true),
-      );
       await open(
         t,
         _entry(),
-        popup: MatchClosedNotice(reason: 'Manutenção.', onClose: () {}),
+        popup: MatchEndedNotice(reason: 'Manutenção.', onClose: () {}),
       );
       expect(
         t.getSemantics(find.text('Manutenção.')),
         isSemantics(isLiveRegion: true),
       );
       expect(find.semantics.byLabel('Entendi'), findsOne);
-      expect(find.semantics.byLabel('Confirmar entrada'), findsNothing);
+      expect(find.semantics.byLabel('Entrar com 200'), findsNothing);
       handle.dispose();
     });
   });

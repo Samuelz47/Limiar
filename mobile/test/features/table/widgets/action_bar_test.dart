@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -456,4 +457,36 @@ void main() {
       }
     },
   );
+
+  test('recompra recusada na partida entre amigos diz o motivo', () {
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    for (final (platform, store) in [
+      (TargetPlatform.android, 'Google Play Games'),
+      (TargetPlatform.iOS, 'Game Center'),
+    ]) {
+      debugDefaultTargetPlatformOverride = platform;
+      expect(
+        actionErrorText('STORE_ACCOUNT_REQUIRED'),
+        'Para jogar com fichas entre amigos, salve sua conta no $store.',
+      );
+    }
+    expect(
+      actionErrorText('PRIVATE_LOSS_LIMIT'),
+      'Esta recompra passaria do limite de fichas perdidas em 24 horas na '
+      'sala de amigos.',
+    );
+    expect(
+      actionErrorText('CHIP_DEBT'),
+      'Sua conta tem uma dívida de fichas. Por enquanto, ela não entra em '
+      'partidas com amigos.',
+    );
+    expect(
+      actionErrorText('ENTRY_NOT_ALLOWED'),
+      'Sua conta não pode entrar numa partida privada agora.',
+    );
+    expect(
+      actionErrorText('QUALQUER'),
+      'Não foi possível concluir. Tente de novo.',
+    );
+  });
 }

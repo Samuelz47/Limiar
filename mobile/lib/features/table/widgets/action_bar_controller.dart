@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../contracts/contracts.dart';
 import '../../../core/lifecycle/command_outbox.dart';
 import '../../../core/net/hub_client.dart' show newCommandId;
+import '../../private_room/match_texts.dart';
 import '../state/table_commands.dart';
 import '../state/table_store.dart';
 
@@ -57,6 +58,11 @@ String actionErrorText(String code) => switch (code) {
   ErrorCodes.insufficientBalance => 'Fichas insuficientes.',
   ErrorCodes.clientOutdated => 'Atualize o app para continuar jogando.',
   ErrorCodes.serverDraining => 'Servidor em manutenção. Tente em instantes.',
+  // recompra recusada na partida entre amigos (`03` §3.12.10)
+  'PRIVATE_LOSS_LIMIT' ||
+  'STORE_ACCOUNT_REQUIRED' ||
+  'CHIP_DEBT' ||
+  'ENTRY_NOT_ALLOWED' => rebuyRefusalText(code)!,
   _ => 'Não foi possível concluir. Tente de novo.',
 };
 
