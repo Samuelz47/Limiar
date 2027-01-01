@@ -293,7 +293,7 @@ Esta seção vale para o jogo **Limiar**, do **Mast Studio**.
 | Mãos em que você jogou | Apuração de trapaça e os outros jogadores da mesa | 30 dias depois de cada mão |
 | Sinais de abuso, ajustes e revisões | Combate a fraude | Prazos da seção 10 |
 | Denúncias contra a sua conta, **sem o seu nick** (só com o código aleatório), quando o recurso estiver disponível no seu app | Impedir que excluir a conta apague o histórico de assédio | Até 180 dias |
-| Decisões de moderação, só com o código aleatório, quando o recurso estiver disponível no seu app | Manter o registro da decisão e cumprir eventual medida em vigor | Enquanto a punição durar e, no mínimo, 40 dias depois da decisão |
+| Decisões de moderação, só com o código aleatório, quando o recurso estiver disponível no seu app | Manter o registro para responder a contestações | 40 dias depois da última decisão do caso, com remoção na limpeza diária |
 | Registro das compras, **sem o código da sua conta** | Reembolso e obrigação fiscal | 5 anos (seção 10) |
 | Cópias de segurança | Não são editadas | Até 30 dias nas nossas, mais até 180 dias para o Google remover de vez a cópia externa apagada, sempre cifrada (seção 9); nas da hospedagem, até serem substituídas. As do servidor podem ficar mais tempo enquanto o banco, restaurado ou travado, não for conferido e liberado |
 

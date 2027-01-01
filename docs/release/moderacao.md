@@ -59,14 +59,15 @@ mod listar -v conta=<código da conta>     # quando é o jogador que escreve
 
 | Situação | Decisão |
 |---|---|
-| O nome é normal, ou tem só palavrão ou xingamento que não ataca ninguém (`Merda`, `Babaca`) | `sem-acao` |
+| O nome é normal, ou tem só palavrão não sexual ou xingamento que não ataca ninguém (`Merda`, `Babaca`) | `sem-acao` |
 | Denúncia de `assedio` ou `outro` sem outro indício, **mesmo que sejam várias** | investigar (abaixo); sem indício, `sem-acao` |
+| O nick tem palavrão sexual que passou pelo filtro | Só `apagar-nick` |
 | O nick é ofensivo, pela definição abaixo | `apagar-nick` |
 | Já teve o nick apagado e voltou com outro ofensivo | `apagar-nick` **e** `suspender-social` por 7 a 30 dias |
 | Assédio com indício conferido, além das denúncias | `suspender-social` por 7 dias |
 | Repetiu depois de uma suspensão, também com indício | `suspender-social` por 30 dias ou `sem-prazo` |
 
-**Nick ofensivo** (a mesma definição dos Termos, §11): ataca pessoas por raça, origem, religião, gênero, orientação sexual, identidade ou deficiência; faz apologia do nazismo ou da violência contra grupos; ou traz conteúdo sexual com menores. Também não vale se passar por outra pessoa ou pela equipe do Limiar, nem usar o nick para perseguir alguém. Palavrão que não é nada disso **não é motivo de punição**. Se um termo que o filtro devia recusar passou, avise o Orquestrador para incluí-lo.
+**Nick ofensivo** (a mesma definição dos Termos, §11): ataca pessoas por raça, origem, religião, gênero, orientação sexual, identidade ou deficiência; faz apologia do nazismo ou da violência contra grupos; ou traz conteúdo sexual com menores. Também não vale se passar por outra pessoa ou pela equipe do Limiar, nem usar o nick para perseguir alguém. Palavrão não sexual que não se enquadra nessas regras não é motivo de punição. O filtro também recusa palavrão sexual. Se o único problema for um palavrão sexual que passou pelo filtro, apague só o nick. Avise o Orquestrador se faltou algum termo na lista.
 
 **Ninguém é suspenso só pela quantidade de denúncias.** Várias denúncias pedem investigação e outro indício: podem ser um grupo combinado ou uma briga entre amigos. O jogo não tem conversa; o que dá para conferir com `mod listar -v denuncia=…`:
 
@@ -79,8 +80,8 @@ Na dúvida, escolha a decisão mais leve.
 O que cada uma faz:
 
 - **`sem-acao`**: fecha a denúncia. A conta não muda e ninguém é avisado.
-- **`apagar-nick`**: o nick some na hora (o anterior também), e o jogador pode escolher outro **na mesma hora**, sem a espera de 24 horas entre trocas. O filtro de palavras vale no novo. Até escolher, aparece como "Jogador sem nick". Não leva `-v dias`.
-- **`suspender-social`**: o jogador não envia nem aceita pedido de amizade e não troca de nick. Os amigos continuam a vê-lo na lista, sem nenhum sinal da suspensão, e podem removê-lo, bloqueá-lo ou denunciá-lo. Os pedidos que ele já tinha enviado somem para quem os recebeu enquanto a suspensão durar. Ele ainda pode remover, bloquear e denunciar. **Continua jogando normalmente.**
+- **`apagar-nick`**: o nick some na hora (o anterior também), e o jogador pode escolher outro **na mesma hora**, sem a espera de 24 horas entre trocas. O filtro de palavras vale no novo, e o nick removido só pode ser escolhido de novo depois que a decisão for desfeita ou sair da guarda. Até escolher, aparece como "Jogador sem nick". Não leva `-v dias`.
+- **`suspender-social`**: o jogador não envia nem aceita pedido de amizade nem troca de nick. Também não cria, não entra e não recebe convites para salas privadas. Os amigos continuam a vê-lo na lista, sem nenhum sinal da suspensão, e podem removê-lo, bloqueá-lo ou denunciá-lo. Os pedidos que ele já tinha enviado somem para quem os recebeu enquanto a suspensão durar. Ele ainda pode remover, bloquear e denunciar. **Continua jogando normalmente.**
 
 ## 4. Decidir
 
