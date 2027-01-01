@@ -906,7 +906,7 @@ Comportamento e textos; o contrato é o `03` §3.12. O visual é o da Clareira, 
 | `YOUR_BALANCE`, `INSUFFICIENT_BALANCE` | "Você não tem 200 fichas para entrar." Sem levar à loja |
 | `YOU_ARE_SEATED`, `SEATED` | "Você já está em outra mesa ou na fila." |
 | `YOUR_ENTRY`, `ENTRY_NOT_ALLOWED` | "Sua conta não pode entrar numa partida privada agora." |
-| `YOUR_ACCOUNT`, `STORE_ACCOUNT_REQUIRED` | "Para jogar com fichas entre amigos, salve sua conta no Google Play Games." (iOS: "no Game Center.") + "Você pode esperar na sala enquanto isso." Botão `Salvar a conta` |
+| `YOUR_ACCOUNT`, `STORE_ACCOUNT_REQUIRED` | Na sala: "Para jogar com fichas entre amigos, salve sua conta no Google Play Games." (iOS: "no Game Center.") + "Você pode esperar na sala enquanto isso." Botão `Salvar a conta`. Na recompra (na mesa): "Para jogar com fichas entre amigos, salve sua conta no Google Play Games." (iOS: "no Game Center.") |
 | `YOUR_LIMIT`, `PRIVATE_LOSS_LIMIT` | "Esta entrada passaria do limite de 1.200 fichas perdidas em 24 horas na sala de amigos. Você pode entrar de novo a partir de <hoje/amanhã>, <hh:mm>." O número vem de `limit`, e o horário, de `retryAt`, no fuso do aparelho, arredondado para o minuto seguinte. Na recompra, sem horário: "Esta recompra passaria do limite de fichas perdidas em 24 horas na sala de amigos." Só um botão, `Entendi` |
 | `YOUR_DEBT`, `CHIP_DEBT` | "Sua conta tem uma dívida de fichas. Por enquanto, ela não entra em partidas com amigos." Sem levar à loja |
 | `LEFT_FOR_TABLE` | "Você saiu da sala ao sentar em outra mesa." |
