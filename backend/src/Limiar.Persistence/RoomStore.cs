@@ -77,6 +77,22 @@ public sealed class PgRoomStore(NpgsqlDataSource db, RoomLimits limits, TimeProv
         return await PeopleAsync(conn, null, me, [.. users.Append(me).Distinct()], ct);
     }
 
+    /// <summary>
+    /// Releitura para abrir a rodada de confirmação (03 §3.12.2 passo 3): trava as contas em ordem crescente de id e confere se há
+    /// bloqueio entre qualquer par da sala, nos dois sentidos.
+    /// </summary>
+    public async Task<(Dictionary<Guid, RoomPerson> People, bool AnyBlock)> ReadForStartAsync(Guid host, IEnumerable<Guid> members, CancellationToken ct)
+    {
+        await using var conn = await db.OpenConnectionAsync(ct);
+        await using var tx = await BeginAsync(conn, ct);
+        Guid[] ids = [.. members.Append(host).Distinct()];
+        await ExecAsync(conn, tx, "SELECT 1 FROM users WHERE id = ANY(@ids) ORDER BY id FOR SHARE", ct, P("ids", ids));
+        var people = await PeopleAsync(conn, tx, host, ids, ct);
+        var anyBlock = await ScalarAsync<bool>(conn, tx,
+            "SELECT EXISTS (SELECT FROM user_blocks WHERE blocker = ANY(@ids) AND blocked = ANY(@ids))", ct, P("ids", ids));
+        return (people, anyBlock);
+    }
+
     private async Task<Dictionary<Guid, RoomPerson>> PeopleAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid me, Guid[] ids, CancellationToken ct)
     {
         await using var cmd = Command(conn, tx, PeopleSql, P("me", me), P("ids", ids), P("now", clock.GetUtcNow()));
@@ -261,6 +277,17 @@ public sealed class PgRoomStore(NpgsqlDataSource db, RoomLimits limits, TimeProv
         await ExecAsync(conn, tx, """
             UPDATE room_invites SET outcome = 'canceled', closed_at = @now WHERE host = @h AND delivered AND outcome IS NULL AND expires_at > @now
             """, ct, P("h", host), P("now", Now));
+        await tx.CommitAsync(ct);
+    }
+
+    /// <summary>A partida começou (03 §3.12.5): os convites em aberto da sala morrem juntos.</summary>
+    public async Task CancelRoomInvitesAsync(Guid roomId, CancellationToken ct)
+    {
+        await using var conn = await db.OpenConnectionAsync(ct);
+        await using var tx = await BeginAsync(conn, ct);
+        await ExecAsync(conn, tx, """
+            UPDATE room_invites SET outcome = 'canceled', closed_at = @now WHERE room_id = @r AND delivered AND outcome IS NULL AND expires_at > @now
+            """, ct, P("r", roomId), P("now", Now));
         await tx.CommitAsync(ct);
     }
 

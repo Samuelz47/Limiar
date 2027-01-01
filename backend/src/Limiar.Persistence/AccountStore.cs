@@ -252,7 +252,7 @@ public sealed class PgAccountStore(NpgsqlDataSource dataSource)
         return result with
         {
             // A assinatura de limiar_purge_personal_data continua com as cinco colunas da api anterior.
-            MoreSocial = await ScalarAsync<bool>(conn, null, """
+            MoreSocial = await ScalarAsync<bool>(conn, null, $"""
                 SELECT EXISTS (SELECT FROM friend_requests WHERE expires_at <= now())
                     OR EXISTS (SELECT FROM social_history WHERE expires_at <= now())
                     OR EXISTS (SELECT FROM room_encounters WHERE expires_at <= now())
@@ -261,6 +261,7 @@ public sealed class PgAccountStore(NpgsqlDataSource dataSource)
                     OR EXISTS (SELECT FROM push_devices WHERE last_used_at < now() - interval '1440 hours')
                     OR EXISTS (SELECT FROM users WHERE previous_nickname_until <= now())
                     OR EXISTS (SELECT FROM social_reports WHERE created_at < now() - interval '4320 hours')
+                    OR {PrivateMatchModel.MoreToPurge}
                 """, ct),
             Purchases = await ScalarAsync<int>(conn, null,
                 "SELECT greatest(purchases_gone, intents_gone, devices_gone) FROM limiar_purge_purchases(@b)", ct, P("b", batch)),

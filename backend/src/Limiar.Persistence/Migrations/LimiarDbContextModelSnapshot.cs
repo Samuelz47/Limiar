@@ -294,6 +294,12 @@ namespace Limiar.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("hand_number");
 
+                    b.Property<bool>("IsPrivate")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_private");
+
                     b.Property<short>("LimitValue")
                         .HasColumnType("smallint")
                         .HasColumnName("limit_value");
@@ -322,6 +328,9 @@ namespace Limiar.Persistence.Migrations
 
                     b.HasIndex("EndedAt")
                         .HasDatabaseName("ix_hand_history_time");
+
+                    b.HasIndex(new[] { "EndedAt" }, "ix_hand_history_private")
+                        .HasFilter("is_private");
 
                     b.ToTable("hand_history", (string)null);
                 });
@@ -403,6 +412,138 @@ namespace Limiar.Persistence.Migrations
                             t.HasCheckConstraint("house_ledger_delta_check", "delta <> 0");
 
                             t.HasCheckConstraint("house_ledger_reason_check", "reason IN ('bot_buyin','bot_rebuy','bot_cashout','crash_refund')");
+                        });
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.PrivateBotDaily", b =>
+                {
+                    b.Property<DateOnly>("DayUtc")
+                        .HasColumnType("date")
+                        .HasColumnName("day_utc");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<int>("Hands")
+                        .HasColumnType("integer")
+                        .HasColumnName("hands");
+
+                    b.Property<long>("NetVsBots")
+                        .HasColumnType("bigint")
+                        .HasColumnName("net_vs_bots");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.HasKey("DayUtc", "UserId")
+                        .HasName("private_bot_daily_pkey");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_private_bot_user");
+
+                    b.ToTable("private_bot_daily", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_private_bot_hands", "hands > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.PrivatePairDaily", b =>
+                {
+                    b.Property<DateOnly>("DayUtc")
+                        .HasColumnType("date")
+                        .HasColumnName("day_utc");
+
+                    b.Property<Guid>("UserLow")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_low");
+
+                    b.Property<Guid>("UserHigh")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_high");
+
+                    b.Property<long>("FlowHighToLow")
+                        .HasColumnType("bigint")
+                        .HasColumnName("flow_high_to_low");
+
+                    b.Property<long>("FlowLowToHigh")
+                        .HasColumnType("bigint")
+                        .HasColumnName("flow_low_to_high");
+
+                    b.Property<int>("Hands")
+                        .HasColumnType("integer")
+                        .HasColumnName("hands");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.HasKey("DayUtc", "UserLow", "UserHigh")
+                        .HasName("private_pair_daily_pkey");
+
+                    b.HasIndex("UserHigh")
+                        .HasDatabaseName("ix_private_pair_high");
+
+                    b.HasIndex("UserLow")
+                        .HasDatabaseName("ix_private_pair_low");
+
+                    b.ToTable("private_pair_daily", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_private_pair_flow", "flow_low_to_high >= 0 AND flow_high_to_low >= 0");
+
+                            t.HasCheckConstraint("ck_private_pair_hands", "hands > 0");
+
+                            t.HasCheckConstraint("ck_private_pair_order", "user_low < user_high");
+                        });
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.PrivateTableEntry", b =>
+                {
+                    b.Property<string>("TableId")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("table_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("EntryVia")
+                        .IsRequired()
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)")
+                        .HasColumnName("entry_via");
+
+                    b.Property<Guid>("HostUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("host_user_id");
+
+                    b.HasKey("TableId", "UserId")
+                        .HasName("private_table_entries_pkey");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_private_entries_time");
+
+                    b.HasIndex("HostUserId")
+                        .HasDatabaseName("ix_private_entries_host");
+
+                    b.HasIndex("UserId", "CreatedAt")
+                        .HasDatabaseName("ix_private_entries_user");
+
+                    b.ToTable("private_table_entries", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_private_entry_via", "entry_via IN ('host','link','invite')");
                         });
                 });
 
@@ -1474,6 +1615,10 @@ namespace Limiar.Persistence.Migrations
 
                     b.HasIndex("UserId");
 
+                    b.HasIndex("UserId", "CreatedAt")
+                        .HasDatabaseName("ix_wallet_operations_exits")
+                        .HasFilter("kind IN ('cashout','crash')");
+
                     b.ToTable("wallet_operations", null, t =>
                         {
                             t.HasCheckConstraint("wallet_operations_amount_check", "amount >= 0");
@@ -1524,6 +1669,50 @@ namespace Limiar.Persistence.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("daily_rewards_log_user_id_fkey");
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.PrivateBotDaily", b =>
+                {
+                    b.HasOne("Limiar.Persistence.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("private_bot_daily_user_id_fkey");
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.PrivatePairDaily", b =>
+                {
+                    b.HasOne("Limiar.Persistence.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserHigh")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("private_pair_daily_user_high_fkey");
+
+                    b.HasOne("Limiar.Persistence.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserLow")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("private_pair_daily_user_low_fkey");
+                });
+
+            modelBuilder.Entity("Limiar.Persistence.PrivateTableEntry", b =>
+                {
+                    b.HasOne("Limiar.Persistence.User", null)
+                        .WithMany()
+                        .HasForeignKey("HostUserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("private_table_entries_host_user_id_fkey");
+
+                    b.HasOne("Limiar.Persistence.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("private_table_entries_user_id_fkey");
                 });
 
             modelBuilder.Entity("Limiar.Persistence.RefreshToken", b =>
