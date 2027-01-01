@@ -279,9 +279,12 @@ class ActionController extends Notifier<ActionUiState> {
     final ok = ack != null && ack.ok;
     var duration = kToastDuration;
     if (!ok && error == null) {
+      final code = ack?.error?.code ?? '';
       final reason = actionReasonText(ack?.error?.reason);
-      if (reason != null) duration = kReasonToastDuration;
-      error = reason ?? actionErrorText(ack?.error?.code ?? '');
+      if (reason != null || rebuyRefusalText(code) != null) {
+        duration = kReasonToastDuration;
+      }
+      error = reason ?? actionErrorText(code);
     }
     state = state.copyWith(leaveAfterHandPending: false);
     if (ok) {
@@ -321,9 +324,12 @@ class ActionController extends Notifier<ActionUiState> {
     final ok = ack != null && ack.ok;
     var duration = kToastDuration;
     if (!ok && error == null) {
+      final code = ack?.error?.code ?? '';
       final reason = actionReasonText(ack?.error?.reason);
-      if (reason != null) duration = kReasonToastDuration;
-      error = reason ?? actionErrorText(ack?.error?.code ?? '');
+      if (reason != null || rebuyRefusalText(code) != null) {
+        duration = kReasonToastDuration;
+      }
+      error = reason ?? actionErrorText(code);
     }
     state = state.copyWith(
       sending: null,

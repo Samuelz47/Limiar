@@ -489,4 +489,36 @@ void main() {
       'Não foi possível concluir. Tente de novo.',
     );
   });
+
+  group('APP-T7-08 e APP-T7-10: recompra recusada na partida privada', () {
+    for (final code in const <String>[
+      'PRIVATE_LOSS_LIMIT',
+      'CHIP_DEBT',
+      'STORE_ACCOUNT_REQUIRED',
+      'ENTRY_NOT_ALLOWED',
+    ]) {
+      testWidgets('ActionController.rebuy com $code mostra toast por 6 s', (
+        tester,
+      ) async {
+        final cmds = await open(tester, hitOrStayState());
+        cmds.nextAck = (id) => cmds.failure(id, code);
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(TableScreen)),
+        );
+        await container.read(actionControllerProvider.notifier).rebuy(200);
+        await tester.pump();
+
+        final expected = actionErrorText(code);
+        expect(find.text(expected), findsOneWidget);
+
+        // Após 3 s (kToastDuration) o toast longo ainda precisa estar visível.
+        await tester.pump(kToastDuration);
+        expect(find.text(expected), findsOneWidget);
+
+        // Após mais 3 s (total 6 s = kReasonToastDuration) o toast some.
+        await tester.pump(kReasonToastDuration - kToastDuration);
+        expect(find.text(expected), findsNothing);
+      });
+    }
+  });
 }
