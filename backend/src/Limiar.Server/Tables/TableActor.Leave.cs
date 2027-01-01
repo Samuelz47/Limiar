@@ -57,14 +57,45 @@ public sealed partial class TableActor
     }
 
     /// <summary>
-    /// Efetiva as saídas marcadas ainda em <c>HandComplete</c>, antes do <c>HandCleanup</c>: stack final para a carteira,
-    /// sem oferta de recompra e sem o próximo ante. O cleanup em seguida libera o assento.
+    /// Saída decidida pelo servidor (03 §3.12.5, SEC-S1-180): separada de <c>LeaveAfterHand</c>, então
+    /// <see cref="SetLeaveAfterHandAsync"/> não a desfaz e o jogador não recompra. Sem mão em curso
+    /// (<see cref="TablePhase.WaitingForPlayers"/>, inclusive na janela de recompra de outro), executa
+    /// <see cref="LeaveTable"/> na hora (sem forfeit). Com mão em curso ou liquidada, marca o assento para sair em
+    /// <see cref="LeaveMarked"/>, antes do <c>HandCleanup</c>. Idempotente; <c>false</c> se o assento não é dele.
+    /// </summary>
+    internal Task<bool> MarkServerRemovalAsync(int seat, string playerId, TableClaim? claim = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(playerId);
+        return OnTable(() =>
+        {
+            if (Owned(seat, playerId) is not null)
+                return false;
+            if (_current.State.Phase == TablePhase.WaitingForPlayers)
+            {
+                _serverRemovals.Remove(playerId);
+                return Apply(new LeaveTable(seat), _services.Clock.NowMs).Ok;
+            }
+            _serverRemovals.Add(playerId);
+            return true;
+        }, claim);
+    }
+
+    /// <summary>
+    /// Efetiva as saídas marcadas (do jogador e do servidor, 03 §3.12.5) e, em mesa privada, os bots quebrados
+    /// (03 §3.12.6: sem janela de 10 s de recompra) ainda em <c>HandComplete</c>, antes do <c>HandCleanup</c>: stack
+    /// final para a carteira, sem oferta de recompra e sem o próximo ante. O cleanup em seguida libera o assento.
     /// </summary>
     private void LeaveMarked(long nowMs)
     {
         for (var seat = 0; seat < _current.State.Seats.Length; seat++)
-            if (_current.State.Seats[seat] is { LeaveAfterHand: true, Status: not SeatStatus.Leaving })
+            if (_current.State.Seats[seat] is { Status: not SeatStatus.Leaving } s
+                && (s.LeaveAfterHand
+                    || _serverRemovals.Contains(s.PlayerId)
+                    || (_privateTable && s.IsBot && s.Stack == 0)))
+            {
+                _serverRemovals.Remove(s.PlayerId);
                 Apply(new LeaveTable(seat), nowMs);
+            }
     }
 
     /// <summary>A marca só vive com o ocupante na mesa e a mão não limpa: sair (por qualquer motivo) ou limpar a apaga.</summary>

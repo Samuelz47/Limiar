@@ -18,6 +18,7 @@ public sealed partial class TableActor
     private void OnDrain(DrainMessage message)
     {
         _draining = true;
+        _initialHold = false;
         CancelHold();
         foreach (var swap in _pendingSwaps) swap.Reply.TrySetResult(false);
         _pendingSwaps.Clear();

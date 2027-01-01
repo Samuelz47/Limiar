@@ -41,6 +41,9 @@ internal sealed record BotSwapMessage(int Seat, TaskCompletionSource<bool> Reply
 /// <summary>Libera o início automático da mão segurado por uma troca bot → humano.</summary>
 internal sealed record ResumeStartMessage(long HoldId) : TableMessage;
 
+/// <summary>Libera a trava inicial própria de mesa privada (03 §3.12.2, SEC-S1-179; sem timer de 3 s).</summary>
+internal sealed record ReleaseInitialHoldMessage : TableMessage;
+
 /// <summary>Executa uma leitura na thread da mesa (snapshot consistente com a sequência de eventos).</summary>
 internal sealed record InvokeMessage(Action<TableActorState> Action) : TableMessage;
 
