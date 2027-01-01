@@ -44,6 +44,8 @@ internal static class SocialRegistration
             throw new InvalidOperationException("Social:PrivateTables:Enabled exige Social:Enabled=true.");
         if (!config.GetValue<bool>("Social:Rooms:Enabled"))
             throw new InvalidOperationException("Social:PrivateTables:Enabled exige Social:Rooms:Enabled=true.");
+        if (!config.GetValue("SecurityJobs:Enabled", true))
+            throw new InvalidOperationException("Social:PrivateTables:Enabled exige SecurityJobs:Enabled=true.");
         var cs = config.GetConnectionString(PersistenceConnection.Name);
         if (string.IsNullOrWhiteSpace(cs))
             throw new InvalidOperationException("Social:PrivateTables:Enabled exige ConnectionStrings:Limiar.");

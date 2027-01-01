@@ -268,10 +268,11 @@ public sealed partial class SocialTests(PgContainerFixture pg) : IAsyncLifetime
             new ServiceCollection().AddPrivateTables(Cfg(d), Env("Staging"));
         }
 
-        // Sem Social:Enabled, sem Rooms:Enabled, sem ConnectionStrings:Limiar: recusa.
+        // Sem Social:Enabled, sem Rooms:Enabled, sem SecurityJobs:Enabled (SEC-S1-203), sem ConnectionStrings:Limiar: recusa.
         foreach (var (key, val) in new (string, string?)[]
         {
-            ("Social:Enabled", "false"), ("Social:Rooms:Enabled", "false"), ("ConnectionStrings:Limiar", ""),
+            ("Social:Enabled", "false"), ("Social:Rooms:Enabled", "false"), ("SecurityJobs:Enabled", "false"),
+            ("ConnectionStrings:Limiar", ""),
             ("Social:PrivateTables:MaxBotReplacements", "-1"), ("Social:PrivateTables:MaxBotReplacements", "5"),
             ("Social:PrivateTables:DailyLossLimit", "199"), ("Social:PrivateTables:DailyLossLimit", "10001"),
             ("Social:PrivateTables:DailyLossLimit", "0"),
@@ -280,6 +281,13 @@ public sealed partial class SocialTests(PgContainerFixture pg) : IAsyncLifetime
             var d = Valid();
             d[key] = val;
             Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddPrivateTables(Cfg(d), Env("Staging")));
+        }
+
+        // SecurityJobs:Enabled explícito em true sobe normalmente.
+        {
+            var d = Valid();
+            d["SecurityJobs:Enabled"] = "true";
+            new ServiceCollection().AddPrivateTables(Cfg(d), Env("Staging"));
         }
 
         // MaxBotReplacements 0 e 4 aceitos.
@@ -306,10 +314,11 @@ public sealed partial class SocialTests(PgContainerFixture pg) : IAsyncLifetime
             Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddPrivateTables(Cfg(d), Env("Staging")));
         }
 
-        // Desligada: sobe normalmente em Production, com compras configuradas e sem SecurityJobs:Private:*, e não registra nada privado.
+        // Desligada: sobe normalmente em Production, com compras configuradas, SecurityJobs desligado e sem SecurityJobs:Private:*, e não registra nada privado.
         var off = new Dictionary<string, string?>
         {
             ["Social:PrivateTables:Enabled"] = "false",
+            ["SecurityJobs:Enabled"] = "false",
             ["Purchases:Google:PackageName"] = "com.example.limiar",
         };
         var offServices = new ServiceCollection();
