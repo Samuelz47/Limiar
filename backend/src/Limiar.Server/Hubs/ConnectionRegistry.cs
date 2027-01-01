@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using Limiar.Contracts;
 using Limiar.Contracts.Public;
+using Limiar.Server.Social;
 using Microsoft.AspNetCore.SignalR;
 
 namespace Limiar.Server.Hubs;
@@ -19,10 +20,14 @@ public sealed class ConnectionRegistry
     private readonly TimeProvider _time;
     private readonly ILogger _log;
     private readonly int _capacity;
+    private readonly FriendPresence? _friendPresence;
 
-    public ConnectionRegistry(IHubContext<TableHub> hub, TimeProvider time, ILogger<ConnectionRegistry> log)
+    public ConnectionRegistry(IHubContext<TableHub> hub, TimeProvider time, ILogger<ConnectionRegistry> log,
+        IConfiguration? configuration = null)
         : this(hub, time, log, ClientConnection.DefaultCapacity)
     {
+        if (configuration?.GetValue<bool>("Social:Enabled") == true)
+            _friendPresence = new FriendPresence(time);
     }
 
     internal ConnectionRegistry(IHubContext<TableHub> hub, TimeProvider time, ILogger<ConnectionRegistry> log, int capacity)
@@ -81,10 +86,42 @@ public sealed class ConnectionRegistry
     /// <summary>A conexão caiu (<c>OnDisconnectedAsync</c>): sai do registro se ainda for a atual e descarta o pendente.</summary>
     public void Unregister(string userId, string connectionId)
     {
-        if (_byUser.TryGetValue(userId, out var current) && current.ConnectionId == connectionId)
+        ClientConnection? connection;
+        if (_friendPresence is { } presence)
         {
-            _byUser.TryRemove(new KeyValuePair<string, ClientConnection>(userId, current));
-            current.Close();
+            lock (presence.SyncRoot)
+                connection = RemoveCurrent(userId, connectionId);
+        }
+        else
+        {
+            connection = RemoveCurrent(userId, connectionId);
+        }
+        connection?.Close();
+    }
+
+    private ClientConnection? RemoveCurrent(string userId, string connectionId)
+    {
+        if (!_byUser.TryGetValue(userId, out var current) || current.ConnectionId != connectionId)
+            return null;
+
+        if (_byUser.TryRemove(new KeyValuePair<string, ClientConnection>(userId, current)))
+            _friendPresence?.RememberDisconnect(userId);
+        return current;
+    }
+
+    /// <summary>
+    /// Consulta interna para a projeção de amizades que já confirmou o vínculo vigente e a conta ativa.
+    /// Devolve nulo quando a presença não está disponível, para omitir o campo.
+    /// </summary>
+    internal bool? IsFriendOnline(Guid friendUserId)
+    {
+        if (_friendPresence is not { } presence) return null;
+
+        var userId = friendUserId.ToString("D");
+        lock (presence.SyncRoot)
+        {
+            var grace = presence.ReadGrace(userId);
+            return _byUser.ContainsKey(userId) ? true : grace;
         }
     }
 
