@@ -227,7 +227,7 @@ class LobbyController extends ChangeNotifier {
 
   void _backToLobby({bool lost = false}) {
     _seatLost = lost;
-    _leftTable = lost ? null : _tableId;
+    _leftTable = _tableId;
     _phase = LobbyPhase.idle;
     _tableId = null;
     _yourSeat = null;

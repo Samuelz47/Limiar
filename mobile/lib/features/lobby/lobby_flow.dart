@@ -209,6 +209,10 @@ class _LobbyFlowState extends State<LobbyFlow> {
   /// Para onde ir depois de salvar o nick: quem veio de Amigos sem nick volta para Amigos.
   LobbyPage _nicknameReturn = LobbyPage.profile;
 
+  /// Aviso e queda da última mesa privada, entregues uma única vez na volta à sala (APP-T7-01).
+  String? _roomTableNotice;
+  bool _roomTableLost = false;
+
   /// Entrada de sala cujo erro em `GET /api/invites` já disparou uma tentativa extra (SEC-S1-133).
   RoomEntry? _invitesErrorRetriedFor;
 
@@ -538,7 +542,13 @@ class _LobbyFlowState extends State<LobbyFlow> {
   /// Confirmei a entrada na partida da sala e a rodada ainda pode virar mesa. A folga cobre o débito.
   bool get _roomEntryPending {
     if (widget.social == null) return false;
-    final start = _container.read(roomStoreProvider).room?.value?.start;
+    final room = _container.read(roomStoreProvider).room?.value;
+    if (room == null) return false;
+    if (room.phase == RoomPhase.starting) return true;
+    if (room.phase == RoomPhase.playing && (room.match?.seated ?? false)) {
+      return true;
+    }
+    final start = room.start;
     return start != null &&
         start.youConfirmed &&
         widget.hub.clock.serverNowMs() < start.deadline + 5000;
@@ -620,10 +630,23 @@ class _LobbyFlowState extends State<LobbyFlow> {
     _seatFree = false;
     final visit = ++_tableVisit;
     if (!_wasInLobby) {
+      // sentou: ao voltar, abre o lobby ou a sala de onde a mesa saiu (APP-T7-09)
+      _page = _returnsToRoom ? LobbyPage.room : LobbyPage.lobby;
+      _roomTableNotice = null;
+      _roomTableLost = false;
       if (_returnsToRoom) {
         _container.read(roomStoreProvider.notifier).forgetRoom();
       }
       return;
+    }
+    if (_returnsToRoom) {
+      // Entrega única para a sala; limpa o erro do controller para não vazar ao lobby (APP-T7-01).
+      _roomTableNotice = _controller.error;
+      _roomTableLost = _controller.seatLost;
+      _controller.clearError();
+    } else {
+      _roomTableNotice = null;
+      _roomTableLost = false;
     }
     if (_returnsToRoom &&
         _container.read(socialStoreProvider).friends == null) {
@@ -666,6 +689,10 @@ class _LobbyFlowState extends State<LobbyFlow> {
   void _go(LobbyPage page) {
     if (_page == page) return;
     final leavingHome = _page == LobbyPage.lobby;
+    if (_page == LobbyPage.room) {
+      _roomTableNotice = null;
+      _roomTableLost = false;
+    }
     setState(() => _page = page);
     if (page == LobbyPage.lobby && !leavingHome) unawaited(_loadHome());
   }
@@ -750,8 +777,6 @@ class _LobbyFlowState extends State<LobbyFlow> {
                   ]),
                   builder: (context, _) {
                     if (_controller.inLobby) return _lobbyPage();
-                    // sentou: ao voltar, abre o lobby ou a sala de onde a mesa saiu
-                    _page = _returnsToRoom ? LobbyPage.room : LobbyPage.lobby;
                     final waiting = _controller.awaitingFirstHand;
                     final table = TableScreen(
                       error: _controller.error,
@@ -974,8 +999,8 @@ class _LobbyFlowState extends State<LobbyFlow> {
                 ref.watch(socialStoreProvider).friends?.value?.friends ??
                 const <Friend>[],
             share: openShareSheet,
-            tableNotice: _controller.error,
-            tableLost: _controller.seatLost,
+            tableNotice: _roomTableNotice,
+            tableLost: _roomTableLost,
             onBack: () {
               _controller.clearError();
               _go(LobbyPage.friends);

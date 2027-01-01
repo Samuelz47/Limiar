@@ -2,6 +2,8 @@
 /// a sala (`03` §3.12, S1-T7c).
 library;
 
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:limiar/core/auth/account_controller.dart';
@@ -22,9 +24,14 @@ import '../../support/table_harness.dart' show loadAppFonts, useScreen;
 class _Server extends FakeSocialServer {
   Map<String, dynamic>? room;
   bool offline = false;
+  Completer<RestResponse>? walletHold;
 
   @override
   Future<RestResponse> send(RestRequest r) async {
+    if (r.path == '/api/wallet' && walletHold != null) {
+      requests.add(r);
+      return walletHold!.future;
+    }
     if (r.path == '/api/invites') {
       requests.add(r);
       return const RestResponse(200, <Object?>[]);
@@ -241,8 +248,23 @@ void main() {
       'error': <String, dynamic>{'code': 'NOT_SEATED', 'message': 'x'},
     };
     server.room = null;
+    final walletReply = Completer<RestResponse>();
+    server.walletHold = walletReply;
     final before = server.count('/api/wallet');
     await t.runAsync(() => hub.resync('tbl_p'));
+    await settle(t);
+    // APP-T7-10: aviso só aparece depois que o GET /api/wallet responde.
+    expect(server.count('/api/wallet'), greaterThan(before));
+    expect(
+      find.text(
+        'A sala acabou. As fichas que estavam na mesa voltaram ao seu saldo.',
+      ),
+      findsNothing,
+    );
+    walletReply.complete(
+      const RestResponse(200, <String, dynamic>{'balance': 3150, 'inPlay': 0}),
+    );
+    server.walletHold = null;
     await settle(t);
     expect(
       find.text(
@@ -250,7 +272,6 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(server.count('/api/wallet'), greaterThan(before));
   });
 
   testWidgets('snapshot perdido: a sala pede Resync e abre uma mesa só', (
@@ -266,18 +287,21 @@ void main() {
     expect(find.byType(TableScreen), findsOneWidget);
   });
 
-  testWidgets('quem saiu não é puxado de volta enquanto o servidor acerta', (
-    t,
-  ) async {
-    await open(t);
-    await push(t, _private(playingFrame(1, tableId: 'tbl_p')));
-    server.room = _room('playing', version: 2, seated: true);
-    await push(t, removedFrame(2, tableId: 'tbl_p', reason: 'broke'));
-    await t.pump(const Duration(seconds: 2));
-    await settle(t);
-    expect(find.byType(TableScreen), findsNothing);
-    expect(transport.calls('Resync'), isEmpty);
-  });
+  for (final reason in ['broke', 'left']) {
+    testWidgets(
+      'quem saiu ($reason) não é puxado de volta enquanto o servidor acerta',
+      (t) async {
+        await open(t);
+        await push(t, _private(playingFrame(1, tableId: 'tbl_p')));
+        server.room = _room('playing', version: 2, seated: true);
+        await push(t, removedFrame(2, tableId: 'tbl_p', reason: reason));
+        await t.pump(const Duration(seconds: 2));
+        await settle(t);
+        expect(find.byType(TableScreen), findsNothing);
+        expect(transport.calls('Resync'), isEmpty);
+      },
+    );
+  }
 
   testWidgets('volta sem rede: a tela oferece tentar de novo', (t) async {
     await open(t);
@@ -333,4 +357,73 @@ void main() {
     expect(find.text('JOGAR'), findsOneWidget);
     expect(server.count('/api/rooms/private/current'), 0);
   });
+
+  testWidgets(
+    'APP-T7-01: queda de mesa pública não vaza para a sala ao voltar de Salvar a conta',
+    (t) async {
+      await open(t, withAccount: true);
+      await push(t, playingFrame(1, tableId: 'tbl_pub'));
+      transport.autoReply['Resync'] = (_) => <String, dynamic>{
+        'ok': false,
+        'commandId': 'c',
+        'payload': null,
+        'error': <String, dynamic>{'code': 'NOT_SEATED', 'message': 'x'},
+      };
+      await t.runAsync(() => hub.resync('tbl_pub'));
+      await settle(t);
+      expect(find.text('Você não está mais nessa mesa.'), findsOneWidget);
+
+      server.room = <String, dynamic>{
+        ..._room('waiting', version: 3),
+        'yourEntry': <String, dynamic>{'code': 'STORE_ACCOUNT_REQUIRED'},
+      };
+      await tap(t, 'Amigos');
+      await tap(t, 'Jogar com amigos');
+      await tap(t, 'Salvar a conta');
+      // Sala expira enquanto está no Perfil: ao voltar, não pode mostrar kRoomLost nem aviso antigo.
+      server.room = null;
+      await t.binding.handlePopRoute();
+      await settle(t);
+      expect(find.text('Você não está mais nessa mesa.'), findsNothing);
+      expect(
+        find.text(
+          'A sala acabou. As fichas que estavam na mesa voltaram ao seu saldo.',
+        ),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'APP-T7-01: aviso de AFK da partida privada não vaza ao lobby via Perfil → Loja',
+    (t) async {
+      await open(t, withAccount: true);
+      await push(t, _private(playingFrame(1, tableId: 'tbl_p')));
+      server.room = <String, dynamic>{
+        ..._room('playing', version: 2, seated: false),
+        'yourEntry': <String, dynamic>{'code': 'STORE_ACCOUNT_REQUIRED'},
+      };
+      await push(t, removedFrame(2, tableId: 'tbl_p', reason: 'afk'));
+      expect(find.textContaining('inatividade'), findsOneWidget);
+      await tap(t, 'Salvar a conta');
+      await tap(t, 'IR PARA A LOJA');
+      await t.binding.handlePopRoute();
+      await settle(t);
+      expect(find.text('JOGAR'), findsOneWidget);
+      expect(find.textContaining('inatividade'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'APP-T7-09: TableSnapshot e PlayerRemoved no mesmo frame voltam à sala',
+    (t) async {
+      await open(t);
+      server.room = _room('waiting', version: 5);
+      transport.push(_private(playingFrame(1, tableId: 'tbl_p')));
+      transport.push(removedFrame(2, tableId: 'tbl_p'));
+      await settle(t);
+      expect(find.byType(TableScreen), findsNothing);
+      expect(find.text('Sala de espera'), findsOneWidget);
+    },
+  );
 }
