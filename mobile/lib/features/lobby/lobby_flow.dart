@@ -412,6 +412,11 @@ class _LobbyFlowState extends State<LobbyFlow> {
         _container.read(roomStoreProvider.notifier).dismissEntry(entry);
         return;
       }
+      if (_container
+          .read(roomStoreProvider.notifier)
+          .waitForCurrentRoom(retryOnError: retryOnError)) {
+        return;
+      }
       _go(LobbyPage.friends);
     }
   }

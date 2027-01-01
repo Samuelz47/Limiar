@@ -23,6 +23,7 @@ import '../../core/social/social_store.dart';
 import '../friends/friends_parts.dart';
 import '../friends/friends_texts.dart';
 import '../lobby/clareira.dart';
+import '../lobby/rooms.dart';
 import '../lobby/lobby_screen.dart' show LobbyButton;
 import '../shop/clareira_kit.dart';
 
@@ -40,6 +41,9 @@ String _error(Object? error) {
     RoomFailure.alreadyInRoom => 'Você já está em uma sala.',
     RoomFailure.seated => 'Saia da mesa para entrar na sala.',
     RoomFailure.notHost => 'Só o anfitrião pode fazer isso.',
+    RoomFailure.disabled => 'As salas estão indisponíveis.',
+    RoomFailure.roomBusy => 'Sala ocupada. Tente de novo.',
+    RoomFailure.roomsFull => 'Todas as salas estão ocupadas. Tente mais tarde.',
     RoomFailure.roomFull => 'A sala está cheia.',
     RoomFailure.nicknameRequired => kNicknameNeeded,
     RoomFailure.rulesRequired => socialErrorText(SocialFailure.rulesRequired),
@@ -203,15 +207,57 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
   String? notice;
   Widget? popup;
   RoomLinkEntry? _previewRequested;
+  Timer? _poll;
+
+  bool get _foreground {
+    final status = WidgetsBinding.instance.lifecycleState;
+    return status == null || status == AppLifecycleState.resumed;
+  }
+
+  void _scheduleRefresh(RoomState next, {bool retry = false}) {
+    _poll?.cancel();
+    final room = next.room?.value;
+    if (!_foreground ||
+        !next.ready ||
+        !next.idle ||
+        next.autoRefreshPaused ||
+        room == null ||
+        next.invites is AsyncData && next.invites?.value == null) {
+      return;
+    }
+    if (retry && (widget.canHandleBack?.call() ?? true)) {
+      unawaited(store.refresh());
+      return;
+    }
+    _poll = Timer(Duration(milliseconds: room.refreshAfterMs), () {
+      if (!mounted || !_foreground) return;
+      if (!(widget.canHandleBack?.call() ?? true)) {
+        _scheduleRefresh(state);
+        return;
+      }
+      unawaited(store.refresh());
+    });
+  }
+
   RoomStore get store => ref.read(roomStoreProvider.notifier);
   RoomState get state => ref.read(roomStoreProvider);
   @override
   void initState() {
     super.initState();
-    lifecycle = AppLifecycleListener(onResume: reload);
+    lifecycle = AppLifecycleListener(
+      onStateChange: (status) {
+        _poll?.cancel();
+        if (status == AppLifecycleState.resumed && !state.autoRefreshPaused) {
+          reload();
+        }
+      },
+    );
     scheduleMicrotask(() async {
-      if (!mounted) return;
-      await store.refresh();
+      if (!mounted || !_foreground) return;
+      if (!state.autoRefreshPaused &&
+          (state.pendingEntry == null || !state.confirmedOutside)) {
+        await store.refresh();
+      }
       if (!mounted) return;
       final entry = state.pendingEntry;
       // SEC-S1-134: link vindo do sistema só consulta /preview depois do toque em "Ver sala".
@@ -247,6 +293,7 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
 
   @override
   void dispose() {
+    _poll?.cancel();
     lifecycle.dispose();
     input.dispose();
     scroll.dispose();
@@ -272,13 +319,12 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
     top();
   }
 
-  bool _shouldShowEntry(WaitingRoom? room, RoomEntry? entry) =>
-      entry != null &&
-      !(room != null && entry is RoomLinkEntry && entry.fromSystemLink);
+  bool _shouldShowEntry(RoomEntry? entry) =>
+      entry != null && !state.deferSystemLink;
 
   void back() {
     final entry = state.pendingEntry;
-    final showingEntry = _shouldShowEntry(state.room?.value, entry);
+    final showingEntry = _shouldShowEntry(entry);
     if (popup != null) {
       setState(() => popup = null);
     } else if (showingEntry) {
@@ -340,12 +386,12 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
     return ok;
   }
 
-  /// Espera a ação da sala em andamento, porque o store recusa outra enquanto isso.
+  /// A prévia do QR espera a leitura iniciada ao voltar da câmera.
   Future<void> idle() async {
-    if (!state.busy) return;
+    if (state.idle) return;
     final done = Completer<void>();
     final watch = ref.listenManual(roomStoreProvider, (_, next) {
-      if (!next.busy && !done.isCompleted) done.complete();
+      if (next.idle && !done.isCompleted) done.complete();
     });
     await done.future;
     watch.close();
@@ -446,13 +492,32 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
   @override
   Widget build(BuildContext context) {
     ref.listen(roomStoreProvider, (previous, next) {
-      if (previous?.room?.value != null && next.room?.value == null) {
+      _scheduleRefresh(
+        next,
+        retry:
+            previous?.retryPending == true &&
+            !next.retryPending &&
+            next.readError != null,
+      );
+      final before = previous?.room?.value;
+      final after = next.room?.value;
+      if (before != null &&
+          (after?.roomId != before.roomId ||
+              before.youAreHost && after?.youAreHost != true ||
+              page == _Page.link && next.link == null)) {
+        setState(() {
+          popup = null;
+          notice = null;
+          page = _Page.home;
+        });
+      }
+      if (before != null && next.confirmedOutside) {
         ref.read(inviteLinkStoreProvider.notifier).expireIfStale();
       }
       final entry = next.pendingEntry;
       if (entry is RoomLinkEntry && !identical(entry, previous?.pendingEntry)) {
         // SEC-S1-144: link de outra sala vindo do sistema não cobre a sala de espera; espera sair.
-        if (next.room?.value != null && entry.fromSystemLink) return;
+        if (next.deferSystemLink) return;
         if (popup != null || notice != null) {
           setState(() {
             popup = null;
@@ -467,7 +532,7 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
     final s = ref.watch(roomStoreProvider);
     final room = s.room?.value;
     final entry = s.pendingEntry;
-    final showEntry = _shouldShowEntry(room, entry);
+    final showEntry = _shouldShowEntry(entry);
     final title = showEntry
         ? 'Confirmar entrada'
         : switch (page) {
@@ -509,6 +574,8 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
                           spacing: 10,
                           children: [
                             if (notice != null) _textPanel(notice!),
+                            if (room != null && s.readError != null)
+                              _textPanel(_error(s.readError)),
                             if (!s.ready ||
                                 s.invites is AsyncData &&
                                     s.invites?.value == null)
@@ -622,6 +689,10 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
   List<Widget> home(WaitingRoom? room) {
     final host = room?.youAreHost ?? false;
     final fill = room?.fillWithBots ?? bots;
+    final tier = room == null
+        ? 'Novato'
+        : kRooms.where((r) => r.tier == room.tier).firstOrNull?.name ??
+              'Mesa privada';
     return [
       if (state.invites?.hasError ?? false)
         _textPanel(_error(state.invites!.error)),
@@ -638,8 +709,8 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
           }),
         ]),
       _panel([
-        _text('Novato · Entrada fixa'),
-        _text('200 fichas', gold: true),
+        _text('$tier · Entrada fixa'),
+        _text('${room?.buyIn ?? 200} fichas', gold: true),
         if (room == null || host)
           _check(
             'Completar com bots',
@@ -668,14 +739,21 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
         button('Entrar com código', () => go(_Page.code)),
         ...friends(),
       ] else ...[
+        if (room.blockedPresent > 0)
+          _textPanel(
+            room.blockedPresent == 1
+                ? 'Há uma pessoa que você bloqueou nesta sala.'
+                : 'Há ${room.blockedPresent} pessoas que você bloqueou nesta sala.',
+          ),
         _panel([
           for (final m in room.members)
             PersonRow(
               name: nameOf(m.nickname),
               avatarSku: m.avatarSku,
-              detail: m.isHost ? 'Anfitrião' : null,
-              // Sem identificador próprio só é seguro oferecer ações entre papéis distintos.
-              trailing: m.isHost == host
+              detail: m.memberId == room.yourMemberId
+                  ? (m.isHost ? 'Você · Anfitrião' : 'Você')
+                  : (m.isHost ? 'Anfitrião' : null),
+              trailing: m.memberId == room.yourMemberId
                   ? null
                   : OptionsButton(
                       name: nameOf(m.nickname),

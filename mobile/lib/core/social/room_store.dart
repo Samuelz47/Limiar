@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'account_scope.dart';
@@ -57,7 +59,10 @@ class RoomState {
   const RoomState({
     this.ready = false,
     this.busy = false,
+    this.reading = false,
     this.room,
+    this.readError,
+    this.retryPending = false,
     this.link,
     this.invites,
     this.pendingEntry,
@@ -73,10 +78,29 @@ class RoomState {
   /// Uma ação de sala por vez. A leitura dos convites corre à parte.
   final bool busy;
 
+  /// Uma leitura de current pode ser substituída por uma ação do jogador.
+  final bool reading;
+  bool get idle => !busy && !reading;
+
   /// Null antes de consultar. AsyncData(null): não estou em sala.
   final AsyncValue<WaitingRoom?>? room;
+  final RoomException? readError;
+  final bool retryPending;
 
-  /// Só depois de o anfitrião criar o link nesta execução: a leitura da sala não o traz.
+  bool get autoRefreshPaused =>
+      retryPending || readError?.failure == RoomFailure.sessionUnavailable;
+
+  bool get confirmedOutside =>
+      room is AsyncData<WaitingRoom?> &&
+      room?.value == null &&
+      readError == null;
+
+  bool get deferSystemLink =>
+      pendingEntry is RoomLinkEntry &&
+      (pendingEntry! as RoomLinkEntry).fromSystemLink &&
+      !confirmedOutside;
+
+  /// Último link informado ao anfitrião pelo servidor.
   final RoomLink? link;
 
   /// Null antes de consultar. AsyncData(null): recurso desligado no servidor.
@@ -89,7 +113,7 @@ class RoomState {
   final bool needsBlockedConfirmation;
 
   /// Quem passou pelas minhas salas nesta execução, por `memberId`, para bloquear ou denunciar
-  /// também depois que a pessoa sai. Inclui a mim: a resposta não diz qual membro sou eu.
+  /// também depois que a pessoa sai. Não inclui meu próprio assento.
   final Map<String, RoomMember> seenMembers;
 
   final RoomException? actionError;
@@ -99,7 +123,10 @@ class RoomState {
   RoomState copyWith({
     bool? ready,
     bool? busy,
+    bool? reading,
     AsyncValue<WaitingRoom?>? room,
+    RoomException? Function()? readError,
+    bool? retryPending,
     RoomLink? Function()? link,
     AsyncValue<List<RoomInvite>?>? invites,
     RoomEntry? Function()? pendingEntry,
@@ -110,7 +137,10 @@ class RoomState {
   }) => RoomState(
     ready: ready ?? this.ready,
     busy: busy ?? this.busy,
+    reading: reading ?? this.reading,
     room: room ?? this.room,
+    retryPending: retryPending ?? this.retryPending,
+    readError: readError == null ? this.readError : readError(),
     link: link == null ? this.link : link(),
     invites: invites ?? this.invites,
     pendingEntry: pendingEntry == null ? this.pendingEntry : pendingEntry(),
@@ -128,6 +158,34 @@ class RoomStore extends Notifier<RoomState> {
   RoomServices? _services;
   AccountOwner? _owner;
   Object? _operation;
+  Timer? _retry;
+  int? _retryMs;
+
+  void _resetRetry() {
+    _retry?.cancel();
+    _retryMs = null;
+  }
+
+  // O prazo sobrevive à troca de tela. Só a tela visível inicia a leitura.
+  bool _backOff(RoomFailure failure) {
+    _retry?.cancel();
+    final room = state.room?.value;
+    final int delay;
+    if (failure == RoomFailure.rateLimited) {
+      delay = 60000;
+    } else if (room == null ||
+        failure == RoomFailure.sessionUnavailable ||
+        failure == RoomFailure.disabled) {
+      return false;
+    } else {
+      delay = (2 * (_retryMs ?? room.refreshAfterMs)).clamp(2000, 60000);
+    }
+    _retryMs = delay;
+    _retry = Timer(Duration(milliseconds: delay), () {
+      state = state.copyWith(retryPending: false);
+    });
+    return true;
+  }
 
   Future<void>? _invitesRead;
   bool _invitesAgain = false;
@@ -137,6 +195,7 @@ class RoomStore extends Notifier<RoomState> {
 
   @override
   RoomState build() {
+    _resetRetry();
     final services = _services = ref.watch(roomServicesProvider);
     _operation = null;
     _invitesRead = null;
@@ -145,6 +204,7 @@ class RoomStore extends Notifier<RoomState> {
     if (services == null) return const RoomState();
     services.account.addListener(_syncAccess);
     ref.onDispose(() {
+      _resetRetry();
       _operation = null;
       _epoch = Object();
       services.account.removeListener(_syncAccess);
@@ -158,6 +218,7 @@ class RoomStore extends Notifier<RoomState> {
     final changed = _owner != null && _owner != owner;
     _owner = owner;
     if (changed || account.blocked) {
+      _resetRetry();
       _operation = null;
       _invitesRead = null;
       _epoch = Object();
@@ -257,7 +318,20 @@ class RoomStore extends Notifier<RoomState> {
   Future<bool> setFillWithBots(bool fillWithBots) =>
       _roomAction((api) => api.options(fillWithBots: fillWithBots));
 
-  Future<void> refresh() async => _run(_readRoom);
+  /// Na abertura a frio, confere a sala atual antes de navegar por um link externo.
+  /// Nunca consulta o código do link nessa leitura.
+  bool waitForCurrentRoom({bool retryOnError = false}) {
+    if (!state.deferSystemLink) return false;
+    if ((state.room == null || retryOnError && state.room is AsyncError) &&
+        state.idle &&
+        state.ready &&
+        !state.autoRefreshPaused) {
+      unawaited(refresh());
+    }
+    return true;
+  }
+
+  Future<void> refresh() async => _run(_readRoom, reading: true);
 
   Future<bool> leave() => _done((api, isCurrent) async {
     await api.leave();
@@ -343,16 +417,25 @@ class RoomStore extends Notifier<RoomState> {
 
   void _publish(WaitingRoom? room) {
     final before = state.room?.value;
-    final keepLink =
-        room != null && room.youAreHost && before?.roomId == room.roomId;
+    if (room != null &&
+        before != null &&
+        room.roomId == before.roomId &&
+        room.version < before.version) {
+      return;
+    }
+    _resetRetry();
     state = state.copyWith(
+      retryPending: false,
       room: AsyncData(room),
-      link: keepLink ? null : () => null,
+      readError: () => null,
+      link: () => room?.link,
       seenMembers: room == null
           ? null
           : Map.unmodifiable({
               ...state.seenMembers,
-              for (final member in room.members) member.memberId: member,
+              for (final member in room.members)
+                if (member.memberId != room.yourMemberId)
+                  member.memberId: member,
             }),
     );
   }
@@ -362,7 +445,16 @@ class RoomStore extends Notifier<RoomState> {
       final room = await api.current();
       if (isCurrent()) _publish(room);
     } on RoomException catch (error, stack) {
-      if (isCurrent()) state = state.copyWith(room: AsyncError(error, stack));
+      if (isCurrent()) {
+        state = state.copyWith(
+          room: state.room?.value == null ? AsyncError(error, stack) : null,
+          readError: () => error,
+          retryPending: _backOff(error.failure),
+          invites: error.failure == RoomFailure.disabled
+              ? const AsyncData(null)
+              : null,
+        );
+      }
     }
   }
 
@@ -382,10 +474,18 @@ class RoomStore extends Notifier<RoomState> {
       false;
 
   Future<T?> _run<T>(
-    Future<T> Function(RoomApi, bool Function()) action,
-  ) async {
+    Future<T> Function(RoomApi, bool Function()) action, {
+    bool reading = false,
+  }) async {
     final account = _services?.account;
-    if (account == null || !account.ready || _operation != null) return null;
+    if (account == null ||
+        !account.ready ||
+        state.busy ||
+        (reading && state.reading)) {
+      return null;
+    }
+    // Uma ação assume o lugar da leitura anterior. O token antigo invalida
+    // tanto a resposta quanto o finally dela, mesmo com a mesma versão.
     final owner = account.owner;
     final operation = _operation = Object();
     bool isCurrent() =>
@@ -393,13 +493,22 @@ class RoomStore extends Notifier<RoomState> {
         account.ready &&
         account.owner == owner;
     final api = RoomApi(account.caller(isCurrent));
-    state = state.copyWith(busy: true, actionError: () => null);
+    state = state.copyWith(
+      busy: !reading,
+      reading: reading,
+      actionError: () => null,
+    );
     try {
       final result = await action(api, isCurrent);
       return isCurrent() ? result : null;
     } on RoomException catch (error) {
       if (isCurrent()) {
-        state = state.copyWith(actionError: () => error);
+        state = state.copyWith(
+          actionError: () => error,
+          invites: error.failure == RoomFailure.disabled
+              ? const AsyncData(null)
+              : null,
+        );
         // a sala mudou por baixo: outro anfitrião, tirado dela ou encerrada
         if (error.failure == RoomFailure.notHost ||
             error.failure == RoomFailure.alreadyInRoom) {
@@ -410,7 +519,7 @@ class RoomStore extends Notifier<RoomState> {
     } finally {
       if (identical(_operation, operation)) {
         _operation = null;
-        state = state.copyWith(busy: false);
+        state = state.copyWith(busy: false, reading: false);
       }
     }
   }

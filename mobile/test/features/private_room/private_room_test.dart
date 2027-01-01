@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:limiar/core/auth/rest_client.dart';
 import 'package:limiar/core/push/push_store.dart';
+import 'package:limiar/core/social/account_scope.dart';
 import 'package:limiar/core/social/room_links.dart';
 import 'package:limiar/core/social/room_store.dart';
 import 'package:limiar/core/social/social_store.dart';
@@ -26,6 +27,13 @@ const room = '/api/rooms/private';
 const code = 'K7Q2M9XR4T';
 const waiting = {
   'roomId': 'r',
+  'yourMemberId': 'm1',
+  'version': 1,
+  'refreshAfterMs': 5000,
+  'blockedPresent': 0,
+  'tier': 'rookie',
+  'buyIn': 200,
+  'link': null,
   'youAreHost': true,
   'fillWithBots': false,
   'minHumans': 4,
@@ -77,15 +85,21 @@ void main() {
 
   Future<void> open(
     WidgetTester t, {
+    Size? size,
+    double? scale,
     bool small = false,
     bool push = false,
     bool enter = true,
+    bool resume = true,
   }) async {
+    if (resume) {
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    }
     useScreen(
       t,
-      logical: small ? const Size(320, 568) : const Size(390, 844),
+      logical: size ?? (small ? const Size(320, 568) : const Size(390, 844)),
       dpr: 2,
-      textScale: small ? 1.5 : 1,
+      textScale: scale ?? (small ? 1.5 : 1),
     );
     t.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(disableAnimations: true);
@@ -148,6 +162,270 @@ void main() {
       File('$_shots/$name.png').writeAsBytesSync(png!.buffer.asUint8List());
     });
   }
+
+  RestResponse snapshot(Map<String, Object?> changes) =>
+      RestResponse(200, {...waiting, ...changes});
+
+  testWidgets('participante pode moderar outro participante, nunca a si', (
+    t,
+  ) async {
+    rest.defaults['GET $room/current'] = snapshot({
+      'yourMemberId': 'm3',
+      'youAreHost': false,
+      'members': [
+        ...waiting['members']! as List<Object?>,
+        {'memberId': 'm3', 'nickname': 'Luna', 'isHost': false},
+      ],
+    });
+    await open(t);
+    expect(find.byType(OptionsButton), findsNWidgets(2));
+    await t.tap(find.byType(OptionsButton).last);
+    await t.pumpAndSettle();
+    expect(find.text('Tirar da sala'), findsNothing);
+    expect(find.text('Bloquear'), findsOneWidget);
+    expect(find.text('Denunciar'), findsOneWidget);
+  });
+
+  for (final size in [
+    const Size(320, 568),
+    const Size(360, 800),
+    const Size(768, 1024),
+  ]) {
+    for (final scale in [1.0, 1.3]) {
+      final suffix = '${size.width.toInt()}_${scale.toStringAsFixed(1)}';
+      testWidgets(
+        '503 distingue ocupação temporária e limite de salas $suffix',
+        (t) async {
+          rest.on('POST $room', refusal(503, 'ROOM_BUSY'));
+          rest.on('POST $room', refusal(503, 'ROOMS_FULL'));
+          await open(t, size: size, scale: scale);
+          await tap(t, 'Criar e convidar');
+          await shot(t, 'ocupada_$suffix');
+          expect(find.text('Sala ocupada. Tente de novo.'), findsOneWidget);
+          await tap(t, 'Criar e convidar');
+          await shot(t, 'lotacao_$suffix');
+          expect(find.textContaining('Todas as salas'), findsOneWidget);
+          expect(rest.to('POST $room'), hasLength(2));
+        },
+      );
+
+      testWidgets('sala do servidor e link do anfitrião $suffix', (t) async {
+        rest.defaults['GET $room/current'] = snapshot({
+          'blockedPresent': 1,
+          'link': {'code': code, 'expiresAt': 999},
+        });
+        await open(t, size: size, scale: scale);
+        expect(find.text('Você · Anfitrião'), findsOneWidget);
+        expect(find.textContaining('você bloqueou'), findsOneWidget);
+        await shot(t, 'sala_$suffix');
+        await tap(t, 'Ver link');
+        expect(find.byType(FriendQr), findsOneWidget);
+        await shot(t, 'link_$suffix');
+        rest.defaults['GET $room/current'] = snapshot({
+          'version': 2,
+          'youAreHost': false,
+          'yourMemberId': 'm2',
+        });
+        await t.pump(const Duration(seconds: 5));
+        await t.pumpAndSettle();
+        expect(find.byType(FriendQr), findsNothing);
+        expect(find.text('Você'), findsOneWidget);
+        expect(find.text('Ver link'), findsNothing);
+        await shot(t, 'participante_$suffix');
+        rest.on('GET $room/current', noNetwork);
+        await t.pump(const Duration(seconds: 5));
+        await t.pumpAndSettle();
+        expect(find.textContaining('Sem conexão'), findsOneWidget);
+        await shot(t, 'sem-rede_$suffix');
+        expect(rest.requests.every((r) => r.method == 'GET'), isTrue);
+      });
+    }
+  }
+
+  testWidgets('mesma versão atualiza bloqueados, nick e avatar', (t) async {
+    const current = 'GET $room/current';
+    rest.on(current, const RestResponse(200, waiting));
+    rest.on(
+      current,
+      snapshot({
+        'blockedPresent': 1,
+        'members': [
+          (waiting['members']! as List<Object?>).first,
+          {
+            'memberId': 'm2',
+            'nickname': 'Sol',
+            'avatarSku': 'avatar_owl',
+            'isHost': false,
+          },
+        ],
+      }),
+    );
+    await open(t);
+    expect(find.text('Luna'), findsOneWidget);
+    expect(find.textContaining('você bloqueou'), findsNothing);
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
+    expect(find.textContaining('você bloqueou'), findsOneWidget);
+    expect(find.text('Luna'), findsNothing);
+    expect(
+      t.widget<PersonRow>(find.widgetWithText(PersonRow, 'Sol')).avatarSku,
+      'avatar_owl',
+    );
+  });
+
+  const currentRoute = 'GET $room/current';
+  for (final (wire, seconds) in [(1, 2), (1 << 54, 60), (86400000, 60)]) {
+    testWidgets('SEC-S1-158: agenda $wire em $seconds segundos', (t) async {
+      rest.defaults[currentRoute] = snapshot({'refreshAfterMs': wire});
+      await open(t);
+      await t.pump(Duration(seconds: seconds - 1));
+      expect(rest.to(currentRoute), hasLength(1));
+      await t.pump(const Duration(seconds: 1));
+      expect(rest.to(currentRoute), hasLength(2));
+    });
+  }
+
+  testWidgets('SEC-S1-160: primeiro quadro sem estado de ciclo de vida', (
+    t,
+  ) async {
+    expect(t.binding.lifecycleState, isNull);
+    rest.defaults[currentRoute] = const RestResponse(200, waiting);
+    await open(t, resume: false);
+    expect(find.text('Sala de espera'), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
+    expect(rest.to(currentRoute), hasLength(2));
+  });
+
+  testWidgets('SEC-S1-159: 429 contínuo respeita 60 s mesmo ao retomar', (
+    t,
+  ) async {
+    rest.on(currentRoute, const RestResponse(200, waiting));
+    rest.defaults[currentRoute] = refusal(429, 'RATE_LIMITED');
+    await open(t);
+    await t.pump(const Duration(seconds: 5));
+    expect(rest.to(currentRoute), hasLength(2));
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await t.pump(const Duration(seconds: 20));
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pump(const Duration(seconds: 39));
+    expect(rest.to(currentRoute), hasLength(2));
+    await t.pump(const Duration(seconds: 1));
+    expect(rest.to(currentRoute), hasLength(3));
+    await t.pump(const Duration(seconds: 59));
+    expect(rest.to(currentRoute), hasLength(3));
+    await tap(t, 'Atualizar');
+    expect(rest.to(currentRoute), hasLength(4));
+  });
+
+  testWidgets('SEC-S1-159: sessão indisponível pausa até atualizar no toque', (
+    t,
+  ) async {
+    rest.defaults[currentRoute] = const RestResponse(200, waiting);
+    await open(t);
+    final unavailable = Completer<RestResponse>();
+    rest.on(currentRoute, unavailable.future);
+    await t.pump(const Duration(seconds: 5));
+    unavailable.completeError(
+      const CallException(CallFailure.sessionUnavailable),
+    );
+    await t.pumpAndSettle();
+    await t.pump(const Duration(minutes: 2));
+    expect(rest.to(currentRoute), hasLength(2));
+    await tap(t, 'Atualizar');
+    expect(rest.to(currentRoute), hasLength(3));
+  });
+
+  testWidgets('SEC-S1-159: 500 dobra até 60 s e sucesso restaura o intervalo', (
+    t,
+  ) async {
+    rest.on(currentRoute, const RestResponse(200, waiting));
+    for (var i = 0; i < 5; i++) {
+      rest.on(currentRoute, refusal(500, 'ERROR'));
+    }
+    rest.defaults[currentRoute] = const RestResponse(200, waiting);
+    await open(t);
+    var calls = 1;
+    for (final seconds in [5, 10, 20, 40, 60, 60, 5]) {
+      await t.pump(Duration(seconds: seconds - 1));
+      expect(rest.to(currentRoute), hasLength(calls));
+      await t.pump(const Duration(seconds: 1));
+      expect(rest.to(currentRoute), hasLength(++calls));
+    }
+  });
+
+  for (final action in ['Bloquear', 'Denunciar', 'Tirar da sala']) {
+    testWidgets('SEC-S1-162: $action preserva alvo após reordenação', (
+      t,
+    ) async {
+      final people = [
+        ...waiting['members']! as List<Object?>,
+        {'memberId': 'm3', 'nickname': 'Sol', 'isHost': false},
+      ];
+      rest.on(currentRoute, snapshot({'members': people}));
+      rest.defaults[currentRoute] = snapshot({
+        'version': 2,
+        'members': people.reversed.toList(),
+      });
+      final (route, confirm) = switch (action) {
+        'Bloquear' => ('POST /api/friends/blocks', 'Bloquear'),
+        'Denunciar' => ('POST /api/friends/reports', 'Assédio'),
+        _ => ('POST $room/kick', 'Tirar'),
+      };
+      rest.on(route, const RestResponse(204, null));
+      await open(t);
+      await t.tap(find.byType(OptionsButton).last);
+      await t.pumpAndSettle();
+      await t.pump(const Duration(seconds: 5));
+      await t.pumpAndSettle();
+      expect(rest.to(currentRoute), hasLength(2));
+      await tap(t, action);
+      await tap(t, confirm);
+      expect(
+        (rest.to(route).single.body! as Map<String, dynamic>)['memberId'],
+        'm3',
+      );
+    });
+  }
+
+  testWidgets('intervalo do servidor, sem sobreposição, pausa e volta', (
+    t,
+  ) async {
+    const route = 'GET $room/current';
+    final slow = Completer<RestResponse>();
+    final data = snapshot({'refreshAfterMs': 3000});
+    rest.defaults[route] = data;
+    rest.on(route, data);
+    rest.on(route, slow.future);
+    await open(t);
+    await t.pump(const Duration(seconds: 2));
+    expect(rest.to(route), hasLength(1));
+    await t.pump(const Duration(seconds: 1));
+    expect(rest.to(route), hasLength(2));
+    await t.pump(const Duration(seconds: 12));
+    expect(rest.to(route), hasLength(2));
+    slow.complete(data);
+    await t.pumpAndSettle();
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await t.pump(const Duration(seconds: 15));
+    expect(rest.to(route), hasLength(2));
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pumpAndSettle();
+    expect(rest.to(route), hasLength(3));
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    await t.pump(const Duration(seconds: 15));
+    expect(rest.to(route), hasLength(3));
+  });
+
+  testWidgets('trocar de conta encerra a atualização da sala', (t) async {
+    rest.defaults['GET $room/current'] = const RestResponse(200, waiting);
+    await open(t);
+    await t.runAsync(rig.switchAccount);
+    await t.pumpAndSettle();
+    await t.pump(const Duration(seconds: 12));
+    expect(rest.to('GET $room/current'), hasLength(1));
+    expect(find.text('Sala de espera'), findsNothing);
+  });
 
   for (final small in [false, true]) {
     testWidgets('criar, compartilhar e esperar, compacta $small', (t) async {
@@ -270,7 +548,7 @@ void main() {
     });
   }
   testWidgets('sala desligada', (t) async {
-    rest.defaults['GET /api/invites'] = refusal(404, 'NOT_FOUND');
+    rest.defaults['GET /api/invites'] = const RestResponse(404, null);
     await open(t, enter: false);
     expect(find.text('Jogar com amigos'), findsNothing);
     expect(rest.to('GET $room/current'), isEmpty);

@@ -90,10 +90,12 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(Future<void>.microtask(() async {
-      await _reload();
-      if (mounted) _syncPendingRoom(ref.read(roomStoreProvider));
-    }));
+    unawaited(
+      Future<void>.microtask(() async {
+        await _reload();
+        if (mounted) _syncPendingRoom(ref.read(roomStoreProvider));
+      }),
+    );
   }
 
   @override
@@ -144,7 +146,10 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
         ref.read(roomStoreProvider.notifier).dismissEntry(entry);
         return;
       }
-      if (!_room && mounted) {
+      if (_room || ref.read(roomStoreProvider.notifier).waitForCurrentRoom()) {
+        return;
+      }
+      if (mounted) {
         setState(() {
           _dialog = null;
           _room = true;
@@ -383,7 +388,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   Widget build(BuildContext context) {
     ref.listen(socialStoreProvider, _onState);
     ref.listen(roomStoreProvider, (previous, next) {
-      if (previous?.room?.value != null && next.room?.value == null) {
+      if (previous?.room?.value != null && next.confirmedOutside) {
         ref.read(inviteLinkStoreProvider.notifier).expireIfStale();
         if (_room && ref.read(socialStoreProvider).pendingInvite != null) {
           setState(() {

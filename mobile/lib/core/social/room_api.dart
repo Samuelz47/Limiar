@@ -8,6 +8,9 @@ enum RoomFailure {
   seated,
   notHost,
   roomFull,
+  disabled,
+  roomBusy,
+  roomsFull,
   nicknameRequired,
   rulesRequired,
   sameDevice,
@@ -47,10 +50,10 @@ class RoomApi {
   Future<WaitingRoom> create({required bool fillWithBots}) =>
       _roomFrom('POST', _room, {'fillWithBots': fillWithBots}, status: 201);
 
-  /// Null: não estou em sala nenhuma (ou o recurso está desligado, que dá o mesmo `404`).
+  /// Null: não estou em sala nenhuma.
   Future<WaitingRoom?> current() async {
     final res = await _send('GET', '$_room/current', allowNotFound: true);
-    if (res.status == 404) return null;
+    if (res.status == 404 && res.errorCode == 'NOT_FOUND') return null;
     return _decode(res, 200, WaitingRoom.fromJson);
   }
 
@@ -97,7 +100,7 @@ class RoomApi {
   /// Null: o recurso está desligado no servidor.
   Future<List<RoomInvite>?> invites() async {
     final res = await _send('GET', _invites, allowNotFound: true);
-    if (res.status == 404) return null;
+    if (res.status == 404 && res.json == null) return null;
     return _decode(res, 200, RoomInvite.listFromJson);
   }
 
@@ -161,6 +164,9 @@ class RoomApi {
         CallFailure.server => RoomFailure.server,
       });
     }
+    if (res.status == 404 && res.json == null && path != _invites) {
+      throw const RoomException(RoomFailure.disabled, status: 404);
+    }
     if (res.ok || (allowNotFound && res.status == 404)) return res;
     throw RoomException(switch ((res.status, res.errorCode)) {
       (403, 'SOCIAL_SUSPENDED') => RoomFailure.suspended,
@@ -172,7 +178,9 @@ class RoomApi {
       (409, 'RULES_REQUIRED') => RoomFailure.rulesRequired,
       (409, 'SAME_DEVICE') => RoomFailure.sameDevice,
       (409, 'BLOCKED_PRESENT') => RoomFailure.blockedPresent,
-      (404, _) => RoomFailure.notFound,
+      (404, 'NOT_FOUND') => RoomFailure.notFound,
+      (503, 'ROOM_BUSY') => RoomFailure.roomBusy,
+      (503, 'ROOMS_FULL') => RoomFailure.roomsFull,
       (400, _) => RoomFailure.invalidRequest,
       (429, _) => RoomFailure.rateLimited,
       (401, _) => RoomFailure.sessionUnavailable,
