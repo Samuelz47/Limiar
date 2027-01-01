@@ -108,6 +108,7 @@ Para escolher um **nick**, usar **Amigos** ou entrar em uma **sala privada**, vo
 
 - Nada de nick ofensivo ou que se passe por outra pessoa.
 - Respeite os outros: assédio pode ser denunciado.
+- O filtro também recusa palavrões sexuais e, se esse for o único problema com um nick que passou pelo filtro, podemos apagar só o nick e você pode escolher outro na hora.
 
 O nick escolhido aparece no lobby, no Perfil, para os seus amigos e na sala privada; na mesa pública continua aparecendo o nome gerado pelo jogo. Na sala privada por link, todos os participantes veem o nick e o avatar uns dos outros, mesmo sem serem amigos.
 

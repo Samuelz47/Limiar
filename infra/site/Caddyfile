@@ -17,6 +17,13 @@
 	encode gzip
 	# Texto legal trocado ou versão anterior de volta: o navegador sempre pergunta se mudou (ETag).
 	header Cache-Control no-cache
+	# Universal Links (S1-T9b): arquivo sem extensão .json precisa sair como application/json (nosniff na borda),
+	# mas só quando existir (ausente, cai no 404.html como text/html).
+	@aasa {
+		path /.well-known/apple-app-site-association
+		file
+	}
+	header @aasa Content-Type "application/json; charset=utf-8"
 	try_files {path} {path}/index.html
 	file_server
 	handle_errors 404 {

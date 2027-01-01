@@ -1016,7 +1016,7 @@ namespace Limiar.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_moderation_undo", "(action = 'undo') = (undoes IS NOT NULL)");
 
-                            t.HasCheckConstraint("ck_moderation_until", "(action IN ('erase_nickname','suspend_social')) = (until IS NOT NULL)");
+                            t.HasCheckConstraint("ck_moderation_until", "(action <> 'suspend_social' OR until IS NOT NULL) AND (until IS NULL OR action IN ('erase_nickname','suspend_social'))");
                         });
                 });
 

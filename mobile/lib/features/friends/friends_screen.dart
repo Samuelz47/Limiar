@@ -14,6 +14,8 @@ import '../../app/theme/theme.dart';
 import '../../core/pixel/pixel.dart';
 import '../../core/scenery.dart';
 import '../../core/share/share_sheet.dart';
+import '../../core/social/invite_link_store.dart';
+import '../../core/social/room_models.dart';
 import '../../core/social/room_store.dart';
 import '../../core/social/social_api.dart';
 import '../../core/social/social_invites.dart';
@@ -88,7 +90,10 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(Future<void>.microtask(_reload));
+    unawaited(Future<void>.microtask(() async {
+      await _reload();
+      if (mounted) _syncPendingRoom(ref.read(roomStoreProvider));
+    }));
   }
 
   @override
@@ -105,10 +110,46 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     // sessão ou idade ficaram prontas depois de a tela abrir
     if (next.pendingInvite != null &&
         !identical(next.pendingInvite, previous?.pendingInvite)) {
+      final inWaitingRoom = ref.read(roomStoreProvider).room?.value != null;
+      // SEC-S1-137 e SEC-S1-145: segura só se já estiver numa sala de espera;
+      // se estava só na confirmação de outro link, volta a Amigos e mostra "Pedir amizade?".
+      if (_room && !inWaitingRoom) {
+        setState(() {
+          _room = false;
+          _dialog = null;
+        });
+      } else if (!_room && _dialog != null) {
+        setState(() => _dialog = null);
+      }
       _say(null); // o aviso de antes não é da confirmação que se abre
     }
     if (next.ready && !next.busy && next.friends == null) {
       unawaited(Future<void>.microtask(_reload));
+    }
+  }
+
+  void _syncPendingRoom(RoomState next) {
+    ref.read(inviteLinkStoreProvider.notifier).expireIfStale();
+    final entry = ref.read(roomStoreProvider).pendingEntry;
+    if (entry == null) return;
+    final invites = next.invites;
+    if (invites == null) {
+      if (next.ready) {
+        unawaited(ref.read(roomStoreProvider.notifier).refreshInvites());
+      }
+      return;
+    }
+    if (invites is AsyncData<List<RoomInvite>?>) {
+      if (invites.value == null) {
+        ref.read(roomStoreProvider.notifier).dismissEntry(entry);
+        return;
+      }
+      if (!_room && mounted) {
+        setState(() {
+          _dialog = null;
+          _room = true;
+        });
+      }
     }
   }
 
@@ -341,6 +382,19 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   @override
   Widget build(BuildContext context) {
     ref.listen(socialStoreProvider, _onState);
+    ref.listen(roomStoreProvider, (previous, next) {
+      if (previous?.room?.value != null && next.room?.value == null) {
+        ref.read(inviteLinkStoreProvider.notifier).expireIfStale();
+        if (_room && ref.read(socialStoreProvider).pendingInvite != null) {
+          setState(() {
+            _room = false;
+            _dialog = null;
+          });
+          return;
+        }
+      }
+      _syncPendingRoom(next);
+    });
     final state = ref.watch(socialStoreProvider);
     final friends = state.friends;
     if (friends is AsyncData<FriendsSnapshot?>) {
@@ -354,7 +408,10 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
       return PrivateRoomScreen(
         friends: data.friends,
         share: widget.share,
-        onBack: () => setState(() => _room = false),
+        onBack: () {
+          ref.read(inviteLinkStoreProvider.notifier).expireIfStale();
+          setState(() => _room = false);
+        },
         canHandleBack: widget.canHandleBack,
         onClick: widget.onClick,
       );

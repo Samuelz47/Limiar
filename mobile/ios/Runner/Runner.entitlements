@@ -6,5 +6,8 @@
 	<true/>
 	<key>com.apple.developer.game-center</key>
 	<true/>
+	<!-- Universal Links (S1-T9b): só adicionar com.apple.developer.associated-domains
+	     (applinks:limiar.mastsoft.tech) depois de habilitar Associated Domains no portal da Apple
+	     para tech.mastsoft.limiar, senão a assinatura do build quebra (docs/release/links-de-convite.md). -->
 </dict>
 </plist>

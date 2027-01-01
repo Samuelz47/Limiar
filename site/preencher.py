@@ -9,6 +9,7 @@
 """
 import argparse
 import html
+import json
 import os
 import re
 import shutil
@@ -39,11 +40,19 @@ def preencher(valores, saida):
     if saida.exists():
         raise build.Erro(f"{saida} já existe; use uma pasta nova (a anterior é a volta)")
     conhecidos = verificar.marcadores()
-    if set(valores) != set(conhecidos):
-        raise build.Erro(f"o arquivo de valores precisa exatamente de: {', '.join(conhecidos)}")
+    obrigatorios = {k for k, info in conhecidos.items() if not info.get("opcional")}
+    desconhecidos = sorted(set(valores) - set(conhecidos))
+    if desconhecidos:
+        raise build.Erro(f"marcador desconhecido no arquivo de valores: {', '.join(desconhecidos)}")
+    faltando = sorted(k for k in obrigatorios if not valores.get(k))
+    if faltando:
+        raise build.Erro(f"o arquivo de valores precisa de: {', '.join(sorted(obrigatorios))}")
     for chave, info in conhecidos.items():
+        valor = valores.get(chave, "")
+        if info.get("opcional") and not valor:
+            continue
         # A mensagem não repete o valor: é dado pessoal e pode ir para um log.
-        if not re.fullmatch(info["formato"], valores[chave]):
+        if not re.fullmatch(info["formato"], valor):
             raise build.Erro(f"{chave} fora do formato: {info['exemplo_do_formato']}")
     if build.desatualizados(build.gerar(), build.PUBLIC):
         raise build.Erro("site/public/ desatualizado: rode `python3 site/build.py` e faça o commit antes")
@@ -53,11 +62,26 @@ def preencher(valores, saida):
     try:
         shutil.copytree(build.PUBLIC, temp, dirs_exist_ok=True)
         for chave, info in conhecidos.items():
+            valor = valores.get(chave, "")
+            if info.get("opcional") and not valor:
+                for nome in info["arquivos"]:
+                    arq = temp / nome
+                    if arq.is_file():
+                        arq.unlink()
+                continue
             for nome in info["arquivos"]:
                 arq = temp / nome
-                valor = html.escape(valores[chave]) if arq.suffix == ".html" else valores[chave]
-                arq.write_text(arq.read_text(encoding="utf-8").replace("{{" + chave + "}}", valor),
-                               encoding="utf-8")
+                if chave == "ANDROID_APP_LINKS_SHA256":
+                    dados = json.loads(arq.read_text(encoding="utf-8"))
+                    dados[0]["target"]["sha256_cert_fingerprints"] = valor.split(",")
+                    arq.write_text(json.dumps(dados, indent=2) + "\n", encoding="utf-8")
+                else:
+                    sub = html.escape(valor) if arq.suffix == ".html" else valor
+                    arq.write_text(arq.read_text(encoding="utf-8").replace("{{" + chave + "}}", sub),
+                                   encoding="utf-8")
+        well_known = temp / ".well-known"
+        if well_known.is_dir() and not any(well_known.iterdir()):
+            well_known.rmdir()
         falhas = verificar.verificar(temp)
         if falhas:
             raise build.Erro("a pasta preenchida foi recusada:\n  " + "\n  ".join(falhas))

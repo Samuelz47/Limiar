@@ -76,7 +76,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "social_reports", "ck_report_anonymous", "subject IS NOT NULL OR nickname IS NULL AND previous_nickname IS NULL" },
         { "social_moderation", "ck_moderation_action", "action = ANY (ARRAY['no_action','erase_nickname','suspend_social','undo'])" },
         { "social_moderation", "ck_moderation_undo", "(action = 'undo') = (undoes IS NOT NULL)" },
-        { "social_moderation", "ck_moderation_until", "(action = ANY (ARRAY['erase_nickname','suspend_social'])) = (until IS NOT NULL)" },
+        { "social_moderation", "ck_moderation_until", "action <> 'suspend_social' OR until IS NOT NULL" },
         { "room_encounters", "ck_encounter_pair", "owner <> peer" }, // S1-T12 (D-325)
         { "room_invites", "ck_invite_pair", "host <> guest" },
         { "room_invites", "ck_invite_delivered", "guest IS NOT NULL OR NOT delivered" },
@@ -393,10 +393,10 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         var latest = await Source();
         // Os trechos entram por troca de texto: um que não casasse sumiria calado.
         foreach (var part in new[] { "UPDATE social_moderation SET nickname = NULL", "social_suspended_until = NULL, nickname_locked_until = NULL",
-            "DELETE FROM social_moderation", "DELETE FROM social_reports", "DELETE FROM friend_codes", "SET swapped_from = NULL", "purchase_admin" })
+            "limiar_purge_moderation(p_batch)", "DELETE FROM social_reports", "DELETE FROM friend_codes", "SET swapped_from = NULL", "purchase_admin" })
             Assert.Contains(part, latest);
-        Assert.True(latest.IndexOf("DELETE FROM social_reports", StringComparison.Ordinal) < latest.IndexOf("DELETE FROM social_moderation", StringComparison.Ordinal));
-        Assert.Equal(2, await Views());
+        Assert.True(latest.IndexOf("DELETE FROM social_reports", StringComparison.Ordinal) < latest.IndexOf("limiar_purge_moderation", StringComparison.Ordinal));
+        Assert.Equal(3, await Views());
 
         await migrator.MigrateAsync(previous);
         var before = await Source();
@@ -420,6 +420,62 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         await pg.ExecAsync("DELETE FROM users WHERE display_name LIKE 'Feliz_Gato_77_'");
     }
 
+    [Fact(DisplayName = "MOD-11 a migração dos prazos solta quem estava travado, aceita a api e os comandos anteriores e volta com decisões gravadas")]
+    public async Task MOD_11_Deadlines_migration()
+    {
+        await using var db = pg.NewContext();
+        var migrator = db.GetService<IMigrator>();
+        const string previous = "20261231203822_RoomsAndPush";
+        async Task<string> Source() => Assert.Single(await pg.QueryAsync("""
+            SELECT string_agg(pg_get_functiondef(oid), '|' ORDER BY proname) FROM pg_proc
+            WHERE proname IN ('limiar_finalize_deletion', 'limiar_purge_personal_data', 'limiar_moderation_guard', 'limiar_purge_moderation')
+            """, r => r.GetString(0)));
+        var user = Guid.NewGuid();
+        Task Erase(string until) => pg.ExecAsync($"""
+            INSERT INTO social_moderation (report_id, subject, action, until, nickname, operator, reason)
+            VALUES (gen_random_uuid(), '{user}', 'erase_nickname', {until}, 'Feio', 'po', 'teste da migracao')
+            """);
+        Task<List<bool>> Check(string sql) => pg.QueryAsync($"SELECT {sql}", r => r.GetBoolean(0));
+
+        var latest = await Source();
+        Assert.Contains("960 hours", latest);
+        Assert.DoesNotContain("DELETE FROM social_moderation WHERE id IN", latest);
+        await migrator.MigrateAsync(previous);
+        var before = await Source();
+        Assert.DoesNotContain("960 hours", before);
+        Assert.DoesNotContain("limiar_purge_moderation", before);
+        await pg.ExecAsync($"""
+            INSERT INTO users (id, display_name, device_hash, nickname_locked_until, nickname_next_change_at)
+            VALUES ('{user}', 'Feliz_Gato_880', 'x', now() + interval '7 days', now() + interval '1 day')
+            """);
+        await Erase("now() + interval '7 days'");
+
+        await migrator.MigrateAsync();
+        Assert.Equal(latest, await Source());
+        Assert.True(Assert.Single(await Check($"nickname_locked_until IS NULL AND nickname_next_change_at IS NULL FROM users WHERE id = '{user}'")));
+        await Erase("NULL");
+        await Erase("now() + interval '7 days'"); // o decidir.sql anterior
+        await pg.ExecAsync($"UPDATE users SET nickname_locked_until = now() WHERE id = '{user}'");
+        foreach (var wrong in new[] { "('suspend_social', NULL)", "('no_action', now())" })
+            await Assert.ThrowsAsync<Npgsql.PostgresException>(() => pg.ExecAsync($"""
+                INSERT INTO social_moderation (report_id, subject, operator, reason, action, until)
+                SELECT gen_random_uuid(), '{user}', 'po', 'teste da migracao', v.a, v.u::timestamptz FROM (VALUES {wrong}) v(a, u)
+                """));
+
+        await migrator.MigrateAsync(previous);
+        Assert.Equal(before, await Source());
+        Assert.True(Assert.Single(await Check($"count(*) = 3 AND bool_and(until IS NOT NULL) FROM social_moderation WHERE subject = '{user}'")));
+        var ex = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => pg.ExecAsync("DELETE FROM social_moderation"));
+        Assert.Contains("nao se edita", ex.MessageText);
+        await migrator.MigrateAsync();
+        await pg.ExecAsync($"""
+            ALTER TABLE social_moderation DISABLE TRIGGER USER;
+            DELETE FROM social_moderation WHERE subject = '{user}';
+            ALTER TABLE social_moderation ENABLE TRIGGER USER;
+            DELETE FROM users WHERE id = '{user}'
+            """);
+    }
+
     [Fact(DisplayName = "S1-T12 a migração da sala e do push sobe, desce e aceita a api anterior")]
     public async Task Rooms_migration()
     {
@@ -435,7 +491,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         foreach (var part in new[] { "DELETE FROM room_encounters WHERE owner", "DELETE FROM room_invites WHERE host", "DELETE FROM social_mutes",
             "DELETE FROM room_quotas WHERE user_id = p_user", "DELETE FROM room_quotas WHERE user_id IN",
             "DELETE FROM push_preferences", "DELETE FROM push_devices WHERE user_id", "DELETE FROM room_encounters WHERE (owner", "DELETE FROM room_invites WHERE id",
-            "DELETE FROM push_devices WHERE id", "DELETE FROM friend_requests WHERE id", "DELETE FROM friend_codes", "DELETE FROM social_moderation", "purchase_admin" })
+            "DELETE FROM push_devices WHERE id", "DELETE FROM friend_requests WHERE id", "DELETE FROM friend_codes", "limiar_purge_moderation", "purchase_admin" })
             Assert.Contains(part, latest);
 
         await migrator.MigrateAsync("20261231183820_SocialModeration");
