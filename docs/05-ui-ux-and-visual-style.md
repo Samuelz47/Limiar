@@ -886,6 +886,33 @@ Em Amigos, **Jogar com amigos** aparece quando as salas estão disponíveis. A s
 - **Atualização.** Com a sala visível em primeiro plano, o app relê `current` no intervalo de `refreshAfterMs`, uma leitura por vez. Na mesma sala, o app descarta versões menores. Com versão igual, atualiza também nick, avatar e a quantidade de bloqueados. Uma ação do jogador invalida a leitura que já estava em andamento. O intervalo fica entre 2 e 60 segundos e dobra a cada falha até 60 segundos, voltando ao normal no sucesso. Com `429`, espera 60 segundos mesmo ao retomar o app e, com sessão indisponível, pausa as leituras automáticas. Falha na leitura mantém a sala com aviso e permite atualizar no toque. “Sala ocupada” permite tentar de novo e “Todas as salas estão ocupadas” orienta a tentar mais tarde.
 - **Voltar** fecha a parte aberta e permite voltar a Amigos e ao lobby sem sair da sala. Outro link de sala recebido do sistema espera a saída confirmada (`leave` com sucesso ou `current` com `404 NOT_FOUND`). Um `404` vazio indica recurso desligado.
 
+### 4.14 Partida privada (D-334, desligada)
+
+Comportamento e textos; o contrato é o `03` §3.12. O visual é o da Clareira, com as peças da S1-T7f.
+
+- **Começar.** Só o anfitrião vê o botão. Com `canStart: false`, ele fica apagado com o motivo: "Faltam pessoas para começar", "A partida já está em andamento" ou "O jogo ainda não está disponível".
+- **Confirmar a entrada** (todos, inclusive o anfitrião): "200 fichas saem do seu saldo", o saldo, quem joga e, com bots, "A mesa será completada com bots, que usam apelidos comuns como os dos jogadores." Botões `Entrar com 200` e `Agora não`. Nada é enviado sem o toque. A janela abre sozinha só na tela da sala. Fora dela, nada aparece por cima de outra tela e a rodada vence sozinha.
+- **Quem ainda não pode entrar** (`yourEntry`) vê o aviso na própria sala desde que chega, só para si, e continua esperando com os outros. O convidado tem o botão `Salvar a conta`, que abre o fluxo do Perfil (§4.8) e volta à sala; salva a conta, o aviso some. Se a loja já tiver outra conta e a pessoa trocar para ela, entra de novo pelo link.
+- **Espera pelas confirmações:** quem já confirmou e o tempo até o `deadline`, pelo relógio do servidor. Sem dizer por que alguém falta.
+- **Na mesa:** tudo igual à mesa pública. Não há botão de tirar alguém nem marca de bot. Bloquear e denunciar ficam na sala e em "quem já esteve com você".
+- **Ao sair ou acabar,** o app volta à sala (`privateTable: true`), e não ao lobby. Quem saiu antes vê "Partida em andamento. Você pode jogar a próxima."
+- **Reconexão sem mesa e sem sala:** "A sala acabou. As fichas que estavam na mesa voltaram ao seu saldo." O saldo é relido antes do aviso.
+
+| Aviso ou erro | Texto |
+|---|---|
+| `START_DECLINED` / `START_EXPIRED` | "Alguém não quis entrar agora." / "Nem todos confirmaram a tempo." + "Ninguém pagou." |
+| `START_CHANGED`, `START_OVER`, `ROOM_CHANGED` | "A sala mudou. Confirmem de novo." |
+| `START_FAILED` | "Não deu para começar com este grupo agora. Ninguém pagou." O mesmo texto sempre |
+| `YOUR_BALANCE`, `INSUFFICIENT_BALANCE` | "Você não tem 200 fichas para entrar." Sem levar à loja |
+| `YOU_ARE_SEATED`, `SEATED` | "Você já está em outra mesa ou na fila." |
+| `YOUR_ENTRY`, `ENTRY_NOT_ALLOWED` | "Sua conta não pode entrar numa partida privada agora." |
+| `YOUR_ACCOUNT`, `STORE_ACCOUNT_REQUIRED` | Na sala: "Para jogar com fichas entre amigos, salve sua conta no Google Play Games." (iOS: "no Game Center.") + "Você pode esperar na sala enquanto isso." Botão `Salvar a conta`. Na recompra (na mesa): "Para jogar com fichas entre amigos, salve sua conta no Google Play Games." (iOS: "no Game Center.") |
+| `YOUR_LIMIT`, `PRIVATE_LOSS_LIMIT` | "Esta entrada passaria do limite de 1.200 fichas perdidas em 24 horas na sala de amigos. Você pode entrar de novo a partir de <hoje/amanhã>, <hh:mm>." O número vem de `limit`, e o horário, de `retryAt`, no fuso do aparelho, arredondado para o minuto seguinte. Na recompra, sem horário: "Esta recompra passaria do limite de fichas perdidas em 24 horas na sala de amigos." Só um botão, `Entendi` |
+| `YOUR_DEBT`, `CHIP_DEBT` | "Sua conta tem uma dívida de fichas. Por enquanto, ela não entra em partidas com amigos." Sem levar à loja |
+| `LEFT_FOR_TABLE` | "Você saiu da sala ao sentar em outra mesa." |
+| `MATCH_FEW_PEOPLE` / `MATCH_STOPPED` | "A partida acabou: falta gente na mesa." / "A partida foi encerrada pelo servidor." + "N fichas voltaram ao seu saldo", com `returned` |
+| `ROOM_BUSY`, `ROOMS_FULL`, `NOT_AVAILABLE` | Os textos da sala (§4.13); o último, "O jogo ainda não está disponível." |
+
 ---
 
 ## 5. Game feel e movimento
@@ -1044,3 +1071,4 @@ Ajustes: "Som" liga/desliga tudo (no sheet aberto pela engrenagem da mesa ou do 
 | 2026-12-31 | D-327 | §4.3 (P-835): o ID Apple `6854238569` entra no texto e nos comandos, e o release de produção recusa outro `APP_STORE_ID` | Dev Full Stack |
 | 2026-12-31 | D-328 | §4.12: ler QR dentro do app (câmera só no toque, só links do Limiar); a notificação de convite usa a silhueta do ícone do app no Android (S1-T17) | Dev Full Stack (decisão do PO) |
 | 2026-12-31 | D-331 | §4.13 (P-971) Sala de espera na Clareira, atualização pelo servidor e navegação com link pendente | Dev Full Stack |
+| 2027-01-01 | D-334 | §4.14 nova: comportamento e textos da partida privada (desligada), com limite de perda, conta salva e dívida; contrato em `03` §3.12 | Dev Full Stack |

@@ -63,7 +63,7 @@ public sealed record LedgerRecoveryReport(int Refunded, long ToWallets, long ToH
 /// em quarentena (o Matchmaker faz isso fora do laço dele).
 /// </para>
 /// </summary>
-public sealed class LedgerService(NpgsqlDataSource dataSource, TimeSpan? operationTimeout = null)
+public sealed partial class LedgerService(NpgsqlDataSource dataSource, TimeSpan? operationTimeout = null, IPrivateEntryGate? privateGate = null)
 {
     public const int MaxKeyLength = 100;
     public const string RevertPrefix = "revert:";
@@ -72,6 +72,9 @@ public sealed class LedgerService(NpgsqlDataSource dataSource, TimeSpan? operati
     public static readonly TimeSpan DefaultOperationTimeout = TimeSpan.FromSeconds(5);
 
     private readonly NpgsqlDataSource _ds = dataSource ?? throw new ArgumentNullException(nameof(dataSource));
+
+    /// <summary>Conferência de toda ficha que entra em mesa privada (03 §3.12.3). Sem ela, a entrada e a recompra privadas são recusadas.</summary>
+    private readonly IPrivateEntryGate _gate = privateGate ?? ClosedPrivateEntryGate.Instance;
 
     /// <summary>Teto de cada operação (ver o resumo da classe).</summary>
     public TimeSpan OperationTimeout { get; } = operationTimeout is { } t && t > TimeSpan.Zero ? t : DefaultOperationTimeout;
@@ -196,8 +199,12 @@ public sealed class LedgerService(NpgsqlDataSource dataSource, TimeSpan? operati
         }, ct);
     }
 
-    /// <summary>Recompra (01 §8, 02 §6): debita o dono do escrow e soma ao stack.</summary>
-    public Task<LedgerResult> TopUpAsync(string tableId, int seat, long amount, string key, CancellationToken ct = default)
+    /// <summary>
+    /// Recompra (01 §8, 02 §6): debita o dono do escrow e soma ao stack. <paramref name="privateTable"/>: passa pela conferência da
+    /// mesa privada (03 §3.12.3) com tudo travado; a recusa dela volta em <see cref="LedgerResult.RefusalCode"/> e não fica na chave.
+    /// </summary>
+    public Task<LedgerResult> TopUpAsync(
+        string tableId, int seat, long amount, string key, CancellationToken ct = default, bool privateTable = false)
     {
         CheckKey(key);
         return RunAsync(key, async (c, tx, ct) =>
@@ -208,9 +215,19 @@ public sealed class LedgerService(NpgsqlDataSource dataSource, TimeSpan? operati
             var e = await LockEscrowAsync(c, tx, tableId, seat, ct);
             if (await FindOpAsync(c, tx, key, ct) is { } done) return Replay(done, TopUpContent(tableId, seat, amount), e);
             if (e is null || e.Owner != seated?.Owner) return Fail(LedgerStatus.NotSeated, 0);
-            if (!active) return Fail(LedgerStatus.InsufficientBalance, 0);
+            if (!active)
+                return privateTable
+                    ? new LedgerResult(LedgerStatus.Refused, 0, RefusalCode: PrivateEntryCodes.EntryNotAllowed)
+                    : Fail(LedgerStatus.InsufficientBalance, 0);
             var balance = await LockAccountAsync(c, tx, e.Owner, e.Tier, ct) ?? 0;
             if (amount <= 0) return Fail(LedgerStatus.InvalidAmount, balance);
+            if (privateTable && (e.Owner.UserId is not { } player
+                    ? new PrivateEntryRefusal(null, PrivateEntryCodes.EntryNotAllowed) // bot não recompra na mesa privada (03 §3.12.6)
+                    : await _gate.CheckRebuyAsync(c, tx, tableId, player, amount, ct)) is { } refusal)
+            {
+                var code = refusal.Code == PrivateEntryCodes.StartFailed ? PrivateEntryCodes.EntryNotAllowed : refusal.Code;
+                return new LedgerResult(LedgerStatus.Refused, balance, RefusalCode: code, Account: e.Owner.UserId);
+            }
             if (!e.Owner.IsBot && balance < amount) return new LedgerResult(LedgerStatus.InsufficientBalance, balance, Account: e.Owner.UserId);
 
             var after = await MoveAsync(c, tx, e.Owner, e.Tier, -amount, e.Owner.IsBot ? "bot_rebuy" : "table_buyin", tableId, key, ct);

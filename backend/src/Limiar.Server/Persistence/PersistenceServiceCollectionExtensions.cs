@@ -73,7 +73,7 @@ public static class PersistenceServiceCollectionExtensions
         services.AddHostedService<PersistenceProfileGuard>();
         // P-572: banco que voltou no tempo não abre. Depois da trava de instância (que entra na frente) e antes do crash recovery.
         services.AddHostedService<RestoreHoldGuard>();
-        services.AddSingleton(sp => new LedgerService(sp.GetRequiredService<NpgsqlDataSource>()));
+        services.AddSingleton(sp => new LedgerService(sp.GetRequiredService<NpgsqlDataSource>(), privateGate: sp.GetService<IPrivateEntryGate>()));
         services.AddSingleton<PgWalletService>();
         services.AddSingleton<IWalletService>(sp => sp.GetRequiredService<PgWalletService>());
         services.AddSingleton<IEscrowStore, PgEscrowStore>();

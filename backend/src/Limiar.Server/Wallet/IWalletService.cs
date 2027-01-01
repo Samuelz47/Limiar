@@ -1,3 +1,5 @@
+using Limiar.Persistence;
+
 namespace Limiar.Server.Wallet;
 
 /// <summary>
@@ -8,7 +10,14 @@ public sealed record BuyInRequest(
     string TableId, int Seat, string Tier, EscrowOwner Owner, long Amount, string IdempotencyKey);
 
 /// <summary>Recompra/top-up (01 §8): debita a carteira (ou a banca, para bot) e soma ao stack do escrow.</summary>
-public sealed record TopUpRequest(string TableId, int Seat, long Amount, string IdempotencyKey);
+public sealed record TopUpRequest(string TableId, int Seat, long Amount, string IdempotencyKey)
+{
+    /// <summary>
+    /// Mesa privada (03 §3.12.3): o débito passa pela conferência única, na mesma transação, e a recusa dela volta em
+    /// <see cref="WalletResult.Code"/> (<see cref="PrivateEntryCodes"/>) sem ficar na chave. Não faz parte do conteúdo da chave.
+    /// </summary>
+    public bool PrivateTable { get; init; }
+}
 
 /// <summary>
 /// Cash-out (03 §5 regra 3): apaga o escrow e credita <c>Amount</c> ao dono (carteira, <c>table_cashout</c>; bot:
@@ -90,6 +99,15 @@ public interface IWalletService
     ValueTask<long> GetHouseBalanceAsync(string tier, CancellationToken ct = default);
 
     ValueTask<WalletResult> BuyInAsync(BuyInRequest request, CancellationToken ct = default);
+
+    /// <summary>
+    /// Entrada do grupo na partida privada (03 §3.12.3): numa transação só, debita <paramref name="amount"/> de cada pessoa e cria o
+    /// escrow do assento dela (a posição em <see cref="PrivateStart.Players"/>), com a chave
+    /// <see cref="LedgerService.PrivateBuyInKey"/>. <c>null</c>: todos debitados; recusa: nada gravado. <b>Exceção é desfecho
+    /// desconhecido e não se repete</b>: estorne cada assento. Uma carteira que não a implementa recusa o grupo.
+    /// </summary>
+    ValueTask<PrivateEntryRefusal?> BuyInGroupAsync(PrivateStart start, string tier, long amount, CancellationToken ct = default) =>
+        ValueTask.FromResult<PrivateEntryRefusal?>(PrivateEntryRefusal.Group);
 
     ValueTask<WalletResult> TopUpAsync(TopUpRequest request, CancellationToken ct = default);
 

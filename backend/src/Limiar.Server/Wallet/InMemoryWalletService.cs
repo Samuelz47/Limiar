@@ -1,4 +1,5 @@
 using Limiar.Contracts;
+using Limiar.Persistence;
 
 namespace Limiar.Server.Wallet;
 
@@ -10,6 +11,15 @@ public sealed class InMemoryWalletOptions
     /// <c>AddLimiarMatchmaking</c> usa o <c>signupBonus</c> de <c>economy.json</c> se não for configurado.
     /// </summary>
     public long InitialBalance { get; set; } = 2_000;
+
+    /// <summary>
+    /// Conferência da entrada na mesa privada, no lugar do <see cref="IPrivateEntryGate"/>, que só roda no banco. Nula: recusa, como
+    /// lá. Só os testes a preenchem.
+    /// </summary>
+    public Func<PrivateStart, PrivateEntryRefusal?>? CheckPrivateStart { get; set; }
+
+    /// <summary>O mesmo para a recompra: mesa, conta e valor.</summary>
+    public Func<string, string, long, PrivateEntryRefusal?>? CheckPrivateRebuy { get; set; }
 }
 
 /// <summary>Motivos de lançamento (03 §5 <c>ledger_reason</c>; os de banca seguem 02 §6).</summary>
@@ -38,6 +48,7 @@ public sealed class InMemoryWalletService(InMemoryEscrowStore escrow, InMemoryWa
 {
     private readonly InMemoryEscrowStore _escrow = escrow ?? throw new ArgumentNullException(nameof(escrow));
     private readonly long _initialBalance = Math.Max(0, (options ?? new()).InitialBalance);
+    private readonly InMemoryWalletOptions _options = options ?? new();
     private readonly Dictionary<string, long> _balances = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long> _house = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Applied> _applied = new(StringComparer.Ordinal);
@@ -92,6 +103,39 @@ public sealed class InMemoryWalletService(InMemoryEscrowStore escrow, InMemoryWa
         }
     }
 
+    public ValueTask<PrivateEntryRefusal?> BuyInGroupAsync(PrivateStart start, string tier, long amount, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(start);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(amount);
+        ArgumentOutOfRangeException.ThrowIfZero(start.Players.Count);
+        BuyInRequest[] buyIns = [.. start.Players.Select((p, seat) => new BuyInRequest(
+            start.TableId, seat, tier, EscrowOwner.User(p.Account.ToString("D")), amount, LedgerService.PrivateBuyInKey(start, seat)))];
+        lock (Gate)
+        {
+            if (buyIns.Any(b => _applied.ContainsKey(b.IdempotencyKey) || _escrow.Find(b.TableId, b.Seat) is not null
+                    || _escrow.FindUser(b.Owner.UserId!) is not null)
+                || buyIns.DistinctBy(b => b.Owner).Count() != buyIns.Length)
+                return ValueTask.FromResult<PrivateEntryRefusal?>(PrivateEntryRefusal.Group);
+            var refusal = _options.CheckPrivateStart is { } check ? check(start) : PrivateEntryRefusal.Group;
+            if (refusal is { Account: null }) return ValueTask.FromResult<PrivateEntryRefusal?>(refusal);
+            foreach (var p in start.Players)
+            {
+                if (refusal?.Account == p.Account) return ValueTask.FromResult<PrivateEntryRefusal?>(refusal);
+                if (Balance(p.Account.ToString("D")) < amount)
+                    return ValueTask.FromResult<PrivateEntryRefusal?>(new(p.Account, PrivateEntryCodes.InsufficientBalance));
+            }
+            if (refusal is not null) return ValueTask.FromResult<PrivateEntryRefusal?>(PrivateEntryRefusal.Group);
+
+            foreach (var b in buyIns)
+            {
+                var after = MoveUser(b.Owner.UserId!, -amount, LedgerReasons.TableBuyIn, b.TableId, b.IdempotencyKey);
+                _escrow.Insert(new EscrowEntry(b.TableId, b.Seat, b.Tier, b.Owner, amount, 0));
+                _applied[b.IdempotencyKey] = new Applied(Content(b), WalletResult.Success(after));
+            }
+            return ValueTask.FromResult<PrivateEntryRefusal?>(null);
+        }
+    }
+
     public ValueTask<WalletResult> TopUpAsync(TopUpRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -102,6 +146,17 @@ public sealed class InMemoryWalletService(InMemoryEscrowStore escrow, InMemoryWa
             if (Replay(request.IdempotencyKey, content, request.TableId, request.Seat) is { } done) return Done(done);
             if (_escrow.Find(request.TableId, request.Seat) is not { } e) return ValueTask.FromResult(WalletResult.Fail(ErrorCodes.NotSeated, 0));
             if (request.Amount <= 0) return Fail(ErrorCodes.InvalidAmount, e.Owner, e.Tier);
+            if (request.PrivateTable)
+            {
+                var refusal = e.Owner.Type == EscrowOwnerType.Bot ? new PrivateEntryRefusal(null, PrivateEntryCodes.EntryNotAllowed)
+                    : _options.CheckPrivateRebuy is { } check ? check(e.TableId, e.Owner.UserId!, request.Amount)
+                    : new PrivateEntryRefusal(null, PrivateEntryCodes.EntryNotAllowed);
+                if (refusal is not null)
+                {
+                    var code = refusal.Code == PrivateEntryCodes.StartFailed ? PrivateEntryCodes.EntryNotAllowed : refusal.Code;
+                    return Fail(code, e.Owner, e.Tier);
+                }
+            }
 
             long after;
             if (e.Owner.Type == EscrowOwnerType.User)

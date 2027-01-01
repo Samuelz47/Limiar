@@ -32,6 +32,7 @@ public sealed partial class TableActor : IAsyncDisposable
     private readonly Channel<TableMessage> _inbox;
     private readonly TurnScheduler _turns;
     private readonly Task _loop;
+    private readonly bool _privateTable;
 
     // Estado abaixo: só a thread do leitor da fila toca (sem locks).
     private readonly Dictionary<string, BotProfile> _botProfiles = new(StringComparer.Ordinal);
@@ -40,18 +41,22 @@ public sealed partial class TableActor : IAsyncDisposable
     private (long HandNumber, IDisposable Timer)? _cleanupTimer;
     private readonly List<BotSwapMessage> _pendingSwaps = [];
     private (long HoldId, IDisposable Timer)? _startHold; // início automático segurado por troca bot → humano
+    private bool _initialHold; // trava inicial própria da mesa privada, sem timer (03 §3.12.2, SEC-S1-179)
+    private readonly HashSet<string> _serverRemovals = new(StringComparer.Ordinal); // saída decidida pelo servidor (03 §3.12.5, SEC-S1-180)
     private long _holdSequence;
     private TableActorState _current; // escrito só pelo leitor; lido de fora por Volatile.Read (snapshot imutável)
     private bool _draining; // deploy em curso (03 §9): sem nova mão; encerra no próximo HandCleanup
     private int _disposed;
 
-    public TableActor(string tableId, TableConfig config, TableActorServices services)
+    public TableActor(string tableId, TableConfig config, TableActorServices services, bool privateTable = false, bool holdStart = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tableId);
         ArgumentNullException.ThrowIfNull(services);
         services.Validate();
 
         _services = services;
+        _privateTable = privateTable;
+        _initialHold = holdStart;
         _current = new TableActorState(tableId, TableState.Create(config), 0);
         _inbox = Channel.CreateUnbounded<TableMessage>(new UnboundedChannelOptions
         {
@@ -134,6 +139,12 @@ public sealed partial class TableActor : IAsyncDisposable
     public void ResumeStart() => Post(new ResumeStartMessage(0));
 
     /// <summary>
+    /// Solta a trava inicial própria da mesa privada (03 §3.12.2 passo 7.2, SEC-S1-179): não tem timer de 3 s e só
+    /// libera aqui, depois de o Matchmaker sentar todo o grupo e os bots iniciais. Idempotente.
+    /// </summary>
+    internal void ReleaseInitialHold() => Post(new ReleaseInitialHoldMessage());
+
+    /// <summary>
     /// Lê o estado na thread da mesa, depois de tudo o que já está na fila: o resultado é consistente com a
     /// sequência de <see cref="TableUpdate"/> publicada até ali (base do snapshot de reconexão).
     /// </summary>
@@ -169,6 +180,7 @@ public sealed partial class TableActor : IAsyncDisposable
         foreach (var seat in _rebuyTimers.Keys.ToList()) CancelRebuy(seat);
         CancelCleanup();
         CancelHold();
+        _serverRemovals.Clear();
         foreach (var swap in _pendingSwaps) swap.Reply.TrySetResult(false);
         _pendingSwaps.Clear();
     }
@@ -231,6 +243,9 @@ public sealed partial class TableActor : IAsyncDisposable
                 break;
             case ResumeStartMessage r:
                 OnResumeStart(r);
+                break;
+            case ReleaseInitialHoldMessage:
+                OnReleaseInitialHold();
                 break;
             case InvokeMessage i:
                 i.Action(_current);
@@ -401,7 +416,16 @@ public sealed partial class TableActor : IAsyncDisposable
         if (_startHold is not { } hold || (resume.HoldId != 0 && resume.HoldId != hold.HoldId))
             return;
         CancelHold();
-        if (!_draining && _current.State.CanStartHand)
+        if (!_initialHold && !_draining && _current.State.CanStartHand)
+            Apply(new StartHand(_services.NewHandId()), _services.Clock.NowMs);
+    }
+
+    private void OnReleaseInitialHold()
+    {
+        if (!_initialHold)
+            return;
+        _initialHold = false;
+        if (_startHold is null && !_draining && _current.State.CanStartHand)
             Apply(new StartHand(_services.NewHandId()), _services.Clock.NowMs);
     }
 
@@ -439,7 +463,7 @@ public sealed partial class TableActor : IAsyncDisposable
             Publish(new TableUpdate(TableId, firstVersion, nowMs, result.State, result.Events));
 
         React(result.State, result.Events, nowMs);
-        if (_startHold is null && !_draining && _current.State.CanStartHand)
+        if (!_initialHold && _startHold is null && !_draining && _current.State.CanStartHand)
             Apply(new StartHand(_services.NewHandId()), nowMs); // 03 §2.2: ≥ 4 prontos → Dealing
         return result;
     }
@@ -489,6 +513,7 @@ public sealed partial class TableActor : IAsyncDisposable
                     CancelRebuy(p.Seat);
                     CancelBotTimer(p.Seat);
                     _botProfiles.Remove(p.PlayerId);
+                    _serverRemovals.Remove(p.PlayerId);
                     break;
             }
         }

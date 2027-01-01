@@ -50,8 +50,12 @@ public class SchemaTests
     [Fact]
     public void Error_codes_match_docs_03_section_3_4()
     {
-        Assert.Equal(12, ErrorCodes.All.Count);
+        Assert.Equal(16, ErrorCodes.All.Count);
         Assert.Contains("CLIENT_OUTDATED", ErrorCodes.All);
+        Assert.Contains("ENTRY_NOT_ALLOWED", ErrorCodes.All);
+        Assert.Contains("STORE_ACCOUNT_REQUIRED", ErrorCodes.All);
+        Assert.Contains("CHIP_DEBT", ErrorCodes.All);
+        Assert.Contains("PRIVATE_LOSS_LIMIT", ErrorCodes.All);
         Assert.Equal(ErrorCodes.All.Count, ErrorCodes.All.Distinct().Count());
         Assert.Equal(1, ProtocolInfo.ProtocolVersion);
     }

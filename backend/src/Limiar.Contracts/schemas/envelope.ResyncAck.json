@@ -423,6 +423,13 @@
                 "null"
               ],
               "default": null
+            },
+            "privateTable": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "default": null
             }
           },
           "required": [
