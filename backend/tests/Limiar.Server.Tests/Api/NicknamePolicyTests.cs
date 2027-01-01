@@ -39,6 +39,8 @@ public sealed class NicknamePolicyTests
     [InlineData("Escuro Cuca Cuiaba Bichano Abundancia Unicornio Invadia Cortesao Documento Cassandra Isis Pinto Corvo_Azul")]
     [InlineData("Maria Joao123 Ana Pedro Lucas_10 Gabi Rafael Beatriz Thiago Leticia Xx_Lobo_xX DragaoNegro Capivara Babacar")]
     [InlineData("Mood LunaZita Snigger Slutsky Nightingale Callisto Carapicuiba Jaguatirica BeijaFlor Waterloo")]
+    [InlineData("Carlos_Luta Lucas_Lutador Chris_Luther")]
+    [InlineData("Silvia_Dores Via_Do_Sol Vampiro_Calmo Por_Razao Vapor_Raro Dona_Zilda Diana_Zita")]
     public void Accepted(string names) =>
         Assert.Equal("", string.Join(" ", names.Split(" ").Where(n => !Policy.Allowed(n, ""))));
 
@@ -49,6 +51,12 @@ public sealed class NicknamePolicyTests
         string[] Terms(string key) => [.. list.RootElement.GetProperty(key).EnumerateArray().Select(x => x.GetString()!)];
         var anywhere = Terms("anywhere").Concat(Terms("shortAnywhere")).ToArray();
         var words = Terms("words");
+        foreach (var entry in list.RootElement.GetProperty("exactExceptions").EnumerateObject())
+        {
+            Assert.Contains(entry.Name, anywhere);
+            Assert.All(entry.Value.EnumerateArray(), name =>
+                Assert.Contains(entry.Name, name.GetString()!.Replace("_", ""), StringComparison.OrdinalIgnoreCase));
+        }
         Assert.All(Terms("exceptions"), e => Assert.Contains(anywhere, w => e.Contains(w, StringComparison.Ordinal)));
         Assert.All(Terms("compounds"), e => Assert.Contains(words, w => e.Contains(w, StringComparison.Ordinal)));
     }

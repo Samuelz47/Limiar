@@ -6,9 +6,9 @@
     "porra", "prostitut", "punheta", "puteiro", "racista", "retardad", "sapatao", "sapatona", "sapatoes", "siririca", "traveco", "vagabund",
     "viadagem", "viadao", "viadinho", "viado", "xereca", "xoxota", "zoofil",
     "asshole", "bitch", "blowjob", "cocksuck", "cumshot", "cunt", "dickhead", "faggot", "hooker", "nigga", "nigger",
-    "paedophil", "pedophil", "penis", "pussy", "rapist", "retarded", "slut", "tranny", "vagina", "wanker", "whore"
+    "paedophil", "pedophil", "penis", "pussy", "rapist", "retarded", "tranny", "vagina", "wanker", "whore"
   ],
-  "shortAnywhere": ["foda", "fuck", "jizz", "porn", "puta", "puto"],
+  "shortAnywhere": ["foda", "fuck", "jizz", "porn", "puta", "puto", "slut"],
   "words": [
     "anal", "anus", "arrombo", "bicha", "bichas", "bixa", "bixas", "bunda", "cu", "fdp", "krl", "pedo", "pica", "picas", "pqp",
     "sexo", "tesao", "tnc", "vadia", "vadias", "viada", "viadas", "vsf", "vtnc", "xota",
@@ -21,5 +21,11 @@
     "anazilda", "ashkenazi", "benazir", "ignazio", "lunazita", "naziaz", "nazif", "nazinha", "nazinho", "nazir", "venazi",
     "macacao", "openis", "porrad", "scunthorpe", "slutsky", "snigger", "therapist"
   ],
+  "exactExceptions": {
+    "nazi": ["Dona_Zilda", "Diana_Zita"],
+    "piroca": ["Vampiro_Calmo"],
+    "porra": ["Por_Razao", "Vapor_Raro"],
+    "viado": ["Silvia_Dores", "Via_Do_Sol"]
+  },
   "compounds": ["picapau", "vandyke"]
 }

@@ -13,35 +13,38 @@ internal sealed partial class NicknamePolicy : INicknamePolicy
     private static readonly string[] ShortReserved = ["adm", "bot", "mod", "robo", "sistema", "staff", "system"];
 
     private static readonly Regex Brand = new(Pattern("limiar", true), Options);
-    private static readonly Regex Edges = new(string.Join('|', LongReserved.Select(word =>
-    {
-        var reserved = Pattern(word, lookalike: true, repeatEdges: true);
-        return $@"\A{reserved}|{reserved}[0-9]*\z";
-    })), Options);
+    private static readonly string[] LongReservedPatterns =
+        [.. LongReserved.Select(word => Pattern(word, lookalike: true, repeatEdges: true))];
+    private static readonly Regex Edges = new(string.Join('|', LongReservedPatterns.Select(p => $@"\A{p}|{p}[0-9]*\z")), Options);
+    private static readonly Regex ReservedWords = new($@"\A(?:{string.Join('|', LongReservedPatterns)})[0-9]*\z", Options);
     private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
 
-    private readonly (Regex Pattern, bool AllowBoundaryCoincidence)[] _anywhere;
+    private readonly (Regex Pattern, bool AllowBoundaryCoincidence, HashSet<string>? ExactExceptions)[] _anywhere;
     private readonly Regex[] _exceptions;
     private readonly Regex[] _compounds;
     private readonly Regex _words;
 
-    private sealed record Blocklist(string[]? Anywhere, string[]? ShortAnywhere, string[]? Words, string[]? Exceptions, string[]? Compounds);
+    private sealed record Blocklist(string[]? Anywhere, string[]? ShortAnywhere, string[]? Words, string[]? Exceptions, string[]? Compounds, Dictionary<string, string[]>? ExactExceptions);
 
-    private NicknamePolicy(string[] anywhere, string[] shortAnywhere, string[] words, string[] exceptions, string[] compounds)
+    private NicknamePolicy(string[] anywhere, string[] shortAnywhere, string[] words, string[] exceptions, string[] compounds,
+        Dictionary<string, string[]> exactExceptions)
     {
         foreach (var list in new[] { anywhere, shortAnywhere, words, exceptions, compounds })
             if (list.Any(w => w is not { Length: >= 2 and <= 16 } || !w.All(char.IsAsciiLetterLower)) || list.Distinct().Count() != list.Length)
                 throw InvalidList();
         if (anywhere.Any(w => w.Length < 4) || shortAnywhere.Any(w => w.Length != 4)
-            || anywhere.Intersect(shortAnywhere).Any())
+            || anywhere.Intersect(shortAnywhere).Any()
+            || exactExceptions.Any(x => !anywhere.Contains(x.Key) || x.Value is not { Length: > 0 }
+                || x.Value.Any(n => n is null || !Valid(n) || !n.Contains('_'))))
             throw InvalidList();
         _anywhere = [
-            .. anywhere.Select(w => (new Regex(Pattern(w), Options), false)),
-            .. shortAnywhere.Select(w => (new Regex(Pattern(w), Options), true)),
+            .. anywhere.Select(w => (new Regex(Pattern(w), Options), false,
+                exactExceptions.TryGetValue(w, out var names) ? new HashSet<string>(names, StringComparer.OrdinalIgnoreCase) : null)),
+            .. shortAnywhere.Select(w => (new Regex(Pattern(w), Options), true, (HashSet<string>?)null)),
         ];
         _exceptions = [.. exceptions.Select(w => new Regex(Pattern(w), Options))];
         _compounds = [.. compounds.Select(w => new Regex(Pattern(w) + "[0-9]*", Options))];
-        _words = new($@"\A(?:{string.Join('|', words.Concat(ShortReserved).Concat(LongReserved).Select(w => Pattern(w, repeatEdges: true)))})[0-9]*\z", Options);
+        _words = new($@"\A(?:{string.Join('|', words.Concat(ShortReserved).Select(w => Pattern(w, repeatEdges: true)))})[0-9]*\z", Options);
     }
 
     public static NicknamePolicy Load(string directory)
@@ -50,8 +53,8 @@ internal sealed partial class NicknamePolicy : INicknamePolicy
         {
             var list = JsonSerializer.Deserialize<Blocklist>(File.ReadAllBytes(Path.Combine(directory, "nickname-blocklist.json")),
                 JsonSerializerOptions.Web);
-            return list is { Anywhere.Length: > 0, ShortAnywhere: not null, Words: not null, Exceptions: not null, Compounds: not null }
-                ? new(list.Anywhere, list.ShortAnywhere, list.Words, list.Exceptions, list.Compounds) : throw InvalidList();
+            return list is { Anywhere.Length: > 0, ShortAnywhere: not null, Words: not null, Exceptions: not null, Compounds: not null, ExactExceptions: not null }
+                ? new(list.Anywhere, list.ShortAnywhere, list.Words, list.Exceptions, list.Compounds, list.ExactExceptions) : throw InvalidList();
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
@@ -122,14 +125,14 @@ internal sealed partial class NicknamePolicy : INicknamePolicy
             {
                 if (!starts[j]) continue;
                 var word = name.AsSpan(i, j - i);
-                if (_words.IsMatch(word) && !CommonWords().IsMatch(word)
+                if ((ReservedWords.IsMatch(word) || _words.IsMatch(word) && !CommonWords().IsMatch(word))
                     && !compounds.Any(m => m.Index <= i && m.Index + m.Length >= j))
                     return false;
             }
         }
 
         var harmless = _exceptions.SelectMany(x => x.Matches(name)).ToArray();
-        return !_anywhere.Any(term => term.Pattern.Matches(name).Any(m =>
+        return !_anywhere.Any(term => term.ExactExceptions?.Contains(value) != true && term.Pattern.Matches(name).Any(m =>
         {
             int start = m.Index, end = start + m.Length;
             bool edge = starts[start] || starts[end];
