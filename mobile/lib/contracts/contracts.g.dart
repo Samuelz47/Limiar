@@ -2743,6 +2743,7 @@ final class TableSnapshotPayload extends ServerEventPayload {
     this.ending,
     this.results,
     this.leaveAfterHand,
+    this.privateTable,
   });
 
   factory TableSnapshotPayload.fromJson(
@@ -2770,6 +2771,7 @@ final class TableSnapshotPayload extends ServerEventPayload {
       asList((v) => HandResultDto.fromJson(asMap(v))),
     ),
     leaveAfterHand: optField(json, 'leaveAfterHand', asBool),
+    privateTable: optField(json, 'privateTable', asBool),
   );
 
   final int protocolVersion;
@@ -2790,6 +2792,7 @@ final class TableSnapshotPayload extends ServerEventPayload {
   final HandEndingDto? ending;
   final List<HandResultDto>? results;
   final bool? leaveAfterHand;
+  final bool? privateTable;
 
   @override
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -2817,6 +2820,7 @@ final class TableSnapshotPayload extends ServerEventPayload {
     if (ending case final v?) 'ending': v.toJson(),
     if (results case final v?) 'results': [for (final e in v) e.toJson()],
     if (leaveAfterHand case final v?) 'leaveAfterHand': v,
+    if (privateTable case final v?) 'privateTable': v,
   };
 
   @override
@@ -2840,7 +2844,8 @@ final class TableSnapshotPayload extends ServerEventPayload {
           deepEquals(other.currentBet, currentBet) &&
           deepEquals(other.ending, ending) &&
           deepEquals(other.results, results) &&
-          deepEquals(other.leaveAfterHand, leaveAfterHand);
+          deepEquals(other.leaveAfterHand, leaveAfterHand) &&
+          deepEquals(other.privateTable, privateTable);
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
@@ -2863,6 +2868,7 @@ final class TableSnapshotPayload extends ServerEventPayload {
     deepHash(ending),
     deepHash(results),
     deepHash(leaveAfterHand),
+    deepHash(privateTable),
   ]);
 
   @override
