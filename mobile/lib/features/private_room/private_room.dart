@@ -67,7 +67,7 @@ String _error(Object? error) {
   return switch (error.failure) {
     RoomFailure.suspended => socialErrorText(SocialFailure.suspended),
     RoomFailure.alreadyInRoom => 'Você já está em uma sala.',
-    RoomFailure.seated => 'Saia da mesa para entrar na sala.',
+    RoomFailure.seated => 'Você já está em outra mesa ou na fila.',
     RoomFailure.notHost => 'Só o anfitrião pode fazer isso.',
     RoomFailure.disabled => 'As salas estão indisponíveis.',
     RoomFailure.roomBusy => 'Sala ocupada. Tente de novo.',
@@ -163,13 +163,13 @@ class _EntranceState extends ConsumerState<RoomEntrance> {
   }
 }
 
-Widget _text(String value, {bool gold = false}) => Text(
-  value,
-  textAlign: TextAlign.center,
-  style: (gold ? LimiarText.button : LimiarText.body).copyWith(
-    color: gold ? Clareira.gold : Clareira.cream,
-  ),
-);
+Widget _text(String value, {bool gold = false}) => gold
+    ? Text(
+        value,
+        textAlign: TextAlign.center,
+        style: LimiarText.button.copyWith(color: Clareira.gold),
+      )
+    : DigitText(value, style: LimiarText.body.copyWith(color: Clareira.cream));
 Widget _panel(List<Widget> children) => ClareiraFrame(
   padding: const EdgeInsets.all(12),
   child: Column(
@@ -505,10 +505,22 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
     if (!mounted) return;
     final error = ok ? null : state.actionError;
     final gone = error?.failure == RoomFailure.notFound;
-    if (ok || gone || error?.failure == RoomFailure.roomChanged) {
+    final code = error?.refusal?.code;
+    final closeOnStartError =
+        start == null &&
+        (code == 'START_FAILED' ||
+            code == 'NOT_AVAILABLE' ||
+            error?.failure == RoomFailure.notHost ||
+            error?.failure == RoomFailure.suspended);
+    if (ok ||
+        gone ||
+        error?.failure == RoomFailure.roomChanged ||
+        closeOnStartError) {
       setState(() => draft = null);
     }
-    if (gone) await store.refresh();
+    if (gone || (start == null && code == 'NOT_AVAILABLE')) {
+      await store.refresh();
+    }
     // O aviso da sala, lido de novo depois da recusa, diz mais do que ela.
     if (!ok && mounted && notice == null) {
       say(
@@ -534,10 +546,15 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
     if (seen != null &&
         (room == null ||
             room.version != seen.version ||
-            room.roomId != seen.roomId)) {
+            room.roomId != seen.roomId ||
+            !room.canStart)) {
       // A minha confirmação pode ter chegado sem a resposta: aí a rodada já está aberta.
       closeDraft(
-        room != null && room.phase == RoomPhase.waiting ? kRoomChanged : null,
+        room != null &&
+                room.phase == RoomPhase.waiting &&
+                room.version != seen.version
+            ? kRoomChanged
+            : null,
       );
     }
     if (before?.yourEntry != null &&
@@ -705,19 +722,37 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
       );
       if (previous?.retryPending == true &&
           !next.retryPending &&
-          next.room == null) {
+          next.room == null &&
+          _foreground &&
+          (widget.canHandleBack?.call() ?? true)) {
         unawaited(store.refresh()); // voltei da mesa durante a espera do 429
       }
       final before = previous?.room?.value;
       final after = next.room?.value;
-      if (before != null &&
-          (after?.roomId != before.roomId ||
-              before.youAreHost && after?.youAreHost != true ||
-              page == _Page.link && next.link == null)) {
+      final clearScreen =
+          (next.room == null && previous?.room != null) ||
+          (before != null &&
+              (after?.roomId != before.roomId ||
+                  before.youAreHost && after?.youAreHost != true ||
+                  page == _Page.link && next.link == null));
+      final clearEntry =
+          next.room == null || after?.roomId != before?.roomId;
+      if (clearScreen ||
+          (clearEntry &&
+              (draft != null ||
+                  _understood != null ||
+                  _noticeRefusal != null))) {
         setState(() {
-          popup = null;
-          notice = null;
-          page = _Page.home;
+          if (clearScreen) {
+            popup = null;
+            notice = null;
+            page = _Page.home;
+          }
+          if (clearScreen || clearEntry) {
+            draft = null;
+            _understood = null;
+            _noticeRefusal = null;
+          }
         });
       }
       if (next.room != null && !identical(next.room, previous?.room)) {

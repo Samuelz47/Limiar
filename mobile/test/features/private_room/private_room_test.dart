@@ -18,6 +18,7 @@ import 'package:limiar/core/social/social_store.dart';
 import 'package:limiar/features/friends/friends_screen.dart';
 import 'package:limiar/features/friends/friends_parts.dart';
 import 'package:limiar/core/time/server_clock.dart';
+import 'package:limiar/features/lobby/clareira.dart' show DigitText;
 import 'package:limiar/features/lobby/lobby_screen.dart';
 import 'package:limiar/features/private_room/private_room.dart';
 import 'package:limiar/features/profile/profile_api.dart';
@@ -70,6 +71,7 @@ void main() {
   late FakePushPlatform platform;
   String? shared;
   int serverNow = 0;
+  ServerClock? customClock;
   String? blocker;
   int saves = 0;
   StoreProvider provider = StoreProvider.google;
@@ -81,6 +83,7 @@ void main() {
     platform = FakePushPlatform();
     rest = rig.rest;
     serverNow = 1000000;
+    customClock = null;
     blocker = null;
     saves = 0;
     provider = StoreProvider.google;
@@ -134,7 +137,7 @@ void main() {
           overrides: [
             socialServicesProvider.overrideWithValue(social),
             serverClockProvider.overrideWithValue(
-              ServerClock(localNow: () => serverNow),
+              customClock ?? ServerClock(localNow: () => serverNow),
             ),
             roomEntryAccessProvider.overrideWithValue(
               RoomEntryAccess(
@@ -1123,5 +1126,155 @@ void main() {
       expect(find.text('Entrar com 200'), findsNothing);
       expect(rest.requests.where((r) => r.path.contains('start')), isEmpty);
     });
+
+    testWidgets(
+      'APP-T7-02: troca de conta fecha draft aberto e limpa estado local',
+      (t) async {
+        current(ready());
+        await open(t);
+        await tap(t, 'Começar');
+        expect(find.text('Entrar com 200'), findsOneWidget);
+        await t.runAsync(rig.switchAccount);
+        await t.pumpAndSettle();
+        expect(find.text('Entrar com 200'), findsNothing);
+      },
+    );
+
+    for (final (status, code, reread) in [
+      (409, 'START_FAILED', false),
+      (503, 'NOT_AVAILABLE', true),
+      (409, 'NOT_HOST', true),
+      (403, 'SOCIAL_SUSPENDED', false),
+    ]) {
+      testWidgets('APP-T7-04: POST /start com $code fecha Confirmar entrada', (
+        t,
+      ) async {
+        current(ready());
+        await open(t);
+        await tap(t, 'Começar');
+        expect(find.text('Entrar com 200'), findsOneWidget);
+        rest.on(start, refusal(status, code));
+        if (code == 'NOT_AVAILABLE') {
+          current(phase('waiting', version: 1, canStart: false, blocked: 'NOT_AVAILABLE'));
+        }
+        final readsBefore = rest.to('GET $room/current').length;
+        await tap(t, 'Entrar com 200');
+        expect(find.text('Entrar com 200'), findsNothing);
+        if (reread) {
+          expect(rest.to('GET $room/current').length, greaterThan(readsBefore));
+        }
+      });
+    }
+
+    testWidgets(
+      'APP-T7-04: canStart virando false na mesma versão fecha draft',
+      (t) async {
+        current(ready(version: 1));
+        await open(t);
+        await tap(t, 'Começar');
+        expect(find.text('Entrar com 200'), findsOneWidget);
+        current(
+          phase('waiting', version: 1, canStart: false, blocked: 'NOT_AVAILABLE'),
+        );
+        await poll(t);
+        expect(find.text('Entrar com 200'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'APP-T7-05: fim do backoff de 429 em segundo plano não chama GET /current',
+      (t) async {
+        current(ready());
+        await open(t);
+        rest.on('GET $room/current', refusal(429, 'RATE_LIMITED'));
+        await poll(t);
+        final container = ProviderScope.containerOf(
+          t.element(find.byType(PrivateRoomScreen)),
+        );
+        container.read(roomStoreProvider.notifier).forgetRoom();
+        await t.pump();
+        t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        final reads = rest.to('GET $room/current').length;
+        await t.pump(const Duration(seconds: 61));
+        expect(rest.to('GET $room/current'), hasLength(reads));
+      },
+    );
+
+    testWidgets(
+      'APP-T7-06: aviso de limite usa DigitText para algarismos e horário',
+      (t) async {
+        current(
+          phase(
+            'waiting',
+            host: false,
+            yourEntry: {'code': 'PRIVATE_LOSS_LIMIT', ...limitData},
+          ),
+        );
+        await open(t);
+        final digits = find.byWidgetPredicate(
+          (w) => w is DigitText && w.text == limitText,
+        );
+        expect(digits, findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'APP-T7-07: POST /leave com 409 SEATED mostra texto da spec e relê sala',
+      (t) async {
+        current(ready());
+        await open(t);
+        rest.on('POST $room/leave', refusal(409, 'SEATED'));
+        final readsBefore = rest.to('GET $room/current').length;
+        await tap(t, 'Sair da sala');
+        expect(
+          find.text('Você já está em outra mesa ou na fila.'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Saia da mesa para entrar na sala.'),
+          findsNothing,
+        );
+        expect(rest.to('GET $room/current').length, greaterThan(readsBefore));
+      },
+    );
+
+    testWidgets(
+      'APP-T7-10: prazo e retryAt usam ServerClock com offset != 0 (ignoram relógio do aparelho)',
+      (t) async {
+        // Relógio local 12h atrasado em relação ao servidor (offset = +12h).
+        final serverMs = DateTime(2026, 6, 15, 23, 30).millisecondsSinceEpoch;
+        final localMs = serverMs - const Duration(hours: 12).inMilliseconds;
+        customClock = ServerClock(localNow: () => localMs)
+          ..addServerTime(serverMs);
+        // retryAt = 00:30 do dia seguinte no servidor (mas ainda "hoje" no relógio local atrasado).
+        final retryMs = serverMs + const Duration(hours: 1).inMilliseconds;
+        final expectedAt = DateTime.fromMillisecondsSinceEpoch(retryMs);
+        final hh = '${expectedAt.hour}'.padLeft(2, '0');
+        final mm = '${expectedAt.minute}'.padLeft(2, '0');
+        current(
+          phase(
+            'confirming',
+            host: false,
+            start: {
+              'startId': 's1',
+              'deadline': serverMs + 25000,
+              'youConfirmed': false,
+              'confirmed': const <String>[],
+            },
+            yourEntry: {
+              'code': 'PRIVATE_LOSS_LIMIT',
+              'limit': 1200,
+              'retryAt': retryMs,
+            },
+          ),
+        );
+        await open(t);
+        expect(find.text('Faltam 25 segundos.'), findsOneWidget);
+        expect(
+          find.textContaining('a partir de amanhã, $hh:$mm.'),
+          findsOneWidget,
+        );
+      },
+    );
   });
 }

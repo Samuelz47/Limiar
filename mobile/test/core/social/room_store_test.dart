@@ -179,8 +179,8 @@ void main() {
         (409, 'CHIP_DEBT', RoomFailure.entryRefused, 4),
         (409, 'PRIVATE_LOSS_LIMIT', RoomFailure.entryRefused, 4),
         (503, 'NOT_AVAILABLE', RoomFailure.entryRefused, 4),
-        (409, 'SEATED', RoomFailure.seated, 4),
-        (503, 'ROOM_BUSY', RoomFailure.roomBusy, 4),
+        (409, 'SEATED', RoomFailure.seated, 5),
+        (503, 'ROOM_BUSY', RoomFailure.roomBusy, 5),
       ]) {
         rig.rest.on('POST $_room/start/confirm', refusal(status, code));
         expect(await store.confirmStart('s1'), isFalse, reason: code);
@@ -486,8 +486,19 @@ void main() {
     },
   );
 
-  test('troca de conta descarta tudo e a resposta antiga', () async {
+  test('troca de conta descarta tudo, a resposta antiga e _shownNotice', () async {
     await rig.enter();
+    rig.rest.on(
+      'GET $_room/current',
+      RestResponse(200, {
+        ..._json(version: 3),
+        'notice': {'code': 'START_EXPIRED', 'version': 3},
+      }),
+    );
+    await store.refresh();
+    expect(store.takeNotice()?.code, 'START_EXPIRED');
+    expect(store.takeNotice(), isNull);
+
     final oldRoom = Completer<RestResponse>();
     final oldInvites = Completer<RestResponse>();
     rig.rest
@@ -508,6 +519,17 @@ void main() {
     expect(now.pendingEntry, isNull);
     expect(now.busy, isFalse);
     expect(now.ready, isTrue);
+
+    // APP-T7-02: aviso de mesma sala/versão volta a ser entregue após troca de conta.
+    rig.rest.on(
+      'GET $_room/current',
+      RestResponse(200, {
+        ..._json(version: 3),
+        'notice': {'code': 'START_EXPIRED', 'version': 3},
+      }),
+    );
+    await store.refresh();
+    expect(store.takeNotice()?.code, 'START_EXPIRED');
   });
 
   test('ignora só versão menor na mesma sala', () async {
@@ -598,6 +620,21 @@ void main() {
     expect(await store.setFillWithBots(true), isFalse);
     expect(failure(), RoomFailure.notHost);
     expect(state().room!.requireValue!.youAreHost, isFalse);
+
+    // APP-T7-07: 409 SEATED dentro de uma sala relê GET /current.
+    rig.rest
+      ..on('POST $_room/leave', refusal(409, 'SEATED'))
+      ..on(
+        'GET $_room/current',
+        RestResponse(200, {
+          ..._json(host: false, version: 2),
+          'phase': 'playing',
+          'match': {'tableId': 'tbl_p', 'seated': true},
+        }),
+      );
+    expect(await store.leave(), isFalse);
+    expect(failure(), RoomFailure.seated);
+    expect(state().room!.requireValue!.match?.seated, isTrue);
 
     rig.rest.on('POST $_room', noNetwork);
     await store.create();

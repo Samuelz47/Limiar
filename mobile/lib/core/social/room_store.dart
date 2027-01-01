@@ -228,6 +228,7 @@ class RoomStore extends Notifier<RoomState> {
       _resetRetry();
       _operation = null;
       _invitesRead = null;
+      _shownNotice = ('', 0);
       _epoch = Object();
       state = RoomState(ready: account.ready);
     } else if (state.ready != account.ready) {
@@ -560,7 +561,9 @@ class RoomStore extends Notifier<RoomState> {
         // a sala mudou por baixo: outro anfitrião, tirado dela ou encerrada
         if (error.failure == RoomFailure.notHost ||
             error.failure == RoomFailure.roomChanged ||
-            error.failure == RoomFailure.alreadyInRoom) {
+            error.failure == RoomFailure.alreadyInRoom ||
+            (error.failure == RoomFailure.seated &&
+                state.room?.value != null)) {
           await _readRoom(api, isCurrent);
         }
       }
