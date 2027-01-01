@@ -23,7 +23,7 @@ public sealed class SnapshotBuilder(Projector projector, IClock clock)
     /// thread da mesa</b> (<see cref="TableActor.InvokeAsync{T}"/>): a versão do snapshot é a do último lote já
     /// entregue ao dispatcher.
     /// </summary>
-    public OutboundFrame? Build(TableActorState table, string tier, int seat, string playerId)
+    public OutboundFrame? Build(TableActorState table, string tier, int seat, string playerId, bool privateTable = false)
     {
         ArgumentNullException.ThrowIfNull(table);
         if (seat is < 0 or >= Engine.Hand.HandRules.SeatCount
@@ -32,19 +32,19 @@ public sealed class SnapshotBuilder(Projector projector, IClock clock)
             || occupant.Status == Engine.Table.SeatStatus.Leaving)
             return null;
 
-        return _projector.ProjectSnapshot(table, tier, seat, _clock.NowMs);
+        return _projector.ProjectSnapshot(table, tier, seat, _clock.NowMs, privateTable);
     }
 
     /// <summary>
     /// Lê o snapshot pela fila da mesa (ack do <c>Resync</c>). <c>null</c> se o assento não é mais dele ou a mesa fechou. É
     /// pedido de cliente: acima do teto da fila, <see cref="TableBusyException"/> (P-03 b).
     /// </summary>
-    public async Task<OutboundFrame?> ReadAsync(TableActor actor, string tier, int seat, string playerId)
+    public async Task<OutboundFrame?> ReadAsync(TableActor actor, string tier, int seat, string playerId, bool privateTable = false)
     {
         ArgumentNullException.ThrowIfNull(actor);
         try
         {
-            return await actor.InvokeFromClientAsync(playerId, state => Build(state, tier, seat, playerId)).ConfigureAwait(false);
+            return await actor.InvokeFromClientAsync(playerId, state => Build(state, tier, seat, playerId, privateTable)).ConfigureAwait(false);
         }
         catch (ObjectDisposedException)
         {

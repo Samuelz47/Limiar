@@ -53,12 +53,17 @@ public static class ErrorCodes
     public const string InvalidAmount = "INVALID_AMOUNT";
     public const string RateLimited = "RATE_LIMITED";
     public const string ClientOutdated = "CLIENT_OUTDATED";
+    public const string EntryNotAllowed = "ENTRY_NOT_ALLOWED";
+    public const string StoreAccountRequired = "STORE_ACCOUNT_REQUIRED";
+    public const string ChipDebt = "CHIP_DEBT";
+    public const string PrivateLossLimit = "PRIVATE_LOSS_LIMIT";
     public const string ServerDraining = "SERVER_DRAINING";
 
     public static IReadOnlyList<string> All { get; } =
     [
         NotSeated, AlreadySeated, InsufficientBalance, InvalidBuyIn, WrongPhase, NotYourTurn,
-        StaleTurn, IllegalAction, InvalidAmount, RateLimited, ClientOutdated, ServerDraining,
+        StaleTurn, IllegalAction, InvalidAmount, RateLimited, ClientOutdated,
+        EntryNotAllowed, StoreAccountRequired, ChipDebt, PrivateLossLimit, ServerDraining,
     ];
 }
 
