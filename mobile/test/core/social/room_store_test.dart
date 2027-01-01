@@ -19,12 +19,20 @@ const _noContent = RestResponse(204, null);
 Map<String, Object?> _json({
   String id = 'room',
   bool host = true,
+  int version = 1,
   bool bots = false,
   bool canStart = false,
   int minHumans = 4,
   List<String> members = const ['m1'],
 }) => {
   'roomId': id,
+  'yourMemberId': host ? 'm1' : 'm2',
+  'version': version,
+  'refreshAfterMs': 5000,
+  'blockedPresent': 0,
+  'tier': 'rookie',
+  'buyIn': 200,
+  'link': null,
   'youAreHost': host,
   'fillWithBots': bots,
   'minHumans': minHumans,
@@ -110,13 +118,14 @@ void main() {
           _json(
             bots: true,
             minHumans: 7,
+            version: 2,
             canStart: true,
             members: ['m1', 'm2'],
           ),
         ),
       )
       ..on('POST $_room/kick', _noContent)
-      ..on('GET $_room/current', RestResponse(200, _json()))
+      ..on('GET $_room/current', RestResponse(200, _json(version: 3)))
       ..on('POST $_room/leave', _noContent);
     expect(await store.create(), isTrue);
     expect(rig.rest.requests.last.body, {'fillWithBots': false});
@@ -132,7 +141,7 @@ void main() {
     expect(await store.leave(), isTrue);
     expect(state().room!.requireValue, isNull);
     // quem saiu ainda pode ser bloqueado ou denunciado
-    expect(state().seenMembers.keys, ['m1', 'm2']);
+    expect(state().seenMembers.keys, ['m2']);
   });
 
   test(
@@ -154,8 +163,17 @@ void main() {
           'POST $_room/link',
           const RestResponse(200, {'code': _code, 'expiresAt': 7}),
         )
-        ..on('GET $_room/current', RestResponse(200, _json()))
-        ..on('GET $_room/current', RestResponse(200, _json(host: false)));
+        ..on(
+          'GET $_room/current',
+          RestResponse(200, {
+            ..._json(version: 4),
+            'link': {'code': _code, 'expiresAt': 7},
+          }),
+        )
+        ..on(
+          'GET $_room/current',
+          RestResponse(200, _json(host: false, version: 5)),
+        );
       await store.create();
       expect((await store.createLink())!.code, _code);
       await store.createLink();
@@ -332,6 +350,67 @@ void main() {
     expect(now.ready, isTrue);
   });
 
+  test('ignora só versão menor na mesma sala', () async {
+    await rig.enter();
+    for (final version in [3, 2]) {
+      rig.rest.on(
+        'GET $_room/current',
+        RestResponse(200, _json(version: version)),
+      );
+    }
+    await store.refresh();
+    final first = state().room;
+    await store.refresh();
+    expect(state().room, same(first));
+    rig.rest.on('GET $_room/current', RestResponse(200, _json(id: 'outra')));
+    await store.refresh();
+    expect(state().room!.requireValue!.roomId, 'outra');
+  });
+
+  test('current antigo não desfaz troca de link com a mesma versão', () async {
+    await rig.enter();
+    final delayed = Completer<RestResponse>();
+    rig.rest
+      ..on('POST $_room', RestResponse(201, _json()))
+      ..on('GET $_room/current', delayed.future)
+      ..on(
+        'POST $_room/link',
+        const RestResponse(200, {'code': _code, 'expiresAt': 7}),
+      )
+      ..on('GET $_room/current', RestResponse(200, _json()));
+    await store.create();
+    final reading = store.refresh();
+    await pump();
+    expect(rig.rest.to('GET $_room/current'), hasLength(1));
+    expect((await store.createLink())?.code, _code);
+    delayed.complete(RestResponse(200, _json()));
+    await reading;
+    expect(state().link?.code, _code);
+    expect(state().readError, isNull);
+    // Uma leitura iniciada depois da ação pode informar que o link expirou.
+    await store.refresh();
+    expect(state().link, isNull);
+  });
+
+  test('só 404 NOT_FOUND confirma ausência em current', () async {
+    await rig.enter();
+    rig.rest
+      ..on('GET $_room/current', RestResponse(200, _json()))
+      ..on('GET $_room/current', refusal(404, 'OTHER'))
+      ..on('GET $_room/current', const RestResponse(404, null))
+      ..on('GET $_room/current', refusal(404, 'NOT_FOUND'));
+    await store.refresh();
+    await store.refresh();
+    expect(state().readError?.failure, RoomFailure.server);
+    expect(state().room!.requireValue, isNotNull);
+    await store.refresh();
+    expect(state().confirmedOutside, isFalse);
+    expect(state().readError?.failure, RoomFailure.disabled);
+    expect(state().invites!.requireValue, isNull);
+    await store.refresh();
+    expect(state().confirmedOutside, isTrue);
+  });
+
   test('erros tipados; NOT_HOST relê a sala', () async {
     await rig.enter();
     for (final (status, code, expected) in [
@@ -344,6 +423,8 @@ void main() {
       (404, 'NOT_FOUND', RoomFailure.notFound),
       (429, 'RATE_LIMITED', RoomFailure.rateLimited),
       (400, 'INVALID_REQUEST', RoomFailure.invalidRequest),
+      (503, 'ROOM_BUSY', RoomFailure.roomBusy),
+      (503, 'ROOMS_FULL', RoomFailure.roomsFull),
       (500, 'X', RoomFailure.server),
     ]) {
       rig.rest.defaults['GET $_room/current'] = const RestResponse(404, null);
@@ -363,10 +444,72 @@ void main() {
     expect(failure(), RoomFailure.network);
   });
 
+  for (final (received, expected) in [
+    (0, 2000),
+    (1, 2000),
+    (1 << 54, 60000),
+    (86400000, 60000),
+  ]) {
+    test('SEC-S1-158: limita intervalo $received antes de Duration', () {
+      final data = WaitingRoom.fromJson(_json()..['refreshAfterMs'] = received);
+      expect(data.refreshAfterMs, expected);
+    });
+  }
+  test(
+    'SEC-S1-162: leitura atrasada depois de sair não restaura sala',
+    () async {
+      await rig.enter();
+      final slow = Completer<RestResponse>();
+      rig.rest
+        ..on('POST $_room', RestResponse(201, _json()))
+        ..on('GET $_room/current', slow.future)
+        ..on('POST $_room/leave', _noContent);
+      await store.create();
+      final reading = store.refresh();
+      await pump();
+      expect(rig.rest.to('GET $_room/current'), hasLength(1));
+      expect(await store.leave(), isTrue);
+      slow.complete(RestResponse(200, _json()));
+      await reading;
+      expect(state().confirmedOutside, isTrue);
+    },
+  );
+  test(
+    'SEC-S1-162: participante descarta link e erros de current preservam sala',
+    () async {
+      await rig.enter();
+      const route = 'GET $_room/current';
+      rig.rest.on(
+        route,
+        RestResponse(
+          200,
+          _json(host: false)..['link'] = {'code': _code, 'expiresAt': 9},
+        ),
+      );
+      await store.refresh();
+      expect(state().room!.requireValue!.link, isNull);
+      expect(state().link, isNull);
+      final before = state().room;
+      for (final (response, error) in [
+        (refusal(503, 'ROOM_BUSY'), RoomFailure.roomBusy),
+        (refusal(503, 'ROOMS_FULL'), RoomFailure.roomsFull),
+        (const RestResponse(200, {'members': false}), RoomFailure.server),
+      ]) {
+        rig.rest.on(route, response);
+        await store.refresh();
+        expect(state().readError?.failure, error);
+        expect(state().room, same(before));
+        expect(state().confirmedOutside, isFalse);
+      }
+    },
+  );
+
   test('resposta fora do contrato é recusada', () {
     for (final broken in <Object?>[
       null,
       <Object?>[],
+      _json()..remove('yourMemberId'),
+      _json()..['refreshAfterMs'] = '5',
       _json()..remove('canStart'),
       _json()..['minHumans'] = '4',
       _json()..['members'] = [<String, Object?>{}],

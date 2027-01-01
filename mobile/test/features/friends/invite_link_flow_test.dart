@@ -60,8 +60,41 @@ class _FakeLinkPlatform implements InviteLinkPlatform {
 }
 
 class _FakeSocialAndRoomServer extends FakeSocialServer {
+  Map<String, dynamic> activeRoom() => <String, dynamic>{
+    'roomId': 'room-1',
+    'yourMemberId': 'm2',
+    'version': 1,
+    'refreshAfterMs': 5000,
+    'blockedPresent': 0,
+    'tier': 'rookie',
+    'buyIn': 200,
+    'link': null,
+    'youAreHost': false,
+    'fillWithBots': false,
+    'minHumans': 4,
+    'canStart': false,
+    'startBlockedReason': 'NOT_AVAILABLE',
+    'expiresAt': DateTime(2027, 1, 1).millisecondsSinceEpoch,
+    'members': <Map<String, Object?>>[
+      <String, Object?>{
+        'memberId': 'm1',
+        'nickname': 'Anfitriao',
+        'avatarSku': 'avatar_owl',
+        'isHost': true,
+      },
+      <String, Object?>{
+        'memberId': 'm2',
+        'nickname': 'Corvo',
+        'avatarSku': 'avatar_cat',
+        'isHost': false,
+      },
+    ],
+  };
+
   bool roomsEnabled = true;
   int failInvites = 0;
+  bool offline = false;
+  int currentCalls = 0;
   int invitesCalls = 0;
   int previewCalls = 0;
   int joinCalls = 0;
@@ -88,6 +121,8 @@ class _FakeSocialAndRoomServer extends FakeSocialServer {
       requests.add(r);
       if (!enabled || !roomsEnabled) return const RestResponse(404, null);
       if (r.path == '/api/rooms/private/current') {
+        currentCalls++;
+        if (offline) throw const RestNetworkException('offline');
         return currentRoom == null
             ? const RestResponse(404, <String, dynamic>{
                 'error': {'code': 'NOT_FOUND'},
@@ -108,29 +143,7 @@ class _FakeSocialAndRoomServer extends FakeSocialServer {
       }
       if (r.path == '/api/rooms/private/join') {
         joinCalls++;
-        currentRoom = <String, dynamic>{
-          'roomId': 'room-1',
-          'youAreHost': false,
-          'fillWithBots': false,
-          'minHumans': 4,
-          'canStart': false,
-          'startBlockedReason': 'NOT_AVAILABLE',
-          'expiresAt': DateTime(2027, 1, 1).millisecondsSinceEpoch,
-          'members': <Map<String, Object?>>[
-            <String, Object?>{
-              'memberId': 'm1',
-              'nickname': 'Anfitriao',
-              'avatarSku': 'avatar_owl',
-              'isHost': true,
-            },
-            <String, Object?>{
-              'memberId': 'm2',
-              'nickname': 'Corvo',
-              'avatarSku': 'avatar_cat',
-              'isHost': false,
-            },
-          ],
-        };
+        currentRoom = activeRoom();
         return RestResponse(200, currentRoom);
       }
     }
@@ -431,6 +444,125 @@ void main() {
     await settle(tester);
     expect(find.text('Pedir amizade?'), findsNothing);
     expect(server.friendRequestCalls, 0);
+  });
+
+  testWidgets('SEC-S1-147: link na abertura a frio respeita sala existente', (tester) async {
+    await setup(tester, initialLink: _roomLink2);
+    server.currentRoom = server.activeRoom();
+    await pumpFlow(tester);
+    expect(find.text('Amigos'), findsOneWidget);
+    expect(find.text('Jogar com amigos'), findsNothing);
+    expect(find.text('Sala de espera'), findsNothing);
+    expect(find.text('Confirmar entrada'), findsNothing);
+    expect(server.previewCalls, 0);
+    expect(server.joinCalls, 0);
+  });
+
+  for (final newLink in [true, false]) {
+    testWidgets('SEC-S1-161: tenta current uma vez após erro, novo link $newLink', (tester) async {
+      await setup(tester, initialLink: _roomLink1);
+      server.offline = true;
+      await pumpFlow(tester);
+      expect(server.currentCalls, 1);
+      expect(find.text('Confirmar entrada'), findsNothing);
+      server.offline = false;
+      if (newLink) {
+        links.emit(_roomLink2);
+      } else {
+        await tester.tap(find.text('Loja'));
+        await settle(tester);
+        await tester.tap(backButton());
+      }
+      await settle(tester);
+      expect(server.currentCalls, 2);
+      expect(find.text('Ver sala'), findsOneWidget);
+      expect(server.previewCalls, 0);
+    });
+  }
+
+  for (final gesture in [true, false]) {
+    testWidgets('SEC-S1-162: link frio com sala, voltar por gesto $gesture', (tester) async {
+      await setup(tester, initialLink: _roomLink2);
+      server.currentRoom = server.activeRoom();
+      await pumpFlow(tester);
+      await tester.tap(find.text('Amigos'));
+      await settle(tester);
+      await tester.tap(find.text('Jogar com amigos'));
+      await settle(tester);
+      expect(find.text('Sala de espera'), findsOneWidget);
+      for (var i = 0; i < 2; i++) {
+        if (gesture) {
+          await tester.binding.handlePopRoute();
+        } else {
+          await tester.tap(backButton());
+        }
+        await settle(tester);
+        expect(find.text('Sala de espera'), findsNothing);
+      }
+      expect(find.text('Jogar com amigos'), findsNothing);
+      expect(find.text('Amigos'), findsOneWidget);
+      expect(server.previewCalls, 0);
+      expect(server.currentRoom, isNotNull);
+    });
+  }
+
+  Future<void> pendingRoom(WidgetTester tester) async {
+    await setup(tester, initialLink: _roomLink1);
+    await pumpFlow(tester);
+    await tester.tap(find.text('Ver sala'));
+    await settle(tester);
+    await tester.tap(find.text('Aceitar'));
+    await settle(tester);
+    links.emit(_roomLink2);
+    await settle(tester);
+    expect(find.text('Sala de espera'), findsOneWidget);
+  }
+
+  testWidgets('SEC-S1-147: voltar até o lobby com link pendente', (
+    tester,
+  ) async {
+    await pendingRoom(tester);
+    await tester.tap(backButton());
+    await settle(tester);
+    expect(find.text('Jogar com amigos'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.text('Jogar com amigos'), findsNothing);
+    expect(find.text('Sala de espera'), findsNothing);
+    expect(server.currentRoom, isNotNull);
+    expect(server.previewCalls, 1);
+  });
+
+  testWidgets('SEC-S1-148: link de amizade não fecha a sala após falha de rede', (tester) async {
+    await pendingRoom(tester);
+    server.offline = true;
+    await tester.ensureVisible(find.text('Atualizar'));
+    await tester.tap(find.text('Atualizar'));
+    await settle(tester);
+    links.emit(_friendLinkSlash);
+    await settle(tester);
+    expect(find.text('Sala de espera'), findsOneWidget);
+    expect(find.text('Pedir amizade?'), findsNothing);
+    expect(server.friendRequestCalls, 0);
+  });
+
+  testWidgets('SEC-S1-148: queda de rede não libera link pendente', (
+    tester,
+  ) async {
+    await pendingRoom(tester);
+    server.offline = true;
+    await tester.ensureVisible(find.text('Atualizar'));
+    await tester.tap(find.text('Atualizar'));
+    await settle(tester);
+    expect(find.text('Confirmar entrada'), findsNothing);
+    expect(find.text('Sala de espera'), findsOneWidget);
+    server.offline = false;
+    server.currentRoom = null;
+    await tester.ensureVisible(find.text('Atualizar'));
+    await tester.tap(find.text('Atualizar'));
+    await settle(tester);
+    expect(find.text('Ver sala'), findsOneWidget);
+    expect(server.previewCalls, 1);
   });
 
   testWidgets('SEC-S1-144: link de outra sala não cobre a sala de espera; aparece ao sair', (

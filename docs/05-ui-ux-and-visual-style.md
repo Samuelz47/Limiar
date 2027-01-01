@@ -877,6 +877,15 @@ Contrato: `03` §3.10. A tela mostra o que o `GET /api/friends` devolveu e manda
 - **Compartilhar:** folha do sistema pelo canal próprio `limiar/share` (`text`: abre com o texto e responde se abriu), sem pacote. Se não abrir, o link vai para a área de transferência, com aviso.
 - **Ícone:** `clareira/amigos.png`, arte aprovada pelo PO, 64 × 64 px como os outros.
 
+### 4.13 Sala de espera (P-971, D-331)
+
+Em Amigos, **Jogar com amigos** aparece quando as salas estão disponíveis. A sala usa o cenário, a barra de voltar, os painéis e os retratos da Clareira. O conteúdo rola em telas pequenas e com texto ampliado.
+
+- **Entrada.** Criar, convidar, consultar um link externo, entrar e sair exigem toque. Antes de aceitar, o jogador vê que a espera não desconta fichas e que todos na sala veem nick e avatar. Se o servidor pedir, há uma segunda confirmação para entrar com alguém bloqueado.
+- **Sala.** A faixa, a entrada, os bots e o mínimo de pessoas vêm da sala (`03` §3.11). “Você” identifica `yourMemberId`. Os demais têm ações de bloquear e denunciar. Só o anfitrião pode tirar alguém, convidar ou ver o link ativo. O aviso de bloqueados mostra a quantidade de `blockedPresent`, sem identificar ninguém.
+- **Atualização.** Com a sala visível em primeiro plano, o app relê `current` no intervalo de `refreshAfterMs`, uma leitura por vez. Na mesma sala, o app descarta versões menores. Com versão igual, atualiza também nick, avatar e a quantidade de bloqueados. Uma ação do jogador invalida a leitura que já estava em andamento. O intervalo fica entre 2 e 60 segundos e dobra a cada falha até 60 segundos, voltando ao normal no sucesso. Com `429`, espera 60 segundos mesmo ao retomar o app e, com sessão indisponível, pausa as leituras automáticas. Falha na leitura mantém a sala com aviso e permite atualizar no toque. “Sala ocupada” permite tentar de novo e “Todas as salas estão ocupadas” orienta a tentar mais tarde.
+- **Voltar** fecha a parte aberta e permite voltar a Amigos e ao lobby sem sair da sala. Outro link de sala recebido do sistema espera a saída confirmada (`leave` com sucesso ou `current` com `404 NOT_FOUND`). Um `404` vazio indica recurso desligado.
+
 ---
 
 ## 5. Game feel e movimento
@@ -1034,3 +1043,4 @@ Ajustes: "Som" liga/desliga tudo (no sheet aberto pela engrenagem da mesa ou do 
 | 2026-12-31 | D-323 | §4.2 e §4.12: Perfil na Clareira, compartilhamento por QR e seção Conta e privacidade (S1-T19) | Dev Full Stack (prévia aprovada pelo PO) |
 | 2026-12-31 | D-327 | §4.3 (P-835): o ID Apple `6854238569` entra no texto e nos comandos, e o release de produção recusa outro `APP_STORE_ID` | Dev Full Stack |
 | 2026-12-31 | D-328 | §4.12: ler QR dentro do app (câmera só no toque, só links do Limiar); a notificação de convite usa a silhueta do ícone do app no Android (S1-T17) | Dev Full Stack (decisão do PO) |
+| 2026-12-31 | D-331 | §4.13 (P-971) Sala de espera na Clareira, atualização pelo servidor e navegação com link pendente | Dev Full Stack |

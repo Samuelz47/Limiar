@@ -10,7 +10,8 @@ public sealed record SocialLimits(int Friends = 100, int Outgoing = 20, int Inco
 
 public sealed record NicknameInfo(string? Nickname, long? NextChangeAt);
 public sealed record Friend(Guid FriendId, string? Nickname, string AvatarSku, long Since, string? PreviousNickname,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Muted);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Muted,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Online = null);
 public sealed record IncomingRequest(Guid RequestId, string? Nickname, string AvatarSku, bool SimilarToFriend, long CreatedAt);
 public sealed record OutgoingRequest(Guid RequestId, long CreatedAt, long ExpiresAt);
 public sealed record Block(Guid BlockId, string? Nickname, long Since);
@@ -170,7 +171,7 @@ public sealed partial class PgSocialStore(NpgsqlDataSource db, SocialLimits limi
         throw new InvalidOperationException("Não foi possível gerar um código de amigo.");
     }
 
-    public async Task<FriendList?> ListAsync(Guid user, CancellationToken ct)
+    public async Task<FriendList?> ListAsync(Guid user, CancellationToken ct, Func<Guid, bool?>? readPresence = null)
     {
         await using var conn = await db.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
@@ -181,7 +182,7 @@ public sealed partial class PgSocialStore(NpgsqlDataSource db, SocialLimits limi
             SELECT f.id, u.nickname, coalesce(c.sku, 'avatar_fox'), f.created_at,
                    CASE WHEN u.previous_nickname_until > @now AND f.created_at <= u.previous_nickname_until - @duration
                         THEN u.previous_nickname END,
-                   EXISTS (SELECT FROM social_mutes m WHERE m.owner = @u AND m.peer = u.id)
+                   EXISTS (SELECT FROM social_mutes m WHERE m.owner = @u AND m.peer = u.id), u.id
               FROM friendships f JOIN users u ON u.id = CASE WHEN f.first_user = @u THEN f.second_user ELSE f.first_user END
               LEFT JOIN user_equipped e ON e.user_id = u.id LEFT JOIN cosmetics c ON c.id = e.avatar_id
              WHERE @u IN (f.first_user, f.second_user) AND u.status = 'active' ORDER BY f.created_at, f.id;
@@ -197,7 +198,9 @@ public sealed partial class PgSocialStore(NpgsqlDataSource db, SocialLimits limi
         await using (var r = await cmd.ExecuteReaderAsync(ct))
         {
             string? Nick(int i) => r.IsDBNull(i) ? null : r.GetString(i);
-            while (await r.ReadAsync(ct)) list.Friends.Add(new(r.GetGuid(0), Nick(1), r.GetString(2), Millis(r, 3), Nick(4), limits.Rooms ? r.GetBoolean(5) : null));
+            while (await r.ReadAsync(ct))
+                list.Friends.Add(new(r.GetGuid(0), Nick(1), r.GetString(2), Millis(r, 3), Nick(4),
+                    limits.Rooms ? r.GetBoolean(5) : null, readPresence?.Invoke(r.GetGuid(6))));
             var names = list.Friends.Where(f => f.Nickname != null).Select(f => policy.SimilarityKey(f.Nickname!)).ToHashSet();
             await r.NextResultAsync(ct);
             while (await r.ReadAsync(ct))
