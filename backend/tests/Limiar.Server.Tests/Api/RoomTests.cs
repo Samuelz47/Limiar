@@ -565,7 +565,7 @@ public sealed partial class RoomTests(PgContainerFixture pg) : IAsyncLifetime
         await Ok(a, blocks, new { memberId = idB, report = "offensive_name" }, "204");
         Assert.Equal("Bravo", (await Get(a, "/api/friends")).GetProperty("blocked")[0].GetProperty("nickname").GetString());
 
-        await _db.ExecAsync($"UPDATE room_encounters SET expires_at = '{_s.Time.GetUtcNow():O}' WHERE owner = '{b.UserId}'");
+        await _db.ExecAsync($"UPDATE room_encounters SET expires_at = '{_s.Time.GetUtcNow().AddSeconds(-1):O}' WHERE owner = '{b.UserId}'");
         await Ok(b, blocks, new { memberId = idA }, "404 NOT_FOUND");
     }
 
