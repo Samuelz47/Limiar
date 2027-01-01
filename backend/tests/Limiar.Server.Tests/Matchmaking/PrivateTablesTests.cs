@@ -793,6 +793,128 @@ public sealed class PrivateTablesTests
         Assert.False(PrivateBotNames.Collides("Rafa27", "Rafa", policy));
     }
 
+    /// <summary>
+    /// SEC-S1-187: assento retido por recompra incerta (<c>slot.Retained</c> com <c>Retention.Removal</c>) é rastreado por
+    /// <c>IsBusy</c>, <c>IsAtAnyTable</c> e <c>IsQuarantined</c> antes e depois de <c>SeatFreed</c>, e só solta quando o estorno termina.
+    /// </summary>
+    [Fact]
+    public async Task SEC_S1_187_retained_seat_with_pending_removal_blocks_reentry_and_tracks_IsBusy_until_resolved()
+    {
+        UncertainRebuyLeaveWallet? wallet = null;
+        await using var h = new MatchmakerHarness(
+            seed: 187,
+            privateTables: DefaultPrivate,
+            configureWallet: o => { o.CheckPrivateStart = _ => null; o.CheckPrivateRebuy = (_, _, _) => null; },
+            wrapWallet: inner => wallet = new UncertainRebuyLeaveWallet(inner));
+        h.HumansPlay = false;
+
+        // Mesa pública com 2 humanos em WaitingForPlayers (antes da 1ª mão iniciar).
+        var aId = Guid.NewGuid();
+        var bId = Guid.NewGuid();
+        var a = h.User(aId.ToString("D"), balance: 1_000);
+        var b = h.User(bId.ToString("D"), balance: 1_000);
+        Assert.True((await h.Matchmaker.JoinAsync(new JoinRequest(a, "rookie", 200))).Ok);
+        Assert.True((await h.Matchmaker.JoinAsync(new JoinRequest(b, "rookie", 200))).Ok);
+        var tableId = h.Registry.Tables.Single().TableId;
+
+        // Dispara recompra incerta no assento de A em WaitingForPlayers (3 falhas em TopUpAsync; RevertTopUpAsync bloqueado).
+        wallet!.ThrowTopUp = true;
+        wallet.ThrowRevert = true;
+        var rebuy = await h.Matchmaker.RebuyAsync(a.UserId, 100, Guid.NewGuid());
+        Assert.Equal(ErrorCodes.ServerDraining, rebuy.ErrorCode);
+        Assert.Equal(1, h.Matchmaker.RetainedSeats);
+
+        // Avança até a mão começar (InHand), para PlayerRemoved ocorrer antes de SeatFreed.
+        await h.AdvanceUntilAsync(() => h.StateOf(tableId).Phase == TablePhase.InHand);
+
+        // A sai no meio da mão: Registry.Unassign roda, retention.Removal é gravado, e SeatFreed ainda não aconteceu!
+        Assert.True((await h.Matchmaker.LeaveAsync(a.UserId)).Ok);
+        await h.SettleAsync();
+        Assert.False(h.Registry.TryGetSeat(a.UserId, out _));
+        Assert.Equal(TablePhase.InHand, h.StateOf(tableId).Phase); // antes de SeatFreed
+
+        // Antes de SeatFreed: IsBusy == true, entrada pública dá ALREADY_SEATED e privada dá START_FAILED sem tocar no banco.
+        Assert.True(h.Matchmaker.IsBusy(aId));
+        Assert.Equal(ErrorCodes.AlreadySeated, (await h.Matchmaker.JoinAsync(new JoinRequest(a, "rookie", 200))).ErrorCode);
+        var others = Enumerable.Range(0, 3).Select(_ => Guid.NewGuid()).ToArray();
+        foreach (var o in others) h.User(o.ToString("D"), balance: 1_000);
+        var groupCallsBefore = wallet.GroupBuyInCalls;
+        Assert.Equal(PrivateStartResult.Failed, await h.Matchmaker.StartAsync(MakeStart([aId, .. others])));
+        Assert.Equal(groupCallsBefore, wallet.GroupBuyInCalls);
+
+        // Avança até o fim da mão (SeatFreed transforma assento em Quarantined, ainda aguardando estorno da retenção).
+        h.HumansPlay = true;
+        await h.AdvanceUntilAsync(() => h.StateOf(tableId).Phase != TablePhase.InHand);
+        Assert.True(h.Matchmaker.IsBusy(aId));
+        Assert.Equal(ErrorCodes.AlreadySeated, (await h.Matchmaker.JoinAsync(new JoinRequest(a, "rookie", 200))).ErrorCode);
+        Assert.Equal(PrivateStartResult.Failed, await h.Matchmaker.StartAsync(MakeStart([aId, .. others])));
+        Assert.Equal(groupCallsBefore, wallet.GroupBuyInCalls);
+
+        // Libera o estorno da retenção: cash-out pendente executa e IsBusy volta a false.
+        wallet.ThrowRevert = false;
+        await h.AdvanceUntilAsync(() => h.Matchmaker.RetainedSeats == 0);
+        await h.SettleAsync();
+        Assert.False(h.Matchmaker.IsBusy(aId));
+        Assert.Equal(h.Granted, h.ChipsInSystem);
+    }
+
+    /// <summary>
+    /// SEC-S1-188: (a) <c>start.TableId.Length &gt; 16</c> é recusado antes de tocar no banco;
+    /// (b) aborto no <c>seat == 0</c> de <c>SeatHumanAsync</c> com estorno em quarentena remove a mesa vazia de <c>TableRegistry</c>
+    /// mantendo a quarentena e o estorno até concluir.
+    /// </summary>
+    [Fact]
+    public async Task SEC_S1_188_long_table_id_rejected_before_db_and_seat0_abort_removes_empty_table_from_registry()
+    {
+        UncertainRebuyLeaveWallet? wallet = null;
+        MatchmakerHarness? harnessRef = null;
+        await using var h = new MatchmakerHarness(
+            seed: 188,
+            privateTables: DefaultPrivate,
+            configureWallet: o => o.CheckPrivateStart = _ => null,
+            wrapWallet: inner => wallet = new UncertainRebuyLeaveWallet(inner));
+        harnessRef = h;
+
+        var ids = Enumerable.Range(0, 4).Select(_ => Guid.NewGuid()).ToArray();
+        foreach (var id in ids) h.User(id.ToString("D"), balance: 1_000);
+
+        // (a) TableId com 17 caracteres: recusado antes de BuyInGroupAsync, 0 quarentenas, 0 mesas.
+        var longStart = MakeStart(ids, tableId: "t1234567890123456");
+        Assert.Equal(17, longStart.TableId.Length);
+        Assert.Equal(PrivateStartResult.Failed, await h.Matchmaker.StartAsync(longStart));
+        Assert.Equal(0, wallet!.GroupBuyInCalls);
+        Assert.Equal(0, h.Matchmaker.QuarantinedSeats);
+        Assert.Empty(h.Registry.Tables);
+
+        // (b) Aborto no seat == 0: fecha o ator recém-criado durante BuyInGroupAsync e bloqueia CashOutAsync (estorno vai para quarentena).
+        var targetTableId = PrivateStart.NewTableId();
+        wallet.ThrowCashOut = true;
+        wallet.OnAfterGroupBuyIn = tid =>
+        {
+            if (tid == targetTableId && harnessRef!.Registry.TryGetTable(tid, out var reg))
+                reg.Actor.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        };
+
+        var res = await h.Matchmaker.StartAsync(MakeStart(ids, tableId: targetTableId));
+        Assert.Equal(PrivateStartResult.Failed, res);
+
+        // Mesa vazia foi removida do TableRegistry, mas os 4 assentos seguem em quarentena até o estorno concluir!
+        Assert.False(h.Registry.TryGetTable(targetTableId, out _));
+        Assert.Equal(4, h.Matchmaker.QuarantinedSeats);
+        foreach (var id in ids) Assert.True(h.Matchmaker.IsBusy(id));
+
+        // Libera CashOutAsync: estornos concluem, quarentena zera e fichas conservam 100%.
+        wallet.ThrowCashOut = false;
+        await h.AdvanceUntilAsync(() => h.Matchmaker.QuarantinedSeats == 0);
+        await h.SettleAsync();
+        foreach (var id in ids)
+        {
+            Assert.False(h.Matchmaker.IsBusy(id));
+            Assert.Equal(1_000, await h.Wallet.GetBalanceAsync(id.ToString("D")));
+        }
+        Assert.Equal(h.Granted, h.ChipsInSystem);
+    }
+
     private static async Task WaitForAsync(Func<bool> cond)
     {
         var limit = DateTime.UtcNow.AddSeconds(5);
@@ -819,6 +941,42 @@ public sealed class PrivateTablesTests
         public ValueTask<WalletResult?> FindTopUpAsync(TopUpRequest request, CancellationToken ct = default) => inner.FindTopUpAsync(request, ct);
         public ValueTask<WalletResult> RevertTopUpAsync(TopUpRequest original, string refusalCode, CancellationToken ct = default) => inner.RevertTopUpAsync(original, refusalCode, ct);
         public ValueTask<WalletResult> CashOutAsync(CashOutRequest request, CancellationToken ct = default) => inner.CashOutAsync(request, ct);
+        public ValueTask<long> GetTableNetAsync(string tableId, CancellationToken ct = default) => inner.GetTableNetAsync(tableId, ct);
+        public ValueTask<TableLedgerAudit> AuditTableAsync(string tableId, CancellationToken ct = default) => inner.AuditTableAsync(tableId, ct);
+    }
+
+    private sealed class UncertainRebuyLeaveWallet(IWalletService inner) : IWalletService
+    {
+        public bool ThrowTopUp { get; set; }
+        public bool ThrowRevert { get; set; }
+        public bool ThrowCashOut { get; set; }
+        public int GroupBuyInCalls { get; private set; }
+        public Action<string>? OnAfterGroupBuyIn { get; set; }
+
+        public ValueTask<long> GetBalanceAsync(string userId, CancellationToken ct = default) => inner.GetBalanceAsync(userId, ct);
+        public ValueTask<long> GetHouseBalanceAsync(string tier, CancellationToken ct = default) => inner.GetHouseBalanceAsync(tier, ct);
+        public ValueTask<WalletResult> BuyInAsync(BuyInRequest request, CancellationToken ct = default) => inner.BuyInAsync(request, ct);
+        public async ValueTask<PrivateEntryRefusal?> BuyInGroupAsync(PrivateStart start, string tier, long amount, CancellationToken ct = default)
+        {
+            GroupBuyInCalls++;
+            var r = await inner.BuyInGroupAsync(start, tier, amount, ct);
+            OnAfterGroupBuyIn?.Invoke(start.TableId);
+            return r;
+        }
+        public async ValueTask<WalletResult> TopUpAsync(TopUpRequest request, CancellationToken ct = default)
+        {
+            if (ThrowTopUp)
+            {
+                await inner.TopUpAsync(request, ct); // grava no ledger e perde resposta (P-94)
+                throw new InvalidOperationException("simulação de queda após commit do top-up");
+            }
+            return await inner.TopUpAsync(request, ct);
+        }
+        public ValueTask<WalletResult?> FindTopUpAsync(TopUpRequest request, CancellationToken ct = default) => inner.FindTopUpAsync(request, ct);
+        public ValueTask<WalletResult> RevertTopUpAsync(TopUpRequest original, string refusalCode, CancellationToken ct = default) =>
+            ThrowRevert ? throw new InvalidOperationException("carteira indisponível no estorno") : inner.RevertTopUpAsync(original, refusalCode, ct);
+        public ValueTask<WalletResult> CashOutAsync(CashOutRequest request, CancellationToken ct = default) =>
+            ThrowCashOut ? throw new InvalidOperationException("carteira indisponível no cash-out") : inner.CashOutAsync(request, ct);
         public ValueTask<long> GetTableNetAsync(string tableId, CancellationToken ct = default) => inner.GetTableNetAsync(tableId, ct);
         public ValueTask<TableLedgerAudit> AuditTableAsync(string tableId, CancellationToken ct = default) => inner.AuditTableAsync(tableId, ct);
     }

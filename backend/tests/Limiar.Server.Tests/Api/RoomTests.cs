@@ -31,6 +31,9 @@ public sealed partial class RoomTests(PgContainerFixture pg) : IAsyncLifetime
         public readonly StoreApp Base;
         public readonly WebApplicationFactory<Program> App;
 
+        public Server(TimerTimeProvider time, StoreApp baseApp, WebApplicationFactory<Program> app) =>
+            (Time, Base, App) = (time, baseApp, app);
+
         public Server(string cs, DateTimeOffset now, params (string Key, string Value)[] options)
         {
             Time = new(now);
@@ -190,6 +193,7 @@ public sealed partial class RoomTests(PgContainerFixture pg) : IAsyncLifetime
         {
             ("POST", Room), ("GET", Room + "/current"), ("POST", Room + "/options"), ("POST", Room + "/leave"), ("POST", Room + "/link"),
             ("POST", Room + "/link/cancel"), ("POST", Room + "/preview"), ("POST", Room + "/join"), ("POST", Room + "/kick"),
+            ("POST", Room + "/start"), ("POST", Room + "/start/confirm"), ("POST", Room + "/start/cancel"),
             ("POST", Room + "/invites"), ("GET", "/api/invites"), ("POST", "/api/invites/accept"), ("POST", "/api/invites/decline"),
             ("POST", "/api/friends/mute"), ("GET", "/api/me/push"), ("PUT", "/api/me/push"), ("PUT", "/api/me/push/invites"), ("POST", "/api/me/push/remove"),
         })
@@ -205,7 +209,13 @@ public sealed partial class RoomTests(PgContainerFixture pg) : IAsyncLifetime
         var (a, b) = (await Player("Alfa"), await Player("Bravo"));
         var room = await Create(a);
         Assert.Equal(["roomId", "youAreHost", "fillWithBots", "minHumans", "canStart", "startBlockedReason", "members", "expiresAt", "yourMemberId",
-            "version", "refreshAfterMs", "blockedPresent", "link", "tier", "buyIn"], room.EnumerateObject().Select(x => x.Name));
+            "version", "refreshAfterMs", "blockedPresent", "link", "tier", "buyIn", "phase", "start", "match", "yourEntry", "notice"],
+            room.EnumerateObject().Select(x => x.Name));
+        Assert.Equal("waiting", room.GetProperty("phase").GetString());
+        Assert.Equal(JsonValueKind.Null, room.GetProperty("start").ValueKind);
+        Assert.Equal(JsonValueKind.Null, room.GetProperty("match").ValueKind);
+        Assert.Equal(JsonValueKind.Null, room.GetProperty("yourEntry").ValueKind);
+        Assert.Equal(JsonValueKind.Null, room.GetProperty("notice").ValueKind);
         Assert.Equal(("rookie", 200), (room.GetProperty("tier").GetString(), room.GetProperty("buyIn").GetInt32()));
         Assert.Equal(JsonValueKind.Null, room.GetProperty("link").ValueKind);
         Assert.Equal(_s.Time.GetUtcNow().AddMinutes(10).ToUnixTimeMilliseconds(), room.GetProperty("expiresAt").GetInt64());

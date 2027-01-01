@@ -13,6 +13,8 @@ internal static class RoomEndpoints
     private const int MaxTokenBodyBytes = 8192;
 
     private sealed record Options(bool FillWithBots);
+    private sealed record StartRequest(int Version);
+    private sealed record StartIdRequest(Guid StartId);
     private sealed record CodeRequest(string Code);
     private sealed record Join(string Code, bool ConfirmBlocked = false);
     private sealed record Kick(Guid MemberId);
@@ -53,6 +55,15 @@ internal static class RoomEndpoints
             .WithMetadata(new TryRoomCode()).RequireUtf8Charset();
         room.MapPost("/kick", (HttpContext http, WaitingRooms rooms, CancellationToken ct) =>
             With<Kick>(http, ct, async (me, req) => Reply((await rooms.KickAsync(me, req.MemberId, ct)).Status, Results.NoContent)))
+            .RequireUtf8Charset();
+        room.MapPost("/start", (HttpContext http, WaitingRooms rooms, CancellationToken ct) =>
+            With<StartRequest>(http, ct, async (me, req) => ReplyStart(await rooms.StartMatchAsync(me, req.Version, ct))))
+            .RequireUtf8Charset();
+        room.MapPost("/start/confirm", (HttpContext http, WaitingRooms rooms, CancellationToken ct) =>
+            With<StartIdRequest>(http, ct, async (me, req) => ReplyStart(await rooms.ConfirmStartAsync(me, req.StartId, ct))))
+            .RequireUtf8Charset();
+        room.MapPost("/start/cancel", (HttpContext http, WaitingRooms rooms, CancellationToken ct) =>
+            With<StartIdRequest>(http, ct, async (me, req) => Reply(await rooms.CancelStartAsync(me, req.StartId, ct), Results.NoContent)))
             .RequireUtf8Charset();
         room.MapPost("/invites", (HttpContext http, WaitingRooms rooms, RoomInvitePush push, CancellationToken ct) =>
             With<Invite>(http, ct, async (me, req) =>
@@ -119,7 +130,9 @@ internal static class RoomEndpoints
     /// <summary>Sem aparelho no JWT (token de tester) não há como garantir "um aparelho, uma conta" na sala.</summary>
     private static RoomCaller? Caller(HttpContext http) =>
         TryUser(http, out var user) && http.User.FindFirst(HubClaims.DeviceHash)?.Value is { Length: 2 * SHA256.HashSizeInBytes } device
-            && device.All(char.IsAsciiHexDigit) ? new RoomCaller(user, device.ToUpperInvariant()) : null;
+            && device.All(char.IsAsciiHexDigit)
+            ? new RoomCaller(user, device.ToUpperInvariant(), Auth.GuestAuthService.IpKeys(http.Connection.RemoteIpAddress).Network)
+            : null;
 
     /// <summary>Código malformado não existe em sala nenhuma: a mesma resposta de código errado.</summary>
     private static string CodeOf(string raw) => SocialEndpoints.Code(raw) ?? "";
@@ -140,11 +153,25 @@ internal static class RoomEndpoints
 
     private static IResult Reply<T>((RoomStatus Status, T? Value) r) where T : class => Reply(r.Status, () => Results.Ok(r.Value));
 
+    private static IResult ReplyStart((RoomStartFailure? Error, RoomView? Room) r) =>
+        r.Error is null ? Results.Ok(r.Room) : r.Error.Status == RoomStatus.PrivateLossLimit
+            ? Results.Json(new
+            {
+                error = new { code = "PRIVATE_LOSS_LIMIT", message = "Você atingiu o limite de perda em 24 h na sala de amigos." },
+                limit = r.Error.Limit,
+                retryAt = r.Error.RetryAt,
+            }, statusCode: 409)
+            : Reply(r.Error.Status, Results.NoContent);
+
     private static IResult Reply(RoomStatus status, Func<IResult> ok) => status switch
     {
         RoomStatus.Ok => ok(),
         RoomStatus.Suspended => SocialEndpoints.Suspended(),
         RoomStatus.NotFound => ErrorResult(404, "NOT_FOUND", "Esta sala ou este convite acabou."),
+        RoomStatus.LeftForTable => Results.Json(new
+        {
+            error = new { code = "NOT_FOUND", message = "Você saiu da sala porque entrou em uma mesa.", reason = "LEFT_FOR_TABLE" },
+        }, statusCode: 404),
         RoomStatus.AlreadyInRoom => ErrorResult(409, "ALREADY_IN_ROOM", "Você já está em uma sala."),
         RoomStatus.Seated => ErrorResult(409, "SEATED", "Saia da mesa primeiro."),
         RoomStatus.NotHost => ErrorResult(409, "NOT_HOST", "Só o anfitrião pode fazer isso."),
@@ -153,8 +180,19 @@ internal static class RoomEndpoints
         RoomStatus.RulesRequired => ErrorResult(409, "RULES_REQUIRED", "Aceite as regras de conduta."),
         RoomStatus.SameDevice => ErrorResult(409, "SAME_DEVICE", "Outra conta deste aparelho já está na sala."),
         RoomStatus.BlockedPresent => ErrorResult(409, "BLOCKED_PRESENT", "Há na sala alguém que você bloqueou."),
+        RoomStatus.RoomChanged => ErrorResult(409, "ROOM_CHANGED", "A sala mudou. Confira quem está nela e tente de novo."),
+        RoomStatus.NotEnoughPeople => ErrorResult(409, "NOT_ENOUGH_PEOPLE", "Ainda faltam pessoas para começar."),
+        RoomStatus.StartFailed => ErrorResult(409, "START_FAILED", "Não deu para começar agora."),
+        RoomStatus.StartOver => ErrorResult(409, "START_OVER", "Esta confirmação já terminou."),
+        RoomStatus.MatchInProgress => ErrorResult(409, "MATCH_IN_PROGRESS", "Há uma partida em andamento."),
+        RoomStatus.InsufficientBalance => ErrorResult(402, "INSUFFICIENT_BALANCE", "Você não tem 200 fichas."),
+        RoomStatus.StoreAccountRequired => ErrorResult(403, "STORE_ACCOUNT_REQUIRED", "Salve sua conta no Google ou na Apple para jogar entre amigos."),
+        RoomStatus.ChipDebt => ErrorResult(409, "CHIP_DEBT", "Você tem dívida de fichas em aberto."),
+        RoomStatus.EntryNotAllowed => ErrorResult(403, "ENTRY_NOT_ALLOWED", "Você não pode entrar nesta partida agora."),
         RoomStatus.RateLimited => ErrorResult(429, "RATE_LIMITED", "Muitas tentativas. Tente mais tarde."),
         RoomStatus.NoRoomLeft => ErrorResult(503, "ROOMS_FULL", "Muitas salas abertas agora. Tente mais tarde."),
+        RoomStatus.NotAvailable => ErrorResult(503, "NOT_AVAILABLE", "A partida privada não está disponível agora."),
+        RoomStatus.RoomBusy => ErrorResult(503, "ROOM_BUSY", "Não deu agora. Tente de novo."),
         _ => SocialEndpoints.Unauthorized(),
     };
 }

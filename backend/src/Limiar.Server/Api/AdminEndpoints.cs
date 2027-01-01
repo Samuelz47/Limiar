@@ -1,6 +1,8 @@
 using System.Net;
 using Limiar.Server.Hubs;
 using Limiar.Server.Matchmaking;
+using Limiar.Server.Security.Jobs;
+using Limiar.Server.Social;
 using Limiar.Server.Tables;
 
 namespace Limiar.Server.Api;
@@ -20,20 +22,41 @@ public static class AdminEndpoints
             IsLocal(ctx.HttpContext.Connection.RemoteIpAddress) ? await next(ctx) : Results.NotFound());
 
         // Deploy sem perder fichas: sem novos assentos, mesas encerram no próximo HandCleanup (cash-out de todos).
-        admin.MapPost("/drain", async (Matchmaker matchmaker, ConnectionRegistry connections) =>
+        admin.MapPost("/drain", async (Matchmaker matchmaker, ConnectionRegistry connections, IServiceProvider sp) =>
         {
             var tables = await matchmaker.DrainAsync();
+            if (sp.GetService<WaitingRooms>() is { } rooms) await rooms.CancelConfirmingRoundsAsync();
             var notified = connections.BroadcastNotice(DrainCode, DrainMessage);
             return Results.Ok(new { draining = true, tables, notified });
         });
 
         // Contadores da reação à INV-02 fora do processo (04 A7.4, P-150): só números, nenhum dado de jogador.
-        admin.MapGet("/integrity", (Matchmaker matchmaker, TableRegistry tables) => Results.Ok(IntegritySnapshot.Read(matchmaker, tables)));
+        // 03 §3.12.8 / SEC-S1-204: expõe privateBankNetToday quando o store de segurança (PostgreSQL) está registrado, sem falhar fora disso.
+        admin.MapGet("/integrity", async (Matchmaker matchmaker, TableRegistry tables, IServiceProvider sp, CancellationToken ct) =>
+        {
+            var privateBankNetToday = 0L;
+            if (sp.GetService<PgSecurityJobStore>() is { } jobs)
+            {
+                try
+                {
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(2));
+                    var today = DateOnly.FromDateTime((sp.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow().UtcDateTime);
+                    privateBankNetToday = await jobs.ReadPrivateBankNetAsync(today, timeout.Token);
+                }
+                catch (Exception) when (!ct.IsCancellationRequested)
+                {
+                    // Nunca derruba /admin/integrity: os contadores em memória precisam sair mesmo se o banco falhar (SEC-R137-03).
+                }
+            }
+            return Results.Ok(IntegritySnapshot.Read(matchmaker, tables, privateBankNetToday));
+        });
 
         // Parada e retomada das partidas privadas (03 §3.12.7, C11): só loopback, sem tocar mesas públicas.
-        admin.MapPost("/private-tables/stop", async (IPrivateTables privateTables) =>
+        admin.MapPost("/private-tables/stop", async (IPrivateTables privateTables, IServiceProvider sp) =>
         {
             var tables = await privateTables.StopAsync();
+            if (sp.GetService<WaitingRooms>() is { } rooms) await rooms.CancelConfirmingRoundsAsync();
             return Results.Ok(new { stopped = true, tables });
         });
         admin.MapPost("/private-tables/resume", (IPrivateTables privateTables) =>
@@ -85,12 +108,13 @@ public sealed record IntegritySnapshot(
     long BootedAtMs,
     long LongHeldSeats,
     int PrivateTables = 0,
-    bool PrivateTablesStopped = false)
+    bool PrivateTablesStopped = false,
+    long PrivateBankNetToday = 0)
 {
-    public static IntegritySnapshot Read(Matchmaker m, TableRegistry tables) => new(
+    public static IntegritySnapshot Read(Matchmaker m, TableRegistry tables, long privateBankNetToday = 0) => new(
         tables.Tables.Sum(t => t.Actor.ConservationViolations),
         m.LedgerViolations, m.CashOutRefusals, m.SuspendedTables, m.CashOutReplays,
         m.UncertainRebuys, m.UncertainBuyIns, m.QuarantinedSeats, m.RetainedSeats, m.IsDraining,
         m.ConservationViolations, m.StartedAtMs, m.LongHeldSeats,
-        m.Status.Tables, m.Status.Stopped);
+        m.Status.Tables, m.Status.Stopped, privateBankNetToday);
 }

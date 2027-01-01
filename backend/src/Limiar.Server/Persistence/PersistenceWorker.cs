@@ -1,4 +1,6 @@
 using System.Threading.Channels;
+using Limiar.Server.Purchases;
+using Limiar.Server.Security.Jobs;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -9,7 +11,8 @@ namespace Limiar.Server.Persistence;
 
 /// <summary>Uma mão encerrada para o <c>hand_history</c> (03 §5). <c>SummaryJson</c> contém cartas: só servidor (04 A1).</summary>
 public sealed record HandRecord(
-    Guid HandId, string TableId, string Tier, long HandNumber, int LimitValue, long StartedAtMs, long EndedAtMs, string SummaryJson);
+    Guid HandId, string TableId, string Tier, long HandNumber, int LimitValue, long StartedAtMs, long EndedAtMs, string SummaryJson,
+    bool IsPrivate = false);
 
 /// <summary>
 /// <c>PersistenceWorker</c> (03 §1, §5 regra 2, D-051): grava o <c>hand_history</c> fora do loop do Matchmaker e da
@@ -131,21 +134,109 @@ public sealed class PersistenceWorker : BackgroundService
 
     private async Task WriteAsync(List<HandRecord> batch, CancellationToken ct)
     {
-        await using var cmd = _ds.CreateCommand("""
-            INSERT INTO hand_history (hand_id, table_id, tier, hand_number, limit_value, started_at, ended_at, summary)
-            SELECT h, t, r::room_tier, n, l, to_timestamp(s / 1000.0), to_timestamp(e / 1000.0), j::jsonb
-            FROM unnest($1::uuid[], $2::varchar[], $3::text[], $4::bigint[], $5::smallint[], $6::bigint[], $7::bigint[], $8::text[])
-                 AS x(h, t, r, n, l, s, e, j)
+        await using var conn = await _ds.OpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var tx = await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
+
+        var inserted = new HashSet<Guid>();
+        await using (var cmd = new NpgsqlCommand("""
+            INSERT INTO hand_history (hand_id, table_id, tier, hand_number, limit_value, started_at, ended_at, summary, is_private)
+            SELECT h, t, r::room_tier, n, l, to_timestamp(s / 1000.0), to_timestamp(e / 1000.0), j::jsonb, p
+            FROM unnest($1::uuid[], $2::varchar[], $3::text[], $4::bigint[], $5::smallint[], $6::bigint[], $7::bigint[], $8::text[], $9::boolean[])
+                 AS x(h, t, r, n, l, s, e, j, p)
             ON CONFLICT (hand_id) DO NOTHING
-            """);
-        cmd.Parameters.Add(new NpgsqlParameter<Guid[]> { TypedValue = [.. batch.Select(b => b.HandId)] });
-        cmd.Parameters.Add(new NpgsqlParameter<string[]> { TypedValue = [.. batch.Select(b => b.TableId)] });
-        cmd.Parameters.Add(new NpgsqlParameter<string[]> { TypedValue = [.. batch.Select(b => b.Tier)], NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text });
-        cmd.Parameters.Add(new NpgsqlParameter<long[]> { TypedValue = [.. batch.Select(b => b.HandNumber)] });
-        cmd.Parameters.Add(new NpgsqlParameter<short[]> { TypedValue = [.. batch.Select(b => checked((short)b.LimitValue))] });
-        cmd.Parameters.Add(new NpgsqlParameter<long[]> { TypedValue = [.. batch.Select(b => b.StartedAtMs)] });
-        cmd.Parameters.Add(new NpgsqlParameter<long[]> { TypedValue = [.. batch.Select(b => b.EndedAtMs)] });
-        cmd.Parameters.Add(new NpgsqlParameter<string[]> { TypedValue = [.. batch.Select(b => b.SummaryJson)], NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text });
-        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            RETURNING hand_id
+            """, conn, tx))
+        {
+            cmd.Parameters.Add(new NpgsqlParameter<Guid[]> { TypedValue = [.. batch.Select(b => b.HandId)] });
+            cmd.Parameters.Add(new NpgsqlParameter<string[]> { TypedValue = [.. batch.Select(b => b.TableId)] });
+            cmd.Parameters.Add(new NpgsqlParameter<string[]> { TypedValue = [.. batch.Select(b => b.Tier)], NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text });
+            cmd.Parameters.Add(new NpgsqlParameter<long[]> { TypedValue = [.. batch.Select(b => b.HandNumber)] });
+            cmd.Parameters.Add(new NpgsqlParameter<short[]> { TypedValue = [.. batch.Select(b => checked((short)b.LimitValue))] });
+            cmd.Parameters.Add(new NpgsqlParameter<long[]> { TypedValue = [.. batch.Select(b => b.StartedAtMs)] });
+            cmd.Parameters.Add(new NpgsqlParameter<long[]> { TypedValue = [.. batch.Select(b => b.EndedAtMs)] });
+            cmd.Parameters.Add(new NpgsqlParameter<string[]> { TypedValue = [.. batch.Select(b => b.SummaryJson)], NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text });
+            cmd.Parameters.Add(new NpgsqlParameter<bool[]> { TypedValue = [.. batch.Select(b => b.IsPrivate)] });
+            await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            while (await r.ReadAsync(ct).ConfigureAwait(false)) inserted.Add(r.GetGuid(0));
+        }
+
+        // 03 §3.12.8 / SEC-S1-183: pré-agrega o lote das mãos privadas que entraram de fato antes do UPSERT (evita 21000).
+        if (inserted.Count > 0 && batch.Exists(b => b.IsPrivate))
+        {
+            var pairs = new Dictionary<(DateOnly Day, Guid Low, Guid High), (int Hands, long LowToHigh, long HighToLow)>();
+            var bots = new Dictionary<(DateOnly Day, Guid User), (int Hands, long Net)>();
+
+            foreach (var b in batch)
+            {
+                if (!b.IsPrivate || !inserted.Remove(b.HandId)) continue;
+                if (HandNets.Read(b.HandId, b.SummaryJson) is not { } nets) continue;
+                var flows = HandFlows.Of(nets);
+                var day = DateOnly.FromDateTime(DateTimeOffset.FromUnixTimeMilliseconds(b.EndedAtMs).UtcDateTime);
+
+                foreach (var ((from, to), chips) in flows.Pairs)
+                {
+                    var lowFirst = string.CompareOrdinal(from.ToString("D"), to.ToString("D")) < 0;
+                    var key = lowFirst ? (day, from, to) : (day, to, from);
+                    var prev = pairs.GetValueOrDefault(key);
+                    pairs[key] = lowFirst
+                        ? (prev.Hands + 1, prev.LowToHigh + chips, prev.HighToLow)
+                        : (prev.Hands + 1, prev.LowToHigh, prev.HighToLow + chips);
+                }
+                foreach (var (user, net) in flows.VsBots)
+                {
+                    var key = (day, user);
+                    var prev = bots.GetValueOrDefault(key);
+                    bots[key] = (prev.Hands + 1, prev.Net + net);
+                }
+            }
+
+            if (pairs.Count > 0)
+            {
+                var ordered = pairs.OrderBy(p => p.Key.Day)
+                    .ThenBy(p => p.Key.Low.ToString("D"), StringComparer.Ordinal)
+                    .ThenBy(p => p.Key.High.ToString("D"), StringComparer.Ordinal).ToArray();
+                await using var cmd = new NpgsqlCommand("""
+                    INSERT INTO private_pair_daily (day_utc, user_low, user_high, hands, flow_low_to_high, flow_high_to_low)
+                    SELECT d, l, h, c, lh, hl
+                    FROM unnest($1::date[], $2::uuid[], $3::uuid[], $4::integer[], $5::bigint[], $6::bigint[])
+                         AS x(d, l, h, c, lh, hl)
+                    ON CONFLICT (day_utc, user_low, user_high) DO UPDATE SET
+                        hands = private_pair_daily.hands + EXCLUDED.hands,
+                        flow_low_to_high = private_pair_daily.flow_low_to_high + EXCLUDED.flow_low_to_high,
+                        flow_high_to_low = private_pair_daily.flow_high_to_low + EXCLUDED.flow_high_to_low,
+                        updated_at = now()
+                    """, conn, tx);
+                cmd.Parameters.Add(new NpgsqlParameter<DateOnly[]> { TypedValue = [.. ordered.Select(x => x.Key.Day)] });
+                cmd.Parameters.Add(new NpgsqlParameter<Guid[]> { TypedValue = [.. ordered.Select(x => x.Key.Low)] });
+                cmd.Parameters.Add(new NpgsqlParameter<Guid[]> { TypedValue = [.. ordered.Select(x => x.Key.High)] });
+                cmd.Parameters.Add(new NpgsqlParameter<int[]> { TypedValue = [.. ordered.Select(x => x.Value.Hands)] });
+                cmd.Parameters.Add(new NpgsqlParameter<long[]> { TypedValue = [.. ordered.Select(x => x.Value.LowToHigh)] });
+                cmd.Parameters.Add(new NpgsqlParameter<long[]> { TypedValue = [.. ordered.Select(x => x.Value.HighToLow)] });
+                await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+
+            if (bots.Count > 0)
+            {
+                var ordered = bots.OrderBy(b => b.Key.Day)
+                    .ThenBy(b => b.Key.User.ToString("D"), StringComparer.Ordinal).ToArray();
+                await using var cmd = new NpgsqlCommand("""
+                    INSERT INTO private_bot_daily (day_utc, user_id, hands, net_vs_bots)
+                    SELECT d, u, c, n
+                    FROM unnest($1::date[], $2::uuid[], $3::integer[], $4::bigint[])
+                         AS x(d, u, c, n)
+                    ON CONFLICT (day_utc, user_id) DO UPDATE SET
+                        hands = private_bot_daily.hands + EXCLUDED.hands,
+                        net_vs_bots = private_bot_daily.net_vs_bots + EXCLUDED.net_vs_bots,
+                        updated_at = now()
+                    """, conn, tx);
+                cmd.Parameters.Add(new NpgsqlParameter<DateOnly[]> { TypedValue = [.. ordered.Select(x => x.Key.Day)] });
+                cmd.Parameters.Add(new NpgsqlParameter<Guid[]> { TypedValue = [.. ordered.Select(x => x.Key.User)] });
+                cmd.Parameters.Add(new NpgsqlParameter<int[]> { TypedValue = [.. ordered.Select(x => x.Value.Hands)] });
+                cmd.Parameters.Add(new NpgsqlParameter<long[]> { TypedValue = [.. ordered.Select(x => x.Value.Net)] });
+                await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+        }
+
+        await tx.CommitAsync(ct).ConfigureAwait(false);
     }
 }

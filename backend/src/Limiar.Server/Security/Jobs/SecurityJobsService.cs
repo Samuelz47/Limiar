@@ -26,7 +26,8 @@ public sealed partial class SecurityJobsService(
     StrengthWeights weights,
     TimeProvider time,
     ILogger<SecurityJobsService>? log = null,
-    TransferSuspect? transfers = null) : BackgroundService
+    TransferSuspect? transfers = null,
+    PrivateSignalOptions? privateSignals = null) : BackgroundService
 {
     private readonly ILogger _log = (ILogger?)log ?? NullLogger.Instance;
     private DateTimeOffset _ssvWindowStart = time.GetUtcNow();
@@ -67,6 +68,16 @@ public sealed partial class SecurityJobsService(
 
         if (transfers is not null) candidates.AddRange(await transfers.FindAsync(now, null, ct)); // repasse de ficha comprada (M4-T39)
 
+        if (privateSignals is not null)
+        {
+            var privateHands = await store.ReadPrivateHandsAsync(now - PrivateMatchRules.Week, now, (id, ex) =>
+            {
+                bad++;
+                BadSummary(_log, id, ex.GetType().Name);
+            }, ct);
+            candidates.AddRange(PrivateMatchRules.Find(privateHands, now, privateSignals));
+        }
+
         var window = ssv.Drain();
         var ssvFlags = SsvSignalCollector.ToFlags(window, _ssvWindowStart, now).ToList();
         candidates.AddRange(ssvFlags);
@@ -79,6 +90,28 @@ public sealed partial class SecurityJobsService(
             throw;
         }
         _ssvWindowStart = now;
+
+        if (privateSignals is not null)
+        {
+            var today = DateOnly.FromDateTime(now.UtcDateTime);
+            var bankNet = await store.ReadPrivateBankNetAsync(today, ct);
+            if (-bankNet >= privateSignals.BankDailyLossAlert)
+            {
+                var bankFlag = new FlagCandidate(PrivateMatchRules.BankLoss, null, $"bank:{today:yyyy-MM-dd}", TimeSpan.FromHours(24),
+                    new Dictionary<string, object?>
+                    {
+                        ["rule"] = "03 §3.12.8 resultado da banca privada",
+                        ["dayUtc"] = today.ToString("yyyy-MM-dd"),
+                        ["bankNet"] = bankNet,
+                        ["bankLoss"] = -bankNet,
+                        ["limit"] = privateSignals.BankDailyLossAlert,
+                    });
+                var bankInserted = await store.InsertNewAsync([bankFlag], now, ct);
+                inserted += bankInserted;
+                if (bankInserted > 0) PrivateBankDailyLoss(_log, today.ToString("yyyy-MM-dd"), bankNet, -bankNet, privateSignals.BankDailyLossAlert);
+            }
+        }
+
         RunCompleted(_log, hands.Count, candidates.Count, inserted);
         return new SecurityJobsRun(hands.Count, candidates.Count, inserted, bad);
     }
@@ -94,6 +127,10 @@ public sealed partial class SecurityJobsService(
     [LoggerMessage(EventId = 4303, EventName = "SecurityJobsBadSummary", Level = LogLevel.Warning,
         Message = "Jobs de 04 A5: resumo ilegível da mão {HandId} ({Error}); mão pulada")]
     private static partial void BadSummary(ILogger logger, Guid handId, string error);
+
+    [LoggerMessage(EventId = 4815, EventName = "PrivateBankDailyLoss", Level = LogLevel.Critical,
+        Message = "ALERTA BANCA PRIVADA: resultado em {DayUtc} chegou a {BankNet} fichas (perda de {BankLoss}, limite {Limit})")]
+    private static partial void PrivateBankDailyLoss(ILogger logger, string dayUtc, long bankNet, long bankLoss, long limit);
 }
 
 public static class SecurityJobsServiceCollectionExtensions
@@ -123,7 +160,8 @@ public static class SecurityJobsServiceCollectionExtensions
             sp.GetRequiredService<LimiarConfig>().Bots.Strength,
             sp.GetRequiredService<TimeProvider>(),
             sp.GetService<ILogger<SecurityJobsService>>(),
-            sp.GetService<TransferSuspect>()));
+            sp.GetService<TransferSuspect>(),
+            sp.GetService<PrivateSignalOptions>()));
         services.AddHostedService(sp => sp.GetRequiredService<SecurityJobsService>());
         return services;
     }

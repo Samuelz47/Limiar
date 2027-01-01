@@ -450,6 +450,17 @@ No `ci-backend`, a suíte .NET roda em dois runners com PostgreSQL próprio, usa
 
 O simulador e os dois roteiros de teste do deploy rodam em runners próprios ao mesmo tempo que a suíte. As cinco seeds rodam em sequência, com o teto individual, a comparação byte a byte e a rodada aleatória. O `ci-backend-ok` exige as duas partes, a conferência, a cobertura e o simulador quando há mudanças de servidor.
 
+### B3.5 Modo `private`: partida privada (PRV-28)
+```
+dotnet run --project backend/tests/Limiar.Simulator -c Release -- private duration --out duracao.json
+dotnet run --project backend/tests/Limiar.Simulator -c Release -- private cooperation --out cooperacao.json
+```
+- Experimento, **fora do CI** e dos critérios de B3.4. Sem a palavra `private`, o simulador é o de B3.1 a B3.4, sem mudança.
+- Joga partidas inteiras pelas regras de `03` §3.12.5 e §3.12.6, com `TableConfig(10, 200, 200)`, cota de bots (`MaxBotReplacements` 2, comparado com 0 e 4) e limite de perda de 1.200. As invariantes de B3.2 valem depois de cada comando, e a conservação é conferida no fim de cada partida. As projeções (INV-12) ficam atrás de `--projection-checks`.
+- `duration`: mãos e tempo até a partida acabar e resultado da banca. `cooperation`: o mesmo com o grupo vendo as cartas uns dos outros, em duas formas, comparado nas mesmas seeds.
+- Opções: `--matches` (partidas por seed, padrão 100), `--seeds` (padrão 7001 a 7010), `--max-hands`, `--bots`, `--out`, `--projection-checks`. Mesmas seeds → mesmo arquivo. Saída: 0 ok, 2 erro de uso; violação interrompe com erro.
+- **Agentes sintéticos** (os perfis de `bots.json`), sem saída voluntária, AFK, queda, suspensão ou parada; contas salvas, sem dívida e sem perda anterior. Não mede pessoas, quem joga melhor que os bots nem os sinais `private_*`. Relatório: `docs/qa/s1-t7-partida-privada.md`.
+
 ## B4. Carga e resiliência
 - Ferramenta: `Limiar.LoadTest` (console .NET com N clientes SignalR que jogam com `BotPolicy`).
 - Cenário: container `api` limitado a 900 MB, 1.000 conexões, 30 min, nas mesas que o matchmaker formar com a configuração de produção (com 1.000 humanos e `maxSeats` 6, são 167; não se exigem 250, P-129, D-225).
@@ -538,3 +549,4 @@ O simulador e os dois roteiros de teste do deploy rodam em runners próprios ao 
 | 2026-12-30 | D-305 | A2 e B1, B2 e B5. Privacidade da saída, resumo da mão, corridas e tempo de apresentação | Security e QA |
 | 2026-12-31 | D-332 | M4-T57: simulador, suíte .NET em duas partes e testes do deploy em paralelo, com inventário e cobertura consolidados | Dev Full Stack |
 | 2027-01-01 | D-334 | A1, A2.1, A2.3 e A5 (S1-T7; Security revisa antes do código): começo da partida privada, o que se deduz sobre bots nela (C8), contagem pública sem mesas privadas, os quatro sinais e, por decisão do PO, limite de perda, dívida e conta salva. Testes PRV-01 a PRV-30 em `03` §3.12.13. O veto continua | Dev Full Stack |
+| 2027-01-01 | D-334 | B3.5 nova: modo `private` do simulador (experimento de PRV-28, fora do CI) | QA & Balanceamento |

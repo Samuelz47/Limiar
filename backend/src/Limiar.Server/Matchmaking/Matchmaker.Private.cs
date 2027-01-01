@@ -110,6 +110,7 @@ public sealed partial class Matchmaker
             return new PrivateStartResult(PrivateStartCodes.NotAvailable);
 
         if (string.IsNullOrWhiteSpace(start.TableId)
+            || start.TableId.Length > 16
             || start.Players is null
             || start.Players.Count < 2
             || start.Players.Count > HandRules.SeatCount
@@ -240,9 +241,11 @@ public sealed partial class Matchmaker
             var sit = await SeatHumanAsync(slot, seat, playerId, players[seat], buyIn, privateTable: true).ConfigureAwait(false);
             if (sit is not { Ok: true })
             {
-                // Falha no meio depois do débito (03 §3.12.2): nenhuma mão começou (holdStart ativo); quem não sentou é estornado
-                // e quem já sentou sai com 200 pelo drain.
+                // Falha no meio depois do débito (03 §3.12.2, SEC-S1-188): nenhuma mão começou (holdStart ativo);
+                // quem não sentou é estornado e quem já sentou sai com 200 pelo drain.
                 slot.Closing = true;
+                if (seat == 0)
+                    _s.Registry.RemoveTable(slot.Id);
                 for (var k = seat; k < start.Players.Count; k++)
                     await RefundAsync(slot, k, reverts[k], "estorno do buy-in coletivo",
                         userId: players[k].UserId).ConfigureAwait(false);

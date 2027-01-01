@@ -188,8 +188,8 @@ since=$first
 logs_ok=1
 logs=$(bounded "${compose[@]}" logs --no-color --since "$since" api 2>&1) || {
   rc=$?; broken "docker compose logs: $(late $rc)${logs:0:200}"; logs_ok=0; logs=""; }
-ids=(4401 4402 4404 4405 4802 4804 4805 4806 4807 4808 4809 4810 4812)
-pattern='\[(4401|4402|4404|4405|4802|4804|4805|4806|4807|4808|4809|4810|4812)\]|"EventId":[[:space:]]*\{?[^,}]*\b(4401|4402|4404|4405|4802|4804|4805|4806|4807|4808|4809|4810|4812)\b'
+ids=(4401 4402 4404 4405 4802 4804 4805 4806 4807 4808 4809 4810 4812 4815)
+pattern='\[(4401|4402|4404|4405|4802|4804|4805|4806|4807|4808|4809|4810|4812|4815)\]|"EventId":[[:space:]]*\{?[^,}]*\b(4401|4402|4404|4405|4802|4804|4805|4806|4807|4808|4809|4810|4812|4815)\b'
 hits=$(grep -E "$pattern" <<<"$logs" || true)
 declare -A found=()
 for id in "${ids[@]}"; do
@@ -324,7 +324,8 @@ compose_msg() {
   for id in "${ids[@]}"; do [[ -n ${m_log[$id]:-} ]] && logs_part+="$id×${m_log[$id]} "; done
   for c in "${watched[@]}"; do [[ -n ${m_delta[$c]:-} ]] && counters_part+="$c=${m_val[$c]} (+${m_delta[$c]}) "; done
   [[ -n ${m_log[4405]:-} ]] && notes+="(4405: mesa travada, o Matchmaker está parado: grep 'ALERTA MESA TRAVADA') "
-  [[ $logs_part == *48[01][0-9]×* ]] && notes+="(48xx: compra de fichas, docs/03 §3.9.12: grep 'ALERTA COMPRA') "
+  [[ $logs_part =~ (480[2456789]|481[02])× ]] && notes+="(48xx: compra de fichas, docs/03 §3.9.12: grep 'ALERTA COMPRA') "
+  [[ -n ${m_log[4815]:-} ]] && notes+="(4815: resultado da banca privada passou do limite diário, docs/03 §3.12.8: grep 'ALERTA BANCA PRIVADA') "
   [[ -n ${m_delta[longHeldSeats]:-} ]] && notes+="(longHeldSeats: assento há mais de 5 min em quarentena ou retido, fichas do jogador esperando a carteira: grep 'SEC-M4L2-07') "
   (( m_unread )) && notes+="(contadores não lidos: /admin/integrity sem resposta) "
   (( m_corrupt )) && notes+="(havia alerta pendente ilegível: confira o log local de alertas) "
@@ -352,7 +353,7 @@ if [[ -e $pending ]]; then
   had_pending=1; m_late=1; parsed=0
   if [[ -f $pending && -r $pending ]]; then
     while IFS= read -r line || [[ -n $line ]]; do
-      if [[ $line =~ ^(4401|4402|4404|4405|4802|4804|4805|4806|4807|4808|4809|4810|4812)=([0-9]{1,12})$ ]]; then
+      if [[ $line =~ ^(4401|4402|4404|4405|4802|4804|4805|4806|4807|4808|4809|4810|4812|4815)=([0-9]{1,12})$ ]]; then
         m_log[${BASH_REMATCH[1]}]=$(( ${m_log[${BASH_REMATCH[1]}]:-0} + 10#${BASH_REMATCH[2]} )); parsed=1
       elif [[ $line =~ ^(ledgerViolations|cashOutRefusals|suspendedTables|cashOutReplays|conservationViolations|longHeldSeats)=([0-9]{1,18}):([0-9]{1,18})$ ]]; then
         m_val[${BASH_REMATCH[1]}]=$(( 10#${BASH_REMATCH[2]} )); m_delta[${BASH_REMATCH[1]}]=$(( 10#${BASH_REMATCH[3]} )); parsed=1

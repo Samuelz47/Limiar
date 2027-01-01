@@ -66,8 +66,9 @@ services:
       Purchases__Apple__KeyId: ${APPLE_PURCHASES_KEY_ID:-}
       Purchases__Apple__PrivateKey: ${APPLE_PURCHASES_PRIVATE_KEY:-}
       # Social (S1-T14, 03 §3.10): desligado por padrão. Ligado, exige o banco (sem LIMIAR_APP_PASSWORD a api não sobe).
-      # Social:PrivateTables:Enabled NÃO é repassado: a api recusa subir com ele. Limites vazios valem o padrão do servidor.
+      # Limites vazios valem o padrão do servidor.
       Social__Enabled: ${SOCIAL_ENABLED:-false}
+      Social__Rooms__Enabled: ${SOCIAL_ROOMS_ENABLED:-false}
       Social__Friends: ${SOCIAL_FRIENDS:-100}
       Social__Outgoing: ${SOCIAL_OUTGOING:-20}
       Social__Incoming: ${SOCIAL_INCOMING:-50}
@@ -79,6 +80,27 @@ services:
       Social__RequestsPerMinute: ${SOCIAL_REQUESTS_PER_MINUTE:-60}
       Social__SendsPerMinute: ${SOCIAL_SENDS_PER_MINUTE:-10}
       Social__SendsPerIpPerMinute: ${SOCIAL_SENDS_PER_IP_PER_MINUTE:-30}
+      # Partida privada com fichas (S1-T7b, 03 §3.12): DESLIGADA por padrão (veto do Security). Com ela ligada, a api só sobe em
+      # Development/Staging e sem credenciais de compra real; os limites de SecurityJobs__Private__* vêm só do .env (sem valores no git).
+      Social__PrivateTables__Enabled: ${SOCIAL_PRIVATE_TABLES_ENABLED:-false}
+      Social__PrivateTables__ConfirmSeconds: ${SOCIAL_PRIVATE_TABLES_CONFIRM_SECONDS:-45}
+      Social__PrivateTables__StallSeconds: ${SOCIAL_PRIVATE_TABLES_STALL_SECONDS:-15}
+      Social__PrivateTables__CheckSeconds: ${SOCIAL_PRIVATE_TABLES_CHECK_SECONDS:-30}
+      Social__PrivateTables__MaxTables: ${SOCIAL_PRIVATE_TABLES_MAX_TABLES:-50}
+      Social__PrivateTables__MaxBotReplacements: ${SOCIAL_PRIVATE_TABLES_MAX_BOT_REPLACEMENTS:-2}
+      Social__PrivateTables__DailyLossLimit: ${SOCIAL_PRIVATE_TABLES_DAILY_LOSS_LIMIT:-1200}
+      SecurityJobs__Private__Pair24hChips: ${SECURITY_JOBS_PRIVATE_PAIR_24H_CHIPS:-}
+      SecurityJobs__Private__Pair7dChips: ${SECURITY_JOBS_PRIVATE_PAIR_7D_CHIPS:-}
+      SecurityJobs__Private__AllInCount24h: ${SECURITY_JOBS_PRIVATE_ALL_IN_COUNT_24H:-}
+      SecurityJobs__Private__AllInChips24h: ${SECURITY_JOBS_PRIVATE_ALL_IN_CHIPS_24H:-}
+      SecurityJobs__Private__Split24hChips: ${SECURITY_JOBS_PRIVATE_SPLIT_24H_CHIPS:-}
+      SecurityJobs__Private__Chain24hChips: ${SECURITY_JOBS_PRIVATE_CHAIN_24H_CHIPS:-}
+      SecurityJobs__Private__BotBridge24hChips: ${SECURITY_JOBS_PRIVATE_BOT_BRIDGE_24H_CHIPS:-}
+      SecurityJobs__Private__BotGain24hChips: ${SECURITY_JOBS_PRIVATE_BOT_GAIN_24H_CHIPS:-}
+      SecurityJobs__Private__BotGain7dChips: ${SECURITY_JOBS_PRIVATE_BOT_GAIN_7D_CHIPS:-}
+      SecurityJobs__Private__PurchaseLossChips: ${SECURITY_JOBS_PRIVATE_PURCHASE_LOSS_CHIPS:-}
+      SecurityJobs__Private__PurchaseLossShare: ${SECURITY_JOBS_PRIVATE_PURCHASE_LOSS_SHARE:-}
+      SecurityJobs__Private__BankDailyLossAlert: ${SECURITY_JOBS_PRIVATE_BANK_DAILY_LOSS_ALERT:-}
       # Push de convite (S1-T14, 03 §3.11.3 e §3.11.4): desligado por padrão. Canal vazio = fechado; pela metade, a api NÃO
       # sobe, mesmo com PUSH_ENABLED=false. PUSH_DRY_RUN=true não entrega nada e a api recusa em Production. As duas chaves são
       # SEGREDO (base64), só pelo .env.

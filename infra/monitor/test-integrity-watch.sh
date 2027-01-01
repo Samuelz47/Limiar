@@ -81,6 +81,17 @@ check "T3 sem heartbeat no alerta" 0 "$(grep -c . "$t/pings" 2>/dev/null || echo
 reset; printf '%s\n' 'crit: Limiar.Purchases[4802]' '      ALERTA COMPRA: a compra 7 foi paga' 'crit: Limiar.Purchases[4812]' 'warn: Limiar.Purchases[4803]' 'info: Limiar.Purchases[4801]' > "$t/logs"
 check "T3c sai 1" 1 "$(run)"; check "T3c texto, sem o id da compra" 1 "$(grep -c '4802×1 4812×1 (48xx: compra de fichas' "$t/sent")"
 check "T3c nada do 4803 nem do 4801" 0 "$(grep -cE '4803|4801|compra 7' "$t/sent")"
+# T3d (S1-T7b, SEC-S1-178): alerta 4815 (resultado da banca privada) no console e no JSON, com pendente.
+reset; printf '%s\n' 'crit: Limiar.Server.Security.Jobs.SecurityJobsService[4815]' \
+  '      ALERTA BANCA PRIVADA: resultado em 2027-01-01 chegou a -5000 fichas' \
+  '{"EventId":4815,"LogLevel":"Critical","Message":"ALERTA BANCA PRIVADA"}' > "$t/logs"
+touch "$t/curl.fail"
+check "T3d 4815 sai 1" 1 "$(run)"; check "T3d 4815 fica pendente" 1 "$(grep -c '^4815=2$' "$t/state/pending")"
+rm "$t/curl.fail"; : > "$t/logs"; : > "$t/sent"
+check "T3d 4815 pendente reenviado" 1 "$(run)"
+check "T3d 4815 texto" 1 "$(grep -c '4815×2 (4815: resultado da banca privada' "$t/sent")"
+check "T3d 4815 não confunde com compra" 0 "$(grep -c 'compra de fichas' "$t/sent")"
+check "T3d 4815 sem valor de perda" 0 "$(grep -c -- '-5000' "$t/sent")"
 # T3b (P-362): 4405 (mesa travada) página, sem mesa no texto, e o pendente o guarda; 4406 (destravou) não.
 reset; printf '%s\n' 'crit: Limiar.Tables[4405]' '      ALERTA MESA TRAVADA mesa t1: aplicando' > "$t/logs"; touch "$t/curl.fail"
 check "T3b mesa travada: sai 1" 1 "$(run)"; rm "$t/curl.fail"; : > "$t/logs"; : > "$t/sent"
