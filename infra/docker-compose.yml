@@ -68,6 +68,7 @@ services:
       # Social (S1-T14, 03 §3.10): desligado por padrão. Ligado, exige o banco (sem LIMIAR_APP_PASSWORD a api não sobe).
       # Limites vazios valem o padrão do servidor.
       Social__Enabled: ${SOCIAL_ENABLED:-false}
+      Social__Rooms__Enabled: ${SOCIAL_ROOMS_ENABLED:-false}
       Social__Friends: ${SOCIAL_FRIENDS:-100}
       Social__Outgoing: ${SOCIAL_OUTGOING:-20}
       Social__Incoming: ${SOCIAL_INCOMING:-50}
