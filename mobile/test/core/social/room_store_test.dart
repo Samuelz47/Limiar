@@ -19,12 +19,20 @@ const _noContent = RestResponse(204, null);
 Map<String, Object?> _json({
   String id = 'room',
   bool host = true,
+  int version = 1,
   bool bots = false,
   bool canStart = false,
   int minHumans = 4,
   List<String> members = const ['m1'],
 }) => {
   'roomId': id,
+  'yourMemberId': host ? 'm1' : 'm2',
+  'version': version,
+  'refreshAfterMs': 5000,
+  'blockedPresent': 0,
+  'tier': 'rookie',
+  'buyIn': 200,
+  'link': null,
   'youAreHost': host,
   'fillWithBots': bots,
   'minHumans': minHumans,
@@ -110,13 +118,14 @@ void main() {
           _json(
             bots: true,
             minHumans: 7,
+            version: 2,
             canStart: true,
             members: ['m1', 'm2'],
           ),
         ),
       )
       ..on('POST $_room/kick', _noContent)
-      ..on('GET $_room/current', RestResponse(200, _json()))
+      ..on('GET $_room/current', RestResponse(200, _json(version: 3)))
       ..on('POST $_room/leave', _noContent);
     expect(await store.create(), isTrue);
     expect(rig.rest.requests.last.body, {'fillWithBots': false});
@@ -132,7 +141,7 @@ void main() {
     expect(await store.leave(), isTrue);
     expect(state().room!.requireValue, isNull);
     // quem saiu ainda pode ser bloqueado ou denunciado
-    expect(state().seenMembers.keys, ['m1', 'm2']);
+    expect(state().seenMembers.keys, ['m2']);
   });
 
   test(
@@ -155,7 +164,10 @@ void main() {
           const RestResponse(200, {'code': _code, 'expiresAt': 7}),
         )
         ..on('GET $_room/current', RestResponse(200, _json()))
-        ..on('GET $_room/current', RestResponse(200, _json(host: false)));
+        ..on(
+          'GET $_room/current',
+          RestResponse(200, _json(host: false, version: 5)),
+        );
       await store.create();
       expect((await store.createLink())!.code, _code);
       await store.createLink();
@@ -332,6 +344,25 @@ void main() {
     expect(now.ready, isTrue);
   });
 
+  test('ignora versão repetida ou anterior somente na mesma sala', () async {
+    await rig.enter();
+    for (final version in [3, 3, 2]) {
+      rig.rest.on(
+        'GET $_room/current',
+        RestResponse(200, _json(version: version)),
+      );
+    }
+    await store.refresh();
+    final first = state().room;
+    await store.refresh();
+    expect(state().room, same(first));
+    await store.refresh();
+    expect(state().room, same(first));
+    rig.rest.on('GET $_room/current', RestResponse(200, _json(id: 'outra')));
+    await store.refresh();
+    expect(state().room!.requireValue!.roomId, 'outra');
+  });
+
   test('só 404 NOT_FOUND confirma ausência em current', () async {
     await rig.enter();
     rig.rest
@@ -388,6 +419,8 @@ void main() {
     for (final broken in <Object?>[
       null,
       <Object?>[],
+      _json()..remove('yourMemberId'),
+      _json()..['refreshAfterMs'] = 0,
       _json()..remove('canStart'),
       _json()..['minHumans'] = '4',
       _json()..['members'] = [<String, Object?>{}],

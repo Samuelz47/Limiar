@@ -8,6 +8,13 @@ typedef _Json = Map<String, dynamic>;
 class WaitingRoom {
   WaitingRoom({
     required this.roomId,
+    required this.yourMemberId,
+    required this.version,
+    required this.refreshAfterMs,
+    required this.blockedPresent,
+    required this.tier,
+    required this.buyIn,
+    required this.link,
     required this.youAreHost,
     required this.fillWithBots,
     required this.minHumans,
@@ -18,6 +25,13 @@ class WaitingRoom {
   }) : members = List.unmodifiable(members);
 
   final String roomId;
+  final String yourMemberId;
+  final int version;
+  final int refreshAfterMs;
+  final int blockedPresent;
+  final String tier;
+  final int buyIn;
+  final RoomLink? link;
   final bool youAreHost;
   final bool fillWithBots;
   final int minHumans;
@@ -28,9 +42,22 @@ class WaitingRoom {
 
   factory WaitingRoom.fromJson(Object? json) {
     final data = _object(json);
+    final host = _required<bool>(data, 'youAreHost');
+    final delay = _required<int>(data, 'refreshAfterMs');
+    final blocked = _required<int>(data, 'blockedPresent');
+    if (delay <= 0 || blocked < 0) throw _malformed;
     return WaitingRoom(
       roomId: _required(data, 'roomId'),
-      youAreHost: _required(data, 'youAreHost'),
+      youAreHost: host,
+      yourMemberId: _required(data, 'yourMemberId'),
+      version: _required(data, 'version'),
+      refreshAfterMs: delay,
+      blockedPresent: blocked,
+      tier: _required(data, 'tier'),
+      buyIn: _required(data, 'buyIn'),
+      link: host && data['link'] != null
+          ? RoomLink.fromJson(data['link'])
+          : null,
       fillWithBots: _required(data, 'fillWithBots'),
       minHumans: _required(data, 'minHumans'),
       canStart: _required(data, 'canStart'),

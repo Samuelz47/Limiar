@@ -90,7 +90,7 @@ class RoomState {
       (pendingEntry! as RoomLinkEntry).fromSystemLink &&
       !confirmedOutside;
 
-  /// Só depois de o anfitrião criar o link nesta execução: a leitura da sala não o traz.
+  /// Último link informado ao anfitrião pelo servidor.
   final RoomLink? link;
 
   /// Null antes de consultar. AsyncData(null): recurso desligado no servidor.
@@ -103,7 +103,7 @@ class RoomState {
   final bool needsBlockedConfirmation;
 
   /// Quem passou pelas minhas salas nesta execução, por `memberId`, para bloquear ou denunciar
-  /// também depois que a pessoa sai. Inclui a mim: a resposta não diz qual membro sou eu.
+  /// também depois que a pessoa sai. Não inclui meu próprio assento.
   final Map<String, RoomMember> seenMembers;
 
   final RoomException? actionError;
@@ -369,17 +369,26 @@ class RoomStore extends Notifier<RoomState> {
 
   void _publish(WaitingRoom? room) {
     final before = state.room?.value;
-    final keepLink =
-        room != null && room.youAreHost && before?.roomId == room.roomId;
+    if (room != null &&
+        before != null &&
+        room.roomId == before.roomId &&
+        room.version <= before.version) {
+      if (state.readError != null) {
+        state = state.copyWith(readError: () => null);
+      }
+      return;
+    }
     state = state.copyWith(
       room: AsyncData(room),
       readError: () => null,
-      link: keepLink ? null : () => null,
+      link: () => room?.link,
       seenMembers: room == null
           ? null
           : Map.unmodifiable({
               ...state.seenMembers,
-              for (final member in room.members) member.memberId: member,
+              for (final member in room.members)
+                if (member.memberId != room.yourMemberId)
+                  member.memberId: member,
             }),
     );
   }

@@ -60,6 +60,37 @@ class _FakeLinkPlatform implements InviteLinkPlatform {
 }
 
 class _FakeSocialAndRoomServer extends FakeSocialServer {
+  Map<String, dynamic> activeRoom() => <String, dynamic>{
+    'roomId': 'room-1',
+    'yourMemberId': 'm2',
+    'version': 1,
+    'refreshAfterMs': 5000,
+    'blockedPresent': 0,
+    'tier': 'rookie',
+    'buyIn': 200,
+    'link': null,
+    'youAreHost': false,
+    'fillWithBots': false,
+    'minHumans': 4,
+    'canStart': false,
+    'startBlockedReason': 'NOT_AVAILABLE',
+    'expiresAt': DateTime(2027, 1, 1).millisecondsSinceEpoch,
+    'members': <Map<String, Object?>>[
+      <String, Object?>{
+        'memberId': 'm1',
+        'nickname': 'Anfitriao',
+        'avatarSku': 'avatar_owl',
+        'isHost': true,
+      },
+      <String, Object?>{
+        'memberId': 'm2',
+        'nickname': 'Corvo',
+        'avatarSku': 'avatar_cat',
+        'isHost': false,
+      },
+    ],
+  };
+
   bool roomsEnabled = true;
   int failInvites = 0;
   bool offline = false;
@@ -110,29 +141,7 @@ class _FakeSocialAndRoomServer extends FakeSocialServer {
       }
       if (r.path == '/api/rooms/private/join') {
         joinCalls++;
-        currentRoom = <String, dynamic>{
-          'roomId': 'room-1',
-          'youAreHost': false,
-          'fillWithBots': false,
-          'minHumans': 4,
-          'canStart': false,
-          'startBlockedReason': 'NOT_AVAILABLE',
-          'expiresAt': DateTime(2027, 1, 1).millisecondsSinceEpoch,
-          'members': <Map<String, Object?>>[
-            <String, Object?>{
-              'memberId': 'm1',
-              'nickname': 'Anfitriao',
-              'avatarSku': 'avatar_owl',
-              'isHost': true,
-            },
-            <String, Object?>{
-              'memberId': 'm2',
-              'nickname': 'Corvo',
-              'avatarSku': 'avatar_cat',
-              'isHost': false,
-            },
-          ],
-        };
+        currentRoom = activeRoom();
         return RestResponse(200, currentRoom);
       }
     }
@@ -433,6 +442,18 @@ void main() {
     await settle(tester);
     expect(find.text('Pedir amizade?'), findsNothing);
     expect(server.friendRequestCalls, 0);
+  });
+
+  testWidgets('SEC-S1-147: link na abertura a frio respeita sala existente', (tester) async {
+    await setup(tester, initialLink: _roomLink2);
+    server.currentRoom = server.activeRoom();
+    await pumpFlow(tester);
+    expect(find.text('Amigos'), findsOneWidget);
+    expect(find.text('Jogar com amigos'), findsNothing);
+    expect(find.text('Sala de espera'), findsNothing);
+    expect(find.text('Confirmar entrada'), findsNothing);
+    expect(server.previewCalls, 0);
+    expect(server.joinCalls, 0);
   });
 
   Future<void> pendingRoom(WidgetTester tester) async {
