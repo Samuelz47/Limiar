@@ -14,12 +14,18 @@ namespace Limiar.Simulator.Private;
 /// </summary>
 /// <param name="People">Pessoas no começo (agentes sintéticos).</param>
 /// <param name="FillWithBots">A caixa "completar com bots": completa até 4 lugares.</param>
-/// <param name="BotReplacements">Quantos bots quebrados são trocados por partida. 0 = regra do contrato.</param>
-/// <param name="HumanRebuys">Recompras de 200 por pessoa. <see cref="Unlimited"/> = sempre que zerar.</param>
+/// <param name="MaxBotReplacements">
+/// <c>Social:PrivateTables:MaxBotReplacements</c> (padrão 2, de 0 a 4): a partida tem a cota de 2 + este número de bots,
+/// contando os do começo, os que entram no lugar de pessoa e os que trocam bot quebrado (<c>03</c> §3.12.6).
+/// </param>
+/// <param name="HumanRebuys">
+/// Quantas vezes cada pessoa quer recomprar. <see cref="Unlimited"/> = sempre que zerar, até o limite de perda recusar.
+/// </param>
 public sealed record PrivateScenario(
-    int People, bool FillWithBots, int BotReplacements, int HumanRebuys, Cooperation Cooperation = Cooperation.None)
+    int People, bool FillWithBots, int MaxBotReplacements, int HumanRebuys, Cooperation Cooperation = Cooperation.None)
 {
     public const int Unlimited = int.MaxValue;
+    public int BotQuota => 2 + MaxBotReplacements;
 }
 
 /// <summary>
@@ -37,8 +43,8 @@ public enum Cooperation
 
 public enum MatchEnd
 {
-    /// <summary>Um bot quebrou e não há troca: restam menos de 4.</summary>
-    BotBroke,
+    /// <summary>Menos de 4 lugares e a cota de bots não chega para completar.</summary>
+    BotQuotaSpent,
     /// <summary>Menos de 2 pessoas.</summary>
     FewPeople,
     /// <summary>Menos de 4 lugares com os bots desligados.</summary>
@@ -49,21 +55,28 @@ public enum MatchEnd
 
 /// <param name="BankLoss">Fichas que a banca pôs e não recebeu de volta. Negativo: a banca ganhou.</param>
 /// <param name="BankPut">Soma das entradas de bots na partida.</param>
+/// <param name="BotsUsed">Bots usados da cota na partida.</param>
+/// <param name="MaxPaidByPerson">Maior total pago por uma pessoa (entrada e recompras).</param>
 /// <param name="CalmMs">Duração com pessoas decidindo em 4 a 8 s.</param>
 /// <param name="BriskMs">Duração com pessoas decidindo em 2 a 4 s, como os bots.</param>
 public sealed record MatchResult(
-    int Hands, MatchEnd End, long BankLoss, long BankPut, int BotsSeated, int HumanRebuys, long BriskMs, long CalmMs);
+    int Hands, MatchEnd End, long BankLoss, long BankPut, int BotsUsed, int HumanRebuys, long MaxPaidByPerson,
+    long BriskMs, long CalmMs);
 
 /// <summary>
 /// Uma partida privada sobre o mesmo <see cref="TableEngine"/> e a mesma <see cref="BotPolicy"/> da produção, com
 /// <c>TableConfig(10, 200, 200)</c>. Os invariantes do simulador são conferidos depois de cada comando.
-/// Não há AFK, saída voluntária, queda nem suspensão: a partida só acaba pelas regras de fichas.
+/// Não há AFK, saída voluntária, queda nem suspensão: a partida só acaba pelas regras de fichas. Supõe contas salvas, sem
+/// dívida e sem perda anterior nas últimas 24 h.
 /// </summary>
 public sealed class PrivateMatch
 {
     public const int DefaultMaxHands = 5_000;
     public const long EntryStack = 200;
+    /// <summary><c>Social:PrivateTables:DailyLossLimit</c> (<c>03</c> §3.12.3), valor padrão.</summary>
+    public const long DailyLossLimit = 1_200;
     private const int TableSize = 4;
+    private const int MaxSeatedBots = 2;
     public static readonly TableConfig Config = new(Ante: 10, MinBuyIn: EntryStack, MaxBuyIn: EntryStack);
 
     private readonly PrivateScenario _scenario;
@@ -79,6 +92,7 @@ public sealed class PrivateMatch
     private readonly VirtualHouse _house = new();
     private readonly Dictionary<string, BotProfile> _profiles = [];
     private readonly Dictionary<string, int> _rebuysLeft = [];
+    private readonly Dictionary<string, long> _paid = [];
     private readonly HashSet<string> _bots = [];
 
     private TableState _state = TableState.Create(Config);
@@ -93,7 +107,6 @@ public sealed class PrivateMatch
     private long _humanOut;
     private int _hands;
     private int _rebuys;
-    private int _replacementsLeft;
 
     public PrivateMatch(PrivateScenario scenario, BotParameters parameters, ulong seed, int matchIndex,
         bool projectionChecks = false, int maxHands = DefaultMaxHands)
@@ -107,7 +120,6 @@ public sealed class PrivateMatch
         _policy = new BotPolicy(parameters);
         _weights = parameters.ProfileWeights;
         _maxHands = maxHands;
-        _replacementsLeft = scenario.BotReplacements;
         _projection = projectionChecks ? new ProjectionChecks() : null;
         // Mesmos fluxos para a mesma (seed, partida) em qualquer regra: as variantes jogam as mesmas cartas até divergirem.
         _engineRng = new SeededRandomSource(Mix(seed, (ulong)matchIndex * 3 + 1));
@@ -131,7 +143,8 @@ public sealed class PrivateMatch
         for (var i = 0; i < _scenario.People; i++)
             SitPerson($"h{i}", i);
         if (_scenario.FillWithBots)
-            FillSeats();
+            while (_state.Occupied.Count() < TableSize)
+                SitBot();
 
         MatchEnd? end = null;
         while (end is null)
@@ -148,34 +161,53 @@ public sealed class PrivateMatch
             throw Broken($"Conservação no fim da partida: entradas {_house.BuyIns + _house.Rebuys}, saídas {_house.CashOuts}, " +
                          $"pessoas {_humanOut - _humanIn}, banca {_botOut - _botIn}.");
 
-        return new MatchResult(_hands, end.Value, _botIn - _botOut, _botIn, _bots.Count, _rebuys, _briskMs, _calmMs);
+        return new MatchResult(_hands, end.Value, _botIn - _botOut, _botIn, _bots.Count, _rebuys, _paid.Values.Max(),
+            _briskMs, _calmMs);
     }
 
-    // ---------------------------------------------------------------- entre mãos (03 §3.12.5)
+    // ---------------------------------------------------------------- entre mãos (03 §3.12.5 e §3.12.6)
+
+    /// <summary>
+    /// A tabela "quando a partida acaba", na ordem do contrato (parada, drain e mesa suspensa não são simulados).
+    /// </summary>
+    /// <param name="people">Pessoas sentadas, contando quem está nos 10 s da recompra.</param>
+    /// <param name="seated">Lugares ocupados, sem bot sem fichas.</param>
+    /// <returns>Motivo do fim, ou <c>null</c> e quantos bots entram agora.</returns>
+    public static (MatchEnd? End, int BotsToAdd) Decide(int people, int seated, bool fillWithBots, int botsUsed, int botQuota)
+    {
+        if (people < 2)
+            return (MatchEnd.FewPeople, 0);
+        if (seated >= TableSize)
+            return (null, 0);
+        if (!fillWithBots)
+            return (MatchEnd.FewSeats, 0);
+        var missing = TableSize - seated;
+        return botQuota - botsUsed < missing ? (MatchEnd.BotQuotaSpent, 0) : (null, missing);
+    }
 
     private MatchEnd? BetweenHands()
     {
-        // Bot sem fichas não conta e sai.
-        var broke = _state.Occupied.Where(s => s.IsBot && s.Stack == 0).Select(s => s.Seat).ToList();
-        foreach (var seat in broke)
+        // Bot quebrado sai assim que a mão é limpa, sem esperar a janela de recompra dos outros.
+        foreach (var seat in _state.Occupied.Where(s => s.IsBot && s.Stack == 0).Select(s => s.Seat).ToList())
             Exec(new LeaveTable(seat));
-        if (broke.Count > 0)
-        {
-            // Sem troca suficiente para voltar a 4, a partida acaba (a banca não compra bot que não jogaria).
-            if (broke.Count > _replacementsLeft)
-                return MatchEnd.BotBroke;
-            _replacementsLeft -= broke.Count;
-            foreach (var _ in broke)
-                SitBot();
-        }
 
-        // Quem zerou tem a janela de recompra; recompra de exatamente 200 ou sai.
+        // Quem está na janela de recompra conta: o bot novo entra já.
+        if (CheckTable() is { } end)
+            return end;
+
+        var broke = _state.Occupied.Where(s => s.Status == SeatStatus.SittingOut).ToList();
+        if (broke.Count == 0)
+            return null;
+
+        // Recompra de exatamente 200, se couber no limite de perda; sem ela, a pessoa sai no fim da janela.
         long briskWait = 0, calmWait = 0;
-        foreach (var s in _state.Occupied.Where(s => s.Status == SeatStatus.SittingOut).ToList())
+        foreach (var s in broke)
         {
-            if (_rebuysLeft[s.PlayerId] > 0)
+            // Sentada, tudo o que pagou conta como perdido.
+            if (_rebuysLeft[s.PlayerId] > 0 && _paid[s.PlayerId] + EntryStack <= DailyLossLimit)
             {
                 _rebuysLeft[s.PlayerId]--;
+                _paid[s.PlayerId] += EntryStack;
                 _rebuys++;
                 var delay = Delay();
                 briskWait = Math.Max(briskWait, delay);
@@ -192,27 +224,23 @@ public sealed class PrivateMatch
         }
         _briskMs += briskWait;
         _calmMs += calmWait;
-
-        if (_state.Occupied.Count(s => !s.IsBot) < 2)
-            return MatchEnd.FewPeople;
-        if (_state.Occupied.Count() >= TableSize)
-            return null;
-        if (!_scenario.FillWithBots)
-            return MatchEnd.FewSeats;
-        FillSeats(); // falta gente porque alguém saiu, e nenhum bot quebrou
-        return null;
+        return CheckTable();
     }
 
-    private void FillSeats()
+    private MatchEnd? CheckTable()
     {
-        while (_state.Occupied.Count() < TableSize)
+        var (end, botsToAdd) = Decide(_state.Occupied.Count(s => !s.IsBot), _state.Occupied.Count(),
+            _scenario.FillWithBots, _bots.Count, _scenario.BotQuota);
+        for (var i = 0; i < botsToAdd; i++)
             SitBot();
+        return end;
     }
 
     private void SitPerson(string id, int seat)
     {
         _profiles[id] = BotProfilePicker.Pick(_rng, _weights);
         _rebuysLeft[id] = _scenario.HumanRebuys;
+        _paid[id] = EntryStack;
         Exec(new SitDown(seat, id, EntryStack, IsBot: false));
     }
 
@@ -223,6 +251,8 @@ public sealed class PrivateMatch
         _bots.Add(id);
         _profiles[id] = BotProfilePicker.Pick(_rng, _weights);
         Exec(new SitDown(seat, id, EntryStack, IsBot: true));
+        if (_bots.Count > _scenario.BotQuota || _state.Occupied.Count(x => x.IsBot) > MaxSeatedBots)
+            throw Broken($"Cota de bots estourada: {_bots.Count} usados, {_state.Occupied.Count(x => x.IsBot)} sentados.");
     }
 
     // ---------------------------------------------------------------- mão

@@ -31,7 +31,7 @@ public sealed record ScenarioSummary(
     Estimate LossPerHourBrisk,
     Estimate LossPerHourCalm,
     double RebuysPerMatch,
-    int EndedBotBroke,
+    int EndedBotQuota,
     int EndedFewPeople,
     int EndedFewSeats,
     int Capped)
@@ -75,7 +75,7 @@ public static class PrivateExperiment
             Ratio(losses, m.Select(x => x.BriskMs / 3_600_000.0).ToArray()),
             Ratio(losses, m.Select(x => x.CalmMs / 3_600_000.0).ToArray()),
             m.Average(x => (double)x.HumanRebuys),
-            m.Count(x => x.End == MatchEnd.BotBroke),
+            m.Count(x => x.End == MatchEnd.BotQuotaSpent),
             m.Count(x => x.End == MatchEnd.FewPeople),
             m.Count(x => x.End == MatchEnd.FewSeats),
             m.Count(x => x.End == MatchEnd.Capped));
@@ -128,7 +128,7 @@ public static class PrivateCli
     public static IEnumerable<PrivateScenario> Scenarios(bool cooperation)
     {
         int[] rebuys = cooperation ? [0, PrivateScenario.Unlimited] : [0, 1, PrivateScenario.Unlimited];
-        int[] replacements = [0, 1, 2, 4];
+        int[] replacements = [2, 0, 4]; // o padrão primeiro; 0 é comparação e 4 é o máximo (PRV-28)
         foreach (var people in new[] { 2, 3 })
             foreach (var rebuy in rebuys)
                 foreach (var r in replacements)
@@ -139,7 +139,7 @@ public static class PrivateCli
 
         foreach (var rebuy in rebuys)
         {
-            yield return new PrivateScenario(4, false, 0, rebuy);
+            yield return new PrivateScenario(4, false, 2, rebuy); // sem bots, a cota não é usada
             foreach (var r in replacements)
                 yield return new PrivateScenario(4, true, r, rebuy);
         }
@@ -196,9 +196,6 @@ public static class PrivateCli
         var solo = new Dictionary<PrivateScenario, MatchResult[]>();
         foreach (var scenario in Scenarios(args[0] == "cooperation"))
         {
-            // Sem bots e com recompra sem fim, a regra nunca encerra: não há duração para medir.
-            if (scenario is { People: 4, HumanRebuys: PrivateScenario.Unlimited })
-                continue;
             var results = PrivateExperiment.Play(scenario, parameters, seeds, matches, projection, maxHands);
             var s = PrivateExperiment.Summarize(scenario, results);
             if (scenario.Cooperation == Cooperation.None)
@@ -231,9 +228,9 @@ public static class PrivateCli
     private static string Line(ScenarioSummary s)
     {
         var c = s.Scenario;
-        var rebuys = c.HumanRebuys == PrivateScenario.Unlimited ? "inf" : c.HumanRebuys.ToString(CultureInfo.InvariantCulture);
+        var rebuys = c.HumanRebuys == PrivateScenario.Unlimited ? "limite" : c.HumanRebuys.ToString(CultureInfo.InvariantCulture);
         var line = string.Create(CultureInfo.InvariantCulture,
-            $"p={c.People} bots={(c.FillWithBots ? 1 : 0)} troca={c.BotReplacements} recompra={rebuys} coop={(int)c.Cooperation}" +
+            $"p={c.People} bots={(c.FillWithBots ? 1 : 0)} troca={c.MaxBotReplacements} recompra={rebuys} coop={(int)c.Cooperation}" +
             $" | maos {s.HandsPerMatch.P10:0}/{s.HandsPerMatch.P50:0}/{s.HandsPerMatch.P90:0}" +
             $" | min {s.BriskMinutes.P10:0.0}/{s.BriskMinutes.P50:0.0}/{s.BriskMinutes.P90:0.0}" +
             $" ({s.CalmMinutes.P10:0.0}/{s.CalmMinutes.P50:0.0}/{s.CalmMinutes.P90:0.0})" +
@@ -241,7 +238,7 @@ public static class PrivateCli
             $" | banca {s.LossPerMatch.Value:0.0}±{s.LossPerMatch.Margin:0.0} mediana {s.LossMedian:0} max {s.MaxLoss} ganho-max {s.MaxGain} pos {s.MaxBankPut} perde {s.ShareBankLoses:P0}" +
             $" | /100m {s.LossPer100Hands.Value:0}±{s.LossPer100Hands.Margin:0} /h {s.LossPerHourBrisk.Value:0}±{s.LossPerHourBrisk.Margin:0}" +
             $" ({s.LossPerHourCalm.Value:0}±{s.LossPerHourCalm.Margin:0})" +
-            $" | fim bot {s.EndedBotBroke} gente {s.EndedFewPeople} lugar {s.EndedFewSeats} teto {s.Capped} recompras {s.RebuysPerMatch:0.00}");
+            $" | fim cota {s.EndedBotQuota} gente {s.EndedFewPeople} lugar {s.EndedFewSeats} teto {s.Capped} recompras {s.RebuysPerMatch:0.00}");
         return s.ExtraLossVsSolo is { } e
             ? line + string.Create(CultureInfo.InvariantCulture, $" | a-mais {e.Value:0.0}±{e.Margin:0.0}")
             : line;

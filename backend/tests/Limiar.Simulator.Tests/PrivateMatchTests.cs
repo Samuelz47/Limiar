@@ -8,7 +8,7 @@ using Limiar.Simulator.Private;
 
 namespace Limiar.Simulator.Tests;
 
-/// <summary>Experimento da partida privada (<c>03</c> §3.12.5, PRV-14, PRV-28). Poucas partidas: não pesa no CI.</summary>
+/// <summary>Experimento da partida privada (<c>03</c> §3.12.5, PRV-14, PRV-28, PRV-29). Poucas partidas: não pesa no CI.</summary>
 public class PrivateMatchTests
 {
     private static readonly BotParameters Parameters =
@@ -17,41 +17,49 @@ public class PrivateMatchTests
     private static MatchResult[] Play(PrivateScenario scenario, int matches = 100, ulong seed = 11, int maxHands = 200) =>
         PrivateExperiment.Play(scenario, Parameters, [seed], matches, maxHands: maxHands);
 
+    // Linhas e exemplos de 03 §3.12.5: pessoas (com quem está na janela de recompra), lugares, bots usados.
+    [Theory]
+    [InlineData(2, 3, true, 2, 4, null, 1)]                          // A, B e 1 bot; o outro quebrou: entra um novo
+    [InlineData(2, 3, true, 3, 4, null, 1)]                          // quebra outro e é trocado: 4 usados de 4
+    [InlineData(2, 3, true, 4, 4, MatchEnd.BotQuotaSpent, 0)]        // cota gasta: acaba
+    [InlineData(2, 3, true, 1, 4, null, 1)]                          // C sai: entra bot no lugar
+    [InlineData(1, 2, true, 2, 4, MatchEnd.FewPeople, 0)]            // B sai: nunca só contra bots
+    [InlineData(1, 4, true, 0, 4, MatchEnd.FewPeople, 0)]
+    [InlineData(3, 3, false, 0, 4, MatchEnd.FewSeats, 0)]            // sem bots, 4 → 3
+    [InlineData(4, 4, false, 0, 4, null, 0)]
+    [InlineData(2, 2, true, 3, 4, MatchEnd.BotQuotaSpent, 0)]        // faltam 2 e resta 1: não compra só um
+    [InlineData(2, 2, true, 2, 4, null, 2)]
+    [InlineData(3, 3, true, 1, 2, null, 1)]                          // 0 trocas: a cota é 2, o bot do 3 + 1 é trocado 1 vez
+    [InlineData(3, 3, true, 2, 2, MatchEnd.BotQuotaSpent, 0)]
+    public void When_the_match_ends_follows_the_contract_table(
+        int people, int seated, bool fill, int botsUsed, int quota, MatchEnd? end, int add) =>
+        Assert.Equal((end, add), PrivateMatch.Decide(people, seated, fill, botsUsed, quota));
+
     [Theory]
     [InlineData(2, 0, 400)]
-    [InlineData(2, 1, 600)]
+    [InlineData(2, 2, 800)]
     [InlineData(2, 4, 1200)]
-    [InlineData(3, 0, 400)]
-    public void Bank_never_puts_more_than_the_rule_allows(int people, int replacements, long ceiling)
+    [InlineData(3, 2, 800)]
+    public void Bank_never_puts_more_than_the_bot_quota(int people, int replacements, long ceiling)
     {
-        // Sem recompra, o lugar de quem quebra é completado por bot; é o caminho que leva a banca ao teto.
-        var results = Play(new PrivateScenario(people, true, replacements, HumanRebuys: 0), matches: 150);
+        // PRV-14. Um terceiro bot sentado ou um bot além da cota lançaria dentro da partida.
+        var results = Play(new PrivateScenario(people, true, replacements, PrivateScenario.Unlimited), matches: 150);
 
         Assert.All(results, r => Assert.InRange(r.BankPut, 200, ceiling));
-        Assert.All(results, r => Assert.True(r.BankLoss <= r.BankPut));
+        Assert.All(results, r => Assert.Equal(r.BankPut, 200 * r.BotsUsed));
         Assert.Equal(ceiling, results.Max(r => r.BankPut));
     }
 
     [Fact]
-    public void Under_the_contract_a_broken_bot_ends_the_match_and_is_not_replaced()
+    public void Nobody_pays_more_than_the_loss_limit_and_rebuys_stop_there()
     {
-        var results = Play(new PrivateScenario(2, true, 0, PrivateScenario.Unlimited));
+        var results = Play(new PrivateScenario(4, false, 2, PrivateScenario.Unlimited), matches: 50);
 
-        // 2 pessoas com recompra sem fim: só um bot quebrado encerra, e a banca pôs os 2 do começo.
-        Assert.All(results, r => Assert.True(r.End is MatchEnd.BotBroke or MatchEnd.Capped));
-        Assert.All(results, r => Assert.Equal(2, r.BotsSeated));
-        Assert.Contains(results, r => r.End == MatchEnd.BotBroke);
-    }
-
-    [Fact]
-    public void Four_people_without_bots_end_at_the_first_bust_and_never_with_endless_rebuys()
-    {
-        var once = Play(new PrivateScenario(4, false, 0, 0), matches: 50);
-        Assert.All(once, r => Assert.True(r.End is MatchEnd.FewSeats or MatchEnd.FewPeople));
-        Assert.All(once, r => Assert.Equal((0, 0L), (r.BotsSeated, r.BankLoss)));
-
-        var endless = Play(new PrivateScenario(4, false, 0, PrivateScenario.Unlimited), matches: 5, maxHands: 100);
-        Assert.All(endless, r => Assert.Equal((MatchEnd.Capped, 100), (r.End, r.Hands)));
+        // Sem bots, "recompra sempre" acaba: 200 de entrada e no máximo 5 recompras.
+        Assert.All(results, r => Assert.Equal(MatchEnd.FewSeats, r.End));
+        Assert.All(results, r => Assert.InRange(r.MaxPaidByPerson, PrivateMatch.EntryStack, PrivateMatch.DailyLossLimit));
+        Assert.Contains(results, r => r.MaxPaidByPerson == PrivateMatch.DailyLossLimit);
+        Assert.All(results, r => Assert.Equal((0, 0L), (r.BotsUsed, r.BankLoss)));
     }
 
     [Theory]
