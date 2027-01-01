@@ -8,6 +8,7 @@ Nenhum texto legal é escrito aqui: os textos vêm dos documentos. Este arquivo
 só tem a moldura das páginas (menu, rodapé, avisos de navegação).
 """
 import html
+import json
 import re
 import sys
 import unicodedata
@@ -472,6 +473,43 @@ def nao_encontrada():
                   '<h1>Página não encontrada</h1>\n<p><a href="/">Voltar ao início</a></p>')
 
 
+def assetlinks():
+    return json.dumps(
+        [
+            {
+                "relation": ["delegate_permission/common.handle_all_urls"],
+                "target": {
+                    "namespace": "android_app",
+                    "package_name": "tech.mastsoft.limiar",
+                    "sha256_cert_fingerprints": ["{{ANDROID_APP_LINKS_SHA256}}"],
+                },
+            }
+        ],
+        indent=2,
+    ) + "\n"
+
+
+def apple_app_site_association():
+    return json.dumps(
+        {
+            "applinks": {
+                "details": [
+                    {
+                        "appIDs": ["{{APPLE_TEAM_ID}}.tech.mastsoft.limiar"],
+                        "components": [
+                            {"/": "/amigo"},
+                            {"/": "/amigo/"},
+                            {"/": "/sala"},
+                            {"/": "/sala/"},
+                        ],
+                    }
+                ]
+            }
+        },
+        indent=2,
+    ) + "\n"
+
+
 def gerar():
     """{caminho relativo em public/: bytes}"""
     paginas = {
@@ -487,6 +525,9 @@ def gerar():
         "404.html": nao_encontrada(),
         # Formato do Google: https://support.google.com/admob/answer/9363762
         "app-ads.txt": "google.com, {{ID_DO_EDITOR_ADMOB}}, DIRECT, f08c47fec0942fa0\n",
+        # App Links (Android) e Universal Links (iOS): só vão ao ar se preenchidos (S1-T9b).
+        ".well-known/assetlinks.json": assetlinks(),
+        ".well-known/apple-app-site-association": apple_app_site_association(),
     }
     arquivos = {k: v.encode("utf-8") for k, v in paginas.items()}
     for destino, origem in COPIAS.items():

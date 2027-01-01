@@ -1,0 +1,25 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": [
+          "{{APPLE_TEAM_ID}}.tech.mastsoft.limiar"
+        ],
+        "components": [
+          {
+            "/": "/amigo"
+          },
+          {
+            "/": "/amigo/"
+          },
+          {
+            "/": "/sala"
+          },
+          {
+            "/": "/sala/"
+          }
+        ]
+      }
+    ]
+  }
+}

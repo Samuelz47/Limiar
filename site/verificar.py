@@ -21,6 +21,24 @@ OBRIGATORIOS = [
 ]
 PROIBIDAS = ("[PO]", "[REVISÃO JURÍDICA]")
 EDITOR_DE_TESTE = "pub-3940256099942544"
+PACOTE_APP = "tech.mastsoft.limiar"
+WELL_KNOWN_JSON = {
+    ".well-known/assetlinks.json",
+    ".well-known/apple-app-site-association",
+}
+ROTAS_UNIVERSAL_LINKS = [
+    {"/": "/amigo"},
+    {"/": "/amigo/"},
+    {"/": "/sala"},
+    {"/": "/sala/"},
+]
+SHA256_RE = re.compile(r"[0-9A-F]{2}(:[0-9A-F]{2}){31}")
+APPLE_APP_ID_RE = re.compile(r"[A-Z0-9]{10}\." + re.escape(PACOTE_APP))
+EXEMPLO_REPO = {
+    "ID_DO_EDITOR_ADMOB": "pub-0000000000000000",
+    "ANDROID_APP_LINKS_SHA256": ":".join(["11"] * 32),
+    "APPLE_TEAM_ID": "ABCDE12345",
+}
 
 
 def marcadores():
@@ -65,16 +83,70 @@ class Pagina(HTMLParser):
                 self.falhas.append(f"imagem sem largura/altura: {a.get('src')}")
 
 
+def _verificar_assetlinks(nome, texto):
+    try:
+        dados = json.loads(texto)
+    except ValueError:
+        return [f"{nome}: JSON inválido"]
+    if not isinstance(dados, list) or len(dados) != 1 or not isinstance(dados[0], dict):
+        return [f"{nome}: estrutura inesperada (esperada lista com 1 item)"]
+    item = dados[0]
+    if set(item.keys()) != {"relation", "target"}:
+        return [f"{nome}: chaves inesperadas no item"]
+    target = item.get("target")
+    if item.get("relation") != ["delegate_permission/common.handle_all_urls"] or not isinstance(target, dict):
+        return [f"{nome}: relation ou target fora do padrão do Android App Links"]
+    if set(target.keys()) != {"namespace", "package_name", "sha256_cert_fingerprints"}:
+        return [f"{nome}: chaves inesperadas em target"]
+    if target.get("namespace") != "android_app" or target.get("package_name") != PACOTE_APP:
+        return [f"{nome}: pacote diferente de {PACOTE_APP}"]
+    prints = target.get("sha256_cert_fingerprints")
+    if not isinstance(prints, list) or not prints or not all(isinstance(p, str) and SHA256_RE.fullmatch(p) for p in prints):
+        return [f"{nome}: sha256_cert_fingerprints vazio ou fora do formato"]
+    if len(prints) != len(set(prints)):
+        return [f"{nome}: sha256_cert_fingerprints repetido"]
+    return []
+
+
+def _verificar_aasa(nome, texto):
+    try:
+        dados = json.loads(texto)
+    except ValueError:
+        return [f"{nome}: JSON inválido"]
+    if not isinstance(dados, dict) or set(dados.keys()) != {"applinks"}:
+        return [f"{nome}: chaves inesperadas na raiz (esperado só applinks)"]
+    applinks = dados.get("applinks")
+    if not isinstance(applinks, dict) or set(applinks.keys()) != {"details"}:
+        return [f"{nome}: chaves inesperadas em applinks (esperado só details)"]
+    details = applinks.get("details")
+    if not isinstance(details, list) or len(details) != 1 or not isinstance(details[0], dict):
+        return [f"{nome}: applinks.details fora do padrão"]
+    det = details[0]
+    if set(det.keys()) != {"appIDs", "components"}:
+        return [f"{nome}: chaves inesperadas em applinks.details[0]"]
+    app_ids = det.get("appIDs")
+    if not isinstance(app_ids, list) or len(app_ids) != 1 or not isinstance(app_ids[0], str) or not APPLE_APP_ID_RE.fullmatch(app_ids[0]):
+        return [f"{nome}: appIDs fora do formato <TEAM_ID>.{PACOTE_APP}"]
+    if det.get("components") != ROTAS_UNIVERSAL_LINKS:
+        return [f"{nome}: components deve liberar apenas /amigo e /sala (com e sem barra)"]
+    return []
+
+
 def verificar(pasta, publicacao=True):
     pasta = Path(pasta)
     conhecidos = marcadores()
     falhas = [f"{n}: falta" for n in OBRIGATORIOS if not (pasta / n).is_file()]
+    if not publicacao:
+        for info in conhecidos.values():
+            for n in info["arquivos"]:
+                if n not in OBRIGATORIOS and not (pasta / n).is_file():
+                    falhas.append(f"{n}: falta")
     if falhas:
         return falhas
     paginas = {}
     for arq in sorted(p for p in pasta.rglob("*") if p.is_file()):
         nome = arq.relative_to(pasta).as_posix()
-        if arq.suffix not in (".html", ".txt", ".css"):
+        if arq.suffix not in (".html", ".txt", ".css", ".json") and nome not in WELL_KNOWN_JSON:
             continue
         texto = arq.read_text(encoding="utf-8")
         falhas += [f"{nome}: sobrou {m}" for m in PROIBIDAS if m in texto]
@@ -84,8 +156,7 @@ def verificar(pasta, publicacao=True):
                 if nome in info["arquivos"]:
                     if "{{" + chave + "}}" not in texto:
                         falhas.append(f"{nome}: falta o marcador {chave}")
-                    texto = texto.replace("{{" + chave + "}}",
-                                          "pub-0000000000000000" if chave == "ID_DO_EDITOR_ADMOB" else "x")
+                    texto = texto.replace("{{" + chave + "}}", EXEMPLO_REPO.get(chave, "x"))
         if "{{" in texto or (arq.suffix != ".css" and "}}" in texto):
             achados = sorted(set(re.findall(r"\{\{[^{}\n]*\}\}", texto))) or ["chaves duplas"]
             falhas.append(f"{nome}: sobrou marcador {', '.join(achados)}")
@@ -95,6 +166,10 @@ def verificar(pasta, publicacao=True):
                 falhas.append(f"{nome}: fora do formato 'google.com, pub-…, DIRECT, f08c47fec0942fa0'")
             elif linha[1] == EDITOR_DE_TESTE:
                 falhas.append(f"{nome}: é o ID de teste do Google")
+        if nome == ".well-known/assetlinks.json":
+            falhas += _verificar_assetlinks(nome, texto)
+        if nome == ".well-known/apple-app-site-association":
+            falhas += _verificar_aasa(nome, texto)
         if arq.suffix == ".css":
             if re.search(r"@import|url\(\s*['\"]?(?:https?:|//|data:)", texto):
                 falhas.append(f"{nome}: recurso de outro site")
