@@ -17,6 +17,9 @@ public sealed record RegisteredSeat(int Seat, string PlayerId, bool IsBot, strin
 /// <summary>Uma mesa ativa: o actor e quem o Matchmaker sentou em cada assento (6 posições, <c>null</c> = livre).</summary>
 public sealed record RegisteredTable(string TableId, string Tier, TableActor Actor, ImmutableArray<RegisteredSeat?> Seats)
 {
+    /// <summary>Mesa de partida privada (03 §3.12): fora de tudo o que é público.</summary>
+    public bool IsPrivate { get; init; }
+
     public int Humans => Seats.Count(s => s is { IsBot: false });
     public int Bots => Seats.Count(s => s is { IsBot: true });
 }
@@ -60,8 +63,8 @@ public sealed class TableRegistry
 
     // ------------------------------------------------ escrita (só o Matchmaker)
 
-    internal void AddTable(string tableId, string tier, TableActor actor) =>
-        _tables[tableId] = new RegisteredTable(tableId, tier, actor, [.. new RegisteredSeat?[HandRules.SeatCount]]);
+    internal void AddTable(string tableId, string tier, TableActor actor, bool isPrivate = false) =>
+        _tables[tableId] = new RegisteredTable(tableId, tier, actor, [.. new RegisteredSeat?[HandRules.SeatCount]]) { IsPrivate = isPrivate };
 
     internal void RemoveTable(string tableId)
     {

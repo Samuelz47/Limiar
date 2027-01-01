@@ -92,6 +92,12 @@ public interface IPrivateTables
     /// <summary>Desfaz a parada.</summary>
     void Resume();
 
+    /// <summary>
+    /// A conta está sentada, na fila ou num assento em quarentena. De memória, de qualquer thread, sem esperar o Matchmaker: só
+    /// aviso cedo, porque quem decide é o <see cref="StartAsync"/>.
+    /// </summary>
+    bool IsBusy(Guid account);
+
     /// <summary>De memória, sem esperar o Matchmaker.</summary>
     PrivateTablesStatus Status { get; }
 
@@ -110,6 +116,7 @@ public sealed class ClosedPrivateTables : IPrivateTables
     public Task<bool> RemoveAfterHandAsync(string tableId, Guid userId) => Task.FromResult(false);
     public Task<int> StopAsync() => Task.FromResult(0);
     public void Resume() { }
+    public bool IsBusy(Guid account) => false;
     public PrivateTablesStatus Status { get; } = new(Enabled: false, Stopped: false, Draining: false, Full: false, Tables: 0);
     public event Action<PrivateTableEnded>? Ended { add { } remove { } }
 }
