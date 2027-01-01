@@ -651,6 +651,20 @@ public sealed class ModerationTests(ManualAdjustFixture fx, ITestOutputHelper ou
         Assert.Equal((0, 0), await Kept(x));
     }
 
+    [Fact(DisplayName = "SEC-S1-152 a api é o único papel com EXECUTE concedido na consulta de nick removido")]
+    public async Task Erased_nickname_query_has_restricted_execute()
+    {
+        Assert.Equal(1, await Count("""
+            pg_proc p WHERE p.oid = 'public.limiar_nickname_was_erased(uuid,text)'::regprocedure
+              AND has_function_privilege('limiar_app', p.oid, 'EXECUTE')
+              AND NOT has_function_privilege('public', p.oid, 'EXECUTE')
+              AND NOT EXISTS (
+                SELECT 1 FROM aclexplode(p.proacl) acl
+                 WHERE acl.privilege_type = 'EXECUTE' AND acl.grantee NOT IN (p.proowner, 'limiar_app'::regrole)
+              )
+            """));
+    }
+
     [Theory(DisplayName = "MOD-10 nem o dono do banco edita ou apaga o registro de decisões")]
     [InlineData("UPDATE social_moderation SET reason = 'outro motivo qualquer'")]
     [InlineData("UPDATE social_moderation SET nickname = 'Troca'")]

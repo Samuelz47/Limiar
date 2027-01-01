@@ -112,7 +112,7 @@ internal static class ModerationFunctions
 
     public const string ErasedNicknameUp = """
         CREATE FUNCTION public.limiar_nickname_was_erased(p_user uuid, p_nickname text) RETURNS boolean
-          LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+          LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
           SELECT EXISTS (
             SELECT 1 FROM public.social_moderation_active m
              WHERE m.subject = p_user AND m.action = 'erase_nickname'
