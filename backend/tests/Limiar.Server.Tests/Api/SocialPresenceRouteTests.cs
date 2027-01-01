@@ -1,0 +1,159 @@
+using System.Text.Json;
+using Limiar.Server.Hubs;
+using Microsoft.AspNetCore.Http.Connections;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace Limiar.Server.Tests.Api;
+
+public sealed partial class SocialTests
+{
+    [Fact(DisplayName = "SOC-23 presença pelo hub e janela de reconexão, inclusive com suspensão só do social")]
+    public async Task SOC_23_ReconnectGrace()
+    {
+        var clock = new RoutePresenceClock();
+        await using var app = _app.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(clock)));
+        var a = await PresencePlayer(app, "Corvo");
+        var b = await PresencePlayer(app, "Bravo");
+        await Friends(a, b);
+        Assert.False((await PresenceOfFriend(a, b)).GetProperty("online").GetBoolean());
+
+        await using var hub = await ConnectForPresence(app, b);
+        Assert.True((await PresenceOfFriend(a, b)).GetProperty("online").GetBoolean());
+
+        await _db.ExecAsync($"UPDATE users SET social_suspended_until = now() + interval '1 day' WHERE id = '{b.UserId}'");
+        Assert.True((await PresenceOfFriend(a, b)).GetProperty("online").GetBoolean());
+
+        await hub.StopAsync();
+        var registry = app.Services.GetRequiredService<ConnectionRegistry>();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (registry.Count != 0)
+            await Task.Delay(10, deadline.Token);
+
+        clock.Advance(TimeSpan.FromSeconds(59));
+        Assert.True((await PresenceOfFriend(a, b)).GetProperty("online").GetBoolean());
+        clock.Advance(TimeSpan.FromSeconds(2));
+        Assert.False((await PresenceOfFriend(a, b)).GetProperty("online").GetBoolean());
+    }
+
+    [Theory(DisplayName = "SOC-23 só amizade vigente divulga presença nos dois sentidos")]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task SOC_23_Visibility(bool block, bool secondActs)
+    {
+        var a = await Player();
+        var b = await Player("Bravo");
+        await using var aHub = await ConnectForPresence(_app, a);
+        await using var bHub = await ConnectForPresence(_app, b);
+
+        foreach (var phone in new[] { a, b })
+            Assert.Empty(await Items(phone, "friends"));
+
+        var request = await Send(a, b);
+        Assert.False(Assert.Single(await Items(a, "outgoing")).TryGetProperty("online", out _));
+        Assert.False(Assert.Single(await Items(b, "incoming")).TryGetProperty("online", out _));
+        Assert.Empty(await Items(a, "friends"));
+        Assert.Empty(await Items(b, "friends"));
+
+        await Post(b, "requests/accept", new { requestId = request }, "200");
+        Assert.True((await PresenceOfFriend(a, b)).GetProperty("online").GetBoolean());
+        Assert.True((await PresenceOfFriend(b, a)).GetProperty("online").GetBoolean());
+
+        var actor = secondActs ? b : a;
+        var friendId = await Id(actor, "friends");
+        await Post(actor, block ? "blocks" : "remove", new { friendId });
+        Assert.Empty(await Items(a, "friends"));
+        Assert.Empty(await Items(b, "friends"));
+        if (block)
+            Assert.False(Assert.Single(await Items(actor, "blocked")).TryGetProperty("online", out _));
+    }
+
+    [Theory(DisplayName = "SOC-23 conta banida ou excluída desaparece mesmo após estar online")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SOC_23_Inactive(bool delete)
+    {
+        var a = await Player();
+        var b = await Player("Bravo");
+        await Friends(a, b);
+        await using var hub = await ConnectForPresence(_app, b);
+        Assert.True((await PresenceOfFriend(a, b)).GetProperty("online").GetBoolean());
+
+        if (delete)
+            Assert.Equal("200", (await b.DeleteAsync()).Code());
+        else
+            await _db.ExecAsync($"UPDATE users SET status = 'banned' WHERE id = '{b.UserId}'");
+
+        Assert.Empty(await Items(a, "friends"));
+    }
+
+    [Fact(DisplayName = "SOC-23 omite o campo quando o servidor não informa presença")]
+    public async Task SOC_23_Unavailable()
+    {
+        await using var app = _app.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.AddSingleton(sp => new ConnectionRegistry(sp.GetRequiredService<IHubContext<TableHub>>(),
+                sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<ConnectionRegistry>>()))));
+        var a = await PresencePlayer(app, "Corvo");
+        var b = await PresencePlayer(app, "Bravo");
+        await Friends(a, b);
+        await using var hub = await ConnectForPresence(app, b);
+        Assert.False((await PresenceOfFriend(a, b)).TryGetProperty("online", out _));
+    }
+
+    private static async Task<Phone> PresencePlayer(WebApplicationFactory<Program> app, string nickname)
+    {
+        var phone = await app.GuestAsync();
+        await Nick(phone, new { nickname, rulesAccepted = true });
+        return phone;
+    }
+
+    private static async Task<JsonElement> PresenceOfFriend(Phone viewer, Phone friend)
+    {
+        var entry = Assert.Single(await Items(viewer, "friends"));
+        Assert.False(entry.TryGetProperty("userId", out _));
+        Assert.DoesNotContain(friend.UserId, entry.GetRawText(), StringComparison.OrdinalIgnoreCase);
+        return entry;
+    }
+
+    private static async Task<HubConnection> ConnectForPresence(WebApplicationFactory<Program> app, Phone phone)
+    {
+        var server = app.Server;
+        var url = new Uri(server.BaseAddress, $"{TableHub.Path}?access_token={phone.Access}&pv=1");
+        var hub = new HubConnectionBuilder().WithUrl(url, options =>
+        {
+            options.Transports = HttpTransportType.WebSockets;
+            options.SkipNegotiation = true;
+            options.WebSocketFactory = async (context, ct) =>
+                await server.CreateWebSocketClient().ConnectAsync(context.Uri, ct);
+        }).Build();
+
+        try
+        {
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await hub.StartAsync(deadline.Token);
+            var ack = await hub.InvokeAsync<JsonElement>("SyncClock", new { clientTime = 0 }, deadline.Token);
+            Assert.True(ack.GetProperty("ok").GetBoolean());
+            return hub;
+        }
+        catch
+        {
+            await hub.DisposeAsync();
+            throw;
+        }
+    }
+
+    private sealed class RoutePresenceClock : TimeProvider
+    {
+        private long _ticks;
+
+        public override long GetTimestamp() => Interlocked.Read(ref _ticks);
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public void Advance(TimeSpan by) => Interlocked.Add(ref _ticks, by.Ticks);
+    }
+}

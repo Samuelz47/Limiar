@@ -1,4 +1,5 @@
 using Limiar.Persistence;
+using Limiar.Server.Hubs;
 using Limiar.Server.Social;
 using static Limiar.Server.Api.AuthEndpoints;
 
@@ -54,8 +55,9 @@ internal static class SocialEndpoints
         RoomEndpoints.Map(api);
 
         var group = api.MapGroup("/friends");
-        group.MapGet("", async (HttpContext http, PgSocialStore store, CancellationToken ct) =>
-            TryUser(http, out var user) && await store.ListAsync(user, ct) is { } list ? Results.Ok(list) : Unauthorized());
+        group.MapGet("", async (HttpContext http, PgSocialStore store, ConnectionRegistry connections, CancellationToken ct) =>
+            TryUser(http, out var user) && await store.ListAsync(user, ct, connections.IsFriendOnline) is { } list
+                ? Results.Ok(list) : Unauthorized());
 
         group.MapPost("/code/rotate", async (HttpContext http, PgSocialStore store, CancellationToken ct) =>
         {
