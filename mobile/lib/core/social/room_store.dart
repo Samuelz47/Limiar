@@ -61,6 +61,7 @@ class RoomState {
     this.busy = false,
     this.reading = false,
     this.room,
+    this.goneReason,
     this.readError,
     this.retryPending = false,
     this.link,
@@ -84,6 +85,9 @@ class RoomState {
 
   /// Null antes de consultar. AsyncData(null): não estou em sala.
   final AsyncValue<WaitingRoom?>? room;
+
+  /// Por que o servidor me tirou da sala, na leitura que disse que não estou em nenhuma.
+  final String? goneReason;
   final RoomException? readError;
   final bool retryPending;
 
@@ -125,6 +129,7 @@ class RoomState {
     bool? busy,
     bool? reading,
     AsyncValue<WaitingRoom?>? room,
+    String? Function()? goneReason,
     RoomException? Function()? readError,
     bool? retryPending,
     RoomLink? Function()? link,
@@ -139,6 +144,7 @@ class RoomState {
     busy: busy ?? this.busy,
     reading: reading ?? this.reading,
     room: room ?? this.room,
+    goneReason: goneReason == null ? this.goneReason : goneReason(),
     retryPending: retryPending ?? this.retryPending,
     readError: readError == null ? this.readError : readError(),
     link: link == null ? this.link : link(),
@@ -199,6 +205,7 @@ class RoomStore extends Notifier<RoomState> {
     final services = _services = ref.watch(roomServicesProvider);
     _operation = null;
     _invitesRead = null;
+    _shownNotice = ('', 0);
     _epoch = Object();
     _owner = services?.account.owner;
     if (services == null) return const RoomState();
@@ -221,6 +228,7 @@ class RoomStore extends Notifier<RoomState> {
       _resetRetry();
       _operation = null;
       _invitesRead = null;
+      _shownNotice = ('', 0);
       _epoch = Object();
       state = RoomState(ready: account.ready);
     } else if (state.ready != account.ready) {
@@ -331,6 +339,46 @@ class RoomStore extends Notifier<RoomState> {
     return true;
   }
 
+  // --- partida (`03` §3.12) ---
+
+  /// Começa a rodada com a sala na [version] que o anfitrião viu.
+  Future<bool> startMatch(int version) =>
+      _roomAction((api) => api.start(version));
+
+  Future<bool> confirmStart(String startId) =>
+      _roomAction((api) => api.confirmStart(startId));
+
+  Future<bool> cancelStart(String startId) => _done((api, isCurrent) async {
+    await api.cancelStart(startId);
+    await _readRoom(api, isCurrent);
+  });
+
+  /// O aviso do servidor ainda não mostrado. Cada `version` de uma sala sai daqui uma vez.
+  RoomNotice? takeNotice() {
+    final room = state.room?.value;
+    final notice = room?.notice;
+    if (room == null || notice == null) return null;
+    final (shownRoom, shownVersion) = _shownNotice;
+    if (shownRoom == room.roomId && notice.version <= shownVersion) return null;
+    _shownNotice = (room.roomId, notice.version);
+    return notice;
+  }
+
+  (String, int) _shownNotice = ('', 0);
+
+  /// Sentei na mesa da sala: o que estava na tela e a resposta ainda no caminho envelheceram. A volta
+  /// lê de novo.
+  void forgetRoom() {
+    _operation = null;
+    state = RoomState(
+      ready: state.ready,
+      invites: state.invites,
+      pendingEntry: state.pendingEntry,
+      retryPending: state.retryPending,
+      seenMembers: state.seenMembers,
+    );
+  }
+
   Future<void> refresh() async => _run(_readRoom, reading: true);
 
   Future<bool> leave() => _done((api, isCurrent) async {
@@ -415,7 +463,7 @@ class RoomStore extends Notifier<RoomState> {
 
   // --- apoio ---
 
-  void _publish(WaitingRoom? room) {
+  void _publish(WaitingRoom? room, {String? goneReason}) {
     final before = state.room?.value;
     if (room != null &&
         before != null &&
@@ -427,6 +475,7 @@ class RoomStore extends Notifier<RoomState> {
     state = state.copyWith(
       retryPending: false,
       room: AsyncData(room),
+      goneReason: () => goneReason,
       readError: () => null,
       link: () => room?.link,
       seenMembers: room == null
@@ -442,8 +491,8 @@ class RoomStore extends Notifier<RoomState> {
 
   Future<void> _readRoom(RoomApi api, bool Function() isCurrent) async {
     try {
-      final room = await api.current();
-      if (isCurrent()) _publish(room);
+      final read = await api.current();
+      if (isCurrent()) _publish(read.room, goneReason: read.goneReason);
     } on RoomException catch (error, stack) {
       if (isCurrent()) {
         state = state.copyWith(
@@ -511,7 +560,10 @@ class RoomStore extends Notifier<RoomState> {
         );
         // a sala mudou por baixo: outro anfitrião, tirado dela ou encerrada
         if (error.failure == RoomFailure.notHost ||
-            error.failure == RoomFailure.alreadyInRoom) {
+            error.failure == RoomFailure.roomChanged ||
+            error.failure == RoomFailure.alreadyInRoom ||
+            (error.failure == RoomFailure.seated &&
+                state.room?.value != null)) {
           await _readRoom(api, isCurrent);
         }
       }

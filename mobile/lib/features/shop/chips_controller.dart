@@ -188,6 +188,15 @@ class ChipsController extends ChangeNotifier {
     _notify();
   }
 
+  /// Reavalia os impedimentos na UI quando o estado de assento muda fora do [coordinator].
+  void reevaluate() {
+    if (_disposed) return;
+    _notify();
+    if (_offers?.reason == 'SEATED' && !coordinator.atTable()) {
+      unawaited(refresh());
+    }
+  }
+
   void _notify() {
     if (!_disposed) notifyListeners();
   }

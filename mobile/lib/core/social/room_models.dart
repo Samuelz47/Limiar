@@ -22,6 +22,11 @@ class WaitingRoom {
     required this.startBlockedReason,
     required Iterable<RoomMember> members,
     required this.expiresAt,
+    this.phase,
+    this.start,
+    this.match,
+    this.yourEntry,
+    this.notice,
   }) : members = List.unmodifiable(members);
 
   final String roomId;
@@ -39,6 +44,21 @@ class WaitingRoom {
   final String? startBlockedReason;
   final List<RoomMember> members;
   final int expiresAt;
+
+  /// Null: servidor sem a partida privada (`03` §3.12), ou uma fase que este app não conhece.
+  final RoomPhase? phase;
+
+  /// A rodada de confirmações, em [RoomPhase.confirming] e [RoomPhase.starting].
+  final RoomStart? start;
+
+  /// A mesa, em [RoomPhase.playing].
+  final RoomMatch? match;
+
+  /// Por que eu não posso entrar na partida agora, ou null. Só aviso: quem decide é o débito.
+  final RoomRefusal? yourEntry;
+
+  /// Último aviso do servidor para mim. Cada versão é mostrada uma vez (`RoomStore.takeNotice`).
+  final RoomNotice? notice;
 
   factory WaitingRoom.fromJson(Object? json) {
     final data = _object(json);
@@ -67,6 +87,105 @@ class WaitingRoom {
         'members',
       ).map(RoomMember.fromJson),
       expiresAt: _required(data, 'expiresAt'),
+      phase: RoomPhase.values.asNameMap()[_optional<String>(data, 'phase')],
+      start: _parsed(data, 'start', RoomStart.fromJson),
+      match: _parsed(data, 'match', RoomMatch.fromJson),
+      yourEntry: _parsed(data, 'yourEntry', RoomRefusal.fromJson),
+      notice: _parsed(data, 'notice', RoomNotice.fromJson),
+    );
+  }
+}
+
+/// Fases de `03` §3.12.1.
+enum RoomPhase { waiting, confirming, starting, playing }
+
+class RoomStart {
+  RoomStart({
+    required this.startId,
+    required this.deadline,
+    required this.youConfirmed,
+    required Iterable<String> confirmed,
+  }) : confirmed = Set.unmodifiable(confirmed);
+
+  final String startId;
+  final int deadline;
+  final bool youConfirmed;
+
+  /// `memberId` de quem já confirmou.
+  final Set<String> confirmed;
+
+  factory RoomStart.fromJson(Object? json) {
+    final data = _object(json);
+    final confirmed = _required<List<dynamic>>(data, 'confirmed');
+    if (confirmed.any((id) => id is! String)) throw _malformed;
+    return RoomStart(
+      startId: _required(data, 'startId'),
+      deadline: _required(data, 'deadline'),
+      youConfirmed: _required(data, 'youConfirmed'),
+      confirmed: confirmed.cast<String>(),
+    );
+  }
+}
+
+class RoomMatch {
+  const RoomMatch(this.tableId, {required this.seated});
+
+  final String tableId;
+
+  /// Eu estou sentado nela.
+  final bool seated;
+
+  factory RoomMatch.fromJson(Object? json) {
+    final data = _object(json);
+    return RoomMatch(
+      _required(data, 'tableId'),
+      seated: _required(data, 'seated'),
+    );
+  }
+}
+
+/// Um código do servidor com os dados do limite de perda, quando é ele (`03` §3.12.10).
+class RoomRefusal {
+  const RoomRefusal(this.code, {this.limit, this.retryAt});
+
+  final String code;
+  final int? limit;
+
+  /// Quando a entrada volta a caber, em epoch ms UTC.
+  final int? retryAt;
+
+  factory RoomRefusal.fromJson(Object? json) {
+    final data = _object(json);
+    return RoomRefusal(
+      _required(data, 'code'),
+      limit: _optional(data, 'limit'),
+      retryAt: _optional(data, 'retryAt'),
+    );
+  }
+}
+
+class RoomNotice extends RoomRefusal {
+  const RoomNotice(
+    super.code,
+    this.version, {
+    this.returned,
+    super.limit,
+    super.retryAt,
+  });
+
+  final int version;
+
+  /// Fichas que a mesa devolveu a mim no fim; null para quem já tinha saído.
+  final int? returned;
+
+  factory RoomNotice.fromJson(Object? json) {
+    final data = _object(json);
+    return RoomNotice(
+      _required(data, 'code'),
+      _required(data, 'version'),
+      returned: _optional(data, 'returned'),
+      limit: _optional(data, 'limit'),
+      retryAt: _optional(data, 'retryAt'),
     );
   }
 }
@@ -77,12 +196,16 @@ class RoomMember {
     this.nickname,
     this.avatarSku, {
     required this.isHost,
+    this.playing = false,
   });
 
   final String memberId;
   final String? nickname;
   final String? avatarSku;
   final bool isHost;
+
+  /// Está sentado na partida em andamento.
+  final bool playing;
 
   factory RoomMember.fromJson(Object? json) {
     final data = _object(json);
@@ -91,6 +214,7 @@ class RoomMember {
       _optional(data, 'nickname'),
       _optional(data, 'avatarSku'),
       isHost: _required(data, 'isHost'),
+      playing: _optional(data, 'playing') ?? false,
     );
   }
 }
@@ -176,3 +300,6 @@ T? _optional<T>(_Json data, String key) {
   final value = data[key];
   return value == null || value is T ? value as T? : throw _malformed;
 }
+
+T? _parsed<T>(_Json data, String key, T Function(Object?) parse) =>
+    data[key] == null ? null : parse(data[key]);

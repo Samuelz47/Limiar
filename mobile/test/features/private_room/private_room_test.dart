@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:limiar/core/auth/store_platform.dart';
+import 'package:limiar/core/auth/authed_rest_client.dart';
 import 'package:limiar/core/auth/rest_client.dart';
 import 'package:limiar/core/push/push_store.dart';
 import 'package:limiar/core/social/account_scope.dart';
@@ -15,7 +17,13 @@ import 'package:limiar/core/social/room_store.dart';
 import 'package:limiar/core/social/social_store.dart';
 import 'package:limiar/features/friends/friends_screen.dart';
 import 'package:limiar/features/friends/friends_parts.dart';
+import 'package:limiar/core/time/server_clock.dart';
+import 'package:limiar/features/lobby/clareira.dart' show DigitText;
 import 'package:limiar/features/lobby/lobby_screen.dart';
+import 'package:limiar/features/private_room/private_room.dart';
+import 'package:limiar/features/profile/profile_api.dart';
+import 'package:limiar/features/profile/wallet_store.dart';
+import 'package:limiar/features/table/layout/table_clock.dart';
 
 import '../../support/social_fakes.dart';
 import '../../support/room_fakes.dart';
@@ -62,12 +70,30 @@ void main() {
   late SocialServices social;
   late FakePushPlatform platform;
   String? shared;
+  int serverNow = 0;
+  ServerClock? customClock;
+  String? blocker;
+  int saves = 0;
+  StoreProvider provider = StoreProvider.google;
+  late WalletStore wallet;
   setUp(() async {
     rig = AccountRig();
     await rig.enter();
     social = await readySocial(FakeSocialServer()..friends.removeLast());
     platform = FakePushPlatform();
     rest = rig.rest;
+    serverNow = 1000000;
+    customClock = null;
+    blocker = null;
+    saves = 0;
+    provider = StoreProvider.google;
+    rest.defaults['GET /api/wallet'] = const RestResponse(200, {
+      'balance': 3150,
+      'inPlay': 0,
+    });
+    wallet = WalletStore(
+      api: ProfileApi(AuthedRestClient(rest: rest, session: rig.session)),
+    );
     rest.defaults['GET $room/current'] = refusal(404, 'NOT_FOUND');
   });
   tearDown(() {
@@ -110,6 +136,17 @@ void main() {
         child: ProviderScope(
           overrides: [
             socialServicesProvider.overrideWithValue(social),
+            serverClockProvider.overrideWithValue(
+              customClock ?? ServerClock(localNow: () => serverNow),
+            ),
+            roomEntryAccessProvider.overrideWithValue(
+              RoomEntryAccess(
+                wallet: wallet,
+                blocker: () => blocker,
+                provider: provider,
+                onSaveAccount: () => saves++,
+              ),
+            ),
             roomServicesProvider.overrideWithValue(
               RoomServices(
                 account: rig.scope,
@@ -633,5 +670,612 @@ void main() {
     expect(find.textContaining('Sem conexão'), findsOneWidget);
     await tap(t, 'Tentar de novo');
     expect(find.text('Criar e convidar'), findsOneWidget);
+  });
+
+  group('partida com fichas (PRV-27)', () {
+    const start = 'POST $room/start';
+    const confirm = 'POST $room/start/confirm';
+    const cancel = 'POST $room/start/cancel';
+    Map<String, Object?> phase(
+      String phase, {
+      int version = 2,
+      bool host = true,
+      bool bots = false,
+      bool canStart = false,
+      String? blocked = 'MATCH_IN_PROGRESS',
+      Map<String, Object?>? start,
+      bool? seated,
+      (String, int, int?)? notice,
+      Map<String, Object?>? yourEntry,
+    }) => {
+      'yourEntry': yourEntry,
+      ...waiting,
+      'version': version,
+      'refreshAfterMs': 2000,
+      'yourMemberId': host ? 'm1' : 'm2',
+      'youAreHost': host,
+      'fillWithBots': bots,
+      'canStart': canStart,
+      'startBlockedReason': canStart ? null : blocked,
+      'phase': phase,
+      'start': start,
+      'match': seated == null ? null : {'tableId': 't1', 'seated': seated},
+      'notice': notice == null
+          ? null
+          : {
+              'code': notice.$1,
+              'version': notice.$2,
+              if (notice.$3 != null) 'returned': notice.$3,
+            },
+    };
+    Map<String, Object?> round({
+      bool you = false,
+      String id = 's1',
+      List<String> confirmed = const ['m1'],
+    }) => {
+      'startId': id,
+      'deadline': 1000000 + 25000,
+      'youConfirmed': you,
+      'confirmed': confirmed,
+    };
+    void current(Map<String, Object?> json) =>
+        rest.defaults['GET $room/current'] = RestResponse(200, json);
+    Map<String, Object?> ready({int version = 1, bool bots = false}) =>
+        phase('waiting', version: version, canStart: true, bots: bots);
+    Future<void> poll(WidgetTester t) async {
+      await t.pump(const Duration(seconds: 2));
+      await t.pumpAndSettle();
+    }
+
+    for (final size in const [
+      Size(320, 568),
+      Size(360, 800),
+      Size(768, 1024),
+    ]) {
+      for (final scale in [1.0, 1.3]) {
+        final suffix = '${size.width.toInt()}_${scale.toStringAsFixed(1)}';
+        testWidgets('fluxo do anfitrião até o fim $suffix', (t) async {
+          current(ready(bots: true));
+          await open(t, size: size, scale: scale);
+          await shot(t, '1-sala_$suffix');
+          await tap(t, 'Começar');
+          expect(find.text('200 fichas saem do seu saldo'), findsOneWidget);
+          expect(find.text('Seu saldo: 3.150 fichas'), findsOneWidget);
+          expect(find.text('Quem joga: você, Luna'), findsOneWidget);
+          expect(find.textContaining('completada com bots'), findsOneWidget);
+          expect(rest.to(start), isEmpty);
+          await shot(t, '2-confirmar_$suffix');
+
+          final opened = phase(
+            'confirming',
+            bots: true,
+            start: round(you: true),
+          );
+          rest.on(start, RestResponse(200, opened));
+          current(opened);
+          await tap(t, 'Entrar com 200');
+          expect(rest.to(start).single.body, {'version': 1});
+          expect(find.text('Você · Confirmou'), findsOneWidget);
+          expect(find.text('Aguardando'), findsOneWidget);
+          expect(find.text('Faltam 25 segundos.'), findsOneWidget);
+          expect(
+            find.text('Nenhuma ficha saiu do seu saldo ainda.'),
+            findsOneWidget,
+          );
+          await shot(t, '3-espera_$suffix');
+          serverNow += 24000;
+          await t.pump(const Duration(seconds: 1));
+          expect(find.text('Falta 1 segundo.'), findsOneWidget);
+
+          current(
+            phase('starting', start: round(you: true, confirmed: ['m1', 'm2'])),
+          );
+          await poll(t);
+          expect(find.text('Começando a partida...'), findsOneWidget);
+          expect(find.text('Cancelar para todos'), findsNothing);
+          await shot(t, '4-comecando_$suffix');
+
+          current(phase('playing', version: 3, seated: false));
+          await poll(t);
+          expect(find.textContaining('jogar a próxima'), findsOneWidget);
+          expect(find.text('Convidar amigos'), findsNothing);
+          expect(find.text('Criar link'), findsNothing);
+          expect(find.text('Completar com bots'), findsNothing);
+          await shot(t, '5-em-andamento_$suffix');
+
+          current(
+            phase(
+              'waiting',
+              version: 4,
+              blocked: 'NOT_ENOUGH_PEOPLE',
+              notice: ('MATCH_FEW_PEOPLE', 4, 300),
+            ),
+          );
+          await poll(t);
+          expect(find.text('Fim da partida'), findsOneWidget);
+          expect(find.text('300 fichas voltaram ao seu saldo'), findsOneWidget);
+          await shot(t, '6-fim_$suffix');
+          await tap(t, 'Entendi');
+          await poll(t);
+          expect(find.text('Fim da partida'), findsNothing);
+          expect(find.text('Faltam pessoas para começar.'), findsOneWidget);
+        });
+      }
+    }
+
+    testWidgets('convidado: a janela abre só na sala e confirma a rodada', (
+      t,
+    ) async {
+      current(phase('confirming', host: false, start: round()));
+      await open(t, enter: false);
+      expect(find.text('Entrar com 200'), findsNothing);
+      await tap(t, 'Jogar com amigos');
+      expect(find.text('Entrar com 200'), findsOneWidget);
+      expect(rest.to(confirm), isEmpty);
+      rest.on(
+        confirm,
+        RestResponse(
+          200,
+          phase('starting', host: false, start: round(you: true)),
+        ),
+      );
+      await tap(t, 'Entrar com 200');
+      expect(rest.to(confirm).single.body, {'startId': 's1'});
+      expect(find.text('Começando a partida...'), findsOneWidget);
+    });
+
+    testWidgets('voltar na rodada sai da tela sem cancelar por ninguém', (
+      t,
+    ) async {
+      current(phase('confirming', host: false, start: round()));
+      await open(t);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(find.text('Jogar com amigos'), findsOneWidget);
+      expect(rest.to(cancel), isEmpty);
+    });
+
+    testWidgets('voltar antes de enviar fecha só a janela', (t) async {
+      current(ready());
+      await open(t);
+      await tap(t, 'Começar');
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(find.text('Começar'), findsOneWidget);
+      expect(rest.to(start), isEmpty);
+    });
+
+    testWidgets('"Agora não" do convidado encerra a rodada para todos', (
+      t,
+    ) async {
+      current(phase('confirming', host: false, start: round()));
+      await open(t);
+      rest.on(cancel, const RestResponse(204, null));
+      current(
+        phase(
+          'waiting',
+          version: 3,
+          host: false,
+          notice: ('START_DECLINED', 3, null),
+        ),
+      );
+      await tap(t, 'Agora não');
+      expect(rest.to(cancel).single.body, {'startId': 's1'});
+      expect(
+        find.text('Alguém não quis entrar agora. Ninguém pagou.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a sala mudou com a janela aberta: fecha e não envia', (
+      t,
+    ) async {
+      current(ready());
+      await open(t);
+      await tap(t, 'Começar');
+      current(ready(version: 2));
+      await poll(t);
+      expect(find.text('Entrar com 200'), findsNothing);
+      expect(find.textContaining('A sala mudou'), findsOneWidget);
+      expect(rest.to(start), isEmpty);
+    });
+
+    testWidgets('ack perdido: a releitura mostra a rodada já aberta', (
+      t,
+    ) async {
+      current(ready());
+      await open(t);
+      await tap(t, 'Começar');
+      rest.on(start, noNetwork);
+      await tap(t, 'Entrar com 200');
+      expect(find.textContaining('Sem conexão'), findsOneWidget);
+      current(phase('confirming', start: round(you: true)));
+      await poll(t);
+      expect(find.text('Esperando as confirmações'), findsOneWidget);
+      expect(find.textContaining('A sala mudou'), findsNothing);
+    });
+
+    for (final (status, code, text, open_) in [
+      (503, 'ROOM_BUSY', 'Sala ocupada. Tente de novo.', true),
+      (
+        402,
+        'INSUFFICIENT_BALANCE',
+        'Você não tem 200 fichas para entrar.',
+        true,
+      ),
+      (
+        403,
+        'ENTRY_NOT_ALLOWED',
+        'Sua conta não pode entrar numa partida privada agora.',
+        true,
+      ),
+      (409, 'SEATED', 'Você já está em outra mesa ou na fila.', true),
+      (409, 'START_OVER', 'A sala mudou. Confirmem de novo.', false),
+    ]) {
+      testWidgets('recusa $code', (t) async {
+        current(phase('confirming', host: false, start: round()));
+        await open(t);
+        rest.on(confirm, refusal(status, code));
+        if (!open_) current(phase('waiting', version: 3, host: false));
+        await tap(t, 'Entrar com 200');
+        expect(find.text(text), findsOneWidget);
+        expect(
+          find.text('Entrar com 200'),
+          open_ ? findsOneWidget : findsNothing,
+        );
+      });
+    }
+
+    const account =
+        'Para jogar com fichas entre amigos, salve sua conta no Google Play '
+        'Games. Você pode esperar na sala enquanto isso.';
+    const debt =
+        'Sua conta tem uma dívida de fichas. Por enquanto, ela não entra em '
+        'partidas com amigos.';
+    // 1.000.000 ms é 00:16:40 UTC: o horário esperado sai do mesmo fuso do app.
+    final retry = DateTime.fromMillisecondsSinceEpoch(1000000 + 3600000);
+    final shownAt = retry.add(const Duration(seconds: 20)); // minuto seguinte
+    final now = DateTime.fromMillisecondsSinceEpoch(1000000);
+    String two(int n) => '$n'.padLeft(2, '0');
+    final limitText =
+        'Esta entrada passaria do limite de 1.200 fichas perdidas em 24 horas '
+        'na sala de amigos. Você pode entrar de novo a partir de '
+        '${shownAt.day == now.day ? 'hoje' : 'amanhã'}, '
+        '${two(shownAt.hour)}:${two(shownAt.minute)}.';
+    final limitData = {'limit': 1200, 'retryAt': retry.millisecondsSinceEpoch};
+
+    for (final (size, scale) in const [
+      (Size(320, 568), 1.3),
+      (Size(360, 800), 1.0),
+      (Size(768, 1024), 1.0),
+    ]) {
+      final suffix = '${size.width.toInt()}_${scale.toStringAsFixed(1)}';
+      for (final (name, code, text, actions) in [
+        ('conta', 'STORE_ACCOUNT_REQUIRED', account, ['Salvar a conta']),
+        ('limite', 'PRIVATE_LOSS_LIMIT', limitText, ['Entendi']),
+        ('divida', 'CHIP_DEBT', debt, <String>[]),
+      ]) {
+        testWidgets('aviso de $name desde a chegada $suffix', (t) async {
+          final entry = {
+            'code': code,
+            if (code == 'PRIVATE_LOSS_LIMIT') ...limitData,
+          };
+          current(phase('waiting', host: false, yourEntry: entry));
+          await open(t, size: size, scale: scale);
+          expect(find.text(text), findsOneWidget);
+          for (final label in ['Salvar a conta', 'Entendi']) {
+            expect(
+              find.text(label),
+              actions.contains(label) ? findsOneWidget : findsNothing,
+            );
+          }
+          expect(find.textContaining('Loja'), findsNothing);
+          expect(find.text('Sair da sala'), findsOneWidget); // segue na espera
+          await shot(t, '7-aviso-${name}_$suffix');
+
+          // A rodada abre: a pessoa vê a janela e só é barrada ao confirmar.
+          current(
+            phase(
+              'confirming',
+              version: 3,
+              host: false,
+              start: round(),
+              yourEntry: entry,
+            ),
+          );
+          await poll(t);
+          rest.on(
+            confirm,
+            RestResponse(code == 'STORE_ACCOUNT_REQUIRED' ? 403 : 409, {
+              'error': {'code': code},
+              if (code == 'PRIVATE_LOSS_LIMIT') ...limitData,
+            }),
+          );
+          await tap(t, 'Entrar com 200');
+          expect(find.text(text), findsOneWidget);
+          expect(find.text('Entrar com 200'), findsOneWidget);
+          await shot(t, '8-recusa-${name}_$suffix');
+          expect(rest.to(cancel), isEmpty);
+        });
+      }
+    }
+
+    testWidgets('limite dispensado não volta na leitura, só se tentar entrar', (
+      t,
+    ) async {
+      current(
+        phase(
+          'waiting',
+          canStart: true,
+          yourEntry: {'code': 'PRIVATE_LOSS_LIMIT', ...limitData},
+        ),
+      );
+      await open(t);
+      await tap(t, 'Entendi');
+      await poll(t);
+      expect(find.text(limitText), findsNothing);
+      await tap(t, 'Começar');
+      expect(find.text(limitText), findsOneWidget);
+      expect(find.text('Entrar com 200'), findsNothing);
+      await tap(t, 'Entendi');
+      expect(find.text(limitText), findsNothing);
+      // Outro aviso não herda o botão.
+      current(phase('waiting', version: 3, notice: ('START_EXPIRED', 3, null)));
+      await poll(t);
+      expect(find.textContaining('confirmaram a tempo'), findsOneWidget);
+      expect(find.text('Entendi'), findsNothing);
+    });
+
+    testWidgets('anfitrião convidado: barrado em Começar; conta salva libera', (
+      t,
+    ) async {
+      provider = StoreProvider.apple;
+      current(
+        phase(
+          'waiting',
+          canStart: true,
+          yourEntry: {'code': 'STORE_ACCOUNT_REQUIRED'},
+        ),
+      );
+      await open(t);
+      expect(find.textContaining('no Game Center.'), findsOneWidget);
+      await tap(t, 'Começar');
+      expect(find.text('Entrar com 200'), findsNothing);
+      expect(rest.to(start), isEmpty);
+      await tap(t, 'Salvar a conta');
+      expect(saves, 1);
+      // Mesma versão da sala: o aviso some assim mesmo.
+      current(phase('waiting', canStart: true));
+      await tap(t, 'Atualizar');
+      expect(find.text('Salvar a conta'), findsNothing);
+      await tap(t, 'Começar');
+      expect(find.text('Entrar com 200'), findsOneWidget);
+    });
+
+    for (final (code, text) in [
+      ('YOUR_ACCOUNT', account),
+      ('YOUR_DEBT', debt),
+      ('YOUR_LIMIT', limitText),
+    ]) {
+      testWidgets('aviso $code depois da rodada', (t) async {
+        final json = phase('waiting', host: false, notice: (code, 2, null));
+        if (code == 'YOUR_LIMIT') {
+          json['notice'] = {
+            ...json['notice']! as Map<String, Object?>,
+            ...limitData,
+          };
+        }
+        current(json);
+        await open(t);
+        expect(find.text(text), findsOneWidget);
+      });
+    }
+
+    testWidgets('cobrança abrindo segura a entrada', (t) async {
+      blocker = 'Espere a compra.';
+      current(ready());
+      await open(t);
+      await tap(t, 'Começar');
+      await tap(t, 'Entrar com 200');
+      expect(find.text('Espere a compra.'), findsOneWidget);
+      expect(rest.to(start), isEmpty);
+    });
+
+    testWidgets('minimizar na rodada: volta relendo, sem confirmar sozinho', (
+      t,
+    ) async {
+      current(phase('confirming', host: false, start: round()));
+      await open(t);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      final reads = rest.to('GET $room/current').length;
+      await t.pump(const Duration(seconds: 50));
+      expect(rest.to('GET $room/current'), hasLength(reads));
+      current(
+        phase(
+          'waiting',
+          version: 3,
+          host: false,
+          notice: ('START_EXPIRED', 3, null),
+        ),
+      );
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pumpAndSettle();
+      expect(find.textContaining('confirmaram a tempo'), findsOneWidget);
+      expect(rest.to(confirm), isEmpty);
+    });
+
+    testWidgets('LEFT_FOR_TABLE explica por que a sala sumiu', (t) async {
+      rest.defaults['GET $room/current'] = const RestResponse(404, {
+        'error': {'code': 'NOT_FOUND', 'reason': 'LEFT_FOR_TABLE'},
+      });
+      await open(t);
+      expect(
+        find.text('Você saiu da sala ao sentar em outra mesa.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('servidor sem os campos novos fica como hoje', (t) async {
+      rest.defaults['GET $room/current'] = snapshot({
+        'canStart': true,
+        'startBlockedReason': null,
+      });
+      await open(t);
+      await tap(t, 'Começar');
+      expect(find.text('O jogo ainda não está disponível.'), findsOneWidget);
+      expect(find.text('Entrar com 200'), findsNothing);
+      expect(rest.requests.where((r) => r.path.contains('start')), isEmpty);
+    });
+
+    testWidgets(
+      'APP-T7-02: troca de conta fecha draft aberto e limpa estado local',
+      (t) async {
+        current(ready());
+        await open(t);
+        await tap(t, 'Começar');
+        expect(find.text('Entrar com 200'), findsOneWidget);
+        await t.runAsync(rig.switchAccount);
+        await t.pumpAndSettle();
+        expect(find.text('Entrar com 200'), findsNothing);
+      },
+    );
+
+    for (final (status, code, reread) in [
+      (409, 'START_FAILED', false),
+      (503, 'NOT_AVAILABLE', true),
+      (409, 'NOT_HOST', true),
+      (403, 'SOCIAL_SUSPENDED', false),
+    ]) {
+      testWidgets('APP-T7-04: POST /start com $code fecha Confirmar entrada', (
+        t,
+      ) async {
+        current(ready());
+        await open(t);
+        await tap(t, 'Começar');
+        expect(find.text('Entrar com 200'), findsOneWidget);
+        rest.on(start, refusal(status, code));
+        if (code == 'NOT_AVAILABLE') {
+          current(phase('waiting', version: 1, canStart: false, blocked: 'NOT_AVAILABLE'));
+        }
+        final readsBefore = rest.to('GET $room/current').length;
+        await tap(t, 'Entrar com 200');
+        expect(find.text('Entrar com 200'), findsNothing);
+        if (reread) {
+          expect(rest.to('GET $room/current').length, greaterThan(readsBefore));
+        }
+      });
+    }
+
+    testWidgets(
+      'APP-T7-04: canStart virando false na mesma versão fecha draft',
+      (t) async {
+        current(ready(version: 1));
+        await open(t);
+        await tap(t, 'Começar');
+        expect(find.text('Entrar com 200'), findsOneWidget);
+        current(
+          phase('waiting', version: 1, canStart: false, blocked: 'NOT_AVAILABLE'),
+        );
+        await poll(t);
+        expect(find.text('Entrar com 200'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'APP-T7-05: fim do backoff de 429 em segundo plano não chama GET /current',
+      (t) async {
+        current(ready());
+        await open(t);
+        rest.on('GET $room/current', refusal(429, 'RATE_LIMITED'));
+        await poll(t);
+        final container = ProviderScope.containerOf(
+          t.element(find.byType(PrivateRoomScreen)),
+        );
+        container.read(roomStoreProvider.notifier).forgetRoom();
+        await t.pump();
+        t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        final reads = rest.to('GET $room/current').length;
+        await t.pump(const Duration(seconds: 61));
+        expect(rest.to('GET $room/current'), hasLength(reads));
+      },
+    );
+
+    testWidgets(
+      'APP-T7-06: aviso de limite usa DigitText para algarismos e horário',
+      (t) async {
+        current(
+          phase(
+            'waiting',
+            host: false,
+            yourEntry: {'code': 'PRIVATE_LOSS_LIMIT', ...limitData},
+          ),
+        );
+        await open(t);
+        final digits = find.byWidgetPredicate(
+          (w) => w is DigitText && w.text == limitText,
+        );
+        expect(digits, findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'APP-T7-07: POST /leave com 409 SEATED mostra texto da spec e relê sala',
+      (t) async {
+        current(ready());
+        await open(t);
+        rest.on('POST $room/leave', refusal(409, 'SEATED'));
+        final readsBefore = rest.to('GET $room/current').length;
+        await tap(t, 'Sair da sala');
+        expect(
+          find.text('Você já está em outra mesa ou na fila.'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Saia da mesa para entrar na sala.'),
+          findsNothing,
+        );
+        expect(rest.to('GET $room/current').length, greaterThan(readsBefore));
+      },
+    );
+
+    testWidgets(
+      'APP-T7-10/12: prazo e retryAt usam ServerClock com offset != 0 (ignoram relógio do aparelho)',
+      (t) async {
+        // Relógio local 12h atrasado em relação ao servidor (offset = +12h), em dias diferentes:
+        // servidor = 16/06 00:30, aparelho = 15/06 12:30, retryAt = 16/06 01:30 ("hoje" no
+        // servidor, mas "amanhã" pelo relógio local).
+        final serverMs = DateTime(2026, 6, 16, 0, 30).millisecondsSinceEpoch;
+        final localMs = serverMs - const Duration(hours: 12).inMilliseconds;
+        customClock = ServerClock(localNow: () => localMs)
+          ..addServerTime(serverMs);
+        final retryMs = serverMs + const Duration(hours: 1).inMilliseconds;
+        final expectedAt = DateTime.fromMillisecondsSinceEpoch(retryMs);
+        final hh = '${expectedAt.hour}'.padLeft(2, '0');
+        final mm = '${expectedAt.minute}'.padLeft(2, '0');
+        current(
+          phase(
+            'confirming',
+            host: false,
+            start: {
+              'startId': 's1',
+              'deadline': serverMs + 25000,
+              'youConfirmed': false,
+              'confirmed': const <String>[],
+            },
+            yourEntry: {
+              'code': 'PRIVATE_LOSS_LIMIT',
+              'limit': 1200,
+              'retryAt': retryMs,
+            },
+          ),
+        );
+        await open(t);
+        expect(find.text('Faltam 25 segundos.'), findsOneWidget);
+        expect(
+          find.textContaining('a partir de hoje, $hh:$mm.'),
+          findsOneWidget,
+        );
+      },
+    );
   });
 }

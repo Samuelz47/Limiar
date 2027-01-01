@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../contracts/contracts.dart';
 import '../../../core/lifecycle/command_outbox.dart';
 import '../../../core/net/hub_client.dart' show newCommandId;
+import '../../private_room/match_texts.dart';
 import '../state/table_commands.dart';
 import '../state/table_store.dart';
 
@@ -57,6 +58,11 @@ String actionErrorText(String code) => switch (code) {
   ErrorCodes.insufficientBalance => 'Fichas insuficientes.',
   ErrorCodes.clientOutdated => 'Atualize o app para continuar jogando.',
   ErrorCodes.serverDraining => 'Servidor em manutenção. Tente em instantes.',
+  // recompra recusada na partida entre amigos (`03` §3.12.10)
+  'PRIVATE_LOSS_LIMIT' ||
+  'STORE_ACCOUNT_REQUIRED' ||
+  'CHIP_DEBT' ||
+  'ENTRY_NOT_ALLOWED' => rebuyRefusalText(code)!,
   _ => 'Não foi possível concluir. Tente de novo.',
 };
 
@@ -273,9 +279,12 @@ class ActionController extends Notifier<ActionUiState> {
     final ok = ack != null && ack.ok;
     var duration = kToastDuration;
     if (!ok && error == null) {
+      final code = ack?.error?.code ?? '';
       final reason = actionReasonText(ack?.error?.reason);
-      if (reason != null) duration = kReasonToastDuration;
-      error = reason ?? actionErrorText(ack?.error?.code ?? '');
+      if (reason != null || rebuyRefusalText(code) != null) {
+        duration = kReasonToastDuration;
+      }
+      error = reason ?? actionErrorText(code);
     }
     state = state.copyWith(leaveAfterHandPending: false);
     if (ok) {
@@ -315,9 +324,12 @@ class ActionController extends Notifier<ActionUiState> {
     final ok = ack != null && ack.ok;
     var duration = kToastDuration;
     if (!ok && error == null) {
+      final code = ack?.error?.code ?? '';
       final reason = actionReasonText(ack?.error?.reason);
-      if (reason != null) duration = kReasonToastDuration;
-      error = reason ?? actionErrorText(ack?.error?.code ?? '');
+      if (reason != null || rebuyRefusalText(code) != null) {
+        duration = kReasonToastDuration;
+      }
+      error = reason ?? actionErrorText(code);
     }
     state = state.copyWith(
       sending: null,

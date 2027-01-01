@@ -43,6 +43,7 @@ class LobbyButton extends StatelessWidget {
       button: true,
       enabled: enabled,
       label: label,
+      onTap: onTap,
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,

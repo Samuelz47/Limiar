@@ -288,6 +288,7 @@ class SceneBar extends StatelessWidget {
                         button: true,
                         label: 'Voltar',
                         onTap: onBack,
+                        excludeSemantics: true,
                         child: GestureDetector(
                           key: const Key('scene-back'),
                           behavior: HitTestBehavior.opaque,

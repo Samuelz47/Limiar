@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/content_width.dart';
 import '../../app/theme/theme.dart';
+import '../../core/auth/store_platform.dart';
 import '../../core/pixel/pixel.dart';
 import '../../core/push/push_api.dart';
 import '../../core/push/push_platform.dart';
@@ -25,21 +26,48 @@ import '../friends/friends_texts.dart';
 import '../lobby/clareira.dart';
 import '../lobby/rooms.dart';
 import '../lobby/lobby_screen.dart' show LobbyButton;
+import '../profile/wallet_store.dart';
 import '../shop/clareira_kit.dart';
+import '../table/layout/table_clock.dart';
+import 'match_parts.dart';
+import 'match_texts.dart';
 
 part 'options.dart';
 
 const _privacy =
     'Qualquer pessoa com o link pode entrar. Todos na sala veem seu nick e avatar.';
-const _bots =
-    'A mesa será completada com bots, que usam apelidos comuns como os dos jogadores.';
+
+/// O que a entrada com fichas usa do resto do app. Quem monta o lobby entrega.
+class RoomEntryAccess {
+  const RoomEntryAccess({
+    this.wallet,
+    this.blocker,
+    this.provider = StoreProvider.google,
+    this.onSaveAccount,
+  });
+
+  final WalletStore? wallet;
+
+  /// Motivo para não entrar agora (cobrança abrindo, SEC-R253-03), ou `null`.
+  final String? Function()? blocker;
+
+  /// Loja deste aparelho, para o texto de quem não salvou a conta.
+  final StoreProvider provider;
+
+  /// Abre o Perfil, onde se salva a conta; a volta é para a sala.
+  final VoidCallback? onSaveAccount;
+}
+
+final roomEntryAccessProvider = Provider<RoomEntryAccess>(
+  (ref) => const RoomEntryAccess(),
+);
 
 String _error(Object? error) {
   if (error is! RoomException) return kActionFailed;
   return switch (error.failure) {
     RoomFailure.suspended => socialErrorText(SocialFailure.suspended),
     RoomFailure.alreadyInRoom => 'Você já está em uma sala.',
-    RoomFailure.seated => 'Saia da mesa para entrar na sala.',
+    RoomFailure.seated => 'Você já está em outra mesa ou na fila.',
     RoomFailure.notHost => 'Só o anfitrião pode fazer isso.',
     RoomFailure.disabled => 'As salas estão indisponíveis.',
     RoomFailure.roomBusy => 'Sala ocupada. Tente de novo.',
@@ -50,6 +78,8 @@ String _error(Object? error) {
     RoomFailure.sameDevice => 'Outra conta deste aparelho já está na sala.',
     RoomFailure.blockedPresent =>
       'Há alguém que você bloqueou na sala. Quer entrar mesmo assim?',
+    RoomFailure.roomChanged ||
+    RoomFailure.entryRefused => matchText(error.refusal?.code) ?? kActionFailed,
     RoomFailure.notFound => 'Este convite acabou.',
     RoomFailure.rateLimited => socialErrorText(SocialFailure.rateLimited),
     RoomFailure.network => socialErrorText(SocialFailure.network),
@@ -133,13 +163,13 @@ class _EntranceState extends ConsumerState<RoomEntrance> {
   }
 }
 
-Widget _text(String value, {bool gold = false}) => Text(
-  value,
-  textAlign: TextAlign.center,
-  style: (gold ? LimiarText.button : LimiarText.body).copyWith(
-    color: gold ? Clareira.gold : Clareira.cream,
-  ),
-);
+Widget _text(String value, {bool gold = false}) => gold
+    ? Text(
+        value,
+        textAlign: TextAlign.center,
+        style: LimiarText.button.copyWith(color: Clareira.gold),
+      )
+    : DigitText(value, style: LimiarText.body.copyWith(color: Clareira.cream));
 Widget _panel(List<Widget> children) => ClareiraFrame(
   padding: const EdgeInsets.all(12),
   child: Column(
@@ -188,7 +218,15 @@ class PrivateRoomScreen extends ConsumerStatefulWidget {
     required this.onBack,
     this.canHandleBack,
     this.onClick,
+    this.tableNotice,
+    this.tableLost = false,
   });
+
+  /// Aviso de quem acabou de sair da mesa da sala.
+  final String? tableNotice;
+
+  /// A mesa acabou sem eu pedir: se a sala também não existir, as fichas voltaram (`03` §3.12.9).
+  final bool tableLost;
   final List<Friend> friends;
   final ShareText share;
   final VoidCallback onBack;
@@ -204,10 +242,25 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
   final scroll = ScrollController();
   bool bots = false;
   _Page page = _Page.home;
-  String? notice;
+  String? _said;
+  String? get notice => _said;
+  set notice(String? text) {
+    _said = text;
+    _noticeRefusal = null;
+  }
+
+  /// Recusa por trás de [notice]: a do limite tem `Entendi`, e a de conta não salva, o botão de salvar.
+  RoomRefusal? _noticeRefusal;
+
+  /// Aviso do limite que a pessoa já dispensou. Volta se o texto mudar ou se ela tentar entrar.
+  String? _understood;
   Widget? popup;
   RoomLinkEntry? _previewRequested;
   Timer? _poll;
+
+  /// A sala que o anfitrião viu ao tocar em Começar. Nada foi enviado: confirmar manda a versão dela.
+  WaitingRoom? draft;
+  late bool _tableLost = widget.tableLost;
 
   bool get _foreground {
     final status = WidgetsBinding.instance.lifecycleState;
@@ -244,6 +297,7 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
   @override
   void initState() {
     super.initState();
+    if (!widget.tableLost) notice = widget.tableNotice;
     lifecycle = AppLifecycleListener(
       onStateChange: (status) {
         _poll?.cancel();
@@ -304,9 +358,20 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
     if (scroll.hasClients) scroll.jumpTo(0);
   }
 
-  void say(String message) {
+  String? textOf(RoomRefusal? r) => refusalText(
+    r,
+    provider: access.provider,
+    now: DateTime.fromMillisecondsSinceEpoch(
+      ref.read(serverClockProvider).serverNowMs(),
+    ),
+  );
+
+  void say(String message, {RoomRefusal? refusal}) {
     if (mounted) {
-      setState(() => notice = message);
+      setState(() {
+        notice = message;
+        _noticeRefusal = refusal;
+      });
       top();
     }
   }
@@ -320,13 +385,24 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
   }
 
   bool _shouldShowEntry(RoomEntry? entry) =>
-      entry != null && !state.deferSystemLink;
+      entry != null && !state.deferSystemLink && !_inRound(state.room?.value);
+
+  bool _inRound(WaitingRoom? room) =>
+      draft != null ||
+      room?.start != null &&
+          (room!.phase == RoomPhase.confirming ||
+              room.phase == RoomPhase.starting);
 
   void back() {
     final entry = state.pendingEntry;
     final showingEntry = _shouldShowEntry(entry);
     if (popup != null) {
       setState(() => popup = null);
+    } else if (draft != null) {
+      if (!state.busy) closeDraft(); // enviado: a resposta decide
+    } else if (_inRound(state.room?.value)) {
+      // Sair da tela não responde por ninguém: a rodada segue até o prazo.
+      widget.onBack();
     } else if (showingEntry) {
       store.dismissEntry(entry!);
       go(_Page.home);
@@ -384,6 +460,151 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
       top();
     }
     return ok;
+  }
+
+  void closeDraft([String? message]) {
+    setState(() {
+      draft = null;
+      notice = message;
+    });
+    top();
+  }
+
+  RoomEntryAccess get access => ref.read(roomEntryAccessProvider);
+
+  /// "Começar" só abre a janela; quem envia é o botão de entrar.
+  void openDraft(WaitingRoom room) {
+    // O servidor já disse que eu não posso entrar: repete o motivo e confere de novo.
+    final refused = textOf(room.yourEntry);
+    if (refused != null) {
+      say(refused, refusal: room.yourEntry);
+      unawaited(store.refresh());
+      return;
+    }
+    setState(() {
+      draft = room;
+      notice = null;
+    });
+    unawaited(access.wallet?.refresh());
+    top();
+  }
+
+  /// Único envio que confirma a entrada com fichas.
+  Future<void> enter(WaitingRoom room) async {
+    final blocked = access.blocker?.call();
+    if (blocked != null) {
+      say(blocked);
+      return;
+    }
+    widget.onClick?.call();
+    setState(() => notice = null);
+    final start = room.start;
+    final ok = start == null
+        ? await store.startMatch(room.version)
+        : await store.confirmStart(start.startId);
+    if (!mounted) return;
+    final error = ok ? null : state.actionError;
+    final gone = error?.failure == RoomFailure.notFound;
+    final code = error?.refusal?.code;
+    final closeOnStartError =
+        start == null &&
+        (code == 'START_FAILED' ||
+            code == 'NOT_AVAILABLE' ||
+            error?.failure == RoomFailure.notHost ||
+            error?.failure == RoomFailure.suspended);
+    if (ok ||
+        gone ||
+        error?.failure == RoomFailure.roomChanged ||
+        closeOnStartError) {
+      setState(() => draft = null);
+    }
+    if (gone || (start == null && code == 'NOT_AVAILABLE')) {
+      await store.refresh();
+    }
+    // O aviso da sala, lido de novo depois da recusa, diz mais do que ela.
+    if (!ok && mounted && notice == null) {
+      say(
+        gone
+            ? 'Você não está mais nesta sala.'
+            : textOf(error?.refusal) ?? _error(error),
+        refusal: error?.refusal,
+      );
+    }
+  }
+
+  Future<void> cancelRound(RoomStart start) async {
+    widget.onClick?.call();
+    setState(() => notice = null);
+    final ok = await store.cancelStart(start.startId);
+    if (mounted && !ok && notice == null) say(_error(state.actionError));
+  }
+
+  /// Depois de cada leitura da sala: avisos do servidor (uma vez por versão) e a janela que envelheceu.
+  void _onRead(WaitingRoom? before, RoomState next) {
+    final room = next.room?.value;
+    final seen = draft;
+    if (seen != null &&
+        (room == null ||
+            room.version != seen.version ||
+            room.roomId != seen.roomId ||
+            !room.canStart)) {
+      // A minha confirmação pode ter chegado sem a resposta: aí a rodada já está aberta.
+      closeDraft(
+        room != null &&
+                room.phase == RoomPhase.waiting &&
+                room.version != seen.version
+            ? kRoomChanged
+            : null,
+      );
+    }
+    if (before?.yourEntry != null &&
+        room?.yourEntry == null &&
+        _noticeRefusal != null) {
+      setState(() => notice = null); // o motivo da recusa passou
+    }
+    final start = room?.start;
+    if (start != null && start.startId != before?.start?.startId) {
+      setState(() {
+        popup = null;
+        notice = null;
+        page = _Page.home;
+      });
+      if (!start.youConfirmed) unawaited(access.wallet?.refresh());
+      top();
+    }
+    if (next.confirmedOutside) {
+      final lost = _tableLost;
+      _tableLost = false;
+      if (next.goneReason != null) {
+        final text = matchText(next.goneReason);
+        if (text != null) say(text);
+      } else if (lost) {
+        unawaited(_sayRoomLost());
+      }
+    } else if (room != null) {
+      final told = store.takeNotice();
+      final end = told == null ? null : matchEndText(told.code);
+      if (end != null) {
+        setState(
+          () => popup = MatchEndedNotice(
+            reason: end,
+            returned: told!.returned,
+            onClose: back,
+          ),
+        );
+      } else if (textOf(told) case final text?) {
+        say(text, refusal: told);
+      } else if (_tableLost && widget.tableNotice != null) {
+        say(widget.tableNotice!);
+      }
+      _tableLost = false;
+    }
+  }
+
+  /// O saldo é relido antes de dizer que as fichas voltaram.
+  Future<void> _sayRoomLost() async {
+    await access.wallet?.refresh();
+    if (mounted && state.room?.value == null) say(kRoomLost);
   }
 
   /// A prévia do QR espera a leitura iniciada ao voltar da câmera.
@@ -499,17 +720,43 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
             !next.retryPending &&
             next.readError != null,
       );
+      if (previous?.retryPending == true &&
+          !next.retryPending &&
+          next.room == null &&
+          _foreground &&
+          (widget.canHandleBack?.call() ?? true)) {
+        unawaited(store.refresh()); // voltei da mesa durante a espera do 429
+      }
       final before = previous?.room?.value;
       final after = next.room?.value;
-      if (before != null &&
-          (after?.roomId != before.roomId ||
-              before.youAreHost && after?.youAreHost != true ||
-              page == _Page.link && next.link == null)) {
+      final clearScreen =
+          (next.room == null && previous?.room != null) ||
+          (before != null &&
+              (after?.roomId != before.roomId ||
+                  before.youAreHost && after?.youAreHost != true ||
+                  page == _Page.link && next.link == null));
+      final clearEntry =
+          next.room == null || after?.roomId != before?.roomId;
+      if (clearScreen ||
+          (clearEntry &&
+              (draft != null ||
+                  _understood != null ||
+                  _noticeRefusal != null))) {
         setState(() {
-          popup = null;
-          notice = null;
-          page = _Page.home;
+          if (clearScreen) {
+            popup = null;
+            notice = null;
+            page = _Page.home;
+          }
+          if (clearScreen || clearEntry) {
+            draft = null;
+            _understood = null;
+            _noticeRefusal = null;
+          }
         });
+      }
+      if (next.room != null && !identical(next.room, previous?.room)) {
+        _onRead(before, next);
       }
       if (before != null && next.confirmedOutside) {
         ref.read(inviteLinkStoreProvider.notifier).expireIfStale();
@@ -533,7 +780,12 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
     final room = s.room?.value;
     final entry = s.pendingEntry;
     final showEntry = _shouldShowEntry(entry);
-    final title = showEntry
+    final round = draft ?? (_inRound(room) ? room : null);
+    final title = round != null
+        ? (round.start?.youConfirmed ?? false)
+              ? 'Sala de espera'
+              : 'Confirmar entrada'
+        : showEntry
         ? 'Confirmar entrada'
         : switch (page) {
             _Page.code => 'Entrar com código',
@@ -573,13 +825,15 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           spacing: 10,
                           children: [
-                            if (notice != null) _textPanel(notice!),
+                            ...noticeView(room),
                             if (room != null && s.readError != null)
                               _textPanel(_error(s.readError)),
                             if (!s.ready ||
                                 s.invites is AsyncData &&
                                     s.invites?.value == null)
                               _textPanel(kFriendsUnavailable)
+                            else if (round != null)
+                              roundView(round)
                             else if (showEntry)
                               ...confirm(entry!)
                             else if (page == _Page.options)
@@ -645,7 +899,7 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
             ),
           if (preview != null) _text('Pessoas na sala: ${preview.members}'),
           _text('Novato · Entrada de 200', gold: true),
-          _text(fill ? _bots : 'Sem bots'),
+          _text(fill ? kMatchBotsNotice : 'Sem bots'),
           _text('Entrar na espera não desconta fichas.'),
           _text(_privacy),
         ]),
@@ -686,8 +940,94 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
     ];
   }
 
+  /// Confirmar a entrada ou esperar as confirmações. O prazo usa o relógio do servidor.
+  Widget roundView(WaitingRoom room) {
+    final start = room.start;
+    final starting = room.phase == RoomPhase.starting;
+    if (start != null && (start.youConfirmed || starting)) {
+      return _Ticking(
+        builder: (context) => MatchConfirmationsWait(
+          people: [
+            for (final m in room.members)
+              MatchPerson(
+                name: nameOf(m.nickname),
+                avatarSku: m.avatarSku,
+                isYou: m.memberId == room.yourMemberId,
+                confirmed: start.confirmed.contains(m.memberId),
+              ),
+          ],
+          deadline: _left(start),
+          sending: state.busy,
+          onCancel: starting ? null : () => cancelRound(start),
+        ),
+      );
+    }
+    final wallet = access.wallet;
+    return _Ticking(
+      builder: (context) => MatchEntryConfirm(
+        buyIn: room.buyIn,
+        balance: wallet?.balance,
+        players: [
+          for (final m in room.members)
+            m.memberId == room.yourMemberId ? 'você' : nameOf(m.nickname),
+        ].join(', '),
+        withBots: room.fillWithBots,
+        deadline: start == null ? null : _left(start),
+        sending: state.busy,
+        onConfirm: () => enter(room),
+        onDecline: () async =>
+            start == null ? closeDraft() : await cancelRound(start),
+      ),
+      listenable: wallet,
+    );
+  }
+
+  String _left(RoomStart start) {
+    final left = start.deadline - ref.read(serverClockProvider).serverNowMs();
+    return deadlineText((left / 1000).ceil());
+  }
+
+  /// O resultado da última ação e, enquanto durar, por que eu não posso entrar na partida.
+  List<Widget> noticeView(WaitingRoom? room) {
+    final entry = room?.yourEntry;
+    final standing = textOf(entry);
+    final said = notice;
+    return [
+      if (said != null && said != standing) ..._notice(said, _noticeRefusal),
+      // O aviso da recusa e o da sala são o mesmo texto: aparece um só.
+      if (standing != null && (standing != _understood || said == standing))
+        ..._notice(standing, entry),
+    ];
+  }
+
+  List<Widget> _notice(String text, RoomRefusal? refusal) {
+    final save = access.onSaveAccount;
+    return [
+      _textPanel(text),
+      if (needsSavedAccount(refusal) && save != null)
+        button('Salvar a conta', save),
+      if (isLossLimit(refusal))
+        button('Entendi', () {
+          setState(() {
+            _understood = text;
+            if (notice == text) notice = null;
+          });
+        }),
+    ];
+  }
+
+  String? detailOf(RoomMember m, WaitingRoom room) {
+    final parts = [
+      if (m.memberId == room.yourMemberId) 'Você',
+      if (m.isHost) 'Anfitrião',
+      if (m.playing) 'Na mesa',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
   List<Widget> home(WaitingRoom? room) {
     final host = room?.youAreHost ?? false;
+    final playing = room?.phase == RoomPhase.playing;
     final fill = room?.fillWithBots ?? bots;
     final tier = room == null
         ? 'Novato'
@@ -711,7 +1051,7 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
       _panel([
         _text('$tier · Entrada fixa'),
         _text('${room?.buyIn ?? 200} fichas', gold: true),
-        if (room == null || host)
+        if (room == null || host && !playing)
           _check(
             'Completar com bots',
             fill,
@@ -728,7 +1068,7 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
         else
           _text(fill ? 'Com bots' : 'Sem bots'),
         if (room != null) _text('Mínimo de pessoas: ${room.minHumans}'),
-        _text(fill ? _bots : 'Só pessoas convidadas ou com o link.'),
+        _text(fill ? kMatchBotsNotice : 'Só pessoas convidadas ou com o link.'),
       ]),
       if (room == null) ...[
         button('Criar e convidar', () async {
@@ -739,6 +1079,10 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
         button('Entrar com código', () => go(_Page.code)),
         ...friends(),
       ] else ...[
+        if (playing)
+          _textPanel(
+            room.match?.seated ?? false ? kMatchRunning : kMatchRunningOut,
+          ),
         if (room.blockedPresent > 0)
           _textPanel(
             room.blockedPresent == 1
@@ -750,33 +1094,40 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
             PersonRow(
               name: nameOf(m.nickname),
               avatarSku: m.avatarSku,
-              detail: m.memberId == room.yourMemberId
-                  ? (m.isHost ? 'Você · Anfitrião' : 'Você')
-                  : (m.isHost ? 'Anfitrião' : null),
+              detail: detailOf(m, room),
               trailing: m.memberId == room.yourMemberId
                   ? null
                   : OptionsButton(
                       name: nameOf(m.nickname),
-                      onTap: state.busy ? null : () => actions(m, kick: host),
+                      onTap: state.busy
+                          ? null
+                          : () => actions(m, kick: host && !playing),
                     ),
             ),
         ]),
         if (host) ...[
           button(
             'Começar',
-            room.canStart
-                ? () => say('O jogo com fichas ainda não está disponível.')
-                : null,
+            // Sem `phase`, o servidor ainda não tem a partida.
+            !room.canStart
+                ? null
+                : room.phase == null
+                ? () => say(kMatchUnavailable)
+                : () => openDraft(room),
             gold: true,
           ),
-          if (!room.canStart) _textPanel('O jogo ainda não está disponível.'),
+          if (!room.canStart)
+            _textPanel(matchText(room.startBlockedReason) ?? kMatchUnavailable),
+        ],
+        if (host && !playing) ...[
           button('Convidar amigos', () => go(_Page.people)),
           button(
             state.link == null ? 'Criar link' : 'Ver link',
             state.link == null ? createLink : () => go(_Page.link),
           ),
         ],
-        button('Sair da sala', () => run(store.leave)),
+        if (!(room.match?.seated ?? false))
+          button('Sair da sala', () => run(store.leave)),
       ],
       button('Atualizar', reload),
       if (ref.watch(pushServicesProvider) != null)
@@ -835,4 +1186,37 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
       ),
     ];
   }
+}
+
+/// Redesenha a cada segundo, e quando [listenable] muda.
+class _Ticking extends StatefulWidget {
+  const _Ticking({required this.builder, this.listenable});
+
+  final WidgetBuilder builder;
+  final Listenable? listenable;
+
+  @override
+  State<_Ticking> createState() => _TickingState();
+}
+
+class _TickingState extends State<_Ticking> {
+  late final Timer _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([widget.listenable]),
+    builder: (context, _) => widget.builder(context),
+  );
 }

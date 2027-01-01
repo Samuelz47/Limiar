@@ -19,6 +19,7 @@ import '../../core/auth/account_controller.dart';
 import '../../core/auth/auth_gate.dart';
 import '../../core/auth/auth_session.dart';
 import '../../core/auth/authed_rest_client.dart';
+import '../../core/auth/store_platform.dart';
 import '../../core/lifecycle/command_outbox.dart';
 import '../../core/net/hub_client.dart';
 import '../../core/pixel/pixel.dart';
@@ -31,7 +32,9 @@ import '../../core/social/room_models.dart';
 import '../../core/social/room_store.dart';
 import '../../core/social/social_models.dart';
 import '../../core/social/social_store.dart';
+import '../../core/share/share_sheet.dart';
 import '../friends/friends_screen.dart';
+import '../private_room/private_room.dart';
 import '../profile/equipped_store.dart';
 import '../profile/licenses_screen.dart';
 import '../profile/nickname_screen.dart';
@@ -88,6 +91,9 @@ enum LobbyPage {
   tutorial,
   friends,
   nickname,
+
+  /// A sala de amigos na volta da mesa dela. Pelo lobby, a sala abre dentro de [friends].
+  room,
 }
 
 class LobbyFlow extends StatefulWidget {
@@ -203,6 +209,10 @@ class _LobbyFlowState extends State<LobbyFlow> {
   /// Para onde ir depois de salvar o nick: quem veio de Amigos sem nick volta para Amigos.
   LobbyPage _nicknameReturn = LobbyPage.profile;
 
+  /// Aviso e queda da última mesa privada, entregues uma única vez na volta à sala (APP-T7-01).
+  String? _roomTableNotice;
+  bool _roomTableLost = false;
+
   /// Entrada de sala cujo erro em `GET /api/invites` já disparou uma tentativa extra (SEC-S1-133).
   RoomEntry? _invitesErrorRetriedFor;
 
@@ -229,6 +239,17 @@ class _LobbyFlowState extends State<LobbyFlow> {
           sfxBackendProvider.overrideWithValue(widget.sfxBackend!),
         if (widget.musicBackend != null)
           musicBackendProvider.overrideWithValue(widget.musicBackend!),
+        // lido só com a sala aberta, depois de o saldo e as compras existirem
+        roomEntryAccessProvider.overrideWith(
+          (ref) => RoomEntryAccess(
+            wallet: _wallet,
+            blocker: () => _controller.joinBlocker?.call(),
+            provider: widget.account?.provider ?? StoreProvider.google,
+            onSaveAccount: widget.account == null
+                ? null
+                : () => _openProfile(LobbyPage.room),
+          ),
+        ),
         tableEventsProvider.overrideWithValue(widget.hub.events),
         serverClockProvider.overrideWithValue(widget.hub.clock),
         // comandos de mesa por `CommandOutbox`: o reenvio repete o mesmo `commandId` (M3-T12)
@@ -364,6 +385,17 @@ class _LobbyFlowState extends State<LobbyFlow> {
   }
 
   void _onRoom(RoomState? previous, RoomState next) {
+    // O `TableSnapshot` da mesa se perdeu: pede de novo. A mesa de que acabei de sair não reabre.
+    final match = next.room?.value?.match;
+    if (match != null &&
+        match.seated &&
+        match.tableId != _controller.leftTable &&
+        !identical(next.room, previous?.room)) {
+      _ensureTable(match.tableId);
+    }
+    if (!identical(next.room, previous?.room) && _page == LobbyPage.shop) {
+      _chips?.reevaluate();
+    }
     if (next.pendingEntry != null) {
       final isNewEntry = !identical(next.pendingEntry, previous?.pendingEntry);
       if (isNewEntry) _invitesErrorRetriedFor = null;
@@ -492,7 +524,9 @@ class _LobbyFlowState extends State<LobbyFlow> {
   void _initPurchases(AuthedRestClient rest) {
     final purchases = widget.purchases;
     if (purchases == null) return;
-    purchases.atTable = () => _controller.phase != LobbyPhase.idle;
+    // confirmada a entrada com amigos, a mesa pode abrir a qualquer momento
+    purchases.atTable = () =>
+        _controller.phase != LobbyPhase.idle || _roomEntryPending;
     // a tela de pagamento não pode abrir por cima da mesa (SEC-R253-03)
     _controller.joinBlocker = () =>
         purchases.launchingSku != null ? kPurchaseOpeningNotice : null;
@@ -506,6 +540,34 @@ class _LobbyFlowState extends State<LobbyFlow> {
     _deliveries = purchases.deliveries.listen(_onDelivery);
     _detachPurchases = purchases.attach();
     _lifecycle = AppLifecycleListener(onResume: purchases.onResume);
+  }
+
+  /// Confirmei a entrada na partida da sala e a rodada ainda pode virar mesa. A folga cobre o débito.
+  bool get _roomEntryPending {
+    if (widget.social == null) return false;
+    final room = _container.read(roomStoreProvider).room?.value;
+    if (room == null) return false;
+    if (room.phase == RoomPhase.starting) return true;
+    if (room.phase == RoomPhase.playing &&
+        (room.match?.seated ?? false) &&
+        room.match?.tableId != _controller.leftTable) {
+      return true;
+    }
+    final start = room.start;
+    return start != null &&
+        start.youConfirmed &&
+        widget.hub.clock.serverNowMs() < start.deadline + 5000;
+  }
+
+  /// Relê a sala em cache quando ela ainda trava a entrada/compra (`APP-T7-11`), sem ignorar
+  /// conta não pronta, leitura em andamento ou backoff ativo.
+  void _refreshPendingRoom() {
+    if (!_roomEntryPending) return;
+    final roomState = _container.read(roomStoreProvider);
+    if (!roomState.ready || !roomState.idle || roomState.autoRefreshPaused) {
+      return;
+    }
+    unawaited(_container.read(roomStoreProvider.notifier).refresh());
   }
 
   /// A cobrança deixou de estar abrindo: o recado de espera sai.
@@ -532,6 +594,7 @@ class _LobbyFlowState extends State<LobbyFlow> {
     final profile = _profile;
     if (profile == null) return;
     if (wallet) unawaited(_wallet?.refresh());
+    _refreshPendingRoom();
     final saves = _nicknameSaves;
     try {
       final me = await profile.me();
@@ -583,10 +646,35 @@ class _LobbyFlowState extends State<LobbyFlow> {
     _recheck?.cancel();
     _seatFree = false;
     final visit = ++_tableVisit;
-    if (!_wasInLobby) return;
+    if (!_wasInLobby) {
+      // sentou: ao voltar, abre o lobby ou a sala de onde a mesa saiu (APP-T7-09)
+      _page = _returnsToRoom ? LobbyPage.room : LobbyPage.lobby;
+      _roomTableNotice = null;
+      _roomTableLost = false;
+      if (_returnsToRoom) {
+        _container.read(roomStoreProvider.notifier).forgetRoom();
+      }
+      return;
+    }
+    if (_returnsToRoom) {
+      // Entrega única para a sala; limpa o erro do controller para não vazar ao lobby (APP-T7-01).
+      _roomTableNotice = _controller.error;
+      _roomTableLost = _controller.seatLost;
+      _controller.clearError();
+    } else {
+      _roomTableNotice = null;
+      _roomTableLost = false;
+    }
+    if (_returnsToRoom &&
+        _container.read(socialStoreProvider).friends == null) {
+      unawaited(_container.read(socialStoreProvider.notifier).refresh());
+    }
     unawaited(_loadHome(wallet: false));
     unawaited(_settleWallet(visit, 0));
   }
+
+  /// A mesa é (ou era) a da sala de amigos, e a volta é para ela.
+  bool get _returnsToRoom => _controller.privateTable && widget.social != null;
 
   /// Saldo depois da mesa: o que o `GET /api/wallet` devolver, sem conta no app. Consulta de novo
   /// enquanto houver `inPlay` (ou falha de rede). A primeira resposta sempre é confirmada: o
@@ -618,8 +706,13 @@ class _LobbyFlowState extends State<LobbyFlow> {
   void _go(LobbyPage page) {
     if (_page == page) return;
     final leavingHome = _page == LobbyPage.lobby;
+    if (_page == LobbyPage.room) {
+      _roomTableNotice = null;
+      _roomTableLost = false;
+    }
     setState(() => _page = page);
     if (page == LobbyPage.lobby && !leavingHome) unawaited(_loadHome());
+    if (page == LobbyPage.shop) _refreshPendingRoom();
   }
 
   /// A mesa deve aparecer e o store não tem snapshot (chegou antes de o store existir, ou se
@@ -702,7 +795,6 @@ class _LobbyFlowState extends State<LobbyFlow> {
                   ]),
                   builder: (context, _) {
                     if (_controller.inLobby) return _lobbyPage();
-                    _page = LobbyPage.lobby; // sentou: ao voltar, abre o lobby
                     final waiting = _controller.awaitingFirstHand;
                     final table = TableScreen(
                       error: _controller.error,
@@ -916,6 +1008,24 @@ class _LobbyFlowState extends State<LobbyFlow> {
           onProfile: () => _openProfile(LobbyPage.friends),
           onClick: _click,
           canHandleBack: () => !_pageCovered,
+        );
+      case LobbyPage.room:
+        // a própria tela trata o voltar do sistema (janela → parte da tela → Amigos)
+        return Consumer(
+          builder: (context, ref, _) => PrivateRoomScreen(
+            friends:
+                ref.watch(socialStoreProvider).friends?.value?.friends ??
+                const <Friend>[],
+            share: openShareSheet,
+            tableNotice: _roomTableNotice,
+            tableLost: _roomTableLost,
+            onBack: () {
+              _controller.clearError();
+              _go(LobbyPage.friends);
+            },
+            onClick: _click,
+            canHandleBack: () => !_pageCovered,
+          ),
         );
       case LobbyPage.licenses:
         // a própria tela trata o voltar do sistema (texto da licença → lista → Perfil)
