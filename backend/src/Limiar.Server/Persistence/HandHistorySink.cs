@@ -48,7 +48,11 @@ public sealed class HandHistorySink(ITableEventSink inner, PersistenceWorker wor
         {
             var e = update.Events[i];
             if (e is HandStarted started)
-                _hands[update.TableId] = new HandBuffer(started, update.ServerTimeMs, SeatsOf(update.TableId, started));
+            {
+                _registry.TryGetTable(update.TableId, out var table);
+                _hands[update.TableId] = new HandBuffer(started, update.ServerTimeMs, table?.Tier ?? "rookie",
+                    table?.IsPrivate ?? false, SeatsOf(table, started));
+            }
             if (!_hands.TryGetValue(update.TableId, out var hand))
                 continue;
 
@@ -64,10 +68,9 @@ public sealed class HandHistorySink(ITableEventSink inner, PersistenceWorker wor
 
     private HandRecord Build(string tableId, HandBuffer hand, long endedAtMs)
     {
-        var tier = _registry.TryGetTable(tableId, out var t) ? t.Tier : "rookie";
         var summary = SerializeSummary(hand.Started, hand.Seats, hand.Events.Select(h => (h.Event, h.Version)));
-        return new HandRecord(hand.Started.HandId, tableId, tier, hand.Started.HandNumber, hand.Limit,
-            hand.StartedAtMs, endedAtMs, summary);
+        return new HandRecord(hand.Started.HandId, tableId, hand.Tier, hand.Started.HandNumber, hand.Limit,
+            hand.StartedAtMs, endedAtMs, summary, hand.IsPrivate);
     }
 
     /// <summary>
@@ -89,19 +92,18 @@ public sealed class HandHistorySink(ITableEventSink inner, PersistenceWorker wor
     /// assento que o registro não conhece). Os jobs de 04 A5 atribuem as mãos às contas por aqui; o <c>playerId</c> dos
     /// eventos é opaco e muda a cada mesa. Só servidor, como o resto do resumo.
     /// </summary>
-    private ImmutableArray<HandHistorySeat> SeatsOf(string tableId, HandStarted started)
-    {
-        _registry.TryGetTable(tableId, out var table);
-        return [.. started.Participants.Select(seat =>
+    private static ImmutableArray<HandHistorySeat> SeatsOf(RegisteredTable? table, HandStarted started) =>
+        [.. started.Participants.Select(seat =>
         {
             var s = table is not null && seat >= 0 && seat < table.Seats.Length ? table.Seats[seat] : null;
             return new HandHistorySeat(seat, s?.UserId, s?.IsBot ?? false);
         })];
-    }
 
-    private sealed class HandBuffer(HandStarted started, long startedAtMs, ImmutableArray<HandHistorySeat> seats)
+    private sealed class HandBuffer(HandStarted started, long startedAtMs, string tier, bool isPrivate, ImmutableArray<HandHistorySeat> seats)
     {
         public HandStarted Started { get; } = started;
+        public string Tier { get; } = tier;
+        public bool IsPrivate { get; } = isPrivate;
         public ImmutableArray<HandHistorySeat> Seats { get; } = seats;
         public long StartedAtMs { get; } = startedAtMs;
         public int Limit { get; set; }

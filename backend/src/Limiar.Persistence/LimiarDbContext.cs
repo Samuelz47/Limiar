@@ -255,6 +255,7 @@ public sealed class LimiarDbContext(DbContextOptions<LimiarDbContext> options) :
         LedgerModel.Configure(mb); // M4-T2 (D-051)
 
         SocialModel.Configure(mb);
+        PrivateMatchModel.Configure(mb);
         ApplySnakeCaseAndPostgresNames(mb);
     }
 

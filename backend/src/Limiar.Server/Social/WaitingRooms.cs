@@ -1,39 +1,62 @@
 using System.Security.Cryptography;
+using System.Text.Json.Serialization;
 using Limiar.Persistence;
+using Limiar.Server.Matchmaking;
 using Limiar.Server.Tables;
+using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
 
 namespace Limiar.Server.Social;
 
 public enum RoomStatus
 {
     Ok, Unauthorized, Suspended, NotFound, AlreadyInRoom, Seated, NotHost, Full, NicknameRequired, RulesRequired, SameDevice, BlockedPresent,
-    RateLimited, NoRoomLeft,
+    RateLimited, NoRoomLeft, NotAvailable, RoomBusy, RoomChanged, NotEnoughPeople, StartFailed, StartOver, MatchInProgress, LeftForTable,
+    InsufficientBalance, StoreAccountRequired, ChipDebt, PrivateLossLimit, EntryNotAllowed,
 }
 
-/// <summary>Quem pede: a conta e o aparelho da sessão, os dois do JWT.</summary>
-internal readonly record struct RoomCaller(Guid User, string Device);
+internal enum RoomPhase { Waiting, Confirming, Starting, Playing }
 
-internal sealed record RoomMemberView(Guid MemberId, string? Nickname, string AvatarSku, bool IsHost);
+/// <summary>Quem pede: a conta, o aparelho da sessão (JWT) e a rede (só para registro na partida privada).</summary>
+internal readonly record struct RoomCaller(Guid User, string Device, string? Network = null);
+
+internal sealed record RoomMemberView(Guid MemberId, string? Nickname, string AvatarSku, bool IsHost, bool Playing = false);
 internal sealed record RoomLinkView(string Code, long ExpiresAt);
 internal sealed record RoomPreviewView(bool FillWithBots, int Members, long ExpiresAt);
 internal sealed record RoomInviteView(Guid InviteId, string? HostNickname, string AvatarSku, bool FillWithBots, long ExpiresAt, bool Muted);
+internal sealed record RoomStartView(Guid StartId, long Deadline, bool YouConfirmed, List<Guid> Confirmed);
+internal sealed record RoomMatchView(string TableId, bool Seated);
+
+internal sealed record RoomEntryView(
+    string Code,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Limit = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? RetryAt = null);
+
+internal sealed record RoomNoticeView(
+    string Code,
+    int Version,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Returned = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Limit = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? RetryAt = null);
+
+/// <summary>Recusa particular de entrada (para montar a resposta HTTP de <c>start</c> e <c>start/confirm</c>).</summary>
+internal sealed record RoomStartFailure(RoomStatus Status, long? Limit = null, long? RetryAt = null);
 
 /// <summary>Convite que chegou, para a notificação. Não vai na resposta.</summary>
 internal sealed record DeliveredInvite(Guid Id, Guid Guest, Guid Group);
 
-/// <summary>A sala vista por uma pessoa dela (03 §3.11.2). Link e bloqueios são só de quem lê.</summary>
+/// <summary>A sala vista por uma pessoa dela (03 §3.11.2, §3.12.10). Link, bloqueios, <c>yourEntry</c> e <c>notice</c> são só de quem lê.</summary>
 internal sealed record RoomView(Guid RoomId, bool YouAreHost, bool FillWithBots, int MinHumans, bool CanStart, string? StartBlockedReason,
     List<RoomMemberView> Members, long ExpiresAt, Guid YourMemberId, int Version, int RefreshAfterMs, int BlockedPresent, RoomLinkView? Link,
-    string Tier, int BuyIn);
+    string Tier, int BuyIn, string Phase, RoomStartView? Start, RoomMatchView? Match, RoomEntryView? YourEntry, RoomNoticeView? Notice);
 
 /// <summary>
-/// Salas de espera (03 §3.11.1), só na memória: reiniciar encerra todas. Não senta ninguém e não conhece carteira, escrow nem fila; de
-/// mesa, só pergunta se a conta está sentada.
+/// Salas de espera (03 §3.11.1 e §3.12), só na memória: reiniciar encerra todas.
 /// <para>Travas (SEC-S1-82): cada sala tem a sua, segurada durante o banco, e ninguém segura a de duas salas. <c>_sync</c> guarda os
 /// índices e o estado lido de fora da sala; nunca há espera dentro dela. A ordem é sala, banco, <c>_sync</c>, e a espera por linha no
-/// banco tem prazo (<see cref="PgRoomStore"/>).</para>
+/// banco tem prazo (<see cref="PgRoomStore"/>). Durante <c>starting</c> a trava da sala não fica segurada enquanto o Matchmaker trabalha.</para>
 /// </summary>
-internal sealed class WaitingRooms(PgRoomStore store, RoomLimits limits, TableRegistry tables, TimeProvider clock)
+internal sealed partial class WaitingRooms : IDisposable
 {
     public const int Capacity = 6;
 
@@ -41,12 +64,52 @@ internal sealed class WaitingRooms(PgRoomStore store, RoomLimits limits, TableRe
     private const string Tier = "rookie";
     private const int BuyIn = 200;
 
-    private sealed class Member(RoomCaller caller, Guid id, DateTimeOffset seen)
+    private readonly PgRoomStore store;
+    private readonly RoomLimits limits;
+    private readonly TableRegistry tables;
+    private readonly TimeProvider clock;
+    private readonly IPrivateTables privateTables;
+    private readonly PrivateRoomOptions privateOptions;
+    private readonly PgPrivateEntryGate? entryGate;
+    private readonly PrivateTableDevices? tableDevices;
+    private readonly NpgsqlDataSource? db;
+    private readonly ILogger _log;
+
+    public WaitingRooms(
+        PgRoomStore store,
+        RoomLimits limits,
+        TableRegistry tables,
+        TimeProvider clock,
+        IPrivateTables? privateTables = null,
+        PrivateRoomOptions? privateOptions = null,
+        PgPrivateEntryGate? entryGate = null,
+        PrivateTableDevices? tableDevices = null,
+        NpgsqlDataSource? db = null,
+        ILogger<WaitingRooms>? log = null)
+    {
+        this.store = store;
+        this.limits = limits;
+        this.tables = tables;
+        this.clock = clock;
+        this.privateTables = privateTables ?? new ClosedPrivateTables();
+        this.privateOptions = privateOptions ?? PrivateRoomOptions.Disabled;
+        this.entryGate = entryGate;
+        this.tableDevices = tableDevices;
+        this.db = db;
+        _log = (ILogger?)log ?? NullLogger.Instance;
+        this.privateTables.Ended += OnMatchEnded;
+    }
+
+    public void Dispose() => privateTables.Ended -= OnMatchEnded;
+
+    private sealed class Member(RoomCaller caller, Guid id, DateTimeOffset seen, PrivateEntryVia via)
     {
         public Guid User { get; } = caller.User;
         public Guid Id { get; } = id;
+        public PrivateEntryVia Via { get; } = via;
         /// <summary>Aparelhos que esta pessoa usou na sala. Os do cadastro e das sessões vivas vêm do banco.</summary>
         public HashSet<string> Devices { get; } = [caller.Device];
+        public string? Network { get; set; } = caller.Network;
         public DateTimeOffset Seen { get; set; } = seen;
     }
 
@@ -67,6 +130,17 @@ internal sealed class WaitingRooms(PgRoomStore store, RoomLimits limits, TableRe
         public string? Code { get; set; }
         public DateTimeOffset CodeExpires { get; set; }
         public int Version { get; set; } = 1;
+
+        // Estado da partida privada (03 §3.12)
+        public RoomPhase Phase { get; set; } = RoomPhase.Waiting;
+        public Guid? StartId { get; set; }
+        public int StartBaseVersion { get; set; }
+        public DateTimeOffset StartDeadline { get; set; }
+        public HashSet<Guid> Confirmed { get; } = [];
+        public string? MatchTableId { get; set; }
+        public PrivateTableEnded? EarlyEnd { get; set; }
+        public HashSet<Guid> Evicted { get; } = [];
+        public Dictionary<Guid, RoomNoticeView> Notices { get; } = [];
     }
 
     private readonly Lock _sync = new();
@@ -74,6 +148,7 @@ internal sealed class WaitingRooms(PgRoomStore store, RoomLimits limits, TableRe
     /// <summary>Uma sala por pessoa. Quem está entrando já conta: a vaga é marcada antes de gravar no banco.</summary>
     private readonly Dictionary<Guid, Room> _byUser = [];
     private readonly Dictionary<string, Room> _byCode = [];
+    private readonly Dictionary<string, Room> _byTable = new(StringComparer.Ordinal);
 
     private DateTimeOffset Now => clock.GetUtcNow();
     private TimeSpan Idle => TimeSpan.FromMinutes(limits.IdleMinutes);
@@ -95,37 +170,52 @@ internal sealed class WaitingRooms(PgRoomStore store, RoomLimits limits, TableRe
                 if (_rooms.Count >= limits.MaxRooms) return (RoomStatus.NoRoomLeft, null);
                 if (!_byUser.TryAdd(caller.User, room)) return (RoomStatus.AlreadyInRoom, null);
                 _rooms[room.Id] = room;
-                Add(room, caller, Guid.NewGuid());
-                return (RoomStatus.Ok, View(room, caller.User, people));
+                Add(room, caller, Guid.NewGuid(), PrivateEntryVia.Host);
             }
+            return (RoomStatus.Ok, await ViewAsync(room, caller.User, people, ct));
         }, ct);
 
     public Task<(RoomStatus Status, RoomView? Room)> CurrentAsync(RoomCaller caller, CancellationToken ct) =>
-        WithMineAsync<(RoomStatus, RoomView?)>(caller, (room, people) => Task.FromResult<(RoomStatus, RoomView?)>(
-            Refusal(caller, people) is RoomStatus.Unauthorized ? (RoomStatus.Unauthorized, null)
-            : room == null ? (RoomStatus.NotFound, null) : (RoomStatus.Ok, View(room, caller.User, people))), ct);
+        WithMineAsync<(RoomStatus, RoomView?)>(caller, async (room, people) =>
+        {
+            if (Refusal(caller, people) is RoomStatus.Unauthorized) return (RoomStatus.Unauthorized, null);
+            if (room == null)
+                return ConsumeLeftForTable(caller.User) ? (RoomStatus.LeftForTable, null) : (RoomStatus.NotFound, null);
+            return (RoomStatus.Ok, await ViewAsync(room, caller.User, people, ct));
+        }, ct);
 
     public Task<RoomStatus> LeaveAsync(RoomCaller caller, CancellationToken ct) => WithMineAsync(caller, async (room, people) =>
     {
         if (Refusal(caller, people) is RoomStatus.Unauthorized) return RoomStatus.Unauthorized;
-        if (room != null) await RemoveAsync(room, Find(room, caller.User)!, ct);
+        if (room == null) return RoomStatus.Ok;
+        if (room.Phase == RoomPhase.Starting) return RoomStatus.RoomBusy;
+        if (room.Phase == RoomPhase.Playing && IsSeatedIn(room, caller.User)) return RoomStatus.Seated;
+        await RemoveAsync(room, Find(room, caller.User)!, ct);
         return RoomStatus.Ok;
     }, ct);
 
     public Task<(RoomStatus Status, RoomView? Room)> SetOptionsAsync(RoomCaller caller, bool fillWithBots, CancellationToken ct) =>
-        AsHostAsync<RoomView>(caller, (room, people) =>
+        AsHostAsync<RoomView>(caller, async (room, people) =>
         {
+            if (room.Phase == RoomPhase.Starting) return (RoomStatus.RoomBusy, null);
+            if (room.Phase == RoomPhase.Playing) return (RoomStatus.MatchInProgress, null);
             lock (_sync)
             {
-                if (room.FillWithBots != fillWithBots) room.Version++;
-                room.FillWithBots = fillWithBots;
+                if (room.FillWithBots != fillWithBots)
+                {
+                    room.FillWithBots = fillWithBots;
+                    if (room.Phase == RoomPhase.Confirming) CancelRoundLocked(room, "START_CHANGED");
+                    else room.Version++;
+                }
             }
-            return Task.FromResult<(RoomStatus, RoomView?)>((RoomStatus.Ok, View(room, caller.User, people)));
+            return (RoomStatus.Ok, await ViewAsync(room, caller.User, people, ct));
         }, ct);
 
     public Task<(RoomStatus Status, RoomLinkView? Link)> CreateLinkAsync(RoomCaller caller, CancellationToken ct) =>
         AsHostAsync<RoomLinkView>(caller, async (room, _) =>
         {
+            if (room.Phase is RoomPhase.Confirming or RoomPhase.Starting) return (RoomStatus.RoomBusy, null);
+            if (room.Phase == RoomPhase.Playing) return (RoomStatus.MatchInProgress, null);
             if (await UseAsync(caller, 0, 1, ct) is { } over) return (over, null);
             lock (_sync) NewLink(room);
             return (RoomStatus.Ok, Link(room));
@@ -134,6 +224,8 @@ internal sealed class WaitingRooms(PgRoomStore store, RoomLimits limits, TableRe
     public Task<(RoomStatus Status, object? None)> CancelLinkAsync(RoomCaller caller, CancellationToken ct) =>
         AsHostAsync<object>(caller, (room, _) =>
         {
+            if (room.Phase is RoomPhase.Confirming or RoomPhase.Starting) return Task.FromResult<(RoomStatus, object?)>((RoomStatus.RoomBusy, null));
+            if (room.Phase == RoomPhase.Playing) return Task.FromResult<(RoomStatus, object?)>((RoomStatus.MatchInProgress, null));
             lock (_sync)
             {
                 if (room.Code != null) room.Version++;
@@ -145,6 +237,8 @@ internal sealed class WaitingRooms(PgRoomStore store, RoomLimits limits, TableRe
     public Task<(RoomStatus Status, object? None)> KickAsync(RoomCaller caller, Guid memberId, CancellationToken ct) =>
         AsHostAsync<object>(caller, async (room, _) =>
         {
+            if (room.Phase == RoomPhase.Starting) return (RoomStatus.RoomBusy, null);
+            if (room.Phase == RoomPhase.Playing) return (RoomStatus.MatchInProgress, null);
             if (room.Members.Find(m => m.Id == memberId) is not { } member || member.User == caller.User) return (RoomStatus.NotFound, null);
             await RemoveAsync(room, member, ct);
             lock (_sync) room.Kicked.Add(member.User);
@@ -167,7 +261,7 @@ internal sealed class WaitingRooms(PgRoomStore store, RoomLimits limits, TableRe
     }
 
     public Task<(RoomStatus Status, RoomView? Room)> JoinAsync(RoomCaller caller, string code, bool confirmBlocked, CancellationToken ct) =>
-        EnterAsync(caller, () => Task.FromResult(ByCode(code)), (room, _) => Task.FromResult(ByCode(code) == room), null, confirmBlocked, ct);
+        EnterAsync(caller, () => Task.FromResult(ByCode(code)), (room, _) => Task.FromResult(ByCode(code) == room), null, confirmBlocked, PrivateEntryVia.Link, ct);
 
     public Task<(RoomStatus Status, RoomView? Room)> AcceptAsync(RoomCaller caller, Guid invite, bool confirmBlocked, CancellationToken ct) =>
         EnterAsync(caller,
@@ -178,12 +272,14 @@ internal sealed class WaitingRooms(PgRoomStore store, RoomLimits limits, TableRe
             },
             // Só com as contas travadas: bloquear, remover ou suspender ao mesmo tempo ou espera a entrada ou a impede.
             async (room, entry) => entry == null || await entry.InviteAsync(invite, ct) is { } i && i.RoomId == room.Id && i.Host == room.Host,
-            invite, confirmBlocked, ct);
+            invite, confirmBlocked, PrivateEntryVia.Invite, ct);
 
     /// <summary>Convida um amigo. Quem convida só sabe que foi "enviado"; o id volta apenas para a notificação.</summary>
     public Task<(RoomStatus Status, DeliveredInvite? Delivered)> InviteAsync(RoomCaller caller, Guid friendId, CancellationToken ct) =>
         AsHostAsync<DeliveredInvite>(caller, async (room, _) =>
         {
+            if (room.Phase is RoomPhase.Confirming or RoomPhase.Starting) return (RoomStatus.RoomBusy, null);
+            if (room.Phase == RoomPhase.Playing) return (RoomStatus.MatchInProgress, null);
             if (room.Members.Count >= Capacity) return (RoomStatus.Full, null);
             var (status, id) = await store.InviteAsync(caller.User, friendId, room.Id, [.. room.Kicked, .. room.Members.Select(m => m.User)], ct);
             return (status switch
@@ -214,7 +310,7 @@ internal sealed class WaitingRooms(PgRoomStore store, RoomLimits limits, TableRe
     // ------------------------------------------------------------------ regras
 
     private async Task<(RoomStatus, RoomView?)> EnterAsync(RoomCaller caller, Func<Task<Room?>> find, Func<Room, PgRoomStore.Entry?, Task<bool>> valid,
-        Guid? invite, bool confirmBlocked, CancellationToken ct)
+        Guid? invite, bool confirmBlocked, PrivateEntryVia via, CancellationToken ct)
     {
         // A sala de quem pede é solta antes de esperar a outra.
         var mine = await WithMineAsync(caller, (_, people) => Task.FromResult(people), ct);
@@ -225,8 +321,10 @@ internal sealed class WaitingRooms(PgRoomStore store, RoomLimits limits, TableRe
             var before = await SweepAsync(room, caller.User, ct);
             while (room.Members.Count > 0)
             {
-                // Sem transação para quem não vai entrar (SEC-S1-86).
+                // Sem transação para quem não vai entrar (SEC-S1-86). O 404 de tirado/bloqueado continua vindo antes de ROOM_BUSY.
                 if (!await valid(room, null) || Unwelcome(room, caller, before)) break;
+                if (room.Phase is RoomPhase.Confirming or RoomPhase.Starting) return (RoomStatus.RoomBusy, null);
+                if (room.Phase == RoomPhase.Playing) return (RoomStatus.MatchInProgress, null);
 
                 await using var entry = await store.BeginEntryAsync(caller.User, room.Members.Select(m => m.User), ct);
                 var people = entry.People;
@@ -257,11 +355,11 @@ internal sealed class WaitingRooms(PgRoomStore store, RoomLimits limits, TableRe
                 finally
                 {
                     lock (_sync)
-                        if (saved) Add(room, caller, id);
+                        if (saved) Add(room, caller, id, via);
                         else _byUser.Remove(caller.User);
                 }
                 if (!saved) break;
-                return (RoomStatus.Ok, View(room, caller.User, people));
+                return (RoomStatus.Ok, await ViewAsync(room, caller.User, people, ct));
             }
             return (RoomStatus.NotFound, null);
         }, ct);
@@ -310,16 +408,18 @@ internal sealed class WaitingRooms(PgRoomStore store, RoomLimits limits, TableRe
         DevicesOf(m, people).Overlaps(people[caller.User].Devices.Append(caller.Device));
 
     /// <summary>Cadastro, sessões vivas e o que a pessoa usou na sala (SEC-S1-80).</summary>
-    private static HashSet<string> DevicesOf(Member m, Dictionary<Guid, RoomPerson> people) => [.. people[m.User].Devices, .. m.Devices];
+    private static HashSet<string> DevicesOf(Member m, Dictionary<Guid, RoomPerson> people) =>
+        people.TryGetValue(m.User, out var p) ? [.. p.Devices, .. m.Devices] : [.. m.Devices];
 
     private static int BlockedPresent(Room room, Dictionary<Guid, RoomPerson> people) =>
         room.Members.Count(m => people.TryGetValue(m.User, out var p) && p.BlockedByMe);
 
-    /// <summary>A sala do convite ainda é do anfitrião que convidou, e ele está ativo? Devolve o <c>fillWithBots</c> dela.</summary>
+    /// <summary>A sala do convite ainda é do anfitrião que convidou, não está em partida e ele está ativo? Devolve o <c>fillWithBots</c> dela.</summary>
     private bool? StillOpen(OpenInvite i)
     {
         lock (_sync)
-            return _rooms.TryGetValue(i.RoomId, out var room) && room.Host == i.Host && room.Members[0].Seen + Idle > Now && !room.Kicked.Contains(i.Guest)
+            return _rooms.TryGetValue(i.RoomId, out var room) && room.Host == i.Host && room.Phase != RoomPhase.Playing
+                && room.Members.Count > 0 && room.Members[0].Seen + Idle > Now && !room.Kicked.Contains(i.Guest)
                 ? room.FillWithBots : null;
     }
 
@@ -345,7 +445,10 @@ internal sealed class WaitingRooms(PgRoomStore store, RoomLimits limits, TableRe
             try
             {
                 if (RoomOf(caller.User) != room) continue; // saiu ou trocou de sala durante a espera
-                Find(room, caller.User)!.Devices.Add(caller.Device);
+                var mine = Find(room, caller.User)!;
+                mine.Devices.Add(caller.Device);
+                if (caller.Network is not null) mine.Network = caller.Network;
+                if (room.MatchTableId is { } tid) tableDevices?.Add(tid, caller.User, caller.Device);
                 var people = await SweepAsync(room, caller.User, ct);
                 if (Find(room, caller.User) is not { } me) return await act(null, people);
                 lock (_sync) me.Seen = Now;
@@ -357,25 +460,71 @@ internal sealed class WaitingRooms(PgRoomStore store, RoomLimits limits, TableRe
 
     // ------------------------------------------------------------------ estado (com a sala segurada; Add, NewLink e DropLink, em _sync)
 
-    /// <summary>Tira quem parou de pedir e quem, no banco, não pode mais estar na sala (SEC-S1-49).</summary>
+    /// <summary>Tira quem parou de pedir, quem sentou em mesa pública (P-967) e quem, no banco, não pode mais estar na sala (SEC-S1-49).</summary>
     private async Task<Dictionary<Guid, RoomPerson>> SweepAsync(Room room, Guid me, CancellationToken ct)
     {
+        if (room.Phase == RoomPhase.Starting)
+            return await store.PeopleAsync(me, room.Members.Select(m => m.User), ct);
+
+        if (room.Phase == RoomPhase.Playing)
+        {
+            // Enquanto há partida a sala não expira, e estar sentado conta como atividade (03 §3.12.5).
+            var now = Now;
+            var seated = room.Members.Where(m => IsSeatedIn(room, m.User)).ToArray();
+            lock (_sync)
+                foreach (var m in seated) m.Seen = now;
+
+            // Quem foi expulso pela conferência de 30 s sai da sala assim que deixa a mesa.
+            foreach (var evicted in room.Members.Where(m => room.Evicted.Contains(m.User) && !IsSeatedIn(room, m.User)).ToArray())
+                await RemoveAsync(room, evicted, ct);
+
+            // SEC-S1-201: membros não sentados seguem as regras da espera (inatividade, P-967 e conferência no banco).
+            foreach (var idle in room.Members.Where(m => !IsSeatedIn(room, m.User) && m.Seen + Idle <= now).ToArray())
+                await RemoveAsync(room, idle, ct);
+            foreach (var leftForTable in room.Members.Where(m => !IsSeatedIn(room, m.User) && IsSeatedPublic(room, m.User)).ToArray())
+            {
+                RecordLeftForTable(leftForTable.User);
+                await RemoveAsync(room, leftForTable, ct);
+            }
+
+            var playingPeople = await store.PeopleAsync(me, room.Members.Select(m => m.User), ct);
+            foreach (var gone in Invalid(room, playingPeople, requireEntryProfile: true))
+                if (!IsSeatedIn(room, gone.User))
+                    await RemoveAsync(room, gone, ct);
+            return playingPeople;
+        }
+
         lock (_sync)
+        {
+            if (room.Phase == RoomPhase.Confirming)
+            {
+                var st = privateTables.Status;
+                if (room.StartDeadline <= Now) CancelRoundLocked(room, "START_EXPIRED");
+                else if (!privateOptions.Enabled || !st.Enabled || st.Stopped || st.Draining) CancelRoundLocked(room, "START_FAILED");
+            }
             if (!Alive(room)) End(room);
+        }
         foreach (var gone in room.Members.Where(m => m.Seen + Idle <= Now).ToArray()) await RemoveAsync(room, gone, ct);
+        // P-967 (03 §3.12.4): quem sentou em mesa pública sai da espera na leitura seguinte.
+        foreach (var leftForTable in room.Members.Where(m => IsSeatedPublic(room, m.User)).ToArray())
+        {
+            RecordLeftForTable(leftForTable.User);
+            await RemoveAsync(room, leftForTable, ct);
+        }
         var people = await store.PeopleAsync(me, room.Members.Select(m => m.User), ct);
         foreach (var gone in Invalid(room, people)) await RemoveAsync(room, gone, ct);
         return people;
     }
 
     /// <summary>Conta que não vale mais e, de duas no mesmo aparelho, a que chegou depois.</summary>
-    private static List<Member> Invalid(Room room, Dictionary<Guid, RoomPerson> people)
+    private static List<Member> Invalid(Room room, Dictionary<Guid, RoomPerson> people, bool requireEntryProfile = false)
     {
         var gone = new List<Member>();
         var devices = new HashSet<string>();
         foreach (var m in room.Members)
         {
-            if (!people.TryGetValue(m.User, out var p) || !p.Ok || devices.Overlaps(DevicesOf(m, people))) gone.Add(m);
+            var valid = people.TryGetValue(m.User, out var p) && p.Ok && (!requireEntryProfile || p.Nickname != null && p.RulesAccepted);
+            if (!valid || devices.Overlaps(DevicesOf(m, people))) gone.Add(m);
             else devices.UnionWith(DevicesOf(m, people));
         }
         return gone;
@@ -401,11 +550,13 @@ internal sealed class WaitingRooms(PgRoomStore store, RoomLimits limits, TableRe
         }
     }
 
-    private bool Alive(Room room) => room.Members.Exists(m => m.Seen + Idle > Now);
+    private bool Alive(Room room) =>
+        room.Phase is RoomPhase.Starting or RoomPhase.Playing || room.Members.Exists(m => m.Seen + Idle > Now);
 
-    private void Add(Room room, RoomCaller caller, Guid id)
+    private void Add(Room room, RoomCaller caller, Guid id, PrivateEntryVia via)
     {
-        room.Members.Add(new Member(caller, id, Now));
+        RemoveLeftForTableLocked(caller.User);
+        room.Members.Add(new Member(caller, id, Now, via));
         room.MemberIds[caller.User] = id;
         room.Version++;
     }
@@ -413,14 +564,17 @@ internal sealed class WaitingRooms(PgRoomStore store, RoomLimits limits, TableRe
     /// <summary>O banco antes da memória: se ele falhar, a pessoa continua na sala e a próxima operação repete.</summary>
     private async Task RemoveAsync(Room room, Member member, CancellationToken ct)
     {
-        var host = room.Host == member.User;
-        if (host) await store.CancelInvitesAsync(member.User, ct);
+        var host = room.Members.Count > 0 && room.Host == member.User;
+        if (host && room.Phase != RoomPhase.Playing) await store.CancelInvitesAsync(member.User, ct);
         lock (_sync)
         {
-            room.Members.Remove(member);
+            if (!room.Members.Remove(member)) return;
             _byUser.Remove(member.User);
-            room.Version++;
-            if (room.Members.Count == 0) End(room);
+            room.Evicted.Remove(member.User);
+            room.Notices.Remove(member.User);
+            if (room.Phase == RoomPhase.Confirming) CancelRoundLocked(room, "START_CHANGED");
+            else room.Version++;
+            if (room.Members.Count == 0 && room.Phase != RoomPhase.Playing) End(room);
             else if (host && room.Code != null)
             {
                 if (room.CodeExpires > Now) NewLink(room);
@@ -432,6 +586,11 @@ internal sealed class WaitingRooms(PgRoomStore store, RoomLimits limits, TableRe
     private void End(Room room)
     {
         DropLink(room);
+        if (room.MatchTableId is { } tid)
+        {
+            _byTable.Remove(tid);
+            tableDevices?.Remove(tid);
+        }
         foreach (var m in room.Members) _byUser.Remove(m.User);
         room.Members.Clear();
         _rooms.Remove(room.Id);
@@ -462,14 +621,43 @@ internal sealed class WaitingRooms(PgRoomStore store, RoomLimits limits, TableRe
     private RoomLinkView? Link(Room room) =>
         room.Code != null && room.CodeExpires > Now ? new(room.Code, room.CodeExpires.ToUnixTimeMilliseconds()) : null;
 
-    private RoomView View(Room room, Guid reader, Dictionary<Guid, RoomPerson> people)
+    private async Task<RoomView> ViewAsync(Room room, Guid reader, Dictionary<Guid, RoomPerson> people, CancellationToken ct)
+    {
+        RoomEntryView? yourEntry = null;
+        if (privateOptions.Enabled && entryGate is not null && db is not null && room.Phase is RoomPhase.Waiting or RoomPhase.Confirming)
+            yourEntry = ToEntryView(await entryGate.PreviewAsync(db, reader, ct));
+        return View(room, reader, people, yourEntry);
+    }
+
+    private RoomView View(Room room, Guid reader, Dictionary<Guid, RoomPerson> people, RoomEntryView? yourEntry = null)
     {
         var host = room.Host == reader;
-        return new(room.Id, host, room.FillWithBots, MinHumans: room.FillWithBots ? 2 : 4,
-            // O veto a fichas na sala continua (03 §3.10.8): nada aqui começa um jogo.
-            CanStart: false, StartBlockedReason: "NOT_AVAILABLE",
-            [.. room.Members.Select(m => new RoomMemberView(m.Id, people[m.User].Nickname, people[m.User].AvatarSku, m.User == room.Host))],
-            (room.Members.Max(m => m.Seen) + Idle).ToUnixTimeMilliseconds(), Find(room, reader)!.Id, room.Version, limits.RefreshSeconds * 1000,
-            BlockedPresent(room, people), host ? Link(room) : null, Tier, BuyIn);
+        var minHumans = room.FillWithBots ? 2 : 4;
+        var (canStart, blockedReason) = StartAvailability(room, minHumans);
+        var phase = room.Phase switch
+        {
+            RoomPhase.Confirming => "confirming",
+            RoomPhase.Starting => "starting",
+            RoomPhase.Playing => "playing",
+            _ => "waiting",
+        };
+        var start = room.Phase is RoomPhase.Confirming or RoomPhase.Starting && room.StartId is { } sid
+            ? new RoomStartView(sid, room.StartDeadline.ToUnixTimeMilliseconds(), room.Confirmed.Contains(reader),
+                [.. room.Members.Where(m => room.Confirmed.Contains(m.User)).Select(m => m.Id)])
+            : null;
+        var match = room.Phase == RoomPhase.Playing && room.MatchTableId is { } tid
+            ? new RoomMatchView(tid, IsSeatedIn(room, reader))
+            : null;
+        var refreshMs = room.Phase is RoomPhase.Confirming or RoomPhase.Starting ? 2000 : limits.RefreshSeconds * 1000;
+        var notice = room.Notices.GetValueOrDefault(reader);
+
+        return new(room.Id, host, room.FillWithBots, minHumans, canStart, blockedReason,
+            [.. room.Members.Select(m => new RoomMemberView(m.Id,
+                people.TryGetValue(m.User, out var p) ? p.Nickname : null,
+                p?.AvatarSku ?? "avatar_fox",
+                m.User == room.Host,
+                room.Phase == RoomPhase.Playing && IsSeatedIn(room, m.User)))],
+            (room.Members.Max(m => m.Seen) + Idle).ToUnixTimeMilliseconds(), Find(room, reader)!.Id, room.Version, refreshMs,
+            BlockedPresent(room, people), host ? Link(room) : null, Tier, BuyIn, phase, start, match, yourEntry, notice);
     }
 }

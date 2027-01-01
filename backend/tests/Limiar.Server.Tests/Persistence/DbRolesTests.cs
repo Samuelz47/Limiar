@@ -153,6 +153,16 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
     [InlineData("SELECT nickname FROM social_reports")]
     [InlineData("UPDATE social_reports SET reason = 'other'")]
     [InlineData("DELETE FROM social_reports")]
+    // partida privada (S1-T7b, PRV-25): limiar_app nunca apaga nem edita chave/dono das 3 tabelas
+    [InlineData("DELETE FROM private_table_entries")]
+    [InlineData("UPDATE private_table_entries SET entry_via = 'host'")]
+    [InlineData("TRUNCATE private_table_entries")]
+    [InlineData("DELETE FROM private_pair_daily")]
+    [InlineData("UPDATE private_pair_daily SET user_low = user_high")]
+    [InlineData("TRUNCATE private_pair_daily")]
+    [InlineData("DELETE FROM private_bot_daily")]
+    [InlineData("UPDATE private_bot_daily SET day_utc = current_date")]
+    [InlineData("TRUNCATE private_bot_daily")]
     [InlineData("SET ROLE limiar_owner")]
     [InlineData("SELECT 1 FROM \"__EFMigrationsHistory\"")]
     public async Task The_api_role_is_refused(string sql)
@@ -230,6 +240,9 @@ public sealed class DbRolesTests(DbRolesFixture fx) : IClassFixture<DbRolesFixtu
         ["social_mutes"] = ("SELECT,INSERT,DELETE", []),
         ["push_preferences"] = ("SELECT,INSERT", ["invites_enabled", "show_nickname"]),
         ["push_devices"] = ("SELECT,INSERT,DELETE", ["device_hash", "environment", "last_used_at", "platform", "user_id"]),
+        ["private_table_entries"] = ("SELECT,INSERT", []), // S1-T7b (03 §3.12.8): só leitura e inserção; purga é do dono
+        ["private_pair_daily"] = ("SELECT,INSERT", ["flow_high_to_low", "flow_low_to_high", "hands", "updated_at"]),
+        ["private_bot_daily"] = ("SELECT,INSERT", ["hands", "net_vs_bots", "updated_at"]),
         ["social_moderation"] = ("", []), // S1-T10: só o limiar_owner, pelos comandos do PO
         ["auth_identities"] = ("SELECT,INSERT", []),
         ["refresh_tokens"] = ("SELECT,INSERT", ["replaced_by", "revoked_at", "revoked_reason"]), // M4-T25 (D-053/D-057)

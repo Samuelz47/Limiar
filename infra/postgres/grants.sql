@@ -28,6 +28,12 @@ GRANT SELECT, INSERT, UPDATE (since, rooms, links) ON room_quotas TO limiar_app;
 GRANT SELECT, INSERT, DELETE ON social_mutes TO limiar_app;
 GRANT SELECT, INSERT, UPDATE (invites_enabled, show_nickname) ON push_preferences TO limiar_app;
 GRANT SELECT, INSERT, DELETE, UPDATE (user_id, platform, environment, device_hash, last_used_at) ON push_devices TO limiar_app;
+-- Partida privada (03 §3.12.8, S1-T7b): registro de 180 dias. A api não apaga; só a limpeza do limiar_owner remove.
+GRANT SELECT, INSERT ON private_table_entries TO limiar_app;
+GRANT SELECT, INSERT ON private_pair_daily TO limiar_app;
+GRANT UPDATE (hands, flow_low_to_high, flow_high_to_low, updated_at) ON private_pair_daily TO limiar_app;
+GRANT SELECT, INSERT ON private_bot_daily TO limiar_app;
+GRANT UPDATE (hands, net_vs_bots, updated_at) ON private_bot_daily TO limiar_app;
 GRANT SELECT, INSERT ON auth_identities TO limiar_app;
 GRANT SELECT, INSERT ON refresh_tokens TO limiar_app;
 -- Bônus já usado por aparelho ou perfil de loja (M4-T33, 03 §5.1): a api marca e tira a data de vencimento quando a marca volta a

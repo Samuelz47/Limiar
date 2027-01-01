@@ -4,11 +4,14 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Limiar.Persistence;
 using Limiar.Server.Auth;
+using Limiar.Server.Matchmaking;
+using Limiar.Server.Security.Jobs;
 using Limiar.Server.Social;
 using Limiar.Server.Tests.Integration;
 using Limiar.Server.Tests.Persistence;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting.Internal;
 
 namespace Limiar.Server.Tests.Api;
 
@@ -203,5 +206,125 @@ public sealed partial class SocialTests(PgContainerFixture pg) : IAsyncLifetime
         Assert.Equal(requestId, await Id(a, "outgoing"));
         await Post(a, "requests/cancel", new { requestId });
         Assert.Empty(await Items(a, "outgoing"));
+    }
+
+    [Fact(DisplayName = "PRV-26 trava de boot fail-closed da partida privada")]
+    public void PRV_26_PrivateTables_BootGuard()
+    {
+        static Dictionary<string, string?> Valid() => new()
+        {
+            ["ConnectionStrings:Limiar"] = "Host=localhost;Database=limiar",
+            ["Social:Enabled"] = "true",
+            ["Social:Rooms:Enabled"] = "true",
+            ["Social:PrivateTables:Enabled"] = "true",
+            ["SecurityJobs:Private:Pair24hChips"] = "1000",
+            ["SecurityJobs:Private:Pair7dChips"] = "3000",
+            ["SecurityJobs:Private:AllInCount24h"] = "3",
+            ["SecurityJobs:Private:AllInChips24h"] = "500",
+            ["SecurityJobs:Private:Split24hChips"] = "1500",
+            ["SecurityJobs:Private:Chain24hChips"] = "800",
+            ["SecurityJobs:Private:BotBridge24hChips"] = "600",
+            ["SecurityJobs:Private:BotGain24hChips"] = "2000",
+            ["SecurityJobs:Private:BotGain7dChips"] = "5000",
+            ["SecurityJobs:Private:PurchaseLossChips"] = "1000",
+            ["SecurityJobs:Private:PurchaseLossShare"] = "0.5",
+            ["SecurityJobs:Private:BankDailyLossAlert"] = "5000",
+        };
+        static IConfiguration Cfg(Dictionary<string, string?> d) => new ConfigurationBuilder().AddInMemoryCollection(d).Build();
+        static HostingEnvironment Env(string name) => new() { EnvironmentName = name };
+
+        // Ligada: sobe em Development e Staging, registrando PrivateTableOptions, IPrivateEntryGate e PrivateSignalOptions.
+        foreach (var envName in new[] { "Development", "Staging" })
+        {
+            var services = new ServiceCollection();
+            services.AddPrivateTables(Cfg(Valid()), Env(envName));
+            Assert.Contains(services, d => d.ServiceType == typeof(PrivateTableOptions));
+            Assert.Contains(services, d => d.ServiceType == typeof(IPrivateEntryGate));
+            Assert.Contains(services, d => d.ServiceType == typeof(PrivateSignalOptions));
+        }
+
+        // Ligada em Production ou ambiente desconhecido: recusa.
+        foreach (var badEnv in new[] { "Production", "Prod", "QA", "" })
+            Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddPrivateTables(Cfg(Valid()), Env(badEnv)));
+        Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddPrivateTables(Cfg(Valid()), env: null));
+
+        // Com qualquer chave de compra real preenchida (Google ou Apple): recusa.
+        foreach (var key in new[]
+        {
+            "Purchases:Google:PackageName", "Purchases:Google:ServiceAccountJson",
+            "Purchases:Apple:BundleId", "Purchases:Apple:PrivateKey",
+        })
+        {
+            var d = Valid();
+            d[key] = "valor-teste";
+            Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddPrivateTables(Cfg(d), Env("Staging")));
+        }
+
+        // Chaves vazias do compose (ex.: `${VAR:-}`) NÃO bloqueiam.
+        {
+            var d = Valid();
+            d["Purchases:Google:PackageName"] = "";
+            d["Purchases:Apple:BundleId"] = "   ";
+            new ServiceCollection().AddPrivateTables(Cfg(d), Env("Staging"));
+        }
+
+        // Sem Social:Enabled, sem Rooms:Enabled, sem SecurityJobs:Enabled (SEC-S1-203), sem ConnectionStrings:Limiar: recusa.
+        foreach (var (key, val) in new (string, string?)[]
+        {
+            ("Social:Enabled", "false"), ("Social:Rooms:Enabled", "false"), ("SecurityJobs:Enabled", "false"),
+            ("ConnectionStrings:Limiar", ""),
+            ("Social:PrivateTables:MaxBotReplacements", "-1"), ("Social:PrivateTables:MaxBotReplacements", "5"),
+            ("Social:PrivateTables:DailyLossLimit", "199"), ("Social:PrivateTables:DailyLossLimit", "10001"),
+            ("Social:PrivateTables:DailyLossLimit", "0"),
+        })
+        {
+            var d = Valid();
+            d[key] = val;
+            Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddPrivateTables(Cfg(d), Env("Staging")));
+        }
+
+        // SecurityJobs:Enabled explícito em true sobe normalmente.
+        {
+            var d = Valid();
+            d["SecurityJobs:Enabled"] = "true";
+            new ServiceCollection().AddPrivateTables(Cfg(d), Env("Staging"));
+        }
+
+        // MaxBotReplacements 0 e 4 aceitos.
+        foreach (var okBots in new[] { "0", "2", "4" })
+        {
+            var d = Valid();
+            d["Social:PrivateTables:MaxBotReplacements"] = okBots;
+            new ServiceCollection().AddPrivateTables(Cfg(d), Env("Staging"));
+        }
+
+        // Falta qualquer um dos 12 limites de SecurityJobs:Private:* (ou valor <= 0 / fração > 1): recusa.
+        var signalKeys = Valid().Keys.Where(k => k.StartsWith("SecurityJobs:Private:", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(12, signalKeys.Length);
+        foreach (var missing in signalKeys)
+        {
+            var d = Valid();
+            d.Remove(missing);
+            var ex = Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddPrivateTables(Cfg(d), Env("Staging")));
+            Assert.Contains(missing, ex.Message);
+        }
+        {
+            var d = Valid();
+            d["SecurityJobs:Private:PurchaseLossShare"] = "1.1";
+            Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddPrivateTables(Cfg(d), Env("Staging")));
+        }
+
+        // Desligada: sobe normalmente em Production, com compras configuradas, SecurityJobs desligado e sem SecurityJobs:Private:*, e não registra nada privado.
+        var off = new Dictionary<string, string?>
+        {
+            ["Social:PrivateTables:Enabled"] = "false",
+            ["SecurityJobs:Enabled"] = "false",
+            ["Purchases:Google:PackageName"] = "com.example.limiar",
+        };
+        var offServices = new ServiceCollection();
+        offServices.AddPrivateTables(Cfg(off), Env("Production"));
+        Assert.DoesNotContain(offServices, d => d.ServiceType == typeof(PrivateTableOptions));
+        Assert.DoesNotContain(offServices, d => d.ServiceType == typeof(IPrivateEntryGate));
+        Assert.DoesNotContain(offServices, d => d.ServiceType == typeof(PrivateSignalOptions));
     }
 }

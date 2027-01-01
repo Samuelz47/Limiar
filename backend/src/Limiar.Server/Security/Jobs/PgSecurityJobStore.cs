@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Limiar.Bots;
+using Limiar.Server.Purchases;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -76,6 +77,40 @@ public sealed class PgSecurityJobStore(NpgsqlDataSource dataSource)
         while (await reader.ReadAsync(ct))
             groups.Add(new AntiAbuseRules.AccountGroup(reader.GetString(0), reader.GetFieldValue<byte[]>(1), reader.GetFieldValue<Guid[]>(2)));
         return groups;
+    }
+
+    /// <summary>Mãos privadas gravadas em <c>(since, until]</c> (03 §3.12.8).</summary>
+    public async Task<List<PrivateHand>> ReadPrivateHandsAsync(DateTimeOffset since, DateTimeOffset until,
+        Action<Guid, Exception>? onBadSummary, CancellationToken ct)
+    {
+        var list = new List<PrivateHand>();
+        await using var cmd = _ds.CreateCommand("""
+            SELECT hand_id, table_id, ended_at, summary::text
+              FROM hand_history
+             WHERE is_private AND ended_at > $1 AND ended_at <= $2 AND summary ? 'seats'
+             ORDER BY ended_at
+            """);
+        cmd.Parameters.AddWithValue(since);
+        cmd.Parameters.AddWithValue(until);
+        await using var reader = await cmd.ExecuteReaderAsync(System.Data.CommandBehavior.SequentialAccess, ct);
+        while (await reader.ReadAsync(ct))
+        {
+            var handId = reader.GetGuid(0);
+            var tableId = reader.GetString(1);
+            var endedAt = reader.GetFieldValue<DateTimeOffset>(2);
+            var summary = reader.GetString(3);
+            if (HandNets.Read(handId, summary) is { } nets) list.Add(new(nets, tableId, endedAt));
+            else onBadSummary?.Invoke(handId, new FormatException("resumo de mão privada ilegível"));
+        }
+        return list;
+    }
+
+    /// <summary>Resultado líquido da banca privada no dia UTC (negativo: a banca perdeu).</summary>
+    public async Task<long> ReadPrivateBankNetAsync(DateOnly dayUtc, CancellationToken ct)
+    {
+        await using var cmd = _ds.CreateCommand("SELECT coalesce(-sum(net_vs_bots), 0)::bigint FROM private_bot_daily WHERE day_utc = $1");
+        cmd.Parameters.AddWithValue(dayUtc);
+        return (long)(await cmd.ExecuteScalarAsync(ct))!;
     }
 
     /// <summary>
