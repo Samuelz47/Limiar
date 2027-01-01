@@ -195,6 +195,23 @@ public sealed class SeatNamesTests
             Assert.DoesNotContain("dev-", f.GetRawText(), StringComparison.Ordinal));
     }
 
+    /// <summary>PRV-21 / SEC-S1-184: caminho privado próprio, desempate _2/_3 pulando sufixo já em uso e sem tocar no público.</summary>
+    [Fact]
+    public void PRV_21_private_human_name_disambiguation_skips_taken_suffixes_and_leaves_public_untouched()
+    {
+        Assert.Equal(["Nando", "Nando_2", "Nando_3"], SeatNames.ResolvePrivateHumanNames(["Nando", "Nando", "Nando"]));
+        Assert.Equal(["Nando", "Nando_2", "Nando_3"], SeatNames.ResolvePrivateHumanNames(["Nando", "Nando_2", "Nando"]));
+        Assert.Equal(["Nando", "Nando_3", "Nando_2"], SeatNames.ResolvePrivateHumanNames(["Nando", "Nando", "Nando_2"]));
+        Assert.Equal(["Nando", "nando_2"], SeatNames.ResolvePrivateHumanNames(["Nando", "nando"]));
+
+        var names = new SeatNames([], Draws(Name));
+        Assert.Equal("Nando", names.AssignPrivate("priv1", "p1", "Nando"));
+        Assert.Equal("Nando", names.Find("priv1", "p1"));
+        Assert.False(DisplayNames.IsGenerated(names.Find("priv1", "p1")));
+        // Caminho público segue exigindo nome gerado.
+        Assert.Equal(Name, names.Assign("pub1", "p2", "Nando"));
+    }
+
     /// <summary>Junta <c>playerId → displayName</c> de qualquer lugar do frame e confere que o nome não muda.</summary>
     private static void Collect(JsonElement e, Dictionary<string, string> byPlayer)
     {

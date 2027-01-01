@@ -116,6 +116,108 @@ public sealed class LedgerLockOrderTests(PgContainerFixture pg)
             (await db.Ledger.ListEscrowAsync()).Select(e => (e.Seat, e.Stack, e.HandNumber)));
     }
 
+    /// <summary>
+    /// PRV-04 / SEC-S1-177 / SEC-S1-185: débito coletivo (<c>BuyInGroupAsync</c>) em ordem de contas misturada concorrendo
+    /// com estornos por assento (<c>RevertBuyInAsync</c>), recompras privadas (<c>TopUpAsync</c>) e a ordem de travas de
+    /// compra/social (<c>users FOR SHARE → wallets FOR UPDATE</c>) nas mesmas contas, sem deadlock e com conservação exata.
+    /// </summary>
+    [Fact]
+    public async Task PRV_04_group_buyin_revert_rebuy_and_wallet_lock_order_never_deadlock()
+    {
+        await using var db = await pg.CreateAsync();
+        var ids = Enumerable.Range(0, 4).Select(_ => Guid.NewGuid()).ToArray();
+        // Embaralha a ordem dos assentos (não monotônica nos UUIDs) para provar que users/wallets travam por id crescente.
+        var reversed = ids.OrderByDescending(x => x).ToArray();
+        foreach (var id in ids) await db.NewUserAsync(2_000, id);
+
+        await using var ds = Source(db, "deadlock_timeout=500ms");
+        var ledger = new LedgerService(ds, TimeSpan.FromSeconds(15), new AllowAllGate());
+
+        for (var round = 0; round < 10; round++)
+        {
+            var tableId = $"prvlock{round}";
+            var start = new PrivateStart(Guid.NewGuid(), tableId, reversed[0], FillWithBots: false,
+                [.. reversed.Select((id, i) => new PrivatePlayer(id, $"P{i}", i == 0 ? PrivateEntryVia.Host : PrivateEntryVia.Link, [$"D{i}"], null))]);
+
+            // 1. Débito coletivo + estornos em ordem reversa + compra/bloqueio travando users→wallets simultaneamente.
+            var groupTask = ledger.BuyInGroupAsync(start, RoomTier.Rookie, 200);
+            var revertTasks = Enumerable.Range(0, 4).Reverse().Select(seat =>
+                ledger.RevertBuyInAsync(tableId, seat, RoomTier.Rookie, LedgerOwner.User(reversed[seat]), 200,
+                    LedgerService.PrivateBuyInKey(start, seat), ErrorCodes.ServerDraining)).ToArray();
+            var walletLockTask = Task.Run(async () =>
+            {
+                await using var c = await ds.OpenConnectionAsync();
+                await using var tx = await c.BeginTransactionAsync();
+                await using (var u = new NpgsqlCommand("SELECT id FROM users WHERE id = ANY($1) ORDER BY id FOR SHARE", c, tx))
+                {
+                    u.Parameters.AddWithValue(ids);
+                    await u.ExecuteNonQueryAsync();
+                }
+                await using (var w = new NpgsqlCommand("SELECT balance FROM wallets WHERE user_id = ANY($1) ORDER BY user_id FOR UPDATE", c, tx))
+                {
+                    w.Parameters.AddWithValue(ids);
+                    await w.ExecuteNonQueryAsync();
+                }
+                await tx.CommitAsync();
+            });
+
+            var groupResult = await groupTask;
+            await Task.WhenAll(revertTasks);
+            await walletLockTask;
+
+            // Se o grupo conseguiu debitar (antes de algum estorno) ou foi recusado (estorno chegou antes):
+            // depois de todos os estornos, cada conta tem exatamente 2.000 e 0 escrows restam.
+            if (groupResult.Refusal is null)
+            {
+                // Qualquer estorno que tenha rodado antes de o grupo gravar não deveria existir aqui; todos estornam.
+                Assert.Equal(0, await db.ScalarAsync($"SELECT count(*) FROM table_escrow WHERE table_id = '{tableId}'"));
+            }
+            else
+            {
+                Assert.Equal(0, await db.ScalarAsync($"SELECT count(*) FROM table_escrow WHERE table_id = '{tableId}'"));
+            }
+            foreach (var id in ids)
+                Assert.Equal(2_000, await ledger.GetBalanceAsync(id));
+        }
+
+        // 2. Grupo sentado + recompras privadas simultâneas + trava users→wallets concorrente (sem deadlock).
+        var liveTable = "prvrebuy0";
+        var liveStart = new PrivateStart(Guid.NewGuid(), liveTable, reversed[0], FillWithBots: false,
+            [.. reversed.Select((id, i) => new PrivatePlayer(id, $"P{i}", i == 0 ? PrivateEntryVia.Host : PrivateEntryVia.Link, [$"D{i}"], null))]);
+        Assert.Null((await ledger.BuyInGroupAsync(liveStart, RoomTier.Rookie, 200)).Refusal);
+
+        var rebuys = Enumerable.Range(0, 4).Select(seat =>
+            ledger.TopUpAsync(liveTable, seat, 200, $"rebuy:{reversed[seat]:D}:{Guid.NewGuid():D}", privateTable: true)).ToArray();
+        var concurrentLock = Task.Run(async () =>
+        {
+            await using var c = await ds.OpenConnectionAsync();
+            await using var tx = await c.BeginTransactionAsync();
+            await using (var u = new NpgsqlCommand("SELECT id FROM users WHERE id = ANY($1) ORDER BY id FOR SHARE", c, tx))
+            {
+                u.Parameters.AddWithValue(ids);
+                await u.ExecuteNonQueryAsync();
+            }
+            await using (var w = new NpgsqlCommand("SELECT balance FROM wallets WHERE user_id = ANY($1) ORDER BY user_id FOR UPDATE", c, tx))
+            {
+                w.Parameters.AddWithValue(ids);
+                await w.ExecuteNonQueryAsync();
+            }
+            await tx.CommitAsync();
+        });
+        var rebuyResults = await Task.WhenAll(rebuys);
+        await concurrentLock;
+        Assert.All(rebuyResults, r => Assert.True(r.Ok));
+        Assert.Equal(await db.GrantedAsync(), await db.ChipsInSystemAsync());
+    }
+
+    private sealed class AllowAllGate : IPrivateEntryGate
+    {
+        public Task<PrivateEntryRefusal?> CheckStartAsync(NpgsqlConnection conn, NpgsqlTransaction tx, PrivateStart start, CancellationToken ct) =>
+            Task.FromResult<PrivateEntryRefusal?>(null);
+        public Task<PrivateEntryRefusal?> CheckRebuyAsync(NpgsqlConnection conn, NpgsqlTransaction tx, string tableId, Guid userId, long amount, CancellationToken ct) =>
+            Task.FromResult<PrivateEntryRefusal?>(null);
+    }
+
     private static BuyInRequest Bot(int seat, string nonce) => new(Table, seat, "rookie", EscrowOwner.Bot, 600, $"botbuyin:p581:{seat}:{nonce}");
 
     private static NpgsqlDataSource Source(PgDatabase db, string setting) =>
