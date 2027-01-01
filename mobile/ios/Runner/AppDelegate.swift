@@ -38,12 +38,25 @@ import UIKit
     super.application(application, didFailToRegisterForRemoteNotificationsWithError: error)
   }
 
+  override func application(
+    _ application: UIApplication,
+    continue userActivity: NSUserActivity,
+    restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void
+  ) -> Bool {
+    if InviteLinkChannel.shared.handle(userActivity: userActivity) {
+      return true
+    }
+    return super.application(
+      application, continue: userActivity, restorationHandler: restorationHandler)
+  }
+
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     let messenger = engineBridge.applicationRegistrar.messenger()
     ageSignal = AgeSignalChannel(messenger: messenger)
     storeAccount = StoreAccountChannel(messenger: messenger)
     push.register(messenger: messenger)
+    InviteLinkChannel.shared.register(messenger: messenger)
     inviteQr = InviteQrChannel(messenger: messenger, presenter: AppDelegate.keyRoot)
     // Diz ao Dart se outro app está tocando áudio, para a trilha não tocar por cima (docs/05 §6).
     audio = FlutterMethodChannel(name: "limiar/audio", binaryMessenger: messenger)

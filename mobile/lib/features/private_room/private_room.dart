@@ -12,6 +12,7 @@ import '../../core/push/push_platform.dart';
 import '../../core/push/push_store.dart';
 import '../../core/scenery.dart';
 import '../../core/share/share_sheet.dart';
+import '../../core/social/invite_link_store.dart';
 import '../../core/social/room_api.dart';
 import '../../core/social/room_models.dart';
 import '../../core/social/room_store.dart';
@@ -201,6 +202,7 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
   _Page page = _Page.home;
   String? notice;
   Widget? popup;
+  RoomLinkEntry? _previewRequested;
   RoomStore get store => ref.read(roomStoreProvider.notifier);
   RoomState get state => ref.read(roomStoreProvider);
   @override
@@ -212,8 +214,11 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
       await store.refresh();
       if (!mounted) return;
       final entry = state.pendingEntry;
-      if (entry is RoomLinkEntry && state.preview == null) {
-        await store.loadPreview(entry);
+      // SEC-S1-134: link vindo do sistema só consulta /preview depois do toque em "Ver sala".
+      if (entry is RoomLinkEntry &&
+          !entry.fromSystemLink &&
+          state.preview == null) {
+        await _ensurePreview(entry);
       }
       if (!mounted || ref.read(pushServicesProvider) == null) return;
       final push = ref.read(pushStoreProvider);
@@ -267,12 +272,17 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
     top();
   }
 
+  bool _shouldShowEntry(WaitingRoom? room, RoomEntry? entry) =>
+      entry != null &&
+      !(room != null && entry is RoomLinkEntry && entry.fromSystemLink);
+
   void back() {
     final entry = state.pendingEntry;
+    final showingEntry = _shouldShowEntry(state.room?.value, entry);
     if (popup != null) {
       setState(() => popup = null);
-    } else if (entry != null) {
-      store.dismissEntry(entry);
+    } else if (showingEntry) {
+      store.dismissEntry(entry!);
       go(_Page.home);
     } else if (page != _Page.home) {
       go(_Page.home);
@@ -341,6 +351,16 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
     watch.close();
   }
 
+  /// Carrega a prévia de [entry] uma única vez, esperando qualquer ação anterior da sala.
+  Future<void> _ensurePreview(RoomLinkEntry entry, {bool force = false}) async {
+    if (!force && identical(_previewRequested, entry)) return;
+    _previewRequested = entry;
+    await idle();
+    if (!mounted || !identical(state.pendingEntry, entry)) return;
+    if (!force && state.preview != null) return;
+    await run(() async => await store.loadPreview(entry) != null);
+  }
+
   Future<void> preview() async {
     FocusScope.of(context).unfocus();
     final text = input.text.trim();
@@ -352,9 +372,7 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
     go(_Page.home);
     final entry = state.pendingEntry! as RoomLinkEntry;
     // O leitor de QR devolve o app ao primeiro plano, e a sala pode estar relendo.
-    await idle();
-    if (!mounted || !identical(state.pendingEntry, entry)) return;
-    await run(() async => await store.loadPreview(entry) != null);
+    await _ensurePreview(entry);
   }
 
   Future<void> createLink() async {
@@ -427,10 +445,30 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(roomStoreProvider, (previous, next) {
+      if (previous?.room?.value != null && next.room?.value == null) {
+        ref.read(inviteLinkStoreProvider.notifier).expireIfStale();
+      }
+      final entry = next.pendingEntry;
+      if (entry is RoomLinkEntry && !identical(entry, previous?.pendingEntry)) {
+        // SEC-S1-144: link de outra sala vindo do sistema não cobre a sala de espera; espera sair.
+        if (next.room?.value != null && entry.fromSystemLink) return;
+        if (popup != null || notice != null) {
+          setState(() {
+            popup = null;
+            notice = null;
+          });
+        }
+        if (!entry.fromSystemLink) {
+          unawaited(_ensurePreview(entry));
+        }
+      }
+    });
     final s = ref.watch(roomStoreProvider);
     final room = s.room?.value;
     final entry = s.pendingEntry;
-    final title = entry != null
+    final showEntry = _shouldShowEntry(room, entry);
+    final title = showEntry
         ? 'Confirmar entrada'
         : switch (page) {
             _Page.code => 'Entrar com código',
@@ -475,8 +513,8 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
                                 s.invites is AsyncData &&
                                     s.invites?.value == null)
                               _textPanel(kFriendsUnavailable)
-                            else if (entry != null)
-                              ...confirm(entry)
+                            else if (showEntry)
+                              ...confirm(entry!)
                             else if (page == _Page.options)
                               const _Options()
                             else if (s.room == null)
@@ -556,10 +594,21 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
         ),
       ] else if (state.busy)
         _textPanel('Consultando sala...')
-      else if (entry is RoomLinkEntry)
+      else if (entry is RoomLinkEntry && entry.fromSystemLink) ...[
+        _panel([
+          _text('Link de sala privada'),
+          _text(formatFriendCode(entry.code)!, gold: true),
+          _text('Toque em Ver sala para consultar este convite.'),
+        ]),
+        button(
+          'Ver sala',
+          () => unawaited(_ensurePreview(entry, force: true)),
+          gold: true,
+        ),
+      ] else if (entry is RoomLinkEntry)
         button(
           'Tentar de novo',
-          () => run(() async => await store.loadPreview(entry) != null),
+          () => unawaited(_ensurePreview(entry, force: true)),
         ),
       button('Agora não', () async {
         if (invite == null ||
