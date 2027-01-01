@@ -4,7 +4,10 @@ using System.Reflection;
 using System.Text.Json;
 using Limiar.Engine.Hand;
 using Limiar.Server.Api;
+using Limiar.Server.Security.Jobs;
 using Limiar.Server.Tables;
+using Limiar.Server.Tests.Persistence;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Limiar.Server.Tests.Integration;
 
@@ -57,7 +60,7 @@ public sealed class AdminIntegrityTests
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var snap = await res.Content.ReadFromJsonAsync<IntegritySnapshot>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.NotNull(snap);
-        Assert.Equal(new IntegritySnapshot(0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, host.Matchmaker.StartedAtMs, 0, 0, false), snap);
+        Assert.Equal(new IntegritySnapshot(0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, host.Matchmaker.StartedAtMs, 0, 0, false, 0), snap);
     }
 
     /// <summary>
@@ -76,8 +79,8 @@ public sealed class AdminIntegrityTests
         var names = doc.RootElement.EnumerateObject().Select(p => p.Name).Order().ToArray();
         Assert.Equal(
             new[] { "bootedAtMs", "cashOutRefusals", "cashOutReplays", "conservationViolations", "conservationViolationsActiveTables",
-                    "draining", "ledgerViolations", "longHeldSeats", "privateTables", "privateTablesStopped", "quarantinedSeats",
-                    "retainedSeats", "suspendedTables", "uncertainBuyIns", "uncertainRebuys" },
+                    "draining", "ledgerViolations", "longHeldSeats", "privateBankNetToday", "privateTables", "privateTablesStopped",
+                    "quarantinedSeats", "retainedSeats", "suspendedTables", "uncertainBuyIns", "uncertainRebuys" },
             names);
         Assert.DoesNotContain("alice", raw, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(host.Table.TableId, raw, StringComparison.Ordinal);
@@ -165,5 +168,47 @@ public sealed class AdminIntegrityTests
 
         var afterResume = await (await GetAsync(local)).Content.ReadFromJsonAsync<IntegritySnapshot>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.False(afterResume!.PrivateTablesStopped);
+    }
+}
+
+/// <summary>SEC-S1-204 (03 §3.12.8): <c>GET /admin/integrity</c> expõe <c>privateBankNetToday</c> lendo <see cref="PgSecurityJobStore"/> no PostgreSQL real.</summary>
+[Collection("pg")]
+public sealed class AdminIntegrityPgTests(PgContainerFixture pg)
+{
+    [Fact]
+    public async Task SEC_S1_204_integrity_exposes_privateBankNetToday_from_pg_and_survives_db_errors()
+    {
+        await using var db = await pg.CreateAsync();
+        var u1 = Guid.Parse(await db.NewUserAsync(1_000));
+        var u2 = Guid.Parse(await db.NewUserAsync(1_000));
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var yesterday = today.AddDays(-1);
+
+        // Hoje: u1 ganhou +350 da banca e u2 perdeu -100 para a banca → resultado líquido da banca = -(350 - 100) = -250.
+        // Ontem não entra na soma de hoje.
+        await db.ExecAsync($"""
+            INSERT INTO private_bot_daily (day_utc, user_id, hands, net_vs_bots) VALUES
+              ('{today:yyyy-MM-dd}', '{u1}', 3, 350),
+              ('{today:yyyy-MM-dd}', '{u2}', 2, -100),
+              ('{yesterday:yyyy-MM-dd}', '{u1}', 5, 900);
+            """);
+
+        await using var host = new AppHost(
+            remoteIp: IPAddress.Loopback,
+            services: s => s.AddSingleton(new PgSecurityJobStore(db.DataSource)));
+
+        var res = await host.CreateClient().GetAsync("/admin/integrity");
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var snap = await res.Content.ReadFromJsonAsync<IntegritySnapshot>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.NotNull(snap);
+        Assert.Equal(-250, snap!.PrivateBankNetToday);
+
+        // Com o banco/dataSource fechado, /admin/integrity NÃO falha (devolve 200 OK com privateBankNetToday = 0).
+        await db.DisposeAsync();
+        var degraded = await host.CreateClient().GetAsync("/admin/integrity");
+        Assert.Equal(HttpStatusCode.OK, degraded.StatusCode);
+        var degradedSnap = await degraded.Content.ReadFromJsonAsync<IntegritySnapshot>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.NotNull(degradedSnap);
+        Assert.Equal(0, degradedSnap!.PrivateBankNetToday);
     }
 }

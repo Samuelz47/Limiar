@@ -141,6 +141,27 @@ internal sealed partial class WaitingRooms
         return await FinishStartAsync(startingRoom!, pendingStart!, result, caller.User, ct);
     }
 
+    /// <summary>Anula imediatamente rodadas em <c>confirming</c> ao parar partidas privadas ou iniciar drain (03 §3.12.7 / PRV-20).</summary>
+    public async Task CancelConfirmingRoundsAsync()
+    {
+        Room[] confirming;
+        lock (_sync) confirming = [.. _rooms.Values.Where(r => r.Phase == RoomPhase.Confirming)];
+        foreach (var room in confirming)
+        {
+            await room.Gate.WaitAsync(CancellationToken.None);
+            try
+            {
+                lock (_sync)
+                    if (room.Phase == RoomPhase.Confirming)
+                        CancelRoundLocked(room, "START_FAILED");
+            }
+            finally
+            {
+                room.Gate.Release();
+            }
+        }
+    }
+
     /// <summary>Cancela a rodada em <c>confirming</c>. Em <c>starting</c>/<c>playing</c> ou rodada encerrada, sem efeito (204).</summary>
     public Task<RoomStatus> CancelStartAsync(RoomCaller caller, Guid startId, CancellationToken ct) =>
         WithMineAsync(caller, (room, people) =>

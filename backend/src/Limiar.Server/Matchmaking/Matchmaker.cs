@@ -563,12 +563,14 @@ public sealed partial class Matchmaker : IAsyncDisposable, IPrivateTables
             t.Seats.Any(o => o is Human { Left: false } h && h.Player.UserId == userId
                           || o is Reserved res && res.Player.UserId == userId
                           || o is Quarantined q && q.UserId == userId)
-            || t.Quarantine.Values.Any(q => q.UserId == userId));
+            || t.Quarantine.Values.Any(q => q.UserId == userId)
+            || t.Retained.Values.Any(r => r.Removal is not null && r.UserId == userId));
 
     private bool IsQuarantined(string userId) =>
         _tables.Values.Any(t =>
             t.Seats.Any(o => o is Quarantined q && q.UserId == userId)
-            || t.Quarantine.Values.Any(q => q.UserId == userId));
+            || t.Quarantine.Values.Any(q => q.UserId == userId)
+            || t.Retained.Values.Any(r => r.Removal is not null && r.UserId == userId));
 
     private bool IsSeatedOrReserved(string userId) =>
         _s.Registry.TryGetSeat(userId, out _)
@@ -1204,10 +1206,17 @@ public sealed partial class Matchmaker : IAsyncDisposable, IPrivateTables
         if (retention.Removal is not { } cashOut)
             return;
 
-        await CashOutAsync(slot, job.Seat, cashOut).ConfigureAwait(false);
-        if (!slot.Quarantine.ContainsKey(job.Seat) && slot.Seats[job.Seat] is Quarantined q && q.Key == cashOut.IdempotencyKey)
-            Release(slot, job.Seat);
-        await ReviewAsync(slot).ConfigureAwait(false);
+        try
+        {
+            await CashOutAsync(slot, job.Seat, cashOut).ConfigureAwait(false);
+            if (!slot.Quarantine.ContainsKey(job.Seat) && slot.Seats[job.Seat] is Quarantined q && q.Key == cashOut.IdempotencyKey)
+                Release(slot, job.Seat);
+            await ReviewAsync(slot).ConfigureAwait(false);
+        }
+        finally
+        {
+            UntrackQuarantine(retention.UserId);
+        }
     }
 
     // ---------------------------------------------------------------- eventos das mesas
@@ -1299,8 +1308,10 @@ public sealed partial class Matchmaker : IAsyncDisposable, IPrivateTables
         var paid = p.CashOut;
         if (slot.Retained.TryGetValue(p.Seat, out var retention))
         {
-            // Recompra incerta no assento (P-94): o escrow pode ter o débito dela. O cash-out espera o estorno; o assento
-            // fica bloqueado até lá (o escrow ainda o ocupa), e o jogador sai do registro agora, como numa quarentena.
+            // Recompra incerta no assento (P-94, SEC-S1-187): o escrow pode ter o débito dela. O cash-out espera o estorno;
+            // o assento fica bloqueado até lá (o escrow ainda o ocupa), e o jogador sai do registro agora, como numa quarentena.
+            if (retention.Removal is null)
+                TrackQuarantine(retention.UserId);
             retention.Removal = cashOut;
             _log.LogWarning("Matchmaker: cash-out {Key} de {Amount} espera o estorno da recompra incerta {Rebuy}",
                 key, p.CashOut, retention.Request.IdempotencyKey);
