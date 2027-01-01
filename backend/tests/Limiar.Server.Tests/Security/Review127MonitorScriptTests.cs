@@ -116,6 +116,18 @@ public sealed class Review127MonitorScriptTests(ITestOutputHelper output)
             StringComparison.Ordinal);
     }
 
+    /// <summary>S1-T7b (SEC-S1-178, PRV-24): o EventId 4815 (<c>PrivateBankDailyLoss</c>) dispara alerta no monitor.</summary>
+    [Fact]
+    public void S1_T7b_event_4815_private_bank_daily_loss_is_paged()
+    {
+        using var m = new Monitor();
+        Assert.Equal(1, m.Round(Counters(), log: "crit: Limiar.Server.Security.Jobs.SecurityJobsService[4815]\n      ALERTA BANCA PRIVADA: perda de 5000"));
+        Assert.Contains("4815×1", m.Sent, StringComparison.Ordinal);
+        Assert.Contains("resultado da banca privada", m.Sent, StringComparison.Ordinal);
+        Assert.DoesNotContain("compra de fichas", m.Sent, StringComparison.Ordinal);
+        Assert.DoesNotContain("5000", m.Sent, StringComparison.Ordinal);
+    }
+
     // ------------------------------------------------------------------ apoio
 
     private const string ChatId = "-4242424242";

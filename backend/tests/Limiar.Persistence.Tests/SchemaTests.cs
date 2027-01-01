@@ -87,6 +87,11 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "push_devices", "ck_push_platform", "platform = ANY (ARRAY['android','ios'])" },
         { "push_devices", "ck_push_environment", "platform = 'ios'" },
         { "push_devices", "ck_push_token", "octet_length(token_hash) = 32" },
+        { "private_table_entries", "ck_private_entry_via", "entry_via = ANY (ARRAY['host','link','invite'])" }, // S1-T7b (03 §3.12.8)
+        { "private_pair_daily", "ck_private_pair_order", "user_low < user_high" },
+        { "private_pair_daily", "ck_private_pair_hands", "hands > 0" },
+        { "private_pair_daily", "ck_private_pair_flow", "flow_low_to_high >= 0 AND flow_high_to_low >= 0" },
+        { "private_bot_daily", "ck_private_bot_hands", "hands > 0" },
         { "restore_releases", "restore_releases_kind_check", "'restaurado'" },
     };
 
@@ -523,6 +528,7 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
             "users", "wallets",
             "social_history", "friend_codes", "friend_requests", "friendships", "user_blocks", "social_reports", "social_moderation",
             "room_encounters", "room_invites", "room_quotas", "social_mutes", "push_preferences", "push_devices", // S1-T12 (D-325)
+            "private_table_entries", "private_pair_daily", "private_bot_daily", // S1-T7b (03 §3.12.8)
             "house_ledger", "wallet_operations", // M4-T2 (D-051)
             "signup_marks", // M4-T33 (D-177)
             "purchase_intents", "purchases", "purchase_settings", // M4-T39 (D-208)
@@ -555,6 +561,9 @@ public sealed class SchemaTests(PostgresFixture pg) : IClassFixture<PostgresFixt
         { "room_encounters", "owner", "users" }, { "room_encounters", "peer", "users" }, { "room_invites", "host", "users" }, { "room_quotas", "user_id", "users" },
         { "room_invites", "guest", "users" }, { "social_mutes", "owner", "users" }, { "social_mutes", "peer", "users" },
         { "push_preferences", "user_id", "users" }, { "push_devices", "user_id", "users" },
+        { "private_table_entries", "user_id", "users" }, { "private_table_entries", "host_user_id", "users" }, // S1-T7b (03 §3.12.8)
+        { "private_pair_daily", "user_low", "users" }, { "private_pair_daily", "user_high", "users" },
+        { "private_bot_daily", "user_id", "users" },
         { "auth_identities", "user_id", "users" }, { "refresh_tokens", "user_id", "users" }, { "wallets", "user_id", "users" },
         { "chip_ledger", "user_id", "users" }, { "table_escrow", "user_id", "users" }, { "user_cosmetics", "user_id", "users" },
         { "user_cosmetics", "cosmetic_id", "cosmetics" }, { "user_equipped", "user_id", "users" },
