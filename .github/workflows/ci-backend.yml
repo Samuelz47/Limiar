@@ -150,6 +150,20 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit $status
+  simulador:
+    needs: mudou
+    if: needs.mudou.outputs.roda == 'sim'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (tag v4)
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1 (tag v4)
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore tests/Limiar.Simulator --locked-mode
+      - run: dotnet build tests/Limiar.Simulator --no-restore -c Release
       - name: Simulador bot-vs-bot (04 B3.4, M1-T12)
         run: |
           set -euo pipefail
@@ -179,7 +193,7 @@ jobs:
 
   # O que a proteção da `staging` e da `main` exige (D-243): verde se tudo passou, ou se o PR não mexe nesta parte.
   ci-backend-ok:
-    needs: [mudou, monitor, backup, deploy-script, ambientes, imagens, build-test]
+    needs: [mudou, monitor, backup, deploy-script, ambientes, imagens, build-test, simulador]
     if: always()
     runs-on: ubuntu-latest
     steps:

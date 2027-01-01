@@ -442,6 +442,8 @@ Violação → o simulador para, grava `failure-<seed>-<handNumber>.json` (estad
 | Nenhum perfil dominante | `|netPerHandInAntes|` ≤ 1,5 para todos os perfis, medido na **média das 5 seeds** (o resultado de uma seed isolada tem desvio-padrão de ~1–2 só por sorte; ajuste em `bots.json` pelo Game Designer) |
 | Mínimo obrigatório por PR em `Engine/`, `Bots/` ou `Pots/` | 1.000 mãos com seed aleatória registrada no log |
 
+No `ci-backend`, o simulador roda em runner próprio ao mesmo tempo que a suíte .NET. As cinco seeds rodam em sequência, com o teto individual, a comparação byte a byte e a rodada aleatória. O `ci-backend-ok` exige o sucesso dos dois jobs quando há mudanças de servidor.
+
 ## B4. Carga e resiliência
 - Ferramenta: `Limiar.LoadTest` (console .NET com N clientes SignalR que jogam com `BotPolicy`).
 - Cenário: container `api` limitado a 900 MB, 1.000 conexões, 30 min, nas mesas que o matchmaker formar com a configuração de produção (com 1.000 humanos e `maxSeats` 6, são 167; não se exigem 250, P-129, D-225).
@@ -528,3 +530,4 @@ Violação → o simulador para, grava `failure-<seed>-<handNumber>.json` (estad
 | 2026-12-27 | D-258 | Revisão do Security, antes do merge, do #300 (P-661 e P-662), sem veto (`docs/reviews/p661-300-security-review.md`). **A6**, item da compra: a faixa de testes passa a IAP-34..57. Nenhum item marcado | Security & Anti-Cheat |
 | 2026-12-27 | D-268 | Revisão pós-merge do #308 (servidor de produção, P-793) e decisão da P-798 (`docs/reviews/p798-producao-security-review.md`): spec aprovada com condições; **veto** à produção na mesma VPS do staging sem as condições MV-1 a MV-7; recomendada a VPS própria. **A6**: o item do deploy automático passa a exigir que só o PO chegue a root na máquina da produção, acesso com toque e chaves das lojas novas. Findings SEC-R308-01..09. Nenhum item marcado | Security & Anti-Cheat |
 | 2026-12-30 | D-305 | A2 e B1, B2 e B5. Privacidade da saída, resumo da mão, corridas e tempo de apresentação | Security e QA |
+| 2026-12-31 | D-332 | M4-T57: simulador em paralelo com a suíte .NET no `ci-backend` | Dev Full Stack |
