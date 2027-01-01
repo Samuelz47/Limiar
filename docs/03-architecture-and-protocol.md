@@ -225,7 +225,7 @@ A recusa `RATE_LIMITED` não fica guardada na idempotência: o mesmo `commandId`
 | `INVALID_AMOUNT` | Valor abaixo do mínimo, acima do stack ou não inteiro |
 | `RATE_LIMITED` | Excesso de comandos ou de conexões (§3.1, §3.3), ou fila da mesa cheia; sem efeito |
 | `CLIENT_OUTDATED` | `pv` abaixo do mínimo |
-| `ENTRY_NOT_ALLOWED` | Recompra recusada pela conferência da partida privada (§3.12.3); só para a própria pessoa, sem o motivo |
+| `ENTRY_NOT_ALLOWED` / `STORE_ACCOUNT_REQUIRED` / `CHIP_DEBT` / `PRIVATE_LOSS_LIMIT` | Recompra recusada pela conferência da partida privada (§3.12.3); só para a própria pessoa. O primeiro não diz o motivo |
 | `SERVER_DRAINING` | Deploy em andamento; não aceita novos assentos. Também é a recusa genérica do assento quando a carteira falhou no buy-in (fila, P-95 a; buy-in incerto, §5 regra 7) ou a mesa não respondeu a tempo (§4), e da entrada e da recompra enquanto a api está sem a trava de instância (§5 regra 4; passa quando ela é retomada) |
 
 **`error.reason`** (D-228): campo opcional ao lado de `code` e `message`, só quando o código sozinho não diz a verdade ao jogador. O código não muda, então o app que não conhece o motivo segue funcionando; motivo desconhecido se ignora.
@@ -1432,7 +1432,7 @@ A exclusão da conta (§3.8.6, passo 3) apaga, na mesma transação, nick, códi
 
 **Decidido pelo PO (D-317):** só a sala Novato, com entrada de 200; pessoas da mesma casa jogam juntas em aparelhos diferentes, nunca no mesmo aparelho; bots com **nomes comuns, sem "Bot", de um elenco só da sala privada**, nunca do elenco público (C8). A escolha "completar com bots" aparece para todos na sala, então ninguém entra sem saber que pode haver bots; o servidor não marca qual assento é bot, mas quem viu a lista da espera deduz: quem não estava nela é bot. O `04` A2.1 vai admitir isso na sala privada, em vez de prometer sigilo. O Security ajusta o `04` antes do código da S1-T7.
 
-**Risco aceito pelo PO, por ora (D-318):** já sabendo do golpe do reembolso (SEC-S1-20), o PO decidiu começar **sem teto** de ganho e perda entre jogadores (C1, C2), **sem espera** para a ficha comprada (C3) e **sem teto** de fichas ganhas dos bots (C5; o mínimo de 2 humanos continua). Os quatro ficam como configuração do servidor, desligada, para ligar depois sem refazer, se couber sem custo relevante; o registro por par (C4) é gravado desde o primeiro dia, porque sem ele o teto não teria o que somar. As denúncias são olhadas pelo PO, em até 2 dias.
+**Risco aceito pelo PO, por ora (D-318):** já sabendo do golpe do reembolso (SEC-S1-20), o PO decidiu começar **sem teto** de ganho e perda entre jogadores (C1, C2), **sem espera** para a ficha comprada (C3) e **sem teto** de fichas ganhas dos bots (C5; o mínimo de 2 humanos continua). Os quatro ficam como configuração do servidor, desligada, para ligar depois sem refazer, se couber sem custo relevante; o registro por par (C4) é gravado desde o primeiro dia, porque sem ele o teto não teria o que somar. As denúncias são olhadas pelo PO, em até 2 dias. **Revisto pelo PO em 2027-01-01 (D-334):** entra um limite de perda de 1.200 fichas em 24 h por conta, e quem tem dívida de fichas não joga; o resto continua dispensado (§3.12.3).
 
 **O veto do Security não foi retirado.** Ele reavalia diante desta decisão na próxima revisão prevista do lote. Até a resposta, fichas na sala ficam desligadas por padrão. C4 e C6 a C12 continuam obrigatórios.
 
@@ -1442,7 +1442,7 @@ Pedido do PO: mesa só por link ou convite, com **fichas permanentes** (as mesma
 1. O link só leva à espera. Sentar exige que cada pessoa confirme a entrada de 200, com participantes e opção de bots já fechados; qualquer mudança anula as confirmações.
 2. O link morre quando o jogo começa.
 3. C4 vale para todos, amigos ou não, por conta, par, aparelho e rede, somando todas as salas. C1 a C3, se forem ligados (D-318), valem do mesmo jeito, conferidos no banco na transação da entrada.
-4. ~~Quem não é amigo do anfitrião tem regra mais dura.~~ Retirado pelo Security na reavaliação (D-334): a amizade se faz na hora. Conta salva em perfil de loja, para todos, é pergunta aberta ao PO (§3.12.11).
+4. ~~Quem não é amigo do anfitrião tem regra mais dura.~~ Retirado pelo Security na reavaliação (D-334): a amizade se faz na hora. Conta salva em perfil de loja passa a valer para todos, por decisão do PO (§3.12.3).
 5. Aprovação do anfitrião não conta como controle, e "mesmo aparelho" não basta sozinho.
 6. Par com bloqueio não senta junto, sem revelar o motivo.
 7. Teto de salas e links por anfitrião por dia, com registro de quem entrou, por qual caminho e com qual anfitrião (C7).
@@ -1649,7 +1649,7 @@ O `limiar_app` lê, grava e apaga só o que o código usa (`infra/postgres/grant
 | INV-S03 | Recusa, silêncio, limite do par, sem permissão e provedor fora: a mesma resposta a quem convida |
 | INV-S04 | Bloquear, remover, suspender ou excluir cancela o convite, inclusive ao mesmo tempo que o aceite; recusar e aceitar juntos têm um só desfecho; conta não ativa não recusa |
 | INV-S05 | Limites por par e por anfitrião, e vencimento pelo relógio do servidor |
-| INV-S06 | `fillWithBots` nasce `false`, só o anfitrião muda, `minHumans` 4 ou 2, `canStart` sempre `false` com a partida privada desligada (ligada, PRV-01 a PRV-28) |
+| INV-S06 | `fillWithBots` nasce `false`, só o anfitrião muda, `minHumans` 4 ou 2, `canStart` sempre `false` com a partida privada desligada (ligada, PRV-01 a PRV-30) |
 | INV-S07 | Reinício: sala some, o convite diz que acabou e os limites do par continuam |
 | INV-S08 | Bloqueado presente: só quem bloqueou é avisado, antes de entrar; `memberId` bloqueia e denuncia por 30 dias, também depois de sair e de reiniciar a api; de quem nunca esteve comigo dá `404` |
 | INV-S09 | Suspensão ou bloqueio direto no banco: o convite some da lista, não é aceito e não gera push |
@@ -1666,7 +1666,7 @@ O `limiar_app` lê, grava e apaga só o que o código usa (`infra/postgres/grant
 
 ### 3.12 Partida privada com fichas (S1-T7, D-334)
 
-**Situação:** contrato, sem código. Desligada por padrão (`Social:PrivateTables:Enabled = false`) e **vetada pelo Security**: fora de `Development`, a api continua recusando subir com ela ligada, até o veto sair (§3.12.11). **Ligar para jogadores exige ainda a resposta do PO às duas perguntas de §3.12.11.** Números **(provisório)** são configuração.
+**Situação:** contrato, sem código. Desligada por padrão (`Social:PrivateTables:Enabled = false`) e **vetada pelo Security**. Com ela ligada, a api só sobe em `Development` ou `Staging`; em `Production`, em qualquer outro nome de ambiente ou com qualquer valor preenchido em `Purchases:Google:*` ou `Purchases:Apple:*`, recusa subir (§3.12.11). O que falta para ligar a jogadores está em §3.12.11. Números **(provisório)** são configuração.
 
 **Em uma frase:** quem está na sala de espera confirma a entrada de 200, a mesa nasce com essas pessoas, joga pelas regras de sempre (`01`) e, no fim, as fichas voltam para a carteira e as pessoas para a sala.
 
@@ -1689,11 +1689,11 @@ Reaproveita o `TableActor`, o Matchmaker, o escrow, o ledger e o `Projector` da 
 2. **O toque do anfitrião** abre, no app, a mesma janela que os outros vão ver: entrada de 200 fichas, quem joga, se há bots. Confirmar manda `start { version }`, e **isso já é a confirmação dele**. `version` diferente da atual dá `409 ROOM_CHANGED`: ele confirmaria uma lista que não viu.
 3. **Releitura no banco**, com a sala segurada e as contas travadas em ordem de id (§3.11.4). Quem deixou de valer (conta, suspensão social, nick, regras, aparelho em comum) sai da sala, como em toda leitura, e a resposta é `409 ROOM_CHANGED`. Par com bloqueio, em qualquer sentido e entre quaisquer pessoas: `409 START_FAILED`, o mesmo código e texto de qualquer outra recusa do grupo, sem dizer quem nem por quê (SEC-S1-172). Quem bloqueou já vê o próprio aviso em `blockedPresent`.
 4. **Rodada aberta:** o servidor sorteia o `startId` (uuid) e fixa pessoas, `fillWithBots`, entrada de 200 e `deadline`. `refreshAfterMs` cai para 2.000 durante `confirming` e `starting`.
-5. **Cada pessoa confirma** com `start/confirm { startId }`. O servidor confere que ela tem 200, que não está sentada nem na fila e que passa na conferência de §3.12.3. Recusa vai **só a ela**; a rodada segue até o prazo, e ela pode tentar de novo. "Agora não" manda `start/cancel` e encerra a rodada para todos. O `startId` basta, sem `version`: ele nasce com uma versão da sala e morre com qualquer mudança, e exigir a versão faria duas confirmações simultâneas se recusarem.
+5. **Cada pessoa confirma** com `start/confirm { startId }`. O servidor confere que ela tem 200, que não está sentada nem na fila e que passa na conferência de §3.12.3 (conta salva, sem dívida, dentro do limite de perda). Recusa vai **só a ela**; a rodada segue até o prazo, e ela pode tentar de novo. "Agora não" manda `start/cancel` e encerra a rodada para todos. O `startId` basta, sem `version`: ele nasce com uma versão da sala e morre com qualquer mudança, e exigir a versão faria duas confirmações simultâneas se recusarem.
 6. **Última confirmação:** passa a `starting`, uma vez só por `startId`. Daí o começo não depende de app nenhum.
 7. **O Matchmaker recebe um pedido só** e o trata inteiro antes do próximo:
    1. Confere, sem debitar, que ninguém está sentado, reservado, em quarentena ou na fila, que ninguém divide aparelho, que há vaga (`MaxTables`), que o recurso não está parado, que a trava de instância é desta api e que o id da mesa é novo. Escrow órfão de mesa morta é devolvido antes, como hoje (P-402). Alguma falha: recusa, sem lançamento.
-   2. Cria a mesa marcada como privada, com `TableConfig(10, 200, 200)` e o **início segurado**, e reserva os assentos na ordem da sala.
+   2. Cria a mesa marcada como privada, com `TableConfig(10, 200, 200)` e o **início segurado**, e reserva os assentos na ordem da sala. A trava é própria da mesa privada e **não tem prazo**: o `Hold` de hoje (`BotSwapHoldMs`) se solta sozinho em 3 s, e um banco lento começaria a mão pela metade. Só o Matchmaker a solta, no passo 6, ou a mesa é encerrada.
    3. **Debita todos numa transação só** (§3.12.3): ou saem 200 de cada um, ou de ninguém.
    4. Só depois do commit senta todos, pelo `SitAsync` de sempre, que continua com um chamador só (P-68). Nunca existe rota de "entrar na mesa X".
    5. Com `fillWithBots`, senta bots até 4 lugares, 200 cada, da banca.
@@ -1705,14 +1705,18 @@ Reaproveita o `TableActor`, o Matchmaker, o escrow, o ledger e o `Projector` da 
 | Falha | Efeito |
 |---|---|
 | Recusa de qualquer pessoa na transação (saldo, conta, bloqueio, aparelho, conferência) | rollback: **nenhum lançamento de ninguém**. A mesa some e a sala volta a `waiting` |
-| Banco sem resposta no commit (pode ter debitado ou não) | o grupo é estornado inteiro, numa transação só, com as regras de §5 (1, 5 e 7): chave `revert:{chave}`, repetição fora do laço, contas em quarentena até resolver. Ninguém senta |
+| Banco sem resposta no commit (pode ter debitado ou não) | ninguém senta. **Cada assento** vai para a quarentena que já existe (§5 regra 7), com o próprio `revert:{chave}`, fora do laço, até resolver. A sala volta logo a `waiting`, com `START_FAILED` para todos |
 | Mesa não respondeu depois do débito | nenhuma mão começou: quem sentou sai com 200 e quem não sentou é estornado |
-| Bot não pôde sentar | não derruba o começo; vale a regra dos 15 s (§3.12.5) |
+| Bot inicial não pôde sentar | não derruba o começo; vale a regra dos 15 s (§3.12.5) |
+
+**Enquanto o estorno não resolve:** a mesa continua no Matchmaker, fechada e sem jogo, com os assentos em quarentena. Assim `QuarantinedSeats` e `LongHeldSeats` a contam como hoje, o id segue em `_ownTables` e a devolução de órfão (P-402) não a toca. As contas desses assentos não entram em mesa nenhuma, pública ou privada, até o próprio estorno terminar; um começo novo com uma delas dá `START_FAILED` a todos. A mesa some quando o último assento resolve.
+
+**Por que o estorno por assento basta:** o débito toma a chave de todos antes de gravar. Se ele gravou, cada estorno devolve 200. Se ainda não chegou, o primeiro estorno deixa a recusa gravada na chave, e o débito atrasado, ao achar **uma** chave já usada, recusa o grupo inteiro.
 
 | Exemplo (4 pessoas) | A | B | C | D | Resultado |
 |---|---:|---:|---:|---:|---|
 | Antes | 1.150 | 200 | 900 | 200 | todos confirmaram |
-| D compra um item da loja de 200 | 1.150 | 200 | 900 | 0 | a confirmação não reserva saldo |
+| D compra um item de 200 na loja | 1.150 | 200 | 900 | 0 | a confirmação não reserva saldo |
 | Transação | recusada | recusada | recusada | recusada | D não tem 200 |
 | Depois | 1.150 | 200 | 900 | 0 | 0 linhas no ledger da mesa. D lê "você não tem 200 fichas"; os outros, "não deu para começar" |
 
@@ -1728,6 +1732,7 @@ Reaproveita o `TableActor`, o Matchmaker, o escrow, o ledger e o `Projector` da 
 | Entrar, aceitar convite, convidar ou criar, trocar e cancelar link em `confirming` ou `starting` | `503 ROOM_BUSY`, sem efeito. Assim quem tem o link não derruba a rodada. O `404` de tirado ou bloqueado continua vindo antes |
 | Sair, tirar ou mudar os bots em `starting` | `503 ROOM_BUSY`, sem efeito |
 | Bloquear, suspender ou excluir ao mesmo tempo que o débito | as duas transações travam as contas em ordem de id: quem grava antes vale. Bloqueio antes do débito recusa o começo; depois, vale como durante o jogo (§3.12.5) |
+| Convidado (conta não salva), com dívida ou no limite de perda | **cria, entra e espera na sala normalmente**, e é avisado desde a entrada (`yourEntry`). Só é barrado ao confirmar; se é o anfitrião, ao tocar em Começar. Salvar a conta dali resolve na leitura seguinte, sem anular a rodada |
 | App sem esta tela | nunca confirma; a rodada vence e ninguém é debitado |
 
 **Como cada app descobre a mesa.** Ao sentar, o servidor já manda o `TableSnapshot` à conexão da pessoa (§3.1), e o app abre a mesa com ele em qualquer tela. Reserva: `GET current` com `phase: "playing"` e `match.seated: true` faz o app pedir `Resync` do `match.tableId`; `GET /api/me` (`seatedTableId`) já responde o mesmo. Quem estava com o app fechado encontra a mesa ao abrir, e até lá valem o tempo e o AFK de sempre.
@@ -1736,20 +1741,69 @@ Reaproveita o `TableActor`, o Matchmaker, o escrow, o ledger e o `Projector` da 
 
 Toda ficha que entra numa mesa privada passa por **um só ponto**, dentro da transação do ledger que debita. Dois usos: a entrada do grupo e a recompra de uma pessoa.
 
-1. **Travas**, sempre nesta ordem: chaves de idempotência, `users` em ordem de id, assentos da mesa nova, carteiras em ordem de id. É a ordem que §5 já usa, para o grupo.
-2. **Conferência** (`IPrivateEntryGate`), com a conexão e a transação do ledger. Responde "pode" ou a recusa de **uma** pessoa. Sem implementação registrada, recusa tudo.
+1. **Travas**, sempre nesta ordem, a mesma de hoje no `LedgerService`:
 
-   | Condição | Entrada do grupo | Recompra |
+   | | Entrada do grupo | Recompra |
    |---|---|---|
-   | Conta `active`, sem suspensão social, com nick e regras aceitas | sim | sim |
-   | Aparelho (cadastro, sessões vivas e o da confirmação) diferente do de todos os outros da mesa | sim | sim |
-   | Nenhum bloqueio entre nenhum par | sim | não |
-   | **Trava de repasse e conta salva na loja** (perguntas abertas, §3.12.11) | **encaixa aqui** | **encaixa aqui** |
+   | Chaves de idempotência | as de todos, por assento crescente | a da recompra |
+   | `users`, `FOR SHARE` | todos, por `id` crescente | só quem recompra |
+   | Assento | os da mesa nova, crescente | o dela |
+   | `wallets`, `FOR UPDATE` | todas, por `user_id` crescente | a dela |
 
-3. **Registro:** na entrada, grava `private_table_entries` (§3.12.8). Mesma transação, então partida sem registro não existe, e começo recusado não deixa linha.
+   O estorno de cada assento toma só as duas chaves dele, a original e depois a `revert:`, como hoje. Na recompra, os outros da mesa são **lidos sem trava**; aparelho que mude ao mesmo tempo cai na conferência de 30 s.
+2. **Conferência** (`IPrivateEntryGate`), com a conexão e a transação do ledger, **depois de todas as travas** e antes de gravar. Ela só lê: **não trava linha nenhuma**, nem de `purchases`, que se trava depois da carteira (§5.2). Por ler com a carteira já travada, não perde compra nem reembolso que termine ao mesmo tempo. Responde "pode", a recusa de **uma** pessoa ou a recusa **do grupo**. Sem implementação registrada, recusa tudo.
+
+   | Condição | Entrada do grupo | Recompra | De quem é a recusa |
+   |---|---|---|---|
+   | Conta `active`, sem suspensão social, com nick e regras aceitas | sim | sim | da pessoa |
+   | Aparelho (cadastro, sessões vivas e o da confirmação) diferente do de todos os outros da mesa | sim | sim | do grupo; na recompra, da pessoa |
+   | Nenhum bloqueio entre nenhum par | sim | não | **do grupo** |
+   | Conta salva no Google ou na Apple (linha em `auth_identities`) | sim | sim | da pessoa: `STORE_ACCOUNT_REQUIRED` |
+   | Sem dívida de fichas (`purchases.debt` e `swap_debt`, a mesma soma de §3.9) | sim | sim | da pessoa: `CHIP_DEBT` |
+   | Perda na sala de amigos dentro do limite | sim | sim | da pessoa: `PRIVATE_LOSS_LIMIT` |
+
+   A recusa do grupo vem antes das da pessoa, e estas saem na ordem da tabela, com o saldo por último; as de conta, suspensão e nick usam `ENTRY_NOT_ALLOWED`, sem motivo. Havendo mais de uma pessoa recusada, vale a primeira na ordem da sala. Ficha comprada **vale na hora**: nada aqui olha de onde veio a ficha.
+
+3. **Registro:** na entrada, grava `private_table_entries` (§3.12.8). Mesma transação, então partida sem registro não existe, e começo recusado não deixa linha. Um débito gravado e depois estornado deixa a linha de uma mesa sem mãos, que os sinais ignoram.
 4. **Débito e escrow** de cada pessoa, com a chave `buyin:{mesa}:{assento}:{startId}`; na recompra, a chave de hoje. Saldo menor que o valor recusa o grupo inteiro.
 
-A conferência também roda em `start/confirm`, só para avisar cedo. **Quem decide é a da transação.** A condição que falta muda só a implementação de `IPrivateEntryGate`: as rotas, o app e o Matchmaker já tratam a recusa `ENTRY_NOT_ALLOWED`, mostrada só à própria pessoa. As duas respostas possíveis saem de dados que já existem (`chip_ledger`, `private_table_entries`, `chip_purchases`, `purchase_debts` e o perfil de loja), sem tabela nova.
+A conferência também roda ao ler a sala (`yourEntry`, §3.12.10) e em `start/confirm`, só para avisar cedo. **Quem decide é a da transação.**
+
+**Limite de perda (decisão do PO, 2027-01-01).** Cada conta perde no máximo **1.200 fichas em 24 h** na sala de amigos (`DailyLossLimit`), somando todas as salas.
+
+- **A conta é por partida inteira:** tudo o que a pessoa pagou naquela mesa (entrada, complemento e recompra) menos tudo o que voltou dela (saída, estorno e devolução por queda). Sai do `chip_ledger`, por `ref_id` = mesa.
+- **Uma partida conta desde a entrada até 24 h depois que a pessoa saiu da mesa.** Enquanto está sentada, tudo o que pagou conta como perdido. Sair da janela leva a entrada e o retorno juntos.
+- **A hora da saída** é a do `wallet_operations` (`cashout` ou `crash`), que grava também a saída com 0 fichas; o `chip_ledger` não grava. Vale o relógio do banco.
+- **Regra:** recusa se `máx(0, soma das partidas) + valor novo > 1.200`. Só é olhada quando ficha entra. No meio da mão nunca para nada: quem não pode recomprar sai com o que tem.
+- **Por que não somar lançamento por lançamento:** uma entrada de 25 h atrás com retorno de 1 h atrás contaria só o retorno, e daria margem que não existe.
+- **`retryAt`:** o primeiro momento em que a entrada de 200 volta a caber, se a pessoa não jogar mais nada na sala de amigos. O servidor tira as partidas da soma na ordem em que vencem e para na primeira que resolve. Vai na recusa da entrada; na recompra não, porque a janela é de 10 s.
+
+| Caso | Conta | Resultado |
+|---|---|---|
+| 6 entradas perdidas, saídas às 10:00, 10:30, 11:00, 11:30, 12:00 e 12:30. Às 13:00 tenta a 7ª | 1.200 + 200 = 1.400 | recusa, `retryAt` 10:00 do dia seguinte (aí 1.000 + 200 = 1.200, cabe) |
+| Perdeu 4 entradas (800) e ganhou uma partida: pagou 200, recebeu 500 | 800 − 300 = 500 | o ganho devolve 300 de margem: cabem mais 3 entradas; a 4ª daria 1.300 |
+| Só ganhou: +500 no dia | máx(0, −500) = 0 | entra. Pode perder 1.700 dali em diante e ainda fica 1.200 abaixo no total |
+| Perdeu 1.000, começo debitado e estornado | 1.000 + 200 − 200 = 1.000 | a próxima entrada cabe: 1.200 |
+| Entrada antiga, retorno na janela: entrou ontem às 09:00, saiu às 11:00 com 700. Hoje às 10:00 | −500, inteira | às 11:00 a partida sai inteira, e a margem dela também |
+| Entrada antiga, perda na janela: entrou ontem às 09:00, saiu às 11:00 com 0. Hoje às 10:00 | 200, inteira | ainda conta, embora a entrada tenha 25 h; sai às 11:00 |
+| Perdeu 1.200 até 23:50 e tenta às 00:10 | 1.200 + 200 | recusa: a janela não vira à meia-noite |
+| Perda de 1.000 e duas recompras de 200 ao mesmo tempo, de dois aparelhos | a trava da carteira põe uma depois da outra | a 1ª grava (1.200); a 2ª vê 1.400 e é recusada, sem débito |
+| Queda na mão 7: pagou 200, tinha 90 no fim da mão 6 | 200 − 90 = 110 | conta 110 até 24 h depois da devolução |
+| Estorno ainda sem resposta do banco | 200 pagos contam | a conta já não entra em mesa nenhuma até resolver; resolvido, conta 0 |
+| Conta excluída sentada com 150, de 200 | 200 − 150 = 50 | as linhas ficam com o id aleatório. Conta nova tem o próprio limite, começa sem bônus se o perfil da loja já o usou (§3.8) e também precisa estar salva |
+
+**Recusa do grupo nunca aponta ninguém** (SEC-S1-172): bloqueio ou aparelho em comum dão `START_FAILED` a **todos**, inclusive aos envolvidos. Quem divide aparelho sai da sala na leitura seguinte, como na espera.
+
+**Interfaces entre a S1-T7a e a S1-T7b** (1º commit da T7a; os nomes valem, o resto é de quem programa):
+
+| Peça | O que faz |
+|---|---|
+| `IPrivateEntryGate.CheckStartAsync(conn, tx, start)` | Entrada do grupo: confere e grava `private_table_entries`. Devolve `null` ou `PrivateEntryRefusal` |
+| `IPrivateEntryGate.CheckRebuyAsync(conn, tx, tableId, userId, amount)` | Recompra: só confere |
+| `PrivateEntryRefusal(Guid? Account, string Code, DateTimeOffset? RetryAt)` | `Account` nulo = recusa do grupo; `Code` e `RetryAt` só vão à pessoa. `RetryAt` só em `PRIVATE_LOSS_LIMIT` na entrada |
+| `PrivateStart` | `StartId`, mesa, anfitrião, `FillWithBots` e, na ordem da sala: conta, nick, caminho de entrada, aparelho e rede |
+| `IPrivateTables` | `StartAsync(PrivateStart)`, `RemoveAfterHandAsync(tableId, userId)`, `StopAsync()`, `Resume()`, `Status` e o aviso de fim `Ended(tableId, motivo, devolvido por conta)`, que não bloqueia o Matchmaker |
+| `PrivateTableOptions` | `MaxTables`, `StallSeconds`, `MaxBotReplacements`. A T7b o registra só com a chave ligada; sem ele, `StartAsync` recusa tudo |
 
 #### 3.12.4 Sala de espera e mesa pública (P-967)
 
@@ -1769,7 +1823,7 @@ A conferência também roda em `start/confirm`, só para avisar cedo. **Quem dec
 | Sair | As regras de `01` §8, sem mudança: agora (desiste da mão) ou ao fim dela. A pessoa volta à sala, que mostra "partida em andamento" | C tem 200, pôs 10 de ante e 30 de aposta e sai: recebe 160; os 40 ficam no pote |
 | Conexão cai | O assento fica, o tempo corre e a volta traz o snapshot | — |
 | AFK | 2 ações automáticas seguidas tiram da mesa, com o que sobrou | tinha 150 depois do pote: recebe 150 |
-| Ficar sem fichas | Recompra em 10 s, por toque, de **exatamente 200**. Sem ela, sai da mesa e fica na sala | carteira 700 → 500, mesa 0 → 200 |
+| Ficar sem fichas | Recompra em 10 s, por toque, de **exatamente 200**, se couber no limite de perda (§3.12.3). Sem ela, sai da mesa e fica na sala | carteira 700 → 500, mesa 0 → 200 |
 | Completar o stack | Só entre mãos e só até 200 (`200 − stack`) | com 150, só aceita 50; 60 dá `INVALID_AMOUNT` |
 | Anfitrião sai da mesa | O jogo segue. Anfitrião não tem poder nenhum sobre a mesa: nem aposta, nem tempo, nem quem fica. Se sair da sala, ela passa adiante como na espera | — |
 | Anfitrião quer tirar alguém | **Só na sala de espera** (C9): antes de começar e depois que a partida acaba. Em `playing`, `kick` dá `409 MATCH_IN_PROGRESS`, também contra quem já saiu da mesa | — |
@@ -1779,7 +1833,7 @@ A conferência também roda em `start/confirm`, só para avisar cedo. **Quem dec
 | Duas contas no mesmo aparelho, descobertas no meio | Na mesma conferência de 30 s, sai no fim da mão a que **chegou depois** na sala, com o stack. Quem sai por isso lê só "você saiu da mesa" | A chegou antes de D: D sai com 190 |
 | Sair **da sala** ainda sentado | `409 SEATED`: primeiro se sai da mesa | — |
 
-Saída decidida pelo servidor é uma marca do ator da mesa, separada de `LeaveAfterHand`: a pessoa não a desfaz, e ela nunca tira ficha já apostada nem muda a mão.
+Saída decidida pelo servidor é uma marca do ator da mesa, separada de `LeaveAfterHand`: a pessoa não a desfaz, e ela nunca tira ficha já apostada nem muda a mão. **Sem mão em curso** (`WaitingForPlayers`, inclusive nos 10 s da recompra de outro), a pessoa sai **na hora**, com o stack todo. Durante a mão ou no resultado dela, sai antes da limpeza, junto com as saídas marcadas, e não joga a seguinte.
 
 **Quando a partida acaba.** Ao fim de cada mão e a cada saída fora de mão, o servidor olha quem ainda está sentado. Pessoa nos 10 s da recompra conta; bot sem fichas não conta e sai.
 
@@ -1788,23 +1842,26 @@ Saída decidida pelo servidor é uma marca do ator da mesa, separada de `LeaveAf
 | Recurso parado, drain ou mesa suspensa | acaba no fim da mão (§3.12.7, §7, `04` A7) |
 | Menos de 2 pessoas | acaba. Nunca se joga só contra bots |
 | 4 lugares ocupados ou mais | segue |
-| Menos de 4, com bots ligados e **nenhum bot quebrado nesta partida** (falta gente porque alguém saiu) | entram bots até 4, e segue |
-| Menos de 4 em qualquer outro caso (bots desligados, ou bot que quebrou) | acaba |
+| Menos de 4, com bots ligados e **cota de bots suficiente** para completar 4 (§3.12.6) | entram bots novos até 4, entre mãos, e segue |
+| Menos de 4 em qualquer outro caso (bots desligados, ou cota gasta) | acaba |
 | 15 s **(provisório)** sem conseguir começar uma mão (recompra que não veio, bot que não pôde sentar) | acaba |
 
 Acabar é o `DrainAsync` daquela mesa: a mão em curso termina, todos recebem o stack pelo cash-out normal e a mesa some. A sala volta a `waiting` com quem ainda está nela, **sem link** (o anfitrião cria outro). Para jogar de novo, todos confirmam outra vez. Os convites não voltam, e os 10 min de atividade recomeçam. Enquanto há partida a sala não expira, e estar sentado conta como atividade.
 
 - **Ex. sem bots:** A 300, B 170, C 200 e D 130 (800 no total). D sai. Restam 3 pessoas: a partida acaba e a carteira de A recebe 300, a de B 170 e a de C 200.
 - **Ex. com bots:** A, B, C e 1 bot. C sai com 250. Um bot entra com 200 da banca e seguem 2 pessoas e 2 bots. B sai: resta 1 pessoa, a partida acaba, A recebe o stack e o dos bots volta à banca.
-- **Ex. bot quebrado:** A 430, B 170 e 1 bot com 200; o outro bot ficou com 0. Ele não recompra nem é trocado: restam 3 lugares, a partida acaba e a carteira de A recebe 430 e a de B 170. A banca pôs 400 e recebeu 200: perdeu 200.
+- **Ex. bot quebrado:** A 430, B 170, um bot com 200 e outro com 0 (800 no total). O quebrado sai e entra um bot novo, com outro nome e 200 da banca: 1.000 na mesa, 3 bots usados de 4.
+- **Ex. cota gasta:** na mesma partida, outro bot quebra e é trocado: 1.200 na mesa, 4 bots usados de 4. Quebra mais um, com A em 720, B em 280 e o último bot com 200. Não há mais troca: a partida acaba, e as carteiras de A e B recebem 720 e 280. A banca pôs 800 e recebeu 200: perdeu 600, o que A (+520) e B (+80) ganharam.
 
 #### 3.12.6 Bots e nomes (C8)
 
-- Só com `fillWithBots`, só para completar **4 lugares**, no começo e quando alguém sai. Logo, no máximo 2. Com 4 pessoas ou mais, nenhum. Sem a caixa marcada, nunca.
-- Jogam como na mesa pública (`01` §9), mas entram com 200 e **não recompram** (a regra dos 30% de `02` §6 não vale aqui). Bot que quebra sai e não é trocado. Como só entram no começo e no lugar de pessoa que saiu, são no máximo 2 por partida: **a banca arrisca no máximo 400 fichas por partida**.
+- Só com `fillWithBots`, só para completar **4 lugares**, no começo, quando alguém sai e quando um bot quebra. Logo, nunca mais de 2 sentados ao mesmo tempo. Com 4 pessoas ou mais, nenhum. Sem a caixa marcada, nunca.
+- Jogam como na mesa pública (`01` §9), mas entram com 200 e **não recompram** (a regra dos 30% de `02` §6 não vale aqui).
+- **Cota por partida:** `2 + MaxBotReplacements` bots no total, contando os do começo, os que entram no lugar de pessoa e os que trocam bot quebrado. Padrão 2 trocas: **até 4 bots, 800 fichas da banca por partida**. Aceita de 0 a 4 (até 6 bots, 1.200 fichas); fora disso a api não sobe.
+- **Bot quebrado** sai assim que a mão é limpa, sem esperar os 10 s da recompra. O novo entra entre mãos, com 200, `playerId` novo e nome novo.
 - Ledger da banca sem mudança: `botbuyin:` e cash-out em `house_ledger`, com `ref_id` = mesa. O resultado das mesas privadas é medido à parte (§3.12.8). Teto por dia continua dispensado (C5, D-318).
-- **Nomes:** os 50 do elenco do Game Designer, em `Social/PrivateBotNames.cs`, nunca os 300 da mesa pública. A cada partida o servidor embaralha (CSPRNG) os que não se parecem com o nick de ninguém da sala, pela mesma chave de semelhança do filtro de nick, e usa um por bot, sem repetir na partida, nem o de um bot que já saiu. A comparação olha todos os nicks da sala no começo, e o nick visto na mesa não muda depois.
-- **Pessoas** aparecem com o **nick**, fixo desde que sentam. Nick repetido na mesa: o segundo na ordem da sala ganha `_2` (`Nando`, `Nando_2`), o terceiro `_3`. O nome gerado nunca aparece na mesa privada, porque ligaria a pessoa à mesa pública (SEC-S1-03).
+- **Nomes:** os 50 do elenco do Game Designer, em `Social/PrivateBotNames.cs`, nunca os 300 da mesa pública. A cada partida o servidor embaralha (CSPRNG) os que não se parecem com o nick de ninguém da sala, pela mesma chave de semelhança do filtro de nick, e usa um por bot, sem repetir na partida, nem o de um bot que já saiu. A comparação olha todos os nicks da sala no começo, e o nick visto na mesa não muda depois. Nick que só difere do bot por números pode (`Rafa` e `Rafa27`).
+- **Pessoas** aparecem com o **nick**, fixo desde que sentam. Nick repetido na mesa: o segundo na ordem da sala ganha `_2` (`Nando`, `Nando_2`), o terceiro `_3`, pulando o que outra pessoa já usa. É o nome mostrado que entra no filtro dos bots. Em `SeatNames`, a mesa privada tem método próprio; o caminho público (`DisplayNames.IsGenerated`) não muda. O nome gerado nunca aparece na mesa privada, porque ligaria a pessoa à mesa pública (SEC-S1-03).
 - **Avatar:** na mesa privada, o mesmo critério para todos (o gratuito sorteado pelo `playerId`, como hoje). Mostrar o avatar equipado só das pessoas marcaria os bots.
 - **Sigilo:** o servidor não marca quem é bot, em evento, campo ou ausência de campo. Nenhum `memberId` vai na mesa, porque só pessoas teriam um. Bloquear e denunciar usam a lista da sala e "quem já esteve com você". Quem viu a lista da sala deduz: quem não estava nela é bot. Isso é aceito e dito ao jogador antes de confirmar (`04` A2.1).
 
@@ -1821,6 +1878,7 @@ Acabar é o `DrainAsync` daquela mesa: a mão em curso termina, todos recebem o 
 Gravado desde a primeira partida.
 
 ```sql
+-- wallet_operations ganha índice (user_id, created_at) WHERE kind IN ('cashout','crash'): saídas das últimas 24 h (§3.12.3)
 -- hand_history ganha is_private boolean NOT NULL DEFAULT false, com índice (ended_at) WHERE is_private
 CREATE TABLE private_table_entries (              -- quem jogou, com qual anfitrião, por qual caminho
   table_id      varchar(16) NOT NULL,             -- o mesmo ref_id do chip_ledger e do house_ledger
@@ -1830,6 +1888,8 @@ CREATE TABLE private_table_entries (              -- quem jogou, com qual anfitr
   created_at    timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (table_id, user_id)
 );
+CREATE INDEX ix_private_entries_time ON private_table_entries (created_at);          -- limpeza de 180 dias
+CREATE INDEX ix_private_entries_user ON private_table_entries (user_id, created_at); -- sinais de compra e reembolso
 CREATE TABLE private_pair_daily (
   day_utc           date NOT NULL,                -- dia UTC do fim da mão
   user_low          uuid NOT NULL REFERENCES users(id),
@@ -1852,9 +1912,9 @@ CREATE TABLE private_bot_daily (
 ```
 
 - **Conta do par:** a de `02` §8.7. Em cada mão, a perda líquida de cada um é dividida entre os ganhadores na proporção do ganho, com os bots somados como banca. Divisão inteira, com a sobra para o maior resto (empate: menor assento, banca por último), então o total de quem perdeu fecha exato. **Ex.:** A −200, B −100, C +180, bots +120 → A→C 120, A→banca 80, B→C 60, B→banca 40. Nesse dia, `net_vs_bots` é −80 para A e −40 para B. `hands` conta a mão em que houve fluxo no par (ou com a banca).
-- **Quando grava:** o `PersistenceWorker` soma na **mesma transação** em que a mão privada entra de fato no `hand_history` (`ON CONFLICT DO NOTHING RETURNING`). Mão repetida não soma de novo. Fora do laço da mesa, como hoje: nada bloqueia o jogo.
+- **Quando grava:** o `PersistenceWorker` soma na **mesma transação** em que a mão privada entra de fato no `hand_history` (`ON CONFLICT DO NOTHING RETURNING hand_id`). As somas do lote são juntadas em memória por par e dia, e por conta e dia, **antes** do `INSERT … ON CONFLICT DO UPDATE`: o PostgreSQL recusa (21000) a mesma linha duas vezes no mesmo comando, e o lote inteiro se perderia. Mão repetida não soma de novo. Fora do laço da mesa, como hoje: nada bloqueia o jogo.
 - **Limite conhecido:** mão que a fila do `hand_history` descarta (banco fora por muito tempo) fica fora da soma, com o erro que já existe no log. O total por pessoa e por mesa continua exato no `chip_ledger`.
-- **Marca de partida privada:** `is_private`, vinda do `TableRegistry`. O formato do `summary` não muda.
+- **Marca de partida privada:** `is_private`, lida do `TableRegistry` no **começo** da mão (`HandStarted`); no fim, a mesa pode já ter saído dele. O formato do `summary` não muda.
 - **Aparelho e rede:** os jobs cruzam os pares com o que o `users` já guarda (`04` A5). Nenhum hash novo por partida.
 
 **Sinais próprios**, na rodada de hora em hora dos jobs, em `security_flags`, sem repetir na mesma janela. Só revisão manual: nenhum muda `users.status`.
@@ -1866,11 +1926,11 @@ CREATE TABLE private_bot_daily (
 | `private_bot_abuse` | Uma perde para a banca o que outra ganha dela, na mesma mesa; e ganho líquido alto contra a banca em 24 h e em 7 dias |
 | `private_purchase_transfer` | Quem comprou ou teve reembolso e perdeu em mesa privada, somando todos que receberam, com `entry_via` e anfitrião. No reembolso, sai na mesma varredura da IAP-23 |
 
-- **Os limites** ficam em `SecurityJobs:Private:*`, entregues pelo Security **fora do repositório** e postos no ambiente. Com a partida ligada, limite ausente ou zero impede a api de subir. Os testes usam valores próprios. **Ex.:** com o limite do par em 1.000, A perde 400 + 350 + 250 para B em três salas no mesmo dia: 1.000, marca; 999 não marca.
-- **Resultado da banca privada:** a soma de `net_vs_bots` do dia, com sinal trocado. Passou do limite de perda do dia, a api registra uma vez por dia um alerta `Critical` na faixa 48xx, que o vigia do host já manda ao Telegram sem mudança no script, e `/admin/integrity` mostra `privateBankNetToday`. Só avisa; quem para é o PO (§3.12.7).
+- **Os limites** ficam em `SecurityJobs:Private:`, todos obrigatórios com a partida ligada, e maiores que 0 (a fração, até 1): `Pair24hChips`, `Pair7dChips`, `AllInCount24h`, `AllInChips24h`, `Split24hChips`, `Chain24hChips`, `BotBridge24hChips`, `BotGain24hChips`, `BotGain7dChips`, `PurchaseLossChips`, `PurchaseLossShare` e `BankDailyLossAlert`. Os **valores** vêm do Security, fora do repositório, e vão só no ambiente. Com a partida **desligada**, faltar não impede a api de subir, e estes sinais não rodam. **Ex.** de teste: com `Pair24hChips` em 1.000, A perde 400 + 350 + 250 para B em três salas no mesmo dia: 1.000, marca; 999 não marca.
+- **Resultado da banca privada:** a soma de `net_vs_bots` do dia, com sinal trocado. Passou de `BankDailyLossAlert`, a api registra uma vez por dia o `Critical` **4815** (`PrivateBankDailyLoss`), e `/admin/integrity` mostra `privateBankNetToday`. O vigia do host só avisa os ids da lista dele, então a S1-T7b inclui o 4815 em `infra/monitor/integrity-watch.sh`. Só avisa; quem para é o PO (§3.12.7).
 - Os sinais do `04` A5 continuam valendo sobre estas mãos.
 
-**Guarda e exclusão.** As três tabelas saem com **180 dias**, em lotes, na limpeza diária (§3.8.8), também com o recurso desligado. Na exclusão da conta as linhas **ficam** até o prazo, só com o id aleatório, sem nick, aparelho nem rede, como no ledger: excluir a conta não apaga o registro. O `limiar_app` lê e insere nas três, atualiza só contagem, fluxo e `updated_at` das duas diárias, e não apaga.
+**Guarda e exclusão.** As três tabelas saem com **180 dias**, em lotes, na limpeza diária (§3.8.8), também com o recurso desligado. `AccountStore.PurgeAsync` inclui as três em `MoreSocial`, para repetir o lote enquanto houver linha vencida. Na exclusão da conta as linhas **ficam** até o prazo, só com o id aleatório, sem nick, aparelho nem rede, como no ledger: excluir a conta não apaga o registro. O `limiar_app` lê e insere nas três, atualiza só contagem, fluxo e `updated_at` das duas diárias, e não apaga.
 
 #### 3.12.9 Reinício, queda e deploy
 
@@ -1890,13 +1950,21 @@ CREATE TABLE private_bot_daily (
 
 | Rota (balde `social-api`) | Resposta |
 |---|---|
-| `POST /api/rooms/private/start` `{ "version": 12 }` | `200` com a sala em `confirming`; `402 INSUFFICIENT_BALANCE`; `403 ENTRY_NOT_ALLOWED`; `409 NOT_HOST`, `ROOM_CHANGED`, `NOT_ENOUGH_PEOPLE`, `START_FAILED`, `SEATED` ou `MATCH_IN_PROGRESS`; `503 NOT_AVAILABLE`, `ROOMS_FULL` ou `ROOM_BUSY` |
-| `POST /api/rooms/private/start/confirm` `{ "startId" }` | `200` com a sala (`confirming`, ou já `starting`/`playing`); `402 INSUFFICIENT_BALANCE`; `403 ENTRY_NOT_ALLOWED`; `409 START_OVER` ou `SEATED` |
+| `POST /api/rooms/private/start` `{ "version": 12 }` | `200` com a sala em `confirming`; as recusas da pessoa (abaixo); `409 NOT_HOST`, `ROOM_CHANGED`, `NOT_ENOUGH_PEOPLE`, `START_FAILED`, `SEATED` ou `MATCH_IN_PROGRESS`; `503 NOT_AVAILABLE`, `ROOMS_FULL` ou `ROOM_BUSY` |
+| `POST /api/rooms/private/start/confirm` `{ "startId" }` | `200` com a sala (`confirming`, ou já `starting`/`playing`); as recusas da pessoa (abaixo); `409 START_OVER` ou `SEATED` |
 | `POST /api/rooms/private/start/cancel` `{ "startId" }` | `204`, sempre |
 | `POST /api/rooms/private/kick` `{ "memberId" }` (já existe) | em `playing`: `409 MATCH_IN_PROGRESS` |
 | `POST /api/rooms/private/leave` (já existe) | em `playing`, sentado: `409 SEATED` |
 
 Todas seguem as regras de conta de §3.11: `401` sem conta ativa, `403 SOCIAL_SUSPENDED`, `404 NOT_FOUND` sem sala. Com a partida desligada e as salas ligadas, `start` responde `503 NOT_AVAILABLE`, e a espera fica como em §3.11.
+
+| Recusa da pessoa | HTTP | No aviso (`notice`) |
+|---|---|---|
+| `INSUFFICIENT_BALANCE` | 402 | `YOUR_BALANCE` |
+| `STORE_ACCOUNT_REQUIRED`: conta não salva no Google ou na Apple | 403 | `YOUR_ACCOUNT` |
+| `CHIP_DEBT`: conta com dívida de fichas (o código da loja, §3.9) | 409 | `YOUR_DEBT` |
+| `PRIVATE_LOSS_LIMIT`, com `limit` e `retryAt` (epoch ms) na raiz do corpo | 409 | `YOUR_LIMIT`, com os mesmos dois campos |
+| `ENTRY_NOT_ALLOWED`: as outras, sem motivo | 403 | `YOUR_ENTRY` |
 
 **Sala:** ganha campos, todos opcionais para o app antigo.
 
@@ -1904,33 +1972,37 @@ Todas seguem as regras de conta de §3.11: `401` sem conta ativa, `403 SOCIAL_SU
 "phase": "playing",
 "start": null,
 "match": { "tableId": "t8f3k2q9a1b2", "seated": true },
+"yourEntry": null,
 "notice": null
 ```
 
 - `start`, só em `confirming` e `starting`: `{ "startId", "deadline", "youConfirmed", "confirmed": ["memberId"] }`. Todos veem quem já confirmou; ninguém vê por que alguém não confirmou.
 - `match`, só em `playing`. `seated` é de quem lê. Cada `members[]` ganha `playing`.
+- `yourEntry`, em `waiting` e `confirming`: `null` se a pessoa pode entrar agora, ou a recusa dela, `{ "code": "PRIVATE_LOSS_LIMIT", "limit": 1200, "retryAt": 1798797600000 }`. Só ela vê. É aviso, não garantia.
 - `notice` é o último aviso para quem lê, ou `null`: `{ "code": "MATCH_FEW_PEOPLE", "version": 31, "returned": 300 }`. O app mostra cada `version` uma vez. `returned`, só nos dois avisos de fim, é quanto a mesa devolveu à carteira **de quem lê** quando a partida acabou; ausente para quem já tinha saído. Motivo de outra pessoa nunca aparece.
 - `startBlockedReason`: `NOT_AVAILABLE`, `NOT_ENOUGH_PEOPLE`, `MATCH_IN_PROGRESS` (inclui a rodada aberta) ou `null`.
 
 | `notice.code` | Quem lê |
 |---|---|
 | `START_DECLINED` / `START_EXPIRED` / `START_CHANGED` | todos: alguém não quis, o prazo venceu, a sala mudou |
-| `START_FAILED` | todos menos quem causou: alguém não pôde entrar, ninguém pagou |
-| `YOUR_BALANCE` / `YOU_ARE_SEATED` / `YOUR_ENTRY` | só quem causou: sem 200 fichas, já em outra mesa, ou não pode entrar em partida privada agora |
+| `START_FAILED` | todos menos quem recebe o aviso da linha de baixo; na recusa do grupo ou no banco sem resposta, todos |
+| `YOU_ARE_SEATED` e os cinco `YOUR_*` da tabela de recusas | só quem causou. Nunca por bloqueio nem aparelho em comum: aí é `START_FAILED` para todos |
 | `MATCH_FEW_PEOPLE` / `MATCH_STOPPED` | quem está na sala no fim: faltou gente (ou a mesa ficou parada), ou o servidor encerrou |
 
-`LEFT_FOR_TABLE` é a exceção: a pessoa já não está na sala, então vem no `404` dela, uma vez, em `error.reason`. Vale só para `GET current`.
+`LEFT_FOR_TABLE` é a exceção: a pessoa já não está na sala, então vem no `404` dela, uma vez, em `error.reason`. Vale só para `GET current`. Fica na memória por 10 min, com no máximo 10.000 entradas (sai a mais antiga).
 
-**`TableSnapshot`:** ganha `privateTable: true` na partida privada, igual para todos da mesa. Ausente é mesa pública. Serve para o app voltar à sala, e não ao lobby. `PlayerRemoved.reason` não muda: sair por decisão do servidor é `left`. `RebuyAck` ganha a recusa `ENTRY_NOT_ALLOWED`.
+**`TableSnapshot`:** ganha `privateTable: true` na partida privada, igual para todos da mesa. Ausente é mesa pública. Serve para o app voltar à sala, e não ao lobby. `PlayerRemoved.reason` não muda: sair por decisão do servidor é `left`. A recusa do `Rebuy` ganha `ENTRY_NOT_ALLOWED`, `STORE_ACCOUNT_REQUIRED`, `CHIP_DEBT` e `PRIVATE_LOSS_LIMIT`.
 
 | Chave | Padrão |
 |---|---|
-| `Social:PrivateTables:Enabled` | `false`. Exige `Social:Enabled` e `Social:Rooms:Enabled`; sem eles, a partida da api falha |
+| `Social:PrivateTables:Enabled` | `false`. Ligada, a api só sobe com tudo isto: ambiente `Development` ou `Staging`, nenhum valor em `Purchases:Google:*` e `Purchases:Apple:*`, `Social:Enabled`, `Social:Rooms:Enabled`, `ConnectionStrings:Limiar`, `IPrivateEntryGate` e os limites de `SecurityJobs:Private:*` |
 | `Social:PrivateTables:ConfirmSeconds` | 45 |
 | `Social:PrivateTables:StallSeconds` | 15 |
 | `Social:PrivateTables:CheckSeconds` | 30 |
 | `Social:PrivateTables:MaxTables` | 50 |
-| `SecurityJobs:Private:*` | sem padrão: limites dos sinais e do alerta da banca, obrigatórios com a partida ligada |
+| `Social:PrivateTables:MaxBotReplacements` | 2, de 0 a 4 |
+| `Social:PrivateTables:DailyLossLimit` | 1200, de 200 a 10000; não há valor que o desligue |
+| `SecurityJobs:Private:*` | sem padrão: os 12 limites de §3.12.8, obrigatórios só com a partida ligada |
 
 Faixa, entrada (200) e ante (10) **não** são configuração: saem de `economy.json` (Novato), com o máximo igual ao mínimo.
 
@@ -1938,8 +2010,9 @@ Faixa, entrada (200) e ante (10) **não** são configuração: saem de `economy.
 
 | | Já existe (código em `f5e4225`) | Falta, neste contrato |
 |---|---|---|
+| **C1** e **C3**, só a parte decidida pelo PO | Não. A dívida só barra compra nova (`PurchaseEndpoints.cs`) | Limite de 1.200 em 24 h, dívida e conta salva na conferência única |
 | **C4** registro por par | Não. `room_encounters` diz quem esteve com quem, 30 dias, sem fichas (`RoomStore.cs:136`); o `hand_history` sai em 30 dias | As três tabelas de §3.12.8, 180 dias |
-| **C5** banca | O mínimo de 2 pessoas, só na espera (`WaitingRooms.cs:468`) | Mínimo em jogo, no máximo 400 por partida, medição e alerta. Teto por dia segue dispensado |
+| **C5** banca | O mínimo de 2 pessoas, só na espera (`WaitingRooms.cs:468`) | Mínimo em jogo, cota de bots por partida (800 fichas no padrão), medição e alerta. Teto por dia segue dispensado |
 | **C6** mesmo aparelho | Espera: cadastro, sessões vivas e pedido (`WaitingRooms.cs:309`, `:372`). Mesa pública: `Matchmaker.cs:579` | Conferir na transação do débito, na recompra e a cada 30 s; rede liberada só aqui |
 | **C7** sinais próprios | Parcial. Sinais gerais (`AntiAbuseRules.cs:63`) e de ficha comprada (`TransferSuspect.cs:60`); tetos de 50 salas e 100 links por dia (`RoomStore.cs:174`) | `is_private`, caminho e anfitrião, os 4 sinais |
 | **C8** nomes | Não: o elenco é o público (`SeatNames.cs`) | Elenco próprio, nick na mesa, `04` A2.1 |
@@ -1948,7 +2021,7 @@ Faixa, entrada (200) e ante (10) **não** são configuração: saem de `economy.
 | **C11** fora do público | Não; a chave só existe como veto (`SocialRegistration.cs`) | Marca, filtros, teto e parada |
 | **C12** textos e prova | Parcial. Propostas em `docs/release/` e site, só sobre a espera | Lista de §3.12.12, experimento do QA e nova revisão |
 
-**O que vale do C10 com o link aberto (D-317).** Dos 8 itens de §3.10.8: 1 (confirmação com tudo fechado), 2 (link morre), 3 (C4 e C7 para todos), 5 (aprovação do anfitrião não é controle), 6 (par bloqueado), 7 (tetos e registro do caminho) e 8 (troca de anfitrião). **O item 4 cai:** o Security não exige regra diferente para quem não é amigo, porque a amizade se faz na hora. O que ele queria conter virou a pergunta 2.
+**O que vale do C10 com o link aberto (D-317).** Dos 8 itens de §3.10.8: 1 (confirmação com tudo fechado), 2 (link morre), 3 (C4 e C7 para todos), 5 (aprovação do anfitrião não é controle), 6 (par bloqueado), 7 (tetos e registro do caminho) e 8 (troca de anfitrião). **O item 4 cai:** o Security não exige regra diferente para quem não é amigo, porque a amizade se faz na hora. O que ele queria conter fica com a conta salva, exigida de todos.
 
 **Quando o veto sai (Security, 2027-01-01)**
 
@@ -1956,23 +2029,31 @@ Faixa, entrada (200) e ante (10) **não** são configuração: saem de `economy.
 |---|---|
 | Programar | este contrato aprovado pelo Security, com tudo desligado |
 | Ligar no staging, sem compra real | C4 e C6 a C11 no código, testados e revisados; experimento do QA rodando |
-| **Ligar para jogadores** | tudo acima, C12 completo, nova revisão do Security **e a resposta do PO às duas perguntas abaixo** |
+| **Ligar para jogadores** | tudo acima e a lista abaixo |
 
-**Perguntas abertas ao PO (não travam o código; a resposta entra em `IPrivateEntryGate`, §3.12.3):**
-1. Ficha comprada na sala privada: carência de 7 dias só para a parte comprada, **ou** ficha vale na hora com limite de perda de 1.200 em 24 h por conta. Nos dois casos, conta com dívida de reembolso não entra. C2 e C5 seguem dispensados.
-2. Exigir conta salva na loja (Google ou Apple) para jogar partida privada.
+**Decisões do PO (2027-01-01), já no contrato e na S1-T7b:**
+1. **Ficha comprada vale na hora**, e cada conta perde no máximo 1.200 em 24 h na sala de amigos. Conta com dívida de fichas não entra nem recompra. Fora disso, C1, C2, C3 e C5 seguem dispensados.
+2. **Convidado não joga com fichas entre amigos:** precisa da conta salva no Google ou na Apple.
 
-A recusa da api de subir ligada fora de `Development` só sai num PR próprio, aprovado pelo Security, que também repassa a chave no compose. Para jogadores, esse PR só entra com a implementação da resposta 1.
+**O que falta para ligar a jogadores,** depois de T7a a T7d na `staging`:
+1. C12: os textos de §3.12.12 publicados pelo PO, e os formulários das lojas conferidos.
+2. Experimento do QA (PRV-28) com relatório, e os limites dos sinais postos no ambiente de produção.
+3. Revisão final do Security sobre o código e o experimento, retirando o veto.
+4. Um PR próprio, aprovado pelo Security, que aceita `Production` na lista de ambientes e deixa de recusar chave de compra real. Até ele, a api não sobe com a partida ligada ali.
+5. O PO liga a chave.
+
+**A trava de ambiente entra já na S1-T7b**, no lugar da recusa de hoje: lista fechada (`Development` e `Staging`), sem chave de compra real, e `Social__PrivateTables__Enabled: ${SOCIAL_PRIVATE_TABLES_ENABLED:-false}` no compose. Ninguém a liga no staging antes da revisão final do Security sobre T7a e T7b.
 
 #### 3.12.12 Textos que mudam (só lista; publicar é com o PO)
 
 | Onde | O que muda |
 |---|---|
-| Política de Privacidade §4.10 | Nick e avatar também na mesa privada; registro de fichas por par e por dia, resultado contra bots, anfitrião e caminho de entrada de cada partida |
+| Política de Privacidade §4.10 | Nick também na mesa privada (o avatar equipado fica só na sala de espera); registro de fichas por par e por dia, resultado contra bots, anfitrião e caminho de entrada de cada partida |
 | Política §6 (finalidades), §10 e §11 | Base legal do registro (antifraude), prazo de **180 dias** e o que fica depois da exclusão |
 | Termos §6 (e as páginas do site, geradas de `docs/release/`) | Bots da sala privada usam apelidos comuns, como os dos jogadores; quem viu a lista da sala consegue saber quem é pessoa |
+| Termos §6 e §10.1 | Partida entre amigos só com conta salva e sem dívida de fichas; limite de perda de 1.200 em 24 h |
 | Termos §10 e §10.1 | Perder de propósito para passar fichas continua proibido entre amigos; o nick aparece na mesa privada; o anfitrião só tira alguém na sala de espera |
-| FAQ, "Bots e justiça" e "Amigos, nick e sala privada" | Quando as 200 saem, falha no começo, sair, recompra, falta de gente, bot que quebra, queda do servidor |
+| FAQ, "Bots e justiça" e "Amigos, nick e sala privada" | Quando as 200 saem, falha no começo, sair, recompra, falta de gente, troca de bot que quebra, queda do servidor, limite de perda e quando volta, por que salvar a conta |
 | `formulario-de-dados.md`, lote S1 | O nick hoje diz "não vai à mesa pública": incluir a mesa privada e o registro novo; refazer as perguntas de interação e de conteúdo de usuário |
 | `politica-das-lojas.md` R1 e §3.2 | Ficha de anúncio em mesa com conhecidos: juntar à pergunta já aberta com o AdMob |
 | `ficha-da-loja.md` | Só se a loja for anunciar a partida com amigos |
@@ -1982,34 +2063,36 @@ A recusa da api de subir ligada fora de `Development` só sai num PR próprio, a
 
 | ID | O que prova |
 |---|---|
-| PRV-01 | 4 pessoas com 1.000 cada confirmam: 4 débitos de 200, carteiras 800, Σ mesa 800, primeira mão com 4. Com 6 pessoas, a primeira mão tem as 6 |
+| PRV-01 | 4 pessoas com 1.000 cada confirmam: 4 débitos de 200, carteiras 800, Σ mesa 800, primeira mão com 4. Com o débito levando 4 s (mais que o `Hold` de 3 s), nenhuma mão começa antes de todos sentarem. Com 6 pessoas, a primeira mão tem as 6 |
 | PRV-02 | Sem a confirmação de um, nenhum lançamento, nem no prazo (45 s) nem no cancelamento; app antigo na sala idem |
 | PRV-03 | Débito coletivo: o 4º sem saldo, suspenso, em exclusão ou recusado pela conferência → 0 lançamentos, 0 escrows, 0 `private_table_entries`, carteiras 1.150, 200, 900 e 0 intactas, ninguém recebe `TableSnapshot`; só D sabe o motivo |
-| PRV-04 | Commit sem resposta, com e sem débito gravado: o grupo é estornado inteiro uma vez só, ninguém senta, carteiras iguais às de antes, e outra mesa joga enquanto isso. Dois começos com as mesmas pessoas em ordem trocada não travam um ao outro |
+| PRV-04 | Commit sem resposta, com débito gravado, não gravado e ainda em voo: cada conta é estornada no máximo uma vez, ninguém senta, carteiras iguais às de antes, e outra mesa joga enquanto isso. Até resolver, `QuarantinedSeats` é 4, as 4 contas não entram em mesa nenhuma e o órfão (P-402) não as toca; passado o prazo, `LongHeldSeats` sobe. Débito do grupo junto com estorno, recompra, bloqueio e compra de fichas das mesmas contas, em ordem trocada: sem deadlock |
 | PRV-05 | 20 `start` e 20 `confirm` iguais ao mesmo tempo: 1 partida, 1 débito por pessoa; `startId` velho dá `START_OVER` |
 | PRV-06 | Sair, tirar, mudar bots, suspender e trocar de anfitrião em `confirming` anulam as confirmações; entrar e convidar dão `ROOM_BUSY` e não anulam; em `starting`, tudo é `ROOM_BUSY` |
-| PRV-07 | Par com bloqueio, nos dois sentidos e entre não anfitriões: `START_FAILED`, igual ao de outra recusa. Bloqueio, suspensão, banimento ou aparelho igual gravados direto no banco depois da última confirmação: ninguém é debitado. Sem `IPrivateEntryGate` registrado: recusa sempre, na entrada e na recompra |
+| PRV-07 | Par com bloqueio, nos dois sentidos e entre não anfitriões: `START_FAILED`, igual ao de outra recusa. Gravado durante a rodada: `START_FAILED` para todos, nunca `YOUR_ENTRY`. Bloqueio, suspensão, banimento ou aparelho igual gravados direto no banco depois da última confirmação: ninguém é debitado. Sem `IPrivateEntryGate` registrado: recusa sempre, na entrada e na recompra |
 | PRV-08 | P-967: sentar em público tira da sala e anula a rodada; `JoinMatchmaking` junto com o começo, 200 vezes: sempre uma mesa só e um débito só; escrow órfão é devolvido antes do começo |
 | PRV-09 | Mesa privada não é candidata, não recebe da fila, não troca bot e `playersOnline` fica em 5 (5 públicos e 4 privados) |
 | PRV-10 | Duas contas na mesma rede sentam; no mesmo aparelho, não |
 | PRV-11 | `stop` no meio da mão: a mão termina, 4 stacks pagos, mesa pública segue, `start` dá `NOT_AVAILABLE`; fora do loopback, `404`; 51ª partida, `ROOMS_FULL` |
 | PRV-12 | Link e convites morrem em `playing`; entrar, convidar e mudar bots dão `404` ou `MATCH_IN_PROGRESS`; quem saiu não volta à mesa |
 | PRV-13 | Sair no meio com 40 no pote e 160 no stack credita 160; recompra de 0 só aceita 200 (1.000 dá `INVALID_AMOUNT`); com 150, só 50; suspenso, banido ou recusado pela conferência não recompra |
-| PRV-14 | Sem bots, 4 → 3 pessoas: acaba e paga 300, 170 e 200. Com bots, 3 → 2 pessoas: entra bot; 2 → 1: acaba. Nunca uma mão com 1 pessoa. Bot quebrado não volta nem é trocado: paga 430 e 170, banca −200; em 1.000 partidas, a banca nunca põe mais de 400 por mesa |
+| PRV-14 | Sem bots, 4 → 3 pessoas: acaba e paga 300, 170 e 200. Com bots, 3 → 2 pessoas: entra bot; 2 → 1: acaba. Nunca uma mão com 1 pessoa. Bot quebrado é trocado entre mãos, com nome e `playerId` novos, até a cota; gasta, acaba e paga 720 e 280, banca −600. Com 0, 2 e 4 trocas, em 1.000 partidas, a banca nunca põe mais de (2 + trocas) × 200 por mesa nem há 3 bots sentados |
 | PRV-15 | Recompra que não vem e bot que não senta: acaba em 15 s, com o stack de todos |
 | PRV-16 | `kick` em `playing` dá `MATCH_IN_PROGRESS` e não muda a mesa; anfitrião novo ou antigo não altera aposta, tempo nem assento; na espera, depois da partida, volta a funcionar |
-| PRV-17 | Suspenso, banido, nick apagado e mesmo aparelho no meio: saem no fim da mão, em até 30 s mais a mão, com o stack inteiro, inclusive all-in; `SetLeaveAfterHand` não desfaz a marca |
+| PRV-17 | Suspenso, banido, nick apagado e mesmo aparelho no meio: saem no fim da mão, em até 30 s mais a mão, com o stack inteiro, inclusive all-in; sem mão em curso (recompra de outro), saem na hora e não jogam a seguinte; `SetLeaveAfterHand` não desfaz a marca |
 | PRV-18 | Excluir a conta sentado: o resto volta antes de apagar; as linhas das três tabelas ficam só com o id, também com a chave desligada (PRIV-C4-03) |
 | PRV-19 | Queda antes e depois do commit, depois de sentar e no meio da mão 7: Σ carteiras + banca certa, ninguém pago duas vezes, `startId` antigo sem efeito (PostgreSQL real) |
 | PRV-20 | Drain: a mão termina, todos pagos, rodada aberta anulada |
-| PRV-21 | Bots: no máximo 2; nenhum com 4 pessoas; nomes só dos 50, nunca parecidos com um nick da sala (`Nando` tira `Nando` e `N4ndo`), sem repetir na partida; nick repetido vira `_2`; nenhum nome gerado na mesa |
+| PRV-21 | Bots: no máximo 2 sentados; nenhum com 4 pessoas; nomes só dos 50, nunca parecidos com um nick da sala (`Nando` tira `Nando` e `N4ndo`), sem repetir na partida; `Rafa` na sala não tira `Rafa27`; nick repetido vira `_2`, ou `_3` se alguém já é `Nando_2`; nenhum nome gerado na mesa |
 | PRV-22 | Nenhum frame, rota ou log diz qual assento é bot; campos e ausência de campos iguais em todos os assentos; `PROJ-01` a `PROJ-11` verdes na mesa privada; `privateTable` ausente na pública |
-| PRV-23 | Par por dia: exemplo da conta (120, 80, 60 e 40), resto da divisão, mão às 23:59:59Z e às 00:00:01Z; regravar a mesma mão 3 vezes não soma de novo; mão pública não soma (PRIV-C4-01, PRIV-C7-01) |
-| PRV-24 | Cada sinal marca no limite configurado e não marca 1 ficha abaixo, com os detalhes completos; soma salas e mesas diferentes; não repete na janela; nunca muda `users.status`; compra, perda e reembolso marcam na varredura de 10 min com quem recebeu e por onde entrou (PRIV-C7-02 e 03). Alerta da banca uma vez por dia |
+| PRV-23 | Par por dia: exemplo da conta (120, 80, 60 e 40), resto da divisão, mão às 23:59:59Z e às 00:00:01Z; 100 mãos do mesmo par num lote só; regravar a mesma mão 3 vezes não soma de novo; mesa que some antes do fim da mão continua privada; mão pública não soma (PRIV-C4-01, PRIV-C7-01) |
+| PRV-24 | Cada sinal marca no limite configurado e não marca 1 ficha abaixo, com os detalhes completos; soma salas e mesas diferentes; não repete na janela; nunca muda `users.status`; compra, perda e reembolso marcam na varredura de 10 min com quem recebeu e por onde entrou (PRIV-C7-02 e 03). Mesa sem mão gravada não conta. O 4815 sai uma vez por dia e o `integrity-watch.sh` o avisa |
 | PRV-25 | `hand_history` sai em 30 dias sem levar os diários; estes saem com 180, pela função do dono; `limiar_app` não apaga nem muda outra coluna; `private_table_entries` diz `host`, `link` ou `invite` certo, sem código de link nele nem em log (PRIV-C4-02, PRIV-C10-04) |
-| PRV-26 | Ligada sem `Rooms`, sem os limites de `SecurityJobs:Private`, ou fora de `Development`: a api não sobe. Desligada: §3.11 idêntica, `canStart: false` |
-| PRV-27 | App: a janela mostra entrada, pessoas e bots; nada é enviado antes do toque; o snapshot abre a mesa de qualquer tela e o fim volta à sala; aviso uma vez por `version`; servidor sem os campos novos fica como hoje |
-| PRV-28 | QA, experimento: §B3 com `TableConfig(10, 200, 200)`, recompra humana de 200 e bots sem recompra; 2 e 3 pessoas com bots; resultado da banca por 100 mãos e por hora; os vetores dos quatro sinais, com alvo de acerto ≥ 95% acima do limite e alarme falso < 1% em jogo honesto entre amigos. Relatório público sem receita de repasse |
+| PRV-26 | Ligada, sobe em `Development` e em `Staging`. Não sobe em `Production`, em ambiente desconhecido, com qualquer valor de compra real, sem `Rooms`, sem banco, sem um dos limites de `SecurityJobs:Private` ou com `MaxBotReplacements` em −1 ou 5. Desligada, sobe sem esses limites: §3.11 idêntica, `canStart: false` |
+| PRV-27 | App: a janela mostra entrada, pessoas e bots; nada é enviado antes do toque; o snapshot abre a mesa de qualquer tela e o fim volta à sala; aviso uma vez por `version`; convidado vê o aviso na sala, salva a conta dali e volta; limite mostra o horário de `retryAt`, e nenhuma recusa leva à loja de fichas; servidor sem os campos novos fica como hoje |
+| PRV-28 | QA, experimento: §B3 com `TableConfig(10, 200, 200)`, recompra humana de 200 e bots sem recompra, com `MaxBotReplacements` 2 e 4; 2 e 3 pessoas com bots; resultado da banca por 100 mãos e por hora; os vetores dos quatro sinais, com alvo de acerto ≥ 95% acima do limite e alarme falso < 1% em jogo honesto entre amigos. Relatório público sem receita de repasse |
+| PRV-29 | Limite de perda: cada linha da tabela de §3.12.3, com a hora do banco; 1.200 cabe e 1.201 não; `retryAt` exato, e 1 ms antes ainda recusa; saída com 0 fichas conta; partida pública e compra de item não contam; duas salas somam; nunca para uma mão em curso. 50 recompras e entradas ao mesmo tempo nunca passam de 1.200 |
+| PRV-30 | Convidado cria, entra e espera, e é barrado ao confirmar e ao começar; salva a conta durante a rodada e confirma a mesma rodada. Dívida que nasce depois da confirmação (reembolso em voo) recusa o grupo sem débito, e só a pessoa sabe; com dívida não recompra. Ficha comprada um segundo antes entra |
 
 **Mudanças que os testes de hoje sentem:** o P-68 (`SitOnlyThroughMatchmakerTests`) continua exigindo um só chamador de `SitAsync`; o INV-S06 passa a valer só com a partida desligada.
 
@@ -2848,4 +2931,4 @@ Aprovar o deploy no ambiente do GitHub **não** substitui nenhuma delas: a aprov
 | 2026-12-31 | D-326 | §3.10.2, §3.10.7 e §3.10.10 (S1-T10b; decisões do PO; Security revisa): apagar nick não trava mais e zera a espera, sai o `403 NICKNAME_LOCKED`; decisão guardada enquanto a suspensão durar e no mínimo 40 dias, e a denúncia decidida sai com ela; contestação 30/5/10; filtro de nick novo. §3.11: tetos da sala, 10 min sem sinal e teto de entradas deixam de ser provisórios. A revisão SEC-S1-150 a 155 reforça o filtro e recusa repor um nick apagado enquanto a decisão estiver em vigor. Compatível com a api anterior | Dev Full Stack (decisão do PO) |
 | 2026-12-31 | D-329 | §3.10.3 e §3.11.2 (S1-T9b; Security revisa): App Links (via Activity de passagem fora dos recentes) e Universal Links só para `/amigo` e `/sala` (com e sem barra no fim), validação estrita sem log do app (nota sobre log do Android), proteção em partida e sala de espera, último link prevalece, prazo de 10 min em memória, descarte na troca de conta e com social desligado, `/preview` só no toque em Ver sala para link do sistema e publicação condicional de `/.well-known/` no site | Dev Full Stack |
 | 2026-12-31 | D-330 | §3.10.4 (S1-T18): `GET /api/friends` informa `online` a partir das conexões do hub e da janela de 60 s em memória. Usa a consulta existente de amizades ativas. A presença indisponível omite o campo. SOC-23 pela rota. | Dev Full Stack |
-| 2027-01-01 | D-334 | §3.12 nova (S1-T7; Security revisa antes do código): partida privada com fichas. Confirmação de cada pessoa, débito do grupo numa transação só, conferência única na entrada e na recompra, P-967, regras de jogo e de fim, bots sem recompra, `kick` só na espera, chave de parada, registro de 180 dias, sinais, rotas e PRV-01 a PRV-28. Item 4 do C10 retirado pelo Security. Tudo desligado e com o veto de pé; duas perguntas abertas ao PO (§3.12.11) | Dev Full Stack |
+| 2027-01-01 | D-334 | §3.12 nova (S1-T7; Security revisa antes do código): partida privada com fichas. Confirmação de cada pessoa, débito do grupo numa transação só, conferência única na entrada e na recompra, P-967, regras de jogo e de fim, bots sem recompra e com cota por partida, `kick` só na espera, chave de parada, registro de 180 dias, sinais, rotas e PRV-01 a PRV-30. Item 4 do C10 retirado pelo Security. Revista pelos SEC-S1-177 a 184: ordem das travas, estorno por assento, início segurado sem prazo, trava de ambiente, limites nomeados, alerta 4815. Decisões do PO de 2027-01-01: limite de perda de 1.200 em 24 h, dívida e conta salva. Tudo desligado e com o veto de pé | Dev Full Stack |

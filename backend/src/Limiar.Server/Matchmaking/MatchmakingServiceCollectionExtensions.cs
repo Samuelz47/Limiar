@@ -81,6 +81,7 @@ public static class MatchmakingServiceCollectionExtensions
                 options,
                 InstanceLease: sp.GetService<InstanceLock>())); // só com banco (SEC-M4L2-06)
         });
+        services.TryAddSingleton<IPrivateTables, ClosedPrivateTables>();
         return services;
     }
 }

@@ -104,25 +104,44 @@ novo() {
   VERDE_STAGING=$dois; unset VERDE_MAIN
 }
 
-# Sem terminal. A num terminal de verdade (`script` abre um pty), com as respostas já digitadas, uma por linha.
+# Sem terminal. A num terminal de verdade (`script` abre um pty), com as respostas digitadas, uma por linha.
 roda() { grava_falso; out=$("$prod/infra/deploy-producao.sh" "$@" 2>&1 </dev/null); rc=$?; }
-a_mao() { # respostas, argumentos…
-  local r=$1 cmd; shift; grava_falso
+# Roda num pty. Quem digita é a função $1, filha DESTE shell, por um fifo, e fica viva até o `script` acabar. Com `< <(…)` ela
+# seria filha do `script` (util-linux 2.41): ao sair, o SIGCHLD dela o prende num laço até o comando acabar, sem repassar o teclado.
+num_pty() { # quem digita, comando, arquivo da tela
+  local teclado
+  rm -f "$t/saiu" "$t/teclado"; : > "$3"; mkfifo "$t/teclado" || exit 1
+  { "$1"; exec "$sleep_real" infinity; } > "$t/teclado" 2>/dev/null &
+  teclado=$!
+  SHELL=$bash_real script -qec "$2" /dev/null > "$3" 2>&1 < "$t/teclado"
+  kill "$teclado"; wait "$teclado" 2>/dev/null
   # O código de saída é gravado pelo próprio terminal: o do `script` não é o do comando em todo Linux.
-  cmd="$(printf '%q ' "$prod/infra/deploy-producao.sh" "$@"); echo \$? > $(printf %q "$t/saiu")"
-  rm -f "$t/saiu"
-  # Substituição de processo, e não pipe: o teste não espera o `sleep` que segura a entrada aberta.
-  SHELL=$bash_real script -qec "$cmd" /dev/null > "$t/tela" 2>&1 < <(exec 2>/dev/null; [[ -n ${SEM_DIGITAR:-} ]] || printf '%s\n' "$r"; exec sleep 20)
-  rc=$(cat "$t/saiu" 2>/dev/null || echo sem-saida); out=$(cat "$t/tela"); out=${out//$'\r'/}
+  rc=$(cat "$t/saiu" 2>/dev/null || echo sem-saida); out=$(cat "$3"); out=${out//$'\r'/}
 }
-# Como a_mao, e depois aperta Ctrl+C e Ctrl+\ quando o arquivo $2 tiver o texto $3 (ou, sem texto, existir).
+comando() { printf '%q ' "$@"; printf '; echo $? > %q' "$t/saiu"; }
+# Cada linha de $respostas só depois da pergunta dela: a do commit e a do TROCAR dizem "digite ". Sem pergunta, não digita.
+digita() {
+  local linha n=0
+  while IFS= read -r linha; do
+    n=$((n + 1))
+    until (( $(grep -o 'digite ' "$t/tela" | wc -l) >= n )); do "$sleep_real" .05; done
+    printf '%s\n' "$linha"
+  done <<<"$respostas"
+}
+a_mao() { # respostas, argumentos…
+  local respostas=$1 quem=digita; shift; grava_falso
+  [[ -z ${SEM_DIGITAR:-} ]] || quem=:
+  num_pty "$quem" "$(comando "$prod/infra/deploy-producao.sh" "$@")" "$t/tela"
+}
+# Como a_mao, e depois aperta Ctrl+C e Ctrl+\ quando o arquivo $2 tiver o texto $3 (ou, sem texto, existir). Sem resposta, só aperta.
+aperta() {
+  [[ -z $respostas ]] || digita
+  for _ in $(seq 150); do grep -q "$texto" "$onde" 2>/dev/null || [[ -z $texto && -e $onde ]] && break; "$sleep_real" .1; done
+  printf '\003\034'
+}
 ctrl_c() { # resposta, arquivo, texto
-  local r=$1 onde=$2 texto=$3; grava_falso; rm -f "$t/saiu" "$t/no-ponto" "$t/sinais" "$t/modos"; : > "$t/tela"
-  SHELL=$bash_real script -qec "trap : INT QUIT; $(printf '%q ' "$prod/infra/deploy-producao.sh" "$m"); echo \$? > $(printf %q "$t/saiu"); stty -a > $(printf %q "$t/modos")" /dev/null > "$t/tela" 2>&1 < <(
-    exec 2>/dev/null; printf '%s\n' "$r"
-    for _ in $(seq 150); do grep -q "$texto" "$onde" 2>/dev/null || [[ -z $texto && -e $onde ]] && break; "$sleep_real" .1; done
-    printf '\003\034'; exec "$sleep_real" 6)
-  rc=$(cat "$t/saiu" 2>/dev/null || echo sem-saida); out=$(cat "$t/tela"); out=${out//$'\r'/}
+  local respostas=$1 onde=$2 texto=$3; grava_falso; rm -f "$t/no-ponto" "$t/sinais" "$t/modos"
+  num_pty aperta "trap : INT QUIT; $(comando "$prod/infra/deploy-producao.sh" "$m"); stty -a > $(printf %q "$t/modos")" "$t/tela"
 }
 terminal_voltou() { grep -q -- ' isig\|^isig' "$t/modos" && ! grep -q -- '-isig' "$t/modos"; }
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1 (rc=$rc)"; sed 's/^/     /' <<<"$out"; fails=$((fails + 1)); fi; }
@@ -154,9 +173,8 @@ ok "recusa commit mais velho que o código da pasta, mesmo sem registro do que e
 # Cada recusa do 03 §7.1.
 novo; roda "$m"; recusa "recusa sem terminal" "só num terminal"
 ok "sem terminal não cria pasta de estado nem log" '[[ ! -e $t/estado && ! -e $t/deploy.log ]]'
-novo; grava_falso; rm -f "$t/saiu"
-SHELL=$bash_real script -qec "$(printf '%q ' "$prod/infra/deploy-producao.sh" "$m") > $t/saida 2>&1; echo \$? > $(printf %q "$t/saiu")" /dev/null >/dev/null 2>&1 < <(exec 2>/dev/null; exec sleep 2)
-rc=$(cat "$t/saiu" 2>/dev/null || echo sem-saida); out=$(cat "$t/saida")
+novo; grava_falso
+num_pty : "$(printf '%q ' "$prod/infra/deploy-producao.sh" "$m") > $t/saida 2>&1; echo \$? > $(printf %q "$t/saiu")" "$t/tela"; out=$(cat "$t/saida")
 recusa "recusa com a saída fora do terminal" "só num terminal"
 for amb in Staging "" Development; do
   novo; sed "s/^ASPNETCORE_ENVIRONMENT=.*/ASPNETCORE_ENVIRONMENT=$amb/" "$prod/infra/.env" > "$t/e"; cp "$t/e" "$prod/infra/.env"
@@ -222,9 +240,7 @@ recusa "conteúdo da staging que nunca rodou lá recusa" "nunca ficou no ar"
 novo; echo doc > "$o/docs/a"; docs=$(salva docs); m3=$(promove); a_mao "${m3:0:7}" "$m3"
 ok "commit só de docs passa pelo que rodou antes" '[[ $rc == 0 && $(no_ar) == "$m3" ]]'
 novo; echo 3 > "$o/backend/a"; tres=$(salva tres); VERDE_STAGING=$tres
-grava_falso; rm -f "$t/saiu"
-SHELL=$bash_real script -qec "$(printf '%q ' "$stag/infra/deploy.sh" "$tres"); echo \$? > $(printf %q "$t/saiu")" /dev/null > "$t/tela" 2>&1 < <(exec 2>/dev/null; printf '%s\n' "${tres:0:7}"; exec sleep 6)
-rc=$(cat "$t/saiu" 2>/dev/null || echo sem-saida); out=$(cat "$t/tela")
+grava_falso; respostas=${tres:0:7}; num_pty digita "$(comando "$stag/infra/deploy.sh" "$tres")" "$t/tela"
 ok "o staging sobe à mão, num terminal, e registra" '[[ $rc == 0 ]] && grep -qx "$tres" "$t/estado-staging/no-ar-historico"'
 m3=$(promove); : > "$t/chamadas"; a_mao "${m3:0:7}" "$m3"
 ok "registro escrito à mão vale igual ao do Actions" '[[ $rc == 0 && $(no_ar) == "$m3" ]]'
@@ -292,7 +308,7 @@ ok "e a segunda tentativa à mão também recusa" '[[ $out == *"é do próprio s
 
 # P-855 (SEC-R324-01): antes da confirmação o Ctrl+C cancela; depois, o deploy vai até o fim.
 novo; ctrl_c "" "$t/tela" "primeiros caracteres"
-ok "Ctrl+C antes da confirmação cancela, sem mexer em nada" '[[ $rc != 0 ]] && eval "$intacto"'
+ok "Ctrl+C antes da confirmação cancela, sem mexer em nada" '[[ $rc != 0 && $out != *RECUSADO* ]] && eval "$intacto"'
 ok "e solta a trava" 'flock -n "$t/estado/.trava" true'
 for ponto in drain smoke; do
   novo; PONTO=$ponto ctrl_c "${m:0:7}" "$t/no-ponto" ""; unset PONTO
