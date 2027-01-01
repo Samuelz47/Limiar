@@ -17,6 +17,7 @@ from check_coverage import DEFAULT_ENGINE_ROOT, ENGINE_PACKAGE, resolve_filename
 
 PARTS = (1, 2)
 IDENTIFIER = re.compile(r"[\w.+'\x60-]+")
+CASE_HASH = re.compile(r"[0-9a-f]{64}")
 RUN_HEADER = re.compile(r"Test run for (.+\.dll) \(.*\)")
 GUID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 RANDOM_ARGUMENTS = {
@@ -47,6 +48,27 @@ def identifier(value):
     return value
 
 
+def project_name(value):
+    identifier(value)
+    require(value.endswith(".dll") and value[:-4] not in {"", ".", ".."}, "Projeto TRX inválido")
+    return value
+
+
+def provenance():
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    return {"commit": commit, "run_id": os.environ.get("GITHUB_RUN_ID", "local")}
+
+
+def discovery_hash(display, case_id, discovered):
+    if case_id not in discovered:
+        for i in range(len(display) - 1, -1, -1):
+            if display[i] == "(":
+                prefix = case_fingerprint(display[:i])
+                if prefix in discovered:
+                    return prefix
+    return case_id
+
+
 def vstest_output(*args):
     result = subprocess.run(["dotnet", *args], text=True, capture_output=True,
                             env={**os.environ, "DOTNET_CLI_UI_LANGUAGE": "en-US"})
@@ -69,7 +91,7 @@ def discover(scratch):
 
     inventory, methods = {}, set()
     for assembly, names in assemblies.items():
-        project = identifier(assembly.name)
+        project = project_name(assembly.name)
         require(names and project not in inventory, f"Descoberta vazia ou ambígua: {project}")
         inventory[project] = sorted(names)
         fqn_file = scratch / project
@@ -126,14 +148,13 @@ def sanitized_trx(source, destination, coverage, names):
     for result in results:
         test_id = result.attrib["testId"]
         method = definitions[test_id].attrib
-        project = identifier(Path(method["codeBase"]).name)
+        project = project_name(Path(method["codeBase"]).name)
         projects.add(project)
         cls, name = identifier(method["className"]), identifier(method["name"])
         fqn = f"{cls}.{name}"
         display = result.attrib["testName"]
         case_id = case_fingerprint(display)
-        prefix, has_data, _ = display.partition("(")
-        entry = case_id if case_id in names[project] or not has_data else case_fingerprint(prefix)
+        entry = discovery_hash(display, case_id, names[project])
         if test_id not in used:
             used[test_id] = str(uuid.uuid4())
             test = ET.SubElement(safe_definitions, "UnitTest", id=used[test_id], name=fqn, storage=project)
@@ -186,13 +207,13 @@ def run_part(part, output):
         names = {project: set(entries) for project, entries in inventory.items()}
         for source in sorted((scratch / "results").glob("*.trx")):
             sanitized_trx(source, trx, coverage, names)
-    manifest = {"part": part, "inventory": inventory, "classes": sorted(classes),
+    manifest = {**provenance(), "part": part, "inventory": inventory, "classes": sorted(classes),
                 "filter": fingerprint(make_filter(methods, classes, 1))}
     (output / "inventory.json").write_text(json.dumps(manifest, sort_keys=True))
     return rc
 
 
-def trx_cases(file):
+def trx_cases(file, *, strict=False):
     root = ET.parse(file)
     methods = {test.attrib["id"]: test.find("{*}TestMethod").attrib
                for test in root.findall(".//{*}UnitTest")}
@@ -200,12 +221,21 @@ def trx_cases(file):
         data = result.attrib
         method = methods[data["testId"]]
         display = data["testName"]
+        project = method["codeBase"]
+        case_id = data.get("caseHash")
+        entry = data.get("discoveryHash")
+        if strict:
+            project_name(project)
+            identifier(method["className"])
+            identifier(method["name"])
+            require(case_id and CASE_HASH.fullmatch(case_id), "caseHash inválido")
+            require(entry and CASE_HASH.fullmatch(entry), "discoveryHash inválido")
         yield {
-            "project": Path(method["codeBase"]).name,
+            "project": Path(project).name,
             "class": method["className"],
             "method": method["name"],
-            "case": data.get("caseHash") or case_fingerprint(display),
-            "entry": data.get("discoveryHash"),
+            "case": case_id or case_fingerprint(display),
+            "entry": entry,
             "outcome": data["outcome"],
             "seconds": duration(data.get("duration", "00:00:00")),
         }
@@ -219,8 +249,8 @@ def check_report(path):
     require(path.is_file(), f"Cobertura ausente: {path}")
     root = ET.parse(path).getroot()
     require(root.tag == "coverage", f"Relatório Cobertura inválido: {path}")
-    sources = [(item.text or "").strip() for item in root.findall("./sources/source")]
-    for package in root.findall("./packages/package"):
+    sources = [item.text.strip() for item in root.iter("source") if item.text and item.text.strip()]
+    for package in root.iter("package"):
         if package.get("name") == ENGINE_PACKAGE:
             for cls in package.iter("class"):
                 filename = Path(resolve_filename(cls.attrib["filename"], sources)).resolve()
@@ -230,6 +260,8 @@ def check_report(path):
 
 def check_parts(directory):
     expected = None
+    context = provenance()
+    reports_checked = set()
     classes = set()
     counts = Counter()
     owners = {}
@@ -243,21 +275,25 @@ def check_parts(directory):
         require((folder / "inventory.json").is_file(), f"Parte {part} ausente")
         manifest = json.loads((folder / "inventory.json").read_text())
         require(manifest.pop("part") == part, f"Identificador incorreto na parte {part}")
+        require(all(manifest.get(key) == value for key, value in context.items()),
+                f"Commit ou rodada incorretos na parte {part}")
         if expected is None:
             expected = manifest
             discovered = inventory_counter(manifest["inventory"])
         require(manifest == expected, "Descobertas ou filtros diferentes entre runners")
         part_classes = set()
         part_count = 0
-        projects = set()
         for report in sorted((folder / "trx").glob("*.trx")):
-            entries = list(trx_cases(report))
-            project = report.stem
+            entries = list(trx_cases(report, strict=True))
+            project = project_name(report.stem)
             require(entries and all(case["project"] == project for case in entries), f"TRX vazio ou inválido: {report.name}")
-            check_report(folder / "coverage" / project / "coverage.cobertura.xml")
-            projects.add(project)
+            coverage_report = folder / "coverage" / project / "coverage.cobertura.xml"
+            check_report(coverage_report)
+            reports_checked.add(coverage_report)
             for case in entries:
                 cls = case["class"]
+                require(case["outcome"] == "Passed",
+                        f"Teste com resultado {case['outcome']}: {cls}.{case['method']}")
                 require(cls not in classes, f"Classe repetida entre partes: {cls}")
                 require((cls in manifest["classes"]) == (part == 1), f"Classe na parte errada: {cls}")
                 part_classes.add(cls)
@@ -271,16 +307,20 @@ def check_parts(directory):
             cases.extend(entries)
             part_count += len(entries)
         require(part_count, f"TRX ausente ou parte {part} vazia")
-        all_reports = list((folder / "coverage").rglob("coverage.cobertura*.xml"))
-        require(len(all_reports) == len(projects), f"Quantidade de relatórios incorreta na parte {part}")
         classes.update(part_classes)
         totals.append(part_count)
+    require(set(directory.rglob("coverage.cobertura*.xml")) == reports_checked,
+            "Conjunto de relatórios de cobertura incorreto")
     for key, expected_count in discovered.items():
         if key in expanded:
             require(expected_count == 1 and counts[key] == 0, "Entrada de teoria ambígua")
         else:
             require(counts[key] == expected_count, "Entrada descoberta ausente ou repetida")
     return totals, expanded, cases
+
+
+def summary_text(value):
+    return value.replace("\r", " ").replace("\n", " ").replace("`", "&#96;").replace("|", "&#124;")
 
 
 def write_summary(output, totals, expanded, cases):
@@ -290,10 +330,10 @@ def write_summary(output, totals, expanded, cases):
         f"Pulados: {sum(case['outcome'] in {'NotExecuted', 'Skipped'} for case in cases)}", "",
         "Teorias expandidas na execução", "",
     ]
-    lines.extend(f"- `{group[0]['class']}.{group[0]['method']}`: {len(group)} casos"
+    lines.extend(f"- `{summary_text(group[0]['class'])}.{summary_text(group[0]['method'])}`: {len(group)} casos"
                  for group in sorted(expanded.values(), key=lambda group: (group[0]["class"], group[0]["method"])))
     lines.extend(["", "### 20 casos mais lentos", "", "| Método | Caso | Segundos |", "|---|---|---:|"])
-    lines.extend(f"| `{case['class']}.{case['method']}` | `{case['case'][:12]}` | {case['seconds']:.2f} |"
+    lines.extend(f"| `{summary_text(case['class'])}.{summary_text(case['method'])}` | `{summary_text(case['case'][:12])}` | {case['seconds']:.2f} |"
                  for case in sorted(cases, key=lambda case: case["seconds"], reverse=True)[:20])
     output.write_text("\n".join(lines) + "\n")
 
