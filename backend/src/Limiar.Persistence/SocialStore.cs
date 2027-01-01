@@ -20,7 +20,7 @@ public sealed record FriendList(string Code, List<Friend> Friends, List<Incoming
 public enum SocialStatus
 {
     Ok, Unauthorized, NotFound, InvalidCode, Self, AlreadyFriends, BlockedByYou, Full, Pending, Friends,
-    NicknameNotAllowed, NicknameCooldown, NicknameRequired, RulesRequired, Suspended, NicknameLocked,
+    NicknameNotAllowed, NicknameCooldown, NicknameRequired, RulesRequired, Suspended,
 }
 
 public enum RelationKind { Request, Friend, Block, Member }
@@ -47,7 +47,7 @@ public sealed partial class PgSocialStore(NpgsqlDataSource db, SocialLimits limi
     {
         await using var conn = await db.OpenConnectionAsync(ct);
         await using var cmd = Command(conn, null, """
-            SELECT nickname, greatest(nickname_next_change_at, nickname_locked_until) FROM users WHERE id = @u AND status = 'active'
+            SELECT nickname, nickname_next_change_at FROM users WHERE id = @u AND status = 'active'
             """, P("u", user));
         await using var r = await cmd.ExecuteReaderAsync(ct);
         return await r.ReadAsync(ct) ? ReadNickname(r) : null;
@@ -64,7 +64,7 @@ public sealed partial class PgSocialStore(NpgsqlDataSource db, SocialLimits limi
         await using var conn = await db.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         await using var cmd = Command(conn, tx, $"""
-            SELECT nickname, nickname_next_change_at, rules_accepted_at, display_name, {Suspended}, nickname_locked_until FROM users u
+            SELECT nickname, nickname_next_change_at, rules_accepted_at, display_name, {Suspended} FROM users u
             WHERE id = @u AND status = 'active' FOR NO KEY UPDATE
             """, P("u", user), P("now", clock.GetUtcNow()));
         NicknameInfo current;
@@ -74,10 +74,14 @@ public sealed partial class PgSocialStore(NpgsqlDataSource db, SocialLimits limi
             current = ReadNickname(r);
             if (r.GetBoolean(4)) return (SocialStatus.Suspended, null);
             if (nickname == current.Nickname) return (SocialStatus.Ok, current);
-            if (nickname != null && !r.IsDBNull(5) && r.GetFieldValue<DateTimeOffset>(5) > clock.GetUtcNow())
-                return (SocialStatus.NicknameLocked, current with { NextChangeAt = Millis(r, 5) });
             if (nickname != null && r.IsDBNull(2) && !rulesAccepted) return (SocialStatus.RulesRequired, null);
             if (nickname != null && !policy.Allowed(nickname, r.GetString(3))) return (SocialStatus.NicknameNotAllowed, null);
+        }
+
+        if (nickname != null)
+        {
+            await using var erased = Command(conn, tx, "SELECT public.limiar_nickname_was_erased(@u, @n)", P("u", user), P("n", nickname));
+            if (await erased.ExecuteScalarAsync(ct) is true) return (SocialStatus.NicknameNotAllowed, null);
         }
 
         var now = clock.GetUtcNow();

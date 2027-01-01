@@ -45,8 +45,7 @@ SELECT COALESCE((SELECT subject FROM social_reports WHERE :'denuncia' <> '' AND 
 SELECT id AS conta, nickname AS nick_atual, previous_nickname AS nick_anterior,
        CASE status WHEN 'active' THEN 'ativa' WHEN 'banned' THEN 'suspensa do jogo' WHEN 'deleting' THEN 'saindo' ELSE 'excluida' END AS situacao,
        CASE WHEN social_suspended_until = 'infinity' THEN 'suspenso sem prazo'
-            WHEN social_suspended_until > now() THEN 'suspenso ate ' || to_char(social_suspended_until, 'DD/MM/YYYY HH24:MI') ELSE 'normal' END AS social,
-       CASE WHEN nickname_locked_until > now() THEN 'travado ate ' || to_char(nickname_locked_until, 'DD/MM/YYYY HH24:MI') ELSE 'livre' END AS troca_de_nick
+            WHEN social_suspended_until > now() THEN 'suspenso ate ' || to_char(social_suspended_until, 'DD/MM/YYYY HH24:MI') ELSE 'normal' END AS social
 FROM users WHERE id = :'alvo'::uuid;
 \x off
 
@@ -85,7 +84,6 @@ SELECT CASE WHEN EXISTS (SELECT 1 FROM social_reports x WHERE x.id <> r.id AND l
        CASE u.status WHEN 'active' THEN 'ativa' WHEN 'banned' THEN 'suspensa do jogo' WHEN 'deleting' THEN 'saindo' ELSE 'excluida' END
          || CASE WHEN u.social_suspended_until = 'infinity' THEN '; social suspenso sem prazo'
                  WHEN u.social_suspended_until > now() THEN '; social suspenso ate ' || to_char(u.social_suspended_until, 'DD/MM/YYYY HH24:MI') ELSE '' END
-         || CASE WHEN u.nickname_locked_until > now() THEN '; nick travado ate ' || to_char(u.nickname_locked_until, 'DD/MM/YYYY HH24:MI') ELSE '' END
          AS situacao
 FROM social_reports_open r LEFT JOIN users u ON u.id = r.subject
 CROSS JOIN LATERAL (SELECT floor(extract(epoch FROM now() - r.created_at) / 3600)::integer AS horas) h

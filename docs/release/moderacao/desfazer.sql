@@ -4,7 +4,7 @@
 --   -v denuncia=<codigo>  -v decisao=<sem-acao|apagar-nick|suspender-social>  -v revisor=<quem>  -v motivo='<10 a 500 caracteres>'
 --   -v confirmar=SIM (sem isto: ensaio)
 --
--- Papel: limiar_owner. Se outra denúncia também suspendeu ou travou a conta, vale o que ela decidiu.
+-- Papel: limiar_owner. Se outra denúncia também suspendeu a conta ou apagou o nick, vale o que ela decidiu.
 \set ON_ERROR_STOP on
 \pset null '-'
 \pset footer off
@@ -32,7 +32,7 @@ DECLARE
   v_ids     uuid[];
   v_u       users%ROWTYPE;
   v_d       social_moderation%ROWTYPE;
-  v_trava   timestamptz;
+  v_outra   boolean;
 BEGIN
   IF current_user <> 'limiar_owner' THEN RAISE EXCEPTION 'RECUSADO: rode com o comando mod do roteiro'; END IF;
   IF v_codigo !~ '^[0-9a-f]{8}[0-9a-f-]{0,28}$' THEN
@@ -42,9 +42,9 @@ BEGIN
   IF length(v_revisor) NOT BETWEEN 2 AND 40 THEN RAISE EXCEPTION 'RECUSADO: falta -v revisor (2 a 40 caracteres)'; END IF;
   IF length(v_motivo) NOT BETWEEN 10 AND 500 THEN RAISE EXCEPTION 'RECUSADO: -v motivo tem de ter de 10 a 500 caracteres'; END IF;
 
-  -- Pelo registro, e não pela denúncia: ela sai aos 180 dias e a suspensão sem prazo continua podendo ser desfeita.
+  -- Pelo registro, e não pela denúncia: ela sai no máximo aos 180 dias, e a suspensão sem prazo continua podendo ser desfeita.
   v_ids := ARRAY(SELECT DISTINCT report_id FROM social_moderation WHERE starts_with(report_id::text, v_codigo));
-  IF cardinality(v_ids) = 0 THEN RAISE EXCEPTION 'RECUSADO: nao ha decisao sobre a denuncia %', v_codigo; END IF;
+  IF cardinality(v_ids) = 0 THEN RAISE EXCEPTION 'RECUSADO: nao ha decisao sobre a denuncia % (depois do prazo de guarda, ela sai)', v_codigo; END IF;
   IF cardinality(v_ids) > 1 THEN RAISE EXCEPTION 'RECUSADO: ha mais de uma denuncia com esse comeco; copie o codigo inteiro da lista'; END IF;
 
   SELECT u.* INTO v_u FROM users u WHERE u.id = (SELECT subject FROM social_moderation WHERE report_id = v_ids[1] LIMIT 1) FOR NO KEY UPDATE;
@@ -62,11 +62,13 @@ BEGIN
     UPDATE users SET social_suspended_until =
       (SELECT max(until) FROM social_moderation_active WHERE subject = v_u.id AND action = 'suspend_social' AND until > now()) WHERE id = v_u.id;
   ELSIF v_u.status <> 'deleted' AND v_acao = 'erase_nickname' THEN
-    SELECT max(until) INTO v_trava FROM social_moderation_active WHERE subject = v_u.id AND action = 'erase_nickname' AND until > now();
-    UPDATE users SET nickname_locked_until = v_trava,
-                     nickname = CASE WHEN v_trava IS NULL THEN coalesce(nickname, v_d.nickname) ELSE nickname END WHERE id = v_u.id;
-    IF v_trava IS NOT NULL THEN RAISE NOTICE 'AVISO: outra denuncia tambem apagou o nick; ele nao volta e a trava dela continua';
-    ELSIF v_u.nickname IS NOT NULL THEN RAISE NOTICE 'AVISO: o jogador ja escolheu outro nick, e fica com ele'; END IF;
+    -- O nick não volta se outra decisão em vigor o apagou, antes ou depois desta.
+    v_outra := EXISTS (SELECT 1 FROM social_moderation_active
+                        WHERE subject = v_u.id AND action = 'erase_nickname' AND (id > v_d.id OR lower(nickname) = lower(v_d.nickname)));
+    IF v_u.nickname IS NOT NULL THEN RAISE NOTICE 'AVISO: o jogador ja escolheu outro nick, e fica com ele';
+    ELSIF v_outra THEN RAISE NOTICE 'AVISO: outra denuncia tambem apagou o nick; ele nao volta';
+    ELSIF v_d.nickname IS NULL THEN RAISE NOTICE 'AVISO: a conta ja estava sem nick quando a decisao saiu; nao ha o que devolver';
+    ELSE UPDATE users SET nickname = v_d.nickname WHERE id = v_u.id; END IF;
   END IF;
   RAISE NOTICE 'DESFEITA: % da denuncia %', v_decisao, left(v_d.report_id::text, 8);
   IF EXISTS (SELECT 1 FROM social_reports_open WHERE id = v_d.report_id) THEN
@@ -78,8 +80,7 @@ $desfazer$;
 \x on
 SELECT u.nickname AS nick,
        CASE WHEN u.social_suspended_until = 'infinity' THEN 'suspenso sem prazo'
-            WHEN u.social_suspended_until > now() THEN 'suspenso ate ' || to_char(u.social_suspended_until, 'DD/MM/YYYY HH24:MI') ELSE 'normal' END AS social,
-       CASE WHEN u.nickname_locked_until > now() THEN 'travado ate ' || to_char(u.nickname_locked_until, 'DD/MM/YYYY HH24:MI') ELSE 'livre' END AS troca_de_nick
+            WHEN u.social_suspended_until > now() THEN 'suspenso ate ' || to_char(u.social_suspended_until, 'DD/MM/YYYY HH24:MI') ELSE 'normal' END AS social
 FROM users u WHERE u.id = (SELECT subject FROM social_moderation WHERE starts_with(report_id::text, current_setting('limiar.denuncia')) LIMIT 1);
 \x off
 

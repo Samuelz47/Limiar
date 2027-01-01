@@ -250,7 +250,7 @@ O Google trata dados fora do Brasil: os de anúncios, usando as [cláusulas-padr
 | Nick anterior, após troca (quando disponível no seu app) | **7 dias** depois da troca; apagado antes na exclusão |
 | Pedidos de amizade (quando disponível no seu app) | **30 dias** até vencerem (limpeza diária); na exclusão, os enviados são apagados e os recebidos perdem a ligação com a conta |
 | Histórico de relação encerrada e de quem esteve na mesma sala (quando disponível no seu app) | **30 dias**; apagado antes na exclusão |
-| Sala privada de espera, link e convites de sala (quando disponível no seu app) | A sala fica só na memória e acaba sem ninguém ou após **10 minutos** sem atividade; o link vale no máximo **60 minutos** e cada convite por notificação vale **10 minutos** |
+| Sala privada de espera, link e convites de sala (quando disponível no seu app) | A sala fica só na memória e acaba sem ninguém ou após **10 minutos** sem atividade; o link vale no máximo **60 minutos** e cada convite por notificação vale **10 minutos**. O registro dos convites e a contagem diária de salas e links que você cria ficam **24 horas** (limpeza diária); apagados antes na exclusão |
 | Denúncias (quando disponível no seu app) | Até **180 dias**; depois de decidida, sai antes disso, junto com o registro da decisão (limpeza diária); na exclusão, denúncias feitas por você perdem a autoria e denúncias contra você perdem o nick, mantendo só o código aleatório da conta até o fim desse prazo |
 | Decisões de moderação (quando disponível no seu app) | **Enquanto a punição durar** e, no mínimo, **40 dias** depois da decisão: 30 para você contestar e até 10 para decidirmos a contestação (limpeza diária) |
 | Código do aparelho para notificação (quando disponível no seu app) | Apagado ao sair ou trocar de conta, ao excluir a conta, quando a Apple ou o Google informam que ele não existe mais, ou após **60 dias** sem uso |
@@ -293,7 +293,7 @@ Esta seção vale para o jogo **Limiar**, do **Mast Studio**.
 | Mãos em que você jogou | Apuração de trapaça e os outros jogadores da mesa | 30 dias depois de cada mão |
 | Sinais de abuso, ajustes e revisões | Combate a fraude | Prazos da seção 10 |
 | Denúncias contra a sua conta, **sem o seu nick** (só com o código aleatório), quando o recurso estiver disponível no seu app | Impedir que excluir a conta apague o histórico de assédio | Até 180 dias |
-| Decisões de moderação, só com o código aleatório, quando o recurso estiver disponível no seu app | Manter o registro da decisão e cumprir eventual medida em vigor | Enquanto a punição durar e, no mínimo, 40 dias depois da decisão |
+| Decisões de moderação, só com o código aleatório, quando o recurso estiver disponível no seu app | Manter o registro para responder a contestações | 40 dias depois da última decisão do caso, com remoção na limpeza diária |
 | Registro das compras, **sem o código da sua conta** | Reembolso e obrigação fiscal | 5 anos (seção 10) |
 | Cópias de segurança | Não são editadas | Até 30 dias nas nossas, mais até 180 dias para o Google remover de vez a cópia externa apagada, sempre cifrada (seção 9); nas da hospedagem, até serem substituídas. As do servidor podem ficar mais tempo enquanto o banco, restaurado ou travado, não for conferido e liberado |
 

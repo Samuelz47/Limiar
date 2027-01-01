@@ -42,11 +42,6 @@ internal static class SocialEndpoints
                 SocialStatus.NicknameNotAllowed => ErrorResult(409, "NICKNAME_NOT_ALLOWED", "Escolha outro nick."),
                 SocialStatus.RulesRequired => ErrorResult(409, "RULES_REQUIRED", "Aceite as regras de conduta."),
                 SocialStatus.Suspended => Suspended(),
-                SocialStatus.NicknameLocked => Results.Json(new
-                {
-                    error = new { code = "NICKNAME_LOCKED", message = "Seu nick foi removido pela moderação." },
-                    nextChangeAt = info!.NextChangeAt,
-                }, statusCode: 403),
                 SocialStatus.NicknameCooldown => Results.Json(new
                 {
                     error = new { code = "NICKNAME_COOLDOWN", message = "Aguarde para trocar de nick." },

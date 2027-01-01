@@ -98,14 +98,14 @@ internal static class SocialModel
     public static void Configure(ModelBuilder mb)
     {
         ConfigureRooms(mb);
-        // Sem FK para a denúncia: ela sai aos 180 dias e a decisão pode durar mais (suspensão sem prazo).
+        // Sem FK para a denúncia: ela sai no máximo aos 180 dias e a decisão pode durar mais (suspensão sem prazo).
         mb.Entity<SocialModeration>(e =>
         {
             e.ToTable("social_moderation", t =>
             {
                 t.HasCheckConstraint("ck_moderation_action", "action IN ('no_action','erase_nickname','suspend_social','undo')");
                 t.HasCheckConstraint("ck_moderation_undo", "(action = 'undo') = (undoes IS NOT NULL)");
-                t.HasCheckConstraint("ck_moderation_until", "(action IN ('erase_nickname','suspend_social')) = (until IS NOT NULL)");
+                t.HasCheckConstraint("ck_moderation_until", "(action <> 'suspend_social' OR until IS NOT NULL) AND (until IS NULL OR action IN ('erase_nickname','suspend_social'))");
             });
             e.Property(x => x.Id).UseIdentityAlwaysColumn();
             e.Property(x => x.Nickname).HasMaxLength(16);

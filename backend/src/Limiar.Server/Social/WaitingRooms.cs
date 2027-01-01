@@ -62,7 +62,7 @@ internal sealed class WaitingRooms(PgRoomStore store, RoomLimits limits, TableRe
         public List<Member> Members { get; } = [];
         public Guid Host => Members[0].User;
         public HashSet<Guid> Kicked { get; } = [];
-        /// <summary>Quem volta à sala continua com o mesmo id. Tem teto, e os tirados saem daqui (SEC-S1-85).</summary>
+        /// <summary>Quem volta à sala continua com o mesmo id. Tem teto, e quem saiu ou foi tirado continua contando (SEC-S1-85).</summary>
         public Dictionary<Guid, Guid> MemberIds { get; } = [];
         public string? Code { get; set; }
         public DateTimeOffset CodeExpires { get; set; }

@@ -25,6 +25,7 @@ public sealed class User
     public DateTimeOffset? NicknameNextChangeAt { get; set; }
     /// <summary>Moderação (03 §3.10.10): só o limiar_owner escreve. Suspensão sem prazo = <c>infinity</c>.</summary>
     public DateTimeOffset? SocialSuspendedUntil { get; set; }
+    /// <summary>Sem uso desde a D-326 (sempre nula). Fica até nenhuma imagem para a qual o deploy possa voltar a ler.</summary>
     public DateTimeOffset? NicknameLockedUntil { get; set; }
     /// <summary>Aparelho do cadastro. Nulo só em conta excluída (03 §5.1).</summary>
     public byte[]? DeviceHash { get; set; }

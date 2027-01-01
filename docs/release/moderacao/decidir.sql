@@ -2,7 +2,7 @@
 -- Não mexe em ficha, compra, partida nem login.
 --
 --   -v denuncia=<codigo>  -v decisao=<sem-acao|apagar-nick|suspender-social>
---   -v dias=<n>           apagar-nick: 1 a 365, padrão 7 (tempo sem escolher outro); suspender-social: 1 a 365 ou sem-prazo, obrigatório
+--   -v dias=<n>           só no suspender-social, e obrigatório: 1 a 365 ou sem-prazo
 --   -v revisor=<quem>     -v motivo='<10 a 500 caracteres, sem dado pessoal nem o nick>'
 --   -v confirmar=SIM (sem isto: ensaio)
 --
@@ -48,13 +48,12 @@ BEGIN
   IF v_acao IS NULL THEN RAISE EXCEPTION 'RECUSADO: -v decisao e sem-acao, apagar-nick ou suspender-social'; END IF;
   IF length(v_revisor) NOT BETWEEN 2 AND 40 THEN RAISE EXCEPTION 'RECUSADO: falta -v revisor (2 a 40 caracteres)'; END IF;
   IF length(v_motivo) NOT BETWEEN 10 AND 500 THEN RAISE EXCEPTION 'RECUSADO: -v motivo tem de ter de 10 a 500 caracteres'; END IF;
-  IF v_acao = 'no_action' THEN
-    IF v_dias <> '' THEN RAISE EXCEPTION 'RECUSADO: sem-acao nao leva -v dias'; END IF;
-  ELSIF v_acao = 'suspend_social' AND v_dias = 'sem-prazo' THEN v_ate := 'infinity';
+  IF v_acao <> 'suspend_social' THEN
+    IF v_dias <> '' THEN RAISE EXCEPTION 'RECUSADO: % nao leva -v dias', v_decisao; END IF;
+  ELSIF v_dias = 'sem-prazo' THEN v_ate := 'infinity';
   ELSE
-    IF v_dias = '' AND v_acao = 'erase_nickname' THEN v_dias := '7'; END IF;
     IF v_dias !~ '^[0-9]{1,3}$' OR v_dias::integer NOT BETWEEN 1 AND 365 THEN
-      RAISE EXCEPTION 'RECUSADO: -v dias vai de 1 a 365%', CASE v_acao WHEN 'suspend_social' THEN ', ou sem-prazo' ELSE '' END; END IF;
+      RAISE EXCEPTION 'RECUSADO: -v dias vai de 1 a 365, ou sem-prazo'; END IF;
     v_prazo := v_dias::integer;
     v_ate := now() + make_interval(days => v_prazo);
   END IF;
@@ -68,11 +67,16 @@ BEGIN
   SELECT * INTO v_u FROM users WHERE id = v_r.subject FOR NO KEY UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'RECUSADO: a denuncia nao aponta mais uma conta'; END IF;
 
+  SELECT r.* INTO v_r FROM social_reports r WHERE r.id = v_r.id AND r.subject = v_u.id FOR KEY SHARE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'RECUSADO: nao ha denuncia com o codigo %', v_codigo; END IF;
+
   SELECT * INTO v_antes FROM social_moderation_active WHERE report_id = v_r.id AND action = v_acao;
   IF FOUND THEN
-    IF v_antes.days IS DISTINCT FROM v_prazo THEN
+    IF v_acao = 'suspend_social' AND v_antes.days IS DISTINCT FROM v_prazo THEN
       RAISE EXCEPTION 'RECUSADO: ja decidida assim com outro prazo; desfaca a decisao antes (desfazer.sql)'; END IF;
     RAISE NOTICE 'JA DECIDIDA assim: nada mudou agora';
+    IF v_acao = 'erase_nickname' AND v_u.nickname IS NOT NULL THEN
+      RAISE NOTICE 'AVISO: o jogador ja escolheu outro nick, "%". Se ele tambem ofende, desfaca esta decisao e decida de novo', v_u.nickname; END IF;
     RETURN;
   END IF;
   IF EXISTS (SELECT 1 FROM social_moderation_active WHERE report_id = v_r.id AND 'no_action' IN (action, v_acao)) THEN
@@ -81,12 +85,12 @@ BEGIN
     RAISE EXCEPTION 'RECUSADO: a conta foi excluida e ja nao tem nick nem amigos; use sem-acao'; END IF;
 
   IF v_acao = 'erase_nickname' THEN
-    IF v_u.nickname IS NULL THEN RAISE NOTICE 'AVISO: a conta ja esta sem nick; so a trava passa a valer';
+    IF v_u.nickname IS NULL THEN RAISE NOTICE 'AVISO: a conta ja esta sem nick; fica so o registro';
     ELSIF v_u.nickname IS DISTINCT FROM v_r.nickname THEN
       RAISE NOTICE 'AVISO: o nick mudou depois da denuncia. Era "%", agora e "%", e e este que sai', v_r.nickname, v_u.nickname; END IF;
-    -- O anterior sai junto: os amigos ainda o veriam por alguns dias.
+    -- O anterior sai junto: os amigos ainda o veriam por alguns dias. A espera entre trocas zera: ele escolhe outro na mesma hora.
     UPDATE users SET nickname = NULL, previous_nickname = NULL, previous_nickname_until = NULL,
-                     nickname_locked_until = greatest(nickname_locked_until, v_ate) WHERE id = v_u.id;
+                     nickname_next_change_at = NULL WHERE id = v_u.id;
   ELSIF v_acao = 'suspend_social' THEN
     UPDATE users SET social_suspended_until = greatest(social_suspended_until, v_ate) WHERE id = v_u.id;
   END IF;
@@ -102,7 +106,6 @@ $decidir$;
 SELECT u.nickname AS nick,
        CASE WHEN u.social_suspended_until = 'infinity' THEN 'suspenso sem prazo'
             WHEN u.social_suspended_until > now() THEN 'suspenso ate ' || to_char(u.social_suspended_until, 'DD/MM/YYYY HH24:MI') ELSE 'normal' END AS social,
-       CASE WHEN u.nickname_locked_until > now() THEN 'travado ate ' || to_char(u.nickname_locked_until, 'DD/MM/YYYY HH24:MI') ELSE 'livre' END AS troca_de_nick,
        (SELECT count(*) FROM social_reports_open o WHERE o.subject = u.id) AS outras_denuncias_abertas
 FROM social_reports r JOIN users u ON u.id = r.subject WHERE starts_with(r.id::text, current_setting('limiar.denuncia'));
 \x off
