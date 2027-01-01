@@ -196,6 +196,20 @@ Se o servidor cai (ou suspende a mesa, `04` A7) no meio de uma mão, a mão é a
 - O crash recovery avisa o operador (4404) com esse valor. Por padrão não há ajuste manual.
 - **Testes:** LED-05 (`04` B2) e `RecoveryLedgerAuditTests`.
 
+### 8.2 Partida privada (D-334, desligada)
+
+Mesmas regras da mão, com estas diferenças. O contrato está em `03` §3.12.
+
+| Ponto | Partida privada |
+|---|---|
+| Entrada | 200 para todos, ante 10, todos sentam juntos. Ninguém entra no meio |
+| Recompra | Só até 200: com 0, paga 200; com 150, paga 50 |
+| Quem joga | Conta salva no Google ou na Apple, sem dívida de fichas e com perda de até 1.200 em 24 h na sala de amigos (`02` §7). Conferido quando a ficha entra, nunca no meio da mão |
+| Bots | Só se o anfitrião marcou, até completar 4 lugares e no máximo 2 sentados. Entram com 200 e não recompram. Bot que quebra é trocado entre mãos por outro de 200, com nome novo, até 4 bots por partida (2 do começo e 2 trocas; configurável, de 0 a 4 trocas). Bot que entra no lugar de quem saiu conta nesse total |
+| Fim | Menos de 4 lugares que não dá para completar, ou menos de 2 pessoas: a mão termina, todos recebem o stack e voltam à sala |
+
+**Exemplo:** 2 pessoas e 2 bots, 800 fichas na mesa. Um bot quebra e entra outro: 1.000 na mesa. Mais um quebra e é trocado: 1.200, e a cota acabou. O terceiro quebra com os stacks em 720, 280 e 200: a partida acaba, 720 e 280 voltam às carteiras e 200 à banca (PRV-14).
+
 ---
 
 ## 9. Bots
@@ -382,3 +396,4 @@ Apostas 2: C aposta 300. D (stack 120) dá all-in de 120. Todos os outros desist
 | 2026-12-26 | D-225 | Regras paradas: §8 e §8.1, mão anulada com saída não devolve a contribuição de quem saiu (P-79); §9.5, tempo dos bots e preenchimento aceitos na v1.0 (P-06). Nenhuma regra muda no código | Game Designer |
 | 2026-12-26 | D-237 | Espera antes dos bots: de 10 s para 5 s (decisão do PO) | Game Designer (decisão do PO) |
 | 2026-12-30 | D-305 | §§5.4, 8, 9 e 10. Espera de 3 s pelos bots, contagem de 3 s e resultado de 3 s, resumo por assento e saída protegida por mão | Game Designer (prévia 3 aprovada pelo PO) |
+| 2027-01-01 | D-334 | §8.2 nova: diferenças da partida privada (entrada e recompra de 200, bots sem recompra e trocados até a cota, quando acaba); contrato em `03` §3.12 | Dev Full Stack (padrões do Orquestrador; Game Designer confere) |

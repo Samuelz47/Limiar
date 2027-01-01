@@ -29,6 +29,18 @@ public static class AdminEndpoints
 
         // Contadores da reação à INV-02 fora do processo (04 A7.4, P-150): só números, nenhum dado de jogador.
         admin.MapGet("/integrity", (Matchmaker matchmaker, TableRegistry tables) => Results.Ok(IntegritySnapshot.Read(matchmaker, tables)));
+
+        // Parada e retomada das partidas privadas (03 §3.12.7, C11): só loopback, sem tocar mesas públicas.
+        admin.MapPost("/private-tables/stop", async (IPrivateTables privateTables) =>
+        {
+            var tables = await privateTables.StopAsync();
+            return Results.Ok(new { stopped = true, tables });
+        });
+        admin.MapPost("/private-tables/resume", (IPrivateTables privateTables) =>
+        {
+            privateTables.Resume();
+            return Results.Ok(new { stopped = false });
+        });
         return app;
     }
 
@@ -71,11 +83,14 @@ public sealed record IntegritySnapshot(
     bool Draining,
     long ConservationViolations,
     long BootedAtMs,
-    long LongHeldSeats)
+    long LongHeldSeats,
+    int PrivateTables = 0,
+    bool PrivateTablesStopped = false)
 {
     public static IntegritySnapshot Read(Matchmaker m, TableRegistry tables) => new(
         tables.Tables.Sum(t => t.Actor.ConservationViolations),
         m.LedgerViolations, m.CashOutRefusals, m.SuspendedTables, m.CashOutReplays,
         m.UncertainRebuys, m.UncertainBuyIns, m.QuarantinedSeats, m.RetainedSeats, m.IsDraining,
-        m.ConservationViolations, m.StartedAtMs, m.LongHeldSeats);
+        m.ConservationViolations, m.StartedAtMs, m.LongHeldSeats,
+        m.Status.Tables, m.Status.Stopped);
 }

@@ -69,11 +69,20 @@ public sealed class PgWalletService(LedgerService ledger) : IWalletService
             request.TableId, request.Seat, PgMapping.Tier(request.Tier), owner, request.Amount, request.IdempotencyKey, ct).ConfigureAwait(false));
     }
 
+    public async ValueTask<PrivateEntryRefusal?> BuyInGroupAsync(PrivateStart start, string tier, long amount, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(start);
+        var mark = _cache.Begin();
+        var r = await _ledger.BuyInGroupAsync(start, PgMapping.Tier(tier), amount, ct).ConfigureAwait(false);
+        foreach (var (account, balance) in r.Balances) _ = _cache.Changed(account, mark, balance);
+        return r.Refusal;
+    }
+
     public async ValueTask<WalletResult> TopUpAsync(TopUpRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         var start = _cache.Begin();
-        return Map(start, await _ledger.TopUpAsync(request.TableId, request.Seat, request.Amount, request.IdempotencyKey, ct).ConfigureAwait(false));
+        return Map(start, await _ledger.TopUpAsync(request.TableId, request.Seat, request.Amount, request.IdempotencyKey, ct, request.PrivateTable).ConfigureAwait(false));
     }
 
     public async ValueTask<WalletResult?> FindTopUpAsync(TopUpRequest request, CancellationToken ct = default)

@@ -18,6 +18,10 @@ internal static class HubAcks
         [ErrorCodes.InvalidAmount] = "Valor inválido.",
         [ErrorCodes.RateLimited] = "Muitas ações em pouco tempo.",
         [ErrorCodes.ClientOutdated] = "Atualize o app para continuar.",
+        [ErrorCodes.EntryNotAllowed] = "Sua conta não pode entrar numa partida privada agora.",
+        [ErrorCodes.StoreAccountRequired] = "Para jogar com fichas entre amigos, salve sua conta na loja.",
+        [ErrorCodes.ChipDebt] = "Sua conta tem uma dívida de fichas.",
+        [ErrorCodes.PrivateLossLimit] = "Esta recompra passaria do limite de fichas perdidas em 24 horas na sala de amigos.",
         [ErrorCodes.ServerDraining] = "Servidor em atualização. Tente em instantes.",
     };
 

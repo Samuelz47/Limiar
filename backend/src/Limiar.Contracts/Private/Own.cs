@@ -87,4 +87,5 @@ public sealed record TableSnapshotPayload(
     IReadOnlyList<SeatDto> Seats, IReadOnlyList<PotDto> Pots, TurnDto? Turn, RevealWindowDto? Reveal, long CurrentBet,
     HandEndingDto? Ending = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<HandResultDto>? Results = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? LeaveAfterHand = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? LeaveAfterHand = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? PrivateTable = null);

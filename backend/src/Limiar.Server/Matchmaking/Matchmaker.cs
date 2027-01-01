@@ -6,6 +6,7 @@ using Limiar.Engine.Events;
 using Limiar.Engine.Hand;
 using Limiar.Engine.Rng;
 using Limiar.Engine.Table;
+using Limiar.Persistence;
 using Limiar.Server.Config;
 using Limiar.Server.Persistence;
 using Limiar.Server.Projections;
@@ -51,7 +52,9 @@ public sealed record MatchmakerServices(
     MatchmakingOptions? Options = null,
     Func<string>? TableIdFactory = null,
     Func<string>? BuyInNonceFactory = null,
-    IInstanceLease? InstanceLease = null);
+    IInstanceLease? InstanceLease = null,
+    PrivateTableOptions? PrivateTables = null,
+    INicknamePolicy? NicknamePolicy = null);
 
 /// <summary>
 /// Matchmaking (03 §4), actor único: uma <see cref="Channel{T}"/> com um leitor, então reservar assento,
@@ -101,7 +104,7 @@ public sealed record MatchmakerServices(
 /// órfão também exige a trava: é ela que garante que a mesa do órfão está morta.
 /// </para>
 /// </summary>
-public sealed class Matchmaker : IAsyncDisposable
+public sealed partial class Matchmaker : IAsyncDisposable, IPrivateTables
 {
     /// <summary>Espera, desde o 1º humano sentado, antes de completar a mesa com bots (03 §2.2, §4 passo 4).</summary>
     public const long BotFillDelayMs = 3_000;
@@ -171,6 +174,7 @@ public sealed class Matchmaker : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(services.TableServices);
         ArgumentNullException.ThrowIfNull(services.Names);
         ArgumentNullException.ThrowIfNull(services.Rng);
+        services.PrivateTables?.Validate();
 
         _s = services;
         _log = services.TableServices.Logger ?? NullLogger.Instance;
@@ -388,6 +392,7 @@ public sealed class Matchmaker : IAsyncDisposable
         foreach (var slot in _tables.Values.ToList())
         {
             slot.FillTimer?.Dispose();
+            CancelStallTimer(slot);
             await slot.Actor.DisposeAsync().ConfigureAwait(false);
         }
         _tables.Clear();
@@ -477,6 +482,18 @@ public sealed class Matchmaker : IAsyncDisposable
             case DrainMessage m:
                 m.Reply.TrySetResult(await DrainCoreAsync().ConfigureAwait(false));
                 break;
+            case StartPrivateMessage m:
+                m.Reply.TrySetResult(await StartPrivateCoreAsync(m.Start).ConfigureAwait(false));
+                break;
+            case RemoveAfterHandMessage m:
+                m.Reply.TrySetResult(await RemoveAfterHandCoreAsync(m.TableId, m.UserId).ConfigureAwait(false));
+                break;
+            case StopPrivateMessage m:
+                m.Reply.TrySetResult(await StopPrivateCoreAsync().ConfigureAwait(false));
+                break;
+            case PrivateStallDueMessage m:
+                await OnPrivateStallDueAsync(m).ConfigureAwait(false);
+                break;
             case SyncMessage m:
                 m.Reply.TrySetResult(true);
                 break;
@@ -489,7 +506,7 @@ public sealed class Matchmaker : IAsyncDisposable
         Volatile.Write(ref _drainingFlag, true);
         foreach (var (user, _) in _queue.ToList())
         {
-            _queue.Remove(user);
+            DequeueUser(user, out _);
             _listener.OnQueueFailed(user, ErrorCodes.ServerDraining);
         }
         // O drain vai para todas as mesas antes de esperar qualquer uma: uma mesa lenta não atrasa a saída das outras.
@@ -498,6 +515,8 @@ public sealed class Matchmaker : IAsyncDisposable
         {
             slot.FillTimer?.Dispose();
             slot.FillTimer = null;
+            CancelStallTimer(slot);
+            if (slot.Private is { } priv) priv.EndReason ??= PrivateEndReason.Stopped;
             slot.Swap = null;
             slot.Closing = true; // sem bots novos; a mesa é destruída quando o último assento esvaziar
             drains.Add((slot, slot.Actor.DrainAsync()));
@@ -540,8 +559,23 @@ public sealed class Matchmaker : IAsyncDisposable
     }
 
     private bool IsAtAnyTable(string userId) =>
-        _tables.Values.Any(t => t.Seats.Any(o => o is Human { Left: false } h && h.Player.UserId == userId
-                                              || o is Reserved res && res.Player.UserId == userId));
+        _tables.Values.Any(t =>
+            t.Seats.Any(o => o is Human { Left: false } h && h.Player.UserId == userId
+                          || o is Reserved res && res.Player.UserId == userId
+                          || o is Quarantined q && q.UserId == userId)
+            || t.Quarantine.Values.Any(q => q.UserId == userId));
+
+    private bool IsQuarantined(string userId) =>
+        _tables.Values.Any(t =>
+            t.Seats.Any(o => o is Quarantined q && q.UserId == userId)
+            || t.Quarantine.Values.Any(q => q.UserId == userId));
+
+    private bool IsSeatedOrReserved(string userId) =>
+        _s.Registry.TryGetSeat(userId, out _)
+        || _queue.ContainsKey(userId)
+        || _tables.Values.Any(t => t.Seats.Any(o =>
+            o is Human { Left: false } h && h.Player.UserId == userId
+            || o is Reserved res && res.Player.UserId == userId));
 
     private async Task<JoinResult> PlaceAsync(JoinRequest r, RoomConfig room)
     {
@@ -549,7 +583,7 @@ public sealed class Matchmaker : IAsyncDisposable
             return JoinResult.Rejected(ErrorCodes.ServerDraining);
         var network = Network(r.Player);
         var eligible = _tables.Values
-            .Where(t => t.Room.Tier == room.Tier && !t.Closing && !t.Stalled && !Conflicts(t, r.Player, network))
+            .Where(t => !t.IsPrivate && t.Room.Tier == room.Tier && !t.Closing && !t.Stalled && !Conflicts(t, r.Player, network))
             .ToList();
 
         var withSeat = eligible.Where(t => t.FreeSeats > 0)
@@ -652,7 +686,7 @@ public sealed class Matchmaker : IAsyncDisposable
             // Incerto: o débito pode ter sido gravado (commit sem resposta) ou ainda estar em voo. O estorno vai para fora do
             // laço e espera o commit em voo; sem débito, ele volta NOT_SEATED, a chave fica recusada (um buy-in atrasado não
             // debita, P-137) e o assento é liberado. O pedido falha como antes (erro genérico do hub).
-            Quarantine(slot, seat, revert, "estorno do buy-in incerto");
+            Quarantine(slot, seat, revert, "estorno do buy-in incerto", userId: player.UserId);
             throw;
         }
         if (uncertain)
@@ -660,7 +694,7 @@ public sealed class Matchmaker : IAsyncDisposable
             // SEC-M4L2-01: com o nonce do servidor (P-136) o replay é quase certamente o commit da própria tentativa, mas a
             // regra continua (defesa em profundidade, D-074): nunca senta; o estorno credita só se o escrow existir (commit
             // desta vez) e libera o assento (ou quarentena).
-            await RefundAsync(slot, seat, revert, "estorno do buy-in incerto").ConfigureAwait(false);
+            await RefundAsync(slot, seat, revert, "estorno do buy-in incerto", userId: player.UserId).ConfigureAwait(false);
             return JoinResult.Rejected(ErrorCodes.ServerDraining);
         }
         if (!buyIn.Ok || buyIn.Replayed)
@@ -675,19 +709,16 @@ public sealed class Matchmaker : IAsyncDisposable
         {
             // SEC-M4L2-06: a trava caiu durante o débito. Outra api pode já ter devolvido este escrow (o estorno volta
             // NOT_SEATED) ou não o ter visto (o estorno paga): nos dois casos ele volta uma vez só, e ninguém senta.
-            await RefundAsync(slot, seat, revert, "estorno do buy-in sem a trava de instância").ConfigureAwait(false);
+            await RefundAsync(slot, seat, revert, "estorno do buy-in sem a trava de instância", userId: player.UserId).ConfigureAwait(false);
             return JoinResult.Rejected(ErrorCodes.ServerDraining);
         }
 
-        _s.Names.Assign(slot.Id, playerId, player.DisplayName); // antes de sentar: a mesa projeta o PlayerSeated na hora
-        var (sit, _) = await AskTableAsync(slot, "entrada",
-            claim => slot.Actor.SitAsync(seat, playerId, r.BuyIn, claim)).ConfigureAwait(false);
+        var sit = await SeatHumanAsync(slot, seat, playerId, player, r.BuyIn, privateTable: false).ConfigureAwait(false);
         if (sit is not { Ok: true })
         {
             // A mesa recusou (não deveria: o Matchmaker é quem reserva), foi encerrada ou não respondeu (P-08: o SitDown está
             // cancelado, ela nunca o aplica). Devolve o buy-in.
-            _s.Names.Release(slot.Id, playerId);
-            await RefundAsync(slot, seat, revert, "estorno do buy-in").ConfigureAwait(false);
+            await RefundAsync(slot, seat, revert, "estorno do buy-in", userId: player.UserId).ConfigureAwait(false);
             return JoinResult.Rejected(sit?.Code ?? ErrorCodes.ServerDraining);
         }
 
@@ -706,6 +737,22 @@ public sealed class Matchmaker : IAsyncDisposable
         var assignment = new SeatAssignment(player.UserId, player.DisplayName, slot.Id, slot.Room.Tier, seat, playerId);
         _listener.OnSeated(assignment);
         return JoinResult.Seated(assignment, slot.Actor.Current.StateVersion);
+    }
+
+    /// <summary>
+    /// Único chamador de <see cref="TableActor.SitAsync"/> no servidor (P-68): só entra depois de o buy-in (público ou
+    /// coletivo privado) ter sido debitado e conferido. Define o nome antes de sentar e devolve o resultado da mesa.
+    /// </summary>
+    private async Task<TableResult?> SeatHumanAsync(
+        Slot slot, int seat, string playerId, MatchmakingPlayer player, long buyIn, bool privateTable)
+    {
+        if (privateTable) _s.Names.AssignPrivate(slot.Id, playerId, player.DisplayName);
+        else _s.Names.Assign(slot.Id, playerId, player.DisplayName); // antes de sentar: a mesa projeta o PlayerSeated na hora
+        var (sit, _) = await AskTableAsync(slot, privateTable ? "entrada privada" : "entrada",
+            claim => slot.Actor.SitAsync(seat, playerId, buyIn, claim)).ConfigureAwait(false);
+        if (sit is not { Ok: true })
+            _s.Names.Release(slot.Id, playerId);
+        return sit;
     }
 
     /// <summary>
@@ -775,7 +822,7 @@ public sealed class Matchmaker : IAsyncDisposable
     {
         var botSeat = Array.FindIndex(slot.Seats, o => o is Bot { Left: false });
         var queued = new Queued(r, slot.Id, network);
-        _queue[r.Player.UserId] = queued;
+        EnqueueUser(r.Player.UserId, queued);
         slot.Swap = new PendingSwap(botSeat) { User = queued };
 
         var id = slot.Id;
@@ -787,7 +834,7 @@ public sealed class Matchmaker : IAsyncDisposable
 
     private MatchmakingResult Cancel(string userId)
     {
-        if (_queue.Remove(userId, out var q))
+        if (DequeueUser(userId, out var q))
         {
             if (_tables.TryGetValue(q.TableId, out var slot) && slot.Swap is { } swap && swap.User == q)
                 swap.User = null; // o bot sai mesmo assim; a vaga fica livre
@@ -803,7 +850,7 @@ public sealed class Matchmaker : IAsyncDisposable
         slot.Swap = null;
         var queued = swap.User;
         if (queued is not null)
-            _queue.Remove(queued.Request.Player.UserId);
+            DequeueUser(queued.Request.Player.UserId, out _);
 
         if (m.Removed)
         {
@@ -855,7 +902,12 @@ public sealed class Matchmaker : IAsyncDisposable
         var (r, timedOut) = await AskTableAsync(slot, "saída", claim => slot.Actor.LeaveAsync(a.Seat, a.PlayerId, claim)).ConfigureAwait(false);
         if (timedOut)
             return MatchmakingResult.Fail(ErrorCodes.WrongPhase); // P-08: cancelada, ele continua sentado; pode pedir de novo
-        return r is { Ok: true } ? MatchmakingResult.Success(slot.Actor.Current.StateVersion) : MatchmakingResult.Fail(r?.Code ?? ErrorCodes.NotSeated);
+        if (r is { Ok: true })
+        {
+            slot.Private?.LeftBeforeEnd.Add(a.PlayerId);
+            return MatchmakingResult.Success(slot.Actor.Current.StateVersion);
+        }
+        return MatchmakingResult.Fail(r?.Code ?? ErrorCodes.NotSeated);
     }
 
     /// <summary>
@@ -872,7 +924,12 @@ public sealed class Matchmaker : IAsyncDisposable
                 claim => slot.Actor.LeaveSettledHandAsync(a.Seat, a.PlayerId, m.HandId, claim)).ConfigureAwait(false);
             if (timedOut)
                 return MatchmakingResult.Fail(ErrorCodes.WrongPhase); // P-08: cancelada, ele continua sentado
-            return r is { Ok: true } ? MatchmakingResult.Success(slot.Actor.Current.StateVersion) : MatchmakingResult.Fail(r?.Code ?? ErrorCodes.NotSeated);
+            if (r is { Ok: true })
+            {
+                slot.Private?.LeftBeforeEnd.Add(a.PlayerId);
+                return MatchmakingResult.Success(slot.Actor.Current.StateVersion);
+            }
+            return MatchmakingResult.Fail(r?.Code ?? ErrorCodes.NotSeated);
         }
         catch (TableBusyException)
         {
@@ -897,8 +954,10 @@ public sealed class Matchmaker : IAsyncDisposable
             return MatchmakingResult.Fail(ErrorCodes.NotSeated);
         if (amount <= 0)
             return MatchmakingResult.Fail(ErrorCodes.InvalidAmount);
+        if (slot.Private is { } priv && priv.ServerRemovals.Contains(a.PlayerId))
+            return MatchmakingResult.Fail(PrivateEntryCodes.EntryNotAllowed);
 
-        var request = new TopUpRequest(a.TableId, a.Seat, amount, key);
+        var request = new TopUpRequest(a.TableId, a.Seat, amount, key) { PrivateTable = slot.IsPrivate };
         if (_pendingRebuys.TryGetValue(key, out var pending))
             return PendingOutcome(slot, request, pending);
         if (await _s.Wallet.FindTopUpAsync(request).ConfigureAwait(false) is { } recorded)
@@ -1056,7 +1115,8 @@ public sealed class Matchmaker : IAsyncDisposable
                 "guardado para a repetição (C3)", request.IdempotencyKey, request.Amount, request.Seat, slot.Id, what, refusal);
             return;
         }
-        var retention = new Retention(request, refusal);
+        var retainedUser = slot.Seats[request.Seat] is Human hh ? hh.Player.UserId : null;
+        var retention = new Retention(request, refusal, retainedUser);
         slot.Retained[request.Seat] = retention;
         WatchHeld(slot, request.Seat, retention, request.IdempotencyKey);
         Interlocked.Increment(ref _retained);
@@ -1171,6 +1231,9 @@ public sealed class Matchmaker : IAsyncDisposable
             {
                 switch (update.Events[i])
                 {
+                    case HandStarted:
+                        CancelStallTimer(slot);
+                        break;
                     case PlayerSeated s:
                         slot.PendingBuyIns.Remove(s.Seat);
                         break;
@@ -1257,6 +1320,15 @@ public sealed class Matchmaker : IAsyncDisposable
             case Human h:
                 slot.Seats[p.Seat] = h with { Left = true };
                 var user = h.Player.UserId;
+                if (slot.Private is { Started: true } priv
+                    && slot.Closing
+                    && p.Reason == Limiar.Engine.Table.RemovalReason.Left
+                    && !priv.LeftBeforeEnd.Contains(p.PlayerId)
+                    && !priv.ServerRemovals.Contains(p.PlayerId)
+                    && Guid.TryParseExact(user, "D", out var account))
+                {
+                    priv.Returned[account] = paid;
+                }
                 var assignment = _s.Registry.TryGetSeat(user, out var a) && a.TableId == slot.Id && a.Seat == p.Seat
                     ? a
                     : new SeatAssignment(user, h.Player.DisplayName, slot.Id, slot.Room.Tier, p.Seat, p.PlayerId);
@@ -1279,13 +1351,13 @@ public sealed class Matchmaker : IAsyncDisposable
         // O espelho do escrow fica até lá (P-162): se o escrow da mesa estiver atrasado, a regravação inclui esta linha.
         if (slot.Quarantine.TryGetValue(seat, out var pending))
         {
-            slot.Seats[seat] = new Quarantined(pending.IdempotencyKey);
+            slot.Seats[seat] = new Quarantined(pending.Request.IdempotencyKey, pending.UserId);
             return;
         }
         // Cash-out esperando o estorno de uma recompra incerta (P-94): o mesmo bloqueio.
         if (slot.Retained.TryGetValue(seat, out var retention) && retention.Removal is { } cashOut)
         {
-            slot.Seats[seat] = new Quarantined(cashOut.IdempotencyKey);
+            slot.Seats[seat] = new Quarantined(cashOut.IdempotencyKey, retention.UserId);
             return;
         }
         slot.Escrowed.Remove(seat);
@@ -1359,7 +1431,7 @@ public sealed class Matchmaker : IAsyncDisposable
     /// a quarentena. <paramref name="removal"/>: o assento é de quem a mesa acabou de tirar (o <c>SeatFreed</c> libera);
     /// senão o assento ainda é só do Matchmaker (a mesa não sentou ninguém) e é liberado aqui.
     /// </summary>
-    private async Task RefundAsync(Slot slot, int seat, CashOutRequest request, string what, bool removal = false)
+    private async Task RefundAsync(Slot slot, int seat, CashOutRequest request, string what, bool removal = false, string? userId = null)
     {
         try
         {
@@ -1374,7 +1446,7 @@ public sealed class Matchmaker : IAsyncDisposable
         }
         catch (WalletUnavailableException)
         {
-            Quarantine(slot, seat, request, what, removal);
+            Quarantine(slot, seat, request, what, removal, userId: userId);
         }
     }
 
@@ -1464,11 +1536,22 @@ public sealed class Matchmaker : IAsyncDisposable
     /// regravação dar certo, e espera a rodada da mesa (<see cref="AwaitCatchUp"/>, P-201) em vez de agendar a própria.
     /// </summary>
     private void Quarantine(Slot slot, int seat, CashOutRequest request, string what, bool removal = false,
-        bool refund = false, bool atEscrow = false, long tableAmount = 0, bool awaitCatchUp = false)
+        bool refund = false, bool atEscrow = false, long tableAmount = 0, bool awaitCatchUp = false, string? userId = null)
     {
-        slot.Quarantine[seat] = request;
-        WatchHeld(slot, seat, request, request.IdempotencyKey);
-        if (!removal || slot.Seats[seat] is Quarantined) slot.Seats[seat] = new Quarantined(request.IdempotencyKey);
+        userId ??= request.Reverts?.Owner.UserId ?? (slot.Seats[seat] switch
+        {
+            Human h => h.Player.UserId,
+            Reserved r => r.Player.UserId,
+            Quarantined q => q.UserId,
+            _ => null,
+        });
+        if (slot.Quarantine.TryGetValue(seat, out var prev))
+            UntrackQuarantine(prev.UserId);
+        var entry = new QuarantineEntry(request, userId);
+        slot.Quarantine[seat] = entry;
+        TrackQuarantine(userId);
+        WatchHeld(slot, seat, entry, request.IdempotencyKey);
+        if (!removal || slot.Seats[seat] is Quarantined) slot.Seats[seat] = new Quarantined(request.IdempotencyKey, userId);
         Interlocked.Increment(ref _quarantined);
         _log.LogCritical(
             "Matchmaker: {What} {Key} de {Amount} sem resposta da carteira; assento {Seat} da mesa {TableId} em quarentena, " +
@@ -1551,8 +1634,11 @@ public sealed class Matchmaker : IAsyncDisposable
             return;
         }
         Interlocked.Decrement(ref _quarantined);
-        if (slot is not null && slot.Quarantine.TryGetValue(job.Seat, out var k) && k.IdempotencyKey == key)
+        if (slot is not null && slot.Quarantine.TryGetValue(job.Seat, out var k) && k.Request.IdempotencyKey == key)
+        {
             slot.Quarantine.Remove(job.Seat);
+            UntrackQuarantine(k.UserId);
+        }
 
         if (!r.Ok && r.Code != ErrorCodes.NotSeated)
         {
@@ -1895,6 +1981,8 @@ public sealed class Matchmaker : IAsyncDisposable
     /// <summary>Recompra dos bots abaixo de 30% do buy-in (02 §6), depois de gravar o fim de mão.</summary>
     private async Task BotRebuysAsync(Slot slot, PotsAwarded awarded, long handNumber)
     {
+        if (slot.IsPrivate)
+            return; // 03 §3.12.6: bot vivo nunca recompra na mesa privada
         var fraction = _s.Economy.House.BotRebuyBelowFraction;
         foreach (var s in awarded.Stacks)
         {
@@ -1942,7 +2030,7 @@ public sealed class Matchmaker : IAsyncDisposable
         var diff = ledgerNet - expected;
         var sums = new HashSet<long> { 0 };
         foreach (var q in slot.Quarantine.Values)
-            Add(q.Amount);
+            Add(q.Request.Amount);
         foreach (var r in slot.Retained.Values)
         {
             if (r.Removal is { } cashOut) diff -= cashOut.Amount;
@@ -2054,6 +2142,8 @@ public sealed class Matchmaker : IAsyncDisposable
         slot.Closing = true;
         slot.FillTimer?.Dispose();
         slot.FillTimer = null;
+        CancelStallTimer(slot);
+        if (slot.Private is { } priv) priv.EndReason ??= PrivateEndReason.Stopped;
         Interlocked.Increment(ref _suspendedTables);
         IntegrityLog.TableSuspended(_log, trigger, slot.Id);
         _listener.OnTableSuspended(slot.Id); // antes do drain: o aviso chega antes do PlayerRemoved (P-151)
@@ -2149,6 +2239,11 @@ public sealed class Matchmaker : IAsyncDisposable
     /// </summary>
     private async Task ReviewAsync(Slot slot)
     {
+        if (slot.IsPrivate)
+        {
+            await ReviewPrivateAsync(slot).ConfigureAwait(false);
+            return;
+        }
         if (slot.Closing)
         {
             if (slot.Seats.All(o => o is null))
@@ -2177,13 +2272,22 @@ public sealed class Matchmaker : IAsyncDisposable
     {
         if (slot.Stalled)
             return false; // P-08: o preenchimento volta quando a mesa responder (OnTableBackAsync)
+        var priv = slot.Private;
+        string? privateBotName = null;
+        if (priv is not null)
+        {
+            if (priv.BotsUsed >= priv.MaxTotalBots
+                || slot.Seats.Count(o => o is Bot { Left: false }) >= MaxSimultaneousPrivateBots
+                || !priv.BotNames.TryPeek(out privateBotName))
+                return false;
+        }
         if (await ConfirmLeaseAsync().ConfigureAwait(false) is not { } lease)
         {
             RetryFill(slot);
             return false;
         }
         var room = slot.Room;
-        var buyIn = BotBuyIn(room);
+        var buyIn = priv is not null ? room.MinBuyIn : BotBuyIn(room);
         var profile = BotProfilePicker.Pick(_s.Rng, _s.BotProfileWeights);
         var playerId = NewPlayerId(slot);
         slot.Seats[seat] = new Bot(playerId, buyIn, Left: false);
@@ -2224,7 +2328,8 @@ public sealed class Matchmaker : IAsyncDisposable
             return false;
         }
 
-        _s.Names.Assign(slot.Id, playerId, accountName: null);
+        if (priv is not null) _s.Names.AssignPrivate(slot.Id, playerId, privateBotName!);
+        else _s.Names.Assign(slot.Id, playerId, accountName: null);
         var (sit, _) = await AskTableAsync(slot, "entrada do bot",
             claim => slot.Actor.SeatBotAsync(seat, playerId, buyIn, profile, claim)).ConfigureAwait(false);
         if (sit is not { Ok: true })
@@ -2235,6 +2340,11 @@ public sealed class Matchmaker : IAsyncDisposable
             return false;
         }
 
+        if (priv is not null)
+        {
+            priv.BotNames.Dequeue();
+            priv.BotsUsed++;
+        }
         slot.PendingBuyIns[seat] = buyIn;
         slot.Escrowed[seat] = [(0, buyIn)];
         _s.Registry.SetSeat(slot.Id, new RegisteredSeat(seat, playerId, IsBot: true, UserId: null, DisplayName: null));
@@ -2278,6 +2388,7 @@ public sealed class Matchmaker : IAsyncDisposable
         if (!_tables.Remove(slot.Id))
             return;
         slot.FillTimer?.Dispose();
+        CancelStallTimer(slot);
         _s.Registry.RemoveTable(slot.Id);
         _s.Names.RemoveTable(slot.Id);
         // A mesa está vazia, então encerrar não mexe em fichas; se ela não esvaziar a fila no prazo (P-08), termina fora do laço.
@@ -2294,6 +2405,7 @@ public sealed class Matchmaker : IAsyncDisposable
         _log.LogInformation("Matchmaker: mesa {TableId} encerrada", slot.Id);
         if (slot.SuspendedBy is not null)
             await AuditClosedAsync(slot).ConfigureAwait(false);
+        NotifyPrivateEnded(slot);
     }
 
     // ---------------------------------------------------------------- espera limitada na mesa (P-08, SEC-T8-04)
@@ -2431,8 +2543,11 @@ public sealed class Matchmaker : IAsyncDisposable
     /// <summary>Assento separado para um humano (buy-in em curso ou vaga do bot que sai para a fila).</summary>
     private sealed record Reserved(MatchmakingPlayer Player, string? Network) : Occupant("");
 
-    /// <summary>Assento bloqueado até o cash-out <paramref name="Key"/> (em quarentena) dar certo (SEC-M4L-01).</summary>
-    private sealed record Quarantined(string Key) : Occupant("");
+    /// <summary>Assento bloqueado até o cash-out <paramref name="Key"/> (em quarentena) dar certo (SEC-M4L-01; UserId para PRV-04/SEC-S1-185).</summary>
+    private sealed record Quarantined(string Key, string? UserId = null) : Occupant("");
+
+    /// <summary>Entrada da quarentena: pedido e conta associada (para <see cref="IsAtAnyTable"/> e <see cref="IsBusy"/>).</summary>
+    private sealed record QuarantineEntry(CashOutRequest Request, string? UserId);
 
     /// <summary>
     /// Cash-out em quarentena. <c>Refund</c>: devolução pelo escrow (04 A7.2); <c>AtEscrow</c>: o valor ainda não foi lido do
@@ -2460,10 +2575,11 @@ public sealed class Matchmaker : IAsyncDisposable
     /// Assento retido por uma recompra incerta esperando o estorno (P-94) e o cash-out que espera, se o jogador saiu
     /// (<c>Removal</c>). O escrow dele acompanha a mesa por delta nos fins de mão (P-146, <see cref="Slot.Escrowed"/>).
     /// </summary>
-    private sealed class Retention(TopUpRequest request, string refusal)
+    private sealed class Retention(TopUpRequest request, string refusal, string? userId = null)
     {
         public TopUpRequest Request { get; } = request;
         public string Refusal { get; } = refusal;
+        public string? UserId { get; } = userId;
         public CashOutRequest? Removal { get; set; }
     }
 
@@ -2508,7 +2624,12 @@ public sealed class Matchmaker : IAsyncDisposable
         public string? SuspendedBy { get; set; }
 
         /// <summary>Assento → cash-out (ou estorno) em quarentena (SEC-M4L-01); o valor entra na conferência do ledger (P-181).</summary>
-        public Dictionary<int, CashOutRequest> Quarantine { get; } = [];
+        public Dictionary<int, QuarantineEntry> Quarantine { get; } = [];
+
+        /// <summary>Estado da partida privada (03 §3.12), ou <c>null</c> para mesa pública.</summary>
+        public PrivateState? Private { get; init; }
+
+        public bool IsPrivate => Private is not null;
 
         /// <summary>Assento → recompra incerta esperando o estorno (P-94).</summary>
         public Dictionary<int, Retention> Retained { get; } = [];

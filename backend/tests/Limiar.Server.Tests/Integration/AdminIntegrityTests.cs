@@ -57,7 +57,7 @@ public sealed class AdminIntegrityTests
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var snap = await res.Content.ReadFromJsonAsync<IntegritySnapshot>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.NotNull(snap);
-        Assert.Equal(new IntegritySnapshot(0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, host.Matchmaker.StartedAtMs, 0), snap);
+        Assert.Equal(new IntegritySnapshot(0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, host.Matchmaker.StartedAtMs, 0, 0, false), snap);
     }
 
     /// <summary>
@@ -76,8 +76,8 @@ public sealed class AdminIntegrityTests
         var names = doc.RootElement.EnumerateObject().Select(p => p.Name).Order().ToArray();
         Assert.Equal(
             new[] { "bootedAtMs", "cashOutRefusals", "cashOutReplays", "conservationViolations", "conservationViolationsActiveTables",
-                    "draining", "ledgerViolations", "longHeldSeats", "quarantinedSeats", "retainedSeats", "suspendedTables", "uncertainBuyIns",
-                    "uncertainRebuys" },
+                    "draining", "ledgerViolations", "longHeldSeats", "privateTables", "privateTablesStopped", "quarantinedSeats",
+                    "retainedSeats", "suspendedTables", "uncertainBuyIns", "uncertainRebuys" },
             names);
         Assert.DoesNotContain("alice", raw, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(host.Table.TableId, raw, StringComparison.Ordinal);
@@ -125,5 +125,45 @@ public sealed class AdminIntegrityTests
         Assert.Equal(during.BootedAtMs, after.BootedAtMs); // mesmo processo
         Assert.Equal(0, after.CashOutRefusals);
         Assert.Equal(0, after.LedgerViolations);
+    }
+
+    /// <summary>PRV-11 (03 §3.12.7): stop e resume das partidas privadas só respondem no loopback e atualizam /admin/integrity.</summary>
+    [Fact]
+    public async Task PRV_11_private_tables_stop_and_resume_require_loopback_and_update_integrity()
+    {
+        await using (var remote = new AppHost(remoteIp: IPAddress.Parse("172.18.0.5")))
+        {
+            foreach (var path in new[] { "/admin/private-tables/stop", "/admin/private-tables/resume" })
+            {
+                var denied = await remote.CreateClient().PostAsync(path, null);
+                Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
+                Assert.Empty(await denied.Content.ReadAsStringAsync());
+            }
+        }
+
+        await using var local = new AppHost(remoteIp: IPAddress.Loopback);
+        var client = local.CreateClient();
+
+        var stop1 = await client.PostAsync("/admin/private-tables/stop", null);
+        Assert.Equal(HttpStatusCode.OK, stop1.StatusCode);
+        var stopBody = await stop1.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(stopBody.GetProperty("stopped").GetBoolean());
+        Assert.Equal(0, stopBody.GetProperty("tables").GetInt32());
+
+        var duringStop = await (await GetAsync(local)).Content.ReadFromJsonAsync<IntegritySnapshot>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.True(duringStop!.PrivateTablesStopped);
+        Assert.Equal(0, duringStop.PrivateTables);
+
+        // Repetir não tem efeito.
+        var stop2 = await client.PostAsync("/admin/private-tables/stop", null);
+        Assert.Equal(HttpStatusCode.OK, stop2.StatusCode);
+
+        var resume = await client.PostAsync("/admin/private-tables/resume", null);
+        Assert.Equal(HttpStatusCode.OK, resume.StatusCode);
+        var resumeBody = await resume.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(resumeBody.GetProperty("stopped").GetBoolean());
+
+        var afterResume = await (await GetAsync(local)).Content.ReadFromJsonAsync<IntegritySnapshot>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.False(afterResume!.PrivateTablesStopped);
     }
 }

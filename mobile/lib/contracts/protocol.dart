@@ -32,6 +32,10 @@ abstract final class ErrorCodes {
   static const String invalidAmount = 'INVALID_AMOUNT';
   static const String rateLimited = 'RATE_LIMITED';
   static const String clientOutdated = 'CLIENT_OUTDATED';
+  static const String entryNotAllowed = 'ENTRY_NOT_ALLOWED';
+  static const String storeAccountRequired = 'STORE_ACCOUNT_REQUIRED';
+  static const String chipDebt = 'CHIP_DEBT';
+  static const String privateLossLimit = 'PRIVATE_LOSS_LIMIT';
   static const String serverDraining = 'SERVER_DRAINING';
 
   static const List<String> all = <String>[
@@ -46,6 +50,10 @@ abstract final class ErrorCodes {
     invalidAmount,
     rateLimited,
     clientOutdated,
+    entryNotAllowed,
+    storeAccountRequired,
+    chipDebt,
+    privateLossLimit,
     serverDraining,
   ];
 }

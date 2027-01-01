@@ -98,7 +98,7 @@ public sealed class TableSubscriptions(
         {
             bool Attach(TableActorState state) => dispatcher.Attach(
                 seat.TableId, seat.PlayerId, connection,
-                () => snapshots.Build(state, table.Tier, seat.Seat, seat.PlayerId));
+                () => snapshots.Build(state, table.Tier, seat.Seat, seat.PlayerId, table.IsPrivate));
             var attached = await (fromClient
                 ? table.Actor.InvokeFromClientAsync(seat.PlayerId, Attach)
                 : table.Actor.InvokeAsync(Attach)).ConfigureAwait(false);

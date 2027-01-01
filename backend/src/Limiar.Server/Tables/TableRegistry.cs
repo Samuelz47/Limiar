@@ -17,6 +17,9 @@ public sealed record RegisteredSeat(int Seat, string PlayerId, bool IsBot, strin
 /// <summary>Uma mesa ativa: o actor e quem o Matchmaker sentou em cada assento (6 posições, <c>null</c> = livre).</summary>
 public sealed record RegisteredTable(string TableId, string Tier, TableActor Actor, ImmutableArray<RegisteredSeat?> Seats)
 {
+    /// <summary>Mesa de partida privada (03 §3.12): fora de tudo o que é público.</summary>
+    public bool IsPrivate { get; init; }
+
     public int Humans => Seats.Count(s => s is { IsBot: false });
     public int Bots => Seats.Count(s => s is { IsBot: true });
 }
@@ -50,18 +53,18 @@ public sealed class TableRegistry
 
     public IReadOnlyList<RegisteredTable> Tables => [.. _tables.Values];
 
-    public int CountTables(string tier) => _tables.Values.Count(t => t.Tier == tier);
+    public int CountTables(string tier) => _tables.Values.Count(t => !t.IsPrivate && t.Tier == tier);
 
-    /// <summary>Assentos ocupados (humanos + bots): é o que o lobby mostra, para não revelar bots (04 A2.1).</summary>
-    public int CountSeated(string tier) => _tables.Values.Where(t => t.Tier == tier).Sum(t => t.Humans + t.Bots);
-    public int CountHumans(string tier) => _tables.Values.Where(t => t.Tier == tier).Sum(t => t.Humans);
+    /// <summary>Assentos ocupados em mesas públicas (humanos + bots): é o que o lobby mostra, para não revelar bots (04 A2.1; 03 §3.12.7).</summary>
+    public int CountSeated(string tier) => _tables.Values.Where(t => !t.IsPrivate && t.Tier == tier).Sum(t => t.Humans + t.Bots);
+    public int CountHumans(string tier) => _tables.Values.Where(t => !t.IsPrivate && t.Tier == tier).Sum(t => t.Humans);
 
-    public int CountBots(string tier) => _tables.Values.Where(t => t.Tier == tier).Sum(t => t.Bots);
+    public int CountBots(string tier) => _tables.Values.Where(t => !t.IsPrivate && t.Tier == tier).Sum(t => t.Bots);
 
     // ------------------------------------------------ escrita (só o Matchmaker)
 
-    internal void AddTable(string tableId, string tier, TableActor actor) =>
-        _tables[tableId] = new RegisteredTable(tableId, tier, actor, [.. new RegisteredSeat?[HandRules.SeatCount]]);
+    internal void AddTable(string tableId, string tier, TableActor actor, bool isPrivate = false) =>
+        _tables[tableId] = new RegisteredTable(tableId, tier, actor, [.. new RegisteredSeat?[HandRules.SeatCount]]) { IsPrivate = isPrivate };
 
     internal void RemoveTable(string tableId)
     {

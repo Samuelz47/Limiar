@@ -121,7 +121,7 @@ public sealed class TableGateway(Matchmaker matchmaker, TableRegistry tables, Sn
     {
         ArgumentNullException.ThrowIfNull(seat);
         if (!tables.TryGetTable(seat.TableId, out var table)) return null;
-        var frame = await snapshots.ReadAsync(table.Actor, table.Tier, seat.Seat, seat.PlayerId).ConfigureAwait(false);
+        var frame = await snapshots.ReadAsync(table.Actor, table.Tier, seat.Seat, seat.PlayerId, table.IsPrivate).ConfigureAwait(false);
         return frame is null ? null : SnapshotBuilder.ToEnvelope(frame);
     }
 

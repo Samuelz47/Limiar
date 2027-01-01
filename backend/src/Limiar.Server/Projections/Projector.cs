@@ -92,7 +92,7 @@ public sealed class Projector
     /// <c>TableSnapshot</c> (03 §3.6) do assento <paramref name="seat"/>: estado completo projetado só para ele. Deve
     /// ser lido na thread da mesa (<c>TableActor.InvokeAsync</c>) para casar com a sequência de frames já enviada.
     /// </summary>
-    public OutboundFrame ProjectSnapshot(TableActorState table, string tier, int seat, long serverTimeMs)
+    public OutboundFrame ProjectSnapshot(TableActorState table, string tier, int seat, long serverTimeMs, bool privateTable = false)
     {
         ArgumentNullException.ThrowIfNull(table);
         ArgumentException.ThrowIfNullOrWhiteSpace(tier);
@@ -128,7 +128,8 @@ public sealed class Projector
                 ? new HandEndingDto(PayoutAt(state.NextHandAtMs), state.NextHandAtMs)
                 : null,
             Results: state.Phase == TablePhase.HandComplete ? Results(hand!.Results) : null,
-            LeaveAfterHand: occupant.LeaveAfterHand);
+            LeaveAfterHand: occupant.LeaveAfterHand,
+            PrivateTable: privateTable ? true : null);
 
         var ctx = new Ctx(table.TableId, state, table.StateVersion, serverTimeMs, hand?.HandId);
         return Frame(new FrameRecipient.Player(seat, occupant.PlayerId), Envelope(ctx, EventTypes.TableSnapshot, payload));

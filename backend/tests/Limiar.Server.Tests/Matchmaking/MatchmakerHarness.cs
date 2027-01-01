@@ -4,6 +4,7 @@ using Limiar.Engine.Betting;
 using Limiar.Engine.Hand;
 using Limiar.Engine.Table;
 using Limiar.Engine.Testing;
+using Limiar.Persistence;
 using Limiar.Server.Config;
 using Limiar.Server.Matchmaking;
 using Limiar.Server.Persistence;
@@ -65,12 +66,16 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
         Func<string>? tableIds = null,
         Func<IEscrowStore, IEscrowStore>? wrapEscrow = null,
         IInstanceLease? lease = null,
-        SeatNames? names = null)
+        SeatNames? names = null,
+        PrivateTableOptions? privateTables = null,
+        Action<InMemoryWalletOptions>? configureWallet = null)
     {
         Clock = new FakeClock(StartMs);
         Names = names ?? new SeatNames(new byte[32]);
         Pg = pg;
-        Wallet = new InMemoryWalletService(Escrow, new InMemoryWalletOptions { InitialBalance = 0 });
+        var walletOptions = new InMemoryWalletOptions { InitialBalance = 0 };
+        configureWallet?.Invoke(walletOptions);
+        Wallet = new InMemoryWalletService(Escrow, walletOptions);
         IWalletService baseWallet = pg is null ? Wallet : pg.Wallet;
         _wallet = new CountingWallet(wrapWallet?.Invoke(baseWallet) ?? baseWallet, _inFlight);
         // Ids de mesa únicos por banco: as chaves de cash-out/bot levam o id da mesa.
@@ -97,7 +102,8 @@ internal sealed class MatchmakerHarness : IAsyncDisposable
             options,
             tableIds ?? (() => $"{tablePrefix}{Interlocked.Increment(ref _tables)}"),
             BuyInNonceFactory: () => Interlocked.Exchange(ref _nextBuyInNonce, null) ?? Guid.NewGuid().ToString("N"),
-            InstanceLease: lease));
+            InstanceLease: lease,
+            PrivateTables: privateTables));
     }
 
     private string? _nextBuyInNonce;
@@ -375,6 +381,8 @@ internal sealed class CountingWallet(IWalletService inner, InFlightCalls inFligh
     public ValueTask<TableLedgerAudit> AuditTableAsync(string tableId, CancellationToken ct = default) => inFlight.Track(inner.AuditTableAsync(tableId, ct));
 
     public ValueTask<WalletResult> BuyInAsync(BuyInRequest request, CancellationToken ct = default) => Count(inner.BuyInAsync(request, ct));
+    public ValueTask<PrivateEntryRefusal?> BuyInGroupAsync(PrivateStart start, string tier, long amount, CancellationToken ct = default) =>
+        inFlight.Track(CountedGroup(inner.BuyInGroupAsync(start, tier, amount, ct)));
     public ValueTask<WalletResult> TopUpAsync(TopUpRequest request, CancellationToken ct = default) => Count(inner.TopUpAsync(request, ct));
     public ValueTask<WalletResult> RevertTopUpAsync(TopUpRequest original, string refusalCode, CancellationToken ct = default) =>
         Count(inner.RevertTopUpAsync(original, refusalCode, ct));
@@ -383,6 +391,12 @@ internal sealed class CountingWallet(IWalletService inner, InFlightCalls inFligh
     private ValueTask<WalletResult> Count(ValueTask<WalletResult> op) => inFlight.Track(Counted(op));
 
     private async ValueTask<WalletResult> Counted(ValueTask<WalletResult> op)
+    {
+        try { return await op.ConfigureAwait(false); }
+        finally { Interlocked.Increment(ref _operations); }
+    }
+
+    private async ValueTask<PrivateEntryRefusal?> CountedGroup(ValueTask<PrivateEntryRefusal?> op)
     {
         try { return await op.ConfigureAwait(false); }
         finally { Interlocked.Increment(ref _operations); }

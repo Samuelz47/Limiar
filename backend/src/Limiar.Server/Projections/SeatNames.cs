@@ -67,6 +67,49 @@ public sealed class SeatNames
     }
 
     /// <summary>
+    /// Nome na mesa privada (03 §3.12.6, C8): caminho próprio, sem tocar no público (<see cref="DisplayNames"/>). Humano
+    /// usa o nick já desempatado (<see cref="ResolvePrivateHumanNames"/>); bot usa um apelido do elenco privado.
+    /// </summary>
+    internal string AssignPrivate(string tableId, string playerId, string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        var names = _tables.GetValueOrDefault(tableId, ImmutableDictionary<string, string>.Empty);
+        _tables[tableId] = names.SetItem(playerId, name);
+        return name;
+    }
+
+    /// <summary>
+    /// Desempata nicks repetidos na ordem da sala (03 §3.12.6, SEC-S1-184, PRV-21): o segundo ganha <c>_2</c>, o terceiro
+    /// <c>_3</c>, pulando sufixos já usados por outro humano da mesa. Os nomes devolvidos entram no filtro dos bots.
+    /// </summary>
+    internal static string[] ResolvePrivateHumanNames(IReadOnlyList<string> nicknames)
+    {
+        ArgumentNullException.ThrowIfNull(nicknames);
+        var resolved = new string[nicknames.Count];
+        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var allOriginals = new HashSet<string>(nicknames, StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < nicknames.Count; i++)
+        {
+            var baseName = nicknames[i];
+            if (taken.Add(baseName))
+            {
+                resolved[i] = baseName;
+                continue;
+            }
+            var suffix = 2;
+            string candidate;
+            do
+            {
+                candidate = $"{baseName}_{suffix++}";
+            }
+            while (taken.Contains(candidate) || allOriginals.Contains(candidate));
+            taken.Add(candidate);
+            resolved[i] = candidate;
+        }
+        return resolved;
+    }
+
+    /// <summary>
     /// Nome que não está em uso em <b>nenhuma</b> mesa (o mesmo nome em duas mesas ao mesmo tempo denunciaria o bot). Elenco
     /// esgotado: sorteio do gerador.
     /// </summary>
