@@ -209,17 +209,24 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
   RoomLinkEntry? _previewRequested;
   Timer? _poll;
 
-  bool get _foreground =>
-      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+  bool get _foreground {
+    final status = WidgetsBinding.instance.lifecycleState;
+    return status == null || status == AppLifecycleState.resumed;
+  }
 
-  void _scheduleRefresh(RoomState next) {
+  void _scheduleRefresh(RoomState next, {bool retry = false}) {
     _poll?.cancel();
     final room = next.room?.value;
     if (!_foreground ||
         !next.ready ||
         !next.idle ||
+        next.autoRefreshPaused ||
         room == null ||
         next.invites is AsyncData && next.invites?.value == null) {
+      return;
+    }
+    if (retry && (widget.canHandleBack?.call() ?? true)) {
+      unawaited(store.refresh());
       return;
     }
     _poll = Timer(Duration(milliseconds: room.refreshAfterMs), () {
@@ -240,12 +247,15 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
     lifecycle = AppLifecycleListener(
       onStateChange: (status) {
         _poll?.cancel();
-        if (status == AppLifecycleState.resumed) reload();
+        if (status == AppLifecycleState.resumed && !state.autoRefreshPaused) {
+          reload();
+        }
       },
     );
     scheduleMicrotask(() async {
       if (!mounted || !_foreground) return;
-      if (state.pendingEntry == null || !state.confirmedOutside) {
+      if (!state.autoRefreshPaused &&
+          (state.pendingEntry == null || !state.confirmedOutside)) {
         await store.refresh();
       }
       if (!mounted) return;
@@ -482,7 +492,13 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
   @override
   Widget build(BuildContext context) {
     ref.listen(roomStoreProvider, (previous, next) {
-      _scheduleRefresh(next);
+      _scheduleRefresh(
+        next,
+        retry:
+            previous?.retryPending == true &&
+            !next.retryPending &&
+            next.readError != null,
+      );
       final before = previous?.room?.value;
       final after = next.room?.value;
       if (before != null &&

@@ -45,13 +45,13 @@ class WaitingRoom {
     final host = _required<bool>(data, 'youAreHost');
     final delay = _required<int>(data, 'refreshAfterMs');
     final blocked = _required<int>(data, 'blockedPresent');
-    if (delay <= 0 || blocked < 0) throw _malformed;
+    if (blocked < 0) throw _malformed;
     return WaitingRoom(
       roomId: _required(data, 'roomId'),
       youAreHost: host,
       yourMemberId: _required(data, 'yourMemberId'),
       version: _required(data, 'version'),
-      refreshAfterMs: delay,
+      refreshAfterMs: delay.clamp(2000, 60000),
       blockedPresent: blocked,
       tier: _required(data, 'tier'),
       buyIn: _required(data, 'buyIn'),

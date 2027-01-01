@@ -62,6 +62,7 @@ class RoomState {
     this.reading = false,
     this.room,
     this.readError,
+    this.retryPending = false,
     this.link,
     this.invites,
     this.pendingEntry,
@@ -84,6 +85,10 @@ class RoomState {
   /// Null antes de consultar. AsyncData(null): não estou em sala.
   final AsyncValue<WaitingRoom?>? room;
   final RoomException? readError;
+  final bool retryPending;
+
+  bool get autoRefreshPaused =>
+      retryPending || readError?.failure == RoomFailure.sessionUnavailable;
 
   bool get confirmedOutside =>
       room is AsyncData<WaitingRoom?> &&
@@ -121,6 +126,7 @@ class RoomState {
     bool? reading,
     AsyncValue<WaitingRoom?>? room,
     RoomException? Function()? readError,
+    bool? retryPending,
     RoomLink? Function()? link,
     AsyncValue<List<RoomInvite>?>? invites,
     RoomEntry? Function()? pendingEntry,
@@ -133,6 +139,7 @@ class RoomState {
     busy: busy ?? this.busy,
     reading: reading ?? this.reading,
     room: room ?? this.room,
+    retryPending: retryPending ?? this.retryPending,
     readError: readError == null ? this.readError : readError(),
     link: link == null ? this.link : link(),
     invites: invites ?? this.invites,
@@ -151,6 +158,34 @@ class RoomStore extends Notifier<RoomState> {
   RoomServices? _services;
   AccountOwner? _owner;
   Object? _operation;
+  Timer? _retry;
+  int? _retryMs;
+
+  void _resetRetry() {
+    _retry?.cancel();
+    _retryMs = null;
+  }
+
+  // O prazo sobrevive à troca de tela. Só a tela visível inicia a leitura.
+  bool _backOff(RoomFailure failure) {
+    _retry?.cancel();
+    final room = state.room?.value;
+    final int delay;
+    if (failure == RoomFailure.rateLimited) {
+      delay = 60000;
+    } else if (room == null ||
+        failure == RoomFailure.sessionUnavailable ||
+        failure == RoomFailure.disabled) {
+      return false;
+    } else {
+      delay = (2 * (_retryMs ?? room.refreshAfterMs)).clamp(2000, 60000);
+    }
+    _retryMs = delay;
+    _retry = Timer(Duration(milliseconds: delay), () {
+      state = state.copyWith(retryPending: false);
+    });
+    return true;
+  }
 
   Future<void>? _invitesRead;
   bool _invitesAgain = false;
@@ -160,6 +195,7 @@ class RoomStore extends Notifier<RoomState> {
 
   @override
   RoomState build() {
+    _resetRetry();
     final services = _services = ref.watch(roomServicesProvider);
     _operation = null;
     _invitesRead = null;
@@ -168,6 +204,7 @@ class RoomStore extends Notifier<RoomState> {
     if (services == null) return const RoomState();
     services.account.addListener(_syncAccess);
     ref.onDispose(() {
+      _resetRetry();
       _operation = null;
       _epoch = Object();
       services.account.removeListener(_syncAccess);
@@ -181,6 +218,7 @@ class RoomStore extends Notifier<RoomState> {
     final changed = _owner != null && _owner != owner;
     _owner = owner;
     if (changed || account.blocked) {
+      _resetRetry();
       _operation = null;
       _invitesRead = null;
       _epoch = Object();
@@ -282,9 +320,12 @@ class RoomStore extends Notifier<RoomState> {
 
   /// Na abertura a frio, confere a sala atual antes de navegar por um link externo.
   /// Nunca consulta o código do link nessa leitura.
-  bool waitForCurrentRoom() {
+  bool waitForCurrentRoom({bool retryOnError = false}) {
     if (!state.deferSystemLink) return false;
-    if (state.room == null && state.idle && state.ready) {
+    if ((state.room == null || retryOnError && state.room is AsyncError) &&
+        state.idle &&
+        state.ready &&
+        !state.autoRefreshPaused) {
       unawaited(refresh());
     }
     return true;
@@ -382,7 +423,9 @@ class RoomStore extends Notifier<RoomState> {
         room.version < before.version) {
       return;
     }
+    _resetRetry();
     state = state.copyWith(
+      retryPending: false,
       room: AsyncData(room),
       readError: () => null,
       link: () => room?.link,
@@ -406,6 +449,7 @@ class RoomStore extends Notifier<RoomState> {
         state = state.copyWith(
           room: state.room?.value == null ? AsyncError(error, stack) : null,
           readError: () => error,
+          retryPending: _backOff(error.failure),
           invites: error.failure == RoomFailure.disabled
               ? const AsyncData(null)
               : null,

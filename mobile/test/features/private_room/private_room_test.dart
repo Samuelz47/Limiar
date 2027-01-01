@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:limiar/core/auth/rest_client.dart';
 import 'package:limiar/core/push/push_store.dart';
+import 'package:limiar/core/social/account_scope.dart';
 import 'package:limiar/core/social/room_links.dart';
 import 'package:limiar/core/social/room_store.dart';
 import 'package:limiar/core/social/social_store.dart';
@@ -89,8 +90,11 @@ void main() {
     bool small = false,
     bool push = false,
     bool enter = true,
+    bool resume = true,
   }) async {
-    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    if (resume) {
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    }
     useScreen(
       t,
       logical: size ?? (small ? const Size(320, 568) : const Size(390, 844)),
@@ -268,6 +272,120 @@ void main() {
       'avatar_owl',
     );
   });
+
+  const currentRoute = 'GET $room/current';
+  for (final (wire, seconds) in [(1, 2), (1 << 54, 60), (86400000, 60)]) {
+    testWidgets('SEC-S1-158: agenda $wire em $seconds segundos', (t) async {
+      rest.defaults[currentRoute] = snapshot({'refreshAfterMs': wire});
+      await open(t);
+      await t.pump(Duration(seconds: seconds - 1));
+      expect(rest.to(currentRoute), hasLength(1));
+      await t.pump(const Duration(seconds: 1));
+      expect(rest.to(currentRoute), hasLength(2));
+    });
+  }
+
+  testWidgets('SEC-S1-160: primeiro quadro sem estado de ciclo de vida', (
+    t,
+  ) async {
+    expect(t.binding.lifecycleState, isNull);
+    rest.defaults[currentRoute] = const RestResponse(200, waiting);
+    await open(t, resume: false);
+    expect(find.text('Sala de espera'), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
+    expect(rest.to(currentRoute), hasLength(2));
+  });
+
+  testWidgets('SEC-S1-159: 429 contínuo respeita 60 s mesmo ao retomar', (
+    t,
+  ) async {
+    rest.on(currentRoute, const RestResponse(200, waiting));
+    rest.defaults[currentRoute] = refusal(429, 'RATE_LIMITED');
+    await open(t);
+    await t.pump(const Duration(seconds: 5));
+    expect(rest.to(currentRoute), hasLength(2));
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await t.pump(const Duration(seconds: 20));
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pump(const Duration(seconds: 39));
+    expect(rest.to(currentRoute), hasLength(2));
+    await t.pump(const Duration(seconds: 1));
+    expect(rest.to(currentRoute), hasLength(3));
+    await t.pump(const Duration(seconds: 59));
+    expect(rest.to(currentRoute), hasLength(3));
+    await tap(t, 'Atualizar');
+    expect(rest.to(currentRoute), hasLength(4));
+  });
+
+  testWidgets('SEC-S1-159: sessão indisponível pausa até atualizar no toque', (
+    t,
+  ) async {
+    rest.defaults[currentRoute] = const RestResponse(200, waiting);
+    await open(t);
+    final unavailable = Completer<RestResponse>();
+    rest.on(currentRoute, unavailable.future);
+    await t.pump(const Duration(seconds: 5));
+    unavailable.completeError(
+      const CallException(CallFailure.sessionUnavailable),
+    );
+    await t.pumpAndSettle();
+    await t.pump(const Duration(minutes: 2));
+    expect(rest.to(currentRoute), hasLength(2));
+    await tap(t, 'Atualizar');
+    expect(rest.to(currentRoute), hasLength(3));
+  });
+
+  testWidgets('SEC-S1-159: 500 dobra até 60 s e sucesso restaura o intervalo', (
+    t,
+  ) async {
+    rest.on(currentRoute, const RestResponse(200, waiting));
+    for (var i = 0; i < 5; i++) {
+      rest.on(currentRoute, refusal(500, 'ERROR'));
+    }
+    rest.defaults[currentRoute] = const RestResponse(200, waiting);
+    await open(t);
+    var calls = 1;
+    for (final seconds in [5, 10, 20, 40, 60, 60, 5]) {
+      await t.pump(Duration(seconds: seconds - 1));
+      expect(rest.to(currentRoute), hasLength(calls));
+      await t.pump(const Duration(seconds: 1));
+      expect(rest.to(currentRoute), hasLength(++calls));
+    }
+  });
+
+  for (final action in ['Bloquear', 'Denunciar', 'Tirar da sala']) {
+    testWidgets('SEC-S1-162: $action preserva alvo após reordenação', (
+      t,
+    ) async {
+      final people = [
+        ...waiting['members']! as List<Object?>,
+        {'memberId': 'm3', 'nickname': 'Sol', 'isHost': false},
+      ];
+      rest.on(currentRoute, snapshot({'members': people}));
+      rest.defaults[currentRoute] = snapshot({
+        'version': 2,
+        'members': people.reversed.toList(),
+      });
+      final (route, confirm) = switch (action) {
+        'Bloquear' => ('POST /api/friends/blocks', 'Bloquear'),
+        'Denunciar' => ('POST /api/friends/reports', 'Assédio'),
+        _ => ('POST $room/kick', 'Tirar'),
+      };
+      rest.on(route, const RestResponse(204, null));
+      await open(t);
+      await t.tap(find.byType(OptionsButton).last);
+      await t.pumpAndSettle();
+      await t.pump(const Duration(seconds: 5));
+      await t.pumpAndSettle();
+      expect(rest.to(currentRoute), hasLength(2));
+      await tap(t, action);
+      await tap(t, confirm);
+      expect(
+        (rest.to(route).single.body! as Map<String, dynamic>)['memberId'],
+        'm3',
+      );
+    });
+  }
 
   testWidgets('intervalo do servidor, sem sobreposição, pausa e volta', (
     t,

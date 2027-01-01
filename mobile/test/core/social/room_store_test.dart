@@ -444,12 +444,72 @@ void main() {
     expect(failure(), RoomFailure.network);
   });
 
+  for (final (received, expected) in [
+    (0, 2000),
+    (1, 2000),
+    (1 << 54, 60000),
+    (86400000, 60000),
+  ]) {
+    test('SEC-S1-158: limita intervalo $received antes de Duration', () {
+      final data = WaitingRoom.fromJson(_json()..['refreshAfterMs'] = received);
+      expect(data.refreshAfterMs, expected);
+    });
+  }
+  test(
+    'SEC-S1-162: leitura atrasada depois de sair não restaura sala',
+    () async {
+      await rig.enter();
+      final slow = Completer<RestResponse>();
+      rig.rest
+        ..on('POST $_room', RestResponse(201, _json()))
+        ..on('GET $_room/current', slow.future)
+        ..on('POST $_room/leave', _noContent);
+      await store.create();
+      final reading = store.refresh();
+      await pump();
+      expect(rig.rest.to('GET $_room/current'), hasLength(1));
+      expect(await store.leave(), isTrue);
+      slow.complete(RestResponse(200, _json()));
+      await reading;
+      expect(state().confirmedOutside, isTrue);
+    },
+  );
+  test(
+    'SEC-S1-162: participante descarta link e erros de current preservam sala',
+    () async {
+      await rig.enter();
+      const route = 'GET $_room/current';
+      rig.rest.on(
+        route,
+        RestResponse(
+          200,
+          _json(host: false)..['link'] = {'code': _code, 'expiresAt': 9},
+        ),
+      );
+      await store.refresh();
+      expect(state().room!.requireValue!.link, isNull);
+      expect(state().link, isNull);
+      final before = state().room;
+      for (final (response, error) in [
+        (refusal(503, 'ROOM_BUSY'), RoomFailure.roomBusy),
+        (refusal(503, 'ROOMS_FULL'), RoomFailure.roomsFull),
+        (const RestResponse(200, {'members': false}), RoomFailure.server),
+      ]) {
+        rig.rest.on(route, response);
+        await store.refresh();
+        expect(state().readError?.failure, error);
+        expect(state().room, same(before));
+        expect(state().confirmedOutside, isFalse);
+      }
+    },
+  );
+
   test('resposta fora do contrato é recusada', () {
     for (final broken in <Object?>[
       null,
       <Object?>[],
       _json()..remove('yourMemberId'),
-      _json()..['refreshAfterMs'] = 0,
+      _json()..['refreshAfterMs'] = '5',
       _json()..remove('canStart'),
       _json()..['minHumans'] = '4',
       _json()..['members'] = [<String, Object?>{}],
