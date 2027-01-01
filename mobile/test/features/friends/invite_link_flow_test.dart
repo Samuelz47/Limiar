@@ -94,6 +94,7 @@ class _FakeSocialAndRoomServer extends FakeSocialServer {
   bool roomsEnabled = true;
   int failInvites = 0;
   bool offline = false;
+  int currentCalls = 0;
   int invitesCalls = 0;
   int previewCalls = 0;
   int joinCalls = 0;
@@ -120,6 +121,7 @@ class _FakeSocialAndRoomServer extends FakeSocialServer {
       requests.add(r);
       if (!enabled || !roomsEnabled) return const RestResponse(404, null);
       if (r.path == '/api/rooms/private/current') {
+        currentCalls++;
         if (offline) throw const RestNetworkException('offline');
         return currentRoom == null
             ? const RestResponse(404, <String, dynamic>{
@@ -455,6 +457,54 @@ void main() {
     expect(server.previewCalls, 0);
     expect(server.joinCalls, 0);
   });
+
+  for (final newLink in [true, false]) {
+    testWidgets('SEC-S1-161: tenta current uma vez após erro, novo link $newLink', (tester) async {
+      await setup(tester, initialLink: _roomLink1);
+      server.offline = true;
+      await pumpFlow(tester);
+      expect(server.currentCalls, 1);
+      expect(find.text('Confirmar entrada'), findsNothing);
+      server.offline = false;
+      if (newLink) {
+        links.emit(_roomLink2);
+      } else {
+        await tester.tap(find.text('Loja'));
+        await settle(tester);
+        await tester.tap(backButton());
+      }
+      await settle(tester);
+      expect(server.currentCalls, 2);
+      expect(find.text('Ver sala'), findsOneWidget);
+      expect(server.previewCalls, 0);
+    });
+  }
+
+  for (final gesture in [true, false]) {
+    testWidgets('SEC-S1-162: link frio com sala, voltar por gesto $gesture', (tester) async {
+      await setup(tester, initialLink: _roomLink2);
+      server.currentRoom = server.activeRoom();
+      await pumpFlow(tester);
+      await tester.tap(find.text('Amigos'));
+      await settle(tester);
+      await tester.tap(find.text('Jogar com amigos'));
+      await settle(tester);
+      expect(find.text('Sala de espera'), findsOneWidget);
+      for (var i = 0; i < 2; i++) {
+        if (gesture) {
+          await tester.binding.handlePopRoute();
+        } else {
+          await tester.tap(backButton());
+        }
+        await settle(tester);
+        expect(find.text('Sala de espera'), findsNothing);
+      }
+      expect(find.text('Jogar com amigos'), findsNothing);
+      expect(find.text('Amigos'), findsOneWidget);
+      expect(server.previewCalls, 0);
+      expect(server.currentRoom, isNotNull);
+    });
+  }
 
   Future<void> pendingRoom(WidgetTester tester) async {
     await setup(tester, initialLink: _roomLink1);
