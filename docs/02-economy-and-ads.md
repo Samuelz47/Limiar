@@ -168,7 +168,7 @@ Regras:
 - Bot com stack < 30% do buy-in inicial ao fim da mão: faz recompra até o buy-in inicial (lançado como `bot_rebuy` contra a `house`).
 - Quando o bot sai da mesa, o stack dele volta para a `house` (`bot_cashout`).
 - A invariante de conservação inclui a `house` (ver `04`).
-- **Partida privada (D-334, desligada; `03` §3.12):** bot entra com 200 fixos da banca da Novato e **não recompra**. São no máximo 2 por partida, então a banca arrisca no máximo 400 por partida. Ex.: 2 bots entram (−400), um quebra e o outro sai com 200 (+200): a banca perde 200. O resultado diário é medido à parte e avisa o PO acima de um limite.
+- **Partida privada (D-334, desligada; `03` §3.12):** bot entra com 200 fixos da banca da Novato e **não recompra**; quebrado, é trocado por outro de 200 entre mãos. São no máximo 4 bots por partida (2 + `MaxBotReplacements`, padrão 2, de 0 a 4), então a banca arrisca no máximo 800 por partida no padrão e 1.200 no teto. Ex.: 4 bots entram (−800), três quebram e o último sai com 200 (+200): a banca perde 600. O resultado diário é medido à parte e avisa o PO acima de um limite (alerta 4815).
 
 ---
 
@@ -184,7 +184,8 @@ Regras:
 | Fraude de fuso horário | Data calculada pelo servidor: `(now() AT TIME ZONE 'UTC')::date` | Banco/API |
 | Farm de contas guest (bônus de cadastro) | Bônus 1× por `device_hash` (SHA-256 de ID do dispositivo + sal do servidor); máx. 3 contas guest por IP/24h | API |
 | Repasse de fichas entre contas (chip dumping) | Não há transferência direta. O Matchmaker não senta na mesma mesa duas contas com mesmo `device_hash` ou mesmo IP /24. Heurística de colusão em `04` | Matchmaker + jobs |
-| Repasse na partida privada (`03` §3.12) | Entrada e recompra de no máximo 200; nunca o mesmo aparelho, mesma rede pode (D-317); registro por par e por dia por 180 dias; sinais só para revisão. Limite de perda ou carência da ficha comprada: pergunta aberta ao PO, exigida antes de ligar para jogadores | Transação da entrada + jobs |
+| Repasse na partida privada (`03` §3.12) | Entrada e recompra de no máximo 200; nunca o mesmo aparelho, mesma rede pode (D-317); registro por par e por dia por 180 dias; sinais só para revisão. Ficha comprada vale na hora, e cada conta **perde no máximo 1.200 em 24 h** somando todas as salas (decisão do PO, 2027-01-01). Ex.: 6 entradas de 200 perdidas, a 7ª é recusada até a primeira completar 24 h da saída | Transação da entrada + jobs |
+| Contas repetidas e dívida na partida privada | Só joga conta salva no Google ou na Apple e sem dívida de fichas. O convidado espera na sala e pode salvar a conta ali | Transação da entrada |
 | Corrida na compra | Transação `SERIALIZABLE` ou `UPDATE wallets SET balance = balance − $p WHERE user_id=$u AND balance ≥ $p` (checa linhas afetadas) | Banco |
 | Saldo negativo | `CHECK (balance >= 0)` | Banco |
 | Recibo falso, repetido ou de outra conta; reembolso depois de gastar; repasse de ficha comprada | §8.5 a §8.7 | API + banco + jobs |
@@ -513,4 +514,4 @@ Na tela de compra, antes do botão: quantidade e preço da loja; "Fichas são vi
 | 2026-12-27 | D-259 | §8.6.3 (nova): crédito manual na conta errada (P-662); o que ela já gastou vira dívida dela, sem contar como reembolso repetido | Backend & Engine Dev (decisão do PO) |
 | 2026-12-27 | D-265 | §8.8: CPF ou CNPJ e endereço do vendedor saem da tela de compra e ficam nos Termos, a um toque (P-795) | Orquestrador (decisão do PO) |
 | 2026-12-30 | D-300 | §4: entram as mesas Jade (Comum, 2.500) e Nascente (Rara, 6.000); os avatares Dragão e Fênix saem de venda, sem reembolso e sem mexer na posse | Game Designer & Economista (decisão do PO) |
-| 2027-01-01 | D-334 | §6 e §7: partida privada (desligada), bots com 200 e sem recompra, medição à parte e linha de repasse; contrato em `03` §3.12 | Dev Full Stack (padrões do Orquestrador; Game Designer confere) |
+| 2027-01-01 | D-334 | §6 e §7: partida privada (desligada), limite de perda de 1.200 em 24 h e conta salva (decisões do PO), bots com 200, sem recompra e com cota de trocas, medição à parte e linha de repasse; contrato em `03` §3.12 | Dev Full Stack (padrões do Orquestrador; Game Designer confere) |
