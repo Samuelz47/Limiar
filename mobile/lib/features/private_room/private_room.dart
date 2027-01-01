@@ -217,7 +217,7 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
     final room = next.room?.value;
     if (!_foreground ||
         !next.ready ||
-        next.busy ||
+        !next.idle ||
         room == null ||
         next.invites is AsyncData && next.invites?.value == null) {
       return;
@@ -376,12 +376,12 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
     return ok;
   }
 
-  /// Espera a ação da sala em andamento, porque o store recusa outra enquanto isso.
+  /// A prévia do QR espera a leitura iniciada ao voltar da câmera.
   Future<void> idle() async {
-    if (!state.busy) return;
+    if (state.idle) return;
     final done = Completer<void>();
     final watch = ref.listenManual(roomStoreProvider, (_, next) {
-      if (!next.busy && !done.isCompleted) done.complete();
+      if (next.idle && !done.isCompleted) done.complete();
     });
     await done.future;
     watch.close();

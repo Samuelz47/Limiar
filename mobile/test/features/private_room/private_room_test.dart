@@ -238,6 +238,37 @@ void main() {
     }
   }
 
+  testWidgets('mesma versão atualiza bloqueados, nick e avatar', (t) async {
+    const current = 'GET $room/current';
+    rest.on(current, const RestResponse(200, waiting));
+    rest.on(
+      current,
+      snapshot({
+        'blockedPresent': 1,
+        'members': [
+          (waiting['members']! as List<Object?>).first,
+          {
+            'memberId': 'm2',
+            'nickname': 'Sol',
+            'avatarSku': 'avatar_owl',
+            'isHost': false,
+          },
+        ],
+      }),
+    );
+    await open(t);
+    expect(find.text('Luna'), findsOneWidget);
+    expect(find.textContaining('você bloqueou'), findsNothing);
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
+    expect(find.textContaining('você bloqueou'), findsOneWidget);
+    expect(find.text('Luna'), findsNothing);
+    expect(
+      t.widget<PersonRow>(find.widgetWithText(PersonRow, 'Sol')).avatarSku,
+      'avatar_owl',
+    );
+  });
+
   testWidgets('intervalo do servidor, sem sobreposição, pausa e volta', (
     t,
   ) async {

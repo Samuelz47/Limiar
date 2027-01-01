@@ -163,7 +163,13 @@ void main() {
           'POST $_room/link',
           const RestResponse(200, {'code': _code, 'expiresAt': 7}),
         )
-        ..on('GET $_room/current', RestResponse(200, _json()))
+        ..on(
+          'GET $_room/current',
+          RestResponse(200, {
+            ..._json(version: 4),
+            'link': {'code': _code, 'expiresAt': 7},
+          }),
+        )
         ..on(
           'GET $_room/current',
           RestResponse(200, _json(host: false, version: 5)),
@@ -344,9 +350,9 @@ void main() {
     expect(now.ready, isTrue);
   });
 
-  test('ignora versão repetida ou anterior somente na mesma sala', () async {
+  test('ignora só versão menor na mesma sala', () async {
     await rig.enter();
-    for (final version in [3, 3, 2]) {
+    for (final version in [3, 2]) {
       rig.rest.on(
         'GET $_room/current',
         RestResponse(200, _json(version: version)),
@@ -356,11 +362,34 @@ void main() {
     final first = state().room;
     await store.refresh();
     expect(state().room, same(first));
-    await store.refresh();
-    expect(state().room, same(first));
     rig.rest.on('GET $_room/current', RestResponse(200, _json(id: 'outra')));
     await store.refresh();
     expect(state().room!.requireValue!.roomId, 'outra');
+  });
+
+  test('current antigo não desfaz troca de link com a mesma versão', () async {
+    await rig.enter();
+    final delayed = Completer<RestResponse>();
+    rig.rest
+      ..on('POST $_room', RestResponse(201, _json()))
+      ..on('GET $_room/current', delayed.future)
+      ..on(
+        'POST $_room/link',
+        const RestResponse(200, {'code': _code, 'expiresAt': 7}),
+      )
+      ..on('GET $_room/current', RestResponse(200, _json()));
+    await store.create();
+    final reading = store.refresh();
+    await pump();
+    expect(rig.rest.to('GET $_room/current'), hasLength(1));
+    expect((await store.createLink())?.code, _code);
+    delayed.complete(RestResponse(200, _json()));
+    await reading;
+    expect(state().link?.code, _code);
+    expect(state().readError, isNull);
+    // Uma leitura iniciada depois da ação pode informar que o link expirou.
+    await store.refresh();
+    expect(state().link, isNull);
   });
 
   test('só 404 NOT_FOUND confirma ausência em current', () async {

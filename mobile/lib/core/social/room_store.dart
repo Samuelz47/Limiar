@@ -59,6 +59,7 @@ class RoomState {
   const RoomState({
     this.ready = false,
     this.busy = false,
+    this.reading = false,
     this.room,
     this.readError,
     this.link,
@@ -75,6 +76,10 @@ class RoomState {
 
   /// Uma ação de sala por vez. A leitura dos convites corre à parte.
   final bool busy;
+
+  /// Uma leitura de current pode ser substituída por uma ação do jogador.
+  final bool reading;
+  bool get idle => !busy && !reading;
 
   /// Null antes de consultar. AsyncData(null): não estou em sala.
   final AsyncValue<WaitingRoom?>? room;
@@ -113,6 +118,7 @@ class RoomState {
   RoomState copyWith({
     bool? ready,
     bool? busy,
+    bool? reading,
     AsyncValue<WaitingRoom?>? room,
     RoomException? Function()? readError,
     RoomLink? Function()? link,
@@ -125,6 +131,7 @@ class RoomState {
   }) => RoomState(
     ready: ready ?? this.ready,
     busy: busy ?? this.busy,
+    reading: reading ?? this.reading,
     room: room ?? this.room,
     readError: readError == null ? this.readError : readError(),
     link: link == null ? this.link : link(),
@@ -277,13 +284,13 @@ class RoomStore extends Notifier<RoomState> {
   /// Nunca consulta o código do link nessa leitura.
   bool waitForCurrentRoom() {
     if (!state.deferSystemLink) return false;
-    if (state.room == null && !state.busy && state.ready) {
+    if (state.room == null && state.idle && state.ready) {
       unawaited(refresh());
     }
     return true;
   }
 
-  Future<void> refresh() async => _run(_readRoom);
+  Future<void> refresh() async => _run(_readRoom, reading: true);
 
   Future<bool> leave() => _done((api, isCurrent) async {
     await api.leave();
@@ -372,10 +379,7 @@ class RoomStore extends Notifier<RoomState> {
     if (room != null &&
         before != null &&
         room.roomId == before.roomId &&
-        room.version <= before.version) {
-      if (state.readError != null) {
-        state = state.copyWith(readError: () => null);
-      }
+        room.version < before.version) {
       return;
     }
     state = state.copyWith(
@@ -426,10 +430,18 @@ class RoomStore extends Notifier<RoomState> {
       false;
 
   Future<T?> _run<T>(
-    Future<T> Function(RoomApi, bool Function()) action,
-  ) async {
+    Future<T> Function(RoomApi, bool Function()) action, {
+    bool reading = false,
+  }) async {
     final account = _services?.account;
-    if (account == null || !account.ready || _operation != null) return null;
+    if (account == null ||
+        !account.ready ||
+        state.busy ||
+        (reading && state.reading)) {
+      return null;
+    }
+    // Uma ação assume o lugar da leitura anterior. O token antigo invalida
+    // tanto a resposta quanto o finally dela, mesmo com a mesma versão.
     final owner = account.owner;
     final operation = _operation = Object();
     bool isCurrent() =>
@@ -437,7 +449,11 @@ class RoomStore extends Notifier<RoomState> {
         account.ready &&
         account.owner == owner;
     final api = RoomApi(account.caller(isCurrent));
-    state = state.copyWith(busy: true, actionError: () => null);
+    state = state.copyWith(
+      busy: !reading,
+      reading: reading,
+      actionError: () => null,
+    );
     try {
       final result = await action(api, isCurrent);
       return isCurrent() ? result : null;
@@ -459,7 +475,7 @@ class RoomStore extends Notifier<RoomState> {
     } finally {
       if (identical(_operation, operation)) {
         _operation = null;
-        state = state.copyWith(busy: false);
+        state = state.copyWith(busy: false, reading: false);
       }
     }
   }

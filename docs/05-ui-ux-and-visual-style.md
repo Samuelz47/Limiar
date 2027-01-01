@@ -883,7 +883,7 @@ Em Amigos, **Jogar com amigos** aparece quando as salas estão disponíveis. A s
 
 - **Entrada.** Criar, convidar, consultar um link externo, entrar e sair exigem toque. Antes de aceitar, o jogador vê que a espera não desconta fichas e que todos na sala veem nick e avatar. Se o servidor pedir, há uma segunda confirmação para entrar com alguém bloqueado.
 - **Sala.** A faixa, a entrada, os bots e o mínimo de pessoas vêm da sala (`03` §3.11). “Você” identifica `yourMemberId`. Os demais têm ações de bloquear e denunciar. Só o anfitrião pode tirar alguém, convidar ou ver o link ativo. O aviso de bloqueados mostra a quantidade de `blockedPresent`, sem identificar ninguém.
-- **Atualização.** Com a sala visível em primeiro plano, o app relê `current` no intervalo de `refreshAfterMs`, uma leitura por vez. Na mesma sala, só uma versão maior substitui os dados. Falha na leitura mantém a sala com aviso. “Sala ocupada” permite tentar de novo e “Todas as salas estão ocupadas” orienta a tentar mais tarde.
+- **Atualização.** Com a sala visível em primeiro plano, o app relê `current` no intervalo de `refreshAfterMs`, uma leitura por vez. Na mesma sala, o app descarta versões menores. Com versão igual, atualiza também nick, avatar e a quantidade de bloqueados. Uma ação do jogador invalida a leitura que já estava em andamento. Falha na leitura mantém a sala com aviso. “Sala ocupada” permite tentar de novo e “Todas as salas estão ocupadas” orienta a tentar mais tarde.
 - **Voltar** fecha a parte aberta e permite voltar a Amigos e ao lobby sem sair da sala. Outro link de sala recebido do sistema espera a saída confirmada (`leave` com sucesso ou `current` com `404 NOT_FOUND`). Um `404` vazio indica recurso desligado.
 
 ---
