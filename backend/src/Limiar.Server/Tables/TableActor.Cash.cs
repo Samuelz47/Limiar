@@ -144,10 +144,10 @@ public sealed partial class TableActor
     /// engine é puro e o resultado é descartado.
     /// </summary>
     internal Task<string?> CheckRebuyAsync(int seat, string playerId, long amount, TableClaim? claim = null) =>
-        OnTable(() =>
+        OnTable<string?>(() =>
         {
             if (Owned(seat, playerId) is { } refused) return refused.Code;
-            if (_serverRemovals.Contains(playerId)) return TableError.WrongPhase;
+            if (_serverRemovals.Contains(playerId)) return new TableResult(_current.State, [], TableError.WrongPhase).Code;
             var dryRun = TableEngine.Apply(_current.State, new Rebuy(seat, amount),
                 EngineContext.Create(NoRandomness.Instance, _services.Clock.NowMs));
             return dryRun.Code;

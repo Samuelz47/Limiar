@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Limiar.Bots;
 using Limiar.Engine.Rng;
+using Limiar.Persistence;
 using Limiar.Server.Config;
 using Limiar.Server.Hubs;
 using Limiar.Server.Persistence;
@@ -79,9 +80,11 @@ public static class MatchmakingServiceCollectionExtensions
                 new CryptoRandomSource(),
                 sp.GetRequiredService<IMatchmakingListener>(),
                 options,
-                InstanceLease: sp.GetService<InstanceLock>())); // só com banco (SEC-M4L2-06)
+                InstanceLease: sp.GetService<InstanceLock>(), // só com banco (SEC-M4L2-06)
+                PrivateTables: sp.GetService<PrivateTableOptions>(), // só com a chave ligada (03 §3.12.3)
+                NicknamePolicy: sp.GetService<INicknamePolicy>()));
         });
-        services.TryAddSingleton<IPrivateTables, ClosedPrivateTables>();
+        services.TryAddSingleton<IPrivateTables>(sp => sp.GetRequiredService<Matchmaker>());
         return services;
     }
 }
