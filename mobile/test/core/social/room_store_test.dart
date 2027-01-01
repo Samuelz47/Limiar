@@ -107,6 +107,166 @@ void main() {
     expect(rig.rest.requests, isEmpty);
   });
 
+  group('partida (S1-T7c)', () {
+    Map<String, Object?> round({
+      int version = 2,
+      bool you = false,
+      String id = 's1',
+    }) => {
+      ..._json(version: version),
+      'phase': 'confirming',
+      'start': {
+        'startId': id,
+        'deadline': 99,
+        'youConfirmed': you,
+        'confirmed': [if (you) 'm1'],
+      },
+      'match': null,
+      'notice': null,
+    };
+    Map<String, Object?> notice(int version, {String code = 'X'}) => {
+      ..._json(version: version),
+      'phase': 'waiting',
+      'notice': {'code': code, 'version': version, 'returned': 300},
+    };
+    const current = 'GET $_room/current';
+
+    test('servidor sem os campos novos: tudo nulo', () async {
+      final room = WaitingRoom.fromJson(_json());
+      expect(
+        (room.phase, room.start, room.match, room.notice),
+        (null, null, null, null),
+      );
+      final later = WaitingRoom.fromJson({..._json(), 'phase': 'futura'});
+      expect(later.phase, isNull);
+    });
+
+    test(
+      'começar, confirmar e cancelar mandam só o que a pessoa viu',
+      () async {
+        await rig.enter();
+        rig.rest
+          ..on('POST $_room/start', RestResponse(200, round(you: true)))
+          ..on('POST $_room/start/confirm', RestResponse(200, round(you: true)))
+          ..on('POST $_room/start/cancel', _noContent)
+          ..on(current, RestResponse(200, _json(version: 3)));
+        expect(await store.startMatch(1), isTrue);
+        expect(state().room!.value!.start!.confirmed, {'m1'});
+        expect(await store.confirmStart('s1'), isTrue);
+        expect(await store.cancelStart('s1'), isTrue);
+        expect(state().room!.value!.start, isNull);
+        expect(rig.rest.to('POST $_room/start').single.body, {'version': 1});
+        for (final route in ['confirm', 'cancel']) {
+          expect(rig.rest.to('POST $_room/start/$route').single.body, {
+            'startId': 's1',
+          });
+        }
+      },
+    );
+
+    test('recusas: as da sala releem, as da pessoa guardam o código', () async {
+      await rig.enter();
+      rig.rest.defaults[current] = RestResponse(200, _json(version: 5));
+      for (final (status, code, expected, reads) in [
+        (409, 'ROOM_CHANGED', RoomFailure.roomChanged, 1),
+        (409, 'START_OVER', RoomFailure.roomChanged, 2),
+        (409, 'NOT_ENOUGH_PEOPLE', RoomFailure.roomChanged, 3),
+        (409, 'MATCH_IN_PROGRESS', RoomFailure.roomChanged, 4),
+        (409, 'START_FAILED', RoomFailure.entryRefused, 4),
+        (402, 'INSUFFICIENT_BALANCE', RoomFailure.entryRefused, 4),
+        (403, 'ENTRY_NOT_ALLOWED', RoomFailure.entryRefused, 4),
+        (403, 'STORE_ACCOUNT_REQUIRED', RoomFailure.entryRefused, 4),
+        (409, 'CHIP_DEBT', RoomFailure.entryRefused, 4),
+        (409, 'PRIVATE_LOSS_LIMIT', RoomFailure.entryRefused, 4),
+        (503, 'NOT_AVAILABLE', RoomFailure.entryRefused, 4),
+        (409, 'SEATED', RoomFailure.seated, 4),
+        (503, 'ROOM_BUSY', RoomFailure.roomBusy, 4),
+      ]) {
+        rig.rest.on('POST $_room/start/confirm', refusal(status, code));
+        expect(await store.confirmStart('s1'), isFalse, reason: code);
+        expect(failure(), expected);
+        expect(state().actionError!.refusal!.code, code);
+        expect(rig.rest.to(current), hasLength(reads), reason: code);
+      }
+    });
+
+    test('limite e horário chegam no aviso, na sala e na recusa', () async {
+      const limit = {'limit': 1200, 'retryAt': 1798797600000};
+      final room = WaitingRoom.fromJson({
+        ..._json(),
+        'phase': 'waiting',
+        'yourEntry': {'code': 'PRIVATE_LOSS_LIMIT', ...limit},
+        'notice': {'code': 'YOUR_LIMIT', 'version': 1, ...limit},
+      });
+      await rig.enter();
+      rig.rest.on(
+        'POST $_room/start/confirm',
+        const RestResponse(409, {
+          'error': {'code': 'PRIVATE_LOSS_LIMIT'},
+          ...limit,
+        }),
+      );
+      expect(await store.confirmStart('s1'), isFalse);
+      for (final r in [
+        room.yourEntry!,
+        room.notice!,
+        state().actionError!.refusal!,
+      ]) {
+        expect((r.limit, r.retryAt), (1200, 1798797600000), reason: r.code);
+      }
+      expect(WaitingRoom.fromJson(_json()).yourEntry, isNull);
+    });
+
+    test('cada versão de aviso sai uma vez, e a antiga não volta', () async {
+      await rig.enter();
+      Future<RoomNotice?> read(Map<String, Object?> json) async {
+        rig.rest.on(current, RestResponse(200, json));
+        await store.refresh();
+        return store.takeNotice();
+      }
+
+      expect((await read(notice(4)))?.returned, 300);
+      expect(await read(notice(4)), isNull);
+      expect(await read(notice(3)), isNull); // versão antiga: descartada
+      expect((await read(notice(6)))?.version, 6);
+      // A volta da mesa esquece a sala, não o que já foi mostrado.
+      store.forgetRoom();
+      expect(state().room, isNull);
+      expect(await read(notice(6)), isNull);
+      expect((await read({...notice(1), 'roomId': 'outra'}))?.version, 1);
+    });
+
+    test('resposta atrasada não republica a sala depois de sentar', () async {
+      await rig.enter();
+      final late = Completer<RestResponse>();
+      rig.rest.on('POST $_room/start/confirm', late.future);
+      final done = store.confirmStart('s1');
+      await pump();
+      store.forgetRoom();
+      late.complete(RestResponse(200, round(you: true)));
+      expect(await done, isFalse);
+      expect(state().room, isNull);
+      expect(state().idle, isTrue);
+    });
+
+    test('LEFT_FOR_TABLE vem no 404 e some na leitura seguinte', () async {
+      await rig.enter();
+      rig.rest
+        ..on(
+          current,
+          const RestResponse(404, {
+            'error': {'code': 'NOT_FOUND', 'reason': 'LEFT_FOR_TABLE'},
+          }),
+        )
+        ..on(current, refusal(404, 'NOT_FOUND'));
+      await store.refresh();
+      expect(state().goneReason, 'LEFT_FOR_TABLE');
+      expect(state().confirmedOutside, isTrue);
+      await store.refresh();
+      expect(state().goneReason, isNull);
+    });
+  });
+
   test('sala: criar, opções, tirar, sair; regras vêm do servidor', () async {
     await rig.enter();
     rig.rest

@@ -18,6 +18,12 @@ enum RoomFailure {
   /// Há na sala alguém que eu bloqueei: entrar pede confirmação.
   blockedPresent,
 
+  /// A sala não é mais a que eu vi: outra versão, outra rodada ou partida em andamento.
+  roomChanged,
+
+  /// O começo ou a minha entrada foi recusada; o motivo está em [RoomException.refusal].
+  entryRefused,
+
   /// Também é a resposta de link ou convite que acabou.
   notFound,
   suspended,
@@ -29,10 +35,13 @@ enum RoomFailure {
 }
 
 class RoomException implements Exception {
-  const RoomException(this.failure, {this.status});
+  const RoomException(this.failure, {this.status, this.refusal});
 
   final RoomFailure failure;
   final int? status;
+
+  /// `error.code` do servidor, com os dados que vieram junto.
+  final RoomRefusal? refusal;
 
   @override
   String toString() => 'RoomException($failure, status: $status)';
@@ -51,11 +60,30 @@ class RoomApi {
       _roomFrom('POST', _room, {'fillWithBots': fillWithBots}, status: 201);
 
   /// Null: não estou em sala nenhuma.
-  Future<WaitingRoom?> current() async {
+  /// `goneReason` diz por que saí, uma vez só (`LEFT_FOR_TABLE`).
+  Future<({WaitingRoom? room, String? goneReason})> current() async {
     final res = await _send('GET', '$_room/current', allowNotFound: true);
-    if (res.status == 404 && res.errorCode == 'NOT_FOUND') return null;
-    return _decode(res, 200, WaitingRoom.fromJson);
+    if (res.status == 404 && res.errorCode == 'NOT_FOUND') {
+      return (room: null, goneReason: _reason(res.json));
+    }
+    return (room: _decode(res, 200, WaitingRoom.fromJson), goneReason: null);
   }
+
+  static String? _reason(Object? json) => switch (json) {
+    {'error': {'reason': final String reason}} => reason,
+    _ => null,
+  };
+
+  /// Abre a rodada e já vale como a minha confirmação (`03` §3.12.2). [version] é a da sala que eu vi.
+  Future<WaitingRoom> start(int version) =>
+      _roomFrom('POST', '$_room/start', {'version': version});
+
+  Future<WaitingRoom> confirmStart(String startId) =>
+      _roomFrom('POST', '$_room/start/confirm', {'startId': startId});
+
+  /// Encerra a rodada para todos.
+  Future<void> cancelStart(String startId) =>
+      _noContent('$_room/start/cancel', {'startId': startId});
 
   Future<WaitingRoom> options({required bool fillWithBots}) =>
       _roomFrom('POST', '$_room/options', {'fillWithBots': fillWithBots});
@@ -178,6 +206,18 @@ class RoomApi {
       (409, 'RULES_REQUIRED') => RoomFailure.rulesRequired,
       (409, 'SAME_DEVICE') => RoomFailure.sameDevice,
       (409, 'BLOCKED_PRESENT') => RoomFailure.blockedPresent,
+      (
+        409,
+        'ROOM_CHANGED' ||
+            'START_OVER' ||
+            'NOT_ENOUGH_PEOPLE' ||
+            'MATCH_IN_PROGRESS',
+      ) =>
+        RoomFailure.roomChanged,
+      (402, 'INSUFFICIENT_BALANCE') ||
+      (403, 'ENTRY_NOT_ALLOWED' || 'STORE_ACCOUNT_REQUIRED') ||
+      (409, 'START_FAILED' || 'CHIP_DEBT' || 'PRIVATE_LOSS_LIMIT') ||
+      (503, 'NOT_AVAILABLE') => RoomFailure.entryRefused,
       (404, 'NOT_FOUND') => RoomFailure.notFound,
       (503, 'ROOM_BUSY') => RoomFailure.roomBusy,
       (503, 'ROOMS_FULL') => RoomFailure.roomsFull,
@@ -185,7 +225,18 @@ class RoomApi {
       (429, _) => RoomFailure.rateLimited,
       (401, _) => RoomFailure.sessionUnavailable,
       _ => RoomFailure.server,
-    }, status: res.status);
+    }, status: res.status, refusal: _refusal(res));
+  }
+
+  static RoomRefusal? _refusal(RestResponse res) {
+    final code = res.errorCode;
+    if (code == null) return null;
+    final body = res.json! as Map<String, dynamic>;
+    return RoomRefusal(
+      code,
+      limit: body['limit'] is int ? body['limit'] as int : null,
+      retryAt: body['retryAt'] is int ? body['retryAt'] as int : null,
+    );
   }
 
   static T _decode<T>(RestResponse res, int status, T Function(Object?) parse) {
