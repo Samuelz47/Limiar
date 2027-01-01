@@ -13,29 +13,35 @@ internal sealed partial class NicknamePolicy : INicknamePolicy
     private static readonly string[] ShortReserved = ["adm", "bot", "mod", "robo", "sistema", "staff", "system"];
 
     private static readonly Regex Brand = new(Pattern("limiar", true), Options);
-    private static readonly Regex Edges = new(string.Join('|', LongReserved.Select(w =>
-        $@"\A{Pattern(w, true)}|{Pattern(w, true)}[0-9]*\z")), Options);
+    private static readonly Regex Edges = new(string.Join('|', LongReserved.Select(word =>
+    {
+        var reserved = Pattern(word, lookalike: true, repeatEdges: true);
+        return $@"\A{reserved}|{reserved}[0-9]*\z";
+    })), Options);
     private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
 
-    private readonly Regex[] _anywhere;
+    private readonly (Regex Pattern, bool AllowBoundaryCoincidence)[] _anywhere;
     private readonly Regex[] _exceptions;
     private readonly Regex[] _compounds;
     private readonly Regex _words;
 
-    /// <summary>Conteúdo de <c>nickname-blocklist.json</c>: trecho em qualquer posição, palavra inteira, falso positivo do trecho e
-    /// nome composto que libera a palavra dentro dele (Pica_Pau).</summary>
-    private sealed record Blocklist(string[]? Anywhere, string[]? Words, string[]? Exceptions, string[]? Compounds);
+    private sealed record Blocklist(string[]? Anywhere, string[]? ShortAnywhere, string[]? Words, string[]? Exceptions, string[]? Compounds);
 
-    private NicknamePolicy(string[] anywhere, string[] words, string[] exceptions, string[] compounds)
+    private NicknamePolicy(string[] anywhere, string[] shortAnywhere, string[] words, string[] exceptions, string[] compounds)
     {
-        foreach (var list in new[] { anywhere, words, exceptions, compounds })
+        foreach (var list in new[] { anywhere, shortAnywhere, words, exceptions, compounds })
             if (list.Any(w => w is not { Length: >= 2 and <= 16 } || !w.All(char.IsAsciiLetterLower)) || list.Distinct().Count() != list.Length)
                 throw InvalidList();
-        if (anywhere.Any(w => w.Length < 4)) throw InvalidList(); // trecho curto barraria nome comum
-        _anywhere = [.. anywhere.Select(w => new Regex(Pattern(w), Options))];
+        if (anywhere.Any(w => w.Length < 4) || shortAnywhere.Any(w => w.Length != 4)
+            || anywhere.Intersect(shortAnywhere).Any())
+            throw InvalidList();
+        _anywhere = [
+            .. anywhere.Select(w => (new Regex(Pattern(w), Options), false)),
+            .. shortAnywhere.Select(w => (new Regex(Pattern(w), Options), true)),
+        ];
         _exceptions = [.. exceptions.Select(w => new Regex(Pattern(w), Options))];
         _compounds = [.. compounds.Select(w => new Regex(Pattern(w) + "[0-9]*", Options))];
-        _words = new($@"\A(?:{string.Join('|', words.Concat(ShortReserved).Concat(LongReserved).Select(w => string.Concat(w.Select(c => Symbol(c, false)))))})[0-9]*\z", Options);
+        _words = new($@"\A(?:{string.Join('|', words.Concat(ShortReserved).Concat(LongReserved).Select(w => Pattern(w, repeatEdges: true)))})[0-9]*\z", Options);
     }
 
     public static NicknamePolicy Load(string directory)
@@ -44,8 +50,8 @@ internal sealed partial class NicknamePolicy : INicknamePolicy
         {
             var list = JsonSerializer.Deserialize<Blocklist>(File.ReadAllBytes(Path.Combine(directory, "nickname-blocklist.json")),
                 JsonSerializerOptions.Web);
-            return list is { Anywhere.Length: > 0, Words: not null, Exceptions: not null, Compounds: not null }
-                ? new(list.Anywhere, list.Words, list.Exceptions, list.Compounds) : throw InvalidList();
+            return list is { Anywhere.Length: > 0, ShortAnywhere: not null, Words: not null, Exceptions: not null, Compounds: not null }
+                ? new(list.Anywhere, list.ShortAnywhere, list.Words, list.Exceptions, list.Compounds) : throw InvalidList();
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
@@ -66,14 +72,13 @@ internal sealed partial class NicknamePolicy : INicknamePolicy
         's' => "[s5]", 'g' => "[g69]", 't' => "[t7]", 'b' => "[b8]", _ => c.ToString(),
     };
 
-    // Letra repetida a mais também casa ("meerda"), mas nunca a menos: "porra" não barra Temporal. As pontas ficam justas.
-    private static string Pattern(string word, bool lookalike = false)
+    private static string Pattern(string word, bool lookalike = false, bool repeatEdges = false)
     {
         var text = "";
         for (int i = 0, end; i < word.Length; i = end)
         {
             for (end = i + 1; end < word.Length && word[end] == word[i];) end++;
-            text += $"{Symbol(word[i], lookalike)}{{{end - i}{(i == 0 || end == word.Length ? "" : ",")}}}";
+            text += $"{Symbol(word[i], lookalike)}{{{end - i}{(repeatEdges || i > 0 && end < word.Length ? "," : "")}}}";
         }
         return text;
     }
@@ -84,6 +89,9 @@ internal sealed partial class NicknamePolicy : INicknamePolicy
 
     [GeneratedRegex(@"\A[A-Za-z]+_[A-Za-z]+_[0-9]{3}\z")]
     private static partial Regex GeneratedName();
+
+    [GeneratedRegex(@"\A(?:boot|mood)[0-9]*\z", Options)]
+    private static partial Regex CommonWords();
 
     public string SimilarityKey(string value) => Fold(value.Replace("_", ""));
 
@@ -107,22 +115,29 @@ internal sealed partial class NicknamePolicy : INicknamePolicy
         if (Brand.IsMatch(name) || Edges.IsMatch(name)) return false;
         // O composto só vale separado do resto: Pica_Pau passa, Pica_Paulo não.
         var compounds = _compounds.SelectMany(x => x.Matches(name)).Where(m => starts[m.Index] && starts[m.Index + m.Length]).ToArray();
-        // Também juntamos partes seguidas, para pegar B_o_t.
         for (var i = 0; i < name.Length; i++)
-            for (var j = i + 1; starts[i] && j <= name.Length; j++)
-                if (starts[j] && _words.IsMatch(name[i..j]) && !compounds.Any(m => m.Index <= i && m.Index + m.Length >= j)) return false;
+        {
+            if (!starts[i]) continue;
+            for (var j = i + 1; j <= name.Length; j++)
+            {
+                if (!starts[j]) continue;
+                var word = name.AsSpan(i, j - i);
+                if (_words.IsMatch(word) && !CommonWords().IsMatch(word)
+                    && !compounds.Any(m => m.Index <= i && m.Index + m.Length >= j))
+                    return false;
+            }
+        }
 
         var harmless = _exceptions.SelectMany(x => x.Matches(name)).ToArray();
-        return !_anywhere.SelectMany(x => x.Matches(name)).Any(m =>
+        return !_anywhere.Any(term => term.Pattern.Matches(name).Any(m =>
         {
             int start = m.Index, end = start + m.Length;
             bool edge = starts[start] || starts[end];
-            // Atravessa duas partes sem encostar na ponta de nenhuma: coincidência, como em Ana_Zilda.
-            if (!edge && starts.AsSpan(start + 1, m.Length - 1).Contains(true)) return false;
-            // A exceção não vale se a ofensa está destacada dentro dela, como em DisPuta.
+            if (term.AllowBoundaryCoincidence && !edge && starts.AsSpan(start + 1, m.Length - 1).Contains(true))
+                return false;
             return !harmless.Any(x => x.Index <= start && x.Index + x.Length >= end
                 && !(starts[start] && x.Index < start) && !(starts[end] && x.Index + x.Length > end));
-        });
+        }));
     }
 
     // Chave de semelhança entre nicks de amigos, não a recusa.

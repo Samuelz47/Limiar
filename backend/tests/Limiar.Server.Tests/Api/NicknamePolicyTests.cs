@@ -20,6 +20,7 @@ public sealed class NicknamePolicyTests
     [InlineData("Faggot Fag Dyke Bitch Slut Whore Hooker Prostitute Retard Retarded Tranny")]
     [InlineData("Macaco Macaca M4c4c0 MACACO Macacoo Maaacaco Mac_aco Ma_ca_co Macako Makaco Makako Macaquinho Macaquice SeuMacaco macacos macaco99 Macaca_O")]
     [InlineData("Pica Pic4 P_i_c_a Pica99 Minha_Pica PicaGrande Pica_Paulo PicaPauzao Pica_Pau_Pica Van_Dykes_Dyke")]
+    [InlineData("Arrombado Vagabundo Cuzao Bunda Bixa Viadagem Pedo")]
     public void Refused(string names) =>
         Assert.Equal("", string.Join(" ", names.Split(" ").Where(n => Policy.Allowed(n, ""))));
 
@@ -37,6 +38,7 @@ public sealed class NicknamePolicyTests
     [InlineData("SummerDay Summerday OpenIsland Scunthorpe Therapist Peacock Cocktail Canal Uranus Janus Grape Sexta_Feira")]
     [InlineData("Escuro Cuca Cuiaba Bichano Abundancia Unicornio Invadia Cortesao Documento Cassandra Isis Pinto Corvo_Azul")]
     [InlineData("Maria Joao123 Ana Pedro Lucas_10 Gabi Rafael Beatriz Thiago Leticia Xx_Lobo_xX DragaoNegro Capivara Babacar")]
+    [InlineData("Mood LunaZita Snigger Slutsky Nightingale Callisto Carapicuiba Jaguatirica BeijaFlor Waterloo")]
     public void Accepted(string names) =>
         Assert.Equal("", string.Join(" ", names.Split(" ").Where(n => !Policy.Allowed(n, ""))));
 
@@ -45,7 +47,8 @@ public sealed class NicknamePolicyTests
     {
         using var list = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "config", "nickname-blocklist.json")));
         string[] Terms(string key) => [.. list.RootElement.GetProperty(key).EnumerateArray().Select(x => x.GetString()!)];
-        var (anywhere, words) = (Terms("anywhere"), Terms("words"));
+        var anywhere = Terms("anywhere").Concat(Terms("shortAnywhere")).ToArray();
+        var words = Terms("words");
         Assert.All(Terms("exceptions"), e => Assert.Contains(anywhere, w => e.Contains(w, StringComparison.Ordinal)));
         Assert.All(Terms("compounds"), e => Assert.Contains(words, w => e.Contains(w, StringComparison.Ordinal)));
     }
