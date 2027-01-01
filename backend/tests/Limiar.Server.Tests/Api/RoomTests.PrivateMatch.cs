@@ -675,4 +675,175 @@ public sealed partial class RoomTests
             """);
         Assert.Equal(JsonValueKind.Null, (await Current(guest)).GetProperty("yourEntry").ValueKind);
     }
+
+    [Fact(DisplayName = "SEC-S1-200 exceção em StartAsync ou falha em CancelRoomInvitesAsync não deixa sala presa em starting")]
+    public async Task SEC_S1_200_StartAndInviteCancelFailuresDoNotTrapRoomInStarting()
+    {
+        var fake = await EnablePrivateAsync();
+        var (a, b, c) = (await SavedPlayer("Alfa"), await SavedPlayer("Dois"), await SavedPlayer("Tres"));
+        var fId = await Friends(a, c);
+        await Create(a, fillWithBots: true);
+        await Join(b, await Link(a));
+        await Invite(a, fId);
+
+        // 1) Exceção inesperada em privateTables.StartAsync destrava de starting para waiting com START_FAILED.
+        fake.OnStart = _ => throw new InvalidOperationException("falha inesperada no matchmaker");
+        var sid1 = (await Ok(a, Room + "/start", new { version = Version(await Current(a)) })).GetProperty("start").GetProperty("startId").GetGuid();
+        var failed = await Ok(b, Room + "/start/confirm", new { startId = sid1 });
+        Assert.Equal("waiting", failed.GetProperty("phase").GetString());
+        Assert.Equal("START_FAILED", failed.GetProperty("notice").GetProperty("code").GetString());
+        var aAfterFail = await Current(a);
+        Assert.Equal("waiting", aAfterFail.GetProperty("phase").GetString());
+        Assert.Equal("START_FAILED", aAfterFail.GetProperty("notice").GetProperty("code").GetString());
+        // Sala não ficou presa em ROOM_BUSY: mutações voltam a funcionar.
+        await Ok(a, Room + "/options", new { fillWithBots = true });
+
+        // 2) CancelRoomInvitesAsync falha com 55P03 (lock_timeout) logo após StartAsync: transição Starting → Playing já concluiu
+        //    e OnMatchEnded continua devolvendo a sala para waiting normalmente.
+        string tableId = "";
+        fake.OnStart = s =>
+        {
+            tableId = s.TableId;
+            SeatIn(tableId, isPrivate: true, a, b);
+            return Task.FromResult(PrivateStartResult.Started);
+        };
+
+        var roomId = aAfterFail.GetProperty("roomId").GetGuid();
+        await using var lockConn = await _db.DataSource.OpenConnectionAsync();
+        await using var lockTx = await lockConn.BeginTransactionAsync();
+        await using (var lk = new NpgsqlCommand("SELECT id FROM room_invites WHERE room_id = @r FOR UPDATE", lockConn, lockTx))
+        {
+            lk.Parameters.AddWithValue("r", roomId);
+            Assert.NotNull(await lk.ExecuteScalarAsync());
+        }
+
+        var sid2 = (await Ok(a, Room + "/start", new { version = Version(await Current(a)) })).GetProperty("start").GetProperty("startId").GetGuid();
+        var playing = await Ok(b, Room + "/start/confirm", new { startId = sid2 });
+        await lockTx.RollbackAsync();
+
+        Assert.Equal("playing", playing.GetProperty("phase").GetString());
+        Assert.Equal(tableId, playing.GetProperty("match").GetProperty("tableId").GetString());
+        Assert.Equal("playing", (await Current(a)).GetProperty("phase").GetString());
+
+        // OnMatchEnded funciona normalmente (não perdeu EarlyEnd nem ficou preso em Starting).
+        Unseat(tableId, 0, a);
+        Unseat(tableId, 1, b);
+        fake.FireEnded(new PrivateTableEnded(tableId, PrivateEndReason.FewPeople, new Dictionary<Guid, long> { [Guid.Parse(a.UserId)] = 240 }));
+        Assert.True(await Until(() => Current(a).GetAwaiter().GetResult().GetProperty("phase").GetString() == "waiting"));
+        var ended = await Current(a);
+        Assert.Equal("MATCH_FEW_PEOPLE", ended.GetProperty("notice").GetProperty("code").GetString());
+        Assert.Equal(240, ended.GetProperty("notice").GetProperty("returned").GetInt64());
+        await Ok(b, Room + "/leave", null, "204");
+    }
+
+    [Fact(DisplayName = "SEC-S1-201 durante playing, membro não sentado suspenso, sem nick, em mesa pública ou inativo sai sem perturbar sentados")]
+    public async Task SEC_S1_201_UnseatedMembersDuringPlayingAreSweptAndChecked()
+    {
+        var fake = await EnablePrivateAsync();
+        var (a, b, c, d, e) = (await SavedPlayer("Alfa"), await SavedPlayer("Dois"), await SavedPlayer("Tres"),
+            await SavedPlayer("Quatro"), await SavedPlayer("Cinco"));
+        await Create(a, fillWithBots: false);
+        var code = await Link(a);
+        await Join(b, code);
+        await Join(c, code);
+        await Join(d, code);
+        await Join(e, code);
+
+        string tableId = "";
+        fake.OnStart = s =>
+        {
+            tableId = s.TableId;
+            SeatIn(tableId, isPrivate: true, a, b, c, d, e);
+            return Task.FromResult(PrivateStartResult.Started);
+        };
+        var sid = (await Ok(a, Room + "/start", new { version = Version(await Current(a)) })).GetProperty("start").GetProperty("startId").GetGuid();
+        await Ok(b, Room + "/start/confirm", new { startId = sid });
+        await Ok(c, Room + "/start/confirm", new { startId = sid });
+        await Ok(d, Room + "/start/confirm", new { startId = sid });
+        await Ok(e, Room + "/start/confirm", new { startId = sid });
+
+        // B, C, D e E saem da mesa privada e permanecem na sala enquanto A segue jogando.
+        Unseat(tableId, 1, b);
+        Unseat(tableId, 2, c);
+        Unseat(tableId, 3, d);
+        Unseat(tableId, 4, e);
+
+        var rooms = _s.App.Services.GetRequiredService<WaitingRooms>();
+
+        // 1) B suspenso do social: conferência de 30 s remove B diretamente sem RemoveAfterHandAsync; A segue intacto.
+        await Suspend(b, true);
+        await rooms.CheckPlayingRoomsAsync(CancellationToken.None);
+        Assert.Empty(fake.Removals);
+        await Current(b, "404 NOT_FOUND");
+        Assert.Equal(4, Members(await Current(a)));
+
+        // 2) C tem o nick apagado pela moderação: SweepAsync na leitura remove C imediatamente.
+        await _db.ExecAsync($"UPDATE users SET nickname = NULL WHERE id = '{c.UserId}'");
+        Assert.Equal(3, Members(await Current(a)));
+        await Current(c, "404 NOT_FOUND");
+
+        // 3) D senta em mesa pública (P-967): SweepAsync remove D e grava LEFT_FOR_TABLE de leitura única.
+        SeatIn("pub_during_playing", isPrivate: false, d);
+        Assert.Equal(2, Members(await Current(a)));
+        var firstD = await Call(d, Room + "/current", method: HttpMethod.Get);
+        Assert.Equal("404 NOT_FOUND", firstD.Code);
+        Assert.Equal("LEFT_FOR_TABLE", firstD.Body.GetProperty("error").GetProperty("reason").GetString());
+        var secondD = await Call(d, Room + "/current", method: HttpMethod.Get);
+        Assert.Equal("404 NOT_FOUND", secondD.Code);
+        Assert.False(secondD.Body.GetProperty("error").TryGetProperty("reason", out _));
+
+        // 4) E não sentado fica inativo > 10 min enquanto A continua sentado: E sai e A permanece (estar sentado conta como atividade).
+        _s.Time.Advance(TimeSpan.FromMinutes(11));
+        var aRefreshed = a with { Access = await Fresh(a) };
+        var eRefreshed = e with { Access = await Fresh(e) };
+        var aView = await Current(aRefreshed);
+        Assert.Equal("playing", aView.GetProperty("phase").GetString());
+        Assert.Equal(1, Members(aView));
+        await Current(eRefreshed, "404 NOT_FOUND");
+        Assert.Empty(fake.Removals);
+    }
+
+    [Fact(DisplayName = "SEC-S1-202 RecordLeftForTable atualizando chave existente respeita TTL de 10 min e teto de 10.000 sem órfãos")]
+    public async Task SEC_S1_202_LeftForTableUpdateRespectsTtlAndCap()
+    {
+        await EnablePrivateAsync();
+        var rooms = _s.App.Services.GetRequiredService<WaitingRooms>();
+
+        // 1) Atualiza chave existente: expira no novo prazo (t0 + 5 + 10 min), nunca fica órfã.
+        var u1 = Guid.NewGuid();
+        rooms.RecordLeftForTable(u1);
+        _s.Time.Advance(TimeSpan.FromMinutes(5));
+        rooms.RecordLeftForTable(u1);
+        Assert.Equal(1, rooms.LeftForTableCount);
+
+        // Passou o prazo original (11 min), mas ainda dentro do novo prazo (6 min < 10 min): continua vivo.
+        _s.Time.Advance(TimeSpan.FromMinutes(6));
+        var uOther = Guid.NewGuid();
+        rooms.RecordLeftForTable(uOther);
+        Assert.Equal(2, rooms.LeftForTableCount);
+
+        // Passou o novo prazo (> 10 min após a atualização de u1): u1 expira e sai da memória sem órfão; uOther segue vivo.
+        _s.Time.Advance(TimeSpan.FromMinutes(5));
+        Assert.False(rooms.ConsumeLeftForTable(u1));
+        Assert.Equal(1, rooms.LeftForTableCount);
+        Assert.True(rooms.ConsumeLeftForTable(uOther));
+        Assert.Equal(0, rooms.LeftForTableCount);
+
+        // 2) Teto de 10.000 entradas após atualizar chave existente: chave atualizada mais antiga é evictada normalmente.
+        var u2 = Guid.NewGuid();
+        rooms.RecordLeftForTable(u2);
+        _s.Time.Advance(TimeSpan.FromSeconds(1));
+        rooms.RecordLeftForTable(u2);
+        _s.Time.Advance(TimeSpan.FromSeconds(1));
+        Guid last = Guid.Empty;
+        for (var i = 0; i < 10_000; i++)
+        {
+            last = Guid.NewGuid();
+            rooms.RecordLeftForTable(last);
+        }
+        Assert.Equal(10_000, rooms.LeftForTableCount);
+        Assert.False(rooms.ConsumeLeftForTable(u2));
+        Assert.True(rooms.ConsumeLeftForTable(last));
+        Assert.Equal(9_999, rooms.LeftForTableCount);
+    }
 }

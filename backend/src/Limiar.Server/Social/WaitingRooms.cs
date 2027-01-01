@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Limiar.Persistence;
 using Limiar.Server.Matchmaking;
 using Limiar.Server.Tables;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 
 namespace Limiar.Server.Social;
@@ -72,6 +73,7 @@ internal sealed partial class WaitingRooms : IDisposable
     private readonly PgPrivateEntryGate? entryGate;
     private readonly PrivateTableDevices? tableDevices;
     private readonly NpgsqlDataSource? db;
+    private readonly ILogger _log;
 
     public WaitingRooms(
         PgRoomStore store,
@@ -82,7 +84,8 @@ internal sealed partial class WaitingRooms : IDisposable
         PrivateRoomOptions? privateOptions = null,
         PgPrivateEntryGate? entryGate = null,
         PrivateTableDevices? tableDevices = null,
-        NpgsqlDataSource? db = null)
+        NpgsqlDataSource? db = null,
+        ILogger<WaitingRooms>? log = null)
     {
         this.store = store;
         this.limits = limits;
@@ -93,6 +96,7 @@ internal sealed partial class WaitingRooms : IDisposable
         this.entryGate = entryGate;
         this.tableDevices = tableDevices;
         this.db = db;
+        _log = (ILogger?)log ?? NullLogger.Instance;
         this.privateTables.Ended += OnMatchEnded;
     }
 
@@ -464,10 +468,30 @@ internal sealed partial class WaitingRooms : IDisposable
 
         if (room.Phase == RoomPhase.Playing)
         {
-            // Enquanto há partida a sala não expira. Quem foi expulso pela conferência de 30 s sai da sala assim que deixa a mesa.
+            // Enquanto há partida a sala não expira, e estar sentado conta como atividade (03 §3.12.5).
+            var now = Now;
+            var seated = room.Members.Where(m => IsSeatedIn(room, m.User)).ToArray();
+            lock (_sync)
+                foreach (var m in seated) m.Seen = now;
+
+            // Quem foi expulso pela conferência de 30 s sai da sala assim que deixa a mesa.
             foreach (var evicted in room.Members.Where(m => room.Evicted.Contains(m.User) && !IsSeatedIn(room, m.User)).ToArray())
                 await RemoveAsync(room, evicted, ct);
-            return await store.PeopleAsync(me, room.Members.Select(m => m.User), ct);
+
+            // SEC-S1-201: membros não sentados seguem as regras da espera (inatividade, P-967 e conferência no banco).
+            foreach (var idle in room.Members.Where(m => !IsSeatedIn(room, m.User) && m.Seen + Idle <= now).ToArray())
+                await RemoveAsync(room, idle, ct);
+            foreach (var leftForTable in room.Members.Where(m => !IsSeatedIn(room, m.User) && IsSeatedPublic(room, m.User)).ToArray())
+            {
+                RecordLeftForTable(leftForTable.User);
+                await RemoveAsync(room, leftForTable, ct);
+            }
+
+            var playingPeople = await store.PeopleAsync(me, room.Members.Select(m => m.User), ct);
+            foreach (var gone in Invalid(room, playingPeople, requireEntryProfile: true))
+                if (!IsSeatedIn(room, gone.User))
+                    await RemoveAsync(room, gone, ct);
+            return playingPeople;
         }
 
         lock (_sync)
@@ -531,7 +555,7 @@ internal sealed partial class WaitingRooms : IDisposable
 
     private void Add(Room room, RoomCaller caller, Guid id, PrivateEntryVia via)
     {
-        _leftForTable.Remove(caller.User);
+        RemoveLeftForTableLocked(caller.User);
         room.Members.Add(new Member(caller, id, Now, via));
         room.MemberIds[caller.User] = id;
         room.Version++;

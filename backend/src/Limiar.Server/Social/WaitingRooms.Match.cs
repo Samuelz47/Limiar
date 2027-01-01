@@ -15,9 +15,9 @@ internal sealed partial class WaitingRooms
     private const int MaxLeftForTableEntries = 10_000;
     private static readonly TimeSpan LeftForTableTtl = TimeSpan.FromMinutes(10);
 
-    // P-967 / SEC-S1-184: aviso único de saída para mesa pública, em memória com TTL de 10 min e teto de 10.000 entradas.
-    private readonly Dictionary<Guid, DateTimeOffset> _leftForTable = [];
-    private readonly Queue<(Guid User, DateTimeOffset At)> _leftForTableOrder = [];
+    // P-967 / SEC-S1-184 / SEC-S1-202: aviso único de saída para mesa pública, em memória com TTL de 10 min e teto de 10.000 entradas.
+    private readonly Dictionary<Guid, LinkedListNode<(Guid User, DateTimeOffset At)>> _leftForTable = [];
+    private readonly LinkedList<(Guid User, DateTimeOffset At)> _leftForTableOrder = [];
 
     // ------------------------------------------------------------------ começar, confirmar e cancelar (03 §3.12.2)
 
@@ -127,7 +127,17 @@ internal sealed partial class WaitingRooms
         if (early is { } done) return done;
 
         // Fora da trava da sala: leituras continuam respondendo e mutações recebem ROOM_BUSY.
-        var result = await privateTables.StartAsync(pendingStart!);
+        // SEC-S1-200: qualquer exceção inesperada devolve a sala para waiting com START_FAILED, nunca deixando presa em starting.
+        PrivateStartResult result;
+        try
+        {
+            result = await privateTables.StartAsync(pendingStart!);
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Falha inesperada ao iniciar partida privada da sala {RoomId}; devolvendo para waiting", startingRoom!.Id);
+            result = PrivateStartResult.Failed;
+        }
         return await FinishStartAsync(startingRoom!, pendingStart!, result, caller.User, ct);
     }
 
@@ -146,56 +156,68 @@ internal sealed partial class WaitingRooms
     private async Task<(RoomStartFailure? Error, RoomView? Room)> FinishStartAsync(
         Room room, PrivateStart start, PrivateStartResult result, Guid reader, CancellationToken ct)
     {
-        if (result.Ok)
-            await store.CancelRoomInvitesAsync(room.Id, CancellationToken.None);
-
-        Dictionary<Guid, RoomPerson> people;
-        await room.Gate.WaitAsync(CancellationToken.None);
+        var cancelInvites = false;
         try
         {
-            lock (_sync)
+            await room.Gate.WaitAsync(CancellationToken.None);
+            try
             {
-                if (room.Phase != RoomPhase.Starting || room.MatchTableId != start.TableId)
+                lock (_sync)
                 {
-                    people = [];
-                }
-                else if (result.Ok)
-                {
-                    DropLink(room);
-                    if (room.EarlyEnd is { } ended)
+                    if (room.Phase == RoomPhase.Starting && room.MatchTableId == start.TableId)
                     {
-                        ApplyMatchEndedLocked(room, ended);
+                        if (result.Ok)
+                        {
+                            cancelInvites = true;
+                            DropLink(room);
+                            if (room.EarlyEnd is { } ended)
+                            {
+                                ApplyMatchEndedLocked(room, ended);
+                            }
+                            else
+                            {
+                                var now = Now;
+                                foreach (var m in room.Members) m.Seen = now;
+                                room.Phase = RoomPhase.Playing;
+                                room.Notices.Clear();
+                                room.Version++;
+                            }
+                        }
+                        else
+                        {
+                            _byTable.Remove(start.TableId);
+                            tableDevices?.Remove(start.TableId);
+                            room.Phase = RoomPhase.Waiting;
+                            room.MatchTableId = null;
+                            room.StartId = null;
+                            room.EarlyEnd = null;
+                            room.Confirmed.Clear();
+                            room.Version++;
+                            SetStartRefusalNoticesLocked(room, result);
+                        }
                     }
-                    else
-                    {
-                        room.Phase = RoomPhase.Playing;
-                        room.Notices.Clear();
-                        room.Version++;
-                    }
-                    people = [];
                 }
-                else
-                {
-                    _byTable.Remove(start.TableId);
-                    tableDevices?.Remove(start.TableId);
-                    room.Phase = RoomPhase.Waiting;
-                    room.MatchTableId = null;
-                    room.StartId = null;
-                    room.EarlyEnd = null;
-                    room.Confirmed.Clear();
-                    room.Version++;
-                    SetStartRefusalNoticesLocked(room, result);
-                    people = [];
-                }
+                if (room.Members.Count == 0 || Find(room, reader) is null)
+                    return (new(RoomStatus.NotFound), null);
+                var people = await store.PeopleAsync(reader, room.Members.Select(m => m.User), ct);
+                return (null, await ViewAsync(room, reader, people, ct));
             }
-            if (room.Members.Count == 0 || Find(room, reader) is null)
-                return (new(RoomStatus.NotFound), null);
-            people = await store.PeopleAsync(reader, room.Members.Select(m => m.User), ct);
-            return (null, await ViewAsync(room, reader, people, ct));
+            finally
+            {
+                room.Gate.Release();
+            }
         }
         finally
         {
-            room.Gate.Release();
+            // SEC-S1-200: fora de room.Gate e depois da transição Starting → Playing; falha transitória no banco não trava a sala.
+            if (cancelInvites)
+            {
+                try { await store.CancelRoomInvitesAsync(room.Id, CancellationToken.None); }
+                catch (Exception ex)
+                {
+                    _log.LogWarning(ex, "Falha ao cancelar convites em aberto da sala {RoomId} após início da partida privada", room.Id);
+                }
+            }
         }
     }
 
@@ -290,21 +312,47 @@ internal sealed partial class WaitingRooms
             try
             {
                 if (room.Phase != RoomPhase.Playing || room.MatchTableId is not { } tableId || room.Members.Count == 0) continue;
+
+                // Estar sentado conta como atividade; não sentados seguem inatividade e P-967 (03 §3.12.4/§3.12.5, SEC-S1-201).
+                var now = Now;
+                var seatedNow = room.Members.Where(m => IsSeatedIn(room, m.User)).ToArray();
+                lock (_sync)
+                    foreach (var m in seatedNow) m.Seen = now;
+
+                foreach (var idle in room.Members.Where(m => !IsSeatedIn(room, m.User) && m.Seen + Idle <= now).ToArray())
+                    await RemoveAsync(room, idle, ct);
+                foreach (var leftForTable in room.Members.Where(m => !IsSeatedIn(room, m.User) && IsSeatedPublic(room, m.User)).ToArray())
+                {
+                    RecordLeftForTable(leftForTable.User);
+                    await RemoveAsync(room, leftForTable, ct);
+                }
+                if (room.Members.Count == 0) continue;
+
                 var people = await store.PeopleAsync(room.Host, room.Members.Select(m => m.User), ct);
 
                 var seenDevices = new HashSet<string>(StringComparer.Ordinal);
-                var toRemove = new List<Member>();
+                var seatedToEvict = new List<Member>();
+                var unseatedToRemove = new List<Member>();
 
                 foreach (var m in room.Members)
                 {
-                    if (!IsSeatedIn(room, m.User)) continue;
                     var valid = people.TryGetValue(m.User, out var p) && p.Ok && p.Nickname != null && p.RulesAccepted;
                     var devs = DevicesOf(m, people);
-                    if (!valid || seenDevices.Overlaps(devs)) toRemove.Add(m);
-                    else seenDevices.UnionWith(devs);
+                    if (!valid || seenDevices.Overlaps(devs))
+                    {
+                        if (IsSeatedIn(room, m.User)) seatedToEvict.Add(m);
+                        else unseatedToRemove.Add(m);
+                    }
+                    else
+                    {
+                        seenDevices.UnionWith(devs);
+                    }
                 }
 
-                foreach (var m in toRemove)
+                foreach (var m in unseatedToRemove)
+                    await RemoveAsync(room, m, ct);
+
+                foreach (var m in seatedToEvict)
                 {
                     lock (_sync) room.Evicted.Add(m.User);
                     await privateTables.RemoveAfterHandAsync(tableId, m.User);
@@ -398,43 +446,57 @@ internal sealed partial class WaitingRooms
     private bool IsBusyOrSeated(Guid user) =>
         tables.TryGetSeat(user.ToString("D"), out _) || privateTables.IsBusy(user);
 
-    private void RecordLeftForTable(Guid user)
+    internal int LeftForTableCount
+    {
+        get { lock (_sync) return _leftForTable.Count; }
+    }
+
+    internal void RecordLeftForTable(Guid user)
     {
         lock (_sync)
         {
             var now = Now;
             PruneLeftForTableLocked(now);
-            if (_leftForTable.ContainsKey(user))
+            if (_leftForTable.TryGetValue(user, out var existing))
             {
-                _leftForTable[user] = now;
+                _leftForTableOrder.Remove(existing);
+                existing.Value = (user, now);
+                _leftForTableOrder.AddLast(existing);
                 return;
             }
-            while (_leftForTable.Count >= MaxLeftForTableEntries && _leftForTableOrder.Count > 0)
+            while (_leftForTable.Count >= MaxLeftForTableEntries && _leftForTableOrder.First is { } oldest)
             {
-                var (oldest, at) = _leftForTableOrder.Dequeue();
-                if (_leftForTable.TryGetValue(oldest, out var cur) && cur == at) _leftForTable.Remove(oldest);
+                _leftForTableOrder.RemoveFirst();
+                _leftForTable.Remove(oldest.Value.User);
             }
-            _leftForTable[user] = now;
-            _leftForTableOrder.Enqueue((user, now));
+            _leftForTable[user] = _leftForTableOrder.AddLast((user, now));
         }
     }
 
-    private bool ConsumeLeftForTable(Guid user)
+    internal bool ConsumeLeftForTable(Guid user)
     {
         lock (_sync)
         {
             var now = Now;
             PruneLeftForTableLocked(now);
-            return _leftForTable.Remove(user, out var at) && now - at <= LeftForTableTtl;
+            if (!_leftForTable.Remove(user, out var node)) return false;
+            _leftForTableOrder.Remove(node);
+            return now - node.Value.At <= LeftForTableTtl;
         }
+    }
+
+    private void RemoveLeftForTableLocked(Guid user)
+    {
+        if (_leftForTable.Remove(user, out var node))
+            _leftForTableOrder.Remove(node);
     }
 
     private void PruneLeftForTableLocked(DateTimeOffset now)
     {
-        while (_leftForTableOrder.Count > 0 && now - _leftForTableOrder.Peek().At > LeftForTableTtl)
+        while (_leftForTableOrder.First is { } oldest && now - oldest.Value.At > LeftForTableTtl)
         {
-            var (user, at) = _leftForTableOrder.Dequeue();
-            if (_leftForTable.TryGetValue(user, out var cur) && cur == at) _leftForTable.Remove(user);
+            _leftForTableOrder.RemoveFirst();
+            _leftForTable.Remove(oldest.Value.User);
         }
     }
 }
