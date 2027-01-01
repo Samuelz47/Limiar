@@ -40,6 +40,9 @@ String _error(Object? error) {
     RoomFailure.alreadyInRoom => 'Você já está em uma sala.',
     RoomFailure.seated => 'Saia da mesa para entrar na sala.',
     RoomFailure.notHost => 'Só o anfitrião pode fazer isso.',
+    RoomFailure.disabled => 'As salas estão indisponíveis.',
+    RoomFailure.roomBusy => 'Sala ocupada. Tente de novo.',
+    RoomFailure.roomsFull => 'Todas as salas estão ocupadas. Tente mais tarde.',
     RoomFailure.roomFull => 'A sala está cheia.',
     RoomFailure.nicknameRequired => kNicknameNeeded,
     RoomFailure.rulesRequired => socialErrorText(SocialFailure.rulesRequired),
@@ -211,7 +214,8 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
     lifecycle = AppLifecycleListener(onResume: reload);
     scheduleMicrotask(() async {
       if (!mounted) return;
-      await store.refresh();
+      if (state.pendingEntry == null || !state.confirmedOutside)
+        await store.refresh();
       if (!mounted) return;
       final entry = state.pendingEntry;
       // SEC-S1-134: link vindo do sistema só consulta /preview depois do toque em "Ver sala".
@@ -272,13 +276,12 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
     top();
   }
 
-  bool _shouldShowEntry(WaitingRoom? room, RoomEntry? entry) =>
-      entry != null &&
-      !(room != null && entry is RoomLinkEntry && entry.fromSystemLink);
+  bool _shouldShowEntry(RoomEntry? entry) =>
+      entry != null && !state.deferSystemLink;
 
   void back() {
     final entry = state.pendingEntry;
-    final showingEntry = _shouldShowEntry(state.room?.value, entry);
+    final showingEntry = _shouldShowEntry(entry);
     if (popup != null) {
       setState(() => popup = null);
     } else if (showingEntry) {
@@ -446,13 +449,13 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
   @override
   Widget build(BuildContext context) {
     ref.listen(roomStoreProvider, (previous, next) {
-      if (previous?.room?.value != null && next.room?.value == null) {
+      if (previous?.room?.value != null && next.confirmedOutside) {
         ref.read(inviteLinkStoreProvider.notifier).expireIfStale();
       }
       final entry = next.pendingEntry;
       if (entry is RoomLinkEntry && !identical(entry, previous?.pendingEntry)) {
         // SEC-S1-144: link de outra sala vindo do sistema não cobre a sala de espera; espera sair.
-        if (next.room?.value != null && entry.fromSystemLink) return;
+        if (next.deferSystemLink) return;
         if (popup != null || notice != null) {
           setState(() {
             popup = null;
@@ -467,7 +470,7 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
     final s = ref.watch(roomStoreProvider);
     final room = s.room?.value;
     final entry = s.pendingEntry;
-    final showEntry = _shouldShowEntry(room, entry);
+    final showEntry = _shouldShowEntry(entry);
     final title = showEntry
         ? 'Confirmar entrada'
         : switch (page) {
@@ -509,6 +512,8 @@ class _RoomScreenState extends ConsumerState<PrivateRoomScreen> {
                           spacing: 10,
                           children: [
                             if (notice != null) _textPanel(notice!),
+                            if (room != null && s.readError != null)
+                              _textPanel(_error(s.readError)),
                             if (!s.ready ||
                                 s.invites is AsyncData &&
                                     s.invites?.value == null)

@@ -332,6 +332,25 @@ void main() {
     expect(now.ready, isTrue);
   });
 
+  test('só 404 NOT_FOUND confirma ausência em current', () async {
+    await rig.enter();
+    rig.rest
+      ..on('GET $_room/current', RestResponse(200, _json()))
+      ..on('GET $_room/current', refusal(404, 'OTHER'))
+      ..on('GET $_room/current', const RestResponse(404, null))
+      ..on('GET $_room/current', refusal(404, 'NOT_FOUND'));
+    await store.refresh();
+    await store.refresh();
+    expect(state().readError?.failure, RoomFailure.server);
+    expect(state().room!.requireValue, isNotNull);
+    await store.refresh();
+    expect(state().confirmedOutside, isFalse);
+    expect(state().readError?.failure, RoomFailure.disabled);
+    expect(state().invites!.requireValue, isNull);
+    await store.refresh();
+    expect(state().confirmedOutside, isTrue);
+  });
+
   test('erros tipados; NOT_HOST relê a sala', () async {
     await rig.enter();
     for (final (status, code, expected) in [
@@ -344,6 +363,8 @@ void main() {
       (404, 'NOT_FOUND', RoomFailure.notFound),
       (429, 'RATE_LIMITED', RoomFailure.rateLimited),
       (400, 'INVALID_REQUEST', RoomFailure.invalidRequest),
+      (503, 'ROOM_BUSY', RoomFailure.roomBusy),
+      (503, 'ROOMS_FULL', RoomFailure.roomsFull),
       (500, 'X', RoomFailure.server),
     ]) {
       rig.rest.defaults['GET $_room/current'] = const RestResponse(404, null);

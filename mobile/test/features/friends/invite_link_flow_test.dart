@@ -62,6 +62,7 @@ class _FakeLinkPlatform implements InviteLinkPlatform {
 class _FakeSocialAndRoomServer extends FakeSocialServer {
   bool roomsEnabled = true;
   int failInvites = 0;
+  bool offline = false;
   int invitesCalls = 0;
   int previewCalls = 0;
   int joinCalls = 0;
@@ -88,6 +89,7 @@ class _FakeSocialAndRoomServer extends FakeSocialServer {
       requests.add(r);
       if (!enabled || !roomsEnabled) return const RestResponse(404, null);
       if (r.path == '/api/rooms/private/current') {
+        if (offline) throw const RestNetworkException('offline');
         return currentRoom == null
             ? const RestResponse(404, <String, dynamic>{
                 'error': {'code': 'NOT_FOUND'},
@@ -431,6 +433,52 @@ void main() {
     await settle(tester);
     expect(find.text('Pedir amizade?'), findsNothing);
     expect(server.friendRequestCalls, 0);
+  });
+
+  Future<void> pendingRoom(WidgetTester tester) async {
+    await setup(tester, initialLink: _roomLink1);
+    await pumpFlow(tester);
+    await tester.tap(find.text('Ver sala'));
+    await settle(tester);
+    await tester.tap(find.text('Aceitar'));
+    await settle(tester);
+    links.emit(_roomLink2);
+    await settle(tester);
+    expect(find.text('Sala de espera'), findsOneWidget);
+  }
+
+  testWidgets('SEC-S1-147: voltar até o lobby com link pendente', (
+    tester,
+  ) async {
+    await pendingRoom(tester);
+    await tester.tap(backButton());
+    await settle(tester);
+    expect(find.text('Jogar com amigos'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.text('Jogar com amigos'), findsNothing);
+    expect(find.text('Sala de espera'), findsNothing);
+    expect(server.currentRoom, isNotNull);
+    expect(server.previewCalls, 1);
+  });
+
+  testWidgets('SEC-S1-148: queda de rede não libera link pendente', (
+    tester,
+  ) async {
+    await pendingRoom(tester);
+    server.offline = true;
+    await tester.ensureVisible(find.text('Atualizar'));
+    await tester.tap(find.text('Atualizar'));
+    await settle(tester);
+    expect(find.text('Confirmar entrada'), findsNothing);
+    expect(find.text('Sala de espera'), findsOneWidget);
+    server.offline = false;
+    server.currentRoom = null;
+    await tester.ensureVisible(find.text('Atualizar'));
+    await tester.tap(find.text('Atualizar'));
+    await settle(tester);
+    expect(find.text('Ver sala'), findsOneWidget);
+    expect(server.previewCalls, 1);
   });
 
   testWidgets('SEC-S1-144: link de outra sala não cobre a sala de espera; aparece ao sair', (

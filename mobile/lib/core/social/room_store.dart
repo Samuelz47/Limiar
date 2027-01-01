@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'account_scope.dart';
@@ -58,6 +60,7 @@ class RoomState {
     this.ready = false,
     this.busy = false,
     this.room,
+    this.readError,
     this.link,
     this.invites,
     this.pendingEntry,
@@ -75,6 +78,17 @@ class RoomState {
 
   /// Null antes de consultar. AsyncData(null): não estou em sala.
   final AsyncValue<WaitingRoom?>? room;
+  final RoomException? readError;
+
+  bool get confirmedOutside =>
+      room is AsyncData<WaitingRoom?> &&
+      room?.value == null &&
+      readError == null;
+
+  bool get deferSystemLink =>
+      pendingEntry is RoomLinkEntry &&
+      (pendingEntry! as RoomLinkEntry).fromSystemLink &&
+      !confirmedOutside;
 
   /// Só depois de o anfitrião criar o link nesta execução: a leitura da sala não o traz.
   final RoomLink? link;
@@ -100,6 +114,7 @@ class RoomState {
     bool? ready,
     bool? busy,
     AsyncValue<WaitingRoom?>? room,
+    RoomException? Function()? readError,
     RoomLink? Function()? link,
     AsyncValue<List<RoomInvite>?>? invites,
     RoomEntry? Function()? pendingEntry,
@@ -111,6 +126,7 @@ class RoomState {
     ready: ready ?? this.ready,
     busy: busy ?? this.busy,
     room: room ?? this.room,
+    readError: readError == null ? this.readError : readError(),
     link: link == null ? this.link : link(),
     invites: invites ?? this.invites,
     pendingEntry: pendingEntry == null ? this.pendingEntry : pendingEntry(),
@@ -257,6 +273,16 @@ class RoomStore extends Notifier<RoomState> {
   Future<bool> setFillWithBots(bool fillWithBots) =>
       _roomAction((api) => api.options(fillWithBots: fillWithBots));
 
+  /// Na abertura a frio, confere a sala atual antes de navegar por um link externo.
+  /// Nunca consulta o código do link nessa leitura.
+  bool waitForCurrentRoom() {
+    if (!state.deferSystemLink) return false;
+    if (state.room == null && !state.busy && state.ready) {
+      unawaited(refresh());
+    }
+    return true;
+  }
+
   Future<void> refresh() async => _run(_readRoom);
 
   Future<bool> leave() => _done((api, isCurrent) async {
@@ -347,6 +373,7 @@ class RoomStore extends Notifier<RoomState> {
         room != null && room.youAreHost && before?.roomId == room.roomId;
     state = state.copyWith(
       room: AsyncData(room),
+      readError: () => null,
       link: keepLink ? null : () => null,
       seenMembers: room == null
           ? null
@@ -362,7 +389,15 @@ class RoomStore extends Notifier<RoomState> {
       final room = await api.current();
       if (isCurrent()) _publish(room);
     } on RoomException catch (error, stack) {
-      if (isCurrent()) state = state.copyWith(room: AsyncError(error, stack));
+      if (isCurrent()) {
+        state = state.copyWith(
+          room: state.room?.value == null ? AsyncError(error, stack) : null,
+          readError: () => error,
+          invites: error.failure == RoomFailure.disabled
+              ? const AsyncData(null)
+              : null,
+        );
+      }
     }
   }
 
@@ -399,7 +434,12 @@ class RoomStore extends Notifier<RoomState> {
       return isCurrent() ? result : null;
     } on RoomException catch (error) {
       if (isCurrent()) {
-        state = state.copyWith(actionError: () => error);
+        state = state.copyWith(
+          actionError: () => error,
+          invites: error.failure == RoomFailure.disabled
+              ? const AsyncData(null)
+              : null,
+        );
         // a sala mudou por baixo: outro anfitrião, tirado dela ou encerrada
         if (error.failure == RoomFailure.notHost ||
             error.failure == RoomFailure.alreadyInRoom) {

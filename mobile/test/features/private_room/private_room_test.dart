@@ -270,7 +270,7 @@ void main() {
     });
   }
   testWidgets('sala desligada', (t) async {
-    rest.defaults['GET /api/invites'] = refusal(404, 'NOT_FOUND');
+    rest.defaults['GET /api/invites'] = const RestResponse(404, null);
     await open(t, enter: false);
     expect(find.text('Jogar com amigos'), findsNothing);
     expect(rest.to('GET $room/current'), isEmpty);
